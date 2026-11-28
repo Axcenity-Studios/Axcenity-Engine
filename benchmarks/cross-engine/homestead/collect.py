@@ -3,7 +3,8 @@
 
 Each folder is one of target/cross-engine/homestead/runs (ultra-1920x1080
 unless given). For every view the run with the median frame rate of each
-engine is shown. The tour is cut into its shots by where the camera is,
+engine (Axcenity, Unity HDRP, Unreal Engine 5, whichever were run) is
+shown. The tour is cut into its shots by where the camera is,
 leaving out the first second (Axcenity's warm-up) and the half second
 after each cut (both engines load what the new view shows).
 """
@@ -18,6 +19,8 @@ RUNS = ENGINE / "target/cross-engine/homestead/runs"
 TRACK = Path.home() / "Projects/Unity Projects/Desert Homestead HDRP/Dump/tour.csv"
 SHOTS = [("hero", 0, 11), ("mailbox", 11, 20), ("porch", 20, 30), ("truck", 30, 40), ("windmill", 40, 50), ("crane", 50, 61)]
 ORDER = ["hero", "mailbox", "porch", "truck", "windmill", "crane", "tour"]
+ENGINES = [("axcenity", "Axcenity"), ("unity", "Unity"), ("unreal", "Unreal")]
+KEYS = {"Axcenity": "axcenity", "Unity HDRP": "unity", "Unreal": "unreal"}
 
 
 def median_run(records):
@@ -65,27 +68,31 @@ def shot_rates(folder, engine, run):
 def table(folder):
     records = {}
     for path in sorted(folder.glob("*.json")):
-        if path.name.endswith((".frames.json", ".unity.json")):
+        if path.name.endswith((".frames.json", ".unity.json", ".unreal.json")):
             continue
         record = json.loads(path.read_text())
-        key = "axcenity" if record["engine"] == "Axcenity" else "unity"
-        records.setdefault((record["view"], key), []).append(record)
-    views = [view for view in ORDER if (view, "axcenity") in records or (view, "unity") in records]
+        records.setdefault((record["view"], KEYS[record["engine"]]), []).append(record)
+    present = [(key, name) for key, name in ENGINES if any(k == key for _, k in records)]
+    views = [view for view in ORDER if any((view, key) in records for key, _ in present)]
+    others = [(key, name) for key, name in present if key != "axcenity"]
     print(f"\n### {folder.name}\n")
-    print("| View | Axcenity FPS (1% low) | Unity FPS (1% low) | Unity ÷ Axcenity | Axcenity runs | Unity runs | Drawn at |")
-    print("|---|---|---|---|---|---|---|")
+    header = ["View"] + [f"{name} FPS (1% low)" for _, name in present] + [f"{name} ÷ Axcenity" for _, name in others] \
+        + [f"{name} runs" for _, name in present] + ["Drawn at"]
+    print("| " + " | ".join(header) + " |")
+    print("|" + "---|" * len(header))
     for view in views:
-        a, u = records.get((view, "axcenity")), records.get((view, "unity"))
-        am, um = (median_run(a) if a else None), (median_run(u) if u else None)
-        ratio = f"{um['fps'] / am['fps']:.2f}×" if am and um else ""
+        medians = {key: median_run(records[(view, key)]) for key, _ in present if (view, key) in records}
         cell = lambda m: f"{m['fps']:.1f} ({m['low_1pct_fps']:.0f})" if m else "not run"
-        size = "×".join(str(v) for v in (am or um)["drawn_at"])
-        print(f"| {view} | {cell(am)} | {cell(um)} | {ratio} | {spread(a) if a else ''} | {spread(u) if u else ''} | {size} |")
+        a = medians.get("axcenity")
+        ratios = [f"{medians[key]['fps'] / a['fps']:.2f}×" if a and key in medians else "" for key, _ in others]
+        runs = [spread(records[(view, key)]) if (view, key) in records else "" for key, _ in present]
+        size = "×".join(str(v) for v in next(iter(medians.values()))["drawn_at"])
+        print("| " + " | ".join([view] + [cell(medians.get(key)) for key, _ in present] + ratios + runs + [size]) + " |")
 
-    print("\n| View | Engine | Frame ms | GPU ms | CPU ms (frame thread; Unity main + render) | GPU load | GPU W | CPU cores used | Process VRAM MB | Process RAM MB | Triangles | Draw calls |")
+    print("\n| View | Engine | Frame ms | GPU ms | CPU ms (frame thread; Unity main + render; Unreal game + render + RHI) | GPU load | GPU W | CPU cores used | Process VRAM MB | Process RAM MB | Triangles | Draw calls |")
     print("|---|---|---|---|---|---|---|---|---|---|---|---|")
     for view in views:
-        for key in ("axcenity", "unity"):
+        for key, _ in present:
             if (view, key) not in records:
                 continue
             m = median_run(records[(view, key)])
@@ -93,12 +100,17 @@ def table(folder):
             if key == "axcenity":
                 cpu = f"{m['cpu_frame_thread_ms']:.2f}"
                 draws = m["counts"]["draw calls"]
-            else:
+            elif key == "unity":
                 cpu = f"{m['cpu_main_thread_ms']:.2f} + {m['cpu_render_thread_ms']:.2f}"
                 draws = int(m["counts"]["draw_calls"])
-            print(f"| {view} | {m['engine']} | {m['mean_ms']:.2f} | {m['gpu_ms']:.2f} | {cpu} | {s.get('gpu_busy', 0):.0f}% | "
+            else:
+                cpu = f"{m['cpu_main_thread_ms']:.2f} + {m['cpu_render_thread_ms']:.2f} + {m['cpu_rhi_thread_ms']:.2f}"
+                # A Shipping build counts no draw calls.
+                draws = int(m["counts"]["draw_calls"]) if m["counts"].get("draw_calls") else ""
+            triangles = f"{m['triangles'] / 1e6:.1f} M" if m.get("triangles") else ""
+            print(f"| {view} | {m['engine']} | {m['mean_ms']:.2f} | {(m['gpu_ms'] or 0):.2f} | {cpu} | {s.get('gpu_busy', 0):.0f}% | "
                   f"{s.get('gpu_watts', 0):.0f} | {s.get('cpu_cores_used', 0):.1f} | {s.get('process_vram_mb', 0):.0f} | "
-                  f"{s.get('rss_mb', 0):.0f} | {m['triangles'] / 1e6:.1f} M | {draws} |")
+                  f"{s.get('rss_mb', 0):.0f} | {triangles} | {draws} |")
 
     passes = [(view, median_run(records[(view, "axcenity")])) for view in views if (view, "axcenity") in records]
     if passes:
@@ -122,24 +134,26 @@ def table(folder):
         for view, m in parts:
             print(f"| {view} | " + " | ".join(f"{m['gpu_parts_ms'].get(name, 0):.2f}" for name in names) + " |")
 
-    if (folder / "tour-axcenity-1.frames.json").exists() and (folder / "tour-unity-1.frames.json").exists():
-        runs = len(list(folder.glob("tour-axcenity-*.frames.json")))
+    touring = [(key, name) for key, name in present if (folder / f"tour-{key}-1.frames.json").exists()]
+    if len(touring) > 1:
+        runs = {key: len(list(folder.glob(f"tour-{key}-*.frames.json"))) for key, _ in touring}
         print("\nThe tour, shot by shot (median of the runs; FPS and 1% low):\n")
-        print("| Shot | Axcenity | Unity | Unity ÷ Axcenity |")
-        print("|---|---|---|---|")
-        per = {engine: [shot_rates(folder, engine, run) for run in range(1, runs + 1)] for engine in ("axcenity", "unity")}
+        print("| Shot | " + " | ".join(name for _, name in touring) + " | " + " | ".join(f"{name} ÷ {touring[0][1]}" for _, name in touring[1:]) + " |")
+        print("|" + "---|" * (2 * len(touring)))
+        per = {key: [shot_rates(folder, key, run) for run in range(1, runs[key] + 1)] for key, _ in touring}
         for name, _, _ in SHOTS:
             cells, medians = [], []
-            for engine in ("axcenity", "unity"):
-                rates = sorted(r[name] for r in per[engine] if name in r)
+            for key, _ in touring:
+                rates = sorted(r[name] for r in per[key] if name in r)
                 if not rates:
                     cells.append("")
+                    medians.append(None)
                     continue
                 mid = rates[len(rates) // 2]
                 medians.append(mid[0])
                 cells.append(f"{mid[0]:.1f} ({mid[1]:.0f})")
-            ratio = f"{medians[1] / medians[0]:.2f}×" if len(medians) == 2 else ""
-            print(f"| {name} | {cells[0]} | {cells[1]} | {ratio} |")
+            ratios = [f"{m / medians[0]:.2f}×" if m and medians[0] else "" for m in medians[1:]]
+            print(f"| {name} | " + " | ".join(cells + ratios) + " |")
 
 
 def main():
