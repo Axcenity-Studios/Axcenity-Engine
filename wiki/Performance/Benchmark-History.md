@@ -274,15 +274,15 @@ The same dump rebuilt in Unreal Engine 5.9 (`benchmarks/cross-engine/homestead/u
 
 | View | Axcenity 1080 | Unity 1080 | Unreal 1080 | Axcenity 1405 | Unity 1405 | Unreal 1440 |
 |---|---|---|---|---|---|---|
-| hero | 184.2 | 235.1 | 182.7 | 142.5 | 164.7 | 169.0 |
-| mailbox | 183.5 | 232.7 | 191.3 | 142.7 | 163.5 | 182.8 |
-| porch | 226.3 | 238.7 | 195.1 | 188.8 | 167.5 | 183.3 |
-| truck | 207.3 | 227.0 | 170.9 | 172.2 | 160.7 | 164.2 |
-| windmill | 238.4 | 257.9 | 169.8 | 204.9 | 180.0 | 161.4 |
-| crane | 190.4 | 250.6 | 182.0 | 148.3 | 173.4 | 170.2 |
-| tour | 200.7 | 219.6 | 184.2 | 161.6 | 156.8 | 173.6 |
+| hero | 185.6 | 235.1 | 182.7 | 143.6 | 164.7 | 169.0 |
+| mailbox | 185.1 | 232.7 | 191.3 | 144.2 | 163.5 | 182.8 |
+| porch | 228.4 | 238.7 | 195.1 | 192.0 | 167.5 | 183.3 |
+| truck | 209.0 | 227.0 | 170.9 | 175.0 | 160.7 | 164.2 |
+| windmill | 240.6 | 257.9 | 169.8 | 205.3 | 180.0 | 161.4 |
+| crane | 192.1 | 250.6 | 182.0 | 148.7 | 173.4 | 170.2 |
+| tour | 203.3 | 219.6 | 184.2 | 162.9 | 156.8 | 173.6 |
 
-Unreal's GPU frame barely grows with the window (about 4.5 ms of it is fixed, against Axcenity's 3 and Unity's 1.6), and it uses 1.1 to 1.5 cores and 2.3 GB of video memory; Axcenity's video memory was 6.7 to 7.0 GB (2.9 on 2026-11-27), a lead. Everything else: `benchmarks/cross-engine/homestead/results.md`, "Unreal Engine 5 beside the two".
+Unreal's GPU frame barely grows with the window (about 4.5 ms of it is fixed, against Axcenity's 3 and Unity's 1.6), and it uses 1.1 to 1.5 cores and 2.3 GB of video memory (Axcenity 2.2 to 2.9 cores and 2.9 GB; uncooked project copies had read 7.0 GB, so `run.py` now cooks them). Everything else: `benchmarks/cross-engine/homestead/results.md`, "Unreal Engine 5 beside the two".
 
 ## Raw data
 
