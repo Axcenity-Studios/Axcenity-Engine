@@ -1658,6 +1658,11 @@ impl Viewport {
         }
         let shader_errors = target.renderer.take_shader_errors();
         let stats = target.renderer.stats();
+        // Automatic exposure eases over a second or two: draw until it's
+        // there, though nothing else moves.
+        if stats.exposure_adapting {
+            ui.ctx().request_repaint();
+        }
         let render = RenderCost {
             // Work, not the wait for an earlier frame on the GPU.
             cpu: render_started.elapsed().saturating_sub(stats.gpu_wait),

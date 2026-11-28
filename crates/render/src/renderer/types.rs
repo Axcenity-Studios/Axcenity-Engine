@@ -1082,6 +1082,9 @@ pub(super) struct ScenePipeline {
     /// Starts the scene pass's depth from the prepass's
     /// (renderer/depth_start.rs).
     pub(super) depth_start: depth_start::DepthStart,
+    /// Meters the drawn scene for automatic exposure, where the device has
+    /// compute shaders (renderer/auto_exposure.rs).
+    pub(super) auto_exposure: Option<auto_exposure::AutoExposureMeter>,
     /// Whether solid items with nothing left out are lit by a shader with
     /// no `discard` ([`PrefillPipelines::whole`]).
     pub(super) whole_solids: bool,
@@ -1408,6 +1411,8 @@ pub(super) struct FrameCounts {
     pub(super) scattered_batches: u32,
     pub(super) scattered_items: u32,
     pub(super) depth_from_prepass: bool,
+    pub(super) exposure: f32,
+    pub(super) exposure_adapting: bool,
     /// Items outside the camera's view.
     pub(super) items_culled: u32,
     /// Casters drawn into shadow views, and those left out of a view they

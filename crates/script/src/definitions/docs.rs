@@ -1476,7 +1476,32 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::Lighting,
         "Exposure",
-        "Brightens or darkens the whole image before tone mapping. 1 is neutral.",
+        "Brightens or darkens the whole image before tone mapping. 1 is neutral. Not used while AutoExposure is on.",
+    ),
+    (
+        ClassName::Lighting,
+        "AutoExposure",
+        "If true, the picture brightens in the dark and darkens in bright light, as an eye does. New projects start with it on; worlds saved without it keep it off.",
+    ),
+    (
+        ClassName::Lighting,
+        "ExposureCompensation",
+        "With AutoExposure on: stops added to the exposure it picks. 1 is twice as bright, -1 half (0 by default).",
+    ),
+    (
+        ClassName::Lighting,
+        "MinExposure",
+        "With AutoExposure on: how far it may darken a bright scene, in stops (-2 by default; 0 never darkens).",
+    ),
+    (
+        ClassName::Lighting,
+        "MaxExposure",
+        "With AutoExposure on: how far it may brighten a dark scene, in stops (2 by default; 0 never brightens).",
+    ),
+    (
+        ClassName::Lighting,
+        "ExposureAdaptationSpeed",
+        "With AutoExposure on: how quickly it follows a change of light. 1 adapts mostly in a second; higher is faster (1.5 by default).",
     ),
     (
         ClassName::Lighting,

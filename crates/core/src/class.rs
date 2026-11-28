@@ -1278,6 +1278,19 @@ impl ClassName {
                 // Tone mapping and bloom.
                 ("PostProcessingEnabled", Value::Bool(true)),
                 ("Exposure", Value::Number(1.0)),
+                // Automatic exposure: off for worlds saved without it (they
+                // keep the picture they had); the editor's templates turn
+                // it on. Exposure is unused while it's on.
+                ("AutoExposure", Value::Bool(false)),
+                // Stops added to what automatic exposure picks.
+                ("ExposureCompensation", Value::Number(0.0)),
+                // How far, in stops, it may darken a bright scene and
+                // brighten a dark one.
+                ("MinExposure", Value::Number(-2.0)),
+                ("MaxExposure", Value::Number(2.0)),
+                // How quickly it follows a change of light (1: mostly in a
+                // second).
+                ("ExposureAdaptationSpeed", Value::Number(1.5)),
                 // Classic for worlds saved without it; the editor's templates
                 // set Neutral.
                 ("ToneMapping", Value::ToneMapping(ToneMapping::Classic)),
