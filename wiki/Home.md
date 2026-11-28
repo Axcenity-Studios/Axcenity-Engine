@@ -66,6 +66,7 @@ The engine's persistent engineering memory: what exists, why it exists, how it w
 - [Optimization log](Performance/Optimization-Log.md): every measured optimization, problem to result
 - [Benchmark history](Performance/Benchmark-History.md): dated numbers, never overwritten
 - [Known bottlenecks](Performance/Known-Bottlenecks.md): open issues and their evidence
+- Performance initiative (2026-11-28, `docs/research/performance-initiative/`): engine-wide audit, feature matrix, PI roadmap and progress
 
 ## Development
 
