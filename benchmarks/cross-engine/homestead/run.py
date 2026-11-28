@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Times Desert Homestead in Axcenity and in its Unity HDRP port: the same
-views, window size, frame count and CPU cores, one run at a time.
+"""Times Desert Homestead in Axcenity and in its Unity HDRP and Unreal
+Engine 5 ports: the same views, window size, frame count and CPU cores,
+one run at a time.
 
-    run.py [--engine axcenity|unity|both] [--what stills|tour|all]
+    run.py [--engine axcenity|unity|unreal|both|all] [--what stills|tour|all]
            [--size 1920x1080] [--runs 3] [--frames 1800] [--only hero,truck]
            [--graphics benchmarks/features/owner-ultra.json] [--label ultra]
            [--shots]   (Unity also saves a picture of each still view)
@@ -11,6 +12,9 @@ views, window size, frame count and CPU cores, one run at a time.
                                          2560 x 1405; Unity draws the size it is told)
            [--unity-player windows]     (the DirectX 12 player with HDRP's ray tracing,
                                          through Proton: README.md, "Ray tracing")
+           [--unreal-set fog=0,...]     (one feature off in Unreal: AHomesteadBench::Set)
+
+`both` is Axcenity and Unity, as before the Unreal port; `all` is the three.
 
 Each still view is the tour's camera at one moment of a shot (VIEWS). The
 tour is the sequence's first 61 seconds, the daytime shots, at a sixtieth
@@ -41,7 +45,15 @@ UNITY_WINDOWS_PLAYER = UNITY_PROJECT / "Build-Windows/DesertHomesteadHDRP.exe"
 # into Vulkan's) and the prefix the Windows player runs in.
 PROTON_HOME = Path(os.environ.get("HOMESTEAD_PROTON_HOME", Path.home() / ".local/share/proton-ge"))
 PROTON = Path(os.environ.get("HOMESTEAD_PROTON", PROTON_HOME / "GE-Proton11-14-x86_64/proton"))
+UNREAL_PROJECT = Path(os.environ.get("HOMESTEAD_UNREAL", Path.home() / "Projects/Unreal Projects/Desert Homestead UE"))
+# The packaged Shipping build (the installed engine has no Test one; the
+# frame's thread times and the GPU's are kept): unreal/setup.sh package.
+UNREAL_PLAYER = UNREAL_PROJECT / "Build/Linux/HomesteadUE/Binaries/Linux/HomesteadUE-Linux-Shipping"
+UNREAL_WARMUP = 240
 AXCENITY_PLAYER = ENGINE / "target/release/axcenity-player"
+# Cooks a project copy as opening it in the editor would (`--cook`): its
+# models and textures in the formats the GPU is given, in `.axcenity`.
+AXCENITY_EDITOR = ENGINE / "target/release/axcenity-editor"
 # HOMESTEAD_STILL names another copy of the standing-still project, to time
 # a change to the world (no clouds, no wind) the same way.
 STILL_PROJECT = Path(os.environ.get("HOMESTEAD_STILL", ENGINE / "target/bench-projects/Desert Homestead (still)"))
@@ -206,7 +218,31 @@ def frame_stats(times):
     }
 
 
+COOKED = set()
+
+
+def cook(project):
+    """Cooks a project copy once a run of this script, before it is timed.
+
+    The player draws an uncooked project too, from its source images: every
+    texture uncompressed. Desert Homestead then takes 7.0 GB of video memory
+    in place of 2.9, 5.5 GB of memory in place of 2.7 and 4.3 s to its
+    first frame in place of 1.1 (measured 2026-11-28 on copies made without
+    cooking). `axcenity-bench-check` cooks its copies the same way.
+    """
+    if project in COOKED:
+        return
+    if not AXCENITY_EDITOR.exists():
+        raise RuntimeError(f"{AXCENITY_EDITOR} is missing: cargo build --release -p axcenity-editor")
+    done = subprocess.run([AXCENITY_EDITOR, "--cook", str(project)], capture_output=True, text=True)
+    if done.returncode != 0:
+        raise RuntimeError(f"cooking {project} failed:\n{done.stdout}{done.stderr}")
+    print(f"  {project.name}: {done.stdout.strip().splitlines()[-1] if done.stdout.strip() else 'cooked'}", flush=True)
+    COOKED.add(project)
+
+
 def axcenity_run(name, project, frames, size, graphics, out):
+    cook(project)
     timeline = out / f"{name}.csv"
     log = out / f"{name}.log"
     started, sensors = launch(
@@ -301,6 +337,42 @@ def unity_run(name, view_args, frames, size, out, shot=None, settings="", player
     return record, [{"ms": ms} for ms in times]
 
 
+def unreal_run(name, view_args, frames, size, out, shot=None, settings=""):
+    """One run of the Unreal port's packaged player (unreal/Source/HomesteadUE/HomesteadBench.h)."""
+    result_file = out / f"{name}.unreal.json"
+    log = out / f"{name}.log"
+    width, height = size.split("x")
+    command = [UNREAL_PLAYER, f"-hs-out={result_file}", f"-hs-frames={frames}", f"-hs-warmup={UNREAL_WARMUP}",
+               *view_args, "-windowed", f"-ResX={width}", f"-ResY={height}", "-nosplash", "-unattended", "-nosound",
+               f"-abslog={log.with_suffix('.player.log')}"]
+    if shot:
+        command.append(f"-hs-shot={shot}")
+    if settings:
+        command.append(f"-hs-set={settings}")
+    # A Wayland window like the engine's own (Unreal's SDL opens an X11 one otherwise).
+    _, sensors = launch(command, {"SDL_VIDEODRIVER": "wayland"}, log)
+    result = json.loads(result_file.read_text())
+    times = result.pop("frame_ms")
+    start = result["measure_start_unix"]
+    record = {
+        "engine": "Unreal",
+        "version": result["version"],
+        "graphics_api": result["graphics_api"],
+        "ray_tracing_supported": result["ray_tracing_supported"],
+        "drawn_at": result["drawn_at"],
+        **frame_stats(times),
+        "cpu_main_thread_ms": result.get("cpu_main_thread_ms"),
+        "cpu_render_thread_ms": result.get("cpu_render_thread_ms"),
+        "cpu_rhi_thread_ms": result.get("cpu_rhi_thread_ms"),
+        "gpu_ms": result.get("gpu_ms"),
+        "counts": {"draw_calls": result.get("draw_calls")},
+        "triangles": result.get("triangles"),
+        "load_ms": result.get("load_ms"),
+        "sensors": sensors.summary(start, start + result["seconds"]),
+    }
+    return record, [{"ms": ms} for ms in times]
+
+
 def still_project(name, row):
     """A copy of the standing-still project with its camera set by a script."""
     folder = WORK / "projects" / (name if "HOMESTEAD_STILL" not in os.environ else f"{STILL_PROJECT.name}-{name}")
@@ -323,7 +395,7 @@ def still_project(name, row):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--engine", default="both", choices=["axcenity", "unity", "both"])
+    parser.add_argument("--engine", default="both", choices=["axcenity", "unity", "unreal", "both", "all"])
     parser.add_argument("--what", default="all", choices=["stills", "tour", "all"])
     parser.add_argument("--size", default="1920x1080")
     parser.add_argument("--runs", type=int, default=3)
@@ -336,13 +408,14 @@ def main():
     parser.add_argument("--unity-size", default="", help="Unity's size, where the desktop gives Axcenity's window another")
     parser.add_argument("--unity-player", default="linux", choices=["linux", "windows"],
                         help="windows: the DirectX 12 player (HDRP's ray tracing) through Proton")
+    parser.add_argument("--unreal-set", default="", help="look changes for Unreal's runs (AHomesteadBench::Set)")
     args = parser.parse_args()
 
     out = WORK / "runs" / f"{args.label}-{args.size}"
     out.mkdir(parents=True, exist_ok=True)
     rows = track()
     only = set(filter(None, args.only.split(",")))
-    engines = ["axcenity", "unity"] if args.engine == "both" else [args.engine]
+    engines = {"both": ["axcenity", "unity"], "all": ["axcenity", "unity", "unreal"]}.get(args.engine, [args.engine])
     jobs = []
     if args.what in ("stills", "all"):
         jobs += [(name, rows[round(seconds * 60)]) for name, seconds in VIEWS if not only or name in only]
@@ -364,6 +437,15 @@ def main():
                         record, per_frame = axcenity_run(label, TOUR_PROJECT, frames, args.size, args.graphics, out)
                     else:
                         record, per_frame = axcenity_run(label, still_project(name, row), args.frames, args.size, args.graphics, out)
+                elif engine == "unreal":
+                    if row is None:
+                        record, per_frame = unreal_run(label, [f"-hs-tour={TOUR_SECONDS}"], 0, args.unity_size or args.size, out,
+                                                       settings=args.unreal_set)
+                    else:
+                        view = ",".join(str(row[key]) for key in ("x", "y", "z", "pitch", "yaw", "fov"))
+                        shot = out / f"{name}-unreal.png" if args.shots and run == 1 else None
+                        record, per_frame = unreal_run(label, [f"-hs-view={view}"], args.frames, args.unity_size or args.size, out, shot,
+                                                       args.unreal_set)
                 else:
                     if row is None:
                         record, per_frame = unity_run(label, ["-hs-tour", TOUR_SECONDS], 0, args.unity_size or args.size, out,

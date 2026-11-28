@@ -1,6 +1,8 @@
-# Desert Homestead: Axcenity against Unity HDRP
+# Desert Homestead: Axcenity against Unity HDRP and Unreal Engine 5
 
 The owner's showcase scene, Desert Homestead, rebuilt in Unity's High Definition Render Pipeline from what Axcenity itself draws, and both timed at the same views on the same machine. [XB10k](../README.md) compares engines on parts, physics and scripts; this compares the renderers on a real outdoor scene: 65,490 placed things (116,048 drawn items, 65,000 of them painted foliage with three levels of detail), two terrains, a 210,000-triangle house, cascaded sun shadows, volumetric fog and clouds.
+
+Since 2026-11-28 the same scene is also rebuilt in Unreal Engine 5.9 from the same dump and timed the same way ("The Unreal Engine 5 port" below).
 
 Results and what they say about the engine are in [results.md](results.md).
 
@@ -73,17 +75,47 @@ benchmarks/cross-engine/homestead/unity/setup.sh both
 cargo build --release -p axcenity-player
 python3 benchmarks/cross-engine/homestead/run.py --size 1920x1080            # both engines, stills and the tour
 python3 benchmarks/cross-engine/homestead/run.py --size 2560x1440 --unity-size 2560x1405   # the larger window (GNOME makes it 2560 x 1405)
+python3 benchmarks/cross-engine/homestead/unreal/prepare.py "$HOME/Projects/Unity Projects/Desert Homestead HDRP/Dump"
+benchmarks/cross-engine/homestead/unreal/setup.sh import                    # an editor window opens, imports and quits
+benchmarks/cross-engine/homestead/unreal/setup.sh package
+python3 benchmarks/cross-engine/homestead/run.py --engine all --size 1920x1080 --label three   # the three engines
 python3 benchmarks/cross-engine/homestead/collect.py ultra-1920x1080          # the tables
 benchmarks/cross-engine/homestead/ablate.sh                                   # one feature off at a time, both engines
 benchmarks/cross-engine/homestead/ablate.sh table                             # those runs as a table
 benchmarks/cross-engine/homestead/ablate.sh world                             # the engine alone: no clouds, no wind, no foliage
 ```
 
-The Axcenity runs read the project copies the regression check makes (`target/bench-projects`; `axcenity-bench-check --only homestead` makes them). Keep the benchmark's window visible and in front: a covered Wayland window is not given frames.
+The Axcenity runs read the project copies the regression check makes (`target/bench-projects`; `axcenity-bench-check --only homestead` makes them). `run.py` cooks each copy (`axcenity-editor --cook`, so build the release editor too) before its first timed run: an uncooked copy draws every texture uncompressed, 7.0 GB of video memory in place of 2.9 (found 2026-11-28, when copies made by hand weren't cooked). Keep the benchmark's window visible and in front: a covered Wayland window is not given frames.
 
 ## Unity on Linux
 
 Unity's editor opened the HDRP template with OpenGL on this machine (Fedora, RX 9070 XT, Mesa 26.2), and HDRP does not draw with OpenGL: every HDRP shader is "unsupported", and the editor's log says `Platform StandaloneLinux64 with graphics API OpenGLCore is not supported with HDRP`. The project names Vulkan, but with **Auto Graphics API for Linux** on the editor takes OpenGL all the same. Vulkan itself works (RADV). The fix is per project: Player settings > Other Settings, **Auto Graphics API for Linux** off, Vulkan the only entry (in `ProjectSettings.asset`, `m_Automatic: 0` under `LinuxStandaloneSupport`). `-force-vulkan` on the editor's command line does the same for one start.
+
+## The Unreal Engine 5 port
+
+Unreal Engine 5.9 (the Linux preview build, `~/Downloads/Linux_Unreal_Engine_5.9.0_preview-2`) rebuilds the scene from the **same dump as the Unity port** (its `Dump` folder, written 2026-11-25), so both ports draw the same items, meshes, levels of detail and textures. Nothing is placed by hand.
+
+1. `unreal/prepare.py <dump>` writes the dump's `unreal/` folder: the items grouped into models as the Unity port groups them (161 models, 65,490 instances), each instance in Unreal's space, and the two terrains resampled to landscape sizes (components of 255 quads: Ground 1,025 samples to 1,021, ValleyFloor 513 to 511) with their heights in centimetres and a weight map a layer.
+2. `unreal/setup.sh import` copies `unreal/` (the `.uproject`, `Source/`, `Config/`) into the project, builds the editor and runs it with `-HomesteadImport=<dump>`: the editor module `HomesteadUEEditor` (`HomesteadImport.cpp`) imports and saves `/Game/Homestead/Homestead` and quits. It runs in a rendering editor, not a commandlet, because the landscapes' edit layers are merged on the GPU. It takes under a minute.
+3. `unreal/setup.sh package` cooks and packages the Shipping build into the project's `Build/` (`HomesteadUE-Linux-Shipping`, 2.4 GB). The installed engine has no Test configuration.
+
+The project is not in the repository (`~/Projects/Unreal Projects/Desert Homestead UE`, 4 GB with its build).
+
+**Space and units.** The engine is right-handed with Y up; Unreal is left-handed with Z up, in centimetres. The engine's (x, y, z) is Unreal's (-z, x, y) times 35 (a stud is 35 cm): ahead is ahead, right is right and up is up, so the picture is the engine's and not its mirror image, and each triangle keeps its order (the turn of the space and Unreal's other winding cancel). Texture coordinates are as they are (both put the image's top left at 0, 0); normal maps get their green turned (Unreal reads them DirectX's way up).
+
+**What is the same as the Unity port**, item by item from the table above: the engine's meshes and simpler copies, BC7 textures with BC5 normal maps at full size (texture streaming off), the engine's level-of-detail rule (`AHomesteadWorld`: a simpler level below 30% and 12% of the screen's height, each model's LODs re-sized for the field of view in use so a plant drops its shadow at 35% of its cull distance), the cull distance (an instanced static mesh component a model, cast shadow and cull distance to 5%, fading over the last tenth), the sun's four 4,096 cascades to 300 studs with contact shadows, TAA, screen-space ambient occlusion, height fog with volumetric fog, volumetric clouds, bloom, vignette and grading, the camera's near plane (0.1 stud) and the tour's camera, lenses, bars and fades. Unreal picks each instance's level on the GPU by its box's half diagonal, which is the engine's own sphere (the meshes' boxes are made the unit box, or more where a mesh is larger).
+
+**What is Unreal's own**: its renderer as an Unreal project of this scene would set it for the engine's Ultra without ray tracing or real-time GI: deferred, Lumen off (no dynamic GI), screen-space reflections (the engine has them since 2026-11-26; the Unity port has none), cascaded shadow maps (not virtual shadow maps), Nanite off for these meshes (they carry the engine's levels), the Sky Atmosphere with a real-time captured sky light, the engine's default volumetric cloud material, and Unreal's materials: a master material with switches for each map (`M_Homestead`), an instance a dump material, translucent leaves as Two Sided Foliage, and landscapes whose seven layers are mixed by weight.
+
+**What differs, and which way it leans**: the same as for Unity, and
+
+- **Wind**: Unreal's plants stand still too (no World Position Offset): its saving, as Unity's.
+- **Draw calls and triangles** aren't counted: a Shipping build keeps no RHI statistics. The thread times (game, render, RHI) and the GPU's time are Unreal's own (`GGameThreadTime`, `GRenderThreadTime`, `GRHIThreadTime`, `RHIGetGPUFrameCycles`).
+- **The look**: the exposure (EV 14.2), the sun (100,000 lux) and the sky light (2) were set by the stills' mean brightness against the engine's, as the Unity port's were. `-hs-set` changes them per run (`AHomesteadBench::Set`).
+- **Load**: `load_ms` is from the process's start to the level's first frame.
+- **The window**: asked for 2560 × 1440, Unreal's comes out 2560 × 1440 where GNOME gives Axcenity's and Unity's 2560 × 1405 (`--unity-size` is passed to Unreal too), so at that size Unreal draws 2.5% more pixels.
+
+Found while porting: a directional light's turn set at import came back straight down from the saved level (the house's walls lit only by the sky), so the benchmark sets the sun from the dump's direction as play starts.
 
 ## Ray tracing
 
@@ -103,5 +135,6 @@ The engine's side: `--graphics benchmarks/features/owner-rt-shadows-ao.json` (tr
 - `export_terrain.py`: the terrains.
 - `unity/Assets/Homestead/Editor/HomesteadImport.cs`: the importer and the player build. `Runtime/HomesteadWorld.cs` spawns the instances with the engine's level-of-detail rules, `HomesteadBench.cs` is the benchmark, `HomesteadCatalog.cs` what the importer hands them.
 - `unity/setup.sh`: copies the scripts in and runs the editor headless (`windows`: the DirectX 12 player with ray tracing allowed).
-- `run.py`, `collect.py`, `ablate.sh`: the runs, the tables, and one feature off at a time.
+- `unreal/`: the Unreal Engine 5 port: `prepare.py`, `setup.sh`, the project file and config, `Source/HomesteadUE` (the world and its level-of-detail rule, the benchmark, the tour's bars) and `Source/HomesteadUEEditor` (the importer).
+- `run.py`, `collect.py`, `ablate.sh`: the runs (`--engine all` for the three), the tables, and one feature off at a time.
 - `results.md`: the numbers and what follows from them.
