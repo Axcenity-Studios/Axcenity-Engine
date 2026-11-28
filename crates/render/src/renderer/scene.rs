@@ -236,6 +236,9 @@ impl ScenePipeline {
             samples,
         );
         let depth_start = depth_start::DepthStart::new(&device);
+        let auto_exposure = capabilities
+            .compute_shaders
+            .then(|| auto_exposure::AutoExposureMeter::new(&device));
         let mut terrain =
             terrain::TerrainPass::new(&device, &frame_layout, texture_bytes.clone(), samples);
         terrain.set_skipped_levels(graphics.texture_quality.skipped_levels());
@@ -309,6 +312,7 @@ impl ScenePipeline {
             prefill_pipelines,
             plant_probe,
             depth_start,
+            auto_exposure,
             // `AXCENITY_NO_WHOLE_SOLIDS` lights them with `fs_main` as
             // before, for comparing the two.
             whole_solids: std::env::var_os("AXCENITY_NO_WHOLE_SOLIDS").is_none(),
@@ -1208,7 +1212,26 @@ impl ScenePipeline {
                 bytemuck::bytes_of(&uniform),
             );
         }
-        let post = post_drawn(&list.post, &self.graphics);
+        let mut post = post_drawn(&list.post, &self.graphics);
+        // Automatic exposure: the exposure eased toward the scene's
+        // brightness (renderer/auto_exposure.rs), in place of `Exposure`.
+        let metering = match (&list.post.auto_exposure, &mut self.auto_exposure) {
+            (Some(settings), Some(meter)) if post.enabled => {
+                post.exposure = meter.exposure(settings, list.time);
+                true
+            }
+            (_, Some(meter)) => {
+                meter.reset();
+                false
+            }
+            _ => false,
+        };
+        let exposure_drawn = if post.enabled { post.exposure } else { 1.0 };
+        let exposure_adapting = metering
+            && self
+                .auto_exposure
+                .as_ref()
+                .is_some_and(|meter| meter.adapting());
         let mut post_settings = post_uniform(&post);
         lens::add_lens(
             &mut post_settings,
@@ -1781,6 +1804,8 @@ impl ScenePipeline {
             decals_drawn: list.decals.len() as u32 - decals_left_out,
             decals_left_out,
             lod_items,
+            exposure: exposure_drawn,
+            exposure_adapting,
             ..FrameCounts::default()
         };
         // While snow with a thickness lies, the passes that lift corners
@@ -2467,6 +2492,15 @@ impl ScenePipeline {
         {
             self.temporal.draw_taa(&mut encoder, temporal, &targets.hdr);
         }
+        if metering && let Some(meter) = &mut self.auto_exposure {
+            meter.record(
+                &self.device,
+                &self.queue,
+                &mut encoder,
+                &self.frame_targets.hdr_view,
+                self.frame_targets.size,
+            );
+        }
         self.post.draw(
             &mut encoder,
             &self.frame_targets,
@@ -2590,6 +2624,9 @@ impl ScenePipeline {
         let submitted = self.queue.submit(commands);
         if let Some(latency) = &mut self.latency {
             latency.submitted(&self.queue);
+        }
+        if metering && let Some(meter) = &mut self.auto_exposure {
+            meter.submitted();
         }
         cpu.lap(CpuSection::Submit);
         self.wait_for_frame_before(submitted);
@@ -3214,6 +3251,8 @@ impl ScenePipeline {
             scattered_batches: counts.scattered_batches,
             scattered_items: counts.scattered_items,
             depth_from_prepass: counts.depth_from_prepass,
+            exposure: counts.exposure,
+            exposure_adapting: counts.exposure_adapting,
             items_culled: counts.items_culled,
             shadow_casters_drawn: counts.shadow_casters_drawn,
             shadow_casters_culled: counts.shadow_casters_culled,
