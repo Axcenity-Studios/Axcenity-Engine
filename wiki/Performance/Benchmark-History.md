@@ -219,7 +219,7 @@ The same day and machine ([Optimization log](Optimization-Log.md#a-frame-encoded
 
 `benchmarks/cross-engine/` defines XB10k (S10k's parts, physics and scripts rebuilt in each engine with one timing rule; PR #80). On the Desktop, 2026-11-11, median frame: **s&box 2.05 ms** (real time, not ranked), **Unity 3.11**, **Axcenity 5.14** (6.70 before #84/#86/#88/#93), **Godot 10.27**; Unreal and Roblox not timed yet. Results: `benchmarks/cross-engine/results.md`; what the numbers mean against each engine's features: `docs/research/engine-comparison.md`.
 
-## Against Unity HDRP (Desert Homestead)
+## Against Unity HDRP and Unreal Engine 5 (Desert Homestead)
 
 `benchmarks/cross-engine/homestead/` rebuilds Desert Homestead in Unity 6.6 HDRP from the engine's own draw list (the same meshes, levels of detail, cull distances, textures and terrain paint) and times six still views and the tour in both, pinned to the V-cache cores. Desktop under Fedora, 2026-11-25, main at `a9370a3b` with the working tree's changes, the owner's Ultra settings (`owner-ultra.json`), frames a second, the median of three runs:
 
@@ -267,6 +267,22 @@ The owner asked for ray traced runs in both engines. HDRP traces rays only with 
 | crane | 182.3 | 251.0 | 107.6 | 108.0 |
 
 Traced shadows and AO meet the owner's 90 in every view (84 to 117 on 2026-11-26). Traced AO is now their largest cost (2.55 to 2.86 ms), ahead of the sun's rays (1.79 to 2.79). Rasterized, the views are 7 to 10% slower than on 2026-11-26: the scene pass's shading is 0.17 to 0.40 ms heavier across everything it draws (f01da632's `lighting.wgsl`), plus 0.05 for screen-space reflections, none of which the port draws. Details: `benchmarks/cross-engine/homestead/results.md`, "Ray tracing in both engines".
+
+### Unreal Engine 5 beside the two (2026-11-28)
+
+The same dump rebuilt in Unreal Engine 5.9 (`benchmarks/cross-engine/homestead/unreal/`: an importer in the editor, the packaged Shipping build, the engine's level-of-detail and cull rules, cascaded shadow maps, TAA, no Lumen or Nanite), all three timed the same day, three runs each, pinned. Frames a second, the median run:
+
+| View | Axcenity 1080 | Unity 1080 | Unreal 1080 | Axcenity 1405 | Unity 1405 | Unreal 1440 |
+|---|---|---|---|---|---|---|
+| hero | 184.2 | 235.1 | 182.7 | 142.5 | 164.7 | 169.0 |
+| mailbox | 183.5 | 232.7 | 191.3 | 142.7 | 163.5 | 182.8 |
+| porch | 226.3 | 238.7 | 195.1 | 188.8 | 167.5 | 183.3 |
+| truck | 207.3 | 227.0 | 170.9 | 172.2 | 160.7 | 164.2 |
+| windmill | 238.4 | 257.9 | 169.8 | 204.9 | 180.0 | 161.4 |
+| crane | 190.4 | 250.6 | 182.0 | 148.3 | 173.4 | 170.2 |
+| tour | 200.7 | 219.6 | 184.2 | 161.6 | 156.8 | 173.6 |
+
+Unreal's GPU frame barely grows with the window (about 4.5 ms of it is fixed, against Axcenity's 3 and Unity's 1.6), and it uses 1.1 to 1.5 cores and 2.3 GB of video memory; Axcenity's video memory was 6.7 to 7.0 GB (2.9 on 2026-11-27), a lead. Everything else: `benchmarks/cross-engine/homestead/results.md`, "Unreal Engine 5 beside the two".
 
 ## Raw data
 

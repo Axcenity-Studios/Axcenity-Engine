@@ -1,0 +1,14 @@
+{
+	"FileVersion": 3,
+	"EngineAssociation": "5.9",
+	"Category": "",
+	"Description": "Desert Homestead rebuilt from Axcenity's dump, for the cross-engine benchmark",
+	"Modules": [
+		{ "Name": "HomesteadUE", "Type": "Runtime", "LoadingPhase": "Default" },
+		{ "Name": "HomesteadUEEditor", "Type": "Editor", "LoadingPhase": "Default" }
+	],
+	"Plugins": [
+		{ "Name": "ModelingToolsEditorMode", "Enabled": false }
+	],
+	"TargetPlatforms": [ "Linux" ]
+}

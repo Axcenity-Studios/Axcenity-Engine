@@ -1,4 +1,4 @@
-# Desert Homestead: Axcenity against Unity HDRP, results
+# Desert Homestead: Axcenity against Unity HDRP and Unreal Engine 5, results
 
 Measured 2026-11-25 on the owner's desktop: Ryzen 9 9950X3D, Radeon RX 9070 XT (16 GB), Fedora 45, kernel 7.3.4, Mesa 26.2.7 (RADV), GNOME on Wayland. What is compared and how: [README.md](README.md).
 
@@ -18,7 +18,8 @@ Measured 2026-11-25 on the owner's desktop: Ryzen 9 9950X3D, Radeon RX 9070 XT (
 - **Axcenity is ahead on what it uses**: 1.1 to 2.1 cores' worth of CPU time against Unity's 3.6 to 6.8, 2.6 to 2.9 GB of video memory against 3.8 to 4.3 GB, volumetric fog at 0.38 ms against 0.88 ms, and it starts in 2.9 seconds against 4.2. It uses more memory (2.45 GB against 1.47 GB).
 - **Unity cannot trace rays here.** Its player reports no ray tracing support with Vulkan under Linux, so only the rasterized configuration is compared. Axcenity's ray traced configurations run at 77 to 78 frames a second in the same views at 1080p.
 - **2026-11-27, ray tracing in both**: HDRP traces rays only with DirectX 12, and Unity's Linux editor builds a Windows player without its ray tracing shaders, so Unity's numbers need the Windows editor (the port is ready for it). Axcenity with traced shadows and AO is 94 to 144 frames a second, over the 90 target in all six views. Rasterized, Unity is 1.08 to 1.38 times faster ("Ray tracing in both engines" below).
-- **The pictures are close** (`~/Projects/Unity Projects/Desert Homestead HDRP/Comparison/all-views.jpg`): the same framing, plants, terrain paint and lighting direction in all six views. What differs is listed under "Appearance".
+- **2026-11-28, Unreal Engine 5.9 joins** (the same dump, the same rules, timed the same way): at 1920 × 1080 Unreal is 0.71 to 1.04 times Axcenity's frame rate (170 to 195 frames a second, Axcenity 183 to 238, Unity 227 to 258); at 2560 × 1405 it is 0.79 to 1.28 times (161 to 183, in a window GNOME left at 2560 × 1440), ahead of both in the hero and mailbox views and the tour. Its frame barely grows with the window (5.1 → 5.6 ms in the hero view, Axcenity's 5.3 → 6.8), and it uses 1.1 to 1.5 cores and 2.3 to 2.5 GB of video memory ("Unreal Engine 5 beside the two" below).
+- **The pictures are close** (`~/Projects/Unity Projects/Desert Homestead HDRP/Comparison/all-views.jpg`; with Unreal, `~/Projects/Unreal Projects/Desert Homestead UE/Comparison/all-views.jpg`): the same framing, plants, terrain paint and lighting direction in all six views. What differs is listed under "Appearance".
 
 ## Frame rate
 
@@ -794,9 +795,70 @@ The raster views are 7 to 10% slower than the fourth session's table (hero 196.1
 
 **Not run**: HDRP's ray tracing (above), the tour, 2560 × 1405, the regression check (`axcenity-bench-check`), the Windows DirectX 12 player through Proton. No engine code was changed.
 
+## Unreal Engine 5 beside the two (2026-11-28)
+
+The owner asked for the scene in Unreal Engine 5.9, timed as Unity and Axcenity are. How the port is built and what is the same: README.md, "The Unreal Engine 5 port". In short: the Unity port's dump, every mesh, level, texture and placement the same, the engine's level-of-detail and cull rules, cascaded shadow maps, TAA, SSAO, volumetric fog and clouds, no Lumen and no ray tracing, the packaged Shipping build.
+
+All three timed the same day, one run at a time, the engines taking turns, three runs each, pinned to CPUs 0-7 and 16-23, vsync off, every run limited by the GPU (98 to 100% load): Axcenity built at origin/main 4ecf2a40 with `owner-ultra.json` (fresh project copies, cooked before timing); Unity's Linux Vulkan player as on 2026-11-25; Unreal 5.9.0 preview (changelist 60738873), Vulkan (RADV). The six views' pictures, Axcenity and Unity as on 2026-11-25 and Unreal from the first run: `~/Projects/Unreal Projects/Desert Homestead UE/Comparison/all-views.jpg`. Runs: `target/cross-engine/homestead/runs/three-*`.
+
+1920 × 1080 (frames a second, 1% low in brackets; range of the three runs after):
+
+| View | Axcenity | Unity HDRP | Unreal 5.9 | Unity ÷ Axcenity | Unreal ÷ Axcenity | Ranges (Axcenity / Unity / Unreal) |
+|---|---|---|---|---|---|---|
+| hero | 184.2 (147) | 235.1 (226) | 182.7 (162) | 1.28× | 0.99× | 184–185 / 235–237 / 183–183 |
+| mailbox | 183.5 (149) | 232.7 (223) | 191.3 (148) | 1.27× | 1.04× | 183–184 / 232–234 / 191–192 |
+| porch | 226.3 (157) | 238.7 (217) | 195.1 (172) | 1.05× | 0.86× | 225–226 / 238–239 / 194–196 |
+| truck | 207.3 (149) | 227.0 (185) | 170.9 (152) | 1.10× | 0.82× | 206–208 / 227–228 / 170–171 |
+| windmill | 238.4 (163) | 257.9 (229) | 169.8 (152) | 1.08× | 0.71× | 238–239 / 257–258 / 169–171 |
+| crane | 190.4 (141) | 250.6 (232) | 182.0 (161) | 1.32× | 0.96× | 190–191 / 250–252 / 181–182 |
+| the tour, 61 seconds | 200.7 (126) | 219.6 (31) | 184.2 (151) | 1.09× | 0.92× | 201–201 / 219–220 / 184–184 |
+
+2560 × 1405 (Unreal's window came out 2560 × 1440, the others' 2560 × 1405: Unreal draws 2.5% more pixels here):
+
+| View | Axcenity | Unity HDRP | Unreal 5.9 | Unity ÷ Axcenity | Unreal ÷ Axcenity |
+|---|---|---|---|---|---|
+| hero | 142.5 (108) | 164.7 (159) | 169.0 (150) | 1.16× | 1.19× |
+| mailbox | 142.7 (130) | 163.5 (158) | 182.8 (161) | 1.15× | 1.28× |
+| porch | 188.8 (138) | 167.5 (162) | 183.3 (163) | 0.89× | 0.97× |
+| truck | 172.2 (134) | 160.7 (155) | 164.2 (146) | 0.93× | 0.95× |
+| windmill | 204.9 (144) | 180.0 (162) | 161.4 (144) | 0.88× | 0.79× |
+| crane | 148.3 (124) | 173.4 (159) | 170.2 (149) | 1.17× | 1.15× |
+| the tour, 61 seconds | 161.6 (121) | 156.8 (31) | 173.6 (145) | 0.97× | 1.07× |
+
+The tour shot by shot, leaving out the half second after each cut (1920 × 1080, then 2560 × 1405):
+
+| Shot | Axcenity | Unity | Unreal | Axcenity 1405 | Unity 1405 | Unreal 1440 |
+|---|---|---|---|---|---|---|
+| hero | 184.0 (142) | 234.6 (221) | 182.3 (160) | 147.8 (122) | 163.3 (156) | 169.3 (150) |
+| mailbox | 173.5 (167) | 221.6 (202) | 183.9 (163) | 131.8 (126) | 153.4 (146) | 174.8 (155) |
+| porch | 224.8 (202) | 228.6 (204) | 187.9 (166) | 186.1 (169) | 159.3 (147) | 177.4 (158) |
+| truck | 199.1 (178) | 219.3 (191) | 172.0 (148) | 162.2 (156) | 153.3 (142) | 160.5 (142) |
+| windmill | 258.6 (216) | 276.2 (206) | 206.5 (147) | 222.7 (181) | 191.0 (152) | 196.6 (143) |
+| crane | 189.6 (176) | 244.3 (174) | 178.6 (160) | 149.2 (145) | 170.2 (148) | 169.9 (151) |
+
+What the machine was doing (the median runs, 1920 × 1080; at 2560 × 1405 the CPU and memory numbers are within a tenth):
+
+| | Axcenity | Unity HDRP | Unreal 5.9 |
+|---|---|---|---|
+| GPU frame | 3.99 to 5.28 ms | 3.76 to 4.28 ms | 4.75 to 5.54 ms |
+| GPU frame at 2560 × 1405 (Unreal 1440) | 4.70 to 6.82 ms | 5.43 to 6.11 ms | 5.10 to 5.88 ms |
+| CPU per frame | frame thread 3.92 to 4.62 ms | main 1.54 to 1.67 + render 2.35 to 2.83 ms | game 0.14 + render 0.72 to 0.75 + RHI 2.12 to 3.02 ms |
+| CPU time used | 2.2 to 2.9 cores | 4.9 to 6.8 cores | 1.2 to 1.5 cores |
+| Video memory (process) | 6.7 to 7.0 GB | 3.8 to 3.9 GB | 2.3 GB |
+| Memory | 5.4 to 5.5 GB | 1.5 GB | 1.1 GB |
+| Card power | 284 to 297 W | 242 to 264 W | 235 to 260 W |
+
+- **Unreal is behind at 1920 × 1080 and level or ahead at 2560 × 1405.** Its GPU frame grows by 0.26 to 0.46 ms with 1.7 times the pixels (1.8 for Unreal's window; hero 5.11 → 5.57 ms), Axcenity's by 0.71 to 1.56 ms and Unity's by 1.67 to 1.83. So most of Unreal's frame here doesn't depend on the window's size: about 4.5 ms (hero, worked out from the two sizes), against Axcenity's about 3 and Unity's about 1.6. With the engine's levels of detail and cull rules imposed (no Nanite) and every plant an instance its GPU culls and picks a level for, that fixed part is where Unreal's time goes. Which of its passes it is wasn't measured: a Shipping build has no GPU profiler.
+- **Where each is ahead**: at 2560 × 1405 Unreal in the hero and mailbox views and the tour (wide views over the plants, where Axcenity's scene pass costs most), Axcenity in the porch, truck and windmill views (close or sky-filled), Unity in the crane view; at 1920 × 1080 Unity in every view. Unreal's frames are the most even: its 1% lows are 77 to 89% of its averages, Axcenity's 63 to 91%; and in the tour Unity's cuts cost it a 1% low of 31.
+- **Unreal uses the least of the machine**: 1.1 to 1.5 cores (its game thread 0.14 ms, render thread 0.75 ms; the RHI thread, recording Vulkan, 2.1 to 3.3 ms), 2.3 to 2.5 GB of video memory and 1.1 GB of memory.
+- **Axcenity's video memory is 6.7 to 7.0 GB**, against 2.9 GB on 2026-11-27 (the same views, the same settings). What grew isn't measured here: a lead for the engine, beside the frame rates.
+- **Load** isn't compared: Unity's `load_ms` is its spawning of the instances (0.8 s), Unreal's the process's start to its first frame (0.9 s), and Axcenity's launch to first frame 4.3 s, three different things.
+- **Not done**: Unreal with Nanite, Lumen, virtual shadow maps or TSR (what a project made for Unreal would use; this port imposes the engine's rules instead), its ray tracing, the plants' sway (none in either port), the ablations (`ablate.sh` runs Axcenity and Unity only), and a look at Unreal's frame pass by pass.
+
 ## What these numbers don't cover
 
-- One scene, one machine, one driver. A scene with many lights, characters or indoor views would exercise other parts of both engines.
+- One scene, one machine, one driver. A scene with many lights, characters or indoor views would exercise other parts of the engines.
+- Unreal is set feature by feature too, and the engine's levels of detail and cull rules imposed on it, which is not how an Unreal project of this scene would be built (Nanite, Lumen, virtual shadow maps, TSR).
 - Unity's plants don't sway, and its shadows follow cut-outs. The first saves it work and the second costs it. The no-wind run above bounds the first.
 - HDRP is set to match the engine's settings feature by feature, not tuned by a Unity specialist, and the engine's levels of detail and cull rules are imposed on it. A project built for Unity would use its terrain's own trees and details, and would look and run differently.
 - The ablations and experiments are one run each (the three-run tables' ranges are within 2%).
