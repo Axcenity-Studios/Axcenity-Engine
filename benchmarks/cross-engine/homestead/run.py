@@ -42,6 +42,9 @@ UNITY_WINDOWS_PLAYER = UNITY_PROJECT / "Build-Windows/DesertHomesteadHDRP.exe"
 PROTON_HOME = Path(os.environ.get("HOMESTEAD_PROTON_HOME", Path.home() / ".local/share/proton-ge"))
 PROTON = Path(os.environ.get("HOMESTEAD_PROTON", PROTON_HOME / "GE-Proton11-14-x86_64/proton"))
 AXCENITY_PLAYER = ENGINE / "target/release/axcenity-player"
+# Cooks a project copy as opening it in the editor would (`--cook`): its
+# models and textures in the formats the GPU is given, in `.axcenity`.
+AXCENITY_EDITOR = ENGINE / "target/release/axcenity-editor"
 # HOMESTEAD_STILL names another copy of the standing-still project, to time
 # a change to the world (no clouds, no wind) the same way.
 STILL_PROJECT = Path(os.environ.get("HOMESTEAD_STILL", ENGINE / "target/bench-projects/Desert Homestead (still)"))
@@ -206,7 +209,31 @@ def frame_stats(times):
     }
 
 
+COOKED = set()
+
+
+def cook(project):
+    """Cooks a project copy once a run of this script, before it is timed.
+
+    The player draws an uncooked project too, from its source images: every
+    texture uncompressed. Desert Homestead then takes 7.0 GB of video memory
+    in place of 2.9, 5.5 GB of memory in place of 2.7 and 4.3 s to its
+    first frame in place of 1.1 (measured 2026-11-28 on copies made without
+    cooking). `axcenity-bench-check` cooks its copies the same way.
+    """
+    if project in COOKED:
+        return
+    if not AXCENITY_EDITOR.exists():
+        raise RuntimeError(f"{AXCENITY_EDITOR} is missing: cargo build --release -p axcenity-editor")
+    done = subprocess.run([AXCENITY_EDITOR, "--cook", str(project)], capture_output=True, text=True)
+    if done.returncode != 0:
+        raise RuntimeError(f"cooking {project} failed:\n{done.stdout}{done.stderr}")
+    print(f"  {project.name}: {done.stdout.strip().splitlines()[-1] if done.stdout.strip() else 'cooked'}", flush=True)
+    COOKED.add(project)
+
+
 def axcenity_run(name, project, frames, size, graphics, out):
+    cook(project)
     timeline = out / f"{name}.csv"
     log = out / f"{name}.log"
     started, sensors = launch(

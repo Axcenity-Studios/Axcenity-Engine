@@ -79,7 +79,7 @@ benchmarks/cross-engine/homestead/ablate.sh table                             # 
 benchmarks/cross-engine/homestead/ablate.sh world                             # the engine alone: no clouds, no wind, no foliage
 ```
 
-The Axcenity runs read the project copies the regression check makes (`target/bench-projects`; `axcenity-bench-check --only homestead` makes them). Keep the benchmark's window visible and in front: a covered Wayland window is not given frames.
+The Axcenity runs read the project copies the regression check makes (`target/bench-projects`; `axcenity-bench-check --only homestead` makes them). `run.py` cooks each copy (`axcenity-editor --cook`, so build the release editor too) before its first timed run: an uncooked copy draws every texture uncompressed, 7.0 GB of video memory in place of 2.9 (found 2026-11-28, when copies made by hand weren't cooked). Keep the benchmark's window visible and in front: a covered Wayland window is not given frames.
 
 ## Unity on Linux
 
