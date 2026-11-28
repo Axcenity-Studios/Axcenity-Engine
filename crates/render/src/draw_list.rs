@@ -1852,8 +1852,12 @@ pub struct PostProcessing {
     /// Off draws the scene as it is, with anything brighter than 1 clipped
     /// to white and no bloom.
     pub enabled: bool,
-    /// Multiplies the scene's brightness before tone mapping.
+    /// Multiplies the scene's brightness before tone mapping. Not used
+    /// while `auto_exposure` is on, which sets the exposure itself.
     pub exposure: f32,
+    /// Exposure that follows how bright the scene is
+    /// (`Lighting.AutoExposure`), or `None` for `exposure` as it is.
+    pub auto_exposure: Option<AutoExposure>,
     /// The curve that brings bright light down to what a screen can show.
     pub tone_mapping: ToneMapping,
     pub bloom_enabled: bool,
@@ -1868,10 +1872,37 @@ impl Default for PostProcessing {
         Self {
             enabled: true,
             exposure: 1.0,
+            auto_exposure: None,
             tone_mapping: ToneMapping::Classic,
             bloom_enabled: true,
             bloom_intensity: 0.35,
             bloom_threshold: 1.0,
+        }
+    }
+}
+
+/// How automatic exposure adapts (`Lighting`'s `ExposureCompensation`,
+/// `MinExposure`, `MaxExposure` and `ExposureAdaptationSpeed`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct AutoExposure {
+    /// Stops added to the exposure it picks: 1 twice as bright, -1 half.
+    pub compensation: f32,
+    /// How far it may darken a bright scene, in stops (0 or below).
+    pub min_stops: f32,
+    /// How far it may brighten a dark scene, in stops (0 or above).
+    pub max_stops: f32,
+    /// How quickly it follows a change: about this share of the way each
+    /// second, more as the gap is larger (1 adapts mostly in a second).
+    pub speed: f32,
+}
+
+impl Default for AutoExposure {
+    fn default() -> Self {
+        Self {
+            compensation: 0.0,
+            min_stops: -2.0,
+            max_stops: 2.0,
+            speed: 1.5,
         }
     }
 }

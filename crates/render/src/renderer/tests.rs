@@ -10,6 +10,7 @@ use glam::Mat4;
 mod alpha_cards;
 mod ambient_occlusion;
 mod anti_aliasing;
+mod auto_exposure;
 mod card_set;
 mod character_models_evidence;
 mod cloth;

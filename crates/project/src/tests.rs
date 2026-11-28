@@ -253,6 +253,10 @@ fn every_template_makes_a_project_that_loads_cleanly() {
             ToneMapping::Neutral,
             "{template:?}"
         );
+        assert!(
+            auto_exposure(&project.world),
+            "{template:?}: no automatic exposure"
+        );
         let parts = project.world.descendants(project.world.workspace()).len();
         match template {
             Template::Empty => assert_eq!(parts, 0),
@@ -394,6 +398,33 @@ fn tone_mapping(world: &World) -> ToneMapping {
         .and_then(|lighting| lighting.property("ToneMapping"))
         .and_then(Value::as_tone_mapping)
         .unwrap()
+}
+
+fn auto_exposure(world: &World) -> bool {
+    world
+        .get(world.lighting())
+        .and_then(|lighting| lighting.property("AutoExposure"))
+        .and_then(Value::as_bool)
+        .unwrap()
+}
+
+/// Worlds saved before automatic exposure have no `AutoExposure` and keep
+/// the fixed exposure they were made with, through a save too.
+#[test]
+fn a_world_saved_without_auto_exposure_keeps_a_fixed_exposure() {
+    let parent = temp_folder("fixed-exposure");
+    let folder = create_project(&parent, "Old").unwrap();
+    fs::write(
+        folder.join(WORLD_FILE),
+        r#"{"format_version": 1, "lighting": {"properties": {"Exposure": 1.5}}}"#,
+    )
+    .unwrap();
+    let project = load(&folder).unwrap();
+    assert!(project.problems.is_empty(), "{:?}", project.problems);
+    assert!(!auto_exposure(&project.world));
+    save_world(&folder, &project.world).unwrap();
+    assert!(!auto_exposure(&load(&folder).unwrap().world));
+    fs::remove_dir_all(parent).unwrap();
 }
 
 /// Worlds saved before tone mapping could be chosen have no `ToneMapping`,

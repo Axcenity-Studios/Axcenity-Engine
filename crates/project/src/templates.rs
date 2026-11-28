@@ -171,7 +171,8 @@ impl Template {
     }
 }
 
-// New worlds use Neutral tone mapping; a world saved without it is Classic.
+// New worlds use Neutral tone mapping and automatic exposure; a world saved
+// without them is Classic, with a fixed exposure.
 // The blank ones start under the default sky (`default_sky.rs`), with the
 // sun where its sun is, and with the default humanoid as their players'
 // character (`default_humanoid.rs`); `create_project_from` writes their files.
@@ -187,6 +188,7 @@ pub(super) const EMPTY_WORLD: &str = r#"{
   "lighting": {
     "properties": {
       "ToneMapping": "Neutral",
+      "AutoExposure": true,
       "SkyImage": "assets/sky/partly-cloudy-sky.hdr",
       "ClockTime": 10.52,
       "GeographicLatitude": -36.77
@@ -229,6 +231,7 @@ pub(super) const BASEPLATE_WORLD: &str = r#"{
   "lighting": {
     "properties": {
       "ToneMapping": "Neutral",
+      "AutoExposure": true,
       "SkyImage": "assets/sky/partly-cloudy-sky.hdr",
       "ClockTime": 10.52,
       "GeographicLatitude": -36.77
