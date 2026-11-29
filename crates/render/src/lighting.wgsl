@@ -1067,12 +1067,86 @@ fn ambient_specular(f0: vec3<f32>, roughness: f32, n_dot_v: f32) -> vec3<f32> {
     return f0 * ab.x + ab.y;
 }
 
+// `ambient_specular` with the light lost between microfacets given back,
+// as `specular_energy_at` does for lamps and the sun, but measured by this
+// fit's own albedo for a white f0 (ab.x + ab.y): so a white metal of any
+// roughness reflects all of an even sky, as it should (a white furnace).
+// The Standard model's.
+fn ambient_specular_whole(f0: vec3<f32>, roughness: f32, n_dot_v: f32) -> vec3<f32> {
+    let albedo = clamp(1.0 - 0.55 * roughness, 0.05, 1.0);
+    return ambient_specular(f0, roughness, n_dot_v) * (1.0 + f0 * (1.0 / albedo - 1.0));
+}
+
+// GGX with one bounce off the microfacets loses the light that bounces
+// between them before it leaves, so rough surfaces, rough metals most,
+// came out darker than they are: a white roughness-1 metal seen head-on
+// reflected under a third of the light reaching it. Scaling the specular
+// lobe by 1 + f0 (1 / E - 1), where E is the lobe's single-scattering
+// albedo for a white f0, gives that light back (Fdez-Agüera 2019, as
+// Filament has it, and as Unity HDRP does); smooth surfaces (E near 1)
+// are left as they were. E is `SPECULAR_ALBEDO`: GGX with Smith's
+// height-correlated masking, by the cosine to the viewer (columns, 0 to
+// 1) and roughness (rows, 0 to 1), integrated over the hemisphere. The
+// render test `the_specular_albedo_table_is_ggx_integrated` recomputes it
+// and prints it again if it is wrong. The Standard model's sun and lamps
+// (`shade`); its sky reflection is made whole by `ambient_specular_whole`,
+// and skin, hair, cloth and water keep their own.
+const SPECULAR_COLUMNS: u32 = 16u;
+const SPECULAR_ROWS: u32 = 8u;
+const SPECULAR_ALBEDO: array<f32, 128> = array<f32, 128>(
+    1.0000, 1.0000, 1.0000, 1.0000, 1.0000, 1.0000, 1.0000, 1.0000, 1.0000, 1.0000, 1.0000, 1.0000, 1.0000, 1.0000, 1.0000, 1.0000,
+    0.8821, 0.9473, 0.9841, 0.9927, 0.9958, 0.9972, 0.9981, 0.9985, 0.9990, 0.9991, 0.9992, 0.9995, 0.9999, 0.9999, 1.0000, 1.0000,
+    0.9340, 0.8837, 0.8923, 0.9218, 0.9454, 0.9611, 0.9713, 0.9780, 0.9826, 0.9857, 0.9879, 0.9893, 0.9899, 0.9905, 0.9917, 0.9918,
+    0.9537, 0.9113, 0.8762, 0.8655, 0.8688, 0.8783, 0.8894, 0.9012, 0.9134, 0.9235, 0.9315, 0.9384, 0.9442, 0.9491, 0.9531, 0.9564,
+    0.9564, 0.9156, 0.8685, 0.8342, 0.8129, 0.8046, 0.8011, 0.8021, 0.8061, 0.8120, 0.8189, 0.8262, 0.8337, 0.8411, 0.8481, 0.8547,
+    0.9504, 0.8960, 0.8312, 0.7870, 0.7546, 0.7301, 0.7116, 0.6978, 0.6879, 0.6810, 0.6766, 0.6742, 0.6734, 0.6739, 0.6754, 0.6778,
+    0.9387, 0.8607, 0.7775, 0.7200, 0.6751, 0.6388, 0.6087, 0.5834, 0.5620, 0.5437, 0.5279, 0.5143, 0.5025, 0.4923, 0.4835, 0.4758,
+    0.9229, 0.8161, 0.7148, 0.6416, 0.5845, 0.5379, 0.4989, 0.4656, 0.4368, 0.4115, 0.3891, 0.3692, 0.3513, 0.3350, 0.3203, 0.3069,
+);
+
+// 1 + f0 (1 / E - 1) for a lobe of `roughness` seen at `n_dot_v` (the
+// table, read between its entries).
+fn specular_energy_at(f0: vec3<f32>, roughness: f32, n_dot_v: f32) -> vec3<f32> {
+    let x = clamp(n_dot_v, 0.0, 1.0) * f32(SPECULAR_COLUMNS - 1u);
+    let y = clamp(roughness, 0.0, 1.0) * f32(SPECULAR_ROWS - 1u);
+    let x0 = min(u32(x), SPECULAR_COLUMNS - 2u);
+    let y0 = min(u32(y), SPECULAR_ROWS - 2u);
+    let fx = x - f32(x0);
+    let fy = y - f32(y0);
+    let at = y0 * SPECULAR_COLUMNS + x0;
+    let top = mix(SPECULAR_ALBEDO[at], SPECULAR_ALBEDO[at + 1u], fx);
+    let bottom = mix(SPECULAR_ALBEDO[at + SPECULAR_COLUMNS],
+        SPECULAR_ALBEDO[at + SPECULAR_COLUMNS + 1u], fx);
+    let albedo = clamp(mix(top, bottom, fy), 0.05, 1.0);
+    return 1.0 + f0 * (1.0 / albedo - 1.0);
+}
+
 // How a surface reflects light arriving from direction `l`: the diffuse and
-// specular parts together, times the cosine of the angle of arrival.
-// Multiply by the light's color to get what the surface gives back.
+// specular parts together, times the cosine of the angle of arrival, the
+// specular part with the light lost between microfacets given back
+// (`specular_energy`). Multiply by the light's color to get what the
+// surface gives back.
 fn shade(
     n: vec3<f32>, v: vec3<f32>, l: vec3<f32>,
     base_color: vec3<f32>, metalness: f32, roughness: f32, f0: vec3<f32>,
+) -> vec3<f32> {
+    let energy = specular_energy_at(f0, roughness, max(dot(n, v), 0.0001));
+    return shade_lobes(n, v, l, base_color, metalness, roughness, f0, energy);
+}
+
+// `shade` without its energy compensation, as the cloth model has it, so
+// garments draw as they were fitted.
+fn shade_single(
+    n: vec3<f32>, v: vec3<f32>, l: vec3<f32>,
+    base_color: vec3<f32>, metalness: f32, roughness: f32, f0: vec3<f32>,
+) -> vec3<f32> {
+    return shade_lobes(n, v, l, base_color, metalness, roughness, f0, vec3<f32>(1.0));
+}
+
+// `shade`, its specular part scaled by `energy`.
+fn shade_lobes(
+    n: vec3<f32>, v: vec3<f32>, l: vec3<f32>,
+    base_color: vec3<f32>, metalness: f32, roughness: f32, f0: vec3<f32>, energy: vec3<f32>,
 ) -> vec3<f32> {
     let h = normalize(v + l);
     let n_dot_l = max(dot(n, l), 0.0);
@@ -1081,7 +1155,7 @@ fn shade(
     let v_dot_h = max(dot(v, h), 0.0);
     let fresnel = fresnel_schlick(v_dot_h, f0);
     let specular = distribution_ggx(n_dot_h, roughness) * geometry_smith(n_dot_v, n_dot_l, roughness)
-        * fresnel / (4.0 * n_dot_v * n_dot_l + 0.0001);
+        * fresnel / (4.0 * n_dot_v * n_dot_l + 0.0001) * energy;
     // Light that isn't reflected enters the surface and scatters (metals absorb it).
     let diffuse = (1.0 - fresnel) * (1.0 - metalness) * base_color / PI;
     return (diffuse + specular) * n_dot_l;
@@ -2399,7 +2473,7 @@ fn shade_surface(
     // Light from the sky, and a little flat ambient light on top.
     let reflection = reflect(-v, n);
     let environment = frame.sky_top.w;
-    let reflectance = ambient_specular(f0, roughness, n_dot_v);
+    let reflectance = ambient_specular_whole(f0, roughness, n_dot_v);
     let diffuse_color = base_color * (1.0 - metalness);
     let ambient = occlusion * (
         frame.ambient.rgb * (diffuse_color + reflectance)
