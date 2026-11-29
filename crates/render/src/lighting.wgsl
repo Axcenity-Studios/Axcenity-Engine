@@ -1072,6 +1072,17 @@ fn ambient_specular(f0: vec3<f32>, roughness: f32, n_dot_v: f32) -> vec3<f32> {
 // fit's own albedo for a white f0 (ab.x + ab.y): so a white metal of any
 // roughness reflects all of an even sky, as it should (a white furnace).
 // The Standard model's.
+// How much of the sky's and probes' reflection a point with ambient
+// `occlusion` keeps (RP3; Lagarde and de Rousiers, "Moving Frostbite to
+// PBR", 2014): a smooth surface's reflection is a narrow cone, mostly
+// blocked only where the point is deeply occluded or seen edge-on, so it
+// keeps more than its diffuse light; a rough one's is as wide as its
+// diffuse light and keeps as much.
+fn specular_occlusion(n_dot_v: f32, occlusion: f32, roughness: f32) -> f32 {
+    let alpha = roughness * roughness;
+    return saturate(pow(n_dot_v + occlusion, exp2(-16.0 * alpha - 1.0)) - 1.0 + occlusion);
+}
+
 fn ambient_specular_whole(f0: vec3<f32>, roughness: f32, n_dot_v: f32) -> vec3<f32> {
     let albedo = clamp(1.0 - 0.55 * roughness, 0.05, 1.0);
     return ambient_specular(f0, roughness, n_dot_v) * (1.0 + f0 * (1.0 / albedo - 1.0));
@@ -1210,7 +1221,8 @@ fn see_through_specular(
     }
     let environment = frame.sky_top.w;
     let reflectance = ambient_specular_whole(f0, roughness, n_dot_v);
-    return reflected + occlusion * reflectance * (frame.ambient.rgb
+    return reflected + specular_occlusion(n_dot_v, occlusion, roughness) * reflectance
+        * (frame.ambient.rgb
         + traced_reflected(world_position, reflect(-v, n), roughness, environment, pixel, false));
 }
 
@@ -2528,10 +2540,9 @@ fn shade_surface(
     let environment = frame.sky_top.w;
     let reflectance = ambient_specular_whole(f0, roughness, n_dot_v);
     let diffuse_color = base_color * (1.0 - metalness);
-    let ambient = occlusion * (
-        frame.ambient.rgb * (diffuse_color + reflectance)
-        + surrounding_diffuse(world_position, n, environment) * diffuse_color
-        + traced_reflected(world_position, reflection, roughness, environment, pixel, solid)
-            * reflectance);
+    let ambient = occlusion * (frame.ambient.rgb
+        + surrounding_diffuse(world_position, n, environment)) * diffuse_color
+        + specular_occlusion(n_dot_v, occlusion, roughness) * reflectance * (frame.ambient.rgb
+        + traced_reflected(world_position, reflection, roughness, environment, pixel, solid));
     return sun + lit + ambient;
 }
