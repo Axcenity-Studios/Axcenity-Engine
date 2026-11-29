@@ -88,7 +88,7 @@ A Rust workspace of 46 crates (`core` Instance tree in a generational arena, no 
 | Half-resolution AO, traced shadows at half (#447), AO rays (#452) | 1 | Merged 2026-11-28 | — | — | — | — | — | existing | — |
 | Clouds traced at half size, then per pixel | 1 | `cloud_trace.rs` (0.04 to 0.44 ms) | — | — | — | — | — | existing | — |
 | Volumetric fog at froxel resolution | 1 | `volumetric_fog.wgsl` (0.38 ms against Unity's 0.88) | — | — | — | — | — | existing | — |
-| Transient targets, resources alive only while used | 1 | `FrameTargets` (ADR-0013) | No aliasing between passes (no render graph, ADR-0009) | Not planned while ADR-0009 stands | — | — | — | — | — |
+| Transient targets, resources alive only while used | 1 | `FrameTargets` (ADR-0009) | No aliasing between passes (no render graph, ADR-0009) | Not planned while ADR-0009 stands | — | — | — | — | — |
 
 ## Phase 7: resolution, anti-aliasing, upscaling
 
@@ -216,6 +216,23 @@ Status **1** since PI-5 (was 5): View > Panels > Performance Advisor (`editor-ad
 | 64 km² world | 3 | Streaming world (4 km) | PI-8 |
 | 128 to 256 clients | 3 | `axcenity-bots` | PI-8 |
 | 30 GB of assets, large editor scenes, 24-hour run | 5 | — | P2: needs the owner's assets and machine |
+
+## PI-13: where existing systems stop scaling
+
+Measured in the container on 2026-11-29 (numbers in [baselines.md](baselines.md#pi-13-scalability-limits)). Each system's load was stepped up until it stopped scaling or the step was big enough to say it doesn't stop within reach. Container times are about 2.5× the owner's desktop for CPU work. GPU-side limits (cascades, the texture budget's shrinking, anti-aliasing and upscaling cost) can't be measured on lavapipe and stay with the benchmark requests. "Cause" is from timers where a section is named, and from reading the code where it says so.
+
+| System | Load stepped | Scales? | Limit and cause | Next |
+|---|---|---|---|---|
+| Streaming partition | 10k to 400k parts, 200 to 8,000 units | Yes | A split from scratch is linear (about 0.57 µs a part, 227 ms at 400k), and happens only for a new world or when patching gives up. After PI-7 a tree edit costs about 0.02 ms at any size. The refresh with nothing moved grows with units (0.4 ms at 8,000 units: it looks at every unit's bounds) and would reach 1 ms near a million parts | Nothing now |
+| Retained draw list (`scene::DrawCache`) | 10k to 200k still parts | Linear, but in all parts, not in what changed | About 0.5 µs a part every frame with nothing changing (25 ms at 50k, 101 ms at 200k in the container). From the code, not split by timer: the cache visits every kept entry each frame (`World::get`, the revision check, and streaming's hidden check when streaming is on) and copies its items into a new `DrawList` | **Measured limit.** Keep still parts' items in shared groups between frames, as plants already are (`DrawList::chunks`), so a still frame copies none of them. P1, after PI-6 |
+| Renderer frame thread (culling, batches, uploads, materials) | 8k to 161k items drawn | Linear in items | 7 → 87 ms from 10k to 200k parts. The largest section is Culling and batches (about 0.19 µs an item, 38 ms at 200k), then Uploads (instance data written each frame, 16.6 ms) and Materials (10.7 ms). Each item is looked at one by one every frame | **Measured limit.** The same change as the row above, carried into the renderer: cull, batch and keep instances per group of still items (the "Hierarchical spatial culling" row's proposal). P1, after PI-6 |
+| Instancing | 10k to 200k parts of the same few kinds | Yes | 36 → 51 batches and 84 → 110 draw calls for 20× the parts | Nothing now |
+| Shadow caster culling | 30k to 400k casters | Yes | Casters drawn stay at about 11,000 as the world grows; the rest are culled | Nothing now |
+| Interest management (per player) | 1 to 64 players on the streaming world | No, in its worst frames | One shared 0.2 s tick (`net::streaming::Streams::frame`): every player's reconcile and rebuild run on the same frame, about 0.75 ms a player, so 26 to 29 ms every 0.2 s at 32 players and 46 to 77 ms at 64. A `RequestStreamAroundAsync` from anyone makes everyone tick early | **Measured limit.** Spread players' ticks over the 0.2 s (each their own offset) and let a region request hurry only its own player. PI-12, next |
+| Streaming a teleport to many players | Every player teleported at once (the tour does), 8 to 64 | No | `CREATES_PER_FRAME` (1,000) is per player, so a wave of teleports sends everyone's at once: 34 ms at 8 players, 63 at 16, 159 at 32, 280 at 64 | **Measured limit.** A server-wide budget a frame shared among the players waiting, so a wave spreads over frames. PI-12, next |
+| Delta replication (the replicator's compare and messages) | 1 to 64 players | Yes, for the median | Network send's median grows 2.73 → 6.21 ms (about 0.055 ms a player); bytes stay about 1.1 KB a player a frame. The fixed 2.7 ms is the comparison of the whole world, paid once whatever the player count | PI-12 looks at the fixed part |
+| Physics with players' characters | 1 to 64 | Yes | 1.85 → 2.26 ms | Nothing now |
+| Joining | 1 to 64 at once | Yes | All in within 4 to 6 frames; the snapshot grows 171 → 239 KB | Nothing now |
 
 ## Summary of statuses
 

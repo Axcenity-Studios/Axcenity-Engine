@@ -89,3 +89,38 @@ Container, release builds of the PI-1b merge base `f648847` (before) and the PI-
 
 Where the worst frames went, from laps inside Network send before the change: a full partition split for a character's spawn ForceField going (33 to 36 ms), and each teleport's tick (10 to 17 ms: about 2,700 `replicate::create`s at 2 µs, copying them again into 256-Instance messages 3.5 ms, going over the player's units 1 ms). After it, each teleport costs 6.5 to 8.4 ms over two or three frames. The steady cost left is the replicator's comparison (most of the 2.8 ms median Network send) and each player's tick (about 5 ms every 0.2 s: going over their units' members), recorded for PI-12 and PI-13.
 
+
+### PI-13: scalability limits
+
+Container (4 vCPU, lavapipe), release builds of `perf/scalability-limits` (on top of the PI-5 branch), 2026-11-29. One run each; the partition and draw rows are medians over their frames.
+
+**The streaming partition** (`core/src/streaming/scaling_tests.rs`, `cargo test -p axcenity-core --release -- --ignored bench_partition_scaling --nocapture`, sizes from `BENCH_SIZES`): Models of 50 parts and Folders of 5,000, streaming on, medians of 21. Milliseconds.
+
+| Parts | Units | Split from scratch | Refresh, nothing moved | One part moved | A Model reparented | A part added | Summary |
+|---|---|---|---|---|---|---|---|
+| 10,000 | 200 | 4.95 | 0.004 | 0.002 | 0.006 | 0.000 | 0.001 |
+| 50,000 | 1,000 | 26.2 | 0.033 | 0.021 | 0.021 | 0.001 | 0.004 |
+| 100,000 | 2,000 | 55.3 | 0.079 | 0.048 | 0.025 | 0.001 | 0.010 |
+| 200,000 | 4,000 | 113 | 0.190 | 0.100 | 0.021 | 0.001 | 0.022 |
+| 400,000 | 8,000 | 227 | 0.399 | 0.231 | 0.022 | 0.001 | 0.036 |
+
+**The draw list and the renderer's CPU** (`player/src/bench_tests.rs` `bench_scaling_parts`, `cargo test -p axcenity-player --release -- --ignored bench_scaling_parts --nocapture --test-threads 1`): a grid of still parts with a street-level camera at one edge, High, 320 × 180 (so the GPU is out of it), the retained draw list on (the default), 10 frames after 3 of warm-up. Milliseconds of the frame's thread; sections under 0.5 ms at every size left out.
+
+| Parts | Drawn / culled | Batches | Draw calls | Casters drawn | `build_draw_list` | Culling and batches | Uploads | Materials | Levels of detail | Renderer, all sections |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 10,000 | 8,203 / 1,798 | 36 | 84 | 10,219 | 2.60 | 1.96 | 0.63 | 0.73 | 0.59 | 6.97 |
+| 50,000 | 40,562 / 9,439 | 44 | 96 | 11,361 | 25.2 | 8.03 | 3.92 | 2.72 | 1.36 | 21.7 |
+| 100,000 | 80,931 / 19,070 | 48 | 104 | 11,288 | 50.1 | 20.4 | 7.52 | 5.33 | 4.54 | 46.8 |
+| 200,000 | 161,266 / 38,735 | 51 | 110 | 11,265 | 101 | 38.3 | 16.6 | 10.7 | 4.94 | 87.4 |
+
+**Players on the streaming world** (`target/release/axcenity-server /home/user/streaming --bench 600 --bench-clients <n> --max-players 128 --no-port-map`, `AXCENITY_BENCH_TIMELINE` for 16 to 64; the world's `tour.server.lua` teleports every player at once every 5 s, so two teleport waves land in the 600 frames). Without `--max-players` the game's own `MaxPlayers` (8) turns the rest away, so the first 32 run was really 8.
+
+| Players | Median frame | p95 | Worst | Network send median / worst | Physics median | 1% low | 0.1% low | Bytes a frame to all | Snapshot |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | 4.71 ms | 6.31 | 13.5 | 2.73 / 11.4 | 1.85 | 99.6 fps | 74.3 | 988 | 171 KB |
+| 8 | 5.20 | 10.7 | 36.3 | 3.14 / 34.2 | 1.90 | 34.8 | 27.5 | 8,045 | 179 KB |
+| 16 | 5.39 | 16.2 | 65.3 | 3.31 / 63.0 | 1.87 | 19.6 | 15.3 | 16,386 | 187 KB |
+| 32 | 6.69 | 28.5 | 162 | 4.37 / 159 | 2.12 | 9.5 | 6.2 | 33,975 | 205 KB |
+| 64 | 8.74 | 53.0 | 283 | 6.21 / 280 | 2.26 | 5.0 | 3.5 | 73,466 | 239 KB |
+
+From the timelines: every twelfth frame (the streaming tick, 0.2 s) costs about 0.75 ms a player in Network send, all on that one frame (26 to 29 ms at 32 players, 46 to 77 ms at 64); and the teleport wave's three frames cost 63 / 45 / 45 ms at 16 players, 129 / 88 / 85 at 32 and 280 / 178 / 174 at 64. See [matrix.md](matrix.md#pi-13-where-existing-systems-stop-scaling) for what each limit is.
