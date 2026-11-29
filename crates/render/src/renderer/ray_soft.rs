@@ -3,16 +3,28 @@
 //! hierarchies (BVHs) built on the CPU, for ray traced GI on a GPU without
 //! hardware ray queries (`ray_soft.wgsl` walks them in a compute shader).
 //!
-//! - Each mesh gets a BVH of its own the first frame it's wanted, from its
-//!   simplest level of detail (GI's light is soft, so the simplest copy
-//!   does), up to [`TRIANGLES_PER_FRAME`] triangles a frame; until then its
-//!   items are left out. A caller's mesh whose version changes is built
-//!   again.
-//! - The items' own BVH (the top one) is made again each frame over their
-//!   boxes, and written to the GPU only when it changed.
+//! - Each mesh gets a BVH of its own, from its simplest level of detail
+//!   (GI's light is soft, so the simplest copy does): small ones on the
+//!   frame's thread, up to [`TRIANGLES_PER_FRAME`] triangles a frame, the
+//!   rest on rayon's pool, joining a later frame; until then its items are
+//!   left out. A caller's mesh whose version changes is built again.
+//! - The items are those within reach of the camera's place rounded to a
+//!   grid of [`REACH_STEPS`] steps across the reach (with that step's
+//!   half-diagonal added, so nothing within reach of the camera itself is
+//!   left out): the set, and the items' own BVH (the top one) made over
+//!   their boxes, change only when the camera crosses a step, and the top
+//!   BVH is written to the GPU only then.
 //! - Everything is one storage buffer of `vec4`s, laid out as
-//!   `ray_soft.wgsl` says: the meshes first, rewritten only when one comes
-//!   or goes, then the items and the top BVH.
+//!   `ray_soft.wgsl` says: the meshes first, each new one written after the
+//!   last (a forgotten one leaves a hole, closed up only once holes are
+//!   more than half of the meshes' part), then the items and the top BVH.
+//!
+//! Before 2026-11-29 every new mesh was built in the frame (up to 100,000
+//! triangles) and every mesh that came or went had the whole meshes' part
+//! laid out and written again, and the items changed whenever one crossed
+//! the reach: the Desert Homestead tour with GI traced in software held
+//! its frame thread up about 17 ms some five times a second (1% lows of 30
+//! frames a second, Paul's PC).
 //! - Left out, unlike the hardware's scene: posed (skinned) characters, as
 //!   their rest pose would put them in the wrong place; swaying plants keep
 //!   their still shape; a cut-out's holes are guessed (half its triangles'
@@ -27,9 +39,13 @@ use super::ray_tracing::{SurfaceRaw, Surfaces, mask_of, surface_of};
 use super::{Draw, GpuMesh, MeshKey};
 use crate::draw_list::Shape;
 
-/// The most triangles made into new BVHs in one frame. One mesh bigger
-/// than this is still built whole, on a frame of its own.
-pub(super) const TRIANGLES_PER_FRAME: u64 = 100_000;
+/// The most triangles made into new BVHs on the frame's thread in one
+/// frame; a mesh that doesn't fit what's left is built on rayon's pool.
+pub(super) const TRIANGLES_PER_FRAME: u64 = 4_000;
+
+/// How many steps across the reach the camera's place is rounded to for
+/// choosing the items.
+pub(super) const REACH_STEPS: f32 = 16.0;
 
 /// Triangles in a mesh BVH's leaf, and items in the top one's.
 const LEAF_TRIANGLES: usize = 4;
@@ -54,9 +70,13 @@ pub(super) struct SoftStats {
     pub(super) meshes: u32,
     /// Their triangles.
     pub(super) triangles: u64,
-    /// Meshes wanted but not built yet (waiting for the per-frame budget,
-    /// or past the buffer's size).
+    /// Meshes wanted but not built yet (being built on rayon's pool, or
+    /// past the buffer's size).
     pub(super) meshes_waiting: u32,
+    /// Words of the meshes' part left by meshes since forgotten.
+    pub(super) holes: u32,
+    /// Words written to the GPU this frame (the header's one at least).
+    pub(super) words_written: u64,
 }
 
 /// A node of a BVH as it's built: its box, and either its first child's
@@ -101,16 +121,29 @@ struct Item {
     cut_out: bool,
 }
 
+/// A mesh's BVH built on rayon's pool.
+struct Built {
+    key: MeshKey,
+    bvh: MeshBvh,
+}
+
 /// The software scene: the meshes' BVHs and the buffer the GPU walks.
 pub(super) struct SoftScene {
     meshes: FxHashMap<MeshKey, MeshBvh>,
-    /// Where each mesh starts in the buffer (in words), while laid out.
+    /// Where each mesh starts in the buffer (in words).
     placed: FxHashMap<MeshKey, u32>,
-    /// The meshes' part of the buffer, from word 1, as last written; `None`
-    /// once a mesh came or went.
-    mesh_words: Option<usize>,
+    /// The word after the last mesh's: where the items' part starts.
+    mesh_end: u32,
+    /// Words of the meshes' part no mesh uses any more.
+    holes: usize,
+    /// Meshes being built on rayon's pool, by the version asked for.
+    building: FxHashMap<MeshKey, u64>,
+    send: std::sync::mpsc::Sender<Built>,
+    built: std::sync::mpsc::Receiver<Built>,
     /// The items' part (the items and the top BVH) as last written.
     tail: Vec<Word>,
+    /// Where it was written from.
+    tail_start: u32,
     /// The items it was made from.
     items: Vec<Item>,
     buffer: wgpu::Buffer,
@@ -124,11 +157,17 @@ pub(super) struct SoftScene {
 impl SoftScene {
     pub(super) fn new(device: &wgpu::Device) -> Self {
         let capacity = 1024;
+        let (send, built) = std::sync::mpsc::channel();
         Self {
             meshes: FxHashMap::default(),
             placed: FxHashMap::default(),
-            mesh_words: None,
+            mesh_end: 1,
+            holes: 0,
+            building: FxHashMap::default(),
+            send,
+            built,
             tail: Vec::new(),
+            tail_start: 1,
             items: Vec::new(),
             buffer: scene_buffer(device, capacity),
             capacity,
@@ -159,6 +198,23 @@ impl SoftScene {
             .max_storage_buffer_binding_size
             .min(limits.max_buffer_size)
             / 16) as usize;
+        // What rayon's pool built since the last frame.
+        let mut new_meshes: Vec<MeshKey> = Vec::new();
+        let arrived: Vec<Built> = self.built.try_iter().collect();
+        for Built { key, mut bvh } in arrived {
+            if self.building.get(&key) != Some(&bvh.version) {
+                continue;
+            }
+            self.building.remove(&key);
+            bvh.last_used = frame;
+            self.take_in(key, bvh);
+            new_meshes.push(key);
+        }
+        // The camera's place on the reach's grid, and the reach from it
+        // that holds everything within `reach` of the camera.
+        let step = (reach / REACH_STEPS).max(1.0);
+        let anchor = (camera / step).round() * step;
+        let reach = reach + step * 0.5 * 3f32.sqrt();
         let mut budget = TRIANGLES_PER_FRAME;
         let mut waiting = 0;
         let mut mesh_total: usize = self.meshes.values().map(|bvh| bvh.words.len()).sum();
@@ -177,7 +233,7 @@ impl SoftScene {
                 continue;
             };
             let (center, radius) = gpu.bounds.sphere(item.transform);
-            if center.distance(camera) - radius > reach {
+            if center.distance(anchor) - radius > reach {
                 continue;
             }
             let to_mesh = item.transform.inverse();
@@ -188,18 +244,31 @@ impl SoftScene {
                 continue;
             };
             if !built {
-                let (triangles, size) = triangles_of(&item.shape);
-                // Half the buffer at most, leaving the rest for the items.
-                let fits = mesh_total + size < most_words / 2;
-                if (triangles > budget && budget < TRIANGLES_PER_FRAME) || !fits {
-                    waiting += 1;
+                waiting += 1;
+                if self.building.get(&key) == Some(&version) {
                     continue;
                 }
-                budget = budget.saturating_sub(triangles);
-                let built = build_mesh(&item.shape, version, frame);
-                mesh_total += built.words.len();
-                self.meshes.insert(key, built);
-                self.mesh_words = None;
+                let (triangles, size) = triangles_of(&item.shape);
+                // Half the buffer at most, leaving the rest for the items.
+                if mesh_total + size >= most_words / 2 {
+                    continue;
+                }
+                mesh_total += size;
+                if triangles > budget {
+                    // Too big for what's left of this frame: on the pool.
+                    self.building.insert(key, version);
+                    let (shape, send) = (item.shape.clone(), self.send.clone());
+                    rayon::spawn(move || {
+                        let bvh = build_mesh(&shape, version, frame);
+                        let _ = send.send(Built { key, bvh });
+                    });
+                    continue;
+                }
+                waiting -= 1;
+                budget -= triangles;
+                self.building.remove(&key);
+                self.take_in(key, build_mesh(&item.shape, version, frame));
+                new_meshes.push(key);
             }
             let bvh = &self.meshes[&key];
             let (low, high) = world_box(item.transform, bvh.low, bvh.high);
@@ -217,48 +286,52 @@ impl SoftScene {
             ));
         }
 
-        // Meshes nothing has wanted for a while are freed.
-        let before = self.meshes.len();
-        self.meshes
-            .retain(|_, bvh| frame.saturating_sub(bvh.last_used) < FORGET_AFTER);
-        if self.meshes.len() != before {
-            self.mesh_words = None;
+        // Meshes nothing has wanted for a while are freed, leaving holes.
+        let placed = &mut self.placed;
+        let holes = &mut self.holes;
+        self.meshes.retain(|key, bvh| {
+            let keep = frame.saturating_sub(bvh.last_used) < FORGET_AFTER;
+            if !keep && placed.remove(key).is_some() {
+                *holes += bvh.words.len();
+            }
+            keep
+        });
+        // Each new mesh goes after the last; once holes are more than half
+        // of the meshes' part, it's laid out again from the start.
+        let live = (self.mesh_end as usize - 1).saturating_sub(self.holes);
+        let relaid = self.holes > 0 && self.holes > live;
+        let mut writes: Vec<MeshKey> = Vec::new();
+        if relaid {
+            self.placed.clear();
+            self.mesh_end = 1;
+            self.holes = 0;
+            let keys: Vec<MeshKey> = self.meshes.keys().copied().collect();
+            for key in keys {
+                self.placed.insert(key, self.mesh_end);
+                self.mesh_end += self.meshes[&key].words.len() as u32;
+                writes.push(key);
+            }
+        } else {
+            for key in new_meshes {
+                self.placed.insert(key, self.mesh_end);
+                self.mesh_end += self.meshes[&key].words.len() as u32;
+                writes.push(key);
+            }
         }
 
-        // The meshes' part, laid out again when one came or went.
-        let mut mesh_part = None;
-        if self.mesh_words.is_none() {
-            let mut words = Vec::new();
-            self.placed.clear();
-            for (key, bvh) in &self.meshes {
-                let base = 1 + words.len() as u32;
-                self.placed.insert(*key, base);
-                words.extend(bvh.words.iter().enumerate().map(|(index, word)| {
-                    // A node's first child or thing moves along with it.
-                    if index < bvh.nodes * 2 && index.is_multiple_of(2) {
-                        let first = word[3].to_bits() + base;
-                        [word[0], word[1], word[2], f32::from_bits(first)]
-                    } else {
-                        *word
-                    }
-                }));
-            }
-            self.mesh_words = Some(words.len());
-            mesh_part = Some(words);
-        }
-        let tail_start = 1 + self.mesh_words.unwrap_or(0);
+        let tail_start = self.mesh_end;
         // The same items over the same meshes keep their part as it is.
-        let unchanged = mesh_part.is_none() && items == self.items;
+        let unchanged = !relaid && tail_start == self.tail_start && items == self.items;
         let tail = if unchanged {
             std::mem::take(&mut self.tail)
         } else {
-            self.tail_words(&items, tail_start as u32)
+            self.tail_words(&items, tail_start)
         };
         let header: Word = if items.is_empty() {
             [0.0; 4]
         } else {
             // The top BVH's root is after the items.
-            let root = tail_start + 4 * items.len();
+            let root = tail_start as usize + 4 * items.len();
             [
                 f32::from_bits(root as u32),
                 f32::from_bits(items.len() as u32),
@@ -267,29 +340,38 @@ impl SoftScene {
             ]
         };
 
-        let total = tail_start + tail.len();
+        let total = tail_start as usize + tail.len();
+        let mut rewrite_tail = !unchanged;
         if total > self.capacity {
             self.capacity = total.next_power_of_two();
             self.buffer = scene_buffer(device, self.capacity);
             // Everything is written again into the new buffer.
-            if mesh_part.is_none() {
-                mesh_part = Some(self.laid_out_meshes());
-            }
+            writes = self.placed.keys().copied().collect();
+            rewrite_tail = true;
         }
         queue.write_buffer(&self.buffer, 0, bytemuck::bytes_of(&header));
-        if let Some(words) = &mesh_part
-            && !words.is_empty()
-        {
-            queue.write_buffer(&self.buffer, 16, bytemuck::cast_slice(words));
+        let mut words_written = 1;
+        for key in &writes {
+            let words = placed_words(&self.meshes[key], self.placed[key]);
+            words_written += words.len() as u64;
+            if !words.is_empty() {
+                queue.write_buffer(
+                    &self.buffer,
+                    16 * u64::from(self.placed[key]),
+                    bytemuck::cast_slice(&words),
+                );
+            }
         }
-        if (mesh_part.is_some() || !unchanged) && !tail.is_empty() {
+        if rewrite_tail && !tail.is_empty() {
+            words_written += tail.len() as u64;
             queue.write_buffer(
                 &self.buffer,
-                16 * tail_start as u64,
+                16 * u64::from(tail_start),
                 bytemuck::cast_slice(&tail),
             );
         }
         self.tail = tail;
+        self.tail_start = tail_start;
         let item_count = items.len() as u32;
         self.items = items;
         self.surfaces.write(device, queue, surfaces);
@@ -302,7 +384,19 @@ impl SoftScene {
                 .map(|bvh| u64::from(bvh.triangles))
                 .sum(),
             meshes_waiting: waiting,
+            holes: self.holes as u32,
+            words_written,
         };
+    }
+
+    /// Keeps `bvh` as `key`'s; a version it replaces leaves a hole where it
+    /// was written.
+    fn take_in(&mut self, key: MeshKey, bvh: MeshBvh) {
+        if let Some(old) = self.meshes.insert(key, bvh)
+            && self.placed.remove(&key).is_some()
+        {
+            self.holes += old.words.len();
+        }
     }
 
     /// The key, version and whether it's built of the mesh `shape` is traced
@@ -327,29 +421,6 @@ impl SoftScene {
             _ => false,
         };
         Some((key, version, built))
-    }
-
-    /// The meshes' part as laid out in `placed`.
-    fn laid_out_meshes(&self) -> Vec<Word> {
-        let mut placed: Vec<_> = self.placed.iter().collect();
-        placed.sort_by_key(|(_, base)| **base);
-        let mut words = Vec::new();
-        for (key, base) in placed {
-            let bvh = &self.meshes[key];
-            words.extend(bvh.words.iter().enumerate().map(|(index, word)| {
-                if index < bvh.nodes * 2 && index.is_multiple_of(2) {
-                    [
-                        word[0],
-                        word[1],
-                        word[2],
-                        f32::from_bits(word[3].to_bits() + base),
-                    ]
-                } else {
-                    *word
-                }
-            }));
-        }
-        words
     }
 
     /// The items (in the top BVH's order) and the top BVH, from word
@@ -390,6 +461,27 @@ impl SoftScene {
     pub(super) fn bytes(&self) -> u64 {
         self.buffer.size() + self.surfaces.buffer.size()
     }
+}
+
+/// `bvh`'s words as written from word `base`: each node's first child or
+/// thing moves along with it.
+fn placed_words(bvh: &MeshBvh, base: u32) -> Vec<Word> {
+    bvh.words
+        .iter()
+        .enumerate()
+        .map(|(index, word)| {
+            if index < bvh.nodes * 2 && index.is_multiple_of(2) {
+                [
+                    word[0],
+                    word[1],
+                    word[2],
+                    f32::from_bits(word[3].to_bits() + base),
+                ]
+            } else {
+                *word
+            }
+        })
+        .collect()
 }
 
 fn scene_buffer(device: &wgpu::Device, words: usize) -> wgpu::Buffer {
