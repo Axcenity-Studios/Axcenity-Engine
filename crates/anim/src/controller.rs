@@ -323,10 +323,20 @@ impl Compiled {
                                 .collect(),
                         }
                     }
-                    Motion::MotionMatching(matching) => CompiledMotion::Matching {
-                        settings: matching.clone(),
-                        db: None,
-                    },
+                    Motion::MotionMatching(matching) => {
+                        for filter in &matching.tags {
+                            if !file.parameters.iter().any(|p| p.name() == filter.parameter) {
+                                problems.push(format!(
+                                    "the Motion Matching state `{}` filters `{}` frames by `{}`, which isn't a parameter",
+                                    state.name, filter.tag, filter.parameter
+                                ));
+                            }
+                        }
+                        CompiledMotion::Matching {
+                            settings: matching.clone(),
+                            db: None,
+                        }
+                    }
                     Motion::BlendSpace(space) => {
                         for parameter in [&space.parameter_x, &space.parameter_y] {
                             if !is_number(&file.parameters, parameter) {
@@ -627,7 +637,21 @@ impl Compiled {
                     continue;
                 }
                 match get(&settings.set) {
-                    Ok(found) => *db = Some(found),
+                    Ok(found) => {
+                        for filter in &settings.tags {
+                            if !found
+                                .clips
+                                .iter()
+                                .any(|clip| clip.tags.contains(&filter.tag))
+                            {
+                                problems.push(format!(
+                                    "no clip of `{}` is tagged `{}`, which the Motion Matching state `{}` filters by",
+                                    settings.set, filter.tag, state.name
+                                ));
+                            }
+                        }
+                        *db = Some(found);
+                    }
                     Err(problem) => problems.push(format!(
                         "the Motion Matching state `{}` can't use `{}`: {problem}",
                         state.name, settings.set
@@ -832,15 +856,16 @@ impl Machine {
 
     /// Starts a matcher for `state` if it's a Motion Matching state without
     /// one, at the frame that best fits where the character means to go.
-    fn ensure_matcher(&mut self, controller: &Compiled, state: usize) {
+    fn ensure_matcher(&mut self, controller: &Compiled, state: usize, parameters: &Parameters) {
         if self.matcher(state).is_some() {
             return;
         }
-        let Some((_, db)) = controller.matching(state) else {
+        let Some((settings, db)) = controller.matching(state) else {
             return;
         };
         let desired = self.desired.unwrap_or_else(Desired::standing);
-        if let Some(matcher) = Matcher::start(state, db, &desired) {
+        let allowed = crate::motion_match::allowed(&settings.tags, parameters);
+        if let Some(matcher) = Matcher::start(state, db, &desired, &allowed) {
             self.matchers.push(matcher);
         }
     }
@@ -871,6 +896,7 @@ impl Machine {
         &mut self,
         controller: &Compiled,
         rig: &Rig,
+        parameters: &Parameters,
         dt: f64,
     ) -> Vec<(usize, RootMotion)> {
         let showing = [
@@ -887,7 +913,8 @@ impl Machine {
             };
             let speed = controller.speed(matcher.state).abs();
             let (motion, ran_out) = matcher.step(db, settings, rig, &desired, dt * speed);
-            matcher.search(db, settings, rig, &desired, ran_out);
+            let allowed = crate::motion_match::allowed(&settings.tags, parameters);
+            matcher.search(db, settings, rig, &desired, &allowed, ran_out);
             if settings.move_by == MoveBy::Animation {
                 moved.push((matcher.state, motion));
             }
@@ -939,7 +966,7 @@ impl Machine {
             .rewound(controller, parameters, VELOCITY_STEP)
             .pose(controller, rig, parameters);
         let left = self.current;
-        self.ensure_matcher(controller, state);
+        self.ensure_matcher(controller, state, parameters);
         let mut to = rig.rest_pose();
         let mut to_after = rig.rest_pose();
         match (self.matcher(state), controller.matching(state)) {
@@ -1070,7 +1097,7 @@ impl Machine {
                 Some(chosen.index),
             ),
         }
-        self.ensure_matcher(controller, chosen.to);
+        self.ensure_matcher(controller, chosen.to, parameters);
         Some(chosen.index)
     }
 
@@ -1089,7 +1116,7 @@ impl Machine {
             return Advanced::default();
         }
         let before = (self.current, self.fade);
-        self.ensure_matcher(controller, self.current.state);
+        self.ensure_matcher(controller, self.current.state, parameters);
         self.step(controller, parameters, dt);
         let events = controller.events(
             before.0.state,
@@ -1103,7 +1130,7 @@ impl Machine {
                 motion: RootMotion::default(),
             };
         };
-        let matched = self.step_matchers(controller, rig, dt);
+        let matched = self.step_matchers(controller, rig, parameters, dt);
         let matched_motion = |state: usize| {
             matched
                 .iter()

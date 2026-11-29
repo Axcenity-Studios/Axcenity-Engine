@@ -16,9 +16,10 @@ use axcenity_assets::{Pose, Rig};
 use glam::{Mat4, Quat, Vec3};
 
 use crate::clip::RootMotion;
-use crate::files::MotionMatching;
+use crate::controller::Parameters;
+use crate::files::{MotionMatching, TagFilter};
 use crate::inertialize::{Offsets, VELOCITY_STEP, half_life};
-use crate::motion_db::{GROUPS, MotionDatabase, TRAJECTORY_FEATURES, trajectory_features};
+use crate::motion_db::{DbClip, GROUPS, MotionDatabase, TRAJECTORY_FEATURES, trajectory_features};
 use crate::trajectory::{TIMES, direction_of};
 
 /// A frame this close (seconds) to the one playing, in the same clip, is
@@ -74,6 +75,29 @@ impl Desired {
     }
 }
 
+/// Which clips a state's tag `filters` let through with `parameters` as
+/// they are (MM6): a clip must have each tag whose parameter is on and
+/// none whose parameter is off.
+pub fn allowed(filters: &[TagFilter], parameters: &Parameters) -> impl Fn(&DbClip) -> bool {
+    let wanted: Vec<(String, bool)> = filters
+        .iter()
+        .map(|filter| {
+            let on = match parameters.get(&filter.parameter) {
+                Some(axcenity_core::Parameter::Bool(on)) => *on,
+                Some(axcenity_core::Parameter::Number(value)) => *value > 0.5,
+                Some(axcenity_core::Parameter::Trigger(set)) => *set,
+                None => false,
+            };
+            (filter.tag.clone(), on)
+        })
+        .collect();
+    move |clip: &DbClip| {
+        wanted
+            .iter()
+            .all(|(tag, on)| clip.tags.iter().any(|t| t == tag) == *on)
+    }
+}
+
 /// A jump to another frame settling: what's left of the old pose's offsets.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Jump {
@@ -115,10 +139,16 @@ pub struct Matcher {
 
 impl Matcher {
     /// Starts at the frame whose path best fits `desired` (there's no pose
-    /// to go on yet). `None` if no frame may be picked.
-    pub fn start(state: usize, db: &MotionDatabase, desired: &Desired) -> Option<Self> {
+    /// to go on yet), in a clip `allowed` lets through. `None` if no frame
+    /// may be picked.
+    pub fn start(
+        state: usize,
+        db: &MotionDatabase,
+        desired: &Desired,
+        allowed: &dyn Fn(&DbClip) -> bool,
+    ) -> Option<Self> {
         let query = db.query_path(&desired.path);
-        let found = db.search(&query, |_| true)?;
+        let found = db.search(&query, allowed)?;
         let frame = db.frames[found.frame];
         Some(Self {
             state,
@@ -244,16 +274,20 @@ impl Matcher {
         (motion, ran_out)
     }
 
-    /// Searches for a better frame when it's time (or `now`), and jumps
-    /// there unless it's where it already plays.
+    /// Searches for a better frame in a clip `allowed` lets through when
+    /// it's time (or `now`, or when its own clip isn't let through any
+    /// more), and jumps there unless it's where it already plays.
     pub fn search(
         &mut self,
         db: &MotionDatabase,
         settings: &MotionMatching,
         rig: &Rig,
         desired: &Desired,
+        allowed: &dyn Fn(&DbClip) -> bool,
         now: bool,
     ) {
+        let leaving = !allowed(&db.clips[self.clip]);
+        let now = now || leaving;
         let every = if settings.search_every.is_finite() {
             settings.search_every.max(0.0)
         } else {
@@ -266,15 +300,14 @@ impl Matcher {
         self.searches += 1;
         let now = self.frame(db);
         let query = db.query(now, &desired.path);
-        let Some(found) = db.search(&query, |_| true) else {
+        let Some(found) = db.search(&query, allowed) else {
             return;
         };
         // Playing on from the frame now, if it may be picked, unless the
         // best is clearly better: a frame as good elsewhere (a loop's other
         // step) isn't worth a jump.
-        let here = db.frames[now]
-            .usable
-            .then(|| db.costs(&query, now).iter().sum::<f32>());
+        let here =
+            (db.frames[now].usable && !leaving).then(|| db.costs(&query, now).iter().sum::<f32>());
         let target = db.frames[found.frame];
         let (clip, time) = (target.clip as usize, f64::from(target.time));
         let apart = {
@@ -286,7 +319,7 @@ impl Matcher {
                 gap
             }
         };
-        let stayed = (clip == self.clip && apart < SAME_PLACE)
+        let stayed = (clip == self.clip && apart < SAME_PLACE && !leaving)
             || here.is_some_and(|here| here <= found.cost + BETTER_BY);
         self.last = Some(Searched {
             frame: found.frame,
