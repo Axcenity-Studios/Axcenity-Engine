@@ -266,7 +266,7 @@ impl GpuParticles {
                 module: &shader,
                 entry_point: Some(entry_point),
                 compilation_options: Default::default(),
-                cache: None,
+                cache: crate::pipeline_cache::of(device).as_ref(),
             })
         };
         Self {

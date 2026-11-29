@@ -389,7 +389,7 @@ fn edge_text(name: &str, left: i32, right: i32, top: i32, bottom: i32) -> String
 
 /// A dark label under `rect`, kept inside `viewport`.
 fn paint_badges(painter: &egui::Painter, rect: egui::Rect, viewport: egui::Rect, lines: &[String]) {
-    let font = egui::FontId::monospace(11.0);
+    let font = egui::FontId::monospace(crate::theme::type_scale::SMALL);
     let width = lines
         .iter()
         .map(|line| line.chars().count() as f32 * 6.6)
@@ -460,7 +460,7 @@ fn paint_edge_gaps(
                 from + (to - from) * 0.5,
                 egui::Align2::CENTER_CENTER,
                 pixels.to_string(),
-                egui::FontId::monospace(10.0),
+                egui::FontId::monospace(crate::theme::type_scale::CAPTION),
                 color,
             );
         }

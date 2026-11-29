@@ -24,8 +24,8 @@ use super::objects::{self, Listed, Siblings};
 use super::{
     AlphaMode, Bone, BoneTransform, Channel, ChannelTexture, Image, InProject, Joint, Keys,
     MAX_NODE_DEPTH, Model, ModelError, ModelMaterial, ModelObject, Pick, Primitive, Rig, Take,
-    Track, cooked_texture, decode_image, file_origin, fit, fit_matrix, missing, morph, new_key,
-    smooth_normals, want,
+    Track, cooked_texture, decode_image, embedded_key, file_origin, fit, fit_matrix, missing,
+    morph, new_key, share_embedded, shared_embedded, smooth_normals, want,
 };
 
 /// Takes are baked at this many frames a second when the file doesn't say.
@@ -1244,6 +1244,14 @@ impl Reader<'_> {
             return image.clone();
         }
         let name = texture_name(texture);
+        // Packs embed the same texture in many models: each is decoded and
+        // uploaded once however many embed it (as in glTF files).
+        let embedded =
+            (!texture.content.is_empty()).then(|| embedded_key(self.project(), &texture.content));
+        if let Some(shared) = embedded.and_then(shared_embedded) {
+            self.images.insert(id, Some(shared.clone()));
+            return Some(shared);
+        }
         let cooked = if texture.content.is_empty() {
             texture_path(texture, self.folder).and_then(|path| {
                 cooked_texture(self.in_project, self.folder, &slash_path(&path), None)
@@ -1255,7 +1263,10 @@ impl Reader<'_> {
             })
         };
         if let Some(image) = cooked {
-            let image = Some(image);
+            let image = Some(match embedded {
+                Some(key) => share_embedded(key, image),
+                None => image,
+            });
             self.images.insert(id, image.clone());
             return image;
         }
@@ -1281,7 +1292,10 @@ impl Reader<'_> {
             })
         };
         let image = match image {
-            Ok(image) => Some(Arc::new(image)),
+            Ok(image) => Some(match embedded {
+                Some(key) => share_embedded(key, Arc::new(image)),
+                None => Arc::new(image),
+            }),
             Err(reason) => {
                 self.note(format!("is drawn without its texture `{name}`: {reason}"));
                 None

@@ -1262,8 +1262,10 @@ mod ambient_occlusion {
             let on = colors(&mut renderer, &list, &points);
             assert!(renderer.scene.ray_ao.is_some());
             assert!(renderer.stats().ray_tracing.instances >= 2);
+            // Less than before RP1: the pale floor (0.8) gives back some of
+            // it as light bouncing about the corner (`multi_bounce`).
             assert!(
-                on[0][0] + 8 < off[0][0],
+                on[0][0] + 4 < off[0][0],
                 "{rays:?}: the corner darkens: {on:?} vs {off:?}"
             );
             assert!(
@@ -1377,8 +1379,9 @@ mod ambient_occlusion {
         );
         let (walled, open) =
             with_and_without(RayTracedAmbientOcclusion::High, AmbientOcclusion::Off);
+        // (By less since RP1's coloured bounce on the pale floor.)
         assert!(
-            walled[0] + 6 < open[0],
+            walled[0] + 3 < open[0],
             "the rays find it: {walled:?} vs {open:?}"
         );
     }
