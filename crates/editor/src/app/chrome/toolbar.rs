@@ -1,5 +1,6 @@
 use super::ribbon_menus::{insert_hint, insert_items, insert_menu};
 use super::*;
+use crate::widgets::Tip;
 
 /// Why the scene tools are greyed out.
 const SCENE_HIDDEN: &str = "These act on the Scene View: show it (Show Scene, before these \
@@ -130,7 +131,7 @@ impl EditorApp {
                     button.enabled,
                     ribbon::PinnedButton::new(button.icon, button.label, button.color),
                 )
-                .on_hover_text(&button.hover)
+                .tip(&button.hover)
                 .on_disabled_hover_text(button.disabled_hover)
                 .clicked();
             match index {
@@ -263,7 +264,7 @@ impl EditorApp {
                             offered = true;
                             let show = ui
                                 .add(RibbonButton::new(icons::CUBE_FOCUS, "Show Scene"))
-                                .on_hover_text("Show the Scene View, to use its tools");
+                                .tip("Show the Scene View, to use its tools");
                             if show.clicked() {
                                 self.layout.open(Pane::Scene);
                                 ui.ctx().request_repaint();
@@ -326,7 +327,7 @@ impl EditorApp {
             };
             let button = RibbonButton::new(theme::tool_icon(*tool), tool.label())
                 .selected(self.tool == *tool);
-            if ui.add(button).on_hover_text(hover).clicked() {
+            if ui.add(button).tip(hover).clicked() {
                 self.toggle_tool(*tool);
             }
         }
@@ -373,7 +374,7 @@ impl EditorApp {
                         .family(theme::filled())
                         .color(button.color);
                     ui.add_enabled(button.enabled, ribbon_button)
-                        .on_hover_text(&button.hover)
+                        .tip(&button.hover)
                         .on_disabled_hover_text(button.disabled_hover)
                         .clicked()
                 };
@@ -388,7 +389,7 @@ impl EditorApp {
                 let button = RibbonButton::new(icons::MAGNIFYING_GLASS, "Check Assets");
                 clicks.check_assets = ui
                     .add_enabled(can_play, button)
-                    .on_hover_text(
+                    .tip(
                         "Scan the open project for missing files, invalid references, \
                          import failures, and broken dependencies.",
                     )
@@ -419,7 +420,7 @@ impl EditorApp {
                 ] {
                     let btn = RibbonButton::new(pane.icon(), pane.label())
                         .selected(self.layout.is_open(pane));
-                    if ui.add(btn).on_hover_text(hint).clicked() {
+                    if ui.add(btn).tip(hint).clicked() {
                         self.layout.toggle(pane);
                     }
                 }
@@ -434,7 +435,7 @@ impl EditorApp {
                     .selected(self.edit_pivot);
                 if ui
                     .add_enabled(!playing, edit)
-                    .on_hover_text(
+                    .tip(
                         "Move or turn the selected Part's or Model's pivot point without moving \
                          the object, so Move and Rotate act around that point and angle.",
                     )
@@ -446,7 +447,7 @@ impl EditorApp {
                 let reset = RibbonButton::new(icons::ARROW_COUNTER_CLOCKWISE, "Reset Pivot");
                 if ui
                     .add_enabled(!playing && has_target, reset)
-                    .on_hover_text("Put the selected object's pivot back at its center.")
+                    .tip("Put the selected object's pivot back at its center.")
                     .on_disabled_hover_text(if playing {
                         "Press Stop to edit."
                     } else {
@@ -472,7 +473,7 @@ impl EditorApp {
                                 &mut snap.move_on,
                                 theme::menu_item(ui.ctx(), icons::GRID_FOUR, "Move"),
                             )
-                            .on_hover_text("Move and scale in steps of this many studs.");
+                            .tip("Move and scale in steps of this many studs.");
                             ui.add_enabled(
                                 snap.move_on,
                                 egui::DragValue::new(&mut snap.move_step)
@@ -485,7 +486,7 @@ impl EditorApp {
                                 &mut snap.surfaces,
                                 theme::menu_item(ui.ctx(), icons::MAGNET, "Surfaces"),
                             )
-                            .on_hover_text(
+                            .tip(
                                 "Moved and resized parts snap flush against, or in line with, the \
                              faces of parts near them.",
                             );
@@ -493,7 +494,7 @@ impl EditorApp {
                                 &mut snap.points,
                                 theme::menu_item(ui.ctx(), icons::CROSSHAIR, "Snap Points"),
                             )
-                            .on_hover_text(
+                            .tip(
                                 "Show markers on the parts around a move, and click its corners, \
                              edge and face middles and Attachments to theirs.",
                             );
@@ -501,7 +502,7 @@ impl EditorApp {
                                 &mut snap.join,
                                 theme::menu_item(ui.ctx(), icons::LINK_SIMPLE, "Join Surfaces"),
                             )
-                            .on_hover_text(
+                            .tip(
                                 "When you let go of a part you moved, weld it to the parts it's \
                              touching, so they move as one in the game.",
                             );
@@ -510,7 +511,7 @@ impl EditorApp {
                                 &mut snap.rotate_on,
                                 theme::menu_item(ui.ctx(), icons::ANGLE, "Rotate"),
                             )
-                            .on_hover_text("Rotate in steps of this many degrees.");
+                            .tip("Rotate in steps of this many degrees.");
                             ui.add_enabled(
                                 snap.rotate_on,
                                 egui::DragValue::new(&mut snap.rotate_step)
@@ -523,7 +524,7 @@ impl EditorApp {
                                 &mut snap.collisions,
                                 theme::menu_item(ui.ctx(), icons::CUBE, "Collisions"),
                             )
-                            .on_hover_text(
+                            .tip(
                                 "Moved, resized and turned parts stop at solid parts (CanCollide) \
                              instead of going into them.",
                             );
@@ -533,7 +534,7 @@ impl EditorApp {
                                     icons::INTERSECT,
                                     "Collision Groups…",
                                 ))
-                                .on_hover_text(
+                                .tip(
                                     "Name collision groups and choose which of them collide: parts \
                                  in groups that don't pass through each other.",
                                 )
@@ -550,7 +551,7 @@ impl EditorApp {
                     let button = RibbonButton::new(theme::insert_icon(what), what.label());
                     if ui
                         .add_enabled(!playing, button)
-                        .on_hover_text(insert_hint(what))
+                        .tip(insert_hint(what))
                         .on_disabled_hover_text("Press Stop to edit.")
                         .clicked()
                     {
@@ -571,7 +572,7 @@ impl EditorApp {
                 let button = RibbonButton::new(theme::insert_icon(particles), "Particles");
                 if ui
                     .add_enabled(!playing, button)
-                    .on_hover_text(insert_hint(particles))
+                    .tip(insert_hint(particles))
                     .on_disabled_hover_text("Press Stop to edit.")
                     .clicked()
                 {
@@ -591,9 +592,7 @@ impl EditorApp {
                     .selected(self.layout.is_open(Pane::Effect));
                 if ui
                     .add(effect)
-                    .on_hover_text(
-                        "Show or hide the Effect editor for the selected particle effect.",
-                    )
+                    .tip("Show or hide the Effect editor for the selected particle effect.")
                     .clicked()
                 {
                     self.layout.toggle(Pane::Effect);
@@ -606,7 +605,7 @@ impl EditorApp {
                             !playing,
                             RibbonButton::new(icons::LIGHTBULB, "Light").dropdown(),
                         )
-                        .on_hover_text("Insert a light or a probe, or bake the probes.")
+                        .tip("Insert a light or a probe, or bake the probes.")
                         .on_disabled_hover_text("Press Stop to edit.");
                     egui::Popup::menu(&button).show(|ui| {
                         insert_items(
@@ -621,7 +620,7 @@ impl EditorApp {
                                 icons::CAMERA_ROTATE,
                                 "Bake Probes",
                             ))
-                            .on_hover_text(
+                            .tip(
                                 "Bake every LightProbeVolume and ReflectionProbe: the light around \
                              each probe is saved in assets/probes. Bake again after changing \
                              the world: an out-of-date volume has a warning in the Explorer.",
@@ -636,7 +635,7 @@ impl EditorApp {
                                 icons::GRID_FOUR,
                                 "Fill with Probes",
                             ))
-                            .on_hover_text(
+                            .tip(
                                 "Put a LightProbeVolume around the selected parts or model, with \
                              its probes spaced to fit 512. Probes inside solid parts are left \
                              out of the bake. Then Bake Probes.",
@@ -720,7 +719,7 @@ impl EditorApp {
                                 .selected(studios_open)
                                 .dropdown(),
                         )
-                        .on_hover_text("Open Animation, Sequencer or Character Studio panels.");
+                        .tip("Open Animation, Sequencer or Character Studio panels.");
                     egui::Popup::menu(&studios)
                         .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
                         .show(|ui| {
@@ -743,7 +742,7 @@ impl EditorApp {
                                 .selected(scene_open)
                                 .dropdown(),
                         )
-                        .on_hover_text("Open Levels, Layers or Tags panels.");
+                        .tip("Open Levels, Layers or Tags panels.");
                     egui::Popup::menu(&scene)
                         .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
                         .show(|ui| {
@@ -768,7 +767,7 @@ impl EditorApp {
                         let button = RibbonButton::new(action.icon(), action.label());
                         if ui
                             .add_enabled(!playing && usable, button)
-                            .on_hover_text(action.hover())
+                            .tip(action.hover())
                             .on_disabled_hover_text(if playing {
                                 "Press Stop to edit."
                             } else {
@@ -788,7 +787,7 @@ impl EditorApp {
                     let button = RibbonButton::new(icons::LINK_SIMPLE, "Weld");
                     clicks.weld = ui
                         .add_enabled(!playing && can_weld, button)
-                        .on_hover_text(
+                        .tip(
                             "Weld the selected parts to the largest of them, where they are now: \
                          unanchored, they move as one body in the game.",
                         )
@@ -803,7 +802,7 @@ impl EditorApp {
                     let button = RibbonButton::new(icon, "Constraint").selected(active.is_some());
                     let button = ui
                     .add_enabled(!playing, button)
-                    .on_hover_text(
+                    .tip(
                         "Join two parts with a hinge, ball socket, slider, spring, rope or rod: \
                          pick one, click a surface on one part, then a surface on another. \
                          Or push and turn a part with a mover: click a surface on it (an \
@@ -837,7 +836,7 @@ impl EditorApp {
                         let button = RibbonButton::new(theme::insert_icon(what), what.label());
                         if ui
                             .add_enabled(!playing, button)
-                            .on_hover_text(insert_hint(what))
+                            .tip(insert_hint(what))
                             .on_disabled_hover_text("Press Stop to edit.")
                             .clicked()
                         {
@@ -850,14 +849,14 @@ impl EditorApp {
                 let button = RibbonButton::new(icons::FILE_ARROW_DOWN, "Import…");
                 clicks.import = ui
                     .add_enabled(!playing, button)
-                    .on_hover_text(IMPORT_HOVER)
+                    .tip(IMPORT_HOVER)
                     .on_disabled_hover_text("Press Stop to edit.")
                     .clicked();
                 let studio = RibbonButton::new(Pane::ModelStudio.icon(), "Model Studio")
                     .selected(self.layout.is_open(Pane::ModelStudio));
                 if ui
                     .add_enabled(can_play, studio)
-                    .on_hover_text(
+                    .tip(
                         "Open the Model Studio: make a shape and model it, unwrap, paint, sculpt and rig it, then save it as a .glb.",
                     )
                     .on_disabled_hover_text("Open a project first.")
@@ -877,7 +876,7 @@ impl EditorApp {
                 ] {
                     let btn = RibbonButton::new(pane.icon(), pane.label())
                         .selected(self.layout.is_open(pane));
-                    if ui.add(btn).on_hover_text(hint).clicked() {
+                    if ui.add(btn).tip(hint).clicked() {
                         self.layout.toggle(pane);
                     }
                 }
@@ -887,7 +886,7 @@ impl EditorApp {
                 let button = RibbonButton::new(theme::insert_icon(screen), "Screen");
                 if ui
                     .add_enabled(!playing, button)
-                    .on_hover_text(insert_hint(screen))
+                    .tip(insert_hint(screen))
                     .on_disabled_hover_text("Press Stop to edit.")
                     .clicked()
                 {
@@ -933,7 +932,7 @@ impl EditorApp {
                 let button = RibbonButton::new(icons::GAME_CONTROLLER, "Controls");
                 clicks.insert_controls = ui
                     .add_enabled(!playing && can_play, button)
-                    .on_hover_text(
+                    .tip(
                         "Insert a ready-made Controls menu: a ScreenGui listing the input \
                          map's actions, and a LocalScript that rebinds one to the next key \
                          or button pressed after its button is clicked. In the game, Menu \
@@ -945,7 +944,7 @@ impl EditorApp {
                     .selected(self.layout.is_open(Pane::UiDesigner));
                 if ui
                     .add(designer)
-                    .on_hover_text("Show or hide the UI Designer artboard and inspector.")
+                    .tip("Show or hide the UI Designer artboard and inspector.")
                     .clicked()
                 {
                     self.layout.toggle(Pane::UiDesigner);
@@ -956,7 +955,7 @@ impl EditorApp {
                     let button = RibbonButton::new(theme::class_icon(class), class.as_str());
                     if ui
                         .add_enabled(!playing && can_play, button)
-                        .on_hover_text(explorer::script_hover(class))
+                        .tip(explorer::script_hover(class))
                         .on_disabled_hover_text(if playing {
                             "Press Stop to edit."
                         } else {
@@ -980,7 +979,7 @@ impl EditorApp {
                 ] {
                     let btn = RibbonButton::new(pane.icon(), pane.label())
                         .selected(self.layout.is_open(pane));
-                    if ui.add(btn).on_hover_text(hint).clicked() {
+                    if ui.add(btn).tip(hint).clicked() {
                         self.layout.toggle(pane);
                     }
                 }
@@ -991,9 +990,7 @@ impl EditorApp {
                     .selected(self.layout.is_open(Pane::Terrain));
                 if ui
                     .add_enabled(can_play, editor)
-                    .on_hover_text(
-                        "Open the Terrain Studio: make, sculpt, paint and generate terrain.",
-                    )
+                    .tip("Open the Terrain Studio: make, sculpt, paint and generate terrain.")
                     .on_disabled_hover_text("Open a project first.")
                     .clicked()
                 {
@@ -1006,7 +1003,7 @@ impl EditorApp {
                     .dropdown();
                 let button = ui
                     .add_enabled(!playing && can_play, button)
-                    .on_hover_text("Pick a terrain tool: sculpt, paint or generate.")
+                    .tip("Pick a terrain tool: sculpt, paint or generate.")
                     .on_disabled_hover_text(if playing {
                         "Press Stop to edit."
                     } else {
@@ -1023,7 +1020,7 @@ impl EditorApp {
                             active == Some(tool),
                             theme::menu_item(ui.ctx(), tool.icon(), tool.label()),
                         );
-                        if ui.add(item).on_hover_text(tool.hint()).clicked() {
+                        if ui.add(item).tip(tool.hint()).clicked() {
                             self.pick_terrain_tool(tool);
                         }
                     }
@@ -1032,7 +1029,7 @@ impl EditorApp {
                     .selected(self.layout.is_open(Pane::Scatter));
                 if ui
                     .add_enabled(can_play, scatter)
-                    .on_hover_text(
+                    .tip(
                         "Open the Scatter pane: choose props and models, how big each is, its share of the mix and whether it collides, then paint them onto terrain.",
                     )
                     .on_disabled_hover_text("Open a project first.")
@@ -1047,7 +1044,7 @@ impl EditorApp {
                         .selected(self.layout.is_open(pane));
                     if ui
                         .add(button)
-                        .on_hover_text(format!(
+                        .tip(format!(
                             "Show or hide the {} panel. Drag a panel by its tab to move it. \
                              More panels are on their matching ribbon tabs and under View ▸ Panels.",
                             pane.label()
@@ -1063,7 +1060,7 @@ impl EditorApp {
                     RibbonButton::new(icons::CUBE_FOCUS, "View Cube").selected(self.view_cube);
                 if ui
                     .add(cube)
-                    .on_hover_text(
+                    .tip(
                         "Show or hide the view cube in the viewport's corner: click a face, \
                          edge or corner to look from there, or the house for the starting view.",
                     )
@@ -1074,7 +1071,7 @@ impl EditorApp {
                 let grid = RibbonButton::new(icons::GRID_NINE, "Grid").selected(self.grid);
                 if ui
                     .add(grid)
-                    .on_hover_text(
+                    .tip(
                         "Show or hide the measuring grid on the baseplate, with its distances \
                          in studs.",
                     )
@@ -1086,7 +1083,7 @@ impl EditorApp {
                 let button = RibbonButton::new(icons::STACK_SIMPLE, "Overlays")
                     .selected(any)
                     .dropdown();
-                let button = ui.add(button).on_hover_text(
+                let button = ui.add(button).tip(
                     "Debug drawings over the viewport: colliders, raycasts, the nav mesh and more.",
                 );
                 egui::Popup::menu(&button)
@@ -1097,14 +1094,14 @@ impl EditorApp {
                     .dropdown();
                 let mode = ui
                     .add(mode)
-                    .on_hover_text("Show the scene lit, or one of the renderer's debug views.");
+                    .tip("Show the scene lit, or one of the renderer's debug views.");
                 egui::Popup::menu(&mode).show(|ui| {
                     for mode in ViewMode::all() {
                         let item = egui::Button::selectable(
                             self.view_mode == mode,
                             theme::menu_entry(ui.ctx(), None, mode.label()),
                         );
-                        if ui.add(item).on_hover_text(mode.hint()).clicked() {
+                        if ui.add(item).tip(mode.hint()).clicked() {
                             self.view_mode = mode;
                         }
                     }
@@ -1255,7 +1252,7 @@ impl EditorApp {
                             egui::DragValue::new(&mut clients)
                                 .range(1..=crate::play::multi::MAX_CLIENTS),
                         )
-                        .on_hover_text(
+                        .tip(
                             "How many players Play runs, each a client with its own world. The \
                              first plays on the server; the others join it, as players on other \
                              computers do.",
@@ -1284,7 +1281,7 @@ impl EditorApp {
                                     egui::DragValue::new(&mut clients)
                                         .range(1..=crate::play::multi::MAX_CLIENTS),
                                 )
-                                .on_hover_text(
+                                .tip(
                                     "How many players Play runs, each a client with its own \
                                      world. The first plays on the server; the others join it, as \
                                      players on other computers do.",
@@ -1338,7 +1335,7 @@ impl EditorApp {
                                     }
                                 })
                                 .response
-                                .on_hover_text(
+                                .tip(
                                     "Which device the viewport, Explorer and Properties show: the \
                                      server, from the fly camera, or a client's game, which gets \
                                      the keys and mouse.",
@@ -1376,7 +1373,7 @@ impl EditorApp {
                     .selected(emulating)
                     .dropdown(),
             )
-            .on_hover_text(network_tip);
+            .tip(network_tip);
         egui::Popup::menu(&network_btn)
             .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
             .show(|ui| {
@@ -1414,7 +1411,7 @@ impl EditorApp {
                             .range(0.0..=1000.0)
                             .suffix(" ms"),
                     )
-                    .on_hover_text("Added to every packet each way between the clients.");
+                    .tip("Added to every packet each way between the clients.");
                     ui.end_row();
                     ui.label("Jitter");
                     ui.add(
@@ -1422,7 +1419,7 @@ impl EditorApp {
                             .range(0.0..=500.0)
                             .suffix(" ms"),
                     )
-                    .on_hover_text("Each packet is up to this much earlier or later.");
+                    .tip("Each packet is up to this much earlier or later.");
                     ui.end_row();
                     ui.label("Packet loss");
                     ui.add(
@@ -1430,7 +1427,7 @@ impl EditorApp {
                             .range(0.0..=50.0)
                             .suffix(" %"),
                     )
-                    .on_hover_text("This share of packets never arrives.");
+                    .tip("This share of packets never arrives.");
                     ui.end_row();
                 });
                 ui.weak("Applies between Play's clients when 2 or more run.");
@@ -1449,7 +1446,7 @@ impl EditorApp {
         let pause_on_error = self.play_settings.pause_on_error;
         if ui
             .add(RibbonButton::new(icons::BUG, "Pause on errors").selected(pause_on_error))
-            .on_hover_text(
+            .tip(
                 "A script error pauses Play where it happened, with that script's variables, \
                  instead of only being shown in Output.",
             )

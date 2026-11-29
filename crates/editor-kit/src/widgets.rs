@@ -147,7 +147,73 @@ pub fn icon_button(ui: &mut egui::Ui, icon: &str, tooltip: &str, selected: bool)
             color,
         );
     }
-    response.on_hover_text(tooltip)
+    response.tip(tooltip)
+}
+
+/// Tooltips that keyboard users see too (V25): `response.tip(text)` is
+/// `on_hover_text`, and when the control was reached with Tab or the arrow
+/// keys it also shows the tooltip after the same delay as a hover.
+pub trait Tip {
+    fn tip(self, text: impl Into<egui::WidgetText>) -> Self;
+}
+
+impl Tip for egui::Response {
+    fn tip(self, text: impl Into<egui::WidgetText>) -> Self {
+        if focused_by_keys(&self) {
+            self.show_tooltip_text(text);
+            self
+        } else {
+            self.on_hover_text(text)
+        }
+    }
+}
+
+/// Whether `response` has keyboard focus that the keys gave it, held for
+/// at least the tooltip delay, with the pointer still since.
+pub fn focused_by_keys(response: &egui::Response) -> bool {
+    let ctx = &response.ctx;
+    let id = egui::Id::new("axcenity-last-focus-key");
+    let (now, pressed, since_pointer) = ctx.input(|i| {
+        let pressed = i.events.iter().any(|event| {
+            matches!(
+                event,
+                egui::Event::Key {
+                    key: egui::Key::Tab
+                        | egui::Key::ArrowUp
+                        | egui::Key::ArrowDown
+                        | egui::Key::ArrowLeft
+                        | egui::Key::ArrowRight,
+                    pressed: true,
+                    ..
+                }
+            )
+        });
+        let since_pointer = i
+            .pointer
+            .time_since_last_movement()
+            .min(i.pointer.time_since_last_click());
+        (i.time, pressed, since_pointer)
+    });
+    if pressed {
+        ctx.data_mut(|d| d.insert_temp(id, now));
+    }
+    if !response.has_focus() || !response.enabled() {
+        return false;
+    }
+    let Some(key_time) = ctx.data(|d| d.get_temp::<f64>(id)) else {
+        return false;
+    };
+    let since_key = (now - key_time) as f32;
+    // The pointer moved or clicked after the key: hover rules again.
+    if since_pointer < since_key {
+        return false;
+    }
+    let delay = ctx.global_style().interaction.tooltip_delay;
+    if since_key < delay {
+        ctx.request_repaint_after_secs(delay - since_key);
+        return false;
+    }
+    true
 }
 
 /// Paints `rect`'s background for a row or item: the selection colour while
@@ -240,7 +306,7 @@ pub fn segmented_tips<T: Copy + PartialEq>(
                     let size = vec2(galley.size().x + 20.0, height);
                     let (rect, mut response) = ui.allocate_exact_size(size, Sense::click());
                     if let Some(tip) = tips.get(k) {
-                        response = response.on_hover_text(*tip);
+                        response = response.tip(*tip);
                     }
                     rects.push(rect);
                     response.widget_info(|| {
@@ -732,7 +798,7 @@ pub fn search_field_sized(
         );
         let cleared = ui
             .interact(clear, response.id.with("clear"), Sense::click())
-            .on_hover_text("Clear");
+            .tip("Clear");
         let color = if cleared.hovered() {
             palette.text_strong
         } else {
@@ -1303,6 +1369,60 @@ mod tests {
         });
     }
 
+    /// V25: a control reached with Tab shows its tooltip after the hover
+    /// delay, without the pointer; moving the pointer hands back to hover.
+    #[test]
+    fn a_control_focused_with_tab_shows_its_tooltip() {
+        let ctx = crate::theme::test_context();
+        let tooltip_open = |ctx: &egui::Context| {
+            ctx.memory(|m| {
+                m.areas()
+                    .visible_layer_ids()
+                    .iter()
+                    .any(|layer| layer.order == egui::Order::Tooltip)
+            })
+        };
+        let tab = egui::Event::Key {
+            key: egui::Key::Tab,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        };
+        let step = |ctx: &egui::Context, time: f64, events: Vec<egui::Event>| -> bool {
+            let mut focused = false;
+            let input = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(400.0, 600.0))),
+                time: Some(time),
+                events,
+                ..Default::default()
+            };
+            let _ = crate::theme::run(ctx, input, |ui| {
+                egui::CentralPanel::default().show(ui, |ui| {
+                    let response = icon_button(ui, icons::GEAR, "Settings", false);
+                    focused = response.has_focus();
+                });
+            });
+            focused
+        };
+        step(&ctx, 0.0, Vec::new());
+        step(&ctx, 0.1, vec![tab.clone()]);
+        assert!(step(&ctx, 0.2, Vec::new()), "Tab focuses the button");
+        assert!(!tooltip_open(&ctx), "not before the delay");
+        for n in 0..8 {
+            step(&ctx, 0.3 + f64::from(n) * 0.1, Vec::new());
+        }
+        assert!(tooltip_open(&ctx), "the focused button shows its tooltip");
+        // The pointer moves somewhere empty: the keyboard tooltip goes.
+        step(
+            &ctx,
+            1.2,
+            vec![egui::Event::PointerMoved(egui::pos2(300.0, 500.0))],
+        );
+        step(&ctx, 1.3, Vec::new());
+        assert!(!tooltip_open(&ctx), "pointer movement closes it");
+    }
+
     fn click(at: egui::Pos2) -> Vec<Vec<egui::Event>> {
         let button = |pressed| egui::Event::PointerButton {
             pos: at,
@@ -1531,7 +1651,7 @@ impl<'a> Section<'a> {
             }
         }
         if let Some(hint) = self.hint {
-            response.header_response.on_hover_text(hint);
+            response.header_response.tip(hint);
         }
         open
     }
