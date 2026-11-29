@@ -194,6 +194,11 @@ impl Output {
         self.push(OutputKind::Command, text.into());
     }
 
+    /// How many kept lines are of `kind`.
+    pub fn count(&self, kind: OutputKind) -> usize {
+        self.counts[kind.index()]
+    }
+
     /// Removes every line.
     pub fn clear(&mut self) {
         self.gone += self.lines.len();
