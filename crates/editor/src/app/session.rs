@@ -269,6 +269,8 @@ impl EditorApp {
         let loading_screen = project.manifest.loading_screen.clone();
         let branding = project.manifest.branding.clone();
         self.profiler.set_budget(project.manifest.memory_budget);
+        self.profiler
+            .set_project(Some(&project.folder), &project.manifest.name);
         self.output.info(format!(
             "Opened \"{}\" from `{}`: {} objects, {scripts} {}. Press Play (F5) \
              to run it.",
