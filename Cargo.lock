@@ -1115,6 +1115,7 @@ dependencies = [
  "pollster 0.4.0",
  "profiling",
  "serde_json",
+ "wgpu",
  "winit",
 ]
 

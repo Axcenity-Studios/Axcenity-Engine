@@ -113,3 +113,18 @@ The 2026-11-28 runs had Axcenity and Unity at 2560 × 1405 (GNOME's window) and 
 - **Runs**: 4 rounds a scene, pinned to one core set, nothing else running
 - **Metrics**: frame, Physics and Characters medians, p99, 1% low
 - **Output**: the runs' summary lines, or one table of medians of the four rounds
+
+### R8: the frame's thread at 1280 × 720 before and after the 720p cuts
+
+- **Asked by**: thread "Cut frame thread cost at 720p", 2026-11-29; **for**: the 720p frame-thread PR and [../../rendering/performance.md](../../rendering/performance.md#the-frames-thread-at-1280--720-desert-homestead-2026-11-29)
+- **Why**: the container's noop bench gives the frame's thread 21.3 → 18.2 ms (−15%) with identical counts, but the container is 5 to 9 times slower than the desktop and varies about 5% between runs; R1 says the desktop's frame's thread (3.8 to 4.7 ms) is what holds 720p back
+- **Commit or branch**: `perf/frame-thread-720p` against origin/main at its base (record both shas)
+- **Build**: `cargo build --release -p axcenity-player` in two worktrees (one per sha)
+- **Command**: in each worktree, `python3 benchmarks/cross-engine/homestead/run.py --engine axcenity --what stills --size 1280x720 --label ft-<base|new>`, alternating worktrees, the order swapped each round; then `collect.py` on each folder
+- **Scene and camera**: the six still views, cooked copy, as R1
+- **Resolution**: 1280 × 720 window, as R1
+- **Graphics settings**: `benchmarks/features/owner-ultra.json`
+- **Warm-up**: `run.py`'s own
+- **Runs**: 3 a build (`run.py`'s default), median shown with the range
+- **Metrics**: fps, 1% low, `cpu_frame_thread_ms`, `cpu_render_step_ms` and every `cpu_sections_ms` entry, the Draw list stage, GPU frame ms
+- **Output**: one table per view of base against new (the same columns as `r1-720p-sections.md`), and whether the frame is still CPU-bound
