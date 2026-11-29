@@ -12,6 +12,7 @@ Every change to this wiki, newest first: one line each. Keep the five newest als
 
 | Date | Pages | Change | By |
 |---|---|---|---|
+| 2026-11-29 | Engine-Systems/Animation | Motion Matching state (MM4), measured foot slide on the Quaternius takes | Claude |
 | 2026-11-29 | Engine-Systems/Animation, Reference/File-Formats | Motion Sets and their database (MM3), with the bench | Claude |
 | 2026-11-29 | Engine-Systems/Animation | Predicted paths (MM2): trajectory.rs, Animator intent and trajectory | Claude |
 | 2026-11-29 | Animation, File formats | Inertial transitions (MM1): a transition's offsets die away on a spring instead of crossfading two states | Claude |
