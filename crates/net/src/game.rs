@@ -605,6 +605,14 @@ impl Network {
         matches!(self.session, Session::Hosting(_))
     }
 
+    /// Hosting with no player and no connection open or waiting to say
+    /// who it is: when a dedicated server's `--idle-tick-rate` applies. A
+    /// player still in netcode's handshake (before renet counts the
+    /// connection) isn't seen; it is answered at the idle rate until then.
+    pub fn is_hosting_nobody(&self) -> bool {
+        matches!(&self.session, Session::Hosting(host) if host.is_empty())
+    }
+
     /// Joined to a server elsewhere: sends `line`, typed in the Developer
     /// Console, to it for its commands (Phase 71). False, and nothing
     /// sent, when not joined.
