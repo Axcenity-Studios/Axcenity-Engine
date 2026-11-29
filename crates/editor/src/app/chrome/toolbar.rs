@@ -1243,7 +1243,7 @@ impl EditorApp {
                         ui.spacing_mut().item_spacing.x = 4.0;
                         ui.label(
                             egui::RichText::new(icons::USERS)
-                                .size(14.0)
+                                .size(crate::theme::size::ICON_MEDIUM)
                                 .color(if playing {
                                     palette.text_muted
                                 } else {
@@ -1270,13 +1270,15 @@ impl EditorApp {
                             ui.spacing_mut().item_spacing.y = 2.0;
                             ui.horizontal(|ui| {
                                 ui.spacing_mut().item_spacing.x = 4.0;
-                                ui.label(egui::RichText::new(icons::USERS).size(15.0).color(
-                                    if playing {
-                                        palette.text_muted
-                                    } else {
-                                        palette.text_secondary
-                                    },
-                                ));
+                                ui.label(
+                                    egui::RichText::new(icons::USERS)
+                                        .size(crate::theme::size::ICON_MEDIUM)
+                                        .color(if playing {
+                                            palette.text_muted
+                                        } else {
+                                            palette.text_secondary
+                                        }),
+                                );
                                 ui.add_enabled(
                                     !playing,
                                     egui::DragValue::new(&mut clients)

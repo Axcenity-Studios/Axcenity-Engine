@@ -742,7 +742,7 @@ pub fn search_field_sized(
             clear.center(),
             egui::Align2::CENTER_CENTER,
             icons::X,
-            FontId::proportional(12.0),
+            FontId::proportional(theme::size::ICON_SMALL),
             color,
         );
         if cleared.clicked() {

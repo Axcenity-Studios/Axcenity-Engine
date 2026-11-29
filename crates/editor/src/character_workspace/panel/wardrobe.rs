@@ -295,7 +295,7 @@ fn tile(
                     image.center(),
                     egui::Align2::CENTER_CENTER,
                     icons::T_SHIRT,
-                    egui::FontId::proportional(22.0),
+                    egui::FontId::proportional(theme::size::ICON_XL),
                     palette.text_muted,
                 );
             }
@@ -311,8 +311,11 @@ fn tile(
         // Badges along the picture's foot, as a browser tile's.
         let mut x = image.left() + 4.0;
         let mut badge = |text: &str, fill: egui::Color32, colour: egui::Color32| {
-            let galley =
-                painter.layout_no_wrap(text.to_owned(), egui::FontId::proportional(10.5), colour);
+            let galley = painter.layout_no_wrap(
+                text.to_owned(),
+                egui::FontId::proportional(theme::type_scale::CAPTION),
+                colour,
+            );
             let at = egui::pos2(x + 4.0, image.bottom() - 4.0 - galley.size().y - 2.0);
             let back = egui::Rect::from_min_size(at, galley.size()).expand2(vec2(4.0, 2.0));
             painter.rect_filled(back, 3.0, fill);
@@ -345,7 +348,7 @@ fn tile(
         let label = widgets::elided(
             ui,
             &item.label,
-            egui::FontId::proportional(12.0),
+            egui::FontId::proportional(theme::type_scale::SMALL),
             palette.text_secondary,
             width - 4.0,
             1,
@@ -357,7 +360,7 @@ fn tile(
         );
 
         let button_size = vec2(width, BUTTON);
-        let small = |text: String| egui::RichText::new(text).size(11.5);
+        let small = |text: String| egui::RichText::new(text).size(theme::type_scale::SMALL);
         let button = |text: String| {
             egui::Button::new(small(text))
                 .corner_radius(theme::radius::CONTROL)

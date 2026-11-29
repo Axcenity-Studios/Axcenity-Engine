@@ -112,7 +112,7 @@ fn shortcut_row(ui: &mut egui::Ui, name: &str, class: ClassName) -> egui::Respon
         egui::pos2(rect.left() + 14.0, middle),
         egui::Align2::CENTER_CENTER,
         theme::class_icon(class),
-        egui::FontId::proportional(14.0),
+        egui::FontId::proportional(theme::size::ICON_MEDIUM),
         theme::class_color(class, ui.visuals()),
     );
     let class_text = painter.layout_no_wrap(
@@ -205,7 +205,7 @@ pub fn show(
             ui.horizontal(|ui| {
                 ui.label(
                     egui::RichText::new(theme::class_icon(instance.class()))
-                        .size(16.0)
+                        .size(theme::size::ICON_MEDIUM)
                         .color(theme::class_color(instance.class(), ui.visuals())),
                 );
                 // The class keeps its room; a long name ends in "…".

@@ -83,7 +83,7 @@ pub(super) fn threshold_line(
             egui::pos2(x, line_y - 8.0),
             egui::Align2::CENTER_BOTTOM,
             format!("{name} {}", child.threshold),
-            egui::FontId::proportional(10.0),
+            egui::FontId::proportional(crate::theme::type_scale::CAPTION),
             visuals.text_color(),
         );
     }
@@ -100,7 +100,7 @@ pub(super) fn threshold_line(
             egui::pos2(x + 4.0, rect.bottom()),
             egui::Align2::LEFT_BOTTOM,
             format!("{value:.2}"),
-            egui::FontId::proportional(10.0),
+            egui::FontId::proportional(crate::theme::type_scale::CAPTION),
             egui::Color32::from_rgb(255, 120, 80),
         );
     }
@@ -251,7 +251,7 @@ impl ControllerDoc {
                                     .show(ui, |ui| {
                                         ui.label(
                                             egui::RichText::new(kind.icon())
-                                                .size(11.0)
+                                                .size(crate::theme::size::ICON_SMALL)
                                                 .color(color),
                                         );
                                     });

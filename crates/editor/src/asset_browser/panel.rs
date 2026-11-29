@@ -1305,7 +1305,7 @@ impl AssetBrowser {
                         ghost.center(),
                         egui::Align2::CENTER_CENTER,
                         icon_of(entry),
-                        egui::FontId::proportional(28.0),
+                        egui::FontId::proportional(crate::theme::size::ICON_XL),
                         entry.kind.color(ui.visuals()),
                     );
                 }
