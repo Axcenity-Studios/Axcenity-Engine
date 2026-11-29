@@ -22,6 +22,7 @@ Every significant optimization: the problem, its root cause, the fix, and what i
 
 | Item | PR | Area | Headline (Measured) | Machine |
 |---|---|---|---|---|
+| Players' streaming ticks spread over the 0.2 s, one create budget shared by all players, ticks that look only at what comes and goes (PI-12) | 2026-11-29 | Server, networking | Streaming world, `--bench-clients 64`, container, two alternating rounds: worst frame 284 → 65 ms, 1% low 4.8 → 18.3 fps, mean 20.7 → 17.7 ms, median within noise | Cloud container |
 | Dedicated server frame rate (`--tick-rate`), a slower rate while nobody is connected (`--idle-tick-rate`), hosting numbers in `--stats` (PI-1) | 2026-11-29 | Server | `character` sample, 16 `axcenity-bots` over UDP, 30 s, process CPU from `/proc`: 14.4% of a core at 60 (main 14.2%), 9.7% at 30, 8.2% at 20, bandwidth unchanged (403 to 415 KB/s), 0 corrections, round trip p50 19 → 32 ms at 20. Idle: `part` 1.9 → 0.9%, `character` 3.4 → 2.0%, S10k 80 → 68% (physics' fixed 60 steps a second are most of it). S10k `--bench 600 --bench-clients 8` unchanged at the default rate (frame median 11.0/11.5 main, 11.2/10.8 branch) | Container |
 | Ray traced AO's High traces 4 rays a pixel (was 8), after motion checks in three scenes | 2026-11-28 | Render, settings | Overgrown Street, owner-rt-all, 2560 × 1405, pinned, 2 alternating runs a view against origin/main: 25.4 → 29.9 fps (spawn), 28.6 → 32.3, 24.1 → 29.5, 23.1 → 26.1; AO 8.1–14.6 → 4.1–7.3 ms. Overgrown Street, Desert Homestead and the Showcase gallery, moving and still: at most 0.001% of pixels more than 8 levels apart, the same frame-to-frame change | Desktop (Fedora) |
 | Ray traced AO asks the solid items first, then the cut-outs only between their near limit and the solid hit | 2026-11-28 | Render | Overgrown Street, owner-rt-all, 2560 × 1405, pinned, 2 alternating runs a view against origin/main: AO 0.4–1.1 ms shorter (spawn 12.25 → 11.54), +1.0 to +3.1% fps; stills the same but one pixel by one level | Desktop (Fedora) |
@@ -636,3 +637,12 @@ Every significant optimization: the problem, its root cause, the fix, and what i
 | **Solution** | `core/src/streaming/patch.rs` follows the moves log and re-splits only what moved (checked against a fresh split through random edits); `net::streaming` queues what comes into range and sends at most 1,000 Instances a frame, moving them into messages instead of copying |
 | **Before → after** | Worst frame 42.0 → 14.5 ms, Network send worst 40.3 → 12.6 ms, 1% low 71 → 106 fps, 0.1% low 31.6 → 79.9 fps; median 4.8 → 4.7 ms |
 
+
+### Players' streaming ticks and teleport waves (PI-12)
+
+| | |
+|---|---|
+| **Problem** | Server on the streaming world with 16 to 64 players (PI-13): a frame of 46 to 77 ms every 0.2 s at 64 players, and 284 ms when every player teleports at once; 1% low 4.8 fps |
+| **Root cause** | One shared 0.2 s tick: every player's reconcile ran on the same frame (0.6 ms each in the container, timed inside), and a region request from anyone made everyone tick; `CREATES_PER_FRAME` (1,000) was each player's, so a wave sent everyone's at once |
+| **Solution** | Each player's own turn in the 0.2 s (`tick_offset`), a region request hurries only its player, `CREATES_PER_FRAME_ALL` (4,000) shared with the player cut short first next frame, and a tick that looks only at units coming and going while `Partition::changes` stays the same (checked against a full look through random walks and edits) |
+| **Before → after** | 64 players: worst frame 284 → 65 ms, 1% low 4.8 → 18.3 fps, mean 20.7 → 17.7 ms, median 13.8 → 14.3 (inside the container's noise); 16 players: worst 72 → 48 ms, 1% low 17 → 30 fps |

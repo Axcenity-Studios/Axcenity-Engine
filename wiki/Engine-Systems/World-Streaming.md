@@ -7,7 +7,7 @@ crates: [core, scene, net, physics, render]
 source: [crates/core/src/streaming.rs, crates/scene/src/streaming.rs, crates/net/src/streaming.rs, crates/render/src/renderer/uploads.rs]
 docs: [docs/architecture/streaming.md]
 verified: 2026-11-29
-verified_commit: abcc464
+verified_commit: 809ba37
 tags: [system/streaming, large-worlds]
 ---
 
@@ -20,7 +20,7 @@ tags: [system/streaming, large-worlds]
 
 ```mermaid
 flowchart LR
-  P["core::streaming::Partition<br/>(follows the Workspace's moves log;<br/>split again only when it can't)"] --> NS["net::streaming Streams<br/>per player: MinRadius now, out to TargetRadius<br/>nearest first, 4,000 Instances/s,<br/>at most 1,000 sent a frame"]
+  P["core::streaming::Partition<br/>(follows the Workspace's moves log;<br/>split again only when it can't)"] --> NS["net::streaming Streams<br/>per player: MinRadius now, out to TargetRadius<br/>nearest first, 4,000 Instances/s,<br/>at most 1,000 sent a frame, 4,000 for all;<br/>each player's tick in its own turn"]
   P --> SS["scene::Streaming (host's screen)<br/>in range of the camera"]
   SS --> DL[build_draw_list leaves the rest out]
   SS --> GPU["GPU keeps what fits its memory budgets (ADR-0051);<br/>background uploads for what is not there"]
@@ -38,6 +38,8 @@ flowchart LR
 **Measured** (`bench_50000_parts_streaming`, RX 9070 XT, release): 50,000 parts over 4 km: 6.2 ms physics, 0.7 ms streaming, against a 16.7 ms budget (`docs/architecture/streaming.md`).
 
 **Measured** (streaming world, `axcenity-test --make-streaming`, Container, release, `--bench 600`): the server with one joined player went from 21.9 to 4.2 ms a frame, Network send 16.7 → 2.0 ms, after ownership, replication and the partition stopped reading every part every frame. **Measured** (PI-7, same world, `--bench 1800`, a teleport every 5 s): the worst server frame went from 42.0 to 14.5 ms, Network send's worst 40.3 → 12.6 ms, and the 0.1% low from 31.6 to 79.9 fps, after the partition stopped splitting the world again for a ForceField going (35 ms) and a teleport's 2,700 Instances went over three frames. A teleport's tick still costs about 8 ms (going over the player's units and the first 1,000 creates). The desktop numbers that tick the plan's criterion are still to be taken ([Optimization log](../Performance/Optimization-Log.md)).
+
+**Measured** (PI-12, streaming world, `--bench-clients 64 --max-players 128`, Container, two alternating rounds): each player's tick in its own turn of the 0.2 s, one create budget shared by all players, and ticks that look only at units coming and going took the worst frame from 284 to 65 ms and the 1% low from 4.8 to 18.3 fps, with the median inside the container's noise ([Optimization log](../Performance/Optimization-Log.md)).
 
 ## Limitations
 
