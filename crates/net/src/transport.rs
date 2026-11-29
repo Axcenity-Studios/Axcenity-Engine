@@ -369,6 +369,20 @@ impl Server {
 
     /// Connections renet has open, whether or not they've said who they
     /// are yet.
+    /// Waits up to `timeout` for a packet on the server's UDP socket,
+    /// returning early (true) when one arrives; an in-memory server just
+    /// sleeps. For a host resting between frames (PI-1b): see
+    /// `HostSocket::wait_for_packet`.
+    pub fn wait_for_packet(&self, timeout: Duration) -> io::Result<bool> {
+        match &self.udp {
+            Some(udp) => udp.wait_for_packet(timeout),
+            None => {
+                std::thread::sleep(timeout);
+                Ok(false)
+            }
+        }
+    }
+
     pub fn connection_count(&self) -> usize {
         self.renet.connected_clients()
     }

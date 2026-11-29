@@ -62,3 +62,18 @@ Container, release builds of main `6801413` and the PI-1 branch, `axcenity-serve
 | S10k | 0 | 60, main / 60 / idle 10 (two runs each) | 81.4, 80.3 / 79.9, 79.2 / 66.6, 69.5 | — | — |
 
 S10k `--bench 600 --bench-clients 8` (two runs each, alternating): frame median main 11.02 / 11.49 ms, branch 11.18 / 10.80 ms; snapshot 1,024,035 bytes and 5,473 bytes a frame in both. Physics 5.2 to 5.5 and Network send 5.0 to 5.2 ms a frame in both.
+
+### PI-1b: waking a resting server
+
+Container, release builds of main `f648847` and the PI-1b branch, `axcenity-server crates/samples/projects/part --insecure --no-port-map --tick-rate 60 --idle-tick-rate 10`, 4 s to settle, then one `axcenity-bots --count 1 --seconds 1`; its summary's join time. Five servers each.
+
+| Server | Idle rate | Join times (s) |
+|---|---|---|
+| main | 10 | 0.21, 0.21, 0.21, 0.21, 0.21 |
+| PI-1b | 10 | 0.06, 0.06, 0.08, 0.06, 0.08 |
+| main | none | 0.06, 0.06, 0.06, 0.08, 0.07 |
+| PI-1b | none | 0.08, 0.08, 0.06, 0.06, 0.08 |
+
+Eight bots 37 ms apart (three runs): the slowest join 0.21 to 0.23 s on main, 0.10 to 0.11 s with PI-1b. Idle CPU over 20 s (`/home/user/bin/idle-cpu.sh`): `part` 0.9 (main) and 1.0% (PI-1b) of a core, `character` 2.1 and 2.0%.
+
+Memory over a long run (PI-1b branch, `character`, 8 bots for about 8 minutes, `--stats 60`): 531.8 MB at every minute (+0.02 MB against the first minute), Lua 1.26 → 1.28 MB, 255 Instances throughout and 111 once the bots left; 58 to 59 frames a second, frame p99 2.2 to 3.5 ms, 0 to 3 overruns a minute. An hours-long run is still to do (it needs a machine left alone).
