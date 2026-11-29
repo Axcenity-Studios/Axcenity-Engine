@@ -57,6 +57,7 @@ mod streaming;
 mod sun_rays;
 mod surface_shaders;
 mod temporal;
+mod terrain_colour;
 mod texture_budget;
 mod ui;
 mod upscaling;
