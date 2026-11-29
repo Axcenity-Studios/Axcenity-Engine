@@ -150,7 +150,7 @@ A Rust workspace of 46 crates (`core` Instance tree in a generational arena, no 
 
 | Feature | Status | Where | Limits and bottlenecks | Proposal | Benefit | Complexity | Depends on | Testing | Priority |
 |---|---|---|---|---|---|---|---|---|---|
-| Spatial partition, distance streaming, persistent entities, async cell loads, unloading, editor view | 3 | `core::streaming` (Phase 80, off by default), R16 overlay, data layers | A Workspace tree change splits the whole partition again (about 12 ms at 51,000 parts); a flat Model is one unit | **PI-7** | Spikes | M | — | `streaming_tests.rs`, bench | P1 |
+| Spatial partition, distance streaming, persistent entities, async cell loads, unloading, editor view | 3 | `core::streaming` (Phase 80, off by default), R16 overlay, data layers | A flat Model is one unit; a Folder moving or more than 256 moves at once still split everything again (35 ms at 51,000 parts); tree changes otherwise follow the moves log (PI-7) | **PI-7** done | Spikes | M | — | `streaming/patch/tests.rs`, `streaming_tests.rs`, bench | Done |
 | Floating origin | 5 | Positions are f32 studs (`core::value::Vector3`) | At 16,000 studs (about 5.6 km) an f32 step is 0.002 studs, under a millimetre, but vertex positions transformed in world space lose more; the brief's 64 km² world is ±11,400 studs | Measure vertex jitter at 10,000 studs first; camera-relative rendering is the likely first step, not a floating origin | — | L | measurement | — | P2 |
 | Terrain streaming and chunk LOD | 3 | Chunk meshes, weights on a worker while streaming | — | — | — | — | — | — | — |
 | Physics activation regions | 1 | `Physics::set_far_sleep` (Phase 80) | — | — | — | — | — | — | — |
@@ -173,7 +173,7 @@ Covered by the foliage work (#449 to #460: Mtree-style trees, GPU grass, LODs, s
 | Delta updates, quantized motion, priority, bandwidth budget | 1 | `replicate.rs` sends only changes; `motion.rs` quantized, prioritized by distance, budgeted | — | — | — | — | — | existing | — |
 | Snapshot compression | 3 | postcard (S10k 1.02 MB) | No general compression | Measure join time over a real link before adding a compressor (new dependency) | Join time | S | measurement | — | P2 |
 | Prediction, reconciliation, interpolation | 1 | MP6a, smoothing 0.1 s behind | Predicted physics bodies (MP6b) is Paul's call | — | — | — | — | — | — |
-| Teleport replication spike | 2 | `replicate::create` about 14 ms when a teleport's tick sends a second's Instances | — | **PI-7** spreads it | Server spikes | M | — | bench | P1 |
+| Teleport replication spike | 2 | At most 1,000 Instances a frame (`CREATES_PER_FRAME`, PI-7): a teleport costs 6.5 to 8.4 ms over two or three frames, was 10 to 17 ms in one | A player's tick still goes over all their units' members (about 5 ms every 0.2 s) | PI-12, PI-13 | Server spikes | M | — | bench | Done |
 | 128 to 256 simulated clients | 3 | `axcenity-bots --count n` (MP1) | `MaxPlayers` 8 by default (`--max-players`) | PI-8 runs bots at 32, 128, 256 | Density evidence | S | PI-1 | bench | P1 |
 
 ## Phase 15: editor
