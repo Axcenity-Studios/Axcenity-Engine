@@ -323,7 +323,7 @@ fn face_direction(face: u32, u: f32, v: f32) -> Vec3 {
 /// Straight up and down look a hair toward +Z, so `look_at`'s up (+Y) is
 /// never along the view and the picture's top is -Z (up) or +Z (down), as
 /// the faces have it.
-fn face_camera(center: Vec3, face: u32) -> Camera {
+pub(super) fn face_camera(center: Vec3, face: u32) -> Camera {
     const NUDGE: f32 = 1e-4;
     let forward = match face {
         0 => Vec3::X,

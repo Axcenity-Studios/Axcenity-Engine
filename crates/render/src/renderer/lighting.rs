@@ -1439,46 +1439,7 @@ pub(super) fn plan_draws(
     // index among the frame's distinct materials (the plain one is 0), and
     // its pipeline. A material key is hundreds of bytes, so the sort
     // compares these instead.
-    let keys = map_indexes(draws.len(), |index| {
-        let draw = &draws[index];
-        let material = &draw.item.material;
-        let part = drawn_part(draw.item);
-        let shader = shader_key(draw.item);
-        let cut_out = material.alpha_cutoff > 0.0;
-        // Fading changes the shader a solid item is lit by only for the
-        // standard material's, with no holes (`Batch::fading`).
-        let whole = !cut_out
-            && shader.is_none()
-            && part != DrawnPart::Terrain
-            && material.opacity >= 1.0
-            && material.water.is_none()
-            && draw.item.decal_role != DecalRole::Decal;
-        let fading = whole && draw.fade != OPAQUE;
-        let key = SortKey {
-            band: distance_band(draw.item.transform.w_axis.truncate(), list.camera.position),
-            part,
-            pipeline: pipeline_rank(shader, material.double_sided, cut_out, fading),
-            mesh: draw.mesh(),
-            material: uses.material_of[index],
-            shader,
-            double_sided: material.double_sided,
-            casts_shadow: draw.casts_shadow,
-            cut_out,
-        };
-        // Water is drawn with the see-through items, before them (see
-        // renderer/water.rs), and a Part's Decal is blended by its
-        // texture's alpha even when solid. Worked out here, on the threads,
-        // so the split below reads no item.
-        let see_through = material.opacity < 1.0
-            || material.water.is_some()
-            || draw.item.decal_role == DecalRole::Decal;
-        let class = match (material.opacity > 0.0, see_through) {
-            (false, _) => DrawClass::Unseen,
-            (true, true) => DrawClass::SeeThrough,
-            (true, false) => DrawClass::Solid,
-        };
-        (key, class)
-    });
+    let keys = map_indexes(draws.len(), |index| draw_key(list, draws, uses, index));
     let water = |index: u32| draws[index as usize].item.material.water.is_some();
     let mut solid: Vec<u32> = Vec::with_capacity(keys.len());
     let mut transparent: Vec<(SortKey, u32)> = Vec::new();
@@ -1527,13 +1488,105 @@ pub(super) fn plan_draws(
             view,
             occluders.as_deref(),
             &bounds,
-            keep_seen,
+            (keep_seen, true),
         )
     });
     if occluders.is_some() {
         super::occlusion_probe::count(parts.iter().map(|part| part.hidden).sum());
     }
     join_plan(parts, seen, draws.len())
+}
+
+/// A draw's sort key (see [`plan_draws`]) and where it goes.
+fn draw_key(
+    list: &DrawList,
+    draws: &[Draw],
+    uses: &FrameUses,
+    index: usize,
+) -> (SortKey, DrawClass) {
+    let draw = &draws[index];
+    let material = &draw.item.material;
+    let part = drawn_part(draw.item);
+    let shader = shader_key(draw.item);
+    let cut_out = material.alpha_cutoff > 0.0;
+    // Fading changes the shader a solid item is lit by only for the
+    // standard material's, with no holes (`Batch::fading`).
+    let whole = !cut_out
+        && shader.is_none()
+        && part != DrawnPart::Terrain
+        && material.opacity >= 1.0
+        && material.water.is_none()
+        && draw.item.decal_role != DecalRole::Decal;
+    let fading = whole && draw.fade != OPAQUE;
+    let key = SortKey {
+        band: distance_band(draw.item.transform.w_axis.truncate(), list.camera.position),
+        part,
+        pipeline: pipeline_rank(shader, material.double_sided, cut_out, fading),
+        mesh: draw.mesh(),
+        material: uses.material_of[index],
+        shader,
+        double_sided: material.double_sided,
+        casts_shadow: draw.casts_shadow,
+        cut_out,
+    };
+    // Water is drawn with the see-through items, before them (see
+    // renderer/water.rs), and a Part's Decal is blended by its
+    // texture's alpha even when solid. Worked out here, on the threads,
+    // so the split below reads no item.
+    let see_through = material.opacity < 1.0
+        || material.water.is_some()
+        || draw.item.decal_role == DecalRole::Decal;
+    let class = match (material.opacity > 0.0, see_through) {
+        (false, _) => DrawClass::Unseen,
+        (true, true) => DrawClass::SeeThrough,
+        (true, false) => DrawClass::Solid,
+    };
+    (key, class)
+}
+
+/// The solid draws `wanted` (indices into `draws`), in the order
+/// [`plan_draws`] draws solid items, for [`plan_view`]: what a view other
+/// than the camera's draws (the camera's reflection probe, RP5). Draws that
+/// aren't solid are left out.
+pub(super) fn order_solid(
+    list: &DrawList,
+    draws: &[Draw],
+    uses: &FrameUses,
+    wanted: &[u32],
+) -> SolidOrder {
+    let solid: Vec<(u32, SortKey)> = wanted
+        .iter()
+        .filter_map(|&index| match draw_key(list, draws, uses, index as usize) {
+            (key, DrawClass::Solid) => Some((index, key)),
+            _ => None,
+        })
+        .collect();
+    let keys: FxHashMap<u32, SortKey> = solid.iter().copied().collect();
+    let indices: Vec<u32> = solid.iter().map(|&(index, _)| index).collect();
+    SolidOrder(
+        sorted_draws(&indices, |index| keys[&index], uses)
+            .into_iter()
+            .map(|(key, index)| (key, index, false))
+            .collect(),
+    )
+}
+
+/// Solid draws in their order, from [`order_solid`].
+pub(super) struct SolidOrder(Vec<(SortKey, u32, bool)>);
+
+/// The instances and batches of the `ordered` draws (from [`order_solid`])
+/// that `view` touches, with no shadow casters, skins or seen bounds.
+pub(super) fn plan_view(
+    ordered: &SolidOrder,
+    draws: &[Draw],
+    uses: &FrameUses,
+    view: &Frustum,
+    bounds: impl Fn(MeshKey, Option<&Skin>) -> Bounds + Sync,
+) -> DrawPlan {
+    let parts = map_parts(&ordered.0, |part| {
+        plan_part(part, draws, uses, view, None, &bounds, (false, false))
+    });
+    join_plan(parts, None, draws.len())
 }
 
 /// Where a draw goes in [`plan_draws`]: with the solid items, with the
@@ -1681,7 +1734,7 @@ fn plan_part<'a>(
     view: &Frustum,
     occluders: Option<&super::occlusion_probe::DepthImage>,
     bounds: &(impl Fn(MeshKey, Option<&Skin>) -> Bounds + Sync),
-    keep_seen: bool,
+    (keep_seen, casters): (bool, bool),
 ) -> PlanPart<'a> {
     let mut part = PlanPart::default();
     // Items sharing a mesh are next to each other, so its bounds are looked
@@ -1720,7 +1773,7 @@ fn plan_part<'a>(
                 drawn: visible,
             });
         }
-        let caster = !transparent && draw.casts_shadow;
+        let caster = casters && !transparent && draw.casts_shadow;
         if !visible {
             part.culled += 1;
             if !caster {

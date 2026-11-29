@@ -306,6 +306,32 @@ pub(super) fn graphics_page(
                 }
             },
         );
+        row(
+            ui,
+            "Camera reflection probe",
+            Cost::Low,
+            "One 128-pixel face of a cube a frame, budget 0.6 ms at 2560 × 1440.",
+            |ui| {
+                let maps = effective.reflection_quality != ReflectionQuality::Low;
+                ui.add_enabled_ui(maps, |ui| {
+                    choice(
+                        ui,
+                        "camera reflection probe",
+                        &mut settings.camera_reflection_probe,
+                        preset.camera_reflection_probe(),
+                        &[true, false],
+                        on_off,
+                    )
+                    .on_hover_text(
+                        "A reflection probe that follows the camera: canopies, eaves and \
+                         buildings hide the sky in reflections, where no reflection probe is.",
+                    );
+                });
+                if !maps {
+                    note(ui, "Needs reflection quality Medium or more");
+                }
+            },
+        );
     });
 
     ui.add_space(space::L);

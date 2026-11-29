@@ -1346,6 +1346,8 @@ pub(super) struct ScenePipeline {
     /// (renderer/screen_reflections.rs), its buffer bound in the frame's
     /// place 18 while ray traced reflections aren't drawn.
     pub(super) screen_reflections: Option<Box<super::screen_reflections::ScreenReflections>>,
+    /// The camera's reflection probe (RP5), while it's drawn.
+    pub(super) camera_probe: Option<Box<super::camera_probe::CameraProbe>>,
     pub(super) no_ray_reflections: wgpu::Buffer,
     /// Storage buffer for `DrawList::weather_field` (sky-visibility roof
     /// heights, manual interior/exterior paint overrides, and snow footprint
