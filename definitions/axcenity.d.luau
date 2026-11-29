@@ -581,6 +581,8 @@ declare extern type UserGameSettings with
 	PostProcessing: boolean
 	--- The scene's size as a fraction of the window's, from 0.5 to 2 (kept within that). The UI is always drawn at the window's size.
 	RenderScale: number
+	--- Dynamic resolution: a frame rate (20 to 360) the render scale moves to hold, between 50% and 100% unless the player's settings say otherwise, while the GPU is what holds frames back. nil turns it off (the default). Needs a GPU that can time its frames.
+	DynamicResolutionFrameRate: number?
 	--- How sharp surface textures are: Full, Half or Quarter of their width and height.
 	TextureQuality: EnumTextureQuality
 	--- How edges are smoothed: Off, FXAA, MSAA2, MSAA4 or TAA (each frame drawn a fraction of a pixel aside and blended with the frames before, following what moves: smooths edges and thin shapes, a little soft). No preset picks TAA.

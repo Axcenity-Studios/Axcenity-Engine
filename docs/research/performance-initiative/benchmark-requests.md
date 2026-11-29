@@ -68,3 +68,18 @@ The 2026-11-28 runs had Axcenity and Unity at 2560 × 1405 (GNOME's window) and 
 - **Metrics**: the log's "graphics pipelines ready in … ms" and "pipeline cache …" lines; the report's startup notes (first frame, launch to first frame) and worst warm-up frame; the cache file's size
 - **Output**: the log lines and the four reports' Markdown
 
+
+### R5: dynamic resolution holding a target on the desktop GPU
+
+- **Asked by**: performance initiative (PI-4), 2026-11-29; **for**: [README.md](README.md) PI-4 and [../../rendering/settings.md](../../rendering/settings.md) "Dynamic resolution"
+- **Why**: lavapipe is always far over any target, so the container shows only that the scale comes down; whether it settles, holds the target and keeps the picture steady needs a real GPU.
+- **Commit or branch**: origin/main after the PI-4 PR (record its sha)
+- **Build**: `cargo build --release -p axcenity-player`
+- **Command**: `target/release/axcenity-player --bench 1800 --bench-report <folder> --size 3840x2160 --graphics <file> <project>`, three settings files: `benchmarks/features/owner-ultra.json` as is (native), the same with `"render_scale": 0.75` (fixed), and the same with `"dynamic_resolution": {"target_fps": 90, "min_scale": 0.5, "max_scale": 1.0}` (dynamic); then `axcenity-bench-check --compare` of native against dynamic
+- **Scene and camera**: Desert Homestead (cooked), its tour (`AXCENITY_BENCH_TIMELINE` on for the dynamic run)
+- **Resolution**: 3840 × 2160
+- **Graphics settings**: as above
+- **Warm-up**: `--bench`'s own
+- **Runs**: 2 each
+- **Metrics**: average and 1% low frame rate, GPU frame median and p95, the report's average render scale and `scaling`, how often the scale changed (the timeline), and a look at the picture while it changes (any visible pumping)
+- **Output**: the three reports' Markdown, the comparison, and a sentence on how it looked
