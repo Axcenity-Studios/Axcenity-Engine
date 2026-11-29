@@ -220,8 +220,8 @@ impl TerrainPass {
             min_filter: wgpu::FilterMode::Linear,
             mipmap_filter: wgpu::MipmapFilterMode::Linear,
             // Ground is mostly seen at a glancing angle, where this keeps
-            // the textures sharp.
-            anisotropy_clamp: 8,
+            // the textures sharp (16 since RP10, was 8).
+            anisotropy_clamp: super::anisotropy(),
             ..Default::default()
         });
         // Weights stop at the chunk's edge, which its neighbour shares.
