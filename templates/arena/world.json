@@ -292,6 +292,7 @@
   "lighting": {
     "properties": {
       "ToneMapping": "Neutral",
+      "AutoExposure": true,
       "ShadowSoftness": 0.35,
       "ClockTime": 18
     }

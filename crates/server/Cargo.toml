@@ -28,6 +28,7 @@ axcenity-sim.workspace = true
 anyhow.workspace = true
 env_logger.workspace = true
 log.workspace = true
+memory-stats.workspace = true
 profiling.workspace = true
 serde_json.workspace = true
 axcenity-workspace-hack.workspace = true

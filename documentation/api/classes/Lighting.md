@@ -124,7 +124,47 @@ If false, the scene is drawn with no tone mapping or bloom.
 Lighting.Exposure: number
 ```
 
-Brightens or darkens the whole image before tone mapping. 1 is neutral.
+Brightens or darkens the whole image before tone mapping. 1 is neutral. Not used while AutoExposure is on.
+
+#### AutoExposure
+
+```luau
+Lighting.AutoExposure: boolean
+```
+
+If true, the picture brightens in the dark and darkens in bright light, as an eye does. New projects start with it on; worlds saved without it keep it off.
+
+#### ExposureCompensation
+
+```luau
+Lighting.ExposureCompensation: number
+```
+
+With AutoExposure on: stops added to the exposure it picks. 1 is twice as bright, -1 half (0 by default).
+
+#### MinExposure
+
+```luau
+Lighting.MinExposure: number
+```
+
+With AutoExposure on: how far it may darken a bright scene, in stops (-2 by default; 0 never darkens).
+
+#### MaxExposure
+
+```luau
+Lighting.MaxExposure: number
+```
+
+With AutoExposure on: how far it may brighten a dark scene, in stops (2 by default; 0 never brightens).
+
+#### ExposureAdaptationSpeed
+
+```luau
+Lighting.ExposureAdaptationSpeed: number
+```
+
+With AutoExposure on: how quickly it follows a change of light. 1 adapts mostly in a second; higher is faster (1.5 by default).
 
 #### ToneMapping
 

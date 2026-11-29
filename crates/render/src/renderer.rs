@@ -54,6 +54,7 @@ pub use ray_tracing::RayTracingStats;
 pub use surface_shaders::{ShaderError, SurfaceShader};
 
 mod atmosphere_sky;
+mod auto_exposure;
 mod cloud_trace;
 mod clouds;
 mod clusters;
@@ -261,6 +262,13 @@ pub struct RenderStats {
     /// Whether the scene pass's depth started from the prepass's, not
     /// from the far plane (renderer/depth_start.rs).
     pub depth_from_prepass: bool,
+    /// The exposure the picture was drawn with: the world's `Exposure`, or
+    /// automatic exposure's while the world asks for it.
+    pub exposure: f32,
+    /// Whether automatic exposure is still easing toward the scene's
+    /// brightness: a viewport that draws only when something changes
+    /// should draw again until it isn't.
+    pub exposure_adapting: bool,
     /// Of the solid batches in view, those of scattered items (a
     /// terrain's painted plants, stones and litter), and the items in
     /// them: a draw each in the prepass and in the scene pass.

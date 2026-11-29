@@ -339,9 +339,12 @@ pub(super) fn create_pipeline_for(
 
     let blend = if transparent {
         wgpu::BlendState {
-            // Mix the surface's color over what's already drawn, by its opacity.
+            // Over what's already drawn, by the surface's opacity. The
+            // shaders hand their color premultiplied: the light entering
+            // the surface times its opacity, plus what it reflects whole
+            // (`see_through_specular` in lighting.wgsl).
             color: wgpu::BlendComponent {
-                src_factor: wgpu::BlendFactor::SrcAlpha,
+                src_factor: wgpu::BlendFactor::One,
                 dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha,
                 operation: wgpu::BlendOperation::Add,
             },
