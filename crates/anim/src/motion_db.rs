@@ -92,6 +92,8 @@ pub struct MotionDatabase {
     scale: [f32; FEATURES],
     /// What a mirrored frame reflects travel across (the rig's side axis).
     pub mirror_normal: Vec3,
+    /// Mirrors the skeleton's poses, for playing mirrored frames.
+    pub mirror: PoseMirror,
 }
 
 /// The skeleton's bones features are read from.
@@ -211,6 +213,7 @@ impl MotionDatabase {
                 mean,
                 scale,
                 mirror_normal: mirror.normal(),
+                mirror,
             },
             problems,
         ))
@@ -226,6 +229,16 @@ impl MotionDatabase {
     pub fn query(&self, frame: usize, path: &[f32; TRAJECTORY_FEATURES]) -> [f32; FEATURES] {
         let mut query = [0.0; FEATURES];
         query.copy_from_slice(self.row(frame));
+        for (n, value) in path.iter().enumerate() {
+            query[n] = (value - self.mean[n]) * self.scale[n];
+        }
+        query
+    }
+
+    /// A query from a path alone: the pose features at the database's
+    /// average, for when there's no frame playing yet.
+    pub fn query_path(&self, path: &[f32; TRAJECTORY_FEATURES]) -> [f32; FEATURES] {
+        let mut query = [0.0; FEATURES];
         for (n, value) in path.iter().enumerate() {
             query[n] = (value - self.mean[n]) * self.scale[n];
         }
@@ -774,7 +787,6 @@ mod cached {
             features.push(r.f32()?);
         }
         let normal = Vec3::new(r.f32()?, r.f32()?, r.f32()?);
-        let _ = rigs;
         Some(MotionDatabase {
             frame_rate: set.rate(),
             clips,
@@ -783,6 +795,7 @@ mod cached {
             mean,
             scale,
             mirror_normal: normal,
+            mirror: PoseMirror::new(rig, rigs),
         })
     }
 }
