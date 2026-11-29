@@ -239,7 +239,7 @@ impl EditorApp {
                             ui.vertical(|ui| match self.settings.page {
                                 SettingsPage::Appearance => appearance_page(ui, &mut appearance),
                                 SettingsPage::Typography => typography_page(ui, &mut appearance),
-                                SettingsPage::Layout => self.layout_page(ui),
+                                SettingsPage::Layout => self.layout_page(ui, &mut appearance),
                                 SettingsPage::Saving => self.saving_page(ui),
                                 SettingsPage::Tools => self.tools_page(ui),
                                 SettingsPage::Viewport => self.viewport_page(ui),
@@ -279,7 +279,7 @@ impl EditorApp {
     /// Layout & ribbon: the layout presets and saved layouts, the custom
     /// ribbon tabs, and the start screen's navigation. Which panels show is
     /// the ribbon's Panels ▾ menu and View › Panels, not a list here.
-    fn layout_page(&mut self, ui: &mut egui::Ui) {
+    fn layout_page(&mut self, ui: &mut egui::Ui, appearance: &mut Appearance) {
         page_title(
             ui,
             SettingsPage::Layout.label(),
@@ -354,6 +354,17 @@ impl EditorApp {
         ui.label(
             egui::RichText::new(
                 "Show or hide a panel from the Home tab's Panels menu, or View › Panels.",
+            )
+            .size(type_scale::CAPTION)
+            .color(palette.text_weak),
+        );
+        ui.add_space(space::S);
+        let row = ui.checkbox(&mut appearance.status_bar, "Show the status bar");
+        found(ui, &row, "Show the status bar");
+        ui.label(
+            egui::RichText::new(
+                "A strip along the bottom with the newest Console message, the error and \
+                 warning counts, background work and how many things are selected.",
             )
             .size(type_scale::CAPTION)
             .color(palette.text_weak),
