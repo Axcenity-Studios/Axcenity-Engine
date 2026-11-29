@@ -562,7 +562,7 @@ impl PropertyDoc {
                     .trim_end_matches('0')
                     .trim_end_matches('.')
                     .to_owned(),
-                egui::FontId::proportional(10.0),
+                egui::FontId::proportional(crate::theme::type_scale::CAPTION),
                 palette.text_weak,
             );
             t += step;
@@ -604,7 +604,7 @@ impl PropertyDoc {
                 egui::pos2(label_rect.left(), y + ROW / 2.0),
                 egui::Align2::LEFT_CENTER,
                 format!("{name} · {}", track.property.as_str()),
-                egui::FontId::proportional(12.0),
+                egui::FontId::proportional(crate::theme::type_scale::SMALL),
                 palette.text,
             );
             for key in &track.keys {
@@ -633,7 +633,7 @@ impl PropertyDoc {
                 egui::pos2(timeline.left(), rect.top() + RULER + ROW / 2.0),
                 egui::Align2::LEFT_CENTER,
                 self.empty_hint(),
-                egui::FontId::proportional(12.0),
+                egui::FontId::proportional(crate::theme::type_scale::SMALL),
                 palette.text_weak,
             );
         }

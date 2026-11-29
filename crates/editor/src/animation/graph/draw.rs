@@ -143,8 +143,8 @@ pub(super) fn draw_node(painter: &egui::Painter, look: NodeLook) {
     } = look;
     let colors = theme::canvas(painter.ctx());
     let corner = 6.0 * z;
-    let title_font = FontId::proportional(13.0 * z.clamp(0.7, 1.5));
-    let body_font = FontId::proportional(11.0 * z.clamp(0.7, 1.5));
+    let title_font = FontId::proportional(theme::type_scale::BODY * z.clamp(0.7, 1.5));
+    let body_font = FontId::proportional(theme::type_scale::SMALL * z.clamp(0.7, 1.5));
     painter.rect_filled(
         rect.translate(vec2(0.0, 3.0 * z)),
         corner,
@@ -225,7 +225,7 @@ pub(super) fn draw_node(painter: &egui::Painter, look: NodeLook) {
                     Pos2::new(rect.left() + 12.0 * z, body_y),
                     egui::Align2::LEFT_CENTER,
                     badge,
-                    FontId::proportional(10.5 * z.clamp(0.7, 1.4)),
+                    FontId::proportional(theme::type_scale::CAPTION * z.clamp(0.7, 1.4)),
                     colors.node_text_weak,
                 );
             }
@@ -324,7 +324,7 @@ pub(super) fn draw_group_expanded(
         egui::StrokeKind::Outside,
     );
     let toggle_rect = Rect::from_min_size(header_rect.min, vec2(24.0 * z, header_h));
-    let font = FontId::proportional(12.0 * z.clamp(0.7, 1.4));
+    let font = FontId::proportional(theme::type_scale::SMALL * z.clamp(0.7, 1.4));
     painter.text(
         toggle_rect.center(),
         egui::Align2::CENTER_CENTER,
@@ -376,8 +376,8 @@ pub(super) fn draw_group_collapsed(
         group_header,
     );
     let toggle_rect = Rect::from_min_size(band.min, vec2(24.0 * z, header_h));
-    let title_font = FontId::proportional(13.0 * z.clamp(0.7, 1.5));
-    let body_font = FontId::proportional(11.0 * z.clamp(0.7, 1.4));
+    let title_font = FontId::proportional(theme::type_scale::BODY * z.clamp(0.7, 1.5));
+    let body_font = FontId::proportional(theme::type_scale::SMALL * z.clamp(0.7, 1.4));
     painter.text(
         toggle_rect.center(),
         egui::Align2::CENTER_CENTER,
@@ -458,7 +458,7 @@ pub(super) fn draw_label(
     };
     let galley = painter.layout_no_wrap(
         words::when_words(transition),
-        FontId::proportional(11.0 * z.clamp(0.7, 1.4)),
+        FontId::proportional(theme::type_scale::SMALL * z.clamp(0.7, 1.4)),
         color,
     );
     let rect = Rect::from_center_size(at, galley.size() + vec2(12.0, 6.0) * z.clamp(0.7, 1.4));
@@ -507,7 +507,7 @@ pub(super) fn hint(painter: &egui::Painter, rect: Rect, text: &str) {
         rect.left_top() + vec2(10.0, 10.0),
         egui::Align2::LEFT_TOP,
         text,
-        FontId::proportional(12.0),
+        FontId::proportional(theme::type_scale::SMALL),
         theme::canvas(painter.ctx()).selected,
     );
 }
@@ -534,7 +534,7 @@ pub(super) fn draw_guide(painter: &egui::Painter, rect: Rect, file: &StateMachin
     let width = (rect.width() - 20.0).clamp(80.0, 300.0);
     let wrap = width - 20.0;
     let colors = theme::canvas(painter.ctx());
-    let font = FontId::proportional(12.0);
+    let font = FontId::proportional(theme::type_scale::SMALL);
     // A short graph shows only the next step, so the card doesn't cover it.
     let short = rect.height() < GUIDE_IN_FULL;
     let next = steps.iter().position(|(done, _)| !done).unwrap_or(2);
@@ -544,7 +544,7 @@ pub(super) fn draw_guide(painter: &egui::Painter, rect: Rect, file: &StateMachin
         } else {
             "Make it work in three steps".to_owned()
         },
-        FontId::proportional(12.5),
+        FontId::proportional(theme::type_scale::BODY),
         colors.node_text_strong,
         wrap,
     );
