@@ -21,7 +21,9 @@
 //! - `files.rs` — save, scripts, import, and files changed outside the editor
 //! - `assets.rs` — Assets panel drops, prefabs, and imported files
 //! - `asset_fixes.rs` — the Asset Check scan and its fixes
+//! - `advisor.rs` — the Performance Advisor's analysis, its fixes and the Play test it watches
 
+mod advisor;
 mod animator_inspector;
 mod asset_fixes;
 mod asset_refs;
@@ -388,6 +390,9 @@ pub struct EditorApp {
     cooker: Option<crate::cooking::Cooker>,
     /// The last asset check, for the Asset Check panel.
     asset_check: AssetCheck,
+    /// The Performance Advisor's last analysis and the Play test it
+    /// watches (`app/advisor.rs`).
+    advisor: crate::advisor::Advisor,
     /// The Tags panel's rename box.
     tags: crate::tags::TagsPanel,
     /// The Layers panel (R16.2), this person's view of the data layers
@@ -695,6 +700,7 @@ impl DockViewer<'_> {
             Pane::Mixer => self.app.mixer_pane(ui),
             Pane::AssetCheck => self.app.asset_check_pane(ui),
             Pane::LodInspector => self.app.lod_inspector_pane(ui),
+            Pane::PerformanceAdvisor => self.app.advisor_pane(ui),
             Pane::BehaviorTree => self.app.behavior_tree_pane(ui),
             Pane::Dialogue => self.app.dialogue_pane(ui),
             Pane::DataTable => self.app.data_table_pane(ui),
@@ -1128,6 +1134,7 @@ impl EditorApp {
             cook_textures: false,
             cooker: None,
             asset_check: AssetCheck::default(),
+            advisor: Default::default(),
             tags: crate::tags::TagsPanel::default(),
             layers: Default::default(),
             layer_view: Default::default(),
@@ -2352,6 +2359,8 @@ impl EditorApp {
 
 #[cfg(test)]
 mod accessibility_tests;
+#[cfg(test)]
+mod advisor_tests;
 #[cfg(test)]
 mod agent_tests;
 #[cfg(test)]
