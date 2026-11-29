@@ -222,6 +222,12 @@ pub(super) struct LodStates {
     pub(super) forced: Option<(u64, usize)>,
     /// How far items with a cull distance cast their shadows.
     pub(super) shadows: ShadowReach,
+    /// Items smaller than this share of the view's height are left out
+    /// (`screen_size`), and groups whose whole ball is: 0 leaves nothing
+    /// out. Real-time GI's probe faces set it, so a 16-texel face doesn't
+    /// plan, shadow and draw a forest's plants a fraction of a texel big
+    /// (renderer/realtime_gi.rs).
+    pub(super) min_screen_size: f32,
 }
 
 /// A group's items' levels, by their place in the group (`None` for one
@@ -304,6 +310,14 @@ impl LodStates {
         let camera = &list.camera;
         let states = &self.states;
         let forced = (self.forced, self.shadows);
+        let min = self.min_screen_size;
+        // Whether an item is too small to draw at all (never while it's
+        // what the editor previews).
+        let too_small = |item: &DrawItem| {
+            min > 0.0
+                && self.forced.is_none_or(|(id, _)| id != item.id)
+                && screen_size(Bounds::UNIT.sphere(item.transform), camera) < min
+        };
         let mut parts = map_parts(&list.items, |items| {
             let mut part = Part {
                 draws: Vec::with_capacity(items.len()),
@@ -311,6 +325,10 @@ impl LodStates {
                 ..Part::default()
             };
             for item in items {
+                if too_small(item) {
+                    part.culled += 1;
+                    continue;
+                }
                 resolve_item(Slot::Shared(states), item, camera, frame, forced, &mut part);
             }
             part
@@ -324,7 +342,11 @@ impl LodStates {
             groups_submitted += count as u32;
             let far = chunk.cull_distance > 0.0
                 && chunk.center.distance(camera.position) - chunk.radius > chunk.cull_distance;
-            if far || reach.is_some_and(|reach| !reach.touches((chunk.center, chunk.radius))) {
+            let small = min > 0.0 && screen_size((chunk.center, chunk.radius), camera) < min;
+            if far
+                || small
+                || reach.is_some_and(|reach| !reach.touches((chunk.center, chunk.radius)))
+            {
                 groups_culled += count as u32;
             } else {
                 kept.push(chunk);
@@ -361,6 +383,10 @@ impl LodStates {
                         part.culled += 1;
                         continue;
                     }
+                }
+                if too_small(item) {
+                    part.culled += 1;
+                    continue;
                 }
                 let slot = Slot::Own(&mut group.states[at]);
                 resolve_item(slot, item, camera, frame, forced, &mut part);

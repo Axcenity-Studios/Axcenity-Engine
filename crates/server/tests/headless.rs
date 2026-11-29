@@ -111,3 +111,109 @@ fn the_server_runs_headless_and_a_player_joins_it() {
     );
     wait_for(&mut said, "Player joined.");
 }
+
+/// `--tick-rate` and `--idle-tick-rate` (performance initiative PI-1): the
+/// server runs at its idle rate until a player connects, then at its tick
+/// rate, and `--stats-file` says which.
+#[test]
+fn the_server_runs_slower_while_nobody_is_connected() {
+    let example = concat!(env!("CARGO_MANIFEST_DIR"), "/../samples/projects/part");
+    let folder = std::env::temp_dir().join(format!("axcenity-tick-rate-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let stats = folder.join("stats.jsonl");
+    let mut command = Command::new(env!("CARGO_BIN_EXE_axcenity-server"));
+    command
+        .args([example, "--port", "0", "--no-port-map", "--insecure"])
+        .args([
+            "--tick-rate",
+            "30",
+            "--idle-tick-rate",
+            "10",
+            "--stats",
+            "1",
+        ])
+        .arg("--stats-file")
+        .arg(&stats)
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped());
+    let mut server = Running(command.spawn().expect("the server starts"));
+    // The network's log, which says the port, is on standard error.
+    let stdout = BufReader::new(server.0.stderr.take().unwrap());
+    let (lines, heard) = mpsc::channel();
+    std::thread::spawn(move || {
+        for line in stdout.lines().map_while(Result::ok) {
+            let _ = lines.send(line);
+        }
+    });
+    let started = Instant::now();
+    let port: u16 = loop {
+        assert!(started.elapsed() < Duration::from_secs(20), "never hosted");
+        if let Ok(line) = heard.recv_timeout(Duration::from_millis(50))
+            && let Some(rest) = line.split("on UDP port ").nth(1)
+        {
+            break rest.split(',').next().unwrap().parse().unwrap();
+        }
+    };
+    let lines_of = |wanted: &dyn Fn(&serde_json::Value) -> bool| -> serde_json::Value {
+        let start = Instant::now();
+        loop {
+            let text = std::fs::read_to_string(&stats).unwrap_or_default();
+            if let Some(line) = text
+                .lines()
+                .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
+                .find(|line| wanted(line))
+            {
+                return line;
+            }
+            assert!(
+                start.elapsed() < Duration::from_secs(20),
+                "no such stats line in {text}"
+            );
+            std::thread::sleep(Duration::from_millis(100));
+        }
+    };
+    // A whole second with nobody connected, after the start's.
+    let idle = lines_of(&|line| line["t"].as_f64().unwrap_or(0.0) > 1.5);
+    assert_eq!(idle["players"], 0);
+    assert_eq!(idle["lowest_rate"], 10);
+    assert_eq!(idle["idle_share"], 1.0);
+    let fps = idle["fps"].as_f64().unwrap();
+    assert!((7.0..=11.0).contains(&fps), "idle at {fps} frames a second");
+    if cfg!(target_os = "linux") {
+        assert!(idle["cpu_cores"].as_f64().is_some(), "{idle}");
+    }
+    assert!(idle["memory_bytes"].as_u64().unwrap() > 0, "{idle}");
+
+    let mut world = World::new();
+    let mut scripts = axcenity_sim::script_runtime();
+    let mut network = Network::new(GameInfo {
+        name: "Hello Part".to_owned(),
+        version: "1.0".to_owned(),
+    })
+    .with_discovery_port(47932);
+    network
+        .join(&mut world, &mut scripts, &format!("127.0.0.1:{port}"), None)
+        .unwrap();
+    let joined = Instant::now();
+    let mut player_line = None;
+    while player_line.is_none() {
+        assert!(joined.elapsed() < Duration::from_secs(20), "never joined");
+        network.receive(&mut world, &mut scripts, 1.0 / 60.0);
+        network.send(&world, &mut scripts);
+        std::thread::sleep(Duration::from_millis(10));
+        let text = std::fs::read_to_string(&stats).unwrap_or_default();
+        // A whole interval with the player in.
+        player_line = text
+            .lines()
+            .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
+            .find(|line| line["players"] == 1 && line["idle_share"] == 0.0);
+    }
+    let playing = player_line.unwrap();
+    let fps = playing["fps"].as_f64().unwrap();
+    assert!(
+        (24.0..=31.0).contains(&fps),
+        "playing at {fps} frames a second"
+    );
+    assert_eq!(playing["lowest_rate"], 30);
+    let _ = std::fs::remove_dir_all(&folder);
+}

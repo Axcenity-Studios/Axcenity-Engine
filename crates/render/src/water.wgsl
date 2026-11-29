@@ -474,5 +474,7 @@ fn fs_water(in: WaterOut) -> @location(0) vec4<f32> {
         color += through * scattered;
         alpha = clamp(in.tint.a * edge_fade * mix(0.75, 1.0, reflectance.x), 0.0, 1.0);
     }
-    return vec4<f32>(fogged(frame.fog, eye, in.world_position, color), alpha);
+    // Premultiplied, as every see-through scene pipeline blends
+    // (`create_pipeline_for`); the refracted path's alpha is 1.
+    return vec4<f32>(fogged(frame.fog, eye, in.world_position, color) * alpha, alpha);
 }

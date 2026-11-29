@@ -325,3 +325,32 @@ fn a_grouped_items_level_follows_the_same_rules_as_one_listed_singly() {
     assert!(faded && reached, "the walk crossed a threshold");
     assert_eq!(together.level_of(7), singly.level_of(7));
 }
+
+#[test]
+fn a_least_screen_size_leaves_out_smaller_items_listed_or_grouped_but_not_a_previewed_one() {
+    use crate::renderer::lod::LodStates;
+    // Real-time GI's faces leave out what is smaller than a share of
+    // their texel (`LodStates::min_screen_size`).
+    let min = 0.01;
+    let near = square_at(distance_for(min * 1.5), 7);
+    let far = square_at(distance_for(min * 0.5), 8);
+    let mut grouped = far.clone();
+    grouped.chunks = vec![crate::draw_list::ItemChunk::of(std::mem::take(
+        &mut grouped.items,
+    ))];
+    let drawn = |list: &DrawList, min: f32, forced: Option<(u64, usize)>| {
+        let mut states = LodStates::default();
+        states.min_screen_size = min;
+        states.forced = forced;
+        let resolved = states.resolve(list, 1, None);
+        (resolved.draws.len(), resolved.culled)
+    };
+    assert_eq!(drawn(&near, min, None), (1, 0), "big enough");
+    assert_eq!(drawn(&far, min, None), (0, 1), "too small, listed");
+    assert_eq!(drawn(&grouped, min, None).0, 0, "too small, grouped");
+    // Without a least size, everything draws, as every main view does.
+    assert_eq!(drawn(&far, 0.0, None), (1, 0));
+    assert_eq!(drawn(&grouped, 0.0, None).0, 1);
+    // What the editor previews draws whatever its size.
+    assert_eq!(drawn(&far, min, Some((8, 0))).0, 1);
+}
