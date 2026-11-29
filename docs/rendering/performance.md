@@ -956,3 +956,36 @@ Measured in the container (release player, `part` at 640 × 360, lavapipe on 4 v
 
 All of the startup time is inside the driver's `vkCreateGraphicsPipelines` on the parallel builder threads (sampled with gdb). Lavapipe puts only a 280-byte header into an app's pipeline cache, so on it the cache saves nothing; Mesa's own cache covers the first frame's pipelines but not the startup ones. Native Vulkan drivers (RADV, NVIDIA) are request R4 in `docs/research/performance-initiative/benchmark-requests.md`.
 
+
+## The frame's thread at 1280 × 720 (Desert Homestead, 2026-11-29)
+
+The PC's R1 run put Desert Homestead at 720p on the CPU: the frame's thread took 3.8 to 4.7 ms against a GPU frame of 3.3 to 4.0 ms ([r1-720p-sections](../research/performance-initiative/benchmark-requests.md#r1-desert-homestead-at-1280--720-three-engines)). The container times it with no GPU at all: the player's ignored test `bench_project_frame_thread` (`crates/player/src/bench_tests.rs`) draws a project's views on wgpu's `noop` backend (a dev-dependency feature only), so every CPU section runs as it would and nothing is drawn. It waits until the draw list is the same for 24 frames, then prints the item, batch, draw call and caster counts and the median of each section.
+
+```sh
+AXCENITY_BENCH_NOOP=1 AXCENITY_BENCH_PROJECT=<project> \
+AXCENITY_BENCH_VIEWS='hero:x,y,z:lx,ly,lz;...' AXCENITY_BENCH_GRAPHICS=<settings.json> \
+AXCENITY_BENCH_SIZE=1280x720 AXCENITY_BENCH_FRAMES=120 \
+cargo test --release -p axcenity-player bench_project_frame_thread -- --ignored --nocapture
+```
+
+What changed, each checked by the same counts in all six views (items drawn, batches, draw calls, casters drawn and culled):
+
+- **Painted water** (`scene/src/terrain_water.rs`): which chunks hold painted water is kept per chunk with its water version, not found by reading every cell of every chunk each frame (it was most of `build_draw_list` on a big terrain).
+- **Levels of detail** (`lod.rs`): each group keeps its items' balls (center, sway, cull distance); a chunk asks the reach once (`Reach::within`: wholly inside one view, or which views it touches) and each item is tested against only those (`Reach::touches_in`, the same answer as `touches`, a test checks it), and an item past its cull distance is dropped before its size on screen is worked out.
+- **Uploads**: the surface shaders to prepare are gathered once (`FrameUses::surface_shaders`, a group's kept in `Cluster::surface_shaders`) instead of reading every draw's material.
+- **Shadow casters** and **Culling and batches**: the lists of kept casters and instances are made big enough at once; **Posing** skips both scans when nothing is posed.
+
+Container, noop backend, the six R1 views, mean of the per-view medians of two alternating rounds, against origin/main:
+
+| Section | Before | After |
+|---|---|---|
+| Draw list | 3.23 | 1.54 |
+| Levels of detail | 1.88 | 1.33 |
+| Uploads | 1.33 | 1.15 |
+| Culling and batches | 4.47 | 4.28 |
+| Shadow casters | 1.03 | 0.83 |
+| Posing | 0.36 | 0.10 |
+| Renderer, all sections | 18.09 | 16.66 |
+| Frame's thread | 21.3 | 18.2 |
+
+The container is 5 to 9 times slower than the desktop and varies about 5% between runs; the desktop's numbers are request R8. Tried and dropped: keeping each grouped item's instance and material flags in its group for planning (`plan_part`) was 5% slower in Culling and batches than building them (copying each kept instance cost more than making it). What's left is Culling and batches, wgpu's recording, encoding and submit (driven by the draw calls; a terrain's 1,400 chunk draws are PI-6), Materials and Motion history.

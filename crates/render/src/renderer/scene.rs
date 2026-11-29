@@ -3569,8 +3569,11 @@ impl ScenePipeline {
                 && gpu.version == made.version
                 && made.indices.len() > gpu.index_count as usize
             {
-                gpu.indices =
-                    index_buffer(&self.device, "mesh", bytemuck::cast_slice(&made.indices));
+                gpu.indices = index_buffer(
+                    &self.device,
+                    "mesh",
+                    &index_bytes(&made.indices, gpu.index_format),
+                );
                 gpu.cap_index_count = made.indices.len() as u32;
                 gpu._bytes = self
                     .mesh_bytes
@@ -3642,10 +3645,9 @@ impl ScenePipeline {
                 }
             }
         }
-        for draw in draws {
-            if let Some(shader) = &draw.item.material.surface_shader {
-                self.prepare_surface_shader(shader);
-            }
+        // Each surface shader once, not each draw's item read again.
+        for &shader in &uses.surface_shaders {
+            self.prepare_surface_shader(shader);
         }
         for item in &list.items {
             if let Some(surface) = &item.material.terrain {
