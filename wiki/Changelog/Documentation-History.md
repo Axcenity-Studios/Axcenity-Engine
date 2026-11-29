@@ -12,6 +12,7 @@ Every change to this wiki, newest first: one line each. Keep the five newest als
 
 | Date | Pages | Change | By |
 |---|---|---|---|
+| 2026-11-29 | Profiling | The Profiler's Reports tab: Record a stretch of Play, saved as JSON and Markdown in `.axcenity/profiles`, compared with the initiative's regression thresholds (PI-2); the initiative's benchmark request form | Claude |
 | 2026-11-29 | Networking, Optimization log, Benchmark history | The dedicated server's frame rate (`--tick-rate`, `--idle-tick-rate`) and hosting numbers in `--stats` (PI-1), measured with 16 bots | Claude |
 | 2026-11-28 | Home | A link to the performance and scalability initiative's audit, matrix and roadmap (`docs/research/performance-initiative/`) | Claude |
 | 2026-11-28 | ADR-0053, ADR index, Current roadmap | The foliage, grass and seasons plan (trees with a Foliage Studio, GPU terrain grass, seasons) and its ADR: per-corner foliage data in a storage table, grass generated on the GPU | Claude |
