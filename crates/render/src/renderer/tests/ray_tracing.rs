@@ -1464,13 +1464,16 @@ mod global_illumination {
         let world = with_volume(&moved, before.clone());
         let mut renderer = TextureRenderer::new(&device, &queue, 64, 64);
         renderer.set_graphics(&traced(RayTracedGlobalIllumination::Medium));
-        // Medium traces 256 probes a frame: half through the camera's finest
-        // 2,048 and the volume's 8, so each comes round every 16 frames, and
-        // half through its coarser grids; two seconds settle them.
+        // Medium updates 256 probes a frame, 64 of them traced: those never
+        // traced first (the camera's finest 2,048 and the volume's 8 within
+        // 33 frames), the rest relit from what their rays found, half
+        // through the near ones; two seconds settle them.
         for _ in 0..120 {
             renderer.render(&world).unwrap();
         }
-        assert_eq!(renderer.scene.probes_ray_traced(), Some(120 * 256));
+        assert_eq!(renderer.scene.probes_ray_traced(), Some(120 * 64));
+        let relit = renderer.scene.probes_relit().unwrap();
+        assert!(relit > 80 * 192, "relit once traced: {relit}");
         assert_eq!(renderer.scene.probes_traced(), None, "no faces drawn");
         let held = probes_held(&renderer);
         let to_after = difference(&held, &after);
@@ -1640,12 +1643,12 @@ mod global_illumination {
         let world = yard_with_block(Vec3::new(-8.0, 3.0, 0.0));
         let mut renderer = TextureRenderer::new(device, queue, 32, 32);
         renderer.set_graphics(&traced(RayTracedGlobalIllumination::Medium));
-        // Medium traces 256 a frame, half of them near: every one of the
-        // finest 2,048 within 16.
-        for _ in 0..17 {
+        // Medium traces 64 a frame, those never traced first: every one of
+        // the finest 2,048 within 32.
+        for _ in 0..33 {
             renderer.render(&world).unwrap();
         }
-        assert_eq!(renderer.scene.probes_ray_traced(), Some(17 * 256));
+        assert_eq!(renderer.scene.probes_ray_traced(), Some(33 * 64));
         let all = texels_held(&renderer);
         assert_eq!(
             all.len(),
@@ -1702,12 +1705,14 @@ mod global_illumination {
                 }
             }
         }
-        // This frame's batch (128 of the finest grid's probes, a layer
-        // along Z) was traced after the move, so those differ.
+        // This frame's batch (up to 256 of the finest grid's probes) was
+        // updated after the move, so those differ.
         assert!(kept >= 1920 - 256, "kept their light: {kept} of 1920");
+        // Its 64 traced are those whose rays aren't kept for where they
+        // stand: the new row's first (each the last of its row along X).
         assert!(
-            untraced >= 128 - 16,
-            "the new row starts untraced: {untraced} of 128"
+            (64..=64 + 16).contains(&untraced),
+            "the new row starts untraced, then is traced first: {untraced} of 128"
         );
         // Back where it was: copied along again, not started over.
         renderer
