@@ -1981,7 +1981,7 @@ impl Viewport {
         // whatever the scene shows.
         let galley = painter.layout_no_wrap(
             speed_label(self.camera.speed()),
-            egui::FontId::new(15.0, crate::theme::medium_family()),
+            egui::FontId::new(theme::type_scale::HEADING, crate::theme::medium_family()),
             egui::Color32::WHITE.gamma_multiply(opacity),
         );
         let background =

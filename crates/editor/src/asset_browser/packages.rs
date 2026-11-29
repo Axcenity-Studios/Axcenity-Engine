@@ -650,7 +650,7 @@ impl AssetBrowser {
                 ghost.center(),
                 egui::Align2::CENTER_CENTER,
                 AssetKind::Model.icon(),
-                egui::FontId::proportional(28.0),
+                egui::FontId::proportional(theme::size::ICON_XL),
                 color,
             );
             ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);

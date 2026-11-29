@@ -1910,7 +1910,7 @@ fn draw_node(
         pos2(header.left() + drawer.s(10.0), header.center().y),
         egui::Align2::LEFT_CENTER,
         theme::with_icon(geometry.icon, &geometry.title),
-        FontId::proportional(13.0 * z),
+        FontId::proportional(crate::theme::type_scale::BODY * z),
         colors.header_text,
     );
     let outline = if highlighted {
