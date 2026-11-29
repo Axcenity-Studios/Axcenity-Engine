@@ -9,6 +9,7 @@ authors.workspace = true
 # No engine crates here, on purpose: `render` only knows about draw lists.
 [dependencies]
 anyhow.workspace = true
+axcenity-perf-report.workspace = true
 axcenity-render-types.workspace = true
 bytemuck.workspace = true
 glyphon.workspace = true

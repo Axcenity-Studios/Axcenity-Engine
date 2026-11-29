@@ -9,7 +9,8 @@
 //! `--make-showcase <folder> --from <Overgrown Carriage> [--view <view>]`
 //! the showcase scene made from the owner's project, and
 //! `--bench <frames>` runs a project's start level headless, as a test
-//! does, and prints each frame step's times instead of running tests.
+//! does, and prints each frame step's times instead of running tests;
+//! `--bench-report <folder>` also saves them as a performance report.
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -17,7 +18,7 @@ use std::process::ExitCode;
 use axcenity_core::bench::BenchRun;
 use axcenity_testing::{RunEvent, Runner, Selection, junit};
 
-const USAGE: &str = "usage: axcenity-test <project-folder> [--junit <results.xml>] [--bench <frames>]\n\
+const USAGE: &str = "usage: axcenity-test <project-folder> [--junit <results.xml>] [--bench <frames> [--bench-report <folder>]]\n\
                      \x20      axcenity-test --make-s10k <folder>\n\
                      \x20      axcenity-test --make-crowd <folder>\n\
                      \x20      axcenity-test --make-streaming <folder>\n\
@@ -28,6 +29,7 @@ fn main() -> ExitCode {
     let mut project = None;
     let mut junit_path = None;
     let mut bench = None;
+    let mut bench_report = None;
     // `args_os` instead of `args` so folder names that aren't valid Unicode still work.
     let mut args = std::env::args_os().skip(1);
     while let Some(arg) = args.next() {
@@ -44,6 +46,11 @@ fn main() -> ExitCode {
             {
                 Some(frames) => bench = Some(frames),
                 None => return usage("--bench needs how many frames to measure, such as 600"),
+            }
+        } else if arg == "--bench-report" {
+            match args.next() {
+                Some(folder) => bench_report = Some(PathBuf::from(folder)),
+                None => return usage("--bench-report needs the folder to save the report in"),
             }
         } else if arg == "--make-s10k" {
             let Some(folder) = args.next() else {
@@ -137,6 +144,9 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    if bench_report.is_some() && bench.is_none() {
+        return usage("--bench-report goes with --bench");
+    }
     if let Some(frames) = bench {
         return match runner.bench(BenchRun::DEFAULT_WARM_UP, frames) {
             Ok((run, problems)) => {
@@ -145,6 +155,16 @@ fn main() -> ExitCode {
                 }
                 let scene = axcenity_core::bench::scene_name(&project);
                 print!("{}", run.finish_text("testing", &scene));
+                if let Some(folder) = &bench_report {
+                    let context = axcenity_perf_report::bench_context("testing", &scene);
+                    match axcenity_perf_report::save_bench(&run, folder, context) {
+                        Ok(path) => println!("report saved as {}", path.display()),
+                        Err(err) => {
+                            eprintln!("error: couldn't save the report: {err}");
+                            return ExitCode::from(2);
+                        }
+                    }
+                }
                 ExitCode::SUCCESS
             }
             Err(err) => {

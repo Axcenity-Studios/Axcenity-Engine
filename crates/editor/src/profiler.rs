@@ -1743,7 +1743,7 @@ mod tests {
 
         record(&mut profiler, 4);
         let first = profiler.stop_recording().unwrap();
-        assert_eq!((first.frames, first.project.as_str()), (4, "Bench"));
+        assert_eq!((first.frames, first.source.project.as_str()), (4, "Bench"));
         let folder = project.join(capture::REPORTS_FOLDER);
         let files = |extension: &str| {
             std::fs::read_dir(&folder)

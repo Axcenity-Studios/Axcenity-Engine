@@ -574,6 +574,27 @@ impl BenchRun {
         (!self.latency.is_empty()).then(|| summarize("latency", &self.latency))
     }
 
+    /// Each kept frame's length: from its start to the next one's where
+    /// [`BenchRun::time_between_frames`] was asked for, otherwise its
+    /// steps' total. What a report's frame rates are worked out from.
+    pub fn frame_lengths(&self) -> Vec<Duration> {
+        if self.between && !self.intervals.is_empty() {
+            self.intervals.clone()
+        } else {
+            self.samples.frame_times().to_vec()
+        }
+    }
+
+    /// The size frames were drawn at, if the host noted it.
+    pub fn size(&self) -> Option<(u32, u32)> {
+        self.size
+    }
+
+    /// Whether the stage `name` is time waited, not work.
+    pub fn is_wait(&self, name: &str) -> bool {
+        self.waits.contains(&name)
+    }
+
     /// What limits the measured frames, by their medians.
     pub fn bound(&self) -> Bound {
         let steps = millis(self.samples.frame_summary().median);
