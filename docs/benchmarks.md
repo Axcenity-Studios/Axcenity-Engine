@@ -25,6 +25,20 @@ cargo run --release -p axcenity-player  -- target/streaming --bench 600
 cargo run --release -p axcenity-server  -- target/streaming --bench 600 --bench-clients 1
 ```
 
+## Stress scenes
+
+The stress scenes load one workload of the performance initiative's table at three sizes, so a host's `--bench` and `axcenity-bench-check` can step it up (PI-8, `testing/src/stress.rs`). `axcenity-test --make-stress <folder> --workload <workload> --level <low|mainstream|high>` writes one, and `axcenity-bench-check` names them `stress:<workload>:<level>` (written to `target/stress-<workload>-<level>` once).
+
+| Workload | Low | Mainstream | High |
+|---|---|---|---|
+| `parts`: anchored parts in Models of 10 on a grid | 10,000 | 50,000 | 100,000 |
+| `lights`: PointLights without shadows, 16-stud range, over a floor | 100 | 400 | 1,000 |
+| `bodies`: unanchored blocks in columns of ten, 1% lifted again every second | 1,000 | 4,000 | 10,000 |
+| `particles`: eight emitters' particles out at once | 100,000 | 400,000 | 1,000,000 |
+| `characters`: animation's Noodle with an Animator | 100 | 400 | 1,000 |
+
+High is the initiative brief's number. Particles reach their count only where they move on the GPU: on the CPU an emitter keeps at most 4,000. The server and the test runner don't draw, so lights, particles and characters cost them little; measure those in the player. Container results are in `docs/research/performance-initiative/baselines.md` (PI-8).
+
 ## The showcase (feature benchmark)
 
 The showcase measures the newer rendering features on real assets: the owner's **Overgrown Carriage** project (an overgrown train carriage with its seats, racks, ferns, ivy and leaf carpet, in a forest of the Abandoned Farmhouse's oaks, ash, saplings and bushes; a FogEffect volume of dust inside, dust motes and moths as particles, a light probe volume and wind), with what that project doesn't use yet added: six shadow-casting PointLights under the ceiling lamps (LE1's ray traced lamp shadows), a 128-stud Terrain with a pond and `Water` on (LE4, and LE5's ray traced reflections at reflection quality High or Ultra) ringed by 24 copies of the forest's own trees, and Clouds and a SunRaysEffect in Lighting. Everything added is in the Workspace's `Benchmark` Model and in Lighting; the carriage is untouched. Its assets are the owner's and aren't in this repository, so it's made on the machine that has the project:
