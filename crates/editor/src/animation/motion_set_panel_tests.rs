@@ -169,12 +169,17 @@ fn an_edit_is_written_once_settled_and_the_preview_plays_the_set_as_asked() {
         let files = store::scan(&root);
         let rig = assets.model_blocking(MODEL).unwrap().rig.clone().unwrap();
         doc.motion_set.built = Some((set_path.to_owned(), build(&assets, &on_disk, &rig)));
-        crate::snapshot::snapshot(&path, egui::vec2(320.0, 900.0), vec![Vec::new(); 2], |ui| {
-            egui::CentralPanel::default().show(ui, |ui| {
-                doc.inspector(ui, &files.clips);
-                doc.motion_set_section(ui, &root, &assets, &files).unwrap();
-            });
-        });
+        crate::snapshot::snapshot(
+            &path,
+            egui::vec2(320.0, 1500.0),
+            vec![Vec::new(); 2],
+            |ui| {
+                egui::CentralPanel::default().show(ui, |ui| {
+                    doc.inspector(ui, &files.clips);
+                    doc.motion_set_section(ui, &root, &assets, &files).unwrap();
+                });
+            },
+        );
     }
 
     // The preview binds the set: standing it plays the idle; asked to move
