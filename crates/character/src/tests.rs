@@ -1501,3 +1501,29 @@ fn a_character_with_a_root_part_crouches_only_that_part() {
     assert!(!controllers.crouched(controller));
     assert_eq!(size(&world, body), Vector3::new(2.0, 2.0, 2.0));
 }
+
+#[test]
+fn a_walking_character_says_where_it_means_to_go() {
+    // MM2: the intent animation predicts a path from.
+    let (mut world, _, _) = standing();
+    let (npc, _) = npc(&mut world, 10.0);
+    let mut controllers = Controllers::default();
+    run(&mut world, &mut controllers, MoveInput::default(), 2);
+    assert_eq!(controllers.intent(npc), None, "not asked to move");
+    direct(&mut world, npc, 1.0, 0.0);
+    run(&mut world, &mut controllers, MoveInput::default(), 2);
+    let intent = controllers.intent(npc).unwrap();
+    assert!((intent.velocity.x - 16.0).abs() < 1e-3, "{intent:?}");
+    assert!(intent.velocity.z.abs() < 1e-6);
+    // Walking +X it turns to face +X, which Orientation counts as -90°.
+    let facing = intent.facing.unwrap();
+    assert!(
+        (facing + std::f32::consts::FRAC_PI_2).abs() < 1e-4,
+        "{facing}"
+    );
+    world
+        .set_property(npc, "AutoRotate", Value::Bool(false))
+        .unwrap();
+    run(&mut world, &mut controllers, MoveInput::default(), 1);
+    assert_eq!(controllers.intent(npc).unwrap().facing, None);
+}
