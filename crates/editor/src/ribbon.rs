@@ -6,6 +6,7 @@
 use eframe::egui::{self, Color32, FontFamily, FontId};
 
 use crate::theme::{self, Density, type_scale};
+use crate::widgets::Tip;
 
 /// How tall a ribbon button is, in points, for each density.
 pub fn button_height(density: Density) -> f32 {
@@ -170,7 +171,7 @@ impl egui::Widget for RibbonButton<'_> {
         }
         if compact {
             // The name is only in the tooltip, so say it there first.
-            response.on_hover_text(self.label)
+            response.tip(self.label)
         } else {
             response
         }
@@ -265,7 +266,7 @@ impl egui::Widget for PinnedButton<'_> {
             }
         }
         if compact {
-            response.on_hover_text(self.label)
+            response.tip(self.label)
         } else {
             response
         }
