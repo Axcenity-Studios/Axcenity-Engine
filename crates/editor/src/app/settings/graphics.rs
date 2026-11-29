@@ -161,6 +161,57 @@ pub(super) fn graphics_page(
         );
         row(
             ui,
+            "Dynamic resolution",
+            Cost::None,
+            "Holds a frame rate by moving the render scale between a lowest and highest \
+             while the GPU is what holds frames back; a frame the CPU holds back keeps its \
+             scale. The UI stays sharp. In the player; needs a GPU that can time its frames.",
+            |ui| {
+                custom_value(
+                    ui,
+                    &mut settings.dynamic_resolution,
+                    DynamicResolution::default(),
+                    "Off, the render scale stays where it's set.",
+                    ("Off".to_owned(), None),
+                    |ui, dynamic| {
+                        let mut fps = dynamic.target_fps.round();
+                        if ui
+                            .add(
+                                egui::DragValue::new(&mut fps)
+                                    .range(TARGET_FPS_RANGE)
+                                    .speed(1.0)
+                                    .suffix(" fps"),
+                            )
+                            .on_hover_text("The frame rate to hold.")
+                            .changed()
+                        {
+                            dynamic.target_fps = fps;
+                        }
+                        let range = RENDER_SCALE_RANGE;
+                        let percent = |ui: &mut egui::Ui, scale: &mut f32, tip: &str| {
+                            let mut value = (*scale * 100.0).round();
+                            if ui
+                                .add(
+                                    egui::DragValue::new(&mut value)
+                                        .range(range.start() * 100.0..=range.end() * 100.0)
+                                        .speed(5.0)
+                                        .suffix("%"),
+                                )
+                                .on_hover_text(tip)
+                                .changed()
+                            {
+                                *scale = value / 100.0;
+                            }
+                        };
+                        percent(ui, &mut dynamic.min_scale, "The lowest render scale.");
+                        percent(ui, &mut dynamic.max_scale, "The highest render scale.");
+                        *dynamic = dynamic.checked();
+                    },
+                );
+            },
+        );
+        row(
+            ui,
             "Anti-aliasing",
             Cost::Medium,
             "MSAA 4× cost 0.7 to 1.5 ms at 2560 × 1440 (Dry Patch); FXAA and TAA are one \
