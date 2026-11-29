@@ -105,14 +105,25 @@ fn a_far_textures_unread_levels_go_and_the_picture_stays_the_same() {
 }
 
 #[test]
-fn a_shadow_casters_alpha_keeps_the_levels_its_shadow_maps_read() {
+fn a_cut_out_casters_alpha_keeps_the_levels_its_shadow_maps_read() {
     let Some((device, queue)) = test_device() else {
         eprintln!("skipped: no graphics adapter on this machine");
         return;
     };
+    let cut_out = |mut list: DrawList| {
+        list.items[0].material.alpha_cutoff = 0.5;
+        list
+    };
     let mut renderer = TextureRenderer::new(&device, &queue, SIZE, SIZE);
-    let (_, plain) = drawn(&mut renderer, &square_at(40.0, false));
+    let (_, plain) = drawn(&mut renderer, &cut_out(square_at(40.0, false)));
     let mut renderer = TextureRenderer::new(&device, &queue, SIZE, SIZE);
-    let (_, casting) = drawn(&mut renderer, &square_at(40.0, true));
+    let (_, casting) = drawn(&mut renderer, &cut_out(square_at(40.0, true)));
     assert!(casting < plain, "casting {casting}, not casting {plain}");
+    // A solid caster's shadow reads none of its textures.
+    let mut renderer = TextureRenderer::new(&device, &queue, SIZE, SIZE);
+    let (_, solid) = drawn(&mut renderer, &square_at(40.0, true));
+    assert_eq!(
+        solid, plain,
+        "a solid caster drops as many as one casting nothing"
+    );
 }

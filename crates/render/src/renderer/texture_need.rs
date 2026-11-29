@@ -228,7 +228,8 @@ fn item_reads(item: &DrawItem, footprint: &MeshFootprint, view: &NeedView) -> (f
     let per_stud = footprint.density * uv_scale / scale;
     let distance = ((view.camera - center).length() - radius).max(0.0);
     let camera = distance * view.pixel_per_stud * per_stud;
-    if !item.casts_shadow {
+    // Only a cut-out's shadow reads its alpha (`fs_shadow_cut_out`).
+    if !item.casts_shadow || item.material.alpha_cutoff <= 0.0 {
         return (camera, camera);
     }
     let mut alpha = camera;
