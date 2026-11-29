@@ -778,7 +778,11 @@ impl ScenePipeline {
             self.bind_frame();
         }
         let ray_gi_batch = match &mut self.ray_gi {
-            Some(gi) => gi.plan(&self.queue, &self.light_probes, &self.graphics),
+            Some(gi) => gi.plan(
+                (&self.device, &self.queue),
+                (&self.light_probes, &planned_lights.lights),
+                &self.graphics,
+            ),
             None => None,
         };
         // Otherwise, with real-time GI, a few of their probes are traced
@@ -2175,13 +2179,7 @@ impl ScenePipeline {
         let ray_gi_drawn = if let (Some(gi), Some(batch), Some(scene)) =
             (&mut self.ray_gi, &ray_gi_batch, gi_scene)
         {
-            gi.trace(
-                (&self.device, &self.queue),
-                &mut encoder,
-                scene,
-                batch,
-                &self.light_probes,
-            )
+            gi.trace(&self.device, &mut encoder, scene, batch, &self.light_probes)
         } else {
             false
         };
@@ -2851,12 +2849,16 @@ impl ScenePipeline {
         bindings: &[u32],
     ) -> wgpu::BindGroup {
         let (environment, sky_image) = self.environment.views();
+        let empty = &self.empty_shadow_view;
+        let sun = self.shadow_map.as_ref().map_or(empty, |map| &map.array);
         let entries: Vec<wgpu::BindGroupEntry> = bindings
             .iter()
             .map(|&binding| wgpu::BindGroupEntry {
                 binding,
                 resource: match binding {
                     0 => self.frame_buffer.as_entire_binding(),
+                    1 => wgpu::BindingResource::TextureView(sun),
+                    2 => wgpu::BindingResource::Sampler(&self.shadow_sampler),
                     3 => self.light_buffer.as_entire_binding(),
                     10 => wgpu::BindingResource::TextureView(environment),
                     11 => wgpu::BindingResource::Sampler(&self.environment.sampler),
@@ -3048,6 +3050,13 @@ impl ScenePipeline {
     #[cfg(test)]
     pub(super) fn probes_ray_traced(&self) -> Option<u64> {
         self.ray_gi.as_ref().map(|gi| gi.probes_traced)
+    }
+
+    /// How many probes ray traced GI has relit from what their rays last
+    /// found, while it's on.
+    #[cfg(test)]
+    pub(super) fn probes_relit(&self) -> Option<u64> {
+        self.ray_gi.as_ref().map(|gi| gi.probes_relit)
     }
 
     /// How far lighting.wgsl's `shading_noise` moves the shadow filters'
