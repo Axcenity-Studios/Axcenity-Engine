@@ -75,8 +75,11 @@ impl MotionClip {
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FeatureWeights {
-    /// Where the path goes, a third, two thirds and a second ahead.
-    #[serde(default = "one")]
+    /// Where the path goes, a third, two thirds and a second ahead. It
+    /// counts twice as much as the rest by default, so a set without
+    /// clips that go from one speed to another still follows the input
+    /// (the pose of a walk is far from a run's).
+    #[serde(default = "path_weight")]
     pub trajectory_position: f32,
     /// Which way it faces along the path.
     #[serde(default = "one")]
@@ -95,7 +98,7 @@ pub struct FeatureWeights {
 impl Default for FeatureWeights {
     fn default() -> Self {
         Self {
-            trajectory_position: 1.0,
+            trajectory_position: path_weight(),
             trajectory_facing: 1.0,
             foot_position: 1.0,
             foot_velocity: 1.0,
@@ -164,6 +167,10 @@ fn frame_rate() -> f64 {
 
 fn one() -> f32 {
     1.0
+}
+
+fn path_weight() -> f32 {
+    2.0
 }
 
 fn is_false(value: &bool) -> bool {

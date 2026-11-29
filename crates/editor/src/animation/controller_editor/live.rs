@@ -100,6 +100,8 @@ impl ControllerDoc {
                                 transition: Some(index),
                             }),
                             inertia: None,
+                            matchers: run.machine.matchers.clone(),
+                            desired: None,
                         };
                         mixed.pose_at(&run.compiled, &rig, &run.parameters, self.scrub)
                     }
