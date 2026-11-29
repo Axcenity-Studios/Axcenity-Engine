@@ -1257,9 +1257,12 @@ impl Animators {
             }
             // Transitions whose time has come, now the clock has moved on.
             if let Some(live) = world.animator_mut(animator) {
-                running.machine.evaluate(&compiled, &mut live.parameters);
+                running
+                    .machine
+                    .evaluate(&compiled, rig, &mut live.parameters);
+                // Layers crossfade even on inertial transitions.
                 for (layer, machine) in compiled.layers().iter().zip(&mut running.layers) {
-                    machine.evaluate(&layer.machine, &mut live.parameters);
+                    machine.evaluate(&layer.machine, None, &mut live.parameters);
                 }
             }
         }
