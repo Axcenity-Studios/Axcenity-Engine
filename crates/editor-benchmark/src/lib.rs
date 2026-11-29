@@ -616,6 +616,9 @@ pub fn changes(now: &GraphicsSettings, recommended: &GraphicsSettings) -> Vec<Ch
         ("Screen-space reflections", |s| {
             on_off(s.screen_space_reflections())
         }),
+        ("Camera reflection probe", |s| {
+            on_off(s.camera_reflection_probe())
+        }),
         ("Volumetric fog", |s| on_off(s.volumetric_fog())),
         ("Real-time GI", |s| on_off(s.realtime_gi())),
         ("Clouds", |s| s.cloud_quality().label().to_owned()),
