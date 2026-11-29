@@ -1179,15 +1179,69 @@ impl ControllerDoc {
 
 /// A Motion Matching state's settings (MM4): its Motion Set and how it
 /// searches, jumps and keeps up with the character.
+impl ControllerDoc {
+    /// The Motion Set section (MM5) under a selected Motion Matching
+    /// state's settings: its set, edited and built, and how the preview
+    /// moves. Writes a changed set once the gesture ends.
+    pub fn motion_set_section(
+        &mut self,
+        ui: &mut egui::Ui,
+        project: &Path,
+        assets: &Assets,
+        files: &crate::animation::store::AnimationFiles,
+    ) -> Result<(), String> {
+        let Selected::Node(Node::State(index)) = self.selected else {
+            return Ok(());
+        };
+        let Some(Motion::MotionMatching(matching)) =
+            self.file.states.get(index).map(|state| &state.motion)
+        else {
+            return Ok(());
+        };
+        let mut set = matching.set.clone();
+        let rig = self
+            .preview_model
+            .as_deref()
+            .and_then(|model| assets.model_blocking(model))
+            .and_then(|model| model.rig.clone());
+        let machine_clips: Vec<String> = self
+            .file
+            .states
+            .iter()
+            .flat_map(|state| state.motion.clips())
+            .filter(|clip| !clip.is_empty())
+            .cloned()
+            .collect();
+        let shown = self.motion_set.show(
+            ui,
+            project,
+            assets,
+            rig.as_deref(),
+            &files.motion_sets,
+            &files.clips,
+            &self.path,
+            &machine_clips,
+            &mut set,
+        );
+        if let Some(Motion::MotionMatching(matching)) = self
+            .file
+            .states
+            .get_mut(index)
+            .map(|state| &mut state.motion)
+            && matching.set != set
+        {
+            matching.set = set;
+        }
+        let written = self
+            .motion_set
+            .write_if_settled(ui.ctx(), project)
+            .map_err(|err| format!("couldn't write the Motion Set: {err}"));
+        shown.and(written.map(|_| ()))
+    }
+}
+
 fn motion_matching_settings(ui: &mut egui::Ui, matching: &mut axcenity_anim::MotionMatching) {
     crate::responsive::form(ui, "motion matching settings", |ui| {
-        ui.label("Motion Set");
-        ui.add(
-            egui::TextEdit::singleline(&mut matching.set)
-                .hint_text("assets/animations/…/Name.motionset.json"),
-        )
-        .on_hover_text("The *.motionset.json listing the clips it picks frames from");
-        ui.end_row();
         ui.label("Search every");
         ui.add(
             egui::DragValue::new(&mut matching.search_every)

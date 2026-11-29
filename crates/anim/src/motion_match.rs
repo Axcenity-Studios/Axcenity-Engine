@@ -19,6 +19,7 @@ use crate::clip::RootMotion;
 use crate::files::MotionMatching;
 use crate::inertialize::{Offsets, VELOCITY_STEP, half_life};
 use crate::motion_db::{GROUPS, MotionDatabase, TRAJECTORY_FEATURES, trajectory_features};
+use crate::trajectory::{TIMES, direction_of};
 
 /// A frame this close (seconds) to the one playing, in the same clip, is
 /// where it already is: playing on is better than a jump.
@@ -44,6 +45,31 @@ impl Desired {
         Self {
             path: trajectory_features(&[], Quat::IDENTITY, Vec3::ONE, Mat4::IDENTITY),
             speed: 0.0,
+        }
+    }
+
+    /// Moving `speed` (the model file's units a second) the way `db`'s
+    /// clips travel ([`MotionDatabase::forward`]), turned `turn` radians to
+    /// the left: the path heads that way and the facing turns to it over the
+    /// second ahead. The editor's preview, which has no controller, plays
+    /// from this.
+    pub fn ahead(db: &MotionDatabase, speed: f32, turn: f32) -> Self {
+        let forward = db.forward();
+        let mut path = [0.0; TRAJECTORY_FEATURES];
+        let last = TIMES[TIMES.len() - 1];
+        for (k, &time) in TIMES.iter().enumerate() {
+            let through = time / last;
+            let way = Quat::from_rotation_y(turn * through) * forward;
+            let offset = way * speed.max(0.0) * time;
+            path[k * 2] = offset.x;
+            path[k * 2 + 1] = offset.z;
+            let facing = direction_of(turn * through);
+            path[6 + k * 2] = facing.x;
+            path[6 + k * 2 + 1] = facing.z;
+        }
+        Self {
+            path,
+            speed: speed.max(0.0),
         }
     }
 }
