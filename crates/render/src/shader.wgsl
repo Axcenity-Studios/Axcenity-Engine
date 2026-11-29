@@ -603,6 +603,21 @@ fn pixel_surface(in: VertexOut, facing: f32) -> Surface {
 
 @fragment
 fn fs_main(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
+    return main_pixel(in, front, false);
+}
+
+// `fs_main` for see-through items (`create_pipeline_for`'s transparent
+// pipelines): a Standard surface keeps what it reflects whole
+// (`see_through_specular`). An entry point of its own, so the GPU's
+// compiler leaves that work out of `fs_main` and solid pixels don't pay
+// for it in registers (it cost 0.15 ms of Desert Homestead's frame while
+// both shared one).
+@fragment
+fn fs_see_through(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
+    return main_pixel(in, front, true);
+}
+
+fn main_pixel(in: VertexOut, front: bool, see_through: bool) -> vec4<f32> {
     // Every texture is sampled before anything branches, as WGSL requires.
     let facing = select(-1.0, 1.0, front);
     let shaded = pixel_surface(in, facing);
@@ -619,7 +634,8 @@ fn fs_main(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) ve
     if shaded.opacity < cut || dithered_out(in.fade, in.clip_position.xy) {
         discard;
     }
-    return lit_pixel(in, facing, shaded, occlusion_texel, specular_texel, data_texel, footprint);
+    return lit_pixel(in, facing, shaded, occlusion_texel, specular_texel, data_texel, footprint,
+        see_through);
 }
 
 // A surface every pixel of which is drawn, in the scene pass
@@ -640,7 +656,8 @@ fn fs_prefilled(in: VertexOut, @builtin(front_facing) front: bool) -> @location(
     let specular_texel = textureSample(specular_texture, material_sampler, in.uv);
     let data_texel = textureSample(metalness_texture, material_sampler, in.uv);
     let footprint = skin_footprint(in, shaded.normal, facing);
-    return lit_pixel(in, facing, shaded, occlusion_texel, specular_texel, data_texel, footprint);
+    return lit_pixel(in, facing, shaded, occlusion_texel, specular_texel, data_texel, footprint,
+        false);
 }
 
 // Measuring only (`AXCENITY_PLANT_PROBE`, docs/rendering/performance.md):
@@ -781,6 +798,7 @@ fn lit_pixel(
     specular_texel: vec4<f32>,
     data_texel: vec4<f32>,
     footprint: SkinFootprint,
+    see_through: bool,
 ) -> vec4<f32> {
     let metalness = clamp(shaded.metalness, 0.0, 1.0);
     // Perfectly smooth surfaces make the highlight infinitely small, so keep a minimum.
@@ -800,6 +818,9 @@ fn lit_pixel(
 
     let geometric = normalize(in.normal) * facing;
     var color: vec3<f32>;
+    // Lit by `light_surface_low` (the Standard model), so a see-through
+    // pixel keeps its reflection whole.
+    var standard = false;
     if maps.shading.x == SHADING_UNLIT {
         color = shaded.base_color;
     } else if maps.shading.x == SHADING_TOON {
@@ -824,6 +845,7 @@ fn lit_pixel(
             mapped * pow(screen, LEAF_SCREEN_OCCLUSION) * baked, dielectric, solid, maps.shading.y,
             maps.shading.z > 0.5);
     } else {
+        standard = true;
         // Bump shadowing only with a normal map (`maps.settings.x`, its
         // scale, is 0 without one).
         // Where its ambient occlusion map is dark, it lies low: water
@@ -848,8 +870,20 @@ fn lit_pixel(
     // Solid items stay solid whatever the texture's alpha, so the window's
     // own alpha stays 1.
     let alpha = select(clamp(shaded.opacity, 0.0, 1.0), 1.0, solid);
-    let seen = fogged(frame.fog, frame.camera_position.xyz, in.world_position, color + shaded.emissive);
-    return vec4<f32>(seen, alpha);
+    let eye = frame.camera_position.xyz;
+    let seen = fogged(frame.fog, eye, in.world_position, color + shaded.emissive);
+    // See-through items blend premultiplied (`create_pipeline_for`): what
+    // enters the surface counts by its opacity, what it reflects in whole
+    // (`see_through_specular`, the Standard model's), dimmed by the fog
+    // between, as `seen` is.
+    var reflected = vec3<f32>(0.0);
+    if see_through && !solid && standard {
+        let specular = see_through_specular(in.world_position, geometric, shaded.normal,
+            in.clip_position.xy, shaded.base_color, metalness, roughness, occlusion, dielectric);
+        reflected = fogged(frame.fog, eye, in.world_position, specular)
+            - fogged(frame.fog, eye, in.world_position, vec3<f32>(0.0));
+    }
+    return vec4<f32>(seen * alpha + reflected * (1.0 - alpha), alpha);
 }
 
 // How far bark with a weathering mask of 1 goes toward silver-grey wood

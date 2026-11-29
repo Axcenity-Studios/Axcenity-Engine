@@ -1751,8 +1751,18 @@ declare extern type Lighting extends Instance with
 	FogEnd: number
 	--- If false, the scene is drawn with no tone mapping or bloom.
 	PostProcessingEnabled: boolean
-	--- Brightens or darkens the whole image before tone mapping. 1 is neutral.
+	--- Brightens or darkens the whole image before tone mapping. 1 is neutral. Not used while AutoExposure is on.
 	Exposure: number
+	--- If true, the picture brightens in the dark and darkens in bright light, as an eye does. New projects start with it on; worlds saved without it keep it off.
+	AutoExposure: boolean
+	--- With AutoExposure on: stops added to the exposure it picks. 1 is twice as bright, -1 half (0 by default).
+	ExposureCompensation: number
+	--- With AutoExposure on: how far it may darken a bright scene, in stops (-2 by default; 0 never darkens).
+	MinExposure: number
+	--- With AutoExposure on: how far it may brighten a dark scene, in stops (2 by default; 0 never brightens).
+	MaxExposure: number
+	--- With AutoExposure on: how quickly it follows a change of light. 1 adapts mostly in a second; higher is faster (1.5 by default).
+	ExposureAdaptationSpeed: number
 	--- The curve that turns bright light into colors a screen can show. Classic (worlds made before it existed) keeps colors under 0.6 as they are and flattens brighter ones; Neutral (new worlds) keeps colors close to how they were picked and rolls highlights off without changing their hue; Filmic adds contrast for a cinematic look.
 	ToneMapping: EnumToneMapping | "Classic" | "Neutral" | "Filmic"
 	--- If false, bright parts don't glow.

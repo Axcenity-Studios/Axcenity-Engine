@@ -71,6 +71,43 @@ fn ambient_occlusion_intensity_sets_the_ambient_lights_occlusion_within_0_to_2()
 }
 
 #[test]
+fn lightings_automatic_exposure_is_handed_over_with_its_limits_kept_in_order() {
+    let mut world = World::new();
+    let auto = |world: &World| {
+        build_draw_list(world, &Assets::default(), camera())
+            .post
+            .auto_exposure
+    };
+    // Off unless asked for: a world saved before it keeps its exposure.
+    assert_eq!(auto(&world), None);
+    let lighting = world.lighting();
+    world
+        .set_property(lighting, "AutoExposure", Value::Bool(true))
+        .unwrap();
+    assert_eq!(auto(&world), Some(axcenity_render::AutoExposure::default()));
+    for (name, value) in [
+        ("ExposureCompensation", 1.5),
+        ("MinExposure", 3.0),
+        ("MaxExposure", -1.0),
+        ("ExposureAdaptationSpeed", -4.0),
+    ] {
+        world
+            .set_property(lighting, name, Value::Number(value))
+            .unwrap();
+    }
+    // A limit on the wrong side of 0 is 0, a speed below 0 is 0.
+    assert_eq!(
+        auto(&world),
+        Some(axcenity_render::AutoExposure {
+            compensation: 1.5,
+            min_stops: 0.0,
+            max_stops: 0.0,
+            speed: 0.0,
+        })
+    );
+}
+
+#[test]
 fn lightings_sky_image_is_handed_to_the_renderer_read_once() {
     let folder = std::env::temp_dir().join(format!("axcenity-scene-sky-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&folder);

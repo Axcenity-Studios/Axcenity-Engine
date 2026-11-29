@@ -49,6 +49,35 @@ pub(super) fn value_edit(ui: &mut egui::Ui, name: &str, value: Value) -> Option<
             .add(egui::Slider::new(&mut number, 0.0..=1.0).clamping(egui::SliderClamping::Edits))
             .changed()
             .then_some(Value::Number(number)),
+        // Automatic exposure's controls, in stops of brightness.
+        Value::Number(mut number) if name == "ExposureCompensation" => ui
+            .add(
+                egui::Slider::new(&mut number, -4.0..=4.0)
+                    .clamping(egui::SliderClamping::Edits)
+                    .suffix(" stops"),
+            )
+            .changed()
+            .then_some(Value::Number(number)),
+        Value::Number(mut number) if name == "MinExposure" => ui
+            .add(
+                egui::Slider::new(&mut number, -8.0..=0.0)
+                    .clamping(egui::SliderClamping::Edits)
+                    .suffix(" stops"),
+            )
+            .changed()
+            .then_some(Value::Number(number)),
+        Value::Number(mut number) if name == "MaxExposure" => ui
+            .add(
+                egui::Slider::new(&mut number, 0.0..=8.0)
+                    .clamping(egui::SliderClamping::Edits)
+                    .suffix(" stops"),
+            )
+            .changed()
+            .then_some(Value::Number(number)),
+        Value::Number(mut number) if name == "ExposureAdaptationSpeed" => ui
+            .add(egui::Slider::new(&mut number, 0.1..=10.0).clamping(egui::SliderClamping::Edits))
+            .changed()
+            .then_some(Value::Number(number)),
         Value::Number(mut number) if name == "AmbientOcclusionIntensity" => ui
             .add(egui::Slider::new(&mut number, 0.0..=2.0).clamping(egui::SliderClamping::Edits))
             .changed()
