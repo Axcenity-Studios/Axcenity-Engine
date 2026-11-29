@@ -841,8 +841,8 @@ impl Viewport {
         std::mem::take(&mut self.restart_requested)
     }
 
-    /// The graphics values the viewport draws with, once it has drawn.
-    #[cfg(test)]
+    /// The graphics values the viewport draws with, once it has drawn
+    /// (the Performance Advisor reads its memory budgets).
     pub fn graphics(&self) -> Option<&axcenity_render::EffectiveGraphics> {
         self.target
             .as_ref()
