@@ -592,6 +592,11 @@ fn the_default_humanoid_motion_matches_its_walk_from_the_controller() {
     let set_path = "assets/animations/Locomotion/Locomotion.motionset.json";
     std::fs::write(game.folder.join(set_path), set.to_json()).unwrap();
     let machine = StateMachineFile {
+        // The Humanoid sets Speed on every state machine with one.
+        parameters: vec![axcenity_anim::ParameterDef::Number {
+            name: "Speed".into(),
+            default: 0.0,
+        }],
         states: vec![StateDef::new(
             "Locomotion",
             Motion::MotionMatching(MotionMatching::new(set_path)),
@@ -621,9 +626,6 @@ fn the_default_humanoid_motion_matches_its_walk_from_the_controller() {
     game.frames(60, MoveInput::default());
     assert_eq!(playing(&game), "Idle.anim.json");
     game.frames(90, walk());
-    eprintln!("DBG live {:?}", game.world.animator(animator).map(|l| (l.intent, l.trajectory.clone())));
-    eprintln!("DBG view {:?}", game.animators.inspect(&game.world, animator).unwrap().machine.unwrap().matching);
-    eprintln!("DBG body {:?} {:?}", game.vector(body, "Orientation"), game.vector(body, "Size"));
     assert!(
         playing(&game).starts_with("Walk") || playing(&game).starts_with("Run"),
         "{}",
