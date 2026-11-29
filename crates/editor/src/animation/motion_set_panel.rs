@@ -607,33 +607,50 @@ fn database_view(ui: &mut egui::Ui, built: &Result<Built, String>) {
             return;
         }
     };
+    // Short lines that wrap only between their parts, so a 260-point
+    // column reads them whole (non-breaking spaces keep a number with its
+    // unit).
     ui.label(format!(
-        "{} frames, {} of them may be picked, {:.1} KB, built in {:.0} ms",
-        built.frames,
-        built.usable,
+        "{} frames, {} may be picked",
+        built.frames, built.usable
+    ));
+    ui.weak(format!(
+        "{:.1}\u{a0}KB, built in {:.0}\u{a0}ms",
         built.bytes as f64 / 1024.0,
         built.seconds * 1000.0
     ));
     for problem in &built.problems {
         ui.colored_label(ui.visuals().warn_fg_color, problem);
     }
-    egui::Grid::new("motion set database")
-        .num_columns(3)
-        .striped(true)
-        .show(ui, |ui| {
-            ui.weak("Clip");
-            ui.weak("Frames");
-            ui.weak("Tags");
-            ui.end_row();
-            for clip in &built.clips {
-                let mirrored = if clip.mirrored { " (mirrored)" } else { "" };
-                ui.label(format!("{}{mirrored}", clip.name));
-                ui.label(format!("{} ({} picked)", clip.frames, clip.usable))
-                    .on_hover_text("Frames in it, and how many a search may jump to");
-                ui.label(clip.tags.join(", "));
-                ui.end_row();
-            }
+    // One clip a row: its name and frames, then (wrapping, never wider than
+    // the column) whether it's the mirrored copy and its tags.
+    for clip in &built.clips {
+        ui.separator();
+        ui.horizontal_wrapped(|ui| {
+            ui.label(&clip.name);
+            ui.weak(frames_text(clip))
+                .on_hover_text("Frames in it, and how many a search may jump to when that's fewer");
         });
+        let mut about = Vec::new();
+        if clip.mirrored {
+            about.push("mirrored copy".to_owned());
+        }
+        if !clip.tags.is_empty() {
+            about.push(format!("tags: {}", clip.tags.join(", ")));
+        }
+        if !about.is_empty() {
+            ui.add(egui::Label::new(egui::RichText::new(about.join(" · ")).weak().small()).wrap());
+        }
+    }
+}
+
+/// A built clip's frames, and how many may be picked when that's fewer.
+fn frames_text(clip: &BuiltClip) -> String {
+    if clip.usable == clip.frames {
+        format!("{}\u{a0}frames", clip.frames)
+    } else {
+        format!("{}\u{a0}frames, {}\u{a0}picked", clip.frames, clip.usable)
+    }
 }
 
 #[cfg(test)]

@@ -274,13 +274,16 @@ pub(super) fn matching_view(ui: &mut egui::Ui, matching: &MatchView) {
             ui.label(matching.set.rsplit('/').next().unwrap_or(&matching.set))
                 .on_hover_text(&matching.set);
             ui.end_row();
+            // The clip on its own row and its time and rate on the next, so
+            // a long name is cut short (whole on hover) rather than pushing
+            // the numbers off the panel.
             ui.label("Playing");
             let mirrored = if matching.mirrored { " (mirrored)" } else { "" };
-            ui.label(format!(
-                "{clip}{mirrored}  {:.2} s  ×{:.2}",
-                matching.time, matching.rate
-            ))
-            .on_hover_text(&matching.clip);
+            ui.add(egui::Label::new(format!("{clip}{mirrored}")).truncate())
+                .on_hover_text(&matching.clip);
+            ui.end_row();
+            ui.label("");
+            ui.label(format!("{:.2} s, ×{:.2}", matching.time, matching.rate));
             ui.end_row();
             ui.label("Frame");
             ui.label(format!("{} of {}", matching.frame, matching.frames));
@@ -293,7 +296,12 @@ pub(super) fn matching_view(ui: &mut egui::Ui, matching: &MatchView) {
             ui.end_row();
             if let Some(settling) = matching.settling {
                 ui.label("Settling");
-                ui.add(egui::ProgressBar::new(settling as f32).text("a jump dying away"));
+                ui.add(
+                    egui::ProgressBar::new(settling as f32)
+                        .desired_width(bar_width(ui))
+                        .text(format!("{:.0}%", settling * 100.0)),
+                )
+                .on_hover_text("A jump's offsets dying away");
                 ui.end_row();
             }
         });
@@ -305,16 +313,25 @@ pub(super) fn matching_view(ui: &mut egui::Ui, matching: &MatchView) {
         if stayed { ", so it played on" } else { "" }
     ))
     .on_hover_text("The last search's best frame; a lower cost fits better");
+    // Each group's share: its name, its value beside the bar (a small cost's
+    // bar is too short to hold its number), and the bar against the largest.
     let largest = costs.iter().copied().fold(f32::EPSILON, f32::max);
     egui::Grid::new("animator inspector matching costs")
-        .num_columns(2)
+        .num_columns(3)
         .show(ui, |ui| {
             for ((_, _, name), part) in axcenity_anim::motion_db::GROUPS.iter().zip(costs) {
                 ui.label(*name);
-                ui.add(egui::ProgressBar::new(part / largest).text(format!("{part:.3}")));
+                ui.monospace(format!("{part:.3}"));
+                ui.add(egui::ProgressBar::new(part / largest).desired_width(bar_width(ui)));
                 ui.end_row();
             }
         });
+}
+
+/// A bar's width in a grid cell: what's left of the row, less a margin so
+/// the bar's rounded end stays inside the panel.
+fn bar_width(ui: &egui::Ui) -> f32 {
+    (ui.available_width() - 8.0).max(24.0)
 }
 
 /// A parameter's value as the inspector shows it.
