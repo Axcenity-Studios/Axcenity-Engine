@@ -166,6 +166,14 @@ TerrainLayer.AntiTiling: number
 
 0 to 1: mixes in a larger, turned copy of the textures so repeats show less.
 
+#### MacroVariation
+
+```luau
+TerrainLayer.MacroVariation: number
+```
+
+0 to 1: lets the layer's colour, saturation and roughness drift in patches tens of studs across, so a field isn't one flat tone.
+
 #### HeightBlend
 
 ```luau

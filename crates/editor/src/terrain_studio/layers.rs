@@ -179,6 +179,9 @@ pub(super) fn layer_editor(
         slider(ui, "TileSize", "Tile size", 0.25..=256.0, " studs");
         slider(ui, "TextureRotation", "Turn", -180.0..=180.0, "°");
         slider(ui, "AntiTiling", "Anti-tiling", 0.0..=1.0, "");
+        slider(ui, "MacroVariation", "Macro variation", 0.0..=1.0, "").on_hover_text(
+            "Lets its colour and roughness drift in large patches, so a field isn't one flat tone.",
+        );
         slider(ui, "HeightBlend", "Height blend", 0.0..=1.0, "");
         field(ui, "Triplanar");
         let mut triplanar = flag("Triplanar");
