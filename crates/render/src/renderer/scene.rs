@@ -4081,7 +4081,14 @@ fn scene_pipelines(
         create_pipeline(
             device,
             &shader,
-            ("vs_main", "fs_main"),
+            (
+                "vs_main",
+                if transparent {
+                    "fs_see_through"
+                } else {
+                    "fs_main"
+                },
+            ),
             &layouts,
             (HDR_FORMAT, samples),
             (transparent, double_sided),
