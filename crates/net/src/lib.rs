@@ -109,6 +109,8 @@ mod face_sync_tests;
 #[cfg(test)]
 mod lag_tests;
 #[cfg(test)]
+mod motion_log_tests;
+#[cfg(test)]
 mod movement_tests;
 #[cfg(test)]
 mod multiplayer_tests;
