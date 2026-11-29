@@ -755,7 +755,7 @@ impl Explorer {
                             arrow.rect.center(),
                             egui::Align2::CENTER_CENTER,
                             caret,
-                            egui::FontId::proportional(11.0),
+                            egui::FontId::proportional(theme::size::ICON_SMALL),
                             color,
                         );
                     }

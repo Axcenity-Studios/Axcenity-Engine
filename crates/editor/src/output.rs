@@ -755,7 +755,7 @@ fn filter_toggle(
         rect.left_center() + egui::vec2(13.0, 0.0),
         egui::Align2::CENTER_CENTER,
         icon,
-        egui::FontId::proportional(13.0),
+        egui::FontId::proportional(theme::size::ICON_SMALL),
         icon_color,
     );
     ui.painter().galley(
