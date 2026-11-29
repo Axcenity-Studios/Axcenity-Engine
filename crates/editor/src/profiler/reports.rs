@@ -1,16 +1,18 @@
 //! The Profiler's **Reports** tab (performance initiative PI-2): Record a
 //! stretch of Play, and stopping (or Stop) saves its report in the
-//! project's `.axcenity/profiles/` as JSON and Markdown. The tab shows a
+//! project's `.axcenity/profiles/` as JSON, CSV and Markdown. The tab shows a
 //! report's readings, filtered by name, beside an earlier one's with what
 //! changed and whether it passes the regression thresholds, and exports the
-//! comparison as Markdown.
+//! report or the comparison as Markdown or CSV.
 
 use std::path::{Path, PathBuf};
 
 use eframe::egui::{self, RichText};
 
 use super::Profiler;
-use super::capture::{self, About, Capture, REPORTS_FOLDER, Report, Verdict};
+use axcenity_perf_report::{Change, Context, Gpu, Report, Source, Verdict};
+
+use super::capture::{Capture, REPORTS_FOLDER};
 use crate::theme::{self, type_scale};
 use crate::widgets;
 
@@ -26,6 +28,10 @@ pub struct ReportsTab {
     /// are then kept only while the editor runs).
     folder: Option<PathBuf>,
     project: String,
+    /// The level playing, for the reports' scene.
+    scene: String,
+    /// The viewport's graphics card, once known.
+    gpu: Option<Gpu>,
     /// Every report: those saved in the folder, then this session's.
     pub(super) saved: Vec<Report>,
     /// Which report is shown (an index into `saved`; the newest unless
@@ -43,7 +49,9 @@ impl Profiler {
     pub fn set_project(&mut self, folder: Option<&Path>, name: &str) {
         let folder = folder.map(|folder| folder.join(REPORTS_FOLDER));
         let saved = folder.as_deref().map(Report::load_all).unwrap_or_default();
+        let gpu = self.reports.gpu.take();
         self.reports = ReportsTab {
+            gpu,
             shown: saved.len().checked_sub(1),
             baseline: saved.len().checked_sub(2),
             folder,
@@ -51,6 +59,23 @@ impl Profiler {
             saved,
             ..ReportsTab::default()
         };
+    }
+
+    /// The viewport's graphics card, for reports.
+    pub fn set_gpu(&mut self, gpu: Gpu) {
+        self.reports.gpu = Some(gpu);
+    }
+
+    /// The level about to play, for reports.
+    pub fn set_scene(&mut self, scene: &str) {
+        scene.clone_into(&mut self.reports.scene);
+    }
+
+    /// What the viewport drew with this frame, kept while recording.
+    pub fn record_setup(&mut self, graphics: &axcenity_render::GraphicsSettings, size: (u32, u32)) {
+        if let Some(capture) = &mut self.capture {
+            capture.record_setup(graphics, size);
+        }
     }
 
     /// Whether Record is on.
@@ -71,7 +96,13 @@ impl Profiler {
     /// reports folder. The report, or `None` if too little was recorded.
     pub fn stop_recording(&mut self) -> Option<&Report> {
         let capture = self.capture.take()?;
-        let Some(mut report) = capture.report(About::now(&self.reports.project)) else {
+        let mut context = Context::now(Source::current(
+            "editor Play",
+            &self.reports.project,
+            &self.reports.scene,
+        ));
+        context.gpu = self.reports.gpu.clone();
+        let Some(mut report) = capture.report(context) else {
             self.reports.message = Some("Too short to report: record at least two frames.".into());
             return None;
         };
@@ -88,7 +119,7 @@ impl Profiler {
         tab.message = Some(match &tab.folder {
             Some(folder) => match report.save(folder) {
                 Ok(path) => format!(
-                    "Saved as {} (and .md) in {REPORTS_FOLDER}.",
+                    "Saved as {} (with .csv and .md) in {REPORTS_FOLDER}.",
                     path.file_name().unwrap_or_default().to_string_lossy()
                 ),
                 Err(err) => format!("Couldn't save the report: {err}"),
@@ -202,40 +233,75 @@ impl Profiler {
             .baseline
             .filter(|&index| Some(index) != tab.shown)
             .and_then(|index| tab.saved.get(index));
+        let source = &report.source;
+        let mut about = match (source.project.is_empty(), source.scene.is_empty()) {
+            (true, _) => String::new(),
+            (false, true) => format!("{}: ", source.project),
+            (false, false) => format!("{} ({}): ", source.project, source.scene),
+        };
+        about.push_str(&format!(
+            "{} frames over {:.1} s, {}; engine {}",
+            report.frames, report.seconds, report.bound, source.engine
+        ));
+        if let Some(size) = report.resolution {
+            about.push_str(&format!(
+                "; {} × {} at {:.0}%",
+                size.width,
+                size.height,
+                size.render_scale * 100.0
+            ));
+        }
+        if let Some(gpu) = &report.gpu {
+            about.push_str(&format!("; {}", gpu.name));
+        }
         ui.label(
-            RichText::new(format!(
-                "{}{} frames over {:.1} s, {}; engine {}",
-                if report.project.is_empty() {
-                    String::new()
-                } else {
-                    format!("{}: ", report.project)
-                },
-                report.frames,
-                report.seconds,
-                report.bound,
-                report.engine
-            ))
-            .color(palette.text_secondary)
-            .size(type_scale::CAPTION),
+            RichText::new(about)
+                .color(palette.text_secondary)
+                .size(type_scale::CAPTION),
         );
+        if let Some(baseline) = baseline {
+            let differences = report.differences(baseline);
+            if !differences.is_empty() {
+                ui.label(
+                    RichText::new(format!(
+                        "Not measured alike, so changes may not be the engine's: {}.",
+                        differences.join("; ")
+                    ))
+                    .color(palette.warning)
+                    .size(type_scale::CAPTION),
+                );
+            }
+        }
         ui.horizontal_wrapped(|ui| {
             widgets::search_field(ui, &mut tab.filter, "Filter readings", 160.0);
             if ui
                 .add(widgets::button(
                     widgets::Role::Secondary,
                     None,
-                    "Export Markdown…",
+                    "Export…",
                     &palette,
                 ))
+                .on_hover_text(
+                    "Save this report, or its comparison, as Markdown to read and share or as \
+                     CSV for a spreadsheet",
+                )
                 .clicked()
             {
-                let markdown = report.markdown(baseline);
                 let picked = rfd::FileDialog::new()
                     .set_file_name(format!("{}.md", report.name))
                     .add_filter("Markdown", &["md"])
+                    .add_filter("CSV", &["csv"])
                     .save_file();
                 if let Some(path) = picked {
-                    tab.message = Some(match std::fs::write(&path, markdown) {
+                    let csv = path
+                        .extension()
+                        .is_some_and(|ext| ext.eq_ignore_ascii_case("csv"));
+                    let text = match (csv, baseline) {
+                        (true, Some(baseline)) => report.compare_csv(baseline),
+                        (true, None) => report.csv(),
+                        (false, _) => report.markdown(baseline),
+                    };
+                    tab.message = Some(match std::fs::write(&path, text) {
                         Ok(()) => format!("Exported to {}.", path.display()),
                         Err(err) => format!("Couldn't export: {err}"),
                     });
@@ -267,7 +333,7 @@ impl Profiler {
                     .into_iter()
                     .filter(|change| wanted(&change.name))
                     .collect();
-                let verdict = |change: &capture::Change| {
+                let verdict = |change: &Change| {
                     let color = match change.verdict {
                         Verdict::Better => palette.success,
                         Verdict::Same => palette.text_secondary,

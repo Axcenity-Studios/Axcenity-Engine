@@ -1490,6 +1490,8 @@ impl EditorApp {
         }
         if let Some(render) = output.render {
             self.profiler.record_render(render);
+            self.profiler
+                .record_setup(&self.graphics, self.viewport.pixel_size());
             self.last_drawn = Some(super::mcp::LastDrawn {
                 cost: render,
                 at: std::time::Instant::now(),
