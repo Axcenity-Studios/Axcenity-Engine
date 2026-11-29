@@ -1669,6 +1669,7 @@ impl App {
                         bench.size(),
                         renderer.graphics().render_scale,
                     );
+                    context.notes.push(renderer.pipelines_note());
                 }
                 match axcenity_perf_report::save_bench(bench, folder, context) {
                     Ok(path) => logs::line(

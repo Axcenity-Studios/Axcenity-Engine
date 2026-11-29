@@ -430,7 +430,7 @@ impl VolumetricFog {
                 module: &shader,
                 entry_point: Some(entry_point),
                 compilation_options: Default::default(),
-                cache: None,
+                cache: crate::pipeline_cache::of(device).as_ref(),
             })
         };
         let scatter_pipeline = compute("volumetric fog scatter", &scatter_layout, "cs_scatter");
@@ -472,7 +472,7 @@ impl VolumetricFog {
             depth_stencil: None,
             multisample: wgpu::MultisampleState::default(),
             multiview_mask: None,
-            cache: None,
+            cache: crate::pipeline_cache::of(device).as_ref(),
         });
         let [width, height, depth] = GRID;
         Self {

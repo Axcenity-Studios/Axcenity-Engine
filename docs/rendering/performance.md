@@ -922,3 +922,24 @@ None of this reaches the owner's targets (120 fps for standard Ultra, 90 with tr
 - **LOD Levels legend** (Viewport > View Mode > LOD Levels): the viewport's corner names each color (LOD0 green, LOD1 yellow, LOD2 orange; grey has no copies), how many items in view draw each (`RenderStats::lod_items`) and the thresholds. The Overdraw view has a legend too, with a **Measure** button that reads the frame back as `OverdrawStats`.
 - **LOD Inspector** (View > Panels > LOD Inspector, `lod_inspector.rs`): for the selected MeshPart, its mesh, camera distance, size on screen, the thresholds, the level it's drawn at (`TextureRenderer::lod_level_of`) and the level its size picks, then each level's triangles, vertices, share of LOD0 and estimated GPU memory, and warnings. **Preview** buttons draw that one part at LOD0, LOD1 or LOD2 in the viewport whatever its size (`TextureRenderer::preview_lod`, no fade), to compare outlines; Auto goes back, and the preview ends when the selection changes or the panel closes. Nothing in the world or the model changes.
 - **`assets::LodReport`**: per primitive, its levels' triangles, vertices, share and estimated bytes (position, normal, UV and tangent per corner, 32-bit indices), and warnings, which are advice, never a rejection: no copies for a primitive of 5,000 triangles or more, a level keeping over 85% of the one before, one keeping under 10%, the simplest level still 50,000 triangles or more, and a level whose box shrinks by more than 10% on a side (its outline changes). It's what an import or a generated model can be checked with: the same report applies to any model, whatever its kind.
+
+## The disk pipeline cache (PI-3)
+
+`crates/render/src/pipeline_cache.rs` keeps the driver's compiled pipelines between runs where wgpu offers it (`Features::PIPELINE_CACHE`: Vulkan only; DirectX 12 and Metal keep the driver's own cache). Devices ask for the feature through `pipeline_cache::with_pipeline_cache` (the player's `Renderer::new` and the editor's `wgpu_options`), and every pipeline in the renderer passes `cache: crate::pipeline_cache::of(device).as_ref()`, which is `None` until a `DiskPipelineCache` is open for that device: give a new pipeline the same line.
+
+- **Where**: one file per card, named by `wgpu::util::pipeline_cache_key`, in `%LOCALAPPDATA%\Axcenity\Cache\Pipelines` (Windows), `~/Library/Caches/Axcenity/Pipelines` (macOS) or `$XDG_CACHE_HOME/axcenity/pipelines`, else `~/.cache/axcenity/pipelines` (Linux). `AXCENITY_PIPELINE_CACHE=<folder>` moves it; `AXCENITY_PIPELINE_CACHE=off` turns it off.
+- **What's checked**: our header in front of wgpu's data names the engine version, a fingerprint of the renderer's shaders (`build.rs` hashes `src/*.wgsl`), the card and the driver, and a CRC-32 covers it and the data. A file another build wrote is started again (it would only grow); a damaged one is never handed to the driver. wgpu checks its own header (version, backend, card, the driver's cache key, length) and Vulkan the driver's; data either turns down is replaced by an empty cache (`Found::Refused`), caught with error scopes so it can't panic.
+- **Writing**: a `.partial` file of the process's own is renamed over the old file, so instances running at once each leave a whole file (the last wins) and nothing half-written is read. The player saves after its first frame, after 300 frames and when it closes; the editor when it closes; hosts can call `Renderer::save_pipeline_cache` after a level loads. A cache past 256 MB (`MAX_BYTES`) is deleted, to start again next run (Vulkan can't shrink one).
+- **What it says**: the log's `pipeline cache <file>: <found> (<MB> in <ms>)` line, `Renderer::pipeline_cache_stats` (what was found, loaded and saved bytes, saves and failed saves) and, in `--bench-report`'s notes, the startup pipelines' time with the cache's state, so cold and warm starts are told apart. Vulkan doesn't say per pipeline whether the cache had it, so hits and misses are counted by start, not by pipeline.
+
+Measured in the container (release player, `part` at 640 × 360, lavapipe on 4 vCPUs, 2026-11-29):
+
+| Run | Startup pipelines | First frame |
+|---|---|---|
+| Mesa's cache off, no pipeline cache | 28.0, 30.1 s | 78.4, 75.8 s |
+| Mesa's cache warm, no pipeline cache | 28.6 to 29.2 s | 0.21 to 0.23 s (76.4 s on the run that filled it) |
+| Mesa's cache off, pipeline cache empty | 30.8 s | 79.9 s |
+| Mesa's cache off, pipeline cache loaded | 29.7, 30.2 s | 75.0, 78.7 s |
+
+All of the startup time is inside the driver's `vkCreateGraphicsPipelines` on the parallel builder threads (sampled with gdb). Lavapipe puts only a 280-byte header into an app's pipeline cache, so on it the cache saves nothing; Mesa's own cache covers the first frame's pipelines but not the startup ones. Native Vulkan drivers (RADV, NVIDIA) are request R4 in `docs/research/performance-initiative/benchmark-requests.md`.
+
