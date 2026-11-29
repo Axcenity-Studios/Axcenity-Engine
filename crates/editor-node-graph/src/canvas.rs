@@ -180,8 +180,11 @@ impl Canvas {
         }
         let painter = ui.painter_at(frame.rect);
         let at = pos2(frame.rect.center().x, frame.rect.bottom() - 24.0);
-        let galley =
-            painter.layout_no_wrap(text.clone(), FontId::proportional(13.0), Color32::WHITE);
+        let galley = painter.layout_no_wrap(
+            text.clone(),
+            FontId::proportional(theme::type_scale::BODY),
+            Color32::WHITE,
+        );
         let back = Rect::from_center_size(at, galley.size() + vec2(20.0, 10.0));
         painter.rect_filled(back, 6, Color32::from_rgba_unmultiplied(160, 40, 40, 230));
         painter.galley(back.min + vec2(10.0, 5.0), galley, Color32::WHITE);
@@ -304,7 +307,7 @@ pub fn empty_hint(ui: &egui::Ui, rect: Rect, text: &str) {
         rect.center(),
         egui::Align2::CENTER_CENTER,
         text,
-        FontId::proportional(14.0),
+        FontId::proportional(theme::type_scale::HEADING),
         ui.visuals().weak_text_color(),
     );
 }

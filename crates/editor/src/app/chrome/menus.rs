@@ -46,7 +46,7 @@ impl EditorApp {
             let title = widgets::elided(
                 ui,
                 self.title(),
-                egui::FontId::new(12.5, theme::medium_family()),
+                egui::FontId::new(crate::theme::type_scale::BODY, theme::medium_family()),
                 palette.text_secondary,
                 span.width(),
                 1,

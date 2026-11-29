@@ -67,7 +67,7 @@ pub(super) fn paint_member_selection(
         return;
     };
     let painter = ui.painter_at(rect);
-    let font = egui::FontId::proportional(11.0);
+    let font = egui::FontId::proportional(crate::theme::type_scale::SMALL);
     let galley = painter.layout_no_wrap(member.name.clone(), font, egui::Color32::WHITE);
     let tag = egui::Rect::from_min_size(
         top + egui::vec2(-4.0, -galley.size().y - 8.0),
@@ -712,7 +712,7 @@ pub(crate) fn paint_physics(
                         dot + egui::vec2(7.0, -7.0),
                         egui::Align2::LEFT_BOTTOM,
                         "z",
-                        egui::FontId::proportional(11.0),
+                        egui::FontId::proportional(crate::theme::type_scale::SMALL),
                         color,
                     );
                 }

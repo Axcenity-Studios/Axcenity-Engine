@@ -177,14 +177,14 @@ fn tiles(ui: &mut egui::Ui, workspace: &CharacterWorkspace) -> Vec<Intent> {
                     rect.left_center() + vec2(8.0, 0.0),
                     egui::Align2::LEFT_CENTER,
                     icon(name),
-                    egui::FontId::proportional(14.0),
+                    egui::FontId::proportional(theme::size::ICON_MEDIUM),
                     color,
                 );
                 painter.text(
                     rect.left_center() + vec2(27.0, 0.0),
                     egui::Align2::LEFT_CENTER,
                     *name,
-                    egui::FontId::proportional(12.5),
+                    egui::FontId::proportional(theme::type_scale::BODY),
                     color,
                 );
                 let tip = if *name == "Neutral" {

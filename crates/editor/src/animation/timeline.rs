@@ -5,6 +5,8 @@
 
 use eframe::egui;
 
+use crate::theme;
+
 /// What changed on the timeline this frame.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct TimelineChange {
@@ -72,7 +74,7 @@ impl Timeline<'_> {
                 egui::pos2(x, track.top() - 5.0),
                 egui::Align2::CENTER_BOTTOM,
                 frame.to_string(),
-                egui::FontId::proportional(10.0),
+                egui::FontId::proportional(theme::type_scale::CAPTION),
                 visuals.weak_text_color(),
             );
             frame += step;

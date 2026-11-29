@@ -1118,7 +1118,7 @@ fn sections_view(
                 bar.left_center() + egui::vec2(4.0, 0.0),
                 egui::Align2::LEFT_CENTER,
                 label,
-                egui::FontId::proportional(11.0),
+                egui::FontId::proportional(theme::type_scale::SMALL),
                 if chosen {
                     palette.text_strong
                 } else {
@@ -1166,7 +1166,7 @@ fn sections_view(
         // The row's name, on a chip at its right end.
         let name = painter.layout_no_wrap(
             theme::with_icon(row.icon(), row.label()),
-            egui::FontId::proportional(10.0),
+            egui::FontId::proportional(theme::type_scale::CAPTION),
             palette.text_weak,
         );
         let chip = egui::Rect::from_min_size(
