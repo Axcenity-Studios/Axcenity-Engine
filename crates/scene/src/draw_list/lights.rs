@@ -65,6 +65,32 @@ pub(super) fn lighting_settings(
     }
     post.enabled = bool_of("PostProcessingEnabled", post.enabled);
     post.exposure = number_of("Exposure", post.exposure);
+    // Automatic exposure (render/src/renderer/auto_exposure.rs): limits kept
+    // on their side of 0 and in order, a speed that can't run backwards.
+    post.auto_exposure = bool_of("AutoExposure", false).then(|| {
+        let defaults = axcenity_render::AutoExposure::default();
+        let finite = |value: f32, default: f32| if value.is_finite() { value } else { default };
+        let min_stops = finite(
+            number_of("MinExposure", defaults.min_stops),
+            defaults.min_stops,
+        )
+        .min(0.0);
+        let max_stops = finite(
+            number_of("MaxExposure", defaults.max_stops),
+            defaults.max_stops,
+        )
+        .max(0.0);
+        axcenity_render::AutoExposure {
+            compensation: finite(number_of("ExposureCompensation", 0.0), 0.0).clamp(-10.0, 10.0),
+            min_stops: min_stops.max(-16.0),
+            max_stops: max_stops.min(16.0),
+            speed: finite(
+                number_of("ExposureAdaptationSpeed", defaults.speed),
+                defaults.speed,
+            )
+            .clamp(0.0, 100.0),
+        }
+    });
     if let Some(curve) = lighting
         .property("ToneMapping")
         .and_then(Value::as_tone_mapping)

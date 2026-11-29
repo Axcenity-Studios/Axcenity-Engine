@@ -1,0 +1,338 @@
+//! Automatic exposure (`Lighting.AutoExposure`): the picture brightened in
+//! the dark and darkened in bright light, as an eye or a camera does.
+//!
+//! The GPU meters the drawn scene before exposure (`auto_exposure.wgsl`):
+//! a histogram of its log brightness, the middle of the picture counting
+//! more, and the mean between its darkest and brightest shares. The CPU
+//! reads that number back two or three frames later (it never waits for
+//! it) and eases the exposure toward the one that makes it the key value,
+//! held between the world's limits, at the world's speed; the exposure goes
+//! to the composite pass as `Exposure` does. Easing in stops makes a step
+//! up as smooth as a step down, and as the CPU knows how far it still has
+//! to go, the renderer can say it is still adapting
+//! ([`crate::RenderStats::exposure_adapting`]), so a viewport that draws only
+//! while something changes keeps drawing until it settles.
+//!
+//! A device without compute shaders (WebGL 2) keeps the manual exposure.
+
+use std::borrow::Cow;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU8, Ordering};
+
+use bytemuck::{Pod, Zeroable};
+
+use crate::AutoExposure as Settings;
+
+/// The scene brightness (its mean log2, as metered) that automatic
+/// exposure makes neither brighter nor darker: what the Baseplate and
+/// Empty templates meter at under their midday sky (-1.27 and -1.40,
+/// measured 2026-11-28), so turning it on there keeps the picture as it
+/// was (`docs/rendering/post.md`, "Automatic
+/// exposure").
+const KEY_LOG2: f32 = -1.35;
+/// The darkest log2 brightness the histogram tells apart, and its span.
+const LOWEST_LOG2: f32 = -12.0;
+const SPAN_STOPS: f32 = 20.0;
+const BINS: u32 = 64;
+/// The darkest and brightest shares of the metered pixels left out.
+const DARKEST: f32 = 0.10;
+const BRIGHTEST: f32 = 0.05;
+/// Pixels between samples: about 57,000 samples at 2560 × 1440.
+const STEP: u32 = 8;
+/// A change of exposure smaller than this, in stops, is done adapting.
+const SETTLED_STOPS: f32 = 0.02;
+/// The longest step of time one frame eases by, in seconds, so a hitch
+/// or a paused game doesn't jump the exposure.
+const LONGEST_STEP: f32 = 0.25;
+
+/// Must match `Meter` in auto_exposure.wgsl.
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+struct MeterUniform {
+    size: [u32; 4],
+    range: [f32; 4],
+}
+
+const IDLE: u8 = 0;
+const WAITING: u8 = 1;
+const MAPPED: u8 = 2;
+const FAILED: u8 = 3;
+
+struct Readback {
+    buffer: wgpu::Buffer,
+    state: Arc<AtomicU8>,
+}
+
+pub(super) struct AutoExposureMeter {
+    histogram_pipeline: wgpu::ComputePipeline,
+    reduce_pipeline: wgpu::ComputePipeline,
+    layout: wgpu::BindGroupLayout,
+    uniform: wgpu::Buffer,
+    histogram: wgpu::Buffer,
+    result: wgpu::Buffer,
+    readbacks: Vec<Readback>,
+    /// The readback the frame being recorded copies into, if one was free.
+    copying: Option<usize>,
+    /// The exposure in use, in stops (log2 of the multiplier), once the
+    /// first metering came back.
+    current: Option<f32>,
+    /// The last metered mean log2 brightness.
+    metered: Option<f32>,
+    /// The draw list's time at the last frame.
+    last_time: Option<f32>,
+    adapting: bool,
+}
+
+impl AutoExposureMeter {
+    pub(super) fn new(device: &wgpu::Device) -> Self {
+        let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("automatic exposure"),
+            source: wgpu::ShaderSource::Wgsl(Cow::Borrowed(include_str!("../auto_exposure.wgsl"))),
+        });
+        let storage = |binding| wgpu::BindGroupLayoutEntry {
+            binding,
+            visibility: wgpu::ShaderStages::COMPUTE,
+            ty: wgpu::BindingType::Buffer {
+                ty: wgpu::BufferBindingType::Storage { read_only: false },
+                has_dynamic_offset: false,
+                min_binding_size: None,
+            },
+            count: None,
+        };
+        let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("automatic exposure"),
+            entries: &[
+                wgpu::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: wgpu::ShaderStages::COMPUTE,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: false },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 1,
+                    visibility: wgpu::ShaderStages::COMPUTE,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Uniform,
+                        has_dynamic_offset: false,
+                        min_binding_size: None,
+                    },
+                    count: None,
+                },
+                storage(2),
+                storage(3),
+            ],
+        });
+        let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("automatic exposure"),
+            bind_group_layouts: &[Some(&layout)],
+            immediate_size: 0,
+        });
+        let pipeline = |entry| {
+            device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+                label: Some(entry),
+                layout: Some(&pipeline_layout),
+                module: &shader,
+                entry_point: Some(entry),
+                compilation_options: Default::default(),
+                cache: None,
+            })
+        };
+        let buffer = |label, size, usage| {
+            device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some(label),
+                size,
+                usage,
+                mapped_at_creation: false,
+            })
+        };
+        let readbacks = (0..3)
+            .map(|_| Readback {
+                buffer: buffer(
+                    "automatic exposure read back",
+                    16,
+                    wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+                ),
+                state: Arc::new(AtomicU8::new(IDLE)),
+            })
+            .collect();
+        Self {
+            histogram_pipeline: pipeline("cs_histogram"),
+            reduce_pipeline: pipeline("cs_reduce"),
+            layout,
+            uniform: buffer(
+                "automatic exposure",
+                size_of::<MeterUniform>() as u64,
+                wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            ),
+            histogram: buffer(
+                "automatic exposure histogram",
+                u64::from(BINS) * 4,
+                wgpu::BufferUsages::STORAGE,
+            ),
+            result: buffer(
+                "automatic exposure result",
+                16,
+                wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC,
+            ),
+            readbacks,
+            copying: None,
+            current: None,
+            metered: None,
+            last_time: None,
+            adapting: false,
+        }
+    }
+
+    /// The exposure multiplier for this frame of a world that asks for
+    /// automatic exposure (`settings`), at draw-list `time`, from the
+    /// newest metering back from the GPU. Until the first comes back, the
+    /// world's compensation alone.
+    pub(super) fn exposure(&mut self, settings: &Settings, time: f32) -> f32 {
+        for readback in &self.readbacks {
+            match readback.state.load(Ordering::Acquire) {
+                MAPPED => {
+                    let value =
+                        readback
+                            .buffer
+                            .slice(..)
+                            .get_mapped_range()
+                            .ok()
+                            .and_then(|bytes| {
+                                let words: &[f32] = bytemuck::cast_slice(&bytes);
+                                (words[1] > 0.5).then_some(words[0])
+                            });
+                    readback.buffer.unmap();
+                    readback.state.store(IDLE, Ordering::Release);
+                    if let Some(value) = value.filter(|value| value.is_finite()) {
+                        self.metered = Some(value);
+                    }
+                }
+                FAILED => readback.state.store(IDLE, Ordering::Release),
+                _ => {}
+            }
+        }
+        let step = match self.last_time {
+            Some(last) if time.is_finite() => (time - last).clamp(0.0, LONGEST_STEP),
+            _ => 0.0,
+        };
+        if time.is_finite() {
+            self.last_time = Some(time);
+        }
+        let compensation = settings.compensation;
+        let Some(metered) = self.metered else {
+            self.adapting = true;
+            return 2f32.powf(compensation);
+        };
+        let target =
+            (KEY_LOG2 - metered).clamp(settings.min_stops, settings.max_stops) + compensation;
+        let current = match self.current {
+            // The first measurement: no easing in from nothing.
+            None => target,
+            Some(current) => {
+                let eased = 1.0 - (-settings.speed.max(0.0) * step).exp();
+                current + (target - current) * eased
+            }
+        };
+        self.current = Some(current);
+        self.adapting = (target - current).abs() > SETTLED_STOPS;
+        2f32.powf(current)
+    }
+
+    /// Whether the exposure is still on its way to the metered one.
+    pub(super) fn adapting(&self) -> bool {
+        self.adapting
+    }
+
+    /// Forgets the exposure, for a world that turned automatic exposure
+    /// off: turned on again, it starts from the scene as it then is.
+    pub(super) fn reset(&mut self) {
+        self.current = None;
+        self.metered = None;
+        self.last_time = None;
+        self.adapting = false;
+    }
+
+    /// Records the metering of `scene` (the drawn scene before exposure,
+    /// `size` pixels) and its copy to a free readback.
+    pub(super) fn record(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        encoder: &mut wgpu::CommandEncoder,
+        scene: &wgpu::TextureView,
+        size: (u32, u32),
+    ) {
+        self.copying = self
+            .readbacks
+            .iter()
+            .position(|readback| readback.state.load(Ordering::Acquire) == IDLE);
+        let Some(index) = self.copying else {
+            // Every readback is still on its way: this frame isn't metered.
+            return;
+        };
+        let uniform = MeterUniform {
+            size: [size.0, size.1, STEP, 0],
+            range: [LOWEST_LOG2, BINS as f32 / SPAN_STOPS, DARKEST, BRIGHTEST],
+        };
+        queue.write_buffer(&self.uniform, 0, bytemuck::bytes_of(&uniform));
+        let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("automatic exposure"),
+            layout: &self.layout,
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::TextureView(scene),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: self.uniform.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: self.histogram.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 3,
+                    resource: self.result.as_entire_binding(),
+                },
+            ],
+        });
+        {
+            let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
+                label: Some("automatic exposure"),
+                timestamp_writes: None,
+            });
+            pass.set_bind_group(0, &group, &[]);
+            pass.set_pipeline(&self.histogram_pipeline);
+            let samples = (size.0.div_ceil(STEP), size.1.div_ceil(STEP));
+            pass.dispatch_workgroups(samples.0.div_ceil(16), samples.1.div_ceil(16), 1);
+            pass.set_pipeline(&self.reduce_pipeline);
+            pass.dispatch_workgroups(1, 1, 1);
+        }
+        encoder.copy_buffer_to_buffer(&self.result, 0, &self.readbacks[index].buffer, 0, 16);
+    }
+
+    /// Asks to read the metering of the frame just submitted, once the GPU
+    /// is done with it.
+    pub(super) fn submitted(&mut self) {
+        let Some(index) = self.copying.take() else {
+            return;
+        };
+        let readback = &self.readbacks[index];
+        readback.state.store(WAITING, Ordering::Release);
+        let state = readback.state.clone();
+        readback
+            .buffer
+            .slice(..)
+            .map_async(wgpu::MapMode::Read, move |result| {
+                state.store(
+                    if result.is_ok() { MAPPED } else { FAILED },
+                    Ordering::Release,
+                );
+            });
+    }
+}

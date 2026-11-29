@@ -1271,6 +1271,7 @@ dependencies = [
  "axcenity-workspace-hack",
  "env_logger",
  "log",
+ "memory-stats",
  "profiling",
  "serde_json",
 ]
