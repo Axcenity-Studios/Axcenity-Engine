@@ -189,7 +189,7 @@ impl SunRaysPass {
             depth_stencil: None,
             multisample: wgpu::MultisampleState::default(),
             multiview_mask: None,
-            cache: None,
+            cache: crate::pipeline_cache::of(device).as_ref(),
         });
         Self { pipeline, layout }
     }
