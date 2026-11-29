@@ -196,6 +196,11 @@ pub(super) struct FrameUniform {
     /// averages it away (lighting.wgsl's `shading_noise`); y: 1 while TAA
     /// is on, so hair cards' alpha is hashed (hair.wgsl).
     pub(super) noise: [f32; 4],
+    /// How the sun's light comes through a leaf (realism pass RP8,
+    /// `lighting::leaf_light`; shader.wgsl's `through_thin`): the share
+    /// scattered forward, Henyey-Greenstein's g, the wrap, and the forward
+    /// lobe's scale.
+    pub(super) leaves: [f32; 4],
     /// The boxes that set the weather inside them (`DrawList::weather_boxes`),
     /// in the order they apply; `precipitation.z` of them are drawn
     /// (lighting.wgsl's `weather_sample`).

@@ -106,6 +106,13 @@ struct Frame {
     // (`shading_noise`); y: 1 while TAA is on (hair cards' hashed alpha,
     // hair.wgsl).
     noise: vec4<f32>,
+    // How the sun's light comes through a leaf (realism pass RP8,
+    // `through_thin`): x the share of it scattered forward, the rest spread
+    // evenly; y how far forward (Henyey-Greenstein's g); z how far round
+    // onto the leaf's sunny side it still comes through (wrap); w the
+    // forward lobe's scale, so that it passes as much light as the even
+    // spread (worked out from y on the CPU, `leaf_light`).
+    leaves: vec4<f32>,
     // The boxes that set the weather inside them by hand (WeatherVolumes),
     // in the order they apply (`weather_sample`).
     weather_boxes: array<WeatherBox, MAX_WEATHER_BOXES>,
