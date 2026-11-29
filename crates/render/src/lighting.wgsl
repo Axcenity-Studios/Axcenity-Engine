@@ -204,6 +204,11 @@ const LIGHTS_PER_TILE: u32 = 64u;
 fn fog_dust(i: u32) -> DustBox {
     return frame.fog.dust[i];
 }
+// The distance haze's light toward eighth `i` of the way round, read from
+// the uniform, not from a copy of `Fog` (see `fog_dust`).
+fn fog_air(i: u32) -> vec3<f32> {
+    return frame.fog.air[i].rgb;
+}
 @group(0) @binding(1) var shadow_map: texture_depth_2d_array;
 @group(0) @binding(2) var shadow_sampler: sampler_comparison;
 @group(0) @binding(3) var<storage, read> lights: array<Light>;

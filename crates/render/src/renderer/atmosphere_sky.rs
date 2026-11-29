@@ -41,7 +41,18 @@ pub(super) struct SkyLook {
     /// `colors[1]`, unless a creator's sky image is drawn (above Low
     /// reflection quality), whose band just above the horizon it is.
     pub fog_horizon: Vec3,
+    /// With an atmosphere, the sky just above the horizon looking toward
+    /// each eighth of the way around (from +X toward +Z, as `sky_colors`
+    /// looks): the light a very long way through the air gives, which
+    /// far things fade into (aerial perspective, RP6). A creator's sky
+    /// image drawn in place of the atmosphere's makes it `fog_horizon` all
+    /// the way round, as the fog is.
+    pub air_horizon: Option<[Vec3; AIR_DIRECTIONS]>,
 }
+
+/// How many ways around the horizon the air's light is looked at for the
+/// distance haze. Must match `AIR_DIRECTIONS` in fog.wgsl.
+pub(super) const AIR_DIRECTIONS: usize = 8;
 
 /// How high above the horizon the band of a creator's sky image that
 /// height fog fades into reaches, in degrees: the sky seen behind far
@@ -55,7 +66,7 @@ pub(super) struct AtmosphereSky {
     air: Option<Air>,
     /// The sky last worked out: its key, the image (when one was wanted)
     /// and its colors.
-    sky: Option<(u64, Option<SkyImage>, [Vec3; 3])>,
+    sky: Option<(u64, Option<SkyImage>, SkyColors)>,
     /// How many times a sky has been worked out, for tests.
     pub(super) skies: u32,
     /// A creator's sky image's band above the horizon, by its key.
@@ -85,6 +96,9 @@ impl AtmosphereSky {
                     1.0
                 };
                 look.fog_horizon = horizon * daylight;
+                if look.air_horizon.is_some() {
+                    look.air_horizon = Some([look.fog_horizon; AIR_DIRECTIONS]);
+                }
             }
             _ => self.image_horizon = None,
         }
@@ -108,6 +122,7 @@ impl AtmosphereSky {
                 image: sky.image.clone(),
                 scattered: false,
                 fog_horizon: colors[1],
+                air_horizon: None,
             };
         };
         // A sky image is drawn in place of the atmosphere's.
@@ -124,24 +139,26 @@ impl AtmosphereSky {
                 key,
                 width: SKY_WIDTH,
                 height: SKY_HEIGHT,
-                rgb: Arc::new(sky_pixels(air, atmosphere, colors[2])),
+                rgb: Arc::new(sky_pixels(air, atmosphere, colors.colors[2])),
             });
             self.sky = Some((key, image, colors));
             self.skies += 1;
         }
-        let (_, image, colors) = self.sky.as_ref().expect("made above");
+        let (_, image, SkyColors { colors, around }) = self.sky.as_ref().expect("made above");
         match &sky.image {
             Some(own) => SkyLook {
                 colors: *colors,
                 image: Some(own.clone()),
                 scattered: false,
                 fog_horizon: colors[1],
+                air_horizon: Some([colors[1]; AIR_DIRECTIONS]),
             },
             None => SkyLook {
                 colors: *colors,
                 image: image.clone(),
                 scattered: image.is_some(),
                 fog_horizon: colors[1],
+                air_horizon: Some(*around),
             },
         }
     }
@@ -204,21 +221,27 @@ fn sky_key(atmosphere: &Atmosphere, ground: Vec3, image: bool) -> u64 {
     hasher.finish()
 }
 
+/// An atmosphere's colors for the gradient's place, and its sky just above
+/// the horizon each way round.
+struct SkyColors {
+    /// Straight up, around the horizon (averaged) and on the ground.
+    colors: [Vec3; 3],
+    /// `SkyLook::air_horizon`.
+    around: [Vec3; AIR_DIRECTIONS],
+}
+
 /// The atmosphere's colors straight up, around the horizon (averaged) and
 /// on the ground, for the gradient's place.
-fn sky_colors(air: &Air, atmosphere: &Atmosphere, ground_color: Vec3) -> [Vec3; 3] {
+fn sky_colors(air: &Air, atmosphere: &Atmosphere, ground_color: Vec3) -> SkyColors {
     let top = air.radiance(atmosphere, Vec3::Y);
-    let around: Vec<Vec3> = (0..8)
-        .map(|i| {
-            let angle = i as f32 / 8.0 * 2.0 * PI;
-            Vec3::new(angle.cos(), 0.05, angle.sin()).normalize()
-        })
-        .collect();
-    let horizon = around
-        .iter()
-        .map(|&dir| air.radiance(atmosphere, dir))
-        .sum::<Vec3>()
-        / around.len() as f32;
+    let around: [Vec3; AIR_DIRECTIONS] = std::array::from_fn(|i| {
+        let angle = i as f32 / AIR_DIRECTIONS as f32 * 2.0 * PI;
+        air.radiance(
+            atmosphere,
+            Vec3::new(angle.cos(), 0.05, angle.sin()).normalize(),
+        )
+    });
+    let horizon = around.iter().sum::<Vec3>() / around.len() as f32;
     // The sky's light on the ground, about: half from straight up and half
     // from low around it, over the whole sky (pi).
     let sky_light = PI * 0.5 * (top + horizon);
@@ -232,7 +255,10 @@ fn sky_colors(air: &Air, atmosphere: &Atmosphere, ground_color: Vec3) -> [Vec3; 
             atmosphere.sunlight(toward) * toward.y.max(0.0) * atmosphere.sun_intensity * strength;
     }
     let ground = ground_color * (sky_light + sunlight) / PI;
-    [top, horizon, ground]
+    SkyColors {
+        colors: [top, horizon, ground],
+        around,
+    }
 }
 
 /// The atmosphere's sky as a `SKY_WIDTH` × `SKY_HEIGHT` image's linear rgb
@@ -352,6 +378,34 @@ mod tests {
         let look = sky.look(&both, true);
         assert_eq!(look.image.unwrap().key, 7);
         assert!(!look.scattered);
+    }
+
+    #[test]
+    fn the_distance_haze_fades_into_the_sky_just_above_the_horizon_each_way() {
+        let mut sky = AtmosphereSky::default();
+        // The sun low toward +X.
+        let look = sky.look(&atmosphere_sky(Vec3::new(1.0, 0.1, 0.0)), true);
+        let around = look.air_horizon.expect("an atmosphere has air");
+        // Toward the sun the air glows brighter than away from it.
+        assert!(around[0].length() > around[4].length() * 1.5, "{around:?}");
+        let mean = around.iter().sum::<Vec3>() / AIR_DIRECTIONS as f32;
+        assert!(
+            mean.abs_diff_eq(look.colors[1], 1e-5),
+            "the horizon's average"
+        );
+        // A creator's picture in its place: the picture's horizon all round,
+        // as the fog has it.
+        let mut pictured = atmosphere_sky(Vec3::new(1.0, 0.1, 0.0));
+        pictured.image = Some(SkyImage {
+            key: 4,
+            width: 2,
+            height: 2,
+            rgb: Arc::new(vec![0.3; 12]),
+        });
+        let look = sky.look(&pictured, true);
+        assert_eq!(look.air_horizon, Some([look.fog_horizon; AIR_DIRECTIONS]));
+        // No atmosphere, no air.
+        assert_eq!(sky.look(&Sky::default(), true).air_horizon, None);
     }
 
     #[test]

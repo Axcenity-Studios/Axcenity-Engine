@@ -11,6 +11,10 @@ tags: [history]
 
 Architecture-level changes, newest first. Not every commit: the ones that changed how the engine is built, how it performs, or a decision. Git history (`git log --first-parent origin/main`) and PR descriptions have the rest.
 
+## 2026-11-29
+
+- **Distance haze** (realism pass RP6): an Atmosphere's air fades far surfaces into the sky's own horizon colors by direction, blue lost most; Atmosphere `AerialPerspective` (`docs/rendering/fog.md`).
+
 ## 2026-11-27
 
 - **Whole-engine QA audit** (branch `qa-audit`, record in `docs/research/qa-audit/`): fixes from runtime testing, among them Close Project no longer waits forever for its thumbnail, Asset Check no longer reports a new project's animation clips as broken models, images and sounds are checked before import, a damaged editor settings file is kept and reported, and the New Project location can be typed. Findings QA-001 to QA-024.

@@ -9,6 +9,7 @@ use std::sync::Arc;
 
 use glam::{Mat4, Vec3};
 
+use super::atmosphere_sky::AIR_DIRECTIONS;
 use super::lighting::linear_color;
 use super::*;
 use crate::draw_list::{Dust, Fog, MAX_DUST_BOXES};
@@ -89,6 +90,14 @@ pub(super) struct FogRaw {
     pub(super) dust_count: [u32; 4],
     /// The boxes of dust (`Fog::dust`), in the order they apply.
     pub(super) dust: [DustRaw; MAX_DUST_BOXES],
+    /// The distance haze (aerial perspective, RP6): the sky just above
+    /// the horizon each eighth of the way round from +X toward +Z
+    /// (`SkyLook::air_horizon`, rgb)...
+    pub(super) air: [[f32; 4]; AIR_DIRECTIONS],
+    /// ...and how much of each color the air takes away per stud
+    /// (`Atmosphere::haze_extinction`), w: 1 while it's drawn. Drawn with an
+    /// atmosphere, whether or not there's fog.
+    pub(super) air_extinction: [f32; 4],
 }
 
 /// One box of dust. Must match `DustBox` in fog.wgsl.
@@ -164,6 +173,23 @@ impl FogRaw {
         raw
     }
 
+    /// With the distance haze of an atmosphere whose sky around the
+    /// horizon is `horizon` and whose air takes away `extinction` per stud
+    /// (nothing changes for `None`, or with `AXCENITY_NO_AERIAL` set).
+    pub(super) fn with_air(mut self, air: Option<([Vec3; AIR_DIRECTIONS], Vec3)>) -> Self {
+        let Some((horizon, extinction)) = air else {
+            return self;
+        };
+        if aerial_off() || extinction.max_element() <= 0.0 || !extinction.is_finite() {
+            return self;
+        }
+        for (slot, light) in self.air.iter_mut().zip(horizon) {
+            *slot = light.max(Vec3::ZERO).extend(0.0).to_array();
+        }
+        self.air_extinction = extinction.extend(1.0).to_array();
+        self
+    }
+
     fn without_dust(
         fog: &Fog,
         horizon: Vec3,
@@ -211,6 +237,12 @@ impl FogRaw {
             ..Self::default()
         }
     }
+}
+
+/// `AXCENITY_NO_AERIAL` set: no distance haze, to compare with it.
+fn aerial_off() -> bool {
+    static OFF: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *OFF.get_or_init(|| std::env::var_os("AXCENITY_NO_AERIAL").is_some())
 }
 
 /// Whether the volumetric fog is drawn for `fog`: the settings allow it,
@@ -645,6 +677,35 @@ mod tests {
         let turned = camera(Vec3::ZERO, Vec3::X);
         assert_eq!(history_raw(Some(&last), &turned, 3).1, 0);
         assert!(!last.cuts_to(&camera(Vec3::ZERO, Vec3::new(1.0, 0.0, -10.0))));
+    }
+
+    #[test]
+    fn the_distance_haze_is_packed_with_an_atmosphere_fog_or_none() {
+        let horizon: [Vec3; AIR_DIRECTIONS] = std::array::from_fn(|i| Vec3::splat(i as f32));
+        let extinction = Vec3::new(1e-5, 2e-5, 4e-5);
+        let raw = FogRaw::new(
+            &Fog::default(),
+            Vec3::ZERO,
+            Vec3::ZERO,
+            Vec3::Y,
+            Vec3::ONE,
+            0.0,
+        )
+        .with_air(Some((horizon, extinction)));
+        assert_eq!(raw.color[3], 0.0, "still no fog");
+        assert_eq!(raw.air_extinction, [1e-5, 2e-5, 4e-5, 1.0]);
+        assert_eq!(raw.air[3], [3.0, 3.0, 3.0, 0.0]);
+        // None without an atmosphere, or with air that takes nothing away.
+        let plain = FogRaw::new(
+            &Fog::default(),
+            Vec3::ZERO,
+            Vec3::ZERO,
+            Vec3::Y,
+            Vec3::ONE,
+            0.0,
+        );
+        assert_eq!(plain.with_air(None), plain);
+        assert_eq!(plain.with_air(Some((horizon, Vec3::ZERO))), plain);
     }
 
     #[test]
