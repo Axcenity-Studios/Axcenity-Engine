@@ -29,7 +29,7 @@ Where a Lighting value is also a cost, the world's value is a request and the se
 
 **When a world needs more** (`RenderStats::memory_warnings`): `RenderStats::texture_bytes_wanted` is what the textures held would take with no level left out, and `freed_for_budget` counts the meshes and textures freed to fit a budget since the settings last changed. The editor's Graphics page shows a warning under the quality when the textures wanted are over the texture budget (they are drawn at lower detail), when meshes are over theirs, or when anything was freed to fit, each saying what to change.
 | Anti-aliasing (TAA is an override only) | Off | FXAA | MSAA 4× | MSAA 4× |
-| Ambient occlusion | Off | Low (8 samples) | High (16) | High |
+| Ambient occlusion (horizon-based, 4 studs: Low 2 lines × 3 steps, High 3 × 4) | Off | Low | High | High |
 | Reflection quality (environment maps, reflection probes) | Low: the gradient, no sky image or probes | Medium: 64², 32 samples | High: 128², 64 | Ultra: 256², 128 |
 | Contact shadows | off | off | on | on |
 | Far shadow detail (`shadow_lod`: the farthest cascade draws each caster at the level of detail its size in that map calls for, [shadows.md](shadows.md)) | on | on | on | on |
