@@ -98,7 +98,7 @@ const REGION_WAIT_SECONDS: f64 = 5.0;
 const PIXELS_PER_NOTCH: f32 = 40.0;
 const GAME_FILE: &str = "game.axgame";
 const USAGE: &str = "usage: axcenity-player [--watch] [--dev] [--host [port] [--lan] [--no-port-map] | --join address:port] [--relay address:port] \
-                     [--password text] [--bench frames] [--size WxH] [--quality preset] [--graphics file.json] \
+                     [--password text] [--bench frames [--bench-report folder]] [--size WxH] [--quality preset] [--graphics file.json] \
                      [--replay file] \
                      [project-folder | game.axgame]  (or --version [--json])\n\
                      example: cargo run -p axcenity-player -- crates/samples/projects/part\n\
@@ -108,7 +108,8 @@ const USAGE: &str = "usage: axcenity-player [--watch] [--dev] [--host [port] [--
                      tokens unless --lan, and asks the router to forward the port unless --no-port-map; \
                      --join joins one, by address, join link or code\n\
                      --relay gets a hosted game a join code from an axcenity-relay, or looks a code up on it\n\
-                     --bench measures that many frames' steps, prints them and quits\n\
+                     --bench measures that many frames' steps, prints them and quits; --bench-report also \
+                     saves them as a performance report (JSON, CSV, Markdown) in that folder\n\
                      --size sets the window's size in pixels, such as 2560x1440\n\
                      --quality draws with that preset (Low, Medium, High, Ultra) for this run only\n\
                      --graphics draws with the graphics settings in that file (as graphics.json \
@@ -423,6 +424,7 @@ fn main() -> Result<()> {
     app.window_size = arguments.size;
     app.fixed_graphics = fixed_graphics;
     app.bench_scene = axcenity_core::bench::scene_name(&project.folder);
+    app.bench_report = arguments.bench_report.clone();
     app.launched = launched;
     app.preload = Some(preload);
     event_loop.run_app(&mut app)?;
@@ -858,6 +860,8 @@ struct App {
     /// `--bench`: the frames measured so far, and the scene's name.
     bench: Option<BenchRun>,
     bench_scene: String,
+    /// `--bench-report`: where the run's performance report goes.
+    bench_report: Option<std::path::PathBuf>,
     /// `AXCENITY_BENCH_TIMELINE`: each frame's camera and drawing counts,
     /// written beside the timeline when the run ends.
     bench_counts: Option<String>,
@@ -956,6 +960,7 @@ impl App {
             frame_stats: dev_console::FrameStats::default(),
             bench: None,
             bench_scene: String::new(),
+            bench_report: None,
             bench_counts: None,
             window_size: None,
             fixed_graphics: None,
@@ -1655,6 +1660,29 @@ impl App {
             && bench.record(&watch)
         {
             print!("{}", bench.finish_text("player", &self.bench_scene));
+            if let Some(folder) = &self.bench_report {
+                let mut context = axcenity_perf_report::bench_context("player", &self.bench_scene);
+                if let Some(renderer) = &self.renderer {
+                    context.gpu = Some(renderer.gpu_report().clone());
+                    context.graphics = serde_json::to_value(renderer.graphics()).ok();
+                    context.resolution = axcenity_perf_report::bench_resolution(
+                        bench.size(),
+                        renderer.graphics().render_scale,
+                    );
+                }
+                match axcenity_perf_report::save_bench(bench, folder, context) {
+                    Ok(path) => logs::line(
+                        LogLevel::Info,
+                        None,
+                        &format!("Report saved as {}", path.display()),
+                    ),
+                    Err(err) => logs::line(
+                        LogLevel::Error,
+                        None,
+                        &format!("Couldn't save the report: {err}"),
+                    ),
+                }
+            }
             // Every frame's steps (and the GPU's passes) for a spreadsheet.
             if let Some(path) = std::env::var_os("AXCENITY_BENCH_TIMELINE") {
                 let path = std::path::PathBuf::from(path);

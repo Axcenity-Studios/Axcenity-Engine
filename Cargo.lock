@@ -792,6 +792,7 @@ dependencies = [
  "axcenity-mesh-edit",
  "axcenity-nav",
  "axcenity-net",
+ "axcenity-perf-report",
  "axcenity-physics",
  "axcenity-plugins",
  "axcenity-procedural",
@@ -1039,6 +1040,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "axcenity-perf-report"
+version = "0.3.0-alpha.1"
+dependencies = [
+ "axcenity-core",
+ "axcenity-release",
+ "axcenity-workspace-hack",
+ "chrono",
+ "memory-stats",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "axcenity-physics"
 version = "0.3.0-alpha.1"
 dependencies = [
@@ -1068,6 +1082,7 @@ dependencies = [
  "axcenity-mesh-edit",
  "axcenity-nav",
  "axcenity-net",
+ "axcenity-perf-report",
  "axcenity-physics",
  "axcenity-project",
  "axcenity-release",
@@ -1164,6 +1179,7 @@ name = "axcenity-render"
 version = "0.3.0-alpha.1"
 dependencies = [
  "anyhow",
+ "axcenity-perf-report",
  "axcenity-render-types",
  "axcenity-workspace-hack",
  "bytemuck",
@@ -1262,6 +1278,7 @@ dependencies = [
  "axcenity-character",
  "axcenity-core",
  "axcenity-net",
+ "axcenity-perf-report",
  "axcenity-project",
  "axcenity-relay",
  "axcenity-release",
@@ -1322,6 +1339,7 @@ dependencies = [
  "axcenity-assets",
  "axcenity-character",
  "axcenity-core",
+ "axcenity-perf-report",
  "axcenity-project",
  "axcenity-script",
  "axcenity-sim",

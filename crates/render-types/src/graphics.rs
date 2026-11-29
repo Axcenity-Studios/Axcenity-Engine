@@ -37,7 +37,7 @@ impl Quality {
 
 /// How many projected decals are drawn, nearest the camera first, and how
 /// far from it: they follow the quality preset, and Low draws none.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 pub struct DecalLimits {
     pub count: u32,
     /// Studs from the camera past which a decal isn't drawn, fading out
@@ -730,7 +730,7 @@ pub const POINT_SHADOW_FACES: u32 = 6;
 /// How much real-time GI traces each frame (roadmap R18.4): how many light
 /// probes, and the size of each of a probe's six faces in texels per side.
 /// It follows the preset while real-time GI is on.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize)]
 pub struct RealtimeGiTier {
     pub probes_per_frame: u32,
     pub face_size: u32,
@@ -1461,8 +1461,9 @@ impl Default for Capabilities {
 }
 
 /// The graphics values the renderer uses, from
-/// [`GraphicsSettings::effective`].
-#[derive(Clone, Debug, PartialEq)]
+/// [`GraphicsSettings::effective`]. Serialized into performance reports:
+/// what a run really drew with.
+#[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct EffectiveGraphics {
     pub shadow_quality: ShadowQuality,
     /// The farthest shadows reach, in studs (a ceiling on the world's).
