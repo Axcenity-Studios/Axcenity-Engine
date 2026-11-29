@@ -3,7 +3,9 @@
 //! the Sequencer's preview it follows the pose the Animators made; while
 //! editing it shows the rest pose. The selected thing's skeleton is drawn
 //! brighter. During Play each Animator's predicted path (MM2) is drawn too:
-//! a line through its points with a tick at each for the way it will face.
+//! a line through its points with a tick at each for the way it will face,
+//! and where a Motion Matching state plays, the path of the frame it plays
+//! (MM5) in green beside it, so the two can be compared.
 
 use axcenity_assets::{Assets, PosedBone};
 use axcenity_core::{ClassName, InstanceId, Value, World};
@@ -16,6 +18,8 @@ use crate::screen::Screen;
 const BONE_COLOR: egui::Color32 = egui::Color32::from_rgb(255, 170, 60);
 const SELECTED_BONE_COLOR: egui::Color32 = egui::Color32::from_rgb(255, 230, 120);
 const PATH_COLOR: egui::Color32 = egui::Color32::from_rgb(90, 200, 255);
+/// The matched frame's path (MM5), drawn against the predicted one.
+const MATCHED_COLOR: egui::Color32 = egui::Color32::from_rgb(140, 235, 120);
 /// How long a predicted path's facing ticks are, in studs.
 const FACING_TICK: f32 = 0.6;
 /// Skeletons farther than this from the camera aren't drawn.
@@ -84,52 +88,76 @@ pub(super) fn skeletons(
     drawn
 }
 
-/// Every Animator's predicted path within reach of `eye`: each point's
-/// position and the way it will face there, as a world direction.
-pub(super) fn paths(world: &World, eye: Vec3) -> Vec<Vec<(Vec3, Vec3)>> {
-    world
-        .descendants(world.workspace())
-        .into_iter()
-        .filter(|&id| {
-            world
-                .get(id)
-                .is_some_and(|i| i.class() == ClassName::Animator)
-        })
-        .filter_map(|id| world.animator(id)?.trajectory.clone())
-        .map(|trajectory| {
-            trajectory
-                .points
-                .iter()
-                .map(|point| {
-                    let at = Vec3::new(point.position.x, point.position.y, point.position.z);
-                    let facing = Vec3::new(-point.facing.sin(), 0.0, -point.facing.cos());
-                    (at, facing)
-                })
-                .collect::<Vec<_>>()
-        })
-        .filter(|points| {
-            points
-                .first()
-                .is_some_and(|(at, _)| (*at - eye).length() < SKELETON_DISTANCE)
-        })
-        .collect()
+/// One path to draw: a predicted path, or where the frame a Motion
+/// Matching state plays goes (MM5), which is drawn against it.
+pub(super) struct DrawnPath {
+    /// Each point's position and the way it will face there, as a world
+    /// direction.
+    pub points: Vec<(Vec3, Vec3)>,
+    pub matched: bool,
 }
 
-/// Draws predicted `paths`.
-pub(super) fn paint_paths(painter: &egui::Painter, screen: &Screen, paths: &[Vec<(Vec3, Vec3)>]) {
-    let stroke = egui::Stroke::new(2.0, PATH_COLOR);
+/// Every Animator's predicted path within reach of `eye`, and the matched
+/// frame's path beside it where a Motion Matching state plays.
+pub(super) fn paths(world: &World, eye: Vec3) -> Vec<DrawnPath> {
+    let points = |trajectory: &axcenity_core::Trajectory| {
+        trajectory
+            .points
+            .iter()
+            .map(|point| {
+                let at = Vec3::new(point.position.x, point.position.y, point.position.z);
+                let facing = Vec3::new(-point.facing.sin(), 0.0, -point.facing.cos());
+                (at, facing)
+            })
+            .collect::<Vec<_>>()
+    };
+    let mut drawn = Vec::new();
+    for id in world.descendants(world.workspace()) {
+        if !world
+            .get(id)
+            .is_some_and(|i| i.class() == ClassName::Animator)
+        {
+            continue;
+        }
+        let Some(state) = world.animator(id) else {
+            continue;
+        };
+        for (trajectory, matched) in [(&state.trajectory, false), (&state.matched, true)] {
+            let Some(trajectory) = trajectory else {
+                continue;
+            };
+            let points = points(trajectory);
+            if points
+                .first()
+                .is_some_and(|(at, _)| (*at - eye).length() < SKELETON_DISTANCE)
+            {
+                drawn.push(DrawnPath { points, matched });
+            }
+        }
+    }
+    drawn
+}
+
+/// Draws `paths`: predicted ones solid, matched ones in their own colour.
+pub(super) fn paint_paths(painter: &egui::Painter, screen: &Screen, paths: &[DrawnPath]) {
     for path in paths {
-        for pair in path.windows(2) {
+        let color = if path.matched {
+            MATCHED_COLOR
+        } else {
+            PATH_COLOR
+        };
+        let stroke = egui::Stroke::new(if path.matched { 1.5 } else { 2.0 }, color);
+        for pair in path.points.windows(2) {
             if let Some(line) = screen.line(pair[0].0, pair[1].0) {
                 painter.line_segment(line, stroke);
             }
         }
-        for &(at, facing) in path {
+        for &(at, facing) in &path.points {
             if let Some(dot) = screen.point(at) {
-                painter.circle_filled(dot, 3.0, PATH_COLOR);
+                painter.circle_filled(dot, if path.matched { 2.5 } else { 3.0 }, color);
             }
             if let Some(line) = screen.line(at, at + facing * FACING_TICK) {
-                painter.line_segment(line, egui::Stroke::new(1.5, PATH_COLOR.gamma_multiply(0.8)));
+                painter.line_segment(line, egui::Stroke::new(1.5, color.gamma_multiply(0.8)));
             }
         }
     }
@@ -247,9 +275,21 @@ mod tests {
         });
         let drawn = paths(&world, Vec3::ZERO);
         assert_eq!(drawn.len(), 1);
-        assert_eq!(drawn[0].len(), 3);
-        assert_eq!(drawn[0][2].0, Vec3::new(10.0, 0.0, -2.0));
-        assert!((drawn[0][0].1 - Vec3::NEG_Z).length() < 1e-6, "0 faces -Z");
+        assert!(!drawn[0].matched);
+        assert_eq!(drawn[0].points.len(), 3);
+        assert_eq!(drawn[0].points[2].0, Vec3::new(10.0, 0.0, -2.0));
+        assert!(
+            (drawn[0].points[0].1 - Vec3::NEG_Z).length() < 1e-6,
+            "0 faces -Z"
+        );
+        // A Motion Matching state's frame path is drawn beside it.
+        world.animator_mut(animator).unwrap().matched = Some(axcenity_core::Trajectory {
+            points: vec![point(0.0, 0.0), point(1.0, -1.5)],
+        });
+        let drawn = paths(&world, Vec3::ZERO);
+        assert_eq!(drawn.len(), 2);
+        assert!(drawn[1].matched);
+        assert_eq!(drawn[1].points[1].0, Vec3::new(10.0, 0.0, -1.5));
     }
 
     #[test]
