@@ -1183,6 +1183,7 @@ dependencies = [
  "axcenity-render-types",
  "axcenity-workspace-hack",
  "bytemuck",
+ "crc32fast",
  "glam 0.34.3",
  "glyphon",
  "log",
