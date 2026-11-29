@@ -76,6 +76,10 @@ pub struct Atmosphere {
     pub glare: f32,
     /// Extra dust and haze: 0 as Earth's air has it, 1 twice as much.
     pub haze: f32,
+    /// How thick the air between the camera and what it sees is, for the
+    /// distance haze (aerial perspective, RP6): 1 is the sky's air (at
+    /// `AIR_METRES_PER_STUD`), 0 none, 10 ten times as much.
+    pub aerial_perspective: f32,
 }
 
 impl Default for Atmosphere {
@@ -91,11 +95,36 @@ impl Default for Atmosphere {
             decay: [1.0; 3],
             glare: 0.0,
             haze: 0.0,
+            aerial_perspective: 1.0,
         }
     }
 }
 
+/// How many metres of the sky's air a stud of the distance haze stands
+/// for. A stud is 0.28 m, but nothing is drawn past 5000 studs (1.4 km),
+/// where Earth's air would take away only 5% of the blue: a landscape in
+/// studs is a smaller copy of a real one, so its air is thickened to
+/// match, about 30% of the blue and 10% of the red at 5000 studs.
+const AIR_METRES_PER_STUD: f64 = 2.0;
+
 impl Atmosphere {
+    /// How much of the red, green and blue light coming from what the
+    /// camera sees the air takes away per stud near the ground: molecules
+    /// and dust at `density` and `haze` (scattered away or absorbed), times
+    /// `aerial_perspective`. What it takes away is made up by the sky's own
+    /// light along that way, so far things fade into the sky behind them.
+    pub fn haze_extinction(&self) -> Vec3 {
+        let (_, _, lost) = self.medium().at(0.0);
+        let scale =
+            AIR_METRES_PER_STUD / 1000.0 * f64::from(self.aerial_perspective).clamp(0.0, 10.0);
+        let per_stud = lost.0.map(|c| (c * scale) as f32);
+        if per_stud.iter().all(|c| c.is_finite()) {
+            Vec3::from(per_stud)
+        } else {
+            Vec3::ZERO
+        }
+    }
+
     /// The share of a light's red, green and blue that crosses the air to
     /// the viewer from `direction`, scaled so a light straight overhead
     /// through Earth's air keeps its brightness (it's a little warmer).
@@ -386,6 +415,38 @@ mod tests {
 
     fn earth() -> Air {
         Air::new(Atmosphere::default().medium())
+    }
+
+    #[test]
+    fn the_distance_haze_takes_away_blue_most_and_scales_with_its_thickness() {
+        let air = Atmosphere::default().haze_extinction();
+        assert!(
+            air.z > air.y && air.y > air.x,
+            "blue, then green, then red: {air}"
+        );
+        // About 30% of the blue and 10% of the red at 5000 studs.
+        let lost = Vec3::ONE - (-air * 5000.0).exp();
+        assert!(
+            (lost.z - 0.31).abs() < 0.02 && (lost.x - 0.1).abs() < 0.02,
+            "{lost}"
+        );
+        let thick = Atmosphere {
+            aerial_perspective: 2.0,
+            ..Default::default()
+        };
+        assert!(thick.haze_extinction().abs_diff_eq(air * 2.0, 1e-9));
+        let hazy = Atmosphere {
+            haze: 1.0,
+            ..Default::default()
+        };
+        assert!(hazy.haze_extinction().x > air.x, "dust thickens it");
+        for none in [0.0, -1.0, f32::NAN] {
+            let clear = Atmosphere {
+                aerial_perspective: none,
+                ..Default::default()
+            };
+            assert_eq!(clear.haze_extinction(), Vec3::ZERO, "{none}");
+        }
     }
 
     /// `color`'s red over its blue.

@@ -754,3 +754,62 @@ fn a_still_view_settles_on_a_smoother_grille_shadow_and_holds_still() {
         );
     }
 }
+
+/// A grey block that gives off its own light at `middle`, `size` across.
+fn grey_block(middle: Vec3, size: f32) -> DrawItem {
+    let mut block = red_block(middle, Vec3::splat(size));
+    block.material.emissive = [0.5; 3];
+    block
+}
+
+/// A near and a far grey block under an atmosphere whose air is
+/// `aerial_perspective` thick, with no fog: the near and far blocks'
+/// pixels.
+fn hazed_blocks(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    aerial_perspective: f32,
+) -> ([u8; 4], [u8; 4]) {
+    let near = Vec3::new(-4.0, 0.0, -20.0);
+    let far = Vec3::new(600.0, 0.0, -4000.0);
+    let mut list = list_of(vec![grey_block(near, 3.0), grey_block(far, 500.0)]);
+    list.sky.atmosphere = Some(crate::Atmosphere {
+        sun_direction: Vec3::new(0.3, 0.6, -0.5),
+        moon_direction: Vec3::new(-0.3, -0.6, 0.5),
+        aerial_perspective,
+        ..Default::default()
+    });
+    let mut renderer = TextureRenderer::new(device, queue, SIZE, SIZE);
+    renderer.render(&list).unwrap();
+    let pixels = renderer.read_pixels();
+    (
+        pixel_at(&pixels, screen_of(&list, near)),
+        pixel_at(&pixels, screen_of(&list, far)),
+    )
+}
+
+#[test]
+fn far_parts_turn_bluer_and_paler_in_the_atmospheres_air_with_no_fog() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let (near, far) = hazed_blocks(&device, &queue, 1.0);
+    let (clear_near, clear_far) = hazed_blocks(&device, &queue, 0.0);
+    eprintln!("near {near:?} / {clear_near:?}, far {far:?} / {clear_far:?}");
+    let level = |a: [u8; 4], b: [u8; 4]| (0..3).map(|i| a[i].abs_diff(b[i])).max().unwrap();
+    // With no air, near and far are the same grey.
+    assert!(
+        level(clear_near, clear_far) <= 1,
+        "{clear_near:?} {clear_far:?}"
+    );
+    // 20 studs of air change nothing you'd see...
+    assert!(level(near, clear_near) <= 2, "{near:?} {clear_near:?}");
+    // ...4000 take away more blue than red and give back the sky's light,
+    // which is bluer still, so the far block turns blue.
+    assert!(level(far, clear_far) >= 8, "{far:?} {clear_far:?}");
+    assert!(
+        i32::from(far[2]) - i32::from(far[0]) >= 6,
+        "the far block is bluer than it is red: {far:?}"
+    );
+}
