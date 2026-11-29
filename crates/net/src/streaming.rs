@@ -25,7 +25,9 @@ use axcenity_core::{InstanceId, Vector3, World};
 
 use crate::replicate::{Op, Update, create};
 
-/// Seconds between going over what each player should have.
+/// Seconds between going over what each player should have. Each player
+/// has their own turn within it ([`tick_offset`]), so a server with many
+/// players doesn't go over all of them in one frame (PI-12).
 pub const TICK_SECONDS: f64 = 0.2;
 /// Instances a second a player may be sent past `StreamingMinRadius`.
 pub const INSTANCES_PER_SECOND: f64 = 4000.0;
@@ -41,6 +43,12 @@ const OPS_PER_MESSAGE: usize = 256;
 /// arrives over a few frames instead of in one long one. A frame is about
 /// 2 µs an Instance on a desktop.
 pub const CREATES_PER_FRAME: usize = 1000;
+/// Instances all players together are sent in one frame as they come into
+/// range (PI-12): four players' worth at full speed, so a wave of
+/// teleports (everyone at once) spreads over frames instead of costing
+/// the server one frame for all of them. Past it, players wait their turn
+/// in order, the one cut short first.
+pub const CREATES_PER_FRAME_ALL: usize = 4 * CREATES_PER_FRAME;
 
 /// A place `RequestStreamAroundAsync` asked to have loaded.
 #[derive(Clone, Copy, Debug)]
@@ -75,6 +83,15 @@ pub struct PeerStream {
     arriving: VecDeque<(InstanceId, u64)>,
     /// `RequestStreamAroundAsync` calls to answer the same way.
     answering: VecDeque<(u64, u64)>,
+    /// Seconds until their next tick: at or below zero, it's now.
+    next_tick: f64,
+    /// A region was asked for, so their next tick is now.
+    hurry: bool,
+    /// The partition's [`changes`](Partition::changes) when everything
+    /// they have was last gone over: while it's the same, every unit they
+    /// have is whole (sent or queued) and nothing they have is stranded,
+    /// so a tick looks only at units coming and going (PI-12).
+    settled_at: Option<u64>,
 }
 
 impl PeerStream {
@@ -116,6 +133,19 @@ pub struct Tick {
     /// `RequestStreamAroundAsync` calls whose region is on its way, each
     /// with the request's number.
     pub answered: Vec<u64>,
+    /// Whether this was the player's tick: what they should have was gone
+    /// over.
+    pub ticked: bool,
+}
+
+/// What a player has, as sets ([`Streams::holdings`]).
+#[cfg(test)]
+#[derive(Debug, PartialEq)]
+pub(crate) struct Holdings {
+    pub in_units: BTreeSet<InstanceId>,
+    pub sent: BTreeSet<InstanceId>,
+    pub queued: BTreeSet<InstanceId>,
+    pub parts: BTreeSet<InstanceId>,
 }
 
 /// Every player's stream, while streaming is on.
@@ -123,10 +153,18 @@ pub struct Tick {
 pub struct Streams {
     partition: Partition,
     peers: BTreeMap<u32, PeerStream>,
-    /// Seconds until the next tick.
-    next_tick: f64,
-    /// Whether a request is waiting, so the next tick is now.
-    urgent: bool,
+    /// What's left this frame of [`CREATES_PER_FRAME_ALL`].
+    creates_left: usize,
+    /// The first player this frame's shared budget left waiting, who goes
+    /// first next frame.
+    cut_short: Option<u32>,
+}
+
+/// Where in [`TICK_SECONDS`] a player's ticks fall, spread by their number
+/// (the golden ratio's fraction keeps any count of players apart).
+pub fn tick_offset(peer: u32) -> f64 {
+    const GOLDEN: f64 = 0.618_033_988_749_895;
+    (f64::from(peer) * GOLDEN).fract() * TICK_SECONDS
 }
 
 impl Streams {
@@ -155,17 +193,44 @@ impl Streams {
         self.peers.get(&peer)
     }
 
-    /// Catches up with `world`, once a frame, and says whether it's time
-    /// to go over what each player should have.
-    pub fn frame(&mut self, world: &World, seconds: f64) -> bool {
+    /// Catches up with `world`, once a frame, before any player's
+    /// [`for_peer`](Self::for_peer): moves every player's tick on by
+    /// `seconds` and starts the frame's shared budget.
+    pub fn frame(&mut self, world: &World, seconds: f64) {
         self.partition.refresh(world);
-        self.next_tick -= seconds;
-        if self.next_tick > 0.0 && !self.urgent {
-            return false;
+        for stream in self.peers.values_mut() {
+            stream.next_tick -= seconds;
         }
-        self.next_tick = TICK_SECONDS;
-        self.urgent = false;
-        true
+        self.creates_left = CREATES_PER_FRAME_ALL;
+        self.cut_short = None;
+    }
+
+    /// Makes every player's next tick go over everything they have, as
+    /// before PI-12, for tests that compare the two.
+    #[cfg(test)]
+    pub(crate) fn forget_settled(&mut self) {
+        for stream in self.peers.values_mut() {
+            stream.settled_at = None;
+        }
+    }
+
+    /// What `peer` has and has on its way, as sets, for tests.
+    #[cfg(test)]
+    pub(crate) fn holdings(&self, peer: u32) -> Option<Holdings> {
+        let stream = self.peers.get(&peer)?;
+        Some(Holdings {
+            in_units: stream.in_units.clone(),
+            sent: stream.sent.iter().copied().collect(),
+            queued: stream.queue.iter().copied().collect(),
+            parts: stream.parts.iter().copied().collect(),
+        })
+    }
+
+    /// The player to go first in this frame's [`for_peer`](Self::for_peer)
+    /// calls: last frame's shared budget ran out before they had all
+    /// they were waiting for.
+    pub fn first_in_line(&self) -> Option<u32> {
+        self.cut_short
     }
 
     /// Asks that what's around `position` reach `peer`, answered with
@@ -181,7 +246,7 @@ impl Streams {
             until: clock + REGION_SECONDS,
         });
         stream.waiting.push((request, position));
-        self.urgent = true;
+        stream.hurry = true;
     }
 
     /// Starts a new player's stream and decides which units they start
@@ -198,6 +263,7 @@ impl Streams {
         // Keeps a region asked for before the snapshot went out.
         let mut stream = self.peers.remove(&peer).unwrap_or_default();
         stream.budget = INSTANCES_PER_SECOND * TICK_SECONDS;
+        stream.next_tick = tick_offset(peer);
         let focuses = stream.focuses(character);
         let wanted = wanted_units(&self.partition, settings, &focuses, owned, &stream.in_units);
         let units = self.partition.units();
@@ -232,8 +298,8 @@ impl Streams {
             .collect()
     }
 
-    /// Gives `peer` their share of this frame's `update` and, on a tick,
-    /// what came into range and left it. `settings` is `None` when
+    /// Gives `peer` their share of this frame's `update` and, on their
+    /// tick, what came into range and left it. `settings` is `None` when
     /// streaming was just turned off: they get what they're missing and
     /// their stream ends.
     #[allow(clippy::too_many_arguments)]
@@ -245,29 +311,45 @@ impl Streams {
         character: Option<Vector3>,
         owned: &BTreeSet<InstanceId>,
         update: &Update,
-        tick: bool,
         clock: f64,
     ) -> Tick {
         let partition = &self.partition;
         let stream = self.peers.entry(peer).or_default();
+        let tick = stream.next_tick <= 0.0 || stream.hurry;
         if tick {
+            stream.hurry = false;
+            // Their turn stays where it was in the 0.2 s, unless they fell
+            // a whole tick behind.
+            stream.next_tick += TICK_SECONDS;
+            if stream.next_tick <= 0.0 {
+                stream.next_tick = TICK_SECONDS;
+            }
             // A tick's worth, saved up for at most a second.
             stream.budget =
                 (stream.budget + INSTANCES_PER_SECOND * TICK_SECONDS).min(INSTANCES_PER_SECOND);
         }
         stream.update_regions(clock);
-        let mut result = Tick::default();
+        let mut result = Tick {
+            ticked: tick,
+            ..Tick::default()
+        };
         let forwarded = forward(world, partition, settings, stream, update, character);
         if !forwarded.is_empty() {
             result.updates.push(forwarded);
         }
         if tick || settings.is_none() {
-            result
-                .updates
-                .extend(reconcile(partition, settings, stream, character, owned));
-            rebuild_parts(world, partition, stream);
+            let (update, changed) = reconcile(partition, settings, stream, character, owned);
+            result.updates.extend(update);
+            if changed {
+                rebuild_parts(world, partition, stream);
+            }
         }
-        let (arrivals, answered) = send_queued(world, partition, stream);
+        let allowed = CREATES_PER_FRAME.min(self.creates_left);
+        let (arrivals, answered, created) = send_queued(world, partition, stream, allowed);
+        self.creates_left -= created;
+        if allowed < CREATES_PER_FRAME && !stream.queue.is_empty() && self.cut_short.is_none() {
+            self.cut_short = Some(peer);
+        }
         result.updates.extend(arrivals);
         result.answered = answered;
         if settings.is_none() && stream.is_caught_up() {
@@ -445,15 +527,22 @@ fn rebuild_parts(world: &World, partition: &Partition, stream: &mut PeerStream) 
 
 /// Goes over what the player has against what they should have: what
 /// left goes now, and what arrives is queued for [`send_queued`], with
-/// the region requests that came through.
+/// the region requests that came through. Also says whether what they
+/// have may have lost anything, so their parts need listing again.
+///
+/// While the partition's units are those of the last full look
+/// ([`PeerStream::settled_at`]), only the units that leave are taken out
+/// and only the units that arrive are queued: a unit they still have is
+/// whole already.
 fn reconcile(
     partition: &Partition,
     settings: Option<&Settings>,
     stream: &mut PeerStream,
     character: Option<Vector3>,
     owned: &BTreeSet<InstanceId>,
-) -> Option<Update> {
+) -> (Option<Update>, bool) {
     let everything = settings.is_none();
+    let full = everything || stream.settled_at != Some(partition.changes());
     let settings = settings.copied().unwrap_or(Settings {
         min_radius: f32::INFINITY,
         target_radius: f32::INFINITY,
@@ -501,16 +590,24 @@ fn reconcile(
         }
     }
     let mut destroys = Vec::new();
-    stream.sent.retain(|&id| {
-        let Some(unit) = partition.unit_of(id) else {
-            return true;
-        };
-        if stream.in_units.contains(&units[unit].root) || leaving.contains(&id) {
-            return !leaving.contains(&id);
+    if full {
+        stream.sent.retain(|&id| {
+            let Some(unit) = partition.unit_of(id) else {
+                return true;
+            };
+            if stream.in_units.contains(&units[unit].root) || leaving.contains(&id) {
+                return !leaving.contains(&id);
+            }
+            destroys.push(Op::Destroy { id: id.to_bits() });
+            false
+        });
+    } else {
+        // Nothing is stranded: only what left goes.
+        for id in &leaving {
+            stream.sent.remove(id);
         }
-        destroys.push(Op::Destroy { id: id.to_bits() });
-        false
-    });
+    }
+    let lost = full || !leaving.is_empty() || !streamed_out.is_empty();
 
     // What arrives, parents first, nearest first.
     for &index in wanted.must.iter().chain(&wanted.may) {
@@ -518,6 +615,10 @@ fn reconcile(
             continue;
         }
         let unit = &units[index];
+        if !full && stream.in_units.contains(&unit.root) {
+            // Had it before this tick, so all of it is sent or queued.
+            continue;
+        }
         for &member in &unit.members {
             if !stream.sent.contains(&member) && stream.queued.insert(member) {
                 stream.queue.push_back(member);
@@ -540,24 +641,30 @@ fn reconcile(
         .answering
         .extend(waiting.into_iter().map(|request| (request, pushed)));
 
-    (!destroys.is_empty() || !streamed_out.is_empty()).then(|| Update {
+    if full && !everything {
+        stream.settled_at = Some(partition.changes());
+    }
+    let update = (!destroys.is_empty() || !streamed_out.is_empty()).then(|| Update {
         ops: destroys,
         time: 0.0,
         streamed_out,
         ..Update::default()
-    })
+    });
+    (update, lost)
 }
 
-/// Sends up to [`CREATES_PER_FRAME`] of what's queued, then the units and
-/// region requests everything before which has gone.
+/// Sends up to `allowed` of what's queued (at most [`CREATES_PER_FRAME`]),
+/// then the units and region requests everything before which has gone.
+/// Also says how many it made.
 fn send_queued(
     world: &World,
     partition: &Partition,
     stream: &mut PeerStream,
-) -> (Vec<Update>, Vec<u64>) {
+    allowed: usize,
+) -> (Vec<Update>, Vec<u64>, usize) {
     let units = partition.units();
     let mut creates = Vec::new();
-    while creates.len() < CREATES_PER_FRAME {
+    while creates.len() < allowed {
         let Some(id) = stream.queue.pop_front() else {
             break;
         };
@@ -594,6 +701,7 @@ fn send_queued(
     // Arrivals never share a message with destroys: a lost-looking Update
     // is impossible on the reliable channel, and this keeps creates in
     // parents-first order however they're split.
+    let created = creates.len();
     let mut updates = Vec::new();
     let mut creates = creates.into_iter().peekable();
     while creates.peek().is_some() {
@@ -611,5 +719,5 @@ fn send_queued(
             }),
         }
     }
-    (updates, answered)
+    (updates, answered, created)
 }

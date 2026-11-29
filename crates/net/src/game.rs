@@ -1279,8 +1279,20 @@ impl Network {
                 let settings = Settings::of(world);
                 let streaming = settings.is_some() || self.streams.is_active();
                 if streaming {
-                    let tick = self.streams.frame(world, self.seconds);
-                    for (&peer, &player) in &self.players {
+                    self.streams.frame(world, self.seconds);
+                    // Whoever the shared budget left waiting last frame
+                    // goes first (PI-12).
+                    let mut order: Vec<(u32, InstanceId)> = self
+                        .players
+                        .iter()
+                        .map(|(&peer, &player)| (peer, player))
+                        .collect();
+                    if let Some(first) = self.streams.first_in_line()
+                        && let Some(at) = order.iter().position(|&(peer, _)| peer == first)
+                    {
+                        order.rotate_left(at);
+                    }
+                    for (peer, player) in order {
                         if self.need_snapshot.contains(&peer) {
                             continue;
                         }
@@ -1293,7 +1305,6 @@ impl Network {
                             character,
                             &owned,
                             &update,
-                            tick,
                             self.clock,
                         );
                         for mut update in result.updates {
