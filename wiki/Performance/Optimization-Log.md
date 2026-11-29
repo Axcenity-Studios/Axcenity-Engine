@@ -627,3 +627,12 @@ Every significant optimization: the problem, its root cause, the fix, and what i
 | **Solution** | `render/src/pipeline_cache.rs`: wgpu's pipeline cache on Vulkan, in a checksummed file per card with the engine, shaders and driver in its header, written whole, size-limited, started again when stale or damaged |
 | **Before → after** | Lavapipe: 30.8 s empty → 29.7 and 30.2 s loaded, **no gain** (lavapipe keeps nothing in an app cache); native Vulkan drivers not yet measured (benchmark request R4) |
 
+### Streaming and teleport spikes (PI-7)
+
+| | |
+|---|---|
+| **Problem** | Server with one player on the 51,000-part streaming world, a teleport every 5 s: worst frame 42 ms, 0.1% low 31.6 fps, against a 4.8 ms median |
+| **Root cause** | Timed inside Network send: any Workspace tree change (the character's spawn ForceField going) split the whole partition again (35 ms); a teleport's tick built about 2,700 creates (5 to 8 ms) and copied them again into 256-Instance messages (3.5 ms) |
+| **Solution** | `core/src/streaming/patch.rs` follows the moves log and re-splits only what moved (checked against a fresh split through random edits); `net::streaming` queues what comes into range and sends at most 1,000 Instances a frame, moving them into messages instead of copying |
+| **Before → after** | Worst frame 42.0 → 14.5 ms, Network send worst 40.3 → 12.6 ms, 1% low 71 → 106 fps, 0.1% low 31.6 → 79.9 fps; median 4.8 → 4.7 ms |
+

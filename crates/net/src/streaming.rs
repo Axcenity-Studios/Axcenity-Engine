@@ -16,7 +16,7 @@
 //! everyone, and each player's share of it goes through their
 //! [`PeerStream`].
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use rustc_hash::FxHashSet;
 
@@ -36,6 +36,11 @@ const MAX_REGIONS: usize = 4;
 /// One update carries at most this many Instances, so a big region goes
 /// as several reliable messages.
 const OPS_PER_MESSAGE: usize = 256;
+/// Instances a player is sent in one frame as they come into range
+/// (PI-7): what a teleport brings in, the minimum radius's included,
+/// arrives over a few frames instead of in one long one. A frame is about
+/// 2 µs an Instance on a desktop.
+pub const CREATES_PER_FRAME: usize = 1000;
 
 /// A place `RequestStreamAroundAsync` asked to have loaded.
 #[derive(Clone, Copy, Debug)]
@@ -58,6 +63,18 @@ pub struct PeerStream {
     parts: Vec<InstanceId>,
     /// Instances they may still be sent past the minimum radius.
     budget: f64,
+    /// Members of their units on their way, parents first, at most
+    /// [`CREATES_PER_FRAME`] a frame, and the same as a set.
+    queue: VecDeque<InstanceId>,
+    queued: FxHashSet<InstanceId>,
+    /// How many went into `queue`, and how many came out.
+    pushed: u64,
+    taken: u64,
+    /// Units to tell them have streamed in once `taken` reaches the count
+    /// (everything queued before them has gone).
+    arriving: VecDeque<(InstanceId, u64)>,
+    /// `RequestStreamAroundAsync` calls to answer the same way.
+    answering: VecDeque<(u64, u64)>,
 }
 
 impl PeerStream {
@@ -83,6 +100,11 @@ impl PeerStream {
 
     fn update_regions(&mut self, clock: f64) {
         self.regions.retain(|region| region.until > clock);
+    }
+
+    /// Whether everything that came into range has been sent.
+    fn is_caught_up(&self) -> bool {
+        self.queue.is_empty() && self.arriving.is_empty() && self.answering.is_empty()
     }
 }
 
@@ -240,14 +262,16 @@ impl Streams {
             result.updates.push(forwarded);
         }
         if tick || settings.is_none() {
-            let (changes, answered) =
-                reconcile(world, partition, settings, stream, character, owned);
-            result.updates.extend(changes);
-            result.answered = answered;
+            result
+                .updates
+                .extend(reconcile(partition, settings, stream, character, owned));
             rebuild_parts(world, partition, stream);
-            if settings.is_none() {
-                self.peers.remove(&peer);
-            }
+        }
+        let (arrivals, answered) = send_queued(world, partition, stream);
+        result.updates.extend(arrivals);
+        result.answered = answered;
+        if settings.is_none() && stream.is_caught_up() {
+            self.peers.remove(&peer);
         }
         result
     }
@@ -310,7 +334,10 @@ fn forward(
             Op::Create(wire) => {
                 let id = InstanceId::from_bits(wire.id);
                 let parent = InstanceId::from_bits(wire.parent);
-                if wants_new(world, partition, settings, stream, id, parent, character) {
+                // Not before its parent, which may still be on its way.
+                if stream.has(partition, parent)
+                    && wants_new(world, partition, settings, stream, id, parent, character)
+                {
                     stream.sent.insert(id);
                     if world.get(id).is_some_and(|i| i.class().is_base_part()) {
                         stream.parts.push(id);
@@ -416,16 +443,16 @@ fn rebuild_parts(world: &World, partition: &Partition, stream: &mut PeerStream) 
     stream.parts.sort_unstable();
 }
 
-/// Goes over what the player has against what they should have, and
-/// answers the region requests that came through.
+/// Goes over what the player has against what they should have: what
+/// left goes now, and what arrives is queued for [`send_queued`], with
+/// the region requests that came through.
 fn reconcile(
-    world: &World,
     partition: &Partition,
     settings: Option<&Settings>,
     stream: &mut PeerStream,
     character: Option<Vector3>,
     owned: &BTreeSet<InstanceId>,
-) -> (Vec<Update>, Vec<u64>) {
+) -> Option<Update> {
     let everything = settings.is_none();
     let settings = settings.copied().unwrap_or(Settings {
         min_radius: f32::INFINITY,
@@ -467,6 +494,7 @@ fn reconcile(
     let mut leaving: FxHashSet<InstanceId> = FxHashSet::default();
     for root in left {
         stream.in_units.remove(&root);
+        stream.arriving.retain(|&(arriving, _)| arriving != root);
         streamed_out.push(root.to_bits());
         if let Some(unit) = partition.unit_rooted_at(root) {
             leaving.extend(units[unit].members.iter().copied());
@@ -485,64 +513,103 @@ fn reconcile(
     });
 
     // What arrives, parents first, nearest first.
-    let mut creates = Vec::new();
-    let mut streamed_in = Vec::new();
     for &index in wanted.must.iter().chain(&wanted.may) {
         if !admitted.contains(&index) {
             continue;
         }
         let unit = &units[index];
         for &member in &unit.members {
-            if stream.sent.insert(member)
-                && let Some(op) = create(world, member)
-            {
-                creates.push(op);
+            if !stream.sent.contains(&member) && stream.queued.insert(member) {
+                stream.queue.push_back(member);
+                stream.pushed += 1;
             }
         }
         if stream.in_units.insert(unit.root) {
-            streamed_in.push(unit.root.to_bits());
+            stream.arriving.push_back((unit.root, stream.pushed));
         }
     }
 
-    // Everything waiting is answered now: `must` units are sent at once.
-    let answered: Vec<u64> = stream
+    // Everything waiting is answered once what's queued now has gone.
+    let pushed = stream.pushed;
+    let waiting: Vec<u64> = stream
         .waiting
         .drain(..)
         .map(|(request, _)| request)
         .collect();
+    stream
+        .answering
+        .extend(waiting.into_iter().map(|request| (request, pushed)));
 
-    let time = 0.0;
-    let mut updates = Vec::new();
-    if !destroys.is_empty() || !streamed_out.is_empty() {
-        updates.push(Update {
-            ops: destroys,
-            time,
-            streamed_out,
-            ..Update::default()
-        });
+    (!destroys.is_empty() || !streamed_out.is_empty()).then(|| Update {
+        ops: destroys,
+        time: 0.0,
+        streamed_out,
+        ..Update::default()
+    })
+}
+
+/// Sends up to [`CREATES_PER_FRAME`] of what's queued, then the units and
+/// region requests everything before which has gone.
+fn send_queued(
+    world: &World,
+    partition: &Partition,
+    stream: &mut PeerStream,
+) -> (Vec<Update>, Vec<u64>) {
+    let units = partition.units();
+    let mut creates = Vec::new();
+    while creates.len() < CREATES_PER_FRAME {
+        let Some(id) = stream.queue.pop_front() else {
+            break;
+        };
+        stream.taken += 1;
+        stream.queued.remove(&id);
+        // What left (or was destroyed) since it was queued stays behind.
+        let wanted = partition
+            .unit_of(id)
+            .is_none_or(|unit| stream.in_units.contains(&units[unit].root));
+        if !wanted || stream.sent.contains(&id) {
+            continue;
+        }
+        let Some(op) = create(world, id) else {
+            continue;
+        };
+        stream.sent.insert(id);
+        if world.get(id).is_some_and(|i| i.class().is_base_part()) {
+            stream.parts.push(id);
+        }
+        creates.push(op);
     }
-    // Destroys and arrivals never share a message: a lost-looking Update
+    let taken = stream.taken;
+    let mut streamed_in = Vec::new();
+    while let Some(&(root, _)) = stream.arriving.front().filter(|&&(_, at)| at <= taken) {
+        stream.arriving.pop_front();
+        streamed_in.push(root.to_bits());
+    }
+    let mut answered = Vec::new();
+    while let Some(&(request, _)) = stream.answering.front().filter(|&&(_, at)| at <= taken) {
+        stream.answering.pop_front();
+        answered.push(request);
+    }
+
+    // Arrivals never share a message with destroys: a lost-looking Update
     // is impossible on the reliable channel, and this keeps creates in
     // parents-first order however they're split.
-    let mut chunks = creates.chunks(OPS_PER_MESSAGE).peekable();
-    if chunks.peek().is_none() && !streamed_in.is_empty() {
+    let mut updates = Vec::new();
+    let mut creates = creates.into_iter().peekable();
+    while creates.peek().is_some() {
         updates.push(Update {
-            time,
-            streamed_in: streamed_in.clone(),
+            ops: creates.by_ref().take(OPS_PER_MESSAGE).collect(),
             ..Update::default()
         });
     }
-    while let Some(chunk) = chunks.next() {
-        updates.push(Update {
-            ops: chunk.to_vec(),
-            time,
-            streamed_in: if chunks.peek().is_none() {
-                std::mem::take(&mut streamed_in)
-            } else {
-                Vec::new()
-            },
-            ..Update::default()
-        });
+    if !streamed_in.is_empty() {
+        match updates.last_mut() {
+            Some(last) => last.streamed_in = streamed_in,
+            None => updates.push(Update {
+                streamed_in,
+                ..Update::default()
+            }),
+        }
     }
     (updates, answered)
 }
