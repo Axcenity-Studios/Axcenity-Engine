@@ -613,6 +613,22 @@ impl Network {
         matches!(&self.session, Session::Hosting(host) if host.is_empty())
     }
 
+    /// Rests up to `timeout` between frames, waking at once (true) when a
+    /// packet reaches a hosting server's socket: a player connecting to a
+    /// server resting at its idle rate is answered within the tick rate's
+    /// frame, not the idle one's (performance initiative PI-1b). Otherwise
+    /// it just sleeps. An error means the socket couldn't be made
+    /// non-blocking again: stop hosting rather than block in a frame.
+    pub fn rest(&self, timeout: Duration) -> std::io::Result<bool> {
+        match &self.session {
+            Session::Hosting(host) => host.server().wait_for_packet(timeout),
+            _ => {
+                std::thread::sleep(timeout);
+                Ok(false)
+            }
+        }
+    }
+
     /// Joined to a server elsewhere: sends `line`, typed in the Developer
     /// Console, to it for its commands (Phase 71). False, and nothing
     /// sent, when not joined.
