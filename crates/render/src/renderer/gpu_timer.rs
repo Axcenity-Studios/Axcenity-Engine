@@ -108,6 +108,46 @@ impl FramePass {
     }
 }
 
+/// The steps of building the ray traced scene, timed within the
+/// acceleration structures pass while `AXCENITY_RAY_STEP_TIMES` is set
+/// ([`GpuTimer::splits_ray_steps`]): each step is then a build of its own, so the
+/// GPU can't overlap one step's BLASes with the next's, and the pass's
+/// whole time with the switch is compared with its time without it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum RayStep {
+    /// Swaying items bent by the wind into their copies (compute).
+    Bending,
+    /// New meshes' BLASes, and meshes built again for a new version.
+    NewMeshes,
+    /// Posed characters' and bent plants' BLASes, built each frame.
+    Moving,
+    /// Still groups' BLASes built again.
+    Groups,
+    /// The TLAS, while anything in it changed.
+    Tlas,
+}
+
+impl RayStep {
+    pub const COUNT: usize = 5;
+    pub const ALL: [RayStep; Self::COUNT] = [
+        RayStep::Bending,
+        RayStep::NewMeshes,
+        RayStep::Moving,
+        RayStep::Groups,
+        RayStep::Tlas,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            RayStep::Bending => "Acceleration structures: bending",
+            RayStep::NewMeshes => "Acceleration structures: new meshes",
+            RayStep::Moving => "Acceleration structures: posed and bent",
+            RayStep::Groups => "Acceleration structures: still groups",
+            RayStep::Tlas => "Acceleration structures: TLAS",
+        }
+    }
+}
+
 /// What is drawn, within the depth prepass and within the scene pass.
 /// Solid items are one of the first three, drawn in this order within each
 /// distance band: the terrain last, so what stands on it hides it first.
@@ -216,12 +256,15 @@ const PART_STAMPS: u32 = 512;
 pub(super) const CASCADES: usize = super::types::SHADOW_CASCADES;
 
 /// A stamp before each pass and one after the last, then one before each
-/// cascade and one after the last cascade.
-const STAMPS: u32 = FramePass::COUNT as u32 + 1 + CASCADES as u32 + 1;
+/// cascade and one after the last cascade, then one before each ray
+/// traced scene's step and one after the last.
+const STAMPS: u32 = FramePass::COUNT as u32 + 1 + CASCADES as u32 + 1 + RayStep::COUNT as u32 + 1;
 /// The stamp after the last pass.
 const FRAME_END: u32 = FramePass::COUNT as u32;
 /// The first cascade's stamp.
 const CASCADE_STAMPS: u32 = FramePass::COUNT as u32 + 1;
+/// The first ray traced scene step's stamp.
+const RAY_STEP_STAMPS: u32 = CASCADE_STAMPS + CASCADES as u32 + 1;
 const RESULT_BYTES: u64 = STAMPS as u64 * size_of::<u64>() as u64;
 const PART_BYTES: u64 = PART_STAMPS as u64 * size_of::<u64>() as u64;
 /// Where the stamps between draws start in the buffers: queries resolve
@@ -248,10 +291,12 @@ const MAPPED: u8 = 1;
 const FAILED: u8 = 2;
 
 /// A frame whose stamps are on their way back: which passes and cascades
-/// it drew, and what each stamp between draws started.
+/// it drew, whether it stamped the ray traced scene's steps, and what each
+/// stamp between draws started.
 struct Waiting {
     drawn: [bool; FramePass::COUNT],
     cascades: [bool; CASCADES],
+    ray_steps: bool,
     parts: Vec<Option<(PartPass, DrawnPart)>>,
 }
 
@@ -288,6 +333,13 @@ pub(super) struct GpuTimer {
     /// Its sun cascades, `None` for any it didn't draw (off, or kept from
     /// an earlier frame while the far cascades take turns).
     last_cascades: [Option<Duration>; CASCADES],
+    /// Its ray traced scene's steps, where they were stamped.
+    last_ray_steps: [Option<Duration>; RayStep::COUNT],
+    /// Whether this frame stamped them so far.
+    ray_steps_stamped: Cell<bool>,
+    /// Whether the ray traced scene is built step by step to time each
+    /// [`RayStep`] (`AXCENITY_RAY_STEP_TIMES`, a measuring switch).
+    split_ray_steps: bool,
     /// Its prepass and scene pass by what was drawn.
     last_parts: PartTimes,
     /// How many measurements have been read, so a reader can tell a new
@@ -352,6 +404,9 @@ impl GpuTimer {
             last: None,
             last_passes: [None; FramePass::COUNT],
             last_cascades: [None; CASCADES],
+            last_ray_steps: [None; RayStep::COUNT],
+            ray_steps_stamped: Cell::new(false),
+            split_ray_steps: std::env::var_os("AXCENITY_RAY_STEP_TIMES").is_some(),
             last_parts: PartTimes::default(),
             readings: 0,
         })
@@ -371,6 +426,24 @@ impl GpuTimer {
     /// The GPU time of each sun cascade of the last frame measured.
     pub(super) fn last_cascades(&self) -> [Option<Duration>; CASCADES] {
         self.last_cascades
+    }
+
+    /// The GPU time of each step of building the ray traced scene of the
+    /// last frame measured, where they were timed apart.
+    pub(super) fn last_ray_steps(&self) -> [Option<Duration>; RayStep::COUNT] {
+        self.last_ray_steps
+    }
+
+    /// Whether the ray traced scene is built a step at a time, each timed.
+    pub(super) fn splits_ray_steps(&self) -> bool {
+        self.split_ray_steps
+    }
+
+    /// Builds the ray traced scene a step at a time from now on, as
+    /// `AXCENITY_RAY_STEP_TIMES` does.
+    #[cfg(test)]
+    pub(super) fn split_ray_steps(&mut self) {
+        self.split_ray_steps = true;
     }
 
     /// The last frame measured's prepass and scene pass by what was drawn.
@@ -420,6 +493,7 @@ impl GpuTimer {
         let Waiting {
             drawn,
             cascades,
+            ray_steps,
             parts,
         } = waiting;
         let readback = &self.readbacks[index].buffer;
@@ -461,6 +535,13 @@ impl GpuTimer {
                     .then(|| between(stamp(index), stamp(end)))
                     .flatten();
             }
+            // The steps are stamped in order, each up to the next.
+            let step = |index: usize| stamps[RAY_STEP_STAMPS as usize + index];
+            for (index, time) in self.last_ray_steps.iter_mut().enumerate() {
+                *time = ray_steps
+                    .then(|| between(step(index), step(index + 1)))
+                    .flatten();
+            }
             // Each stamp between draws starts a part that runs to
             // the next stamp; a part drawn in several runs (once a
             // distance band) is their sum.
@@ -487,6 +568,14 @@ impl GpuTimer {
     /// cascade for `CASCADES`.
     pub(super) fn mark_cascade(&self, encoder: &mut wgpu::CommandEncoder, cascade: usize) {
         self.stamp(encoder, CASCADE_STAMPS + cascade as u32);
+    }
+
+    /// Writes the timestamp before the ray traced scene's step `step`, or
+    /// after the last step for [`RayStep::COUNT`]. A frame that stamps one
+    /// stamps them all, in order.
+    pub(super) fn mark_ray_step(&self, encoder: &mut wgpu::CommandEncoder, step: usize) {
+        self.ray_steps_stamped.set(true);
+        self.stamp(encoder, RAY_STEP_STAMPS + step as u32);
     }
 
     /// Writes a timestamp between `pass`'s draws: `started` is what the
@@ -560,6 +649,7 @@ impl GpuTimer {
         self.readbacks[index].waiting = Some(Waiting {
             drawn,
             cascades,
+            ray_steps: self.ray_steps_stamped.replace(false),
             parts,
         });
         self.in_flight += 1;
