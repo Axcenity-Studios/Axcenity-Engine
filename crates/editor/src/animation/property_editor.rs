@@ -394,6 +394,12 @@ impl PropertyDoc {
     }
 }
 
+/// A time on a ruler, in seconds, without trailing zeros: `0`, `0.25`, `12`.
+pub(super) fn seconds_label(seconds: f64) -> String {
+    let text = format!("{:.2}", seconds + 0.0);
+    text.trim_end_matches('0').trim_end_matches('.').to_owned()
+}
+
 /// The first of `prefix1`, `prefix2`, … not in `taken`.
 fn free_id<'a>(prefix: &str, taken: impl Iterator<Item = &'a str> + Clone) -> String {
     (1..)
@@ -403,7 +409,8 @@ fn free_id<'a>(prefix: &str, taken: impl Iterator<Item = &'a str> + Clone) -> St
 }
 
 /// A ruler step (seconds) that leaves labels at least 48 points apart.
-fn nice_step(duration: f64, width: f32) -> f64 {
+/// Every timeline (dope sheet, curves, the take bar) labels seconds with it.
+pub(super) fn nice_step(duration: f64, width: f32) -> f64 {
     let fits = (width / 48.0).max(1.0) as f64;
     [0.05, 0.1, 0.25, 0.5, 1.0, 2.0, 5.0, 10.0, 30.0, 60.0, 300.0]
         .into_iter()
