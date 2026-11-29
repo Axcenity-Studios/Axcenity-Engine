@@ -284,6 +284,20 @@ The same dump rebuilt in Unreal Engine 5.9 (`benchmarks/cross-engine/homestead/u
 
 Unreal's GPU frame barely grows with the window (about 4.5 ms of it is fixed, against Axcenity's 3 and Unity's 1.6), and it uses 1.1 to 1.5 cores and 2.3 GB of video memory (Axcenity 2.2 to 2.9 cores and 2.9 GB; uncooked project copies had read 7.0 GB, so `run.py` now cooks them). Everything else: `benchmarks/cross-engine/homestead/results.md`, "Unreal Engine 5 beside the two".
 
+## Dedicated server cost by frame rate (PI-1, 2026-11-29)
+
+Container (4 vCPU Xeon, Linux), release `axcenity-server` at `perf/server-tick-rate` (main `6801413` for the main rows), `--insecure --no-port-map`, process CPU from `/proc/<pid>/stat` over 30 s (20 s for the idle small samples) after the server settled. One run each. Players are 16 `axcenity-bots` on the same machine (their CPU not counted).
+
+| Game | Players | Rate | CPU, % of a core | Sent | Notes |
+|---|---|---|---|---|---|
+| `character` | 16 | 60 (main) | 14.2 | — | |
+| `character` | 16 | 60 | 14.4 | 403 KB/s | round trip p50 19 ms |
+| `character` | 16 | 30 | 9.7 | 407 KB/s | 0 corrections |
+| `character` | 16 | 20 | 8.2 | 415 KB/s | round trip p50 32 ms, 0 corrections |
+| `part` | 0 | 60 (main) / idle 10 | 1.9 / 0.9 | — | |
+| `character` | 0 | 60 (main) / idle 10 | 3.4 / 2.0 | — | |
+| S10k | 0 | 60 (main) / 60 / idle 10 | 80.9 / 79.6 / 68.1 | — | means of two runs; physics 6.0 ms a frame at 60, 29.2 at 10 (its fixed 60 steps a second) |
+
 ## Raw data
 
 `benchmarks/results/2026-11-10-desktop-9950x3d.jsonl` holds one JSON line per run of the 2026-11-10 before/after comparison.

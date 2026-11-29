@@ -367,6 +367,12 @@ impl Server {
             .map(|(_, pipe)| pipe.to_client.bytes.get())
     }
 
+    /// Connections renet has open, whether or not they've said who they
+    /// are yet.
+    pub fn connection_count(&self) -> usize {
+        self.renet.connected_clients()
+    }
+
     /// The UDP port it listens on; `None` in memory.
     pub fn port(&self) -> Option<u16> {
         self.udp.as_ref()?.local_port()

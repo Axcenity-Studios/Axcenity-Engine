@@ -46,3 +46,19 @@ Notes on comparing:
 ## Added by this initiative
 
 Each PI item adds its before and after here, with the machine and command.
+
+### PI-1: dedicated server frame rate
+
+Container, release builds of main `6801413` and the PI-1 branch, `axcenity-server <game> --insecure --no-port-map`, process CPU from `/proc/<pid>/stat` over 30 s after 8 s to settle; players are `axcenity-bots <game> --join 127.0.0.1:<port> --count 16` on the same machine, 12 s to join first. One run each unless noted; container noise is a few percent.
+
+| Game | Players | Rate | Server CPU (% of a core) | Sent | Round trip p50 |
+|---|---|---|---|---|---|
+| `character` | 16 | 60, main | 14.2 | — | — |
+| `character` | 16 | 60 | 14.4 | 403 KB/s | 19 ms |
+| `character` | 16 | 30 | 9.7 | 407 KB/s | — |
+| `character` | 16 | 20 | 8.2 | 415 KB/s | 32 ms |
+| `part` | 0 | 60, main → idle 10 | 1.9 → 0.9 | — | — |
+| `character` | 0 | 60, main → idle 10 | 3.4 → 2.0 | — | — |
+| S10k | 0 | 60, main / 60 / idle 10 (two runs each) | 81.4, 80.3 / 79.9, 79.2 / 66.6, 69.5 | — | — |
+
+S10k `--bench 600 --bench-clients 8` (two runs each, alternating): frame median main 11.02 / 11.49 ms, branch 11.18 / 10.80 ms; snapshot 1,024,035 bytes and 5,473 bytes a frame in both. Physics 5.2 to 5.5 and Network send 5.0 to 5.2 ms a frame in both.

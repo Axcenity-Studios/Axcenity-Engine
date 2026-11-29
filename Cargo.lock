@@ -1271,6 +1271,7 @@ dependencies = [
  "axcenity-workspace-hack",
  "env_logger",
  "log",
+ "memory-stats",
  "profiling",
  "serde_json",
 ]
@@ -1387,7 +1388,9 @@ dependencies = [
  "bytemuck",
  "byteorder",
  "cc",
+ "chrono",
  "cipher",
+ "core-foundation-sys",
  "crc32fast",
  "crossbeam-utils",
  "crypto-common 0.1.7",
