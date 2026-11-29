@@ -55,6 +55,7 @@ axcenity-ui = { path = "crates/ui" }
 axcenity-editor-kit = { path = "crates/editor-kit" }
 axcenity-editor-toolbox = { path = "crates/editor-toolbox" }
 axcenity-editor-benchmark = { path = "crates/editor-benchmark" }
+axcenity-editor-advisor = { path = "crates/editor-advisor" }
 axcenity-editor-model-studio = { path = "crates/editor-model-studio" }
 axcenity-editor-node-graph = { path = "crates/editor-node-graph" }
 axcenity-editor-tools = { path = "crates/editor-tools" }

@@ -400,6 +400,11 @@ impl EditorApp {
                         "Show or hide the Profiler panel: frame time, GPU cost and memory during Play.",
                     ),
                     (
+                        Pane::PerformanceAdvisor,
+                        "Show or hide the Performance Advisor: what makes the game slow, with \
+                         the evidence and fixes to preview and undo.",
+                    ),
+                    (
                         Pane::Mixer,
                         "Show or hide the Mixer panel: SoundGroups with live levels, mute and solo.",
                     ),
