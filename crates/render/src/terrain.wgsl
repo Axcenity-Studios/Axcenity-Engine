@@ -18,6 +18,9 @@ struct TerrainLayer {
     options: vec4<f32>,
     // The layer's color in the Weights view.
     debug: vec4<f32>,
+    // x: macro variation (0 to 1), y: 1 to blend the far copy's surface
+    // (its height too) as its colour is (RP4).
+    variation: vec4<f32>,
 }
 
 // Must match `TerrainUniform` in renderer/terrain.rs.
@@ -119,6 +122,31 @@ fn value_noise(p: vec2<f32>) -> f32 {
         u.y);
 }
 
+// `value_noise` summed over three octaves, from 0 to 1.
+fn macro_noise(p: vec2<f32>) -> f32 {
+    return value_noise(p) * 0.57 + value_noise(p * 2.03 + 17.1) * 0.29
+        + value_noise(p * 4.01 + 41.7) * 0.14;
+}
+
+// How layer `index` drifts at `world` (XZ) with `amount` of macro
+// variation (RP4): its colour's brightness and saturation, and its
+// roughness, in patches about 90 and 25 studs across, each layer its own,
+// so a field isn't one flat tone. Darker patches come out a little
+// smoother, as damp ground does. x: brightness, y: saturation, z:
+// roughness, each a factor around 1. The noise is stretched to about ±1
+// (a typical patch ±0.2), so at 1 brightness drifts about ±17 % and at
+// most ±80 %.
+fn macro_drift(world: vec2<f32>, index: u32, amount: f32) -> vec3<f32> {
+    if amount <= 0.0 {
+        return vec3<f32>(1.0);
+    }
+    let seed = f32(index) * vec2<f32>(37.3, 11.9);
+    let tone = clamp((macro_noise(world / 90.0 + seed) * 0.65
+        + macro_noise(world / 25.0 + seed.yx) * 0.35 - 0.5) * 2.2, -1.0, 1.0);
+    let hue = clamp((macro_noise(world / 60.0 + seed + 5.3) - 0.5) * 2.2, -1.0, 1.0);
+    return vec3<f32>(1.0 + amount * 0.8 * tone, 1.0 + amount * 0.6 * hue, 1.0 - amount * 0.3 * tone);
+}
+
 // One layer's textures at one projection.
 struct Taps {
     albedo: vec3<f32>,
@@ -135,20 +163,30 @@ fn taps(index: u32, uv: vec2<f32>, ddx: vec2<f32>, ddy: vec2<f32>, anti_tiling: 
     let slice = i32(index);
     var out: Taps;
     var albedo = textureSampleGrad(albedo_layers, layer_sampler, uv, slice, ddx, ddy).rgb;
+    var surface = textureSampleGrad(surface_layers, layer_sampler, uv, slice, ddx, ddy);
     if anti_tiling > 0.0 {
         // A second, larger and turned copy mixed in patches, so the
         // repeats don't line up.
         let far_uv = turn(uv, 1.7) * 0.31 + vec2<f32>(0.37, 0.71);
+        let far_ddx = turn(ddx, 1.7) * 0.31;
+        let far_ddy = turn(ddy, 1.7) * 0.31;
         let far = textureSampleGrad(albedo_layers, layer_sampler, far_uv, slice,
-            turn(ddx, 1.7) * 0.31, turn(ddy, 1.7) * 0.31).rgb;
+            far_ddx, far_ddy).rgb;
         albedo = mix(albedo, far, anti_tiling);
+        if layer.variation.y > 0.5 {
+            // Its height, roughness and occlusion too, so where layers
+            // meet the height blend follows the copy that shows (RP4).
+            let far_surface = textureSampleGrad(surface_layers, layer_sampler, far_uv, slice,
+                far_ddx, far_ddy);
+            surface = mix(surface, far_surface, anti_tiling);
+        }
     }
     out.albedo = albedo;
     let packed = textureSampleGrad(normal_layers, layer_sampler, uv, slice, ddx, ddy).xyz * 2.0 - 1.0;
     let strength = layer.surface.z;
     out.normal = normalize(vec3<f32>(
         packed.x * strength, packed.y * layer.surface.w * strength, max(packed.z, 0.001)));
-    out.surface = textureSampleGrad(surface_layers, layer_sampler, uv, slice, ddx, ddy);
+    out.surface = surface;
     return out;
 }
 
@@ -271,10 +309,13 @@ fn fs_terrain(in: TerrainOut) -> @location(0) vec4<f32> {
             }
             let layer = terrain.layers[i];
             let s = samples[i];
-            base_color += share * s.albedo * layer.tint_tile.rgb;
+            let drift = macro_drift(in.world_position.xz, i, layer.variation.x);
+            let tinted = s.albedo * layer.tint_tile.rgb * drift.x;
+            let grey = dot(tinted, vec3<f32>(0.2126, 0.7152, 0.0722));
+            base_color += share * max(mix(vec3<f32>(grey), tinted, drift.y), vec3<f32>(0.0));
             blended_normal += share * s.normal;
             metalness += share * s.surface.g * layer.surface.x;
-            roughness += share * s.surface.r * layer.surface.y;
+            roughness += share * s.surface.r * layer.surface.y * drift.z;
             occlusion += share * s.surface.b;
             height += share * s.surface.a;
         }

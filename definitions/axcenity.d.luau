@@ -4853,6 +4853,8 @@ declare extern type TerrainLayer extends Instance with
 	Triplanar: boolean
 	--- 0 to 1: mixes in a larger, turned copy of the textures so repeats show less.
 	AntiTiling: number
+	--- 0 to 1: lets the layer's colour, saturation and roughness drift in patches tens of studs across, so a field isn't one flat tone.
+	MacroVariation: number
 	--- 0 to 1: how sharply layers meet where they have height maps.
 	HeightBlend: number
 	--- Whether the layer lays itself down by its height and slope rule.

@@ -50,6 +50,9 @@ struct TerrainLayerRaw {
     options: [f32; 4],
     /// Linear color in the Weights view.
     debug: [f32; 4],
+    /// Macro variation (0 to 1), 1 to blend the far copy's surface (height
+    /// included) as its colour is (RP4), then nothing.
+    variation: [f32; 4],
 }
 
 /// Must match `Terrain` in terrain.wgsl.
@@ -465,6 +468,11 @@ fn uniform(layers: &TerrainLayers) -> TerrainUniform {
                 layer.height_blend.clamp(0.0, 1.0),
             ],
             debug: [debug.x, debug.y, debug.z, 1.0],
+            variation: if super::terrain_colour_off() {
+                [0.0; 4]
+            } else {
+                [layer.macro_variation.clamp(0.0, 1.0), 1.0, 0.0, 0.0]
+            },
         };
     }
     let view = match layers.view {
@@ -751,6 +759,7 @@ pub(super) mod tests {
             rotation_degrees: 0.0,
             triplanar: false,
             anti_tiling: 0.0,
+            macro_variation: 0.0,
             height_blend: 0.0,
             debug_color: [1.0, 0.0, 0.0],
         }
