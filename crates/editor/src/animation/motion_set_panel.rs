@@ -18,7 +18,9 @@ use std::time::Instant;
 
 use axcenity_anim::files::clip_name;
 use axcenity_anim::motion_db::MotionDatabase;
-use axcenity_anim::motion_set::{MOTION_SET_EXTENSION, MotionClip, MotionSetFile};
+use axcenity_anim::motion_set::{
+    FeatureWeights, MOTION_SET_EXTENSION, MotionClip, MotionSetFile, SearchKind,
+};
 use axcenity_assets::{Assets, Rig};
 use eframe::egui;
 
@@ -512,6 +514,26 @@ fn weights_editor(ui: &mut egui::Ui, file: &mut MotionSetFile) -> bool {
         .icon(crate::widgets::chevron)
         .show(ui, |ui| {
             crate::responsive::form(ui, "motion set weights form", |ui| {
+                ui.label("Preset");
+                egui::ComboBox::from_id_salt("motion set weights preset")
+                    .selected_text(file.weights.preset().unwrap_or("Custom"))
+                    .show_ui(ui, |ui| {
+                        for (name, weights) in FeatureWeights::PRESETS {
+                            if ui
+                                .selectable_label(file.weights.preset() == Some(name), name)
+                                .clicked()
+                                && file.weights != weights
+                            {
+                                file.weights = weights;
+                                changed = true;
+                            }
+                        }
+                    })
+                    .response
+                    .on_hover_text(
+                        "Responsive follows the input sooner; Smooth keeps the pose flowing",
+                    );
+                ui.end_row();
                 let weights = &mut file.weights;
                 for (label, value, hint) in [
                     (
@@ -553,6 +575,20 @@ fn weights_editor(ui: &mut egui::Ui, file: &mut MotionSetFile) -> bool {
                     )
                     .on_hover_text("Frames a second the clips are sampled at for the database")
                     .changed();
+                ui.end_row();
+                ui.label("Search");
+                ui.horizontal_wrapped(|ui| {
+                    changed |= ui
+                        .selectable_value(&mut file.search, SearchKind::BruteForce, "Every frame")
+                        .on_hover_text("Look at every frame")
+                        .changed();
+                    changed |= ui
+                        .selectable_value(&mut file.search, SearchKind::Boxes, "By boxes")
+                        .on_hover_text(
+                            "Skip runs of frames that can't be nearer: the same frame, sooner in a big set",
+                        )
+                        .changed();
+                });
                 ui.end_row();
             });
         });
