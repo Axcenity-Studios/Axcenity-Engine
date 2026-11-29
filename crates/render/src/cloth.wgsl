@@ -80,7 +80,7 @@ fn cloth_base(
     base_color: vec3<f32>, metalness: f32, roughness: f32, f0: vec3<f32>, anisotropy: f32,
 ) -> vec3<f32> {
     if anisotropy == 0.0 {
-        return shade(n, v, l, base_color, metalness, roughness, f0);
+        return shade_single(n, v, l, base_color, metalness, roughness, f0);
     }
     let h = normalize(v + l);
     let n_dot_l = max(dot(n, l), 0.0);
