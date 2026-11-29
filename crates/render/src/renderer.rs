@@ -165,6 +165,8 @@ pub struct Renderer {
     /// How long the last frame was blocked getting its picture from the
     /// window and handing it back (vertical sync, or the GPU behind).
     present_wait: Duration,
+    /// The card drawing, for performance reports.
+    gpu: axcenity_perf_report::Gpu,
 }
 
 /// Draws a scene into a texture instead of a window, using a GPU device that
@@ -418,6 +420,7 @@ impl Renderer {
         }
         surface.configure(&device, &config);
         let capabilities = read_capabilities(&device, Some(&adapter.get_info()));
+        let gpu = crate::gpu_report(&adapter);
         let building = std::time::Instant::now();
         let mut scene =
             ScenePipeline::new(device, queue, config.format, width, height, capabilities);
@@ -437,7 +440,14 @@ impl Renderer {
             scene,
             config,
             present_wait: Duration::ZERO,
+            gpu,
         })
+    }
+
+    /// The card drawing and what it can do, for performance reports and
+    /// the hardware report.
+    pub fn gpu_report(&self) -> &axcenity_perf_report::Gpu {
+        &self.gpu
     }
 
     /// Times the GPU's frame and passes (in [`Renderer::stats`]) while on,

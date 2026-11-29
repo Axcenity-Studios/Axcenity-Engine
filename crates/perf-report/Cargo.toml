@@ -1,0 +1,19 @@
+[package]
+name = "axcenity-perf-report"
+description = "Axcenity's performance reports: one saved, comparable format (JSON, CSV, Markdown) for the editor's Profiler and every --bench host, with the machine, GPU, build and settings it was measured on. No GPU code."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+axcenity-core.workspace = true
+axcenity-release.workspace = true
+chrono.workspace = true
+memory-stats.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+axcenity-workspace-hack.workspace = true
+
+[lints]
+workspace = true

@@ -38,6 +38,7 @@ axcenity-repo.workspace = true
 axcenity-teamwork.workspace = true
 axcenity-release.workspace = true
 # Its debug views (View > View Mode) are the editor's only; the player leaves them out.
+axcenity-perf-report.workspace = true
 axcenity-render = { workspace = true, features = ["debug-views"] }
 axcenity-save.workspace = true
 axcenity-scene.workspace = true

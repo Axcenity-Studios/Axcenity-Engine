@@ -1828,6 +1828,8 @@ impl EditorApp {
                 "{} ({:?}, {:?}, driver {} {})",
                 info.name, info.backend, info.device_type, info.driver, info.driver_info
             ));
+            self.profiler
+                .set_gpu(axcenity_render::gpu_report(&render_state.adapter));
         }
         // Engine code changed: rebuild in the background (debug editors only).
         self.engine_frame(ctx);
