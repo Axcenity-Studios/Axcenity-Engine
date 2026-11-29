@@ -89,10 +89,10 @@ The engine's persistent engineering memory: what exists, why it exists, how it w
 
 | Date | Page | Change |
 |---|---|---|
+| 2026-11-29 | Networking | An idle server wakes at once for a joining player or a due task; more hosting numbers in `--stats` |
 | 2026-11-29 | Coding standards, Optimization log | The disk pipeline cache on Vulkan, measured: no gain on lavapipe, native Vulkan pending |
 | 2026-11-29 | Profiling | One performance report format for the editor and `--bench-report`, with the machine, GPU, commit and settings, CSV, and `axcenity-bench-check --compare` |
 | 2026-11-29 | Profiling | The Profiler's Reports tab: Record a stretch of Play, saved as JSON and Markdown and compared with the regression thresholds |
 | 2026-11-29 | Networking, Optimization log, Benchmark history | The dedicated server's frame rate and idle rate, and hosting numbers in `--stats` |
-| 2026-11-28 | ADR-0053, Current roadmap | Planned: generated trees with a Foliage Studio, grass generated on the GPU, and seasons |
 
 Keep the five newest rows here; the full list is [Documentation history](Changelog/Documentation-History.md).
