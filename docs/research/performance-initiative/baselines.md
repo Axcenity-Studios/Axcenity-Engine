@@ -77,3 +77,15 @@ Container, release builds of main `f648847` and the PI-1b branch, `axcenity-serv
 Eight bots 37 ms apart (three runs): the slowest join 0.21 to 0.23 s on main, 0.10 to 0.11 s with PI-1b. Idle CPU over 20 s (`/home/user/bin/idle-cpu.sh`): `part` 0.9 (main) and 1.0% (PI-1b) of a core, `character` 2.1 and 2.0%.
 
 Memory over a long run (PI-1b branch, `character`, 8 bots for about 8 minutes, `--stats 60`): 531.8 MB at every minute (+0.02 MB against the first minute), Lua 1.26 → 1.28 MB, 255 Instances throughout and 111 once the bots left; 58 to 59 frames a second, frame p99 2.2 to 3.5 ms, 0 to 3 overruns a minute. An hours-long run is still to do (it needs a machine left alone).
+
+### PI-7: streaming and teleport spikes
+
+Container, release builds of the PI-1b merge base `f648847` (before) and the PI-7 branch (after), the streaming world (`axcenity-test --make-streaming`: 50,000 parts and 1,000 crates over 4 km, target radius 512, its `tour.server.lua` asking for a region and teleporting the character every 5 s), `axcenity-server <world> --bench 1800 --bench-clients 1 --no-port-map`, one run each, frame timeline from `AXCENITY_BENCH_TIMELINE`.
+
+| | Median frame | p95 | Worst frame | Network send worst | 1% low | 0.1% low |
+|---|---|---|---|---|---|---|
+| Before | 4.78 ms | 6.23 ms | 42.04 ms | 40.28 ms | 71 fps | 31.6 fps |
+| After | 4.73 ms | 6.16 ms | 14.55 ms | 12.57 ms | 106 fps | 79.9 fps |
+
+Where the worst frames went, from laps inside Network send before the change: a full partition split for a character's spawn ForceField going (33 to 36 ms), and each teleport's tick (10 to 17 ms: about 2,700 `replicate::create`s at 2 µs, copying them again into 256-Instance messages 3.5 ms, going over the player's units 1 ms). After it, each teleport costs 6.5 to 8.4 ms over two or three frames. The steady cost left is the replicator's comparison (most of the 2.8 ms median Network send) and each player's tick (about 5 ms every 0.2 s: going over their units' members), recorded for PI-12 and PI-13.
+
