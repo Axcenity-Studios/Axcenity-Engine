@@ -187,7 +187,10 @@ impl ScenePipeline {
         let shadow_cut_out_pipeline =
             create_shadow_pipeline(&device, &shadow_layout, &skinning, Some(&material_layout));
         // glTF's default: smooth, blending between mipmap levels, and
-        // repeating past the edges.
+        // repeating past the edges. Filtered across up to 16 texels where a
+        // surface is seen at a glancing angle (RP10), so floors, roads and
+        // walls along the view stay sharp instead of blurring into their
+        // smaller mipmaps.
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("material textures"),
             address_mode_u: wgpu::AddressMode::Repeat,
@@ -196,6 +199,7 @@ impl ScenePipeline {
             mag_filter: wgpu::FilterMode::Linear,
             min_filter: wgpu::FilterMode::Linear,
             mipmap_filter: wgpu::MipmapFilterMode::Linear,
+            anisotropy_clamp: anisotropy(),
             ..Default::default()
         });
         let (texture_bytes, mesh_bytes) = (GpuBytes::default(), GpuBytes::default());
