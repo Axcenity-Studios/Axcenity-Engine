@@ -6,8 +6,8 @@ implementation: partial
 crates: [core, scene, net, physics, render]
 source: [crates/core/src/streaming.rs, crates/scene/src/streaming.rs, crates/net/src/streaming.rs, crates/render/src/renderer/uploads.rs]
 docs: [docs/architecture/streaming.md]
-verified: 2026-11-12
-verified_commit: 81874e76
+verified: 2026-11-29
+verified_commit: abcc464
 tags: [system/streaming, large-worlds]
 ---
 
@@ -20,7 +20,7 @@ tags: [system/streaming, large-worlds]
 
 ```mermaid
 flowchart LR
-  P["core::streaming::Partition<br/>(split again when the Workspace's<br/>structure, the World or the characters change)"] --> NS["net::streaming Streams<br/>per player: MinRadius now, out to TargetRadius<br/>nearest first, 4,000 Instances/s"]
+  P["core::streaming::Partition<br/>(follows the Workspace's moves log;<br/>split again only when it can't)"] --> NS["net::streaming Streams<br/>per player: MinRadius now, out to TargetRadius<br/>nearest first, 4,000 Instances/s,<br/>at most 1,000 sent a frame"]
   P --> SS["scene::Streaming (host's screen)<br/>in range of the camera"]
   SS --> DL[build_draw_list leaves the rest out]
   SS --> GPU["GPU keeps what fits its memory budgets (ADR-0051);<br/>background uploads for what is not there"]
@@ -37,14 +37,14 @@ flowchart LR
 
 **Measured** (`bench_50000_parts_streaming`, RX 9070 XT, release): 50,000 parts over 4 km: 6.2 ms physics, 0.7 ms streaming, against a 16.7 ms budget (`docs/architecture/streaming.md`).
 
-**Measured** (streaming world, `axcenity-test --make-streaming`, Container, release, `--bench 600`): the server with one joined player went from 21.9 to 4.2 ms a frame, Network send 16.7 → 2.0 ms, after ownership, replication and the partition stopped reading every part every frame. A teleport's tick sends up to a second's budget at once (about 14 ms here). The desktop numbers that tick the plan's criterion are still to be taken ([Optimization log](../Performance/Optimization-Log.md)).
+**Measured** (streaming world, `axcenity-test --make-streaming`, Container, release, `--bench 600`): the server with one joined player went from 21.9 to 4.2 ms a frame, Network send 16.7 → 2.0 ms, after ownership, replication and the partition stopped reading every part every frame. **Measured** (PI-7, same world, `--bench 1800`, a teleport every 5 s): the worst server frame went from 42.0 to 14.5 ms, Network send's worst 40.3 → 12.6 ms, and the 0.1% low from 31.6 to 79.9 fps, after the partition stopped splitting the world again for a ForceField going (35 ms) and a teleport's 2,700 Instances went over three frames. A teleport's tick still costs about 8 ms (going over the player's units and the first 1,000 creates). The desktop numbers that tick the plan's criterion are still to be taken ([Optimization log](../Performance/Optimization-Log.md)).
 
 ## Limitations
 
 - A flat Model with thousands of loose parts is one unit; big maps must be nested in Models or Folders to stream. The editor's Streaming overlay names a unit of more than 1,000 Instances.
 - A texture draws white until its background upload finishes.
 - Editing draws everything unless Stream While Editing (R16.3) is on: then it streams around the camera as Play does, keeping the selection drawn; a click goes through what's streamed out. The Streaming overlay (R16) shows what would stream around the camera while editing: unit boxes by reach, always-there parts, radii and counts. Data layers (R16.2, `docs/editor/layers.md`) can hide or lock a tagged set while editing, and a top-level Folder or Model can be unloaded in the editor as a region (R16.3b); in games (R16.4) `DataLayerService:SetLayerActive` parks a switched-off layer's members inside its `DataLayer`, out of the Workspace and never sent to players, and puts them back in their old places; save slots keep each layer's state.
-- A change to the Workspace's tree still splits the whole partition again (about 12 ms for 51,000 parts in the container); ownership and physics catch up from the moves log instead.
+- The partition follows the Workspace's moves log (PI-7, `core/src/streaming/patch.rs`); it still splits everything again (about 35 ms for 51,000 parts in the container) when a Folder moves, a Model stops holding Models, or more than 256 things move at once. A Model's `ModelStreamingMode` changed while playing counts once it or what it's in moves.
 
 ## Related documentation
 

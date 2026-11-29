@@ -475,6 +475,10 @@ fn main() -> Result<()> {
                         Err(err) => eprintln!("error: couldn't save the report: {err}"),
                     }
                 }
+                // Every frame's steps, for a spreadsheet (as the player's).
+                if let Some(path) = std::env::var_os("AXCENITY_BENCH_TIMELINE") {
+                    let _ = std::fs::write(path, bench.samples.csv());
+                }
                 bench_clients.report(&server.network);
                 server
                     .network
