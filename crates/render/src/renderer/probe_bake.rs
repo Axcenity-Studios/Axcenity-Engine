@@ -194,8 +194,9 @@ impl ProbeCamera {
     }
 
     /// Draws with `settings`, at a render scale of 100%, never tracing
-    /// light probes of its own, and without TAA (each face is a different
-    /// view, so there's no last frame to blend with).
+    /// light probes or keeping a camera reflection probe of its own (its
+    /// faces are a probe already), and without TAA (each face is a
+    /// different view, so there's no last frame to blend with).
     pub(super) fn set_graphics(&mut self, settings: &GraphicsSettings) {
         let anti_aliasing = match settings.anti_aliasing() {
             crate::AntiAliasing::Taa => crate::AntiAliasing::Off,
@@ -204,6 +205,7 @@ impl ProbeCamera {
         self.renderer.set_graphics(&GraphicsSettings {
             render_scale: Some(1.0),
             realtime_gi: Some(false),
+            camera_reflection_probe: Some(false),
             anti_aliasing: Some(anti_aliasing),
             ..settings.clone()
         });
