@@ -12,6 +12,7 @@ Every change to this wiki, newest first: one line each. Keep the five newest als
 
 | Date | Pages | Change | By |
 |---|---|---|---|
+| 2026-11-29 | Optimization log, Known bottlenecks | Players' streaming ticks each in their own turn, one create budget shared by all players, and ticks that look only at what comes and goes (PI-12): worst frame at 64 players 284 → 65 ms | Claude |
 | 2026-11-29 | Known bottlenecks | Where existing systems stop scaling (PI-13): still parts walked every frame by the draw list and renderer, players' streaming ticks on one frame and teleport waves not spread; the fourteen-technique status page (PI-14) in `docs/research/performance-initiative/techniques.md` | Claude |
 | 2026-11-29 | Profiling, Editor architecture, System inventory | The Performance Advisor (PI-5): what makes the game slow, measured findings kept apart from rules of thumb, with fixes to preview and undo | Claude |
 | 2026-11-29 | Rendering | Dynamic resolution (PI-4): an opt-in target frame rate the render scale moves to hold while GPU-bound; the UI stays sharp | Claude |

@@ -196,6 +196,9 @@ pub struct Partition {
     always: Vec<InstanceId>,
     /// The Workspace's structure version this was built from.
     structure: Option<u64>,
+    /// Counts the times the units or their members may have changed
+    /// (patched or split again): the same count means the same units.
+    changes: u64,
     /// The World it was built from ([`World::identity`]): another World
     /// (Play's copy, another project) can have the same version.
     world: Option<u64>,
@@ -244,6 +247,7 @@ impl Partition {
             self.structure = Some(version);
             self.world = Some(world.identity());
             self.characters = characters;
+            self.changes += 1;
             if !followed {
                 self.next_bounds = 0;
                 self.rebuild(world);
@@ -295,6 +299,13 @@ impl Partition {
 
     pub fn units(&self) -> &[Unit] {
         &self.units
+    }
+
+    /// Goes up whenever the units or their members may have changed; a
+    /// refresh that only measured boxes leaves it. What a player has can
+    /// be gone over in part while it stays the same (PI-12).
+    pub fn changes(&self) -> u64 {
+        self.changes
     }
 
     /// The index of the unit `id` loads and unloads with, or `None` for
@@ -556,6 +567,31 @@ mod tests {
             .unwrap();
         world.set_parent(model, Some(parent)).unwrap();
         model
+    }
+
+    #[test]
+    fn the_change_count_moves_with_the_units_and_not_with_the_boxes() {
+        let mut world = World::new();
+        let workspace = world.workspace();
+        let part = part_at(&mut world, workspace, 0.0);
+        let mut partition = Partition::new(&world);
+        let start = partition.changes();
+        // A part moving changes its unit's box, not the units.
+        world
+            .set_property(
+                part,
+                "Position",
+                Value::Vector3(Vector3::new(9.0, 0.0, 0.0)),
+            )
+            .unwrap();
+        for _ in 0..BOUNDS_ROUNDS * 2 {
+            partition.refresh(&world);
+        }
+        assert_eq!(partition.changes(), start);
+        // A new part is a new unit.
+        part_at(&mut world, workspace, 50.0);
+        partition.refresh(&world);
+        assert!(partition.changes() > start);
     }
 
     #[test]
