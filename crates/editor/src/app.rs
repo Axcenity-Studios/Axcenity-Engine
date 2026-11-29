@@ -610,6 +610,10 @@ pub struct EditorApp {
     capabilities: Option<axcenity_render::Capabilities>,
     /// The graphics adapter, for the About box's diagnostics.
     adapter: Option<String>,
+    /// The driver's compiled pipelines kept on disk where the card offers it
+    /// (Vulkan), opened before the viewport's renderer is made and saved
+    /// when the editor closes (`axcenity_render::pipeline_cache`).
+    pipeline_cache: Option<axcenity_render::pipeline_cache::DiskPipelineCache>,
     /// Debug › Graphics Benchmark: its window, a run, and the last report
     /// (saved between runs).
     benchmark: crate::graphics_benchmark::GraphicsBenchmark,
@@ -1220,6 +1224,7 @@ impl EditorApp {
             graphics: axcenity_render::GraphicsSettings::default(),
             capabilities: None,
             adapter: None,
+            pipeline_cache: None,
             benchmark: Default::default(),
             movie: Default::default(),
             rebuilds: Rebuilds {
@@ -1830,6 +1835,10 @@ impl EditorApp {
             ));
             self.profiler
                 .set_gpu(axcenity_render::gpu_report(&render_state.adapter));
+            self.pipeline_cache = axcenity_render::pipeline_cache::DiskPipelineCache::open(
+                &render_state.device,
+                &info,
+            );
         }
         // Engine code changed: rebuild in the background (debug editors only).
         self.engine_frame(ctx);
