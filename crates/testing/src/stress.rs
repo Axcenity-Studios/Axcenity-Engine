@@ -1,0 +1,544 @@
+//! Stress scenes (performance initiative PI-8): one workload of the
+//! brief's table at a time, at three sizes, so each host's `--bench` and
+//! `axcenity-bench-check` can step it up and see where it stops scaling.
+//! `axcenity-test --make-stress <folder> --workload <workload> --level
+//! <level>` writes one.
+//!
+//! | Workload | Low | Mainstream | High |
+//! |---|---|---|---|
+//! | `parts`: anchored parts in Models of 10 on a grid | 10,000 | 50,000 | 100,000 |
+//! | `lights`: PointLights without shadows over a floor | 100 | 400 | 1,000 |
+//! | `bodies`: unanchored blocks stacked in columns, 1% lifted again every second | 1,000 | 4,000 | 10,000 |
+//! | `particles`: eight emitters' particles out at once | 100,000 | 400,000 | 1,000,000 |
+//! | `characters`: animation's Noodle with an Animator | 100 | 400 | 1,000 |
+//!
+//! High is the brief's number. Particles reach their count only where
+//! they move on the GPU (each emitter keeps at most
+//! `scene::MAX_PER_EMITTER` on the CPU). Built the same way every time
+//! (no randomness), so runs compare.
+
+use std::fs;
+use std::io;
+use std::path::Path;
+
+use axcenity_core::{ClassName, Color3, InstanceId, PartType, Value, Vector3, World};
+
+/// What a stress scene loads the engine with.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Workload {
+    Parts,
+    Lights,
+    Bodies,
+    Particles,
+    Characters,
+}
+
+impl Workload {
+    pub const ALL: [Workload; 5] = [
+        Workload::Parts,
+        Workload::Lights,
+        Workload::Bodies,
+        Workload::Particles,
+        Workload::Characters,
+    ];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Workload::Parts => "parts",
+            Workload::Lights => "lights",
+            Workload::Bodies => "bodies",
+            Workload::Particles => "particles",
+            Workload::Characters => "characters",
+        }
+    }
+
+    pub fn from_name(name: &str) -> Option<Workload> {
+        Workload::ALL
+            .into_iter()
+            .find(|workload| workload.name() == name)
+    }
+
+    /// How many of what it loads, at `level`.
+    pub fn count(self, level: Level) -> usize {
+        let [low, mainstream, high] = match self {
+            Workload::Parts => [10_000, 50_000, 100_000],
+            Workload::Lights => [100, 400, 1_000],
+            Workload::Bodies => [1_000, 4_000, 10_000],
+            Workload::Particles => [100_000, 400_000, 1_000_000],
+            Workload::Characters => [100, 400, 1_000],
+        };
+        match level {
+            Level::Low => low,
+            Level::Mainstream => mainstream,
+            Level::High => high,
+        }
+    }
+
+    fn noun(self) -> &'static str {
+        match self {
+            Workload::Parts => "anchored parts in Models of 10",
+            Workload::Lights => "PointLights",
+            Workload::Bodies => "unanchored blocks",
+            Workload::Particles => "particles out (on the GPU)",
+            Workload::Characters => "animated characters",
+        }
+    }
+}
+
+/// How hard a stress scene pushes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Level {
+    Low,
+    Mainstream,
+    High,
+}
+
+impl Level {
+    pub const ALL: [Level; 3] = [Level::Low, Level::Mainstream, Level::High];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Level::Low => "low",
+            Level::Mainstream => "mainstream",
+            Level::High => "high",
+        }
+    }
+
+    pub fn from_name(name: &str) -> Option<Level> {
+        Level::ALL.into_iter().find(|level| level.name() == name)
+    }
+}
+
+/// Parts in each Model of the `parts` workload.
+const PARTS_PER_MODEL: usize = 10;
+/// Studs between grid places.
+const SPACING: f32 = 4.0;
+/// The `particles` workload's emitters, and how long each particle lives.
+const EMITTERS: usize = 8;
+const PARTICLE_SECONDS: f64 = 2.5;
+
+/// The scene's project name.
+pub fn name(workload: Workload, level: Level) -> String {
+    format!("Stress {} {}", workload.name(), level.name())
+}
+
+/// A one-line description of the scene, for reports.
+pub fn summary(workload: Workload, level: Level) -> String {
+    format!(
+        "{}: {} {}",
+        name(workload, level),
+        thousands(workload.count(level)),
+        workload.noun()
+    )
+}
+
+/// Writes the scene into `folder`, replacing the scene files of any scene
+/// written there before.
+pub fn write(folder: &Path, workload: Workload, level: Level) -> io::Result<()> {
+    let scripts = folder.join("scripts");
+    let _ = fs::remove_dir_all(&scripts);
+    fs::create_dir_all(&scripts)?;
+    fs::write(
+        folder.join(axcenity_project::MANIFEST_FILE),
+        format!(
+            "{{\n  \"name\": \"{}\",\n  \"format_version\": {}\n}}\n",
+            name(workload, level),
+            axcenity_project::FORMAT_VERSION
+        ),
+    )?;
+    if workload == Workload::Characters {
+        for (path, bytes) in crate::s10k::NOODLE_ASSETS {
+            let path = folder.join(path);
+            if let Some(parent) = path.parent() {
+                fs::create_dir_all(parent)?;
+            }
+            fs::write(path, bytes)?;
+        }
+    }
+    axcenity_project::save_world(folder, &world(workload, level)).map_err(io::Error::other)?;
+    if workload == Workload::Bodies {
+        fs::write(scripts.join("lift.server.lua"), LIFT_SCRIPT)?;
+    }
+    Ok(())
+}
+
+/// Lifts a hundredth of the blocks back up every second, so about the
+/// same number are always moving.
+const LIFT_SCRIPT: &str = "-- Stress bodies: lifts 1% of the blocks back up every second.\n\
+local blocks = workspace.Bodies:GetChildren()\n\
+local each = math.max(1, math.floor(#blocks / 100))\n\
+local next = 1\n\
+while true do\n\
+\x20   task.wait(1)\n\
+\x20   for _ = 1, each do\n\
+\x20       local block = blocks[next]\n\
+\x20       local at = block.Position\n\
+\x20       block.Position = Vector3.new(at.X, 60, at.Z)\n\
+\x20       next = next % #blocks + 1\n\
+\x20   end\n\
+end\n";
+
+/// The scene's world.
+pub fn world(workload: Workload, level: Level) -> World {
+    let count = workload.count(level);
+    let mut world = World::new();
+    let workspace = world.workspace();
+    // Square grids: the side that holds `places` places.
+    let side = |places: usize| (places as f64).sqrt().ceil() as usize;
+    let place = |index: usize, side: usize, spacing: f32| {
+        let offset = (side as f32 - 1.0) * spacing / 2.0;
+        (
+            (index % side) as f32 * spacing - offset,
+            (index / side) as f32 * spacing - offset,
+        )
+    };
+    let floor_side = match workload {
+        Workload::Parts => side(count) as f32 * SPACING + 8.0,
+        Workload::Lights => side(count) as f32 * 12.0 + 8.0,
+        Workload::Bodies => side(count / 10) as f32 * 3.0 + 16.0,
+        Workload::Particles => 200.0,
+        Workload::Characters => side(count) as f32 * 8.0 + 8.0,
+    };
+    add(
+        &mut world,
+        ClassName::Part,
+        workspace,
+        "Floor",
+        &[
+            ("Anchored", Value::Bool(true)),
+            ("Position", vector(0.0, -0.5, 0.0)),
+            ("Size", vector(floor_side, 1.0, floor_side)),
+            ("Color", Value::Color3(Color3::new(0.35, 0.37, 0.4))),
+        ],
+    );
+    add(
+        &mut world,
+        ClassName::SpawnLocation,
+        workspace,
+        "SpawnLocation",
+        &[
+            ("Anchored", Value::Bool(true)),
+            (
+                "Position",
+                vector(floor_side / 2.0 - 4.0, 0.5, floor_side / 2.0 - 4.0),
+            ),
+            ("Size", vector(6.0, 1.0, 6.0)),
+        ],
+    );
+
+    match workload {
+        Workload::Parts => {
+            let folder = add(&mut world, ClassName::Folder, workspace, "Town", &[]);
+            let shapes = [
+                PartType::Block,
+                PartType::Cylinder,
+                PartType::Wedge,
+                PartType::Ball,
+            ];
+            let side = side(count);
+            let mut model = folder;
+            for index in 0..count {
+                if index % PARTS_PER_MODEL == 0 {
+                    model = add(
+                        &mut world,
+                        ClassName::Model,
+                        folder,
+                        &format!("M{}", index / PARTS_PER_MODEL),
+                        &[],
+                    );
+                }
+                let (x, z) = place(index, side, SPACING);
+                let height = 1.0 + (index * 7 % 5) as f32;
+                let hue = (index % 8) as f32 / 8.0;
+                add(
+                    &mut world,
+                    ClassName::Part,
+                    model,
+                    &format!("P{index}"),
+                    &[
+                        ("Anchored", Value::Bool(true)),
+                        ("Position", vector(x, height / 2.0, z)),
+                        ("Size", vector(2.0, height, 2.0)),
+                        ("Shape", Value::PartType(shapes[index % shapes.len()])),
+                        (
+                            "Color",
+                            Value::Color3(Color3::new(hue, 1.0 - hue, 0.5 + hue / 2.0)),
+                        ),
+                    ],
+                );
+            }
+        }
+        Workload::Lights => {
+            let folder = add(&mut world, ClassName::Folder, workspace, "Lamps", &[]);
+            let side = side(count);
+            for index in 0..count {
+                let (x, z) = place(index, side, 12.0);
+                let holder = add(
+                    &mut world,
+                    ClassName::Part,
+                    folder,
+                    &format!("Lamp{index}"),
+                    &[
+                        ("Anchored", Value::Bool(true)),
+                        ("CanCollide", Value::Bool(false)),
+                        ("Position", vector(x, 3.0, z)),
+                        ("Size", vector(0.5, 0.5, 0.5)),
+                    ],
+                );
+                let hue = (index % 6) as f32 / 6.0;
+                add(
+                    &mut world,
+                    ClassName::PointLight,
+                    holder,
+                    "Light",
+                    &[
+                        ("Range", Value::Number(16.0)),
+                        ("Brightness", Value::Number(1.0)),
+                        ("Shadows", Value::Bool(false)),
+                        (
+                            "Color",
+                            Value::Color3(Color3::new(1.0, 0.6 + hue * 0.4, 1.0 - hue * 0.5)),
+                        ),
+                    ],
+                );
+            }
+        }
+        Workload::Bodies => {
+            let folder = add(&mut world, ClassName::Folder, workspace, "Bodies", &[]);
+            // Columns of ten, 3 studs apart.
+            let columns = count.div_ceil(10);
+            let side = side(columns);
+            for index in 0..count {
+                let (column, level) = (index / 10, index % 10);
+                let (x, z) = place(column, side, 3.0);
+                add(
+                    &mut world,
+                    ClassName::Part,
+                    folder,
+                    &format!("B{index}"),
+                    &[
+                        ("Anchored", Value::Bool(false)),
+                        ("Position", vector(x, 1.0 + level as f32 * 2.2, z)),
+                        ("Size", vector(2.0, 2.0, 2.0)),
+                        ("Color", Value::Color3(Color3::new(0.95, 0.6, 0.2))),
+                    ],
+                );
+            }
+        }
+        Workload::Particles => {
+            let folder = add(&mut world, ClassName::Folder, workspace, "Emitters", &[]);
+            let rate = count as f64 / EMITTERS as f64 / PARTICLE_SECONDS;
+            for index in 0..EMITTERS {
+                let (x, z) = place(index, 4, 24.0);
+                let holder = add(
+                    &mut world,
+                    ClassName::Part,
+                    folder,
+                    &format!("Fountain{index}"),
+                    &[
+                        ("Anchored", Value::Bool(true)),
+                        ("Position", vector(x, 1.0, z)),
+                        ("Size", vector(2.0, 2.0, 2.0)),
+                    ],
+                );
+                add(
+                    &mut world,
+                    ClassName::ParticleEmitter,
+                    holder,
+                    "Emitter",
+                    &[
+                        ("Rate", Value::Number(rate)),
+                        ("Lifetime", Value::Number(PARTICLE_SECONDS)),
+                        ("Speed", Value::Number(6.0)),
+                        ("SpreadAngle", Value::Number(60.0)),
+                        ("Size", Value::Number(0.2)),
+                    ],
+                );
+            }
+        }
+        Workload::Characters => {
+            let folder = add(&mut world, ClassName::Folder, workspace, "Characters", &[]);
+            let side = side(count);
+            for index in 0..count {
+                let (x, z) = place(index, side, 8.0);
+                let noodle = add(
+                    &mut world,
+                    ClassName::MeshPart,
+                    folder,
+                    &format!("Noodle{index}"),
+                    &[
+                        ("Anchored", Value::Bool(true)),
+                        ("MeshId", Value::String("assets/models/noodle.fbx".into())),
+                        ("Position", vector(x, 3.8, z)),
+                        ("Size", vector(2.0, 7.6, 2.0)),
+                    ],
+                );
+                add(
+                    &mut world,
+                    ClassName::Animator,
+                    noodle,
+                    "Animator",
+                    &[(
+                        "StateMachine",
+                        Value::String("assets/animations/noodle/noodle.statemachine.json".into()),
+                    )],
+                );
+            }
+        }
+    }
+    world
+}
+
+fn thousands(count: usize) -> String {
+    let digits = count.to_string();
+    let mut out = String::new();
+    for (index, digit) in digits.chars().enumerate() {
+        if index > 0 && (digits.len() - index).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(digit);
+    }
+    out
+}
+
+fn vector(x: f32, y: f32, z: f32) -> Value {
+    Value::Vector3(Vector3::new(x, y, z))
+}
+
+fn add(
+    world: &mut World,
+    class: ClassName,
+    parent: InstanceId,
+    name: &str,
+    properties: &[(&str, Value)],
+) -> InstanceId {
+    let id = world.create(class).expect("not a service");
+    world.set_name(id, name).expect("a fresh Instance");
+    world
+        .set_parent(id, Some(parent))
+        .expect("a fresh Instance");
+    for (property, value) in properties {
+        world
+            .set_property(id, property, value.clone())
+            .unwrap_or_else(|err| panic!("{class:?}.{property}: {err}"));
+    }
+    id
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn count(world: &World, class: ClassName) -> usize {
+        world
+            .descendants_iter(world.workspace())
+            .filter(|&id| world.get(id).is_some_and(|i| i.class() == class))
+            .count()
+    }
+
+    #[test]
+    fn each_scene_holds_its_count() {
+        for level in Level::ALL {
+            let parts = world(Workload::Parts, level);
+            // And the floor.
+            assert_eq!(
+                count(&parts, ClassName::Part),
+                Workload::Parts.count(level) + 1
+            );
+            assert_eq!(
+                count(&parts, ClassName::Model),
+                Workload::Parts.count(level) / PARTS_PER_MODEL
+            );
+            let lights = world(Workload::Lights, level);
+            assert_eq!(
+                count(&lights, ClassName::PointLight),
+                Workload::Lights.count(level)
+            );
+            let bodies = world(Workload::Bodies, level);
+            let loose = bodies
+                .descendants_iter(bodies.workspace())
+                .filter(|&id| {
+                    bodies
+                        .get(id)
+                        .is_some_and(|i| i.property("Anchored") == Some(&Value::Bool(false)))
+                })
+                .count();
+            assert_eq!(loose, Workload::Bodies.count(level));
+            let characters = world(Workload::Characters, level);
+            assert_eq!(
+                count(&characters, ClassName::Animator),
+                Workload::Characters.count(level)
+            );
+        }
+    }
+
+    #[test]
+    fn particles_keep_their_count_out_within_each_emitters_limits() {
+        for level in Level::ALL {
+            let world = world(Workload::Particles, level);
+            let emitters: Vec<_> = world
+                .descendants_iter(world.workspace())
+                .filter(|&id| {
+                    world
+                        .get(id)
+                        .is_some_and(|i| i.class() == ClassName::ParticleEmitter)
+                })
+                .collect();
+            assert_eq!(emitters.len(), EMITTERS);
+            let number = |id, name: &str| {
+                world
+                    .get(id)
+                    .and_then(|i| i.property(name))
+                    .and_then(Value::as_number)
+                    .unwrap()
+            };
+            let out: f64 = emitters
+                .iter()
+                .map(|&id| number(id, "Rate") * number(id, "Lifetime"))
+                .sum();
+            assert!((out - Workload::Particles.count(level) as f64).abs() < 1.0);
+            for &id in &emitters {
+                let each = number(id, "Rate") * number(id, "Lifetime");
+                assert!(
+                    each <= f64::from(axcenity_render_limit()),
+                    "{each} is past the GPU's limit"
+                );
+                // Births are capped at 1,000 a frame (60,000 a second).
+                assert!(number(id, "Rate") <= 60_000.0);
+            }
+        }
+    }
+
+    /// `render::MAX_GPU_PARTICLES`, which this crate doesn't depend on.
+    fn axcenity_render_limit() -> u32 {
+        1 << 18
+    }
+
+    #[test]
+    fn names_go_both_ways_and_the_summary_says_how_many() {
+        for workload in Workload::ALL {
+            assert_eq!(Workload::from_name(workload.name()), Some(workload));
+        }
+        for level in Level::ALL {
+            assert_eq!(Level::from_name(level.name()), Some(level));
+        }
+        assert_eq!(
+            summary(Workload::Parts, Level::High),
+            "Stress parts high: 100,000 anchored parts in Models of 10"
+        );
+    }
+
+    #[test]
+    fn a_written_scene_opens() {
+        let folder = std::env::temp_dir().join(format!("axcenity-stress-{}", std::process::id()));
+        for workload in [Workload::Bodies, Workload::Characters] {
+            write(&folder, workload, Level::Low).unwrap();
+            let project = axcenity_project::load(&folder).unwrap();
+            let world = &project.world;
+            assert!(world.find_first_child(world.workspace(), "Floor").is_some());
+        }
+        // Each write replaces the scripts: the bodies' lifter went.
+        assert!(!folder.join("scripts/lift.server.lua").exists());
+        let _ = fs::remove_dir_all(&folder);
+    }
+}
