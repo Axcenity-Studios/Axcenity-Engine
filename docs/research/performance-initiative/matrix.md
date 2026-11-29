@@ -198,7 +198,7 @@ Status **1** since PI-5 (was 5): View > Panels > Performance Advisor (`editor-ad
 | GPU capabilities, video memory | 1 | `Capabilities`, `video_memory.rs`; the full report (every optional wgpu feature by family, main limits, driver, texture budget, upscalers) is `render::gpu_report` in every performance report (PI-2b) | — | — |
 | Presets Low to Ultra, Custom by overrides | 1 | `GraphicsSettings` presets and overrides, `automatic` | — | — |
 | Measured recommendation | 1 | Graphics Benchmark (`editor-benchmark`): tiers from GPU p95, Apply with undo, keeps the project's settings unless applied | — | — |
-| CPU cores and topology, system memory | 3 | `perf-report`'s `Machine` (PI-2b): CPU name, physical cores (Linux), threads, memory, OS version, in every report | **PI-9**: show them beside the GPU's capabilities in the editor and let the recommendation lower CPU-heavy settings (draw distance, shadow cascades) on small machines | P1 |
+| CPU cores and topology, system memory | 1 | `perf-report`'s `Machine` (PI-2b): CPU name, physical cores (Linux, Windows and macOS since PI-9), threads, memory, OS version, in every report and the Graphics Benchmark's report and window (PI-9). The benchmark budgets a built-in card with no memory of its own from the computer's and names the processor when the CPU sets the pace. CPU-heavy settings aren't lowered by core count: the benchmark measures each preset's CPU time already, and a preset fits only when CPU and GPU both do. Performance and efficiency cores, caches and the player's Automatic preset by device kind are not done: no hybrid CPU or built-in card to measure them on | — |
 | Upscaler detection | 1 | FSR 1 needs nothing; no vendor upscalers | — | — |
 
 ## Phase 18: stress tests
