@@ -35,15 +35,17 @@ use rayon::prelude::*;
 const BLOCK_ROWS_PER_JOB: u32 = 16;
 
 /// Cooks `rgba` (`width`×`height`, 4 bytes a pixel) into BC7 mip levels,
-/// or `None` if the size isn't whole 4×4 blocks (a BC7 texture must start
-/// with whole blocks; such textures stay RGBA). Uses rayon's threads.
+/// or `None` if it has no pixels. A BC7 texture must start with whole 4×4
+/// blocks, so one that doesn't is first stretched to the next whole blocks
+/// across (at most 3 pixels more each way; see [`whole_blocks`]). Uses
+/// rayon's threads.
 pub fn cook_rgba(width: u32, height: u32, rgba: &[u8]) -> Option<CookedTexture> {
     cook_as(CookedFormat::Bc7, width, height, rgba, None)
 }
 
 /// Cooks the normal map `rgba` into BC5 mip levels of its red and green
-/// (blue is worked out from them when drawn), or `None` if the size isn't
-/// whole 4×4 blocks, like [`cook_rgba`].
+/// (blue is worked out from them when drawn), or `None` if it has no
+/// pixels, like [`cook_rgba`].
 pub fn cook_normal_rgba(width: u32, height: u32, rgba: &[u8]) -> Option<CookedTexture> {
     cook_as(CookedFormat::Bc5, width, height, rgba, None)
 }
@@ -111,15 +113,14 @@ fn cook_as(
         let (w, h, pixels) = half_size(top.0, top.1, &top.2);
         top = (w, h, std::borrow::Cow::Owned(pixels));
     }
-    let (width, height, rgba) = (top.0, top.1, &*top.2);
-    let whole = width > 0
-        && height > 0
-        && width.is_multiple_of(4)
-        && height.is_multiple_of(4)
-        && rgba.len() == width as usize * height as usize * 4;
-    if !whole {
+    if top.0 == 0 || top.1 == 0 {
         return None;
     }
+    if !top.0.is_multiple_of(4) || !top.1.is_multiple_of(4) {
+        let (w, h, pixels) = whole_blocks(top.0, top.1, &top.2);
+        top = (w, h, std::borrow::Cow::Owned(pixels));
+    }
+    let (width, height, rgba) = (top.0, top.1, &*top.2);
     // `alpha` is kept for BC5 too, though its blocks hold no alpha: it's
     // what the source has, and loading reads it without decoding (parity).
     let encoder = match format {
@@ -202,6 +203,53 @@ fn encode_level(encoder: &Encoder, width: u32, height: u32, rgba: &[u8]) -> Vec<
     blocks
 }
 
+/// `rgba` stretched to the next whole 4×4 blocks across and down (2046 ×
+/// 2048 to 2048 × 2048, 4096 × 2665 to 4096 × 2668), each pixel read
+/// bilinearly where its middle falls in the source (edges clamped). Texture
+/// coordinates span the whole image either way, so a surface shows the
+/// same picture, stretched by at most 3 pixels in thousands: what lets an
+/// odd-sized map (a pack's 2046 × 2048 atlas) be BC7 or BC5 like the rest
+/// instead of RGBA at four times the memory (video memory pass,
+/// 2026-11-29). The levels below are made from it as usual.
+fn whole_blocks(width: u32, height: u32, rgba: &[u8]) -> (u32, u32, Vec<u8>) {
+    let (to_width, to_height) = (width.next_multiple_of(4), height.next_multiple_of(4));
+    if (to_width, to_height) == (width, height) {
+        return (width, height, rgba.to_vec());
+    }
+    // Where an output pixel's middle falls, in source pixels: its two
+    // neighbours and how far it is toward the second.
+    let taps = |to: u32, from: u32| -> Vec<(usize, usize, f32)> {
+        (0..to)
+            .map(|at| {
+                let middle = ((at as f32 + 0.5) * from as f32 / to as f32 - 0.5).max(0.0);
+                let first = (middle.floor() as u32).min(from - 1);
+                let second = (first + 1).min(from - 1);
+                (first as usize, second as usize, middle - first as f32)
+            })
+            .collect()
+    };
+    let (across, down) = (taps(to_width, width), taps(to_height, height));
+    let mut out = vec![0u8; to_width as usize * to_height as usize * 4];
+    out.par_chunks_mut(to_width as usize * 4)
+        .zip(&down)
+        .for_each(|(row, &(top, bottom, toward_bottom))| {
+            for (x, &(left, right, toward_right)) in across.iter().enumerate() {
+                let at = |y: usize, x: usize, channel: usize| {
+                    f32::from(rgba[(y * width as usize + x) * 4 + channel])
+                };
+                for channel in 0..4 {
+                    let upper = at(top, left, channel) * (1.0 - toward_right)
+                        + at(top, right, channel) * toward_right;
+                    let lower = at(bottom, left, channel) * (1.0 - toward_right)
+                        + at(bottom, right, channel) * toward_right;
+                    let value = upper * (1.0 - toward_bottom) + lower * toward_bottom;
+                    row[x * 4 + channel] = value.round().clamp(0.0, 255.0) as u8;
+                }
+            }
+        });
+    (to_width, to_height, out)
+}
+
 /// `rgba` grown to `to_width`×`to_height` by repeating its edge pixels.
 fn pad(width: u32, height: u32, rgba: &[u8], to_width: u32, to_height: u32) -> Vec<u8> {
     let mut out = Vec::with_capacity(to_width as usize * to_height as usize * 4);
@@ -251,7 +299,7 @@ pub enum Outcome {
     /// Its import preset keeps it uncompressed: any cooked copy was
     /// deleted, and it's decoded as it is.
     Uncompressed,
-    /// Its size isn't whole 4×4 blocks, so it stays RGBA.
+    /// It has no pixels, so there's nothing to cook.
     NotBlockSized,
     Failed(String),
 }
@@ -319,7 +367,9 @@ fn is_as_planned(
     }
     match texture_file_size(project, relative) {
         Some((source_width, source_height)) => {
-            fitted_size(source_width, source_height, max_size) == (width, height)
+            let (fit_width, fit_height) = fitted_size(source_width, source_height, max_size);
+            // Stretched to whole blocks when cooked (see `whole_blocks`).
+            (fit_width.next_multiple_of(4), fit_height.next_multiple_of(4)) == (width, height)
         }
         None => max_size.is_none_or(|max| width.max(height) <= max),
     }

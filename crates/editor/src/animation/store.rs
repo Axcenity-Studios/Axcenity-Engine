@@ -32,6 +32,8 @@ pub struct Written {
 pub struct AnimationFiles {
     pub clips: Vec<String>,
     pub controllers: Vec<String>,
+    /// Motion Sets (`*.motionset.json`, MM5).
+    pub motion_sets: Vec<String>,
     /// FBX files in `assets/models`, which takes come from.
     pub models: Vec<String>,
 }
@@ -46,6 +48,8 @@ pub fn scan(project: &Path) -> AnimationFiles {
             found.clips.push(path);
         } else if lower.ends_with(STATE_MACHINE_EXTENSION) {
             found.controllers.push(path);
+        } else if lower.ends_with(axcenity_anim::motion_set::MOTION_SET_EXTENSION) {
+            found.motion_sets.push(path);
         }
     }
     found.models = walk(project, MODELS_FOLDER)

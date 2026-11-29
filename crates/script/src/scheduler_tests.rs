@@ -542,3 +542,48 @@ fn bench_connections() {
         elapsed.as_nanos() as f64 / f64::from(steps)
     );
 }
+
+#[test]
+fn the_runtime_says_when_its_next_timed_task_is_due() {
+    let mut world = World::new();
+    let mut runtime = ScriptRuntime::new();
+    assert_eq!(runtime.seconds_to_next_task(), None);
+    run(
+        &mut runtime,
+        &mut world,
+        r#"
+        task.delay(2, print, "two")
+        local soon = task.delay(0.5, print, "half")
+        task.cancel(soon)
+        task.spawn(function()
+            task.wait(1)
+            print("one")
+        end)
+        -- Every frame: follows the frame rate, never counted.
+        task.spawn(function()
+            while true do
+                task.wait()
+            end
+        end)
+        "#,
+    );
+    let next = runtime.seconds_to_next_task().unwrap();
+    assert!(
+        (next - 1.0).abs() < 1e-9,
+        "the cancelled delay isn't counted: {next}"
+    );
+    runtime.step(&mut world, 0.4);
+    let next = runtime.seconds_to_next_task().unwrap();
+    assert!((next - 0.6).abs() < 1e-9, "{next}");
+    runtime.step(&mut world, 0.6);
+    assert_eq!(lines(&mut runtime), ["one"]);
+    let next = runtime.seconds_to_next_task().unwrap();
+    assert!((next - 1.0).abs() < 1e-9, "{next}");
+    runtime.step(&mut world, 1.0);
+    assert_eq!(lines(&mut runtime), ["two"]);
+    assert_eq!(
+        runtime.seconds_to_next_task(),
+        None,
+        "only the every-frame loop waits"
+    );
+}

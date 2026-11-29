@@ -557,7 +557,38 @@ fn results(ui: &mut egui::Ui, report: &Report) {
                             "Not available: frames are timed as a whole".to_owned()
                         },
                     );
-                    row("CPU threads", report.cpu_threads.to_string());
+                    match &report.machine {
+                        Some(machine) => {
+                            let cpu = machine
+                                .cpu
+                                .clone()
+                                .unwrap_or_else(|| "Not reported".to_owned());
+                            row("Processor", cpu);
+                            row(
+                                "Cores",
+                                match machine.cpu_cores {
+                                    Some(cores) => {
+                                        format!("{cores} cores, {} threads", machine.cpu_threads)
+                                    }
+                                    None => format!("{} threads", machine.cpu_threads),
+                                },
+                            );
+                            row(
+                                "Memory",
+                                machine
+                                    .memory_bytes
+                                    .map_or("Not reported".to_owned(), bytes),
+                            );
+                            row(
+                                "System",
+                                machine
+                                    .os_version
+                                    .clone()
+                                    .unwrap_or_else(|| machine.os.clone()),
+                            );
+                        }
+                        None => row("CPU threads", report.cpu_threads.to_string()),
+                    }
                     row(
                         "Renderer setup",
                         format!("{} (pipelines and shaders)", ms(report.setup_ms)),
@@ -581,7 +612,7 @@ type Row = (&'static str, fn(&GraphicsSettings) -> String);
 /// The settings that differ between `now` and `recommended`, as they'd be
 /// drawn (each the override or its preset's value).
 pub fn changes(now: &GraphicsSettings, recommended: &GraphicsSettings) -> Vec<Change> {
-    let rows: [Row; 30] = [
+    let rows: [Row; 31] = [
         ("Preset", |s| {
             let preset = Tier::of(s.quality).label();
             if s.automatic {
@@ -601,6 +632,18 @@ pub fn changes(now: &GraphicsSettings, recommended: &GraphicsSettings) -> Vec<Ch
         ("Reflections", |s| s.reflection_quality().label().to_owned()),
         ("Render scale", |s| {
             format!("{:.0}%", s.render_scale() * 100.0)
+        }),
+        ("Dynamic resolution", |s| match s.dynamic_resolution {
+            Some(dynamic) => {
+                let dynamic = dynamic.checked();
+                format!(
+                    "{:.0} fps, {:.0} to {:.0}%",
+                    dynamic.target_fps,
+                    dynamic.min_scale * 100.0,
+                    dynamic.max_scale * 100.0
+                )
+            }
+            None => "Off".to_owned(),
         }),
         ("Texture quality", |s| {
             s.texture_quality().label().to_owned()

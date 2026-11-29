@@ -182,7 +182,7 @@ impl CloudTrace {
                     })],
                 }),
                 multiview_mask: None,
-                cache: None,
+                cache: crate::pipeline_cache::of(device).as_ref(),
             })
         };
         let fill_pipeline = pipeline(

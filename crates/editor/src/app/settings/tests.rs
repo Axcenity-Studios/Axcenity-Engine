@@ -126,6 +126,10 @@ fn graphics_settings_survive_a_restart() {
         shadow_distance: Some(60.0),
         post_processing: None,
         render_scale: Some(0.5),
+        dynamic_resolution: Some(axcenity_render::DynamicResolution {
+            target_fps: 75.0,
+            ..Default::default()
+        }),
         texture_quality: Some(TextureQuality::Half),
         texture_budget: Some(128),
         anti_aliasing: Some(AntiAliasing::Taa),
@@ -648,7 +652,11 @@ fn the_layout_page_lists_ribbon_tabs_and_has_no_panel_checkboxes() {
         .into_iter()
         .map(|(label, _)| label)
         .collect();
-    assert_eq!(checkboxes, ["Fold the sidebar to its icons"]);
+    // The status bar's switch (V22) is the page's own, not a panel's.
+    assert_eq!(
+        checkboxes,
+        ["Show the status bar", "Fold the sidebar to its icons"]
+    );
     let edit = labelled(Role::Button)
         .into_iter()
         .find(|(label, _)| label == "Edit its name, icon and groups")

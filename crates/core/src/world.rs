@@ -17,6 +17,7 @@ use crate::class::ClassName;
 use crate::collision_groups::CollisionGroups;
 use crate::index::Index;
 use crate::prefab::PrefabLink;
+use crate::revisions::RevisionLog;
 use crate::strings::StringTable;
 use crate::terrain::TerrainData;
 use crate::ui_settings::UiSettings;
@@ -371,6 +372,9 @@ pub struct World {
     child_order_version: u64,
     /// Which Instances in the game have each class and tag.
     index: Index,
+    /// Which Instances' revisions went up, in order (see
+    /// [`World::revised_since`]).
+    revisions: RevisionLog,
     /// Tells this World from every other (see [`World::identity`]).
     identity: WorldIdentity,
 }
@@ -532,6 +536,7 @@ impl World {
             service_versions: FxHashMap::default(),
             child_order_version: 0,
             index: Index::default(),
+            revisions: RevisionLog::default(),
             identity: WorldIdentity::new(),
         }
     }
@@ -1036,6 +1041,28 @@ impl World {
         self.workspace_moves.iter().skip(first).copied().collect()
     }
 
+    /// A number that goes up each time any Instance's
+    /// [`revision`](Instance::revision) does: what a reader of
+    /// [`revised_since`](Self::revised_since) keeps.
+    pub fn revision_version(&self) -> u64 {
+        self.revisions.version()
+    }
+
+    /// The Instances whose revision went up since `version` (a
+    /// [`revision_version`](Self::revision_version)), in the order they
+    /// changed: one can come more than once, and one can be gone since.
+    /// `None` when the reader has to look at everything: `version` is older
+    /// than the last [`REVISIONS_KEPT`](crate::REVISIONS_KEPT) changes, or
+    /// not one this world had. A copy of a World starts with no changes
+    /// kept (performance PI-17). Its length is the number of changes noted,
+    /// at least the number of Instances changed.
+    pub fn revised_since(
+        &self,
+        version: u64,
+    ) -> Option<impl ExactSizeIterator<Item = InstanceId> + '_> {
+        self.revisions.since(version)
+    }
+
     /// Notes a change of the Workspace's structure version, for
     /// [`workspace_moves_since`](Self::workspace_moves_since): what moved, or
     /// `None` for a change that isn't one Instance's place.
@@ -1279,6 +1306,7 @@ impl World {
         let instance = self.instances.get_mut(id.0).expect("checked above");
         instance.parent = new_parent;
         instance.revision += 1;
+        self.revisions.note(id);
         if let Some(before) = before {
             let after = new_parent.and_then(|parent| {
                 let index = self.get(parent)?.children.iter().position(|&c| c == id)?;
@@ -1500,6 +1528,7 @@ impl World {
         if instance.name != name {
             let before = std::mem::replace(&mut instance.name, name);
             instance.revision += 1;
+            self.revisions.note(id);
             if self.journal.recording {
                 self.journal(Edit::Name { id, before });
             }
@@ -1591,6 +1620,7 @@ impl World {
         *slot = value;
         if count > 0 {
             instance.revision += 1;
+            self.revisions.note(id);
             if class.is_base_part() && MOTION_PROPERTIES.contains(&key) {
                 instance.motion_revision += 1;
             }
@@ -1612,6 +1642,7 @@ impl World {
                     changed[count] = name;
                     count += 1;
                     instance.revision += 1;
+                    self.revisions.note(id);
                 }
             }
         }
@@ -1653,6 +1684,7 @@ impl World {
         let changed = before.as_ref() != instance.attributes.get(name);
         if changed {
             instance.revision += 1;
+            self.revisions.note(id);
             if self.journal.recording {
                 self.journal(Edit::Attribute {
                     id,
@@ -1690,6 +1722,7 @@ impl World {
         let before = self.journal.recording.then(|| instance.tags.clone());
         instance.tags.push(tag.to_owned());
         instance.revision += 1;
+        self.revisions.note(id);
         if in_game {
             self.index.add_tag(tag, id);
         }
@@ -1714,6 +1747,7 @@ impl World {
         let before = self.journal.recording.then(|| instance.tags.clone());
         instance.tags.remove(index);
         instance.revision += 1;
+        self.revisions.note(id);
         if in_game {
             self.index.remove_tag(tag, id);
         }

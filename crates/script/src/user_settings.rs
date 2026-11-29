@@ -15,9 +15,9 @@
 
 use axcenity_render_types::{
     AmbientOcclusion, AntiAliasing, Capabilities, CloudQuality, DepthOfFieldQuality,
-    GraphicsSettings, MotionBlurQuality, Quality, RENDER_SCALE_RANGE, RayTracedAmbientOcclusion,
-    RayTracedGlobalIllumination, RayTracedReflections, RayTracedShadows, ReflectionQuality,
-    ShadowQuality, TextureQuality,
+    DynamicResolution, GraphicsSettings, MotionBlurQuality, Quality, RENDER_SCALE_RANGE,
+    RayTracedAmbientOcclusion, RayTracedGlobalIllumination, RayTracedReflections, RayTracedShadows,
+    ReflectionQuality, ShadowQuality, TextureQuality,
 };
 use mlua::{FromLua, Lua, MetaMethod, UserData, UserDataFields, UserDataMethods};
 
@@ -295,6 +295,29 @@ impl UserData for LuaUserGameSettings {
             });
             Ok(())
         });
+
+        // Dynamic resolution (PI-4): the frame rate it holds, or nil for off.
+        fields.add_field_method_get("DynamicResolutionFrameRate", |lua, _| {
+            Ok(settings(lua)
+                .dynamic_resolution
+                .map(|dynamic| f64::from(dynamic.checked().target_fps)))
+        });
+        fields.add_field_method_set(
+            "DynamicResolutionFrameRate",
+            |lua, _, value: mlua::Value| {
+                let chosen = number_choice(lua, "DynamicResolutionFrameRate", value)?;
+                change(lua, |settings, _| {
+                    settings.dynamic_resolution = chosen.map(|target_fps| {
+                        DynamicResolution {
+                            target_fps,
+                            ..settings.dynamic_resolution.unwrap_or_default()
+                        }
+                        .checked()
+                    });
+                });
+                Ok(())
+            },
+        );
 
         fields.add_field_method_get("TextureQuality", |lua, _| {
             let name = settings(lua).texture_quality().label();
