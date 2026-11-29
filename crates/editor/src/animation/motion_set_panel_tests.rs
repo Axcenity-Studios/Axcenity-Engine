@@ -222,3 +222,45 @@ fn a_state_without_a_set_or_with_one_that_cant_be_read_says_so() {
         doc.preview_problems()
     );
 }
+
+/// MM6: a tag filter in the preview. With `Moving` on, only walk frames
+/// play, even standing still; off, never those. The state's settings
+/// (presets, filters) and the set's (presets, search) draw.
+#[test]
+fn a_tag_filter_picks_by_a_parameter_in_the_preview() {
+    let root = project("tags");
+    let assets = Assets::new(&root);
+    let set_path = "assets/animations/hero/Hero.motionset.json";
+    let mut set = set_from_clips(&[clip("Idle"), clip("Walk_RootMotion")]);
+    set.search = axcenity_anim::motion_set::SearchKind::Boxes;
+    write_set(&root, set_path, &set).unwrap();
+    let mut doc = open(set_path);
+    doc.file.parameters.push(axcenity_anim::ParameterDef::Bool {
+        name: "Moving".into(),
+        default: false,
+    });
+    if let Motion::MotionMatching(matching) = &mut doc.file.states[0].motion {
+        matching.use_preset("Responsive");
+        matching.tags.push(axcenity_anim::TagFilter {
+            parameter: "Moving".into(),
+            tag: "Walk_RootMotion".into(),
+        });
+    }
+    let ctx = crate::theme::test_context();
+    draw(&ctx, &mut doc, &root, &assets);
+    for _ in 0..10 {
+        doc.tick(&assets, 1.0 / 30.0).unwrap();
+    }
+    assert!(
+        doc.preview_problems().is_empty(),
+        "{:?}",
+        doc.preview_problems()
+    );
+    assert_eq!(doc.preview_matched_clip(), Some(clip("Idle")));
+    doc.set_live_parameter("Moving", axcenity_core::Parameter::Bool(true));
+    doc.tick(&assets, 1.0 / 30.0).unwrap();
+    assert_eq!(doc.preview_matched_clip(), Some(clip("Walk_RootMotion")));
+    doc.set_live_parameter("Moving", axcenity_core::Parameter::Bool(false));
+    doc.tick(&assets, 1.0 / 30.0).unwrap();
+    assert_eq!(doc.preview_matched_clip(), Some(clip("Idle")));
+}

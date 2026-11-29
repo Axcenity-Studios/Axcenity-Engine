@@ -536,8 +536,15 @@ impl ControllerDoc {
         if matches!(self.file.states[index].motion, Motion::BlendSpace(_)) {
             self.blend_space_editor(ui, index, clips);
         }
+        let parameter_names: Vec<String> = self
+            .file
+            .parameters
+            .iter()
+            .map(|p| p.name().to_owned())
+            .collect();
         if let Motion::MotionMatching(matching) = &mut self.file.states[index].motion {
             motion_matching_settings(ui, matching);
+            tag_filters(ui, matching, &parameter_names);
         }
         let group_names: Vec<String> = self.file.groups.iter().map(|g| g.name.clone()).collect();
         crate::responsive::form(ui, "state settings", |ui| {
@@ -1179,6 +1186,66 @@ impl ControllerDoc {
 
 /// A Motion Matching state's settings (MM4): its Motion Set and how it
 /// searches, jumps and keeps up with the character.
+/// A Motion Matching state's tag filters (MM6): while a parameter is on,
+/// only frames of clips with its tag may be picked; while it's off, never.
+fn tag_filters(
+    ui: &mut egui::Ui,
+    matching: &mut axcenity_anim::MotionMatching,
+    parameters: &[String],
+) {
+    ui.add_space(2.0);
+    ui.label("Pick by tags")
+        .on_hover_text("While the parameter is on, only frames of clips with the tag; while it's off, never those (such as Crouched picking Crouch)");
+    let mut remove = None;
+    for (index, filter) in matching.tags.iter_mut().enumerate() {
+        ui.push_id(("tag filter", index), |ui| {
+            ui.horizontal_wrapped(|ui| {
+                egui::ComboBox::from_id_salt("tag filter parameter")
+                    .selected_text(if filter.parameter.is_empty() {
+                        "Parameter…"
+                    } else {
+                        filter.parameter.as_str()
+                    })
+                    .show_ui(ui, |ui| {
+                        for name in parameters {
+                            if ui
+                                .selectable_label(&filter.parameter == name, name)
+                                .clicked()
+                            {
+                                filter.parameter.clone_from(name);
+                            }
+                        }
+                    });
+                ui.label("picks");
+                ui.add(
+                    egui::TextEdit::singleline(&mut filter.tag)
+                        .desired_width(80.0)
+                        .hint_text("Tag"),
+                );
+                if ui
+                    .small_button(icons::X)
+                    .on_hover_text("Remove this filter")
+                    .clicked()
+                {
+                    remove = Some(index);
+                }
+            });
+        });
+    }
+    if let Some(index) = remove {
+        matching.tags.remove(index);
+    }
+    if ui
+        .small_button(format!("{} Filter by a parameter", icons::PLUS))
+        .clicked()
+    {
+        matching.tags.push(axcenity_anim::TagFilter {
+            parameter: parameters.first().cloned().unwrap_or_default(),
+            tag: String::new(),
+        });
+    }
+}
+
 impl ControllerDoc {
     /// The Motion Set section (MM5) under a selected Motion Matching
     /// state's settings: its set, edited and built, and how the preview
@@ -1242,6 +1309,24 @@ impl ControllerDoc {
 
 fn motion_matching_settings(ui: &mut egui::Ui, matching: &mut axcenity_anim::MotionMatching) {
     crate::responsive::form(ui, "motion matching settings", |ui| {
+        ui.label("Preset");
+        egui::ComboBox::from_id_salt("motion matching preset")
+            .selected_text(matching.preset().unwrap_or("Custom"))
+            .show_ui(ui, |ui| {
+                for (name, ..) in axcenity_anim::MotionMatching::PRESETS {
+                    if ui
+                        .selectable_label(matching.preset() == Some(name), name)
+                        .clicked()
+                    {
+                        matching.use_preset(name);
+                    }
+                }
+            })
+            .response
+            .on_hover_text(
+                "Responsive searches and settles sooner; Smooth searches less often and settles over longer",
+            );
+        ui.end_row();
         ui.label("Search every");
         ui.add(
             egui::DragValue::new(&mut matching.search_every)
