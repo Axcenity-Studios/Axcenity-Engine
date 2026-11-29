@@ -75,6 +75,15 @@ const MAX_SCREEN_RADIUS: f32 = 0.25;
 // darken it and the occlusion ends softly at the radius.
 const FALLOFF: f32 = 0.5;
 
+// The prepass normal's w on cut-outs' pixels and see-through leaves'
+// (shader.wgsl's `PREPASS_CUT_OUT`, `PREPASS_STANDARD_CUT_OUT`,
+// `PREPASS_CHARACTER_CUT_OUT` and `PREPASS_LEAF`; solid pixels are 1 or
+// more, a character's 0.5).
+fn is_cut_out(w: f32) -> bool {
+    return abs(w - 0.875) < 0.01 || abs(w - 0.85) < 0.01 || abs(w - 0.625) < 0.01
+        || abs(w - 0.75) < 0.01;
+}
+
 // `normal` (view space, normalized) folded onto an octahedron, 0 to 1.
 fn octahedral(normal: vec3<f32>) -> vec2<f32> {
     var p = normal.xy / (abs(normal.x) + abs(normal.y) + abs(normal.z));
@@ -128,6 +137,17 @@ fn fs_occlusion(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32
     let normal_texel = textureLoad(source, pixel, 0);
     let n = normalize(normal_texel.xyz);
     let v = normalize(-p);
+    // A cut-out's pixel (a leaf card, a blade of grass) and a see-through
+    // leaf's keep the classic occlusion over the short radius: the prepass
+    // sees a crown as a solid heap of cards, and horizons over it, even
+    // over 1.5 studs, took a quarter of a crown's light from below. Their
+    // look was tuned on it (`LEAF_SCREEN_OCCLUSION`). What cut-outs hide
+    // on the ground round them is found by the ground's own horizons.
+    if is_cut_out(normal_texel.w) {
+        // 8 points at Low (2 lines), 16 at High (`horizon_search`).
+        let count = select(16u, 8u, u32(occlusion.settings.x) <= 2u);
+        return vec4<f32>(classic_open(position.xy, p, n, count), OPEN.yzw);
+    }
 
     // How far a stud reaches across the screen (0 to 1 each way) here, and
     // the radius, held to `MAX_SCREEN_RADIUS` of the screen.
@@ -188,34 +208,29 @@ fn fs_occlusion(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32
         let arc0 = (cos_n + 2.0 * h0 * sin_n - cos(2.0 * h0 - angle_n)) * 0.25;
         let arc1 = (cos_n + 2.0 * h1 * sin_n - cos(2.0 * h1 - angle_n)) * 0.25;
         visibility += projected_length * (arc0 + arc1);
-        // The open sky's middle in this plane.
-        let middle = (h0 + h1) * 0.5;
-        bent += (v * cos(middle) + ortho * sin(middle)) * projected_length;
+        // The cosine-weighted mean of the open directions in this plane
+        // (XeGTAO's bent normal): flat open ground gives back its normal.
+        let t0 = (6.0 * sin(h0 - angle_n) - sin(3.0 * h0 - angle_n)
+            + 6.0 * sin(h1 - angle_n) - sin(3.0 * h1 - angle_n)
+            + 16.0 * sin_n - 3.0 * (sin(h0 + angle_n) + sin(h1 + angle_n))) / 12.0;
+        let t1 = (-cos(3.0 * h0 - angle_n) - cos(3.0 * h1 - angle_n) + 8.0 * cos_n
+            - 3.0 * (cos(h0 + angle_n) + cos(h1 + angle_n))) / 12.0;
+        bent += (ortho * t0 + v * t1) * projected_length;
     }
     let open = clamp(visibility / f32(slices), 0.0, 1.0);
-    // A cut-out's bent normal (a leaf card's) says little about the plant.
     let length_bent = length(bent);
-    let solid = normal_texel.w >= 1.0 && length_bent > 1e-4;
+    let solid = length_bent > 1e-4;
     let bent_normal = select(n, bent / max(length_bent, 1e-4), solid);
     return vec4<f32>(open, octahedral(bent_normal), select(1.0, 0.0, solid));
 }
 
-@fragment
-fn fs_occlusion_classic(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
-    let pixel = depth_pixel(vec2<i32>(position.xy));
+// How open the surface at view-space `p`, facing `n`, is by the classic
+// occlusion: `count` points over its hemisphere out to the short radius.
+fn classic_open(position: vec2<f32>, p: vec3<f32>, n: vec3<f32>, count: u32) -> f32 {
     let size = vec2<f32>(textureDimensions(depth_texture));
-    let depth = textureLoad(depth_texture, pixel, 0);
-    // Nothing solid here (the sky): nothing to hide.
-    if depth >= 1.0 {
-        return OPEN;
-    }
-    let uv = (vec2<f32>(pixel) + 0.5) / size;
-    let p = view_position(uv, depth);
-    let n = normalize(textureLoad(source, pixel, 0).xyz);
-
     // A frame around the normal, turned per pixel so the few samples hit
     // different places from one pixel to the next (the blur evens them out).
-    let angle = pixel_noise(position.xy) * 6.2831853;
+    let angle = pixel_noise(position) * 6.2831853;
     let turn = vec3<f32>(cos(angle), sin(angle), 0.0);
     var t = turn - n * dot(turn, n);
     if dot(t, t) < 1e-4 {
@@ -224,7 +239,6 @@ fn fs_occlusion_classic(@builtin(position) position: vec4<f32>) -> @location(0) 
     t = normalize(t);
     let b = cross(n, t);
 
-    let count = u32(occlusion.settings.x);
     let radius = occlusion.settings.y;
     // Small, so flat ground isn't hidden by itself, and growing with
     // distance as depth gets coarser.
@@ -260,7 +274,21 @@ fn fs_occlusion_classic(@builtin(position) position: vec4<f32>) -> @location(0) 
         let near = smoothstep(0.0, 1.0, radius / max(abs(p.z - scene.z), 1e-4));
         hidden += in_front * near;
     }
-    let open = 1.0 - hidden / f32(max(count, 1u));
+    return 1.0 - hidden / f32(max(count, 1u));
+}
+
+@fragment
+fn fs_occlusion_classic(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
+    let pixel = depth_pixel(vec2<i32>(position.xy));
+    let size = vec2<f32>(textureDimensions(depth_texture));
+    let depth = textureLoad(depth_texture, pixel, 0);
+    // Nothing solid here (the sky): nothing to hide.
+    if depth >= 1.0 {
+        return OPEN;
+    }
+    let p = view_position((vec2<f32>(pixel) + 0.5) / size, depth);
+    let n = normalize(textureLoad(source, pixel, 0).xyz);
+    let open = classic_open(position.xy, p, n, u32(occlusion.settings.x));
     return vec4<f32>(open, 0.5, 0.5, 1.0);
 }
 
