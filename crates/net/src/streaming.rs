@@ -391,7 +391,7 @@ fn wanted_units(
             must.push(index);
         } else if distance <= settings.target_radius {
             may.push((distance, index));
-        } else if in_units.contains(&unit.root) && distance <= settings.unload_radius() {
+        } else if distance <= settings.unload_radius() && in_units.contains(&unit.root) {
             kept.push(index);
         }
     }
