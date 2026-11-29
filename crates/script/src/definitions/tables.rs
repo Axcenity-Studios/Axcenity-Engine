@@ -1522,6 +1522,11 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
                 doc: "The scene's size as a fraction of the window's, from 0.5 to 2 (kept within that). The UI is always drawn at the window's size.",
             },
             Field {
+                name: "DynamicResolutionFrameRate",
+                ty: "number?",
+                doc: "Dynamic resolution: a frame rate (20 to 360) the render scale moves to hold, between 50% and 100% unless the player's settings say otherwise, while the GPU is what holds frames back. nil turns it off (the default). Needs a GPU that can time its frames.",
+            },
+            Field {
                 name: "TextureQuality",
                 ty: "EnumTextureQuality",
                 doc: "How sharp surface textures are: Full, Half or Quarter of their width and height.",

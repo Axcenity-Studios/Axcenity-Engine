@@ -420,6 +420,7 @@ impl ScenePipeline {
             last_frame: None,
             gpu_wait: Duration::ZERO,
             time_gpu: true,
+            steer: None,
             counts: FrameCounts::default(),
             frozen_view: None,
             culling_bounds: Vec::new(),
@@ -498,11 +499,49 @@ impl ScenePipeline {
     }
 
     /// Uses `settings` from the next frame (see [`Self::set_graphics`]).
+    /// Dynamic resolution's frame (PI-4): takes the GPU's latest time and
+    /// the host's CPU work, and sets the scale the next frame is drawn
+    /// at. `None` while it's off.
+    pub(super) fn steer_resolution(&mut self, cpu_work: Option<Duration>) -> Option<f32> {
+        let dynamic = self.graphics.dynamic_resolution?;
+        let steer = self.steer.as_mut()?;
+        // Dynamic resolution needs the GPU's times, whoever looks at them.
+        self.time_gpu = true;
+        let timer = self.gpu_timer.as_ref();
+        let reading = FrameReading {
+            gpu_ms: timer
+                .and_then(gpu_timer::GpuTimer::last)
+                .map(|time| time.as_secs_f32() * 1000.0),
+            gpu_readings: timer.map_or(0, gpu_timer::GpuTimer::readings),
+            cpu_ms: cpu_work.map(|time| time.as_secs_f32() * 1000.0),
+        };
+        let scale = steer.frame(&dynamic, reading);
+        if scale != self.graphics.render_scale {
+            self.graphics.render_scale = scale;
+            // The scene's targets are made again at the new size (and
+            // TAA's history starts again), the output's stay.
+            self.fit_targets();
+        }
+        Some(scale)
+    }
+
     fn apply_graphics(&mut self, settings: &GraphicsSettings) {
         let old_quality = self.graphics.texture_quality;
         let old_samples = self.graphics.anti_aliasing.samples();
         self.settings = settings.clone();
         self.graphics = settings.effective(&self.capabilities);
+        // Dynamic resolution (PI-4) keeps its scale across new settings,
+        // within their range.
+        match self.graphics.dynamic_resolution {
+            Some(dynamic) => {
+                let steer = self
+                    .steer
+                    .get_or_insert_with(|| ResolutionSteer::new(&dynamic));
+                self.graphics.render_scale =
+                    steer.scale().clamp(dynamic.min_scale, dynamic.max_scale);
+            }
+            None => self.steer = None,
+        }
         // Counted against the budgets in use: new ones start again.
         self.freed_for_budget = 0;
         if !self.graphics.realtime_gi && self.realtime_gi.take().is_some() {
