@@ -176,6 +176,10 @@ cargo run --release -p axcenity-player --features profile-tracy -- target/s10k
 
 The workspace hack leaves `profiling` out (`.config/hakari.toml`), so Tracy is never turned on by accident.
 
+### Editor profiler reports
+
+The editor's Profiler has a **Reports** tab (`crates/editor/src/profiler/capture.rs`, `reports.rs`). In Play, **Record** keeps every frame (CPU frame and steps, GPU frame and passes where the GPU takes timestamps, draw calls, triangles, memory; at most 36,000 frames) until **Stop recording** or Stop. The report is saved in the project as `.axcenity/profiles/<YYYY-MM-DD HH-MM-SS>.json` and `.md` (the `.axcenity` folder is never packed into a game). Frame rate average, 1% and 0.1% lows, spread and the 99th percentile come from `core::bench::FramePacing`, the same as `--bench`; the median and 95th percentile are added. The tab shows a report against any earlier one: a median frame rate 3% lower, a 1% or 0.1% low 5% lower, or peak memory 5% higher is a **regression** (the performance initiative's thresholds), other changes of 3% or more are better or worse. **Export Markdown…** writes the comparison. Reports compare only on the same machine, project, camera and settings.
+
 ## Baseline
 
 Taken on 2026-11-10 at the commit that added these benchmarks, in a Linux cloud container: 4 vCPUs of an Intel Xeon at 2.1 GHz, 15 GB of RAM, no GPU. The player ran under Xvfb on lavapipe (Mesa's CPU Vulkan driver), so its **Render** step is software rasterization sharing the same 4 cores, and its other steps are slowed by that contention. Treat the player's Render and frame numbers as "no GPU" numbers, not as a game's. Each host ran three times, 600 measured frames each; the table gives the median of the three runs' medians (run to run, steps over 1 ms agreed within about 10%; the widest were editor Play's Agents, 4.1 to 4.7 ms, and the player's Characters, 4.4 to 5.6 ms), and the worst frame seen in any run. Times are milliseconds.
