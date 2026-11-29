@@ -265,9 +265,12 @@ pub fn recommend(report: &Report) -> Recommendation {
                 }
             } else {
                 reasons.push(format!(
-                    "The CPU set the pace ({} a frame turning the world into a draw list \
-                     and recording it), which graphics settings can't change much: \
+                    "The CPU{} set the pace ({} a frame turning the world into a draw \
+                     list and recording it), which graphics settings can't change much: \
                      big worlds will be slow to fly around on this computer.",
+                    processor(report)
+                        .map(|cpu| format!(" ({cpu})"))
+                        .unwrap_or_default(),
                     ms(low.cpu.p95)
                 ));
             }
@@ -279,16 +282,36 @@ pub fn recommend(report: &Report) -> Recommendation {
     // settings already take what the card allows where that is more than
     // the preset's (`GraphicsSettings::texture_budget_on`), so one is set
     // here only when the preset asks too much of a small card.
-    if let Some(memory) = report.video_memory.filter(|_| !report.adapter.software) {
+    // An integrated card that reports no memory of its own shares the
+    // computer's: it's budgeted from the share it may take (PI-9).
+    let shared = report
+        .video_memory
+        .is_none()
+        .then(|| shared_memory(report))
+        .flatten();
+    if let Some(memory) = report
+        .video_memory
+        .or(shared)
+        .filter(|_| !report.adapter.software)
+    {
         let wanted = texture_budget_for(memory);
         let preset = GraphicsSettings::preset(settings.quality).texture_budget();
         if wanted < preset {
             settings.texture_budget = Some(wanted);
+            let of = match (shared, report.machine.as_ref().and_then(|m| m.memory_bytes)) {
+                (Some(shared), Some(computer)) => format!(
+                    "the {} this built-in card may share of the computer's {} (half: \
+                     what systems usually let such a card take, a rule of thumb, as it \
+                     reports no memory of its own)",
+                    gigabytes(shared),
+                    gigabytes(computer),
+                ),
+                _ => format!("this card's {}", gigabytes(memory)),
+            };
             reasons.push(format!(
-                "Textures may use {} of this card's {}: a quarter, leaving the rest for \
-                 the frame and other programs (the preset's is {}).",
+                "Textures may use {} of {of}: a quarter, leaving the rest for the frame \
+                 and other programs (the preset's is {}).",
                 gigabytes(u64::from(wanted) * 1024 * 1024),
-                gigabytes(memory),
                 gigabytes(u64::from(preset) * 1024 * 1024),
             ));
             if !title.contains(',') {
@@ -366,6 +389,27 @@ pub fn recommend(report: &Report) -> Recommendation {
     }
 }
 
+/// The memory an integrated card with no memory of its own may take: half
+/// the computer's (PI-9). `None` for any other card, or when the
+/// computer's memory isn't known.
+fn shared_memory(report: &Report) -> Option<u64> {
+    if report.adapter.kind != "IntegratedGpu" {
+        return None;
+    }
+    Some(report.machine.as_ref()?.memory_bytes? / 2)
+}
+
+/// The processor in a few words, such as "AMD Ryzen 5 5600, 6 cores", when
+/// the report has it.
+fn processor(report: &Report) -> Option<String> {
+    let machine = report.machine.as_ref()?;
+    let name = machine.cpu.clone()?;
+    Some(match machine.cpu_cores {
+        Some(cores) => format!("{name}, {cores} cores"),
+        None => name,
+    })
+}
+
 /// The pass that grew most from `lower` to `upper`, and by how much.
 fn biggest_growth<'a>(
     lower: Option<&Measurement>,
@@ -429,6 +473,7 @@ mod tests {
                 ..Adapter::default()
             },
             video_memory: None,
+            machine: None,
             cpu_threads: 8,
             size: (1280, 720),
             setup_ms: 100.0,
@@ -582,6 +627,83 @@ mod tests {
         // Unknown memory leaves the preset's.
         small.video_memory = None;
         assert_eq!(recommend(&small).settings.texture_budget, None);
+    }
+
+    fn machine(memory_gib: u64) -> axcenity_perf_report::Machine {
+        axcenity_perf_report::Machine {
+            os: "windows".to_owned(),
+            cpu: Some("Small CPU".to_owned()),
+            cpu_cores: Some(4),
+            cpu_threads: 8,
+            memory_bytes: Some(memory_gib << 30),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn a_built_in_card_with_no_memory_of_its_own_is_budgeted_from_the_computers() {
+        let presets = || {
+            vec![
+                measured(Tier::Performance, 3.0, &[]),
+                measured(Tier::Balanced, 4.0, &[]),
+                measured(Tier::HighQuality, 5.0, &[]),
+                measured(Tier::MaximumQuality, 40.0, &[]),
+            ]
+        };
+        let mut built_in = report(presets());
+        built_in.adapter.kind = "IntegratedGpu".to_owned();
+        built_in.machine = Some(machine(4));
+        let advice = recommend(&built_in);
+        assert_eq!(advice.tier, Tier::HighQuality);
+        // Half of 4 GB may be shared; a quarter of that for textures.
+        assert_eq!(advice.settings.texture_budget, Some(512));
+        assert!(
+            advice.reasons.iter().any(|reason| reason
+                .contains("2.0 GB this built-in card may share of the computer's 4.0 GB")),
+            "{:?}",
+            advice.reasons
+        );
+        // With plenty of memory the preset's budget fits.
+        built_in.machine = Some(machine(16));
+        assert_eq!(recommend(&built_in).settings.texture_budget, None);
+        // A card that reports its own memory goes by that.
+        built_in.machine = Some(machine(4));
+        built_in.video_memory = Some(8 << 30);
+        assert_eq!(recommend(&built_in).settings.texture_budget, None);
+        // A separate card says nothing about the computer's memory.
+        let mut card = report(presets());
+        card.adapter.kind = "DiscreteGpu".to_owned();
+        card.machine = Some(machine(4));
+        assert_eq!(recommend(&card).settings.texture_budget, None);
+        // Nor does a computer whose memory couldn't be read.
+        built_in.video_memory = None;
+        built_in.machine.as_mut().unwrap().memory_bytes = None;
+        assert_eq!(recommend(&built_in).settings.texture_budget, None);
+    }
+
+    #[test]
+    fn a_cpu_bound_computer_is_named() {
+        let mut slow = measured(Tier::Performance, 30.0, &[]);
+        slow.cpu = timing(30.0);
+        slow.gpu = Some(timing(4.0));
+        let mut report = report(vec![slow]);
+        report.machine = Some(machine(8));
+        let advice = recommend(&report);
+        assert!(
+            advice
+                .reasons
+                .iter()
+                .any(|reason| reason.starts_with("The CPU (Small CPU, 4 cores) set the pace")),
+            "{:?}",
+            advice.reasons
+        );
+        report.machine = None;
+        assert!(
+            recommend(&report)
+                .reasons
+                .iter()
+                .any(|reason| reason.starts_with("The CPU set the pace"))
+        );
     }
 
     #[test]
