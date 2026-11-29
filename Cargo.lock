@@ -780,6 +780,7 @@ dependencies = [
  "axcenity-convert",
  "axcenity-cook",
  "axcenity-core",
+ "axcenity-editor-advisor",
  "axcenity-editor-benchmark",
  "axcenity-editor-kit",
  "axcenity-editor-model-studio",
@@ -838,6 +839,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "axcenity-editor-advisor"
+version = "0.3.0-alpha.1"
+dependencies = [
+ "axcenity-assets",
+ "axcenity-core",
+ "axcenity-editor-kit",
+ "axcenity-physics",
+ "axcenity-render",
+ "axcenity-workspace-hack",
+ "eframe",
+]
+
+[[package]]
 name = "axcenity-editor-benchmark"
 version = "0.3.0-alpha.1"
 dependencies = [
@@ -845,6 +859,7 @@ dependencies = [
  "axcenity-assets",
  "axcenity-core",
  "axcenity-editor-kit",
+ "axcenity-perf-report",
  "axcenity-render",
  "axcenity-scene",
  "axcenity-workspace-hack",
@@ -1100,6 +1115,7 @@ dependencies = [
  "pollster 0.4.0",
  "profiling",
  "serde_json",
+ "wgpu",
  "winit",
 ]
 
@@ -1183,6 +1199,7 @@ dependencies = [
  "axcenity-render-types",
  "axcenity-workspace-hack",
  "bytemuck",
+ "crc32fast",
  "glam 0.34.3",
  "glyphon",
  "log",

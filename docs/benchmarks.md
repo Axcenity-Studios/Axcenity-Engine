@@ -25,6 +25,20 @@ cargo run --release -p axcenity-player  -- target/streaming --bench 600
 cargo run --release -p axcenity-server  -- target/streaming --bench 600 --bench-clients 1
 ```
 
+## Stress scenes
+
+The stress scenes load one workload of the performance initiative's table at three sizes, so a host's `--bench` and `axcenity-bench-check` can step it up (PI-8, `testing/src/stress.rs`). `axcenity-test --make-stress <folder> --workload <workload> --level <low|mainstream|high>` writes one, and `axcenity-bench-check` names them `stress:<workload>:<level>` (written to `target/stress-<workload>-<level>` once).
+
+| Workload | Low | Mainstream | High |
+|---|---|---|---|
+| `parts`: anchored parts in Models of 10 on a grid | 10,000 | 50,000 | 100,000 |
+| `lights`: PointLights without shadows, 16-stud range, over a floor | 100 | 400 | 1,000 |
+| `bodies`: unanchored blocks in columns of ten, 1% lifted again every second | 1,000 | 4,000 | 10,000 |
+| `particles`: eight emitters' particles out at once | 100,000 | 400,000 | 1,000,000 |
+| `characters`: animation's Noodle with an Animator | 100 | 400 | 1,000 |
+
+High is the initiative brief's number. Particles reach their count only where they move on the GPU: on the CPU an emitter keeps at most 4,000. The server and the test runner don't draw, so lights, particles and characters cost them little; measure those in the player. Container results are in `docs/research/performance-initiative/baselines.md` (PI-8).
+
 ## The showcase (feature benchmark)
 
 The showcase measures the newer rendering features on real assets: the owner's **Overgrown Carriage** project (an overgrown train carriage with its seats, racks, ferns, ivy and leaf carpet, in a forest of the Abandoned Farmhouse's oaks, ash, saplings and bushes; a FogEffect volume of dust inside, dust motes and moths as particles, a light probe volume and wind), with what that project doesn't use yet added: six shadow-casting PointLights under the ceiling lamps (LE1's ray traced lamp shadows), a 128-stud Terrain with a pond and `Water` on (LE4, and LE5's ray traced reflections at reflection quality High or Ultra) ringed by 24 copies of the forest's own trees, and Clouds and a SunRaysEffect in Lighting. Everything added is in the Workspace's `Benchmark` Model and in Lighting; the carriage is untouched. Its assets are the owner's and aren't in this repository, so it's made on the machine that has the project:
@@ -53,7 +67,7 @@ AXCENITY_BENCH_PROJECT=target/s10k AXCENITY_BENCH_FRAMES=600 \
   cargo test -p axcenity-editor --release -- --ignored bench_project_play --nocapture --test-threads 1
 ```
 
-`--bench-clients <n>` makes the server host in memory and join `n` loopback players that read everything sent to them, as a player's device would, so the frame pays for replicating to them (roadmap M7). Measuring (and its warm-up) starts once every player has its snapshot. After the table it prints the snapshot's size, how many frames joining took, the bytes sent per frame and how long the players took to read them (not in the frame's steps).
+`--bench-clients <n>` makes the server host in memory and join `n` loopback players that read everything sent to them, as a player's device would, so the frame pays for replicating to them (roadmap M7). Measuring (and its warm-up) starts once every player has its snapshot. After the table it prints the snapshot's size, how many frames joining took, the bytes sent per frame and how long the players took to read them (not in the frame's steps). With `AXCENITY_BENCH_TIMELINE=<file>` the server writes every measured frame's steps as CSV, as the player does, so a spike can be found by frame and step (PI-7).
 
 **Frame rate and what limits it.** Under the table each host prints the frames' pacing (`core::bench::FramePacing`): average FPS (frames over the time their steps took: what the CPU's work alone would allow, not what is shown), the 1% and 0.1% lows (the average frame rate of the slowest 1% and 0.1% of frames, at least one frame), the frame time's standard deviation and its 99th percentile. The JSON line has them under `"pacing"`. The player then prints the GPU's time for each pass from timestamps (`"gpu"` in the JSON; a frame the GPU timer skipped while its last reading was still on its way isn't counted, so it holds about half the frames) and, since 2026-11-25, **`as shown`**: the frame rate from each kept frame's start to the next one's (`BenchRun::time_between_frames`, `"shown"` in the JSON with `average_fps`, the median `interval_ms`, `low_1pct_fps` and `p99_ms`), which counts the waits no step does. It's the number to quote for "frames a second"; before it, a run that printed "FPS average 68" was shown at 24 ([rendering/performance.md](rendering/performance.md#the-cpu-and-the-gpu-took-turns-frame-pacing-desert-homestead)). Then a verdict, `"bound"` (`core::bench::Bound`), worked out against the time between frames where that's counted: **GPU-bound** when the GPU's median is at least 85% of it, **CPU-bound** when the CPU's work (the steps less those that wait, here Present wait) is, and **sync-bound** when neither is, which means waiting on the display or the two taking turns. Memory-bound isn't told apart: a texture budget that's full shows as its own note in the graphics settings, not in the frame. Before the verdict the player prints **`drawn at`** (the window's size in pixels as it really is, `"size"` in the JSON) and **`each frame (median)`**: draw calls, items drawn, the scene pass's batches, shadow casters, the ray traced scene's instances and the command buffers the frame was submitted as (`BenchRun::record_counts`, `"counts"`). A frame time that moved with these moved because the window or the scene did.
 

@@ -22,7 +22,12 @@ Every significant optimization: the problem, its root cause, the fix, and what i
 
 | Item | PR | Area | Headline (Measured) | Machine |
 |---|---|---|---|---|
-| Ray traced GI traces a quarter of each batch and relights the rest from kept rays (RP2) | 2026-11-29 | Render | Expected: a quarter of the primary and shadow rays a frame at every tier (High 131,000 → 33,000 primary), plus a relight of the rest with no rays; GPU ms at 1440p from the PC check, against Paul's 1.5 ms rule (D1) | Desktop (pending) |
+| Video memory pass: 16-bit indices for meshes up to 65,536 corners, one copy of an image embedded in models loading together, odd-sized textures cooked to BC7/BC5 | 2026-11-29 | Render, assets, cooking | Desert Homestead, `owner-ultra`, 640 × 360, `--bench 10`, RP11's breakdown: GPU memory 2,123 → 1,872 MB (textures 1,557 → 1,324, meshes 227 → 208); the same spawn view | Container |
+| The frame's thread at 720p: painted water chunks kept, a group's reach asked once a chunk, early cull distance, surface shaders gathered once, lists sized at once | 2026-11-29 | Render, scene | Desert Homestead, six R1 views, wgpu noop backend, 1280 × 720, mean of per-view medians, 2 alternating rounds against origin/main: frame's thread 21.3 → 18.2 ms (−15%; draw list 3.23 → 1.54, Levels of detail 1.88 → 1.33, Casters 1.03 → 0.83); the same counts in every view; desktop timing R8 pending | Container |
+| The server's work per player: each player's motion looks only at revised and unsettled parts (PI-12's rest) | 2026-11-29 | Server, networking | Streaming world, `--bench-clients`, two alternating rounds: Network send median 64 players 7.47 → 4.98 ms, 128 players 18.1 → 7.9 ms; bytes the same | Container |
+| The World's revision log; physics' sync and the query ball tree visit only what changed (PI-17) | 2026-11-29 | Core, physics | `stress:parts:high`, test runner, 3 alternating rounds: frame 4.83 → 0.097 ms (Characters 2.43 → 0.020, Physics 2.29 → 0.046); falling bodies +0.4 to +0.6% instructions, desktop timing R7 pending | Container |
+| Players' streaming ticks spread over the 0.2 s, one create budget shared by all players, ticks that look only at what comes and goes (PI-12) | 2026-11-29 | Server, networking | Streaming world, `--bench-clients 64`, container, two alternating rounds: worst frame 284 → 65 ms, 1% low 4.8 → 18.3 fps, mean 20.7 → 17.7 ms, median within noise | Cloud container |
+| Ray traced GI traces a quarter of each batch and relights the rest from kept rays (RP2) | 2026-11-29 | Render | Ray traced GI pass, owner-ultra 2560 × 1373, 3 runs base/branch alternated: hardware Low 0.13–0.24 → 0.09–0.14 ms (Homestead), 0.32–0.44 → 0.26–0.32 (Overgrown); Medium 0.19–0.39 → 0.13–0.20, 0.51–0.81 → 0.39–0.60; High 0.30–0.74 → 0.23–0.48, 1.08–1.69 → 0.72–1.19; software Low 0.86–1.83 → 0.66–1.30, 6.8–7.8 → 5.7–6.3; Medium 1.63–3.27 → 1.10–2.33, 14.1–15.9 → 11.1–12.7. Software stills +2–18% fps. D1: the pass is within 1.5 ms in hardware at every tier, but turning GI on starts the acceleration structures' build (+0.45 to +1.92 ms), so the frame is 1.45–2.48 ms over GI Off in Overgrown and the tour: GI stays opt-in | RX 9070 XT, Fedora |
 | Dedicated server frame rate (`--tick-rate`), a slower rate while nobody is connected (`--idle-tick-rate`), hosting numbers in `--stats` (PI-1) | 2026-11-29 | Server | `character` sample, 16 `axcenity-bots` over UDP, 30 s, process CPU from `/proc`: 14.4% of a core at 60 (main 14.2%), 9.7% at 30, 8.2% at 20, bandwidth unchanged (403 to 415 KB/s), 0 corrections, round trip p50 19 → 32 ms at 20. Idle: `part` 1.9 → 0.9%, `character` 3.4 → 2.0%, S10k 80 → 68% (physics' fixed 60 steps a second are most of it). S10k `--bench 600 --bench-clients 8` unchanged at the default rate (frame median 11.0/11.5 main, 11.2/10.8 branch) | Container |
 | Ray traced AO's High traces 4 rays a pixel (was 8), after motion checks in three scenes | 2026-11-28 | Render, settings | Overgrown Street, owner-rt-all, 2560 × 1405, pinned, 2 alternating runs a view against origin/main: 25.4 → 29.9 fps (spawn), 28.6 → 32.3, 24.1 → 29.5, 23.1 → 26.1; AO 8.1–14.6 → 4.1–7.3 ms. Overgrown Street, Desert Homestead and the Showcase gallery, moving and still: at most 0.001% of pixels more than 8 levels apart, the same frame-to-frame change | Desktop (Fedora) |
 | Ray traced AO asks the solid items first, then the cut-outs only between their near limit and the solid hit | 2026-11-28 | Render | Overgrown Street, owner-rt-all, 2560 × 1405, pinned, 2 alternating runs a view against origin/main: AO 0.4–1.1 ms shorter (spawn 12.25 → 11.54), +1.0 to +3.1% fps; stills the same but one pixel by one level | Desktop (Fedora) |
@@ -619,3 +624,73 @@ Every significant optimization: the problem, its root cause, the fix, and what i
 | **Solution** | `LodStates::min_screen_size` (a quarter of a face's texel) culls small items and whole groups in the probe camera only |
 | **Before → after** | +2.4 → +1.5 ms frame time; 1% lows still 4 fps lower; +1.1 GB video memory unchanged (the probe renderer's own copy of the scene), so it stays opt-in |
 
+### The disk pipeline cache, measured (PI-3)
+
+| | |
+|---|---|
+| **Problem** | Built-in pipelines compile at every start; nothing kept them between runs |
+| **Root cause** | Every pipeline passed `cache: None`; on lavapipe the 28 to 31 s of startup pipelines is all the driver's `vkCreateGraphicsPipelines`, which Mesa's own disk cache doesn't shorten |
+| **Solution** | `render/src/pipeline_cache.rs`: wgpu's pipeline cache on Vulkan, in a checksummed file per card with the engine, shaders and driver in its header, written whole, size-limited, started again when stale or damaged |
+| **Before → after** | Lavapipe: 30.8 s empty → 29.7 and 30.2 s loaded, **no gain** (lavapipe keeps nothing in an app cache); native Vulkan drivers not yet measured (benchmark request R4) |
+
+### Streaming and teleport spikes (PI-7)
+
+| | |
+|---|---|
+| **Problem** | Server with one player on the 51,000-part streaming world, a teleport every 5 s: worst frame 42 ms, 0.1% low 31.6 fps, against a 4.8 ms median |
+| **Root cause** | Timed inside Network send: any Workspace tree change (the character's spawn ForceField going) split the whole partition again (35 ms); a teleport's tick built about 2,700 creates (5 to 8 ms) and copied them again into 256-Instance messages (3.5 ms) |
+| **Solution** | `core/src/streaming/patch.rs` follows the moves log and re-splits only what moved (checked against a fresh split through random edits); `net::streaming` queues what comes into range and sends at most 1,000 Instances a frame, moving them into messages instead of copying |
+| **Before → after** | Worst frame 42.0 → 14.5 ms, Network send worst 40.3 → 12.6 ms, 1% low 71 → 106 fps, 0.1% low 31.6 → 79.9 fps; median 4.8 → 4.7 ms |
+
+
+### The server's work per player (PI-12's rest)
+
+| | |
+|---|---|
+| **Problem** | Network send grew about 0.17 ms a player on the streaming world: 19.7 ms median at 128 bots, 47.8 at 256 (PI-8, container) |
+| **Root cause** | Callgrind (32 bots, a 300-frame run minus a 100-frame one): 18 of Network send's 41.6 million instructions a frame were each player's `MotionSender::frame` comparing every part they have with what they were sent, though almost all were still and settled |
+| **Solution** | A part the player has exactly that hasn't moved is skipped first; then each player's motion looks only at the parts `World::revised_since` names (PI-17's log) and those they don't have exactly yet, or at all of them after a new parts list, another World or many changes. `motion_log_tests.rs` checks it against looking at every part through random edits; `wanted_units` tests a far unit's distance before looking it up |
+| **Before → after** | Network send median: 64 players 7.47 → 4.98 ms, 128 players 18.1 → 7.9 ms; frame mean 26.4 → 16.0 ms and average 38 → 63 fps at 128; bytes sent identical |
+
+### The World's revision log and the query ball tree (PI-17)
+
+| | |
+|---|---|
+| **Problem** | With nothing moving, a frame still grew with the parts: 100,000 anchored parts cost 2.55 ms of one character's two rays and 2.39 ms of physics' sync (PI-8, container) |
+| **Root cause** | Callgrind: `physics::query::candidates_at` tested every part's bounding ball for each ray (about 110 instructions a part), and `Physics::sync_changes` checked every part's revision every frame (about 65) to find the few that changed |
+| **Solution** | `core/src/revisions.rs`: every time an Instance's revision goes up its ID is noted (65,536 kept); `World::revised_since(version)`. The sync looks only at those parts (and Terrains) while the tree is as it was; the query bounds keep a ball tree (`physics/src/ball_tree.rs`, median split, refit from the log, refit whole after a busy stretch). More than one part in eight changed walks every part as before. Equivalence tests against the full walk through random edits |
+| **Before → after** | `stress:parts`: 10,000 / 50,000 / 100,000 still parts 0.62 / 2.55 / 4.83 → 0.096 / 0.089 / 0.097 ms a frame. Falling bodies (the walk): +0.4% (4,000) and +0.6% (10,000) instructions by callgrind, the note in `set_known_property`; container wall clock +1.4 to +5.3% but ±5% between sessions, so pinned desktop timing is request R7 |
+
+### Players' streaming ticks and teleport waves (PI-12)
+
+| | |
+|---|---|
+| **Problem** | Server on the streaming world with 16 to 64 players (PI-13): a frame of 46 to 77 ms every 0.2 s at 64 players, and 284 ms when every player teleports at once; 1% low 4.8 fps |
+| **Root cause** | One shared 0.2 s tick: every player's reconcile ran on the same frame (0.6 ms each in the container, timed inside), and a region request from anyone made everyone tick; `CREATES_PER_FRAME` (1,000) was each player's, so a wave sent everyone's at once |
+| **Solution** | Each player's own turn in the 0.2 s (`tick_offset`), a region request hurries only its player, `CREATES_PER_FRAME_ALL` (4,000) shared with the player cut short first next frame, and a tick that looks only at units coming and going while `Partition::changes` stays the same (checked against a full look through random walks and edits) |
+| **Before → after** | 64 players: worst frame 284 → 65 ms, 1% low 4.8 → 18.3 fps, mean 20.7 → 17.7 ms, median 13.8 → 14.3 (inside the container's noise); 16 players: worst 72 → 48 ms, 1% low 17 → 30 fps |
+
+### The frame's thread at 720p (Desert Homestead)
+
+| | |
+|---|---|
+| **Problem** | R1 on the desktop: at 1280 × 720 the frame's thread (3.8 to 4.7 ms) is longer than the GPU frame (3.3 to 4.0 ms), so the CPU sets the frame rate |
+| **Root cause** | perf on the container's noop-backend bench: `chunk_has_water` read every terrain cell each frame; the levels of detail tested each grouped item against every view, and worked out its size on screen before its cull distance; uploads read every draw's material for surface shaders; growing lists copied instances and casters again |
+| **Solution** | Painted water kept per chunk by its water version; `Reach::within`/`touches_in` (a chunk's views asked once); cull distance before screen size; `FrameUses::surface_shaders`; lists sized at once. Caching each grouped item's instance for planning was tried and was slower |
+| **Before → after** | Container (noop, six views): frame's thread 21.3 → 18.2 ms, renderer 18.09 → 16.66, draw list 3.23 → 1.54; identical counts. Desktop: request R8 |
+
+### Video memory pass (2026-11-29)
+
+| | |
+|---|---|
+| **Roadmap item / PR** | Three-engine review's P2 (VRAM optimization); three PRs, merged in order: 16-bit indices, shared embedded images, odd-sized textures cooked |
+| **Evidence** | Measured (container, memory only; the frame-rate numbers there mean nothing) |
+| **Problem** | Desert Homestead took about 2.9 GB of the card in the process (Unreal 2.3, Unity 3.8). RP11's breakdown in the cloud: 2,123 MB counted, textures 1,557 (73%), meshes 227, render targets 334 (sun shadows 256) |
+| **Root cause** | A diagnostic pass over the textures held: 10 maps (Homestead's juniper atlases at 2046 × 2048, its house's iron roof at 4096 × 2665 and 2048 × 1333) weren't whole 4×4 blocks, so cooking left them RGBA, 287 MB of the 1,450 MB of surface textures; and 7 of them were copies of 2 juniper images, because models embedding the same image that loaded together each kept their own (106 MB). Meshes: every caller's mesh had 32-bit indices |
+| **Solution** | `share_embedded` returns the first image kept for those bytes (glTF and now FBX); `whole_blocks` stretches an odd-sized texture to the next multiple of 4 (at most 3 pixels, bilinear) before cooking, and old embedded notes are looked at once more (`COMPLETE` 2); `index_format_for` uploads 16-bit indices for a mesh of at most 65,536 corners (skirts too) |
+| **Affected components** | `crates/render/src/renderer/gpu.rs`, `crates/assets/src/model.rs`, `crates/assets/src/model/fbx.rs`, `crates/assets/src/cooked.rs`, `crates/cook/src/lib.rs` |
+| **Before → after** | GPU memory 2,123 → 1,872 MB: textures 1,557 → 1,324 (the 10 maps now BC7/BC5, no duplicates left), meshes 227 → 208; render targets unchanged |
+| **Method** | `axcenity-player --bench 10 --size 640x360 --graphics benchmarks/features/owner-ultra.json` on a copy of the project, memory from RP11's `memory_note`, once each; the juniper and roof maps cooked by `cook_project` first |
+| **Hardware** | Container (lavapipe) |
+| **Trade-offs** | The 10 maps are now block-compressed like the other 510 (BC7's usual small error, and a stretch of at most 3 pixels in thousands); indices and sharing draw exactly the same. Tried and left out: dropping the mip levels no pixel can read (`vram/texture-need`): bounded per item from its distance and its mesh's texture density, it saved nothing here, since from the spawn nearly every texture has some item near enough to read its top level, and a look at 116,000 items costs milliseconds whenever the camera moves. Sun shadows (4 × 4096², 256 MB) were left alone for the picture |
+| **Detail** | `docs/rendering/performance.md`, "Video memory (2026-11-29)" |

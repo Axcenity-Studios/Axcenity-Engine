@@ -116,7 +116,7 @@ impl PostPasses {
                     })],
                 }),
                 multiview_mask: None,
-                cache: None,
+                cache: crate::pipeline_cache::of(device).as_ref(),
             })
         };
         let pipeline = |label, layouts: &[&wgpu::BindGroupLayout], entry, format, blend| {

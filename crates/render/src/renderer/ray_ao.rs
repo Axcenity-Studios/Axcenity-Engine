@@ -96,15 +96,17 @@ impl RayAmbientOcclusion {
                 module: &shader,
                 entry_point: Some("fs_ray_occlusion"),
                 compilation_options: Default::default(),
-                // Over what's beneath by the rays' weight (alpha).
+                // Over what's beneath by the rays' weight (alpha), in the
+                // occlusion only: the bent normal stays screen-space
+                // occlusion's (or none, cleared to white).
                 targets: &[Some(wgpu::ColorTargetState {
                     format: OCCLUSION_FORMAT,
                     blend: Some(wgpu::BlendState::ALPHA_BLENDING),
-                    write_mask: wgpu::ColorWrites::ALL,
+                    write_mask: wgpu::ColorWrites::RED,
                 })],
             }),
             multiview_mask: None,
-            cache: None,
+            cache: crate::pipeline_cache::of(device).as_ref(),
         });
         let uniform = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("ray traced ambient occlusion"),
