@@ -608,3 +608,13 @@ Every significant optimization: the problem, its root cause, the fix, and what i
 ### Graphics plan (Phases 12–15)
 
 - **Culling (12)**: before it, edge views drew everything and shadows were 43–52% of the GPU frame. **LOD (13)**: 154.5 M triangles a frame for 2,000 helmets called for it; foliage cull distances by kind. **GPU skinning (14)**: 20 walking characters 4.85 → 0.38 ms CPU, mesh memory 13 → 2.3 MB. **Texture budget (15)**: caps texture memory by preset. Tables: `docs/rendering/performance.md`.
+
+### Real-time GI faces leave out sub-texel items (perf/rendering-passes)
+
+| | |
+|---|---|
+| **Problem** | D1: probe GI as an Ultra default needs at most 1.5 ms at 1440p; Overgrown Street with a moving sun cost 2.4 ms |
+| **Root cause** | Each 16² probe face planned, shadowed and drew the whole forest of painted plants, nearly all a fraction of a texel big |
+| **Solution** | `LodStates::min_screen_size` (a quarter of a face's texel) culls small items and whole groups in the probe camera only |
+| **Before → after** | +2.4 → +1.5 ms frame time; 1% lows still 4 fps lower; +1.1 GB video memory unchanged (the probe renderer's own copy of the scene), so it stays opt-in |
+
