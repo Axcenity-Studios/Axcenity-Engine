@@ -98,3 +98,18 @@ The 2026-11-28 runs had Axcenity and Unity at 2560 × 1405 (GNOME's window) and 
 - **Runs**: 1 each (15 runs, about 15 minutes with the scene writes); a second run only of any scene under 30 fps
 - **Metrics**: average and 1% low frame rate, GPU frame median and its passes, frame thread median, draw calls, video memory, bound
 - **Output**: the fifteen reports' Markdown (or one table of the metrics above)
+
+### R7: the revision log's cost with thousands of falling bodies
+
+- **Asked by**: performance initiative (PI-17), 2026-11-29; **for**: [baselines.md](baselines.md#pi-17-the-worlds-revision-log-and-the-query-ball-tree) and the PI-17 PR (it shouldn't merge before this)
+- **Why**: callgrind counts +0.4 to +0.6% instructions for falling bodies, but the container's wall clock varied ±5% between sessions (bodies high +5.3% in one, −0.2% in another). The 3% median threshold needs a quiet machine.
+- **Commit or branch**: `perf/change-journal` against `perf/stress-scenes` (its base; record both shas)
+- **Build**: `cargo build --release -p axcenity-testing` on each, copied to two names
+- **Command**: `axcenity-test --make-stress target/stress-bodies-<l> --workload bodies --level <l>` for `low mainstream high` (and `--workload parts --level high`), then each build `axcenity-test target/stress-bodies-<l> --bench 600`, alternating builds, the order swapped each round
+- **Scene and camera**: the stress scenes (no drawing)
+- **Resolution**: none (test runner)
+- **Graphics settings**: none
+- **Warm-up**: `--bench`'s own
+- **Runs**: 4 rounds a scene, pinned to one core set, nothing else running
+- **Metrics**: frame, Physics and Characters medians, p99, 1% low
+- **Output**: the runs' summary lines, or one table of medians of the four rounds
