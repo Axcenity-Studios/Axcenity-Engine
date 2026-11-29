@@ -111,6 +111,21 @@ impl Scheduler {
         !self.waiting.is_empty()
     }
 
+    /// Game seconds until the soonest timed task (`task.wait(n)`,
+    /// `task.delay(n)`) is due, or `None` while none waits. Tasks due now
+    /// (`task.wait()`, "the next frame") are left out: they follow the
+    /// frame rate, so a loop around `task.wait()` doesn't wake a resting
+    /// server every frame. Walks the queue: for an idle server, not every
+    /// frame of a busy one.
+    pub fn seconds_to_next(&self) -> Option<f64> {
+        let soonest = self.now + TOLERANCE_SECONDS;
+        self.queue
+            .iter()
+            .filter(|Reverse(slot)| slot.due > soonest && self.waiting.contains_key(&slot.order))
+            .map(|Reverse(slot)| slot.due - self.now)
+            .min_by(f64::total_cmp)
+    }
+
     /// Pauses `thread` (already yielding) for `seconds`. A wait of 0 lasts
     /// until the next step, so a loop around `task.wait()` runs once a frame.
     pub fn wait(&mut self, thread: Thread, seconds: f64) {
@@ -263,6 +278,12 @@ fn remove_order(by_thread: &mut FxHashMap<usize, Orders>, thread: usize, order: 
 pub fn scheduler_mut(lua: &Lua) -> mlua::Result<mlua::AppDataRefMut<'_, Scheduler>> {
     lua.app_data_mut::<Scheduler>()
         .ok_or_else(|| mlua::Error::runtime("the task scheduler isn't running"))
+}
+
+/// [`Scheduler::seconds_to_next`] for `lua`'s scheduler.
+pub fn seconds_to_next(lua: &Lua) -> Option<f64> {
+    lua.app_data_ref::<Scheduler>()
+        .and_then(|scheduler| scheduler.seconds_to_next())
 }
 
 /// Game time in seconds since the runtime was created.
