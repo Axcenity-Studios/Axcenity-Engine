@@ -833,6 +833,16 @@ impl Humanoids {
         }
         // Where the controller means to go, for the Animator's predicted
         // path (MM2), unless a script set its own.
+        // The controller says how far the body still turns; the Animator's
+        // part (which may face another way in its model) turns as far.
+        let part_yaw = pieces
+            .animator
+            .and_then(|id| world.get(id))
+            .and_then(|animator| animator.parent())
+            .and_then(|part| world.get(part))
+            .and_then(|part| part.property("Orientation"))
+            .and_then(Value::as_vector3)
+            .map_or(0.0, |orientation| orientation.y.to_radians());
         if let (Some(controller), Some(live)) = (
             pieces.controller,
             pieces.animator.and_then(|id| world.animator_mut(id)),
@@ -841,7 +851,9 @@ impl Humanoids {
             let intent = controllers.intent(controller);
             live.intent = Some(axcenity_core::TrajectoryIntent {
                 velocity: intent.map_or(Vector3::new(0.0, 0.0, 0.0), |intent| intent.velocity),
-                facing: intent.and_then(|intent| intent.facing),
+                facing: intent
+                    .and_then(|intent| intent.turn)
+                    .map(|turn| part_yaw + turn),
                 from_script: false,
             });
         }
