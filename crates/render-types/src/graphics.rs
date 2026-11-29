@@ -234,9 +234,10 @@ impl AntiAliasing {
 pub enum AmbientOcclusion {
     /// No darkening, and no prepass or ambient occlusion targets.
     Off,
-    /// 8 samples per pixel.
+    /// Horizons along 2 lines across the screen per pixel, 3 steps each
+    /// way (12 depth reads).
     Low,
-    /// 16 samples per pixel.
+    /// Horizons along 3 lines, 4 steps each way (24 depth reads).
     High,
 }
 
@@ -255,8 +256,9 @@ impl AmbientOcclusion {
         }
     }
 
-    /// How many points around each pixel are tested for what hides it: 0
-    /// when it's off.
+    /// How many points around each pixel the classic occlusion (before
+    /// RP1, `AXCENITY_NO_GROUNDING`) tests for what hides it: 0 when it's
+    /// off.
     pub fn samples(self) -> u32 {
         match self {
             AmbientOcclusion::Off => 0,
