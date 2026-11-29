@@ -209,7 +209,14 @@ fn needs(folder: &Path, path: &str, bytes: &[u8]) -> Vec<String> {
         if let Some(machine) = text().and_then(|text| StateMachineFile::from_json(text).ok()) {
             for state in &machine.states {
                 needed.extend(state.motion.clips().into_iter().cloned());
+                needed.extend(state.motion.motion_set().cloned());
             }
+        }
+    } else if axcenity_anim::motion_set::is_motion_set(&lower) {
+        if let Some(set) =
+            text().and_then(|text| axcenity_anim::motion_set::MotionSetFile::from_json(text).ok())
+        {
+            needed.extend(set.clips.into_iter().map(|clip| clip.clip));
         }
     } else if lower.ends_with(CLIP_EXTENSION) {
         if let Some(link) = text()
