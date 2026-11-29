@@ -1789,6 +1789,7 @@ impl ScenePipeline {
                 frame_uniform.clock,
             ),
             (&draws, &groups, &self.posing),
+            timer.filter(|timer| timer.splits_ray_steps()),
         );
         cpu.lap(CpuSection::RayScene);
         // Without ray queries, GI's rays walk a scene built in software.
@@ -3266,6 +3267,11 @@ impl ScenePipeline {
                 .as_ref()
                 .filter(|_| self.time_gpu)
                 .map_or([None; SHADOW_CASCADES], gpu_timer::GpuTimer::last_cascades),
+            ray_step_times: self
+                .gpu_timer
+                .as_ref()
+                .filter(|_| self.time_gpu)
+                .map_or([None; RayStep::COUNT], gpu_timer::GpuTimer::last_ray_steps),
             cascade_casters: counts.cascade_casters,
             cascade_triangles: counts.cascade_triangles,
             cascade_draws: counts.cascade_draws,
