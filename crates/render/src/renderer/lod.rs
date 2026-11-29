@@ -15,7 +15,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use rustc_hash::FxHashMap;
 
-use super::culling::{Bounds, Reach, Sphere};
+use super::culling::{Bounds, Reach, ReachIn, Sphere};
 use super::parallel::{map_each, map_parts, worth_sharing};
 use super::types::MeshKey;
 use crate::{Camera, DrawItem, DrawList, ItemChunk, MeshSource, Shape};
@@ -236,7 +236,36 @@ pub(super) struct LodStates {
 struct GroupStates {
     items: Arc<[DrawItem]>,
     states: Vec<Option<LodState>>,
+    /// Each item's [`ItemBall`], in the items' order.
+    balls: Vec<ItemBall>,
     last_used: u64,
+}
+
+/// What passing over a group's item needs of it, kept side by side: most
+/// of a group's items are outside every view or past their cull distance,
+/// and reading each item's own (hundreds of bytes apart) for that was
+/// most of the time levels of detail took.
+#[derive(Clone, Copy)]
+struct ItemBall {
+    /// Where it rests (its transform's translation).
+    center: glam::Vec3,
+    /// Its resting ball's radius, out as far as it sways.
+    swayed: f32,
+    cull_distance: f32,
+    /// Posed by a skin, which moves it out of its resting ball.
+    skinned: bool,
+}
+
+impl ItemBall {
+    fn of(item: &DrawItem) -> Self {
+        let (center, radius) = item.resting_ball();
+        Self {
+            center,
+            swayed: radius + item.sway.map_or(0.0, |sway| sway.reach()),
+            cull_distance: item.cull_distance,
+            skinned: item.skin.is_some(),
+        }
+    }
 }
 
 /// Where [`resolve_item`] finds and keeps an item's level.
@@ -359,6 +388,7 @@ impl LodStates {
                 Mutex::new(GroupStates {
                     items: chunk.items.clone(),
                     states: vec![None; chunk.items.len()],
+                    balls: chunk.items.iter().map(ItemBall::of).collect(),
                     last_used: frame,
                 })
             });
@@ -370,16 +400,30 @@ impl LodStates {
             let mut part = Part::default();
             part.draws.reserve(chunk.items.len());
             // Only this thread wants this group: the lock is taken once.
-            let mut group = groups[&group_address(chunk)]
+            let mut guard = groups[&group_address(chunk)]
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner);
+            let group = &mut *guard;
             group.last_used = frame;
+            // The group's ball holds each item's: only the views it touches
+            // can be touched, and none needs testing when one holds it all.
+            let within = reach.map(|reach| reach.within((chunk.center, chunk.radius)));
             for (at, item) in chunk.items.iter().enumerate() {
                 let drawn = part.draws.len();
-                if let Some(reach) = reach {
-                    let (center, radius) = item.resting_ball();
-                    let swayed = radius + item.sway.map_or(0.0, |sway| sway.reach());
-                    if item.skin.is_none() && !reach.touches((center, swayed)) {
+                let ball = group.balls[at];
+                if let (Some(reach), Some(within)) = (reach, within)
+                    && within != ReachIn::Whole
+                    && !ball.skinned
+                    && !reach.touches_in((ball.center, ball.swayed), within)
+                {
+                    part.culled += 1;
+                    continue;
+                }
+                // Past its cull distance, as `resolve_item` would find, before
+                // the item itself is read.
+                if ball.cull_distance > 0.0 {
+                    let distance = ball.center.distance(camera.position);
+                    if distance > ball.cull_distance || distance.is_nan() {
                         part.culled += 1;
                         continue;
                     }
