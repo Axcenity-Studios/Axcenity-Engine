@@ -250,6 +250,54 @@ fn still_light_is_traced_once_and_no_more() {
     );
 }
 
+#[test]
+fn a_sweeping_sun_moves_the_probes_steadily_and_they_hold_still_once_it_stops() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    // The sun swept from the wall's face to behind it over 24 frames, a
+    // step a frame, as a day passing or a script turning it would.
+    const STEPS: usize = 24;
+    let toward = |step: usize| SUN_ON_WALL.lerp(SUN_BEHIND_WALL, step as f32 / STEPS as f32);
+    let bakes: Vec<_> = (0..=STEPS)
+        .map(|step| bake(&device, &queue, &yard(toward(step))))
+        .collect();
+    let mut renderer = TextureRenderer::new(&device, &queue, 64, 64);
+    renderer.set_graphics(&settings(true));
+    let mut held = vec![bakes[0].clone()];
+    for step in 0..=STEPS + 8 {
+        let world = with_volume(&yard(toward(step.min(STEPS))), bakes[0].clone());
+        renderer.render(&world).unwrap();
+        held.push(probes_held(&renderer));
+    }
+    // A probe is at most a full pass behind, so in one frame it can move
+    // as far as the light moved over a pass, never further: no jump, no
+    // overshoot, nothing flickering back and forth.
+    let pass = (PROBES / realtime_gi_probes_per_frame()) as usize + 1;
+    let furthest = (0..=STEPS)
+        .map(|step| difference(&bakes[step], &bakes[(step + pass).min(STEPS)]))
+        .fold(0.0, f32::max);
+    for (frame, pair) in held.windows(2).enumerate() {
+        assert!(
+            pair[1].iter().flatten().flatten().all(|c| c.is_finite()),
+            "frame {frame}: a coefficient isn't a number"
+        );
+        let moved = difference(&pair[0], &pair[1]);
+        assert!(
+            moved <= furthest + 0.01,
+            "frame {frame}: the probes moved {moved}, the light {furthest} over a pass"
+        );
+    }
+    // Once the sun stops they end where a bake would, and stay there.
+    let rest = &held[held.len() - 4..];
+    for probes in rest {
+        let error = difference(probes, &bakes[STEPS]);
+        assert!(error < 0.01, "at rest {error} from a fresh bake");
+        assert_eq!(probes, &rest[0], "still light, still probes");
+    }
+}
+
 /// `yard` with enough small blocks to count as a heavy scene.
 fn heavy_yard(toward: Vec3) -> DrawList {
     let mut list = yard(toward);

@@ -15,6 +15,10 @@ use super::probe_bake::ProbeCamera;
 use super::*;
 use crate::RealtimeGiTier;
 
+/// Items smaller than this share of a face's texel are left out of real-
+/// time GI's faces.
+const FACE_TEXEL_SHARE: f32 = 0.25;
+
 /// The most probes traced in a frame, at any tier. Must match `SLOTS` in
 /// light_probe_sum.wgsl.
 const SLOTS: u32 = RealtimeGiTier::MAX_PROBES_PER_FRAME;
@@ -75,6 +79,11 @@ impl RealtimeGi {
             &camera_settings(settings),
         );
         camera.light_only();
+        // What's smaller than a quarter of a face's texel adds next to
+        // nothing to a probe's four coefficients, and in a scene of
+        // painted plants is most of what a face would plan and draw
+        // (`docs/rendering/sky.md`, Real-time GI).
+        camera.renderer.scene.lods.min_screen_size = FACE_TEXEL_SHARE / tier.face_size as f32;
         let faces = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("real-time GI faces"),
             size: wgpu::Extent3d {
