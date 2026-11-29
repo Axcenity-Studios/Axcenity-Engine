@@ -2,7 +2,7 @@
 title: Known bottlenecks
 type: performance
 status: current
-verified: 2026-11-27
+verified: 2026-11-29
 verified_commit: ff769d90
 source: [benchmarks/baselines.json]
 docs: [docs/benchmarks.md, docs/rendering/performance.md, docs/research/engine-modernization-report.md]
@@ -21,7 +21,8 @@ Open performance issues, each with its evidence class. When one is fixed, move i
 | Physics is still the largest simulation cost (58% of S10k instructions before #84; ~2.2 ms of a 2.8 ms test-runner frame after) | Measured | rapier's own step | Solver settings tried and rejected (#99 notes); `simd8` untested | — |
 | Navmesh look re-reads turning anchored parts on the game thread (2.9–3.9 ms worst) | Measured | `MeshBuilder::look` | Move the read off the frame or narrow it | after M13 |
 | `fire_changes` was 11% of S10k | Measured (Callgrind) | `script/src/changes.rs` | Partly fixed by #84 (skip Instances with no handler: Heartbeat −52%) | — |
-| Copying retained draw items (~1.2 ms per 10,000 parts) | Measured | `scene/src/retained.rs` | Spatial `ItemChunk`s for still parts | M4 next step |
+| Copying retained draw items, and the renderer looking at every still item, each frame with nothing changing: about 0.5 µs a part in `build_draw_list` and 0.4 µs an item in the renderer (container: 47 ms of the frame's thread at 50,000 still parts, 188 ms at 200,000; instancing and caster culling scale) | Measured (PI-13, `bench_scaling_parts`) | `scene/src/retained.rs`, `render` culling, batches, uploads | Still parts' items in shared groups between frames, culled and batched by the group, as plants are | PI-16 |
+| Every player's streaming tick lands on the same frame (one shared 0.2 s tick): about 0.75 ms a player, 46 to 77 ms every 0.2 s at 64 players; a teleport wave isn't spread across players (`CREATES_PER_FRAME` is each player's): 280 ms at 64 | Measured (PI-13, `--bench-clients` 1 to 64 on the streaming world) | `net/src/streaming.rs` | Each player's own tick offset; one create budget a frame shared among players | PI-12 |
 | `bench_10000_parts` `build_draw_list` rose 3.3 → 8–9 ms before `556b72b` | Measured, unexplained | `scene` | Bisect between the render benchmarks commit and `556b72b` | — |
 | Shadow views copy 176-byte instances, read 88 | Measured (byte counts) | `render` | Slim shadow instance stream | L5 |
 | GPU fill at 1440p Ultra in dense alpha foliage (forest ~14 ms GPU; Farmhouse ~40 ms frame) | Measured | Shadows, lighting, overdraw | LOD on heavy project models, shadow LOD (rejected once: changed the trees' look) | L5 |

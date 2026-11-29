@@ -23,6 +23,8 @@ use crate::spline;
 use crate::{ClassName, EnumItem, InstanceId, Value, Vector3, World};
 
 mod patch;
+#[cfg(test)]
+mod scaling_tests;
 
 /// `Workspace.StreamingMinRadius`'s default, in studs.
 pub const DEFAULT_MIN_RADIUS: f64 = 64.0;

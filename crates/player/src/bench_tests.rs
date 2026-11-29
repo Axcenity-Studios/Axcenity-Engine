@@ -1144,3 +1144,113 @@ fn bake_project_probes() {
         );
     }
 }
+
+/// Where CPU-side drawing stops scaling (performance initiative PI-13):
+/// 10,000 to 200,000 anchored parts on a grid, seen from street level at
+/// one edge (most of them out of view, as in a big world), drawn at a
+/// small size so the software GPU of a cloud container doesn't decide the
+/// frame. Prints, for each size, the draw list's build and each of the
+/// renderer's CPU sections (medians of 10 frames after 3 warm-up frames),
+/// with what was drawn and culled. GPU times aren't the point here.
+#[test]
+#[ignore = "benchmark: run with --release -- --ignored bench_"]
+fn bench_scaling_parts() {
+    let Some((device, queue)) = bench_gpu() else {
+        eprintln!("skipped bench_scaling_parts: no graphics adapter on this machine");
+        return;
+    };
+    let sizes: Vec<usize> = std::env::var("BENCH_SIZES")
+        .ok()
+        .map(|sizes| sizes.split(',').filter_map(|n| n.parse().ok()).collect())
+        .unwrap_or_else(|| vec![10_000, 50_000, 100_000, 200_000]);
+    let shapes = [
+        PartType::Block,
+        PartType::Ball,
+        PartType::Cylinder,
+        PartType::Wedge,
+    ];
+    for count in sizes {
+        let side = (count as f32).sqrt().ceil() as usize;
+        let half = side as f32 * 2.0;
+        let mut world = World::new();
+        add_floor(&mut world, half * 2.0 + 20.0);
+        let mut random = Random(1);
+        for index in 0..count {
+            let (x, z) = ((index % side) as f32, (index / side) as f32);
+            let height = 1.0 + random.next() * 5.0;
+            let hue = (index % 8) as f32 / 8.0;
+            add_part(
+                &mut world,
+                ClassName::Part,
+                &[
+                    (
+                        "Position",
+                        vector(x * 4.0 - half, height / 2.0, z * 4.0 - half),
+                    ),
+                    ("Size", vector(2.0, height, 2.0)),
+                    ("Shape", Value::PartType(shapes[index % 4])),
+                    (
+                        "Color",
+                        Value::Color3(Color3::new(hue, 1.0 - hue, 0.5 + hue / 2.0)),
+                    ),
+                ],
+            );
+        }
+        let assets = Assets::default();
+        let view = camera(
+            Vec3::new(0.0, 6.0, half + 4.0),
+            Vec3::new(0.0, 3.0, half - 40.0),
+        );
+        let mut renderer = TextureRenderer::new(&device, &queue, 320, 180);
+        renderer.set_graphics(&GraphicsSettings::preset(Quality::High));
+        let mut cache = TerrainCache::new();
+        let poses = axcenity_scene::Poses::new();
+        let mut builds = Vec::new();
+        let mut sections: Vec<Vec<Duration>> = vec![Vec::new(); axcenity_render::CpuSection::COUNT];
+        let mut stats = RenderStats::default();
+        for frame in 0..13 {
+            let start = Instant::now();
+            let list =
+                axcenity_scene::build_draw_list_posed(&world, &assets, view, &poses, &mut cache);
+            let build = start.elapsed();
+            renderer.render(&list).unwrap();
+            device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+            stats = renderer.stats();
+            if frame >= 3 {
+                builds.push(build);
+                for (times, time) in sections.iter_mut().zip(stats.cpu_times) {
+                    times.push(time);
+                }
+            }
+        }
+        let median = |times: &mut Vec<Duration>| {
+            times.sort();
+            times[times.len() / 2]
+        };
+        println!(
+            "bench_scaling_parts: {count} parts; {} of {} items drawn in {} batches, {} culled; \
+             {} draw calls; shadow casters {} drawn, {} culled",
+            stats.items_drawn,
+            stats.items_submitted,
+            stats.batches,
+            stats.items_culled,
+            stats.draw_calls,
+            stats.shadow_casters_drawn,
+            stats.shadow_casters_culled
+        );
+        println!(
+            "  CPU {:<28} {}",
+            "build_draw_list",
+            millis(median(&mut builds))
+        );
+        let mut total = Duration::ZERO;
+        for (section, times) in axcenity_render::CpuSection::ALL.iter().zip(&mut sections) {
+            let time = median(times);
+            total += time;
+            if time >= Duration::from_micros(50) {
+                println!("  CPU {:<28} {}", section.name(), millis(time));
+            }
+        }
+        println!("  CPU {:<28} {}", "renderer, all sections", millis(total));
+    }
+}
