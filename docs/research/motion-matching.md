@@ -1,6 +1,6 @@
 # Motion matching (AP7 proposal)
 
-Step AP7 of [animation-production.md](animation-production.md): a proposal only. Paul's Priority 4 says to finish the retargeting workflow before advanced animation technology such as motion matching. AP1 to AP3 finished it, and AP4 to AP6 added cleanup, Sequencer transport and debugging. This page says what motion matching would mean in Axcenity, what it needs first, and how it would be built in stages. Nothing here is built yet, and nothing should be until Paul says go.
+Step AP7 of [animation-production.md](animation-production.md): a proposal only. Paul's Priority 4 says to finish the retargeting workflow before advanced animation technology such as motion matching. AP1 to AP3 finished it, and AP4 to AP6 added cleanup, Sequencer transport and debugging. This page says what motion matching would mean in Axcenity, what it needs first, and how it would be built in stages. Paul said go for MM1 to MM6 on 2026-11-29; each stage's row says when it's built.
 
 ## What motion matching is
 
@@ -59,7 +59,7 @@ So the first deliverable needs either Paul's own capture or a pack he's licensed
 
 | ID | Stage | Content | Test |
 | --- | --- | --- | --- |
-| MM1 | Inertialization | `anim` `inertialize.rs`: per-bone position and rotation offsets decayed by a critically damped spring; used for state machine transitions behind a per-transition `blend: "inertial"` option. Animator Inspector shows it. | A transition's pose is continuous at the switch and matches the target after the half-life |
+| MM1 | Inertialization | `anim` `inertialize.rs`: per-bone position and rotation offsets decayed by a critically damped spring; used for state machine transitions behind a per-transition `"blend_mode": "Inertial"` option. Animator Inspector shows it. **Built** (half-life a fifth of the blend; layers crossfade). | A transition's pose is continuous at the switch and matches the target after the half-life |
 | MM2 | Trajectory | The controller's predicted path: from Humanoid `MoveDirection` and WalkSpeed with a damped-spring prediction, or set by a script (`Animator:SetTrajectory`). Drawn by the Skeletons overlay during Play. | Prediction converges to a straight line at constant input, turns smoothly when input turns |
 | MM3 | Motion Set and database | `*.motionset.json` (format in `docs/project/animation-files.md`), feature extraction from linked takes (retargeted, optionally mirrored), normalisation, the cache, and a bench of build and search times | Features of a generated walk take match hand-computed values; cache rebuilds only when a source changes |
 | MM4 | Motion Matching state | The state kind: search every N frames on the pose threads, play from the best frame, inertialize the jump, root-motion correction toward the controller | A generated set of straight walks and 90° turns picks the turn when input turns; no foot slide beyond tolerance |
