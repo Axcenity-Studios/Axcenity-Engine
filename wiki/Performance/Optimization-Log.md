@@ -22,6 +22,7 @@ Every significant optimization: the problem, its root cause, the fix, and what i
 
 | Item | PR | Area | Headline (Measured) | Machine |
 |---|---|---|---|---|
+| The server's work per player: each player's motion looks only at revised and unsettled parts (PI-12's rest) | 2026-11-29 | Server, networking | Streaming world, `--bench-clients`, two alternating rounds: Network send median 64 players 7.47 → 4.98 ms, 128 players 18.1 → 7.9 ms; bytes the same | Container |
 | The World's revision log; physics' sync and the query ball tree visit only what changed (PI-17) | 2026-11-29 | Core, physics | `stress:parts:high`, test runner, 3 alternating rounds: frame 4.83 → 0.097 ms (Characters 2.43 → 0.020, Physics 2.29 → 0.046); falling bodies +0.4 to +0.6% instructions, desktop timing R7 pending | Container |
 | Players' streaming ticks spread over the 0.2 s, one create budget shared by all players, ticks that look only at what comes and goes (PI-12) | 2026-11-29 | Server, networking | Streaming world, `--bench-clients 64`, container, two alternating rounds: worst frame 284 → 65 ms, 1% low 4.8 → 18.3 fps, mean 20.7 → 17.7 ms, median within noise | Cloud container |
 | Dedicated server frame rate (`--tick-rate`), a slower rate while nobody is connected (`--idle-tick-rate`), hosting numbers in `--stats` (PI-1) | 2026-11-29 | Server | `character` sample, 16 `axcenity-bots` over UDP, 30 s, process CPU from `/proc`: 14.4% of a core at 60 (main 14.2%), 9.7% at 30, 8.2% at 20, bandwidth unchanged (403 to 415 KB/s), 0 corrections, round trip p50 19 → 32 ms at 20. Idle: `part` 1.9 → 0.9%, `character` 3.4 → 2.0%, S10k 80 → 68% (physics' fixed 60 steps a second are most of it). S10k `--bench 600 --bench-clients 8` unchanged at the default rate (frame median 11.0/11.5 main, 11.2/10.8 branch) | Container |
@@ -638,6 +639,15 @@ Every significant optimization: the problem, its root cause, the fix, and what i
 | **Solution** | `core/src/streaming/patch.rs` follows the moves log and re-splits only what moved (checked against a fresh split through random edits); `net::streaming` queues what comes into range and sends at most 1,000 Instances a frame, moving them into messages instead of copying |
 | **Before → after** | Worst frame 42.0 → 14.5 ms, Network send worst 40.3 → 12.6 ms, 1% low 71 → 106 fps, 0.1% low 31.6 → 79.9 fps; median 4.8 → 4.7 ms |
 
+
+### The server's work per player (PI-12's rest)
+
+| | |
+|---|---|
+| **Problem** | Network send grew about 0.17 ms a player on the streaming world: 19.7 ms median at 128 bots, 47.8 at 256 (PI-8, container) |
+| **Root cause** | Callgrind (32 bots, a 300-frame run minus a 100-frame one): 18 of Network send's 41.6 million instructions a frame were each player's `MotionSender::frame` comparing every part they have with what they were sent, though almost all were still and settled |
+| **Solution** | A part the player has exactly that hasn't moved is skipped first; then each player's motion looks only at the parts `World::revised_since` names (PI-17's log) and those they don't have exactly yet, or at all of them after a new parts list, another World or many changes. `motion_log_tests.rs` checks it against looking at every part through random edits; `wanted_units` tests a far unit's distance before looking it up |
+| **Before → after** | Network send median: 64 players 7.47 → 4.98 ms, 128 players 18.1 → 7.9 ms; frame mean 26.4 → 16.0 ms and average 38 → 63 fps at 128; bytes sent identical |
 
 ### The World's revision log and the query ball tree (PI-17)
 
