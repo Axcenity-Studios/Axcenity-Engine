@@ -1,10 +1,13 @@
 //! The clip timeline: the whole take as a bar, the clip's part of it
 //! (with handles to drag its start and end), the playhead (click or drag
 //! to scrub) and the clip's events (drag to move, right-click to remove).
-//! Times are seconds of the take, kept on whole frames.
+//! Times are seconds of the take, kept on whole frames, and the ruler
+//! counts seconds like the dope sheet under it; the frame under the
+//! pointer is in the bar's hover.
 
 use eframe::egui;
 
+use super::property_editor::{nice_step, seconds_label};
 use crate::theme;
 
 /// What changed on the timeline this frame.
@@ -34,6 +37,12 @@ pub struct Timeline<'a> {
 const HEIGHT: f32 = 58.0;
 
 impl Timeline<'_> {
+    /// "1.4 s · frame 42": a time on the bar, and which frame it is.
+    fn hover_words(&self, seconds: f64) -> String {
+        let frame = (seconds * f64::from(self.frame_rate.max(1.0))).round() as u32;
+        format!("{} s · frame {frame}", seconds_label(seconds))
+    }
+
     fn snap(&self, seconds: f64) -> f64 {
         let fps = f64::from(self.frame_rate.max(1.0));
         ((seconds * fps).round() / fps).clamp(0.0, self.take_seconds)
@@ -54,36 +63,47 @@ impl Timeline<'_> {
         let x_of = |seconds: f64| track.left() + (seconds / length) as f32 * track.width();
         let seconds_at = |x: f32| f64::from((x - track.left()) / track.width()) * length;
 
-        // Frame ticks, every 1, 5, 10… frames, whatever fits.
-        let frames = (self.take_seconds * f64::from(self.frame_rate))
-            .round()
-            .max(1.0) as u32;
-        let step = [1, 5, 10, 15, 30, 60, 120, 300, 600]
-            .into_iter()
-            .find(|&step| track.width() / (frames as f32 / step as f32) >= 36.0)
-            .unwrap_or(1200);
+        // Seconds along the top, as the dope sheet and curves count them,
+        // with a short tick per frame when frames are far enough apart.
+        let fps = f64::from(self.frame_rate.max(1.0));
         painter.rect_filled(track, 3.0, visuals.extreme_bg_color);
-        let mut frame = 0;
-        while frame <= frames {
-            let x = x_of(f64::from(frame) / f64::from(self.frame_rate.max(1.0)));
+        let tick = egui::Stroke::new(1.0_f32, visuals.weak_text_color());
+        if track.width() / (self.take_seconds * fps) as f32 > 6.0 {
+            let frames = (self.take_seconds * fps).floor() as u32;
+            for frame in 0..=frames {
+                let x = x_of(f64::from(frame) / fps);
+                painter.line_segment(
+                    [egui::pos2(x, track.top() - 2.0), egui::pos2(x, track.top())],
+                    tick,
+                );
+            }
+        }
+        for seconds in ruler_marks(self.take_seconds, track.width()) {
+            let x = x_of(seconds);
             painter.line_segment(
-                [egui::pos2(x, track.top() - 4.0), egui::pos2(x, track.top())],
-                egui::Stroke::new(1.0_f32, visuals.weak_text_color()),
+                [egui::pos2(x, track.top() - 5.0), egui::pos2(x, track.top())],
+                tick,
             );
             painter.text(
-                egui::pos2(x, track.top() - 5.0),
+                egui::pos2(x, track.top() - 6.0),
                 egui::Align2::CENTER_BOTTOM,
-                frame.to_string(),
+                seconds_label(seconds),
                 egui::FontId::proportional(theme::type_scale::CAPTION),
                 visuals.weak_text_color(),
             );
-            frame += step;
         }
 
         // The clip's part of the take.
         let accent = visuals.selection.bg_fill;
         let clip = egui::Rect::from_x_y_ranges(x_of(self.start)..=x_of(self.end), track.y_range());
         painter.rect_filled(clip, 3.0, accent.gamma_multiply(0.45));
+
+        // Frame numbers stay in the hover, for whoever counts frames.
+        let words = match bar.hover_pos() {
+            Some(pointer) => self.hover_words(self.snap(seconds_at(pointer.x))),
+            None => self.hover_words(self.playhead),
+        };
+        let bar = bar.on_hover_text_at_pointer(words);
 
         // Scrubbing anywhere on the bar.
         if (bar.dragged() || bar.clicked())
@@ -178,5 +198,44 @@ impl Timeline<'_> {
             }
         }
         change
+    }
+}
+
+/// Where the ruler's labels go: every [`nice_step`] from 0 to the take's end.
+fn ruler_marks(take_seconds: f64, width: f32) -> Vec<f64> {
+    let step = nice_step(take_seconds.max(1e-6), width);
+    let count = (take_seconds / step + 1e-9).floor() as usize;
+    (0..=count).map(|n| n as f64 * step).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_ruler_counts_seconds_not_frames() {
+        // A 20 s take at 30 fps (600 frames) on a 600-point bar.
+        let marks = ruler_marks(20.0, 600.0);
+        assert_eq!(marks.first(), Some(&0.0));
+        assert_eq!(marks.last(), Some(&20.0));
+        assert!(marks.len() <= 13, "{marks:?}");
+        let labels: Vec<_> = marks.iter().map(|&t| seconds_label(t)).collect();
+        assert!(labels.contains(&"10".to_owned()), "{labels:?}");
+        // A short clip gets fractions of a second.
+        let marks = ruler_marks(1.0, 600.0);
+        assert!(marks.contains(&0.5), "{marks:?}");
+    }
+
+    #[test]
+    fn the_hover_names_the_frame() {
+        let timeline = Timeline {
+            take_seconds: 4.0,
+            frame_rate: 30.0,
+            start: 0.0,
+            end: 4.0,
+            playhead: 1.4,
+            events: &[],
+        };
+        assert_eq!(timeline.hover_words(1.4), "1.4 s · frame 42");
     }
 }

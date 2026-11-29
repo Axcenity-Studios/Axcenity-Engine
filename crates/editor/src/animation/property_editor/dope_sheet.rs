@@ -558,10 +558,7 @@ impl PropertyDoc {
             painter.text(
                 egui::pos2(x + 2.0, rect.top() + 1.0),
                 egui::Align2::LEFT_TOP,
-                format!("{t:.2}")
-                    .trim_end_matches('0')
-                    .trim_end_matches('.')
-                    .to_owned(),
+                seconds_label(t),
                 egui::FontId::proportional(crate::theme::type_scale::CAPTION),
                 palette.text_weak,
             );
