@@ -3194,6 +3194,30 @@ impl ScenePipeline {
         let sheet_bytes = self.turned_text.sheet.as_ref().map_or(0, |(sheet, _, _)| {
             target_bytes((sheet.width(), sheet.height(), 1), sheet.format(), 1)
         });
+        let frame = &self.frame_targets;
+        let prepass = frame.occlusion.as_ref().map_or(0, |o| o.bytes);
+        let temporal = frame.temporal.as_ref().map_or(0, |t| t.bytes);
+        let targets = crate::TargetBytes {
+            scene: frame.bytes - prepass - temporal,
+            prepass,
+            temporal,
+            sun_shadows: self.shadow_map.as_ref().map_or(0, |map| map.bytes),
+            lamp_shadows: shadow_bytes - self.shadow_map.as_ref().map_or(0, |map| map.bytes),
+            sky: self.environment.bytes() + self.cloud_trace.bytes(),
+            reflection_probes: self.probes.bytes(),
+            global_illumination: self.realtime_gi.as_ref().map_or(0, |gi| gi.bytes())
+                + self.ray_gi.as_ref().map_or(0, |gi| gi.bytes())
+                + self.soft_scene.as_ref().map_or(0, |soft| soft.bytes()),
+            reflections: self.ray_reflections.as_ref().map_or(0, |pass| pass.bytes())
+                + self
+                    .screen_reflections
+                    .as_ref()
+                    .map_or(0, |pass| pass.bytes())
+                + self.water.copy.as_ref().map_or(0, |copy| copy.bytes),
+            volumetric_fog: self.volumetric_fog.as_ref().map_or(0, |fog| fog.bytes()),
+            foliage: self.foliage.bytes(),
+            text_sheet: sheet_bytes,
+        };
         let buffers = [
             &self.instance_buffer,
             &self.skinning.joints,
@@ -3280,23 +3304,8 @@ impl ScenePipeline {
             mesh_bytes: self.mesh_bytes.total(),
             texture_bytes_wanted: self.texture_bytes_wanted(),
             freed_for_budget: self.freed_for_budget,
-            target_bytes: self.frame_targets.bytes
-                + self.cloud_trace.bytes()
-                + self.foliage.bytes()
-                + shadow_bytes
-                + sheet_bytes
-                + self.environment.bytes()
-                + self.probes.bytes()
-                + self.realtime_gi.as_ref().map_or(0, |gi| gi.bytes())
-                + self.ray_gi.as_ref().map_or(0, |gi| gi.bytes())
-                + self.ray_reflections.as_ref().map_or(0, |pass| pass.bytes())
-                + self
-                    .screen_reflections
-                    .as_ref()
-                    .map_or(0, |pass| pass.bytes())
-                + self.soft_scene.as_ref().map_or(0, |soft| soft.bytes())
-                + self.volumetric_fog.as_ref().map_or(0, |fog| fog.bytes())
-                + self.water.copy.as_ref().map_or(0, |copy| copy.bytes),
+            target_bytes: targets.total(),
+            targets,
             buffer_bytes: buffers.iter().map(|buffer| buffer.size()).sum::<u64>()
                 + self.posing.stats().bytes
                 + self.gpu_particles.as_ref().map_or(0, |p| p.bytes())

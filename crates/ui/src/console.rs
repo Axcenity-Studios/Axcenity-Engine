@@ -798,15 +798,7 @@ pub fn render_lines(stats: &axcenity_render::RenderStats) -> Vec<String> {
     }
     let lods: Vec<String> = stats.lod_items.iter().map(u32::to_string).collect();
     lines.push(format!("Levels of detail (0/1/2): {}", lods.join(" / ")));
-    let megabytes = |bytes: u64| bytes as f64 / (1024.0 * 1024.0);
-    lines.push(format!(
-        "GPU memory {:.0} MB: textures {:.0}, meshes {:.0}, targets {:.0}, buffers {:.0}",
-        megabytes(stats.texture_bytes + stats.mesh_bytes + stats.target_bytes + stats.buffer_bytes),
-        megabytes(stats.texture_bytes),
-        megabytes(stats.mesh_bytes),
-        megabytes(stats.target_bytes),
-        megabytes(stats.buffer_bytes)
-    ));
+    lines.push(stats.memory_note());
     lines
 }
 
