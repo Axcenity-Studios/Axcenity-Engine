@@ -137,6 +137,18 @@ What it says:
 - **The walking characters cost a thirteenth of the CPU time** (4.85 ms to 0.38 ms in `ScenePipeline::draw`): nothing is skinned, checked or uploaded per frame but the joints (112 bytes each). The 20 characters share one copy of each primitive, so 149 batches become 22 and mesh memory drops from 13 MB to 2.3 MB. The GPU does the blending at no measurable cost.
 - **Vertex-heavy scenes pay a little for it.** Every instance is 8 bytes wider (its skin) and every vertex checks it, so the helmets' scene pass, with 23 M triangles, takes 5% longer (2.46 ms to 2.59 ms) and their CPU time 6% (the wider instances are copied for every shadow view). Plain parts and terrain are within noise. If that matters, skinned items can get pipelines of their own, so other items skip the check.
 
+## Video memory (2026-11-29)
+
+The three-engine review had Desert Homestead at about 2.9 GB of the card (Unreal 2.3, Unity 3.8). Measured in the cloud container with RP11's breakdown (`--bench 10 --size 640x360 --graphics benchmarks/features/owner-ultra.json`, memory only), the renderer counted 2,123 MB: textures 1,557, meshes 227, buffers 5, render targets 334 (sun shadows 256, sky 43, volumetric fog 21). Three changes, each drawing the same picture or, for the last, compressing like every other texture:
+
+| | GPU memory | Textures | Meshes |
+|---|---|---|---|
+| Before | 2,123 MB | 1,557 | 227 |
+| 16-bit indices ([models.md](models.md)) | 2,126 MB | 1,578 | 208 |
+| One copy of an image embedded in models loading together ([models.md](models.md)) and odd-sized textures cooked ([textures.md](textures.md)) | 1,872 MB | 1,324 | 208 |
+
+Of the 1,450 MB of surface textures, 10 RGBA maps that weren't whole 4×4 blocks took 287 MB, and 5 of those were extra copies of the junipers' two atlases (106 MB); how many copies a run keeps depends on which models finish loading first, which is why the textures read 1,557 MB one run and 1,578 the next. **Not done**: dropping the mip levels no pixel of the frame can read (branch `vram/texture-need`: the finest level each item can sample, from its distance, a pixel's width and its mesh's texture density, applied per texture as the finest any item needs, and for a cut-out's alpha the shadow maps' texels too) worked in its tests but saved nothing in Homestead, where from the spawn nearly every texture has some item near enough to read its top level, while a look at its 116,000 items costs a few milliseconds each time the camera moves. The sun's four 4096² cascades (256 MB) are left as they are for the picture.
+
 ## Texture budget and occlusion culling (graphics Phase 15)
 
 **The texture memory budget** (see [shadows.md](shadows.md)) costs nothing while textures fit: each frame checks the total once. None of the benchmarks passes even the Low preset's 256 MB (the helmets take 106.7 MB), so their numbers are unchanged. Over the budget, a texture shrinks by a GPU copy of its smaller levels, once, and only grows again (an upload) when it fits.
