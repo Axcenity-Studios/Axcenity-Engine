@@ -15,7 +15,7 @@ fn far_stripes(device: &wgpu::Device, queue: &wgpu::Queue) -> f32 {
     // Stripes four texels wide down the texture's Y (the floor's length),
     // the same across its X. In the cloud (lavapipe) the far band varies
     // by about 2.5 levels with no anisotropic filtering and 25 with 16.
-    let stripes = super::card_set::Made::shared(0x5_7419_e5, 256, |_, y| {
+    let stripes = super::card_set::Made::shared(0x0574_19e5, 256, |_, y| {
         let value = if (y / 4).is_multiple_of(2) { 230 } else { 30 };
         [value, value, value, 255]
     });
