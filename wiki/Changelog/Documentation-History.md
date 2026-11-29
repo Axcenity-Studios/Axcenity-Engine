@@ -12,6 +12,7 @@ Every change to this wiki, newest first: one line each. Keep the five newest als
 
 | Date | Pages | Change | By |
 |---|---|---|---|
+| 2026-11-29 | Animation, File formats | Inertial transitions (MM1): a transition's offsets die away on a spring instead of crossfading two states | Claude |
 | 2026-11-29 | Optimization log, Known bottlenecks | The World's revision log and the query ball tree (PI-17): still parts no longer cost the physics sync and rays anything a frame; falling bodies' small cost measured by instructions, desktop timing pending | Claude |
 | 2026-11-29 | Known bottlenecks | Stress scenes at three levels (PI-8) found rays and physics' sync looking at every still part every frame | Claude |
 | 2026-11-29 | Optimization log, Known bottlenecks | Players' streaming ticks each in their own turn, one create budget shared by all players, and ticks that look only at what comes and goes (PI-12): worst frame at 64 players 284 → 65 ms | Claude |

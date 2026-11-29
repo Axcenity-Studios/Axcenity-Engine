@@ -14,6 +14,8 @@
 //! - [`Compiled`] and [`Machine`]: a state machine made ready to run, and
 //!   what runs it (which state plays, and blends between them), with its
 //!   layers ([`CompiledLayer`]) and 2D blend spaces ([`blend_space_weights`]).
+//! - [`inertialize`]: hiding a switch between poses by letting each bone's
+//!   offset die away on a spring, for inertial transitions (MM1).
 //! - [`Animators`]: runs every Animator, AnimationTrack and played Animation
 //!   in a world each frame, posing skeletons ([`Poses`]) and setting keyed
 //!   properties; owned by the host like physics.
@@ -46,6 +48,7 @@ mod feet;
 pub mod files;
 pub mod ik;
 mod ik_control;
+pub mod inertialize;
 mod lip_sync;
 mod live_identity;
 mod property_clip;
@@ -71,8 +74,8 @@ pub use cleanup::{
 };
 pub use clip::{Clip, RootMotion};
 pub use controller::{
-    Advanced, Compiled, CompiledLayer, Fade, Machine, Parameters, Playing, bone_mask, exit_reached,
-    holds,
+    Advanced, Compiled, CompiledLayer, Fade, Inertia, Machine, Parameters, Playing, bone_mask,
+    exit_reached, holds,
 };
 pub use easing::{DEFAULT_BEZIER, Easing, EasingDirection, EasingStyle, cubic_bezier, ease};
 pub use face::{
@@ -84,7 +87,7 @@ pub use face_play::{
 };
 pub use feet::{GroundHit, GroundProbe};
 pub use files::{
-    ANIMATIONS_FOLDER, ANY_STATE, BlendChild, BlendSpace, BlendSpaceChild, BlendTree,
+    ANIMATIONS_FOLDER, ANY_STATE, BlendChild, BlendMode, BlendSpace, BlendSpaceChild, BlendTree,
     CLIP_EXTENSION, ClipEvent, ClipFile, Condition, DEFAULT_BLEND, FileError, Interp, LayerDef,
     LayerMode, Motion, ParameterDef, PropertyKeyframe, PropertyName, PropertyTrack, ReturnDef,
     ReturnWhen, SHARED_FOLDER, STATE_MACHINE_EXTENSION, StateDef, StateMachineFile, TakeLink, Test,
@@ -116,6 +119,8 @@ pub use animators::FaceStats;
 mod face_tests;
 #[cfg(test)]
 mod ik_control_tests;
+#[cfg(test)]
+mod inertial_tests;
 #[cfg(test)]
 mod layer_tests;
 #[cfg(test)]

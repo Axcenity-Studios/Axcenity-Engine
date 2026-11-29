@@ -51,6 +51,8 @@ pub struct MachineView {
     /// The state's length in seconds, with the parameters as they are.
     pub duration: f64,
     pub fade: Option<FadeView>,
+    /// An inertial transition's offsets dying away (MM1).
+    pub inertia: Option<FadeView>,
     pub layers: Vec<LayerView>,
     /// How far root motion moved it at the last update, in the skeleton's
     /// space, and how far it turned (radians around up).
@@ -173,6 +175,11 @@ impl Animators {
                     from: compiled.state_name(fade.from.state).to_owned(),
                     weight: fade.weight(),
                     seconds: fade.duration,
+                }),
+                inertia: machine.machine.inertia.as_ref().map(|inertia| FadeView {
+                    from: compiled.state_name(inertia.from.state).to_owned(),
+                    weight: inertia.progress(),
+                    seconds: inertia.duration,
                 }),
                 layers: compiled
                     .layers()
