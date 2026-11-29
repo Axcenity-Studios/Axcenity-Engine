@@ -126,6 +126,10 @@ fn graphics_settings_survive_a_restart() {
         shadow_distance: Some(60.0),
         post_processing: None,
         render_scale: Some(0.5),
+        dynamic_resolution: Some(axcenity_render::DynamicResolution {
+            target_fps: 75.0,
+            ..Default::default()
+        }),
         texture_quality: Some(TextureQuality::Half),
         texture_budget: Some(128),
         anti_aliasing: Some(AntiAliasing::Taa),

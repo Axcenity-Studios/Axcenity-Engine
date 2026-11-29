@@ -1285,6 +1285,8 @@ pub(super) struct ScenePipeline {
     /// Whether frames are timed while there's a timer: on unless a host
     /// turns it off (the player times only while someone is looking).
     pub(super) time_gpu: bool,
+    /// Dynamic resolution's controller while it's on (PI-4).
+    pub(super) steer: Option<ResolutionSteer>,
     /// Times each frame to its finished picture, while a benchmark asks
     /// (renderer/latency.rs).
     pub(super) latency: Option<latency::LatencyWatch>,
