@@ -12,6 +12,7 @@ Every change to this wiki, newest first: one line each. Keep the five newest als
 
 | Date | Pages | Change | By |
 |---|---|---|---|
+| 2026-11-29 | Coding standards, System inventory, Dependencies, Optimization log | The disk pipeline cache on Vulkan (PI-3) and its measurement: no gain on lavapipe, native Vulkan pending; its one `unsafe` call (and the ray query one) listed with the debugger's; `crc32fast` | Claude |
 | 2026-11-29 | Profiling | One performance report format for the editor and `--bench-report` (player, test runner, server) with machine, GPU capabilities, commit and settings, CSV export, and `axcenity-bench-check --compare` (PI-2b) | Claude |
 | 2026-11-29 | Profiling | The Profiler's Reports tab: Record a stretch of Play, saved as JSON and Markdown in `.axcenity/profiles`, compared with the initiative's regression thresholds (PI-2); the initiative's benchmark request form | Claude |
 | 2026-11-29 | Networking, Optimization log, Benchmark history | The dedicated server's frame rate (`--tick-rate`, `--idle-tick-rate`) and hosting numbers in `--stats` (PI-1), measured with 16 bots | Claude |

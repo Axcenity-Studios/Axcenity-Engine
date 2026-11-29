@@ -175,6 +175,9 @@ fn wgpu_options() -> eframe::egui_wgpu::WgpuConfiguration {
         // GPU has it (`axcenity_render::adapters::with_ray_queries`).
         axcenity_render::adapters::want_ray_tracing(app::settings::saved_ray_tracing());
         axcenity_render::adapters::with_ray_queries(adapter, &mut descriptor);
+        // The driver's compiled pipelines kept on disk, where the card
+        // offers it (Vulkan; `axcenity_render::pipeline_cache`).
+        axcenity_render::pipeline_cache::with_pipeline_cache(adapter, &mut descriptor);
         descriptor
     });
     eframe::egui_wgpu::WgpuConfiguration {
