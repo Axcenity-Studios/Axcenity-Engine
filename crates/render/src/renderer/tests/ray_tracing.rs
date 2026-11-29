@@ -1563,6 +1563,142 @@ mod global_illumination {
         assert!(renderer.scene.soft_scene.is_none());
     }
 
+    /// A flat grid of `side` × `side` squares in the unit square, two
+    /// triangles each, as a caller's mesh with key `key`.
+    struct Sheet {
+        key: u64,
+        positions: Vec<[f32; 3]>,
+        normals: Vec<[f32; 3]>,
+        indices: Vec<u32>,
+    }
+
+    impl Sheet {
+        fn new(key: u64, side: u32) -> Self {
+            let corners = side + 1;
+            let positions = (0..corners * corners)
+                .map(|at| {
+                    let (x, z) = (at % corners, at / corners);
+                    [
+                        x as f32 / side as f32 - 0.5,
+                        0.0,
+                        z as f32 / side as f32 - 0.5,
+                    ]
+                })
+                .collect::<Vec<_>>();
+            let indices = (0..side * side)
+                .flat_map(|at| {
+                    let (x, z) = (at % side, at / side);
+                    let corner = z * corners + x;
+                    [
+                        corner,
+                        corner + corners,
+                        corner + 1,
+                        corner + 1,
+                        corner + corners,
+                        corner + corners + 1,
+                    ]
+                })
+                .collect();
+            Self {
+                key,
+                normals: vec![[0.0, 1.0, 0.0]; positions.len()],
+                positions,
+                indices,
+            }
+        }
+    }
+
+    impl crate::MeshSource for Sheet {
+        fn key(&self) -> u64 {
+            self.key
+        }
+        fn positions(&self) -> &[[f32; 3]] {
+            &self.positions
+        }
+        fn normals(&self) -> &[[f32; 3]] {
+            &self.normals
+        }
+        fn uvs(&self) -> &[[f32; 2]] {
+            &[]
+        }
+        fn indices(&self) -> &[u32] {
+            &self.indices
+        }
+    }
+
+    fn sheet(key: u64, side: u32, at: Vec3) -> DrawItem {
+        let mut item = block(at, Vec3::new(4.0, 1.0, 4.0), [0.5; 3]);
+        item.shape = Shape::Mesh(Arc::new(Sheet::new(key, side)));
+        item
+    }
+
+    #[test]
+    fn traced_in_software_a_big_mesh_is_built_off_the_frame_and_a_new_one_is_written_alone() {
+        let Some((device, queue)) = test_device() else {
+            return skipped();
+        };
+        // A sheet of 20,000 triangles: more than a frame builds itself
+        // (`TRIANGLES_PER_FRAME`), so rayon's pool builds it and it joins a
+        // later frame. Before (2026-11-29) the frame built it, holding its
+        // thread up for as long as that took.
+        let mut world = yard(SUN_ON_WALL);
+        world.items.push(sheet(7001, 100, Vec3::new(0.0, 0.2, 3.0)));
+        let mut renderer = TextureRenderer::new(&device, &queue, 32, 32);
+        renderer.set_graphics(&traced(RayTracedGlobalIllumination::Low));
+        renderer.render(&world).unwrap();
+        let first = renderer.scene.soft_scene.as_ref().unwrap().stats;
+        assert_eq!(
+            (first.items, first.meshes, first.meshes_waiting),
+            (2, 1, 1),
+            "{first:?}"
+        );
+        let mut frames = 1;
+        while renderer
+            .scene
+            .soft_scene
+            .as_ref()
+            .unwrap()
+            .stats
+            .meshes_waiting
+            > 0
+        {
+            assert!(frames < 600, "built within 600 frames");
+            std::thread::sleep(std::time::Duration::from_millis(5));
+            renderer.render(&world).unwrap();
+            frames += 1;
+        }
+        let built = renderer.scene.soft_scene.as_ref().unwrap().stats;
+        assert_eq!((built.items, built.meshes), (3, 2), "{built:?}");
+        assert_eq!(built.triangles, 12 + 20_000);
+
+        // Nothing changed: only the header is written.
+        renderer.render(&world).unwrap();
+        let still = renderer.scene.soft_scene.as_ref().unwrap().stats;
+        assert_eq!(still.words_written, 1, "{still:?}");
+
+        // A new small mesh: it's written after the others, with the items'
+        // part, not the big sheet's BVH again.
+        world.items.push(sheet(7002, 2, Vec3::new(3.0, 0.2, 3.0)));
+        renderer.render(&world).unwrap();
+        let added = renderer.scene.soft_scene.as_ref().unwrap().stats;
+        assert_eq!(
+            (added.items, added.meshes, added.holes),
+            (4, 3, 0),
+            "{added:?}"
+        );
+        assert!(
+            added.words_written < 2_000,
+            "the new mesh and the items, not every mesh: {added:?}"
+        );
+
+        // A camera that moves a little, within one step of the reach's grid,
+        // keeps the items as they were.
+        world.camera.position += Vec3::new(0.05, 0.0, 0.0);
+        renderer.render(&world).unwrap();
+        let moved = renderer.scene.soft_scene.as_ref().unwrap().stats;
+        assert_eq!(moved.words_written, 1, "{moved:?}");
+    }
+
     /// Traces the yard's probes from nothing with Medium, and checks the
     /// sunlit red wall's light reaches them.
     fn red_wall_bounces_red(device: &wgpu::Device, queue: &wgpu::Queue) -> TextureRenderer {
