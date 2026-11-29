@@ -328,8 +328,11 @@ pub struct RenderStats {
     pub freed_for_budget: u64,
     /// Bytes of the frame's own targets: HDR, depth, MSAA, bloom, FXAA,
     /// prepass and ambient occlusion targets, the shadow maps, the sky's
-    /// environment maps and sky image, and the turned-text sheet.
+    /// environment maps and sky image, and the turned-text sheet: the sum
+    /// of `targets`.
     pub target_bytes: u64,
+    /// `target_bytes` by what they're for (RP11).
+    pub targets: TargetBytes,
     /// Bytes of buffers: instances, lights, tiles, uniforms, UI vertices
     /// and GPU particles.
     pub buffer_bytes: u64,
@@ -341,7 +344,91 @@ pub struct RenderStats {
     pub posing: PosingStats,
 }
 
+/// The bytes of a renderer's own targets by what they're for
+/// ([`RenderStats::targets`]), to see where video memory goes (realism pass
+/// RP11). Each is counted from its textures' sizes and formats, as
+/// [`RenderStats::target_bytes`] is.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct TargetBytes {
+    /// The scene's HDR color and depth, MSAA, FXAA, upscaling, bloom and
+    /// depth of field.
+    pub scene: u64,
+    /// The depth and normal prepass and ambient occlusion's targets.
+    pub prepass: u64,
+    /// Motion vectors, TAA's history and motion blur's target.
+    pub temporal: u64,
+    /// The sun's cascaded shadow maps.
+    pub sun_shadows: u64,
+    /// Spot and point lights' shadow maps, with the copies of their still
+    /// casters kept between frames.
+    pub lamp_shadows: u64,
+    /// The sky's environment maps and image, and the traced clouds.
+    pub sky: u64,
+    /// Reflection probes' cubemaps.
+    pub reflection_probes: u64,
+    /// Real-time and ray traced GI, and software ray tracing's scene.
+    pub global_illumination: u64,
+    /// Screen-space and ray traced reflections, and water's copy of the
+    /// scene.
+    pub reflections: u64,
+    /// The volumetric fog's grids.
+    pub volumetric_fog: u64,
+    /// Foliage's per-corner wind data.
+    pub foliage: u64,
+    /// The sheet turned text is drawn onto.
+    pub text_sheet: u64,
+}
+
+impl TargetBytes {
+    /// Every kind added up.
+    pub fn total(&self) -> u64 {
+        self.kinds().iter().map(|(_, bytes)| bytes).sum()
+    }
+
+    /// Each kind with a name to show it by, largest share first in a
+    /// typical scene.
+    pub fn kinds(&self) -> [(&'static str, u64); 12] {
+        [
+            ("scene", self.scene),
+            ("prepass", self.prepass),
+            ("temporal", self.temporal),
+            ("sun shadows", self.sun_shadows),
+            ("lamp shadows", self.lamp_shadows),
+            ("sky", self.sky),
+            ("reflection probes", self.reflection_probes),
+            ("GI", self.global_illumination),
+            ("reflections", self.reflections),
+            ("volumetric fog", self.volumetric_fog),
+            ("foliage", self.foliage),
+            ("text sheet", self.text_sheet),
+        ]
+    }
+}
+
 impl RenderStats {
+    /// The GPU memory this renderer counts, by kind, in MB, for a
+    /// performance report's notes and the console (RP11): textures, meshes,
+    /// buffers, then each kind of target that has any.
+    pub fn memory_note(&self) -> String {
+        let mb = |bytes: u64| bytes as f64 / (1024.0 * 1024.0);
+        let targets: Vec<String> = self
+            .targets
+            .kinds()
+            .iter()
+            .filter(|(_, bytes)| *bytes > 0)
+            .map(|(name, bytes)| format!("{name} {:.0}", mb(*bytes)))
+            .collect();
+        format!(
+            "GPU memory {:.0} MB: textures {:.0}, meshes {:.0}, buffers {:.0}, targets {:.0} ({})",
+            mb(self.texture_bytes + self.mesh_bytes + self.target_bytes + self.buffer_bytes),
+            mb(self.texture_bytes),
+            mb(self.mesh_bytes),
+            mb(self.buffer_bytes),
+            mb(self.target_bytes),
+            targets.join(", ")
+        )
+    }
+
     /// The last frame's time in `section` on the thread that drew it.
     pub fn cpu_time(&self, section: CpuSection) -> Duration {
         self.cpu_times[section as usize]
