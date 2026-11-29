@@ -415,7 +415,7 @@ pub(super) fn create_pipeline_for(
             })],
         }),
         multiview_mask: None,
-        cache: None,
+        cache: crate::pipeline_cache::of(device).as_ref(),
     })
 }
 
@@ -754,7 +754,7 @@ pub(super) fn create_shadow_pipeline(
             targets: &[],
         }),
         multiview_mask: None,
-        cache: None,
+        cache: crate::pipeline_cache::of(device).as_ref(),
     })
 }
 

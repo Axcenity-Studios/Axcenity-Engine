@@ -618,3 +618,12 @@ Every significant optimization: the problem, its root cause, the fix, and what i
 | **Solution** | `LodStates::min_screen_size` (a quarter of a face's texel) culls small items and whole groups in the probe camera only |
 | **Before → after** | +2.4 → +1.5 ms frame time; 1% lows still 4 fps lower; +1.1 GB video memory unchanged (the probe renderer's own copy of the scene), so it stays opt-in |
 
+### The disk pipeline cache, measured (PI-3)
+
+| | |
+|---|---|
+| **Problem** | Built-in pipelines compile at every start; nothing kept them between runs |
+| **Root cause** | Every pipeline passed `cache: None`; on lavapipe the 28 to 31 s of startup pipelines is all the driver's `vkCreateGraphicsPipelines`, which Mesa's own disk cache doesn't shorten |
+| **Solution** | `render/src/pipeline_cache.rs`: wgpu's pipeline cache on Vulkan, in a checksummed file per card with the engine, shaders and driver in its header, written whole, size-limited, started again when stale or damaged |
+| **Before → after** | Lavapipe: 30.8 s empty → 29.7 and 30.2 s loaded, **no gain** (lavapipe keeps nothing in an app cache); native Vulkan drivers not yet measured (benchmark request R4) |
+

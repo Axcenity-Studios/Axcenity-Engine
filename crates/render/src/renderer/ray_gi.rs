@@ -204,7 +204,7 @@ impl RayGlobalIllumination {
             module: &shader,
             entry_point: Some("cs_trace_probes"),
             compilation_options: Default::default(),
-            cache: None,
+            cache: crate::pipeline_cache::of(device).as_ref(),
         });
         let buffer = |label, size, usage| {
             device.create_buffer(&wgpu::BufferDescriptor {
