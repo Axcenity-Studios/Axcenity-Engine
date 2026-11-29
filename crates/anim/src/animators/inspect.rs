@@ -37,6 +37,8 @@ pub struct AnimatorView {
     pub fired: Vec<FiredView>,
     /// Whether its skeleton was posed at the last update.
     pub posed: bool,
+    /// Its predicted path at the last update (MM2), if it has an intent.
+    pub trajectory: Option<axcenity_core::Trajectory>,
 }
 
 /// Where a state machine is.
@@ -222,6 +224,7 @@ impl Animators {
                 })
                 .collect(),
             posed: self.poses.contains_key(&owner),
+            trajectory: live.and_then(|live| live.trajectory.clone()),
         })
     }
 
