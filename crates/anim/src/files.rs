@@ -1030,6 +1030,7 @@ impl TransitionDef {
             to: to.to_owned(),
             conditions: Vec::new(),
             blend: DEFAULT_BLEND,
+            blend_mode: BlendMode::Crossfade,
             exit_time: None,
             interruptible: false,
             priority: 0,
@@ -1051,6 +1052,9 @@ pub struct TransitionDef {
     /// Seconds to blend from the old pose into the new.
     #[serde(default = "default_blend")]
     pub blend: f64,
+    /// How it blends: crossfading the two states, or inertializing (MM1).
+    #[serde(default, skip_serializing_if = "BlendMode::is_crossfade")]
+    pub blend_mode: BlendMode,
     /// If set, it can only happen once the state has played this much of
     /// its motion (1 is once through); with no conditions, it happens then.
     #[serde(default)]
@@ -1064,6 +1068,25 @@ pub struct TransitionDef {
     /// Made by a state's Return setting rather than by hand.
     #[serde(default, skip_serializing_if = "is_false")]
     pub generated: bool,
+}
+
+/// How a transition hides the jump from one state's pose to the next.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum BlendMode {
+    /// Both states play over the blend, the new one counting more and more.
+    #[default]
+    Crossfade,
+    /// Only the new state plays; each bone's offset from where the old pose
+    /// had it (and how fast it was moving) dies away on a spring over the
+    /// blend (MM1, `inertialize.rs`). Cheaper, and feet stay planted. A
+    /// layer over the base layer crossfades either way.
+    Inertial,
+}
+
+impl BlendMode {
+    pub fn is_crossfade(&self) -> bool {
+        *self == Self::Crossfade
+    }
 }
 
 /// The blend a new transition starts with: smooth, a quarter second.
@@ -1231,6 +1254,7 @@ mod tests {
                     },
                 ],
                 blend: 0.1,
+                blend_mode: BlendMode::Crossfade,
                 exit_time: Some(0.9),
                 interruptible: true,
                 priority: 2,

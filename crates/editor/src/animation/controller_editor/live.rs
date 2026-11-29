@@ -75,7 +75,8 @@ impl ControllerDoc {
         if self.playing {
             run.machine
                 .advance(&run.compiled, Some(&rig), &run.parameters, dt);
-            run.machine.evaluate(&run.compiled, &mut run.parameters);
+            run.machine
+                .evaluate(&run.compiled, Some(&rig), &mut run.parameters);
         }
         // Scrubbing a selected transition shows its two poses mixed.
         let pose = match self.selected {
@@ -98,6 +99,7 @@ impl ControllerDoc {
                                 interruptible: true,
                                 transition: Some(index),
                             }),
+                            inertia: None,
                         };
                         mixed.pose_at(&run.compiled, &rig, &run.parameters, self.scrub)
                     }
