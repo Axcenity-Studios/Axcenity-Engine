@@ -62,9 +62,12 @@ fn a_texture_cooks_into_bc7_levels_down_to_one_pixel() {
 }
 
 #[test]
-fn a_texture_that_isnt_whole_blocks_stays_rgba() {
-    assert!(cook_rgba(30, 16, &gradient(30, 16, 255)).is_none());
-    assert!(cook_rgba(16, 2, &gradient(16, 2, 255)).is_none());
+fn a_texture_that_isnt_whole_blocks_is_cooked_stretched_to_them() {
+    let cooked = cook_rgba(30, 16, &gradient(30, 16, 255)).unwrap();
+    assert_eq!((cooked.width, cooked.height), (32, 16));
+    let cooked = cook_normal_rgba(16, 2, &gradient(16, 2, 255)).unwrap();
+    assert_eq!((cooked.width, cooked.height), (16, 4));
+    assert!(cook_rgba(0, 0, &[]).is_none());
 }
 
 #[test]
@@ -97,11 +100,13 @@ fn cooking_a_project_writes_copies_that_assets_then_loads() {
 
     let stop = AtomicBool::new(false);
     let report = cook_project(&folder, &stop, |_, _| {});
-    assert_eq!(report.cooked, 1, "{report:?}");
-    assert_eq!(report.skipped, 1, "odd.png isn't whole blocks");
+    assert_eq!(report.cooked, 2, "{report:?}");
+    assert_eq!(report.skipped, 0, "odd.png is stretched to whole blocks");
     assert_eq!(report.failed.len(), 1, "broken.png");
     let again = cook_project(&folder, &stop, |_, _| {});
-    assert_eq!((again.cooked, again.current), (0, 1), "only once");
+    assert_eq!((again.cooked, again.current), (0, 2), "only once");
+    let odd = read_cooked(&folder, "assets/textures/odd.png").expect("cooked");
+    assert_eq!((odd.width, odd.height), (32, 32));
 
     let path = "assets/textures/stone/Color.png";
     assert!(read_cooked(&folder, path).is_some());
@@ -445,24 +450,27 @@ fn a_model_with_embedded_maps_loads_the_same_cooked_as_uncooked() {
         let cooked = Assets::new(&folder).model_blocking(&model).expect("loads");
         let after = maps_of(&cooked);
         assert_eq!(after.len(), before.len(), "{name}: the same maps");
-        for (old, new) in before.iter().zip(&after) {
-            assert_eq!(old.0, new.0, "{name}: the same slots, channels and sizes");
-            assert!(!old.1, "{name} {}: uncooked first", old.0);
-            let (width, height) = old
-                .0
+        let size_of = |label: &str| {
+            label
                 .rsplit(' ')
                 .next()
                 .and_then(|size| size.split_once('x'))
                 .map(|(w, h)| (w.parse::<u32>().unwrap(), h.parse::<u32>().unwrap()))
-                .unwrap();
-            let whole_blocks = width % 4 == 0 && height % 4 == 0;
-            assert_eq!(
-                new.1, whole_blocks,
-                "{name} {}: cooked when it can be",
-                old.0
-            );
+                .unwrap()
+        };
+        for (old, new) in before.iter().zip(&after) {
+            assert!(!old.1, "{name} {}: uncooked first", old.0);
+            assert!(new.1, "{name} {}: cooked", old.0);
             assert_eq!(old.2, new.2, "{name} {}: the same alpha", old.0);
-            assert!(old.3 == new.3, "{name} {}: the same pixels", old.0);
+            let (width, height) = size_of(&old.0);
+            if width % 4 == 0 && height % 4 == 0 {
+                assert_eq!(old.0, new.0, "{name}: the same slots, channels and sizes");
+                assert!(old.3 == new.3, "{name} {}: the same pixels", old.0);
+            } else {
+                // Stretched to whole blocks, its pixels from the cooked copy.
+                let whole = (width.next_multiple_of(4), height.next_multiple_of(4));
+                assert_eq!(size_of(&new.0), whole, "{name} {}", old.0);
+            }
         }
         assert_eq!(cooked.primitives.len(), {
             let again = Assets::new(&folder).model_blocking(&model).unwrap();
@@ -562,4 +570,27 @@ fn import_presets_pick_the_format_the_size_or_no_cooking_and_a_change_cooks_agai
     assert_eq!(refresh_texture(&folder, rock), Some(Outcome::Uncompressed));
     assert!(!axcenity_assets::cooked_path(&folder, rock).exists());
     let _ = fs::remove_dir_all(folder);
+}
+
+/// An odd-sized image is stretched to whole blocks: the same size kept,
+/// at most 3 pixels more each way, a flat colour still flat and a ramp
+/// still a ramp end to end.
+#[test]
+fn an_odd_sized_image_is_stretched_to_whole_blocks() {
+    let flat = vec![200u8; 30 * 9 * 4];
+    let (width, height, pixels) = whole_blocks(30, 9, &flat);
+    assert_eq!((width, height), (32, 12));
+    assert!(pixels.iter().all(|&value| value == 200));
+    let whole = gradient(32, 32, 255);
+    assert_eq!(whole_blocks(32, 32, &whole).2, whole);
+    // A ramp across 6 pixels, 0 to 250: its ends stay and it only rises.
+    let ramp: Vec<u8> = (0..6u8).flat_map(|x| [x * 50, 0, 0, 255]).collect();
+    let (_, _, stretched) = whole_blocks(6, 1, &ramp);
+    let reds: Vec<u8> = stretched
+        .chunks_exact(4)
+        .take(8)
+        .map(|pixel| pixel[0])
+        .collect();
+    assert_eq!((reds[0], reds[7]), (0, 250), "{reds:?}");
+    assert!(reds.windows(2).all(|pair| pair[0] <= pair[1]), "{reds:?}");
 }
