@@ -1,0 +1,118 @@
+//! Surface textures keep only the levels some view of them can read
+//! (`texture_need.rs`): a far item's texture goes down to what its pixels
+//! read, and the picture is the same as with every level kept; nearer, the
+//! levels come back.
+
+use std::sync::Arc;
+
+use glam::{Mat4, Quat, Vec3};
+
+use super::*;
+
+const SIZE: u32 = 64;
+
+/// A 256² texture of 2-texel squares in four colours, so every mip level
+/// differs from the next.
+struct Checker(Vec<u8>);
+
+impl Checker {
+    fn new() -> Self {
+        let colours = [
+            [230, 40, 40, 255],
+            [40, 200, 60, 255],
+            [30, 60, 220, 255],
+            [240, 240, 240, 255],
+        ];
+        let mut rgba = Vec::with_capacity(256 * 256 * 4);
+        for y in 0..256u32 {
+            for x in 0..256u32 {
+                rgba.extend(colours[(((x / 2) + 3 * (y / 2)) % 4) as usize]);
+            }
+        }
+        Self(rgba)
+    }
+}
+
+impl TextureSource for Checker {
+    fn key(&self) -> u64 {
+        0xC4EC_4E70
+    }
+    fn size(&self) -> (u32, u32) {
+        (256, 256)
+    }
+    fn rgba(&self) -> &[u8] {
+        &self.0
+    }
+}
+
+/// The checkered square (4 studs wide, facing the camera) `distance` studs
+/// ahead, lit by the default sun, casting a shadow if `shadow`.
+fn square_at(distance: f32, shadow: bool) -> DrawList {
+    let mut item = item(Shape::Mesh(Arc::new(Square)), Vec3::ZERO, 1.0);
+    item.transform = Mat4::from_scale_rotation_translation(
+        Vec3::splat(4.0),
+        Quat::IDENTITY,
+        Vec3::new(0.0, 0.0, -distance),
+    );
+    item.material.base_color_texture = Some(Arc::new(Checker::new()));
+    item.casts_shadow = shadow;
+    list_of(vec![item])
+}
+
+/// `list` drawn a few frames (so a look at the list has been made since
+/// anything moved), its pixels and the checker's levels left out.
+fn drawn(renderer: &mut TextureRenderer, list: &DrawList) -> (Vec<u8>, u32) {
+    for _ in 0..12 {
+        renderer.render(list).unwrap();
+    }
+    let dropped = renderer
+        .scene
+        .textures
+        .get(&Checker::new().key())
+        .and_then(|cached| cached.gpu.as_ref())
+        .map_or(0, |gpu| gpu.dropped);
+    (renderer.read_pixels(), dropped)
+}
+
+#[test]
+fn a_far_textures_unread_levels_go_and_the_picture_stays_the_same() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let mut sized = TextureRenderer::new(&device, &queue, SIZE, SIZE);
+    let mut whole = TextureRenderer::new(&device, &queue, SIZE, SIZE);
+    whole.scene.texture_needs.keep_all = true;
+    // 40 studs away a pixel spans about 56 texels: level 5 is read.
+    let far = square_at(40.0, false);
+    let (sized_pixels, dropped) = drawn(&mut sized, &far);
+    let (whole_pixels, kept) = drawn(&mut whole, &far);
+    assert_eq!(kept, 0);
+    assert!(dropped >= 3, "{dropped} levels left out");
+    assert!(
+        sized.stats().texture_bytes < whole.stats().texture_bytes / 8,
+        "{} against {}",
+        sized.stats().texture_bytes,
+        whole.stats().texture_bytes
+    );
+    assert_eq!(sized_pixels, whole_pixels, "the same picture far away");
+    // Near, every level comes back at once, and the picture is the same.
+    let near = square_at(2.5, false);
+    let (sized_pixels, dropped) = drawn(&mut sized, &near);
+    let (whole_pixels, _) = drawn(&mut whole, &near);
+    assert_eq!(dropped, 0);
+    assert_eq!(sized_pixels, whole_pixels, "the same picture near");
+}
+
+#[test]
+fn a_shadow_casters_alpha_keeps_the_levels_its_shadow_maps_read() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let mut renderer = TextureRenderer::new(&device, &queue, SIZE, SIZE);
+    let (_, plain) = drawn(&mut renderer, &square_at(40.0, false));
+    let mut renderer = TextureRenderer::new(&device, &queue, SIZE, SIZE);
+    let (_, casting) = drawn(&mut renderer, &square_at(40.0, true));
+    assert!(casting < plain, "casting {casting}, not casting {plain}");
+}

@@ -617,7 +617,9 @@ pub(super) struct MapsUniform {
     pub(super) uv_matrix: [f32; 4],
     /// Added to the turned texture coordinates; then how much of a skin's
     /// second colour map shows (0: none; it is bound in the occlusion
-    /// map's place, read as colour); then unused.
+    /// map's place, read as colour); then how many of its largest levels
+    /// the texture holding a cut-out's alpha left out (the texture budget's
+    /// and `texture_need.rs`'s), set by `create_material`.
     pub(super) uv_offset: [f32; 4],
     /// How it's lit: the model ([`SHADING_STANDARD`], [`SHADING_UNLIT`] or
     /// [`SHADING_TOON`]), then toon's bands (0 when its ramp is bound in the
@@ -1375,6 +1377,8 @@ pub(super) struct ScenePipeline {
     /// they fit their budgets, rather than leaving by the clock
     /// (renderer/undrawn.rs).
     pub(super) keep_undrawn: bool,
+    /// Each surface texture's levels no view can read (`texture_need.rs`).
+    pub(super) texture_needs: super::texture_need::TextureNeeds,
     /// How many meshes and textures were freed to fit their budgets since
     /// the graphics settings last changed, for
     /// [`RenderStats::freed_for_budget`](super::RenderStats).

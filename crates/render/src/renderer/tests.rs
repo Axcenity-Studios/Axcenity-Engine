@@ -58,6 +58,7 @@ mod sun_rays;
 mod surface_shaders;
 mod temporal;
 mod texture_budget;
+mod texture_levels;
 mod ui;
 mod upscaling;
 mod water;

@@ -939,7 +939,7 @@ pub(super) fn shadow_setup(
 /// The smallest sphere around the slice of a view between `near` and `far`
 /// studs along it: how far along the view its middle is, and its radius.
 /// `k2` is the view's widening, `tan²(fov / 2) × (1 + aspect²)`.
-fn slice_sphere(near: f32, far: f32, k2: f32) -> (f32, f32) {
+pub(super) fn slice_sphere(near: f32, far: f32, k2: f32) -> (f32, f32) {
     let center = (0.5 * (far + near) * (1.0 + k2)).min(far);
     let radius = ((far - center).powi(2) + far * far * k2).sqrt().max(1.0);
     (center, radius)
@@ -2417,6 +2417,7 @@ pub(super) fn material_key_with(item: &DrawItem, last: &mut LastArrays) -> Mater
             // How much of a skin's second colour map shows (skin.wgsl's
             // place for it: the occlusion map's).
             skin_second_colour(&item.material).map_or(0.0, |(_, amount)| amount),
+            // The levels the alpha texture left out (`create_material`).
             0.0,
         ],
         shading,

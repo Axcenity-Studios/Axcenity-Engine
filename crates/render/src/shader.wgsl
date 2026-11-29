@@ -708,8 +708,10 @@ fn fs_probe_surface(in: VertexOut, @builtin(front_facing) front: bool) -> @locat
 // along the longer one at about that level). Called before any branch:
 // it takes derivatives.
 fn cut_out_blur(uv: vec2<f32>) -> f32 {
+    // Its full size: levels the texture left out (`maps.uv_offset.w`)
+    // halve what `textureDimensions` says.
     let size = vec2<f32>(select(textureDimensions(base_color_texture),
-        textureDimensions(opacity_texture), maps.settings.w > 0.5));
+        textureDimensions(opacity_texture), maps.settings.w > 0.5)) * exp2(maps.uv_offset.w);
     let across = dpdx(uv) * size;
     let down = dpdy(uv) * size;
     let level = 0.5 * log2(max(min(dot(across, across), dot(down, down)), 1e-8));

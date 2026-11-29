@@ -2,7 +2,9 @@
 //! textures take more GPU memory than it allows, the least recently drawn
 //! surface textures lose their largest mip levels until everything fits,
 //! and get them back once there's room. UI images, terrain and the white
-//! texture count toward the budget but keep their size.
+//! texture count toward the budget but keep their size. Levels no view can
+//! read (`texture_need.rs`) are left out whatever the budget, and counted
+//! as not wanted.
 
 use std::cmp::Reverse;
 use std::collections::{BinaryHeap, HashMap, HashSet};
@@ -21,6 +23,8 @@ pub(super) struct Budgeted {
     /// Its size before the budget left any levels out (`GpuTexture::base`).
     pub(super) base: (u32, u32, u32),
     pub(super) texels: Texels,
+    /// Levels left out whatever the budget: those no view reads.
+    pub(super) unneeded: u32,
 }
 
 /// How many of each texture's largest levels to leave out so that `fixed`
@@ -29,19 +33,19 @@ pub(super) struct Budgeted {
 /// recently, the largest. Each keeps its smallest level, so everything may
 /// still not fit.
 pub(super) fn levels_to_drop(textures: &[Budgeted], fixed: u64, budget: u64) -> Vec<u32> {
-    let mut dropped = vec![0; textures.len()];
+    let mut dropped: Vec<u32> = textures.iter().map(|texture| texture.unneeded).collect();
     let mut total = fixed
         + textures
             .iter()
-            .map(|texture| texture_bytes(texture.texels, texture.base, 0))
+            .map(|texture| texture_bytes(texture.texels, texture.base, texture.unneeded))
             .sum::<u64>();
     // A max-heap: the oldest first (so `Reverse`), then the most bytes.
     let mut next: BinaryHeap<(Reverse<u64>, u64, usize)> = textures
         .iter()
         .enumerate()
-        .filter(|(_, texture)| texture.texels.max_dropped(texture.base) > 0)
+        .filter(|(_, texture)| texture.texels.max_dropped(texture.base) > texture.unneeded)
         .map(|(index, texture)| {
-            let bytes = texture_bytes(texture.texels, texture.base, 0);
+            let bytes = texture_bytes(texture.texels, texture.base, texture.unneeded);
             (Reverse(texture.last_drawn), bytes, index)
         })
         .collect();
@@ -60,15 +64,19 @@ pub(super) fn levels_to_drop(textures: &[Budgeted], fixed: u64, budget: u64) -> 
 }
 
 impl ScenePipeline {
-    /// The bytes textures would take with no level left out for the budget:
-    /// what's held, plus what the shrunk ones lack.
+    /// The bytes textures would take with no level left out for the budget
+    /// (only those no view reads): what's held, plus what the shrunk ones
+    /// lack.
     pub(super) fn texture_bytes_wanted(&self) -> u64 {
         let lacking: u64 = self
             .textures
-            .values()
-            .filter_map(|cached| cached.gpu.as_ref())
-            .filter(|gpu| gpu.dropped > 0)
-            .map(|gpu| texture_bytes(gpu.texels, gpu.base, 0).saturating_sub(gpu.bytes.bytes()))
+            .iter()
+            .filter_map(|(key, cached)| Some((key, cached.gpu.as_ref()?)))
+            .filter(|(_, gpu)| gpu.dropped > 0)
+            .map(|(key, gpu)| {
+                let unneeded = self.texture_needs.applied(*key).min(gpu.dropped);
+                texture_bytes(gpu.texels, gpu.base, unneeded).saturating_sub(gpu.bytes.bytes())
+            })
             .sum();
         self.texture_bytes.total() + lacking
     }
@@ -81,27 +89,42 @@ impl ScenePipeline {
     /// drawn in `list` are restored.
     pub(super) fn fit_texture_budget(&mut self, list: &DrawList) -> HashSet<u64> {
         let budget = self.graphics.texture_budget;
-        let shrunk = |cached: &super::Cached<super::GpuTexture>| {
-            cached.gpu.as_ref().is_some_and(|gpu| gpu.dropped > 0)
-        };
-        if self.texture_bytes.total() <= budget && !self.textures.values().any(shrunk) {
-            return HashSet::new();
-        }
+        let view = self.need_view(list);
+        self.texture_needs.update(list, self.frame, &view);
+        let held = &self.textures;
+        self.texture_needs
+            .retain(|key| held.get(&key).is_some_and(|cached| cached.gpu.is_some()));
         let keys: Vec<u64> = self
             .textures
             .iter()
             .filter(|(_, cached)| cached.gpu.is_some())
             .map(|(key, _)| *key)
             .collect();
+        let frame = self.frame;
+        let unneeded: Vec<u32> = keys
+            .iter()
+            .map(|key| {
+                let gpu = self.textures[key].gpu.as_ref().expect("filtered");
+                self.texture_needs
+                    .levels(*key, (gpu.base, gpu.texels), frame)
+            })
+            .collect();
         let gpu = |key: &u64| self.textures[key].gpu.as_ref().expect("filtered");
         let textures: Vec<Budgeted> = keys
             .iter()
-            .map(|key| Budgeted {
+            .zip(&unneeded)
+            .map(|(key, &unneeded)| Budgeted {
                 last_drawn: self.textures[key].last_drawn,
                 base: gpu(key).base,
                 texels: gpu(key).texels,
+                unneeded,
             })
             .collect();
+        let at_need = |texture: &Budgeted| texture.unneeded == 0;
+        let shrunk = keys.iter().any(|key| gpu(key).dropped > 0);
+        if self.texture_bytes.total() <= budget && !shrunk && textures.iter().all(at_need) {
+            return HashSet::new();
+        }
         let held: u64 = keys.iter().map(|key| gpu(key).bytes.bytes()).sum();
         let fixed = self.texture_bytes.total().saturating_sub(held);
         let targets = levels_to_drop(&textures, fixed, budget);
@@ -161,18 +184,29 @@ impl ScenePipeline {
     }
 }
 
-/// The textures `list` draws on surfaces and sprites: those the texture
-/// quality sizes and the budget can shrink.
+/// The textures `list` draws on surfaces (its items' and its groups'),
+/// sprites and decals: those the texture quality sizes and the budget can
+/// shrink.
 fn surface_textures(list: &DrawList) -> impl Iterator<Item = &Arc<dyn TextureSource>> {
+    let chunked = list.chunks.iter().flat_map(|chunk| chunk.items.iter());
     let items = list
         .items
         .iter()
+        .chain(chunked)
         .flat_map(|item| material_textures(item).into_iter().flatten());
+    let decals = list
+        .decals
+        .iter()
+        .filter_map(|decal| decal.texture.as_ref());
+    let emitters = list
+        .particle_emitters
+        .iter()
+        .filter_map(|emitter| emitter.look.texture.as_ref());
     let sprites = list
         .sprites
         .iter()
         .filter_map(|sprite| sprite.texture.as_ref());
-    items.chain(sprites)
+    items.chain(sprites).chain(decals).chain(emitters)
 }
 
 #[cfg(test)]
@@ -187,6 +221,7 @@ mod tests {
             last_drawn,
             base: (1024, 1024, 11),
             texels: Texels::Rgba8,
+            unneeded: 0,
         }
     }
 
@@ -221,6 +256,7 @@ mod tests {
             last_drawn: 3,
             base: (256, 256, 9),
             texels: Texels::Rgba8,
+            unneeded: 0,
         };
         let textures = [big(3), small, big(3), big(3)];
         let budget = 4 * MIB;
@@ -230,6 +266,23 @@ mod tests {
         // Bytes the budget can't shrink leave less room for the rest.
         let dropped = levels_to_drop(&textures, 3 * MIB, budget);
         assert!(total(&textures, &dropped) + 3 * MIB <= budget);
+    }
+
+    #[test]
+    fn levels_no_view_reads_go_whatever_the_budget() {
+        let unread = Budgeted {
+            unneeded: 3,
+            ..big(5)
+        };
+        let textures = [unread, big(5)];
+        assert_eq!(levels_to_drop(&textures, 0, u64::MAX), [3, 0]);
+        // Past the budget, the rest goes from there.
+        let budget = total(&textures, &[3, 0]) - MIB;
+        let dropped = levels_to_drop(&textures, 0, budget);
+        assert!(
+            dropped[0] >= 3 && total(&textures, &dropped) <= budget,
+            "{dropped:?}"
+        );
     }
 
     #[test]

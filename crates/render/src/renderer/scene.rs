@@ -449,6 +449,7 @@ impl ScenePipeline {
             texture_bytes,
             mesh_bytes,
             keep_undrawn: false,
+            texture_needs: Default::default(),
             freed_for_budget: 0,
         };
         pipeline.bind_frame();
