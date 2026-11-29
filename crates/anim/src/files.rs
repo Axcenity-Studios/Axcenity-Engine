@@ -995,6 +995,24 @@ pub struct MotionMatching {
     /// with the character's speed (0.25 is 75% to 125%); 0 never.
     #[serde(default = "warp")]
     pub warp: f64,
+    /// Which frames may be picked, by parameters (MM6): while each one's
+    /// parameter is on, only frames of clips with its tag; while it's off,
+    /// never those.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tags: Vec<TagFilter>,
+}
+
+/// A Motion Matching state's tag filter (MM6), such as `Crouched` picking
+/// `Crouch` frames.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TagFilter {
+    /// A parameter of the state machine: a Bool, a Number (on above 0.5)
+    /// or a Trigger (on while set).
+    pub parameter: String,
+    /// The tag: while the parameter is on, only frames of clips with it may
+    /// be picked; while it's off, never.
+    pub tag: String,
 }
 
 impl MotionMatching {
@@ -1005,7 +1023,38 @@ impl MotionMatching {
             blend: matching_blend(),
             move_by: MoveBy::default(),
             warp: warp(),
+            tags: Vec::new(),
         }
+    }
+
+    /// Tuning presets (MM6), by name, as (search every, settle over, keep
+    /// up): Balanced is the default; Responsive searches and settles
+    /// sooner; Smooth searches less often and settles over longer.
+    pub const PRESETS: [(&'static str, f64, f64, f64); 3] = [
+        ("Balanced", 0.1, 0.5, 0.25),
+        ("Responsive", 0.05, 0.3, 0.3),
+        ("Smooth", 0.2, 0.7, 0.15),
+    ];
+
+    /// Takes the preset named `name`'s timings. False if there's none.
+    pub fn use_preset(&mut self, name: &str) -> bool {
+        let Some(&(_, every, blend, warp)) = Self::PRESETS.iter().find(|p| p.0 == name) else {
+            return false;
+        };
+        self.search_every = every;
+        self.blend = blend;
+        self.warp = warp;
+        true
+    }
+
+    /// The name of the preset its timings are, if they're one.
+    pub fn preset(&self) -> Option<&'static str> {
+        Self::PRESETS
+            .iter()
+            .find(|&&(_, every, blend, warp)| {
+                self.search_every == every && self.blend == blend && self.warp == warp
+            })
+            .map(|p| p.0)
     }
 }
 
