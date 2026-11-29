@@ -12,20 +12,18 @@ fn run(
 ) -> Vec<f32> {
     let mut noise = 0x2545_f491_u32;
     let mut scales = Vec::new();
-    let mut readings = 0;
-    for _ in 0..frames {
+    for frame in 0..frames {
         noise ^= noise << 13;
         noise ^= noise >> 17;
         noise ^= noise << 5;
         let wobble = 1.0 + ((noise % 1000) as f32 / 1000.0 - 0.5) * 0.06;
         let scale = steer.scale();
         let gpu = (fixed + per_scale2 * scale * scale) * wobble;
-        readings += 1;
         let next = steer.frame(
             settings,
             FrameReading {
                 gpu_ms: Some(gpu),
-                gpu_readings: readings,
+                gpu_readings: frame as u64 + 1,
                 cpu_ms: cpu,
             },
         );
