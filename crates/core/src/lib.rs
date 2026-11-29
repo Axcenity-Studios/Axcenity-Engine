@@ -39,7 +39,8 @@ mod value;
 mod world;
 
 pub use animation::{
-    AnimationTrackState, AnimatorState, LayerWeight, Parameter, PlayRequest, PropertyAnimationState,
+    AnimationTrackState, AnimatorState, LayerWeight, Parameter, PlayRequest,
+    PropertyAnimationState, Trajectory, TrajectoryIntent, TrajectoryPoint,
 };
 pub use arena::{Arena, Id};
 pub use class::{

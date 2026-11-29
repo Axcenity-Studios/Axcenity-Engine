@@ -785,7 +785,7 @@ fn bench_50000_parts_streaming() {
         });
         steps.time("network send", || {
             let update = replicator.frame(&world);
-            let tick = streams.frame(&world, 1.0 / 60.0);
+            streams.frame(&world, 1.0 / 60.0);
             streams.for_peer(
                 &world,
                 Some(&settings),
@@ -793,7 +793,6 @@ fn bench_50000_parts_streaming() {
                 Some(Vector3::default()),
                 &Default::default(),
                 &update,
-                tick,
                 0.0,
             );
         });

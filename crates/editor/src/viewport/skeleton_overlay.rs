@@ -2,7 +2,8 @@
 //! each bone to its parent, with a dot at each joint. During Play and in
 //! the Sequencer's preview it follows the pose the Animators made; while
 //! editing it shows the rest pose. The selected thing's skeleton is drawn
-//! brighter.
+//! brighter. During Play each Animator's predicted path (MM2) is drawn too:
+//! a line through its points with a tick at each for the way it will face.
 
 use axcenity_assets::{Assets, PosedBone};
 use axcenity_core::{ClassName, InstanceId, Value, World};
@@ -14,6 +15,9 @@ use crate::screen::Screen;
 
 const BONE_COLOR: egui::Color32 = egui::Color32::from_rgb(255, 170, 60);
 const SELECTED_BONE_COLOR: egui::Color32 = egui::Color32::from_rgb(255, 230, 120);
+const PATH_COLOR: egui::Color32 = egui::Color32::from_rgb(90, 200, 255);
+/// How long a predicted path's facing ticks are, in studs.
+const FACING_TICK: f32 = 0.6;
 /// Skeletons farther than this from the camera aren't drawn.
 const SKELETON_DISTANCE: f32 = 250.0;
 
@@ -78,6 +82,57 @@ pub(super) fn skeletons(
         });
     }
     drawn
+}
+
+/// Every Animator's predicted path within reach of `eye`: each point's
+/// position and the way it will face there, as a world direction.
+pub(super) fn paths(world: &World, eye: Vec3) -> Vec<Vec<(Vec3, Vec3)>> {
+    world
+        .descendants(world.workspace())
+        .into_iter()
+        .filter(|&id| {
+            world
+                .get(id)
+                .is_some_and(|i| i.class() == ClassName::Animator)
+        })
+        .filter_map(|id| world.animator(id)?.trajectory.clone())
+        .map(|trajectory| {
+            trajectory
+                .points
+                .iter()
+                .map(|point| {
+                    let at = Vec3::new(point.position.x, point.position.y, point.position.z);
+                    let facing = Vec3::new(-point.facing.sin(), 0.0, -point.facing.cos());
+                    (at, facing)
+                })
+                .collect::<Vec<_>>()
+        })
+        .filter(|points| {
+            points
+                .first()
+                .is_some_and(|(at, _)| (*at - eye).length() < SKELETON_DISTANCE)
+        })
+        .collect()
+}
+
+/// Draws predicted `paths`.
+pub(super) fn paint_paths(painter: &egui::Painter, screen: &Screen, paths: &[Vec<(Vec3, Vec3)>]) {
+    let stroke = egui::Stroke::new(2.0, PATH_COLOR);
+    for path in paths {
+        for pair in path.windows(2) {
+            if let Some(line) = screen.line(pair[0].0, pair[1].0) {
+                painter.line_segment(line, stroke);
+            }
+        }
+        for &(at, facing) in path {
+            if let Some(dot) = screen.point(at) {
+                painter.circle_filled(dot, 3.0, PATH_COLOR);
+            }
+            if let Some(line) = screen.line(at, at + facing * FACING_TICK) {
+                painter.line_segment(line, egui::Stroke::new(1.5, PATH_COLOR.gamma_multiply(0.8)));
+            }
+        }
+    }
 }
 
 /// Draws `skeletons`, the ones in or holding the `selection` brighter.
@@ -174,6 +229,27 @@ mod tests {
             Vec3::new(10_000.0, 0.0, 0.0),
         );
         assert!(far.is_empty());
+    }
+
+    #[test]
+    fn an_animators_predicted_path_is_drawn_from_its_points() {
+        let (mut world, _, part) = noodle();
+        let animator = world.create(ClassName::Animator).unwrap();
+        world.set_parent(animator, Some(part)).unwrap();
+        assert!(paths(&world, Vec3::ZERO).is_empty());
+        let point = |time: f32, z: f32| axcenity_core::TrajectoryPoint {
+            time,
+            position: Vector3::new(10.0, 0.0, z),
+            facing: 0.0,
+        };
+        world.animator_mut(animator).unwrap().trajectory = Some(axcenity_core::Trajectory {
+            points: vec![point(0.0, 0.0), point(0.5, -1.0), point(1.0, -2.0)],
+        });
+        let drawn = paths(&world, Vec3::ZERO);
+        assert_eq!(drawn.len(), 1);
+        assert_eq!(drawn[0].len(), 3);
+        assert_eq!(drawn[0][2].0, Vec3::new(10.0, 0.0, -2.0));
+        assert!((drawn[0][0].1 - Vec3::NEG_Z).length() < 1e-6, "0 faces -Z");
     }
 
     #[test]
