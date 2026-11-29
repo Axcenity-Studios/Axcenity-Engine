@@ -577,8 +577,8 @@ pub(super) struct GpuMesh {
     pub(super) cap_index_count: u32,
     /// Its corners, for [`RenderStats::vertices`](crate::RenderStats::vertices).
     pub(super) vertex_count: u32,
-    /// 16-bit for the built-in shapes, 32-bit for callers' meshes, which
-    /// can have more than 65,536 corners.
+    /// 16-bit for the built-in shapes and for callers' meshes of up to
+    /// 65,536 corners (`gpu::index_format_for`), 32-bit for larger ones.
     pub(super) index_format: wgpu::IndexFormat,
     /// The caller's [`MeshSource::version`] these vertices are of.
     pub(super) version: u64,
