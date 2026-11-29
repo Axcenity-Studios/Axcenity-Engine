@@ -20,7 +20,8 @@ pub struct Machine {
     /// The processor's name, e.g. "AMD Ryzen 9 9950X3D 16-Core Processor".
     #[serde(default)]
     pub cpu: Option<String>,
-    /// Physical cores, where the system says (Linux).
+    /// Physical cores, where the system says: `/proc/cpuinfo` on Linux,
+    /// `Win32_Processor` on Windows, `hw.physicalcpu` on macOS.
     #[serde(default)]
     pub cpu_cores: Option<u32>,
     /// Threads the process may run at once.
@@ -88,15 +89,14 @@ fn read() -> Machine {
                 ],
             )
             .and_then(|text| registry_value(&text, "ProcessorNameString"));
-            machine.memory_bytes = run(
+            // One PowerShell for both, as each start takes a while.
+            let (memory, cores) = run(
                 "powershell",
-                &[
-                    "-NoProfile",
-                    "-Command",
-                    "(Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory",
-                ],
+                &["-NoProfile", "-Command", WINDOWS_MEMORY_AND_CORES],
             )
-            .and_then(|text| text.trim().parse().ok());
+            .map_or((None, None), |text| windows_memory_and_cores(&text));
+            machine.memory_bytes = memory;
+            machine.cpu_cores = cores;
             machine.os_version = run("cmd", &["/C", "ver"])
                 .map(|text| text.trim().to_owned())
                 .filter(|text| !text.is_empty());
@@ -106,12 +106,34 @@ fn read() -> Machine {
                 .map(|text| text.trim().to_owned());
             machine.memory_bytes =
                 run("sysctl", &["-n", "hw.memsize"]).and_then(|text| text.trim().parse().ok());
+            machine.cpu_cores = run("sysctl", &["-n", "hw.physicalcpu"])
+                .and_then(|text| text.trim().parse().ok())
+                .filter(|&cores| cores > 0);
             machine.os_version =
                 run("sw_vers", &["-productVersion"]).map(|text| format!("macOS {}", text.trim()));
         }
         _ => {}
     }
     machine
+}
+
+/// The memory in bytes, then the physical cores of every processor, one a
+/// line.
+const WINDOWS_MEMORY_AND_CORES: &str = "(Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory; \
+     (Get-CimInstance Win32_Processor | Measure-Object -Property NumberOfCores -Sum).Sum";
+
+/// [`WINDOWS_MEMORY_AND_CORES`]'s two lines; either can be missing.
+fn windows_memory_and_cores(output: &str) -> (Option<u64>, Option<u32>) {
+    let mut lines = output
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty());
+    let memory = lines.next().and_then(|line| line.parse().ok());
+    let cores = lines
+        .next()
+        .and_then(|line| line.parse().ok())
+        .filter(|&cores| cores > 0);
+    (memory, cores)
 }
 
 /// A command's output, or `None` if it couldn't run or failed.
@@ -216,6 +238,20 @@ mod tests {
             Some("AMD Ryzen 9 9950X3D 16-Core Processor")
         );
         assert_eq!(registry_value(output, "Missing"), None);
+    }
+
+    #[test]
+    fn windows_memory_and_cores_come_from_one_powershell() {
+        assert_eq!(
+            windows_memory_and_cores("68496162816\r\n16\r\n"),
+            (Some(68_496_162_816), Some(16))
+        );
+        assert_eq!(
+            windows_memory_and_cores("68496162816\r\n"),
+            (Some(68_496_162_816), None)
+        );
+        assert_eq!(windows_memory_and_cores("\r\n"), (None, None));
+        assert_eq!(windows_memory_and_cores("x\r\n0\r\n"), (None, None));
     }
 
     #[test]
