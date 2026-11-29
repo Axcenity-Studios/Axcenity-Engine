@@ -269,6 +269,8 @@ impl EditorApp {
         let loading_screen = project.manifest.loading_screen.clone();
         let branding = project.manifest.branding.clone();
         self.profiler.set_budget(project.manifest.memory_budget);
+        self.profiler
+            .set_project(Some(&project.folder), &project.manifest.name);
         self.output.info(format!(
             "Opened \"{}\" from `{}`: {} objects, {scripts} {}. Press Play (F5) \
              to run it.",
@@ -421,6 +423,7 @@ impl EditorApp {
         self.data_tables = DataTableStudio::default();
         self.materials = Default::default();
         self.asset_check.clear();
+        self.advisor.clear();
         self.replace_world(project.world);
         // A session hosted from here that stopped without ending (TC6).
         self.recover_team_session();
@@ -640,7 +643,15 @@ impl EditorApp {
                 self.pending_focus_lost = None;
                 self.last_frame = None;
                 self.game_keys = GameKeys::default();
+                let scene = self.project.as_ref().map_or(String::new(), |project| {
+                    project
+                        .level
+                        .clone()
+                        .unwrap_or_else(|| project.start_level.clone())
+                });
+                self.profiler.set_scene(&scene);
                 self.profiler.start();
+                self.advisor_play_started();
                 // A breakpoint in a script's first run pauses before any frame.
                 self.tabs.take_breakpoints_changed();
                 self.follow_pause();
@@ -838,6 +849,7 @@ impl EditorApp {
             if self.profiler.scripts_recording() {
                 self.profiler.record_scripts(session.script_profile());
             }
+            self.advisor.play_stopped(session.server().world());
             self.viewport.clear_particles();
             self.viewport.clear_ui();
             self.pending_emits.clear();
@@ -1079,6 +1091,7 @@ impl EditorApp {
             }
             self.profiler.record_game(cost, session.load());
         }
+        self.advisor.play_frame(session.server().world(), seconds);
         // The Scripts tab: recording follows its Record button.
         session.set_script_profiling(self.profiler.scripts_recording());
         if self.profiler.take_clear_scripts() {
@@ -1379,6 +1392,7 @@ impl EditorApp {
         *self.animation = AnimationStudio::default();
         self.layer_view = Default::default();
         self.asset_check.clear();
+        self.advisor.clear();
         // The session was this project's (or ended for good with it).
         self.leave_team_session();
         self.project = None;

@@ -103,7 +103,7 @@ impl OcclusionPasses {
                     targets: &[Some(OCCLUSION_FORMAT.into())],
                 }),
                 multiview_mask: None,
-                cache: None,
+                cache: crate::pipeline_cache::of(device).as_ref(),
             })
         };
         Self {
@@ -343,6 +343,6 @@ pub(super) fn create_edge_pipeline(
             })],
         }),
         multiview_mask: None,
-        cache: None,
+        cache: crate::pipeline_cache::of(device).as_ref(),
     })
 }

@@ -16,6 +16,7 @@ axcenity-character.workspace = true
 axcenity-collab.workspace = true
 axcenity-convert.workspace = true
 axcenity-core.workspace = true
+axcenity-editor-advisor.workspace = true
 axcenity-editor-benchmark.workspace = true
 axcenity-editor-kit.workspace = true
 axcenity-editor-model-studio.workspace = true
@@ -38,6 +39,7 @@ axcenity-repo.workspace = true
 axcenity-teamwork.workspace = true
 axcenity-release.workspace = true
 # Its debug views (View > View Mode) are the editor's only; the player leaves them out.
+axcenity-perf-report.workspace = true
 axcenity-render = { workspace = true, features = ["debug-views"] }
 axcenity-save.workspace = true
 axcenity-scene.workspace = true

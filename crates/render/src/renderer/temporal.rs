@@ -329,7 +329,7 @@ impl TemporalPasses {
                         targets: &[Some(format.into())],
                     }),
                     multiview_mask: None,
-                    cache: None,
+                    cache: crate::pipeline_cache::of(device).as_ref(),
                 })
             };
         let camera_motion = fullscreen(
@@ -437,7 +437,7 @@ fn moving_pipeline(
             targets: &[Some(MOTION_FORMAT.into())],
         }),
         multiview_mask: None,
-        cache: None,
+        cache: crate::pipeline_cache::of(device).as_ref(),
     })
 }
 

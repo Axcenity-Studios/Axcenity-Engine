@@ -9,6 +9,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::DynamicResolution;
+
 /// A quality preset. Each sets every graphics setting that has no override.
 #[derive(
     Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize,
@@ -37,7 +39,7 @@ impl Quality {
 
 /// How many projected decals are drawn, nearest the camera first, and how
 /// far from it: they follow the quality preset, and Low draws none.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 pub struct DecalLimits {
     pub count: u32,
     /// Studs from the camera past which a decal isn't drawn, fading out
@@ -732,7 +734,7 @@ pub const POINT_SHADOW_FACES: u32 = 6;
 /// How much real-time GI traces each frame (roadmap R18.4): how many light
 /// probes, and the size of each of a probe's six faces in texels per side.
 /// It follows the preset while real-time GI is on.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize)]
 pub struct RealtimeGiTier {
     pub probes_per_frame: u32,
     pub face_size: u32,
@@ -792,6 +794,11 @@ pub struct GraphicsSettings {
     /// always drawn at the output's size.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub render_scale: Option<f32>,
+    /// Dynamic resolution (PI-4, off unless set): a frame rate the render
+    /// scale moves to hold between its lowest and highest, while the GPU
+    /// is what holds frames back. In place of `render_scale` while on.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dynamic_resolution: Option<DynamicResolution>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub texture_quality: Option<TextureQuality>,
     /// The most GPU memory textures may take, in megabytes (MiB). Over it,
@@ -1356,11 +1363,22 @@ impl GraphicsSettings {
             );
         }
         let texture_budget = u64::from(self.texture_budget_on(capabilities)) * 1024 * 1024;
+        let dynamic_resolution = self.dynamic_resolution.map(|dynamic| dynamic.checked());
+        if dynamic_resolution.is_some() && !capabilities.timestamp_queries {
+            notes.push(
+                "Dynamic resolution is off: this GPU can't time its frames, so the render scale \
+                 stays where it is."
+                    .to_owned(),
+            );
+        }
+        let dynamic_resolution = dynamic_resolution.filter(|_| capabilities.timestamp_queries);
         EffectiveGraphics {
             shadow_quality,
             shadow_distance: self.shadow_distance(),
             post_processing: self.post_processing(),
-            render_scale: self.render_scale(),
+            render_scale: dynamic_resolution
+                .map_or(self.render_scale(), |dynamic| dynamic.max_scale),
+            dynamic_resolution,
             texture_quality: self.texture_quality(),
             texture_budget,
             mesh_budget: texture_budget / MESH_BUDGET_SHARE,
@@ -1463,16 +1481,21 @@ impl Default for Capabilities {
 }
 
 /// The graphics values the renderer uses, from
-/// [`GraphicsSettings::effective`].
-#[derive(Clone, Debug, PartialEq)]
+/// [`GraphicsSettings::effective`]. Serialized into performance reports:
+/// what a run really drew with.
+#[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct EffectiveGraphics {
     pub shadow_quality: ShadowQuality,
     /// The farthest shadows reach, in studs (a ceiling on the world's).
     pub shadow_distance: f32,
     pub post_processing: bool,
     /// The scene's size as a fraction of the output's. A scene too big for
-    /// the GPU's textures is drawn at the largest size it can hold.
+    /// the GPU's textures is drawn at the largest size it can hold. Under
+    /// dynamic resolution, the highest it may be (where it starts).
     pub render_scale: f32,
+    /// Dynamic resolution's setting, checked (`DynamicResolution::checked`),
+    /// or `None` while it's off or the GPU can't time its frames.
+    pub dynamic_resolution: Option<DynamicResolution>,
     pub texture_quality: TextureQuality,
     /// The most bytes textures may take on the GPU.
     pub texture_budget: u64,
@@ -1989,6 +2012,11 @@ mod tests {
             shadow_distance: Some(80.0),
             post_processing: Some(false),
             render_scale: Some(0.5),
+            dynamic_resolution: Some(DynamicResolution {
+                target_fps: 90.0,
+                min_scale: 0.6,
+                max_scale: 1.2,
+            }),
             texture_quality: Some(TextureQuality::Quarter),
             texture_budget: Some(300),
             anti_aliasing: Some(AntiAliasing::Fxaa),
@@ -2635,6 +2663,7 @@ mod tests {
                         shadow_distance: Some(60.0),
                         post_processing: post,
                         render_scale: Some(0.5),
+                        dynamic_resolution: None,
                         texture_quality: Some(TextureQuality::Half),
                         texture_budget: Some(200),
                         anti_aliasing,
@@ -2736,5 +2765,42 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn dynamic_resolution_starts_at_its_highest_and_needs_gpu_times() {
+        let settings = GraphicsSettings {
+            render_scale: Some(0.6),
+            dynamic_resolution: Some(DynamicResolution {
+                target_fps: 1000.0,
+                min_scale: 0.7,
+                max_scale: 1.25,
+            }),
+            ..GraphicsSettings::default()
+        };
+        let timed = Capabilities {
+            timestamp_queries: true,
+            ..Capabilities::default()
+        };
+        let effective = settings.effective(&timed);
+        let dynamic = effective.dynamic_resolution.unwrap();
+        assert_eq!(dynamic.target_fps, 360.0, "checked");
+        assert_eq!(
+            effective.render_scale, 1.25,
+            "its highest, not the fixed scale"
+        );
+        let untimed = Capabilities {
+            timestamp_queries: false,
+            ..Capabilities::default()
+        };
+        let effective = settings.effective(&untimed);
+        assert_eq!(effective.dynamic_resolution, None);
+        assert_eq!(effective.render_scale, 0.6, "the fixed scale stays");
+        assert!(
+            effective
+                .notes
+                .iter()
+                .any(|note| note.contains("Dynamic resolution"))
+        );
     }
 }

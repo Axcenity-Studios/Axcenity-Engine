@@ -380,3 +380,79 @@ fn bench_upscaling() {
         }
     }
 }
+
+#[test]
+fn dynamic_resolution_lowers_the_scene_and_keeps_the_output_size() {
+    // Dynamic resolution needs the GPU's times: a device with timestamps.
+    let instance = crate::adapters::instance();
+    let Ok(adapter) = pollster::block_on(crate::adapters::adapter(&instance, None)) else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    if !adapter.features().contains(wgpu::Features::TIMESTAMP_QUERY) {
+        eprintln!("skipped: the adapter has no timestamps");
+        return;
+    }
+    let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
+        required_features: wgpu::Features::TIMESTAMP_QUERY,
+        ..Default::default()
+    }))
+    .unwrap();
+    let (width, height) = (192, 128);
+    let mut renderer = TextureRenderer::new(&device, &queue, width, height);
+    // A frame rate no GPU here holds at this size: it comes down.
+    let settings = GraphicsSettings {
+        dynamic_resolution: Some(crate::DynamicResolution {
+            target_fps: 360.0,
+            min_scale: 0.5,
+            max_scale: 1.0,
+        }),
+        ..GraphicsSettings::default()
+    };
+    renderer.set_graphics(&settings);
+    assert_eq!(
+        renderer.graphics().render_scale,
+        1.0,
+        "it starts at the highest"
+    );
+    let list = tilted_block();
+    let mut scales = Vec::new();
+    for _ in 0..80 {
+        renderer.render(&list).unwrap();
+        device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+        scales.push(renderer.steer_resolution(None).unwrap());
+        if renderer
+            .stats()
+            .gpu_time
+            .is_some_and(|time| time.as_secs_f32() < 0.002)
+        {
+            eprintln!("skipped: this GPU draws it inside 2 ms");
+            return;
+        }
+    }
+    let (scale, _, average) = renderer.resolution_steering().unwrap();
+    assert!(scale < 1.0, "{scales:?}");
+    assert!(average < 1.0 && average >= scale);
+    assert!(scales.iter().all(|&scale| (0.5..=1.0).contains(&scale)));
+    // The scene is drawn at the scale; the picture stays the output's size.
+    renderer.render(&list).unwrap();
+    let expected = scene::scene_size(
+        (width, height),
+        renderer.graphics(),
+        renderer.capabilities(),
+    );
+    assert_eq!(renderer.scene.frame_targets.size, expected);
+    assert!(expected.0 < width);
+    assert_eq!(renderer.read_pixels().len(), (width * height * 4) as usize);
+    // New settings keep the scale it found, within their range.
+    renderer.set_graphics(&GraphicsSettings {
+        shadow_distance: Some(50.0),
+        ..settings.clone()
+    });
+    assert_eq!(renderer.graphics().render_scale, scale);
+    // Off, the render scale is the settings' again.
+    renderer.set_graphics(&GraphicsSettings::default());
+    assert_eq!(renderer.graphics().render_scale, 1.0);
+    assert!(renderer.resolution_steering().is_none());
+    assert_eq!(renderer.steer_resolution(None), None);
+}

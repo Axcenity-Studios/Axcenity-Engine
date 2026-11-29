@@ -120,6 +120,30 @@ Animator:ResetTrigger(name: string): ()
 
 Clears a Trigger that no transition has used yet.
 
+#### SetTrajectory
+
+```luau
+Animator:SetTrajectory(velocity: Vector3, facing: Vector3?): ()
+```
+
+Says where the character means to go, for its predicted path (motion matching): `velocity` in studs a second across the ground, and the way to face (the way it goes if left out). It stays until `ClearTrajectory`; until then a Humanoid doesn't set it from its controller.
+
+#### ClearTrajectory
+
+```luau
+Animator:ClearTrajectory(): ()
+```
+
+Forgets the velocity `SetTrajectory` gave; a Humanoid's Animator follows its controller again.
+
+#### GetTrajectory
+
+```luau
+Animator:GetTrajectory(): { { Time: number, Position: Vector3, Facing: Vector3 } }
+```
+
+The character's predicted path at the last frame: a list of points, the first for now and then a third, two thirds and one second ahead, each with `Time` (seconds ahead), `Position` and `Facing` (the way it looks). Empty while nothing says where it means to go.
+
 #### SetLayerWeight
 
 ```luau

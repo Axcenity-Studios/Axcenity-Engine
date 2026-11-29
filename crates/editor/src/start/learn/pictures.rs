@@ -63,7 +63,7 @@ pub(in crate::start) fn draw(ui: &mut egui::Ui, picture: Picture) {
     let code = match picture {
         Picture::Code { code, .. } => Some(lua_syntax::layout_job(
             code,
-            FontId::monospace(12.0),
+            FontId::monospace(theme::type_scale::SMALL),
             ui.visuals(),
         )),
         _ => None,
@@ -483,9 +483,11 @@ impl Pen<'_> {
             .collect::<Vec<_>>()
             .join("\n");
         let top = body.top() + 12.0;
-        let numbers =
-            self.painter
-                .layout_no_wrap(numbers, FontId::monospace(12.0), palette.text_muted);
+        let numbers = self.painter.layout_no_wrap(
+            numbers,
+            FontId::monospace(theme::type_scale::SMALL),
+            palette.text_muted,
+        );
         let gutter = body.left() + 34.0;
         self.painter.galley(
             pos2(gutter - 8.0 - numbers.size().x, top),
@@ -512,7 +514,7 @@ impl Pen<'_> {
                 pos2(rect.left() + 32.0, y),
                 egui::Align2::LEFT_CENTER,
                 *line,
-                FontId::monospace(12.0),
+                FontId::monospace(theme::type_scale::SMALL),
                 palette.text,
             );
         }
@@ -716,7 +718,7 @@ impl Pen<'_> {
             label,
             egui::Align2::LEFT_CENTER,
             "Pad.Touched",
-            FontId::monospace(12.0),
+            FontId::monospace(theme::type_scale::SMALL),
             palette.accent_text,
         );
         self.text(

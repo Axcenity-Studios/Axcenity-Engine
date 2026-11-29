@@ -46,6 +46,9 @@ pub struct SyncStats {
     pub full_sync: bool,
     /// How many parts the write-back looked at.
     pub parts_written: usize,
+    /// How many parts the sync looked at to find what changed: every part,
+    /// unless the World could say which ones were revised (PI-17).
+    pub parts_looked: usize,
 }
 
 /// The Workspace's `Gravity` in studs a second squared, or [`GRAVITY`] if
