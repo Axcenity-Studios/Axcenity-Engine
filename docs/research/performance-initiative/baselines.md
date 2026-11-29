@@ -124,3 +124,20 @@ Container (4 vCPU, lavapipe), release builds of `perf/scalability-limits` (on to
 | 64 | 8.74 | 53.0 | 283 | 6.21 / 280 | 2.26 | 5.0 | 3.5 | 73,466 | 239 KB |
 
 From the timelines: every twelfth frame (the streaming tick, 0.2 s) costs about 0.75 ms a player in Network send, all on that one frame (26 to 29 ms at 32 players, 46 to 77 ms at 64); and the teleport wave's three frames cost 63 / 45 / 45 ms at 16 players, 129 / 88 / 85 at 32 and 280 / 178 / 174 at 64. See [matrix.md](matrix.md#pi-13-where-existing-systems-stop-scaling) for what each limit is.
+
+### PI-12: players' streaming ticks and teleport waves
+
+Container, release builds of `perf/scalability-limits` (before) and `perf/player-ticks` (after), run back to back in turn, two rounds each, the same command as PI-13's player rows (`--bench 600 --bench-clients <n> --max-players 128 --no-port-map` on the streaming world, whose tour teleports every player at once every 5 s). Averages of the two rounds. The container's run-to-run spread between two runs of the same build was up to 10% in the median at 64 players, so median changes under that are noise.
+
+| Players | | Mean frame | Median | p95 | Worst | Network send median | 1% low | 0.1% low |
+|---|---|---|---|---|---|---|---|---|
+| 1 | before | 5.21 ms | 5.10 | 6.4 | 23.4 | 3.03 | 81.2 fps | 56.5 |
+| 1 | after | 5.03 | 4.86 | 6.6 | 33.7 | 2.83 | 72.3 | 37.6 |
+| 8 | before | 6.09 | 5.39 | 11.0 | 37.2 | 3.19 | 33.9 | 27.0 |
+| 8 | after | 6.04 | 5.47 | 8.1 | 27.5 | 3.31 | 43.9 | 36.5 |
+| 16 | before | 7.96 | 6.01 | 17.4 | 72.1 | 3.70 | 17.2 | 13.9 |
+| 16 | after | 7.27 | 6.16 | 12.5 | 48.4 | 3.90 | 29.9 | 22.0 |
+| 64 | before | 20.67 | 13.78 | 58.7 | 283.8 | 9.85 | 4.8 | 3.6 |
+| 64 | after | 17.71 | 14.30 | 36.2 | 64.7 | 10.72 | 18.3 | 15.4 |
+
+With one player nothing is spread, and the teleport frames are the same before and after; its worst frames are single frames of other work (a physics step of 28 and 42 ms, once each, in the before and the after runs), which the 0.1% low of 600 frames is. Spreading the ticks alone (the first build of the branch, before a tick looked only at what comes and goes) raised the median by 11 to 18% at 16 and 64 players, since every frame then carried a share of the ticks: each player's tick cost 0.6 ms in `reconcile` (0.19 of it choosing units, timed inside), and that's what the second change took out. What's left in the worst frames at 64 players: the frame every player's region request lands in (every player hurried at once, about 58 ms) and the frames of the wave's creates (43 to 63 ms).
