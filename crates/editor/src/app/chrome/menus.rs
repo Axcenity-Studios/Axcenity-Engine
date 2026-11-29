@@ -1,4 +1,5 @@
 use super::*;
+use crate::widgets::Tip;
 
 impl EditorApp {
     /// The header, which is also the window's title bar, like VS Code's (see
@@ -179,7 +180,7 @@ impl EditorApp {
             widgets::section_label(ui, "Project");
             if ui
                 .button(item(ui, icons::FILE_PLUS, "New Project…"))
-                .on_hover_text("Close this project and make a new one.")
+                .tip("Close this project and make a new one.")
                 .clicked()
             {
                 self.request_and_go_ahead(ui.ctx(), Discard::NewProject);
@@ -209,9 +210,7 @@ impl EditorApp {
                     editing,
                     egui::Button::new(item(ui, icons::PUSH_PIN, "Save Checkpoint…")),
                 )
-                .on_hover_text(
-                    "Save with a message, and keep that version however many saves follow.",
-                )
+                .tip("Save with a message, and keep that version however many saves follow.")
                 .clicked()
             {
                 self.version_history.open_for_checkpoint();
@@ -221,9 +220,7 @@ impl EditorApp {
                     editing,
                     egui::Button::new(item(ui, icons::ARCHIVE, "Back Up Project")),
                 )
-                .on_hover_text(
-                    "Write a .zip of the project to its backup folder (asked the first time).",
-                )
+                .tip("Write a .zip of the project to its backup folder (asked the first time).")
                 .clicked()
             {
                 self.back_up_project(false);
@@ -233,7 +230,7 @@ impl EditorApp {
                     editing,
                     egui::Button::new(item(ui, icons::COPY_SIMPLE, "Save as Template…")),
                 )
-                .on_hover_text(
+                .tip(
                     "Keep this project as a starting point that New Project offers under \
                      Your templates.",
                 )
@@ -246,7 +243,7 @@ impl EditorApp {
                     self.project.is_some(),
                     egui::Button::new(item(ui, icons::GAME_CONTROLLER, "Input…")),
                 )
-                .on_hover_text(
+                .tip(
                     "The game's actions (Move, Jump, Interact…) and the keys, mouse \
                          buttons and controller buttons bound to each.",
                 )
@@ -270,7 +267,7 @@ impl EditorApp {
             let import = egui::Button::new(item(ui, icons::FILE_ARROW_DOWN, "Import…"));
             if ui
                 .add_enabled(editing, import)
-                .on_hover_text(IMPORT_HOVER)
+                .tip(IMPORT_HOVER)
                 .on_disabled_hover_text(not_editing)
                 .clicked()
             {
@@ -284,7 +281,7 @@ impl EditorApp {
                     editing && self.team.is_none(),
                     egui::Button::new(item(ui, icons::SHARE_NETWORK, "Start Collaborate Session…")),
                 )
-                .on_hover_text("Host a session others can join with an invite link.")
+                .tip("Host a session others can join with an invite link.")
                 .clicked()
             {
                 self.share_with_team_create();
@@ -294,14 +291,14 @@ impl EditorApp {
                     editing && self.team.is_none(),
                     egui::Button::new(item(ui, icons::SIGN_IN, "Join Collaborate Session…")),
                 )
-                .on_hover_text("Join someone's session with their invite link.")
+                .tip("Join someone's session with their invite link.")
                 .clicked()
             {
                 self.join_team_create();
             }
             if ui
                 .button(item(ui, icons::GEAR, "Set Up Collaborate…"))
-                .on_hover_text("Get Tailscale ready so people anywhere can join your sessions.")
+                .tip("Get Tailscale ready so people anywhere can join your sessions.")
                 .clicked()
             {
                 self.set_up_collaborate();
@@ -329,7 +326,7 @@ impl EditorApp {
                     self.project.is_some(),
                     egui::Button::new(item(ui, icons::MAGNIFYING_GLASS, "Check Assets")),
                 )
-                .on_hover_text(
+                .tip(
                     "Scan the open project for missing files, invalid references, \
                          import failures, and broken dependencies.",
                 )
@@ -343,7 +340,7 @@ impl EditorApp {
                     self.project.is_some(),
                     egui::Button::new(item(ui, icons::SPARKLE, "Set Up VS Code Autocomplete")),
                 )
-                .on_hover_text(
+                .tip(
                     "Add the engine's API to this project for luau-lsp, so VS Code \
                          autocompletes it and checks scripts as Luau.",
                 )
@@ -478,7 +475,7 @@ impl EditorApp {
                         );
                         if ui
                             .add(entry)
-                            .on_hover_text("Show or hide it. Drag a panel by its tab to move it.")
+                            .tip("Show or hide it. Drag a panel by its tab to move it.")
                             .clicked()
                         {
                             self.layout.toggle(pane);
@@ -489,7 +486,7 @@ impl EditorApp {
             ui.separator();
             if ui
                 .button(item(ui, icons::ARROW_COUNTER_CLOCKWISE, "Reset Layout"))
-                .on_hover_text("Put every panel back where it starts.")
+                .tip("Put every panel back where it starts.")
                 .clicked()
             {
                 self.layout.reset();
@@ -500,7 +497,7 @@ impl EditorApp {
             ui.separator();
             if ui
                 .button(item(ui, icons::STAR, "New Ribbon Tab…"))
-                .on_hover_text("Make your own ribbon tab from any of the ribbon's groups.")
+                .tip("Make your own ribbon tab from any of the ribbon's groups.")
                 .clicked()
             {
                 self.ribbon_tabs.edit(None);
@@ -518,7 +515,7 @@ impl EditorApp {
         ui.menu_button("Debug", |ui| {
             if ui
                 .button(item(ui, icons::GAUGE, "Graphics Benchmark…"))
-                .on_hover_text(
+                .tip(
                     "Measure how this computer draws the viewport and get recommended \
                          editor graphics settings. Changes nothing until you apply them.",
                 )
@@ -531,7 +528,7 @@ impl EditorApp {
                     project,
                     egui::Button::new(item(ui, icons::BONE, "Animator Inspector…")),
                 )
-                .on_hover_text(
+                .tip(
                     "During Play, watch the selected Animator live: its state, blends, \
                          layers, tracks, parameters and the events it fires.",
                 )
@@ -546,7 +543,7 @@ impl EditorApp {
                 let panic = egui::Button::new(item(ui, icons::WARNING, "Panic during Play"));
                 if ui
                     .add_enabled(self.playing(), panic)
-                    .on_hover_text(
+                    .tip(
                         "Makes the engine panic on the next frame, to check that \
                              Play stops and reports it instead of closing the editor.",
                     )
@@ -564,7 +561,7 @@ impl EditorApp {
                     self.project.is_some(),
                     egui::Button::selectable(self.learn_open, item(ui, icons::BOOK_OPEN, "Learn")),
                 )
-                .on_hover_text("Tutorials and the API Reference, beside your project")
+                .tip("Tutorials and the API Reference, beside your project")
                 .on_disabled_hover_text("Learn is on the start screen until a project is open.")
                 .clicked()
             {
@@ -572,7 +569,7 @@ impl EditorApp {
             }
             if ui
                 .button(item(ui, icons::GIT_BRANCH, "Version Explorer"))
-                .on_hover_text(
+                .tip(
                     "This build's version, the releases, features, known issues, \
                          and what changed between two versions",
                 )
@@ -645,7 +642,7 @@ impl EditorApp {
             for mode in ViewMode::all() {
                 let item =
                     egui::Button::selectable(self.view_mode == mode, plain(ui, mode.label()));
-                if ui.add(item).on_hover_text(mode.hint()).clicked() {
+                if ui.add(item).tip(mode.hint()).clicked() {
                     self.view_mode = mode;
                     ui.close();
                 }
@@ -660,7 +657,7 @@ impl EditorApp {
                 icons::SLIDERS,
                 "Viewport Settings…",
             ))
-            .on_hover_text("All of these, and the grid's strength, in Settings.")
+            .tip("All of these, and the grid's strength, in Settings.")
             .clicked()
         {
             self.settings.open = true;
@@ -710,7 +707,7 @@ impl EditorApp {
             if let Some((mut on, mut ray_traced)) = switches {
                 if ui
                     .checkbox(&mut on, "Developer Console (F9)")
-                    .on_hover_text(
+                    .tip(
                         "Built games open the Developer Console with F9: the log, stats and \
                          commands. Play in the editor and --dev have it anyway.",
                     )
@@ -720,7 +717,7 @@ impl EditorApp {
                 }
                 if ui
                     .checkbox(&mut ray_traced, "Ray Traced Look by Default")
-                    .on_hover_text(
+                    .tip(
                         "A built game's first start on a GPU that can ray trace turns on \
                          hardware ray tracing with ray traced shadows and ambient occlusion. \
                          Players can change it after (UserGameSettings.HardwareRayTracing).",
@@ -758,12 +755,7 @@ impl EditorApp {
                 .get(&name)
                 .map(|profile| profile.describe())
                 .unwrap_or_default();
-            if ui
-                .radio(name == picked, name.as_str())
-                .on_hover_text(tip)
-                .clicked()
-                && name != picked
-            {
+            if ui.radio(name == picked, name.as_str()).tip(tip).clicked() && name != picked {
                 chosen = Some(name);
             }
         }
@@ -865,7 +857,7 @@ impl EditorApp {
             let mut wait = loading.wait_for_script;
             if ui
                 .checkbox(&mut wait, "Wait for a script")
-                .on_hover_text(
+                .tip(
                     "Stays up until a LocalScript calls \
                      game:GetService(\"ReplicatedFirst\"):RemoveDefaultLoadingScreen()",
                 )
@@ -902,7 +894,7 @@ fn undo_history(ui: &mut egui::Ui, history: &crate::history::History) -> Option<
             .color(palette.text_weak);
         if ui
             .button(text)
-            .on_hover_text("Undone. Click to redo every step up to this one.")
+            .tip("Undone. Click to redo every step up to this one.")
             .clicked()
         {
             jump = Some(index as isize + 1);
@@ -918,7 +910,7 @@ fn undo_history(ui: &mut egui::Ui, history: &crate::history::History) -> Option<
                 icons::ARROW_COUNTER_CLOCKWISE,
                 *label,
             ))
-            .on_hover_text("Click to undo this step and every step after it.")
+            .tip("Click to undo this step and every step after it.")
             .clicked()
         {
             jump = Some(-(index as isize + 1));
