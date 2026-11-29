@@ -916,6 +916,24 @@ impl ControllerDoc {
             }
         });
         ui.horizontal_wrapped(|ui| {
+            ui.label("How");
+            for (mode, label, hint) in [
+                (
+                    axcenity_anim::BlendMode::Crossfade,
+                    "Crossfade",
+                    "Both states play over the blend, the new one counting more and more",
+                ),
+                (
+                    axcenity_anim::BlendMode::Inertial,
+                    "Inertial",
+                    "Only the new state plays; the old pose's difference (and its motion) dies away on a spring. Cheaper, and feet stay planted. Layers crossfade either way.",
+                ),
+            ] {
+                ui.selectable_value(&mut transition.blend_mode, mode, label)
+                    .on_hover_text(hint);
+            }
+        });
+        ui.horizontal_wrapped(|ui| {
             ui.label("Preview the blend:");
             ui.add(egui::Slider::new(&mut self.scrub, 0.0..=1.0).show_value(false));
         });
