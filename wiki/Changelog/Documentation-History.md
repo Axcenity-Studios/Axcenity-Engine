@@ -12,6 +12,7 @@ Every change to this wiki, newest first: one line each. Keep the five newest als
 
 | Date | Pages | Change | By |
 |---|---|---|---|
+| 2026-11-29 | Rendering | Dynamic resolution (PI-4): an opt-in target frame rate the render scale moves to hold while GPU-bound; the UI stays sharp | Claude |
 | 2026-11-29 | World streaming, Known bottlenecks, Optimization log | The streaming partition follows the moves log instead of splitting the world again, and a teleport's Instances go over a few frames: worst server frame 42 → 14.5 ms (PI-7) | Claude |
 | 2026-11-29 | Networking | A server resting at its idle rate wakes at once for a packet or the next timed script task (join 0.21 → 0.06–0.08 s), and `--stats` gains mean, p99, overruns, packet wakes and memory change (PI-1b) | Claude |
 | 2026-11-29 | Coding standards, System inventory, Dependencies, Optimization log | The disk pipeline cache on Vulkan (PI-3) and its measurement: no gain on lavapipe, native Vulkan pending; its one `unsafe` call (and the ray query one) listed with the debugger's; `crc32fast` | Claude |
