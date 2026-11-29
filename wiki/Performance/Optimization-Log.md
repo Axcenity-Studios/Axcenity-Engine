@@ -22,6 +22,7 @@ Every significant optimization: the problem, its root cause, the fix, and what i
 
 | Item | PR | Area | Headline (Measured) | Machine |
 |---|---|---|---|---|
+| Video memory pass: 16-bit indices for meshes up to 65,536 corners, one copy of an image embedded in models loading together, odd-sized textures cooked to BC7/BC5 | 2026-11-29 | Render, assets, cooking | Desert Homestead, `owner-ultra`, 640 × 360, `--bench 10`, RP11's breakdown: GPU memory 2,123 → 1,872 MB (textures 1,557 → 1,324, meshes 227 → 208); the same spawn view | Container |
 | The server's work per player: each player's motion looks only at revised and unsettled parts (PI-12's rest) | 2026-11-29 | Server, networking | Streaming world, `--bench-clients`, two alternating rounds: Network send median 64 players 7.47 → 4.98 ms, 128 players 18.1 → 7.9 ms; bytes the same | Container |
 | The World's revision log; physics' sync and the query ball tree visit only what changed (PI-17) | 2026-11-29 | Core, physics | `stress:parts:high`, test runner, 3 alternating rounds: frame 4.83 → 0.097 ms (Characters 2.43 → 0.020, Physics 2.29 → 0.046); falling bodies +0.4 to +0.6% instructions, desktop timing R7 pending | Container |
 | Players' streaming ticks spread over the 0.2 s, one create budget shared by all players, ticks that look only at what comes and goes (PI-12) | 2026-11-29 | Server, networking | Streaming world, `--bench-clients 64`, container, two alternating rounds: worst frame 284 → 65 ms, 1% low 4.8 → 18.3 fps, mean 20.7 → 17.7 ms, median within noise | Cloud container |
@@ -666,3 +667,19 @@ Every significant optimization: the problem, its root cause, the fix, and what i
 | **Root cause** | One shared 0.2 s tick: every player's reconcile ran on the same frame (0.6 ms each in the container, timed inside), and a region request from anyone made everyone tick; `CREATES_PER_FRAME` (1,000) was each player's, so a wave sent everyone's at once |
 | **Solution** | Each player's own turn in the 0.2 s (`tick_offset`), a region request hurries only its player, `CREATES_PER_FRAME_ALL` (4,000) shared with the player cut short first next frame, and a tick that looks only at units coming and going while `Partition::changes` stays the same (checked against a full look through random walks and edits) |
 | **Before → after** | 64 players: worst frame 284 → 65 ms, 1% low 4.8 → 18.3 fps, mean 20.7 → 17.7 ms, median 13.8 → 14.3 (inside the container's noise); 16 players: worst 72 → 48 ms, 1% low 17 → 30 fps |
+
+### Video memory pass (2026-11-29)
+
+| | |
+|---|---|
+| **Roadmap item / PR** | Three-engine review's P2 (VRAM optimization); three PRs, merged in order: 16-bit indices, shared embedded images, odd-sized textures cooked |
+| **Evidence** | Measured (container, memory only; the frame-rate numbers there mean nothing) |
+| **Problem** | Desert Homestead took about 2.9 GB of the card in the process (Unreal 2.3, Unity 3.8). RP11's breakdown in the cloud: 2,123 MB counted, textures 1,557 (73%), meshes 227, render targets 334 (sun shadows 256) |
+| **Root cause** | A diagnostic pass over the textures held: 10 maps (Homestead's juniper atlases at 2046 × 2048, its house's iron roof at 4096 × 2665 and 2048 × 1333) weren't whole 4×4 blocks, so cooking left them RGBA, 287 MB of the 1,450 MB of surface textures; and 7 of them were copies of 2 juniper images, because models embedding the same image that loaded together each kept their own (106 MB). Meshes: every caller's mesh had 32-bit indices |
+| **Solution** | `share_embedded` returns the first image kept for those bytes (glTF and now FBX); `whole_blocks` stretches an odd-sized texture to the next multiple of 4 (at most 3 pixels, bilinear) before cooking, and old embedded notes are looked at once more (`COMPLETE` 2); `index_format_for` uploads 16-bit indices for a mesh of at most 65,536 corners (skirts too) |
+| **Affected components** | `crates/render/src/renderer/gpu.rs`, `crates/assets/src/model.rs`, `crates/assets/src/model/fbx.rs`, `crates/assets/src/cooked.rs`, `crates/cook/src/lib.rs` |
+| **Before → after** | GPU memory 2,123 → 1,872 MB: textures 1,557 → 1,324 (the 10 maps now BC7/BC5, no duplicates left), meshes 227 → 208; render targets unchanged |
+| **Method** | `axcenity-player --bench 10 --size 640x360 --graphics benchmarks/features/owner-ultra.json` on a copy of the project, memory from RP11's `memory_note`, once each; the juniper and roof maps cooked by `cook_project` first |
+| **Hardware** | Container (lavapipe) |
+| **Trade-offs** | The 10 maps are now block-compressed like the other 510 (BC7's usual small error, and a stretch of at most 3 pixels in thousands); indices and sharing draw exactly the same. Tried and left out: dropping the mip levels no pixel can read (`vram/texture-need`): bounded per item from its distance and its mesh's texture density, it saved nothing here, since from the spawn nearly every texture has some item near enough to read its top level, and a look at 116,000 items costs milliseconds whenever the camera moves. Sun shadows (4 × 4096², 256 MB) were left alone for the picture |
+| **Detail** | `docs/rendering/performance.md`, "Video memory (2026-11-29)" |
