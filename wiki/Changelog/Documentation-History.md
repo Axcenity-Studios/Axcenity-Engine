@@ -12,6 +12,7 @@ Every change to this wiki, newest first: one line each. Keep the five newest als
 
 | Date | Pages | Change | By |
 |---|---|---|---|
+| 2026-11-29 | Networking, Optimization log, Benchmark history | The dedicated server's frame rate (`--tick-rate`, `--idle-tick-rate`) and hosting numbers in `--stats` (PI-1), measured with 16 bots | Claude |
 | 2026-11-28 | Home | A link to the performance and scalability initiative's audit, matrix and roadmap (`docs/research/performance-initiative/`) | Claude |
 | 2026-11-28 | ADR-0053, ADR index, Current roadmap | The foliage, grass and seasons plan (trees with a Foliage Studio, GPU terrain grass, seasons) and its ADR: per-corner foliage data in a storage table, grass generated on the GPU | Claude |
 | 2026-11-27 | Rendering, Optimization log, Benchmark history, Known bottlenecks, Profiling, Configuration reference, File formats, Importers | Occlusion culling measured on Overgrown Street and not built (`AXCENITY_OCCLUSION_PROBE`); ScatterRule `CastShadow`; half-resolution ray traced shadows as a setting; micro-shadowing from occlusion maps; glossy leaves (`axcenity_glossy_leaf`); `AXCENITY_BAKE_PROBES` | Claude |
