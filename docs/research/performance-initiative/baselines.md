@@ -205,3 +205,30 @@ Container, release build of `perf/change-journal` on top of `b7eeaa7` (PI-8), ag
 | bodies high (10,000) [7] | 18.55 → 19.53 (+5.3%) | 1.55 → 1.60 | 15.15 → 15.55 (+2.7%) | 28.0 → 26.7 |
 
 With nothing moving, a frame no longer grows with the parts: the physics sync looks at what the log names and one character's two rays search the ball tree (100,000 parts: 4.8 → 0.10 ms). With thousands of bodies falling, both fall back to walking every part, so what's left is the log's note on every revision. Callgrind counts that exactly: bodies mainstream (20 frames) 6.634 → 6.661 billion instructions (+0.4%), bodies high (15 frames) 15.588 → 15.679 billion (+0.6%), all of it in `set_known_property` under physics' write-back (+2.7% of `Physics::step`). The container's wall clock moved more than that and from session to session: an earlier pair of rounds of the same note path measured bodies high 17.95 → 17.91 (−0.2%) and mainstream +0.4%, so its ±5% isn't this change's to claim. A pinned A/B on the desktop decides it (request R7) before the PR merges; above the 3% median threshold there, it goes to Paul as a trade-off.
+
+### PI-12's rest: the server's work per player
+
+Container, release builds of `origin/main` at `26b099a` (before) and `perf/replicator` (after), run one after the other, two rounds each, `axcenity-server <streaming world> --bench 600 --bench-clients <n> --max-players 300 --no-port-map` (the world's tour teleports every player every 5 s). Averages of the two rounds, ms.
+
+| Players | | Network send median | Frame median | Frame mean | Network send p95 | 1% low | Average |
+|---|---|---|---|---|---|---|---|
+| 64 | before | 7.47 | 8.81 | 13.06 | 30.2 | 18.7 fps | 76.7 fps |
+| 64 | after | 4.98 | 6.31 | 9.58 | 24.0 | 24.0 | 104.4 |
+| 128 | before | 18.06 | 20.26 | 26.42 | 44.7 | 14.4 | 38.1 |
+| 128 | after | 7.93 | 9.74 | 15.99 | 32.0 | 18.5 | 62.6 |
+
+The bytes sent are the same before and after to the byte (73,622 a frame to all at 64 players, 158,261 at 128). Where it went, by callgrind (32 bots, the difference of a 100- and a 300-frame run so the joins drop out): Network send was 41.6 million instructions a frame, 18.0 million of them each player's `MotionSender::frame` comparing every part they have with what they were sent; with the first two changes (a part they have exactly that hasn't moved skipped first; `wanted_units` testing a far unit's distance before looking it up) 27.6 million, the motion 7.4 million. The third, the motion looking only at revised and unsettled parts, took most of the rest at 128 players, where each player has the most parts. What's left per frame: `Replicator::frame_at` (about 12 million instructions on this world, once a frame whatever the players), each player's streaming tick (`Streams::for_peer`, about 0.45 million a player) and the teleport waves' frames (the p95).
+
+### R4: the disk pipeline cache on the desktop (PI-3)
+
+Fedora desktop (Ryzen 9 9950X3D, RX 9070 XT, Mesa 26.2.7 RADV), `origin/main` at `f64884729`, run by the realism thread, 2026-11-29; tables and every case's report: https://claude.ai/artifact/1fAQG36gVook4JZd3iL4YA. Two runs a case.
+
+| Case | Desert Homestead: pipelines ready | first frame | S10k: pipelines ready |
+|---|---|---|---|
+| Mesa's cache warm, ours off | 211 / 161 ms | 0.73 to 0.90 s | about 140 ms |
+| Mesa's cache warm, ours empty | 159 / 154 | the same | about 140 |
+| Mesa's cache warm, ours loaded | 147 / 145 | the same | about 140 |
+| Mesa's cache off, ours loaded | about 145 | about 1.15 s | |
+| both off | about 5.7 s | 11.96 / 11.99 s launch to first frame | 11.22 / 11.19 s |
+
+Ours is one 3.8 MB file per adapter, loaded in 3 to 4 ms. It matters only when the driver's own shader cache is cold or off (a driver update, a cleared cache): then it saves about 10 seconds of the first start. Warm, the first frame waits on assets, not pipelines.
