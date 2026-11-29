@@ -315,7 +315,7 @@ fn button(ui: &mut egui::Ui, rect: Rect, glyph: Glyph, tooltip: &str) -> egui::R
                 c,
                 egui::Align2::CENTER_CENTER,
                 theme::icons::ARROW_SQUARE_IN,
-                egui::FontId::proportional(14.0),
+                egui::FontId::proportional(theme::size::ICON_MEDIUM),
                 ink,
             );
         }

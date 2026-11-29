@@ -1137,6 +1137,12 @@ impl AssetBrowser {
             tile
         };
         let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click_and_drag());
+        crate::widgets::describe(
+            &response,
+            egui::WidgetType::Button,
+            None,
+            format!("{}, {}", entry.name, entry.kind.label()),
+        );
         let id = response.id;
         let takes = picking.filter(|picking| picking.takes(entry));
         let selected = picking.is_some_and(|picking| picking.has(entry));
@@ -1305,7 +1311,7 @@ impl AssetBrowser {
                         ghost.center(),
                         egui::Align2::CENTER_CENTER,
                         icon_of(entry),
-                        egui::FontId::proportional(28.0),
+                        egui::FontId::proportional(crate::theme::size::ICON_XL),
                         entry.kind.color(ui.visuals()),
                     );
                 }

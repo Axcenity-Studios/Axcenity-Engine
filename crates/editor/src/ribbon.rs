@@ -6,6 +6,7 @@
 use eframe::egui::{self, Color32, FontFamily, FontId};
 
 use crate::theme::{self, Density, type_scale};
+use crate::widgets::Tip;
 
 /// How tall a ribbon button is, in points, for each density.
 pub fn button_height(density: Density) -> f32 {
@@ -15,7 +16,7 @@ pub fn button_height(density: Density) -> f32 {
     }
 }
 const MIN_BUTTON_WIDTH: f32 = 46.0;
-const ICON_SIZE: f32 = 18.0;
+const ICON_SIZE: f32 = theme::size::ICON_LARGE;
 const CAPTION_HEIGHT: f32 = 13.0;
 
 /// An icon with its name under it. Use it with `ui.add` or
@@ -156,7 +157,7 @@ impl egui::Widget for RibbonButton<'_> {
                     rect.right_bottom() - egui::vec2(3.0, 2.0),
                     egui::Align2::RIGHT_BOTTOM,
                     theme::icons::CARET_DOWN,
-                    FontId::proportional(8.0),
+                    FontId::proportional(theme::size::ICON_TINY),
                     text_color,
                 );
             }
@@ -170,7 +171,7 @@ impl egui::Widget for RibbonButton<'_> {
         }
         if compact {
             // The name is only in the tooltip, so say it there first.
-            response.on_hover_text(self.label)
+            response.tip(self.label)
         } else {
             response
         }
@@ -198,7 +199,7 @@ impl egui::Widget for PinnedButton<'_> {
         let compact = theme::density(ui.ctx()) == Density::Compact;
         let icon = ui.painter().layout_no_wrap(
             self.icon.to_owned(),
-            FontId::new(14.0, theme::filled()),
+            FontId::new(theme::size::ICON_MEDIUM, theme::filled()),
             Color32::PLACEHOLDER,
         );
         let label = ui.painter().layout_no_wrap(
@@ -265,7 +266,7 @@ impl egui::Widget for PinnedButton<'_> {
             }
         }
         if compact {
-            response.on_hover_text(self.label)
+            response.tip(self.label)
         } else {
             response
         }
