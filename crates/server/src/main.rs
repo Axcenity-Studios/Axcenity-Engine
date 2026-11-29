@@ -490,8 +490,23 @@ fn main() -> Result<()> {
         if let Some(stats) = &mut stats {
             stats.frame(started.elapsed(), &laps, rate, &server.network, &server.sim);
         }
-        if let Some(rest) = frame.checked_sub(started.elapsed()) {
-            std::thread::sleep(rest);
+        // Resting at the idle rate, a packet or the next timed task wakes
+        // the server early (`rate::Rates::rest`). The scripts' clock
+        // stood at this frame's start, so the task is due that long after
+        // it.
+        let next_task = server
+            .sim
+            .scripts
+            .seconds_to_next_task()
+            .map(Duration::from_secs_f64);
+        let rest = rates.rest(started.elapsed(), rate, next_task);
+        std::thread::sleep(rest.sleep);
+        let woken = server
+            .network
+            .rest(rest.wait)
+            .context("the game socket couldn't be made non-blocking again")?;
+        if woken && let Some(stats) = &mut stats {
+            stats.woken();
         }
     }
 }
