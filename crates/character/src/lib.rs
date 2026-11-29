@@ -337,6 +337,22 @@ impl Footing {
     }
 }
 
+/// Where a character meant to go at its last step (MM2): what animation
+/// predicts its path from ([`Controllers::intent`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Intent {
+    /// Studs a second across the ground: its walk, or nothing.
+    pub velocity: Vector3,
+    /// The way it's turning to face (radians around up, 0 facing -Z), with
+    /// `AutoRotate` on; `None` keeps the way it faces.
+    pub facing: Option<f32>,
+}
+
+/// The way across the ground `(dx, dz)` goes, as a facing (0 is -Z).
+fn heading_yaw(dx: f32, dz: f32) -> Option<f32> {
+    heading(dx, dz).map(|(ux, uz)| (-ux).atan2(-uz))
+}
+
 /// A part that moves further than this between two steps has been put
 /// somewhere, not moved: what stood on it isn't carried there.
 const MAX_CARRY: f32 = 20.0;
@@ -378,6 +394,8 @@ pub struct Controllers {
     /// counts), kept until it gets there, so a turn finishes after the
     /// keys are let go.
     headings: BTreeMap<InstanceId, f32>,
+    /// Where each character stepped this frame meant to go (MM2).
+    intents: BTreeMap<InstanceId, Intent>,
     /// Where the eyes of the character that takes input are, from its
     /// posed skeleton ([`Controllers::place_eyes`]): from the middle of its
     /// feet, turned back by the way it faces, so it rides on the body.
@@ -473,6 +491,7 @@ impl Controllers {
         self.facing.retain(|id, _| world.get(*id).is_some());
         self.headings.retain(|id, _| world.get(*id).is_some());
         self.footings.retain(|id, _| world.get(*id).is_some());
+        self.intents.clear();
         let active = self.active_of(world);
         self.update_seats(world, assets, active, input.jump);
         // Controllers without input move once something asks them to,
@@ -506,6 +525,14 @@ impl Controllers {
         let view = Some((orbit.yaw, eye));
         self.move_character(world, assets, id, view, input, dt);
         self.view(world)
+    }
+
+    /// Where the character controller `id` meant to go at this frame's
+    /// step: its walk and the way it turns to face. `None` when it wasn't
+    /// walked (seated, ragdolled, PlatformStanding, a custom `Movement`, or
+    /// not asked to move).
+    pub fn intent(&self, id: InstanceId) -> Option<Intent> {
+        self.intents.get(&id).copied()
     }
 
     /// Whether a controller that doesn't receive input has been asked to
@@ -597,7 +624,8 @@ impl Controllers {
                 (dx, dz) = (x * speed * dt, z * speed * dt);
             }
         }
-        if flag(world, id, "AutoRotate") {
+        let rotates = flag(world, id, "AutoRotate");
+        if rotates {
             // At the eyes it faces where the camera looks, at once; walking,
             // it turns toward the way it goes under its TurnSpeed, and goes
             // on turning there once the keys are let go.
@@ -622,6 +650,24 @@ impl Controllers {
             {
                 body = turned;
             }
+        }
+        if dt > 0.0 {
+            let facing = match view {
+                Some((yaw, Eye::Eyes)) if rotates => Some(yaw),
+                _ if rotates => self
+                    .headings
+                    .get(&id)
+                    .copied()
+                    .or_else(|| heading_yaw(dx, dz)),
+                _ => None,
+            };
+            self.intents.insert(
+                id,
+                Intent {
+                    velocity: Vector3::new(dx / dt, 0.0, dz / dt),
+                    facing,
+                },
+            );
         }
         if self.noclip && view.is_some() {
             let rise = f32::from(u8::from(input.jump)) - f32::from(u8::from(input.crouch));

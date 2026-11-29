@@ -831,6 +831,20 @@ impl Humanoids {
         {
             *value = f64::from(eased);
         }
+        // Where the controller means to go, for the Animator's predicted
+        // path (MM2), unless a script set its own.
+        if let (Some(controller), Some(live)) = (
+            pieces.controller,
+            pieces.animator.and_then(|id| world.animator_mut(id)),
+        ) && !live.intent.is_some_and(|intent| intent.from_script)
+        {
+            let intent = controllers.intent(controller);
+            live.intent = Some(axcenity_core::TrajectoryIntent {
+                velocity: intent.map_or(Vector3::new(0.0, 0.0, 0.0), |intent| intent.velocity),
+                facing: intent.and_then(|intent| intent.facing),
+                from_script: false,
+            });
+        }
         let state = self.states.0.borrow().get(&humanoid).copied();
         let path = pieces
             .animator

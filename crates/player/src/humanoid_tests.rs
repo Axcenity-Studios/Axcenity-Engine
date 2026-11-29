@@ -687,3 +687,67 @@ fn a_humanoid_that_lands_standing_still_plays_its_animators_land_state() {
     );
     let _ = std::fs::remove_dir_all(&folder);
 }
+
+/// MM2: a Humanoid gives its Animator where its controller means to go, and
+/// the Animators predict a path from it; a script's `SetTrajectory` takes
+/// over until `ClearTrajectory`.
+#[test]
+fn a_walking_humanoid_has_a_predicted_path_a_script_can_set() {
+    let mut world = World::new();
+    floor(&mut world);
+    character(&mut world, "Player", -20.0, 20.0);
+    let (npc, _) = character(&mut world, "NPC", 0.0, 0.0);
+    make(&mut world, ClassName::Humanoid, "Humanoid", npc, Vec::new());
+    let body = world.find_first_child(npc, "Body").unwrap();
+    let animator = make(
+        &mut world,
+        ClassName::Animator,
+        "Animator",
+        body,
+        Vec::new(),
+    );
+    let mut game = Game::new(world, Assets::default());
+    game.frames(20);
+    let path = |game: &Game| {
+        game.world
+            .animator(animator)
+            .unwrap()
+            .trajectory
+            .clone()
+            .expect("a path")
+            .points
+    };
+    let standing = path(&game);
+    let far = |points: &[axcenity_core::TrajectoryPoint]| {
+        let (now, last) = (points[0].position, points[points.len() - 1].position);
+        (last.x - now.x, last.z - now.z)
+    };
+    assert!(
+        far(&standing).0.abs() < 1e-3,
+        "standing still: {standing:?}"
+    );
+    // Far enough that it's still at full speed (16 studs to go or more).
+    game.run("workspace.NPC.Humanoid:MoveTo(Vector3.new(25, 0, 0))");
+    game.frames(30);
+    let (dx, dz) = far(&path(&game));
+    // WalkSpeed 16 toward +X: most of 16 studs in the next second.
+    assert!(dx > 12.0 && dz.abs() < 1.0, "{dx} {dz}");
+
+    game.run(
+        r#"
+        local animator = workspace.NPC.Body.Animator
+        animator:SetTrajectory(Vector3.new(0, 0, -4))
+        task.wait(2)
+        local path = animator:GetTrajectory()
+        print(#path, path[1].Time, math.floor(path[#path].Time + 0.5))
+        print(math.floor(path[#path].Position.Z - path[1].Position.Z + 0.5), path[#path].Facing.Z < -0.99)
+        animator:ClearTrajectory()
+        "#,
+    );
+    game.frames(150);
+    assert_eq!(game.count("4 0 1"), 1, "{:?}", game.printed);
+    assert_eq!(game.count("-4 true"), 1, "{:?}", game.printed);
+    // Cleared: the Humanoid's walk again.
+    let intent = game.world.animator(animator).unwrap().intent.unwrap();
+    assert!(!intent.from_script);
+}

@@ -12,6 +12,7 @@ Every change to this wiki, newest first: one line each. Keep the five newest als
 
 | Date | Pages | Change | By |
 |---|---|---|---|
+| 2026-11-29 | Engine-Systems/Animation | Predicted paths (MM2): trajectory.rs, Animator intent and trajectory | Claude |
 | 2026-11-29 | Animation, File formats | Inertial transitions (MM1): a transition's offsets die away on a spring instead of crossfading two states | Claude |
 | 2026-11-29 | Optimization log, Known bottlenecks | The World's revision log and the query ball tree (PI-17): still parts no longer cost the physics sync and rays anything a frame; falling bodies' small cost measured by instructions, desktop timing pending | Claude |
 | 2026-11-29 | Known bottlenecks | Stress scenes at three levels (PI-8) found rays and physics' sync looking at every still part every frame | Claude |

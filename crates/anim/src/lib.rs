@@ -16,6 +16,8 @@
 //!   layers ([`CompiledLayer`]) and 2D blend spaces ([`blend_space_weights`]).
 //! - [`inertialize`]: hiding a switch between poses by letting each bone's
 //!   offset die away on a spring, for inertial transitions (MM1).
+//! - [`trajectory`]: a character's predicted path from where it means to
+//!   go, on springs (MM2).
 //! - [`Animators`]: runs every Animator, AnimationTrack and played Animation
 //!   in a world each frame, posing skeletons ([`Poses`]) and setting keyed
 //!   properties; owned by the host like physics.
@@ -57,6 +59,7 @@ mod retarget;
 pub mod sequence;
 mod sockets;
 mod threads;
+pub mod trajectory;
 pub mod twist;
 
 pub use animators::{
@@ -127,3 +130,5 @@ mod layer_tests;
 mod state_machine_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod trajectory_tests;

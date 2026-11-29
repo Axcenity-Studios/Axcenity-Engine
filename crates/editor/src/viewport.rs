@@ -1752,6 +1752,8 @@ impl Viewport {
         if overlays.skeletons {
             let drawn = skeleton_overlay::skeletons(world, assets, poses, eye);
             skeleton_overlay::paint(&ui.painter_at(rect), &screen, world, &drawn, selection);
+            let paths = skeleton_overlay::paths(world, eye);
+            skeleton_overlay::paint_paths(&ui.painter_at(rect), &screen, &paths);
         }
         if !plugin_drawings.is_empty() {
             plugin_drawings::paint(&ui.painter_at(rect), &screen, &plugin_drawings);
