@@ -103,7 +103,7 @@ pub use files::{
     CLIP_EXTENSION, ClipEvent, ClipFile, Condition, DEFAULT_BLEND, FileError, Interp, LayerDef,
     LayerMode, Motion, MotionMatching, MoveBy, ParameterDef, PropertyKeyframe, PropertyName,
     PropertyTrack, ReturnDef, ReturnWhen, SHARED_FOLDER, STATE_MACHINE_EXTENSION, StateDef,
-    StateMachineFile, TakeLink, Test, TransitionDef, blend_weights, with_returns,
+    StateMachineFile, TagFilter, TakeLink, Test, TransitionDef, blend_weights, with_returns,
 };
 pub use lip_sync::{
     CompiledVisemes, LipTiming, default_viseme_map, find_viseme_map, lip_sync_from_audio,
@@ -139,6 +139,8 @@ mod layer_tests;
 mod motion_db_tests;
 #[cfg(test)]
 mod motion_match_tests;
+#[cfg(test)]
+mod motion_tuning_tests;
 #[cfg(test)]
 mod state_machine_tests;
 #[cfg(test)]

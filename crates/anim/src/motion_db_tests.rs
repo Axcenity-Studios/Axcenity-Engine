@@ -457,12 +457,22 @@ fn bench_build_and_search() {
         total += db.search(&query, |_| true).unwrap().cost;
     }
     let searched = started.elapsed() / 1000;
+    // MM6: the same searches by boxes, which must find the same frames.
+    let started = std::time::Instant::now();
+    let mut boxed = 0.0;
+    for n in 0..1000 {
+        let query = db.query((n * 17) % db.frames.len(), &path);
+        boxed += db.search_by_boxes(&query, |_| true).unwrap().cost;
+    }
+    let by_boxes = started.elapsed() / 1000;
+    assert_eq!(total, boxed);
     println!(
-        "motion database: {} frames, {} features, {:.1} MB; built in {:.2?}; one search {:.1?} ({total:.1})",
+        "motion database: {} frames, {} features, {:.1} MB; built in {:.2?}; one search {:.1?}, by boxes {:.1?} ({total:.1})",
         db.frames.len(),
         FEATURES,
         db.bytes() as f64 / 1e6,
         built,
-        searched
+        searched,
+        by_boxes
     );
 }
