@@ -45,6 +45,7 @@ mod ray_tracing;
 mod realtime_gi;
 mod reflection_probes;
 mod screen_reflections;
+mod see_through;
 mod shading;
 mod shadows;
 mod skin;
