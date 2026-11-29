@@ -339,6 +339,9 @@ struct Running {
     /// Its face's blinks, darts and gaze, carried from frame to frame.
     face_motion: Option<FaceMotion>,
     face_lod: FaceLodRun,
+    /// The simulated character its predicted path follows (MM2), while
+    /// its Animator has an intent.
+    trajectory: Option<crate::trajectory::Simulated>,
 }
 
 /// Where a thing's Ragdoll has got to.
@@ -892,6 +895,10 @@ impl Animators {
                         motion: RootMotion::default(),
                     }
                 });
+        }
+        // 0. The predicted path, which the state machine may match.
+        if let Some(animator) = parts.animator {
+            predict_path(world, owner, animator, &mut running.trajectory, game_dt);
         }
         if let (Some(animator), Some(machine)) = (parts.animator, &mut running.machine) {
             self.run_machine(
@@ -2071,6 +2078,65 @@ impl RunningMachine {
         let current = self.machine.current;
         let name = self.compiled.state_name(current.state).to_owned();
         (self.path, name, current.phase)
+    }
+}
+
+/// Moves `animator`'s simulated character on by `dt` toward its intent and
+/// writes the path it predicts from where `owner` stands (MM2). Without an
+/// intent there's no path.
+fn predict_path(
+    world: &mut World,
+    owner: InstanceId,
+    animator: InstanceId,
+    simulated: &mut Option<crate::trajectory::Simulated>,
+    dt: f64,
+) {
+    use crate::trajectory::Springs;
+    let intent = world.animator(animator).and_then(|live| live.intent);
+    let at = world.get(owner).and_then(|thing| {
+        let position = thing.property("Position").and_then(Value::as_vector3)?;
+        let facing = thing
+            .property("Orientation")
+            .and_then(Value::as_vector3)
+            .map_or(0.0, |o| o.y.to_radians());
+        Some((Vec3::new(position.x, position.y, position.z), facing))
+    });
+    let (Some(intent), Some((position, facing_now))) = (intent, at) else {
+        *simulated = None;
+        if let Some(live) = world.animator_mut(animator) {
+            live.trajectory = None;
+        }
+        return;
+    };
+    let velocity = Vec3::new(intent.velocity.x, 0.0, intent.velocity.z);
+    let velocity = if velocity.is_finite() {
+        velocity
+    } else {
+        Vec3::ZERO
+    };
+    let facing = intent
+        .facing
+        .filter(|facing| facing.is_finite())
+        .unwrap_or(facing_now);
+    let springs = Springs::default();
+    let sim = simulated.get_or_insert_with(Default::default);
+    sim.step(velocity, facing_now, facing, dt as f32, springs);
+    let points = sim.predict(position, facing_now, velocity, facing, springs);
+    if let Some(live) = world.animator_mut(animator) {
+        live.trajectory = Some(axcenity_core::Trajectory {
+            points: points
+                .into_iter()
+                .map(|point| axcenity_core::TrajectoryPoint {
+                    time: point.time,
+                    position: axcenity_core::Vector3::new(
+                        point.position.x,
+                        point.position.y,
+                        point.position.z,
+                    ),
+                    facing: point.facing,
+                })
+                .collect(),
+        });
     }
 }
 

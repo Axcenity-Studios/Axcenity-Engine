@@ -177,6 +177,26 @@ fn animator_view(ui: &mut egui::Ui, view: &AnimatorView, name: &str) {
     } else {
         ui.weak("Its Animator has no state machine.");
     }
+    if let Some(path) = &view.trajectory
+        && let (Some(now), Some(last)) = (path.points.first(), path.points.last())
+    {
+        ui.add_space(4.0);
+        ui.label(egui::RichText::new("Predicted path").strong());
+        let (dx, dz) = (
+            last.position.x - now.position.x,
+            last.position.z - now.position.z,
+        );
+        let turn = (last.facing - now.facing + std::f32::consts::PI)
+            .rem_euclid(std::f32::consts::TAU)
+            - std::f32::consts::PI;
+        ui.label(format!(
+            "{:.1} studs in {:.1} s, turning {:.0}°",
+            dx.hypot(dz),
+            last.time,
+            turn.to_degrees()
+        ))
+        .on_hover_text("Where it means to go (MM2); the Skeletons overlay draws it");
+    }
     ui.add_space(4.0);
     ui.label(egui::RichText::new("Playing over it").strong());
     if view.playing.is_empty() {
