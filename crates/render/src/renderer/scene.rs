@@ -3642,10 +3642,9 @@ impl ScenePipeline {
                 }
             }
         }
-        for draw in draws {
-            if let Some(shader) = &draw.item.material.surface_shader {
-                self.prepare_surface_shader(shader);
-            }
+        // Each surface shader once, not each draw's item read again.
+        for &shader in &uses.surface_shaders {
+            self.prepare_surface_shader(shader);
         }
         for item in &list.items {
             if let Some(surface) = &item.material.terrain {
