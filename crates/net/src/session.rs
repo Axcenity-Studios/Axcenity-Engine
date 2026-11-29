@@ -165,6 +165,17 @@ impl Host {
         &self.server
     }
 
+    /// Nobody here, and nobody on the way: no player, no connection
+    /// waiting to say who it is or closing after a refusal, and no
+    /// connection open in renet. A listen server's own player counts.
+    pub fn is_empty(&self) -> bool {
+        self.own.is_none()
+            && self.players.is_empty()
+            && self.waiting.is_empty()
+            && self.refused.is_empty()
+            && self.server.connection_count() == 0
+    }
+
     pub fn server_mut(&mut self) -> &mut Server {
         &mut self.server
     }

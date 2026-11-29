@@ -41,19 +41,19 @@ use axcenity_net::{Client, GameInfo, Join, Network, SessionEvent};
 use axcenity_script::{OutputKind, ScriptRuntime};
 use axcenity_sim::{FrameCtx, HostIo, Hosts, Schedule, Sim};
 
+mod rate;
 mod stats;
 
-const USAGE: &str = "usage: axcenity-server <project-folder | game.axgame> [--port <port>] [--password <text>] [--max-players <n>] [--kick-flags <n>] [--insecure] [--data <folder>] [--relay <address:port>] [--no-port-map] [--character-authority client|server] [--stats <seconds> [--stats-file <path>]] [--bench <frames> [--bench-clients <n>]]  (or --version [--json])\n\
+const USAGE: &str = "usage: axcenity-server <project-folder | game.axgame> [--port <port>] [--password <text>] [--max-players <n>] [--kick-flags <n>] [--insecure] [--data <folder>] [--relay <address:port>] [--no-port-map] [--character-authority client|server] [--tick-rate <hz>] [--idle-tick-rate <hz>] [--stats <seconds> [--stats-file <path>]] [--bench <frames> [--bench-clients <n>]]  (or --version [--json])\n\
                      example: cargo run -p axcenity-server -- crates/samples/projects/part --port 47800\n\
                      The server is secured: players get a connect token from TCP on the same port, \
                      and every packet is encrypted. --insecure turns that off (LAN only); \
                      --data is where its certificate is kept (the engine's data folder unless given). \
                      --relay also takes players through an axcenity-relay, which gives the game a join code. \
                      The server asks the router to forward its port (UPnP, PCP or NAT-PMP); --no-port-map doesn't. \
-                     --character-authority sets Players.CharacterAuthority for this run: server moves players' characters from their input.";
-
-/// Each frame is this long.
-const FRAME: Duration = Duration::from_micros(16_667);
+                     --character-authority sets Players.CharacterAuthority for this run: server moves players' characters from their input. \
+                     --tick-rate is frames a second (10 to 240, 60 unless given; physics keeps its 1/60 s step); \
+                     --idle-tick-rate is a slower rate while nobody is connected or connecting.";
 
 /// What the server was started with.
 #[derive(Debug, Default, PartialEq)]
@@ -85,6 +85,10 @@ struct Arguments {
     /// `--character-authority client|server`: instead of the game's
     /// `Players.CharacterAuthority` (MP6a).
     character_authority: Option<String>,
+    /// `--tick-rate <hz>`: frames a second (PI-1).
+    tick_rate: Option<u32>,
+    /// `--idle-tick-rate <hz>`: frames a second while nobody is connected.
+    idle_tick_rate: Option<u32>,
 }
 
 impl Arguments {
@@ -170,6 +174,19 @@ impl Arguments {
                     };
                     parsed.stats_file = Some(PathBuf::from(path));
                 }
+                "--tick-rate" | "--idle-tick-rate" => {
+                    let rate = arguments
+                        .next()
+                        .and_then(|rate| rate.to_str()?.parse().ok());
+                    let Some(rate) = rate else {
+                        bail!("{text} takes frames a second, such as 30\n\n{USAGE}");
+                    };
+                    if text == "--tick-rate" {
+                        parsed.tick_rate = Some(rate);
+                    } else {
+                        parsed.idle_tick_rate = Some(rate);
+                    }
+                }
                 "--insecure" => parsed.insecure = true,
                 "--no-port-map" => parsed.no_port_map = true,
                 "--character-authority" => {
@@ -216,7 +233,16 @@ impl Arguments {
         if parsed.bench_clients > 0 && parsed.bench.is_none() {
             bail!("--bench-clients only goes with --bench\n\n{USAGE}");
         }
+        if let Err(reason) = parsed.rates() {
+            bail!("{reason}\n\n{USAGE}");
+        }
         Ok(parsed)
+    }
+}
+
+impl Arguments {
+    fn rates(&self) -> Result<rate::Rates, String> {
+        rate::Rates::new(self.tick_rate, self.idle_tick_rate)
     }
 }
 
@@ -250,6 +276,8 @@ fn main() -> Result<()> {
     )
     .init();
     let arguments = Arguments::parse(std::env::args_os().skip(1))?;
+    // Checked when parsed.
+    let rates = arguments.rates().map_err(anyhow::Error::msg)?;
     let Some(game) = arguments.game else {
         bail!("no game to serve\n\n{USAGE}");
     };
@@ -346,7 +374,13 @@ fn main() -> Result<()> {
     );
     let mut bench_clients = if arguments.bench_clients > 0 {
         let first = network.host_in_memory(&mut world, &mut scripts, false);
-        BenchClients::join(&mut network, first, &game_info, arguments.bench_clients)
+        BenchClients::join(
+            &mut network,
+            first,
+            &game_info,
+            arguments.bench_clients,
+            rate::Rates::frame(rates.tick),
+        )
     } else {
         if let Err(reason) = network.host(
             &mut world,
@@ -378,11 +412,24 @@ fn main() -> Result<()> {
         )?),
         None => None,
     };
+    if rates != rate::Rates::default() {
+        println!(
+            "{} frames a second{}",
+            rates.tick,
+            rates
+                .idle
+                .map(|idle| format!(", {idle} while nobody is connected"))
+                .unwrap_or_default()
+        );
+    }
     let mut last = Instant::now();
     loop {
         let started = Instant::now();
+        // A bench always runs at the tick rate: its players are connected.
+        let rate = rates.current(bench.is_none() && server.network.is_hosting_nobody());
+        let frame = rate::Rates::frame(rate);
         let seconds = match bench {
-            Some(_) => FRAME.as_secs_f64(),
+            Some(_) => frame.as_secs_f64(),
             None => started.duration_since(last).as_secs_f64().min(0.1),
         };
         last = started;
@@ -412,9 +459,9 @@ fn main() -> Result<()> {
             continue;
         }
         if let Some(stats) = &mut stats {
-            stats.frame(started.elapsed(), &server.network, &server.sim);
+            stats.frame(started.elapsed(), &laps, rate, &server.network, &server.sim);
         }
-        if let Some(rest) = FRAME.checked_sub(started.elapsed()) {
+        if let Some(rest) = frame.checked_sub(started.elapsed()) {
             std::thread::sleep(rest);
         }
     }
@@ -501,10 +548,18 @@ struct BenchClients {
     reading: Duration,
     /// Server frames so far.
     seen: usize,
+    /// How long each server frame is (the tick rate's).
+    frame: Duration,
 }
 
 impl BenchClients {
-    fn join(network: &mut Network, first: Client, game: &GameInfo, count: usize) -> BenchClients {
+    fn join(
+        network: &mut Network,
+        first: Client,
+        game: &GameInfo,
+        count: usize,
+        frame: Duration,
+    ) -> BenchClients {
         let mut clients = vec![first];
         clients.extend((1..count).filter_map(|_| network.connect_loopback()));
         let joins: Vec<Join> = clients
@@ -523,6 +578,7 @@ impl BenchClients {
         BenchClients {
             done: vec![false; joins.len()],
             joins,
+            frame,
             ..BenchClients::default()
         }
     }
@@ -536,7 +592,7 @@ impl BenchClients {
         self.seen += 1;
         let started = Instant::now();
         for (join, done) in self.joins.iter_mut().zip(&mut self.done) {
-            for event in join.update(FRAME) {
+            for event in join.update(self.frame) {
                 match event {
                     SessionEvent::Snapshot { update, .. } => {
                         self.snapshot_bytes = self.snapshot_bytes.max(update.encoded_len());
@@ -651,6 +707,8 @@ mod tests {
                 relay: None,
                 no_port_map: false,
                 character_authority: None,
+                tick_rate: None,
+                idle_tick_rate: None,
             }
         );
         let insecure = parse(&["castle", "--insecure", "--data", "keys"]).unwrap();
@@ -672,6 +730,32 @@ mod tests {
     fn a_bad_port_says_what_it_takes() {
         let err = parse(&["castle", "--port", "lots"]).unwrap_err();
         assert!(err.to_string().contains("--port takes a number"), "{err}");
+    }
+
+    #[test]
+    fn tick_rates_take_frames_a_second_in_range() {
+        let parsed = parse(&["castle", "--tick-rate", "30", "--idle-tick-rate", "10"]).unwrap();
+        assert_eq!(
+            parsed.rates().unwrap(),
+            rate::Rates {
+                tick: 30,
+                idle: Some(10)
+            }
+        );
+        assert_eq!(
+            parse(&["castle"]).unwrap().rates().unwrap(),
+            rate::Rates::default()
+        );
+        let err = parse(&["castle", "--tick-rate", "fast"]).unwrap_err();
+        assert!(
+            err.to_string()
+                .contains("--tick-rate takes frames a second"),
+            "{err}"
+        );
+        let err = parse(&["castle", "--tick-rate", "500"]).unwrap_err();
+        assert!(err.to_string().contains("from 10 to 240"), "{err}");
+        let err = parse(&["castle", "--idle-tick-rate", "90"]).unwrap_err();
+        assert!(err.to_string().contains("to the tick rate (60)"), "{err}");
     }
 
     #[test]
