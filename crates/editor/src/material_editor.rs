@@ -970,7 +970,7 @@ impl MaterialPreview {
                 rect.center(),
                 egui::Align2::CENTER_CENTER,
                 "The preview needs the wgpu renderer.",
-                egui::FontId::proportional(13.0),
+                egui::FontId::proportional(theme::type_scale::BODY),
                 ui.visuals().weak_text_color(),
             );
             return;
@@ -983,7 +983,7 @@ impl MaterialPreview {
                 rect.left_bottom() + egui::vec2(8.0, -6.0),
                 egui::Align2::LEFT_BOTTOM,
                 "Drag to turn · scroll to zoom",
-                egui::FontId::proportional(11.0),
+                egui::FontId::proportional(theme::type_scale::SMALL),
                 egui::Color32::from_white_alpha(160),
             );
         }

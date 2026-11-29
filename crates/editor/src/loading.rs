@@ -521,7 +521,11 @@ fn paint(
         .map(|(done, total)| format!("{} of {total}", (done + 1).min(total)));
     let count_width = count_text.as_ref().map_or(0.0, |text| {
         painter
-            .layout_no_wrap(text.clone(), FontId::monospace(11.0), palette.text_muted)
+            .layout_no_wrap(
+                text.clone(),
+                FontId::monospace(theme::type_scale::SMALL),
+                palette.text_muted,
+            )
             .size()
             .x
             + 12.0
@@ -540,7 +544,7 @@ fn paint(
             egui::pos2(left + width, y + 1.0),
             Align2::RIGHT_TOP,
             text,
-            FontId::monospace(11.0),
+            FontId::monospace(theme::type_scale::SMALL),
             palette.text_muted,
         );
     }
@@ -558,7 +562,7 @@ fn paint(
                 egui::pos2(left + width, y + 12.0),
                 Align2::RIGHT_TOP,
                 format!("{}%", (fill * 100.0).round() as u32),
-                FontId::monospace(11.0),
+                FontId::monospace(theme::type_scale::SMALL),
                 palette.text_muted,
             );
         }
@@ -622,7 +626,7 @@ fn paint(
         egui::pos2(left, below + 6.0),
         Align2::LEFT_TOP,
         format!("{elapsed:.0}s"),
-        FontId::monospace(11.0),
+        FontId::monospace(theme::type_scale::SMALL),
         palette.text_muted,
     );
     let cancel = Rect::from_min_size(egui::pos2(left + width - 80.0, below), vec2(80.0, 28.0));

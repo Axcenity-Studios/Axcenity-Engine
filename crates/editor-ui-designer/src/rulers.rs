@@ -79,7 +79,7 @@ pub fn draw(
     };
     let minor = step / per_label as f32;
     let stroke = egui::Stroke::new(1.0_f32, palette.text_muted);
-    let font = egui::FontId::monospace(9.0);
+    let font = egui::FontId::monospace(theme::type_scale::MICRO);
     // Along the top: x. Along the left: y.
     for horizontal in [true, false] {
         let strip = if horizontal { top } else { left };
