@@ -1161,6 +1161,59 @@ fn shade_lobes(
     return (diffuse + specular) * n_dot_l;
 }
 
+// The specular part of `shade` alone, times the cosine of the angle of
+// arrival: what a see-through surface reflects (`see_through_specular`).
+fn shade_specular(
+    n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, roughness: f32, f0: vec3<f32>,
+) -> vec3<f32> {
+    let h = normalize(v + l);
+    let n_dot_l = max(dot(n, l), 0.0);
+    let n_dot_v = max(dot(n, v), 0.0001);
+    return distribution_ggx(max(dot(n, h), 0.0), roughness)
+        * geometry_smith(n_dot_v, n_dot_l, roughness)
+        * fresnel_schlick(max(dot(v, h), 0.0), f0) / (4.0 * n_dot_v * n_dot_l + 0.0001)
+        * specular_energy_at(f0, roughness, n_dot_v) * n_dot_l;
+}
+
+// What a see-through surface reflects: the sun's and lamps' highlights
+// and the sky's reflection, as `shade_surface` lights them. Its opacity
+// fades only the light that enters it, not what bounces off it, so glass
+// mostly see-through still shows the sky and the sun's glint, as glass
+// does (Unity HDRP's "preserve specular lighting"); `lit_pixel` blends
+// this in whole. Worked out apart from `shade_surface`, only for
+// see-through pixels, so solid ones pay nothing for it.
+fn see_through_specular(
+    world_position: vec3<f32>,
+    geometric: vec3<f32>,
+    n: vec3<f32>,
+    pixel: vec2<f32>,
+    base_color: vec3<f32>,
+    metalness: f32,
+    roughness: f32,
+    occlusion: f32,
+    dielectric: vec3<f32>,
+) -> vec3<f32> {
+    let v = normalize(frame.camera_position.xyz - world_position);
+    let n_dot_v = max(dot(n, v), 0.0001);
+    let f0 = mix(dielectric, base_color, metalness);
+    let sun_light = sun_arrival_parts(world_position, geometric, pixel, false).arrival;
+    var reflected = shade_specular(n, v, sun_light.l, roughness, f0) * sun_light.radiance
+        * sun_light.visible;
+    let lamps = tile_lamps(pixel);
+    var slot = 0u;
+    for (var i = 0u; i < lamps.count; i++) {
+        let lamp = lamp_arrival(lamps, i, slot, world_position, geometric, pixel, false);
+        slot += lamp_slots(lamps, i);
+        if lamp.visible > 0.0 {
+            reflected += shade_specular(n, v, lamp.l, roughness, f0) * lamp.radiance * lamp.visible;
+        }
+    }
+    let environment = frame.sky_top.w;
+    let reflectance = ambient_specular_whole(f0, roughness, n_dot_v);
+    return reflected + occlusion * reflectance * (frame.ambient.rgb
+        + traced_reflected(world_position, reflect(-v, n), roughness, environment, pixel, false));
+}
+
 // The light a surface point gives back toward the camera: the sun (with
 // its shadow), the point and spot lights listed for the point's screen
 // tile, and the sky. `n` is the shading normal (tipped by any normal map),
