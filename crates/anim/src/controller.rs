@@ -9,9 +9,10 @@ use crate::animators::LoadedClip;
 use crate::blend_space::blend_space_weights;
 use crate::clip::{Clip, RootMotion};
 use crate::files::{
-    ANY_STATE, Condition, LayerMode, Motion, ParameterDef, StateMachineFile, Test, blend_weights,
-    with_returns,
+    ANY_STATE, BlendMode, Condition, LayerMode, Motion, ParameterDef, StateMachineFile, Test,
+    blend_weights, with_returns,
 };
+use crate::inertialize::{Offsets, VELOCITY_STEP, half_life};
 use crate::property_clip::EvaluatedProperty;
 
 /// An animator's parameters, by name.
@@ -230,6 +231,7 @@ struct CompiledTransition {
     to: usize,
     conditions: Vec<Condition>,
     blend: f64,
+    mode: BlendMode,
     exit_time: Option<f64>,
     interruptible: bool,
     priority: i32,
@@ -387,6 +389,7 @@ impl Compiled {
                 } else {
                     0.0
                 },
+                mode: transition.blend_mode,
                 exit_time: transition.exit_time.filter(|time| time.is_finite()),
                 interruptible: transition.interruptible,
                 priority: transition.priority,
@@ -659,6 +662,39 @@ impl Fade {
     }
 }
 
+/// An inertialized switch to the state now playing (MM1): what's left of
+/// each bone's offset from where the old pose had it is added to the new
+/// state's pose until the blend is over.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Inertia {
+    /// The state it left, and where in it.
+    pub from: Playing,
+    pub offsets: Offsets,
+    pub elapsed: f64,
+    pub duration: f64,
+    /// Whether another transition may take over before it ends.
+    pub interruptible: bool,
+    /// The transition (its index in the file) doing it.
+    pub transition: Option<usize>,
+}
+
+impl Inertia {
+    /// How far through the blend it is, from 0 to 1.
+    pub fn progress(&self) -> f64 {
+        if self.duration <= 0.0 {
+            1.0
+        } else {
+            (self.elapsed / self.duration).clamp(0.0, 1.0)
+        }
+    }
+
+    /// Adds what's left of the offsets to `pose`.
+    pub fn apply(&self, pose: &mut Pose) {
+        self.offsets
+            .apply(pose, self.elapsed as f32, half_life(self.duration));
+    }
+}
+
 /// What happened as a [`Machine`] moved on.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Advanced {
@@ -673,6 +709,9 @@ pub struct Advanced {
 pub struct Machine {
     pub current: Playing,
     pub fade: Option<Fade>,
+    /// An inertialized switch dying away, over the fade if there's one too
+    /// (a crossfade that started while it was going).
+    pub inertia: Option<Inertia>,
 }
 
 impl Machine {
@@ -684,6 +723,7 @@ impl Machine {
                 phase: 0.0,
             },
             fade: None,
+            inertia: None,
         }
     }
 
@@ -694,14 +734,87 @@ impl Machine {
         self.start(state, blend, true, None);
     }
 
+    /// Switches to `state` from its start like [`play`](Self::play), but
+    /// inertializing over `blend` seconds: the pose now (with its fade and
+    /// any inertialization still going) and how fast it moves are taken,
+    /// and the difference from the new state's dies away (MM1).
+    pub fn play_inertial(
+        &mut self,
+        controller: &Compiled,
+        rig: &Rig,
+        parameters: &Parameters,
+        state: usize,
+        blend: f64,
+    ) {
+        self.start_inertial(controller, rig, parameters, state, blend, true, None);
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn start_inertial(
+        &mut self,
+        controller: &Compiled,
+        rig: &Rig,
+        parameters: &Parameters,
+        state: usize,
+        blend: f64,
+        interruptible: bool,
+        transition: Option<usize>,
+    ) {
+        if blend <= 0.0 {
+            self.current = Playing { state, phase: 0.0 };
+            self.fade = None;
+            self.inertia = None;
+            return;
+        }
+        let from = self.pose(controller, rig, parameters);
+        let from_before = self
+            .rewound(controller, parameters, VELOCITY_STEP)
+            .pose(controller, rig, parameters);
+        let left = self.current;
+        let mut to = rig.rest_pose();
+        controller.sample(state, 0.0, rig, parameters, &mut to);
+        let mut to_after = rig.rest_pose();
+        let ahead = VELOCITY_STEP / controller.duration(state, parameters);
+        controller.sample(state, ahead, rig, parameters, &mut to_after);
+        self.current = Playing { state, phase: 0.0 };
+        self.fade = None;
+        self.inertia = Some(Inertia {
+            from: left,
+            offsets: Offsets::between(&from_before, &from, &to, &to_after),
+            elapsed: 0.0,
+            duration: blend,
+            interruptible,
+            transition,
+        });
+    }
+
+    /// Where it was `seconds` ago, roughly: every clock moved back.
+    fn rewound(&self, controller: &Compiled, parameters: &Parameters, seconds: f64) -> Self {
+        let mut back = self.clone();
+        back.current.phase -= seconds / controller.duration(back.current.state, parameters);
+        if let Some(fade) = &mut back.fade {
+            fade.from.phase -= seconds / controller.duration(fade.from.state, parameters);
+            fade.elapsed = (fade.elapsed - seconds).max(0.0);
+        }
+        if let Some(inertia) = &mut back.inertia {
+            inertia.elapsed = (inertia.elapsed - seconds).max(0.0);
+        }
+        back
+    }
+
     /// Blending from a blend starts from whichever of its two states counts
-    /// more.
+    /// more. An inertialization still going carries on over the new fade,
+    /// so the pose doesn't jump.
     fn start(&mut self, state: usize, blend: f64, interruptible: bool, transition: Option<usize>) {
         let from = match self.fade {
             Some(fade) if fade.weight() < 0.5 => fade.from,
             _ => self.current,
         };
         self.current = Playing { state, phase: 0.0 };
+        if blend <= 0.0 {
+            // A cut is a cut.
+            self.inertia = None;
+        }
         self.fade = (blend > 0.0).then_some(Fade {
             from,
             elapsed: 0.0,
@@ -717,12 +830,20 @@ impl Machine {
     /// priority wins, then the first in the file. A fade that can't be
     /// interrupted is let finish first. The triggers its conditions test are
     /// used up. Returns the transition taken (its index in the file).
+    /// An inertial transition needs the `rig` to take the pose it leaves;
+    /// without one (a layer over the base layer) it crossfades.
     pub fn evaluate(
         &mut self,
         controller: &Compiled,
+        rig: Option<&Rig>,
         parameters: &mut Parameters,
     ) -> Option<usize> {
-        if self.fade.is_some_and(|fade| !fade.interruptible) {
+        if self.fade.is_some_and(|fade| !fade.interruptible)
+            || self
+                .inertia
+                .as_ref()
+                .is_some_and(|inertia| !inertia.interruptible)
+        {
             return None;
         }
         let current = self.current;
@@ -750,12 +871,23 @@ impl Machine {
                 *set = false;
             }
         }
-        self.start(
-            chosen.to,
-            chosen.blend,
-            chosen.interruptible,
-            Some(chosen.index),
-        );
+        match (chosen.mode, rig) {
+            (BlendMode::Inertial, Some(rig)) => self.start_inertial(
+                controller,
+                rig,
+                parameters,
+                chosen.to,
+                chosen.blend,
+                chosen.interruptible,
+                Some(chosen.index),
+            ),
+            _ => self.start(
+                chosen.to,
+                chosen.blend,
+                chosen.interruptible,
+                Some(chosen.index),
+            ),
+        }
         Some(chosen.index)
     }
 
@@ -815,6 +947,12 @@ impl Machine {
             fade.elapsed += dt;
             if fade.elapsed >= fade.duration {
                 self.fade = None;
+            }
+        }
+        if let Some(inertia) = &mut self.inertia {
+            inertia.elapsed += dt;
+            if inertia.elapsed >= inertia.duration {
+                self.inertia = None;
             }
         }
     }
@@ -895,6 +1033,9 @@ impl Machine {
             for (new, old) in pose.iter_mut().zip(&old) {
                 *new = old.lerp(new, weight);
             }
+        }
+        if let Some(inertia) = &self.inertia {
+            inertia.apply(&mut pose);
         }
         pose
     }

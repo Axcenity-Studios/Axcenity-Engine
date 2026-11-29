@@ -137,6 +137,14 @@ fn animator_view(ui: &mut egui::Ui, view: &AnimatorView, name: &str) {
                     );
                     ui.end_row();
                 }
+                if let Some(inertia) = &machine.inertia {
+                    ui.label("Inertializing from");
+                    ui.add(
+                        egui::ProgressBar::new(inertia.weight as f32)
+                            .text(format!("{} over {:.2} s", inertia.from, inertia.seconds)),
+                    );
+                    ui.end_row();
+                }
                 ui.label("Root motion");
                 ui.label(format!(
                     "{:.3}, {:.3}, {:.3}  turn {:.1}°",

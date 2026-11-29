@@ -81,7 +81,7 @@ fn frame(
     dt: f64,
 ) -> Option<usize> {
     machine.advance(compiled, Some(&rig()), parameters, dt);
-    machine.evaluate(compiled, parameters)
+    machine.evaluate(compiled, None, parameters)
 }
 
 fn state(compiled: &Compiled, machine: &Machine) -> String {
