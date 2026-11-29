@@ -485,11 +485,13 @@ impl TextureNeeds {
         if self.keep_all {
             return 0;
         }
+        // A texture no pass has seen yet (uploaded before one looked) keeps
+        // what it has, and counts as new until one does.
+        let Some(&reads) = self.reads.get(&key) else {
+            return self.holds.get(&key).map_or(0, |hold| hold.applied);
+        };
         let new = !self.holds.contains_key(&key);
         let hold = self.holds.entry(key).or_default();
-        let Some(&reads) = self.reads.get(&key) else {
-            return hold.applied;
-        };
         let wanted = droppable(reads, base, texels);
         if wanted <= hold.applied {
             *hold = Hold {
@@ -776,5 +778,9 @@ mod tests {
         // Not seen by the last pass: kept as it is.
         needs.reads.clear();
         assert_eq!(needs.levels(7, base, 500), 3);
+        // Uploaded before a pass saw it: whole, then straight to its need.
+        assert_eq!(needs.levels(9, base, 500), 0);
+        needs.reads.insert(9, 64.0 / 1024.0);
+        assert_eq!(needs.levels(9, base, 501), 5);
     }
 }
