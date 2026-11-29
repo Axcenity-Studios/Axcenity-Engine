@@ -343,9 +343,12 @@ impl Footing {
 pub struct Intent {
     /// Studs a second across the ground: its walk, or nothing.
     pub velocity: Vector3,
-    /// The way it's turning to face (radians around up, 0 facing -Z), with
-    /// `AutoRotate` on; `None` keeps the way it faces.
-    pub facing: Option<f32>,
+    /// How far it still turns to face the way it's going (radians around
+    /// up, positive to the left), with `AutoRotate` on; `None` keeps the
+    /// way it faces. A turn, not a facing, so a part that faces another way
+    /// than the body (such as a model turned round in its MeshPart) turns
+    /// the same.
+    pub turn: Option<f32>,
 }
 
 /// The way across the ground `(dx, dz)` goes, as a facing (0 is -Z).
@@ -661,11 +664,17 @@ impl Controllers {
                     .or_else(|| heading_yaw(dx, dz)),
                 _ => None,
             };
+            let turn = match facing {
+                Some(facing) => self
+                    .facing_now(world, &body, id)
+                    .map(|now| wrap_angle(facing - now)),
+                None => None,
+            };
             self.intents.insert(
                 id,
                 Intent {
                     velocity: Vector3::new(dx / dt, 0.0, dz / dt),
-                    facing,
+                    turn,
                 },
             );
         }
