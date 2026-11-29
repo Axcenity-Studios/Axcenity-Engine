@@ -2083,3 +2083,88 @@ mod reaches {
         assert!(views.iter().all(|view| !view.touches(behind)));
     }
 }
+
+/// `AXCENITY_RAY_STEP_TIMES` builds the ray traced scene a step at a time to
+/// time each step: the same structures, so the same picture, with every
+/// step's time inside the acceleration structures pass.
+mod build_steps {
+    use super::*;
+    use crate::{RayStep, RayTracedShadows, Sway};
+
+    fn timed_ray_device() -> Option<(wgpu::Device, wgpu::Queue)> {
+        let instance = crate::adapters::instance();
+        let adapter = pollster::block_on(crate::adapters::adapter(&instance, None)).ok()?;
+        if !adapter.features().contains(wgpu::Features::TIMESTAMP_QUERY) {
+            return None;
+        }
+        let mut descriptor = wgpu::DeviceDescriptor::default();
+        crate::adapters::want_ray_tracing(true);
+        crate::adapters::with_ray_queries(&adapter, &mut descriptor);
+        if !descriptor
+            .required_features
+            .contains(wgpu::Features::EXPERIMENTAL_RAY_QUERY)
+        {
+            return None;
+        }
+        descriptor.required_features |= wgpu::Features::TIMESTAMP_QUERY;
+        pollster::block_on(adapter.request_device(&descriptor)).ok()
+    }
+
+    #[test]
+    fn a_scene_built_step_by_step_draws_the_same_and_times_each_step() {
+        let Some((device, queue)) = timed_ray_device() else {
+            return skipped();
+        };
+        let settings = crate::GraphicsSettings {
+            shadow_quality: Some(ShadowQuality::Off),
+            ray_traced_shadows: Some(RayTracedShadows::High),
+            ..crate::GraphicsSettings::default()
+        };
+        // A wall and a swaying block in the wind, so there is a bent copy
+        // to build each frame and the TLAS with it.
+        let mut list = shadowed_wall();
+        list.items[1].sway = Some(Sway {
+            base: -1.0,
+            height: 2.0,
+            strength: 1.0,
+            flutter: 0.0,
+        });
+        list.wind = Vec3::new(30.0, 0.0, 0.0);
+        let frames = |split: bool| {
+            let mut renderer = TextureRenderer::new(&device, &queue, 48, 48);
+            renderer.set_graphics(&settings);
+            if split {
+                renderer.scene.gpu_timer.as_mut().unwrap().split_ray_steps();
+            }
+            let mut pictures = Vec::new();
+            for _ in 0..6 {
+                renderer.render(&list).unwrap();
+                device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+                pictures.push(renderer.read_pixels());
+            }
+            (pictures, renderer.stats())
+        };
+        let (whole, whole_stats) = frames(false);
+        let (stepped, stats) = frames(true);
+        assert!(
+            stats.ray_tracing.bent > 0 && stats.ray_tracing.rebuilt,
+            "{stats:?}"
+        );
+        assert!(stats.ray_tracing.moving_triangles > 0, "{stats:?}");
+        assert!(whole == stepped, "the pictures differ");
+
+        assert_eq!(whole_stats.ray_step_times, [None; RayStep::COUNT]);
+        let pass = stats
+            .pass_time(FramePass::AccelerationStructures)
+            .expect("the pass is timed");
+        let steps: Vec<Duration> = stats
+            .ray_step_times
+            .iter()
+            .map(|time| time.unwrap())
+            .collect();
+        assert!(
+            steps.iter().sum::<Duration>() <= pass,
+            "{steps:?} in {pass:?}"
+        );
+    }
+}
