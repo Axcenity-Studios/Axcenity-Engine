@@ -13,6 +13,11 @@
 //! Play started, and the project's memory budget, with a warning in Output
 //! the first time the game goes over one).
 //!
+//! A fifth tab, **Reports** (performance initiative PI-2;
+//! `profiler/reports.rs`, `profiler/capture.rs`), records a stretch of Play
+//! and saves its report in the project's `.axcenity/profiles/`, to read,
+//! export and compare with later ones.
+//!
 //! Readings start fresh at each Play, update every frame, and freeze at
 //! Stop. The player has no profiler.
 
@@ -29,6 +34,8 @@ use crate::responsive;
 use crate::theme::{self, type_scale};
 use crate::widgets;
 
+mod capture;
+mod reports;
 mod scripts;
 
 /// How many frames the readings average over: about two seconds at 60 fps.
@@ -43,8 +50,8 @@ const MEMORY_HISTORY: usize = 240;
 const MEMORY_ROWS: usize = 7;
 /// How many classes the Memory tab lists, the most bytes first.
 const MEMORY_CLASSES: usize = 12;
-/// The width the four tabs need side by side.
-const TABS_WIDTH: f32 = 290.0;
+/// The width the five tabs need side by side.
+const TABS_WIDTH: f32 = 360.0;
 /// The narrowest a column of sections is: wider panels lay their sections
 /// side by side, up to [`MAX_COLUMNS`] of them. Wide enough for a name and
 /// the longest reading beside it ("12.34 ms (peak 56.78 ms)").
@@ -182,6 +189,7 @@ pub enum Tab {
     Scripts,
     Graphics,
     Memory,
+    Reports,
 }
 
 /// The profiler's numbers for the `fps` readout ([`Profiler::readout`]).
@@ -229,6 +237,10 @@ pub struct Profiler {
     /// Materials' surface shaders that didn't compile, as reported (each
     /// once, in or out of Play), so they're kept across Plays.
     shader_messages: VecDeque<String>,
+    /// What Record is keeping, while it's on (PI-2).
+    capture: Option<capture::Capture>,
+    /// The Reports tab, kept across Plays.
+    reports: reports::ReportsTab,
 }
 
 /// One client's connection, from the server's end.
@@ -255,6 +267,7 @@ impl Profiler {
             scripts: self.scripts.for_next_play(),
             shader_messages: std::mem::take(&mut self.shader_messages),
             budget: self.budget,
+            reports: std::mem::take(&mut self.reports),
             ..Profiler::default()
         };
     }
@@ -262,6 +275,8 @@ impl Profiler {
     /// Play stopped: the readings stay as they were, marked as stopped.
     pub fn stop(&mut self) {
         if self.state == State::Live {
+            // Stop ends a recording too, and saves its report.
+            self.stop_recording();
             self.state = State::Frozen;
             self.last_frame = None;
         }
@@ -295,6 +310,10 @@ impl Profiler {
             render: render.unwrap_or_default(),
             interval,
         });
+        if let Some(capture) = &mut self.capture {
+            capture.record_game(game, interval);
+            capture.record_memory(self.memory);
+        }
     }
 
     /// True on the frames the game's memory breakdown should be asked for
@@ -394,6 +413,9 @@ impl Profiler {
             && let Some(last) = self.samples.back_mut()
         {
             last.render = render;
+            if let Some(capture) = &mut self.capture {
+                capture.record_render(&render);
+            }
         }
     }
 
@@ -488,6 +510,7 @@ impl Profiler {
         let palette = theme::palette(ui.ctx());
         let (status, color) = match self.state {
             State::Empty => ("Not playing", palette.text_weak),
+            State::Live if self.is_recording() => ("Live, recording", palette.error),
             State::Live => ("Live", palette.success),
             State::Frozen => ("Stopped: last Play's readings", palette.text_weak),
         };
@@ -496,6 +519,7 @@ impl Profiler {
             (Tab::Scripts, None, "Scripts"),
             (Tab::Graphics, None, "Graphics"),
             (Tab::Memory, None, "Memory"),
+            (Tab::Reports, None, "Reports"),
         ];
         ui.horizontal_wrapped(|ui| {
             // Four tabs don't fit a narrow column; a list does.
@@ -522,6 +546,12 @@ impl Profiler {
                 .show(ui, |ui| self.scripts_tab(ui));
             return;
         }
+        if self.tab == Tab::Reports {
+            egui::ScrollArea::vertical()
+                .auto_shrink([false, false])
+                .show(ui, |ui| self.reports_tab(ui));
+            return;
+        }
         let summary = self.summary();
         egui::ScrollArea::vertical()
             .auto_shrink([false, false])
@@ -543,7 +573,7 @@ impl Profiler {
                 ui.add_space(4.0);
                 frame_graph(ui, &summary.history);
                 match self.tab {
-                    Tab::Game | Tab::Scripts => self.game(ui, summary),
+                    Tab::Game | Tab::Scripts | Tab::Reports => self.game(ui, summary),
                     Tab::Graphics => self.graphics(ui, summary),
                     Tab::Memory => self.memory(ui, summary),
                 }
@@ -1639,6 +1669,14 @@ mod tests {
         }]);
         profiler.scripts.recording = true;
         profiler.record_scripts(script_profile());
+        for _ in 0..2 {
+            profiler.start_recording();
+            for _ in 0..3 {
+                profiler.record_game(frame(1), GameLoad::default());
+                profiler.record_render(timed_render(2));
+            }
+            profiler.stop_recording();
+        }
         let snapshots = std::env::var_os("AXCENITY_SNAPSHOTS").map(std::path::PathBuf::from);
         let size = egui::vec2(260.0, 1400.0);
         for (tab, name) in [
@@ -1646,6 +1684,7 @@ mod tests {
             (Tab::Scripts, "scripts"),
             (Tab::Graphics, "graphics"),
             (Tab::Memory, "memory"),
+            (Tab::Reports, "reports"),
         ] {
             profiler.tab = tab;
             let mut fit = None;
@@ -1676,6 +1715,60 @@ mod tests {
                 room.width()
             );
         }
+    }
+
+    #[test]
+    fn a_recording_is_saved_in_the_project_and_compared_with_the_one_before() {
+        let project = std::env::temp_dir().join(format!("axcenity-reports-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&project);
+        let mut profiler = Profiler::default();
+        profiler.set_project(Some(&project), "Bench");
+        // Record does nothing outside Play.
+        profiler.start_recording();
+        assert!(!profiler.is_recording());
+
+        profiler.start();
+        let record = |profiler: &mut Profiler, frames: usize| {
+            profiler.start_recording();
+            assert!(profiler.is_recording());
+            for _ in 0..frames {
+                profiler.record_game(frame(1), GameLoad::default());
+                profiler.record_render(timed_render(2));
+            }
+        };
+        // One frame has no interval to time: no report, and nothing saved.
+        record(&mut profiler, 1);
+        assert!(profiler.stop_recording().is_none());
+        assert!(profiler.reports.saved.is_empty());
+
+        record(&mut profiler, 4);
+        let first = profiler.stop_recording().unwrap();
+        assert_eq!((first.frames, first.project.as_str()), (4, "Bench"));
+        let folder = project.join(capture::REPORTS_FOLDER);
+        let files = |extension: &str| {
+            std::fs::read_dir(&folder)
+                .unwrap()
+                .filter(|entry| entry.as_ref().unwrap().path().extension().unwrap() == extension)
+                .count()
+        };
+        assert_eq!((files("json"), files("md")), (1, 1));
+
+        // Stop ends a recording and saves it too; it's shown against the
+        // first.
+        record(&mut profiler, 3);
+        profiler.stop();
+        assert!(!profiler.is_recording());
+        assert_eq!(profiler.reports.saved.len(), 2);
+        assert_eq!(
+            (profiler.reports.shown, profiler.reports.baseline),
+            (Some(1), Some(0))
+        );
+
+        // Opening the project again reads both back.
+        let mut reopened = Profiler::default();
+        reopened.set_project(Some(&project), "Bench");
+        assert_eq!(reopened.reports.saved.len(), 2);
+        let _ = std::fs::remove_dir_all(&project);
     }
 
     /// A breakdown with every row different, and more classes than are
