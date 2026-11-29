@@ -150,6 +150,22 @@ pub fn icon_button(ui: &mut egui::Ui, icon: &str, tooltip: &str, selected: bool)
     response.tip(tooltip)
 }
 
+/// Names a custom-drawn control for screen readers (V26): its role, its
+/// label and, for things that can be picked, whether it's selected. Rows,
+/// cards, chips and swatches painted by hand call this after allocating.
+pub fn describe(
+    response: &egui::Response,
+    kind: egui::WidgetType,
+    selected: Option<bool>,
+    label: impl ToString,
+) {
+    let enabled = response.enabled();
+    response.widget_info(|| match selected {
+        Some(selected) => egui::WidgetInfo::selected(kind, enabled, selected, label.to_string()),
+        None => egui::WidgetInfo::labeled(kind, enabled, label.to_string()),
+    });
+}
+
 /// Tooltips that keyboard users see too (V25): `response.tip(text)` is
 /// `on_hover_text`, and when the control was reached with Tab or the arrow
 /// keys it also shows the tooltip after the same delay as a hover.
@@ -1367,6 +1383,45 @@ mod tests {
         let _ = crate::theme::run(ctx, input, |ui| {
             egui::CentralPanel::default().show(ui, |ui| draw(ui));
         });
+    }
+
+    /// V26: hand-drawn rows and swatches reach screen readers with a role,
+    /// a label and whether they're selected.
+    #[test]
+    fn described_rows_and_swatches_have_a_role_and_label() {
+        let ctx = crate::theme::test_context();
+        ctx.enable_accesskit();
+        let mut output = None;
+        for _ in 0..2 {
+            let input = egui::RawInput::default();
+            output = Some(crate::theme::run(&ctx, input, |ui| {
+                egui::CentralPanel::default().show(ui, |ui| {
+                    let (_, row) = ui.allocate_exact_size(vec2(200.0, 24.0), Sense::click());
+                    describe(
+                        &row,
+                        egui::WidgetType::SelectableLabel,
+                        Some(true),
+                        "Baseplate, Part",
+                    );
+                    let mut color = [255, 0, 0];
+                    crate::color_palette::edit_srgb(ui, &mut color);
+                });
+            }));
+        }
+        let update = output.unwrap().platform_output.accesskit_update.unwrap();
+        let nodes: Vec<_> = update.nodes.iter().map(|(_, node)| node).collect();
+        let row = nodes
+            .iter()
+            .find(|node| node.label() == Some("Baseplate, Part"))
+            .expect("the row is labelled");
+        // egui passes "selected" on as toggled.
+        assert_eq!(row.toggled(), Some(egui::accesskit::Toggled::True));
+        assert!(
+            nodes
+                .iter()
+                .any(|node| node.label() == Some("Color #FF0000")),
+            "the colour button names its colour"
+        );
     }
 
     /// V25: a control reached with Tab shows its tooltip after the hover
