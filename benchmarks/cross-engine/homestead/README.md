@@ -6,6 +6,8 @@ Since 2026-11-28 the same scene is also rebuilt in Unreal Engine 5.9 from the sa
 
 Results and what they say about the engine are in [results.md](results.md).
 
+A review of the scene's own materials, and a pass that fixes a few of them on a copy (never the project, so the engines keep comparing the same scene): [materials/README.md](materials/README.md).
+
 ## How the port is made
 
 Nothing is placed by hand, and no model is imported a second time through another importer.
