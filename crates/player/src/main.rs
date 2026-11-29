@@ -1586,8 +1586,17 @@ impl App {
                 renderer.gpu_wait(),
             ));
         }
+        // Dynamic resolution (PI-4) moves the next frame's scale from the
+        // GPU's time and this frame's own work.
+        if shown {
+            let work = watch
+                .total()
+                .saturating_sub(blocked)
+                .saturating_sub(renderer.gpu_wait());
+            renderer.steer_resolution(Some(work));
+        }
         // The GPU is timed while someone is looking: `--bench`, the `fps`
-        // readout or the console's Stats tab.
+        // readout or the console's Stats tab (and dynamic resolution).
         let looking = self.bench.is_some() || self.dev.show_fps || self.console.showing_stats();
         renderer.set_gpu_timing(looking);
         let render_stats = looking.then(|| renderer.stats());
@@ -1665,9 +1674,13 @@ impl App {
                 if let Some(renderer) = &self.renderer {
                     context.gpu = Some(renderer.gpu_report().clone());
                     context.graphics = serde_json::to_value(renderer.graphics()).ok();
+                    // Dynamic resolution's average, reported apart from
+                    // native and fixed runs (PI-4).
+                    let steering = renderer.resolution_steering();
                     context.resolution = axcenity_perf_report::bench_resolution(
                         bench.size(),
-                        renderer.graphics().render_scale,
+                        steering.map_or(renderer.graphics().render_scale, |(_, _, mean)| mean),
+                        steering.is_some(),
                     );
                     context.notes.push(renderer.pipelines_note());
                 }

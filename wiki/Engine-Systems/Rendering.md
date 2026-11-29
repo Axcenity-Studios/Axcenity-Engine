@@ -120,7 +120,7 @@ Since rendering Phase 1 (PR #83): frame rate with 1% lows, CPU- or GPU-bound, pe
 
 ## Configuration
 
-`GraphicsSettings` (per machine: editor settings, player `graphics.json`; scripts via `UserGameSettings`): shadow quality and distance, post-processing, render scale (below 100% upscaled with an FSR 1-style EASU and RCAS pair, `upscale.wgsl`, or with TAA on by TAA itself at the output's size, then RCAS: G9 stage 2, `fs_taau`), texture quality and budget, anti-aliasing (Off, FXAA, MSAA 2×/4×, TAA), ambient occlusion, reflection quality, contact shadows, screen-space reflections, volumetric fog, real-time GI, decals, motion blur, the ray tracing distance, ray traced shadows, ambient occlusion and GI. `docs/rendering/settings.md` has the preset table.
+`GraphicsSettings` (per machine: editor settings, player `graphics.json`; scripts via `UserGameSettings`): shadow quality and distance, post-processing, render scale (below 100% upscaled with an FSR 1-style EASU and RCAS pair, `upscale.wgsl`, or with TAA on by TAA itself at the output's size, then RCAS: G9 stage 2, `fs_taau`), dynamic resolution (PI-4, off by default: a target frame rate the render scale moves to hold between a lowest and highest while the GPU is what holds frames back, `render-types::ResolutionSteer`, fed by the player), texture quality and budget, anti-aliasing (Off, FXAA, MSAA 2×/4×, TAA), ambient occlusion, reflection quality, contact shadows, screen-space reflections, volumetric fog, real-time GI, decals, motion blur, the ray tracing distance, ray traced shadows, ambient occlusion and GI. `docs/rendering/settings.md` has the preset table.
 
 ## Testing
 
