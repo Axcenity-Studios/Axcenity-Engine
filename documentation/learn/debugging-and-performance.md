@@ -62,6 +62,8 @@ Run them from **View > Panels > Tests** (Run all, a file, or one test), or from 
 
 ## Keeping a game fast
 
+**View > Panels > Performance Advisor** checks most of this for you: play the game for a while, then press **Analyze**. It lists what it measured apart from rules of thumb, shows the evidence for each, and offers fixes you preview and undo. See [Performance Advisor](../reference/performance-advisor.md).
+
 - Anchor everything that doesn't need to move: anchored parts cost nothing in physics.
 - Use **Models** with levels of detail for detailed meshes (Asset Check and the LOD Inspector help), and keep textures to the size they're seen at.
 - Don't loop without `task.wait()`, and prefer events (`Touched`, `Changed`) to checking every frame.

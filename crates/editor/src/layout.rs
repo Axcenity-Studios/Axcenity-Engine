@@ -71,6 +71,9 @@ pub enum Pane {
     /// The selected MeshPart's levels of detail (`lod_inspector.rs`).
     /// Starts closed.
     LodInspector,
+    /// What makes the game slow, with the evidence and fixes (the
+    /// `editor-advisor` crate, performance initiative PI-5). Starts closed.
+    PerformanceAdvisor,
     /// A NavigationAgent's behavior tree in the graph editor
     /// (`behavior_tree.rs`). Starts closed; opening a tree opens it.
     BehaviorTree,
@@ -209,6 +212,7 @@ impl Pane {
                 Pane::Mixer,
                 Pane::AssetCheck,
                 Pane::LodInspector,
+                Pane::PerformanceAdvisor,
                 Pane::Tests,
                 Pane::Plugins,
                 Pane::TeamCreate,
@@ -219,7 +223,7 @@ impl Pane {
     ];
 
     /// The panels that can be closed and opened again, in menu order.
-    pub const CLOSABLE: [Pane; 31] = [
+    pub const CLOSABLE: [Pane; 32] = [
         Pane::Explorer,
         Pane::Properties,
         Pane::Console,
@@ -232,6 +236,7 @@ impl Pane {
         Pane::Mixer,
         Pane::AssetCheck,
         Pane::LodInspector,
+        Pane::PerformanceAdvisor,
         Pane::BehaviorTree,
         Pane::Dialogue,
         Pane::DataTable,
@@ -269,6 +274,7 @@ impl Pane {
             Pane::Mixer => "Mixer",
             Pane::AssetCheck => "Asset Check",
             Pane::LodInspector => "LOD Inspector",
+            Pane::PerformanceAdvisor => "Performance Advisor",
             Pane::BehaviorTree => "Behavior Tree",
             Pane::Dialogue => "Dialogue",
             Pane::DataTable => "Data Table",
@@ -309,6 +315,7 @@ impl Pane {
             Pane::Mixer => icons::FADERS,
             Pane::AssetCheck => icons::LIST,
             Pane::LodInspector => icons::MAGNIFYING_GLASS,
+            Pane::PerformanceAdvisor => icons::SPEEDOMETER,
             Pane::BehaviorTree => icons::BRAIN,
             Pane::Dialogue => icons::CHAT_CIRCLE_TEXT,
             Pane::DataTable => icons::TABLE,
@@ -493,9 +500,12 @@ impl Layout {
             Pane::Explorer => Some(Pane::Properties),
             Pane::Properties => Some(Pane::Explorer),
             Pane::Console | Pane::Toolbox | Pane::Inventory => Some(Pane::Assets),
-            Pane::Assets | Pane::Profiler | Pane::Mixer | Pane::AssetCheck | Pane::Tests => {
-                Some(Pane::Console)
-            }
+            Pane::Assets
+            | Pane::Profiler
+            | Pane::PerformanceAdvisor
+            | Pane::Mixer
+            | Pane::AssetCheck
+            | Pane::Tests => Some(Pane::Console),
             // A tab beside the Scene, with room for a preview and a graph.
             Pane::Animation
             | Pane::UiDesigner
@@ -939,6 +949,7 @@ mod tests {
                 pane,
                 Pane::AssetCheck
                     | Pane::LodInspector
+                    | Pane::PerformanceAdvisor
                     | Pane::BehaviorTree
                     | Pane::Dialogue
                     | Pane::DataTable

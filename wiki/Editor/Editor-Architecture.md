@@ -70,6 +70,7 @@ Lua plugins (`plugins` crate, Phase 54): `plugin.json` manifests found in plugin
 | Profiler panel (Game and Graphics tabs) | `profiler.rs`, fed by `Session::cost` and `TextureRenderer::stats` |
 | Background cooking of textures and models | `cooking.rs` ([Cooking](../Asset-Pipeline/Cooking.md)) |
 | Asset Check and fixes | `asset_check.rs`, `app/asset_fixes.rs` over `project::check_assets`, `plan_fix`; duplicate files (R12) `project::find_duplicates`, Merge `project::plan_merge` |
+| Performance Advisor (PI-5): measured findings apart from rules of thumb, fixes previewed and undone as one step | the `editor-advisor` crate (rules, Play watcher, panel), `app/advisor.rs` (`docs/editor/performance-advisor.md`) |
 | Engine rebuild and relaunch (debug, source tree, `engine-dev` feature; engine hot-patching removed in Phase 89) | `rebuild.rs`, `relaunch.rs`, `app/engine.rs` |
 | Build Game, `--build-game`, `--cook` | `build_game.rs`, `cooking.rs` |
 | Build profiles (R13: menu, picked profile, report in Output) | `app/files/export.rs`, `app/chrome/menus.rs` (`build_profile_menu`), `app/native_menu.rs` |
@@ -87,7 +88,7 @@ Lua plugins (`plugins` crate, Phase 54): `plugin.json` manifests found in plugin
 
 ## Limitations
 
-- One giant crate (now ~168k lines; about 50k more are in its sub-crates); `EditorApp` has ~118 fields. G11 (L6) splits it one step at a time: first the shared UI base into `editor-kit` (4.8k), then one panel family per crate: the Toolbox tab (`editor-toolbox`, 4k), Graphics Benchmark (`editor-benchmark`, 3k), the Model Studio (`editor-model-studio`, 13k), the generic node-graph editor (`editor-node-graph`, 2.6k) and the UI Designer with its style panel and UI handles (`editor-ui-designer`, 13.5k). What those panels share with the editor moved under them into `editor-tools` (9k): gizmo, snapping, the shortcut table, Animation's posing and preview, and small types and rules (`Edit`, `Field`, the Assets panel's tiles, the Instance-tree rules). Each keeps its old path in the editor through a re-export, so moves stay pure.
+- One giant crate (now ~168k lines; about 50k more are in its sub-crates); `EditorApp` has ~118 fields. G11 (L6) splits it one step at a time: first the shared UI base into `editor-kit` (4.8k), then one panel family per crate: the Toolbox tab (`editor-toolbox`, 4k), Graphics Benchmark (`editor-benchmark`, 3k), the Performance Advisor (`editor-advisor`, 2.1k), the Model Studio (`editor-model-studio`, 13k), the generic node-graph editor (`editor-node-graph`, 2.6k) and the UI Designer with its style panel and UI handles (`editor-ui-designer`, 13.5k). What those panels share with the editor moved under them into `editor-tools` (9k): gizmo, snapping, the shortcut table, Animation's posing and preview, and small types and rules (`Edit`, `Field`, the Assets panel's tiles, the Instance-tree rules). Each keeps its old path in the editor through a re-export, so moves stay pure.
 - egui repaints the whole editor every Play frame; panics while *drawing* the Play world aren't caught yet.
 - Editor Play can't host or join a real network game (loopback only).
 
