@@ -138,6 +138,8 @@ pub fn apply_to(current: &GraphicsSettings, report: &Report) -> GraphicsSettings
     settings.sharpen = current.sharpen;
     settings.sun_rays = current.sun_rays;
     settings.motion_blur = current.motion_blur;
+    // A frame rate to hold is the person's choice, not the benchmark's.
+    settings.dynamic_resolution = current.dynamic_resolution;
     if let Some(budget) = current.texture_budget {
         let fits = report
             .video_memory
@@ -594,11 +596,13 @@ mod tests {
         assert_eq!(report.recommendation.settings.texture_budget, None);
 
         // The owner's settings on the PC: Ultra, 8 GB of textures and
-        // real-time GI. Both are kept; nothing else differs.
+        // real-time GI, and dynamic resolution. All are kept; nothing else
+        // differs.
         let mut current = GraphicsSettings::preset(Quality::Ultra);
         current.texture_budget = Some(8192);
         current.realtime_gi = Some(true);
         current.vignette = Some(false);
+        current.dynamic_resolution = Some(axcenity_render::DynamicResolution::default());
         let applied = apply_to(&current, &report);
         assert_eq!(applied, current);
 

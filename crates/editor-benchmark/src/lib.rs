@@ -581,7 +581,7 @@ type Row = (&'static str, fn(&GraphicsSettings) -> String);
 /// The settings that differ between `now` and `recommended`, as they'd be
 /// drawn (each the override or its preset's value).
 pub fn changes(now: &GraphicsSettings, recommended: &GraphicsSettings) -> Vec<Change> {
-    let rows: [Row; 30] = [
+    let rows: [Row; 31] = [
         ("Preset", |s| {
             let preset = Tier::of(s.quality).label();
             if s.automatic {
@@ -601,6 +601,18 @@ pub fn changes(now: &GraphicsSettings, recommended: &GraphicsSettings) -> Vec<Ch
         ("Reflections", |s| s.reflection_quality().label().to_owned()),
         ("Render scale", |s| {
             format!("{:.0}%", s.render_scale() * 100.0)
+        }),
+        ("Dynamic resolution", |s| match s.dynamic_resolution {
+            Some(dynamic) => {
+                let dynamic = dynamic.checked();
+                format!(
+                    "{:.0} fps, {:.0} to {:.0}%",
+                    dynamic.target_fps,
+                    dynamic.min_scale * 100.0,
+                    dynamic.max_scale * 100.0
+                )
+            }
+            None => "Off".to_owned(),
         }),
         ("Texture quality", |s| {
             s.texture_quality().label().to_owned()
