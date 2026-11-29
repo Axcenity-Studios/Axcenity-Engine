@@ -29,13 +29,13 @@ use super::posing::PENDING;
 use super::skinning::JointRaw;
 use super::terrain::LastArrays;
 use super::{
-    Batch, CASCADE_SPLIT_BLEND, CONTACT_SHADOW_LENGTH, CONTACT_SHADOW_THICKNESS, FAR_PLANE,
-    FrameUniform, InstanceRaw, LIGHT_SCALE, LIGHTS_PER_TILE, LightRaw, MATERIAL_TEXTURES,
-    MAX_LIGHTS, MAX_POINT_SHADOWS, MAX_SPOT_SHADOW_DEGREES, MAX_SPOT_SHADOWS, MAX_SUN_SIZE,
-    MAX_TILES, MIN_TILE_SIZE, MapsUniform, MaterialKey, MeshKey, NEAR_PLANE, POINT_SHADOW_SPREAD,
-    PointShadow, PostUniform, SHADING_CLOTH, SHADING_HAIR, SHADING_SKIN, SHADING_STANDARD,
-    SHADING_TOON, SHADING_UNLIT, SHADOW_CASCADES, SHADOW_CASTER_RANGE, SpotShadow, StandInKey,
-    WeatherBoxRaw,
+    Batch, CASCADE_SPLIT_BLEND, CLASSIC_CONTACT_SHADOW_LENGTH, CONTACT_SHADOW_LENGTH,
+    CONTACT_SHADOW_THICKNESS, FAR_PLANE, FrameUniform, InstanceRaw, LIGHT_SCALE, LIGHTS_PER_TILE,
+    LightRaw, MATERIAL_TEXTURES, MAX_LIGHTS, MAX_POINT_SHADOWS, MAX_SPOT_SHADOW_DEGREES,
+    MAX_SPOT_SHADOWS, MAX_SUN_SIZE, MAX_TILES, MIN_TILE_SIZE, MapsUniform, MaterialKey, MeshKey,
+    NEAR_PLANE, POINT_SHADOW_SPREAD, PointShadow, PostUniform, SHADING_CLOTH, SHADING_HAIR,
+    SHADING_SKIN, SHADING_STANDARD, SHADING_TOON, SHADING_UNLIT, SHADOW_CASCADES,
+    SHADOW_CASTER_RANGE, SpotShadow, StandInKey, WeatherBoxRaw,
 };
 use crate::{HairShading, SKIN_MAKEUP_LAYERS, SURFACE_PARAMETERS, SkinLayers};
 
@@ -153,19 +153,41 @@ pub(super) fn frame_uniform(
         spot_shadows: [Mat4::IDENTITY.to_cols_array_2d(); MAX_SPOT_SHADOWS],
         view: view.to_cols_array_2d(),
         // The scene's size is filled in when it's drawn.
-        ambient_occlusion: [occlusion_drawn(list, graphics), 0.0, 1.0, 1.0],
+        // y: 1 to shade with the occlusion's bent normal and its coloured
+        // bounce (RP1), 0.75 with the bent normal only, 0 with neither.
+        ambient_occlusion: [
+            occlusion_drawn(list, graphics),
+            if super::grounding_off() {
+                0.0
+            } else if super::ao_bounce_off() {
+                0.75
+            } else {
+                1.0
+            },
+            1.0,
+            1.0,
+        ],
         // The environment maps fill these in when they're on.
         environment: [0.0; 4],
         sky_light: [[0.0; 4]; 9],
         reflection_probes: [0; 4],
         probes: Default::default(),
         point_shadows: Default::default(),
-        contact: [
-            f32::from(u8::from(contact_drawn(list.shadows, graphics))),
-            CONTACT_SHADOW_LENGTH,
-            CONTACT_SHADOW_THICKNESS,
-            0.0,
-        ],
+        contact: if super::grounding_off() {
+            [
+                f32::from(u8::from(contact_drawn(list.shadows, graphics))),
+                CLASSIC_CONTACT_SHADOW_LENGTH,
+                CONTACT_SHADOW_THICKNESS,
+                0.0,
+            ]
+        } else {
+            [
+                f32::from(u8::from(contact_drawn(list.shadows, graphics))),
+                CONTACT_SHADOW_LENGTH,
+                CONTACT_SHADOW_THICKNESS,
+                1.0,
+            ]
+        },
         light_probes: [0; 4],
         volumes: Default::default(),
         clock: [list.time, wind.x, wind.y, wind.z],
