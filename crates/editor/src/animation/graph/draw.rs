@@ -123,6 +123,13 @@ pub(super) fn plays(motion: &Motion) -> String {
                 space.parameter_x, space.parameter_y
             )
         }
+        Motion::MotionMatching(matching) if matching.set.is_empty() => {
+            "motion matching · (no set)".to_owned()
+        }
+        Motion::MotionMatching(matching) => format!(
+            "motion matching · {}",
+            axcenity_anim::files::clip_name(&matching.set)
+        ),
     }
 }
 
@@ -199,6 +206,7 @@ pub(super) fn draw_node(painter: &egui::Painter, look: NodeLook) {
                     Motion::Clip(_) => icons::FILM_STRIP,
                     Motion::BlendTree(_) => icons::SLIDERS_HORIZONTAL,
                     Motion::BlendSpace(_) => icons::GRID_FOUR,
+                    Motion::MotionMatching(_) => icons::PERSON_SIMPLE_WALK,
                 };
                 clipped.text(
                     Pos2::new(rect.left() + 14.0 * z, body_y),

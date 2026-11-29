@@ -563,3 +563,84 @@ fn body_sliders_reshape_the_default_character_and_its_parts() {
     plain.no_errors();
     shaped.no_errors();
 }
+
+/// MM4: the default humanoid playing one Motion Matching state over the
+/// starter walk, run and idle (CC0 Quaternius takes). The Humanoid's
+/// controller moves it; standing picks idle frames, walking forward walk
+/// frames, and nothing is reported.
+#[test]
+fn the_default_humanoid_motion_matches_its_walk_from_the_controller() {
+    use axcenity_anim::motion_set::{MotionClip, MotionSetFile};
+    use axcenity_anim::{ClipFile, Motion, MotionMatching, StateDef, StateMachineFile};
+
+    let mut game = Game::new("motion-matching");
+    let folder = game.folder.join("assets/animations/Locomotion");
+    std::fs::create_dir_all(&folder).unwrap();
+    let mut set = MotionSetFile::default();
+    for (take, seconds) in [
+        ("Idle", 2.5),
+        ("Walk_RootMotion", 1.3333),
+        ("Run_RootMotion", 0.9333),
+    ] {
+        let mut clip = ClipFile::linked(ANIMATIONS, take, 0.0, seconds);
+        clip.looping = true;
+        clip.link.as_mut().unwrap().root_motion = true;
+        let path = format!("assets/animations/Locomotion/{take}.anim.json");
+        std::fs::write(game.folder.join(&path), clip.to_json()).unwrap();
+        set.clips.push(MotionClip::new(path));
+    }
+    let set_path = "assets/animations/Locomotion/Locomotion.motionset.json";
+    std::fs::write(game.folder.join(set_path), set.to_json()).unwrap();
+    let machine = StateMachineFile {
+        // The Humanoid sets Speed on every state machine with one.
+        parameters: vec![axcenity_anim::ParameterDef::Number {
+            name: "Speed".into(),
+            default: 0.0,
+        }],
+        states: vec![StateDef::new(
+            "Locomotion",
+            Motion::MotionMatching(MotionMatching::new(set_path)),
+            [0.0, 0.0],
+        )],
+        ..StateMachineFile::default()
+    };
+    let machine_path = "assets/animations/Locomotion/Locomotion.statemachine.json";
+    std::fs::write(game.folder.join(machine_path), machine.to_json()).unwrap();
+
+    game.frames(1, MoveInput::default());
+    let character = game.character();
+    let body = game.world.find_first_child(character, "Body").unwrap();
+    let animator = game.world.find_first_child(body, "Animator").unwrap();
+    game.world
+        .set_property(animator, "StateMachine", Value::String(machine_path.into()))
+        .unwrap();
+    let playing = |game: &Game| {
+        let view = game.animators.inspect(&game.world, animator).unwrap();
+        let matching = view
+            .machine
+            .unwrap()
+            .matching
+            .expect("a Motion Matching state");
+        matching.clip.rsplit('/').next().unwrap().to_owned()
+    };
+    game.frames(60, MoveInput::default());
+    assert_eq!(playing(&game), "Idle.anim.json");
+    game.frames(90, walk());
+    assert!(
+        playing(&game).starts_with("Walk") || playing(&game).starts_with("Run"),
+        "{}",
+        playing(&game)
+    );
+    // The controller moved it; the animation didn't move it as well.
+    let root = game
+        .world
+        .find_first_child(character, "HumanoidRootPart")
+        .unwrap();
+    assert!(
+        (game.vector(body, "Position").z - game.vector(root, "Position").z).abs() < 0.5,
+        "the mesh stays with the root part"
+    );
+    game.frames(120, MoveInput::default());
+    assert_eq!(playing(&game), "Idle.anim.json");
+    game.no_errors();
+}
