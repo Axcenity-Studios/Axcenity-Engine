@@ -12,6 +12,7 @@ anyhow.workspace = true
 axcenity-perf-report.workspace = true
 axcenity-render-types.workspace = true
 bytemuck.workspace = true
+crc32fast.workspace = true
 glyphon.workspace = true
 glam.workspace = true
 log.workspace = true
