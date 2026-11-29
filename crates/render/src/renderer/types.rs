@@ -769,6 +769,21 @@ pub(super) fn stand_ins_off() -> bool {
     *OFF.get_or_init(|| std::env::var_os("AXCENITY_NO_STAND_INS").is_some())
 }
 
+/// How many texels items' and terrain's textures are filtered across where
+/// a surface is seen at a glancing angle (RP10): 16, the most GPUs offer
+/// (wgpu clamps it to the card's). `AXCENITY_ANISOTROPY` sets another (1 to
+/// 16; 1 is none) to compare against, as items had none and terrain 8
+/// before RP10.
+pub(super) fn anisotropy() -> u16 {
+    static CLAMP: std::sync::OnceLock<u16> = std::sync::OnceLock::new();
+    *CLAMP.get_or_init(|| {
+        std::env::var("AXCENITY_ANISOTROPY")
+            .ok()
+            .and_then(|value| value.trim().parse::<u16>().ok())
+            .map_or(16, |clamp| clamp.clamp(1, 16))
+    })
+}
+
 /// One uploaded mesh per [`Shape`].
 pub(super) struct Meshes {
     pub(super) block: GpuMesh,
