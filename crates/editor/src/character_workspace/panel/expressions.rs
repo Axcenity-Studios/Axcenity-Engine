@@ -143,6 +143,12 @@ fn tiles(ui: &mut egui::Ui, workspace: &CharacterWorkspace) -> Vec<Intent> {
                     None => *name == "Neutral" && !held,
                 };
                 let (rect, response) = ui.allocate_exact_size(vec2(width, 30.0), Sense::click());
+                crate::widgets::describe(
+                    &response,
+                    egui::WidgetType::SelectableLabel,
+                    Some(shown),
+                    *name,
+                );
                 let painter = ui.painter_at(rect);
                 painter.rect_filled(
                     rect,
