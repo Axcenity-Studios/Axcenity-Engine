@@ -465,7 +465,8 @@ impl ControllerDoc {
         // Clip, blend tree or blend space.
         let is_tree = matches!(self.file.states[index].motion, Motion::BlendTree(_));
         let is_space = matches!(self.file.states[index].motion, Motion::BlendSpace(_));
-        let is_clip = !is_tree && !is_space;
+        let is_matching = matches!(self.file.states[index].motion, Motion::MotionMatching(_));
+        let is_clip = !is_tree && !is_space && !is_matching;
         let mut make_tree = false;
         let mut make_space = false;
         ui.horizontal_wrapped(|ui| {
@@ -499,6 +500,17 @@ impl ControllerDoc {
             {
                 make_space = true;
             }
+            if ui
+                .selectable_label(is_matching, "Motion matching")
+                .on_hover_text(
+                    "Pick frames from a Motion Set's clips by where the character means to go and how it moves now",
+                )
+                .clicked()
+                && !is_matching
+            {
+                self.file.states[index].motion =
+                    Motion::MotionMatching(axcenity_anim::MotionMatching::new(""));
+            }
         });
         if make_space {
             self.make_blend_space(index);
@@ -523,6 +535,9 @@ impl ControllerDoc {
         }
         if matches!(self.file.states[index].motion, Motion::BlendSpace(_)) {
             self.blend_space_editor(ui, index, clips);
+        }
+        if let Motion::MotionMatching(matching) = &mut self.file.states[index].motion {
+            motion_matching_settings(ui, matching);
         }
         let group_names: Vec<String> = self.file.groups.iter().map(|g| g.name.clone()).collect();
         crate::responsive::form(ui, "state settings", |ui| {
@@ -1160,4 +1175,64 @@ impl ControllerDoc {
             });
         }
     }
+}
+
+/// A Motion Matching state's settings (MM4): its Motion Set and how it
+/// searches, jumps and keeps up with the character.
+fn motion_matching_settings(ui: &mut egui::Ui, matching: &mut axcenity_anim::MotionMatching) {
+    crate::responsive::form(ui, "motion matching settings", |ui| {
+        ui.label("Motion Set");
+        ui.add(
+            egui::TextEdit::singleline(&mut matching.set)
+                .hint_text("assets/animations/…/Name.motionset.json"),
+        )
+        .on_hover_text("The *.motionset.json listing the clips it picks frames from");
+        ui.end_row();
+        ui.label("Search every");
+        ui.add(
+            egui::DragValue::new(&mut matching.search_every)
+                .range(0.02..=1.0)
+                .speed(0.005)
+                .suffix(" s"),
+        )
+        .on_hover_text("Seconds between searches for a frame that fits better");
+        ui.end_row();
+        ui.label("Settle over");
+        ui.add(
+            egui::DragValue::new(&mut matching.blend)
+                .range(0.0..=2.0)
+                .speed(0.01)
+                .suffix(" s"),
+        )
+        .on_hover_text("Seconds a jump to another frame takes to settle (inertialized)");
+        ui.end_row();
+        ui.label("Keep up");
+        ui.add(
+            egui::DragValue::new(&mut matching.warp)
+                .range(0.0..=0.9)
+                .speed(0.01),
+        )
+        .on_hover_text(
+            "How much faster or slower than recorded a clip may play to match the character's speed (0.25 is 75% to 125%)",
+        );
+        ui.end_row();
+        ui.label("Moved by");
+        ui.horizontal_wrapped(|ui| {
+            ui.selectable_value(
+                &mut matching.move_by,
+                axcenity_anim::MoveBy::Controller,
+                "Controller",
+            )
+            .on_hover_text(
+                "The character controller (or a script) moves it; the clips play in place",
+            );
+            ui.selectable_value(
+                &mut matching.move_by,
+                axcenity_anim::MoveBy::Animation,
+                "Animation",
+            )
+            .on_hover_text("The clips' root motion moves it");
+        });
+        ui.end_row();
+    });
 }

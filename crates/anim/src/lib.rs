@@ -21,6 +21,8 @@
 //! - [`motion_set`] and [`motion_db`]: a Motion Set (`*.motionset.json`,
 //!   the clips motion matching picks from) and its database of every
 //!   frame's features, with the search and the disk cache (MM3).
+//! - [`motion_match`]: what a Motion Matching state plays, its searches and
+//!   jumps (MM4).
 //! - [`Animators`]: runs every Animator, AnimationTrack and played Animation
 //!   in a world each frame, posing skeletons ([`Poses`]) and setting keyed
 //!   properties; owned by the host like physics.
@@ -57,6 +59,7 @@ pub mod inertialize;
 mod lip_sync;
 mod live_identity;
 pub mod motion_db;
+pub mod motion_match;
 pub mod motion_set;
 mod property_clip;
 pub mod ragdoll;
@@ -69,7 +72,8 @@ pub mod twist;
 
 pub use animators::{
     AnimatorEvent, AnimatorView, Animators, FadeView, FiredView, LayerView, LoadedClip,
-    MachineView, PlayingView, Poses, load_clip, read_retarget_profile, read_state_machine,
+    MachineView, MatchView, PlayingView, Poses, load_clip, read_retarget_profile,
+    read_state_machine,
 };
 pub use blend_space::{blend_space_weights, triangulate};
 pub use body_shape::{BODY_SLIDERS, BodyShape};
@@ -97,9 +101,9 @@ pub use feet::{GroundHit, GroundProbe};
 pub use files::{
     ANIMATIONS_FOLDER, ANY_STATE, BlendChild, BlendMode, BlendSpace, BlendSpaceChild, BlendTree,
     CLIP_EXTENSION, ClipEvent, ClipFile, Condition, DEFAULT_BLEND, FileError, Interp, LayerDef,
-    LayerMode, Motion, ParameterDef, PropertyKeyframe, PropertyName, PropertyTrack, ReturnDef,
-    ReturnWhen, SHARED_FOLDER, STATE_MACHINE_EXTENSION, StateDef, StateMachineFile, TakeLink, Test,
-    TransitionDef, blend_weights, with_returns,
+    LayerMode, Motion, MotionMatching, MoveBy, ParameterDef, PropertyKeyframe, PropertyName,
+    PropertyTrack, ReturnDef, ReturnWhen, SHARED_FOLDER, STATE_MACHINE_EXTENSION, StateDef,
+    StateMachineFile, TakeLink, Test, TransitionDef, blend_weights, with_returns,
 };
 pub use lip_sync::{
     CompiledVisemes, LipTiming, default_viseme_map, find_viseme_map, lip_sync_from_audio,
@@ -133,6 +137,8 @@ mod inertial_tests;
 mod layer_tests;
 #[cfg(test)]
 mod motion_db_tests;
+#[cfg(test)]
+mod motion_match_tests;
 #[cfg(test)]
 mod state_machine_tests;
 #[cfg(test)]
