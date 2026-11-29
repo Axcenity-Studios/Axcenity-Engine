@@ -83,3 +83,18 @@ The 2026-11-28 runs had Axcenity and Unity at 2560 × 1405 (GNOME's window) and 
 - **Runs**: 2 each
 - **Metrics**: average and 1% low frame rate, GPU frame median and p95, the report's average render scale and `scaling`, how often the scale changed (the timeline), and a look at the picture while it changes (any visible pumping)
 - **Output**: the three reports' Markdown, the comparison, and a sentence on how it looked
+
+### R6: the stress scenes' GPU side on the desktop
+
+- **Asked by**: performance initiative (PI-8), 2026-11-29; **for**: [baselines.md](baselines.md#pi-8-stress-scenes) and the matrix's Phase 18 rows
+- **Why**: lavapipe draws on the CPU, so the container's GPU times for lights, particles, characters and parts say nothing about a real GPU. The CPU side is measured already.
+- **Commit or branch**: origin/main after the PI-8 PR (record its sha)
+- **Build**: `cargo build --release -p axcenity-testing -p axcenity-player`
+- **Command**: for each workload `parts lights bodies particles characters` and level `low mainstream high`: `target/release/axcenity-test --make-stress target/stress-<w>-<l> --workload <w> --level <l>`, then `target/release/axcenity-player --bench 600 --bench-report target/stress-reports/<w>-<l> --size 2560x1440 --graphics benchmarks/features/owner-ultra.json target/stress-<w>-<l>`
+- **Scene and camera**: where Play starts (the scenes place no camera of their own), the same as in the container's runs
+- **Resolution**: 2560 × 1440 window (record the real size)
+- **Graphics settings**: `benchmarks/features/owner-ultra.json`
+- **Warm-up**: `--bench`'s own
+- **Runs**: 1 each (15 runs, about 15 minutes with the scene writes); a second run only of any scene under 30 fps
+- **Metrics**: average and 1% low frame rate, GPU frame median and its passes, frame thread median, draw calls, video memory, bound
+- **Output**: the fifteen reports' Markdown (or one table of the metrics above)

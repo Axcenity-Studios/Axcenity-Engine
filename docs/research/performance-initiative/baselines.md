@@ -141,3 +141,50 @@ Container, release builds of `perf/scalability-limits` (before) and `perf/player
 | 64 | after | 17.71 | 14.30 | 36.2 | 64.7 | 10.72 | 18.3 | 15.4 |
 
 With one player nothing is spread, and the teleport frames are the same before and after; its worst frames are single frames of other work (a physics step of 28 and 42 ms, once each, in the before and the after runs), which the 0.1% low of 600 frames is. Spreading the ticks alone (the first build of the branch, before a tick looked only at what comes and goes) raised the median by 11 to 18% at 16 and 64 players, since every frame then carried a share of the ticks: each player's tick cost 0.6 ms in `reconcile` (0.19 of it choosing units, timed inside), and that's what the second change took out. What's left in the worst frames at 64 players: the frame every player's region request lands in (every player hurried at once, about 58 ms) and the frames of the wave's creates (43 to 63 ms).
+
+### PI-8: stress scenes
+
+Container, release build of `perf/stress-scenes` on top of `ddb6a7b`, 2026-11-29. Each scene written with `axcenity-test --make-stress <folder> --workload <w> --level <l>`, then `axcenity-test <folder> --bench 300` (the simulation alone, no drawing) and `xvfb-run -a axcenity-player --bench 300 --size 320x180 <folder>` (lavapipe). One run each. Medians in ms. The player's GPU times are lavapipe's, a CPU rasterizer, so they say nothing about a real GPU and aren't listed: every player run here was GPU-bound. GPU times are request R6.
+
+The simulation (test runner), by frame step:
+
+| Scene | Frame | Characters | Physics | Animation | 1% low |
+|---|---|---|---|---|---|
+| parts low (10,000) | 0.634 | 0.225 | 0.329 | 0.008 | 1,251 fps |
+| parts mainstream (50,000) | 2.51 | 1.23 | 1.19 | 0.008 | 346 |
+| parts high (100,000) | 5.03 | 2.55 | 2.39 | 0.009 | 136 |
+| bodies low (1,000) | 2.15 | 0.162 | 1.74 | 0.009 | 310 |
+| bodies mainstream (4,000) | 7.51 | 0.671 | 6.14 | 0.011 | 93 |
+| bodies high (10,000) | 18.1 | 1.47 | 14.5 | 0.013 | 33 |
+| lights low / mainstream / high | 0.091 / 0.095 / 0.117 | | | | |
+| particles low / mainstream / high | 0.095 / 0.094 / 0.098 | | | | |
+| characters low (100) | 0.662 | 0.030 | 0.090 | 0.494 | 670 |
+| characters mainstream (400) | 2.38 | 0.051 | 0.123 | 2.12 | 198 |
+| characters high (1,000) | 6.40 | 0.076 | 0.162 | 6.05 | 90 |
+
+The player's frame thread (CPU only), by section:
+
+| Scene | Frame thread | Largest sections | Items drawn | Draw calls |
+|---|---|---|---|---|
+| parts low | 6.64 | Culling and batches 2.48, Materials 0.77, Uploads 0.67 | 4,282 | 48 |
+| parts mainstream | 20.7 | Culling and batches 8.06, Uploads 3.75, Materials 3.07 | 20,528 | 53 |
+| parts high | 38.5 | Culling and batches 15.3, Uploads 7.66 | 40,665 | 57 |
+| bodies low / mainstream / high | 1.81 / 3.36 / 6.40 | Culling and batches 0.31 / 0.94 / 2.03 | 554 / 1,940 / 4,723 | 7 / 8 / 9 |
+| lights low / mainstream / high | 0.99 / 1.22 / 1.77 | Lights and sky 0.16 / 0.20 / 0.32 | 56 / 184 / 440 | 9 / 10 / 11 |
+| particles low / mainstream / high | 3.56 / 4.04 / 4.44 | UI and particles 1.25 / 1.32 / 1.44 | 13 | 5 |
+| characters low / mainstream / high | 1.33 / 2.48 / 3.95 | Culling and batches 0.23 / 0.79 / 1.82, Posing 0.08 / 0.20 / 0.37 | 120 / 390 / 918 | 20 / 24 / 24 |
+
+What it shows:
+
+- **Lights, particles and characters scale on the CPU.** A thousand lamps cost the frame thread 0.32 ms of lights; a million GPU particles 1.44 ms of UI and particles. Drawing 1,000 characters is 3.95 ms of frame thread, and their Animators 6.05 ms of the simulation (about 6 µs a character).
+- **Bodies are physics**: 14.5 ms for 10,000 awake blocks, about 1.45 µs a body, linear.
+- **Still parts cost the simulation, not only drawing.** With nothing moving, 100,000 anchored parts cost 2.55 ms in the Characters step and 2.39 ms in Physics, both linear (about 25 and 24 ns a part). Sampled with callgrind on parts low (`axcenity-test --bench 20`): the Characters step is the test's one player character, whose two ground and wall rays a frame (`character::standing_on`, `solid_hit`) each go through every part in the Workspace (`physics::query::candidates_at` visits each entry, checks its revision and tests its bounding ball; about 110 instructions a part a ray, 91% of the step); Physics is `Physics::sync_changes` looking at every part's revision to find what changed (about 65 instructions a part a frame). Both look at every part because nothing tells them which ones changed. The drawing side is PI-13's draw list and renderer limit (PI-16).
+
+The brief's 128 and 256 clients, on the server after PI-12 (`axcenity-server /home/user/streaming --bench 600 --bench-clients <n> --max-players 300 --no-port-map`, the streaming world with its tour teleporting everyone every 5 s, one run each; the bots run on the same 4 vCPUs as the server):
+
+| Players | Frame median | p95 | Worst | Network send median | Physics median | 1% low | Bytes a frame to all | Snapshot, all in after |
+|---|---|---|---|---|---|---|---|---|
+| 128 | 23.8 ms | 49.7 | 132.7 | 19.7 | 3.75 | 14.2 fps | 158 KB (1.24 KB a player) | 309 KB, 7 frames |
+| 256 | 53.2 | 84.3 | 181.8 | 47.8 | 4.55 | 8.2 | 374 KB (1.46 KB a player) | 448 KB, 9 frames |
+
+Every player stays in at both. Network send grows a little faster than the players from 128 to 256 (0.15 → 0.19 ms a player in the median); with PI-12's 64 (10.7 ms) the line is 0.17 ms a player. In the median, a 60 Hz frame (16.7 ms) fits 64 players of this world in the container (14.3 ms, PI-12) and not 128. How many fit on the owner's desktop isn't measured.

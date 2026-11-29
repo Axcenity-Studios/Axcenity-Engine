@@ -205,16 +205,16 @@ Status **1** since PI-5 (was 5): View > Panels > Performance Advisor (`editor-ad
 
 | Workload (brief) | Status | Where | Priority |
 |---|---|---|---|
-| 100,000 entities | 3 | S10k (10,000), streaming world (51,000) | PI-8 |
-| 100,000 repeated meshes | 3 | `bench_2000_mesh_parts`, `bench_10000_parts` | PI-8 |
+| 100,000 entities | 2 | `stress:parts:high` (100,000 anchored parts), S10k, streaming world (51,000) | Measured (PI-8) |
+| 100,000 repeated meshes | 2 | `stress:parts:high` (blocks of three kinds), `bench_scaling_parts` to 200,000 | Measured (PI-8, PI-13) |
 | 100 million source triangles | 5 | — | PI-8 |
 | 50,000 trees | 3 | Overgrown Street, Desert Homestead's 65,000 LOD groups | PI-8 |
-| 1,000 dynamic lights | 5 | Graphics Benchmark's 80 lamps | PI-8 |
-| 10,000 rigid bodies | 3 | S10k's drop lifter and physics benches | PI-8 |
-| 1,000 skeletal characters | 3 | crowd scene, `bench_20_walking_characters` | PI-8 |
-| 1 million GPU particles | 3 | `bench_particles` up to 100,000 | PI-8 |
+| 1,000 dynamic lights | 1 | `stress:lights:high` (1,000 PointLights) | CPU measured (PI-8); GPU is R6 |
+| 10,000 rigid bodies | 1 | `stress:bodies:high` (10,000 awake blocks) | Measured (PI-8) |
+| 1,000 skeletal characters | 1 | `stress:characters:high` (1,000 animated Noodles), crowd scene | CPU measured (PI-8); GPU is R6 |
+| 1 million GPU particles | 1 | `stress:particles:high` (1,000,000 out at once) | CPU measured (PI-8); GPU is R6 |
 | 64 km² world | 3 | Streaming world (4 km) | PI-8 |
-| 128 to 256 clients | 3 | `axcenity-bots` | PI-8 |
+| 128 to 256 clients | 2 | The server's `--bench-clients` at 128 and 256 (PI-8): all stay in; Network send median 19.7 and 47.8 ms, about 0.17 ms a player | Measured (PI-8); the replicator's per-player work is PI-12's rest |
 | 30 GB of assets, large editor scenes, 24-hour run | 5 | — | P2: needs the owner's assets and machine |
 
 ## PI-13: where existing systems stop scaling
@@ -233,6 +233,8 @@ Measured in the container on 2026-11-29 (numbers in [baselines.md](baselines.md#
 | Delta replication (the replicator's compare and messages) | 1 to 64 players | Yes, for the median | Network send's median grows 2.73 → 6.21 ms (about 0.055 ms a player); bytes stay about 1.1 KB a player a frame. The fixed 2.7 ms is the comparison of the whole world, paid once whatever the player count | PI-12 looks at the fixed part |
 | Physics with players' characters | 1 to 64 | Yes | 1.85 → 2.26 ms | Nothing now |
 | Joining | 1 to 64 at once | Yes | All in within 4 to 6 frames; the snapshot grows 171 → 239 KB | Nothing now |
+| Scripted and character rays (`physics::query`) | 10k to 100k still parts (PI-8) | Linear in all parts | Every ray goes through every part in the Workspace: `candidates_at` visits each kept entry, checks its revision and tests its bounding ball (about 110 instructions a part a ray, from callgrind). One player character's two rays a frame cost 2.55 ms at 100,000 parts; a hundred NPCs walking would cost a hundred times that | **Measured limit.** PI-17: a change journal in the World, so the bounds are kept in a spatial tree updated only for what changed |
+| Physics sync with nothing moving | 10k to 100k anchored parts (PI-8) | Linear in all parts | `Physics::sync_changes` looks at every part's revision every frame to find what changed (about 65 instructions a part, 2.39 ms at 100,000) | **Measured limit.** PI-17: the same journal, so the sync reads only what changed |
 
 ## Summary of statuses
 
