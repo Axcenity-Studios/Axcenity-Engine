@@ -637,6 +637,9 @@ pub struct Appearance {
     /// Custom fonts imported by the user, listed in Settings > Text & density.
     #[serde(default)]
     pub custom_fonts: Vec<CustomFont>,
+    /// The strip under the panels with the newest message, the error and
+    /// warning counts, background work and the selection (V22).
+    pub status_bar: bool,
 }
 
 impl Default for Appearance {
@@ -655,6 +658,7 @@ impl Default for Appearance {
             ui_font: UiFont::Inter,
             code_font: CodeFont::JetBrainsMono,
             custom_fonts: Vec::new(),
+            status_bar: true,
         }
     }
 }
@@ -2779,6 +2783,7 @@ mod tests {
                 name: "MyFont".to_owned(),
                 path: "/tmp/MyFont.ttf".to_owned(),
             }],
+            status_bar: false,
         };
         assert_eq!(Appearance::from_text(&appearance.to_text()), appearance);
         assert_eq!(Appearance::from_text("not json"), Appearance::default());
