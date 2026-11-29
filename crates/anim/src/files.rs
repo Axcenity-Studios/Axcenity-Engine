@@ -898,15 +898,35 @@ pub enum Motion {
     /// Clips placed at points of two Number parameters, such as eight
     /// strafes by sideways and forward speed (Phase 78).
     BlendSpace(BlendSpace),
+    /// Frames picked from a Motion Set's clips by how well they fit the
+    /// predicted path and the pose now (motion matching, MM4).
+    MotionMatching(MotionMatching),
 }
 
 impl Motion {
+    /// The Motion Set a Motion Matching state picks from.
+    pub fn motion_set(&self) -> Option<&String> {
+        match self {
+            Motion::MotionMatching(matching) => Some(&matching.set),
+            _ => None,
+        }
+    }
+
+    /// The Motion Set a Motion Matching state picks from, to change.
+    pub fn motion_set_mut(&mut self) -> Option<&mut String> {
+        match self {
+            Motion::MotionMatching(matching) => Some(&mut matching.set),
+            _ => None,
+        }
+    }
+
     /// Every clip path it plays.
     pub fn clips(&self) -> Vec<&String> {
         match self {
             Motion::Clip(path) => vec![path],
             Motion::BlendTree(tree) => tree.children.iter().map(|child| &child.clip).collect(),
             Motion::BlendSpace(space) => space.children.iter().map(|child| &child.clip).collect(),
+            Motion::MotionMatching(_) => Vec::new(),
         }
     }
 
@@ -924,6 +944,8 @@ impl Motion {
                 .iter_mut()
                 .map(|child| &mut child.clip)
                 .collect(),
+
+            Motion::MotionMatching(_) => Vec::new(),
         }
     }
 }
@@ -948,6 +970,66 @@ pub struct BlendSpaceChild {
     pub clip: String,
     /// Its place: `[x, y]`, in the two parameters' values.
     pub position: [f64; 2],
+}
+
+/// A Motion Matching state (MM4): every `search_every` seconds it looks
+/// through its Motion Set's database for the frame that best fits where
+/// the character means to go (its predicted path) and how it moves now,
+/// and plays on from there, inertializing the jump.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MotionMatching {
+    /// A Motion Set's path (`*.motionset.json`).
+    pub set: String,
+    /// Seconds between searches.
+    #[serde(default = "search_every")]
+    pub search_every: f64,
+    /// Seconds a jump to another frame takes to settle (its offsets die
+    /// away with a half-life of a fifth of this).
+    #[serde(default = "matching_blend")]
+    pub blend: f64,
+    /// What moves the character.
+    #[serde(default)]
+    pub move_by: MoveBy,
+    /// How much faster or slower than recorded a clip may play to keep up
+    /// with the character's speed (0.25 is 75% to 125%); 0 never.
+    #[serde(default = "warp")]
+    pub warp: f64,
+}
+
+impl MotionMatching {
+    pub fn new(set: impl Into<String>) -> Self {
+        Self {
+            set: set.into(),
+            search_every: search_every(),
+            blend: matching_blend(),
+            move_by: MoveBy::default(),
+            warp: warp(),
+        }
+    }
+}
+
+/// What moves a character playing a Motion Matching state.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum MoveBy {
+    /// Its controller (a Humanoid's, or a script): the clips' root motion
+    /// isn't used, so gameplay, physics and networking stay as they are.
+    #[default]
+    Controller,
+    /// The clips' root motion, as for any other state.
+    Animation,
+}
+
+fn search_every() -> f64 {
+    0.1
+}
+
+fn matching_blend() -> f64 {
+    0.5
+}
+
+fn warp() -> f64 {
+    0.25
 }
 
 /// A 1D blend tree: clips at thresholds of a Number parameter. The two
@@ -1184,10 +1266,14 @@ pub fn write_file(path: &Path, text: &str) -> std::io::Result<()> {
 /// `assets/animations/hero/Walk.anim.json`).
 pub fn clip_name(path: &str) -> &str {
     let file = path.rsplit('/').next().unwrap_or(path);
-    [CLIP_EXTENSION, STATE_MACHINE_EXTENSION]
-        .into_iter()
-        .find_map(|extension| file.strip_suffix(extension))
-        .unwrap_or(file)
+    [
+        CLIP_EXTENSION,
+        STATE_MACHINE_EXTENSION,
+        crate::motion_set::MOTION_SET_EXTENSION,
+    ]
+    .into_iter()
+    .find_map(|extension| file.strip_suffix(extension))
+    .unwrap_or(file)
 }
 
 /// A name with only letters, digits, spaces, `-` and `_`, for a file name
