@@ -1,0 +1,50 @@
+# Benchmark requests
+
+GPU timings come only from the owner's desktop (Ryzen 9 9950X3D, Radeon RX 9070 XT, Fedora; see [baselines.md](baselines.md)), and that machine runs one pinned benchmark at a time. The realism thread ("Match Unity performance and realistic lighting") runs them all, so the performance initiative asks for a run with a request in the form below. Each request goes to that thread as one message; it folds it into its next paste for the owner and answers with the output.
+
+Until a request's output comes back, every number it would give is **pending**: the roadmap and pull requests say "pending on R*n*", never an estimate.
+
+## The form
+
+```markdown
+### R<n>: <what it measures, one line>
+
+- **Asked by**: <thread>, <date>; **for**: <PI item or PR>
+- **Commit or branch**: <origin/main at <sha>, or a pushed branch at <sha>>; before-and-after runs give both
+- **Build**: <exact commands, e.g. `cargo build --release -p axcenity-player -p axcenity-editor`>
+- **Command**: <the exact command line, from the repository root>
+- **Scene and camera**: <project, its copy (cooked or not), view or sequence>
+- **Resolution**: <width × height as the window really is, and how it's made (window, borderless, offscreen)>
+- **Graphics settings**: <the settings file, e.g. `benchmarks/features/owner-ultra.json`, and any change>
+- **Warm-up**: <frames or seconds before measuring>
+- **Runs**: <how many; which is shown (median run) and the range>
+- **Metrics**: <e.g. average fps, 1% and 0.1% lows, median and p99 frame ms, GPU frame and passes, VRAM, CPU cores, bound>
+- **Output**: <the files to return, e.g. the run folder's `summary.json`, `collect.py` table, or an Axcenity report's `.json` and `.md`>
+- **Conditions**: pinned to `taskset -c 0-7,16-23`, vsync off, window visible and in front, nothing else running, native resolution (no upscaling, no frame generation) unless the request says otherwise
+```
+
+Results from a dynamic or upscaled resolution, or with frame generation, are always reported apart from native ones, with the setting named.
+
+## Open requests
+
+### R1: Desert Homestead at 1280 × 720, three engines
+
+- **Asked by**: performance initiative, 2026-11-29; **for**: [baselines.md](baselines.md) "Still to measure"
+- **Commit or branch**: origin/main at the time of the run (record its sha)
+- **Build**: `cargo build --release -p axcenity-player -p axcenity-editor`
+- **Command**: `python3 benchmarks/cross-engine/homestead/run.py --engine all --size 1280x720 --label three-720`, then `python3 benchmarks/cross-engine/homestead/collect.py three-720-1280x720` (run.py names the folder `<label>-<size>`)
+- **Scene and camera**: the six still views and the 61-second tour, cooked copies, as in `benchmarks/cross-engine/homestead/README.md`
+- **Resolution**: 1280 × 720 windows; record each engine's real window size
+- **Graphics settings**: `benchmarks/features/owner-ultra.json`; Unity and Unreal ports as in the 2026-11-28 runs
+- **Warm-up**: `run.py`'s own (60 frames Axcenity, 240 Unity)
+- **Runs**: 3 each, median run shown with the range
+- **Metrics**: fps, 1% low, VRAM, memory, CPU cores, Axcenity's frame thread ms, driver and engine versions
+- **Output**: the `collect.py` table and the runs' summary files
+
+### R2: Desert Homestead at 3840 × 2160, three engines
+
+As R1 with `--size 3840x2160 --label three-2160`. The desktop's screen is 2560 × 1440, so this needs either a 4K display or an offscreen size in each engine: the realism thread says which it can do before running, and the result names the method.
+
+### R3: Desert Homestead at a true matched 2560 × 1440
+
+The 2026-11-28 runs had Axcenity and Unity at 2560 × 1405 (GNOME's window) and Unreal at 2560 × 1440. Run all three at one size: 2560 × 1440 borderless or fullscreen if each engine can, otherwise all three at 2560 × 1405 (`--size 2560x1405`). Otherwise as R1, label `three-1440-matched`.
