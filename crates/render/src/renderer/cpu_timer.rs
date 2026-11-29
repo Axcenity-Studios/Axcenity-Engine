@@ -24,6 +24,8 @@ pub enum CpuSection {
     Casters,
     /// Animated items' joints and shapes.
     Posing,
+    /// The camera's reflection probe's draws (RP5).
+    CameraProbe,
     /// What moved since last frame, for motion vectors.
     Motion,
     /// The instances written to the GPU.
@@ -43,7 +45,7 @@ pub enum CpuSection {
 }
 
 impl CpuSection {
-    pub const COUNT: usize = 15;
+    pub const COUNT: usize = 16;
     pub const ALL: [CpuSection; Self::COUNT] = [
         Self::Setup,
         Self::Lods,
@@ -52,6 +54,7 @@ impl CpuSection {
         Self::Plan,
         Self::Casters,
         Self::Posing,
+        Self::CameraProbe,
         Self::Motion,
         Self::Instances,
         Self::Interface,
@@ -72,6 +75,7 @@ impl CpuSection {
             Self::Plan => "Culling and batches",
             Self::Casters => "Shadow casters",
             Self::Posing => "Posing",
+            Self::CameraProbe => "Camera reflection probe",
             Self::Motion => "Motion history",
             Self::Instances => "Instances written",
             Self::Interface => "UI and particles",

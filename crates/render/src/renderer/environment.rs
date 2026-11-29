@@ -390,6 +390,28 @@ impl Environment {
         queue.submit([encoder.finish()]);
     }
 
+    /// As [`Environment::filter`], recorded into `encoder` (the frame's)
+    /// instead of submitted at once, for a source the frame draws itself
+    /// (the camera's reflection probe, renderer/camera_probe.rs). The
+    /// uniform it writes is the same `filter` writes for that target, so it
+    /// can share a frame with reflection probes filtered at once.
+    pub(super) fn filter_in(
+        &self,
+        (device, queue): (&wgpu::Device, &wgpu::Queue),
+        encoder: &mut wgpu::CommandEncoder,
+        source: &wgpu::Texture,
+        (target, first_layer): (&wgpu::Texture, u32),
+        samples: u32,
+    ) {
+        let last_level = (target.mip_level_count() - 1) as f32;
+        let uniform = BakeUniform {
+            settings: [0.0, 0.0, samples as f32, last_level],
+            ..Zeroable::zeroed()
+        };
+        queue.write_buffer(&self.uniform, 0, bytemuck::bytes_of(&uniform));
+        self.blur(device, encoder, source, (target, first_layer));
+    }
+
     /// Steps 2 and 3 of a bake: each level of `source` below its largest
     /// from the one above it, then each level of the cube at `first_layer`
     /// of `target` from the whole source, one roughness per level (see

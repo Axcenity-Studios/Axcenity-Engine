@@ -55,6 +55,7 @@ pub use surface_shaders::{ShaderError, SurfaceShader};
 
 mod atmosphere_sky;
 mod auto_exposure;
+mod camera_probe;
 mod cloud_trace;
 mod clouds;
 mod clusters;
