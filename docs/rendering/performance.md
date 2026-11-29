@@ -34,6 +34,7 @@ Each prints its last frame's counts (items drawn, batches, draw calls, triangles
 | `bench_500_bullet_holes_in_the_graphics_reference_scene` | the `graphics` sample from (12, 8, 16), drawn without decals, then with 500 bullet holes spawned by `workspace:SpawnDecal` from a grid of raycasts (its cap raised to keep them all); fails if the GPU frame with them is over 16.7 ms (added in Phase 75, see [decals.md](decals.md)) |
 | `bench_build_2000_mesh_parts` (in `scene/tests/bench_mesh_parts.rs`, no GPU) | The same 2,000 helmets, timing only `build_draw_list_posed` with a `TerrainCache` kept across frames, so it runs on machines with no graphics adapter: `cargo test -p axcenity-scene --release --test bench_mesh_parts -- --ignored --nocapture` (added with I8) |
 | `bench_2000_mesh_parts_behind_a_wall` | The 2,000 helmets in view but hidden behind an 80-stud wall the camera stands 40 studs from, then the same view with no helmets (added in graphics Phase 15, for occlusion culling) |
+| `bench_scaling_parts` | Grids of still parts at several sizes (`BENCH_SIZES`, 10k, 50k, 100k and 200k unless set) from a street-level camera at one edge, at 320 × 180 so the GPU is out of it: the draw list and every renderer section that costs 0.05 ms or more, with batches, draw calls and casters (performance initiative PI-13; results in `docs/research/performance-initiative/baselines.md`) |
 | `bench_project` | A project of your own: set `AXCENITY_BENCH_PROJECT` to its folder. Drawn from its SpawnLocation at eye height looking ahead, then from an overview 120 studs up and 250 back. Skipped when the variable isn't set. Use it to find what a slow project costs before changing it or the engine (see Planning draws below) |
 
 ## Baseline
@@ -922,3 +923,57 @@ None of this reaches the owner's targets (120 fps for standard Ultra, 90 with tr
 - **LOD Levels legend** (Viewport > View Mode > LOD Levels): the viewport's corner names each color (LOD0 green, LOD1 yellow, LOD2 orange; grey has no copies), how many items in view draw each (`RenderStats::lod_items`) and the thresholds. The Overdraw view has a legend too, with a **Measure** button that reads the frame back as `OverdrawStats`.
 - **LOD Inspector** (View > Panels > LOD Inspector, `lod_inspector.rs`): for the selected MeshPart, its mesh, camera distance, size on screen, the thresholds, the level it's drawn at (`TextureRenderer::lod_level_of`) and the level its size picks, then each level's triangles, vertices, share of LOD0 and estimated GPU memory, and warnings. **Preview** buttons draw that one part at LOD0, LOD1 or LOD2 in the viewport whatever its size (`TextureRenderer::preview_lod`, no fade), to compare outlines; Auto goes back, and the preview ends when the selection changes or the panel closes. Nothing in the world or the model changes.
 - **`assets::LodReport`**: per primitive, its levels' triangles, vertices, share and estimated bytes (position, normal, UV and tangent per corner, 32-bit indices), and warnings, which are advice, never a rejection: no copies for a primitive of 5,000 triangles or more, a level keeping over 85% of the one before, one keeping under 10%, the simplest level still 50,000 triangles or more, and a level whose box shrinks by more than 10% on a side (its outline changes). It's what an import or a generated model can be checked with: the same report applies to any model, whatever its kind.
+
+## The disk pipeline cache (PI-3)
+
+`crates/render/src/pipeline_cache.rs` keeps the driver's compiled pipelines between runs where wgpu offers it (`Features::PIPELINE_CACHE`: Vulkan only; DirectX 12 and Metal keep the driver's own cache). Devices ask for the feature through `pipeline_cache::with_pipeline_cache` (the player's `Renderer::new` and the editor's `wgpu_options`), and every pipeline in the renderer passes `cache: crate::pipeline_cache::of(device).as_ref()`, which is `None` until a `DiskPipelineCache` is open for that device: give a new pipeline the same line.
+
+- **Where**: one file per card, named by `wgpu::util::pipeline_cache_key`, in `%LOCALAPPDATA%\Axcenity\Cache\Pipelines` (Windows), `~/Library/Caches/Axcenity/Pipelines` (macOS) or `$XDG_CACHE_HOME/axcenity/pipelines`, else `~/.cache/axcenity/pipelines` (Linux). `AXCENITY_PIPELINE_CACHE=<folder>` moves it; `AXCENITY_PIPELINE_CACHE=off` turns it off.
+- **What's checked**: our header in front of wgpu's data names the engine version, a fingerprint of the renderer's shaders (`build.rs` hashes `src/*.wgsl`), the card and the driver, and a CRC-32 covers it and the data. A file another build wrote is started again (it would only grow); a damaged one is never handed to the driver. wgpu checks its own header (version, backend, card, the driver's cache key, length) and Vulkan the driver's; data either turns down is replaced by an empty cache (`Found::Refused`), caught with error scopes so it can't panic.
+- **Writing**: a `.partial` file of the process's own is renamed over the old file, so instances running at once each leave a whole file (the last wins) and nothing half-written is read. The player saves after its first frame, after 300 frames and when it closes; the editor when it closes; hosts can call `Renderer::save_pipeline_cache` after a level loads. A cache past 256 MB (`MAX_BYTES`) is deleted, to start again next run (Vulkan can't shrink one).
+- **What it says**: the log's `pipeline cache <file>: <found> (<MB> in <ms>)` line, `Renderer::pipeline_cache_stats` (what was found, loaded and saved bytes, saves and failed saves) and, in `--bench-report`'s notes, the startup pipelines' time with the cache's state, so cold and warm starts are told apart. Vulkan doesn't say per pipeline whether the cache had it, so hits and misses are counted by start, not by pipeline.
+
+Measured in the container (release player, `part` at 640 × 360, lavapipe on 4 vCPUs, 2026-11-29):
+
+| Run | Startup pipelines | First frame |
+|---|---|---|
+| Mesa's cache off, no pipeline cache | 28.0, 30.1 s | 78.4, 75.8 s |
+| Mesa's cache warm, no pipeline cache | 28.6 to 29.2 s | 0.21 to 0.23 s (76.4 s on the run that filled it) |
+| Mesa's cache off, pipeline cache empty | 30.8 s | 79.9 s |
+| Mesa's cache off, pipeline cache loaded | 29.7, 30.2 s | 75.0, 78.7 s |
+
+All of the startup time is inside the driver's `vkCreateGraphicsPipelines` on the parallel builder threads (sampled with gdb). Lavapipe puts only a 280-byte header into an app's pipeline cache, so on it the cache saves nothing; Mesa's own cache covers the first frame's pipelines but not the startup ones. Native Vulkan drivers (RADV, NVIDIA) are request R4 in `docs/research/performance-initiative/benchmark-requests.md`.
+
+
+## The frame's thread at 1280 × 720 (Desert Homestead, 2026-11-29)
+
+The PC's R1 run put Desert Homestead at 720p on the CPU: the frame's thread took 3.8 to 4.7 ms against a GPU frame of 3.3 to 4.0 ms ([r1-720p-sections](../research/performance-initiative/benchmark-requests.md#r1-desert-homestead-at-1280--720-three-engines)). The container times it with no GPU at all: the player's ignored test `bench_project_frame_thread` (`crates/player/src/bench_tests.rs`) draws a project's views on wgpu's `noop` backend (a dev-dependency feature only), so every CPU section runs as it would and nothing is drawn. It waits until the draw list is the same for 24 frames, then prints the item, batch, draw call and caster counts and the median of each section.
+
+```sh
+AXCENITY_BENCH_NOOP=1 AXCENITY_BENCH_PROJECT=<project> \
+AXCENITY_BENCH_VIEWS='hero:x,y,z:lx,ly,lz;...' AXCENITY_BENCH_GRAPHICS=<settings.json> \
+AXCENITY_BENCH_SIZE=1280x720 AXCENITY_BENCH_FRAMES=120 \
+cargo test --release -p axcenity-player bench_project_frame_thread -- --ignored --nocapture
+```
+
+What changed, each checked by the same counts in all six views (items drawn, batches, draw calls, casters drawn and culled):
+
+- **Painted water** (`scene/src/terrain_water.rs`): which chunks hold painted water is kept per chunk with its water version, not found by reading every cell of every chunk each frame (it was most of `build_draw_list` on a big terrain).
+- **Levels of detail** (`lod.rs`): each group keeps its items' balls (center, sway, cull distance); a chunk asks the reach once (`Reach::within`: wholly inside one view, or which views it touches) and each item is tested against only those (`Reach::touches_in`, the same answer as `touches`, a test checks it), and an item past its cull distance is dropped before its size on screen is worked out.
+- **Uploads**: the surface shaders to prepare are gathered once (`FrameUses::surface_shaders`, a group's kept in `Cluster::surface_shaders`) instead of reading every draw's material.
+- **Shadow casters** and **Culling and batches**: the lists of kept casters and instances are made big enough at once; **Posing** skips both scans when nothing is posed.
+
+Container, noop backend, the six R1 views, mean of the per-view medians of two alternating rounds, against origin/main:
+
+| Section | Before | After |
+|---|---|---|
+| Draw list | 3.23 | 1.54 |
+| Levels of detail | 1.88 | 1.33 |
+| Uploads | 1.33 | 1.15 |
+| Culling and batches | 4.47 | 4.28 |
+| Shadow casters | 1.03 | 0.83 |
+| Posing | 0.36 | 0.10 |
+| Renderer, all sections | 18.09 | 16.66 |
+| Frame's thread | 21.3 | 18.2 |
+
+The container is 5 to 9 times slower than the desktop and varies about 5% between runs; the desktop's numbers are request R8. Tried and dropped: keeping each grouped item's instance and material flags in its group for planning (`plan_part`) was 5% slower in Culling and batches than building them (copying each kept instance cost more than making it). What's left is Culling and batches, wgpu's recording, encoding and submit (driven by the draw calls; a terrain's 1,400 chunk draws are PI-6), Materials and Motion history.

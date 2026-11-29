@@ -56,6 +56,7 @@
 
 mod api;
 pub mod assembly;
+mod ball_tree;
 mod blend;
 mod debug;
 mod drag;
@@ -196,6 +197,14 @@ pub struct Physics {
     /// `assets`' generation at the last sync: a model that changes is the
     /// only way a MeshPart changes without its Instance doing so.
     assets_generation: u64,
+    /// The World (its identity) and its `revision_version` at the start of
+    /// the last sync: the next one looks only at the parts revised since
+    /// (performance PI-17).
+    revisions_read: Option<(u64, u64)>,
+    /// Tests only: look at every part as if the World couldn't say which
+    /// changed, to compare with looking at only the revised ones.
+    #[cfg(test)]
+    look_at_every_part: bool,
     stats: SyncStats,
     /// Where moving parts are drawn between steps (see [`blend`]).
     blending: blend::Blending,
@@ -545,6 +554,9 @@ impl Physics {
             unwritten: HashSet::new(),
             synced: None,
             assets_generation: 0,
+            revisions_read: None,
+            #[cfg(test)]
+            look_at_every_part: false,
             stats: SyncStats::default(),
             blending: blend::Blending::default(),
             rolling_parts: BTreeSet::new(),
@@ -1200,6 +1212,12 @@ mod volume_tests;
 
 #[cfg(test)]
 mod sync_tests;
+
+#[cfg(test)]
+mod revised_tests;
+
+#[cfg(test)]
+mod bounds_tree_tests;
 
 #[cfg(test)]
 mod assembly_tests;

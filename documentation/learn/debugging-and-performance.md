@@ -1,5 +1,5 @@
 ---
-description: Output and errors, changing scripts while the game runs, breakpoints, the Developer Console (F9), the Profiler's Game, Graphics and Memory tabs, visual overlays, game tests and keeping a game fast.
+description: Output and errors, changing scripts while the game runs, breakpoints, the Developer Console (F9), the Profiler's Game, Graphics, Memory and Reports tabs, visual overlays, game tests and keeping a game fast.
 icon: bug
 samples: [script, character]
 ---
@@ -37,6 +37,7 @@ Games can add their own commands with `ConsoleService:RegisterCommand()`. Built 
 - **Game**: frame rate, CPU and GPU time, memory, and the time spent in physics, audio, scripts, animation and the network.
 - **Graphics**: what the GPU drew: draw calls, triangles, shadows, lights and passes.
 - **Memory**: memory by kind (Lua, Instances, models, textures, sounds, physics) and the classes that hold the most.
+- **Reports**: press **Record**, play the part you want to measure, then **Stop recording** (or Stop). The Profiler saves a report in your project's `.axcenity/profiles` folder with the frame rate, its 1% and 0.1% lows (how bad the worst frames are), frame times, the CPU by step, the GPU by pass, draws and memory. Record the same part again after a change and pick the first report under **Compare with**: each reading shows its change, green when better and red when it is a regression (a median frame rate 3% lower, a low 5% lower or memory 5% higher). Each report also notes the computer, the graphics card and its driver, the engine version, the graphics settings and the viewport's size, and the tab warns when two reports weren't measured alike. Runs vary a little, so record both again before you believe a small change. **Export…** saves the report or the comparison as Markdown to share, or as CSV for a spreadsheet.
 
 ## Seeing what the engine sees
 
@@ -60,6 +61,8 @@ end)
 Run them from **View > Panels > Tests** (Run all, a file, or one test), or from a terminal with `axcenity-test <project folder>`.
 
 ## Keeping a game fast
+
+**View > Panels > Performance Advisor** checks most of this for you: play the game for a while, then press **Analyze**. It lists what it measured apart from rules of thumb, shows the evidence for each, and offers fixes you preview and undo. See [Performance Advisor](../reference/performance-advisor.md).
 
 - Anchor everything that doesn't need to move: anchored parts cost nothing in physics.
 - Use **Models** with levels of detail for detailed meshes (Asset Check and the LOD Inspector help), and keep textures to the size they're seen at.

@@ -136,7 +136,7 @@ impl ScreenReflections {
             module: &shader,
             entry_point: Some("cs_screen_reflections"),
             compilation_options: Default::default(),
-            cache: None,
+            cache: crate::pipeline_cache::of(device).as_ref(),
         });
         let size = (scene_size.0.max(1), scene_size.1.max(1));
         Self {

@@ -12,6 +12,24 @@ Every change to this wiki, newest first: one line each. Keep the five newest als
 
 | Date | Pages | Change | By |
 |---|---|---|---|
+| 2026-11-29 | Engine-Systems/Animation | MM6: tag filters, box search (47 µs vs 153 µs brute force on 18k frames), tuning presets | Claude |
+| 2026-11-29 | Engine-Systems/Animation | MM5: motion matching tools (Motion Set section, preview, inspector, matched path overlay) | Claude |
+| 2026-11-29 | Engine-Systems/Animation | Motion Matching state (MM4), measured foot slide on the Quaternius takes | Claude |
+| 2026-11-29 | Engine-Systems/Animation, Reference/File-Formats | Motion Sets and their database (MM3), with the bench | Claude |
+| 2026-11-29 | Engine-Systems/Animation | Predicted paths (MM2): trajectory.rs, Animator intent and trajectory | Claude |
+| 2026-11-29 | Optimization log | The server's work per player: each player's motion looks only at revised and unsettled parts (PI-12's rest; 128 players' Network send 18.1 → 7.9 ms) | Claude |
+| 2026-11-29 | Animation, File formats | Inertial transitions (MM1): a transition's offsets die away on a spring instead of crossfading two states | Claude |
+| 2026-11-29 | Optimization log, Known bottlenecks | The World's revision log and the query ball tree (PI-17): still parts no longer cost the physics sync and rays anything a frame; falling bodies' small cost measured by instructions, desktop timing pending | Claude |
+| 2026-11-29 | Known bottlenecks | Stress scenes at three levels (PI-8) found rays and physics' sync looking at every still part every frame | Claude |
+| 2026-11-29 | Optimization log, Known bottlenecks | Players' streaming ticks each in their own turn, one create budget shared by all players, and ticks that look only at what comes and goes (PI-12): worst frame at 64 players 284 → 65 ms | Claude |
+| 2026-11-29 | Known bottlenecks | Where existing systems stop scaling (PI-13): still parts walked every frame by the draw list and renderer, players' streaming ticks on one frame and teleport waves not spread; the fourteen-technique status page (PI-14) in `docs/research/performance-initiative/techniques.md` | Claude |
+| 2026-11-29 | Profiling, Editor architecture, System inventory | The Performance Advisor (PI-5): what makes the game slow, measured findings kept apart from rules of thumb, with fixes to preview and undo | Claude |
+| 2026-11-29 | Rendering | Dynamic resolution (PI-4): an opt-in target frame rate the render scale moves to hold while GPU-bound; the UI stays sharp | Claude |
+| 2026-11-29 | World streaming, Known bottlenecks, Optimization log | The streaming partition follows the moves log instead of splitting the world again, and a teleport's Instances go over a few frames: worst server frame 42 → 14.5 ms (PI-7) | Claude |
+| 2026-11-29 | Networking | A server resting at its idle rate wakes at once for a packet or the next timed script task (join 0.21 → 0.06–0.08 s), and `--stats` gains mean, p99, overruns, packet wakes and memory change (PI-1b) | Claude |
+| 2026-11-29 | Coding standards, System inventory, Dependencies, Optimization log | The disk pipeline cache on Vulkan (PI-3) and its measurement: no gain on lavapipe, native Vulkan pending; its one `unsafe` call (and the ray query one) listed with the debugger's; `crc32fast` | Claude |
+| 2026-11-29 | Profiling | One performance report format for the editor and `--bench-report` (player, test runner, server) with machine, GPU capabilities, commit and settings, CSV export, and `axcenity-bench-check --compare` (PI-2b) | Claude |
+| 2026-11-29 | Profiling | The Profiler's Reports tab: Record a stretch of Play, saved as JSON and Markdown in `.axcenity/profiles`, compared with the initiative's regression thresholds (PI-2); the initiative's benchmark request form | Claude |
 | 2026-11-29 | Networking, Optimization log, Benchmark history | The dedicated server's frame rate (`--tick-rate`, `--idle-tick-rate`) and hosting numbers in `--stats` (PI-1), measured with 16 bots | Claude |
 | 2026-11-28 | Home | A link to the performance and scalability initiative's audit, matrix and roadmap (`docs/research/performance-initiative/`) | Claude |
 | 2026-11-28 | ADR-0053, ADR index, Current roadmap | The foliage, grass and seasons plan (trees with a Foliage Studio, GPU terrain grass, seasons) and its ADR: per-corner foliage data in a storage table, grass generated on the GPU | Claude |
