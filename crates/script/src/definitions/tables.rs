@@ -3321,6 +3321,33 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
     (
         ClassName::Animator,
         Function {
+            name: "SetTrajectory",
+            doc: "Says where the character means to go, for its predicted path (motion matching): `velocity` in studs a second across the ground, and the way to face (the way it goes if left out). It stays until `ClearTrajectory`; until then a Humanoid doesn't set it from its controller.",
+            params: &[("velocity", "Vector3"), ("facing?", "Vector3")],
+            returns: "()",
+        },
+    ),
+    (
+        ClassName::Animator,
+        Function {
+            name: "ClearTrajectory",
+            doc: "Forgets the velocity `SetTrajectory` gave; a Humanoid's Animator follows its controller again.",
+            params: &[],
+            returns: "()",
+        },
+    ),
+    (
+        ClassName::Animator,
+        Function {
+            name: "GetTrajectory",
+            doc: "The character's predicted path at the last frame: a list of points, the first for now and then a third, two thirds and one second ahead, each with `Time` (seconds ahead), `Position` and `Facing` (the way it looks). Empty while nothing says where it means to go.",
+            params: &[],
+            returns: "{ { Time: number, Position: Vector3, Facing: Vector3 } }",
+        },
+    ),
+    (
+        ClassName::Animator,
+        Function {
             name: "SetLayerWeight",
             doc: "Sets how much the state machine layer named `name` counts, from 0 (not at all) to 1 (fully), fading there over `fadeTime` seconds (at once if left out), such as an `UpperBody` layer's reload over a run.",
             params: &[
