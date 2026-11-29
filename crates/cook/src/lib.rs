@@ -369,7 +369,10 @@ fn is_as_planned(
         Some((source_width, source_height)) => {
             let (fit_width, fit_height) = fitted_size(source_width, source_height, max_size);
             // Stretched to whole blocks when cooked (see `whole_blocks`).
-            (fit_width.next_multiple_of(4), fit_height.next_multiple_of(4)) == (width, height)
+            (
+                fit_width.next_multiple_of(4),
+                fit_height.next_multiple_of(4),
+            ) == (width, height)
         }
         None => max_size.is_none_or(|max| width.max(height) <= max),
     }
