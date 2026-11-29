@@ -22,6 +22,7 @@ Every significant optimization: the problem, its root cause, the fix, and what i
 
 | Item | PR | Area | Headline (Measured) | Machine |
 |---|---|---|---|---|
+| The World's revision log; physics' sync and the query ball tree visit only what changed (PI-17) | 2026-11-29 | Core, physics | `stress:parts:high`, test runner, 3 alternating rounds: frame 4.83 → 0.097 ms (Characters 2.43 → 0.020, Physics 2.29 → 0.046); falling bodies +0.4 to +0.6% instructions, desktop timing R7 pending | Container |
 | Players' streaming ticks spread over the 0.2 s, one create budget shared by all players, ticks that look only at what comes and goes (PI-12) | 2026-11-29 | Server, networking | Streaming world, `--bench-clients 64`, container, two alternating rounds: worst frame 284 → 65 ms, 1% low 4.8 → 18.3 fps, mean 20.7 → 17.7 ms, median within noise | Cloud container |
 | Dedicated server frame rate (`--tick-rate`), a slower rate while nobody is connected (`--idle-tick-rate`), hosting numbers in `--stats` (PI-1) | 2026-11-29 | Server | `character` sample, 16 `axcenity-bots` over UDP, 30 s, process CPU from `/proc`: 14.4% of a core at 60 (main 14.2%), 9.7% at 30, 8.2% at 20, bandwidth unchanged (403 to 415 KB/s), 0 corrections, round trip p50 19 → 32 ms at 20. Idle: `part` 1.9 → 0.9%, `character` 3.4 → 2.0%, S10k 80 → 68% (physics' fixed 60 steps a second are most of it). S10k `--bench 600 --bench-clients 8` unchanged at the default rate (frame median 11.0/11.5 main, 11.2/10.8 branch) | Container |
 | Ray traced AO's High traces 4 rays a pixel (was 8), after motion checks in three scenes | 2026-11-28 | Render, settings | Overgrown Street, owner-rt-all, 2560 × 1405, pinned, 2 alternating runs a view against origin/main: 25.4 → 29.9 fps (spawn), 28.6 → 32.3, 24.1 → 29.5, 23.1 → 26.1; AO 8.1–14.6 → 4.1–7.3 ms. Overgrown Street, Desert Homestead and the Showcase gallery, moving and still: at most 0.001% of pixels more than 8 levels apart, the same frame-to-frame change | Desktop (Fedora) |
@@ -637,6 +638,15 @@ Every significant optimization: the problem, its root cause, the fix, and what i
 | **Solution** | `core/src/streaming/patch.rs` follows the moves log and re-splits only what moved (checked against a fresh split through random edits); `net::streaming` queues what comes into range and sends at most 1,000 Instances a frame, moving them into messages instead of copying |
 | **Before → after** | Worst frame 42.0 → 14.5 ms, Network send worst 40.3 → 12.6 ms, 1% low 71 → 106 fps, 0.1% low 31.6 → 79.9 fps; median 4.8 → 4.7 ms |
 
+
+### The World's revision log and the query ball tree (PI-17)
+
+| | |
+|---|---|
+| **Problem** | With nothing moving, a frame still grew with the parts: 100,000 anchored parts cost 2.55 ms of one character's two rays and 2.39 ms of physics' sync (PI-8, container) |
+| **Root cause** | Callgrind: `physics::query::candidates_at` tested every part's bounding ball for each ray (about 110 instructions a part), and `Physics::sync_changes` checked every part's revision every frame (about 65) to find the few that changed |
+| **Solution** | `core/src/revisions.rs`: every time an Instance's revision goes up its ID is noted (65,536 kept); `World::revised_since(version)`. The sync looks only at those parts (and Terrains) while the tree is as it was; the query bounds keep a ball tree (`physics/src/ball_tree.rs`, median split, refit from the log, refit whole after a busy stretch). More than one part in eight changed walks every part as before. Equivalence tests against the full walk through random edits |
+| **Before → after** | `stress:parts`: 10,000 / 50,000 / 100,000 still parts 0.62 / 2.55 / 4.83 → 0.096 / 0.089 / 0.097 ms a frame. Falling bodies (the walk): +0.4% (4,000) and +0.6% (10,000) instructions by callgrind, the note in `set_known_property`; container wall clock +1.4 to +5.3% but ±5% between sessions, so pinned desktop timing is request R7 |
 
 ### Players' streaming ticks and teleport waves (PI-12)
 

@@ -188,3 +188,20 @@ The brief's 128 and 256 clients, on the server after PI-12 (`axcenity-server /ho
 | 256 | 53.2 | 84.3 | 181.8 | 47.8 | 4.55 | 8.2 | 374 KB (1.46 KB a player) | 448 KB, 9 frames |
 
 Every player stays in at both. Network send grows a little faster than the players from 128 to 256 (0.15 → 0.19 ms a player in the median); with PI-12's 64 (10.7 ms) the line is 0.17 ms a player. In the median, a 60 Hz frame (16.7 ms) fits 64 players of this world in the container (14.3 ms, PI-12) and not 128. How many fit on the owner's desktop isn't measured.
+
+### PI-17: the World's revision log and the query ball tree
+
+Container, release build of `perf/change-journal` on top of `b7eeaa7` (PI-8), against `b7eeaa7` itself, 2026-11-29. `axcenity-test <stress scene> --bench 300`, the two builds run one after the other per scene (order swapped every other round in the last four bodies rounds). Medians of each run's frame-step median, ms; the number of runs is in brackets.
+
+| Scene | Frame before → after | Characters | Physics | 1% low |
+|---|---|---|---|---|
+| parts low (10,000 still) [2] | 0.621 → 0.096 | 0.228 → 0.021 | 0.309 → 0.042 | 985 → 6,170 fps |
+| parts mainstream (50,000) [2] | 2.55 → 0.089 | 1.25 → 0.018 | 1.20 → 0.042 | 273 → 5,465 |
+| parts high (100,000) [3] | 4.83 → 0.097 | 2.43 → 0.020 | 2.29 → 0.046 | 131 → 3,846 |
+| characters high (1,000) [3] | 6.29 → 6.23 | 0.075 → 0.055 | 0.147 → 0.127 | 88 → 82 |
+| S10k [2] | 6.63 → 6.58 | 0.433 → 0.438 | 4.97 → 4.92 | 72 → 69 |
+| bodies low (1,000 falling) [3] | 2.14 → 2.17 (+1.4%) | 0.163 → 0.167 | 1.75 → 1.76 | 325 → 352 |
+| bodies mainstream (4,000) [7] | 7.22 → 7.34 (+1.7%) | 0.61 → 0.63 | 5.93 → 5.99 (+1.0%) | 81 → 76 |
+| bodies high (10,000) [7] | 18.55 → 19.53 (+5.3%) | 1.55 → 1.60 | 15.15 → 15.55 (+2.7%) | 28.0 → 26.7 |
+
+With nothing moving, a frame no longer grows with the parts: the physics sync looks at what the log names and one character's two rays search the ball tree (100,000 parts: 4.8 → 0.10 ms). With thousands of bodies falling, both fall back to walking every part, so what's left is the log's note on every revision. Callgrind counts that exactly: bodies mainstream (20 frames) 6.634 → 6.661 billion instructions (+0.4%), bodies high (15 frames) 15.588 → 15.679 billion (+0.6%), all of it in `set_known_property` under physics' write-back (+2.7% of `Physics::step`). The container's wall clock moved more than that and from session to session: an earlier pair of rounds of the same note path measured bodies high 17.95 → 17.91 (−0.2%) and mainstream +0.4%, so its ±5% isn't this change's to claim. A pinned A/B on the desktop decides it (request R7) before the PR merges; above the 3% median threshold there, it goes to Paul as a trade-off.
