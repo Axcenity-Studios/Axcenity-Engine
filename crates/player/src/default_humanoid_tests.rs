@@ -631,6 +631,28 @@ fn the_default_humanoid_motion_matches_its_walk_from_the_controller() {
         "{}",
         playing(&game)
     );
+    // MM5: the walk frame's path, put back in the world, heads the way the
+    // predicted path does (the Skeletons overlay draws the two together).
+    let live = game.world.animator(animator).unwrap();
+    let (predicted, matched) = (
+        live.trajectory.as_ref().expect("a predicted path"),
+        live.matched.as_ref().expect("the matched frame's path"),
+    );
+    let way = |path: &axcenity_core::Trajectory| {
+        let (first, last) = (
+            path.points[0].position,
+            path.points.last().unwrap().position,
+        );
+        (last.x - first.x, last.z - first.z)
+    };
+    let (predicted, matched) = (way(predicted), way(matched));
+    let length = |(x, z): (f32, f32)| x.hypot(z);
+    let cosine = (predicted.0 * matched.0 + predicted.1 * matched.1)
+        / (length(predicted) * length(matched)).max(1e-6);
+    assert!(
+        length(matched) > 0.5 && cosine > 0.8,
+        "predicted {predicted:?}, matched {matched:?}"
+    );
     // The controller moved it; the animation didn't move it as well.
     let root = game
         .world

@@ -309,3 +309,47 @@ fn real_takes_pick_idle_walk_and_run_by_speed_and_keep_planted_feet_still() {
         ]
     );
 }
+
+/// MM5: with no controller (the editor's preview), `Desired::ahead` moves
+/// the way the set's clips travel: standing picks the idle, the walk's
+/// speed the walk; and a frame's path reads back as the walk's.
+#[test]
+fn the_preview_moves_the_way_the_clips_travel_and_a_frames_path_reads_back() {
+    let rig = biped();
+    let mut file = set(&[("Walk", false), ("Idle", false)]);
+    file.frame_rate = 30.0;
+    let (db, problems) =
+        MotionDatabase::build(&file, &rig, &RigDefinitions::default(), loader(takes())).unwrap();
+    assert!(problems.is_empty(), "{problems:?}");
+    // The generated walk goes -Z at 1.5 a second.
+    let forward = db.forward();
+    assert!(forward.dot(Vec3::NEG_Z) > 0.99, "{forward}");
+    let walk = &db.clips[0];
+    let path = db.path_of(walk.first + walk.count / 2);
+    let ahead = Desired::ahead(&db, 1.5, 0.0);
+    for (n, (read, asked)) in path.iter().zip(ahead.path).enumerate() {
+        assert!(
+            (read - asked).abs() < 0.05,
+            "feature {n}: {read} against {asked}"
+        );
+    }
+    // Turned left a quarter: it heads -X, facing that way by the end.
+    let left = Desired::ahead(&db, 1.5, std::f32::consts::FRAC_PI_2);
+    assert!((left.path[4] + 1.5).abs() < 1e-4 && left.path[5].abs() < 1e-4);
+    assert!((left.path[10] + 1.0).abs() < 1e-4, "{:?}", left.path);
+
+    let compiled = matching(db, MotionMatching::new(SET), &rig);
+    let mut machine = Machine::new(&compiled);
+    let parameters = Parameters::new();
+    let mut picked = Vec::new();
+    for speed in [0.0, 1.5, 0.0] {
+        for _ in 0..90 {
+            let (_, db) = compiled.matching(0).unwrap();
+            machine.desired = Some(Desired::ahead(db, speed, 0.0));
+            machine.advance(&compiled, Some(&rig), &parameters, DT);
+        }
+        picked.push(playing(&machine, &compiled).0.to_owned());
+    }
+    let clip = crate::motion_db_tests::clip_path;
+    assert_eq!(picked, [clip("Idle"), clip("Walk"), clip("Idle")]);
+}

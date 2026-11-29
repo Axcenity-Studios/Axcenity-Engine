@@ -299,6 +299,34 @@ impl MotionDatabase {
         self.features.len() * std::mem::size_of::<f32>()
     }
 
+    /// Frame `frame`'s path as raw [`trajectory_features`]: where its clip
+    /// goes from there, in the model file's space (MM5 draws it beside the
+    /// predicted path).
+    pub fn path_of(&self, frame: usize) -> [f32; TRAJECTORY_FEATURES] {
+        let row = self.row(frame);
+        std::array::from_fn(|n| self.raw(n, row[n]))
+    }
+
+    /// The way the set's clips travel, on average, in the model file's
+    /// space (across the ground, of length 1): what the editor's preview
+    /// calls ahead. Straight back (-Z) when they don't travel one way.
+    pub fn forward(&self) -> Vec3 {
+        let last = TIMES.len() - 1;
+        let mut sum = Vec3::ZERO;
+        for frame in (0..self.frames.len()).filter(|&f| self.frames[f].usable) {
+            let path = self.path_of(frame);
+            let way = Vec3::new(path[last * 2], 0.0, path[last * 2 + 1]);
+            if way.length() > 1e-3 {
+                sum += way.normalize();
+            }
+        }
+        if sum.length() > 1e-3 {
+            sum.normalize()
+        } else {
+            Vec3::NEG_Z
+        }
+    }
+
     /// The raw (unscaled) value of feature `n` of a normalised `value`.
     pub fn raw(&self, n: usize, value: f32) -> f32 {
         if self.scale[n].abs() > 0.0 {

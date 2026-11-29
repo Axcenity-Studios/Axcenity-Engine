@@ -927,6 +927,18 @@ impl Animators {
                 events,
             );
         }
+        if let Some(animator) = parts.animator {
+            let path = running
+                .machine
+                .as_ref()
+                .zip(rig.as_deref())
+                .and_then(|(machine, rig)| matched_path(world, owner, animator, machine, rig));
+            if let Some(state) = world.animator_mut(animator)
+                && state.matched != path
+            {
+                state.matched = path;
+            }
+        }
 
         // 2. What plays on top.
         if !running.started {
@@ -2230,6 +2242,54 @@ fn desired(
         path,
         speed: if speed.is_finite() { speed } else { 0.0 },
     })
+}
+
+/// Where the frame a Motion Matching state plays goes (MM5): its path
+/// features put back into the world from the character's place now, the
+/// way [`desired`] put the predicted path into the model file's space.
+fn matched_path(
+    world: &World,
+    owner: InstanceId,
+    animator: InstanceId,
+    machine: &RunningMachine,
+    rig: &Rig,
+) -> Option<axcenity_core::Trajectory> {
+    let state = machine.machine.current.state;
+    let (_, db) = machine.compiled.matching(state)?;
+    let matcher = machine.machine.matcher(state)?;
+    let now = world
+        .animator(animator)?
+        .trajectory
+        .as_ref()?
+        .points
+        .first()?;
+    let part = world.get(owner)?;
+    let vector = |name| part.property(name).and_then(Value::as_vector3);
+    let (orientation, size) = (vector("Orientation")?, vector("Size")?);
+    let rotation = Quat::from_euler(
+        EulerRot::YXZ,
+        orientation.y.to_radians(),
+        orientation.x.to_radians(),
+        orientation.z.to_radians(),
+    );
+    let size = Vec3::new(size.x, size.y, size.z);
+    let path = db.path_of(matcher.frame(db));
+    let start = Vec3::new(now.position.x, now.position.y, now.position.z);
+    let mut points = vec![*now];
+    for (k, &time) in crate::trajectory::TIMES.iter().enumerate() {
+        let offset = rig
+            .fit
+            .transform_vector3(Vec3::new(path[k * 2], 0.0, path[k * 2 + 1]));
+        let mut at = start + rotation * (offset * size);
+        at.y = start.y;
+        let (x, z) = (path[6 + k * 2], path[6 + k * 2 + 1]);
+        points.push(axcenity_core::TrajectoryPoint {
+            time,
+            position: Vector3::new(at.x, at.y, at.z),
+            facing: now.facing + (-x).atan2(-z),
+        });
+    }
+    Some(axcenity_core::Trajectory { points })
 }
 
 /// True for a `.gltf`, `.glb` or `.fbx` path.

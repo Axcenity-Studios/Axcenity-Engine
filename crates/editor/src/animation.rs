@@ -28,6 +28,7 @@
 mod clip_editor;
 mod controller_editor;
 mod graph;
+mod motion_set_panel;
 pub(crate) mod object_preview;
 mod retarget_panel;
 // Posing and the preview live in `axcenity-editor-tools`, shared with the
