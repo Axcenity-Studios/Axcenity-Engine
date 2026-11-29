@@ -24,15 +24,22 @@ impl ControllerDoc {
         if self.file.states.is_empty() {
             return Err("Add a state to preview it.".to_owned());
         }
-        let made_from = (model.key(), behaviour(&self.file));
+        let made_from = (model.key(), behaviour(&self.file), self.motion_set.written);
         if self
             .preview
             .as_ref()
             .is_none_or(|run| run.made_from != made_from)
         {
-            let (compiled, problems) = Compiled::new(self.file.clone(), Some(&rig), |path| {
-                axcenity_anim::load_clip(assets, path)
-            });
+            let (mut compiled, mut problems) =
+                Compiled::new(self.file.clone(), Some(&rig), |path| {
+                    axcenity_anim::load_clip(assets, path)
+                });
+            // Motion Matching states play from their sets' databases (MM5).
+            let model_key = model.key();
+            let dbs = &mut self.motion_dbs;
+            problems.extend(compiled.bind_motion_sets(&mut |set| {
+                dbs.get(assets, set, &rig, model_key).map(|(db, _)| db)
+            }));
             let compiled = Arc::new(compiled);
             // Keep playing where it was if that state is still there; keep
             // the parameters that still mean the same.
@@ -72,10 +79,23 @@ impl ControllerDoc {
             });
         }
         let run = self.preview.as_mut().expect("made above");
+        // There's no controller here: a Motion Matching state means to move
+        // as the Motion Set section's Preview moving says.
+        run.machine.desired = run
+            .compiled
+            .matching(run.machine.current.state)
+            .map(|(_, db)| {
+                axcenity_anim::motion_match::Desired::ahead(
+                    db,
+                    self.motion_set.walk_speed,
+                    self.motion_set.walk_turn.to_radians(),
+                )
+            });
         if self.playing {
             run.machine
                 .advance(&run.compiled, Some(&rig), &run.parameters, dt);
-            run.machine.evaluate(&run.compiled, &mut run.parameters);
+            run.machine
+                .evaluate(&run.compiled, Some(&rig), &mut run.parameters);
         }
         // Scrubbing a selected transition shows its two poses mixed.
         let pose = match self.selected {
@@ -98,6 +118,9 @@ impl ControllerDoc {
                                 interruptible: true,
                                 transition: Some(index),
                             }),
+                            inertia: None,
+                            matchers: run.machine.matchers.clone(),
+                            desired: None,
                         };
                         mixed.pose_at(&run.compiled, &rig, &run.parameters, self.scrub)
                     }
@@ -167,6 +190,26 @@ impl ControllerDoc {
     pub fn restart(&mut self) {
         self.preview = None;
         self.playing = true;
+    }
+
+    /// The clip a Motion Matching state plays in the preview (MM5), if one
+    /// does.
+    #[cfg(test)]
+    pub fn preview_matched_clip(&self) -> Option<String> {
+        let run = self.preview.as_ref()?;
+        let state = run.machine.current.state;
+        let (_, db) = run.compiled.matching(state)?;
+        let matcher = run.machine.matcher(state)?;
+        Some(db.clips[matcher.clip].path.clone())
+    }
+
+    /// The preview's problems (a Motion Set that can't be used among them).
+    #[cfg(test)]
+    pub fn preview_problems(&self) -> Vec<String> {
+        self.preview
+            .as_ref()
+            .map(|run| run.problems.clone())
+            .unwrap_or_default()
     }
 
     /// Name of the state currently playing in the live preview, if running.

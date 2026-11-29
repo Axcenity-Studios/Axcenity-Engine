@@ -106,7 +106,7 @@ impl RayAmbientOcclusion {
                 })],
             }),
             multiview_mask: None,
-            cache: None,
+            cache: crate::pipeline_cache::of(device).as_ref(),
         });
         let uniform = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("ray traced ambient occlusion"),

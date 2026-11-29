@@ -25,6 +25,20 @@ cargo run --release -p axcenity-player  -- target/streaming --bench 600
 cargo run --release -p axcenity-server  -- target/streaming --bench 600 --bench-clients 1
 ```
 
+## Stress scenes
+
+The stress scenes load one workload of the performance initiative's table at three sizes, so a host's `--bench` and `axcenity-bench-check` can step it up (PI-8, `testing/src/stress.rs`). `axcenity-test --make-stress <folder> --workload <workload> --level <low|mainstream|high>` writes one, and `axcenity-bench-check` names them `stress:<workload>:<level>` (written to `target/stress-<workload>-<level>` once).
+
+| Workload | Low | Mainstream | High |
+|---|---|---|---|
+| `parts`: anchored parts in Models of 10 on a grid | 10,000 | 50,000 | 100,000 |
+| `lights`: PointLights without shadows, 16-stud range, over a floor | 100 | 400 | 1,000 |
+| `bodies`: unanchored blocks in columns of ten, 1% lifted again every second | 1,000 | 4,000 | 10,000 |
+| `particles`: eight emitters' particles out at once | 100,000 | 400,000 | 1,000,000 |
+| `characters`: animation's Noodle with an Animator | 100 | 400 | 1,000 |
+
+High is the initiative brief's number. Particles reach their count only where they move on the GPU: on the CPU an emitter keeps at most 4,000. The server and the test runner don't draw, so lights, particles and characters cost them little; measure those in the player. Container results are in `docs/research/performance-initiative/baselines.md` (PI-8).
+
 ## The showcase (feature benchmark)
 
 The showcase measures the newer rendering features on real assets: the owner's **Overgrown Carriage** project (an overgrown train carriage with its seats, racks, ferns, ivy and leaf carpet, in a forest of the Abandoned Farmhouse's oaks, ash, saplings and bushes; a FogEffect volume of dust inside, dust motes and moths as particles, a light probe volume and wind), with what that project doesn't use yet added: six shadow-casting PointLights under the ceiling lamps (LE1's ray traced lamp shadows), a 128-stud Terrain with a pond and `Water` on (LE4, and LE5's ray traced reflections at reflection quality High or Ultra) ringed by 24 copies of the forest's own trees, and Clouds and a SunRaysEffect in Lighting. Everything added is in the Workspace's `Benchmark` Model and in Lighting; the carriage is untouched. Its assets are the owner's and aren't in this repository, so it's made on the machine that has the project:
@@ -53,7 +67,7 @@ AXCENITY_BENCH_PROJECT=target/s10k AXCENITY_BENCH_FRAMES=600 \
   cargo test -p axcenity-editor --release -- --ignored bench_project_play --nocapture --test-threads 1
 ```
 
-`--bench-clients <n>` makes the server host in memory and join `n` loopback players that read everything sent to them, as a player's device would, so the frame pays for replicating to them (roadmap M7). Measuring (and its warm-up) starts once every player has its snapshot. After the table it prints the snapshot's size, how many frames joining took, the bytes sent per frame and how long the players took to read them (not in the frame's steps).
+`--bench-clients <n>` makes the server host in memory and join `n` loopback players that read everything sent to them, as a player's device would, so the frame pays for replicating to them (roadmap M7). Measuring (and its warm-up) starts once every player has its snapshot. After the table it prints the snapshot's size, how many frames joining took, the bytes sent per frame and how long the players took to read them (not in the frame's steps). With `AXCENITY_BENCH_TIMELINE=<file>` the server writes every measured frame's steps as CSV, as the player does, so a spike can be found by frame and step (PI-7).
 
 **Frame rate and what limits it.** Under the table each host prints the frames' pacing (`core::bench::FramePacing`): average FPS (frames over the time their steps took: what the CPU's work alone would allow, not what is shown), the 1% and 0.1% lows (the average frame rate of the slowest 1% and 0.1% of frames, at least one frame), the frame time's standard deviation and its 99th percentile. The JSON line has them under `"pacing"`. The player then prints the GPU's time for each pass from timestamps (`"gpu"` in the JSON; a frame the GPU timer skipped while its last reading was still on its way isn't counted, so it holds about half the frames) and, since 2026-11-25, **`as shown`**: the frame rate from each kept frame's start to the next one's (`BenchRun::time_between_frames`, `"shown"` in the JSON with `average_fps`, the median `interval_ms`, `low_1pct_fps` and `p99_ms`), which counts the waits no step does. It's the number to quote for "frames a second"; before it, a run that printed "FPS average 68" was shown at 24 ([rendering/performance.md](rendering/performance.md#the-cpu-and-the-gpu-took-turns-frame-pacing-desert-homestead)). Then a verdict, `"bound"` (`core::bench::Bound`), worked out against the time between frames where that's counted: **GPU-bound** when the GPU's median is at least 85% of it, **CPU-bound** when the CPU's work (the steps less those that wait, here Present wait) is, and **sync-bound** when neither is, which means waiting on the display or the two taking turns. Memory-bound isn't told apart: a texture budget that's full shows as its own note in the graphics settings, not in the frame. Before the verdict the player prints **`drawn at`** (the window's size in pixels as it really is, `"size"` in the JSON) and **`each frame (median)`**: draw calls, items drawn, the scene pass's batches, shadow casters, the ray traced scene's instances and the command buffers the frame was submitted as (`BenchRun::record_counts`, `"counts"`). A frame time that moved with these moved because the window or the scene did.
 
@@ -175,6 +189,16 @@ cargo run --release -p axcenity-player --features profile-tracy -- target/s10k
 ```
 
 The workspace hack leaves `profiling` out (`.config/hakari.toml`), so Tracy is never turned on by accident.
+
+### Performance reports
+
+Every measurement can be saved in one report format (`crates/perf-report`, initiative PI-2 and PI-2b): JSON to compare later, CSV for a spreadsheet and Markdown to read. A report holds the frame-rate numbers (average, median, 1% and 0.1% lows from `core::bench::FramePacing`, the same as `--bench` prints, with the frame-time median, 95th and 99th percentiles, longest and spread), the CPU's frame work and each step, the GPU frame and passes where the GPU takes timestamps, counts (draw calls, triangles), memory and the bound. Beside them it keeps what they were measured on: the operating system, CPU, threads and memory; the graphics card, its driver, video memory, texture budget, every optional wgpu feature it offers (texture formats, shader features, indirect drawing, descriptor indexing, timing) and its main limits; the engine version, build profile and Git commit; the graphics settings; the size drawn and whether it was native, a fixed render scale or dynamic resolution; and the host and scene.
+
+- **Editor**: the Profiler's **Reports** tab (`crates/editor/src/profiler/capture.rs`, `reports.rs`). In Play, **Record** keeps every frame (at most 36,000) until **Stop recording** or Stop, and saves `<project>/.axcenity/profiles/<YYYY-MM-DD HH-MM-SS>.json`, `.csv` and `.md` (the `.axcenity` folder is never packed into a game). The tab shows a report against any earlier one and **Export…** writes the report or the comparison as Markdown or CSV.
+- **Command line**: `--bench-report <folder>` beside `--bench` on `axcenity-player`, `axcenity-test` and `axcenity-server` saves the run's report there (`<date> <host> <scene>.json` and the rest). Memory is the process's, read once at the end.
+- **Comparing**: `axcenity-bench-check --compare <before.json> <after.json> [--markdown <file>] [--csv <file>]` prints each reading's change and exits with 1 when one is past a threshold.
+
+A **regression** is a median frame rate 3% lower, a 1% or 0.1% low 5% lower, or memory 5% higher (the performance initiative's thresholds; memory is the editor's largest reading while recording, a `--bench` run's at its end); other changes of 3% or more are better or worse. Two reports measured differently (another machine, card, driver, build, host, scene, size, scaling or settings) are flagged, since their changes may not be the engine's. A debug build's report says so. Runs vary: rerun both before believing a regression.
 
 ## Baseline
 

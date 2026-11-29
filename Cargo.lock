@@ -780,6 +780,7 @@ dependencies = [
  "axcenity-convert",
  "axcenity-cook",
  "axcenity-core",
+ "axcenity-editor-advisor",
  "axcenity-editor-benchmark",
  "axcenity-editor-kit",
  "axcenity-editor-model-studio",
@@ -792,6 +793,7 @@ dependencies = [
  "axcenity-mesh-edit",
  "axcenity-nav",
  "axcenity-net",
+ "axcenity-perf-report",
  "axcenity-physics",
  "axcenity-plugins",
  "axcenity-procedural",
@@ -837,6 +839,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "axcenity-editor-advisor"
+version = "0.3.0-alpha.1"
+dependencies = [
+ "axcenity-assets",
+ "axcenity-core",
+ "axcenity-editor-kit",
+ "axcenity-physics",
+ "axcenity-render",
+ "axcenity-workspace-hack",
+ "eframe",
+]
+
+[[package]]
 name = "axcenity-editor-benchmark"
 version = "0.3.0-alpha.1"
 dependencies = [
@@ -844,6 +859,7 @@ dependencies = [
  "axcenity-assets",
  "axcenity-core",
  "axcenity-editor-kit",
+ "axcenity-perf-report",
  "axcenity-render",
  "axcenity-scene",
  "axcenity-workspace-hack",
@@ -1039,6 +1055,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "axcenity-perf-report"
+version = "0.3.0-alpha.1"
+dependencies = [
+ "axcenity-core",
+ "axcenity-release",
+ "axcenity-workspace-hack",
+ "chrono",
+ "memory-stats",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "axcenity-physics"
 version = "0.3.0-alpha.1"
 dependencies = [
@@ -1068,6 +1097,7 @@ dependencies = [
  "axcenity-mesh-edit",
  "axcenity-nav",
  "axcenity-net",
+ "axcenity-perf-report",
  "axcenity-physics",
  "axcenity-project",
  "axcenity-release",
@@ -1085,6 +1115,7 @@ dependencies = [
  "pollster 0.4.0",
  "profiling",
  "serde_json",
+ "wgpu",
  "winit",
 ]
 
@@ -1164,9 +1195,11 @@ name = "axcenity-render"
 version = "0.3.0-alpha.1"
 dependencies = [
  "anyhow",
+ "axcenity-perf-report",
  "axcenity-render-types",
  "axcenity-workspace-hack",
  "bytemuck",
+ "crc32fast",
  "glam 0.34.3",
  "glyphon",
  "log",
@@ -1262,6 +1295,7 @@ dependencies = [
  "axcenity-character",
  "axcenity-core",
  "axcenity-net",
+ "axcenity-perf-report",
  "axcenity-project",
  "axcenity-relay",
  "axcenity-release",
@@ -1322,6 +1356,7 @@ dependencies = [
  "axcenity-assets",
  "axcenity-character",
  "axcenity-core",
+ "axcenity-perf-report",
  "axcenity-project",
  "axcenity-script",
  "axcenity-sim",

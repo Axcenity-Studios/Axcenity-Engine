@@ -21,6 +21,9 @@ const BASELINES: &str = "benchmarks/baselines.json";
 
 const USAGE: &str = "usage: axcenity-bench-check --machine <name> [--rounds <n>] [--only <text>]\n\
                      \x20                           [--projects <folder>] [--fresh] [--update]\n\
+                     \x20      axcenity-bench-check --compare <before.json> <after.json> [--markdown <file>] [--csv <file>]\n\
+                     --compare grades two performance reports (an editor recording or a --bench-report) with the \
+                     regression thresholds, and exits with 1 when one is past them.\n\
                      Run it from the repository root after\n\
                      cargo build --release -p axcenity-player -p axcenity-server -p axcenity-testing -p axcenity-editor";
 
@@ -102,7 +105,11 @@ fn main() -> ExitCode {
 }
 
 fn run() -> Result<ExitCode, String> {
-    let options = parse(std::env::args().skip(1))?;
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().is_some_and(|arg| arg == "--compare") {
+        return compare(&args[1..]);
+    }
+    let options = parse(args.into_iter())?;
     let text = std::fs::read_to_string(BASELINES).map_err(|err| {
         format!("can't read {BASELINES} ({err}): run this from the repository root")
     })?;
@@ -425,6 +432,39 @@ fn scene_folder(scene: &str, options: &Options) -> Result<Option<PathBuf>, Strin
         }
         return Ok(Some(folder));
     }
+    // `stress:<workload>:<level>`, PI-8's scenes.
+    if let Some(rest) = scene.strip_prefix("stress:") {
+        let (workload, level) = rest
+            .split_once(':')
+            .and_then(|(workload, level)| {
+                Some((
+                    axcenity_testing::stress::Workload::from_name(workload)?,
+                    axcenity_testing::stress::Level::from_name(level)?,
+                ))
+            })
+            .ok_or_else(|| format!("{scene}: give stress:<workload>:<level>"))?;
+        let folder =
+            PathBuf::from("target").join(format!("stress-{}-{}", workload.name(), level.name()));
+        if !folder.join("world.json").exists() {
+            let status = binary(
+                "axcenity-test",
+                &[
+                    "--make-stress",
+                    &folder.to_string_lossy(),
+                    "--workload",
+                    workload.name(),
+                    "--level",
+                    level.name(),
+                ],
+            )?
+            .status()
+            .map_err(|err| err.to_string())?;
+            if !status.success() {
+                return Err(format!("couldn't write the {scene} scene"));
+            }
+        }
+        return Ok(Some(folder));
+    }
     // The showcase is made from the owner's Overgrown Carriage, holding
     // the run's camera view; only the camera changes between views.
     if let Some(view) = scene.strip_prefix("showcase:") {
@@ -571,6 +611,80 @@ fn git_commit() -> String {
         .ok()
         .map(|output| String::from_utf8_lossy(&output.stdout).trim().to_string())
         .unwrap_or_default()
+}
+
+/// `--compare <before.json> <after.json>`: two performance reports, each
+/// reading graded with the initiative's thresholds. Exits with 1 when a
+/// reading is past one, so a script can stop on it.
+fn compare(args: &[String]) -> Result<ExitCode, String> {
+    use axcenity_perf_report::{Report, Verdict};
+    let mut files = Vec::new();
+    let mut markdown = None;
+    let mut csv = None;
+    let mut args = args.iter();
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "--markdown" => {
+                markdown = Some(
+                    args.next()
+                        .ok_or(format!("--markdown takes a file\n\n{USAGE}"))?,
+                )
+            }
+            "--csv" => {
+                csv = Some(
+                    args.next()
+                        .ok_or(format!("--csv takes a file\n\n{USAGE}"))?,
+                )
+            }
+            _ => files.push(arg),
+        }
+    }
+    let [before, after] = files[..] else {
+        return Err(format!(
+            "--compare takes two reports, before then after\n\n{USAGE}"
+        ));
+    };
+    let read = |file: &String| {
+        Report::load(Path::new(file)).map_err(|err| format!("can't read {file}: {err}"))
+    };
+    let (before, after) = (read(before)?, read(after)?);
+    for difference in after.differences(&before) {
+        println!("not measured alike: {difference}");
+    }
+    let changes = after.compare(&before);
+    let width = changes.iter().map(|c| c.name.len()).max().unwrap_or(0);
+    for change in &changes {
+        println!(
+            "{:<width$}  {:>14}  {:>14}  {:>8}  {}",
+            change.name,
+            change.before,
+            change.after,
+            change
+                .share
+                .map(|share| format!("{:+.1}%", share * 100.0))
+                .unwrap_or_default(),
+            change.verdict.label()
+        );
+    }
+    if let Some(file) = markdown {
+        std::fs::write(file, after.markdown(Some(&before)))
+            .map_err(|err| format!("can't write {file}: {err}"))?;
+    }
+    if let Some(file) = csv {
+        std::fs::write(file, after.compare_csv(&before))
+            .map_err(|err| format!("can't write {file}: {err}"))?;
+    }
+    let regressions = changes
+        .iter()
+        .filter(|change| change.verdict == Verdict::Regression)
+        .count();
+    if regressions > 0 {
+        println!("{regressions} past the regression thresholds: rerun both before believing one");
+        Ok(ExitCode::from(1))
+    } else {
+        println!("nothing past the regression thresholds");
+        Ok(ExitCode::SUCCESS)
+    }
 }
 
 #[cfg(test)]

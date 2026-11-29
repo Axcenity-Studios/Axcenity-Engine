@@ -1522,6 +1522,11 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
                 doc: "The scene's size as a fraction of the window's, from 0.5 to 2 (kept within that). The UI is always drawn at the window's size.",
             },
             Field {
+                name: "DynamicResolutionFrameRate",
+                ty: "number?",
+                doc: "Dynamic resolution: a frame rate (20 to 360) the render scale moves to hold, between 50% and 100% unless the player's settings say otherwise, while the GPU is what holds frames back. nil turns it off (the default). Needs a GPU that can time its frames.",
+            },
+            Field {
                 name: "TextureQuality",
                 ty: "EnumTextureQuality",
                 doc: "How sharp surface textures are: Full, Half or Quarter of their width and height.",
@@ -3311,6 +3316,33 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
             doc: "The lip sync playing, as a table of `Path`, `TimePosition`, `Speed`, `Weight` and `Sound` (if it keeps time with one), or nil.",
             params: &[],
             returns: "{ Path: string, TimePosition: number, Speed: number, Weight: number, Sound: Sound? }?",
+        },
+    ),
+    (
+        ClassName::Animator,
+        Function {
+            name: "SetTrajectory",
+            doc: "Says where the character means to go, for its predicted path (motion matching): `velocity` in studs a second across the ground, and the way to face (the way it goes if left out). It stays until `ClearTrajectory`; until then a Humanoid doesn't set it from its controller.",
+            params: &[("velocity", "Vector3"), ("facing?", "Vector3")],
+            returns: "()",
+        },
+    ),
+    (
+        ClassName::Animator,
+        Function {
+            name: "ClearTrajectory",
+            doc: "Forgets the velocity `SetTrajectory` gave; a Humanoid's Animator follows its controller again.",
+            params: &[],
+            returns: "()",
+        },
+    ),
+    (
+        ClassName::Animator,
+        Function {
+            name: "GetTrajectory",
+            doc: "The character's predicted path at the last frame: a list of points, the first for now and then a third, two thirds and one second ahead, each with `Time` (seconds ahead), `Position` and `Facing` (the way it looks). Empty while nothing says where it means to go.",
+            params: &[],
+            returns: "{ { Time: number, Position: Vector3, Facing: Vector3 } }",
         },
     ),
     (

@@ -28,7 +28,7 @@ use super::ray_tracing::{SurfaceRaw, surface_of};
 use super::terrain::LastArrays;
 use super::{MaterialKey, MeshKey, StandInKey};
 use crate::draw_list::{DrawItem, ItemChunk};
-use crate::{MeshSource, Shape};
+use crate::{MeshSource, Shape, SurfaceShader};
 
 /// A cluster nothing has drawn for this many frames is let go.
 const FORGET_AFTER: u64 = 600;
@@ -86,6 +86,8 @@ pub(super) struct Cluster {
     pub(super) skinned: Vec<bool>,
     /// Each item's [`RayKind`].
     pub(super) ray_kinds: Vec<RayKind>,
+    /// The distinct surface shaders among the items' materials (by key).
+    pub(super) surface_shaders: Vec<SurfaceShader>,
     /// What a ray finds on each item, once something traced asks.
     surfaces: OnceLock<Vec<SurfaceRaw>>,
 }
@@ -106,6 +108,16 @@ impl Cluster {
             })
             .collect();
         let digests = materials.iter().map(key_digest).collect();
+        let mut surface_shaders: Vec<SurfaceShader> = Vec::new();
+        for item in items.iter() {
+            if let Some(shader) = &item.material.surface_shader
+                && !surface_shaders
+                    .iter()
+                    .any(|kept| kept.key() == shader.key())
+            {
+                surface_shaders.push(shader.clone());
+            }
+        }
         let mut meshes: Vec<Arc<dyn MeshSource>> = Vec::new();
         let mut mesh_indexes: FxHashMap<*const (), u32> = FxHashMap::default();
         let mesh_of = items
@@ -136,6 +148,7 @@ impl Cluster {
             transforms: items.iter().map(|item| item.transform).collect(),
             skinned: items.iter().map(|item| item.skin.is_some()).collect(),
             ray_kinds: items.iter().map(RayKind::of).collect(),
+            surface_shaders,
             surfaces: OnceLock::new(),
         }
     }
