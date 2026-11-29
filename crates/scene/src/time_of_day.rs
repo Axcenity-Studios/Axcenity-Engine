@@ -150,6 +150,7 @@ fn air_of(atmosphere: &Instance) -> Atmosphere {
         decay: tint_of("Decay", DEFAULT_DECAY),
         glare: number_of("Glare", 0.0, 10.0) as f32,
         haze: number_of("Haze", 0.0, 10.0) as f32,
+        aerial_perspective: number_of("AerialPerspective", 1.0, 10.0) as f32,
         ..Default::default()
     }
 }
