@@ -44,7 +44,7 @@ use axcenity_sim::{FrameCtx, HostIo, Hosts, Schedule, Sim};
 mod rate;
 mod stats;
 
-const USAGE: &str = "usage: axcenity-server <project-folder | game.axgame> [--port <port>] [--password <text>] [--max-players <n>] [--kick-flags <n>] [--insecure] [--data <folder>] [--relay <address:port>] [--no-port-map] [--character-authority client|server] [--tick-rate <hz>] [--idle-tick-rate <hz>] [--stats <seconds> [--stats-file <path>]] [--bench <frames> [--bench-clients <n>]]  (or --version [--json])\n\
+const USAGE: &str = "usage: axcenity-server <project-folder | game.axgame> [--port <port>] [--password <text>] [--max-players <n>] [--kick-flags <n>] [--insecure] [--data <folder>] [--relay <address:port>] [--no-port-map] [--character-authority client|server] [--tick-rate <hz>] [--idle-tick-rate <hz>] [--stats <seconds> [--stats-file <path>]] [--bench <frames> [--bench-clients <n>] [--bench-report <folder>]]  (or --version [--json])\n\
                      example: cargo run -p axcenity-server -- crates/samples/projects/part --port 47800\n\
                      The server is secured: players get a connect token from TCP on the same port, \
                      and every packet is encrypted. --insecure turns that off (LAN only); \
@@ -53,7 +53,8 @@ const USAGE: &str = "usage: axcenity-server <project-folder | game.axgame> [--po
                      The server asks the router to forward its port (UPnP, PCP or NAT-PMP); --no-port-map doesn't. \
                      --character-authority sets Players.CharacterAuthority for this run: server moves players' characters from their input. \
                      --tick-rate is frames a second (10 to 240, 60 unless given; physics keeps its 1/60 s step); \
-                     --idle-tick-rate is a slower rate while nobody is connected or connecting.";
+                     --idle-tick-rate is a slower rate while nobody is connected or connecting. \
+                     --bench-report also saves a --bench run as a performance report (JSON, CSV, Markdown) in that folder.";
 
 /// What the server was started with.
 #[derive(Debug, Default, PartialEq)]
@@ -66,6 +67,8 @@ struct Arguments {
     /// `--bench-clients <n>`: loopback players to replicate to while
     /// measuring.
     bench_clients: usize,
+    /// `--bench-report <folder>`: also save the run as a performance report.
+    bench_report: Option<PathBuf>,
     /// `--max-players <n>`: instead of the game's `Players.MaxPlayers`.
     max_players: Option<u32>,
     /// `--kick-flags <n>`: instead of `net::KICK_FLAGS`.
@@ -134,6 +137,12 @@ impl Arguments {
                         );
                     };
                     parsed.bench_clients = clients;
+                }
+                "--bench-report" => {
+                    let Some(folder) = arguments.next() else {
+                        bail!("--bench-report takes the folder to save the report in\n\n{USAGE}");
+                    };
+                    parsed.bench_report = Some(PathBuf::from(folder));
                 }
                 "--max-players" => {
                     let max = arguments
@@ -232,6 +241,9 @@ impl Arguments {
         }
         if parsed.bench_clients > 0 && parsed.bench.is_none() {
             bail!("--bench-clients only goes with --bench\n\n{USAGE}");
+        }
+        if parsed.bench_report.is_some() && parsed.bench.is_none() {
+            bail!("--bench-report only goes with --bench\n\n{USAGE}");
         }
         if let Err(reason) = parsed.rates() {
             bail!("{reason}\n\n{USAGE}");
@@ -450,6 +462,19 @@ fn main() -> Result<()> {
             if ready && bench.record(&laps) {
                 let scene = axcenity_core::bench::scene_name(&project.folder);
                 print!("{}", bench.finish_text("server", &scene));
+                if let Some(folder) = &arguments.bench_report {
+                    let mut context = axcenity_perf_report::bench_context("server", &scene);
+                    if arguments.bench_clients > 0 {
+                        context.notes.push(format!(
+                            "{} loopback players joined",
+                            arguments.bench_clients
+                        ));
+                    }
+                    match axcenity_perf_report::save_bench(bench, folder, context) {
+                        Ok(path) => println!("report saved as {}", path.display()),
+                        Err(err) => eprintln!("error: couldn't save the report: {err}"),
+                    }
+                }
                 bench_clients.report(&server.network);
                 server
                     .network
@@ -698,6 +723,7 @@ mod tests {
                 password: Some("moat".to_owned()),
                 bench: None,
                 bench_clients: 0,
+                bench_report: None,
                 max_players: None,
                 kick_flags: None,
                 stats: None,
@@ -773,6 +799,10 @@ mod tests {
         let parsed = parse(&["castle", "--bench", "600", "--bench-clients", "8"]).unwrap();
         assert_eq!(parsed.bench_clients, 8);
         let err = parse(&["castle", "--bench-clients", "8"]).unwrap_err();
+        assert!(err.to_string().contains("only goes with --bench"), "{err}");
+        let parsed = parse(&["castle", "--bench", "600", "--bench-report", "reports"]).unwrap();
+        assert_eq!(parsed.bench_report, Some(PathBuf::from("reports")));
+        let err = parse(&["castle", "--bench-report", "reports"]).unwrap_err();
         assert!(err.to_string().contains("only goes with --bench"), "{err}");
     }
 

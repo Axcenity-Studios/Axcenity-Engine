@@ -24,7 +24,7 @@ A Rust workspace of 46 crates (`core` Instance tree in a generational arena, no 
 | Average, median, 1% and 0.1% lows, spread, percentiles | 1 | `core::bench::BenchRun` (`--bench`: average, 1% low, 0.1% low, std dev, p99) | Editor Profiler shows 120-frame averages only | PI-2 brings the same numbers to the editor | One set of numbers everywhere | S | — | unit | P0 |
 | Draw calls, batches, triangles, culled items and casters, LOD spread, GPU memory by kind | 1 | `RenderStats`, Profiler Graphics tab, `--bench` "each frame" | Indirect draws: none exist | — | — | — | — | existing | — |
 | Shader compilation and pipeline creation time | 3 | `log` lines at startup; surface shaders cached by hash in memory | Not in `--bench` or the Profiler; no disk cache | PI-3 times pipeline creation and adds the cache | Startup and first-sight stutter | M | — | bench cold/warm | P1 |
-| Editor Profiler (CPU and GPU graphs, per-pass, memory, scripts) | 2 | `editor/src/profiler.rs`, `profiler/scripts.rs` | Live only: **no capture, export, history comparison or search** | PI-2: Capture (a span of Play), export JSON and Markdown, compare with a saved report, filter rows | Shareable, comparable evidence | M | — | unit + GUI harness | P0 |
+| Editor Profiler (CPU and GPU graphs, per-pass, memory, scripts) | 1 | `editor/src/profiler.rs`, `profiler/scripts.rs`, Reports tab `profiler/reports.rs` and `capture.rs` (PI-2), shared format `perf-report` (PI-2b) | Was live only; now recordings are saved as JSON, CSV and Markdown with the machine, GPU, build and settings, compared with thresholds, and `--bench-report` writes the same from the CLI | PI-2: Capture (a span of Play), export JSON and Markdown, compare with a saved report, filter rows | Shareable, comparable evidence | M | — | unit + GUI harness | P0 |
 | CPU- or GPU-bound indicator | 1 | `--bench` "bound", Profiler | Only reliable where the GPU is the limit (clocks follow load; documented) | — | — | — | — | existing | — |
 | Profiling off in production | 1 | Tracy compiled out unless the feature is on; timers only while asked | — | — | — | — | — | existing | — |
 | Automated regression benchmarks with baselines | 1 | `axcenity-bench-check` against `benchmarks/baselines.json` (scenes s10k, crowd, streaming, showcase views), per-machine baselines | GitHub Actions runs only for release tags by Paul's rule, so it runs by hand | Keep it by hand; PI-8 adds stress scenes to it | — | — | — | existing | — |
@@ -195,10 +195,10 @@ Status **5**: none exists. **PI-5**, P1. Building blocks: `RenderStats`, the LOD
 
 | Feature | Status | Where | Proposal | Priority |
 |---|---|---|---|---|
-| GPU capabilities, video memory | 1 | `Capabilities`, `video_memory.rs` | — | — |
+| GPU capabilities, video memory | 1 | `Capabilities`, `video_memory.rs`; the full report (every optional wgpu feature by family, main limits, driver, texture budget, upscalers) is `render::gpu_report` in every performance report (PI-2b) | — | — |
 | Presets Low to Ultra, Custom by overrides | 1 | `GraphicsSettings` presets and overrides, `automatic` | — | — |
 | Measured recommendation | 1 | Graphics Benchmark (`editor-benchmark`): tiers from GPU p95, Apply with undo, keeps the project's settings unless applied | — | — |
-| CPU cores and topology, system memory | 5 | — | **PI-9**: report them and let the recommendation lower CPU-heavy settings (draw distance, shadow cascades) on small machines | P1 |
+| CPU cores and topology, system memory | 3 | `perf-report`'s `Machine` (PI-2b): CPU name, physical cores (Linux), threads, memory, OS version, in every report | **PI-9**: show them beside the GPU's capabilities in the editor and let the recommendation lower CPU-heavy settings (draw distance, shadow cascades) on small machines | P1 |
 | Upscaler detection | 1 | FSR 1 needs nothing; no vendor upscalers | — | — |
 
 ## Phase 18: stress tests

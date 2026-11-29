@@ -642,6 +642,13 @@ impl EditorApp {
                 self.pending_focus_lost = None;
                 self.last_frame = None;
                 self.game_keys = GameKeys::default();
+                let scene = self.project.as_ref().map_or(String::new(), |project| {
+                    project
+                        .level
+                        .clone()
+                        .unwrap_or_else(|| project.start_level.clone())
+                });
+                self.profiler.set_scene(&scene);
                 self.profiler.start();
                 // A breakpoint in a script's first run pauses before any frame.
                 self.tabs.take_breakpoints_changed();

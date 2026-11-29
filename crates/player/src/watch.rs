@@ -52,6 +52,9 @@ pub struct Arguments {
     /// `--bench <frames>`: measure that many frames' steps after a warm-up,
     /// print them, and quit (roadmap I1, `docs/development/benchmarks.md`).
     pub bench: Option<usize>,
+    /// `--bench-report <folder>`: also save the run as a performance report
+    /// (JSON, CSV, Markdown) in that folder (initiative PI-2b).
+    pub bench_report: Option<PathBuf>,
     /// `--size <width>x<height>`: the window's size in physical pixels,
     /// so benchmarks draw the same number of pixels on every monitor.
     pub size: Option<(u32, u32)>,
@@ -120,6 +123,11 @@ impl Arguments {
                     bail!("--bench takes how many frames to measure, such as 600\n\n{USAGE}");
                 };
                 parsed.bench = Some(frames);
+            } else if argument == "--bench-report" {
+                let Some(folder) = arguments.next() else {
+                    bail!("--bench-report takes the folder to save the report in\n\n{USAGE}");
+                };
+                parsed.bench_report = Some(PathBuf::from(folder));
             } else if argument == "--size" {
                 let size = arguments.next().and_then(|size| {
                     let (width, height) = size.to_str()?.split_once(['x', 'X'])?;
@@ -191,6 +199,9 @@ impl Arguments {
         }
         if parsed.replay.is_some() && parsed.network.is_some() {
             bail!("a replay is watched on its own, without --host or --join\n\n{USAGE}");
+        }
+        if parsed.bench_report.is_some() && parsed.bench.is_none() {
+            bail!("--bench-report goes with --bench\n\n{USAGE}");
         }
         Ok(parsed)
     }
@@ -350,6 +361,10 @@ mod tests {
             let err = parse(bad).unwrap_err();
             assert!(err.to_string().contains("--bench takes"), "{err}");
         }
+        let parsed = parse(&["--bench", "600", "--bench-report", "reports", "games/s10k"]).unwrap();
+        assert_eq!(parsed.bench_report, Some(PathBuf::from("reports")));
+        assert!(parse(&["--bench-report", "reports", "games/s10k"]).is_err());
+        assert!(parse(&["--bench", "600", "--bench-report"]).is_err());
     }
 
     #[test]
