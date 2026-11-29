@@ -18,6 +18,9 @@
 //!   offset die away on a spring, for inertial transitions (MM1).
 //! - [`trajectory`]: a character's predicted path from where it means to
 //!   go, on springs (MM2).
+//! - [`motion_set`] and [`motion_db`]: a Motion Set (`*.motionset.json`,
+//!   the clips motion matching picks from) and its database of every
+//!   frame's features, with the search and the disk cache (MM3).
 //! - [`Animators`]: runs every Animator, AnimationTrack and played Animation
 //!   in a world each frame, posing skeletons ([`Poses`]) and setting keyed
 //!   properties; owned by the host like physics.
@@ -53,6 +56,8 @@ mod ik_control;
 pub mod inertialize;
 mod lip_sync;
 mod live_identity;
+pub mod motion_db;
+pub mod motion_set;
 mod property_clip;
 pub mod ragdoll;
 mod retarget;
@@ -73,7 +78,7 @@ pub use bones::{
     pose_bones, take_bones,
 };
 pub use cleanup::{
-    Mirrored, Tolerance, fix_loop_seam, mirror, partners, reduce_keys, retime, smooth,
+    Mirrored, PoseMirror, Tolerance, fix_loop_seam, mirror, partners, reduce_keys, retime, smooth,
 };
 pub use clip::{Clip, RootMotion};
 pub use controller::{
@@ -126,6 +131,8 @@ mod ik_control_tests;
 mod inertial_tests;
 #[cfg(test)]
 mod layer_tests;
+#[cfg(test)]
+mod motion_db_tests;
 #[cfg(test)]
 mod state_machine_tests;
 #[cfg(test)]
