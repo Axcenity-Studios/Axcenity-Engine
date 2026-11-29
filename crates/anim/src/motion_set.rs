@@ -36,6 +36,26 @@ pub struct MotionSetFile {
     /// Frames a second the clips are sampled at for the database.
     #[serde(default = "frame_rate")]
     pub frame_rate: f64,
+    /// How a search goes through the frames (MM6): all of them, or by
+    /// boxes around runs of them, which finds the same frame sooner in a
+    /// big set.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub search: SearchKind,
+}
+
+/// How a database is searched. Both find the same frame.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SearchKind {
+    /// Every frame, stopping each one early once it's worse than the best.
+    #[default]
+    BruteForce,
+    /// Boxes around runs of 16 and 64 frames of a clip first: a box whose
+    /// nearest point is worse than the best so far is skipped whole.
+    Boxes,
+}
+
+fn is_default<T: Default + PartialEq>(value: &T) -> bool {
+    *value == T::default()
 }
 
 /// One clip of a Motion Set.
@@ -75,8 +95,11 @@ impl MotionClip {
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FeatureWeights {
-    /// Where the path goes, a third, two thirds and a second ahead.
-    #[serde(default = "one")]
+    /// Where the path goes, a third, two thirds and a second ahead. It
+    /// counts twice as much as the rest by default, so a set without
+    /// clips that go from one speed to another still follows the input
+    /// (the pose of a walk is far from a run's).
+    #[serde(default = "path_weight")]
     pub trajectory_position: f32,
     /// Which way it faces along the path.
     #[serde(default = "one")]
@@ -95,7 +118,7 @@ pub struct FeatureWeights {
 impl Default for FeatureWeights {
     fn default() -> Self {
         Self {
-            trajectory_position: 1.0,
+            trajectory_position: path_weight(),
             trajectory_facing: 1.0,
             foot_position: 1.0,
             foot_velocity: 1.0,
@@ -105,6 +128,50 @@ impl Default for FeatureWeights {
 }
 
 impl FeatureWeights {
+    /// Tuning presets (MM6), by name: Balanced is the default; Responsive
+    /// follows the input sooner at some cost to smoothness; Smooth keeps
+    /// the pose flowing and follows the input later.
+    pub const PRESETS: [(&'static str, FeatureWeights); 3] = [
+        (
+            "Balanced",
+            FeatureWeights {
+                trajectory_position: 2.0,
+                trajectory_facing: 1.0,
+                foot_position: 1.0,
+                foot_velocity: 1.0,
+                hip_velocity: 1.0,
+            },
+        ),
+        (
+            "Responsive",
+            FeatureWeights {
+                trajectory_position: 3.0,
+                trajectory_facing: 2.0,
+                foot_position: 0.5,
+                foot_velocity: 0.5,
+                hip_velocity: 0.5,
+            },
+        ),
+        (
+            "Smooth",
+            FeatureWeights {
+                trajectory_position: 1.0,
+                trajectory_facing: 1.0,
+                foot_position: 1.5,
+                foot_velocity: 1.5,
+                hip_velocity: 1.5,
+            },
+        ),
+    ];
+
+    /// The name of the preset these weights are, if they're one.
+    pub fn preset(&self) -> Option<&'static str> {
+        Self::PRESETS
+            .iter()
+            .find(|(_, weights)| weights == self)
+            .map(|(name, _)| *name)
+    }
+
     /// In the order of the database's feature groups.
     pub fn by_group(&self) -> [f32; 5] {
         [
@@ -124,6 +191,7 @@ impl Default for MotionSetFile {
             clips: Vec::new(),
             weights: FeatureWeights::default(),
             frame_rate: frame_rate(),
+            search: SearchKind::default(),
         }
     }
 }
@@ -164,6 +232,10 @@ fn frame_rate() -> f64 {
 
 fn one() -> f32 {
     1.0
+}
+
+fn path_weight() -> f32 {
+    2.0
 }
 
 fn is_false(value: &bool) -> bool {

@@ -60,6 +60,32 @@ pub struct MachineView {
     /// space, and how far it turned (radians around up).
     pub root_travel: Vec3,
     pub root_yaw: f32,
+    /// What a Motion Matching state plays (MM4).
+    pub matching: Option<MatchView>,
+}
+
+/// A Motion Matching state's frame and its last search (MM4).
+#[derive(Clone, Debug, PartialEq)]
+pub struct MatchView {
+    /// The Motion Set.
+    pub set: String,
+    /// The clip playing, and whether it's the mirrored copy.
+    pub clip: String,
+    pub mirrored: bool,
+    /// Seconds into the clip, and how fast it plays (1 as recorded).
+    pub time: f64,
+    pub rate: f64,
+    /// The database frame playing, and how many there are.
+    pub frame: usize,
+    pub frames: usize,
+    /// The last search's best frame, its cost and what each feature group
+    /// added (in [`crate::motion_db::GROUPS`] order), and whether it played
+    /// on rather than jumping.
+    pub best: Option<(usize, f32, [f32; 5], bool)>,
+    pub searches: u64,
+    pub jumps: u64,
+    /// A jump's offsets dying away: how far through, from 0 to 1.
+    pub settling: Option<f64>,
 }
 
 /// A blend from the state it left.
@@ -197,6 +223,30 @@ impl Animators {
                     .collect(),
                 root_travel: machine.motion.travel,
                 root_yaw: machine.motion.yaw,
+                matching: machine
+                    .machine
+                    .matcher(current.state)
+                    .zip(compiled.matching(current.state))
+                    .map(|(matcher, (settings, db))| {
+                        let clip = &db.clips[matcher.clip];
+                        MatchView {
+                            set: settings.set.clone(),
+                            clip: clip.path.clone(),
+                            mirrored: clip.mirrored,
+                            time: matcher.time,
+                            rate: matcher.rate,
+                            frame: matcher.frame(db),
+                            frames: db.frames.len(),
+                            best: matcher
+                                .last
+                                .map(|last| (last.frame, last.cost, last.costs, last.stayed)),
+                            searches: matcher.searches,
+                            jumps: matcher.jumps,
+                            settling: matcher.jump.as_ref().map(|jump| {
+                                (jump.elapsed / jump.duration.max(1e-9)).clamp(0.0, 1.0)
+                            }),
+                        }
+                    }),
             }
         });
         Some(AnimatorView {

@@ -31,7 +31,7 @@ use glam::{Mat4, Quat, Vec3};
 use crate::animators::LoadedClip;
 use crate::cleanup::PoseMirror;
 use crate::clip::{Clip, RootMotion};
-use crate::motion_set::MotionSetFile;
+use crate::motion_set::{MotionSetFile, SearchKind};
 use crate::retarget::{HumanBone, HumanoidMap};
 use crate::trajectory::{TIMES, direction_of};
 
@@ -46,6 +46,10 @@ pub const GROUPS: [(usize, usize, &str); 5] = [
     (18, 6, "foot velocities"),
     (24, 3, "hip velocity"),
 ];
+
+/// The least spread a feature group is scaled by: a tenth of a metre, of
+/// a metre a second, or of a unit direction.
+const MIN_SPREAD: f64 = 0.1;
 
 /// Where the path features end (the rest come from the pose).
 pub const TRAJECTORY_FEATURES: usize = 12;
@@ -92,6 +96,94 @@ pub struct MotionDatabase {
     scale: [f32; FEATURES],
     /// What a mirrored frame reflects travel across (the rig's side axis).
     pub mirror_normal: Vec3,
+    /// Mirrors the skeleton's poses, for playing mirrored frames.
+    pub mirror: PoseMirror,
+    /// How [`search`](Self::search) goes (the set's `search`, MM6).
+    pub search_kind: SearchKind,
+    /// Boxes around runs of each clip's frames, for [`SearchKind::Boxes`]:
+    /// one list of big boxes a clip, each holding its small ones.
+    boxes: Vec<Vec<BigBox>>,
+}
+
+/// Frames in a small box, and in a big one (MM6).
+const SMALL_BOX: usize = 16;
+const BIG_BOX: usize = 64;
+
+/// The smallest box around some consecutive frames' features.
+#[derive(Clone, Debug)]
+struct FeatureBox {
+    first: usize,
+    count: usize,
+    min: [f32; FEATURES],
+    max: [f32; FEATURES],
+}
+
+impl FeatureBox {
+    fn around(features: &[f32], first: usize, count: usize) -> Self {
+        let mut min = [f32::INFINITY; FEATURES];
+        let mut max = [f32::NEG_INFINITY; FEATURES];
+        for frame in first..first + count {
+            let row = &features[frame * FEATURES..(frame + 1) * FEATURES];
+            for ((min, max), value) in min.iter_mut().zip(&mut max).zip(row) {
+                *min = min.min(*value);
+                *max = max.max(*value);
+            }
+        }
+        Self {
+            first,
+            count,
+            min,
+            max,
+        }
+    }
+
+    /// The squared distance from `query` to the box's nearest point (no
+    /// frame in it is nearer), or `bound` or more once it's that far.
+    fn nearest(&self, query: &[f32; FEATURES], bound: f32) -> f32 {
+        let mut cost = 0.0;
+        for ((min, max), value) in self.min.iter().zip(&self.max).zip(query) {
+            let d = (min - value).max(value - max).max(0.0);
+            cost += d * d;
+            if cost >= bound {
+                break;
+            }
+        }
+        cost
+    }
+}
+
+/// A big box and the small boxes in it.
+#[derive(Clone, Debug)]
+struct BigBox {
+    bounds: FeatureBox,
+    small: Vec<FeatureBox>,
+}
+
+/// Boxes around each clip's frames, in order, so a search through them
+/// meets frames in the same order as one through every frame.
+fn boxes(clips: &[DbClip], features: &[f32]) -> Vec<Vec<BigBox>> {
+    clips
+        .iter()
+        .map(|clip| {
+            let end = clip.first + clip.count;
+            (clip.first..end)
+                .step_by(BIG_BOX)
+                .map(|first| {
+                    let count = BIG_BOX.min(end - first);
+                    BigBox {
+                        bounds: FeatureBox::around(features, first, count),
+                        small: (first..first + count)
+                            .step_by(SMALL_BOX)
+                            .map(|small| {
+                                let n = SMALL_BOX.min(first + count - small);
+                                FeatureBox::around(features, small, n)
+                            })
+                            .collect(),
+                    }
+                })
+                .collect()
+        })
+        .collect()
 }
 
 /// The skeleton's bones features are read from.
@@ -205,12 +297,15 @@ impl MotionDatabase {
         Ok((
             Self {
                 frame_rate: rate,
+                boxes: boxes(&clips, &features),
                 clips,
                 frames,
                 features,
                 mean,
                 scale,
                 mirror_normal: mirror.normal(),
+                mirror,
+                search_kind: set.search,
             },
             problems,
         ))
@@ -232,9 +327,32 @@ impl MotionDatabase {
         query
     }
 
+    /// A query from a path alone: the pose features at the database's
+    /// average, for when there's no frame playing yet.
+    pub fn query_path(&self, path: &[f32; TRAJECTORY_FEATURES]) -> [f32; FEATURES] {
+        let mut query = [0.0; FEATURES];
+        for (n, value) in path.iter().enumerate() {
+            query[n] = (value - self.mean[n]) * self.scale[n];
+        }
+        query
+    }
+
     /// The closest frame to `query` that may be picked and whose clip
     /// `allowed` lets through, by squared distance; `None` if there's none.
+    /// Searches as the set says ([`SearchKind`]); both ways find the same.
     pub fn search(
+        &self,
+        query: &[f32; FEATURES],
+        allowed: impl Fn(&DbClip) -> bool,
+    ) -> Option<Match> {
+        match self.search_kind {
+            SearchKind::BruteForce => self.search_every_frame(query, allowed),
+            SearchKind::Boxes => self.search_by_boxes(query, allowed),
+        }
+    }
+
+    /// [`search`](Self::search) through every frame.
+    pub fn search_every_frame(
         &self,
         query: &[f32; FEATURES],
         allowed: impl Fn(&DbClip) -> bool,
@@ -244,26 +362,66 @@ impl MotionDatabase {
             if !allowed(clip) {
                 continue;
             }
-            for frame in clip.first..clip.first + clip.count {
-                if !self.frames[frame].usable {
+            self.search_frames(query, clip.first, clip.count, &mut best);
+        }
+        best
+    }
+
+    /// [`search`](Self::search) by boxes: the same frames in the same
+    /// order, but a box no nearer than the best so far is skipped.
+    pub fn search_by_boxes(
+        &self,
+        query: &[f32; FEATURES],
+        allowed: impl Fn(&DbClip) -> bool,
+    ) -> Option<Match> {
+        let mut best: Option<Match> = None;
+        for (clip, big_boxes) in self.clips.iter().zip(&self.boxes) {
+            if !allowed(clip) {
+                continue;
+            }
+            for big in big_boxes {
+                let bound = best.map_or(f32::INFINITY, |best| best.cost);
+                if big.bounds.nearest(query, bound) >= bound {
                     continue;
                 }
-                let row = self.row(frame);
-                let bound = best.map_or(f32::INFINITY, |best| best.cost);
-                let mut cost = 0.0;
-                for n in 0..FEATURES {
-                    let d = row[n] - query[n];
-                    cost += d * d;
-                    if cost >= bound {
-                        break;
+                for small in &big.small {
+                    let bound = best.map_or(f32::INFINITY, |best| best.cost);
+                    if small.nearest(query, bound) >= bound {
+                        continue;
                     }
-                }
-                if cost < bound {
-                    best = Some(Match { frame, cost });
+                    self.search_frames(query, small.first, small.count, &mut best);
                 }
             }
         }
         best
+    }
+
+    /// Frames `first..first + count` that may be picked, against `best`.
+    fn search_frames(
+        &self,
+        query: &[f32; FEATURES],
+        first: usize,
+        count: usize,
+        best: &mut Option<Match>,
+    ) {
+        for frame in first..first + count {
+            if !self.frames[frame].usable {
+                continue;
+            }
+            let row = self.row(frame);
+            let bound = best.map_or(f32::INFINITY, |best| best.cost);
+            let mut cost = 0.0;
+            for n in 0..FEATURES {
+                let d = row[n] - query[n];
+                cost += d * d;
+                if cost >= bound {
+                    break;
+                }
+            }
+            if cost < bound {
+                *best = Some(Match { frame, cost });
+            }
+        }
     }
 
     /// How much each feature group adds to the distance between `query`
@@ -280,6 +438,34 @@ impl MotionDatabase {
     /// How many numbers its features take, for the inspector.
     pub fn bytes(&self) -> usize {
         self.features.len() * std::mem::size_of::<f32>()
+    }
+
+    /// Frame `frame`'s path as raw [`trajectory_features`]: where its clip
+    /// goes from there, in the model file's space (MM5 draws it beside the
+    /// predicted path).
+    pub fn path_of(&self, frame: usize) -> [f32; TRAJECTORY_FEATURES] {
+        let row = self.row(frame);
+        std::array::from_fn(|n| self.raw(n, row[n]))
+    }
+
+    /// The way the set's clips travel, on average, in the model file's
+    /// space (across the ground, of length 1): what the editor's preview
+    /// calls ahead. Straight back (-Z) when they don't travel one way.
+    pub fn forward(&self) -> Vec3 {
+        let last = TIMES.len() - 1;
+        let mut sum = Vec3::ZERO;
+        for frame in (0..self.frames.len()).filter(|&f| self.frames[f].usable) {
+            let path = self.path_of(frame);
+            let way = Vec3::new(path[last * 2], 0.0, path[last * 2 + 1]);
+            if way.length() > 1e-3 {
+                sum += way.normalize();
+            }
+        }
+        if sum.length() > 1e-3 {
+            sum.normalize()
+        } else {
+            Vec3::NEG_Z
+        }
     }
 
     /// The raw (unscaled) value of feature `n` of a normalised `value`.
@@ -443,11 +629,11 @@ fn normalisation(raw: &[[f32; FEATURES]], weights: [f32; 5]) -> ([f32; FEATURES]
             .sum::<f64>()
             / *len as f64;
         let weight = weights[group].max(0.0);
-        let value = if spread > 1e-8 {
-            (f64::from(weight) / spread / (*len as f64).sqrt()) as f32
-        } else {
-            0.0
-        };
+        // A group that hardly varies (every clip walks straight on, say)
+        // can't tell frames apart, so it adds about the same to each; its
+        // spread is kept from going below MIN_SPREAD so what it adds stays
+        // small enough for the other groups' differences to count.
+        let value = (f64::from(weight) / spread.max(MIN_SPREAD) / (*len as f64).sqrt()) as f32;
         scale[*start..start + len].fill(value);
     }
     (mean, scale)
@@ -645,7 +831,7 @@ fn cache_path(assets: &Assets, path: &str, model_key: u64) -> Option<PathBuf> {
 mod cached {
     use super::*;
 
-    pub(super) const VERSION: u32 = 1;
+    pub(super) const VERSION: u32 = 2;
     const MAGIC: &[u8; 8] = b"AXMMDB\0\x01";
 
     pub(super) fn write(file: &std::path::Path, key: u64, db: &MotionDatabase) {
@@ -774,15 +960,17 @@ mod cached {
             features.push(r.f32()?);
         }
         let normal = Vec3::new(r.f32()?, r.f32()?, r.f32()?);
-        let _ = rigs;
         Some(MotionDatabase {
             frame_rate: set.rate(),
+            boxes: boxes(&clips, &features),
             clips,
             frames,
             features,
             mean,
             scale,
             mirror_normal: normal,
+            mirror: PoseMirror::new(rig, rigs),
+            search_kind: set.search,
         })
     }
 }

@@ -69,6 +69,10 @@ pub struct AnimatorState {
     /// The path the host predicts from the intent (MM2), as it was at the
     /// last update. `None` without an intent.
     pub trajectory: Option<Trajectory>,
+    /// Where the frame a Motion Matching state plays goes (MM5), in the
+    /// world beside `trajectory`, for the Skeletons overlay to draw against
+    /// it. `None` unless such a state plays.
+    pub matched: Option<Trajectory>,
 }
 
 /// Where a character means to go: across the ground, and which way to face.

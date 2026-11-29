@@ -853,7 +853,7 @@ impl Poser {
                 at + egui::vec2(8.0, -8.0),
                 egui::Align2::LEFT_BOTTOM,
                 text,
-                egui::FontId::proportional(11.0),
+                egui::FontId::proportional(theme::type_scale::SMALL),
                 egui::Color32::WHITE,
             );
         }
@@ -912,7 +912,7 @@ impl Poser {
                         at + egui::vec2(6.0, -4.0),
                         egui::Align2::LEFT_BOTTOM,
                         &skeleton.rig.bones[bone].name,
-                        egui::FontId::proportional(10.0),
+                        egui::FontId::proportional(theme::type_scale::CAPTION),
                         egui::Color32::from_white_alpha(200),
                     );
                 }
@@ -925,7 +925,7 @@ impl Poser {
                         at + egui::vec2(0.0, -JOINT - 1.0),
                         egui::Align2::CENTER_BOTTOM,
                         icons::PUSH_PIN,
-                        egui::FontId::proportional(14.0),
+                        egui::FontId::proportional(theme::size::ICON_MEDIUM),
                         palette.warning,
                     );
                 }

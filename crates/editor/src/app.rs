@@ -86,6 +86,7 @@ mod search;
 mod sequencer;
 mod session;
 pub(crate) mod settings;
+mod status_bar;
 
 mod buildings;
 mod collab_conflicts;
@@ -229,6 +230,9 @@ pub struct EditorApp {
     /// Every selected Instance, in the order they were added. The viewport and
     /// Explorer highlight all of them. Ctrl toggles; Shift extends.
     selection: Vec<InstanceId>,
+    /// Background work shown on the status bar (V22), set at the end of
+    /// each frame by `place_busy`.
+    status_busy: Option<toast::Busy>,
     /// What was selected lately, newest first, for the empty Properties
     /// panel, and the world it was selected in (another world's ids mean
     /// nothing here).
@@ -1065,6 +1069,7 @@ impl EditorApp {
             generators: Default::default(),
             selected: None,
             selection: Vec::new(),
+            status_busy: None,
             recent_selections: (0, Vec::new()),
             lod_preview: None,
             version_history: Default::default(),
@@ -2079,6 +2084,17 @@ impl EditorApp {
                 .show_separator_line(false)
                 .show(ui, |ui| self.toolbar(ui));
         }
+        // The status bar runs along the bottom, under the dock (V22).
+        if has_project && self.appearance.status_bar {
+            egui::Panel::bottom("status bar")
+                .exact_size(status_bar::HEIGHT)
+                .frame(
+                    egui::Frame::new()
+                        .fill(palette.app_bg)
+                        .inner_margin(egui::Margin::ZERO),
+                )
+                .show(ui, |ui| self.status_bar(ui));
+        }
         // Every panel is a tab in the docking area, which fills the rest of
         // the window (see `layout.rs`). Each panel acts on what was done in
         // it as soon as it's drawn; the viewport's output is handled below.
@@ -2349,7 +2365,8 @@ impl EditorApp {
                 fraction: progress.done as f32 / progress.total.max(1) as f32,
             }
         });
-        self.toasts.busy = self.engine_busy().or(textures);
+        let busy = self.engine_busy().or(textures);
+        self.place_busy(busy);
         let offer = self.toasts.show(ctx);
         self.follow_offer(offer);
         self.cover_while_finishing(ctx);

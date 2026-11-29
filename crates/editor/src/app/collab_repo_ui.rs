@@ -771,7 +771,7 @@ impl EditorApp {
                     ui.add(
                         egui::Label::new(
                             egui::RichText::new(&code.user_code)
-                                .size(22.0)
+                                .size(theme::type_scale::TITLE)
                                 .family(theme::medium_family()),
                         )
                         .selectable(true),
