@@ -4316,12 +4316,13 @@ fn create_white_occlusion(device: &wgpu::Device, queue: &wgpu::Queue) -> wgpu::T
         usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
         view_formats: &[],
     });
+    // Open, with no bent normal (ssao.wgsl's `OPEN`).
     queue.write_texture(
         texture.as_image_copy(),
-        &[255],
+        &[255, 128, 128, 255],
         wgpu::TexelCopyBufferLayout {
             offset: 0,
-            bytes_per_row: Some(1),
+            bytes_per_row: Some(4),
             rows_per_image: Some(1),
         },
         wgpu::Extent3d {

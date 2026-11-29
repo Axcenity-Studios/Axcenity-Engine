@@ -4,7 +4,8 @@
 //! While ambient occlusion is on, solid items' depth and view-space normals
 //! are drawn first (the prepass, at the scene's size). The occlusion pass
 //! reads them at half that size and the blur smooths its result, which the
-//! scene pass multiplies into ambient and sky light. Screen-space outlines
+//! scene pass multiplies into ambient and sky light, taking sky light the
+//! way the result's bent normal says the open sky lies. Screen-space outlines
 //! (`edges.wgsl`) read the same prepass.
 
 use std::sync::Arc;
@@ -16,8 +17,8 @@ use super::gpu::{create_pipeline, shader_module, target_bytes};
 use super::lighting::{camera_matrices, linear_color};
 use super::post::fullscreen_pass;
 use super::{
-    DEPTH_FORMAT, EdgeUniform, HDR_FORMAT, NORMAL_FORMAT, OCCLUSION_FORMAT, OCCLUSION_RADIUS,
-    OcclusionPasses, OcclusionTargets, OcclusionUniform,
+    DEPTH_FORMAT, EdgeUniform, HDR_FORMAT, HORIZON_RADIUS, NORMAL_FORMAT, OCCLUSION_FORMAT,
+    OCCLUSION_RADIUS, OcclusionPasses, OcclusionTargets, OcclusionUniform,
 };
 
 impl OcclusionPasses {
@@ -108,7 +109,14 @@ impl OcclusionPasses {
         Self {
             prepass: prepass(false),
             double_sided_prepass: prepass(true),
-            occlusion: fullscreen("ambient occlusion", "fs_occlusion"),
+            occlusion: fullscreen(
+                "ambient occlusion",
+                if super::grounding_off() {
+                    "fs_occlusion_classic"
+                } else {
+                    "fs_occlusion"
+                },
+            ),
             blur: fullscreen("ambient occlusion blur", "fs_blur"),
             layout,
             uniform,
@@ -225,18 +233,35 @@ impl OcclusionTargets {
     }
 }
 
+/// How many lines across the screen horizon-based occlusion searches per
+/// pixel at `quality`, and how many steps along each half of one: 12 depth
+/// reads a pixel at Low, 24 at High.
+pub(super) fn horizon_search(quality: AmbientOcclusion) -> (u32, u32) {
+    match quality {
+        AmbientOcclusion::Off => (0, 0),
+        AmbientOcclusion::Low => (2, 3),
+        AmbientOcclusion::High => (3, 4),
+    }
+}
+
 /// What the occlusion passes read for drawing `list` at `aspect` with
-/// `quality`'s samples.
+/// `quality`.
 pub(super) fn occlusion_uniform(
     list: &DrawList,
     aspect: f32,
     quality: AmbientOcclusion,
 ) -> OcclusionUniform {
     let (_, projection) = camera_matrices(&list.camera, aspect);
+    let (lines, steps) = horizon_search(quality);
+    let first = if super::grounding_off() {
+        quality.samples()
+    } else {
+        lines
+    };
     OcclusionUniform {
         projection: projection.to_cols_array_2d(),
         inv_projection: projection.inverse().to_cols_array_2d(),
-        settings: [quality.samples() as f32, OCCLUSION_RADIUS, 0.0, 0.0],
+        settings: [first as f32, OCCLUSION_RADIUS, HORIZON_RADIUS, steps as f32],
     }
 }
 
