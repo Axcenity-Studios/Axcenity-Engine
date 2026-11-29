@@ -206,6 +206,17 @@ Container, release build of `perf/change-journal` on top of `b7eeaa7` (PI-8), ag
 
 With nothing moving, a frame no longer grows with the parts: the physics sync looks at what the log names and one character's two rays search the ball tree (100,000 parts: 4.8 → 0.10 ms). With thousands of bodies falling, both fall back to walking every part, so what's left is the log's note on every revision. Callgrind counts that exactly: bodies mainstream (20 frames) 6.634 → 6.661 billion instructions (+0.4%), bodies high (15 frames) 15.588 → 15.679 billion (+0.6%), all of it in `set_known_property` under physics' write-back (+2.7% of `Physics::step`). The container's wall clock moved more than that and from session to session: an earlier pair of rounds of the same note path measured bodies high 17.95 → 17.91 (−0.2%) and mainstream +0.4%, so its ±5% isn't this change's to claim. A pinned A/B on the desktop decides it (request R7) before the PR merges; above the 3% median threshold there, it goes to Paul as a trade-off.
 
+**On the desktop (R7, 2026-11-29).** Fedora desktop, `axcenity-test <scene> --bench 600` pinned to CPUs 0-7 and 16-23, base `b7eeaa70` (PI-8) against `62075b43` (PI-17's `74e4111c` and the PI-9 report commit, which doesn't touch the test runner), four rounds a scene with the order swapped each round. Medians of the four rounds, ms:
+
+| Scene | Frame before → after | Physics | Characters | p99 | 1% low |
+|---|---|---|---|---|---|
+| bodies low (1,000 falling) | 0.690 → 0.701 (+1.7%) | 0.515 → 0.528 (+2.5%) | 0.054 → 0.054 | 0.998 → 1.008 | 982 → 975 fps |
+| bodies mainstream (4,000) | 2.625 → 2.590 (−1.3%) | 1.989 → 1.953 (−1.8%) | 0.207 → 0.203 | 3.79 → 3.75 | 255 → 259 |
+| bodies high (10,000) | 7.689 → 7.664 (−0.3%) | 6.190 → 6.218 (+0.4%) | 0.645 → 0.637 | 14.34 → 14.14 | 68.0 → 68.7 |
+| parts high (100,000 still) | 1.309 → 0.028 (−98%) | 0.446 → 0.0046 | 0.822 → 0.0084 | 1.44 → 0.070 | 209 → 195 |
+
+Falling bodies are within ±1.7%, under the 3% threshold and inside each scene's own spread (the base's four rounds span about ±3% at low; the builds' ranges overlap in every bodies scene), as callgrind's +0.4 to +0.6% said. Still parts: 1.31 → 0.03 ms a frame. Parts high's 1% low is the six slowest of 600 frames, and both builds have one or two frames of about 20 ms in Characters (19.3 and 21.1 ms at most; 0.1% low 47 fps in both), so it says nothing about the change; its p99 fell 1.44 → 0.07 ms. Every run's first frame took about 267 ms in both. Per-run tables: the desktop's `axc-pi-new/target/r7/tables.md`.
+
 ### PI-12's rest: the server's work per player
 
 Container, release builds of `origin/main` at `26b099a` (before) and `perf/replicator` (after), run one after the other, two rounds each, `axcenity-server <streaming world> --bench 600 --bench-clients <n> --max-players 300 --no-port-map` (the world's tour teleports every player every 5 s). Averages of the two rounds, ms.
