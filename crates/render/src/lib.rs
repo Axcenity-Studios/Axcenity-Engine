@@ -16,6 +16,7 @@ mod hardware;
 mod mesh;
 mod overdraw;
 mod pacing;
+pub mod pipeline_cache;
 mod renderer;
 mod tone_mapping;
 pub mod video_memory;

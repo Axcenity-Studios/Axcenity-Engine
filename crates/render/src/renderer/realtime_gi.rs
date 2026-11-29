@@ -160,7 +160,7 @@ impl RealtimeGi {
             module: &shader,
             entry_point: Some("sum_probe"),
             compilation_options: Default::default(),
-            cache: None,
+            cache: crate::pipeline_cache::of(device).as_ref(),
         });
         Self {
             tier,

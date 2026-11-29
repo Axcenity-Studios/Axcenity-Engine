@@ -48,3 +48,23 @@ As R1 with `--size 3840x2160 --label three-2160`. The desktop's screen is 2560 �
 ### R3: Desert Homestead at a true matched 2560 × 1440
 
 The 2026-11-28 runs had Axcenity and Unity at 2560 × 1405 (GNOME's window) and Unreal at 2560 × 1440. Run all three at one size: 2560 × 1440 borderless or fullscreen if each engine can, otherwise all three at 2560 × 1405 (`--size 2560x1405`). Otherwise as R1, label `three-1440-matched`.
+
+### R4: startup with and without the disk pipeline cache, native Vulkan
+
+- **Asked by**: performance initiative (PI-3), 2026-11-29; **for**: [README.md](README.md) PI-3 and [matrix.md](matrix.md)
+- **Why**: lavapipe stores nothing in an app's pipeline cache, so the container can't say whether the cache helps. Only Vulkan has one (Linux; Windows uses DirectX 12 and keeps the driver's cache), so this is the Fedora checkout.
+- **Commit or branch**: origin/main after the PI-3 PR (record its sha)
+- **Build**: `cargo build --release -p axcenity-player`
+- **Command**: four runs, each `target/release/axcenity-player --bench 120 --bench-report <folder> <project>`, logging at info (`RUST_LOG=info`):
+  1. `AXCENITY_PIPELINE_CACHE=off` (no cache, the driver's own only)
+  2. `AXCENITY_PIPELINE_CACHE=/tmp/axc-pc` with the folder deleted first (empty cache)
+  3. the same again (loaded cache)
+  4. the same with the driver's cache off too (`MESA_SHADER_CACHE_DISABLE=true` on RADV, `__GL_SHADER_DISK_CACHE=0` on NVIDIA): loaded cache, no driver cache
+- **Scene and camera**: Desert Homestead (cooked) and S10k; default camera
+- **Resolution**: 2560 × 1440
+- **Graphics settings**: `benchmarks/features/owner-ultra.json`
+- **Warm-up**: none beyond `--bench`'s: the startup is what's measured
+- **Runs**: each of the four twice
+- **Metrics**: the log's "graphics pipelines ready in … ms" and "pipeline cache …" lines; the report's startup notes (first frame, launch to first frame) and worst warm-up frame; the cache file's size
+- **Output**: the log lines and the four reports' Markdown
+

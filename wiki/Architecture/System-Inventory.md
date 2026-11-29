@@ -35,7 +35,7 @@ The result of the Phase 1 repository audit (2026-11-10, `main` at `f47d5f0`), br
 
 | Language | Where | Responsibility |
 |---|---|---|
-| Rust | `crates/*` | The whole engine, editor, player, server and tools. `unsafe_code = "deny"` everywhere except `script/src/debugger.rs` |
+| Rust | `crates/*` | The whole engine, editor, player, server and tools. `unsafe_code = "deny"` everywhere except `script/src/debugger.rs`, `render/src/adapters.rs` (ray queries) and `render/src/pipeline_cache.rs` (the disk pipeline cache) |
 | Luau | creator scripts, `crates/testing/src/runner.lua`, samples, templates, editor plugins | Gameplay. One runtime (`mlua` 0.12 with `luau0-src` pinned `=0.22.0`). Replaced Lua 5.4 after v1.5 ([ADR-0004](Architecture-Decisions/ADR-0004-Luau-As-The-Only-Script-Runtime.md)) |
 | WGSL | `crates/render/src/**/*.wgsl` | Every GPU shader. Material files can carry a `surface` function in WGSL, checked by `naga` |
 | JSON | project files (`axcenity.json`, `world.json`, `*.anim.json`, `*.material.json`, …) | Saved data. Deterministic, diff-friendly ([File formats](../Reference/File-Formats.md)) |
