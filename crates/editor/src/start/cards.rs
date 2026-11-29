@@ -339,6 +339,7 @@ pub(super) fn card_menu(
     visible: bool,
 ) -> Option<CardAction> {
     let response = ui.interact(rect, id, Sense::click());
+    crate::widgets::describe(&response, egui::WidgetType::Button, None, "More actions");
     let open = egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(&response));
     let shown = theme::ease(
         ui.ctx(),

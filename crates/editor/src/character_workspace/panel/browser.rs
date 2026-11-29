@@ -632,6 +632,7 @@ fn draw_tile(
     let picture_height = (width * 1.25).round();
     let (rect, response) =
         ui.allocate_exact_size(vec2(width, picture_height + 22.0), Sense::click());
+    crate::widgets::describe(&response, egui::WidgetType::Button, None, tile.label);
     let image = egui::Rect::from_min_size(rect.min, vec2(width, picture_height));
     let painter = ui.painter_at(rect);
     painter.rect_filled(image, theme::radius::CARD, palette.inset);

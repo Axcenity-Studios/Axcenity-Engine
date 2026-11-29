@@ -3819,6 +3819,12 @@ fn show_categories(ui: &mut egui::Ui, rect: Rect, state: &mut State) {
             for category in Category::ALL {
                 let (item, response) =
                     ui.allocate_exact_size(vec2(rect.width(), 52.0), Sense::click());
+                crate::widgets::describe(
+                    &response,
+                    egui::WidgetType::SelectableLabel,
+                    Some(category == state.category && state.search.is_empty()),
+                    category.name(),
+                );
                 let response = response
                     .on_hover_cursor(CursorIcon::PointingHand)
                     .on_hover_text(category.name());

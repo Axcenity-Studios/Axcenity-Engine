@@ -194,6 +194,7 @@ impl GlobalPage {
     fn card(&mut self, ui: &mut egui::Ui, card: &Card) -> bool {
         let palette = theme::palette(ui.ctx());
         let (rect, response) = ui.allocate_exact_size(CARD, Sense::click());
+        crate::widgets::describe(&response, egui::WidgetType::Button, None, &card.entry.path);
         let response = response.on_hover_text(format!(
             "{}\nIn every project's Assets panel. A project gets its own copy the first time \
              it uses it.",
