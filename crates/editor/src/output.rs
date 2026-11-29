@@ -571,13 +571,20 @@ fn draw_line(
             )
             .extend(),
         );
-        ui.add(
+        let mark = ui.add(
             egui::Label::new(
                 egui::RichText::new(icon)
                     .font(egui::FontId::proportional(font.size))
                     .color(icon_color),
             )
             .extend(),
+        );
+        // The icon is a glyph; a screen reader says what kind of line it is.
+        crate::widgets::describe(
+            &mark,
+            egui::WidgetType::Label,
+            None,
+            format!("{:?}", line.kind),
         );
         if count > 1 {
             count_badge(ui, count, icon_color, palette);
