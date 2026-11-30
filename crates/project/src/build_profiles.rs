@@ -68,6 +68,11 @@ pub struct BuildProfile {
     /// a broken dependency or a file that won't import.
     #[serde(default)]
     pub stop_on_problems: bool,
+    /// For a game on Steam: write `steam_appid.txt` beside the player, so
+    /// the build starts outside Steam for testing (player-hosted SH5).
+    /// Never in a build players get: Steam starts those.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub steam_app_id_file: bool,
 }
 
 fn yes() -> bool {
@@ -82,6 +87,7 @@ impl Default for BuildProfile {
             compression_level: 0,
             developer_console: None,
             stop_on_problems: false,
+            steam_app_id_file: false,
         }
     }
 }
@@ -125,7 +131,12 @@ impl BuildProfile {
         } else {
             ""
         };
-        format!("For {target}, {sources}{level}{console}{stop}.")
+        let steam = if self.steam_app_id_file {
+            ", starts outside Steam for testing"
+        } else {
+            ""
+        };
+        format!("For {target}, {sources}{level}{console}{stop}{steam}.")
     }
 }
 
@@ -141,6 +152,7 @@ pub fn built_in_profiles() -> [(&'static str, BuildProfile); 2] {
                 compression_level: 1,
                 developer_console: Some(true),
                 stop_on_problems: false,
+                steam_app_id_file: true,
             },
         ),
     ]
