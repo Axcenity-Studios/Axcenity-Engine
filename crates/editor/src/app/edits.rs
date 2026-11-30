@@ -431,6 +431,20 @@ impl EditorApp {
             .collect();
         self.change_many(Field::Property(property), label, edits);
     }
+    /// Escape stopped a drag in the viewport: what it moved goes back where
+    /// it was, with nothing left to undo or redo for it.
+    pub(super) fn cancel_drag(&mut self) {
+        self.dragged_parts.clear();
+        self.ui_drag_baselines.clear();
+        if self.playing() {
+            return;
+        }
+        if let Some(restored) = self.history.cancel_open(&mut self.world) {
+            self.apply_history_texts(restored.texts);
+            self.write_package_files(&restored.blobs);
+            self.report_skipped(restored.skipped);
+        }
+    }
     /// The parts the building tools act on: the selected parts and those
     /// inside selected Models, the last selected last.
     pub(super) fn tool_parts(&self) -> Vec<InstanceId> {
