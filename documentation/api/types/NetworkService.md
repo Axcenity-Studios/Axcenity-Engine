@@ -24,6 +24,14 @@ NetworkService.IsConnected: boolean
 
 True while this device is hosting or joined to a multiplayer game. Read-only.
 
+#### SteamRunning
+
+```luau
+NetworkService.SteamRunning: boolean
+```
+
+True when the game runs on Steam: the project names a Steam App ID and Steam started. Then Host hosts on Steam, friends join from Steam (an invite or Join Game) and InviteFriends opens Steam's invite dialog. Read-only.
+
 #### ConnectionFailed
 
 ```luau
@@ -56,7 +64,7 @@ Hosts the game on this device on UDP `port` (47800 if left out), for at most `Pl
 NetworkService:Join(address: string, password: string?): ()
 ```
 
-Joins the game hosted at `address`, such as `NetworkService:Join("192.168.1.20:47800")`, with its `password` if it has one. The player on this device may be renamed (a second `Player` is `Player2`). ConnectionFailed fires with why if it fails or is refused.
+Joins the game hosted at `address`, such as `NetworkService:Join("192.168.1.20:47800")`, with its `password` if it has one. Also takes a join link, a relay code, `steam:<SteamID64>` (a host on Steam) and `steam-lobby:<id>` (a Steam lobby, checked to be this game and version before joining its host). The player on this device may be renamed (a second `Player` is `Player2`). ConnectionFailed fires with why if it fails or is refused.
 
 #### FindLanGames
 
@@ -72,7 +80,7 @@ Asks the local network for hosts of this game, waits about a second (it pauses t
 NetworkService:GetJoinInfo(): { Address: string?, PublicAddress: string?, Link: string?, Code: string? }
 ```
 
-While hosting, what other players join with, for a menu to show or copy: `Address` (this computer's network address and port, for players on the same network), `PublicAddress` (the address the router forwards to the game, once it has), `Link` (the join link of a secured game: through the relay when there's a code, else the public address, else the network address) and `Code` (the relay's join code, such as "K7Q-M2P"). Each is nil when it doesn't apply, and all are while not hosting. Any of them goes to Join.
+While hosting, what other players join with, for a menu to show or copy: `Address` (this computer's network address and port, for players on the same network), `PublicAddress` (the address the router forwards to the game, once it has), `Link` (the join link of a secured game: through the relay when there's a code, else the public address, else the network address; on Steam, `steam-lobby:<id>` once its lobby is made, else `steam:<SteamID64>`) and `Code` (the relay's join code, such as "K7Q-M2P"). Each is nil when it doesn't apply, and all are while not hosting. Any of them goes to Join.
 
 #### Disconnect
 
@@ -81,4 +89,12 @@ NetworkService:Disconnect(): ()
 ```
 
 Leaves the game joined, or stops hosting; the other players leave `Players`.
+
+#### InviteFriends
+
+```luau
+NetworkService:InviteFriends(): ()
+```
+
+On Steam (SteamRunning), opens Steam's overlay to invite friends to the game this device hosts or joined; a friend who accepts joins it, starting the game if it isn't running. Off Steam, or with no game, it does nothing and warns.
 
