@@ -12,6 +12,7 @@ Every change to this wiki, newest first: one line each. Keep the five newest als
 
 | Date | Pages | Change | By |
 |---|---|---|---|
+| 2026-11-30 | ADR-0054, ADR-Index, Engine-Systems/Networking | Player-hosted multiplayer and Steam plan (SH0): Steam loaded at run time, renet over Steam Networking Sockets | Claude |
 | 2026-11-29 | Engine-Systems/Animation | MM6: tag filters, box search (47 µs vs 153 µs brute force on 18k frames), tuning presets | Claude |
 | 2026-11-29 | Engine-Systems/Animation | MM5: motion matching tools (Motion Set section, preview, inspector, matched path overlay) | Claude |
 | 2026-11-29 | Engine-Systems/Animation | Motion Matching state (MM4), measured foot slide on the Quaternius takes | Claude |
