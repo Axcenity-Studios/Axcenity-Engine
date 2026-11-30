@@ -958,9 +958,17 @@ fn the_human_bases_underwear_goes_under_its_clothes() {
             .unwrap()
             .remove(0)
     };
-    const BRIEFS: &str = "axcenity/human-boxer-briefs";
-    const BANDEAU: &str = "axcenity/human-bandeau";
-    for id in [BRIEFS, BANDEAU] {
+    // The feminine frame's (since 2026-11-30: Paul found the boxer briefs
+    // and bandeau on her strange); the boxer briefs and the bandeau are
+    // still in the library.
+    const BRIEFS: &str = "axcenity/human-briefs";
+    const BRALETTE: &str = "axcenity/human-bralette";
+    for id in [
+        "axcenity/human-boxer-briefs",
+        "axcenity/human-bandeau",
+        BRIEFS,
+        BRALETTE,
+    ] {
         let contents = ModelContents::of(&model(id));
         assert!(
             contents
@@ -992,7 +1000,7 @@ fn the_human_bases_underwear_goes_under_its_clothes() {
     // Worn: pressed only under something, and hidden by what is over it.
     let mut character = Description::new("Layers", "axcenity/human");
     character.parameters.insert("frame".into(), 1.0);
-    character.items = vec![WornItem::new(BRIEFS), WornItem::new(BANDEAU)];
+    character.items = vec![WornItem::new(BRIEFS), WornItem::new(BRALETTE)];
     let alone = resolve(&library, &character).unwrap();
     for part in alone.parts.iter().filter(|part| part.item.is_some()) {
         assert!(part.under.is_empty(), "{}", part.name);
@@ -1008,7 +1016,7 @@ fn the_human_bases_underwear_goes_under_its_clothes() {
     shod.items.push(WornItem::new("makehuman/shoes04"));
     let shod = resolve(&library, &shod).unwrap();
     assert_eq!(shod.problems, Vec::new());
-    for id in [BRIEFS, BANDEAU] {
+    for id in [BRIEFS, BRALETTE] {
         let part = shod
             .parts
             .iter()
@@ -1050,7 +1058,7 @@ fn the_human_bases_underwear_goes_under_its_clothes() {
                 .any(|part| part.item.as_deref() == Some(id))
         };
         assert!(has(garment), "{garment} is drawn");
-        (has(BRIEFS), has(BANDEAU))
+        (has(BRIEFS), has(BRALETTE))
     };
     for (garment, briefs, bandeau) in [
         // An outfit fills the top and the bottom.
