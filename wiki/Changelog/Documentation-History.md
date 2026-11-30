@@ -12,6 +12,7 @@ Every change to this wiki, newest first: one line each. Keep the five newest als
 
 | Date | Pages | Change | By |
 |---|---|---|---|
+| 2026-11-30 | Architecture/Platform-Support | Cross-platform expansion (AXP0): ARM64, Android and iOS checks on `e6460e1d`, OS-specific code sites, the VR rows | Claude |
 | 2026-11-30 | Editor/Editor-Architecture | Explorer Insert ▸ offers only what goes in the row (`tree::FITS`), with All Objects ▸ for the rest | Claude |
 | 2026-11-30 | Editor/Specialized-Editors, Roadmap/Current-Roadmap | The Tree Studio tab (foliage T5b): every tree recipe setting with a live preview, nine species, bark and leaf looks | Claude |
 | 2026-11-30 | Engine-Systems/Networking, Reference/File-Formats, Reference/Configuration-Reference | Shipping on Steam: Project Settings' Multiplayer and Steam, the editor's Steamworks SDK setting, Build Game copying the library and `steam_appid.txt` in Development builds (SH5) | Claude |
