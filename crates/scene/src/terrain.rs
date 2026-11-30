@@ -79,6 +79,8 @@ pub struct TerrainCache {
     pub(crate) draw_cache: crate::retained::DrawCache,
     /// Moving parts drawn between physics steps this frame (roadmap G3).
     pub(crate) blends: crate::blend::Blends,
+    /// Terrains' GrassLayers' grids, kept between frames (foliage plan G1).
+    grass: crate::grass::GrassCache,
 }
 
 impl Default for TerrainCache {
@@ -94,6 +96,7 @@ impl Default for TerrainCache {
             meshes: Default::default(),
             draw_cache: crate::retained::DrawCache::new(crate::retained::on_by_default()),
             blends: crate::blend::Blends::default(),
+            grass: Default::default(),
         }
     }
 }
@@ -360,6 +363,39 @@ impl TerrainCache {
             );
         }
         self.terrains.retain(|id, _| seen.contains(id));
+    }
+
+    /// The GPU grass of every terrain's GrassLayers (foliage plan G1),
+    /// on the landscape drawn (an editor preview's too).
+    pub(crate) fn grass_all(&mut self, world: &World) -> Vec<axcenity_render::GrassField> {
+        let mut fields = Vec::new();
+        let mut seen = HashSet::new();
+        for id in world.all_below(world.workspace(), |class| {
+            class == axcenity_core::ClassName::Terrain
+        }) {
+            let Some(instance) = world.get(id) else {
+                continue;
+            };
+            let Some(mut placement) = Placement::of(instance) else {
+                continue;
+            };
+            if let Some((_, Some(size))) = self.overrides.get(&id) {
+                placement.size = *size;
+            }
+            let Some(data) = self.data(world, id).cloned() else {
+                continue;
+            };
+            self.grass.add_terrain(
+                world,
+                (id, instance),
+                &data,
+                placement,
+                &mut seen,
+                &mut fields,
+            );
+        }
+        self.grass.keep_only(&seen);
+        fields
     }
 
     #[allow(clippy::too_many_arguments)]
