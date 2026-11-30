@@ -1581,7 +1581,7 @@ pub const ATMOSPHERE_NUMBERS: [&str; 4] = ["Density", "Offset", "Glare", "Haze"]
 /// `Enum.GraphicsQuality`'s items, which the graphics quality block offers.
 pub const GRAPHICS_QUALITIES: [&str; 5] = ["Automatic", "Low", "Medium", "High", "Ultra"];
 /// The `UserGameSettings` overrides the graphics option block sets.
-pub const GRAPHICS_OPTIONS: [&str; 21] = [
+pub const GRAPHICS_OPTIONS: [&str; 25] = [
     "ShadowQuality",
     "AntiAliasing",
     "TextureQuality",
@@ -1594,8 +1594,12 @@ pub const GRAPHICS_OPTIONS: [&str; 21] = [
     "RayTracedAmbientOcclusion",
     "RayTracedGlobalIllumination",
     "RayTracedReflections",
+    "RayTracedShadowResolution",
     "PostProcessing",
     "ContactShadows",
+    "ShadowLOD",
+    "ScreenSpaceReflections",
+    "CameraReflectionProbe",
     "RealtimeGI",
     "VolumetricFog",
     "Vignette",
@@ -1605,9 +1609,12 @@ pub const GRAPHICS_OPTIONS: [&str; 21] = [
     "SunRays",
 ];
 /// The [`GRAPHICS_OPTIONS`] that are on or off (booleans in Lua), not enums.
-pub const GRAPHICS_SWITCHES: [&str; 9] = [
+pub const GRAPHICS_SWITCHES: [&str; 12] = [
     "PostProcessing",
     "ContactShadows",
+    "ShadowLOD",
+    "ScreenSpaceReflections",
+    "CameraReflectionProbe",
     "RealtimeGI",
     "VolumetricFog",
     "Vignette",
@@ -1617,10 +1624,15 @@ pub const GRAPHICS_SWITCHES: [&str; 9] = [
     "SunRays",
 ];
 /// The `UserGameSettings` overrides the graphics number block sets.
-pub const GRAPHICS_NUMBERS: [&str; 2] = ["ShadowDistance", "RenderScale"];
+pub const GRAPHICS_NUMBERS: [&str; 4] = [
+    "ShadowDistance",
+    "RenderScale",
+    "TextureBudget",
+    "RayTracingDistance",
+];
 /// Every graphics setting offered by the unified `SetGraphicsOption` block
 /// (choice/switch settings plus numeric settings).
-pub const ALL_GRAPHICS_SETTINGS: [&str; 23] = [
+pub const ALL_GRAPHICS_SETTINGS: [&str; 29] = [
     "ShadowQuality",
     "AntiAliasing",
     "TextureQuality",
@@ -1633,8 +1645,12 @@ pub const ALL_GRAPHICS_SETTINGS: [&str; 23] = [
     "RayTracedAmbientOcclusion",
     "RayTracedGlobalIllumination",
     "RayTracedReflections",
+    "RayTracedShadowResolution",
     "PostProcessing",
     "ContactShadows",
+    "ShadowLOD",
+    "ScreenSpaceReflections",
+    "CameraReflectionProbe",
     "RealtimeGI",
     "VolumetricFog",
     "Vignette",
@@ -1644,6 +1660,8 @@ pub const ALL_GRAPHICS_SETTINGS: [&str; 23] = [
     "SunRays",
     "ShadowDistance",
     "RenderScale",
+    "TextureBudget",
+    "RayTracingDistance",
 ];
 /// `Enum.Material`'s items, offered by `SetMaterial`.
 pub const MATERIALS: [&str; 16] = [
@@ -1753,8 +1771,12 @@ pub fn graphics_choices(setting: &str) -> &'static [&'static str] {
         | "RayTracedAmbientOcclusion"
         | "RayTracedGlobalIllumination"
         | "RayTracedReflections" => &["Off", "Low", "Medium", "High", PRESET],
+        "RayTracedShadowResolution" => &["Full", "Half", PRESET],
         "PostProcessing"
         | "ContactShadows"
+        | "ShadowLOD"
+        | "ScreenSpaceReflections"
+        | "CameraReflectionProbe"
         | "RealtimeGI"
         | "VolumetricFog"
         | "Vignette"

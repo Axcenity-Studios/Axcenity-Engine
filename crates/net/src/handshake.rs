@@ -128,6 +128,11 @@ pub enum Message {
     StreamedAround {
         request: u64,
     },
+    /// Chunks of Terrains' landscapes server Scripts changed (scripting
+    /// coverage SC3), as they are now.
+    TerrainPatch {
+        chunks: Vec<crate::terrain_sync::WireTerrainChunk>,
+    },
 }
 
 /// The first byte of a postcard message.

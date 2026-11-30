@@ -7,6 +7,9 @@
 
 use axcenity_core::{ClassName, Color3, InstanceId, PartType, UDim2, Value, Vector3, World};
 
+mod places;
+pub use places::{FITS, Fits, Place, place_of};
+
 /// Something the toolbar or the Explorer's Insert menu can add.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Insertable {

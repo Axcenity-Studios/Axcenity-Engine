@@ -245,6 +245,27 @@ fn changes_in_one_gesture_are_one_step() {
     );
 }
 
+/// Escape during a drag takes its step back: the part is where it started,
+/// the step before it is still there, and there's nothing to redo.
+#[test]
+fn cancelling_a_gesture_puts_it_back_and_leaves_nothing_to_redo() {
+    let (mut world, part) = world_with_part();
+    let mut history = History::new();
+    set(&mut history, &mut world, part, "Position", at(5.0));
+    history.seal();
+    for x in 6..=10 {
+        set(&mut history, &mut world, part, "Position", at(x as f32));
+    }
+    assert!(history.cancel_open(&mut world).is_some());
+    assert_eq!(position(&world, part), at(5.0));
+    assert!(!history.is_open());
+    assert!(history.redo_label().is_none(), "nothing to redo");
+    assert!(history.undo_label().is_some(), "the earlier step stays");
+    // With no gesture open, cancelling does nothing.
+    assert!(history.cancel_open(&mut world).is_none());
+    assert_eq!(position(&world, part), at(5.0));
+}
+
 #[test]
 fn a_gesture_on_another_field_or_part_starts_a_new_step() {
     let (mut world, part) = world_with_part();
