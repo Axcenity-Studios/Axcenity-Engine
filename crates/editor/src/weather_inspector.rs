@@ -14,6 +14,7 @@
 
 use std::path::{Path, PathBuf};
 
+use axcenity_core::weather::WEATHER_PRESETS;
 use axcenity_core::{ClassName, EnumItem, InstanceId, Value, Vector3, World};
 use axcenity_render::DEFAULT_SNOW_THICKNESS;
 use axcenity_render::glam::{Vec2, Vec3};
@@ -42,98 +43,23 @@ pub struct WeatherProfile {
     pub wind: [f32; 3],
 }
 
-/// Built-in one-click weather presets.
+/// Built-in one-click weather presets: core's, which scripts apply with
+/// `Weather:ApplyPreset` (`axcenity_core::weather::WEATHER_PRESETS`).
 pub fn built_in_profiles() -> Vec<WeatherProfile> {
-    vec![
-        WeatherProfile {
-            name: "Clear".to_owned(),
-            enabled: false,
-            precipitation: "None".to_owned(),
-            intensity: 0.0,
-            wetness: 0.0,
-            snow_cover: 0.0,
-            snow_thickness: DEFAULT_SNOW_THICKNESS as f64,
-            transition_time: 6.0,
-            wind: [0.0, 0.0, 0.0],
-        },
-        WeatherProfile {
-            name: "Drizzle".to_owned(),
-            enabled: true,
-            precipitation: "Rain".to_owned(),
-            intensity: 0.25,
-            wetness: 0.35,
-            snow_cover: 0.0,
-            snow_thickness: DEFAULT_SNOW_THICKNESS as f64,
-            transition_time: 8.0,
-            wind: [3.0, 0.0, 1.0],
-        },
-        WeatherProfile {
-            name: "Rain".to_owned(),
-            enabled: true,
-            precipitation: "Rain".to_owned(),
-            intensity: 0.6,
-            wetness: 0.7,
-            snow_cover: 0.0,
-            snow_thickness: DEFAULT_SNOW_THICKNESS as f64,
-            transition_time: 8.0,
-            wind: [8.0, 0.0, 3.0],
-        },
-        WeatherProfile {
-            name: "Storm".to_owned(),
-            enabled: true,
-            precipitation: "Rain".to_owned(),
-            intensity: 1.0,
-            wetness: 1.0,
-            snow_cover: 0.0,
-            snow_thickness: DEFAULT_SNOW_THICKNESS as f64,
-            transition_time: 5.0,
-            wind: [24.0, 0.0, 10.0],
-        },
-        WeatherProfile {
-            name: "Light Snow".to_owned(),
-            enabled: true,
-            precipitation: "Snow".to_owned(),
-            intensity: 0.3,
-            wetness: 0.0,
-            snow_cover: 0.45,
-            snow_thickness: 0.35,
-            transition_time: 10.0,
-            wind: [3.0, 0.0, 1.0],
-        },
-        WeatherProfile {
-            name: "Heavy Snow".to_owned(),
-            enabled: true,
-            precipitation: "Snow".to_owned(),
-            intensity: 0.8,
-            wetness: 0.0,
-            snow_cover: 0.9,
-            snow_thickness: 0.75,
-            transition_time: 10.0,
-            wind: [10.0, 0.0, 4.0],
-        },
-        WeatherProfile {
-            name: "Blizzard".to_owned(),
-            enabled: true,
-            precipitation: "Snow".to_owned(),
-            intensity: 1.0,
-            wetness: 0.0,
-            snow_cover: 1.0,
-            snow_thickness: 1.2,
-            transition_time: 6.0,
-            wind: [28.0, 0.0, 12.0],
-        },
-        WeatherProfile {
-            name: "Wet After Rain".to_owned(),
-            enabled: true,
-            precipitation: "None".to_owned(),
-            intensity: 0.0,
-            wetness: 0.8,
-            snow_cover: 0.0,
-            snow_thickness: DEFAULT_SNOW_THICKNESS as f64,
-            transition_time: 8.0,
-            wind: [2.0, 0.0, 0.0],
-        },
-    ]
+    WEATHER_PRESETS
+        .iter()
+        .map(|preset| WeatherProfile {
+            name: preset.name.to_owned(),
+            enabled: preset.enabled,
+            precipitation: preset.precipitation.to_owned(),
+            intensity: preset.intensity,
+            wetness: preset.wetness,
+            snow_cover: preset.snow_cover,
+            snow_thickness: preset.snow_thickness,
+            transition_time: preset.transition_time,
+            wind: preset.wind,
+        })
+        .collect()
 }
 
 /// Active mode of the manual Interior / Exterior surface mask paint brush.
@@ -268,12 +194,7 @@ pub enum WeatherInspectorAction {
 
 /// Finds Lighting's first `Weather` instance, if any.
 pub fn find_weather(world: &World) -> Option<InstanceId> {
-    let lighting = world.get(world.lighting())?;
-    lighting.children().iter().copied().find(|&id| {
-        world
-            .get(id)
-            .is_some_and(|c| c.class() == ClassName::Weather)
-    })
+    axcenity_core::weather::find_weather(world)
 }
 
 /// Captures the world's current weather and wind settings as a `WeatherProfile`.
