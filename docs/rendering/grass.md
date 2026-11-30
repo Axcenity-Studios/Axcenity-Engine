@@ -21,7 +21,7 @@ Grass is never a `DrawItem`, casts no shadow-map shadow and isn't in the ray tra
 
 ## Tests
 
-`renderer/grass.rs` checks the shaders with naga, the uniform's layout, the buckets' alignment and corners; `renderer/tests/grass.rs` (GPU) checks grass only where its ground says and that it's in the prepass, and `grass_stills` (ignored) writes stills of a meadow, dry, weedy, lawn, snow, rain and close views (`AXCENITY_GRASS_STILLS=<folder> cargo test -p axcenity-render grass_stills -- --ignored`). `scene/src/grass.rs` checks layers, the kept grid and the layer rules; the editor's `app/terrain/grass_tests.rs` the presets.
+`renderer/grass.rs` checks the shaders with naga, the uniform's layout, the buckets' alignment and corners; `renderer/tests/grass.rs` (GPU) checks grass only where its ground says and that it's in the prepass, and `grass_stills` (ignored) writes stills of a meadow, dry, weedy, lawn, snow, rain and close views (`AXCENITY_GRASS_STILLS=<folder> cargo test -p axcenity-render grass_stills -- --ignored`). Timing: the `grass` stress scene against its bare `terrain` baseline (`axcenity-test --make-stress <folder> --workload grass --level mainstream`, `docs/benchmarks.md`). `scene/src/grass.rs` checks layers, the kept grid and the layer rules; the editor's `app/terrain/grass_tests.rs` the presets.
 
 ## Not yet
 
