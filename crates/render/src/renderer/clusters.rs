@@ -90,10 +90,6 @@ pub(super) struct Cluster {
     pub(super) surface_shaders: Vec<SurfaceShader>,
     /// What a ray finds on each item, once something traced asks.
     surfaces: OnceLock<Vec<SurfaceRaw>>,
-    /// Which of the distinct cut-out looks each item has (what its cut-out
-    /// row is made from but its mesh, `ray_cut_outs::Look`), once
-    /// something traced asks: the frame then needn't read the items.
-    cut_out_looks: OnceLock<Vec<u32>>,
 }
 
 impl Cluster {
@@ -154,37 +150,12 @@ impl Cluster {
             ray_kinds: items.iter().map(RayKind::of).collect(),
             surface_shaders,
             surfaces: OnceLock::new(),
-            cut_out_looks: OnceLock::new(),
         }
     }
 
     /// What a ray finds on each item (`surface_of`), worked out the first
     /// time it's asked for. `texture_colors` is the ray traced scene's
     /// table of each texture's average color.
-    /// Which of the group's distinct cut-out looks its item `at` has: items
-    /// with the same one make the same cut-out row from the same mesh.
-    pub(super) fn cut_out_look(&self, at: usize) -> u32 {
-        self.cut_out_looks.get_or_init(|| {
-            let mut looks: Vec<super::ray_cut_outs::Look> = Vec::new();
-            self.items
-                .iter()
-                .map(|item| {
-                    let look = super::ray_cut_outs::Look::of(item);
-                    let found = looks.iter().position(|known| *known == look);
-                    found.unwrap_or_else(|| {
-                        looks.push(look);
-                        looks.len() - 1
-                    }) as u32
-                })
-                .collect()
-        })[at]
-    }
-
-    /// Its items' surfaces, if [`Cluster::surfaces`] has worked them out.
-    pub(super) fn known_surfaces(&self) -> Option<&[SurfaceRaw]> {
-        self.surfaces.get().map(Vec::as_slice)
-    }
-
     pub(super) fn surfaces(&self, texture_colors: &mut FxHashMap<u64, [f32; 3]>) -> &[SurfaceRaw] {
         self.surfaces.get_or_init(|| {
             self.items
