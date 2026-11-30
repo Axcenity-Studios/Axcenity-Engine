@@ -45,7 +45,7 @@ fn a_walkthrough_through_intents_saves_and_reopens_the_same_character() {
     assert_eq!(workspace.parameter("frame"), 1.0);
     assert_eq!(
         workspace.worn_in("underwear_top").as_deref(),
-        Some("axcenity/human-bandeau")
+        Some("axcenity/human-bralette")
     );
 
     // A body change: one click.
@@ -274,7 +274,7 @@ fn reset_puts_back_a_feature_a_category_or_everything() {
     assert_eq!(workspace.parameter("frame"), 1.0, "the body type stays");
     assert_eq!(
         workspace.worn_in("underwear_top").as_deref(),
-        Some("axcenity/human-bandeau"),
+        Some("axcenity/human-bralette"),
         "what the body type wears stays"
     );
     assert_eq!(workspace.parameter("chin_width"), -0.5, "the face is left");
