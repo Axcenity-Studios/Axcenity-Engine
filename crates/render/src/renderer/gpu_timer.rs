@@ -59,6 +59,9 @@ pub enum FramePass {
     /// The sky's clouds traced at half size, while they are (their shapes'
     /// texture too, on the frames that draw it).
     Clouds,
+    /// The camera's reflection probe's face or faces, mirrored into its
+    /// cube, and the cube filtered when whole, while it's drawn (RP5).
+    CameraProbe,
     /// The sky, items, terrain and sprites, with MSAA resolved.
     Scene,
     /// Bloom, tone mapping and FXAA.
@@ -68,7 +71,7 @@ pub enum FramePass {
 }
 
 impl FramePass {
-    pub const COUNT: usize = 15;
+    pub const COUNT: usize = 16;
     pub const ALL: [FramePass; Self::COUNT] = [
         FramePass::CharacterPosing,
         FramePass::AccelerationStructures,
@@ -82,6 +85,7 @@ impl FramePass {
         FramePass::VolumetricFog,
         FramePass::Particles,
         FramePass::Clouds,
+        FramePass::CameraProbe,
         FramePass::Scene,
         FramePass::PostProcessing,
         FramePass::Ui,
@@ -101,6 +105,7 @@ impl FramePass {
             FramePass::VolumetricFog => "Volumetric fog",
             FramePass::Particles => "GPU particles",
             FramePass::Clouds => "Clouds",
+            FramePass::CameraProbe => "Camera reflection probe",
             FramePass::Scene => "Scene",
             FramePass::PostProcessing => "Post-processing",
             FramePass::Ui => "UI",

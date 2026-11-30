@@ -138,6 +138,7 @@ fn graphics_settings_survive_a_restart() {
         contact_shadows: Some(false),
         shadow_lod: Some(false),
         screen_space_reflections: Some(false),
+        camera_reflection_probe: Some(true),
         realtime_gi: Some(true),
         volumetric_fog: Some(true),
         cloud_quality: Some(CloudQuality::Ultra),
