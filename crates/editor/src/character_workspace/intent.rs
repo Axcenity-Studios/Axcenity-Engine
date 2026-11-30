@@ -13,8 +13,7 @@
 //!
 //! The Hair and Clothing browsers (R6, R7; `browser.rs`) add `Browse`
 //! (search, filters, "Show drafts", the tile hovered, the worn items'
-//! folds: editor state, the preview shown in the character's place),
-//! `EndPreview`, item favourites, and the worn item's own controls
+//! folds: editor state, never the character), item favourites, and the worn item's own controls
 //! (`SetItemVariant`, `SetItemMaterial`, `SetItemParameter`), which are
 //! edits. `Wear` stays the one way an item goes on or comes off (a click
 //! on its tile): one undo step. The Clothing page's online wardrobe adds
@@ -112,12 +111,9 @@ pub enum Intent {
     /// (editor state, beside the preset favourites).
     ToggleItemFavourite(String),
     /// A browser's search, filters, drafts, the tile hovered or a worn
-    /// item's fold (editor state: a hovered tile is previewed on the
-    /// character, never worn).
+    /// item's fold (editor state: a hovered tile is read ahead, never
+    /// shown on the character or worn).
     Browse(Browse),
-    /// Takes a tile's preview off: the character as it is (Esc, leaving
-    /// the page).
-    EndPreview,
     /// The online wardrobe (`wardrobe.rs`): asks for its list, downloads
     /// an item into the library or takes one out again (editor state and
     /// the library's files: never the character, never an undo step).
