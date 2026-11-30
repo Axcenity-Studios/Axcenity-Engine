@@ -424,6 +424,20 @@ pub struct MaterialDriver {
 pub struct Corner {
     pub shape: String,
     pub factors: Vec<Factor>,
+    /// How far the shape at full weight moves each bone's head (model
+    /// space, metres), taken at the corner's weight: a body shape that
+    /// moves the skin moves the joints in it too (the old body's arms and
+    /// hands sit 5 to 6 cm from the default body's), or the skin turns
+    /// about joints that aren't in it (the fingers came out twisted).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub bones: Vec<BoneMove>,
+}
+
+/// A bone's head moved by a corner's shape at full weight.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct BoneMove {
+    pub bone: String,
+    pub offset: [f32; 3],
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
