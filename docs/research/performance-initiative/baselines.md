@@ -280,3 +280,18 @@ Fedora desktop, `62075b43`, a cooked copy of Desert Homestead frozen from the ow
 
 It holds the target: the 1% low stays above 90 fps where native drops to 75. The scale (worked out from ambient occlusion's time against native's at the same camera, which reads the fixed run as 0.742 and the dynamic runs' mean as 0.898 against the report's 0.897) took the same path in both dynamic runs, about eight steps in 1,800 frames: up to 0.90 by frame 40, 0.85 from about 470, 0.80 from 750, then back up to 1.00 in 5% steps 12 to 17 frames apart around 1,150 to 1,190 (the controller's twelve-reading window), with no back-and-forth. A 10 fps screen recording of a third run showed no pumping at normal viewing; at 2× zoom, one captured frame at the 0.90 → 0.85 step is crisper than those around it (TAA's history starting again at the new size), then a little softer for about a second: a one-frame flicker of detail, not a change of size or blur. The recording sees one frame in ten, so other one-frame events can't be ruled out. The timeline had no render scale then; its counts file now has one (`render scale`, `docs/benchmarks.md`). Reports, timelines, comparisons and stills: the desktop's `axc-pi-new/target/r5/`.
 
+### R8: the frame's thread at 1280 × 720 on the desktop
+
+Fedora desktop, base `f61a220` against the 720p cuts at `7bd536e` (the "Cut frame thread cost at 720p" thread's PR), the same cooked frozen copy of Desert Homestead, `python3 benchmarks/cross-engine/homestead/run.py --engine axcenity --what stills --size 1280x720` (pinned by `run.py` to CPUs 0-7 and 16-23, 1,800 frames a view) in a headless mutter (1280 × 755 monitor; every run drew at 1280 × 720), three alternating rounds. Medians of the three, base → new:
+
+| View | fps | 1% low | Frame thread | Render step | Draw list | GPU frame | Bound |
+|---|---|---|---|---|---|---|---|
+| hero | 232.7 → 237.4 | 176.1 → 179.8 | 4.115 → 3.509 ms (−14.7%) | 3.363 → 3.132 | 0.641 → 0.266 | 4.050 → 4.049 | GPU → GPU |
+| mailbox | 240.8 → 241.7 | 179.8 → 180.9 | 3.787 → 3.289 (−13.2%) | 3.042 → 2.918 | 0.636 → 0.262 | 3.978 → 3.978 | GPU → GPU |
+| porch | 244.9 → 268.6 | 182.6 → 182.7 | 3.943 → 3.308 (−16.1%) | 3.177 → 2.933 | 0.647 → 0.267 | 3.554 → 3.564 | GPU → GPU |
+| truck | 233.4 → 249.8 | 179.5 → 183.1 | 4.146 → 3.550 (−14.4%) | 3.380 → 3.171 | 0.645 → 0.268 | 3.809 → 3.832 | GPU → GPU |
+| windmill | 246.2 → 283.5 | 189.3 → 191.1 | 3.911 → 3.361 (−14.1%) | 3.151 → 2.990 | 0.649 → 0.260 | 3.305 → 3.293 | CPU → GPU |
+| crane | 208.0 → 235.8 | 173.9 → 176.1 | 4.683 → 4.097 (−12.5%) | 3.902 → 3.705 | 0.663 → 0.272 | 3.922 → 3.909 | CPU → GPU |
+
+The frame's thread is 0.5 to 0.6 ms shorter in every view, most of it the Draw list stage (−58 to −60%), then Posing (−48 to −63%), levels of detail (−9 to −21%), uploads (−7 to −15%) and submit (−4 to −29%) inside Render. The GPU frame, draw calls, triangles and video memory are the same. Every view is now held by the GPU (load 96 to 100%), so the frame rate rose most where the CPU had held it (windmill +15%, crane +13%). Every section's table: the desktop's `axc-ft-new/target/r8-tables.md`.
+
