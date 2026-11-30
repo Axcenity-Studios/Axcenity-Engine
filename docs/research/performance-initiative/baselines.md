@@ -357,3 +357,43 @@ Fedora desktop, `87ed64a` (#505's `4f6535f` with main merged), R9's commands, wi
 | fps, 1% low | 32.7, 30.6 → 32.7, 30.7 | 127.0, 116.2 → 127.6, 116.3 |
 
 In Overgrown Street the pass drops 0.52 ms (−31%) and the GPU frame 0.62 ms, but fps doesn't move: the frame's thread is the limit there, and its Ray scene section alone is 9.2 ms. Posed characters (9) are still built every frame, so posed and bent doesn't halve. Leaves' shadows in motion (Overgrown spawn and canopy at 2560 × 1440, ray traced shadows Medium added, wind on, frames 100 to 119, before against after): the pictures differ by 0.017 and 0.003 levels on average, no pixel by more than 16, and the change from frame to frame is the same each way (0.362 and 0.264), so no trail shows. Tables: the desktop's `axc-bent/target/r12/tables.md`.
+
+### R13: the frame thread's Ray traced scene section, step by step (PI-18, #511)
+
+Fedora desktop, `e2e379d` (#511), Overgrown Street at the spawn, R9's GI On run (`gi-high-hw.json`, 2560 × 1373 headless mutter, pinned) with `AXCENITY_RAY_STEP_TIMES=1`: two runs, then one with `ray_traced_shadows: Medium` added. Median / p95, ms:
+
+| step | GI, run 1 | GI, run 2 | GI and shadows |
+|---|---:|---:|---:|
+| wanted items | 2.304 / 2.449 | 2.325 / 2.483 | 2.205 / 2.384 |
+| mesh BLASes | 0.719 / 0.737 | 0.692 / 0.709 | 0.684 / 0.708 |
+| bending | 0.420 / 0.438 | 0.426 / 0.444 | 0.414 / 0.436 |
+| still groups | 1.641 / 1.915 | 1.654 / 1.910 | 1.643 / 1.886 |
+| layout | 0.940 / 0.968 | 0.948 / 0.982 | 0.967 / 1.003 |
+| tables | 1.310 / 1.462 | 1.319 / 1.512 | 1.331 / 1.499 |
+| TLAS instances | 0.071 / 0.078 | 0.070 / 0.075 | 0.070 / 0.076 |
+| recording | 1.926 / 2.193 | 1.878 / 2.054 | 1.896 / 2.098 |
+| after | 0.015 | 0.015 | 0.014 |
+| **Ray traced scene section** | **9.388** / 9.877 | 9.356 / 9.813 | 9.250 / 9.699 |
+| frame thread, all sections | 28.13 | 28.26 | 27.42 |
+| fps, 1% low | 32.5, 30.6 | 32.3, 29.3 | 33.1, 30.9 |
+| GPU frame | 25.88 | 25.95 | 23.78 (ray traced shadows 5.94) |
+
+113,893 traced items, 146 groups, 74 bundles (38 built a frame); CPU-bound in every run. No step dominates: the section is per-item work spread over every step (about 80 ns an item in all), and a third of the frame's thread. Outside it: Culling and batches 4.4, Encoding 2.3, Materials 2.1 to 2.3, Motion history 1.9, Levels of detail 1.7, Submit 1.2, After the frame 1.1. Tables: the desktop's `axc-ray-cpu/target/r13/tables.md`.
+
+### Cloud: the frame thread's per-item work cut (PI-18, after #511)
+
+Cloud container (4 vCPU, lavapipe), `bench_ray_scene_preparation` (`renderer/tests/ray_scene_bench.rs`: 24,475 traced items, 92 groups, 11 bundles, 458 bent; 40 measured frames), release, `e2e379d` against this change, alternated three times. Median of each run, ms:
+
+| step | before (`e2e379d`) | after |
+|---|---|---|
+| wanted items | 1.886, 1.918, 2.043 | 2.163, 2.226, 2.332 |
+| mesh BLASes | 0.445, 0.429, 0.458 | 0.351, 0.326, 0.370 |
+| bending | 0.475, 0.462, 0.493 | 0.497, 0.477, 0.523 |
+| still groups | 1.658, 1.672, 1.711 | 1.620, 1.595, 1.734 |
+| layout | 0.763, 0.740, 0.757 | 0.733, 0.729, 0.790 |
+| tables | 1.902, 1.781, 1.948 | 0.932, 0.955, 1.017 |
+| TLAS instances | 0.026, 0.026, 0.028 | 0.026, 0.025, 0.026 |
+| recording | 0.176, 0.155, 0.174 | 0.149, 0.150, 0.152 |
+| **Ray traced scene section** | **7.427, 7.198, 7.698** | **6.695, 6.730, 7.147** |
+
+The section drops about 0.6 ms (−9%, median of runs 7.43 → 6.73). Tables halve; wanted items grow by 0.3 ms because the surfaces of items outside groups are now worked out there, once, rather than while the tables are written. The lavapipe GPU shares these cores, so only the desktop (R14) says what Overgrown Street gains.
