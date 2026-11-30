@@ -240,7 +240,34 @@ impl CutOuts {
 
     /// What a slot holding `item` (drawn with the mesh `key`, at `version`)
     /// tells the shaders: its holes, or nothing for an item traced as solid.
+    /// `last` is the frame's last row and what it was made from: an item
+    /// made the same way (a group's plants mostly are) takes it as it is,
+    /// without looking its mesh and texture up again. Start each frame
+    /// with `None` (it keeps a texture's address).
+    /// `look` is the item's own, or its group's index of it (`Look`,
+    /// `Cluster::cut_out_look`), so a group's items aren't read.
     pub(super) fn slot(
+        &mut self,
+        queues: (&wgpu::Device, &wgpu::Queue),
+        (item, look): (&DrawItem, LookOf),
+        (key, version): (MeshKey, u64),
+        last: &mut Option<(RowOf, CutOutRaw)>,
+    ) -> CutOutRaw {
+        let of = RowOf {
+            mesh: (key, version),
+            look,
+        };
+        if let Some((made_of, row)) = last
+            && *made_of == of
+        {
+            return *row;
+        }
+        let row = self.made_slot(queues, item, key, version);
+        *last = Some((of, row));
+        row
+    }
+
+    fn made_slot(
         &mut self,
         (device, queue): (&wgpu::Device, &wgpu::Queue),
         item: &DrawItem,
@@ -294,8 +321,10 @@ impl CutOuts {
             self.info = info_buffer(device, self.info_capacity);
             self.written.clear();
         }
-        if raw != self.written && !raw.is_empty() {
-            queue.write_buffer(&self.info, 0, bytemuck::cast_slice(&raw));
+        // Compared as bytes: what the GPU would be given.
+        let bytes: &[u8] = bytemuck::cast_slice(&raw);
+        if bytes != bytemuck::cast_slice::<CutOutRaw, u8>(&self.written) && !raw.is_empty() {
+            queue.write_buffer(&self.info, 0, bytes);
         }
         self.written = raw;
     }
@@ -307,6 +336,57 @@ impl CutOuts {
         self.alpha_capacity = capacity;
         for (layer, alpha) in self.layers.iter().enumerate() {
             write_layer(queue, &self.alpha, layer as u32, alpha);
+        }
+    }
+}
+
+/// Everything a cut-out slot's row is made from ([`CutOuts::slot`]): the
+/// mesh and its version, and the item's look.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) struct RowOf {
+    mesh: (MeshKey, u64),
+    look: LookOf,
+}
+
+/// An item's cut-out look: its own, or its index among its group's
+/// (`Cluster::cut_out_look`) with the group's address.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum LookOf {
+    Own(Look),
+    InGroup { group: usize, look: u32 },
+}
+
+/// What a cut-out row is made from but its mesh: the base color
+/// texture's address (alive while the item is) and the material's and
+/// item's values the row reads, as bits.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) struct Look {
+    texture: usize,
+    values: [u32; 8],
+    water: bool,
+}
+
+impl Look {
+    pub(super) fn of(item: &DrawItem) -> Self {
+        let material = &item.material;
+        let [su, sv] = material.uv_scale;
+        let [ou, ov] = material.uv_offset;
+        Self {
+            texture: material.base_color_texture.as_ref().map_or(0, |texture| {
+                std::sync::Arc::as_ptr(texture).cast::<()>() as usize
+            }),
+            values: [
+                material.alpha_cutoff,
+                material.opacity,
+                su,
+                sv,
+                material.uv_rotation,
+                ou,
+                ov,
+                item.uv_tile,
+            ]
+            .map(f32::to_bits),
+            water: material.water.is_some(),
         }
     }
 }
