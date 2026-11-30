@@ -153,6 +153,27 @@ fn dragging_a_part_onto_another_stacks_it_in_one_undo_step() {
     assert_eq!(app.history.undo_label(), None);
 }
 
+/// Escape mid-drag (the viewport's `drag_cancelled`) puts the part back
+/// with nothing left to undo or redo, and the project isn't changed.
+#[test]
+fn escape_during_a_drag_puts_the_part_back() {
+    let mut app = EditorApp::new(Some(&example("touched")));
+    let ball = part(&app, "Ball");
+    let start = property(&app, ball, "Position");
+    for x in [3.0, 6.0, 9.0] {
+        app.apply_drag(DragEdit {
+            kind: DragKind::Move,
+            parts: vec![(ball, vec![("Position", vector(x, 10.0, 0.0))])],
+        });
+    }
+    assert_ne!(property(&app, ball, "Position"), start);
+    app.cancel_drag();
+    assert_eq!(property(&app, ball, "Position"), start);
+    assert_eq!(app.history.undo_label(), None);
+    assert_eq!(app.history.redo_label(), None);
+    assert!(!app.unsaved());
+}
+
 #[test]
 fn property_edits_undo_and_redo_and_typing_a_name_is_one_step() {
     let mut app = EditorApp::new(Some(&example("touched")));

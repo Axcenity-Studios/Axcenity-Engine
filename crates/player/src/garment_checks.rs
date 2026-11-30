@@ -733,6 +733,12 @@ pub(super) fn check_motion(
 // the old bake squared the shoulders to the room while the chest stood
 // turned in the library's stance. The run's 49.4 to 46.0 mm; the walk's
 // is as it was.
+//
+// 2026-11-30: the body corners began moving the joints their shapes move
+// (`Corner::bones`; an old body's hands had turned about joints outside
+// them), so the old bodies' joints are where their skin is: the walk's
+// holes 49.6 to 46.3 mm, and the run's 46.0 to 46.2 mm (the light elder
+// man's shirt, behind the armpit).
 const HUMAN_IDLE_RECORDS: [Record; 1] = [Record {
     what: "holes",
     case: "Idle",
@@ -742,7 +748,7 @@ const HUMAN_WALK_RECORDS: [Record; 2] = [
     Record {
         what: "holes",
         case: "Walk",
-        most: 0.0496,
+        most: 0.0463,
     },
     Record {
         what: "HairPonytail01 pop",
@@ -754,7 +760,7 @@ const HUMAN_RUN_RECORDS: [Record; 2] = [
     Record {
         what: "holes",
         case: "Run",
-        most: 0.0460,
+        most: 0.0462,
     },
     Record {
         what: "HairPonytail01 pop",
