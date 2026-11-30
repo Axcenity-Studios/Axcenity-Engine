@@ -945,6 +945,73 @@ impl EditorApp {
         }
         self.refresh_stylesheet(path, updated);
     }
+    /// Shows the stylesheet at `id`'s own rule (else the project's first
+    /// stylesheet), in front: the UI Designer's **CSS** button. Edits in
+    /// the designer never do this; they change the stylesheet behind it.
+    pub(super) fn show_ui_css(&mut self, id: Option<InstanceId>) {
+        let Some(project) = &self.project else {
+            return;
+        };
+        let selector = id
+            .and_then(|id| crate::ui_designer::arrange::element_id(&self.world, id))
+            .map(style_panel::own_selector);
+        let found = selector
+            .as_deref()
+            .and_then(|selector| {
+                project.stylesheets.iter().find_map(|sheet| {
+                    Some((sheet.path().to_owned(), Some(sheet.rule_line(selector)?)))
+                })
+            })
+            .or_else(|| {
+                project
+                    .stylesheets
+                    .first()
+                    .map(|sheet| (sheet.path().to_owned(), None))
+            });
+        let Some((path, line)) = found else {
+            self.output.info(
+                "This project has no stylesheet yet. Pick a look under Styles, or change \
+                 one under Style (CSS), and ui.css is made for it.",
+            );
+            return;
+        };
+        let source = self.stylesheet_text(&path).unwrap_or_default();
+        self.tabs.open(&path, &source, line);
+    }
+    /// Ctrl+Shift+C: from the UI Designer, shows the selected element's CSS
+    /// ([`Self::show_ui_css`]); from a stylesheet's tab, goes back to the
+    /// UI Designer. Run before the designer's own keys, since egui counts
+    /// Ctrl+Shift+C as its Ctrl+C (Copy) too.
+    pub(super) fn css_shortcut(&mut self, ctx: &egui::Context) {
+        if self.project.is_none() {
+            return;
+        }
+        let front = self
+            .layout
+            .dock
+            .find_active_focused()
+            .map(|(_, pane)| *pane);
+        let stylesheet_in_front = match front {
+            Some(Pane::Script(id)) => self
+                .tabs
+                .path_of(id)
+                .is_some_and(axcenity_project::is_stylesheet),
+            _ => false,
+        };
+        if front != Some(Pane::UiDesigner) && !stylesheet_in_front {
+            return;
+        }
+        if !ctx
+            .input_mut(|input| crate::shortcuts::consume(input, crate::shortcuts::Action::ShowCss))
+        {
+            return;
+        }
+        if stylesheet_in_front {
+            self.layout.open(Pane::UiDesigner);
+        } else {
+            self.show_ui_css(self.selected);
+        }
+    }
     /// Does what was done in the Style section for the UI element `id`.
     pub(super) fn apply_style(&mut self, id: InstanceId, edit: StyleEdit) {
         if self.playing() {
@@ -1047,11 +1114,20 @@ impl EditorApp {
         report: bool,
     ) -> Option<history::TextChange> {
         let project = self.project.as_ref()?;
+        // Into the rule for `selector`; else nested in the rule it's a state
+        // or part of (`&:hover` inside `#play`, as s&box writes them); else
+        // a new rule at the end of the first stylesheet.
         let target = project
             .stylesheets
             .iter()
-            .find_map(|sheet| Some((sheet.path().to_owned(), sheet.rule_end(selector)?)))
-            .map(|(path, end)| (path, Some(end)))
+            .find_map(|sheet| Some((sheet.path().to_owned(), sheet.declarations_end(selector)?)))
+            .map(|(path, end)| (path, Some((end, None))))
+            .or_else(|| {
+                project.stylesheets.iter().find_map(|sheet| {
+                    let (end, nested) = sheet.nest_point(selector)?;
+                    Some((sheet.path().to_owned(), Some((end, Some(nested)))))
+                })
+            })
             .or_else(|| {
                 project
                     .stylesheets
@@ -1061,7 +1137,18 @@ impl EditorApp {
         match target {
             Some((path, end)) => {
                 let source = self.stylesheet_text(&path)?;
-                let updated = style_panel::add_declaration(&source, end, selector, property, value);
+                let updated = match end {
+                    Some((end, Some(nested))) => {
+                        style_panel::add_nested_rule(&source, end, &nested, property, value)
+                    }
+                    end => style_panel::add_declaration(
+                        &source,
+                        end.map(|(end, _)| end),
+                        selector,
+                        property,
+                        value,
+                    ),
+                };
                 self.set_stylesheet_text(&path, &updated);
                 if report {
                     self.output.info(format!(
