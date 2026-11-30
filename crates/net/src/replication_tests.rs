@@ -678,3 +678,111 @@ _G.animator = animator
     assert_eq!(late.parameters["Speed"], Parameter::Number(2.0));
     assert_eq!(late.layer_weights["UpperBody"].target, 0.0);
 }
+
+/// PI-12: a replicator that looks at only the revised Instances sends
+/// exactly what one that looks at every Instance does, frame after frame,
+/// through edits, motion, server-only changes and tree changes.
+#[test]
+fn looking_at_only_the_revised_instances_sends_the_same_updates() {
+    use crate::replicate::{Op, Replicator};
+
+    let mut world = World::new();
+    let mut parts = Vec::new();
+    for i in 0..40 {
+        let part = world.create(ClassName::Part).unwrap();
+        world.set_name(part, format!("Part{i}")).unwrap();
+        world.set_parent(part, Some(world.workspace())).unwrap();
+        parts.push(part);
+    }
+    let hidden = world.create(ClassName::Part).unwrap();
+    world
+        .set_parent(hidden, Some(world.server_storage()))
+        .unwrap();
+    let lighting = world.lighting();
+
+    let mut quick = Replicator::default();
+    let mut everything = Replicator::default();
+    everything.look_at_everything = true;
+    let mut changes = 0;
+    for frame in 0..60_usize {
+        let part = parts[frame * 7 % parts.len()];
+        let other = parts[frame * 11 % parts.len()];
+        let n = frame as f64;
+        // Motion only: neither sends a change for it.
+        world
+            .set_property(
+                other,
+                "Position",
+                Value::Vector3(Vector3::new(frame as f32, 1.0, 0.0)),
+            )
+            .unwrap();
+        match frame % 6 {
+            0 => world
+                .set_property(
+                    part,
+                    "Color",
+                    Value::Color3(Color3::new(0.1, 0.2, frame as f32 / 60.0)),
+                )
+                .unwrap(),
+            1 => world.set_name(part, format!("Renamed{frame}")).unwrap(),
+            2 => world
+                .set_attribute(part, "Score", Some(Value::Number(n)))
+                .unwrap(),
+            3 => {
+                world.add_tag(part, "Hot").unwrap();
+                world
+                    .set_property(lighting, "ClockTime", Value::Number(n / 5.0))
+                    .unwrap();
+            }
+            4 => world
+                .set_property(
+                    hidden,
+                    "Color",
+                    Value::Color3(Color3::new(frame as f32 / 60.0, 0.0, 0.0)),
+                )
+                .unwrap(),
+            _ => {
+                // A tree change now and then, with edits in the same
+                // frame: made (under a new Model), destroyed, hidden in
+                // ServerStorage and brought back, moved under another.
+                world.set_name(other, format!("Also{frame}")).unwrap();
+                match frame % 24 {
+                    5 => {
+                        let model = world.create(ClassName::Model).unwrap();
+                        world.set_parent(model, Some(world.workspace())).unwrap();
+                        let made = world.create(ClassName::Part).unwrap();
+                        world.set_parent(made, Some(model)).unwrap();
+                        world.set_parent(part, Some(model)).unwrap();
+                        parts.push(made);
+                    }
+                    11 => {
+                        let gone = parts.remove(0);
+                        world.destroy(gone).unwrap();
+                    }
+                    17 => world
+                        .set_parent(part, Some(world.server_storage()))
+                        .unwrap(),
+                    _ => {
+                        world.set_parent(hidden, Some(world.workspace())).unwrap();
+                        world.set_parent(part, Some(world.workspace())).unwrap();
+                    }
+                }
+            }
+        }
+        let a = quick.frame(&world);
+        let b = everything.frame(&world);
+        assert_eq!(a, b, "frame {frame}");
+        changes += a
+            .ops
+            .iter()
+            .filter(|op| matches!(op, Op::Change(_)))
+            .count();
+    }
+    assert!(changes >= 40, "the edits were sent: {changes}");
+    assert!(
+        quick.revised_frames >= 40,
+        "most frames looked at only what was revised: {}",
+        quick.revised_frames
+    );
+    assert_eq!(everything.revised_frames, 0);
+}
