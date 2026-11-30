@@ -1644,6 +1644,7 @@ impl App {
         let render_stats = looking.then(|| renderer.stats());
         if let (Some(bench), Some(stats)) = (&mut self.bench, &render_stats) {
             bench.record_drawing(&axcenity_ui::drawing_times(stats));
+            bench.record_drawing_parts(&axcenity_ui::drawing_part_times(stats));
             bench.record_latency(&renderer.take_latencies());
             bench.record_counts(&[
                 ("draw calls", u64::from(stats.draw_calls)),
