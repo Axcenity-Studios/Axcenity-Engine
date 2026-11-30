@@ -53,6 +53,10 @@ struct Touched {
 /// Bodies a script moved, threw or otherwise changed.
 type Moved = HashSet<RigidBodyHandle>;
 
+/// More than one part in this many revised since the last sync, and the
+/// sync looks at every part in order instead of finding each one.
+const REVISED_SHARE: usize = 8;
+
 impl Physics {
     /// Adds new Parts, removes ones that left the Workspace or were
     /// destroyed, applies anything a script changed since the last step,
@@ -61,11 +65,14 @@ impl Physics {
         profiling::scope!("Physics::sync");
         // Before the reads: a model that arrives during them is read again.
         let generation = self.assets.generation();
+        // Before the reads too: what changes after this is looked at next time.
+        let revisions = (world.identity(), world.revision_version());
         let moved = match self.touched_by_tree_changes(world) {
             Some(touched) => self.sync_changes(world, touched, generation),
             None => self.sync_everything(world),
         };
         self.assets_generation = generation;
+        self.revisions_read = Some(revisions);
         self.finish_sync(world, moved);
         #[cfg(any(test, debug_assertions))]
         self.verify_sync(world);
@@ -167,44 +174,71 @@ impl Physics {
         // Parts that keep their body. Welded ones are rebuilt with their
         // assemblies instead, so the welds hold them where they are now.
         let mut changed = Vec::new();
-        for (&id, part) in &mut self.parts {
-            let Some(instance) = world.get(id) else {
-                touched.parts.insert(id);
-                continue;
-            };
-            let revision = instance.revision();
-            let outdated = part.seen.shape.outdated(world, id, assets_changed);
-            if part.revision == revision && !outdated {
-                continue;
+        // With the tree as it was and no model changed, only a part whose
+        // revision went up, or a Terrain whose heights changed, can have
+        // changed: look at those instead of every part (PI-17). Otherwise,
+        // and when the World can't say, every part.
+        let revised = self.revised_parts(world, &touched, assets_changed);
+        let (held, assets, stats) = (&self.held, &self.assets, &mut self.stats);
+        // A macro rather than a closure, so the walk of every part compiles
+        // to the same loop as before the revised look (PI-17).
+        macro_rules! look {
+            ($id:expr, $part:expr) => {{
+                let (id, part): (InstanceId, &mut Body) = ($id, $part);
+                stats.parts_looked += 1;
+                let Some(instance) = world.get(id) else {
+                    touched.parts.insert(id);
+                    continue;
+                };
+                let revision = instance.revision();
+                let outdated = part.seen.shape.outdated(world, id, assets_changed);
+                if part.revision == revision && !outdated {
+                    continue;
+                }
+                // Read below, with the rest of what the tree's changes touched.
+                if touched.parts.contains(&id) {
+                    continue;
+                }
+                // A part that only moved (a script turning it every frame) has
+                // just its motion read again.
+                let static_revision = instance.revision_without_motion();
+                let only_moved = !outdated
+                    && static_revision == part.static_revision
+                    && instance.class() != ClassName::Terrain;
+                let state = if only_moved {
+                    part.seen.moved(instance)
+                } else {
+                    PartState::read(world, id, assets)
+                };
+                let Some(mut state) = state else {
+                    touched.parts.insert(id);
+                    continue;
+                };
+                state.anchored |= held.contains(&id);
+                stats.parts_read += 1;
+                if state == part.seen {
+                    part.revision = revision;
+                    part.static_revision = static_revision;
+                } else if part.welded {
+                    touched.parts.insert(id);
+                } else {
+                    changed.push((id, state, (revision, static_revision)));
+                }
+            }};
+        }
+        match revised {
+            Some(ids) => {
+                for id in ids {
+                    let Some(part) = self.parts.get_mut(&id) else {
+                        continue;
+                    };
+                    look!(id, part);
+                }
             }
-            // Read below, with the rest of what the tree's changes touched.
-            if touched.parts.contains(&id) {
-                continue;
-            }
-            // A part that only moved (a script turning it every frame) has
-            // just its motion read again.
-            let static_revision = instance.revision_without_motion();
-            let only_moved = !outdated
-                && static_revision == part.static_revision
-                && instance.class() != ClassName::Terrain;
-            let state = if only_moved {
-                part.seen.moved(instance)
-            } else {
-                PartState::read(world, id, &self.assets)
-            };
-            let Some(mut state) = state else {
-                touched.parts.insert(id);
-                continue;
-            };
-            state.anchored |= self.held.contains(&id);
-            self.stats.parts_read += 1;
-            if state == part.seen {
-                part.revision = revision;
-                part.static_revision = static_revision;
-            } else if part.welded {
-                touched.parts.insert(id);
-            } else {
-                changed.push((id, state, (revision, static_revision)));
+            None => {
+                for (&id, part) in &mut self.parts {
+                    look!(id, part);
+                }
             }
         }
 
@@ -426,6 +460,40 @@ impl Physics {
     }
 
     /// The end of every sync: joints, movers, vehicles and waking.
+    /// The parts that can have changed since the last sync, in ID order,
+    /// when the World can say: those whose revision went up and the
+    /// Terrains (whose heights change without their Instance). `None`
+    /// when every part has to be looked at: the tree changed (a destroyed
+    /// part is found by not being there), a model changed, this is
+    /// another World, or the World doesn't keep that many changes.
+    fn revised_parts(
+        &self,
+        world: &World,
+        touched: &Touched,
+        assets_changed: bool,
+    ) -> Option<BTreeSet<InstanceId>> {
+        if assets_changed || !touched.parts.is_empty() {
+            return None;
+        }
+        #[cfg(test)]
+        if self.look_at_every_part {
+            return None;
+        }
+        let (identity, version) = self.revisions_read?;
+        if identity != world.identity() {
+            return None;
+        }
+        // With many parts moving, going through all of them in order is
+        // cheaper than finding each one (PI-17's falling bodies).
+        let revised = world.revised_since(version)?;
+        if revised.len() > self.parts.len() / REVISED_SHARE {
+            return None;
+        }
+        let mut ids: BTreeSet<InstanceId> = revised.collect();
+        ids.extend(world.all_of(ClassName::Terrain));
+        Some(ids)
+    }
+
     fn finish_sync(&mut self, world: &World, moved: Moved) {
         // The write-back zeroes the velocities of what became anchored and
         // writes where a rebuilt body sits, even if it doesn't move again.

@@ -56,6 +56,8 @@ struct Maps {
 @group(1) @binding(7) var emissive_texture: texture_2d<f32>;
 @group(1) @binding(8) var opacity_texture: texture_2d<f32>;
 @group(1) @binding(9) var specular_texture: texture_2d<f32>;
+// `material_sampler` with no anisotropic filtering, for cut-out tests.
+@group(1) @binding(10) var cut_out_sampler: sampler;
 
 struct VertexIn {
     @location(0) position: vec3<f32>,
@@ -195,6 +197,12 @@ const PREPASS_STANDARD_CUT_OUT: f32 = 0.85;
 // The same on a character's cut-out pixel (hair cards): read as a
 // character's (0.5) by everything but the depth start.
 const PREPASS_CHARACTER_CUT_OUT: f32 = 0.625;
+// The prepass normal's w on a pixel of a leaf that lets light through but
+// isn't cut out (a translucent standard material): ssao.wgsl's `is_cut_out`
+// reads it as a cut-out's, and nothing else as anything but solid that isn't
+// reflective (screen-space and ray traced reflections trace only 1 and up;
+// ray traced shadows' and AO's cut-out test is 0.875 ± 0.05).
+const PREPASS_LEAF: f32 = 0.75;
 // How far toward the camera a Decal's depth is moved, in clip-space depth
 // (0 to 1): many times the depth's rounding, so it always wins over the
 // face it lies on, yet far less than anything placed in front of it.
@@ -396,6 +404,17 @@ fn vs_shadow_cut_out(
     return out;
 }
 
+// `texture` at `uv` with no anisotropic filtering (`cut_out_sampler`).
+// Every cut-out test (opacity, in the shadow maps, the prepass and the
+// scene pass alike) reads it, so cut-outs keep the coverage and cost they
+// had before items' colours were filtered anisotropically (RP10):
+// filtering leaf cards seen edge-on cost 1.3 ms in Overgrown Street's
+// shadow pass and changed how much of each card was left. Only colour and
+// the other maps are filtered 4×.
+fn isotropic_sample(texture: texture_2d<f32>, uv: vec2<f32>) -> vec4<f32> {
+    return textureSample(texture, cut_out_sampler, uv);
+}
+
 // A cut-out caster's pixel of a shadow map: left out where its texture is
 // cut out, so leaves and strands cast their own shapes, not their cards'.
 // A hair card's opacity is hashed against a fixed per-texel pattern over
@@ -404,8 +423,8 @@ fn vs_shadow_cut_out(
 // fringe into a partial shadow, not a hard slab edge.
 @fragment
 fn fs_shadow_cut_out(in: ShadowCutOut) {
-    let texel = textureSample(base_color_texture, material_sampler, in.uv);
-    let opacity_texel = textureSample(opacity_texture, material_sampler, in.uv);
+    let texel = isotropic_sample(base_color_texture, in.uv);
+    let opacity_texel = isotropic_sample(opacity_texture, in.uv);
     let opacity = in.cut.x * mix(texel.a, map_value(opacity_texel, maps.opacity, maps.invert.w),
         maps.settings.w);
     var threshold = in.cut.y;
@@ -517,7 +536,10 @@ fn standard_surface(input: SurfaceInput) -> Surface {
     let metalness_texel = textureSample(metalness_texture, material_sampler, uv);
     let roughness_texel = textureSample(roughness_texture, material_sampler, uv);
     let emissive_texel = textureSample(emissive_texture, material_sampler, uv);
-    let opacity_texel = textureSample(opacity_texture, material_sampler, uv);
+    // Opacity is read with no anisotropic filtering, as every cut-out test
+    // reads it (`isotropic_sample`).
+    let alpha = isotropic_sample(base_color_texture, uv).a;
+    let opacity_texel = isotropic_sample(opacity_texture, uv);
     let opacity_map = map_value(opacity_texel, maps.opacity, maps.invert.w);
     var out: Surface;
     out.base_color = input.color * texel.rgb;
@@ -532,7 +554,7 @@ fn standard_surface(input: SurfaceInput) -> Surface {
     out.roughness = input.roughness * map_value(roughness_texel, maps.roughness, maps.invert.y);
     out.normal = surface_normal(input.normal, input.tangent, uv);
     out.emissive = input.emissive * emissive_texel.rgb;
-    out.opacity = input.opacity * mix(texel.a, opacity_map, maps.settings.w);
+    out.opacity = input.opacity * mix(alpha, opacity_map, maps.settings.w);
     // Skin's pores and fine lines (skin.wgsl), finer than its maps, under
     // any makeup. `maps` is uniform, so every pixel takes the same branch.
     if maps.shading.x == SHADING_SKIN && maps.settings.x > 0.0 {
@@ -745,8 +767,8 @@ fn far_cut_threshold(cutoff: f32, blur: f32, pixel: vec2<f32>) -> f32 {
 // A cut-out surface's opacity at this pixel, as `standard_surface` and
 // `fs_main` work it out.
 fn cut_out_opacity(in: VertexOut) -> f32 {
-    let texel = textureSample(base_color_texture, material_sampler, in.uv);
-    let opacity_texel = textureSample(opacity_texture, material_sampler, in.uv);
+    let texel = isotropic_sample(base_color_texture, in.uv);
+    let opacity_texel = isotropic_sample(opacity_texture, in.uv);
     let opacity_map = map_value(opacity_texel, maps.opacity, maps.invert.w);
     return in.base_color.a * mix(texel.a, opacity_map, maps.settings.w);
 }
@@ -1266,6 +1288,10 @@ fn prepass_pixel(in: VertexOut, front: bool, standard: bool) -> vec4<f32> {
         // A cut-out's pixel, for ray traced shadows and AO
         // (ray_shadows.wgsl's `cut_out_near`); decals treat it as solid.
         normal.w = select(PREPASS_CUT_OUT, PREPASS_STANDARD_CUT_OUT, standard);
+    } else if maps.shading.x == SHADING_STANDARD && maps.shading.y > 0.0 {
+        // A leaf (or a thin drape) letting light through, though not cut
+        // out: ambient occlusion searches round it as round a cut-out.
+        normal.w = PREPASS_LEAF;
     }
     return normal;
 }

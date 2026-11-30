@@ -552,6 +552,46 @@ fn reflect_turn(turn: Quat, normal: Vec3) -> Quat {
     Quat::from_xyzw(mirrored.x, mirrored.y, mirrored.z, turn.w).normalize()
 }
 
+/// Mirrors whole poses of one skeleton, left for right (MM3's mirrored
+/// motion database frames): every bone swaps with its partner.
+#[derive(Clone, Debug)]
+pub struct PoseMirror {
+    partner: Vec<usize>,
+    rest_turns: Vec<Quat>,
+    written: Vec<bool>,
+    normal: Vec3,
+}
+
+impl PoseMirror {
+    pub fn new(rig: &Rig, rigs: &RigDefinitions) -> Self {
+        let partner = partners(rig, rigs);
+        let normal = side_axis(rig, &partner);
+        Self {
+            rest_turns: world_turns(rig, &rig.rest_pose()),
+            written: vec![true; rig.bones.len()],
+            partner,
+            normal,
+        }
+    }
+
+    /// The normal of the mirror's plane (the skeleton's left-right axis).
+    pub fn normal(&self) -> Vec3 {
+        self.normal
+    }
+
+    /// `pose` in the mirror.
+    pub fn pose(&self, rig: &Rig, pose: &Pose) -> Pose {
+        mirror_pose(
+            rig,
+            pose,
+            &self.rest_turns,
+            &self.partner,
+            &self.written,
+            self.normal,
+        )
+    }
+}
+
 /// `pose` mirrored: each `written` bone takes its partner's motion away
 /// from rest (turn in the rig's space, and offset from where its rest puts
 /// it), reflected; other bones keep their own local transforms.

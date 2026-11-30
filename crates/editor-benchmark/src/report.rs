@@ -2,6 +2,7 @@
 //! recommendation. Saved with the editor's settings (one report, the last
 //! run), so reopening the window shows it without running again.
 
+use axcenity_perf_report::Machine;
 use axcenity_render::{GraphicsSettings, Quality};
 use serde::{Deserialize, Serialize};
 
@@ -209,6 +210,11 @@ pub struct Report {
     pub adapter: Adapter,
     /// The graphics card's own memory in bytes, where the system says.
     pub video_memory: Option<u64>,
+    /// The computer: processor, physical cores, memory and system (PI-9).
+    /// `None` in a report saved before it was kept, or when it couldn't
+    /// be read in time.
+    #[serde(default)]
+    pub machine: Option<Machine>,
     pub cpu_threads: usize,
     /// The size drawn at: the viewport's, in pixels.
     pub size: (u32, u32),

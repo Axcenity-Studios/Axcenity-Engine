@@ -94,7 +94,9 @@ use crate::animation::graph::words::when_words;
 use crate::animation::testing::{click_frames, drag_frames};
 use crate::theme;
 
-const SIZE: egui::Vec2 = egui::vec2(1000.0, 600.0);
+// Tall enough for a selected transition's whole inspector, so the
+// parameter chips under it stay on screen.
+const SIZE: egui::Vec2 = egui::vec2(1000.0, 720.0);
 const IDLE: &str = "assets/animations/hero/Idle.anim.json";
 const WALK: &str = "assets/animations/hero/Walk.anim.json";
 

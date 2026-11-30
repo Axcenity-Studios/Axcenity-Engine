@@ -9,6 +9,7 @@ use glam::Mat4;
 
 mod alpha_cards;
 mod ambient_occlusion;
+mod anisotropy;
 mod anti_aliasing;
 mod auto_exposure;
 mod card_set;
@@ -35,6 +36,7 @@ mod gpu_particles;
 mod grid;
 mod grouped_items;
 mod hair;
+mod index_widths;
 mod lens;
 mod level_of_detail;
 mod light_probe_volumes;

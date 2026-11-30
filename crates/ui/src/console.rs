@@ -702,7 +702,9 @@ pub fn pass_times(
 
 /// The depth prepass's and the scene pass's GPU time by what was drawn in
 /// `stats` (terrain, scattered items, other items, the sky), by name, for
-/// `--bench`, and after them each of the sun's cascades the frame drew.
+/// `--bench`, and after them each of the sun's cascades the frame drew and
+/// the ray traced scene's steps where they were timed apart
+/// (`AXCENITY_RAY_STEP_TIMES`).
 /// Empty where the GPU can't stamp inside a pass.
 pub fn part_times(
     stats: &axcenity_render::RenderStats,
@@ -727,6 +729,12 @@ pub fn part_times(
                 .into_iter()
                 .zip(stats.cascade_times)
                 .filter_map(|(name, time)| Some((name, time?))),
+        )
+        .chain(
+            axcenity_render::RayStep::ALL
+                .into_iter()
+                .zip(stats.ray_step_times)
+                .filter_map(|(step, time)| Some((step.label(), time?))),
         )
         .collect()
 }
