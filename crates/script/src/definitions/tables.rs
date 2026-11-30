@@ -3611,6 +3611,33 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         },
     ),
     (
+        ClassName::Weather,
+        Function {
+            name: "ApplyPreset",
+            doc: "Sets this Weather to one of the Weather inspector's one-click presets (see GetPresetNames), easing in over the preset's own time or `seconds`, and the Workspace's GlobalWind to its wind. For the sky and weather together, use Lighting:TransitionToPreset; while one runs it keeps setting the Weather.",
+            params: &[("name", "string"), ("seconds", "number?")],
+            returns: "()",
+        },
+    ),
+    (
+        ClassName::Weather,
+        Function {
+            name: "GetPresetNames",
+            doc: "The names ApplyPreset takes: Clear, Drizzle, Rain, Storm, Light Snow, Heavy Snow, Blizzard and Wet After Rain.",
+            params: &[],
+            returns: "{ string }",
+        },
+    ),
+    (
+        ClassName::Weather,
+        Function {
+            name: "GetWeatherAt",
+            doc: "How wet and snowy it is at `position`, where this Weather is heading, with the WeatherVolumes there blended in as surfaces show them: Wetness and Snow (0 to 1), SnowThickness (studs), Rain and Snowfall (0 to 1, none where a WeatherVolume keeps them off) and Sheltered. Roofs and painted Interior cells aren't counted (they're found from what's drawn): mark a shelter with a WeatherVolume to know it here.",
+            params: &[("position", "Vector3")],
+            returns: "{ Wetness: number, Snow: number, SnowThickness: number, Rain: number, Snowfall: number, Sheltered: boolean }",
+        },
+    ),
+    (
         ClassName::Terrain,
         Function {
             name: "Raise",
@@ -3936,7 +3963,7 @@ pub(super) const CLASS_FIELDS: &[(ClassName, Field)] = &[
         Field {
             name: "CFrame",
             ty: "CFrame",
-            doc: "Its Position and Orientation as one CFrame. `workspace.CurrentCamera.CFrame = viewpoint.CFrame` cuts to a viewpoint; TweenService moves it smoothly.",
+            doc: "Its Position and Orientation as one CFrame. `workspace.CurrentCamera.CFrame = viewpoint.CFrame` cuts to a viewpoint once; `workspace.CurrentCamera = viewpoint` keeps looking through it. TweenService moves either smoothly.",
         },
     ),
     (
@@ -3977,6 +4004,14 @@ pub(super) const CLASS_FIELDS: &[(ClassName, Field)] = &[
             name: "ViewportSize",
             ty: "Vector2",
             doc: "`CurrentCamera` only: the view's size in pixels (the window, or the editor's viewport). Read-only.",
+        },
+    ),
+    (
+        ClassName::Camera,
+        Field {
+            name: "Viewpoint",
+            ty: "Camera?",
+            doc: "`CurrentCamera` only: the Camera object it looks through, or nil. Set it (or `workspace.CurrentCamera = viewpoint`) to switch to a placed Camera: the view takes its CFrame and FieldOfView every frame, so tweening or keying the Camera moves the view. Nil, or setting CameraType, gives the camera back.",
         },
     ),
     (
@@ -4240,7 +4275,7 @@ pub(super) const CLASS_FIELDS: &[(ClassName, Field)] = &[
         Field {
             name: "CurrentCamera",
             ty: "Camera",
-            doc: "The camera the player sees through.",
+            doc: "The camera the player sees through. Set it to a Camera object to look through that Camera (its `Viewpoint`), and to nil to go back to the player's own camera.",
         },
     ),
     (

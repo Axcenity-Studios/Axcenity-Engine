@@ -1134,7 +1134,9 @@ fn show_graph_canvas(
                         }
                         (
                             BlockKind::SetClockTime { duration, .. }
-                            | BlockKind::SetAtmosphere { duration, .. },
+                            | BlockKind::SetAtmosphere { duration, .. }
+                            | BlockKind::ApplyWeatherPreset { duration, .. }
+                            | BlockKind::TransitionEnvironment { duration, .. },
                             "duration",
                         ) => {
                             *duration = if duration.is_some() {
@@ -1703,7 +1705,9 @@ fn draw_node(
             )],
             Body::Block(
                 BlockKind::SetClockTime { duration, .. }
-                | BlockKind::SetAtmosphere { duration, .. },
+                | BlockKind::SetAtmosphere { duration, .. }
+                | BlockKind::ApplyWeatherPreset { duration, .. }
+                | BlockKind::TransitionEnvironment { duration, .. },
             ) => vec![(
                 "duration",
                 if duration.is_some() {

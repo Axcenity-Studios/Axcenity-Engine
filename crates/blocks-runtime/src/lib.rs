@@ -1052,6 +1052,38 @@ pub enum BlockKind {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         duration: Option<Expression>,
     },
+    /// `Lighting.Weather:ApplyPreset(preset)`: one of [`WEATHER_PRESETS`]
+    /// (the Weather inspector's), easing in over the preset's own time or
+    /// over `duration` seconds (scripting coverage SC6).
+    ApplyWeatherPreset {
+        preset: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        duration: Option<Expression>,
+    },
+    /// `Lighting:TransitionToPreset(preset)`: an environment preset (a
+    /// built-in such as "Storm" or the project's own) sets the sky and the
+    /// weather, at once or over `duration` seconds.
+    TransitionEnvironment {
+        preset: Expression,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        duration: Option<Expression>,
+    },
+    /// The Workspace's Terrain's `operation` (one of [`TERRAIN_SHAPES`])
+    /// at `position` within `radius` studs: `amount` is studs for Raise and
+    /// Lower, 0 to 1 for Smooth and the height (world Y) for Flatten.
+    ShapeTerrain {
+        operation: String,
+        position: Expression,
+        radius: Expression,
+        amount: Expression,
+    },
+    /// The Workspace's Terrain's `operation` (one of
+    /// [`TERRAIN_AREA_EDITS`]) at `position` within `radius` studs.
+    EditTerrainArea {
+        operation: String,
+        position: Expression,
+        radius: Expression,
+    },
     /// Toggles visibility of a GUI element (`Visible`) or Part (`Transparency`).
     ToggleVisibility {
         target: ObjectRef,
@@ -1578,6 +1610,29 @@ pub const CAMERA_TYPES: [&str; 5] = ["Scriptable", "Custom", "Follow", "Track", 
 pub const TONE_MAPPINGS: [&str; 3] = ["Classic", "Neutral", "Filmic"];
 /// The Atmosphere numbers the atmosphere block sets.
 pub const ATMOSPHERE_NUMBERS: [&str; 4] = ["Density", "Offset", "Glare", "Haze"];
+/// The Weather inspector's one-click presets, which the weather preset
+/// block offers (`core::weather::WEATHER_PRESETS`; `blocks`' tests check
+/// they match).
+pub const WEATHER_PRESETS: [&str; 8] = [
+    "Clear",
+    "Drizzle",
+    "Rain",
+    "Storm",
+    "Light Snow",
+    "Heavy Snow",
+    "Blizzard",
+    "Wet After Rain",
+];
+/// The Terrain methods the shape terrain block calls.
+pub const TERRAIN_SHAPES: [&str; 4] = ["Raise", "Lower", "Smooth", "Flatten"];
+/// The Terrain methods the terrain area block calls.
+pub const TERRAIN_AREA_EDITS: [&str; 5] = [
+    "CutHole",
+    "FillHole",
+    "RemoveWater",
+    "ErasePaint",
+    "RemoveFoliage",
+];
 /// `Enum.GraphicsQuality`'s items, which the graphics quality block offers.
 pub const GRAPHICS_QUALITIES: [&str; 5] = ["Automatic", "Low", "Medium", "High", "Ultra"];
 /// The `UserGameSettings` overrides the graphics option block sets.
@@ -2434,6 +2489,10 @@ impl BlockKind {
             | BlockKind::Print { value: e } => vec![e],
             BlockKind::SetGraphicsOption { value, .. } => value.iter_mut().collect(),
             BlockKind::SetClockTime { time: e, duration }
+            | BlockKind::TransitionEnvironment {
+                preset: e,
+                duration,
+            }
             | BlockKind::SetAtmosphere {
                 value: e, duration, ..
             } => {
@@ -2441,6 +2500,16 @@ impl BlockKind {
                 slots.extend(duration.as_mut());
                 slots
             }
+            BlockKind::ApplyWeatherPreset { duration, .. } => duration.iter_mut().collect(),
+            BlockKind::ShapeTerrain {
+                position,
+                radius,
+                amount,
+                ..
+            } => vec![position, radius, amount],
+            BlockKind::EditTerrainArea {
+                position, radius, ..
+            } => vec![position, radius],
             BlockKind::SlideTo {
                 target: o,
                 position: a,
@@ -2807,6 +2876,8 @@ impl BlockKind {
                 | BlockKind::SetAtmosphere { .. }
                 | BlockKind::SetLightingProperty { .. }
                 | BlockKind::SetPostProcessing { .. }
+                | BlockKind::ApplyWeatherPreset { .. }
+                | BlockKind::TransitionEnvironment { .. }
         )
     }
 
@@ -3053,6 +3124,10 @@ impl BlockKind {
             | BlockKind::Print { value: e } => vec![e],
             BlockKind::SetGraphicsOption { value, .. } => value.iter().collect(),
             BlockKind::SetClockTime { time: e, duration }
+            | BlockKind::TransitionEnvironment {
+                preset: e,
+                duration,
+            }
             | BlockKind::SetAtmosphere {
                 value: e, duration, ..
             } => {
@@ -3060,6 +3135,16 @@ impl BlockKind {
                 slots.extend(duration.as_ref());
                 slots
             }
+            BlockKind::ApplyWeatherPreset { duration, .. } => duration.iter().collect(),
+            BlockKind::ShapeTerrain {
+                position,
+                radius,
+                amount,
+                ..
+            } => vec![position, radius, amount],
+            BlockKind::EditTerrainArea {
+                position, radius, ..
+            } => vec![position, radius],
             BlockKind::SlideTo {
                 target: o,
                 position: a,
