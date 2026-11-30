@@ -17,10 +17,14 @@
 //! `net` uses this to send a player only what's near them and `scene` to
 //! draw and upload only what's near the camera.
 
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::spline;
 use crate::{ClassName, EnumItem, InstanceId, Value, Vector3, World};
+
+mod patch;
+#[cfg(test)]
+mod scaling_tests;
 
 /// `Workspace.StreamingMinRadius`'s default, in studs.
 pub const DEFAULT_MIN_RADIUS: f64 = 64.0;
@@ -146,6 +150,9 @@ pub struct Unit {
     /// The members without their parents among them: what has to be
     /// removed to remove them all.
     pub tops: Vec<InstanceId>,
+    /// What `root` was found in: the Workspace, a Folder, or a Model with
+    /// Models inside.
+    parent: InstanceId,
     min: Vector3,
     max: Vector3,
     /// The members' revisions added up when the box was last measured:
@@ -189,6 +196,9 @@ pub struct Partition {
     always: Vec<InstanceId>,
     /// The Workspace's structure version this was built from.
     structure: Option<u64>,
+    /// Counts the times the units or their members may have changed
+    /// (patched or split again): the same count means the same units.
+    changes: u64,
     /// The World it was built from ([`World::identity`]): another World
     /// (Play's copy, another project) can have the same version.
     world: Option<u64>,
@@ -196,6 +206,14 @@ pub struct Partition {
     characters: Vec<InstanceId>,
     /// The unit whose box is measured next.
     next_bounds: usize,
+    /// The Folders and Models whose contents were split like a Folder's.
+    containers: FxHashSet<InstanceId>,
+    /// The parts and Models left out for holding code a device runs: they
+    /// become units when the code goes.
+    scripted: FxHashSet<InstanceId>,
+    /// Full splits so far, for tests.
+    #[cfg(test)]
+    splits: usize,
 }
 
 /// Bounds are measured again over this many calls of
@@ -210,24 +228,30 @@ impl Partition {
         partition
     }
 
-    /// Catches up with `world`: splits it again when Instances moved in
-    /// or out of the tree, and otherwise measures a share of the units'
-    /// boxes again. Cheap enough for every frame.
+    /// Catches up with `world`: when Instances moved in or out of the
+    /// tree it goes over only what moved (see [`patch`](Self::patch)), or
+    /// splits it all again when it can't follow, and otherwise measures a
+    /// share of the units' boxes again. Cheap enough for every frame.
     pub fn refresh(&mut self, world: &World) {
         // The partition is the Workspace's, and whose characters are in
         // it: a change elsewhere (a player's GUI, ReplicatedStorage)
         // doesn't split a big world again.
         let version = world.structure_version_of(world.workspace());
         let characters = characters(world);
-        if self.structure != Some(version)
-            || self.world != Some(world.identity())
-            || self.characters != characters
-        {
+        let same_world = self.world == Some(world.identity());
+        if self.structure != Some(version) || !same_world || self.characters != characters {
+            let followed = same_world
+                && self
+                    .structure
+                    .is_some_and(|since| self.patch(world, since, &characters));
             self.structure = Some(version);
             self.world = Some(world.identity());
             self.characters = characters;
-            self.next_bounds = 0;
-            self.rebuild(world);
+            self.changes += 1;
+            if !followed {
+                self.next_bounds = 0;
+                self.rebuild(world);
+            }
             return;
         }
         if self.units.is_empty() {
@@ -241,10 +265,22 @@ impl Partition {
     }
 
     fn rebuild(&mut self, world: &World) {
+        #[cfg(test)]
+        {
+            self.splits += 1;
+        }
         self.units.clear();
         self.unit_of.clear();
         self.by_root.clear();
-        collect(world, world.workspace(), &self.characters, &mut self.units);
+        self.containers.clear();
+        self.scripted.clear();
+        let mut found = Found {
+            characters: &self.characters,
+            units: &mut self.units,
+            containers: &mut self.containers,
+            scripted: &mut self.scripted,
+        };
+        found.collect(world, world.workspace());
         for (index, unit) in self.units.iter_mut().enumerate() {
             for &member in &unit.members {
                 self.unit_of.insert(member, index);
@@ -265,6 +301,13 @@ impl Partition {
         &self.units
     }
 
+    /// Goes up whenever the units or their members may have changed; a
+    /// refresh that only measured boxes leaves it. What a player has can
+    /// be gone over in part while it stays the same (PI-12).
+    pub fn changes(&self) -> u64 {
+        self.changes
+    }
+
     /// The index of the unit `id` loads and unloads with, or `None` for
     /// an Instance that's always there (or that this partition hasn't
     /// seen yet).
@@ -277,8 +320,9 @@ impl Partition {
         self.by_root.get(&root).copied()
     }
 
-    /// The Workspace's BaseParts that load with no unit (always there),
-    /// in tree order, as of the last split.
+    /// The Workspace's BaseParts that load with no unit (always there):
+    /// in tree order as of the last full split, and those that came since
+    /// after them.
     pub fn always_there(&self) -> &[InstanceId] {
         &self.always
     }
@@ -356,52 +400,77 @@ fn is_model(class: ClassName) -> bool {
     matches!(class, ClassName::Model | ClassName::Tool)
 }
 
-/// Adds the units under `parent`, which streams like a Folder.
-fn collect(world: &World, parent: InstanceId, characters: &[InstanceId], units: &mut Vec<Unit>) {
-    let children = world.get(parent).map(|p| p.children().to_vec());
-    for child in children.unwrap_or_default() {
+/// What a split finds, and what it needs to know.
+struct Found<'a> {
+    characters: &'a [InstanceId],
+    units: &'a mut Vec<Unit>,
+    containers: &'a mut FxHashSet<InstanceId>,
+    scripted: &'a mut FxHashSet<InstanceId>,
+}
+
+impl Found<'_> {
+    /// Adds the units under `parent`, which streams like a Folder.
+    fn collect(&mut self, world: &World, parent: InstanceId) {
+        let children = world.get(parent).map(|p| p.children().to_vec());
+        for child in children.unwrap_or_default() {
+            self.collect_child(world, parent, child);
+        }
+    }
+
+    /// Adds the units `child` of `parent` (which streams like a Folder)
+    /// makes: itself, or the pieces inside it.
+    fn collect_child(&mut self, world: &World, parent: InstanceId, child: InstanceId) {
         let Some(class) = world.get(child).map(|instance| instance.class()) else {
-            continue;
+            return;
         };
         if class == ClassName::Folder {
-            collect(world, child, characters, units);
+            self.containers.insert(child);
+            self.collect(world, child);
         } else if class.is_base_part() {
-            if spline::is_generated(world, child) || holds_client_code(world, child) {
-                continue;
+            if spline::is_generated(world, child) {
+                return;
             }
-            units.push(Unit {
+            if holds_client_code(world, child) {
+                self.scripted.insert(child);
+                return;
+            }
+            self.units.push(Unit {
                 root: child,
                 keeps_root: false,
                 members: tree_of(world, child, true),
                 tops: vec![child],
+                parent,
                 min: Vector3::default(),
                 max: Vector3::default(),
                 measured: None,
             });
         } else if is_model(class) {
-            if characters.contains(&child) {
-                continue;
+            if self.characters.contains(&child) {
+                return;
             }
             let mode = mode_of(world, child);
             if mode == "Persistent" {
-                continue;
+                return;
             }
             if mode == "Default" && holds_model(world, child) {
-                collect(world, child, characters, units);
-                continue;
+                self.containers.insert(child);
+                self.collect(world, child);
+                return;
             }
             if holds_client_code(world, child) {
-                continue;
+                self.scripted.insert(child);
+                return;
             }
             let tops = world
                 .get(child)
                 .map(|model| model.children().to_vec())
                 .unwrap_or_default();
-            units.push(Unit {
+            self.units.push(Unit {
                 root: child,
                 keeps_root: true,
                 members: tree_of(world, child, false),
                 tops,
+                parent,
                 min: Vector3::default(),
                 max: Vector3::default(),
                 measured: None,
@@ -498,6 +567,31 @@ mod tests {
             .unwrap();
         world.set_parent(model, Some(parent)).unwrap();
         model
+    }
+
+    #[test]
+    fn the_change_count_moves_with_the_units_and_not_with_the_boxes() {
+        let mut world = World::new();
+        let workspace = world.workspace();
+        let part = part_at(&mut world, workspace, 0.0);
+        let mut partition = Partition::new(&world);
+        let start = partition.changes();
+        // A part moving changes its unit's box, not the units.
+        world
+            .set_property(
+                part,
+                "Position",
+                Value::Vector3(Vector3::new(9.0, 0.0, 0.0)),
+            )
+            .unwrap();
+        for _ in 0..BOUNDS_ROUNDS * 2 {
+            partition.refresh(&world);
+        }
+        assert_eq!(partition.changes(), start);
+        // A new part is a new unit.
+        part_at(&mut world, workspace, 50.0);
+        partition.refresh(&world);
+        assert!(partition.changes() > start);
     }
 
     #[test]
@@ -676,6 +770,7 @@ mod tests {
             keeps_root: false,
             members: Vec::new(),
             tops: Vec::new(),
+            parent: InstanceId::from_bits(0),
             min: Vector3::new(0.0, 0.0, 0.0),
             max: Vector3::new(10.0, 10.0, 10.0),
             measured: None,

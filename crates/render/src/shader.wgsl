@@ -195,6 +195,12 @@ const PREPASS_STANDARD_CUT_OUT: f32 = 0.85;
 // The same on a character's cut-out pixel (hair cards): read as a
 // character's (0.5) by everything but the depth start.
 const PREPASS_CHARACTER_CUT_OUT: f32 = 0.625;
+// The prepass normal's w on a pixel of a leaf that lets light through but
+// isn't cut out (a translucent standard material): ssao.wgsl's `is_cut_out`
+// reads it as a cut-out's, and nothing else as anything but solid that isn't
+// reflective (screen-space and ray traced reflections trace only 1 and up;
+// ray traced shadows' and AO's cut-out test is 0.875 ± 0.05).
+const PREPASS_LEAF: f32 = 0.75;
 // How far toward the camera a Decal's depth is moved, in clip-space depth
 // (0 to 1): many times the depth's rounding, so it always wins over the
 // face it lies on, yet far less than anything placed in front of it.
@@ -1266,6 +1272,10 @@ fn prepass_pixel(in: VertexOut, front: bool, standard: bool) -> vec4<f32> {
         // A cut-out's pixel, for ray traced shadows and AO
         // (ray_shadows.wgsl's `cut_out_near`); decals treat it as solid.
         normal.w = select(PREPASS_CUT_OUT, PREPASS_STANDARD_CUT_OUT, standard);
+    } else if maps.shading.x == SHADING_STANDARD && maps.shading.y > 0.0 {
+        // A leaf (or a thin drape) letting light through, though not cut
+        // out: ambient occlusion searches round it as round a cut-out.
+        normal.w = PREPASS_LEAF;
     }
     return normal;
 }

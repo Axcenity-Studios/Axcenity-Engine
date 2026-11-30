@@ -472,7 +472,9 @@ fn small_things_standing_on_the_ground_darken_it_at_their_foot() {
         ..Material::default()
     };
     // A post a quarter of a stud thick (a barricade's leg, a tyre seen
-    // edge-on): darkest right at its foot, nothing a stud off.
+    // edge-on): darkest right at its foot, little a stud off. (Since RP1
+    // the occlusion reaches 4 studs, so a stud off is no longer untouched:
+    // the post really does hide a few percent of the sky there.)
     let post = thing(
         Shape::Block,
         Vec3::new(0.25, 1.5, 0.25),
@@ -487,8 +489,8 @@ fn small_things_standing_on_the_ground_darken_it_at_their_foot() {
         "a little further: {floor:?}"
     );
     assert!(
-        floor[2].1 > floor[2].0 * 0.98,
-        "a stud off, none: {floor:?}"
+        floor[2].1 > floor[2].0 * 0.92 && floor[2].1 > floor[1].1,
+        "a stud off, little: {floor:?}"
     );
 
     // A concrete barrier: the crease along its foot.
@@ -501,9 +503,12 @@ fn small_things_standing_on_the_ground_darken_it_at_their_foot() {
     let floor = floor_in_front(&device, &queue, barrier, &[0.55, 1.2]);
     eprintln!("in front of a barrier: {floor:?}");
     assert!(floor[0].1 < floor[0].0 * 0.6, "at its foot: {floor:?}");
+    // A stud and a bit off, the 1.2-stud barrier still stands 45° over
+    // a third of the sky (about 0.86 of it open, cosine-weighted): less
+    // dark than at its foot, but not untouched since RP1's 4-stud reach.
     assert!(
-        floor[1].1 > floor[1].0 * 0.98,
-        "further off, none: {floor:?}"
+        floor[1].1 > floor[1].0 * 0.8 && floor[1].1 > floor[0].1 * 1.3,
+        "further off, less: {floor:?}"
     );
 
     // A tuft of grass (cut-out blades are in the prepass) darkens the
@@ -520,8 +525,8 @@ fn small_things_standing_on_the_ground_darken_it_at_their_foot() {
     eprintln!("in front of a tuft: {floor:?}");
     assert!(floor[0].1 < floor[0].0 * 0.95, "beside it: {floor:?}");
     assert!(
-        floor[1].1 > floor[1].0 * 0.98,
-        "further off, none: {floor:?}"
+        floor[1].1 > floor[1].0 * 0.95,
+        "further off, little: {floor:?}"
     );
 }
 

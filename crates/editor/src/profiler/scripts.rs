@@ -76,8 +76,7 @@ impl Profiler {
         self.scripts.fetched = None;
     }
 
-    /// What the Scripts tab shows.
-    #[cfg(test)]
+    /// What the Scripts tab shows (and the Performance Advisor reads).
     pub fn script_profile(&self) -> &ScriptProfile {
         &self.scripts.profile
     }

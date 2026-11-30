@@ -956,7 +956,7 @@ pub(super) fn kind_badge(ui: &egui::Ui, picture: egui::Rect, kind: AssetKind) {
     let color = kind.color(ui.visuals());
     let galley = ui.painter().layout_no_wrap(
         kind.badge().to_owned(),
-        egui::FontId::new(8.0, theme::medium_family()),
+        egui::FontId::new(theme::type_scale::MICRO, theme::medium_family()),
         color,
     );
     let pill = egui::Rect::from_min_size(
