@@ -2,27 +2,48 @@
 
 use std::path::{Path, PathBuf};
 
-/// The library's file name on this system.
-pub fn library_file_name() -> &'static str {
-    if cfg!(windows) {
-        "steam_api64.dll"
-    } else if cfg!(target_os = "macos") {
-        "libsteam_api.dylib"
-    } else {
-        "libsteam_api.so"
+/// A system a game runs on, for the library it needs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Platform {
+    Windows,
+    MacOS,
+    Linux,
+}
+
+impl Platform {
+    /// This system.
+    pub fn current() -> Platform {
+        if cfg!(windows) {
+            Platform::Windows
+        } else if cfg!(target_os = "macos") {
+            Platform::MacOS
+        } else {
+            Platform::Linux
+        }
+    }
+
+    /// The library's file name there.
+    pub fn library_file_name(self) -> &'static str {
+        match self {
+            Platform::Windows => "steam_api64.dll",
+            Platform::MacOS => "libsteam_api.dylib",
+            Platform::Linux => "libsteam_api.so",
+        }
+    }
+
+    /// The SDK's folder for its library, under `sdk/redistributable_bin`.
+    fn sdk_folder(self) -> &'static str {
+        match self {
+            Platform::Windows => "win64",
+            Platform::MacOS => "osx",
+            Platform::Linux => "linux64",
+        }
     }
 }
 
-/// The SDK's folder for this system's library, under
-/// `sdk/redistributable_bin`.
-fn sdk_platform_folder() -> &'static str {
-    if cfg!(windows) {
-        "win64"
-    } else if cfg!(target_os = "macos") {
-        "osx"
-    } else {
-        "linux64"
-    }
+/// The library's file name on this system.
+pub fn library_file_name() -> &'static str {
+    Platform::current().library_file_name()
 }
 
 /// Where to look, in order: beside the running program (a built game
@@ -42,22 +63,26 @@ pub fn default_places() -> Vec<PathBuf> {
     places
 }
 
-/// The library in the first of `places` that has it: the folder itself,
-/// or an SDK's `redistributable_bin/<system>` (the SDK folder or its
-/// `sdk` folder).
+/// This system's library in the first of `places` that has it.
 pub fn find_library(places: &[PathBuf]) -> Option<PathBuf> {
-    let name = library_file_name();
+    find_library_for(places, Platform::current())
+}
+
+/// `platform`'s library in the first of `places` that has it: the folder
+/// itself, or an SDK's `redistributable_bin/<system>` (the SDK folder or
+/// its `sdk` folder). Build Game uses it to copy the library for the
+/// system it builds for.
+pub fn find_library_for(places: &[PathBuf], platform: Platform) -> Option<PathBuf> {
+    let name = platform.library_file_name();
+    let folder = platform.sdk_folder();
     places.iter().find_map(|place| {
         [
             place.join(name),
-            place
-                .join("redistributable_bin")
-                .join(sdk_platform_folder())
-                .join(name),
+            place.join("redistributable_bin").join(folder).join(name),
             place
                 .join("sdk")
                 .join("redistributable_bin")
-                .join(sdk_platform_folder())
+                .join(folder)
                 .join(name),
         ]
         .into_iter()

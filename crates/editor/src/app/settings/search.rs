@@ -173,6 +173,12 @@ pub(in crate::app) const SEARCHABLE: &[SearchableSetting] = {
         ),
         setting(
             Tools,
+            "Steamworks SDK",
+            &["Steam", "steam_api", "Steam library", "Steamworks"],
+            "Your Steamworks SDK folder: Build Game copies Valve's Steam library from it.",
+        ),
+        setting(
+            Tools,
             "Luau language server",
             &[
                 "luau-lsp",
@@ -347,6 +353,19 @@ pub(in crate::app) const SEARCHABLE: &[SearchableSetting] = {
             "Collision Groups…",
             &["Collision", "Physics groups", "Project settings"],
             "Which groups of parts pass through each other, saved in the project.",
+        ),
+        setting(
+            Project,
+            "Multiplayer and Steam",
+            &[
+                "Steam App ID",
+                "Relay",
+                "Join code",
+                "Hosting",
+                "Invite friends",
+                "Steam lobby",
+            ],
+            "The game's relay and Steam App ID, saved in the project.",
         ),
         setting(
             Project,

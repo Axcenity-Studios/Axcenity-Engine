@@ -1654,6 +1654,7 @@ impl App {
         let render_stats = looking.then(|| renderer.stats());
         if let (Some(bench), Some(stats)) = (&mut self.bench, &render_stats) {
             bench.record_drawing(&axcenity_ui::drawing_times(stats));
+            bench.record_drawing_parts(&axcenity_ui::drawing_part_times(stats));
             bench.record_latency(&renderer.take_latencies());
             bench.record_counts(&[
                 ("draw calls", u64::from(stats.draw_calls)),
@@ -1671,6 +1672,10 @@ impl App {
                 ("cascade 3 casters", u64::from(stats.cascade_casters[2])),
                 ("cascade 4 casters", u64::from(stats.cascade_casters[3])),
                 ("traced instances", u64::from(stats.ray_tracing.instances)),
+                (
+                    "TLAS instances",
+                    u64::from(stats.ray_tracing.tlas_instances),
+                ),
                 ("traced bent", u64::from(stats.ray_tracing.bent)),
                 ("traced posed", u64::from(stats.ray_tracing.posed)),
                 (
