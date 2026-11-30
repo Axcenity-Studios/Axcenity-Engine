@@ -106,8 +106,13 @@ MATERIAL_LABELS = {"Skin": "Skin", "Brows": "Brows", "Lashes": "Lashes"}
 # (`underwear.py`; MakeHuman's packs have no men's underwear).
 BOXER_BRIEFS = "axcenity/human-boxer-briefs"
 BANDEAU = "axcenity/human-bandeau"
+# The feminine frame's own (Paul, 2026-11-30: the bandeau and the boxer
+# briefs looked strange on her): briefs and a triangle bralette. The
+# bandeau stays in the wardrobe.
+BRIEFS = "axcenity/human-briefs"
+BRALETTE = "axcenity/human-bralette"
 MALE_WEARS = [BOXER_BRIEFS]
-FEMALE_WEARS = [BOXER_BRIEFS, BANDEAU]
+FEMALE_WEARS = [BRIEFS, BRALETTE]
 #: The garments shipped beside the base (the rest are downloaded: README).
 SHIPPED = ("male_casualsuit01", "shoes01", "female_casualsuit01", "shoes04")
 
