@@ -78,6 +78,7 @@ impl Context {
             lua.set_app_data(Camera::default());
             lua.set_app_data(LoadingScreenRemoved::default());
             lua.set_app_data(UserGraphics::default());
+            lua.set_app_data(crate::gui_service::GameMenuState::default());
         }
         sandbox::Shared::install(&lua)
             .expect("creating the shared script functions only fails when out of memory");
@@ -174,6 +175,14 @@ impl Context {
         methods.extend(
             crate::spline::methods(&lua)
                 .expect("creating Spline methods only fails when out of memory"),
+        );
+        methods.extend(
+            crate::terrain::methods(&lua)
+                .expect("creating Terrain methods only fails when out of memory"),
+        );
+        methods.extend(
+            crate::weather::methods(&lua)
+                .expect("creating Weather methods only fails when out of memory"),
         );
         methods.push((
             axcenity_core::ClassName::DataModel,
@@ -876,6 +885,16 @@ impl Context {
         crate::replay::take_requests(&self.lua)
     }
 
+    /// The terrain chunks this side's scripts changed since the last take.
+    pub fn take_terrain_edits(&self) -> Vec<crate::TerrainChunk> {
+        crate::terrain::take_edits(&self.lua)
+    }
+
+    /// Every terrain chunk this side's scripts changed since they started.
+    pub fn all_terrain_edits(&self) -> Vec<crate::TerrainChunk> {
+        crate::terrain::all_edits(&self.lua)
+    }
+
     /// Fires a no-argument event on one Instance.
     pub fn fire_instance_event(
         &self,
@@ -927,6 +946,21 @@ impl Context {
     }
 
     /// `UserInputService.MouseBehavior` and `MouseIconEnabled`.
+    /// `GuiService.MenuIsOpen` (false on the server).
+    pub fn menu_open(&self) -> bool {
+        self.lua
+            .app_data_ref::<crate::gui_service::GameMenuState>()
+            .is_some_and(|menu| menu.open)
+    }
+
+    /// Whether `GuiService:LeaveGame()` was called since the last time,
+    /// and forgets it.
+    pub fn take_leave_request(&self) -> bool {
+        self.lua
+            .app_data_mut::<crate::gui_service::GameMenuState>()
+            .is_some_and(|mut menu| std::mem::take(&mut menu.leave))
+    }
+
     pub fn mouse(&self) -> (MouseBehavior, bool) {
         self.lua
             .app_data_ref::<Inputs>()

@@ -151,6 +151,28 @@ fn every_message() -> Vec<Message> {
             position: [1.0, 2.0, 3.0],
         },
         Message::StreamedAround { request: 1 },
+        Message::TerrainPatch {
+            chunks: vec![crate::WireTerrainChunk {
+                terrain: 9,
+                size: [2, 2],
+                rect: [0, 0, 2, 1],
+                heights: vec![0.25, 0.5],
+                paint: vec![[255, 0, 0, 0, 0, 0, 0, 0], [0, 128, 127, 0, 0, 0, 0, 0]],
+                holes: vec![false, true],
+                water: vec![0.75, -1.0],
+                foliage: vec![crate::WireFoliage {
+                    source: "plant:Bush".to_owned(),
+                    x: 0.5,
+                    z: 0.25,
+                    yaw: 1.0,
+                    scale: 1.5,
+                    collide: true,
+                    lean: 0.5,
+                    sink: 0.1,
+                    shadow: false,
+                }],
+            }],
+        },
     ]
 }
 

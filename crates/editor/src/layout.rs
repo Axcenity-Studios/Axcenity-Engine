@@ -104,6 +104,10 @@ pub enum Pane {
     /// Editing a model's meshes (`model_studio.rs`, Phase 55). Starts
     /// closed; opening a model in it opens it.
     ModelStudio,
+    /// Shaping a tree recipe with a live preview (`tree_studio.rs`,
+    /// foliage T5b). Starts closed; Edit in Tree Studio and Insert > Nature
+    /// open it.
+    TreeStudio,
     /// One object or model alone, to look at from every side (cohesion
     /// pass CW5, `object_viewer` in `editor-tools`). Starts closed; View on
     /// an Explorer row or an Assets model or prefab opens it.
@@ -182,6 +186,7 @@ impl Pane {
             icon: icons::CUBE,
             panes: &[
                 Pane::ModelStudio,
+                Pane::TreeStudio,
                 Pane::Material,
                 Pane::ObjectViewer,
                 Pane::Toolbox,
@@ -223,7 +228,7 @@ impl Pane {
     ];
 
     /// The panels that can be closed and opened again, in menu order.
-    pub const CLOSABLE: [Pane; 32] = [
+    pub const CLOSABLE: [Pane; 33] = [
         Pane::Explorer,
         Pane::Properties,
         Pane::Console,
@@ -248,6 +253,7 @@ impl Pane {
         Pane::Tests,
         Pane::Plugins,
         Pane::ModelStudio,
+        Pane::TreeStudio,
         Pane::ObjectViewer,
         Pane::Effect,
         Pane::CharacterStudio,
@@ -286,6 +292,7 @@ impl Pane {
             Pane::Tests => "Tests",
             Pane::Plugins => "Plugins",
             Pane::ModelStudio => "Model Studio",
+            Pane::TreeStudio => "Tree Studio",
             Pane::ObjectViewer => "Object Viewer",
             Pane::Effect => "Effect",
             Pane::CharacterStudio => "Character Studio",
@@ -327,6 +334,7 @@ impl Pane {
             Pane::Tests => icons::FLASK,
             Pane::Plugins => icons::PUZZLE_PIECE,
             Pane::ModelStudio => icons::POLYGON,
+            Pane::TreeStudio => icons::TREE,
             Pane::ObjectViewer => icons::CUBE,
             Pane::Effect => icons::SPARKLE,
             Pane::CharacterStudio => icons::USER_FOCUS,
@@ -354,6 +362,7 @@ impl Pane {
                 | Pane::Material
                 | Pane::Sequencer
                 | Pane::ModelStudio
+                | Pane::TreeStudio
         )
     }
 
@@ -515,6 +524,7 @@ impl Layout {
             | Pane::Material
             | Pane::Sequencer
             | Pane::ModelStudio
+            | Pane::TreeStudio
             | Pane::ObjectViewer
             | Pane::Effect
             | Pane::CharacterStudio
@@ -962,6 +972,7 @@ mod tests {
                     | Pane::Tests
                     | Pane::Plugins
                     | Pane::ModelStudio
+                    | Pane::TreeStudio
                     | Pane::ObjectViewer
                     | Pane::Effect
                     | Pane::CharacterStudio

@@ -85,6 +85,9 @@ pub enum Edit {
     OpenInModelStudio,
     /// Opens the selected MeshPart's `.glb` in Blender (R15.4).
     OpenInBlender,
+    /// Opens the recipe the selected tree (a MeshPart grown from an
+    /// `.axtree`) was grown from in the Tree Studio.
+    OpenInTreeStudio,
     /// During Play, pins (true) or unpins a value edited during Play, so
     /// Stop copies it into the edit world (see `play::kept`).
     Keep(Field, bool),
