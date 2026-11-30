@@ -23,6 +23,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "If true, the editor's viewport can't select or change it, and the building tools leave it alone. It has no effect in a running game.",
     ),
     (
+        ClassName::Camera,
+        "Locked",
+        "If true, the editor's viewport can't select or change it, and the building tools leave it alone. It has no effect in a running game.",
+    ),
+    (
         ClassName::PointLight,
         "Locked",
         "If true, the editor's viewport can't select or change it, and the building tools leave it alone. It has no effect in a running game.",
@@ -6399,7 +6404,7 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
             "Points at another Instance in Value, or nil. Its `Changed` fires with the new value. `Clone` points a copy at the same place inside the copy; saving keeps the path of names to it."
         }
         ClassName::Camera => {
-            "A view of the world. `workspace.CurrentCamera` (LocalScripts only) is the one the player sees through: its `CameraType` says who moves it, and it turns screen points into rays and back. Camera objects placed in the world are named viewpoints, not drawn: `workspace.CurrentCamera.CFrame = workspace.Overlook.CFrame` cuts to one."
+            "A view of the world. `workspace.CurrentCamera` (LocalScripts only) is the one the player sees through: its `CameraType` says who moves it, and it turns screen points into rays and back. Camera objects placed in the world are named viewpoints (shown as icons in the editor, not drawn in the game): `workspace.CurrentCamera = workspace.Overlook` looks through one, following it as it moves or tweens, and `workspace.CurrentCamera = nil` comes back. Sequences cut between them."
         }
         ClassName::Attachment => {
             "A point and a direction on the part it's parented to, for things that need a spot on a part. `Position` and `Orientation` (and `CFrame`) are relative to the part, so it moves with it; `WorldCFrame`, `WorldPosition` and `WorldOrientation` are where it is in the world. `Axis` and `SecondaryAxis` are the ways its X and Y point on the part (`WorldAxis` and `WorldSecondaryAxis` in the world). Not drawn in the game; the editor shows it as a small gizmo."

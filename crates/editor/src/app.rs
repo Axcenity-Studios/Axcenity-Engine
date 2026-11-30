@@ -32,6 +32,7 @@ mod autorecover;
 mod behavior_trees;
 mod block_undo;
 mod branding;
+mod cameras;
 mod character_round_trip;
 mod character_studio;
 mod character_workspace;
@@ -549,6 +550,8 @@ pub struct EditorApp {
     terrain: TerrainStudio,
     /// Environment Weather Inspector state (custom profiles & surface mask brush).
     weather_ui: crate::weather_inspector::WeatherInspectorState,
+    /// The Camera the Scene view looks through (`cameras.rs`).
+    look_through: Option<cameras::LookThrough>,
     /// The environment presets' names and the Properties panel's
     /// Environment presets section (`environment_presets.rs`).
     environment_presets: crate::environment_presets::EnvironmentPresets,
@@ -1218,6 +1221,7 @@ impl EditorApp {
             ui_designer: UiDesigner::default(),
             terrain: TerrainStudio::default(),
             weather_ui: crate::weather_inspector::WeatherInspectorState::default(),
+            look_through: None,
             environment_presets: Default::default(),
             scatter: Default::default(),
             layout: Layout::default(),

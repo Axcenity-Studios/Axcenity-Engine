@@ -1708,7 +1708,7 @@ declare extern type Workspace extends Instance with
 	StreamingMinRadius: number
 	--- Things load out to this many studs, as the network and the machine allow, and unload a bit past it: 1024 by default. Never less than StreamingMinRadius.
 	StreamingTargetRadius: number
-	--- The camera the player sees through. LocalScripts only.
+	--- The camera the player sees through. Set it to a Camera object to look through that Camera (its `Viewpoint`), and to nil to go back to the player's own camera. LocalScripts only.
 	CurrentCamera: Camera
 	--- Seconds of game time elapsed since the session started. Read-only.
 	DistributedGameTime: number
@@ -5077,7 +5077,7 @@ declare extern type Checkpoint extends Instance with
 	[string]: any
 end
 
---- A view of the world. `workspace.CurrentCamera` (LocalScripts only) is the one the player sees through: its `CameraType` says who moves it, and it turns screen points into rays and back. Camera objects placed in the world are named viewpoints, not drawn: `workspace.CurrentCamera.CFrame = workspace.Overlook.CFrame` cuts to one.
+--- A view of the world. `workspace.CurrentCamera` (LocalScripts only) is the one the player sees through: its `CameraType` says who moves it, and it turns screen points into rays and back. Camera objects placed in the world are named viewpoints (shown as icons in the editor, not drawn in the game): `workspace.CurrentCamera = workspace.Overlook` looks through one, following it as it moves or tweens, and `workspace.CurrentCamera = nil` comes back. Sequences cut between them.
 declare extern type Camera extends Instance with
 	--- Where the camera is, in studs.
 	Position: Vector3
@@ -5085,7 +5085,9 @@ declare extern type Camera extends Instance with
 	Orientation: Vector3
 	--- How much it sees from top to bottom, in degrees (1 to 120; 50 to start with). Smaller zooms in.
 	FieldOfView: number
-	--- Its Position and Orientation as one CFrame. `workspace.CurrentCamera.CFrame = viewpoint.CFrame` cuts to a viewpoint; TweenService moves it smoothly.
+	--- If true, the editor's viewport can't select or change it, and the building tools leave it alone. It has no effect in a running game.
+	Locked: boolean
+	--- Its Position and Orientation as one CFrame. `workspace.CurrentCamera.CFrame = viewpoint.CFrame` cuts to a viewpoint once; `workspace.CurrentCamera = viewpoint` keeps looking through it. TweenService moves either smoothly.
 	CFrame: CFrame
 	--- `CurrentCamera` only: the direction it looks in, one stud long. Read-only.
 	LookVector: Vector3
@@ -5097,6 +5099,8 @@ declare extern type Camera extends Instance with
 	Focus: CFrame
 	--- `CurrentCamera` only: the view's size in pixels (the window, or the editor's viewport). Read-only.
 	ViewportSize: Vector2
+	--- `CurrentCamera` only: the Camera object it looks through, or nil. Set it (or `workspace.CurrentCamera = viewpoint`) to switch to a placed Camera: the view takes its CFrame and FieldOfView every frame, so tweening or keying the Camera moves the view. Nil, or setting CameraType, gives the camera back.
+	Viewpoint: Camera?
 	[string]: any
 	--- `CurrentCamera` only: the ray from the camera through pixel `x`, `y` (from the view's top left, like `GetMouseLocation`), starting `depth` studs (0 if left out) in front.
 	function ScreenPointToRay(self, x: number, y: number, depth: number?): Ray
