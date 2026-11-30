@@ -33,6 +33,10 @@ Widgets draw their own parts and fire **ValueChanged** when their value changes,
 
 `TextButton.Activated` (a press and release on the button), `TextBox.FocusLost` (typing finished), and `TextButton.MouseEnter` / `TextButton.MouseLeave` fire in **LocalScripts** only. **Interactable** off disables an element; **Tooltip** shows a hint; **HoverSound** and **ClickSound** play without a script.
 
+## Themes and ready-made components
+
+The [UI kit](ui-kit.md) gives any ScreenGui a theme (`ScreenGui.Theme`) and ready-made component classes for buttons, cards, modals, tabs, menus, badges, alerts, progress bars and more.
+
 ## CSS
 
 Plain `.css` files anywhere in the project are loaded in path order.

@@ -723,7 +723,8 @@ fn cascade(
     }
     let mut resolved = ResolvedStyles::default();
     for &instance_id in ancestors.iter().rev() {
-        let declarations = matching_declarations(world, instance_id, stylesheets, pseudo);
+        let kit = crate::kit::applies(world, instance_id, &resolved.variables);
+        let declarations = matching_declarations(world, instance_id, stylesheets, pseudo, kit);
         for (name, winner) in declarations {
             if name.starts_with("--") {
                 let value = winner.declaration.value.clone();
@@ -746,7 +747,8 @@ fn add_own_declarations(
     pseudo: PseudoClasses<'_>,
     resolved: &mut ResolvedStyles,
 ) {
-    for (name, winner) in matching_declarations(world, id, stylesheets, pseudo) {
+    let kit = crate::kit::applies(world, id, &resolved.variables);
+    for (name, winner) in matching_declarations(world, id, stylesheets, pseudo, kit) {
         let value = winner.declaration.value.clone();
         if name.starts_with("--") {
             Rc::make_mut(&mut resolved.variables).insert(name.to_owned(), value);
@@ -767,7 +769,10 @@ pub(crate) fn resolve_tooltip_styles(
 ) -> ResolvedStyles {
     let mut resolved = resolve_styles(world, owner, stylesheets, PseudoClasses::default());
     resolved.values.clear();
-    let winners = winning_declarations(stylesheets, |selector| {
+    let kit = crate::kit::inside(&resolved.variables)
+        .then(|| world.get(owner))
+        .flatten();
+    let winners = winning_declarations(stylesheets, kit, |selector| {
         tooltip_selector_matches(world, owner, selector)
     });
     for (name, winner) in winners {
@@ -798,7 +803,10 @@ pub(crate) fn resolve_part_styles(
     };
     let mut resolved = resolve_styles(world, owner, stylesheets, plain);
     resolved.values.clear();
-    let winners = winning_declarations(stylesheets, |selector| {
+    let kit = crate::kit::inside(&resolved.variables)
+        .then(|| world.get(owner))
+        .flatten();
+    let winners = winning_declarations(stylesheets, kit, |selector| {
         selector_matches_part(world, owner, selector, plain, Some(part))
     });
     for (name, winner) in winners {
@@ -822,7 +830,7 @@ pub(crate) fn resolve_widget_styles(
     part: Option<PseudoElement>,
     focus: bool,
 ) -> ResolvedStyles {
-    let winners = winning_declarations(stylesheets, |selector| {
+    let winners = winning_declarations(stylesheets, None, |selector| {
         let [only] = selector.parts.as_slice() else {
             return false;
         };
@@ -996,7 +1004,8 @@ pub fn applied_declarations(
     stylesheets: &[Stylesheet],
 ) -> Vec<CssDeclaration> {
     let mut applied: Vec<_> =
-        matching_declarations(world, id, stylesheets, PseudoClasses::default())
+        // Only the project's own rules: the kit's aren't in a file it can edit.
+        matching_declarations(world, id, stylesheets, PseudoClasses::default(), false)
             .into_values()
             .map(|winner| CssDeclaration {
                 property: winner.declaration.name.clone(),
@@ -1039,59 +1048,155 @@ fn matching_declarations<'a>(
     id: InstanceId,
     stylesheets: &'a [Stylesheet],
     pseudo: PseudoClasses<'_>,
+    kit: bool,
 ) -> FxHashMap<&'a str, Winner<'a>> {
-    winning_declarations(stylesheets, |selector| {
+    let kit = kit.then(|| world.get(id)).flatten();
+    winning_declarations(stylesheets, kit, |selector| {
         selector_matches(world, id, selector, pseudo)
     })
 }
 
 /// The winning declaration of each property among the rules whose
 /// selector `matches`.
+///
+/// With `kit`, the UI kit's rules come first (so the project's own win
+/// ties), only those that could match `kit`'s classes (see [`KitIndex`]).
 fn winning_declarations<'a>(
     stylesheets: &'a [Stylesheet],
+    kit: Option<&Instance>,
     matches: impl Fn(&Selector) -> bool,
 ) -> FxHashMap<&'a str, Winner<'a>> {
     let mut winners: FxHashMap<&str, Winner> = FxHashMap::default();
+    let mut consider = |path: &'a str, rule: &'a Rule, mut order: usize| {
+        // Each selector is matched once per rule, not once per
+        // declaration (M14). Of a rule's selectors that match, the most
+        // specific one decides how its declarations compete.
+        if rule.declarations.is_empty() {
+            return;
+        }
+        let Some(specificity) = rule
+            .selectors
+            .iter()
+            .filter(|selector| matches(selector))
+            .map(|selector| selector.specificity)
+            .max()
+        else {
+            return;
+        };
+        for declaration in &rule.declarations {
+            let replace = winners
+                .get(declaration.name.as_str())
+                .is_none_or(|old| (specificity, order) > (old.specificity, old.order));
+            if replace {
+                winners.insert(
+                    &declaration.name,
+                    Winner {
+                        specificity,
+                        order,
+                        path,
+                        selector: &rule.selector_text,
+                        declaration,
+                    },
+                );
+            }
+            order += 1;
+        }
+    };
     let mut order = 0;
+    if let Some(instance) = kit {
+        let index = crate::kit::index();
+        for rule in index.candidates(instance) {
+            consider(
+                &index.sheet.path,
+                &index.sheet.rules[rule],
+                index.starts[rule],
+            );
+        }
+        order = index.declarations;
+    }
     for stylesheet in stylesheets {
         for rule in &stylesheet.rules {
-            // Each selector is matched once per rule, not once per
-            // declaration (M14). Of a rule's selectors that match, the most
-            // specific one decides how its declarations compete.
-            let specificity = if rule.declarations.is_empty() {
-                None
-            } else {
-                rule.selectors
-                    .iter()
-                    .filter(|selector| matches(selector))
-                    .map(|selector| selector.specificity)
-                    .max()
-            };
-            let Some(specificity) = specificity else {
-                order += rule.declarations.len();
-                continue;
-            };
-            for declaration in &rule.declarations {
-                let replace = winners
-                    .get(declaration.name.as_str())
-                    .is_none_or(|old| (specificity, order) > (old.specificity, old.order));
-                if replace {
-                    winners.insert(
-                        &declaration.name,
-                        Winner {
-                            specificity,
-                            order,
-                            path: &stylesheet.path,
-                            selector: &rule.selector_text,
-                            declaration,
-                        },
-                    );
-                }
-                order += 1;
-            }
+            consider(&stylesheet.path, rule, order);
+            order += rule.declarations.len();
         }
     }
     winners
+}
+
+/// The UI kit's rules, found by the class each needs (M14): the kit is a
+/// few hundred rules, and an element can match only those naming its
+/// classes, so the rest aren't tried.
+pub(crate) struct KitIndex {
+    pub(crate) sheet: Stylesheet,
+    /// Rules every selector of which needs this class on the element
+    /// itself, by one such class.
+    by_class: FxHashMap<String, Vec<usize>>,
+    /// Rules with a selector that needs no class of the element (such as
+    /// `.themed Tooltip`): always tried.
+    always: Vec<usize>,
+    /// The order of each rule's first declaration in the cascade.
+    starts: Vec<usize>,
+    /// How many declarations the kit has: the project's come after.
+    declarations: usize,
+}
+
+impl KitIndex {
+    pub(crate) fn new(sheet: Stylesheet) -> Self {
+        let mut by_class: FxHashMap<String, Vec<usize>> = FxHashMap::default();
+        let mut always = Vec::new();
+        let mut starts = Vec::with_capacity(sheet.rules.len());
+        let mut declarations = 0;
+        for (index, rule) in sheet.rules.iter().enumerate() {
+            starts.push(declarations);
+            declarations += rule.declarations.len();
+            let keys: Option<Vec<&String>> = rule
+                .selectors
+                .iter()
+                .map(|selector| selector.parts.last().and_then(|last| last.classes.first()))
+                .collect();
+            match keys {
+                Some(keys) => {
+                    for key in keys {
+                        let rules = by_class.entry(key.clone()).or_default();
+                        if rules.last() != Some(&index) {
+                            rules.push(index);
+                        }
+                    }
+                }
+                None => always.push(index),
+            }
+        }
+        Self {
+            sheet,
+            by_class,
+            always,
+            starts,
+            declarations,
+        }
+    }
+
+    /// The rules that could match `instance` (or a part or tooltip of it),
+    /// in their order in the kit.
+    fn candidates(&self, instance: &Instance) -> Vec<usize> {
+        let mut found = self.always.clone();
+        let mut add = |class: &str| {
+            if let Some(rules) = self.by_class.get(class) {
+                found.extend_from_slice(rules);
+            }
+        };
+        let classes = instance
+            .property("Class")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        classes.split_whitespace().for_each(&mut add);
+        if let Some(theme) = crate::kit::theme_class_of(instance) {
+            add("themed");
+            add(&theme);
+        }
+        found.sort_unstable();
+        found.dedup();
+        found
+    }
 }
 
 /// Whether a `:focus` rule styles `id` itself, in `pseudo`'s states. When
@@ -1216,6 +1321,7 @@ fn simple_matches(
             classes
                 .split_whitespace()
                 .any(|candidate| candidate == class)
+                || crate::kit::theme_class_matches(instance, class)
         };
         if !selector.classes.iter().all(has) {
             return false;

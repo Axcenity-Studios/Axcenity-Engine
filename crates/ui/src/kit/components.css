@@ -1,0 +1,473 @@
+/* The UI kit's components. They apply only inside an element with a Theme
+   (see themes.css), and the project's own rules win over them.
+
+   A component is a class on an ordinary element, with modifiers beside it:
+   `btn primary lg` is a large primary button. Tones (primary, secondary,
+   accent, neutral, info, success, warning, danger) set the `--tone`
+   variables at the end of this file; components read them. A tone on a
+   container (`card success`) tints what's inside it that has no tone of
+   its own. */
+
+/* ---- Text ---------------------------------------------------------- */
+
+.text { color: var(--ax-text); font-family: var(--ax-font); }
+.muted { color: var(--ax-muted); font-family: var(--ax-font); }
+.title { color: var(--ax-text); font-family: var(--ax-font-display); font-size: 30px; font-weight: 700; }
+.heading { color: var(--ax-text); font-family: var(--ax-font-display); font-size: 20px; font-weight: 700; }
+.caption { color: var(--ax-muted); font-family: var(--ax-font); font-size: 12px; }
+.mono { font-family: "JetBrains Mono"; }
+
+/* ---- Surfaces ------------------------------------------------------- */
+
+.surface { background-color: var(--ax-base-1); border-radius: var(--ax-radius-box); }
+.surface-2 { background-color: var(--ax-base-2); border-radius: var(--ax-radius-box); }
+.surface-3 { background-color: var(--ax-base-3); border-radius: var(--ax-radius-box); }
+
+/* ---- Button (TextButton) ------------------------------------------- */
+
+.btn {
+    --tone: var(--ax-neutral);
+    --tone-hover: var(--ax-neutral-hover);
+    --tone-soft: var(--ax-neutral-soft);
+    --tone-soft-hover: var(--ax-neutral-soft-hover);
+    --tone-text: var(--ax-neutral-text);
+    --tone-ink: var(--ax-neutral-ink);
+    background-color: var(--tone);
+    background-image: none;
+    color: var(--tone-text);
+    border: var(--ax-border-width) solid var(--tone);
+    border-radius: var(--ax-radius-field);
+    font-family: var(--ax-font);
+    font-size: 15px;
+    font-weight: 600;
+    padding: 0px 16px;
+    text-shadow: none;
+    box-shadow: none;
+    transform: none;
+    opacity: 1;
+    cursor: pointer;
+    transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, transform 0.1s ease;
+}
+.btn:hover { background-color: var(--tone-hover); border-color: var(--tone-hover); }
+.btn:active { transform: scale(0.97); }
+.btn:focus { box-shadow: 0px 0px 0px 3px var(--ax-focus); }
+.btn:disabled { opacity: 0.45; transform: none; }
+
+.btn.soft { background-color: var(--tone-soft); border-color: transparent; color: var(--tone-ink); }
+.btn.soft:hover { background-color: var(--tone-soft-hover); border-color: transparent; }
+.btn.outline { background-color: transparent; border-color: var(--tone); color: var(--tone-ink); }
+.btn.outline:hover { background-color: var(--tone); border-color: var(--tone); color: var(--tone-text); }
+.btn.ghost { background-color: transparent; border-color: transparent; color: var(--tone-ink); }
+.btn.ghost:hover { background-color: var(--tone-soft); border-color: transparent; }
+.btn.link { background-color: transparent; border-color: transparent; color: var(--tone-ink); text-decoration: underline; padding: 0px 4px; }
+.btn.link:hover { background-color: transparent; border-color: transparent; opacity: 0.8; }
+
+.btn.xs { font-size: 11px; padding: 0px 8px; }
+.btn.sm { font-size: 13px; padding: 0px 12px; }
+.btn.lg { font-size: 18px; padding: 0px 22px; }
+.btn.xl { font-size: 22px; padding: 0px 30px; }
+.btn.wide { padding: 0px 40px; }
+.btn.block { width: 100%; }
+.btn.pill { border-radius: 999px; }
+.btn.square { padding: 0px; }
+.btn.circle { padding: 0px; border-radius: 999px; }
+.btn.glow { box-shadow: 0px 4px 18px var(--tone-soft-hover); }
+.btn.glow:hover { box-shadow: 0px 6px 24px var(--tone); }
+
+/* ---- Badge (TextLabel) --------------------------------------------- */
+
+.badge {
+    --tone: var(--ax-neutral);
+    --tone-hover: var(--ax-neutral-hover);
+    --tone-soft: var(--ax-neutral-soft);
+    --tone-soft-hover: var(--ax-neutral-soft-hover);
+    --tone-text: var(--ax-neutral-text);
+    --tone-ink: var(--ax-neutral-ink);
+    background-color: var(--tone);
+    color: var(--tone-text);
+    border: var(--ax-border-width) solid var(--tone);
+    border-radius: var(--ax-radius-chip);
+    font-family: var(--ax-font);
+    font-size: 12px;
+    font-weight: 700;
+    padding: 0px 10px;
+    text-align: center;
+    vertical-align: middle;
+}
+.badge.soft { background-color: var(--tone-soft); border-color: transparent; color: var(--tone-ink); }
+.badge.outline { background-color: transparent; color: var(--tone-ink); }
+.badge.ghost { background-color: var(--ax-base-3); border-color: transparent; color: var(--ax-text); }
+.badge.xs { font-size: 10px; padding: 0px 6px; }
+.badge.sm { font-size: 11px; padding: 0px 8px; }
+.badge.lg { font-size: 14px; padding: 0px 14px; }
+
+/* A small round light, such as online or away. */
+.dot { background-color: var(--tone); border-radius: 999px; border: 2px solid var(--ax-base-1); }
+
+/* ---- Alert (Frame, or a TextLabel on its own) ---------------------- */
+
+.alert {
+    --tone: var(--ax-info);
+    --tone-hover: var(--ax-info-hover);
+    --tone-soft: var(--ax-info-soft);
+    --tone-soft-hover: var(--ax-info-soft-hover);
+    --tone-text: var(--ax-info-text);
+    --tone-ink: var(--ax-info-ink);
+    background-color: var(--tone-soft);
+    color: var(--ax-text);
+    border: 1px solid var(--tone);
+    border-radius: var(--ax-radius-box);
+    font-family: var(--ax-font);
+    font-size: 14px;
+    padding: 12px 16px;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 12px;
+}
+.alert.solid { background-color: var(--tone); color: var(--tone-text); }
+.alert.outline { background-color: transparent; }
+.alert-title { color: var(--tone-ink); font-family: var(--ax-font); font-size: 15px; font-weight: 700; vertical-align: middle; }
+.alert.solid .alert-title { color: var(--tone-text); }
+.alert-text { color: var(--ax-text); font-family: var(--ax-font); font-size: 14px; vertical-align: middle; }
+.alert.solid .alert-text { color: var(--tone-text); }
+.alert-icon { color: var(--tone-ink); font-size: 18px; font-weight: 700; vertical-align: middle; }
+.alert.solid .alert-icon { color: var(--tone-text); }
+
+/* ---- Card (Frame) -------------------------------------------------- */
+
+.card {
+    background-color: var(--ax-base-1);
+    background-image: none;
+    border: var(--ax-border-width) solid var(--ax-border);
+    border-radius: var(--ax-radius-box);
+    box-shadow: var(--ax-shadow);
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+.card.flat { box-shadow: none; }
+.card.bordered { border: 2px solid var(--ax-border); box-shadow: none; }
+.card.raised { box-shadow: var(--ax-shadow-lg); }
+.card.glass { background-color: var(--ax-glass); }
+.card.compact { padding: 12px; gap: 8px; }
+.card.tinted { background-color: var(--tone-soft); border-color: var(--tone); }
+.card.solid { background-color: var(--tone); border-color: var(--tone); }
+.card-title { color: var(--ax-text); font-family: var(--ax-font-display); font-size: 20px; font-weight: 700; }
+.card.solid .card-title { color: var(--tone-text); }
+.card-text { color: var(--ax-muted); font-family: var(--ax-font); font-size: 14px; }
+.card.solid .card-text { color: var(--tone-text); }
+.card-actions { background-color: transparent; display: flex; flex-direction: row; justify-content: flex-end; align-items: center; gap: 8px; }
+.card-image { border-radius: var(--ax-radius-field); }
+
+/* ---- Modal (Frame over the screen, with a box inside) -------------- */
+
+.modal {
+    background-color: var(--ax-backdrop);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    width: 100%;
+    height: 100%;
+}
+.modal-box {
+    background-color: var(--ax-base-1);
+    border: var(--ax-border-width) solid var(--ax-border);
+    border-radius: var(--ax-radius-box);
+    box-shadow: var(--ax-shadow-lg);
+    padding: 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+.modal-title { color: var(--ax-text); font-family: var(--ax-font-display); font-size: 22px; font-weight: 700; }
+.modal-text { color: var(--ax-muted); font-family: var(--ax-font); font-size: 15px; }
+.modal-actions { background-color: transparent; display: flex; flex-direction: row; justify-content: flex-end; gap: 8px; }
+
+/* ---- Tabs (a Frame of TextButtons; the shown one has `active`) ----- */
+
+.tabs {
+    background-color: var(--ax-base-2);
+    border-radius: var(--ax-radius-field);
+    padding: 4px;
+    display: flex;
+    flex-direction: row;
+    gap: 4px;
+}
+.tab {
+    background-color: transparent;
+    color: var(--ax-muted);
+    border: none;
+    border-radius: var(--ax-radius-field);
+    font-family: var(--ax-font);
+    font-size: 14px;
+    font-weight: 600;
+    padding: 0px 14px;
+    cursor: pointer;
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+.tab:hover { color: var(--ax-text); }
+.tab.active { background-color: var(--ax-base-1); color: var(--ax-text); box-shadow: var(--ax-shadow); }
+.tabs.pills .tab.active { background-color: var(--tone); color: var(--tone-text); box-shadow: none; }
+.tabs.line { background-color: transparent; padding: 0px; border-bottom: 1px solid var(--ax-border); border-radius: 0px; gap: 8px; }
+.tabs.line .tab { border-radius: 0px; border-bottom: 2px solid transparent; }
+.tabs.line .tab.active { background-color: transparent; color: var(--tone-ink); border-bottom: 2px solid var(--tone); box-shadow: none; }
+
+/* ---- Menu (a Frame of TextButtons) --------------------------------- */
+
+.menu {
+    background-color: var(--ax-base-1);
+    border: var(--ax-border-width) solid var(--ax-border);
+    border-radius: var(--ax-radius-box);
+    box-shadow: var(--ax-shadow);
+    padding: 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+.menu.horizontal { flex-direction: row; }
+.menu-title { color: var(--ax-muted); font-family: var(--ax-font); font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; padding: 6px 12px 2px 12px; }
+.menu-item {
+    background-color: transparent;
+    color: var(--ax-text);
+    border: none;
+    border-radius: var(--ax-radius-field);
+    font-family: var(--ax-font);
+    font-size: 14px;
+    text-align: left;
+    padding: 0px 12px;
+    cursor: pointer;
+    transition: background-color 0.12s ease;
+}
+.menu-item:hover { background-color: var(--ax-base-3); }
+.menu-item.active { background-color: var(--tone-soft); color: var(--tone-ink); font-weight: 600; }
+.menu-item:disabled { opacity: 0.45; }
+
+/* ---- Navbar and breadcrumbs ---------------------------------------- */
+
+.navbar {
+    background-color: var(--ax-base-1);
+    border-bottom: 1px solid var(--ax-border);
+    box-shadow: var(--ax-shadow);
+    padding: 8px 16px;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 12px;
+}
+.breadcrumbs { background-color: transparent; display: flex; flex-direction: row; align-items: center; gap: 6px; }
+.crumb { background-color: transparent; border: none; color: var(--ax-muted); font-family: var(--ax-font); font-size: 14px; cursor: pointer; }
+.crumb:hover { color: var(--ax-text); text-decoration: underline; }
+.crumb.active { color: var(--ax-text); font-weight: 600; }
+.crumb-sep { color: var(--ax-muted); font-family: var(--ax-font); font-size: 14px; }
+
+/* ---- List (a Frame of rows) ---------------------------------------- */
+
+.list {
+    background-color: var(--ax-base-1);
+    border: var(--ax-border-width) solid var(--ax-border);
+    border-radius: var(--ax-radius-box);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+.list-row {
+    background-color: transparent;
+    border-bottom: 1px solid var(--ax-border);
+    padding: 10px 14px;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 12px;
+    transition: background-color 0.12s ease;
+}
+.list-row:hover { background-color: var(--ax-base-2); }
+.list-row.active { background-color: var(--tone-soft); }
+
+/* ---- Avatar (ImageLabel, or a TextLabel with initials) ------------- */
+
+.avatar { background-color: var(--ax-base-3); border-radius: var(--ax-radius-field); }
+.avatar.circle { border-radius: 999px; }
+.avatar.ring { box-shadow: 0px 0px 0px 3px var(--tone); }
+.avatar-text {
+    background-color: var(--ax-neutral);
+    color: var(--ax-neutral-text);
+    border-radius: 999px;
+    font-family: var(--ax-font);
+    font-size: 16px;
+    font-weight: 700;
+    text-align: center;
+    vertical-align: middle;
+}
+.avatar-text.ring { box-shadow: 0px 0px 0px 3px var(--tone); }
+
+/* ---- Steps (a row of dots and lines, or of labels) ----------------- */
+
+.steps { background-color: transparent; display: flex; flex-direction: row; align-items: center; gap: 8px; }
+.step {
+    background-color: var(--ax-base-3);
+    color: var(--ax-muted);
+    border: 2px solid var(--ax-base-3);
+    border-radius: var(--ax-radius-chip);
+    font-family: var(--ax-font);
+    font-size: 13px;
+    font-weight: 700;
+    text-align: center;
+    vertical-align: middle;
+    padding: 0px 12px;
+    transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+.step.current { background-color: var(--tone-soft); border-color: var(--tone); color: var(--tone-ink); }
+.step.done { background-color: var(--tone); border-color: var(--tone); color: var(--tone-text); }
+.step-line { background-color: var(--ax-base-3); border-radius: var(--ax-radius-chip); flex-grow: 1; transition: background-color 0.2s ease; }
+.step-line.done { background-color: var(--tone); }
+
+/* ---- Stat (a Frame of labels) -------------------------------------- */
+
+.stat {
+    background-color: var(--ax-base-1);
+    border: var(--ax-border-width) solid var(--ax-border);
+    border-radius: var(--ax-radius-box);
+    padding: 14px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+.stat-title { color: var(--ax-muted); font-family: var(--ax-font); font-size: 13px; }
+.stat-value { color: var(--ax-text); font-family: var(--ax-font-display); font-size: 30px; font-weight: 800; }
+.stat-desc { color: var(--ax-muted); font-family: var(--ax-font); font-size: 12px; }
+
+/* ---- Text box (TextBox) and dropdown (Dropdown) -------------------- */
+
+.field, .select {
+    background-color: var(--ax-base-2);
+    background-image: none;
+    color: var(--ax-text);
+    border: var(--ax-border-width) solid var(--ax-border);
+    border-radius: var(--ax-radius-field);
+    font-family: var(--ax-font);
+    font-size: 15px;
+    vertical-align: middle;
+    padding: 0px 12px;
+    box-shadow: none;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.field:hover, .select:hover { border-color: var(--ax-muted); }
+.field:focus, .select:focus { border-color: var(--tone); box-shadow: 0px 0px 0px 3px var(--tone-soft-hover); }
+.field:disabled, .select:disabled { opacity: 0.5; }
+.field.ghost { background-color: transparent; border-color: transparent; }
+.field.ghost:focus { background-color: var(--ax-base-2); }
+.field.line { background-color: transparent; border: none; border-bottom: 2px solid var(--ax-border); border-radius: 0px; padding: 0px 2px; }
+.field.line:focus { border-bottom: 2px solid var(--tone); box-shadow: none; }
+.field.invalid { border-color: var(--ax-danger); }
+.field.area { vertical-align: top; padding: 10px 12px; }
+.field.sm, .select.sm { font-size: 13px; padding: 0px 8px; }
+.field.lg, .select.lg { font-size: 18px; padding: 0px 16px; }
+.select::list { background-color: var(--ax-base-1); border: 1px solid var(--ax-border); border-radius: var(--ax-radius-field); box-shadow: var(--ax-shadow-lg); }
+.select::option { color: var(--ax-text); font-family: var(--ax-font); }
+
+/* ---- Switch, checkbox and radio (Toggle) --------------------------- */
+
+.switch::track { background-color: var(--ax-base-3); border: none; border-radius: var(--ax-radius-chip); }
+.switch:checked::track { background-color: var(--tone); }
+.switch::thumb { background-color: #ffffff; border-radius: var(--ax-radius-chip); box-shadow: 0px 1px 3px rgba(0, 0, 0, 0.35); }
+.switch:disabled { opacity: 0.45; }
+
+.checkbox::track, .radio::track { background-color: var(--ax-base-2); border: 2px solid var(--ax-muted); border-radius: 5px; }
+.checkbox:checked::track, .radio:checked::track { background-color: var(--tone); border: 2px solid var(--tone); }
+.checkbox::check, .radio::check { background-color: var(--tone-text); }
+.radio::track { border-radius: 999px; }
+.checkbox::track { border-radius: var(--ax-radius-field); }
+.checkbox:disabled, .radio:disabled { opacity: 0.45; }
+
+/* ---- Range (Slider) ------------------------------------------------ */
+
+.range::track { background-color: var(--ax-base-3); border-radius: var(--ax-radius-chip); height: 6px; width: 6px; }
+.range::fill { background-color: var(--tone); border-radius: var(--ax-radius-chip); }
+.range::thumb { background-color: var(--ax-base-1); border: 3px solid var(--tone); border-radius: 999px; width: 18px; height: 18px; box-shadow: var(--ax-shadow); }
+.range.sm::track { height: 4px; width: 4px; }
+.range.sm::thumb { width: 14px; height: 14px; }
+.range.lg::track { height: 10px; width: 10px; }
+.range.lg::thumb { width: 24px; height: 24px; }
+.range:disabled { opacity: 0.45; }
+
+/* ---- Progress (ProgressBar) ---------------------------------------- */
+
+.progress { background-color: var(--ax-base-3); background-image: none; border: none; border-radius: var(--ax-radius-chip); }
+.progress::fill { background-color: var(--tone); border-radius: var(--ax-radius-chip); }
+.progress.soft { background-color: var(--tone-soft); }
+.progress.glow::fill { box-shadow: 0px 0px 10px var(--tone); }
+.progress.gradient::fill { background-image: linear-gradient(to right, var(--tone), var(--tone-hover)); }
+
+/* ---- Small pieces -------------------------------------------------- */
+
+/* A key on a keyboard (TextLabel). */
+.kbd {
+    background-color: var(--ax-base-2);
+    color: var(--ax-text);
+    border: 1px solid var(--ax-border);
+    border-bottom: 3px solid var(--ax-border);
+    border-radius: 6px;
+    font-family: "JetBrains Mono";
+    font-size: 13px;
+    font-weight: 700;
+    text-align: center;
+    vertical-align: middle;
+    padding: 0px 8px;
+}
+/* A thin line (Frame) between sections. */
+.divider { background-color: var(--ax-border); border: none; border-radius: 999px; }
+/* A grey shape that stands in while something loads (Frame). */
+.skeleton { background-color: var(--ax-base-3); border: none; border-radius: var(--ax-radius-field); }
+/* A chat message (TextLabel); `mine` for the player's own. */
+.chat-bubble {
+    background-color: var(--ax-base-3);
+    color: var(--ax-text);
+    border-radius: var(--ax-radius-box);
+    font-family: var(--ax-font);
+    font-size: 14px;
+    vertical-align: middle;
+    padding: 8px 14px;
+}
+.chat-bubble.mine { background-color: var(--tone); color: var(--tone-text); }
+/* A star in a rating (TextButton, "★"); `on` for the chosen ones. */
+.star { background-color: transparent; border: none; color: var(--ax-base-3); font-size: 26px; cursor: pointer; }
+.star.on { color: var(--ax-warning); }
+.star:hover { color: var(--ax-warning-hover); }
+/* A stack of toasts (Frame), usually at a corner of the screen. */
+.toast { background-color: transparent; display: flex; flex-direction: column; gap: 8px; }
+/* A section that opens and closes (Frame), with a TextButton title. */
+.collapse { background-color: var(--ax-base-2); border: var(--ax-border-width) solid var(--ax-border); border-radius: var(--ax-radius-box); display: flex; flex-direction: column; overflow: hidden; }
+.collapse-title { background-color: transparent; border: none; color: var(--ax-text); font-family: var(--ax-font); font-size: 15px; font-weight: 600; text-align: left; padding: 0px 16px; cursor: pointer; }
+.collapse-title:hover { background-color: var(--ax-base-3); }
+.collapse-content { background-color: transparent; color: var(--ax-muted); font-family: var(--ax-font); font-size: 14px; padding: 0px 16px 14px 16px; }
+
+/* Utilities that change any component. */
+.ink { color: var(--tone-ink); }
+.rounded { border-radius: var(--ax-radius-box); }
+.round { border-radius: 999px; }
+.shadow { box-shadow: var(--ax-shadow); }
+.shadow-lg { box-shadow: var(--ax-shadow-lg); }
+.glass { background-color: var(--ax-glass); }
+
+/* The tooltip box of anything in a themed UI. */
+.themed Tooltip {
+    background-color: var(--ax-neutral);
+    color: var(--ax-neutral-text);
+    border-radius: var(--ax-radius-field);
+    font-family: var(--ax-font);
+    font-size: 13px;
+    padding: 6px 10px;
+}
+
+/* ---- Tones: last, so they beat each component's own default ------- */
+
+.primary { --tone: var(--ax-primary); --tone-hover: var(--ax-primary-hover); --tone-soft: var(--ax-primary-soft); --tone-soft-hover: var(--ax-primary-soft-hover); --tone-text: var(--ax-primary-text); --tone-ink: var(--ax-primary-ink); }
+.secondary { --tone: var(--ax-secondary); --tone-hover: var(--ax-secondary-hover); --tone-soft: var(--ax-secondary-soft); --tone-soft-hover: var(--ax-secondary-soft-hover); --tone-text: var(--ax-secondary-text); --tone-ink: var(--ax-secondary-ink); }
+.accent { --tone: var(--ax-accent); --tone-hover: var(--ax-accent-hover); --tone-soft: var(--ax-accent-soft); --tone-soft-hover: var(--ax-accent-soft-hover); --tone-text: var(--ax-accent-text); --tone-ink: var(--ax-accent-ink); }
+.neutral { --tone: var(--ax-neutral); --tone-hover: var(--ax-neutral-hover); --tone-soft: var(--ax-neutral-soft); --tone-soft-hover: var(--ax-neutral-soft-hover); --tone-text: var(--ax-neutral-text); --tone-ink: var(--ax-neutral-ink); }
+.info { --tone: var(--ax-info); --tone-hover: var(--ax-info-hover); --tone-soft: var(--ax-info-soft); --tone-soft-hover: var(--ax-info-soft-hover); --tone-text: var(--ax-info-text); --tone-ink: var(--ax-info-ink); }
+.success { --tone: var(--ax-success); --tone-hover: var(--ax-success-hover); --tone-soft: var(--ax-success-soft); --tone-soft-hover: var(--ax-success-soft-hover); --tone-text: var(--ax-success-text); --tone-ink: var(--ax-success-ink); }
+.warning { --tone: var(--ax-warning); --tone-hover: var(--ax-warning-hover); --tone-soft: var(--ax-warning-soft); --tone-soft-hover: var(--ax-warning-soft-hover); --tone-text: var(--ax-warning-text); --tone-ink: var(--ax-warning-ink); }
+.danger { --tone: var(--ax-danger); --tone-hover: var(--ax-danger-hover); --tone-soft: var(--ax-danger-soft); --tone-soft-hover: var(--ax-danger-soft-hover); --tone-text: var(--ax-danger-text); --tone-ink: var(--ax-danger-ink); }

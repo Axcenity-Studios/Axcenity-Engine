@@ -30,6 +30,14 @@ BillboardGui.Id: string
 
 The CSS identifier used to style this billboard.
 
+#### Theme
+
+```luau
+BillboardGui.Theme: string
+```
+
+The UI kit theme it and everything inside it are drawn in: a built-in preset (Axcenity, Daylight, Midnight, Ember, Forest, Ocean, Candy, Arcade, Parchment, Terminal, Frost, Royal) or the name of a project's own `.theme-name` rule (`"Night Sky"` is `.theme-night-sky`). Inside it, the kit's component classes (`btn primary`, `card`, `progress`…) style elements. Empty uses the theme of the nearest ancestor that has one, and with none the kit doesn't apply. Set it from a script to switch the look at once.
+
 #### Enabled
 
 ```luau
