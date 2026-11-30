@@ -18,14 +18,14 @@ use crate::graphics::{AntiAliasing, Quality};
 use crate::{FramePass, GraphicsSettings};
 
 /// A leaf texture: five round leaves on a clear card, about 45% covered.
-struct Leaves {
+pub(super) struct Leaves {
     rgba: Vec<u8>,
 }
 
 const LEAF_TEXELS: u32 = 64;
 
 impl Leaves {
-    fn shared() -> Arc<dyn TextureSource> {
+    pub(super) fn shared() -> Arc<dyn TextureSource> {
         let centres = [
             (0.3, 0.3, 0.2),
             (0.7, 0.28, 0.18),
@@ -64,7 +64,7 @@ impl TextureSource for Leaves {
 }
 
 /// A unit square card facing +Z.
-struct LeafCard;
+pub(super) struct LeafCard;
 
 impl MeshSource for LeafCard {
     fn key(&self) -> u64 {
@@ -93,7 +93,7 @@ impl MeshSource for LeafCard {
 }
 
 /// A number from 0 to 1, the same every run.
-fn next(state: &mut u64) -> f32 {
+pub(super) fn next(state: &mut u64) -> f32 {
     *state = state
         .wrapping_mul(6_364_136_223_846_793_005)
         .wrapping_add(1_442_695_040_888_963_407);

@@ -228,8 +228,11 @@ impl CpuLaps {
 /// How many items ray tracing saw in a frame, for [`crate::RenderStats`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct RayTracingStats {
-    /// Items in the TLAS.
+    /// Items in the TLAS (its slots).
     pub instances: u32,
+    /// The TLAS's instances: items with one of their own, groups and
+    /// bundles (what wgpu walks each time it builds the TLAS).
+    pub tlas_instances: u32,
     /// Meshes with a built BLAS.
     pub meshes: u32,
     /// Their triangles.
@@ -984,6 +987,7 @@ impl RayScene {
         let built = self.blases.values().filter(|entry| entry.built);
         self.stats = RayTracingStats {
             instances: count,
+            tlas_instances: self.instances.len() as u32,
             meshes: built.clone().count() as u32,
             triangles: built
                 .map(|entry| u64::from(entry.size.index_count.unwrap_or(0) / 3))
