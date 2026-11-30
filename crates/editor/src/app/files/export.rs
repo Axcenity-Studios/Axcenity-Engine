@@ -97,10 +97,13 @@ impl EditorApp {
                 return;
             }
         };
+        let steam_sdk = (!self.steam_sdk.trim().is_empty())
+            .then(|| std::path::PathBuf::from(self.steam_sdk.trim()));
         let profile = Profile {
             name: &profile_name,
             settings: &settings,
             world: Some(&self.world),
+            steam_sdk: steam_sdk.as_deref(),
         };
         let archive = needs_archive(target);
         let built = match build_game_with(&folder, destination, target, &player, archive, &profile)
@@ -128,6 +131,9 @@ impl EditorApp {
         for note in &built.notes {
             self.output
                 .warning(format!("{note} The build uses Axcenity's in its place."));
+        }
+        if let Some(note) = &built.steam_note {
+            self.output.warning(note.clone());
         }
         if let Some(reason) = &built.unsigned {
             self.output.warning(format!(
