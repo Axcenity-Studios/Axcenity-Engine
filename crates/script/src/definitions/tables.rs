@@ -3520,6 +3520,87 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         },
     ),
     (
+        ClassName::Terrain,
+        Function {
+            name: "GetHeightAt",
+            doc: "The ground's height (world Y) under `position`'s X and Z, blended between samples as it's drawn and collided with. nil off the terrain or over a hole.",
+            params: &[("position", "Vector3")],
+            returns: "number?",
+        },
+    ),
+    (
+        ClassName::Terrain,
+        Function {
+            name: "GetNormalAt",
+            doc: "The way the ground faces under `position`'s X and Z: one stud long, pointing up out of it. nil off the terrain or over a hole.",
+            params: &[("position", "Vector3")],
+            returns: "Vector3?",
+        },
+    ),
+    (
+        ClassName::Terrain,
+        Function {
+            name: "GetSlopeAt",
+            doc: "How steep the ground is under `position`'s X and Z, in degrees: 0 is flat, 90 a wall. The same slope TerrainLayer, Biome and ScatterRule conditions read. nil off the terrain or over a hole.",
+            params: &[("position", "Vector3")],
+            returns: "number?",
+        },
+    ),
+    (
+        ClassName::Terrain,
+        Function {
+            name: "IsHoleAt",
+            doc: "Whether the ground under `position`'s X and Z is cut out (the Terrain Studio's Holes tool). False off the terrain.",
+            params: &[("position", "Vector3")],
+            returns: "boolean",
+        },
+    ),
+    (
+        ClassName::Terrain,
+        Function {
+            name: "GetMaterialAt",
+            doc: "The TerrainLayer covering the most of the ground at the sample nearest `position`'s X and Z, painted or placed by its automatic rule: such as a footstep sound's material. nil off the terrain or with no TerrainLayer.",
+            params: &[("position", "Vector3")],
+            returns: "TerrainLayer?",
+        },
+    ),
+    (
+        ClassName::Terrain,
+        Function {
+            name: "GetMaterialWeightsAt",
+            doc: "How much of each TerrainLayer covers the ground at the sample nearest `position`'s X and Z, from 0 to 1 and adding up to 1, keyed by the layer. Layers with none there are left out; empty off the terrain.",
+            params: &[("position", "Vector3")],
+            returns: "{ [TerrainLayer]: number }",
+        },
+    ),
+    (
+        ClassName::Terrain,
+        Function {
+            name: "GetBiomeAt",
+            doc: "The Biome covering the most of the ground at the sample nearest `position`'s X and Z. nil off the terrain, or where no Biome is.",
+            params: &[("position", "Vector3")],
+            returns: "Biome?",
+        },
+    ),
+    (
+        ClassName::Terrain,
+        Function {
+            name: "GetWaterLevelAt",
+            doc: "The world Y of the water's surface at rest over the ground under `position`'s X and Z: water painted there, or the Terrain's own Water where the ground is below WaterLevel, whichever is higher. nil where there's no water (or off the terrain). Waves rise and fall up to WaveHeight about it.",
+            params: &[("position", "Vector3")],
+            returns: "number?",
+        },
+    ),
+    (
+        ClassName::Terrain,
+        Function {
+            name: "IsUnderwater",
+            doc: "Whether `position` is below the water's surface at rest there (GetWaterLevelAt), such as for a swimming check.",
+            params: &[("position", "Vector3")],
+            returns: "boolean",
+        },
+    ),
+    (
         ClassName::AnimationTrack,
         Function {
             name: "Play",

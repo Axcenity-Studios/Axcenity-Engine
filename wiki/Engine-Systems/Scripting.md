@@ -83,7 +83,7 @@ S10k's 200 scripts cost about 0.02 ms in Scripts and ~1.4 ms in Heartbeat; scrip
 
 - No per-script memory limit; long-running C functions (a huge `string.rep`) aren't interrupted by the watchdog (`docs/scripting/sandbox.md`).
 - `task.defer` runs at the next step (Roblox: later in the same frame); a message with no handler is dropped (Roblox queues it); `ContextActionResult.Pass` and touch buttons not implemented.
-- Editor actions that aren't properties are reached only where a method exists. As of 2026-11-30 (audit `docs/research/scripting-coverage.md`): every Instance property is scriptable and documented by construction, but Terrain has no methods yet (SC2, SC3), the Weather inspector's presets and the weather at a point aren't scriptable (SC4), and the newer classes lack API Reference examples (SC5).
+- Editor actions that aren't properties are reached only where a method exists. As of 2026-11-30 (audit `docs/research/scripting-coverage.md`): every Instance property is scriptable and documented by construction, Terrain can be read (SC2) but not yet edited (SC3), the Weather inspector's presets and the weather at a point aren't scriptable (SC4), and the newer classes lack API Reference examples (SC5).
 - `script` is still large; L7 moved the self-contained gameplay systems out ([Gameplay systems](Gameplay-Systems.md)). Hosts must build runtimes with `axcenity_sim::script_runtime()` to get them.
 
 ## Development guidance
