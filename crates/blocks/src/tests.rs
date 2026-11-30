@@ -172,6 +172,7 @@ fn statement_index(kind: &BlockKind) -> Option<usize> {
         BlockKind::HostGame { .. } => 74,
         BlockKind::JoinGame { .. } => 75,
         BlockKind::LeaveGame => 76,
+        BlockKind::InviteSteamFriends => 157,
         BlockKind::SetNetworkOwner { .. } => 77,
         BlockKind::SetNetworkOwnershipAuto { .. } => 78,
         BlockKind::KickPlayer { .. } => 79,
@@ -254,7 +255,7 @@ fn statement_index(kind: &BlockKind) -> Option<usize> {
         BlockKind::ForEachRow { .. } => 156,
     })
 }
-const STATEMENT_COUNT: usize = 157;
+const STATEMENT_COUNT: usize = 158;
 
 /// One of each statement block, with the Lua it must produce.
 fn every_statement() -> Vec<(BlockKind, &'static str)> {
@@ -762,6 +763,10 @@ fn every_statement() -> Vec<(BlockKind, &'static str)> {
             "NetworkService:Join(\"192.168.1.20:47800\")",
         ),
         (BlockKind::LeaveGame, "NetworkService:Disconnect()"),
+        (
+            BlockKind::InviteSteamFriends,
+            "NetworkService:InviteFriends()",
+        ),
         (
             BlockKind::PlayCutscene {
                 sequence: "Intro".to_owned().into(),
