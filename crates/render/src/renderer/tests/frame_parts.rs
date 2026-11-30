@@ -82,3 +82,43 @@ fn a_ray_traced_frame_recorded_in_parts_is_the_picture_one_encoder_draws() {
     assert!(buffers >= 3, "{buffers} command buffers");
     assert!(one == parts, "the pictures differ");
 }
+
+#[test]
+fn motion_history_beside_the_ray_traced_scene_draws_the_same_pictures() {
+    let Some((device, queue)) = ray_test_device() else {
+        return;
+    };
+    // Temporal anti-aliasing keeps motion history; ray traced shadows
+    // prepare the ray traced scene: the two run side by side.
+    let settings = crate::GraphicsSettings {
+        anti_aliasing: Some(crate::AntiAliasing::Taa),
+        ray_traced_shadows: Some(RayTracedShadows::High),
+        ..crate::GraphicsSettings::default()
+    };
+    let pictures_of = |beside: bool| {
+        let mut renderer = TextureRenderer::new(&device, &queue, 128, 96);
+        renderer.set_graphics(&settings);
+        renderer.scene.motion_beside_rays = beside;
+        let mut list = scene();
+        let mut pictures = Vec::new();
+        // The balls move each frame, so the motion vectors and the ray
+        // traced scene both change.
+        for frame in 0..4 {
+            for (index, item) in list.items.iter_mut().enumerate().skip(1) {
+                if index % 3 == 1 {
+                    item.transform.w_axis.x += 0.3;
+                }
+            }
+            list.time = frame as f32 / 60.0;
+            renderer.render(&list).unwrap();
+            pictures.push(renderer.read_pixels());
+        }
+        assert!(renderer.stats().ray_tracing.instances > 0);
+        pictures
+    };
+    let after = pictures_of(false);
+    let beside = pictures_of(true);
+    for (frame, (after, beside)) in after.iter().zip(&beside).enumerate() {
+        assert!(after == beside, "frame {frame} differs");
+    }
+}

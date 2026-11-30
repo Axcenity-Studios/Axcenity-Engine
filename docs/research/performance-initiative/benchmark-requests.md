@@ -218,3 +218,18 @@ The 2026-11-28 runs had Axcenity and Unity at 2560 × 1405 (GNOME's window) and 
 - **Runs**: as above
 - **Metrics**: the table "Within the frame's thread's sections, by step" (median and p95 of each step), the Ray traced scene section and the frame thread's total, `traced instances` and (after only) `TLAS instances`, fps and 1% low, GPU frame
 - **Output**: a before/after table of the medians; pass when the section drops and no other section or the 1% low gets worse by more than the thresholds (3% median, 5% 1% low)
+
+### R16: motion history beside the ray traced scene (PI-18)
+
+- **Asked by**: performance initiative (PI-18), 2026-11-30; **for**: [README.md](README.md) PI-18
+- **Why**: R15 showed Overgrown Street's frame thread (27.5 to 28.0 ms) only just over its GPU frame (26 ms). Motion history (1.9 ms there) now runs on a renderer thread while the frame's thread prepares the ray traced scene (`parallel::beside`); `AXCENITY_MOTION_BESIDE_RAYS=0` runs them one after the other, as before.
+- **Commit or branch**: `perf/ray-still-cache` (record its sha); one build serves both
+- **Build**: `cargo build --release -p axcenity-player`
+- **Command**: R13's run for Overgrown Street at the spawn and R10's Homestead tour, `gi-high-hw.json`, with `AXCENITY_MOTION_BESIDE_RAYS=0` and unset, alternated, three runs each, without `AXCENITY_RAY_STEP_TIMES`
+- **Scene and camera**: Overgrown Street at the spawn; Desert Homestead's tour
+- **Resolution**: 2560 × 1373 in a headless mutter, as R9
+- **Graphics settings**: RP2's `gi-high-hw.json` (TAA on, so motion history runs)
+- **Warm-up**: `--bench`'s own
+- **Runs**: as above
+- **Metrics**: the frame thread's total and its sections (Motion history and Ray traced scene above all), GPU frame, fps, 1% low, bound
+- **Output**: a before/after table per scene; pass when the frame thread drops and fps or 1% low get no worse than the thresholds (3% median, 5% 1% low)

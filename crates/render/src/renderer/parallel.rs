@@ -63,6 +63,36 @@ pub(super) fn shared<R: Send>(job: impl FnOnce() -> R + Send) -> R {
     }
 }
 
+/// Runs `side` on one of the renderer's threads while `main` runs on the
+/// calling thread, and returns both: two parts of a frame that read and
+/// write different things, side by side (`main` may use what only the
+/// calling thread may, as the GPU timer). Called from a thread of a pool
+/// already (the tests' one-thread pool), they run one after the other.
+pub(super) fn beside<A: Send, B>(
+    side: impl FnOnce() -> A + Send,
+    main: impl FnOnce() -> B,
+) -> (A, B) {
+    if rayon::current_thread_index().is_some() {
+        let main = main();
+        return (side(), main);
+    }
+    let mut side_result = None;
+    let slot = &mut side_result;
+    let main = match pool() {
+        Some(pool) => pool.in_place_scope(move |scope| {
+            scope.spawn(move |_| *slot = Some(side()));
+            main()
+        }),
+        None => rayon::in_place_scope(move |scope| {
+            scope.spawn(move |_| *slot = Some(side()));
+            main()
+        }),
+    };
+    // `in_place_scope` returns only once `side` has.
+    let side = side_result.expect("the side job ran");
+    (side, main)
+}
+
 /// The most items one thread takes at a time.
 const PART: usize = 512;
 

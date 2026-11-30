@@ -265,7 +265,7 @@ fn air_under_clouds(light: Vec3, clouds: &crate::draw_list::Clouds) -> Vec3 {
     if share <= 0.0 {
         return light;
     }
-    let tint = Vec3::from(linear_color(clouds.color));
+    let tint = linear_color(clouds.color);
     let tint_luma = tint.dot(LUMA);
     if tint_luma <= 1e-4 || !tint_luma.is_finite() {
         return light;
