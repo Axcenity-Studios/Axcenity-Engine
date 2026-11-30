@@ -189,7 +189,7 @@ fn combining_parts_cuts_out_the_negated_ones_in_the_first_part_s_frame() {
     assert!((combined.size - Vec3::new(12.0, 8.0, 1.0)).length() < 1e-4);
     assert!(close(combined.mesh.volume(), 96.0 - 24.0, 1e-4));
     // A look for the wall and one for the doorway's sides.
-    assert_eq!(combined.materials.len(), 2);
+    assert_eq!(combined.looks.len(), 2);
 
     // Saved, it loads at its size, and combines again as a model.
     let path = save_union(&project, &assets, "Wall", &combined).unwrap();
@@ -218,22 +218,19 @@ fn combining_parts_cuts_out_the_negated_ones_in_the_first_part_s_frame() {
 }
 
 #[test]
-fn a_part_that_isn_t_closed_or_can_t_be_meshed_is_refused_with_why() {
-    let project = temp_project("refused");
+fn a_mesh_part_with_a_hole_and_a_capsule_combine_with_parts() {
+    let project = temp_project("open-mesh");
     let assets = Assets::new(&project);
-    // An open box: one face missing.
+    // An open box: its top missing, as a model.
     let mut open = Mesh::block(Vec3::ONE);
-    open.triangles.truncate(10);
+    open.triangles.retain(|t| {
+        t.corners
+            .iter()
+            .any(|&k| open.positions[k as usize].y < 0.0)
+    });
+    assert!(open.open_edges() > 0);
     std::fs::create_dir_all(project.join("assets/models")).unwrap();
-    let plain = GlbMaterial {
-        name: "Plain".into(),
-        base_color: [1.0; 4],
-        metallic: 0.0,
-        roughness: 0.5,
-        emissive: [0.0; 3],
-        blend: false,
-        base_color_texture: None,
-    };
+    let plain = crate::glb::plain_material();
     let bytes = write_glb(&[open], std::slice::from_ref(&plain), &plain);
     std::fs::write(project.join("assets/models/open.glb"), bytes).unwrap();
 
@@ -245,29 +242,291 @@ fn a_part_that_isn_t_closed_or_can_t_be_meshed_is_refused_with_why() {
         Vec3::ONE * 2.0,
         Vec3::ZERO,
     );
-    let mesh = part(
+    // Half in the block, half out along +X.
+    let cup = part(
         &mut world,
         "Cup",
         ClassName::MeshPart,
         Vec3::ONE,
-        Vec3::ZERO,
+        Vec3::new(1.0, 0.0, 0.0),
     );
     world
         .set_property(
-            mesh,
+            cup,
             "MeshId",
             Value::String("assets/models/open.glb".into()),
         )
         .unwrap();
-    let err = combine_parts(&world, &assets, &[block, mesh], Operation::Union).unwrap_err();
-    assert!(err.contains("`Cup` isn't a closed solid"), "{err}");
+    let combined = combine_parts(&world, &assets, &[block, cup], Operation::Union).unwrap();
+    let mesh = &combined.mesh;
+    // Nothing is left inside the block, and the cup's part outside it is.
+    let at = |p: Vec3| p + combined.position;
+    for triangle in &mesh.triangles {
+        let middle = triangle
+            .corners
+            .iter()
+            .map(|&k| at(mesh.positions[k as usize]))
+            .sum::<Vec3>()
+            / 3.0;
+        assert!(middle.abs().max_element() > 1.0 - 1e-4, "{middle}");
+    }
+    let (min, max) = mesh.bounds();
+    assert!(
+        (at(max) - Vec3::new(1.5, 1.0, 1.0)).length() < 1e-4,
+        "{}",
+        at(max)
+    );
+    assert!((at(min) + Vec3::ONE).length() < 1e-4);
 
+    // A Capsule is a solid like the other shapes.
     world
         .set_property(block, "Shape", Value::PartType(PartType::Capsule))
         .unwrap();
-    let err = combine_parts(&world, &assets, &[block], Operation::Union).unwrap_err();
-    assert!(err.contains("Capsules can't be combined"), "{err}");
+    let pill = part(
+        &mut world,
+        "Pill",
+        ClassName::Part,
+        Vec3::new(4.0, 1.0, 1.0),
+        Vec3::new(0.0, 3.0, 0.0),
+    );
+    world
+        .set_property(pill, "Shape", Value::PartType(PartType::Capsule))
+        .unwrap();
+    let solid = solid_of(&world, &assets, pill).unwrap();
+    assert_eq!(solid.mesh.open_edges(), 0);
+    let _ = std::fs::remove_dir_all(&project);
+}
 
+#[test]
+fn a_capsule_is_closed_and_as_big_as_a_cylinder_with_two_half_balls() {
+    let capsule = Mesh::capsule(Vec3::new(4.0, 2.0, 2.0));
+    assert_eq!(capsule.open_edges(), 0);
+    let (min, max) = capsule.bounds();
+    assert!((min - Vec3::new(-2.0, -1.0, -1.0)).length() < 1e-5, "{min}");
+    assert!((max - Vec3::new(2.0, 1.0, 1.0)).length() < 1e-5, "{max}");
+    // A 2-long cylinder of radius 1 and a ball of radius 1, a little less
+    // as flat facets.
+    let expected = PI * 2.0 + 4.0 / 3.0 * PI;
+    let volume = capsule.volume();
+    assert!(volume > 0.95 * expected && volume <= expected, "{volume}");
+    // No longer than it's wide: a ball.
+    let ball = Mesh::capsule(Vec3::new(1.0, 2.0, 2.0));
+    assert_eq!(ball.open_edges(), 0);
+    assert!(ball.volume() > 0.0);
+}
+
+/// `mesh`'s triangles with their surface set to `surface`, moved by `by`.
+fn piece(mesh: Mesh, surface: u32, by: Vec3) -> Mesh {
+    with_surface(moved(mesh, by), surface)
+}
+
+/// The area of `mesh`'s triangles of surface `surface`.
+fn area_of(mesh: &Mesh, surface: u32) -> f32 {
+    mesh.triangles
+        .iter()
+        .filter(|t| t.surface == Surface::Outer(surface))
+        .map(|t| {
+            let [a, b, c] = t.corners.map(|k| mesh.positions[k as usize]);
+            (b - a).cross(c - a).length() / 2.0
+        })
+        .sum()
+}
+
+/// `a` and `b`'s triangles in one mesh, nothing combined.
+fn both(a: &Mesh, b: &Mesh) -> Mesh {
+    let mut mesh = a.clone();
+    let first = mesh.positions.len() as u32;
+    mesh.positions.extend(&b.positions);
+    mesh.normals.extend(&b.normals);
+    mesh.uvs.extend(&b.uvs);
+    mesh.triangles.extend(b.triangles.iter().map(|t| Triangle {
+        corners: t.corners.map(|k| k + first),
+        surface: t.surface,
+    }));
+    mesh
+}
+
+/// A flat square sheet of side `side` in the XZ plane, facing up, with no
+/// inside.
+fn sheet(side: f32) -> Mesh {
+    let mut block = Mesh::block(Vec3::new(side, 1.0, side));
+    block.triangles.retain(|t| {
+        t.corners
+            .iter()
+            .all(|&k| block.positions[k as usize].y > 0.0)
+    });
+    for position in &mut block.positions {
+        position.y = 0.0;
+    }
+    block
+}
+
+#[test]
+fn an_open_sheet_cuts_nothing_but_loses_its_part_inside_a_solid() {
+    let ground = piece(sheet(6.0), 1, Vec3::ZERO);
+    let block = piece(Mesh::block(Vec3::splat(2.0)), 0, Vec3::ZERO);
+    assert!(!ground.is_clean_solid());
+    let union = boolean(&block, &ground, Operation::Union);
+    // The block is all there: its six sides of 4 each.
+    assert!(
+        close(area_of(&union, 0), 24.0, 1e-4),
+        "{}",
+        area_of(&union, 0)
+    );
+    // The sheet, less the 2×2 square inside the block.
+    assert!(
+        close(area_of(&union, 1), 36.0 - 4.0, 1e-4),
+        "{}",
+        area_of(&union, 1)
+    );
+    // Either way round.
+    let union = boolean(&ground, &block, Operation::Union);
+    assert!(close(area_of(&union, 0), 24.0, 1e-4));
+    assert!(close(area_of(&union, 1), 32.0, 1e-4));
+    // Cutting with a sheet takes nothing away.
+    let cut = boolean(&block, &ground, Operation::Subtract);
+    assert!(close(area_of(&cut, 0), 24.0, 1e-4));
+    assert!(close(area_of(&cut, 1), 0.0, 1e-4));
+}
+
+#[test]
+fn a_cutter_with_a_hole_where_it_sticks_out_still_cuts_a_doorway() {
+    let wall = piece(Mesh::block(Vec3::new(12.0, 8.0, 1.0)), 0, Vec3::ZERO);
+    // The door's front face (+Z), well out of the wall, is missing.
+    let mut door = piece(
+        Mesh::block(Vec3::new(4.0, 6.0, 3.0)),
+        1,
+        Vec3::new(0.0, -1.0, 0.0),
+    );
+    door.triangles.retain(|t| {
+        !t.corners
+            .iter()
+            .all(|&k| door.positions[k as usize].z > 1.0)
+    });
+    assert!(door.open_edges() > 0);
+    let result = boolean(&wall, &door, Operation::Subtract);
+    assert_eq!(result.open_edges(), 0);
+    assert!(
+        close(result.volume(), 96.0 - 24.0, 1e-4),
+        "{}",
+        result.volume()
+    );
+}
+
+#[test]
+fn overlapping_and_nested_shells_count_as_the_solid_they_make() {
+    // Two crossing blocks in one mesh, not unioned: a small block in
+    // their overlap is inside, so a union leaves none of it.
+    let crossing = both(
+        &Mesh::block(Vec3::new(4.0, 2.0, 2.0)),
+        &Mesh::block(Vec3::new(2.0, 4.0, 2.0)),
+    );
+    let crossing = with_surface(crossing, 0);
+    assert_eq!(crossing.open_edges(), 0);
+    assert!(!crossing.is_clean_solid());
+    let small = piece(Mesh::block(Vec3::splat(0.5)), 1, Vec3::ZERO);
+    let union = boolean(&crossing, &small, Operation::Union);
+    assert!(close(area_of(&union, 1), 0.0, 1e-4));
+
+    // A hollow box: one inside another, facing in. A block in the hollow
+    // is outside the solid, so it stays whole; the hollow's walls stay.
+    let mut inner = Mesh::block(Vec3::splat(4.0));
+    for triangle in &mut inner.triangles {
+        triangle.corners.swap(1, 2);
+    }
+    let mut hollow = with_surface(both(&Mesh::block(Vec3::splat(6.0)), &inner), 0);
+    hollow.tidy_for_combining();
+    assert!(
+        close(hollow.volume(), 216.0 - 64.0, 1e-4),
+        "{}",
+        hollow.volume()
+    );
+    let union = boolean(&hollow, &small, Operation::Union);
+    assert!(
+        close(area_of(&union, 1), 6.0 * 0.25, 1e-4),
+        "{}",
+        area_of(&union, 1)
+    );
+    assert!(close(area_of(&union, 0), 216.0 + 96.0, 1e-4));
+    // Cutting the hollow box out of a block in its hollow takes nothing.
+    let cut = boolean(&small, &hollow, Operation::Subtract);
+    assert!(close(cut.volume(), 0.125, 1e-4), "{}", cut.volume());
+}
+
+#[test]
+fn an_inside_out_model_is_turned_the_right_way_out() {
+    let mut block = Mesh::block(Vec3::splat(2.0));
+    for triangle in &mut block.triangles {
+        triangle.corners.swap(1, 2);
+    }
+    for normal in &mut block.normals {
+        *normal = -*normal;
+    }
+    assert!(block.volume() < 0.0);
+    block.tidy_for_combining();
+    assert!(close(block.volume(), 8.0, 1e-5));
+    // Its normals point out again.
+    for (k, normal) in block.normals.iter().enumerate() {
+        assert!(normal.dot(block.positions[k]) > 0.0, "{normal}");
+    }
+}
+
+#[test]
+fn a_mesh_part_s_textures_in_its_own_folder_stay_linked_in_the_union() {
+    let project = temp_project("textures");
+    let assets = Assets::new(&project);
+    let props = project.join("assets/models/props");
+    std::fs::create_dir_all(&props).unwrap();
+    let png = crate::EmbeddedImage::from_rgba(1, 1, &[200, 120, 40, 255]).unwrap();
+    std::fs::write(props.join("crate.png"), png.png.as_slice()).unwrap();
+    let wood = GlbMaterial {
+        name: "Crate".into(),
+        base_color_texture: Some("crate.png".into()),
+        ..crate::glb::plain_material()
+    };
+    let bytes = write_glb(
+        &[Mesh::block(Vec3::ONE)],
+        std::slice::from_ref(&wood),
+        &wood,
+    );
+    std::fs::write(props.join("crate.glb"), bytes).unwrap();
+
+    let mut world = World::new();
+    let block = part(
+        &mut world,
+        "Block",
+        ClassName::Part,
+        Vec3::ONE * 2.0,
+        Vec3::ZERO,
+    );
+    let crate_part = part(
+        &mut world,
+        "Crate",
+        ClassName::MeshPart,
+        Vec3::ONE * 2.0,
+        Vec3::new(1.0, 1.0, 0.0),
+    );
+    world
+        .set_property(
+            crate_part,
+            "MeshId",
+            Value::String("assets/models/props/crate.glb".into()),
+        )
+        .unwrap();
+    let combined = combine_parts(&world, &assets, &[block, crate_part], Operation::Union).unwrap();
+    assert_eq!(combined.looks.len(), 2);
+    assert!(combined.looks.iter().any(|look| look.has_textures()));
+    let path = save_union(&project, &assets, "Union", &combined).unwrap();
+    assert_eq!(path, "assets/models/Union.union.glb");
+    let text = String::from_utf8_lossy(&std::fs::read(project.join(&path)).unwrap()).into_owned();
+    assert!(text.contains("\"uri\":\"props/crate.png\""), "{text}");
+    let model = assets.model_blocking(&path).expect("it loads");
+    assert!(
+        model
+            .primitives
+            .iter()
+            .any(|p| p.material.base_color_texture.is_some())
+    );
     let _ = std::fs::remove_dir_all(&project);
 }
 
@@ -288,9 +547,10 @@ fn two_blocks_side_by_side_with_one_look_union_into_a_plain_box() {
     let block = |at: Vec3| Solid {
         name: "Block".into(),
         mesh: Mesh::block(Vec3::splat(2.0)),
-        materials: vec![crate::glb::plain_material()],
+        looks: vec![GroupLook::plain_plastic()],
         position: at,
         rotation: Quat::IDENTITY,
+        notes: Vec::new(),
     };
     let combined = combine(
         &[block(Vec3::ZERO), block(Vec3::new(2.0, 0.0, 0.0))],
@@ -351,6 +611,75 @@ fn flat_faces_are_filled_without_needle_thin_triangles_where_they_can_be() {
             let area = (b - a).cross(c - a).length() / 2.0;
             let longest = (b - a).length().max((c - b).length()).max((a - c).length());
             assert!(area / (longest * longest) > 0.02, "{a} {b} {c}");
+        }
+    }
+}
+
+/// The sample projects' imported models, each unioned with a block through
+/// its middle and cut by another: how long it takes and what's left.
+/// `cargo test -p axcenity-mesh-edit --release -- --ignored imported_models --nocapture`
+#[test]
+#[ignore = "a measurement"]
+fn imported_models_combine_with_parts_measured() {
+    let samples = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../samples/projects");
+    for (project, model) in [
+        ("pbr", "assets/models/DamagedHelmet/DamagedHelmet.glb"),
+        ("primitives", "assets/models/AWP.glb"),
+        ("roads", "assets/models/tree.glb"),
+        ("roads", "assets/models/rock.glb"),
+        ("humanoid", "assets/models/Humanoid/Humanoid.glb"),
+    ] {
+        let assets = Assets::new(samples.join(project));
+        let loaded = assets.model_blocking(model).expect("the sample loads");
+        let native = Vec3::from(loaded.size);
+        let mut world = World::new();
+        let mesh = part(&mut world, "Model", ClassName::MeshPart, native, Vec3::ZERO);
+        world
+            .set_property(mesh, "MeshId", Value::String(model.into()))
+            .unwrap();
+        let slab = part(
+            &mut world,
+            "Slab",
+            ClassName::Part,
+            Vec3::new(native.x * 1.5, native.y * 0.2, native.z * 0.5),
+            Vec3::ZERO,
+        );
+        let hole = part(
+            &mut world,
+            "Hole",
+            ClassName::NegateOperation,
+            native * 0.3,
+            native * 0.3,
+        );
+        let solid = solid_of(&world, &assets, mesh).unwrap();
+        let start = std::time::Instant::now();
+        let combined =
+            combine_parts(&world, &assets, &[mesh, slab, hole], Operation::Union).unwrap();
+        println!(
+            "{model}: {} triangles (open edges {}, clean {}) -> {} triangles, {} looks, {:.2?}",
+            solid.mesh.triangles.len(),
+            solid.mesh.open_edges(),
+            solid.mesh.is_clean_solid(),
+            combined.mesh.triangles.len(),
+            combined.looks.len(),
+            start.elapsed()
+        );
+        // With `AXCENITY_SNAPSHOTS`, the result as an `.obj` to look at.
+        if let Some(folder) = std::env::var_os("AXCENITY_SNAPSHOTS") {
+            let mut obj = String::new();
+            for p in &combined.mesh.positions {
+                obj.push_str(&format!("v {} {} {}\n", p.x, p.y, p.z));
+            }
+            for t in &combined.mesh.triangles {
+                let [a, b, c] = t.corners.map(|k| k + 1);
+                obj.push_str(&format!("f {a} {b} {c}\n"));
+            }
+            let name = model
+                .rsplit('/')
+                .next()
+                .unwrap_or(model)
+                .replace(".glb", ".obj");
+            std::fs::write(std::path::Path::new(&folder).join(name), obj).unwrap();
         }
     }
 }

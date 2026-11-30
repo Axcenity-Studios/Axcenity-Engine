@@ -200,7 +200,7 @@ fn step_against_the_world(particles: &mut Particles, world: &World, assets: &Ass
                 hit.map(|hit| axcenity_scene::SurfaceHit {
                     position: hit.position,
                     normal: hit.normal,
-                    leaves: hit.leaves,
+                    plant: hit.plant,
                 })
             })
             .collect()
