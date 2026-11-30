@@ -33,6 +33,7 @@ flowchart LR
 
 - Hosts keep one `UiInteraction`. Layout happens in the player's `draw.ui` / draw-list build and in the editor viewport; editor Play reuses the hit-test layout as `layout`'s first pass (`hit_layout`).
 - Siblings lay out in tree order and draw in `z_order`; `Rotation` turns after layout; `ScrollingFrame` and `overflow` clip.
+- **The default game menu** (2026-11-30) is not engine code: it's UI Instances in the templates (`GameMenu` prefab, `menu.css`, `GameMenu.client.lua`; `docs/project/templates.md`). The engine's part is `GuiService.MenuIsOpen` (free cursor, character held, input processed, overlays not drawn: `OverlayView::menu_open`) and `GuiService:LeaveGame()`. Settings rows bind by name, so developers add or remove settings in the UI Designer without code.
 
 ## Dependencies
 
@@ -50,6 +51,8 @@ flowchart LR
 
 - Stylesheets nest SCSS-style (`&:hover` inside `#play`); `parse_stylesheet` flattens them, so code reading `Stylesheet` rules sees `#play:hover` either way. Code writing a rule for a state or part should nest it with `Stylesheet::nest_point` + `style_panel::add_nested_rule`, and add declarations at `Stylesheet::declarations_end` (above the nested rules), not `rule_end`.
 - Resolve styles through `resolve_styles` / `shared_styles` with the pass's `PseudoClasses`; never walk ancestors yourself.
+- Text is inset by the element's CSS `padding` when it sets one, else 4 px (`paint::text_inset`); `flex-shrink` defaults to 1 as in CSS.
+- Translucent panels blend in linear light: a 94% dark panel still shows ~25% of bright text behind it. Use solid panels where nothing should show through.
 - Keep `render` free of Instances: `ui` produces draw data.
 
 ## Related documentation

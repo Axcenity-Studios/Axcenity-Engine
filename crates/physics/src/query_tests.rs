@@ -552,7 +552,8 @@ fn block_model(material: axcenity_assets::ModelMaterial) -> axcenity_assets::Mod
 }
 
 /// The weather's sky-visibility rays: a hit on a plant's crown (a model
-/// with leaves) says so, so the rays can be cast on through it.
+/// with leaves) says so and where it stands, so the rays can be cast on
+/// through it and snow drifts against its trunk.
 #[test]
 fn a_hit_on_leaves_says_so() {
     let mut world = World::new();
@@ -579,15 +580,18 @@ fn a_hit_on_leaves_says_so() {
     let hits = surface_hits(&world, &assets, None, &[down(0.0), down(10.0), down(20.0)]);
     let crown = hits[0].unwrap();
     assert!(
-        (crown.position.y - 11.0).abs() < 1e-3 && crown.leaves,
+        (crown.position.y - 11.0).abs() < 1e-3
+            && crown
+                .plant
+                .is_some_and(|foot| (foot.y - 5.0).abs() < 1e-3 && foot.x.abs() < 1e-3),
         "{crown:?}"
     );
     let top = hits[1].unwrap();
     assert!(
-        (top.position.y - 11.0).abs() < 1e-3 && !top.leaves,
+        (top.position.y - 11.0).abs() < 1e-3 && top.plant.is_none(),
         "{top:?}"
     );
-    assert!(!hits[2].unwrap().leaves, "the floor");
+    assert!(hits[2].unwrap().plant.is_none(), "the floor");
     // Cast on from just inside the crown, the ray passes out to the floor.
     let under = surface_hits(
         &world,
