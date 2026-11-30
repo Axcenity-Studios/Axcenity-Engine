@@ -1510,9 +1510,19 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
                 ty: "boolean",
                 doc: "If true, UI motion that's only for looks happens at once: CSS transitions, tweens of UI elements, and the Animations and AnimationTracks playing on them jump to where they end (a looping one holds its first frame). Events such as Completed and Stopped still fire.",
             },
+            Field {
+                name: "MenuIsOpen",
+                ty: "boolean",
+                doc: "Set by a game menu's LocalScript while it's open (the templates' GameMenu does): the cursor is free and shown, the character stands still, ProximityPrompts, the hotbar, chat and leaderboard hide, and input reaches the game's scripts with gameProcessedEvent true. This device only; LocalScripts only.",
+            },
         ],
         operators: &[],
-        methods: &[],
+        methods: &[Function {
+            name: "LeaveGame",
+            doc: "Ends the game on this device, as a menu's Leave or Quit button does: the player closes (a joined player leaves the server), and the editor stops Play. LocalScripts only.",
+            params: &[],
+            returns: "()",
+        }],
     },
     ValueType {
         class: "UserGameSettings",
@@ -2317,7 +2327,7 @@ const CENTER_OF_MASS_DOC: &str =
 const CURRENT_PHYSICAL_DOC: &str = "The physical properties in use: `CustomPhysicalProperties`, or its Material's when that's nil. Read-only.";
 const PIVOT_TO_DOC: &str = "Moves and turns it so its pivot is at `target`. A Model's parts all move together and keep their places relative to each other.";
 
-const UNION_ASYNC_DOC: &str = "Joins the part and `parts` into one solid and returns it as a new UnionOperation (its Parent is nil), with this part's look and physics. NegateOperations among `parts` are cut out. The work runs in the background and the script waits for it. Errors, saying why, if a part isn't a closed solid (a Capsule, or a model with holes). `options.CollisionFidelity` sets the union's.";
+const UNION_ASYNC_DOC: &str = "Joins the part and `parts` into one solid and returns it as a new UnionOperation (its Parent is nil), with this part's look and physics. NegateOperations among `parts` are cut out. The work runs in the background and the script waits for it. Parts, MeshParts and unions can be mixed, imported models with holes included; each face keeps its part's look. Errors, saying why, if a part's model can't be loaded. `options.CollisionFidelity` sets the union's.";
 const SUBTRACT_ASYNC_DOC: &str = "Cuts every one of `parts` out of the part and returns what's left as a new UnionOperation (its Parent is nil), with this part's look and physics: a crater where a ball was. The work runs in the background and the script waits for it. Errors, saying why, if a part isn't a closed solid or nothing is left. `options.CollisionFidelity` sets the union's.";
 const INTERSECT_ASYNC_DOC: &str = "Keeps only where the part and all of `parts` overlap, as a new UnionOperation (its Parent is nil), with this part's look and physics. The work runs in the background and the script waits for it. Errors, saying why, if a part isn't a closed solid or they don't overlap. `options.CollisionFidelity` sets the union's.";
 
@@ -3735,6 +3745,33 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
             doc: "Whether `position` is below the water's surface at rest there (GetWaterLevelAt), such as for a swimming check.",
             params: &[("position", "Vector3")],
             returns: "boolean",
+        },
+    ),
+    (
+        ClassName::Weather,
+        Function {
+            name: "ApplyPreset",
+            doc: "Sets this Weather to one of the Weather inspector's one-click presets (see GetPresetNames), easing in over the preset's own time or `seconds`, and the Workspace's GlobalWind to its wind. For the sky and weather together, use Lighting:TransitionToPreset; while one runs it keeps setting the Weather.",
+            params: &[("name", "string"), ("seconds", "number?")],
+            returns: "()",
+        },
+    ),
+    (
+        ClassName::Weather,
+        Function {
+            name: "GetPresetNames",
+            doc: "The names ApplyPreset takes: Clear, Drizzle, Rain, Storm, Light Snow, Heavy Snow, Blizzard and Wet After Rain.",
+            params: &[],
+            returns: "{ string }",
+        },
+    ),
+    (
+        ClassName::Weather,
+        Function {
+            name: "GetWeatherAt",
+            doc: "How wet and snowy it is at `position`, where this Weather is heading, with the WeatherVolumes there blended in as surfaces show them: Wetness and Snow (0 to 1), SnowThickness (studs), Rain and Snowfall (0 to 1, none where a WeatherVolume keeps them off) and Sheltered. Roofs and painted Interior cells aren't counted (they're found from what's drawn): mark a shelter with a WeatherVolume to know it here.",
+            params: &[("position", "Vector3")],
+            returns: "{ Wetness: number, Snow: number, SnowThickness: number, Rain: number, Snowfall: number, Sheltered: boolean }",
         },
     ),
     (

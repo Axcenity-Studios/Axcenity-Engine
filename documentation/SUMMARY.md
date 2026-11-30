@@ -224,6 +224,7 @@
     * [ScatterRule](api/classes/ScatterRule.md)
     * [Biome](api/classes/Biome.md)
     * [TerrainPath](api/classes/TerrainPath.md)
+    * [GrassLayer](api/classes/GrassLayer.md)
     * [BuildingGenerator](api/classes/BuildingGenerator.md)
   * [Data types](api/types.md)
     * [Vector3](api/types/Vector3.md)
