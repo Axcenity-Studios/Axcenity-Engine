@@ -862,6 +862,11 @@ fn block_words(kind: &BlockKind) -> Words {
             "Leaves the game joined, or stops hosting.",
             "A Quit to Menu button.",
         ),
+        B::InviteSteamFriends => (
+            "Invite Steam friends",
+            "Opens Steam's overlay to invite friends to the game this device hosts or joined. Works when the game runs on Steam.",
+            "An Invite Friends button in the pause menu.",
+        ),
         B::SetNetworkOwner { .. } => (
             "Set network owner",
             "Lets one player (or the server) simulate the part's physics.",
