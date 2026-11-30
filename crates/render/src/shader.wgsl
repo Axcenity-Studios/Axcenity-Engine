@@ -1116,8 +1116,8 @@ fn lit_leaf(
     // face up themselves. No water stands on leaves.
     let lie = normalize(mix(shaded.normal, canopy.normal, LEAF_SNOW_CROWN)
         + vec3<f32>(0.0, LEAF_SNOW_LIFT * canopy.openness, 0.0));
-    var weather = weathered_lying(in.world_position, lie, false, false, -1.0, bent, base_color,
-        metalness, rough);
+    var weather = weathered_lying(in.world_position, lie, false, false, true, -1.0, bent,
+        base_color, metalness, rough);
     // A wet leaf has a sheen, never a mirror's shine.
     weather.roughness = max(weather.roughness, min(rough, WET_LEAF_ROUGHNESS));
     // `bent` leans by the crown, not by bumps: no bump shadowing.
