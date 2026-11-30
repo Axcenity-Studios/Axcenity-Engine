@@ -324,6 +324,11 @@ opt-level = 3
 [profile.dev.package.axcenity-nav]
 opt-level = 3
 
+# Growing a tree is heavy number work, and the Tree Studio grows one again
+# on each edit.
+[profile.dev.package.axcenity-procedural]
+opt-level = 3
+
 # Generating a Fracture's pieces cuts the mesh hundreds of times: about 10
 # times faster optimized.
 [profile.dev.package.axcenity-mesh-edit]
