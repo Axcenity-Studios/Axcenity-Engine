@@ -350,3 +350,88 @@ fn the_style_section_draws_under_the_properties() {
     }
     assert!(edits.is_empty(), "drawing alone edits nothing: {edits:?}");
 }
+
+/// The scripts' tabs synced to the dock, as each frame does.
+fn sync_tabs(app: &mut EditorApp) {
+    let (ids, focus, active) = (app.tabs.ids(), app.tabs.take_focus(), app.tabs.active_id());
+    app.layout.sync_scripts(&ids, focus, active);
+}
+
+/// Whether `pane` is the front tab of its leaf in the main window.
+fn in_front(app: &EditorApp, pane: crate::layout::Pane) -> bool {
+    app.layout
+        .dock
+        .iter_leaves()
+        .any(|(_, leaf)| leaf.tabs.get(leaf.active.0) == Some(&pane))
+}
+
+#[test]
+fn styling_in_the_designer_writes_nested_css_behind_it_and_the_css_button_shows_it() {
+    use crate::layout::Pane;
+    let folder = copy_of_example("touched", "ui-styles-css-behind");
+    let mut app = EditorApp::new(Some(&folder));
+    app.layout.open(Pane::UiDesigner);
+    let (_, play) = play_button(&mut app);
+    act(&mut app, built_in(vec![play], "Primary"));
+    sync_tabs(&mut app);
+
+    // The stylesheet changed in its tab, which waits behind the designer.
+    let path = app
+        .project
+        .as_ref()
+        .unwrap()
+        .stylesheets
+        .iter()
+        .find(|sheet| sheet.rule_end("#Play").is_some())
+        .unwrap()
+        .path()
+        .to_owned();
+    let tab = app
+        .tabs
+        .get(&path)
+        .expect("the edit is in its tab, unsaved");
+    let tab_id = tab.id;
+    assert!(tab.unsaved());
+    assert!(app.layout.is_open(Pane::Script(tab_id)));
+    assert!(
+        in_front(&app, Pane::UiDesigner),
+        "the designer stays in front"
+    );
+    assert!(!in_front(&app, Pane::Script(tab_id)));
+
+    // States are written nested in the element's rule, s&box style, and
+    // read back as its own rules.
+    let text = &app.tabs.get(&path).unwrap().text;
+    let play_rule = &text[text.find("#Play {").unwrap()..];
+    let hover = play_rule.find("  &:hover {").expect(text);
+    assert!(hover < play_rule.find("\n}").unwrap(), "{text}");
+    assert!(!text.contains("#Play:hover"), "{text}");
+    assert_eq!(
+        own_value(&app, play, ":hover", "background-color").as_deref(),
+        Some("#2563eb")
+    );
+
+    // A state edit lands in that nested rule.
+    act(
+        &mut app,
+        crate::ui_designer::state_style_action(
+            play,
+            axcenity_ui::UiState::Hover,
+            "opacity",
+            "0.9".into(),
+            false,
+        ),
+    );
+    sync_tabs(&mut app);
+    assert!(in_front(&app, Pane::UiDesigner));
+    assert_eq!(
+        own_value(&app, play, ":hover", "opacity").as_deref(),
+        Some("0.9")
+    );
+    assert!(!app.tabs.get(&path).unwrap().text.contains("#Play:hover"));
+
+    // The CSS button brings it to the front, at Play's rule.
+    act(&mut app, DesignerAction::ShowCss(Some(play)));
+    sync_tabs(&mut app);
+    assert!(in_front(&app, Pane::Script(tab_id)));
+}

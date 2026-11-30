@@ -434,3 +434,243 @@ fn streaming_while_editing_hides_what_is_far_but_never_the_selection() {
     assert!(!streaming.is_hidden(far));
     assert!(streaming.settings().is_none());
 }
+
+#[test]
+fn a_cameras_frustum_is_its_view_shaped_like_the_game_and_never_rolled() {
+    // Straight ahead (-Z), 90° tall and twice as wide: one stud out, the
+    // view is two studs tall and four wide.
+    let corners = camera_corners(Vec3::ZERO, Quat::IDENTITY, 90.0, 2.0, 1.0);
+    let expected = [
+        Vec3::new(-2.0, 1.0, -1.0),
+        Vec3::new(2.0, 1.0, -1.0),
+        Vec3::new(2.0, -1.0, -1.0),
+        Vec3::new(-2.0, -1.0, -1.0),
+    ];
+    for (corner, expected) in corners.iter().zip(expected) {
+        assert!(corner.abs_diff_eq(expected, 1e-4), "{corner} vs {expected}");
+    }
+    // A roll doesn't turn the frustum: the game's view has no roll.
+    let rolled =
+        axcenity_scene::rotation_from_orientation(axcenity_core::Vector3::new(0.0, 0.0, 40.0));
+    let rolled = camera_corners(Vec3::ZERO, rolled, 90.0, 2.0, 1.0);
+    assert!(rolled[0].abs_diff_eq(expected[0], 1e-4));
+    // Turned a quarter left (Y = 90), it looks along -X, up still +Y.
+    let left =
+        axcenity_scene::rotation_from_orientation(axcenity_core::Vector3::new(0.0, 90.0, 0.0));
+    let (forward, _, up) = camera_axes(left);
+    assert!(forward.abs_diff_eq(Vec3::NEG_X, 1e-4), "{forward}");
+    assert!(up.abs_diff_eq(Vec3::Y, 1e-4), "{up}");
+    // Looking straight down still has a frustum, turned the way it faces.
+    let down =
+        axcenity_scene::rotation_from_orientation(axcenity_core::Vector3::new(-90.0, 0.0, 0.0));
+    let (forward, right, up) = camera_axes(down);
+    assert!(forward.y < -0.99 && right.is_finite() && up.is_finite());
+    assert!(up.z < -0.01, "the top of the view is ahead of it: {up}");
+}
+
+/// One frame of the viewport's dragging over a 1280×720 view with the
+/// Select tool and nothing selected, given `events` and whether the
+/// window has the focus. Returns what the drag did, and whether egui
+/// thinks the left button is down after it.
+fn drag_frame(
+    ctx: &egui::Context,
+    viewport: &mut Viewport,
+    world: &World,
+    events: Vec<egui::Event>,
+    focused: bool,
+) -> (DragInput, bool) {
+    let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 720.0));
+    let input = egui::RawInput {
+        screen_rect: Some(rect),
+        events,
+        focused,
+        ..Default::default()
+    };
+    let layout = UiLayout::default();
+    let mut result = None;
+    let _ = crate::theme::run(ctx, input, |ui| {
+        egui::CentralPanel::default()
+            .frame(egui::Frame::NONE)
+            .show(ui, |ui| {
+                let response = ui.allocate_rect(rect, egui::Sense::click_and_drag());
+                let screen = viewport.screen(viewport.camera.to_render_camera(), rect);
+                let ui_scene = UiScene {
+                    layout: &layout,
+                    handles: None,
+                    origin: rect.min,
+                    pixels_per_point: 1.0,
+                    viewport: UiRect {
+                        x: 0.0,
+                        y: 0.0,
+                        width: rect.width(),
+                        height: rect.height(),
+                    },
+                };
+                let chosen = DragSelection {
+                    selected: None,
+                    selection: &[],
+                    modes: Modes::default(),
+                    edit_pivot: false,
+                };
+                let drag = viewport.drag_input(
+                    ui,
+                    &response,
+                    &screen,
+                    world,
+                    chosen,
+                    Some(Tool::Select),
+                    Snap::default(),
+                    &ui_scene,
+                    &[],
+                    &[],
+                );
+                result = Some(drag);
+            });
+    });
+    let left_down = ctx.input(|input| input.pointer.primary_down());
+    (result.expect("drawn"), left_down)
+}
+
+fn button(button: egui::PointerButton, pos: egui::Pos2, pressed: bool) -> egui::Event {
+    egui::Event::PointerButton {
+        pos,
+        button,
+        pressed,
+        modifiers: egui::Modifiers::NONE,
+    }
+}
+
+/// A part at the origin, which the start camera looks at, and the middle
+/// of the 1280×720 view where it's drawn.
+fn part_in_the_middle() -> (World, InstanceId, egui::Pos2) {
+    let mut world = World::new();
+    let part = world.create(ClassName::Part).unwrap();
+    world.set_parent(part, Some(world.workspace())).unwrap();
+    (world, part, egui::pos2(640.0, 360.0))
+}
+
+/// Paul's bug: now and then a right-drag to look around grabbed the part
+/// under the mouse and carried it until the next click. egui had missed the
+/// left button's let-go (here: the window lost the focus while it was
+/// held), so `drag_started_by(Primary)` was true for the right-drag too.
+#[test]
+fn a_right_drag_never_grabs_a_part_even_when_the_left_button_seems_stuck_down() {
+    use egui::PointerButton::{Primary, Secondary};
+    let (world, _, middle) = part_in_the_middle();
+    let moved = |dx: f32| egui::Event::PointerMoved(middle + egui::vec2(dx, 0.0));
+
+    // The left button's let-go lost while another window had the focus.
+    let ctx = egui::Context::default();
+    let mut viewport = Viewport::new();
+    let frames = [
+        (vec![egui::Event::PointerMoved(middle)], true),
+        (vec![button(Primary, middle, true)], true),
+        (vec![egui::Event::WindowFocused(false)], false),
+        (vec![egui::Event::WindowFocused(true)], true),
+        (vec![button(Secondary, middle, true)], true),
+        (vec![moved(20.0)], true),
+        (vec![moved(60.0)], true),
+        (vec![moved(120.0)], true),
+    ];
+    let mut stuck = false;
+    for (events, focused) in frames {
+        let (drag, left_down) = drag_frame(&ctx, &mut viewport, &world, events, focused);
+        assert!(drag.grabbed.is_none() && drag.edit.is_none());
+        assert!(viewport.drag.is_none(), "a right-drag grabbed a part");
+        stuck = left_down;
+    }
+    assert!(stuck, "egui still thinks the left button is down");
+
+    // The left button held (or thought held) when the right one goes down.
+    let ctx = egui::Context::default();
+    let mut viewport = Viewport::new();
+    let frames = [
+        vec![egui::Event::PointerMoved(middle)],
+        vec![button(Primary, middle, true)],
+        vec![button(Secondary, middle, true)],
+        vec![moved(20.0)],
+        vec![moved(60.0)],
+    ];
+    for events in frames {
+        let (drag, _) = drag_frame(&ctx, &mut viewport, &world, events, true);
+        assert!(drag.grabbed.is_none() && drag.edit.is_none());
+        assert!(
+            viewport.drag.is_none(),
+            "grabbed with the right button down"
+        );
+    }
+}
+
+/// A plain left-drag still grabs the part under the mouse, and Escape
+/// stops it so the app can put the part back.
+#[test]
+fn a_left_drag_grabs_a_part_and_escape_cancels_it() {
+    use egui::PointerButton::Primary;
+    let (world, part, middle) = part_in_the_middle();
+    let ctx = egui::Context::default();
+    let mut viewport = Viewport::new();
+    let moved = |dx: f32| egui::Event::PointerMoved(middle + egui::vec2(dx, 0.0));
+    drag_frame(&ctx, &mut viewport, &world, vec![moved(0.0)], true);
+    drag_frame(
+        &ctx,
+        &mut viewport,
+        &world,
+        vec![button(Primary, middle, true)],
+        true,
+    );
+    let mut grabbed = None;
+    for dx in [20.0, 60.0] {
+        let (drag, _) = drag_frame(&ctx, &mut viewport, &world, vec![moved(dx)], true);
+        grabbed = grabbed.or(drag.grabbed);
+    }
+    assert_eq!(grabbed, Some(part));
+    assert!(viewport.drag.is_some(), "the part follows the mouse");
+
+    let escape = egui::Event::Key {
+        key: egui::Key::Escape,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: egui::Modifiers::NONE,
+    };
+    let (drag, _) = drag_frame(&ctx, &mut viewport, &world, vec![escape], true);
+    assert!(drag.cancelled && !drag.released && drag.edit.is_none());
+    assert!(viewport.drag.is_none());
+    // Moving on with the button still held doesn't grab it again.
+    let (drag, _) = drag_frame(&ctx, &mut viewport, &world, vec![moved(90.0)], true);
+    assert!(drag.grabbed.is_none() && viewport.drag.is_none());
+}
+
+/// Losing the focus mid-drag lets the part go where it is, so it can't
+/// follow the mouse back in when the button's let-go was lost.
+#[test]
+fn losing_the_focus_lets_a_dragged_part_go() {
+    use egui::PointerButton::Primary;
+    let (world, _, middle) = part_in_the_middle();
+    let ctx = egui::Context::default();
+    let mut viewport = Viewport::new();
+    let moved = |dx: f32| egui::Event::PointerMoved(middle + egui::vec2(dx, 0.0));
+    drag_frame(&ctx, &mut viewport, &world, vec![moved(0.0)], true);
+    drag_frame(
+        &ctx,
+        &mut viewport,
+        &world,
+        vec![button(Primary, middle, true)],
+        true,
+    );
+    drag_frame(&ctx, &mut viewport, &world, vec![moved(20.0)], true);
+    drag_frame(&ctx, &mut viewport, &world, vec![moved(60.0)], true);
+    assert!(viewport.drag.is_some());
+    let (drag, left_down) = drag_frame(
+        &ctx,
+        &mut viewport,
+        &world,
+        vec![egui::Event::WindowFocused(false)],
+        false,
+    );
+    assert!(left_down, "egui never heard the let-go");
+    assert!(drag.released && !drag.cancelled);
+    assert!(viewport.drag.is_none());
+    let (drag, _) = drag_frame(&ctx, &mut viewport, &world, vec![moved(120.0)], true);
+    assert!(drag.grabbed.is_none() && viewport.drag.is_none());
+}

@@ -1766,7 +1766,7 @@ declare extern type Workspace extends Instance with
 	StreamingMinRadius: number
 	--- Things load out to this many studs, as the network and the machine allow, and unload a bit past it: 1024 by default. Never less than StreamingMinRadius.
 	StreamingTargetRadius: number
-	--- The camera the player sees through. LocalScripts only.
+	--- The camera the player sees through. Set it to a Camera object to look through that Camera (its `Viewpoint`), and to nil to go back to the player's own camera. LocalScripts only.
 	CurrentCamera: Camera
 	--- Seconds of game time elapsed since the session started. Read-only.
 	DistributedGameTime: number
@@ -2219,7 +2219,7 @@ declare extern type UnionOperation extends Instance with
 	function GetMass(self): number
 end
 
---- A Part made negative by Negate (Model ▸ Solid Modeling): shown pink and see-through, and when it's unioned with other parts it cuts itself out of them, as a doorway out of a wall. Negate it again to turn it back into a Part. Everything a Part has.
+--- A part made negative by Negate (Model ▸ Solid Modeling): shown pink and see-through, and when it's unioned with other parts it cuts itself out of them, as a doorway out of a wall. A Part, a MeshPart or a union can be negated (a MeshPart or union is cut as its model, MeshId, and kept inside it); negate it again to turn it back into what it was. Everything a Part has.
 declare extern type NegateOperation extends Instance with
 	--- If true, the part stays where it is. If false, it falls and collides with other parts.
 	Anchored: boolean
@@ -2279,6 +2279,8 @@ declare extern type NegateOperation extends Instance with
 	AngularDrag: number
 	--- Extra spin slowing while its assembly touches anything, so a ball rolls to a stop on the ground but spins on in the air. 0 at first. Welded parts use their root part's.
 	RollingFriction: number
+	--- For a MeshPart or union that was negated: its model, which the negated part is drawn and cut as in place of its Shape. Empty for a negated Part.
+	MeshId: string
 	--- If true, the editor's viewport can't select or change it, and the building tools leave it alone. It has no effect in a running game.
 	Locked: boolean
 	--- Its Position and Orientation as one CFrame. Setting it sets both; it isn't saved itself.
@@ -4121,6 +4123,12 @@ declare extern type Weather extends Instance with
 	--- Manual interior/exterior surface mask cells painted in the editor (format: "x,z:I;x,z:E"). Overrides automatic sky-visibility detection.
 	SurfaceMask: string
 	[string]: any
+	--- Sets this Weather to one of the Weather inspector's one-click presets (see GetPresetNames), easing in over the preset's own time or `seconds`, and the Workspace's GlobalWind to its wind. For the sky and weather together, use Lighting:TransitionToPreset; while one runs it keeps setting the Weather.
+	function ApplyPreset(self, name: string, seconds: number?): ()
+	--- The names ApplyPreset takes: Clear, Drizzle, Rain, Storm, Light Snow, Heavy Snow, Blizzard and Wet After Rain.
+	function GetPresetNames(self): { string }
+	--- How wet and snowy it is at `position`, where this Weather is heading, with the WeatherVolumes there blended in as surfaces show them: Wetness and Snow (0 to 1), SnowThickness (studs), Rain and Snowfall (0 to 1, none where a WeatherVolume keeps them off) and Sheltered. Roofs and painted Interior cells aren't counted (they're found from what's drawn): mark a shelter with a WeatherVolume to know it here.
+	function GetWeatherAt(self, position: Vector3): { Wetness: number, Snow: number, SnowThickness: number, Rain: number, Snowfall: number, Sheltered: boolean }
 end
 
 --- Inside Lighting: lines drawn along the edges of everything solid, around each silhouette and along creases where a surface turns sharply, found on screen from what's drawn, so no part needs any setup. A material file's outline draws a line around its own parts instead (see docs/rendering/stylized.md).
@@ -5159,7 +5167,7 @@ declare extern type Checkpoint extends Instance with
 	[string]: any
 end
 
---- A view of the world. `workspace.CurrentCamera` (LocalScripts only) is the one the player sees through: its `CameraType` says who moves it, and it turns screen points into rays and back. Camera objects placed in the world are named viewpoints, not drawn: `workspace.CurrentCamera.CFrame = workspace.Overlook.CFrame` cuts to one.
+--- A view of the world. `workspace.CurrentCamera` (LocalScripts only) is the one the player sees through: its `CameraType` says who moves it, and it turns screen points into rays and back. Camera objects placed in the world are named viewpoints (shown as icons in the editor, not drawn in the game): `workspace.CurrentCamera = workspace.Overlook` looks through one, following it as it moves or tweens, and `workspace.CurrentCamera = nil` comes back. Sequences cut between them.
 declare extern type Camera extends Instance with
 	--- Where the camera is, in studs.
 	Position: Vector3
@@ -5167,7 +5175,9 @@ declare extern type Camera extends Instance with
 	Orientation: Vector3
 	--- How much it sees from top to bottom, in degrees (1 to 120; 50 to start with). Smaller zooms in.
 	FieldOfView: number
-	--- Its Position and Orientation as one CFrame. `workspace.CurrentCamera.CFrame = viewpoint.CFrame` cuts to a viewpoint; TweenService moves it smoothly.
+	--- If true, the editor's viewport can't select or change it, and the building tools leave it alone. It has no effect in a running game.
+	Locked: boolean
+	--- Its Position and Orientation as one CFrame. `workspace.CurrentCamera.CFrame = viewpoint.CFrame` cuts to a viewpoint once; `workspace.CurrentCamera = viewpoint` keeps looking through it. TweenService moves either smoothly.
 	CFrame: CFrame
 	--- `CurrentCamera` only: the direction it looks in, one stud long. Read-only.
 	LookVector: Vector3
@@ -5179,6 +5189,8 @@ declare extern type Camera extends Instance with
 	Focus: CFrame
 	--- `CurrentCamera` only: the view's size in pixels (the window, or the editor's viewport). Read-only.
 	ViewportSize: Vector2
+	--- `CurrentCamera` only: the Camera object it looks through, or nil. Set it (or `workspace.CurrentCamera = viewpoint`) to switch to a placed Camera: the view takes its CFrame and FieldOfView every frame, so tweening or keying the Camera moves the view. Nil, or setting CameraType, gives the camera back.
+	Viewpoint: Camera?
 	[string]: any
 	--- `CurrentCamera` only: the ray from the camera through pixel `x`, `y` (from the view's top left, like `GetMouseLocation`), starting `depth` studs (0 if left out) in front.
 	function ScreenPointToRay(self, x: number, y: number, depth: number?): Ray
