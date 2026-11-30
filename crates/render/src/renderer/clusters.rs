@@ -195,9 +195,14 @@ impl Clusters {
 
     /// Lets go of clusters not drawn for [`FORGET_AFTER`] frames, and with
     /// them their hold on the items.
+    /// A cluster whose items nothing else holds any more goes at once: the
+    /// scene made its group again (a still part left it), so those items
+    /// can never come back.
     pub(super) fn forget_unused(&mut self, frame: u64) {
-        self.by_address
-            .retain(|_, cluster| frame.saturating_sub(cluster.last_used) < FORGET_AFTER);
+        self.by_address.retain(|_, cluster| {
+            frame.saturating_sub(cluster.last_used) < FORGET_AFTER
+                && Arc::strong_count(&cluster.items) > 1
+        });
     }
 
     #[cfg(test)]
@@ -314,18 +319,23 @@ mod tests {
     #[test]
     fn a_cluster_keeps_its_items_until_it_is_forgotten() {
         let mut clusters = Clusters::default();
+        let held = chunk(vec![plant([0.5; 3], 0.0, 1.0)]);
         let weak = {
             let chunk = chunk(vec![plant([1.0; 3], 0.0, 1.0)]);
-            clusters.of(&[&chunk], 1);
+            clusters.of(&[&chunk, &held], 1);
             Arc::downgrade(&chunk.items)
         };
-        // The scene let go of the group; the cluster still holds its
+        // The scene let go of the first group; the cluster still holds its
         // items, so no other group can turn up at their address.
         assert!(weak.upgrade().is_some());
+        // A group nothing else holds can never come back, and goes at the
+        // next forgetting; one the scene still holds stays a while undrawn.
+        clusters.forget_unused(2);
+        assert_eq!(clusters.len(), 1);
+        assert!(weak.upgrade().is_none());
         clusters.forget_unused(1 + FORGET_AFTER - 1);
         assert_eq!(clusters.len(), 1);
         clusters.forget_unused(1 + FORGET_AFTER);
         assert_eq!(clusters.len(), 0);
-        assert!(weak.upgrade().is_none());
     }
 }
