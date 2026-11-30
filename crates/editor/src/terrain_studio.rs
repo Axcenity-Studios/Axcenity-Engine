@@ -24,6 +24,7 @@ mod presets;
 mod tabs;
 
 pub(crate) mod biomes;
+pub(crate) mod grass;
 mod layers;
 pub(crate) mod scatter;
 mod tiles;
@@ -53,6 +54,7 @@ use crate::widgets::{self, Role};
 
 pub use axcenity_editor_tools::terrain_tool::TerrainTool;
 pub use biomes::{BiomePreset, biome_of};
+pub use grass::GrassPreset;
 pub use presets::{LayerPreset, layers_for};
 pub use scatter::{RulePreset, scatter_rules};
 pub use tabs::StudioTab;
@@ -169,6 +171,8 @@ pub enum TerrainAction {
     /// Add ScatterRules from these presets to the end, as one undo step
     /// with this label.
     AddScatterRules(Vec<RulePreset>, String),
+    /// Add a GrassLayer from this preset to the end, as an undo step.
+    AddGrass(GrassPreset),
     /// Generate the landscape of world preset N (of the context's list);
     /// applying the preview also sets up its objects and water.
     GenerateWorldPreset(usize),
@@ -522,6 +526,7 @@ impl TerrainStudio {
                             self.layers_section(ui, cx, terrain, painting, &mut actions);
                             self.biomes_section(ui, cx, terrain, &mut actions);
                             self.scatter_section(ui, cx, terrain, &mut actions);
+                            self.grass_section(ui, cx, terrain, &mut actions);
                             self.view_section(ui);
                         }
                         StudioTab::Terrain => {

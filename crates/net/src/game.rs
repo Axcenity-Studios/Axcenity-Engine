@@ -31,6 +31,7 @@ use crate::replicate::{LevelState, Replicator, Update, apply};
 use crate::secure::{Secured, ServerCert, TokenRequest, TokenRules, Trust, short, split_join_link};
 use crate::session::{Host, HostSettings, Join, SessionEvent};
 use crate::streaming::{PeerStream, Streams};
+use crate::terrain_sync::{self, TerrainSync};
 use crate::transport::{Client, Conditions, LinkStats, Server};
 use crate::wire::{WireKind, WireMessage};
 use crate::{DEFAULT_PORT, DISCOVERY_PORT};
@@ -123,6 +124,9 @@ pub struct Network {
     replicator: Replicator,
     /// Players who joined and haven't been sent the world yet, by id.
     need_snapshot: BTreeSet<u32>,
+    /// The Terrain chunks server Scripts changed that each player still
+    /// needs, while hosting (scripting coverage SC3).
+    terrain: TerrainSync,
     /// The code to start again once joined (see [`ScriptCode`]).
     client_scripts: Vec<ScriptCode>,
     /// Seconds since the session started: the server's clock, which
@@ -269,6 +273,7 @@ impl Network {
             log: Vec::new(),
             replicator: Replicator::default(),
             need_snapshot: BTreeSet::new(),
+            terrain: TerrainSync::default(),
             client_scripts: Vec::new(),
             clock: 0.0,
             seconds: 0.0,
@@ -1583,6 +1588,15 @@ impl Network {
                     .retain(|peer, _| self.players.contains_key(peer));
                 self.driven
                     .retain(|peer, _| self.players.contains_key(peer));
+                // Terrain server Scripts changed (SC3): everyone in the
+                // game needs it; who joins now gets it after their snapshot.
+                let edited = scripts.take_terrain_edits();
+                let joined = self
+                    .players
+                    .keys()
+                    .copied()
+                    .filter(|peer| !self.need_snapshot.contains(peer));
+                self.terrain.edited(&edited, joined);
                 for peer in std::mem::take(&mut self.need_snapshot) {
                     let Some(&you) = self.players.get(&peer) else {
                         continue;
@@ -1616,6 +1630,14 @@ impl Network {
                         .map_or(parts.as_slice(), PeerStream::parts);
                     self.motion
                         .insert(peer, MotionSender::new(world, theirs, self.motion_budget));
+                    self.terrain.joined(peer, scripts.all_terrain_edits());
+                }
+                self.terrain.retain(|peer| self.players.contains_key(&peer));
+                for &peer in self.players.keys() {
+                    let chunks = self.terrain.take(world, peer);
+                    if !chunks.is_empty() {
+                        host.send_to(peer, &Message::TerrainPatch { chunks });
+                    }
                 }
                 // Then each player's share of the parts that moved.
                 for (&peer, sender) in &mut self.motion {
@@ -1816,6 +1838,13 @@ impl Network {
                     if self.rejoining.take().is_some() {
                         self.rejoins += 1;
                         self.log.push("Rejoined the game.".to_owned());
+                    }
+                }
+            }
+            SessionEvent::TerrainPatch(chunks) => {
+                if !self.is_hosting() {
+                    for chunk in &chunks {
+                        terrain_sync::apply(world, chunk);
                     }
                 }
             }

@@ -5,12 +5,14 @@
 //! Terrain and Blend into Terrain (`terrain_objects.rs`, procedural worlds
 //! PW5).
 //!
-//! Union and Intersect combine the selected parts with `mesh_edit` and save
-//! the result as `assets/models/<name>.union.glb` (the file stays when the
-//! step is undone, like a Fracture's pieces). The new UnionOperation takes
-//! the first part's place, and the parts go inside it, out of the world,
-//! for Separate. A boolean that fails (a part that isn't closed, nothing
-//! left) says why in Output and changes nothing.
+//! Union and Intersect combine the selected parts, Parts, MeshParts and
+//! unions in any mix, with `mesh_edit` and save the result as
+//! `assets/models/<name>.union.glb` (the file stays when the step is
+//! undone, like a Fracture's pieces). Each face keeps the look of the part
+//! it came from, textures and all. The new UnionOperation takes the first
+//! part's place, and the parts go inside it, out of the world, for
+//! Separate. A boolean that fails (nothing left, a model that can't be
+//! loaded) says why in Output and changes nothing.
 
 use axcenity_core::{ClassName, InstanceId, Value, World};
 use axcenity_mesh_edit::Operation;
@@ -78,16 +80,17 @@ impl SolidAction {
     pub fn hover(self) -> &'static str {
         match self {
             SolidAction::Union => {
-                "Join the selected parts into one solid, a UnionOperation. Negated parts are cut \
-                 out of it. Separate gives the parts back."
+                "Join the selected parts (Parts, MeshParts and unions, in any mix) into one \
+                 solid, a UnionOperation; each face keeps its part's look. Negated parts are \
+                 cut out of it. Separate gives the parts back."
             }
             SolidAction::Negate => {
                 "Make the selected Parts negative (pink and see-through): unioned with other \
                  parts, they cut themselves out. Negate again to turn them back."
             }
             SolidAction::Intersect => {
-                "Keep only where the selected parts all overlap, as a UnionOperation. Negated \
-                 parts are cut out of it."
+                "Keep only where the selected parts (Parts, MeshParts and unions) all overlap, \
+                 as a UnionOperation. Negated parts are cut out of it."
             }
             SolidAction::Separate => {
                 "Break the selected UnionOperations back into the parts they were made of."
@@ -215,16 +218,21 @@ impl EditorApp {
                 .warning("Open or save a project first: the solid is saved in it.");
             return;
         };
-        let combined =
-            match axcenity_mesh_edit::combine_parts(&self.world, &self.assets, &parts, operation) {
-                Ok(combined) => combined,
-                Err(problem) => {
-                    self.output.warning(format!(
-                        "Could not {verb} the parts: {problem}. Nothing was changed."
-                    ));
-                    return;
-                }
-            };
+        let combined = match axcenity_mesh_edit::combine_parts_with(
+            &self.world,
+            &self.assets,
+            &parts,
+            operation,
+            super::group_mesh::built_in_embedded,
+        ) {
+            Ok(combined) => combined,
+            Err(problem) => {
+                self.output.warning(format!(
+                    "Could not {verb} the parts: {problem}. Nothing was changed."
+                ));
+                return;
+            }
+        };
         let first = parts[0];
         let Some(place) = history::place_of(&self.world, first) else {
             return;
@@ -281,6 +289,24 @@ impl EditorApp {
         for (name, value) in properties {
             let _ = self.world.set_property(union, name, value);
         }
+        // A SurfaceAppearance for each look that needs maps glTF can't
+        // hold, matched by its MaterialName, as Group as Mesh does.
+        for look in &combined.looks {
+            if let Some(extra) = &look.surface_properties {
+                let Ok(appearance) = self.world.create(ClassName::SurfaceAppearance) else {
+                    continue;
+                };
+                let name = look.material.name.clone();
+                let _ = self.world.set_name(appearance, name.clone());
+                let _ = self
+                    .world
+                    .set_property(appearance, "MaterialName", Value::String(name));
+                for (property, value) in extra {
+                    let _ = self.world.set_property(appearance, property, value.clone());
+                }
+                let _ = self.world.set_parent(appearance, Some(union));
+            }
+        }
         let _ = history::put(&mut self.world, union, Some(place));
         for &part in &parts {
             let _ = self.world.set_parent(part, Some(union));
@@ -288,6 +314,9 @@ impl EditorApp {
         let label = format!("{} {} parts", capitalized(verb), parts.len());
         self.history.record_world(&mut self.world, label, before);
         self.select_from_viewport(Some(union));
+        for note in combined.notes {
+            self.output.warning(note);
+        }
         self.output.info(format!("Saved the solid in {path}."));
     }
 
@@ -346,11 +375,18 @@ impl EditorApp {
             let Some(place) = history::place_of(&self.world, union) else {
                 continue;
             };
-            let inside = self
+            // The union's own SurfaceAppearances go with it.
+            let inside: Vec<InstanceId> = self
                 .world
                 .get(union)
                 .map(|instance| instance.children().to_vec())
-                .unwrap_or_default();
+                .unwrap_or_default()
+                .into_iter()
+                .filter(|&child| {
+                    self.world.get(child).map(|instance| instance.class())
+                        != Some(ClassName::SurfaceAppearance)
+                })
+                .collect();
             for (offset, child) in inside.into_iter().enumerate() {
                 let at = Place {
                     parent: place.parent,
