@@ -2556,6 +2556,8 @@ mod team_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod ui_components_tests;
+#[cfg(test)]
 mod ui_designer_menu_tests;
 #[cfg(test)]
 mod ui_designer_move_tests;
