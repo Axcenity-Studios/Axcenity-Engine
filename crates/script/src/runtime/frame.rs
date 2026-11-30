@@ -44,6 +44,21 @@ impl ScriptRuntime {
         } else {
             events
         };
+        // While the game menu is open its LocalScript has the input: the
+        // game's scripts hear it as processed (`gameProcessedEvent`).
+        let processed: Vec<InputEvent>;
+        let events = if self.menu_open() {
+            processed = events
+                .iter()
+                .map(|event| InputEvent {
+                    processed: true,
+                    ..*event
+                })
+                .collect();
+            &processed[..]
+        } else {
+            events
+        };
         // Even with no events, so `GetMouseDelta` is this frame's.
         self.client.fire_input(world, events);
         let tab = self.client.prompt_input().game.is_down(KeyCode::Tab);
@@ -72,7 +87,26 @@ impl ScriptRuntime {
     /// `UserInputService.MouseBehavior` and `MouseIconEnabled`, which the
     /// host applies to the cursor.
     pub fn mouse(&self) -> (MouseBehavior, bool) {
+        if self.menu_open() {
+            // The game menu needs the pointer.
+            return (MouseBehavior::Default, true);
+        }
         self.client.mouse()
+    }
+
+    /// `GuiService.MenuIsOpen`: a LocalScript's game menu is open, so the
+    /// cursor is free and shown ([`Self::mouse`]), the character stands
+    /// still ([`Self::movement_locked`]), ProximityPrompts hide and don't
+    /// trigger, input reaches scripts as processed, and hosts leave out the
+    /// engine's overlays (`ui::OverlayView::menu_open`).
+    pub fn menu_open(&self) -> bool {
+        self.client.menu_open()
+    }
+
+    /// Whether a LocalScript called `GuiService:LeaveGame()` since the last
+    /// call: the player closes the game and the editor stops Play.
+    pub fn take_leave_request(&mut self) -> bool {
+        self.client.take_leave_request()
     }
 
     /// Frame-order step 2, first on the server, then on the client: fires
@@ -267,6 +301,11 @@ impl ScriptRuntime {
     pub fn step_prompts(&mut self, world: &mut World, seconds: f64) {
         self.fire_changes(world);
         let input = self.client.prompt_input();
+        // While the game menu is open, the game's prompts, clicks and
+        // systems (Tools, dialogues) get no input.
+        if self.menu_open() {
+            return;
+        }
         // While a game system holds the keys (a dialogue runs, Phase 77),
         // prompts neither show nor trigger.
         if self.input_held() {
@@ -345,7 +384,7 @@ impl ScriptRuntime {
     /// Whether the player character should stand still: a Sequence locks
     /// input, or a game system holds it (a dialogue runs).
     pub fn movement_locked(&self, world: &World) -> bool {
-        self.input_locked(world) || self.input_held()
+        self.input_locked(world) || self.input_held() || self.menu_open()
     }
 
     /// Fires the waiting events ([`GameSystem::fire_events`]) of each game
@@ -374,7 +413,7 @@ impl ScriptRuntime {
 
     /// The ProximityPrompts showing, as of [`step_prompts`](Self::step_prompts).
     pub fn shown_prompts(&self) -> &[ShownPrompt] {
-        if self.input_held() {
+        if self.input_held() || self.menu_open() {
             return &[];
         }
         self.prompts.shown()
@@ -384,6 +423,9 @@ impl ScriptRuntime {
     /// `CursorIcon`, a CSS cursor name, `pointer` by default), or `None`
     /// when it points at none.
     pub fn click_cursor(&self, world: &World) -> Option<String> {
+        if self.menu_open() {
+            return None;
+        }
         self.clicks.cursor(world)
     }
 
