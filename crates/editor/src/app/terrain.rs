@@ -36,6 +36,7 @@ use crate::viewport::{TerrainBrush, TerrainPointer};
 
 mod biomes;
 mod disk;
+mod grass;
 mod jobs;
 mod layers;
 mod scatter;
@@ -308,6 +309,11 @@ impl EditorApp {
                     self.add_scatter_rules(terrain, &presets, label);
                 }
             }
+            TerrainAction::AddGrass(preset) => {
+                if let Some(terrain) = target {
+                    self.add_grass_layer(terrain, &preset);
+                }
+            }
             TerrainAction::GenerateWorldPreset(index) => self.generate_world_preset(index),
             TerrainAction::ApplyWorldPreset(index) => {
                 if let Some(terrain) = target {
@@ -436,6 +442,8 @@ impl EditorApp {
 
 #[cfg(test)]
 mod biome_tests;
+#[cfg(test)]
+mod grass_tests;
 #[cfg(test)]
 mod scatter_tests;
 #[cfg(test)]

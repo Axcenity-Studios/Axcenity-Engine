@@ -34,6 +34,7 @@ mod frame_planning;
 mod frames_ahead;
 mod frustum_culling;
 mod gpu_particles;
+mod grass;
 mod grid;
 mod grouped_items;
 mod hair;
@@ -168,6 +169,7 @@ pub(super) fn list_of(items: Vec<DrawItem>) -> DrawList {
         chunks: Vec::new(),
         sprites: Vec::new(),
         particle_emitters: Vec::new(),
+        grass: Vec::new(),
         shadows: Shadows::default(),
         lights: Vec::new(),
         post: PostProcessing {

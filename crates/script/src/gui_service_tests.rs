@@ -281,3 +281,108 @@ fn reduced_motion_ends_a_ui_tween_at_once_and_leaves_a_part_tween_alone() {
         .expect("the button is there");
     assert_eq!(number(&world, play, "Rotation"), 0.0);
 }
+
+/// `GuiService.MenuIsOpen`: while a LocalScript's game menu is open the
+/// cursor is free whatever `MouseBehavior` asks, the character stands
+/// still, and the game's scripts hear input as processed. `LeaveGame`
+/// is a request the host takes once.
+#[test]
+fn an_open_game_menu_frees_the_cursor_holds_the_character_and_processes_input() {
+    use axcenity_core::input::{InputEvent, InputKind};
+    use axcenity_core::{KeyCode, MouseBehavior};
+    let (mut world, ..) = level();
+    let mut runtime = ScriptRuntime::new();
+    run(
+        &mut runtime,
+        &mut world,
+        ClassName::LocalScript,
+        r#"
+        local GuiService = game:GetService("GuiService")
+        local UserInputService = game:GetService("UserInputService")
+        UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
+        UserInputService.MouseIconEnabled = false
+        print("closed", GuiService.MenuIsOpen)
+        UserInputService.InputBegan:Connect(function(input, processed)
+            print(input.KeyCode.Name, processed)
+            if input.KeyCode == Enum.KeyCode.M then
+                GuiService.MenuIsOpen = not GuiService.MenuIsOpen
+            elseif input.KeyCode == Enum.KeyCode.Q then
+                GuiService:LeaveGame()
+            end
+        end)
+        "#,
+    );
+    // A press and its release.
+    let press = |key| [true, false].map(|pressed| InputEvent::new(InputKind::Key { key, pressed }));
+    assert!(!runtime.menu_open());
+    assert_eq!(runtime.mouse(), (MouseBehavior::LockCenter, false));
+    runtime.input_events(&mut world, &press(KeyCode::M));
+    assert!(runtime.menu_open());
+    assert_eq!(runtime.mouse(), (MouseBehavior::Default, true));
+    assert!(runtime.movement_locked(&world));
+    runtime.input_events(&mut world, &press(KeyCode::W));
+    assert!(!runtime.take_leave_request());
+    runtime.input_events(&mut world, &press(KeyCode::Q));
+    assert!(runtime.take_leave_request());
+    assert!(!runtime.take_leave_request(), "taken once");
+    runtime.input_events(&mut world, &press(KeyCode::M));
+    assert!(!runtime.menu_open());
+    assert_eq!(runtime.mouse(), (MouseBehavior::LockCenter, false));
+    assert!(!runtime.movement_locked(&world));
+    assert_eq!(
+        output(&mut runtime),
+        ["closed\tfalse", "M\tfalse", "W\ttrue", "Q\ttrue", "M\ttrue",]
+    );
+}
+
+#[test]
+fn the_game_menu_belongs_to_local_scripts() {
+    let (mut world, ..) = level();
+    let mut runtime = ScriptRuntime::new();
+    run(
+        &mut runtime,
+        &mut world,
+        ClassName::Script,
+        r#"
+        local GuiService = game:GetService("GuiService")
+        print(pcall(function() GuiService.MenuIsOpen = true end))
+        print(pcall(function() GuiService:LeaveGame() end))
+        "#,
+    );
+    let lines = output(&mut runtime);
+    assert_eq!(lines.len(), 2, "{lines:?}");
+    assert!(
+        lines[0].starts_with("false\t")
+            && lines[0].contains("MenuIsOpen only works in a LocalScript")
+    );
+    assert!(
+        lines[1].starts_with("false\t")
+            && lines[1].contains("LeaveGame only works in a LocalScript")
+    );
+    assert!(!runtime.menu_open());
+    assert!(!runtime.take_leave_request());
+}
+
+/// `Enum.X:GetEnumItems()` lists every choice in order, as a settings
+/// menu's Dropdown shows them.
+#[test]
+fn enum_items_list_every_choice_in_order() {
+    let (mut world, ..) = level();
+    let mut runtime = ScriptRuntime::new();
+    run(
+        &mut runtime,
+        &mut world,
+        ClassName::LocalScript,
+        r#"
+        local names = {}
+        for _, item in Enum.GraphicsQuality:GetEnumItems() do
+            table.insert(names, item.Name)
+        end
+        print(table.concat(names, ","), Enum.GraphicsQuality:GetEnumItems()[2] == Enum.GraphicsQuality.Low)
+        "#,
+    );
+    assert_eq!(
+        output(&mut runtime),
+        ["Automatic,Low,Medium,High,Ultra\ttrue"]
+    );
+}
