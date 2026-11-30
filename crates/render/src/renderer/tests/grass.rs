@@ -1,0 +1,311 @@
+//! Grass layers (foliage plan G2, renderer/grass.rs): tufts grow only
+//! where their ground says they do, not in holes or on bare ground, and
+//! they're drawn in the depth and normal prepass too. An ignored test
+//! writes stills of a meadow for looking at
+//! (`AXCENITY_GRASS_STILLS=<folder> cargo test -p axcenity-render
+//! grass_stills -- --ignored`).
+
+use std::sync::Arc;
+
+use glam::{Mat4, Vec3};
+
+use super::*;
+use crate::graphics::{AmbientOcclusion, AntiAliasing, Quality};
+use crate::{GraphicsSettings, GrassField, GrassGround, GrassLook};
+
+/// Flat ground at Y 0 from -`half` to `half` studs on X and Z, a sample a
+/// stud, with `grows(x, z)` (world studs) saying how much grows there and
+/// holes where it's below 0.
+fn flat_ground(key: u64, half: f32, grows: impl Fn(f32, f32) -> f32) -> Arc<GrassGround> {
+    let samples = (2.0 * half) as u32 + 1;
+    let mut values = Vec::with_capacity((samples * samples) as usize);
+    for z in 0..samples {
+        for x in 0..samples {
+            let (wx, wz) = (x as f32 - half, z as f32 - half);
+            let grows = grows(wx, wz);
+            values.push([0.0, if grows < 0.0 { -1.0 } else { grows }]);
+        }
+    }
+    Arc::new(GrassGround {
+        key,
+        samples_x: samples,
+        samples_z: samples,
+        origin: [-half, -half],
+        cell: [1.0, 1.0],
+        height_range: [0.0, 0.0],
+        samples: values,
+    })
+}
+
+/// A field of terrain ground 200 studs across, soil-coloured.
+fn soil() -> DrawItem {
+    let layers = Arc::new(crate::TerrainLayers {
+        id: 77,
+        key: 77,
+        layers: vec![crate::TerrainLayer {
+            color: [0.33, 0.27, 0.19],
+            roughness: 0.95,
+            macro_variation: 0.6,
+            ..terrain::tests::layer()
+        }],
+        view: crate::TerrainView::Shaded,
+        height_range: [0.0, 1.0],
+        grid_origin: [-100.0, -100.0],
+        grid_cell: [200.0, 200.0],
+    });
+    DrawItem {
+        shape: Shape::Mesh(Arc::new(Ground)),
+        transform: Mat4::from_scale(Vec3::new(10.0, 1.0, 10.0)),
+        material: Material {
+            terrain: Some(crate::TerrainSurface {
+                layers,
+                weights: [
+                    Arc::new(Weights(7701, [255, 0, 0, 0])),
+                    Arc::new(Weights(7702, [0; 4])),
+                ],
+            }),
+            ..Material::default()
+        },
+        uv_tile: 0.0,
+        casts_shadow: false,
+        id: 0,
+        cull_distance: 0.0,
+        skin: None,
+        sway: None,
+        decal_role: Default::default(),
+    }
+}
+
+/// Daylight from a clear sky, seen from `eye` toward `at`.
+fn daylight(eye: Vec3, at: Vec3) -> DrawList {
+    let mut list = list_of(vec![soil()]);
+    list.sky = Sky {
+        top_color: [0.35, 0.55, 0.9],
+        horizon_color: [0.75, 0.82, 0.9],
+        ground_color: [0.2, 0.18, 0.14],
+        environment_intensity: 1.0,
+        ..Sky::default()
+    };
+    list.sun = Sun {
+        direction: Vec3::new(0.5, 0.75, 0.35).normalize(),
+        color: [1.0, 0.96, 0.9],
+        intensity: 2.5,
+    };
+    list.ambient = AmbientLight {
+        color: [1.0; 3],
+        intensity: 0.4,
+        occlusion: 1.0,
+    };
+    list.camera = Camera {
+        position: eye,
+        look_at: at,
+        fov_y_degrees: 50.0,
+    };
+    list
+}
+
+fn draw(device: &wgpu::Device, queue: &wgpu::Queue, list: &DrawList, size: (u32, u32)) -> Vec<u8> {
+    let mut renderer = TextureRenderer::new(device, queue, size.0, size.1);
+    renderer.set_graphics(&GraphicsSettings {
+        anti_aliasing: Some(AntiAliasing::Off),
+        ambient_occlusion: Some(AmbientOcclusion::Off),
+        ..GraphicsSettings::preset(Quality::High)
+    });
+    // Twice, so the second frame has the first's prepass and history.
+    renderer.render(list).unwrap();
+    renderer.render(list).unwrap();
+    renderer.read_pixels()
+}
+
+/// How many of the pixels in the box from `from` to `to` changed by more
+/// than a few levels between `a` and `b`, as a share.
+fn changed(a: &[u8], b: &[u8], width: u32, from: (u32, u32), to: (u32, u32)) -> f32 {
+    let mut count = 0;
+    let mut total = 0;
+    for y in from.1..to.1 {
+        for x in from.0..to.0 {
+            let i = ((y * width + x) * 4) as usize;
+            let differs = (0..3).any(|c| a[i + c].abs_diff(b[i + c]) > 6);
+            count += usize::from(differs);
+            total += 1;
+        }
+    }
+    count as f32 / total as f32
+}
+
+#[test]
+fn grass_grows_only_where_its_ground_says() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    // Seen from straight above: grass on the left half (x < 0), bare ground
+    // on the right, and a hole in the middle of the left half.
+    let eye = Vec3::new(0.0, 30.0, 0.0);
+    let mut bare = daylight(eye, Vec3::new(0.0, 0.0, -0.001));
+    bare.camera.fov_y_degrees = 60.0;
+    let ground = flat_ground(1, 30.0, |x, z| {
+        if x >= 0.0 {
+            0.0
+        } else if (x + 10.0).abs() < 3.0 && z.abs() < 3.0 {
+            -1.0
+        } else {
+            1.0
+        }
+    });
+    let mut grassy = bare.clone();
+    grassy.grass.push(GrassField {
+        id: 1,
+        ground,
+        look: GrassLook {
+            clumping: 0.0,
+            ..GrassLook::default()
+        },
+    });
+    let size = (96, 96);
+    let before = draw(&device, &queue, &bare, size);
+    let after = draw(&device, &queue, &grassy, size);
+    // The frame shows about 34 studs across: the left quarter is grass, the
+    // right quarter bare, and the hole round (-10, 0) is about 8 pixels across.
+    let grass = changed(&before, &after, size.0, (4, 30), (24, 66));
+    let bare_ground = changed(&before, &after, size.0, (72, 30), (92, 66));
+    let hole = changed(&before, &after, size.0, (20, 46), (22, 50));
+    eprintln!("changed: grass {grass}, bare {bare_ground}, hole {hole}");
+    // Seen from 30 studs up, past its first reach, the grass has thinned to
+    // a quarter of its tufts: about a third of the ground shows blades.
+    assert!(grass > 0.2, "grass on its ground: {grass}");
+    assert!(bare_ground < 0.02, "none on bare ground: {bare_ground}");
+    assert!(hole < 0.5 * grass, "less over the hole: {hole}");
+}
+
+#[test]
+fn grass_is_in_the_depth_prepass() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    // Low, looking along the ground: with ambient occlusion on, the grass
+    // must be in the prepass or the frame would shade the soil behind it.
+    let mut list = daylight(Vec3::new(0.0, 2.0, 12.0), Vec3::new(0.0, 0.5, 0.0));
+    list.grass.push(GrassField {
+        id: 2,
+        ground: flat_ground(2, 20.0, |_, _| 1.0),
+        look: GrassLook::default(),
+    });
+    let mut renderer = TextureRenderer::new(&device, &queue, 64, 64);
+    renderer.set_graphics(&GraphicsSettings {
+        anti_aliasing: Some(AntiAliasing::Off),
+        ambient_occlusion: Some(AmbientOcclusion::High),
+        ..GraphicsSettings::preset(Quality::High)
+    });
+    renderer.render(&list).unwrap();
+    let stats = renderer.stats();
+    // The soil, then the grass's eight buckets.
+    assert!(
+        stats.prepass_draws >= 9,
+        "prepass draws: {}",
+        stats.prepass_draws
+    );
+}
+
+/// Writes a PPM picture.
+fn write_ppm(path: &std::path::Path, pixels: &[u8], (width, height): (u32, u32)) {
+    let mut bytes = format!("P6 {width} {height} 255\n").into_bytes();
+    for pixel in pixels.chunks(4) {
+        bytes.extend_from_slice(&pixel[..3]);
+    }
+    std::fs::write(path, bytes).unwrap();
+}
+
+#[test]
+#[ignore = "writes stills for looking at: set AXCENITY_GRASS_STILLS"]
+fn grass_stills() {
+    let Some(folder) = std::env::var_os("AXCENITY_GRASS_STILLS") else {
+        return;
+    };
+    let folder = std::path::PathBuf::from(folder);
+    std::fs::create_dir_all(&folder).unwrap();
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let size = (640, 360);
+    let ground = flat_ground(3, 90.0, |x, z| {
+        // A worn path across the meadow.
+        ((z - 0.25 * x).abs() - 1.5).clamp(0.0, 1.5) / 1.5
+    });
+    let meadow = |look: GrassLook| {
+        let mut list = daylight(Vec3::new(0.0, 3.2, 14.0), Vec3::new(0.0, 0.4, 0.0));
+        list.wind = Vec3::new(6.0, 0.0, 2.0);
+        list.time = 3.0;
+        list.post.enabled = true;
+        list.grass.push(GrassField {
+            id: 3,
+            ground: ground.clone(),
+            look,
+        });
+        list
+    };
+    let mut views: Vec<(&str, DrawList)> = vec![
+        ("meadow", meadow(GrassLook::default())),
+        (
+            "dry",
+            meadow(GrassLook {
+                dryness: 0.7,
+                dead_brush: 0.12,
+                ..GrassLook::default()
+            }),
+        ),
+        (
+            "weedy",
+            meadow(GrassLook {
+                weeds: 0.35,
+                flowers: 0.12,
+                seed_heads: 0.12,
+                ..GrassLook::default()
+            }),
+        ),
+        (
+            "lawn",
+            meadow(GrassLook {
+                blade_height: 0.35,
+                density: 30.0,
+                clumping: 0.1,
+                lean: 0.2,
+                weeds: 0.05,
+                flowers: 0.0,
+                seed_heads: 0.0,
+                dead_brush: 0.0,
+                ..GrassLook::default()
+            }),
+        ),
+    ];
+    let mut snowy = meadow(GrassLook::default());
+    snowy.weather.snow = 0.5;
+    snowy.weather.snow_thickness = 0.3;
+    views.push(("snow", snowy));
+    let mut rain = meadow(GrassLook::default());
+    rain.weather.wetness = 0.9;
+    rain.weather.rain = 0.8;
+    rain.sun.intensity = 0.4;
+    views.push(("rain", rain));
+    let mut close = meadow(GrassLook {
+        weeds: 0.25,
+        flowers: 0.08,
+        seed_heads: 0.1,
+        dead_brush: 0.08,
+        ..GrassLook::default()
+    });
+    close.camera.position = Vec3::new(0.0, 1.6, 5.0);
+    close.camera.look_at = Vec3::new(0.0, 0.3, 0.0);
+    views.push(("close", close));
+    for (name, list) in views {
+        let mut renderer = TextureRenderer::new(&device, &queue, size.0, size.1);
+        renderer.set_graphics(&GraphicsSettings::preset(Quality::High));
+        renderer.render(&list).unwrap();
+        renderer.render(&list).unwrap();
+        let pixels = renderer.read_pixels();
+        write_ppm(&folder.join(format!("{name}.ppm")), &pixels, size);
+        eprintln!("{name}: {} draws", renderer.stats().batches);
+    }
+}
