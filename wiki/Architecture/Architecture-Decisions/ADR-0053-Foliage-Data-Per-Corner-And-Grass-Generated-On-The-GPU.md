@@ -7,8 +7,8 @@ date: 2026-11-28
 supersedes:
 superseded_by:
 affects: [procedural, render, scene, assets, editor]
-source: [crates/render/src/renderer/types.rs, crates/render/src/renderer/foliage.rs, crates/render/src/shader.wgsl, crates/render/src/sway.wgsl, crates/scene/src/foliage.rs, crates/procedural/src/terrain_scatter.rs]
-docs: [docs/research/foliage-grass-seasons.md, docs/rendering/wind.md, docs/rendering/weather.md, docs/terrain.md]
+source: [crates/render/src/renderer/types.rs, crates/render/src/renderer/foliage.rs, crates/render/src/shader.wgsl, crates/render/src/sway.wgsl, crates/scene/src/foliage.rs, crates/procedural/src/terrain_scatter.rs, crates/render/src/renderer/grass.rs, crates/render/src/grass_place.wgsl, crates/render/src/grass.wgsl, crates/scene/src/grass.rs]
+docs: [docs/research/foliage-grass-seasons.md, docs/rendering/wind.md, docs/rendering/weather.md, docs/terrain.md, docs/rendering/grass.md]
 tags: [adr, rendering, foliage, procedural]
 ---
 
@@ -56,6 +56,12 @@ Foliage meshes carry their per-corner data in a storage table read by `vertex_in
 - The marker is `InstanceRaw::skin = [first corner, FOLIAGE]` with `FOLIAGE = u32::MAX - 1`, given after posing to unposed instances and casters by the mesh each view actually draws (a far cascade's simpler copy has its own place). `pose_corner`, `previous_corner`, the snow slab and lamp shadows' "moves" test treat it as at rest.
 - The data comes from `COLOR_0` only when a material's `extras` say `axcenity_foliage: true` (`ModelMaterial::foliage_data`), so ordinary vertex colours are never read as wind weights.
 - The sway (`G`) and flutter (`B`) weights are kept within 0 to 1: a corner never moves further than its plant's top would by height, so `Sway::reach` still bounds culling and the ray traced bending. The ray traced scene's bent copies read the mesh's own buffer, not the table.
+
+## As built (grass G1, G2, 2026-11-30)
+
+- A `GrassLayer` inside a Terrain becomes a `render::GrassField`: its look and a shared grid of ground samples (height, how much grows, holes), which the scene keeps and remakes chunk by chunk (`scene/src/grass.rs`). The renderer uploads the grid only when its key changes.
+- The compute pass places tufts (not single blades: several blades a tuft, or a weed, flower or seed-head stalk, or dead brush) on a world-anchored grid by 8-stud tiles, thinning by whole levels with distance. They're drawn in 8 buckets (4 kinds × a near and a far shape), so a pass has 8 indirect draws rather than the 2 first planned: each kind keeps its own corner count without wasted corners.
+- No shadow-map shadow, not in the ray traced scene, nothing collides, as decided. Grass is lit through `lit_leaf`, so the leaf weather path covers its snow and wetness.
 
 ## Implementation references
 
