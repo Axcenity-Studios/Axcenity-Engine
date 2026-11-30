@@ -49,6 +49,7 @@ flowchart LR
 
 ## Development guidance
 
+- Stylesheets nest SCSS-style (`&:hover` inside `#play`); `parse_stylesheet` flattens them, so code reading `Stylesheet` rules sees `#play:hover` either way. Code writing a rule for a state or part should nest it with `Stylesheet::nest_point` + `style_panel::add_nested_rule`, and add declarations at `Stylesheet::declarations_end` (above the nested rules), not `rule_end`.
 - Resolve styles through `resolve_styles` / `shared_styles` with the pass's `PseudoClasses`; never walk ancestors yourself.
 - Text is inset by the element's CSS `padding` when it sets one, else 4 px (`paint::text_inset`); `flex-shrink` defaults to 1 as in CSS.
 - Translucent panels blend in linear light: a 94% dark panel still shows ~25% of bright text behind it. Use solid panels where nothing should show through.
