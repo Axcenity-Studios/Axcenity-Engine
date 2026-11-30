@@ -2,7 +2,7 @@
 
 Paul's request of 2026-11-30: many games don't need a dedicated server and are hosted on one player's computer, so check that this works well, research peer-to-peer or client hosting, and make it work well with Steam. This document is the audit, the decisions and the phases SH0–SH5.
 
-- **Status:** SH1 and SH2/SH3 (one PR) built. SH0 (this plan and [ADR-0054](../../wiki/Architecture/Architecture-Decisions/ADR-0054-Steam-Is-An-Optional-Platform-Layer-Loaded-At-Run-Time.md)) written. The phases are built in order, one PR each ([§5](#5-phases)).
+- **Status:** SH1, SH2/SH3 (one PR) and SH4 built. SH0 (this plan and [ADR-0054](../../wiki/Architecture/Architecture-Decisions/ADR-0054-Steam-Is-An-Optional-Platform-Layer-Loaded-At-Run-Time.md)) written. The phases are built in order, one PR each ([§5](#5-phases)).
 - **Date:** 2026-11-30
 - **Engine:** `main` at `dbd9ea2`
 - **Relies on:** [ADR-0010](../../wiki/Architecture/Architecture-Decisions/ADR-0010-Listen-Server-Replicas-And-Network-IDs.md) (listen servers), [ADR-0026](../../wiki/Architecture/Architecture-Decisions/ADR-0026-Secure-Game-Connections-And-Relay.md) (secure connections and the relay), [multiplayer-readiness.md](multiplayer-readiness.md) (MP0–MP6a), [networking.md](../architecture/networking.md), the [development policy](../development-policy.md).
@@ -137,3 +137,20 @@ One PR per phase against `main`, opened in merge order. Each updates `docs/archi
 Found on the way: the UDP socket's `send_packets` takes every connection's packets from renet and drops those that aren't its own, so a host with both Steam and UDP players lost the Steam ones' packets. `Server::flush` now sends Steam's and the loopback's first.
 
 Not run in the cloud: loading Valve's real library (`sdk_tests.rs`, with `AXCENITY_STEAM_SDK` set). The struct layouts were checked against the `steamworks-sys` 0.12 crate's bindgen layout tests for Windows, Linux and macOS instead. That run, and real Steam between two computers, are hand checks (above).
+
+### SH4: lobbies and invites (cloud container, 2026-11-30)
+
+[networking.md](../architecture/networking.md#steam). A host on Steam makes a friends-only lobby naming the game, version and host; rich presence `connect` lets friends Join Game; `InviteFriends()` and the "invite Steam friends" block open the overlay's invite dialog; `steam-lobby:<id>`, invites accepted in a running game and `+connect_lobby <id>` at start join through the lobby; `NetworkService.SteamRunning`.
+
+| Test | Result |
+|---|---|
+| `net` `steam_tests.rs`: Alice hosts; a LocalScript waits for `JoinInfoChanged` | The link becomes `steam-lobby:<id>`; the lobby's data names "Castle" and Alice; her `connect` is `+connect_lobby <id>`; `InviteFriends()` opens the dialog for it |
+| Bob joins `steam-lobby:<id>` | Enters the lobby, then joins Alice; his own `connect` points at the same lobby |
+| Alice stops (Bob doesn't rejoin) | Both leave the lobby, which ends; neither shows a game to join |
+| Bob, hosting his own game, accepts Alice's invite | Stops hosting and joins Alice |
+| A lobby of "Tower", then of version 2.0 | Refused with why, before any connection (the host never sees Bob) |
+| A lobby that's gone; `steam-lobby:castle`; no Steam | Each says why |
+| `steam` `tests.rs`, `player` `watch.rs` | `+connect_lobby` lines and arguments; the fake lobby's owner, data, full and gone |
+
+Not checked in the cloud: Valve's real lobby calls and callback offsets, the overlay, and Steam starting the game from an invite. These are the hand checks.
+
