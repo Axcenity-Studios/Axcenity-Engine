@@ -13,6 +13,7 @@ Architecture-level changes, newest first. Not every commit: the ones that change
 
 ## 2026-11-30
 
+- **Editor start screens**: Animation, Material, Sequencer, Model Studio, Behavior Tree, Dialogue, Data Table, Effect and Character Studio show what they can open (found in the place and project), what was edited there lately and New buttons while nothing is open; the UI Designer reopens the ScreenGui designed last (kit `opener.rs`, `app/openers.rs`; `docs/editor/shell.md`).
 - **Terrain macro variation** (realism pass RP4): TerrainLayer `MacroVariation` drifts each layer's colour and roughness in large patches (`docs/terrain.md`).
 - **The camera's reflection probe** (realism pass RP5): a reflection probe that follows the camera, one 128² face of its cube drawn a frame inside the main renderer with the frame's own meshes, textures and pipelines (no second scene), reflected wherever no baked probe's box is; on at Ultra (`camera_reflection_probe`, `docs/rendering/sky.md`).
 

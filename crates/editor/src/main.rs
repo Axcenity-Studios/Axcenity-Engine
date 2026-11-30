@@ -17,7 +17,7 @@
 #[cfg(test)]
 use axcenity_editor_kit::snapshot;
 use axcenity_editor_kit::{
-    color_palette, css_syntax, lua_syntax, responsive, screen, wheel, widgets,
+    color_palette, css_syntax, lua_syntax, opener, responsive, screen, wheel, widgets,
 };
 // Panel families in crates of their own, under their old module names.
 use axcenity_editor_advisor as advisor;

@@ -73,6 +73,7 @@ mod movie;
 mod native_menu;
 mod nav_overlay;
 mod open;
+mod openers;
 mod people_history;
 mod plugins;
 mod prefabs;
@@ -473,6 +474,9 @@ pub struct EditorApp {
     recent: Vec<ProjectLink>,
     /// The script tabs closed last in each project, for the welcome page.
     recent_tabs: welcome::RecentTabs,
+    /// The editor tabs' start screens: what each edited lately, per
+    /// project, and the objects found for them (`app/openers.rs`).
+    openers: openers::Openers,
     /// The start screen's thumbnails, search and dialogs.
     start: StartScreen,
     /// The project's picture being drawn on its thread, if one was asked for.
@@ -1181,6 +1185,7 @@ impl EditorApp {
             cover_settling: loading::Settling::default(),
             recent: Vec::new(),
             recent_tabs: welcome::RecentTabs::default(),
+            openers: openers::Openers::default(),
             start: StartScreen::default(),
             thumbnail: None,
             thumbnail_wanted: None,
@@ -1387,6 +1392,9 @@ impl EditorApp {
             if let Some(text) = storage.get_string(welcome::RecentTabs::KEY) {
                 self.recent_tabs = welcome::RecentTabs::from_text(&text);
             }
+            if let Some(text) = storage.get_string(openers::RecentEdits::KEY) {
+                self.openers.recent = openers::RecentEdits::from_text(&text);
+            }
             if let Some(text) = storage.get_string(CONSOLE_HISTORY_KEY) {
                 self.console.load_history(&text);
             }
@@ -1562,6 +1570,7 @@ impl eframe::App for EditorApp {
         );
         storage.set_string(CONSOLE_HISTORY_KEY, self.console.history_text());
         storage.set_string(welcome::RecentTabs::KEY, self.recent_tabs.to_text());
+        storage.set_string(openers::RecentEdits::KEY, self.openers.recent.to_text());
         storage.set_string(
             command_palette::RECENT_COMMANDS_KEY,
             self.palette.recent_text(),
@@ -2464,6 +2473,8 @@ mod navigation_tests;
 mod object_script_tests;
 #[cfg(test)]
 mod open_tests;
+#[cfg(test)]
+mod opener_tests;
 #[cfg(test)]
 mod palette_tests;
 #[cfg(test)]
