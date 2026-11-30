@@ -18,8 +18,12 @@
 //! and saves its report in the project's `.axcenity/profiles/`, to read,
 //! export and compare with later ones.
 //!
+//! A sixth, **Usage** (`profiler/usage.rs`), graphs what the editor and the
+//! whole computer use (CPU, memory, GPU, video memory and disk), in or out
+//! of Play, from the `usage` crate's monitor thread.
+//!
 //! Readings start fresh at each Play, update every frame, and freeze at
-//! Stop. The player has no profiler.
+//! Stop (Usage's carry on). The player has no profiler.
 
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
@@ -37,6 +41,7 @@ use crate::widgets;
 mod capture;
 mod reports;
 mod scripts;
+mod usage;
 
 /// How many frames the readings average over: about two seconds at 60 fps.
 const WINDOW: usize = 120;
@@ -50,8 +55,8 @@ const MEMORY_HISTORY: usize = 240;
 const MEMORY_ROWS: usize = 7;
 /// How many classes the Memory tab lists, the most bytes first.
 const MEMORY_CLASSES: usize = 12;
-/// The width the five tabs need side by side.
-const TABS_WIDTH: f32 = 360.0;
+/// The width the six tabs need side by side.
+const TABS_WIDTH: f32 = 430.0;
 /// The narrowest a column of sections is: wider panels lay their sections
 /// side by side, up to [`MAX_COLUMNS`] of them. Wide enough for a name and
 /// the longest reading beside it ("12.34 ms (peak 56.78 ms)").
@@ -190,6 +195,7 @@ pub enum Tab {
     Graphics,
     Memory,
     Reports,
+    Usage,
 }
 
 /// The profiler's numbers for the `fps` readout ([`Profiler::readout`]).
@@ -241,6 +247,9 @@ pub struct Profiler {
     capture: Option<capture::Capture>,
     /// The Reports tab, kept across Plays.
     reports: reports::ReportsTab,
+    /// What the editor and the computer use, for the Usage tab: read on
+    /// its own thread while the panel shows, kept across Plays.
+    usage: axcenity_usage::Monitor,
 }
 
 /// One client's connection, from the server's end.
@@ -268,6 +277,7 @@ impl Profiler {
             shader_messages: std::mem::take(&mut self.shader_messages),
             budget: self.budget,
             reports: std::mem::take(&mut self.reports),
+            usage: std::mem::take(&mut self.usage),
             ..Profiler::default()
         };
     }
@@ -507,6 +517,9 @@ impl Profiler {
 
     /// The panel.
     pub fn show(&mut self, ui: &mut egui::Ui) {
+        // Usage keeps reading while the panel shows, whichever tab, so its
+        // graphs have the last minutes when opened.
+        self.usage.watch();
         let palette = theme::palette(ui.ctx());
         let (status, color) = match self.state {
             State::Empty => ("Not playing", palette.text_weak),
@@ -520,9 +533,10 @@ impl Profiler {
             (Tab::Graphics, None, "Graphics"),
             (Tab::Memory, None, "Memory"),
             (Tab::Reports, None, "Reports"),
+            (Tab::Usage, None, "Usage"),
         ];
         ui.horizontal_wrapped(|ui| {
-            // Four tabs don't fit a narrow column; a list does.
+            // Six tabs don't fit a narrow column; a list does.
             if ui.available_width() >= TABS_WIDTH {
                 widgets::segmented(ui, &mut self.tab, &tabs);
             } else {
@@ -544,6 +558,12 @@ impl Profiler {
             egui::ScrollArea::vertical()
                 .auto_shrink([false, false])
                 .show(ui, |ui| self.scripts_tab(ui));
+            return;
+        }
+        if self.tab == Tab::Usage {
+            egui::ScrollArea::vertical()
+                .auto_shrink([false, false])
+                .show(ui, |ui| self.usage_tab(ui));
             return;
         }
         if self.tab == Tab::Reports {
@@ -573,7 +593,7 @@ impl Profiler {
                 ui.add_space(4.0);
                 frame_graph(ui, &summary.history);
                 match self.tab {
-                    Tab::Game | Tab::Scripts | Tab::Reports => self.game(ui, summary),
+                    Tab::Game | Tab::Scripts | Tab::Reports | Tab::Usage => self.game(ui, summary),
                     Tab::Graphics => self.graphics(ui, summary),
                     Tab::Memory => self.memory(ui, summary),
                 }
@@ -1019,7 +1039,9 @@ fn gpu_color(ui: &egui::Ui) -> egui::Color32 {
 /// another in a narrow column.
 #[derive(Default)]
 struct Grid<'a> {
-    sections: Vec<(&'static str, SectionRows<'a>)>,
+    /// Each section's title, what draws it, and whether that is only
+    /// rows (laid out as a form) or anything (a graph and its own form).
+    sections: Vec<(&'static str, SectionRows<'a>, bool)>,
 }
 
 /// What draws a section's rows, once.
@@ -1027,22 +1049,37 @@ type SectionRows<'a> = Box<dyn FnOnce(&mut egui::Ui) + 'a>;
 
 impl<'a> Grid<'a> {
     fn section(&mut self, title: &'static str, rows: impl FnOnce(&mut egui::Ui) + 'a) {
-        self.sections.push((title, Box::new(rows)));
+        self.sections.push((title, Box::new(rows), true));
+    }
+
+    /// A section that draws what it likes under its title.
+    fn block(&mut self, title: &'static str, draw: impl FnOnce(&mut egui::Ui) + 'a) {
+        self.sections.push((title, Box::new(draw), false));
     }
 
     fn show(self, ui: &mut egui::Ui) {
         let gap = ui.spacing().item_spacing.x;
         let fit = ((ui.available_width() + gap) / (COLUMN_MIN + gap)).floor() as usize;
         let columns = fit.clamp(1, MAX_COLUMNS).min(self.sections.len().max(1));
-        if columns == 1 {
-            for (title, rows) in self.sections {
+        let draw = |ui: &mut egui::Ui, title: &str, rows: SectionRows<'a>, form: bool| {
+            if form {
                 section(ui, title, rows);
+            } else {
+                ui.add_space(8.0);
+                widgets::section_label(ui, title);
+                ui.add_space(2.0);
+                rows(ui);
+            }
+        };
+        if columns == 1 {
+            for (title, rows, form) in self.sections {
+                draw(ui, title, rows, form);
             }
             return;
         }
         ui.columns(columns, |uis| {
-            for (index, (title, rows)) in self.sections.into_iter().enumerate() {
-                section(&mut uis[index % columns], title, rows);
+            for (index, (title, rows, form)) in self.sections.into_iter().enumerate() {
+                draw(&mut uis[index % columns], title, rows, form);
             }
         });
     }
@@ -1693,6 +1730,7 @@ mod tests {
             }
             profiler.stop_recording();
         }
+        profiler.usage = axcenity_usage::Monitor::with_readings(usage::fixed_readings());
         let snapshots = std::env::var_os("AXCENITY_SNAPSHOTS").map(std::path::PathBuf::from);
         let size = egui::vec2(260.0, 1400.0);
         for (tab, name) in [
@@ -1701,6 +1739,7 @@ mod tests {
             (Tab::Graphics, "graphics"),
             (Tab::Memory, "memory"),
             (Tab::Reports, "reports"),
+            (Tab::Usage, "usage"),
         ] {
             profiler.tab = tab;
             let mut fit = None;
@@ -1731,6 +1770,47 @@ mod tests {
                 room.width()
             );
         }
+    }
+
+    #[test]
+    fn the_usage_tab_graphs_the_editor_and_the_computer_in_or_out_of_play() {
+        let mut profiler = Profiler {
+            tab: Tab::Usage,
+            usage: axcenity_usage::Monitor::with_readings(usage::fixed_readings()),
+            ..Profiler::default()
+        };
+        // Not playing: Usage reads anyway.
+        let texts = shown_texts(&mut profiler).join("\n");
+        // Section titles are drawn in capitals.
+        for title in ["CPU", "MEMORY", "GPU", "VIDEO MEMORY", "DISK"] {
+            assert!(texts.contains(title), "no {title} section in:\n{texts}");
+        }
+        assert!(texts.contains("Whole computer"), "{texts}");
+        // The newest figures, under the graphs.
+        assert!(texts.contains("2.00 GB"), "the editor's memory:\n{texts}");
+        assert!(texts.contains("18.00 GB of 64.00 GB"), "{texts}");
+        assert!(
+            texts.contains("2.50 GB"),
+            "the editor's video memory:\n{texts}"
+        );
+        // The renderer's own count only comes with Play's frames.
+        assert!(texts.contains("during Play"), "{texts}");
+        // What the system doesn't say is said, not guessed.
+        if !cfg!(target_os = "macos") {
+            assert!(
+                texts.contains("not reported here (card has 16.00 GB)"),
+                "{texts}"
+            );
+        }
+        // Play doesn't reset it.
+        profiler.start();
+        assert_eq!(
+            profiler.usage.readings().len(),
+            usage::fixed_readings().len()
+        );
+        profiler.tab = Tab::Usage;
+        let texts = shown_texts(&mut profiler).join("\n");
+        assert!(texts.contains("2.00 GB"), "{texts}");
     }
 
     #[test]
