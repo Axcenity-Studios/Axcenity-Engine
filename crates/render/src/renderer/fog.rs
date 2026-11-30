@@ -195,6 +195,11 @@ impl FogRaw {
                 .extend(0.0)
                 .to_array();
         }
+        // The air takes blue away fastest, so even a grey air light would
+        // add blue haze; under cloud the light is scattered every way and
+        // the air thins every color alike, as far as the clouds cover it.
+        let even = Vec3::splat(extinction.dot(LUMA));
+        let extinction = extinction.lerp(even, cloud_share(clouds));
         self.air_extinction = extinction.extend(1.0).to_array();
         self
     }
@@ -256,18 +261,32 @@ impl FogRaw {
 /// let the blue through. On the PC an overcast Overgrown Street hazed blue
 /// before this (RP6).
 fn air_under_clouds(light: Vec3, clouds: &crate::draw_list::Clouds) -> Vec3 {
-    if !clouds.is_drawn() {
+    let share = cloud_share(clouds);
+    if share <= 0.0 {
         return light;
     }
-    const LUMA: Vec3 = Vec3::new(0.2126, 0.7152, 0.0722);
     let tint = Vec3::from(linear_color(clouds.color));
     let tint_luma = tint.dot(LUMA);
     if tint_luma <= 1e-4 || !tint_luma.is_finite() {
         return light;
     }
-    let share = clouds.cover.clamp(0.0, 1.0).sqrt() * (clouds.density * 2.0).clamp(0.0, 1.0);
     let clouded = tint / tint_luma * light.dot(LUMA);
     light.lerp(clouded, share)
+}
+
+/// Brightness weights of linear red, green and blue.
+const LUMA: Vec3 = Vec3::new(0.2126, 0.7152, 0.0722);
+
+/// How far `clouds` hide the clear sky low down, 0 to 1: the square root
+/// of their cover (a layer fills more of the view along the ground than
+/// overhead), full from a density of a quarter (Overgrown Street's 0.28
+/// overcast fell short of it at half that rate), less for thinner cloud.
+fn cloud_share(clouds: &crate::draw_list::Clouds) -> f32 {
+    if !clouds.is_drawn() {
+        return 0.0;
+    }
+    let share = clouds.cover.clamp(0.0, 1.0).sqrt() * (clouds.density * 4.0).clamp(0.0, 1.0);
+    if share.is_finite() { share } else { 0.0 }
 }
 
 /// `AXCENITY_NO_AERIAL` set: no distance haze, to compare with it.
@@ -770,6 +789,39 @@ mod tests {
             },
         );
         assert!(scattered.z > grey.z && scattered.z < blue.z, "{scattered}");
+        // Overgrown Street's overcast: a thin-looking density still covers.
+        let thin = Clouds {
+            density: 0.28,
+            ..overcast
+        };
+        let grey = air_under_clouds(blue, &thin);
+        assert!((grey.x - grey.z).abs() < 1e-4, "grey: {grey}");
+    }
+
+    #[test]
+    fn under_overcast_clouds_the_air_thins_every_color_alike() {
+        let horizon = [Vec3::new(0.2, 0.35, 0.8); AIR_DIRECTIONS];
+        let extinction = Vec3::new(1e-5, 2e-5, 4e-5);
+        let air = |clouds: &Clouds| {
+            FogRaw::default()
+                .with_air(Some((horizon, extinction)), clouds)
+                .air_extinction
+        };
+        assert_eq!(air(&Clouds::default()), [1e-5, 2e-5, 4e-5, 1.0]);
+        let overcast = Clouds {
+            cover: 1.0,
+            density: 0.8,
+            color: [1.0; 3],
+            ..Clouds::default()
+        };
+        let [r, g, b, on] = air(&overcast);
+        assert_eq!(on, 1.0);
+        assert!((r - b).abs() < 1e-9 && (g - b).abs() < 1e-9, "{r} {g} {b}");
+        let even = extinction.dot(LUMA);
+        assert!(
+            (g - even).abs() < 1e-9,
+            "as thick overall: {g} against {even}"
+        );
     }
 
     #[test]
