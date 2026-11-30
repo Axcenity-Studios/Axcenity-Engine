@@ -189,3 +189,22 @@ fn a_process_folders_drm_files_are_read_once_per_client() {
     assert_eq!(process.pdev.as_deref(), Some("0000:03:00.0"));
     assert_eq!(process.vram, Some(2_516_480 * 1024));
 }
+
+#[test]
+fn the_computer_is_never_less_busy_than_the_editor() {
+    let mut sampler = Sampler::new(Card::default());
+    sampler.sample();
+    // Keep this thread busy so the process has CPU time to count.
+    let until = std::time::Instant::now() + Duration::from_millis(300);
+    let mut spin = 0u64;
+    while std::time::Instant::now() < until {
+        spin = spin.wrapping_add(1);
+    }
+    std::hint::black_box(spin);
+    let reading = sampler.sample();
+    let (engine, system) = (reading.cpu.engine.unwrap(), reading.cpu.system.unwrap());
+    assert!(
+        system >= engine,
+        "computer {system}% under the editor's {engine}%"
+    );
+}
