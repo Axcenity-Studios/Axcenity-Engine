@@ -1730,8 +1730,11 @@ fn the_filters_are_a_menu_whose_button_counts_what_is_changed() {
             ..Filters::default()
         }
     );
-    // A click elsewhere closes it.
-    click_and_hold_still(&ctx, &mut workspace, egui::pos2(600.0, 400.0));
+    // A click elsewhere closes it (beside the character: a click on it
+    // picks the body part there, since 2026-11-30).
+    let rect = workspace.direct.view_rect.expect("a viewport");
+    let beside = rect.left_center() + egui::vec2(rect.width() * 0.08, 0.0);
+    click_and_hold_still(&ctx, &mut workspace, beside);
     let texts = drawn_texts(&frame_in(&ctx, &mut workspace, Vec::new()));
     assert!(!texts.iter().any(|t| t == "Recolourable"), "{texts:?}");
     assert!(texts.iter().any(|t| t.ends_with("Filters")), "{texts:?}");

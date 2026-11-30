@@ -42,7 +42,11 @@ The engine's one character family ([ADR-0050](../../../wiki/Architecture/Archite
 
    Every MakeHuman skin is laid out on the base mesh's own texture coordinates, so the face and body sliders move the same skin under every choice: lips, lids, nipples and navel sit where the mesh has them on all 22 (looked at in engine captures of each).
 
-`wardrobe.py` does the same for garments and adds what an item needs: a licence check, a slot and layer from the garment's name and its pack's category, a cover map, each corner's place on the skin, a thumbnail, a manifest with `fit: shapes`, and `CREDITS.md`. A garment follows every body slider exactly as MakeHuman fits it, with nothing solved at run time; the proxy fit of ADR-0046 isn't involved.
+10. **The body past its build** (`body.py`; Paul, 2026-11-30: "I can only select facial anatomy unlike in other character builders where I can select almost every aspect of the character"): MakeHuman's own body sliders for the torso, bust, stomach, hips and seat, arms, hands, legs and feet become 73 parameters in eight groups on the Body page (`body.SLIDERS`, each with a name, a tooltip and a level written by hand: 14 quick, 31 detailed, 28 advanced, counting each side), driving 146 shapes (`Body_...`) as the face's sliders drive theirs, mirrored where the part is paired. A shape that moves a joint moves its bone (a finger's length moves its knuckles). Left out: the sliders that move parts along or about their bones (MakeHuman's lengths, `trans` and the knees' valgus), which the proportion sliders already do by the skeleton, and the genitals. Each group but the bust is a **feature** a person can click on the body (`body.FEATURES`): the torso, the stomach, the hips and seat, and the arms, hands, legs and feet one a side, each lit and picked anywhere on its regions. For that the body's model carries its region map in its second texture coordinates, one region a corner (the bone that weighs most on it: `build.corner_regions`, `make_object`), which is how the engine reads one; the same regions as `HumanRegions.png`, which hides skin under clothes. The bust is no feature (Character Studio lights a feature without regions by the skin its shapes move, sharing it with the face's): its page is reached from the list.
+
+    The wardrobe's garments get these shapes from `wardrobe_shapes.py` (plain Python), not from their clothes files: most came from asset packs not stored here. Each garment corner rides the nearest point of the skin at rest, and a body shape moves it as far as it moves that point. On three of MakeHuman's outfits fitted again by MPFB with the new shapes, 99 % of the corners are within 2 mm of MPFB's own result for a typical slider, and up to 3 cm off where MakeHuman ties cloth to both sides of a hollow (between the breasts, between the thighs): there the carried cloth keeps its distance from its own side of the skin, where MPFB's sinks into it. The hairstyles get none (MakeHuman ties them to the head, which no body slider moves). The underwear cut from the body and the face parts get them from `build.py`, like every other body shape.
+
+`wardrobe.py` does the same for garments and adds what an item needs: a licence check, a slot and layer from the garment's name and its pack's category, a cover map, each corner's place on the skin, a thumbnail, a manifest with `fit: shapes`, and `CREDITS.md`. A garment follows the frame, build and face sliders exactly as MakeHuman fits it, and the body's own sliders as `wardrobe_shapes.py` carries them (section 10), with nothing solved at run time; the proxy fit of ADR-0046 isn't involved.
 
 **Layering** (ADR-0045, on these clothes since 2026-11-25). A cover map is an image over the body's texture coordinates with three channels (`build.write_cover`):
 
@@ -73,11 +77,13 @@ Blender 5.2 with the MPFB extension installed (Preferences, Get Extensions), run
 
 ```bash
 blender -b --python assets/characters/human/build.py -- --assets <system> --out assets/characters/human --check
+python -I assets/characters/human/wardrobe_shapes.py
 blender -b --python assets/characters/human/wardrobe.py -- --assets <system> <pack>... --system <system> \
     --out <library>/human/wardrobe
 blender -b --python assets/characters/human/hair.py -- --assets <system> --system <system> \
     --out <library>/human/hair
 python -I assets/characters/human/take_library.py <library>/human
+python -I assets/characters/human/wardrobe_shapes.py   # again, for the garments just taken
 python -I assets/characters/human/default_model.py
 blender -b --python assets/characters/human/animations.py -- --out <folder> \
     --mocap <UAL1_Standard.glb> <UAL2_Standard.glb>
@@ -109,7 +115,7 @@ ADR-0047's stages 1 to 3 and 5 are built, with a polish pass on 2026-11-24, and 
 
 - **Face**: 13 of the 48 standard controls play nothing. The names, handles and presets haven't been reviewed in Character Studio by a person. MakeHuman's face rig bones are gathered onto `Head` and `Jaw`.
 - **Skin**: no normal maps and no makeup (so the Skin model's `definition`, `softness` and `detail_strength` aren't offered). Lightening a dark skin with `melanin` goes grey: pick a lighter skin. The scalp of every skin has hair painted on it.
-- **Body**: frame (Male or Female, with a slider for a frame between them: the manifest's `between`), muscle, fat and age only (and the proportion sliders, hand and foot size among them). No regional sliders, correctives or helper bones, no body features or handles, no simpler copies (levels of detail).
+- **Body**: frame (Male or Female, with a slider for a frame between them: the manifest's `between`), muscle, fat and age, the proportion sliders, and MakeHuman's regional body sliders (section 10). No correctives or helper bones, no handles on the body (its parts are picked and framed, and their sliders are on the panel), no simpler copies (levels of detail). Long hair doesn't follow a wider or deeper torso, as in MakeHuman. The garments' body-slider shapes are carried from the skin, not fitted by their clothes files (section 10).
 - **Hair**: MakeHuman's ten hairstyles, all drafts, low meshes with painted textures: see `hair.py` for what its maps can and can't recover. No sway. The community's hair packs aren't converted.
 - **Motion**: the starter animations are the library's 84 takes only; it has no walking or running backward or sideways, no wave, point, cheer, clap or shrug, and no ladder climb.
 - **Layering**: what is worn under a garment is left out under its cloth, but nothing is pushed clear of anything: within a garment's setback from its openings (3 mm to 4 cm) an inner garment that stands farther off the skin can still show at the hem. The cut underwear is pressed thin whenever anything of a higher order is worn, shoes included, not only where it is covered. An open back or a keyhole shows the bandeau under it, as it would. The covers are made on the default body at rest.
