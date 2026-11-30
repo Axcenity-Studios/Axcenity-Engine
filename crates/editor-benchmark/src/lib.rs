@@ -564,15 +564,7 @@ fn results(ui: &mut egui::Ui, report: &Report) {
                                 .clone()
                                 .unwrap_or_else(|| "Not reported".to_owned());
                             row("Processor", cpu);
-                            row(
-                                "Cores",
-                                match machine.cpu_cores {
-                                    Some(cores) => {
-                                        format!("{cores} cores, {} threads", machine.cpu_threads)
-                                    }
-                                    None => format!("{} threads", machine.cpu_threads),
-                                },
-                            );
+                            row("Cores", machine.cores_and_threads());
                             row(
                                 "Memory",
                                 machine

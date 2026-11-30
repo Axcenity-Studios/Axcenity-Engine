@@ -189,6 +189,28 @@ The brief's 128 and 256 clients, on the server after PI-12 (`axcenity-server /ho
 
 Every player stays in at both. Network send grows a little faster than the players from 128 to 256 (0.15 → 0.19 ms a player in the median); with PI-12's 64 (10.7 ms) the line is 0.17 ms a player. In the median, a 60 Hz frame (16.7 ms) fits 64 players of this world in the container (14.3 ms, PI-12) and not 128. How many fit on the owner's desktop isn't measured.
 
+**The GPU side on the desktop (R6, 2026-11-29).** Fedora desktop (RX 9070 XT, RADV), `62075b43`, `axcenity-player --bench 600 --size 2560x1440 --graphics benchmarks/features/owner-ultra.json <scene>`, pinned to CPUs 0-7 and 16-23, each run in its own headless mutter (a 2560 × 1475 virtual monitor, so the window is exactly 2560 × 1440; every run drew at that size). One run each; none under 30 fps. Frame thread is the frame step's median less its present wait; video memory is the player's own (`drm-memory-vram` in fdinfo, the median of the run's second half, from a second pass whose frame rates matched within 1%, parts mainstream 9%).
+
+| Scene | Average | 1% low | GPU frame | Largest GPU passes | Frame thread | Draw calls | Video memory | Bound |
+|---|---|---|---|---|---|---|---|---|
+| parts low | 552 fps | 364 | 1.61 ms | Scene 0.63, Shadows 0.39, Post 0.24 | 1.63 | 96 | 1,106 MB | GPU |
+| parts mainstream | 77.4 | 55.0 | 3.48 | Scene 1.74, Prepass 0.69, Post 0.44 | 11.7 | 102 | 1,087 | CPU |
+| parts high | 33.0 | 25.0 | 5.26 | Scene 2.71, Prepass 1.42, Post 0.51 | 27.1 | 110 | 1,087 | CPU |
+| lights low | 562 | 383 | 1.45 | Scene 0.70, Post 0.25, Shadows 0.22 | 0.56 | 18 | 1,106 | GPU |
+| lights mainstream | 524 | 348 | 1.56 | Scene 0.81, Post 0.25, Shadows 0.23 | 0.75 | 20 | 1,106 | GPU |
+| lights high | 548 | 370 | 1.49 | Scene 0.74, Post 0.25, Shadows 0.23 | 0.97 | 22 | 1,106 | GPU |
+| bodies low | 510 | 388 | 1.53 | Scene 0.56, Shadows 0.34, Post 0.26 | 1.83 | 14 | 1,106 | CPU |
+| bodies mainstream | 183 | 137 | 2.63 | Scene 0.90, Shadows 0.73, Post 0.44 | 5.85 | 16 | 1,106 | CPU |
+| bodies high | 53.8 | 37.0 | 2.95 | Shadows 0.98, Scene 0.97, Post 0.45 | 17.9 | 18 | 1,087 | CPU |
+| particles low | 375 | 254 | 2.35 | GPU particles 1.07, Scene 0.56, Post 0.24 | 0.70 | 10 | 1,106 | GPU |
+| particles mainstream | 275 | 202 | 3.38 | GPU particles 1.90, Scene 0.75, Post 0.24 | 0.87 | 10 | 1,133 | GPU |
+| particles high | 155 | 143 | 6.34 | GPU particles 4.36, Scene 1.25, Post 0.25 | 0.99 | 10 | 1,133 | GPU |
+| characters low | 624 | 442 | 1.33 | Scene 0.49, Post 0.27, Shadows 0.25 | 0.69 | 42 | 1,106 | GPU |
+| characters mainstream | 526 | 438 | 1.48 | Scene 0.55, Post 0.29, Shadows 0.28 | 1.78 | 50 | 1,106 | CPU |
+| characters high | 234 | 206 | 2.14 | Scene 0.83, Post 0.44, Shadows 0.34 | 4.19 | 50 | 1,087 | CPU |
+
+What it shows: the GPU is never the limit past the light scenes. Still parts are the frame thread's (parts high 27.1 ms against a 5.3 ms GPU frame, of it Draw list 17.4 and Render 9.3: PI-13's draw list and renderer limit, now PI-16 in the frame-thread thread), bodies are physics (17.9 ms at high), and a thousand characters still run at 234 fps. A thousand lamps barely move the GPU frame (1.45 → 1.56 ms) and a million GPU particles are its heaviest load (4.36 of 6.34 ms). Video memory stays about 1.1 GB in every scene. Each run's report and log: the desktop's `axc-pi-new/target/stress-reports/`. The reports' Machine line said "16 cores, 16 threads" of the 32-thread processor because it read the pinned process's threads: it now names the computer's threads and the run's apart ("16 cores, 32 threads (16 for this run)", `Machine::cpu_logical`).
+
 ### PI-17: the World's revision log and the query ball tree
 
 Container, release build of `perf/change-journal` on top of `b7eeaa7` (PI-8), against `b7eeaa7` itself, 2026-11-29. `axcenity-test <stress scene> --bench 300`, the two builds run one after the other per scene (order swapped every other round in the last four bodies rounds). Medians of each run's frame-step median, ms; the number of runs is in brackets.
