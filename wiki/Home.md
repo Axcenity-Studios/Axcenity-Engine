@@ -89,14 +89,10 @@ The engine's persistent engineering memory: what exists, why it exists, how it w
 
 | Date | Page | Change |
 |---|---|---|
-<<<<<<< HEAD
 | 2026-11-30 | Editor/Editor-Architecture | Explorer Insert ▸ offers only what goes in the row, All Objects ▸ for the rest |
-=======
 | 2026-11-30 | Editor/Specialized-Editors | The Tree Studio tab: every tree setting, nine species, bark and leaf looks (T5b) |
->>>>>>> origin/main
 | 2026-11-30 | Engine-Systems/Networking, Reference/File-Formats | Shipping on Steam: Project Settings, Build Game copies the library (SH5) |
 | 2026-11-30 | Engine-Systems/Networking | Steam lobbies, invites and Join Game (SH4) |
 | 2026-11-30 | Engine-Systems/Networking, Reference/Dependencies | Games hosted and joined over Steam (SH2/SH3) |
-| 2026-11-30 | ADR-0054, Engine-Systems/Networking | Player-hosted multiplayer and Steam plan (SH0) |
 
 Keep the five newest rows here; the full list is [Documentation history](Changelog/Documentation-History.md).
