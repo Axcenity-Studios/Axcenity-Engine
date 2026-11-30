@@ -13,6 +13,7 @@ Architecture-level changes, newest first. Not every commit: the ones that change
 
 ## 2026-11-30
 
+- **Default game menu** (Paul's request): the templates' `GameMenu` became a full kit (pause rail, Settings with Graphics/Sound/Chat/Controls/Interface pages bound to settings by row name, Players, Reset character, Leave with a confirm), in the Axcenity look. Engine support: `GuiService.MenuIsOpen` and `LeaveGame()`, `Enum:GetEnumItems()`, CSS `flex-shrink`, text placed by `padding`, unitless `0` (`docs/project/templates.md`).
 - **Terrain macro variation** (realism pass RP4): TerrainLayer `MacroVariation` drifts each layer's colour and roughness in large patches (`docs/terrain.md`).
 - **The camera's reflection probe** (realism pass RP5): a reflection probe that follows the camera, one 128² face of its cube drawn a frame inside the main renderer with the frame's own meshes, textures and pipelines (no second scene), reflected wherever no baked probe's box is; on at Ultra (`camera_reflection_probe`, `docs/rendering/sky.md`).
 
