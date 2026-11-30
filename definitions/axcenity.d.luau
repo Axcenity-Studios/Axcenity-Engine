@@ -639,6 +639,10 @@ declare extern type UserGameSettings with
 	SunRays: boolean
 	--- How a MotionBlurEffect streaks what moves: Off, Low (8 samples per pixel) or High (16). Off at Low, Low at Medium, High above.
 	MotionBlur: EnumMotionBlur
+	--- How the game's window shows: Windowed (a window with a title bar), Fullscreen (the whole screen, in the display's own mode where the system allows it) or Borderless (a borderless window filling the screen, so switching away is instant). The player applies a change at once and keeps it for this computer. Nil goes back to Windowed. Only where DisplayModeSupported.
+	DisplayMode: EnumDisplayMode
+	--- Read only. Whether DisplayMode does anything here: true in a built game's player, false in the editor's Play, whose window the editor's Play button chooses.
+	DisplayModeSupported: boolean
 	--- Whether the GPU is opened with hardware ray tracing, which every RayTraced setting needs. Off unless the player or the game turned it on (a project can make it the default on GPUs that can, in Settings > This project). A change is saved at once but takes effect at the game's next start: compare with RayTracingActive to tell the player to restart. Nil goes back to the default.
 	HardwareRayTracing: boolean
 	--- Read only. Whether this GPU can trace rays in hardware, whether or not it was opened with them: offer HardwareRayTracing only where this is true.
@@ -1061,6 +1065,18 @@ declare extern type EnumMotionBlurItems with
 	Low: EnumMotionBlur
 	High: EnumMotionBlur
 	function GetEnumItems(self): { EnumMotionBlur }
+end
+
+--- One choice of `Enum.DisplayMode`.
+declare extern type EnumDisplayMode extends EnumItem with
+end
+
+--- The choices of `Enum.DisplayMode`.
+declare extern type EnumDisplayModeItems with
+	Windowed: EnumDisplayMode
+	Fullscreen: EnumDisplayMode
+	Borderless: EnumDisplayMode
+	function GetEnumItems(self): { EnumDisplayMode }
 end
 
 --- One choice of `Enum.UserInputType`.
@@ -1542,6 +1558,7 @@ declare extern type EnumLibrary with
 	CloudQuality: EnumCloudQualityItems
 	DepthOfField: EnumDepthOfFieldItems
 	MotionBlur: EnumMotionBlurItems
+	DisplayMode: EnumDisplayModeItems
 	UserInputType: EnumUserInputTypeItems
 	UserInputState: EnumUserInputStateItems
 	AssetFetchStatus: EnumAssetFetchStatusItems
