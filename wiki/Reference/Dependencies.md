@@ -32,6 +32,7 @@ Third-party crates pinned in the root `Cargo.toml` `[workspace.dependencies]` (v
 | Texture cooking | `intel_tex_2` 0.5 | cook (editor only) | MIT/Apache | Prebuilt ISPC kernels; never linked by player/server/testing |
 | Cooked texture decoding | `texture2ddecoder` 0.1.2 | assets (player too) | MIT/Apache | Pure Rust, no unsafe; decodes BC7/BC5 top levels for CPU readers in cooked-only games (G12); pulls in `paste` (already in the tree) |
 | Networking | `renet` 2, `renet_netcode` 2, `postcard` 1.1 (`use-std`) | net | MIT/Apache | renet pair moves together |
+| Steam | `libloading` 0.8 | steam | ISC | Loads the developer's own `steam_api` library at run time (ADR-0054); Valve's library and SDK are never linked, vendored or shipped. Already in the tree through other crates |
 | Packing | `zstd` 0.13, `zip` 2 (deflate) | project, editor, collab (wire messages of 16 KiB or more, C11) | MIT/BSD; MIT | zstd builds C with `cc` |
 | UI layout | `taffy` 0.7 | ui | MIT | |
 | Controllers | `gilrs` 0.11 | ui, player, editor | Apache/MIT | libudev on Linux |
