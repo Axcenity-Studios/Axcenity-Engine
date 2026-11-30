@@ -356,6 +356,14 @@ fn fs_grass(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) v
     return vec4<f32>(seen, 1.0);
 }
 
+// The scene pass's depth alone, drawn before its colour where the
+// scene's depth didn't start from the prepass's (renderer/grass.rs): no
+// colour is written.
+@fragment
+fn fs_grass_depth() -> @location(0) vec4<f32> {
+    return vec4<f32>(0.0);
+}
+
 // The depth and normal prepass: marked as a leaf's pixel, so ambient
 // occlusion searches round it as round a plant's.
 @fragment
