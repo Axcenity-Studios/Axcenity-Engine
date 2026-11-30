@@ -37,6 +37,7 @@ mod grid;
 mod grouped_items;
 mod hair;
 mod index_widths;
+mod leaf_light;
 mod lens;
 mod level_of_detail;
 mod light_probe_volumes;
