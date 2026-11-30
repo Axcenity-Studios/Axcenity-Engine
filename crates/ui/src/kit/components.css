@@ -399,6 +399,11 @@
 .progress.soft { background-color: var(--tone-soft); }
 .progress.glow::fill { box-shadow: 0px 0px 10px var(--tone); }
 .progress.gradient::fill { background-image: linear-gradient(to right, var(--tone), var(--tone-hover)); }
+/* A ring (Shape "Ring") is as thick as its fill's width. */
+.progress.thin::fill { width: 3px; }
+.progress.thick::fill { width: 10px; }
+/* No track: just the moving fill, as a spinner. */
+.progress.bare { background-color: transparent; }
 
 /* ---- Small pieces -------------------------------------------------- */
 

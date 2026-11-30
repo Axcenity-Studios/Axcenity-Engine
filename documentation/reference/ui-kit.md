@@ -64,7 +64,7 @@ A component is a class on an ordinary element. Add modifiers in the same `Class`
 | Dropdown | Dropdown | `select`; `sm`, `lg` |
 | Switch, checkbox, radio | Toggle | `switch` (Style Switch), `checkbox` or `radio` (Style Checkbox) |
 | Range | Slider | `range`; `sm`, `lg` |
-| Progress | ProgressBar | `progress`; `soft`, `glow`, `gradient` |
+| Progress | ProgressBar | `progress`; `soft`, `glow`, `gradient`, `thin`, `thick`, `bare`. Set `Shape` to `Ring` for a circle and `Indeterminate` for a spinner |
 | Key | TextLabel | `kbd` |
 | Divider, skeleton | Frame | `divider`, `skeleton` |
 | Chat bubble | TextLabel | `chat-bubble`; `mine` |
