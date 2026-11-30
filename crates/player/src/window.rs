@@ -223,6 +223,11 @@ impl ApplicationHandler for App {
             Ok(window) => Arc::new(window),
             Err(err) => return self.fail(event_loop, err.into()),
         };
+        // The player's display mode, unless a benchmark holds the window
+        // to one size.
+        if size.is_none() && self.bench.is_none() {
+            super::display::apply(&window, super::display::load(self.data_folder.as_deref()));
+        }
 
         // `AXCENITY_FRAME_CALLBACKS=on`: every frame waits for the display,
         // as before frames were paced (to compare, and as a way back).

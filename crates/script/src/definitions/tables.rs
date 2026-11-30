@@ -1669,6 +1669,16 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
                 doc: "How a MotionBlurEffect streaks what moves: Off, Low (8 samples per pixel) or High (16). Off at Low, Low at Medium, High above.",
             },
             Field {
+                name: "DisplayMode",
+                ty: "EnumDisplayMode",
+                doc: "How the game's window shows: Windowed (a window with a title bar), Fullscreen (the whole screen, in the display's own mode where the system allows it) or Borderless (a borderless window filling the screen, so switching away is instant). The player applies a change at once and keeps it for this computer. Nil goes back to Windowed. Only where DisplayModeSupported.",
+            },
+            Field {
+                name: "DisplayModeSupported",
+                ty: "boolean",
+                doc: "Read only. Whether DisplayMode does anything here: true in a built game's player, false in the editor's Play, whose window the editor's Play button chooses.",
+            },
+            Field {
                 name: "HardwareRayTracing",
                 ty: "boolean",
                 doc: "Whether the GPU is opened with hardware ray tracing, which every RayTraced setting needs. Off unless the player or the game turned it on (a project can make it the default on GPUs that can, in Settings > This project). A change is saved at once but takes effect at the game's next start: compare with RayTracingActive to tell the player to restart. Nil goes back to the default.",

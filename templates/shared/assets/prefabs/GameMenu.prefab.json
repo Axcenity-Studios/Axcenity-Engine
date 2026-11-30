@@ -13,6 +13,49 @@
       },
       "children": [
         {
+          "class": "TextButton",
+          "name": "MenuButton",
+          "properties": {
+            "Position": [
+              0,
+              16,
+              0,
+              16
+            ],
+            "Size": [
+              0,
+              104,
+              0,
+              40
+            ],
+            "Text": "Menu",
+            "Class": "gm-menu-button"
+          },
+          "children": [
+            {
+              "class": "ImageLabel",
+              "name": "Mark",
+              "properties": {
+                "Position": [
+                  0,
+                  12,
+                  0.5,
+                  -9
+                ],
+                "Size": [
+                  0,
+                  18,
+                  0,
+                  18
+                ],
+                "Image": "assets/ui/axcenity-mark.png",
+                "BackgroundTransparency": 1,
+                "Class": "gm-mark"
+              }
+            }
+          ]
+        },
+        {
           "class": "Frame",
           "name": "Backdrop",
           "properties": {
@@ -577,6 +620,91 @@
                         "Class": "gm-list"
                       },
                       "children": [
+                        {
+                          "class": "Frame",
+                          "name": "DisplayMode",
+                          "properties": {
+                            "Position": [
+                              0,
+                              0,
+                              0,
+                              0
+                            ],
+                            "Size": [
+                              1,
+                              0,
+                              0,
+                              64
+                            ],
+                            "BackgroundTransparency": 0,
+                            "Class": "gm-row"
+                          },
+                          "children": [
+                            {
+                              "class": "TextLabel",
+                              "name": "Label",
+                              "properties": {
+                                "Position": [
+                                  0,
+                                  20,
+                                  0,
+                                  12
+                                ],
+                                "Size": [
+                                  0.6,
+                                  -20,
+                                  0,
+                                  22
+                                ],
+                                "Text": "Display mode",
+                                "BackgroundTransparency": 1,
+                                "Class": "gm-row-label"
+                              }
+                            },
+                            {
+                              "class": "TextLabel",
+                              "name": "Hint",
+                              "properties": {
+                                "Position": [
+                                  0,
+                                  20,
+                                  0,
+                                  34
+                                ],
+                                "Size": [
+                                  0.6,
+                                  -20,
+                                  0,
+                                  18
+                                ],
+                                "Text": "Windowed, fullscreen, or a borderless window that fills the screen.",
+                                "BackgroundTransparency": 1,
+                                "Class": "gm-row-hint"
+                              }
+                            },
+                            {
+                              "class": "Dropdown",
+                              "name": "Control",
+                              "properties": {
+                                "Position": [
+                                  1,
+                                  -236,
+                                  0.5,
+                                  -18
+                                ],
+                                "Size": [
+                                  0,
+                                  220,
+                                  0,
+                                  36
+                                ],
+                                "Options": "",
+                                "Placeholder": "",
+                                "Class": "gm-dropdown"
+                              }
+                            }
+                          ]
+                        },
                         {
                           "class": "Frame",
                           "name": "GraphicsQuality",

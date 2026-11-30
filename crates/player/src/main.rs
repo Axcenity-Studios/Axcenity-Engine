@@ -14,6 +14,7 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod dev_console;
+mod display;
 mod graphics;
 mod host_io;
 mod icon;
@@ -338,6 +339,8 @@ fn main() -> Result<()> {
         loaded_graphics.unwrap_or_else(|| GraphicsSettings::default_for(&unknown_gpu))
     });
     scripts.set_graphics(&saved_graphics, &unknown_gpu);
+    // And the window's display mode, applied as the window opens.
+    scripts.set_display(display::load(data_folder.as_deref()), true);
     // The GPU is opened with hardware ray tracing only if it's turned on
     // (or this first start asks for it; a GPU that can't just opens
     // without it).

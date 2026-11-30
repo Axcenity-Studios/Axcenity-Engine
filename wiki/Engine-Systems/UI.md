@@ -34,6 +34,7 @@ flowchart LR
 - Hosts keep one `UiInteraction`. Layout happens in the player's `draw.ui` / draw-list build and in the editor viewport; editor Play reuses the hit-test layout as `layout`'s first pass (`hit_layout`).
 - Siblings lay out in tree order and draw in `z_order`; `Rotation` turns after layout; `ScrollingFrame` and `overflow` clip.
 - **The default game menu** (2026-11-30) is not engine code: it's UI Instances in the templates (`GameMenu` prefab, `menu.css`, `GameMenu.client.lua`; `docs/project/templates.md`). The engine's part is `GuiService.MenuIsOpen` (free cursor, character held, input processed, overlays not drawn: `OverlayView::menu_open`) and `GuiService:LeaveGame()`. Settings rows bind by name, so developers add or remove settings in the UI Designer without code.
+- **The HUD's defaults** (hotbar, ability bar, leaderboard, chat, dialogue box, quest tracker, prompts) come from one place, `ui/src/hud_look.rs`, matching the game menu's `menu.css`. Panels stay nearly opaque (alpha 0.94): the UI blends in linear light, so a lower alpha greys over a bright sky. The chat's input bar is its own part, `TextChatService::input`.
 
 ## Dependencies
 
