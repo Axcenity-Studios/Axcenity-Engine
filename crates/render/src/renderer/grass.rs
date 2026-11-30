@@ -567,7 +567,11 @@ impl GrassPass {
                 entry_point: Some(if prepass {
                     "fs_grass_prepass"
                 } else {
-                    "fs_grass"
+                    match probe().as_deref() {
+                        Some("flat") => "fs_grass_flat",
+                        Some("no-through") => "fs_grass_no_through",
+                        _ => "fs_grass",
+                    }
                 }),
                 compilation_options: Default::default(),
                 targets: &[Some(wgpu::ColorTargetState {
@@ -617,6 +621,13 @@ impl GrassPass {
         for id in &self.order {
             let kept = &self.kept[id];
             for bucket in 0..BUCKETS {
+                // Measuring: only the near or the far shapes, in both passes.
+                let far = bucket % 2 == 1;
+                match probe().as_deref() {
+                    Some("near-only") if far => continue,
+                    Some("far-only") if !far => continue,
+                    _ => {}
+                }
                 pass.set_bind_group(2, &kept.draw_groups[bucket], &[]);
                 pass.draw_indexed_indirect(&kept.draws, bucket as u64 * ARGS_BYTES);
                 draws += 1;
@@ -624,6 +635,16 @@ impl GrassPass {
         }
         draws
     }
+}
+
+/// A measuring switch, `AXCENITY_GRASS_PROBE`: `flat` (no lighting),
+/// `no-through` (no light through the blades), `near-only` or `far-only`
+/// (only those shapes).
+fn probe() -> Option<String> {
+    static PROBE: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    PROBE
+        .get_or_init(|| std::env::var("AXCENITY_GRASS_PROBE").ok())
+        .clone()
 }
 
 #[cfg(test)]

@@ -356,6 +356,29 @@ fn fs_grass(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) v
     return vec4<f32>(seen, 1.0);
 }
 
+// Measuring switches (AXCENITY_GRASS_PROBE, renderer/grass.rs): no
+// lighting at all, and lighting without the light through the blade.
+@fragment
+fn fs_grass_flat(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
+    let facing = select(-1.0, 1.0, front);
+    let geometric = normalize(in.normal) * facing;
+    let lit = in.emissive * (0.3 + 0.7 * max(dot(geometric, -frame.sun_direction.xyz), 0.0));
+    return vec4<f32>(fogged(frame.fog, frame.camera_position.xyz, in.world_position, lit), 1.0);
+}
+
+@fragment
+fn fs_grass_no_through(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
+    let facing = select(-1.0, 1.0, front);
+    let geometric = normalize(in.normal) * facing;
+    let screen = screen_occlusion(in.clip_position.xy);
+    let occlusion = pow(screen, LEAF_SCREEN_OCCLUSION) * clamp(in.foliage.x, 0.0, 1.0);
+    let color = shade_surface(in.world_position, geometric, geometric, in.clip_position.xy,
+        in.emissive, 0.0, clamp(in.surface.y, 0.04, 1.0), occlusion, vec3<f32>(0.04), true,
+        false);
+    let seen = fogged(frame.fog, frame.camera_position.xyz, in.world_position, color);
+    return vec4<f32>(seen, 1.0);
+}
+
 // The depth and normal prepass: marked as a leaf's pixel, so ambient
 // occlusion searches round it as round a plant's.
 @fragment
