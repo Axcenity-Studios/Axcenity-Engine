@@ -20,6 +20,7 @@ Third-party crates pinned in the root `Cargo.toml` `[workspace.dependencies]` (v
 | Editor shell | `eframe` 0.36 (wgpu backend, persistence, accesskit, wayland, x11), `egui_dock` 0.21, `egui-phosphor` 0.14, `rfd` 0.17 | editor, editor-kit (eframe, egui-phosphor) | MIT/Apache | Upgrade together with wgpu |
 | macOS menu bar | `muda` 0.21, `objc2` 0.6, `objc2-app-kit` 0.3, `objc2-foundation` 0.3 (macOS only) | editor | MIT/Apache (muda Apache-2.0 OR MIT) | The system menu bar and the title bar's double-click setting; versions are the ones rfd and winit already pull in |
 | Text | `glyphon` 0.12 | render | MIT/Apache/Zlib | cosmic-text shaping |
+| Checksums | `crc32fast` 1.5 | render | MIT/Apache | The disk pipeline cache's CRC-32 (PI-3); already in the tree through zip and png |
 | Math | `glam` 0.34 | everywhere | MIT/Apache | rapier uses `glamx`; several glam versions in the lock |
 | Editor UI's GPU painter | `egui-wgpu` 0.36.2 (with `eframe`), **patched** from `vendor/egui-wgpu` (`[patch.crates-io]`): a switch for winit's `pre_present_notify`, so the editor's next frame can start while the GPU draws the last ([ADR-0052](../Architecture/Architecture-Decisions/ADR-0052-A-Frame-Starts-While-The-GPU-Draws-The-Last-When-Frames-Miss-The-Display.md)); see `vendor/README.md` | editor | MIT/Apache | Re-copy with every egui upgrade |
 | Physics | `rapier3d` 0.36 (`parallel`), **patched** from `vendor/rapier3d` (`[patch.crates-io]`, PR #121) so pairs with a contact hook (Ice, Rubber) keep their contacts between steps; see `vendor/README.md` | physics | Apache | parry3d for shapes and decompositions |
@@ -31,6 +32,7 @@ Third-party crates pinned in the root `Cargo.toml` `[workspace.dependencies]` (v
 | Texture cooking | `intel_tex_2` 0.5 | cook (editor only) | MIT/Apache | Prebuilt ISPC kernels; never linked by player/server/testing |
 | Cooked texture decoding | `texture2ddecoder` 0.1.2 | assets (player too) | MIT/Apache | Pure Rust, no unsafe; decodes BC7/BC5 top levels for CPU readers in cooked-only games (G12); pulls in `paste` (already in the tree) |
 | Networking | `renet` 2, `renet_netcode` 2, `postcard` 1.1 (`use-std`) | net | MIT/Apache | renet pair moves together |
+| Steam | `libloading` 0.8 | steam | ISC | Loads the developer's own `steam_api` library at run time (ADR-0054); Valve's library and SDK are never linked, vendored or shipped. Already in the tree through other crates |
 | Packing | `zstd` 0.13, `zip` 2 (deflate) | project, editor, collab (wire messages of 16 KiB or more, C11) | MIT/BSD; MIT | zstd builds C with `cc` |
 | UI layout | `taffy` 0.7 | ui | MIT | |
 | Controllers | `gilrs` 0.11 | ui, player, editor | Apache/MIT | libudev on Linux |

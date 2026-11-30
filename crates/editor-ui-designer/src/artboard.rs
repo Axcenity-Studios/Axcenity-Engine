@@ -941,8 +941,11 @@ impl UiDesigner {
         if let Some((pointer, rotation)) = turning {
             let text = rotate::label(rotation);
             let at = pointer + egui::vec2(14.0, 14.0);
-            let galley =
-                painter.layout_no_wrap(text, egui::FontId::monospace(11.0), egui::Color32::WHITE);
+            let galley = painter.layout_no_wrap(
+                text,
+                egui::FontId::monospace(theme::type_scale::SMALL),
+                egui::Color32::WHITE,
+            );
             let back = egui::Rect::from_min_size(at, galley.size()).expand(3.0);
             painter.rect_filled(back, 3.0, egui::Color32::from_black_alpha(180));
             painter.galley(at, galley, egui::Color32::WHITE);

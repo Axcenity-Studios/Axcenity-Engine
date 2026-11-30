@@ -48,3 +48,143 @@ As R1 with `--size 3840x2160 --label three-2160`. The desktop's screen is 2560 �
 ### R3: Desert Homestead at a true matched 2560 × 1440
 
 The 2026-11-28 runs had Axcenity and Unity at 2560 × 1405 (GNOME's window) and Unreal at 2560 × 1440. Run all three at one size: 2560 × 1440 borderless or fullscreen if each engine can, otherwise all three at 2560 × 1405 (`--size 2560x1405`). Otherwise as R1, label `three-1440-matched`.
+
+### R4: startup with and without the disk pipeline cache, native Vulkan
+
+- **Asked by**: performance initiative (PI-3), 2026-11-29; **for**: [README.md](README.md) PI-3 and [matrix.md](matrix.md)
+- **Why**: lavapipe stores nothing in an app's pipeline cache, so the container can't say whether the cache helps. Only Vulkan has one (Linux; Windows uses DirectX 12 and keeps the driver's cache), so this is the Fedora checkout.
+- **Commit or branch**: origin/main after the PI-3 PR (record its sha)
+- **Build**: `cargo build --release -p axcenity-player`
+- **Command**: four runs, each `target/release/axcenity-player --bench 120 --bench-report <folder> <project>`, logging at info (`RUST_LOG=info`):
+  1. `AXCENITY_PIPELINE_CACHE=off` (no cache, the driver's own only)
+  2. `AXCENITY_PIPELINE_CACHE=/tmp/axc-pc` with the folder deleted first (empty cache)
+  3. the same again (loaded cache)
+  4. the same with the driver's cache off too (`MESA_SHADER_CACHE_DISABLE=true` on RADV, `__GL_SHADER_DISK_CACHE=0` on NVIDIA): loaded cache, no driver cache
+- **Scene and camera**: Desert Homestead (cooked) and S10k; default camera
+- **Resolution**: 2560 × 1440
+- **Graphics settings**: `benchmarks/features/owner-ultra.json`
+- **Warm-up**: none beyond `--bench`'s: the startup is what's measured
+- **Runs**: each of the four twice
+- **Metrics**: the log's "graphics pipelines ready in … ms" and "pipeline cache …" lines; the report's startup notes (first frame, launch to first frame) and worst warm-up frame; the cache file's size
+- **Output**: the log lines and the four reports' Markdown
+
+
+### R5: dynamic resolution holding a target on the desktop GPU
+
+- **Asked by**: performance initiative (PI-4), 2026-11-29; **for**: [README.md](README.md) PI-4 and [../../rendering/settings.md](../../rendering/settings.md) "Dynamic resolution"
+- **Why**: lavapipe is always far over any target, so the container shows only that the scale comes down; whether it settles, holds the target and keeps the picture steady needs a real GPU.
+- **Commit or branch**: origin/main after the PI-4 PR (record its sha)
+- **Build**: `cargo build --release -p axcenity-player`
+- **Command**: `target/release/axcenity-player --bench 1800 --bench-report <folder> --size 3840x2160 --graphics <file> <project>`, three settings files: `benchmarks/features/owner-ultra.json` as is (native), the same with `"render_scale": 0.75` (fixed), and the same with `"dynamic_resolution": {"target_fps": 90, "min_scale": 0.5, "max_scale": 1.0}` (dynamic); then `axcenity-bench-check --compare` of native against dynamic
+- **Scene and camera**: Desert Homestead (cooked), its tour (`AXCENITY_BENCH_TIMELINE` on for the dynamic run)
+- **Resolution**: 3840 × 2160
+- **Graphics settings**: as above
+- **Warm-up**: `--bench`'s own
+- **Runs**: 2 each
+- **Metrics**: average and 1% low frame rate, GPU frame median and p95, the report's average render scale and `scaling`, how often the scale changed (the timeline), and a look at the picture while it changes (any visible pumping)
+- **Output**: the three reports' Markdown, the comparison, and a sentence on how it looked
+
+### R6: the stress scenes' GPU side on the desktop
+
+- **Asked by**: performance initiative (PI-8), 2026-11-29; **for**: [baselines.md](baselines.md#pi-8-stress-scenes) and the matrix's Phase 18 rows
+- **Why**: lavapipe draws on the CPU, so the container's GPU times for lights, particles, characters and parts say nothing about a real GPU. The CPU side is measured already.
+- **Commit or branch**: origin/main after the PI-8 PR (record its sha)
+- **Build**: `cargo build --release -p axcenity-testing -p axcenity-player`
+- **Command**: for each workload `parts lights bodies particles characters` and level `low mainstream high`: `target/release/axcenity-test --make-stress target/stress-<w>-<l> --workload <w> --level <l>`, then `target/release/axcenity-player --bench 600 --bench-report target/stress-reports/<w>-<l> --size 2560x1440 --graphics benchmarks/features/owner-ultra.json target/stress-<w>-<l>`
+- **Scene and camera**: where Play starts (the scenes place no camera of their own), the same as in the container's runs
+- **Resolution**: 2560 × 1440 window (record the real size)
+- **Graphics settings**: `benchmarks/features/owner-ultra.json`
+- **Warm-up**: `--bench`'s own
+- **Runs**: 1 each (15 runs, about 15 minutes with the scene writes); a second run only of any scene under 30 fps
+- **Metrics**: average and 1% low frame rate, GPU frame median and its passes, frame thread median, draw calls, video memory, bound
+- **Output**: the fifteen reports' Markdown (or one table of the metrics above)
+
+### R7: the revision log's cost with thousands of falling bodies
+
+- **Asked by**: performance initiative (PI-17), 2026-11-29; **for**: [baselines.md](baselines.md#pi-17-the-worlds-revision-log-and-the-query-ball-tree) and the PI-17 PR (it shouldn't merge before this)
+- **Why**: callgrind counts +0.4 to +0.6% instructions for falling bodies, but the container's wall clock varied ±5% between sessions (bodies high +5.3% in one, −0.2% in another). The 3% median threshold needs a quiet machine.
+- **Commit or branch**: `perf/change-journal` against `perf/stress-scenes` (its base; record both shas)
+- **Build**: `cargo build --release -p axcenity-testing` on each, copied to two names
+- **Command**: `axcenity-test --make-stress target/stress-bodies-<l> --workload bodies --level <l>` for `low mainstream high` (and `--workload parts --level high`), then each build `axcenity-test target/stress-bodies-<l> --bench 600`, alternating builds, the order swapped each round
+- **Scene and camera**: the stress scenes (no drawing)
+- **Resolution**: none (test runner)
+- **Graphics settings**: none
+- **Warm-up**: `--bench`'s own
+- **Runs**: 4 rounds a scene, pinned to one core set, nothing else running
+- **Metrics**: frame, Physics and Characters medians, p99, 1% low
+- **Output**: the runs' summary lines, or one table of medians of the four rounds
+
+### R8: the frame's thread at 1280 × 720 before and after the 720p cuts
+
+- **Asked by**: thread "Cut frame thread cost at 720p", 2026-11-29; **for**: the 720p frame-thread PR and [../../rendering/performance.md](../../rendering/performance.md#the-frames-thread-at-1280--720-desert-homestead-2026-11-29)
+- **Why**: the container's noop bench gives the frame's thread 21.3 → 18.2 ms (−15%) with identical counts, but the container is 5 to 9 times slower than the desktop and varies about 5% between runs; R1 says the desktop's frame's thread (3.8 to 4.7 ms) is what holds 720p back
+- **Commit or branch**: `perf/frame-thread-720p` against origin/main at its base (record both shas)
+- **Build**: `cargo build --release -p axcenity-player` in two worktrees (one per sha)
+- **Command**: in each worktree, `python3 benchmarks/cross-engine/homestead/run.py --engine axcenity --what stills --size 1280x720 --label ft-<base|new>`, alternating worktrees, the order swapped each round; then `collect.py` on each folder
+- **Scene and camera**: the six still views, cooked copy, as R1
+- **Resolution**: 1280 × 720 window, as R1
+- **Graphics settings**: `benchmarks/features/owner-ultra.json`
+- **Warm-up**: `run.py`'s own
+- **Runs**: 3 a build (`run.py`'s default), median shown with the range
+- **Metrics**: fps, 1% low, `cpu_frame_thread_ms`, `cpu_render_step_ms` and every `cpu_sections_ms` entry, the Draw list stage, GPU frame ms
+- **Output**: one table per view of base against new (the same columns as `r1-720p-sections.md`), and whether the frame is still CPU-bound
+
+### R9: the ray traced scene's build, step by step
+
+- **Asked by**: performance initiative (PI-18), 2026-11-29; **for**: [README.md](README.md) PI-18 and [../../rendering/ray-tracing.md](../../rendering/ray-tracing.md) "Timing"
+- **Why**: RP2's runs put 0.45 to 1.92 ms of GI On's cost in the Acceleration structures pass. It is one pass on the GPU, so which step (sway bending, new meshes' BLASes, posed and bent copies, still groups, the TLAS) costs needs the step split, and only a real GPU times it.
+- **Commit or branch**: `perf/ray-scene-steps` (record its sha)
+- **Build**: `cargo build --release -p axcenity-player`
+- **Command**: the realism pass's RP2 GI On runs (their commands in `target/rp2/tables.md` of the perf worktree), each twice with `AXCENITY_RAY_STEP_TIMES=1` and twice without, alternating; GI Off once for reference
+- **Scene and camera**: Overgrown Street at the spawn, Desert Homestead's tour (cooked), hero, as RP2
+- **Resolution**: 2560 × 1373 window, as RP2
+- **Graphics settings**: `benchmarks/features/owner-ultra.json` with ray traced GI on, as RP2
+- **Warm-up**: `--bench`'s own
+- **Runs**: 2 a setting
+- **Metrics**: the Acceleration structures pass's mean with and without the switch, each `Acceleration structures: <step>` part with the switch, and the counts `traced bent`, `traced posed`, `traced moving triangles`, `traced groups`, `ray groups built`, `ray meshes built`, `TLAS rebuilt`, `traced instances`
+- **Output**: one table per scene of the steps and counts
+
+### R10: still groups chosen by their own square, on the tour
+
+- **Asked by**: performance initiative (PI-18), 2026-11-30; **for**: [README.md](README.md) PI-18 and the stable ray groups PR
+- **Why**: R9 put 1.55 ms of the tour's acceleration structures in still groups built again as the camera flies (12 a frame). Groups are now chosen by their square's own distance; the container shows 404 → 14 groups built again over a 40-frame flight, but only the desktop times it, and bigger squares may cost the rays a little.
+- **Commit or branch**: `perf/stable-ray-groups` (record its sha); the same build with `AXCENITY_RAY_GROUPS_BY_ITEM=1` is the before
+- **Build**: `cargo build --release -p axcenity-player -p axcenity-editor`
+- **Command**: R9's GI On runs (`axc-rt-steps/target/r9/`), each scene four times alternating with and without `AXCENITY_RAY_GROUPS_BY_ITEM=1`, all with `AXCENITY_RAY_STEP_TIMES=1` for the step split, then twice more each way without it for totals
+- **Scene and camera**: as R9: Overgrown Street at the spawn, Desert Homestead's tour, hero
+- **Resolution**: 2560 × 1373 in a headless mutter, as R9
+- **Graphics settings**: RP2's `gi-high-hw.json`
+- **Warm-up**: `--bench`'s own
+- **Runs**: as above
+- **Metrics**: the Acceleration structures pass and its steps, `ray groups built`, `traced groups`, `traced instances`, and the passes that trace rays (Ray traced shadows, GI, AO, reflections) each way; GPU frame, fps and 1% low
+- **Output**: one table per scene, before against after
+
+### R11: still parts in shared groups on the desktop
+
+- **Asked by**: thread "Cut frame thread cost at 720p", 2026-11-30; **for**: the PI-16 PR (still parts in shared groups) and [../../rendering/performance.md](../../rendering/performance.md#still-parts-in-shared-groups-pi-16)
+- **Why**: R6 had `parts high` (100,000 still parts) at 33 fps with the frame's thread at 27.1 ms against a 5.3 ms GPU frame. The container's noop bench gives `build_draw_list` 47.3 → 1.3 ms and the renderer 40.7 → 26 to 29 ms with identical counts, but only the desktop says what the frame rate becomes, and Desert Homestead should not get slower
+- **Commit or branch**: `perf/still-groups` against origin/main at its base (record both shas)
+- **Build**: `cargo build --release -p axcenity-player -p axcenity-testing` in two worktrees (one per sha)
+- **Command**: (1) for `--level mainstream` and `--level high`: `target/release/axcenity-test --make-stress target/stress-parts-<l> --workload parts --level <l>` once, then `target/release/axcenity-player --bench 600 --bench-report target/r11/<build>-parts-<l> --size 2560x1440 --graphics benchmarks/features/owner-ultra.json target/stress-parts-<l>` with each build, plus the new build with `AXCENITY_GROUP_STILL_PARTS=off` as a third, alternating, the order swapped each round; (2) Desert Homestead stills as R8: `python3 benchmarks/cross-engine/homestead/run.py --engine axcenity --what stills --size 1280x720 --label sg-<base|new>` in each worktree, alternating, then `collect.py`
+- **Scene and camera**: (1) where Play starts, as R6; (2) the six still views, cooked copy, as R1
+- **Resolution**: (1) 2560 × 1440 window, (2) 1280 × 720 window (record the real sizes)
+- **Graphics settings**: `benchmarks/features/owner-ultra.json`
+- **Warm-up**: `--bench`'s and `run.py`'s own
+- **Runs**: (1) 2 rounds a scene and build, (2) 3 a build (`run.py`'s default); medians shown with the range
+- **Metrics**: (1) average and 1% low fps, frame thread median, the Draw list stage and every CPU section, GPU frame median, draw calls, bound; (2) as R8
+- **Output**: one table per scene of base, new and new-with-grouping-off, and one per Homestead view of base against new
+
+### R12: half the bent plants' bundles built each frame, in Overgrown Street
+
+- **Asked by**: performance initiative (PI-18), 2026-11-30; **for**: [README.md](README.md) PI-18 and the half-rate bent bundles PR
+- **Why**: R9 put 1.33 ms of Overgrown Street's 1.69 ms Acceleration structures pass in the posed and bent copies' BLASes, built every frame. The owner chose (2026-11-30) to build each bent bundle every other frame, half of them each frame; the container shows half the bundles built a frame and the same picture on a still clock, but only the desktop times it.
+- **Commit or branch**: `perf/half-rate-bent` (record its sha); the same build with `AXCENITY_BEND_EVERY_FRAME=1` is the before
+- **Build**: `cargo build --release -p axcenity-player -p axcenity-editor`
+- **Command**: R9's GI On runs (`axc-rt-steps/target/r9/`), each scene four times alternating with and without `AXCENITY_BEND_EVERY_FRAME=1`, all with `AXCENITY_RAY_STEP_TIMES=1` for the step split, then twice more each way without it for totals
+- **Scene and camera**: Overgrown Street at the spawn (the windy one), and the hero as a check that a lighter scene doesn't get slower
+- **Resolution**: 2560 × 1373 in a headless mutter, as R9
+- **Graphics settings**: RP2's `gi-high-hw.json`
+- **Warm-up**: `--bench`'s own
+- **Runs**: as above
+- **Metrics**: the Acceleration structures pass and its steps, `traced bundles`, `bundles built`, `traced bent`, `traced moving triangles`, and the passes that trace rays (Ray traced shadows, GI, AO, reflections) each way; GPU frame, fps and 1% low, and the frame thread's Ray scene section
+- **Output**: one table per scene, before against after, and a look at the leaves' shadows in motion (any visible trail)

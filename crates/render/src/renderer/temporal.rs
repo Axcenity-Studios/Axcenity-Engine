@@ -30,7 +30,7 @@ use bytemuck::{Pod, Zeroable};
 use glam::{Mat4, Vec2, Vec3};
 use rustc_hash::FxHashMap;
 
-use crate::draw_list::{DrawItem, DrawList, LensEffects, Skin};
+use crate::draw_list::{DrawItem, DrawList, ItemChunk, LensEffects, Skin};
 use crate::graphics::{EffectiveGraphics, MotionBlurQuality};
 use crate::mesh::Vertex;
 
@@ -180,6 +180,14 @@ pub(super) struct History {
     clock: Option<[f32; 4]>,
     /// Each item's transform last frame, by its ID.
     models: FxHashMap<u64, Mat4>,
+    /// Last frame's groups of items with IDs (a host's grouped still parts,
+    /// `DrawList::chunks`), which `models` leaves out: a still part needs
+    /// no motion of its own.
+    chunks: Vec<Arc<[DrawItem]>>,
+    /// The transforms, by ID, of the items in last frame's groups that this
+    /// frame's list doesn't have: a part that left its group because it
+    /// moved is found where it was here ([`History::note_groups`]).
+    left_groups: FxHashMap<u64, Mat4>,
     /// Where each posed item's corners were in last frame's posed corners,
     /// by its ID and mesh (the two copies of a level-of-detail switch
     /// share an ID).
@@ -329,7 +337,7 @@ impl TemporalPasses {
                         targets: &[Some(format.into())],
                     }),
                     multiview_mask: None,
-                    cache: None,
+                    cache: crate::pipeline_cache::of(device).as_ref(),
                 })
             };
         let camera_motion = fullscreen(
@@ -437,7 +445,7 @@ fn moving_pipeline(
             targets: &[Some(MOTION_FORMAT.into())],
         }),
         multiview_mask: None,
-        cache: None,
+        cache: crate::pipeline_cache::of(device).as_ref(),
     })
 }
 
@@ -843,6 +851,30 @@ impl History {
         Moved { instances }
     }
 
+    /// Notes this frame's groups (`list.chunks`), before [`moved`](Self::moved):
+    /// the items of last frame's groups that are gone are where any that
+    /// left them were last frame. A group is made again whenever one of its
+    /// parts leaves it, so only those few are looked through.
+    pub(super) fn note_groups(&mut self, chunks: &[ItemChunk]) {
+        self.left_groups.clear();
+        if self.chunks.is_empty() {
+            return;
+        }
+        let address = |items: &Arc<[DrawItem]>| Arc::as_ptr(items).cast::<u8>() as usize;
+        let now: rustc_hash::FxHashSet<usize> =
+            chunks.iter().map(|chunk| address(&chunk.items)).collect();
+        for items in &self.chunks {
+            if !now.contains(&address(items)) {
+                self.left_groups.extend(
+                    items
+                        .iter()
+                        .filter(|item| item.id != 0)
+                        .map(|item| (item.id, item.transform)),
+                );
+            }
+        }
+    }
+
     /// `draw`'s instance for the motion pass, if it moved (see
     /// [`History::moved`]).
     fn moved_draw(
@@ -861,7 +893,13 @@ impl History {
             }
             let sways = swaying && item.sway.is_some_and(|sway| sway.strength > 0.0);
             // Only the list's own items with an ID were remembered.
-            let remembered = (item.id != 0).then(|| self.models.get(&item.id)).flatten();
+            let remembered = (item.id != 0)
+                .then(|| {
+                    self.models
+                        .get(&item.id)
+                        .or_else(|| self.left_groups.get(&item.id))
+                })
+                .flatten();
             let previous = match remembered {
                 Some(previous) => previous,
                 None if sways => &item.transform,
@@ -914,6 +952,13 @@ impl History {
         for item in list.items.iter().filter(|item| item.id != 0) {
             self.models.insert(item.id, item.transform);
         }
+        self.chunks.clear();
+        self.chunks.extend(
+            list.chunks
+                .iter()
+                .filter(|chunk| chunk.items.first().is_some_and(|item| item.id != 0))
+                .map(|chunk| chunk.items.clone()),
+        );
         self.posed = posed;
         self.valid = taa;
         self.parity = 1 - self.parity;
@@ -1338,6 +1383,48 @@ mod tests {
                 .len(),
             1
         );
+    }
+
+    #[test]
+    fn a_part_leaving_its_group_moves_from_where_the_group_drew_it() {
+        let part = |id: u64, x: f32| DrawItem {
+            shape: Shape::Block,
+            transform: Mat4::from_translation(Vec3::new(x, 0.0, -5.0)),
+            material: Default::default(),
+            uv_tile: 0.0,
+            casts_shadow: true,
+            id,
+            cull_distance: 0.0,
+            skin: None,
+            sway: None,
+            decal_role: Default::default(),
+        };
+        let chunk = |items: Vec<DrawItem>| ItemChunk {
+            center: Vec3::ZERO,
+            radius: 100.0,
+            cull_distance: 0.0,
+            items: items.into(),
+        };
+        // Last frame: parts 1 and 2 drawn in a group.
+        let mut before = crate::renderer::tests::list_of(Vec::new());
+        before.chunks = vec![chunk(vec![part(1, 0.0), part(2, 3.0)])];
+        let mut history = History::default();
+        history.finish(&before, (Mat4::IDENTITY, [0.0; 4]), HashMap::new(), true);
+        // This frame: part 1 moved and is its own item; the group is made
+        // again with part 2 alone.
+        let mut now = crate::renderer::tests::list_of(vec![part(1, 1.0)]);
+        now.chunks = vec![chunk(vec![part(2, 3.0)])];
+        history.note_groups(&now.chunks);
+        let resolved = super::super::lod::LodStates::default().resolve(&now, 1, None);
+        let moved = history.moved(&resolved.draws, None, (|_, _| None, |_| None), [0.0; 4]);
+        assert_eq!(moved.instances.len(), 1);
+        let instance = moved.instances[0].1;
+        assert_eq!(instance.model, part(1, 1.0).transform.to_cols_array_2d());
+        assert_eq!(instance.previous, part(1, 0.0).transform.to_cols_array_2d());
+        // A group that stayed (the same items) leaves nothing behind.
+        history.finish(&now, (Mat4::IDENTITY, [0.0; 4]), HashMap::new(), true);
+        history.note_groups(&now.chunks);
+        assert!(history.left_groups.is_empty());
     }
 
     #[test]

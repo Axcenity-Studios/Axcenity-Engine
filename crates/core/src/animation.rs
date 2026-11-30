@@ -63,6 +63,46 @@ pub struct AnimatorState {
     /// The host adds the layers' own (from the file) the first time it runs
     /// the animator; `SetLayerWeight` may set them sooner.
     pub layer_weights: BTreeMap<String, LayerWeight>,
+    /// Where the character means to go (MM2): set each frame by the
+    /// Humanoid from its controller, or by a script's `SetTrajectory`.
+    pub intent: Option<TrajectoryIntent>,
+    /// The path the host predicts from the intent (MM2), as it was at the
+    /// last update. `None` without an intent.
+    pub trajectory: Option<Trajectory>,
+    /// Where the frame a Motion Matching state plays goes (MM5), in the
+    /// world beside `trajectory`, for the Skeletons overlay to draw against
+    /// it. `None` unless such a state plays.
+    pub matched: Option<Trajectory>,
+}
+
+/// Where a character means to go: across the ground, and which way to face.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TrajectoryIntent {
+    /// Studs a second (its up part is ignored).
+    pub velocity: crate::Vector3,
+    /// The way to face, in radians around up (0 faces -Z, as a character
+    /// controller counts it); `None` keeps facing the way it faces.
+    pub facing: Option<f32>,
+    /// A script set it: the Humanoid leaves it alone until it's cleared.
+    pub from_script: bool,
+}
+
+/// A character's predicted path (MM2): where it will be and which way it
+/// will face a short time ahead, in the world.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Trajectory {
+    /// The first is now; the rest come later, in order.
+    pub points: Vec<TrajectoryPoint>,
+}
+
+/// One point of a [`Trajectory`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TrajectoryPoint {
+    /// Seconds from now.
+    pub time: f32,
+    pub position: crate::Vector3,
+    /// Radians around up, 0 facing -Z.
+    pub facing: f32,
 }
 
 /// A state machine layer's weight, which `animator:SetLayerWeight` can fade

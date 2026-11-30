@@ -16,6 +16,7 @@ pub mod junit;
 pub mod s10k;
 pub mod showcase;
 pub mod streaming_world;
+pub mod stress;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};

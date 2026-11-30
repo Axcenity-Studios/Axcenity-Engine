@@ -213,7 +213,7 @@ pub(super) fn viewport_ribbon(
         thousands(current_tris),
     );
     let painter = ui.painter_at(rect);
-    let font = egui::FontId::proportional(11.5);
+    let font = egui::FontId::proportional(theme::type_scale::SMALL);
     let galley = painter.layout_no_wrap(hud, font, palette.text_secondary);
     let pad = egui::vec2(8.0, 4.0);
     let box_size = galley.size() + pad * 2.0;

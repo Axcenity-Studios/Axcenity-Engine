@@ -259,7 +259,7 @@ impl PropertyDoc {
                 egui::pos2(row_rect.left() + 4.0, y + ROW / 2.0),
                 egui::Align2::LEFT_CENTER,
                 format!("{name} · {}", track.property.as_str()),
-                egui::FontId::proportional(12.0),
+                egui::FontId::proportional(crate::theme::type_scale::SMALL),
                 if on { palette.text } else { palette.text_weak },
             );
         }
@@ -278,7 +278,7 @@ impl PropertyDoc {
                 egui::pos2(x + 2.0, outer.top() + 2.0),
                 egui::Align2::LEFT_TOP,
                 trim(t),
-                egui::FontId::proportional(10.0),
+                egui::FontId::proportional(crate::theme::type_scale::CAPTION),
                 palette.text_weak,
             );
             t += step;
@@ -297,7 +297,7 @@ impl PropertyDoc {
                 egui::pos2(area.left() + 2.0, y - 1.0),
                 egui::Align2::LEFT_BOTTOM,
                 trim(v),
-                egui::FontId::proportional(10.0),
+                egui::FontId::proportional(crate::theme::type_scale::CAPTION),
                 palette.text_weak,
             );
             v += value_step;
@@ -326,7 +326,7 @@ impl PropertyDoc {
                     area.left_top() + egui::vec2(4.0, 4.0),
                     egui::Align2::LEFT_TOP,
                     problem,
-                    egui::FontId::proportional(12.0),
+                    egui::FontId::proportional(crate::theme::type_scale::SMALL),
                     palette.error,
                 );
             }
@@ -336,7 +336,7 @@ impl PropertyDoc {
                 area.left_center(),
                 egui::Align2::LEFT_CENTER,
                 self.empty_hint(),
-                egui::FontId::proportional(12.0),
+                egui::FontId::proportional(crate::theme::type_scale::SMALL),
                 palette.text_weak,
             );
         }

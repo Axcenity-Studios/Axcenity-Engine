@@ -841,8 +841,8 @@ impl Viewport {
         std::mem::take(&mut self.restart_requested)
     }
 
-    /// The graphics values the viewport draws with, once it has drawn.
-    #[cfg(test)]
+    /// The graphics values the viewport draws with, once it has drawn
+    /// (the Performance Advisor reads its memory budgets).
     pub fn graphics(&self) -> Option<&axcenity_render::EffectiveGraphics> {
         self.target
             .as_ref()
@@ -1752,6 +1752,8 @@ impl Viewport {
         if overlays.skeletons {
             let drawn = skeleton_overlay::skeletons(world, assets, poses, eye);
             skeleton_overlay::paint(&ui.painter_at(rect), &screen, world, &drawn, selection);
+            let paths = skeleton_overlay::paths(world, eye);
+            skeleton_overlay::paint_paths(&ui.painter_at(rect), &screen, &paths);
         }
         if !plugin_drawings.is_empty() {
             plugin_drawings::paint(&ui.painter_at(rect), &screen, &plugin_drawings);
@@ -1981,7 +1983,7 @@ impl Viewport {
         // whatever the scene shows.
         let galley = painter.layout_no_wrap(
             speed_label(self.camera.speed()),
-            egui::FontId::new(15.0, crate::theme::medium_family()),
+            egui::FontId::new(theme::type_scale::HEADING, crate::theme::medium_family()),
             egui::Color32::WHITE.gamma_multiply(opacity),
         );
         let background =

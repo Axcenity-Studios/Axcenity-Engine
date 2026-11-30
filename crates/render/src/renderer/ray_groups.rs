@@ -5,7 +5,7 @@
 //! each it cost Overgrown Street about 25 ms of the frame's thread a frame
 //! (the slots, the instances, then wgpu's encoding and submit, which walk
 //! every instance). Small still items are grouped instead by the square of
-//! ground they stand on ([`super::ray_sway::bundle_cell`]), each group one
+//! ground they stand on ([`group_cell`]), each group one
 //! BLAS whose geometries are its items' own meshes placed by a transform
 //! (`BlasTriangleGeometry::transform_buffer`), and one TLAS instance. A
 //! hit's slot is still its instance's first one plus the geometry hit, as
@@ -24,7 +24,7 @@ use std::hash::{Hash, Hasher};
 
 use rustc_hash::{FxHashMap, FxHasher};
 
-use glam::Mat4;
+use glam::{Mat4, Vec3};
 
 use super::{GpuMesh, MeshKey};
 
@@ -48,6 +48,40 @@ const FORGET_AFTER: u64 = 120;
 /// 32 bits wide (what one TLAS instance's items must share), then the
 /// square of ground they stand on.
 pub(super) type GroupKey = (bool, u8, bool, [i32; 3]);
+
+/// The square of ground a still item at `position` is grouped by, seen
+/// from `camera`: `[exponent, x, z]`, a square `2^exponent` studs wide, the
+/// largest whose centre is at least its own width away across the ground
+/// (8 studs at least), so squares grow with their distance as a bundle's
+/// do ([`super::ray_sway::bundle_cell`]). The square is chosen by its own
+/// centre, not by each item's distance, so every item in it agrees: as the
+/// camera moves a group changes only when its whole square is split or
+/// merged, not each time one of its items crosses a distance (R9: the
+/// Homestead tour built 12 groups again a frame, 1.55 ms of the GPU).
+/// `AXCENITY_RAY_GROUPS_BY_ITEM` groups by each item's distance as before,
+/// to compare.
+pub(super) fn group_cell(position: Vec3, camera: Vec3) -> [i32; 3] {
+    let across = |x: f32, z: f32| (x - camera.x).hypot(z - camera.z);
+    // No square wider than four times the item's own distance can be far
+    // enough (its centre is within 0.96 of its width), so start there.
+    let near = across(position.x, position.z);
+    let mut exponent = (near.max(1.0).log2().floor() as i32 + 2).clamp(3, 20);
+    loop {
+        let side = 2.0_f32.powi(exponent);
+        let (x, z) = ((position.x / side).floor(), (position.z / side).floor());
+        if exponent == 3 || across((x + 0.5) * side, (z + 0.5) * side) >= side {
+            return [exponent, x as i32, z as i32];
+        }
+        exponent -= 1;
+    }
+}
+
+/// Whether still items are grouped by each one's own distance, as before
+/// [`group_cell`] (`AXCENITY_RAY_GROUPS_BY_ITEM`, a measuring switch).
+pub(super) fn grouped_by_item() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("AXCENITY_RAY_GROUPS_BY_ITEM").is_some())
+}
 
 /// The bytes of one item's transform, the rows of a 3 by 4 matrix.
 const TRANSFORM_BYTES: u64 = 48;
@@ -245,5 +279,88 @@ impl StillGroups {
         let used = self.groups.values().filter(|group| group.used).count() as u32;
         let built = self.groups.values().filter(|group| group.building).count() as u32;
         (used, built)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::renderer::ray_sway::bundle_cell;
+
+    /// Items a stud and a half apart over a 300-stud square, as a field
+    /// of small plants.
+    fn field() -> Vec<Vec3> {
+        let mut items = Vec::new();
+        for i in 0..200 {
+            for j in 0..200 {
+                items.push(Vec3::new(
+                    i as f32 * 1.5 - 150.0,
+                    0.0,
+                    j as f32 * 1.5 - 150.0,
+                ));
+            }
+        }
+        items
+    }
+
+    /// How many squares' items change between frames as the camera flies
+    /// 0.5 studs a frame across the field (every such square's group is
+    /// built again), with `cell` choosing each item's square.
+    fn squares_changed(cell: impl Fn(Vec3, Vec3) -> [i32; 3]) -> (usize, usize) {
+        let items = field();
+        let squares = |camera: Vec3| {
+            let mut squares: FxHashMap<[i32; 3], Vec<usize>> = FxHashMap::default();
+            for (index, &item) in items.iter().enumerate() {
+                squares.entry(cell(item, camera)).or_default().push(index);
+            }
+            squares
+        };
+        let at = |frame: usize| Vec3::new(-100.0 + frame as f32 * 0.5, 3.0, 10.0);
+        let mut before = squares(at(0));
+        let mut changed = 0;
+        for frame in 1..=240 {
+            let now = squares(at(frame));
+            changed += now
+                .iter()
+                .filter(|(square, items)| before.get(*square) != Some(*items))
+                .count();
+            before = now;
+        }
+        (changed, before.len())
+    }
+
+    #[test]
+    fn a_square_is_chosen_by_itself_so_its_items_agree() {
+        let camera = Vec3::new(3.0, 5.0, -2.0);
+        for item in field() {
+            let [exponent, x, z] = group_cell(item, camera);
+            let side = 2.0_f32.powi(exponent);
+            // Every item standing in the chosen square chooses it too.
+            for (dx, dz) in [(0.01, 0.01), (0.99, 0.01), (0.01, 0.99), (0.99, 0.99)] {
+                let other = Vec3::new((x as f32 + dx) * side, 0.0, (z as f32 + dz) * side);
+                assert_eq!(group_cell(other, camera), [exponent, x, z], "{item}");
+            }
+            // Squares grow with their distance: at least 8 studs, and never
+            // wider than their centre is far (but at the smallest).
+            let centre = Vec3::new((x as f32 + 0.5) * side, 0.0, (z as f32 + 0.5) * side);
+            let far = (centre.x - camera.x).hypot(centre.z - camera.z);
+            assert!(exponent >= 3);
+            assert!(exponent == 3 || far >= side, "{item}: {side} at {far}");
+            assert!(far < 2.0 * side + side, "{item}: {side} at {far}");
+        }
+    }
+
+    #[test]
+    fn flying_over_a_field_rebuilds_far_fewer_squares_than_by_each_item() {
+        let (by_square, squares) = squares_changed(group_cell);
+        let (by_item, item_squares) =
+            squares_changed(|item, camera| bundle_cell(item, item.distance(camera)));
+        eprintln!(
+            "squares changed in 240 frames: by square {by_square} of {squares}, by item {by_item} of {item_squares}"
+        );
+        assert!(
+            by_square * 4 < by_item,
+            "by square {by_square}, by item {by_item}"
+        );
     }
 }
