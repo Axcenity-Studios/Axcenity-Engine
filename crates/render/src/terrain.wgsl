@@ -141,9 +141,16 @@ fn macro_drift(world: vec2<f32>, index: u32, amount: f32) -> vec3<f32> {
         return vec3<f32>(1.0);
     }
     let seed = f32(index) * vec2<f32>(37.3, 11.9);
-    let tone = clamp((macro_noise(world / 90.0 + seed) * 0.65
-        + macro_noise(world / 25.0 + seed.yx) * 0.35 - 0.5) * 2.2, -1.0, 1.0);
-    let hue = clamp((macro_noise(world / 60.0 + seed + 5.3) - 0.5) * 2.2, -1.0, 1.0);
+    // Six value noises a layer, not nine: the 25-stud patches and the
+    // saturation's 60-stud ones need fewer octaves than the 90-stud tone
+    // (0.27 ms became the PC's cost in Desert Homestead's crane view, a
+    // field of sand, with three octaves everywhere).
+    let fine = world / 25.0 + seed.yx;
+    let tone = clamp((macro_noise(world / 90.0 + seed) * 0.65 + value_noise(fine) * 0.35 - 0.5)
+        * 2.2, -1.0, 1.0);
+    let wide = world / 60.0 + seed + 5.3;
+    let hue = clamp((value_noise(wide) * 0.67 + value_noise(wide * 2.03 + 17.1) * 0.33 - 0.5)
+        * 2.2, -1.0, 1.0);
     return vec3<f32>(1.0 + amount * 0.8 * tone, 1.0 + amount * 0.6 * hue, 1.0 - amount * 0.3 * tone);
 }
 
