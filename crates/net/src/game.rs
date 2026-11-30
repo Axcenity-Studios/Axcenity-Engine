@@ -13,7 +13,7 @@ use std::time::Duration;
 
 use axcenity_core::streaming::Settings;
 use axcenity_core::{ClassName, InstanceId, Value, Vector3, World};
-use axcenity_script::{ConsoleRun, LanGame, NetworkRequest, ScriptRuntime, Side};
+use axcenity_script::{ConsoleRun, JoinInfo, LanGame, NetworkRequest, ScriptRuntime, Side};
 
 use crate::discovery::{HostInfo, LanAnswerer, LanSearch};
 use crate::handshake::{GameInfo, Message};
@@ -35,6 +35,8 @@ use crate::transport::{Client, Conditions, LinkStats, Server};
 use crate::wire::{WireKind, WireMessage};
 use crate::{DEFAULT_PORT, DISCOVERY_PORT};
 use axcenity_relay::protocol::{display_code, normalize_code};
+
+mod steam_lobby;
 
 /// Netcode takes this many connections beyond `MaxPlayers`, so a player
 /// who finds the game full is told so by the handshake.
@@ -198,6 +200,16 @@ pub struct Network {
     mapper: Option<PortMapper>,
     /// Hosting: the address the router forwards to the game.
     public_address: Option<std::net::SocketAddr>,
+    /// Hosting on the network: this computer's address on its network and
+    /// the game's port, for LAN players (SH1).
+    lan_address: Option<std::net::SocketAddr>,
+    /// Steam, when the game runs on it (player-hosted SH3): hosting
+    /// listens there, `steam:<id>` joins over it.
+    steam: Option<std::rc::Rc<axcenity_steam::Steam>>,
+    /// Hosting on Steam also opens the UDP port (`steam.also_direct`).
+    steam_direct: bool,
+    /// The Steam lobbies this device made or is in (SH4).
+    lobbies: steam_lobby::Lobbies,
     /// Tests' fake routers.
     #[cfg(test)]
     pub(crate) map_gateways: Option<crate::port_map::Gateways>,
@@ -222,6 +234,29 @@ pub struct Network {
 }
 
 impl Network {
+    /// The name this device's player plays under: their Steam name on
+    /// Steam, else the local Player's.
+    fn local_name(&self, world: &World, scripts: &ScriptRuntime) -> String {
+        match &self.steam {
+            Some(steam) if !steam.name().trim().is_empty() => steam.name(),
+            _ => local_name(world, scripts),
+        }
+    }
+
+    /// On Steam, the host's own player plays under its Steam name, as
+    /// the players who join it do.
+    fn use_steam_name(&self, world: &mut World, scripts: &mut ScriptRuntime) {
+        let Some(steam) = &self.steam else { return };
+        let name = steam.name();
+        if name.trim().is_empty() {
+            return;
+        }
+        scripts.rename_local_player(world, &name);
+        if let Some(player) = scripts.local_player() {
+            let _ = world.set_property(player, "DisplayName", Value::String(name));
+        }
+    }
+
     /// Offline, for `game`.
     pub fn new(game: GameInfo) -> Network {
         Network {
@@ -265,6 +300,10 @@ impl Network {
             port_mapping: false,
             mapper: None,
             public_address: None,
+            lan_address: None,
+            steam: None,
+            steam_direct: false,
+            lobbies: steam_lobby::Lobbies::default(),
             #[cfg(test)]
             map_gateways: None,
             rejoin_key: 0,
@@ -668,9 +707,17 @@ impl Network {
         own_player: bool,
     ) -> Result<u16, String> {
         self.disconnect(world, scripts);
+        if own_player {
+            self.use_steam_name(world, scripts);
+        }
         let max_players = max_players(world);
+        if let Some(steam) = self.steam.clone()
+            && !self.steam_direct
+        {
+            return self.host_on_steam(world, scripts, steam, password, own_player);
+        }
         let port = port.unwrap_or(DEFAULT_PORT);
-        let server = if self.secure {
+        let mut server = if self.secure {
             let rules = TokenRules {
                 game: self.game.clone(),
                 password: password.clone(),
@@ -686,9 +733,17 @@ impl Network {
             Server::listen(port, max_players + SPARE_CONNECTIONS)
                 .map_err(|err| format!("Can't host on port {port}: {err}."))?
         };
+        if let Some(steam) = self.steam.clone() {
+            server
+                .start_steam(steam, max_players + SPARE_CONNECTIONS)
+                .map_err(|err| format!("Can't host on Steam: {err}."))?;
+        }
         let port = server.port().unwrap_or(port);
+        // Without a network, only this computer can join.
+        let ip = crate::port_map::this_computers_address().unwrap_or(std::net::Ipv4Addr::LOCALHOST);
+        self.lan_address = Some(std::net::SocketAddr::from((ip, port)));
         let fingerprint = server.fingerprint().map(str::to_owned);
-        let own_player = own_player.then(|| local_name(world, scripts));
+        let own_player = own_player.then(|| self.local_name(world, scripts));
         let host = Host::new(
             server,
             HostSettings {
@@ -729,7 +784,76 @@ impl Network {
         }
         self.start_relay();
         self.start_port_mapping(port);
+        if self.steam.is_some() {
+            self.log_steam_hosting();
+            self.open_lobby(max_players);
+        }
         Ok(port)
+    }
+
+    /// Hosts on Steam only (SH3): a listen socket on the signed-in
+    /// account, no UDP port, so nothing to forward and no firewall to ask.
+    /// Returns port 0.
+    fn host_on_steam(
+        &mut self,
+        world: &mut World,
+        scripts: &mut ScriptRuntime,
+        steam: std::rc::Rc<axcenity_steam::Steam>,
+        password: Option<String>,
+        own_player: bool,
+    ) -> Result<u16, String> {
+        let max_players = max_players(world);
+        let mut server = Server::in_memory();
+        server
+            .start_steam(steam, max_players + SPARE_CONNECTIONS)
+            .map_err(|err| format!("Can't host on Steam: {err}."))?;
+        let own_player = own_player.then(|| self.local_name(world, scripts));
+        let host = Host::new(
+            server,
+            HostSettings {
+                game: self.game.clone(),
+                max_players,
+                password,
+                own_player,
+            },
+        );
+        self.session = Session::Hosting(Box::new(host));
+        self.lan_address = None;
+        self.log.push(format!(
+            "Hosting \"{}\" (version {}) on Steam, for {max_players} players.",
+            self.game.name, self.game.version
+        ));
+        self.log_steam_hosting();
+        self.open_lobby(max_players);
+        Ok(0)
+    }
+
+    fn log_steam_hosting(&mut self) {
+        if let Some(steam) = &self.steam {
+            self.log.push(format!(
+                "On Steam as {}: players join with steam:{}",
+                steam.name(),
+                steam.user()
+            ));
+        }
+    }
+
+    /// Plays on Steam (player-hosted SH3): hosting listens on the
+    /// signed-in account, and `steam:<SteamID64>` joins one. `None` plays
+    /// without it. Takes effect at the next [`host`](Self::host).
+    pub fn set_steam(&mut self, steam: Option<std::rc::Rc<axcenity_steam::Steam>>) {
+        self.steam = steam;
+    }
+
+    /// Hosting on Steam also opens the UDP port, for LAN players and
+    /// players without Steam (`steam.also_direct`); off, it's Steam only.
+    pub fn set_steam_direct(&mut self, on: bool) {
+        self.steam_direct = on;
+    }
+
+    /// Steam, when the game runs on it.
+    pub fn steam(&self) -> Option<&std::rc::Rc<axcenity_steam::Steam>> {
+        self.steam.as_ref()
     }
 
     /// Hosting secured with port mapping on: asks the router to forward
@@ -863,6 +987,42 @@ impl Network {
         self.join_code.as_deref()
     }
 
+    /// While hosting on the network: what other players join with
+    /// (`NetworkService:GetJoinInfo()`, SH1). Empty otherwise.
+    pub fn join_info(&self) -> JoinInfo {
+        let Session::Hosting(host) = &self.session else {
+            return JoinInfo::default();
+        };
+        let on_steam = match (&self.steam, host.server().is_on_steam(), self.steam_lobby()) {
+            (Some(_), true, Some(lobby)) => Some(format!("steam-lobby:{lobby}")),
+            (Some(steam), true, None) => Some(format!("steam:{}", steam.user())),
+            _ => None,
+        };
+        let Some(lan) = self.lan_address.filter(|_| host.server().port().is_some()) else {
+            return JoinInfo {
+                link: on_steam,
+                ..JoinInfo::default()
+            };
+        };
+        let fingerprint = host.server().fingerprint();
+        let code = self.join_code.as_deref();
+        let link = fingerprint.map(
+            |fingerprint| match (code, &self.relay, self.public_address) {
+                (Some(code), Some(relay), _) => {
+                    crate::secure::join_link(&format!("{relay}/{code}"), fingerprint)
+                }
+                (_, _, Some(public)) => crate::secure::join_link(&public.to_string(), fingerprint),
+                _ => crate::secure::join_link(&lan.to_string(), fingerprint),
+            },
+        );
+        JoinInfo {
+            address: Some(lan.to_string()),
+            public_address: self.public_address.map(|address| address.to_string()),
+            link,
+            code: code.map(display_code),
+        }
+    }
+
     /// Joined: how this device reached the host.
     pub fn route(&self) -> Option<Route> {
         match &self.session {
@@ -933,6 +1093,14 @@ impl Network {
 
     /// A client joining `to`, secured when the server is.
     fn client_for(&self, to: &JoinedTo) -> std::io::Result<Client> {
+        if let Some(host) = steam_host(&to.address) {
+            let Some(steam) = self.steam.clone() else {
+                return Err(std::io::Error::other(
+                    "this game isn't running on Steam, so it can't join a Steam host",
+                ));
+            };
+            return Client::join_steam(steam, host);
+        }
         let game = self.game.clone();
         let password = to.password.clone();
         let request = move |address| TokenRequest::new(&game, password, address);
@@ -947,6 +1115,21 @@ impl Network {
     /// What `text` joins: an address, a code on the relay set, or a link
     /// with either (`axcenity://join/relay:port/CODE#fingerprint`).
     fn join_target(&self, text: &str, password: Option<String>) -> Result<JoinedTo, String> {
+        if text.trim().starts_with("steam:") {
+            if steam_host(text).is_none() {
+                return Err(format!(
+                    "\"{}\" isn't a Steam host: steam: and a SteamID64, such as \
+                     steam:76561197960287930.",
+                    text.trim()
+                ));
+            }
+            return Ok(JoinedTo {
+                address: text.trim().to_owned(),
+                code: None,
+                password,
+                trust: Trust::Any,
+            });
+        }
         let (address, fingerprint) = split_join_link(text);
         let relayed = match address.rsplit_once('/') {
             Some((relay, code)) => Some((relay.to_owned(), code.to_owned())),
@@ -1022,6 +1205,15 @@ impl Network {
         address: &str,
         password: Option<String>,
     ) -> Result<(), String> {
+        if address.trim().starts_with("steam-lobby:") {
+            let Some(lobby) = steam_lobby::steam_lobby(address) else {
+                return Err(format!(
+                    "\"{}\" isn't a Steam lobby: steam-lobby: and the lobby's number.",
+                    address.trim()
+                ));
+            };
+            return self.join_lobby(world, scripts, lobby);
+        }
         let to = self.join_target(address, password)?;
         let client = self
             .client_for(&to)
@@ -1033,6 +1225,9 @@ impl Network {
                 display_code(code),
                 to.address
             ),
+            None if steam_host(&to.address).is_some() => {
+                format!("Joining {} over Steam...", to.address)
+            }
             None => format!("Joining {}...", to.address),
         });
         self.joined_to = Some(to);
@@ -1076,7 +1271,7 @@ impl Network {
         let name = self
             .join_name
             .clone()
-            .unwrap_or_else(|| local_name(world, scripts));
+            .unwrap_or_else(|| self.local_name(world, scripts));
         let user_id = scripts.user_id() as u64;
         Join::start(client, &self.game, &name, password, user_id)
     }
@@ -1134,6 +1329,7 @@ impl Network {
                 self.log.push("Left the game.".to_owned());
             }
         }
+        self.leave_lobbies();
         self.answerer = None;
         self.join_code = None;
         // Dropping the mapper removes the router's mappings.
@@ -1180,9 +1376,13 @@ impl Network {
     /// asked of `NetworkService` last frame, then takes in what arrived,
     /// so `Players` has whoever joined or left, and answers LAN searches.
     pub fn receive(&mut self, world: &mut World, scripts: &mut ScriptRuntime, seconds: f64) {
+        if let Some(steam) = &self.steam {
+            steam.run_frame();
+        }
         for request in scripts.take_network_requests() {
             self.follow(world, scripts, request);
         }
+        self.follow_lobbies(world, scripts);
         let elapsed = Duration::from_secs_f64(seconds.max(0.0));
         self.seconds = seconds.max(0.0);
         self.clock += self.seconds;
@@ -1222,6 +1422,8 @@ impl Network {
             self.apply(world, scripts, event);
         }
         scripts.set_network_status(self.is_hosting(), self.is_hosting() || self.is_joined());
+        scripts.set_steam_running(self.steam.is_some());
+        scripts.set_join_info(world, &self.join_info());
         self.chat_and_kicks(world, scripts);
         if scripts.is_client_only() && matches!(self.session, Session::Joined(_)) {
             self.smoother.step(world, self.seconds);
@@ -1279,8 +1481,20 @@ impl Network {
                 let settings = Settings::of(world);
                 let streaming = settings.is_some() || self.streams.is_active();
                 if streaming {
-                    let tick = self.streams.frame(world, self.seconds);
-                    for (&peer, &player) in &self.players {
+                    self.streams.frame(world, self.seconds);
+                    // Whoever the shared budget left waiting last frame
+                    // goes first (PI-12).
+                    let mut order: Vec<(u32, InstanceId)> = self
+                        .players
+                        .iter()
+                        .map(|(&peer, &player)| (peer, player))
+                        .collect();
+                    if let Some(first) = self.streams.first_in_line()
+                        && let Some(at) = order.iter().position(|&(peer, _)| peer == first)
+                    {
+                        order.rotate_left(at);
+                    }
+                    for (peer, player) in order {
                         if self.need_snapshot.contains(&peer) {
                             continue;
                         }
@@ -1293,7 +1507,6 @@ impl Network {
                             character,
                             &owned,
                             &update,
-                            tick,
                             self.clock,
                         );
                         for mut update in result.updates {
@@ -1508,6 +1721,10 @@ impl Network {
                 self.disconnect(world, scripts);
                 Ok(())
             }
+            NetworkRequest::InviteFriends => {
+                self.invite_friends();
+                Ok(())
+            }
             NetworkRequest::StreamAround {
                 player,
                 position,
@@ -1583,6 +1800,7 @@ impl Network {
                 let how = match self.route() {
                     Some(Route::Punched(host)) => format!(", directly at {host}"),
                     Some(Route::Relayed(relay)) => format!(", through the relay at {relay}"),
+                    Some(Route::Steam) => " over Steam".to_owned(),
                     _ => String::new(),
                 };
                 self.log.push(format!(
@@ -2138,6 +2356,15 @@ fn local_name(world: &World, scripts: &ScriptRuntime) -> String {
         .and_then(|player| world.get(player))
         .map(|player| player.name().to_owned())
         .unwrap_or_else(|| "Player".to_owned())
+}
+
+/// The account in `steam:<SteamID64>`, if `text` is one.
+fn steam_host(text: &str) -> Option<axcenity_steam::SteamId> {
+    let id = text.trim().strip_prefix("steam:")?.trim();
+    id.parse::<u64>()
+        .ok()
+        .filter(|&id| id != 0)
+        .map(axcenity_steam::SteamId)
 }
 
 /// Whether players' characters are moved by the server from their input

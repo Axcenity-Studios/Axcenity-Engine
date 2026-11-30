@@ -26,6 +26,7 @@ mod journal;
 mod material_values;
 pub mod memory;
 pub mod prefab;
+mod revisions;
 mod sequence;
 pub mod sound;
 pub mod spline;
@@ -38,7 +39,8 @@ mod value;
 mod world;
 
 pub use animation::{
-    AnimationTrackState, AnimatorState, LayerWeight, Parameter, PlayRequest, PropertyAnimationState,
+    AnimationTrackState, AnimatorState, LayerWeight, Parameter, PlayRequest,
+    PropertyAnimationState, Trajectory, TrajectoryIntent, TrajectoryPoint,
 };
 pub use arena::{Arena, Id};
 pub use class::{
@@ -55,6 +57,7 @@ pub use material_values::{
     MATERIAL_COLOUR_AMOUNT, MATERIAL_COLOUR_MAP, MATERIAL_COLOUR_TOWARD, MATERIAL_VALUE_PREFIX,
     material_value_attribute,
 };
+pub use revisions::REVISIONS_KEPT;
 pub use sequence::{
     ColorKeypoint, ColorSequence, MAX_KEYPOINTS, NumberKeypoint, NumberSequence, SequenceError,
 };

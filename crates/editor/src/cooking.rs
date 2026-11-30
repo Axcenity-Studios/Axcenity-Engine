@@ -122,7 +122,7 @@ pub fn cook_from_command_line(folder: &Path) -> bool {
     let report: Report = cook_project(folder, &stop, |path, outcome| match outcome {
         Outcome::Cooked => println!("cooked {path}"),
         Outcome::Uncompressed => println!("left uncompressed by its import preset: {path}"),
-        Outcome::NotBlockSized => println!("left as it is (not whole 4×4 blocks): {path}"),
+        Outcome::NotBlockSized => println!("left as it is (it has no pixels): {path}"),
         Outcome::Failed(reason) => eprintln!("couldn't cook {path}: {reason}"),
     });
     println!(

@@ -222,7 +222,36 @@ impl TerrainCache {
 
     /// Turns keeping Instances' draw items between frames on or off.
     pub fn set_retained_draw_list(&mut self, on: bool) {
+        let group_still = self.draw_cache.group_still();
         self.draw_cache = crate::retained::DrawCache::new(on);
+        self.draw_cache.set_group_still(group_still);
+    }
+
+    /// Whether parts that stay unchanged are drawn from shared groups
+    /// (`DrawList::chunks`) instead of copied into the list's own items
+    /// each frame (performance PI-16; off unless a host asks, and only
+    /// while draw items are retained). A host that reads or changes
+    /// `DrawList::items` by part, as the editor's tools do, leaves it off.
+    ///
+    /// `AXCENITY_GROUP_STILL_PARTS=off` (or `0`) keeps them ungrouped
+    /// whatever a host asks, to compare.
+    pub fn set_group_still_parts(&mut self, on: bool) {
+        static OFF: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        let off = *OFF.get_or_init(|| {
+            matches!(
+                std::env::var("AXCENITY_GROUP_STILL_PARTS").as_deref(),
+                Ok("off" | "0")
+            )
+        });
+        self.draw_cache
+            .set_group_still((on && !off).then_some(crate::retained::SETTLE_FRAMES));
+    }
+
+    /// As [`set_group_still_parts`](Self::set_group_still_parts), with
+    /// parts grouped after `frames` unchanged frames, for tests.
+    #[cfg(test)]
+    pub(crate) fn set_group_still_after(&mut self, frames: u32) {
+        self.draw_cache.set_group_still(Some(frames));
     }
 
     /// Draws `data` in place of the Terrain `id`'s own (or its own again

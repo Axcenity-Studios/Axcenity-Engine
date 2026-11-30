@@ -83,7 +83,7 @@ pub(super) fn threshold_line(
             egui::pos2(x, line_y - 8.0),
             egui::Align2::CENTER_BOTTOM,
             format!("{name} {}", child.threshold),
-            egui::FontId::proportional(10.0),
+            egui::FontId::proportional(crate::theme::type_scale::CAPTION),
             visuals.text_color(),
         );
     }
@@ -100,7 +100,7 @@ pub(super) fn threshold_line(
             egui::pos2(x + 4.0, rect.bottom()),
             egui::Align2::LEFT_BOTTOM,
             format!("{value:.2}"),
-            egui::FontId::proportional(10.0),
+            egui::FontId::proportional(crate::theme::type_scale::CAPTION),
             egui::Color32::from_rgb(255, 120, 80),
         );
     }
@@ -251,7 +251,7 @@ impl ControllerDoc {
                                     .show(ui, |ui| {
                                         ui.label(
                                             egui::RichText::new(kind.icon())
-                                                .size(11.0)
+                                                .size(crate::theme::size::ICON_SMALL)
                                                 .color(color),
                                         );
                                     });
@@ -465,7 +465,8 @@ impl ControllerDoc {
         // Clip, blend tree or blend space.
         let is_tree = matches!(self.file.states[index].motion, Motion::BlendTree(_));
         let is_space = matches!(self.file.states[index].motion, Motion::BlendSpace(_));
-        let is_clip = !is_tree && !is_space;
+        let is_matching = matches!(self.file.states[index].motion, Motion::MotionMatching(_));
+        let is_clip = !is_tree && !is_space && !is_matching;
         let mut make_tree = false;
         let mut make_space = false;
         ui.horizontal_wrapped(|ui| {
@@ -499,6 +500,17 @@ impl ControllerDoc {
             {
                 make_space = true;
             }
+            if ui
+                .selectable_label(is_matching, "Motion matching")
+                .on_hover_text(
+                    "Pick frames from a Motion Set's clips by where the character means to go and how it moves now",
+                )
+                .clicked()
+                && !is_matching
+            {
+                self.file.states[index].motion =
+                    Motion::MotionMatching(axcenity_anim::MotionMatching::new(""));
+            }
         });
         if make_space {
             self.make_blend_space(index);
@@ -523,6 +535,16 @@ impl ControllerDoc {
         }
         if matches!(self.file.states[index].motion, Motion::BlendSpace(_)) {
             self.blend_space_editor(ui, index, clips);
+        }
+        let parameter_names: Vec<String> = self
+            .file
+            .parameters
+            .iter()
+            .map(|p| p.name().to_owned())
+            .collect();
+        if let Motion::MotionMatching(matching) = &mut self.file.states[index].motion {
+            motion_matching_settings(ui, matching);
+            tag_filters(ui, matching, &parameter_names);
         }
         let group_names: Vec<String> = self.file.groups.iter().map(|g| g.name.clone()).collect();
         crate::responsive::form(ui, "state settings", |ui| {
@@ -916,6 +938,24 @@ impl ControllerDoc {
             }
         });
         ui.horizontal_wrapped(|ui| {
+            ui.label("How");
+            for (mode, label, hint) in [
+                (
+                    axcenity_anim::BlendMode::Crossfade,
+                    "Crossfade",
+                    "Both states play over the blend, the new one counting more and more",
+                ),
+                (
+                    axcenity_anim::BlendMode::Inertial,
+                    "Inertial",
+                    "Only the new state plays; the old pose's difference (and its motion) dies away on a spring. Cheaper, and feet stay planted. Layers crossfade either way.",
+                ),
+            ] {
+                ui.selectable_value(&mut transition.blend_mode, mode, label)
+                    .on_hover_text(hint);
+            }
+        });
+        ui.horizontal_wrapped(|ui| {
             ui.label("Preview the blend:");
             ui.add(egui::Slider::new(&mut self.scrub, 0.0..=1.0).show_value(false));
         });
@@ -1142,4 +1182,196 @@ impl ControllerDoc {
             });
         }
     }
+}
+
+/// A Motion Matching state's settings (MM4): its Motion Set and how it
+/// searches, jumps and keeps up with the character.
+/// A Motion Matching state's tag filters (MM6): while a parameter is on,
+/// only frames of clips with its tag may be picked; while it's off, never.
+fn tag_filters(
+    ui: &mut egui::Ui,
+    matching: &mut axcenity_anim::MotionMatching,
+    parameters: &[String],
+) {
+    ui.add_space(2.0);
+    ui.label("Pick by tags")
+        .on_hover_text("While the parameter is on, only frames of clips with the tag; while it's off, never those (such as Crouched picking Crouch)");
+    let mut remove = None;
+    for (index, filter) in matching.tags.iter_mut().enumerate() {
+        ui.push_id(("tag filter", index), |ui| {
+            ui.horizontal_wrapped(|ui| {
+                egui::ComboBox::from_id_salt("tag filter parameter")
+                    .selected_text(if filter.parameter.is_empty() {
+                        "Parameter…"
+                    } else {
+                        filter.parameter.as_str()
+                    })
+                    .show_ui(ui, |ui| {
+                        for name in parameters {
+                            if ui
+                                .selectable_label(&filter.parameter == name, name)
+                                .clicked()
+                            {
+                                filter.parameter.clone_from(name);
+                            }
+                        }
+                    });
+                ui.label("picks");
+                ui.add(
+                    egui::TextEdit::singleline(&mut filter.tag)
+                        .desired_width(80.0)
+                        .hint_text("Tag"),
+                );
+                if ui
+                    .small_button(icons::X)
+                    .on_hover_text("Remove this filter")
+                    .clicked()
+                {
+                    remove = Some(index);
+                }
+            });
+        });
+    }
+    if let Some(index) = remove {
+        matching.tags.remove(index);
+    }
+    if ui
+        .small_button(format!("{} Filter by a parameter", icons::PLUS))
+        .clicked()
+    {
+        matching.tags.push(axcenity_anim::TagFilter {
+            parameter: parameters.first().cloned().unwrap_or_default(),
+            tag: String::new(),
+        });
+    }
+}
+
+impl ControllerDoc {
+    /// The Motion Set section (MM5) under a selected Motion Matching
+    /// state's settings: its set, edited and built, and how the preview
+    /// moves. Writes a changed set once the gesture ends.
+    pub fn motion_set_section(
+        &mut self,
+        ui: &mut egui::Ui,
+        project: &Path,
+        assets: &Assets,
+        files: &crate::animation::store::AnimationFiles,
+    ) -> Result<(), String> {
+        let Selected::Node(Node::State(index)) = self.selected else {
+            return Ok(());
+        };
+        let Some(Motion::MotionMatching(matching)) =
+            self.file.states.get(index).map(|state| &state.motion)
+        else {
+            return Ok(());
+        };
+        let mut set = matching.set.clone();
+        let rig = self
+            .preview_model
+            .as_deref()
+            .and_then(|model| assets.model_blocking(model))
+            .and_then(|model| model.rig.clone());
+        let machine_clips: Vec<String> = self
+            .file
+            .states
+            .iter()
+            .flat_map(|state| state.motion.clips())
+            .filter(|clip| !clip.is_empty())
+            .cloned()
+            .collect();
+        let shown = self.motion_set.show(
+            ui,
+            project,
+            assets,
+            rig.as_deref(),
+            &files.motion_sets,
+            &files.clips,
+            &self.path,
+            &machine_clips,
+            &mut set,
+        );
+        if let Some(Motion::MotionMatching(matching)) = self
+            .file
+            .states
+            .get_mut(index)
+            .map(|state| &mut state.motion)
+            && matching.set != set
+        {
+            matching.set = set;
+        }
+        let written = self
+            .motion_set
+            .write_if_settled(ui.ctx(), project)
+            .map_err(|err| format!("couldn't write the Motion Set: {err}"));
+        shown.and(written.map(|_| ()))
+    }
+}
+
+fn motion_matching_settings(ui: &mut egui::Ui, matching: &mut axcenity_anim::MotionMatching) {
+    crate::responsive::form(ui, "motion matching settings", |ui| {
+        ui.label("Preset");
+        egui::ComboBox::from_id_salt("motion matching preset")
+            .selected_text(matching.preset().unwrap_or("Custom"))
+            .show_ui(ui, |ui| {
+                for (name, ..) in axcenity_anim::MotionMatching::PRESETS {
+                    if ui
+                        .selectable_label(matching.preset() == Some(name), name)
+                        .clicked()
+                    {
+                        matching.use_preset(name);
+                    }
+                }
+            })
+            .response
+            .on_hover_text(
+                "Responsive searches and settles sooner; Smooth searches less often and settles over longer",
+            );
+        ui.end_row();
+        ui.label("Search every");
+        ui.add(
+            egui::DragValue::new(&mut matching.search_every)
+                .range(0.02..=1.0)
+                .speed(0.005)
+                .suffix(" s"),
+        )
+        .on_hover_text("Seconds between searches for a frame that fits better");
+        ui.end_row();
+        ui.label("Settle over");
+        ui.add(
+            egui::DragValue::new(&mut matching.blend)
+                .range(0.0..=2.0)
+                .speed(0.01)
+                .suffix(" s"),
+        )
+        .on_hover_text("Seconds a jump to another frame takes to settle (inertialized)");
+        ui.end_row();
+        ui.label("Keep up");
+        ui.add(
+            egui::DragValue::new(&mut matching.warp)
+                .range(0.0..=0.9)
+                .speed(0.01),
+        )
+        .on_hover_text(
+            "How much faster or slower than recorded a clip may play to match the character's speed (0.25 is 75% to 125%)",
+        );
+        ui.end_row();
+        ui.label("Moved by");
+        ui.horizontal_wrapped(|ui| {
+            ui.selectable_value(
+                &mut matching.move_by,
+                axcenity_anim::MoveBy::Controller,
+                "Controller",
+            )
+            .on_hover_text(
+                "The character controller (or a script) moves it; the clips play in place",
+            );
+            ui.selectable_value(
+                &mut matching.move_by,
+                axcenity_anim::MoveBy::Animation,
+                "Animation",
+            )
+            .on_hover_text("The clips' root motion moves it");
+        });
+        ui.end_row();
+    });
 }

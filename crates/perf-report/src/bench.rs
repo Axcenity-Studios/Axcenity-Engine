@@ -19,15 +19,22 @@ pub fn bench_context(host: &str, scene: &str) -> Context {
 }
 
 /// The resolution a run was drawn at: `size` from `BenchRun::size`, at
-/// `render_scale` (1 is native).
-pub fn bench_resolution(size: Option<(u32, u32)>, render_scale: f32) -> Option<Resolution> {
+/// `render_scale` (1 is native), or at an average of `render_scale` while
+/// `dynamic` resolution moved it.
+pub fn bench_resolution(
+    size: Option<(u32, u32)>,
+    render_scale: f32,
+    dynamic: bool,
+) -> Option<Resolution> {
     let (width, height) = size?;
     let render_scale = f64::from(render_scale);
     Some(Resolution {
         width,
         height,
         render_scale,
-        scaling: if (render_scale - 1.0).abs() < 1e-6 {
+        scaling: if dynamic {
+            Scaling::Dynamic
+        } else if (render_scale - 1.0).abs() < 1e-6 {
             Scaling::Native
         } else {
             Scaling::Fixed

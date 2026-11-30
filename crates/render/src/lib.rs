@@ -54,6 +54,7 @@ pub use graphics::{
     RayTracedReflections, RayTracedShadows, RealtimeGiTier, ReflectionQuality, ShadowMapSize,
     ShadowQuality, SpotShadowMapSize, TEXTURE_BUDGET_RANGE, TextureQuality, read_capabilities,
 };
+pub use graphics::{DynamicResolution, ResolutionSteer, SCALE_STEP, Steering, TARGET_FPS_RANGE};
 pub use graphics::{MESH_BUDGET_SHARE, texture_budget_for, whole_gib};
 pub use hardware::gpu_report;
 pub use overdraw::{MAX_LAYERS, OVERDRAW_BANDS, OVERDRAW_STEP, OverdrawStats, layers_of};
@@ -65,8 +66,8 @@ pub use renderer::PATH_TRACED_MOST_PATHS;
 pub use renderer::{
     BakedProbe, CpuSection, CullingBounds, DrawnPart, FramePass, LIGHT_PROBE_BAKE_SIZE, LOD_LEVELS,
     LOD_SCREEN_SIZES, LightProbeBaker, MAX_GPU_PARTICLES, PROBE_BAKE_SIZE, PartPass, PartTimes,
-    PosingStats, RayTracingStats, RenderStats, Renderer, SHADOW_CASCADE_COUNT, ShaderError,
-    SurfaceShader, TextureRenderer, part_label,
+    PosingStats, RayStep, RayTracingStats, RenderStats, Renderer, SHADOW_CASCADE_COUNT,
+    ShaderError, SurfaceShader, TextureRenderer, part_label,
 };
 pub use tone_mapping::ToneMapping;
 pub use water::{DEFAULT_WAVE_VARIATION, WATER_GRID, Water, water_surface};

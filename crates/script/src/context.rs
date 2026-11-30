@@ -839,6 +839,26 @@ impl Context {
         crate::network::set_status(&self.lua, is_host, is_connected);
     }
 
+    /// Sets `NetworkService.SteamRunning`.
+    pub fn set_steam_running(&self, running: bool) {
+        self.lua.set_app_data(crate::network::SteamRunning(running));
+    }
+
+    /// Sets what `NetworkService:GetJoinInfo()` returns, firing
+    /// `JoinInfoChanged` when it changed.
+    pub fn set_join_info(&self, world: &mut World, info: &crate::network::JoinInfo) {
+        if crate::network::set_join_info(&self.lua, info) {
+            with_world(&self.lua, world, || {
+                events::fire(
+                    &self.lua,
+                    events::Owner::NetworkService,
+                    "JoinInfoChanged",
+                    (),
+                );
+            });
+        }
+    }
+
     /// Resumes the script waiting on a `RequestStreamAroundAsync`.
     pub fn finish_stream_around(&self, world: &mut World, request: u64) {
         with_world(&self.lua, world, || {

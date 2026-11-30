@@ -26,6 +26,11 @@
 //! Terrain, UI and particles are drawn as ever. Streaming is checked each
 //! frame, since what it hides changes with the camera.
 //!
+//! A host can also have still parts grouped (`still_groups.rs`, PI-16):
+//! a part unchanged for half a second joins the group of its square of
+//! space, which goes into the list's `chunks` as one shared group, and
+//! leaves it when it may have changed.
+//!
 //! The items come out in the order a walk of the Workspace gives them.
 //! The class index can't supply that order, so a frame in which the tree
 //! changed still walks it; a frame in which it didn't does not.
@@ -35,12 +40,16 @@ use std::sync::OnceLock;
 use axcenity_assets::Assets;
 use axcenity_core::csg::{in_union, out_of_world};
 use axcenity_core::{ClassName, Instance, InstanceId, World, tool};
-use axcenity_render::{DecalRole, DrawItem};
+use axcenity_render::{DecalRole, DrawItem, ItemChunk};
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::draw_list::{InstanceFrame, OtherDrawn, add_instance};
 use crate::mesh_cache::{MeshCache, mesh_address};
 use crate::streaming::Streaming;
+
+#[path = "still_groups.rs"]
+mod still_groups;
+pub(crate) use still_groups::SETTLE_FRAMES;
 
 /// The environment variable that turns retained draw items off: `off` or
 /// `0`. They're on otherwise (measured in `docs/rendering/performance.md`).
@@ -67,6 +76,8 @@ pub(crate) struct DrawCache {
     entries: Vec<Entry>,
     /// Instances whose items were made by the last frame, for tests.
     rebuilt: usize,
+    /// Still parts' groups, while the host asks for them.
+    groups: Option<still_groups::StillGroups>,
 }
 
 /// What every kept item depends on.
@@ -103,6 +114,10 @@ struct Entry {
     /// The other Instances `items` were made from, with their revisions.
     depends_on: Vec<(InstanceId, u64)>,
     items: Vec<DrawItem>,
+    /// The still parts' group its items are in instead of the list's own.
+    group: Option<still_groups::Cell>,
+    /// Frames in a row its items have been used unchanged.
+    still: u32,
 }
 
 /// Which classes are worked out each frame rather than kept.
@@ -150,6 +165,8 @@ impl Entry {
             epoch: 0,
             depends_on: Vec::new(),
             items: Vec::new(),
+            group: None,
+            still: 0,
         }
     }
 
@@ -173,11 +190,38 @@ impl DrawCache {
             epoch: 1,
             entries: Vec::new(),
             rebuilt: 0,
+            groups: None,
         }
     }
 
     pub(crate) fn enabled(&self) -> bool {
         self.enabled
+    }
+
+    /// Groups parts unchanged for `settle` frames (`None`: none), see
+    /// `still_groups.rs`.
+    pub(crate) fn set_group_still(&mut self, settle: Option<u32>) {
+        if self.groups.as_ref().map(|groups| groups.settle) == settle {
+            return;
+        }
+        if let Some(groups) = &mut self.groups {
+            groups.clear(&mut self.entries);
+        }
+        self.groups = settle.map(still_groups::StillGroups::new);
+        // Gone over again, so the new groups know where each entry is.
+        self.structure = None;
+    }
+
+    /// The frames a part waits before it's grouped, while still parts are.
+    pub(crate) fn group_still(&self) -> Option<u32> {
+        self.groups.as_ref().map(|groups| groups.settle)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn grouped(&self) -> usize {
+        self.groups
+            .as_ref()
+            .map_or(0, still_groups::StillGroups::members)
     }
 
     #[cfg(test)]
@@ -187,13 +231,14 @@ impl DrawCache {
 
     /// Adds what the Workspace's Instances draw to `items` and `other`, in
     /// the order a walk of the tree gives them, as one frame built from
-    /// scratch would.
+    /// scratch would; grouped still parts' items go into `chunks` instead.
     pub(crate) fn add_to(
         &mut self,
         frame: &InstanceFrame<'_>,
         streaming: &Streaming,
         meshes: &mut MeshCache,
         items: &mut Vec<DrawItem>,
+        chunks: &mut Vec<ItemChunk>,
         other: &mut OtherDrawn,
     ) {
         profiling::scope!("DrawCache::add_to");
@@ -209,6 +254,11 @@ impl DrawCache {
         };
         let same_key = self.key.as_ref().is_some_and(|kept| kept.matches(&key));
         let another_world = self.key.as_ref().is_none_or(|kept| kept.world != key.world);
+        if (another_world || !same_key)
+            && let Some(groups) = &mut self.groups
+        {
+            groups.clear(&mut self.entries);
+        }
         if another_world {
             self.entries.clear();
         }
@@ -226,6 +276,12 @@ impl DrawCache {
             self.go_over_tree(world, &mut characters);
             self.structure = Some(structure);
         }
+        if let Some(groups) = &mut self.groups {
+            if tree_changed || !groups.indexed(self.entries.len()) {
+                groups.after_tree(&mut self.entries, self.epoch);
+            }
+            groups.catch_up(frame, streaming, &mut self.entries, self.epoch);
+        }
 
         let hiding = streaming.hides_anything();
         let posing = !frame.poses.is_empty();
@@ -233,7 +289,12 @@ impl DrawCache {
         let mut rebuilt = 0;
         let mut model_use_changed = false;
         items.reserve(self.entries.len());
+        let groups = &mut self.groups;
         for entry in &mut self.entries {
+            // A grouped part's items are in its group's chunk.
+            if entry.group.is_some() {
+                continue;
+            }
             let Some(instance) = world.get(entry.id) else {
                 continue;
             };
@@ -281,7 +342,8 @@ impl DrawCache {
                 }
                 continue;
             }
-            if !entry.is_current(world, instance, epoch) {
+            let current = entry.is_current(world, instance, epoch);
+            if !current {
                 let before = entry
                     .items
                     .first()
@@ -315,11 +377,28 @@ impl DrawCache {
                     .and_then(|item| mesh_address(&item.shape));
                 model_use_changed |= before != after;
             }
+            if let Some(groups) = groups.as_mut() {
+                entry.still = if current {
+                    entry.still.saturating_add(1)
+                } else {
+                    0
+                };
+                if entry.still >= groups.settle
+                    && still_groups::can_join(entry)
+                    && frame.blends.shift(world, id, instance).is_none()
+                {
+                    groups.join(entry);
+                    continue;
+                }
+            }
             let first = items.len();
             items.extend_from_slice(&entry.items);
             shift(&mut items[first..]);
         }
         self.rebuilt = rebuilt;
+        if let Some(groups) = &mut self.groups {
+            groups.finish(&self.entries, chunks);
+        }
         // Whichever models the kept items hold are the ones in use.
         let models_in_use = (tree_changed || !same_key || model_use_changed).then(|| {
             self.entries

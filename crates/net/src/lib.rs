@@ -109,6 +109,8 @@ mod face_sync_tests;
 #[cfg(test)]
 mod lag_tests;
 #[cfg(test)]
+mod motion_log_tests;
+#[cfg(test)]
 mod movement_tests;
 #[cfg(test)]
 mod multiplayer_tests;
@@ -126,6 +128,10 @@ mod replication_tests;
 mod secure_tests;
 #[cfg(test)]
 mod smoothing_tests;
+#[cfg(test)]
+mod steam_tests;
+#[cfg(test)]
+mod streaming_load_tests;
 #[cfg(test)]
 mod streaming_tests;
 #[cfg(test)]

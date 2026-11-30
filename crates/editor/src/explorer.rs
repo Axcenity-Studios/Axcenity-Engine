@@ -741,6 +741,16 @@ impl Explorer {
                     let (_, arrow) =
                         ui.allocate_exact_size(egui::Vec2::splat(ARROW_SIZE), arrow_sense);
                     if row.has_children {
+                        crate::widgets::describe(
+                            &arrow,
+                            egui::WidgetType::Button,
+                            None,
+                            if row.expanded {
+                                format!("Collapse {name}")
+                            } else {
+                                format!("Expand {name}")
+                            },
+                        );
                         let caret = if row.expanded {
                             icons::CARET_DOWN
                         } else {
@@ -755,7 +765,7 @@ impl Explorer {
                             arrow.rect.center(),
                             egui::Align2::CENTER_CENTER,
                             caret,
-                            egui::FontId::proportional(11.0),
+                            egui::FontId::proportional(theme::size::ICON_SMALL),
                             color,
                         );
                     }
@@ -828,6 +838,12 @@ impl Explorer {
                         })
                         .inner
                         .on_hover_text(format!("{}\n{}", name, row.class.as_str()));
+                    crate::widgets::describe(
+                        &label,
+                        egui::WidgetType::SelectableLabel,
+                        Some(is_selected),
+                        format!("{name}, {}", row.class.as_str()),
+                    );
                     #[cfg(test)]
                     self.drawn.push((row.id, label.rect));
                     // A right-click selects too, so the menu acts on what's selected.

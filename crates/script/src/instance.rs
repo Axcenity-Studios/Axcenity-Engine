@@ -752,7 +752,73 @@ pub fn animator_methods(lua: &Lua) -> mlua::Result<Vec<(ClassName, &'static str,
                 .and_then(|live| live.layer_weights.get(&name))
                 .map_or(0.0, |weight| weight.weight))
         })?;
+    let set_trajectory = lua.create_function(
+        |lua, (this, velocity, facing): (LuaInstance, mlua::Value, mlua::Value)| {
+            let vector = |value: mlua::Value, what: &str| {
+                crate::types::LuaVector3::from_lua(value.clone(), lua)
+                    .map(|v| v.0)
+                    .ok()
+                    .filter(|v| v.x.is_finite() && v.y.is_finite() && v.z.is_finite())
+                    .ok_or_else(|| {
+                        mlua::Error::runtime(format!(
+                            "SetTrajectory needs {what} as a Vector3, not a {}",
+                            type_name(lua, &value)
+                        ))
+                    })
+            };
+            let velocity = vector(velocity, "a velocity")?;
+            // Facing left out: the way it goes, or the way it faces when
+            // it stands still.
+            let look = match facing {
+                mlua::Value::Nil => velocity,
+                other => vector(other, "the way to face")?,
+            };
+            let facing = (look.x.hypot(look.z) > 1e-3).then(|| (-look.x).atan2(-look.z));
+            let mut world = world_mut(lua)?;
+            let live = world.animator_mut(this.0).ok_or_else(destroyed)?;
+            live.intent = Some(axcenity_core::TrajectoryIntent {
+                velocity,
+                facing,
+                from_script: true,
+            });
+            Ok(())
+        },
+    )?;
+    let clear_trajectory = lua.create_function(|lua, this: LuaInstance| {
+        let mut world = world_mut(lua)?;
+        let live = world.animator_mut(this.0).ok_or_else(destroyed)?;
+        // The Humanoid (if there is one) gives it its controller's again.
+        live.intent = None;
+        Ok(())
+    })?;
+    let get_trajectory = lua.create_function(|lua, this: LuaInstance| {
+        let points = world(lua)?
+            .animator(this.0)
+            .and_then(|live| live.trajectory.clone())
+            .map(|trajectory| trajectory.points)
+            .unwrap_or_default();
+        let list = lua.create_table()?;
+        for point in points {
+            let row = lua.create_table()?;
+            row.set("Time", point.time)?;
+            row.set(
+                "Position",
+                crate::types::LuaVector3(point.position).into_lua(lua)?,
+            )?;
+            let (sin, cos) = point.facing.sin_cos();
+            row.set(
+                "Facing",
+                crate::types::LuaVector3(axcenity_core::Vector3::new(-sin, 0.0, -cos))
+                    .into_lua(lua)?,
+            )?;
+            list.push(row)?;
+        }
+        Ok(list)
+    })?;
     let mut methods = vec![
+        (ClassName::Animator, "SetTrajectory", set_trajectory),
+        (ClassName::Animator, "ClearTrajectory", clear_trajectory),
+        (ClassName::Animator, "GetTrajectory", get_trajectory),
         (ClassName::Animator, "SetLayerWeight", set_layer_weight),
         (ClassName::Animator, "GetLayerWeight", get_layer_weight),
         (ClassName::Animator, "Play", play),
