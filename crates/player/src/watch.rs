@@ -186,6 +186,17 @@ impl Arguments {
                     bail!("--password takes the game's password\n\n{USAGE}");
                 };
                 parsed.password = Some(password.to_string_lossy().into_owned());
+            } else if argument == "+connect_lobby" {
+                // Steam starts a game from an invite this way (SH4).
+                let lobby = arguments.next().map(|id| id.to_string_lossy().into_owned());
+                let Some(lobby) = lobby.filter(|id| id.parse::<u64>().is_ok_and(|id| id != 0))
+                else {
+                    bail!("+connect_lobby takes a Steam lobby's number\n\n{USAGE}");
+                };
+                if parsed.network.is_some() {
+                    bail!("a player can host or join, not both\n\n{USAGE}");
+                }
+                parsed.network = Some(NetworkStart::Join(format!("steam-lobby:{lobby}")));
             } else if argument.to_string_lossy().starts_with("--") {
                 bail!("unknown option `{}`\n\n{USAGE}", argument.to_string_lossy());
             } else if parsed.game.is_none() {
@@ -300,6 +311,22 @@ mod tests {
 
     fn parse(arguments: &[&str]) -> Result<Arguments> {
         Arguments::parse(arguments.iter().map(OsString::from))
+    }
+
+    #[test]
+    fn steam_starting_the_game_from_an_invite_joins_its_lobby() {
+        // A built game: no game argument, only Steam's.
+        let invited = parse(&["+connect_lobby", "109775240917319681"]).unwrap();
+        assert_eq!(
+            invited.network,
+            Some(NetworkStart::Join(
+                "steam-lobby:109775240917319681".to_owned()
+            ))
+        );
+        assert_eq!(invited.game, None);
+        assert!(parse(&["+connect_lobby"]).is_err());
+        assert!(parse(&["+connect_lobby", "castle"]).is_err());
+        assert!(parse(&["--host", "+connect_lobby", "109775240917319681"]).is_err());
     }
 
     #[test]

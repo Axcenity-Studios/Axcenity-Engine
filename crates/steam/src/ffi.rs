@@ -93,6 +93,7 @@ api! {
     dispatch_run_frame = "SteamAPI_ManualDispatch_RunFrame": fn(Pipe);
     dispatch_next = "SteamAPI_ManualDispatch_GetNextCallback": fn(Pipe, *mut CallbackMsg) -> bool;
     dispatch_free = "SteamAPI_ManualDispatch_FreeLastCallback": fn(Pipe);
+    dispatch_call_result = "SteamAPI_ManualDispatch_GetAPICallResult": fn(Pipe, u64, *mut c_void, i32, i32, *mut bool) -> bool;
 
     user = "SteamAPI_SteamUser_v023": fn() -> Interface;
     user_steam_id = "SteamAPI_ISteamUser_GetSteamID": fn(Interface) -> u64;
@@ -101,6 +102,15 @@ api! {
     persona_name = "SteamAPI_ISteamFriends_GetPersonaName": fn(Interface) -> *const c_char;
     set_rich_presence = "SteamAPI_ISteamFriends_SetRichPresence": fn(Interface, *const c_char, *const c_char) -> bool;
     clear_rich_presence = "SteamAPI_ISteamFriends_ClearRichPresence": fn(Interface);
+    invite_dialog = "SteamAPI_ISteamFriends_ActivateGameOverlayInviteDialog": fn(Interface, u64);
+
+    matchmaking = "SteamAPI_SteamMatchmaking_v009": fn() -> Interface;
+    create_lobby = "SteamAPI_ISteamMatchmaking_CreateLobby": fn(Interface, i32, i32) -> u64;
+    join_lobby = "SteamAPI_ISteamMatchmaking_JoinLobby": fn(Interface, u64) -> u64;
+    leave_lobby = "SteamAPI_ISteamMatchmaking_LeaveLobby": fn(Interface, u64);
+    lobby_data = "SteamAPI_ISteamMatchmaking_GetLobbyData": fn(Interface, u64, *const c_char) -> *const c_char;
+    set_lobby_data = "SteamAPI_ISteamMatchmaking_SetLobbyData": fn(Interface, u64, *const c_char, *const c_char) -> bool;
+    lobby_owner = "SteamAPI_ISteamMatchmaking_GetLobbyOwner": fn(Interface, u64) -> u64;
 
     utils = "SteamAPI_SteamUtils_v010": fn() -> Interface;
     app_id = "SteamAPI_ISteamUtils_GetAppID": fn(Interface) -> u32;
@@ -196,6 +206,25 @@ pub(crate) struct MessageHead {
 /// `SteamNetConnectionStatusChangedCallback_t`'s id; its connection handle
 /// is its first 4 bytes on every system.
 pub(crate) const CONNECTION_STATUS_CHANGED: i32 = 1221;
+
+/// Callbacks and call results the backend reads (`k_iCallback`).
+pub(crate) const LOBBY_ENTER: i32 = 504;
+pub(crate) const LOBBY_CREATED: i32 = 513;
+pub(crate) const GAME_LOBBY_JOIN_REQUESTED: i32 = 333;
+pub(crate) const GAME_RICH_PRESENCE_JOIN_REQUESTED: i32 = 337;
+pub(crate) const CALL_COMPLETED: i32 = 703;
+
+/// `LobbyCreated_t`'s size: an `EResult`, then the lobby's `uint64` at 8
+/// on Windows (8-byte packing), at 4 elsewhere.
+pub(crate) const LOBBY_CREATED_SIZE: usize = if cfg!(windows) { 16 } else { 12 };
+/// `LobbyEnter_t`'s size: the lobby (0), permissions (8), locked (12),
+/// the response (16), padded to the packing.
+pub(crate) const LOBBY_ENTER_SIZE: usize = if cfg!(windows) { 24 } else { 20 };
+
+/// `k_ELobbyTypeFriendsOnly`: friends and invitees see it.
+pub(crate) const LOBBY_FRIENDS_ONLY: i32 = 1;
+/// `k_EChatRoomEnterResponseSuccess`.
+pub(crate) const ENTER_SUCCESS: u32 = 1;
 
 /// `ESteamNetworkingConnectionState`.
 pub(crate) const STATE_NONE: i32 = 0;
@@ -294,6 +323,77 @@ impl Api {
                 (self.dispatch_free)(pipe);
             }
         }
+    }
+
+    /// The result of the finished call `call` (from a
+    /// `SteamAPICallCompleted_t` being dispatched), whose callback is
+    /// `expected` and `size` bytes; `None` if it failed.
+    pub(crate) fn call_result(
+        &self,
+        pipe: Pipe,
+        call: u64,
+        expected: i32,
+        size: usize,
+    ) -> Option<Vec<u8>> {
+        let mut bytes = vec![0u8; size];
+        let mut failed = false;
+        // SAFETY: called while that `SteamAPICallCompleted_t` is the
+        // current callback (before it's freed), as `steam_api.h` does;
+        // `bytes` is `size` writable bytes, the callback's own size.
+        let ok = unsafe {
+            (self.dispatch_call_result)(
+                pipe,
+                call,
+                bytes.as_mut_ptr().cast(),
+                size as i32,
+                expected,
+                &mut failed,
+            )
+        };
+        (ok && !failed).then_some(bytes)
+    }
+
+    pub(crate) fn invite_dialog(&self, friends: Interface, lobby: u64) {
+        // SAFETY: `friends` is ISteamFriends.
+        unsafe { (self.invite_dialog)(friends, lobby) }
+    }
+
+    pub(crate) fn create_lobby(&self, matchmaking: Interface, max_members: i32) -> u64 {
+        // SAFETY: `matchmaking` is ISteamMatchmaking.
+        unsafe { (self.create_lobby)(matchmaking, LOBBY_FRIENDS_ONLY, max_members) }
+    }
+
+    pub(crate) fn join_lobby(&self, matchmaking: Interface, lobby: u64) -> u64 {
+        // SAFETY: `matchmaking` is ISteamMatchmaking.
+        unsafe { (self.join_lobby)(matchmaking, lobby) }
+    }
+
+    pub(crate) fn leave_lobby(&self, matchmaking: Interface, lobby: u64) {
+        // SAFETY: `matchmaking` is ISteamMatchmaking.
+        unsafe { (self.leave_lobby)(matchmaking, lobby) }
+    }
+
+    pub(crate) fn lobby_data(&self, matchmaking: Interface, lobby: u64, key: &CStr) -> String {
+        // SAFETY: `matchmaking` is ISteamMatchmaking; `key` is
+        // NUL-terminated; the answer is copied at once.
+        text(unsafe { (self.lobby_data)(matchmaking, lobby, key.as_ptr()) })
+    }
+
+    pub(crate) fn set_lobby_data(
+        &self,
+        matchmaking: Interface,
+        lobby: u64,
+        key: &CStr,
+        value: &CStr,
+    ) -> bool {
+        // SAFETY: `matchmaking` is ISteamMatchmaking; both strings are
+        // NUL-terminated.
+        unsafe { (self.set_lobby_data)(matchmaking, lobby, key.as_ptr(), value.as_ptr()) }
+    }
+
+    pub(crate) fn lobby_owner(&self, matchmaking: Interface, lobby: u64) -> u64 {
+        // SAFETY: `matchmaking` is ISteamMatchmaking.
+        unsafe { (self.lobby_owner)(matchmaking, lobby) }
     }
 
     /// An interface from its accessor; `None` if Steam gave none.

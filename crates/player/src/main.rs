@@ -107,7 +107,8 @@ const USAGE: &str = "usage: axcenity-player [--watch] [--dev] [--host [port] [--
                      --dev turns on the F9 Developer Console in a built game\n\
                      --host hosts the game (port 47800 unless given), secured with connect \
                      tokens unless --lan, and asks the router to forward the port unless --no-port-map; \
-                     --join joins one, by address, join link or code\n\
+                     --join joins one, by address, join link or code, or on Steam steam:<id> or \
+                     steam-lobby:<id> (Steam starts an invited game with +connect_lobby <id>)\n\
                      --relay gets a hosted game a join code from an axcenity-relay, or looks a code up on it\n\
                      --bench measures that many frames' steps, prints them and quits; --bench-report also \
                      saves them as a performance report (JSON, CSV, Markdown) in that folder\n\
@@ -397,7 +398,16 @@ fn main() -> Result<()> {
             .is_some_and(|app| app.also_direct),
     );
     network.set_steam(steam);
-    match arguments.network {
+    // Started by Steam from an invite through a launch line rather than
+    // `+connect_lobby` arguments: join that lobby (SH4).
+    let lobby_from_steam = network
+        .steam()
+        .and_then(|steam| axcenity_steam::lobby_in_command_line(&steam.launch_command_line()));
+    let start = match (arguments.network, lobby_from_steam) {
+        (None, Some(lobby)) => Some(NetworkStart::Join(format!("steam-lobby:{lobby}"))),
+        (start, _) => start,
+    };
+    match start {
         Some(NetworkStart::Host(port)) => {
             let password = arguments.password.clone();
             if let Err(reason) = network.host(&mut world, &mut scripts, port, password, true) {
@@ -1644,6 +1654,7 @@ impl App {
         let render_stats = looking.then(|| renderer.stats());
         if let (Some(bench), Some(stats)) = (&mut self.bench, &render_stats) {
             bench.record_drawing(&axcenity_ui::drawing_times(stats));
+            bench.record_drawing_parts(&axcenity_ui::drawing_part_times(stats));
             bench.record_latency(&renderer.take_latencies());
             bench.record_counts(&[
                 ("draw calls", u64::from(stats.draw_calls)),
@@ -1661,6 +1672,10 @@ impl App {
                 ("cascade 3 casters", u64::from(stats.cascade_casters[2])),
                 ("cascade 4 casters", u64::from(stats.cascade_casters[3])),
                 ("traced instances", u64::from(stats.ray_tracing.instances)),
+                (
+                    "TLAS instances",
+                    u64::from(stats.ray_tracing.tlas_instances),
+                ),
                 ("traced bent", u64::from(stats.ray_tracing.bent)),
                 ("traced posed", u64::from(stats.ray_tracing.posed)),
                 (

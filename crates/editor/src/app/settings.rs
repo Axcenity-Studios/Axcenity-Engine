@@ -137,11 +137,13 @@ impl SettingsPage {
 mod appearance;
 mod graphics;
 mod memory_budget;
+mod multiplayer;
 mod search;
 
 use crate::widgets::Tip;
 use appearance::*;
 use graphics::*;
+pub(crate) use multiplayer::MultiplayerDraft;
 use search::*;
 pub(super) use search::{SEARCHABLE, find_setting, section};
 
@@ -762,6 +764,8 @@ impl EditorApp {
             .color(palette.text_weak),
         );
         ui.add_space(space::L);
+        self.steam_sdk_section(ui);
+        ui.add_space(space::L);
         self.language_server_section(ui);
     }
 
@@ -904,6 +908,9 @@ impl EditorApp {
             let lighting = self.world.lighting();
             self.select_from_viewport(Some(lighting));
         }
+        ui.add_space(space::S);
+        section(ui, "Multiplayer and Steam");
+        self.multiplayer_settings(ui);
         ui.add_space(space::S);
         section(ui, "Memory budget");
         self.memory_budget_settings(ui);
