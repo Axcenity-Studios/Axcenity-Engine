@@ -105,9 +105,10 @@ pub fn id_from_name(name: &str) -> String {
     }
 }
 
-/// `source` with `property: value;` added to the rule ending at `rule_end`
-/// (the offset of its `}`), or, with no such rule, a new `selector` rule
-/// at the end.
+/// `source` with `property: value;` added to a rule at `rule_end`: its
+/// closing `}`, or the start of the first rule nested in it (so its own
+/// declarations stay above its nested ones), indented to match. With no
+/// such rule, a new `selector` rule at the end.
 pub fn add_declaration(
     source: &str,
     rule_end: Option<usize>,
@@ -115,19 +116,37 @@ pub fn add_declaration(
     property: &str,
     value: &str,
 ) -> String {
-    match rule_end.filter(|&end| source.get(end..end + 1) == Some("}")) {
+    let closing = |end: usize| source.get(end..end + 1) == Some("}");
+    // The start of a nested rule on a line of its own.
+    let nested = |end: usize| {
+        end < source.len()
+            && source.is_char_boundary(end)
+            && source[line_start(source, end)..end]
+                .chars()
+                .all(|c| c == ' ' || c == '\t')
+    };
+    match rule_end.filter(|&end| closing(end) || nested(end)) {
         Some(end) => {
             let before = source[..end].trim_end();
             // The declaration before it may not end with `;`.
-            let separator = if before.ends_with(';') || before.ends_with('{') {
+            let separator = if before.ends_with([';', '{', '}']) {
                 ""
             } else {
                 ";"
             };
-            format!(
-                "{before}{separator}\n  {property}: {value};\n{}",
-                &source[end..]
-            )
+            if closing(end) {
+                let indent = indent_before(source, end);
+                format!(
+                    "{before}{separator}\n{indent}  {property}: {value};\n{indent}{}",
+                    &source[end..]
+                )
+            } else {
+                let indent = indent_before(source, end);
+                format!(
+                    "{before}{separator}\n{indent}{property}: {value};\n\n{indent}{}",
+                    &source[end..]
+                )
+            }
         }
         None => {
             let mut text = source.trim_end().to_owned();
@@ -137,6 +156,60 @@ pub fn add_declaration(
             text.push_str(&format!("{selector} {{\n  {property}: {value};\n}}\n"));
             text
         }
+    }
+}
+
+/// `source` with a rule for `nested` (`&:hover`) holding `property: value;`
+/// written inside the rule ending at `parent_end` (the offset of its
+/// closing `}`), SCSS-style, as s&box writes states and parts:
+///
+/// ```css
+/// #play {
+///   background-color: #3b82f6;
+///
+///   &:hover {
+///     background-color: #2563eb;
+///   }
+/// }
+/// ```
+pub fn add_nested_rule(
+    source: &str,
+    parent_end: usize,
+    nested: &str,
+    property: &str,
+    value: &str,
+) -> String {
+    if source.get(parent_end..parent_end + 1) != Some("}") {
+        return add_declaration(source, None, nested, property, value);
+    }
+    let before = source[..parent_end].trim_end();
+    let separator = if before.ends_with(';') || before.ends_with('{') || before.ends_with('}') {
+        ""
+    } else {
+        ";"
+    };
+    // A blank line between it and what's before, unless it's first.
+    let gap = if before.ends_with('{') { "" } else { "\n" };
+    let indent = indent_before(source, parent_end);
+    format!(
+        "{before}{separator}\n{gap}{indent}  {nested} {{\n{indent}    {property}: {value};\n{indent}  }}\n{indent}{}",
+        &source[parent_end..]
+    )
+}
+
+/// Where the line `at` is on starts.
+fn line_start(source: &str, at: usize) -> usize {
+    source[..at].rfind('\n').map_or(0, |i| i + 1)
+}
+
+/// The spaces and tabs before `at` on its line, when nothing else is
+/// there: how far the `}` at `at` is indented.
+fn indent_before(source: &str, at: usize) -> &str {
+    let indent = &source[line_start(source, at)..at];
+    if indent.chars().all(|c| c == ' ' || c == '\t') {
+        indent
+    } else {
+        ""
     }
 }
 
@@ -588,6 +661,75 @@ mod tests {
         assert_eq!(fresh, "#Health {\n  width: 50%;\n}\n");
         let after = add_declaration(".hud { gap: 4px; }", None, "#Bar", "gap", "2px");
         assert_eq!(after, ".hud { gap: 4px; }\n\n#Bar {\n  gap: 2px;\n}\n");
+    }
+
+    #[test]
+    fn states_are_written_nested_in_the_elements_rule_scss_style() {
+        let source = "#Play {\n  color: red;\n}\n.after {}\n";
+        let (sheet, _) = axcenity_ui::parse_stylesheet("ui.css", source);
+        let (end, nested) = sheet.nest_point("#Play:hover").unwrap();
+        let hovered = add_nested_rule(source, end, &nested, "color", "blue");
+        assert_eq!(
+            hovered,
+            "#Play {\n  color: red;\n\n  &:hover {\n    color: blue;\n  }\n}\n.after {}\n"
+        );
+        // More in the nested rule goes in it, indented with it.
+        let (sheet, warnings) = axcenity_ui::parse_stylesheet("ui.css", &hovered);
+        assert!(warnings.is_empty(), "{warnings:?}");
+        let more = add_declaration(
+            &hovered,
+            sheet.rule_end("#Play:hover"),
+            "#Play:hover",
+            "opacity",
+            "0.9",
+        );
+        assert_eq!(
+            more,
+            "#Play {\n  color: red;\n\n  &:hover {\n    color: blue;\n    opacity: 0.9;\n  }\n}\n\
+             .after {}\n"
+        );
+        // A part of a state nests in the state, and the parent's own
+        // declarations still go before its closing brace.
+        let (sheet, _) = axcenity_ui::parse_stylesheet("ui.css", &more);
+        let (end, nested) = sheet.nest_point("#Play:hover::thumb").unwrap();
+        let thumb = add_nested_rule(&more, end, &nested, "width", "4px");
+        assert!(
+            thumb.contains("    &::thumb {\n      width: 4px;\n    }\n  }\n}"),
+            "{thumb}"
+        );
+        let (sheet, warnings) = axcenity_ui::parse_stylesheet("ui.css", &thumb);
+        assert!(warnings.is_empty(), "{warnings:?}");
+        let own = add_declaration(
+            &thumb,
+            sheet.declarations_end("#Play"),
+            "#Play",
+            "gap",
+            "2px",
+        );
+        assert!(
+            own.starts_with("#Play {\n  color: red;\n  gap: 2px;\n\n  &:hover {\n"),
+            "{own}"
+        );
+        let (sheet, _) = axcenity_ui::parse_stylesheet("ui.css", &own);
+        let rules = axcenity_ui::own_rules(&[sheet], "Play");
+        assert_eq!(
+            rules[0],
+            (
+                String::new(),
+                vec![("color".into(), "red".into()), ("gap".into(), "2px".into())]
+            )
+        );
+        assert_eq!(rules[1].0, ":hover");
+        assert_eq!(
+            rules[2],
+            (
+                "::thumb".replace("::", ":hover::"),
+                vec![("width".into(), "4px".into())]
+            )
+        );
+        // An empty rule takes it as its first line.
+        let empty = add_nested_rule("#A {\n}\n", 5, "&:hover", "color", "red");
+        assert_eq!(empty, "#A {\n  &:hover {\n    color: red;\n  }\n}\n");
     }
 
     #[test]
