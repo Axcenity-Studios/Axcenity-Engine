@@ -46,6 +46,11 @@ pub(super) const CAMERA_PROBE_SIZE: u32 = 128;
 pub(super) const CAMERA_PROBE_HALF_SIZE: Vec3 = Vec3::new(100.0, 50.0, 100.0);
 /// How far inside the box's faces it fades in, in studs.
 pub(super) const CAMERA_PROBE_BLEND: f32 = 25.0;
+/// The most GGX samples a texel its blur takes (the reflection quality's,
+/// up to this): Medium's. Its source is only [`CAMERA_PROBE_SIZE`] wide and
+/// the blur reads it filtered by each sample's cone, so more add little;
+/// Ultra's 128 made a face's blur 0.38 ms on an RX 9070 XT.
+pub(super) const CAMERA_PROBE_FILTER_SAMPLES: u32 = 32;
 /// The smallest an item is drawn in a face: its bounding sphere's radius
 /// over its distance (about a pixel across at its size).
 pub(super) const CAMERA_PROBE_SMALLEST: f32 = 0.012;
@@ -536,6 +541,7 @@ impl ScenePipeline {
         let Some((array, samples)) = self.probes.array(self.graphics.reflection_quality) else {
             return;
         };
+        let samples = samples.min(CAMERA_PROBE_FILTER_SAMPLES);
         let drawn = &probe.sources[plan.cube];
         if plan.completes && plan.at_once {
             self.environment.filter_in(

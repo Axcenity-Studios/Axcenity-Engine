@@ -399,8 +399,9 @@ impl Environment {
     /// As [`Environment::filter`], recorded into `encoder` (the frame's)
     /// instead of submitted at once, for a source the frame draws itself
     /// (the camera's reflection probe, renderer/camera_probe.rs). The
-    /// uniform it writes is the same `filter` writes for that target, so it
-    /// can share a frame with reflection probes filtered at once.
+    /// uniform it writes differs from `filter`'s for that target only in its
+    /// sample count (the camera probe's are fewer), so a reflection probe
+    /// filtered at once in the same frame changes only how many it takes.
     pub(super) fn filter_in(
         &self,
         (device, queue): (&wgpu::Device, &wgpu::Queue),
