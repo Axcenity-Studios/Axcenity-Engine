@@ -337,3 +337,45 @@ Fedora desktop, `3e5c200` (#501), R9's three scenes, commands, window and pinnin
 | fps, 1% low | 33.6, 31.5 → 33.2, 30.4 | 114.2, 76.7 → 115.0, 77.3 | 126.5, 115.8 → 126.6, 110.8 |
 
 On the tour, groups built drop only 12 → 8 a frame and the still-groups step 1.55 → 1.51 ms (its p95 stays about 3.1 ms): the container's 40-frame flight (404 → 14) doesn't carry over, because the tour's camera is faster and covers more ground, so squares still split and merge often. The fewer, bigger groups cost the rays nothing measurable (GI 0 to −0.03 ms). The 1% lows of the still views moved −3.5% and −4.3%, inside the 5% threshold, with their GPU frames unchanged, so they are read as noise. `gi-high-hw.json` traces only GI, so no other ray pass is compared. Tables and reports: the desktop's `axc-rt-groups/target/r10/`.
+
+### R11: still parts in shared groups on the desktop (PI-16)
+
+Fedora desktop, base `6743fef1` against PI-16 at `be8fe366` (#503's head before its rebase), each built in its own worktree, pinned, `benchmarks/features/owner-ultra.json`. Stress scenes: `axcenity-player --bench 600 --size 2560x1440` (every run drew at 2560 × 1405), two rounds a build, the order swapped; medians, fps with its range. The third column is the new build with `AXCENITY_GROUP_STILL_PARTS=off`.
+
+| `parts mainstream` (50,000 still parts) | Base | Grouped | Grouping off |
+|---|---|---|---|
+| fps | 81.2 (79.5 to 82.9) | 386.2 (385.8 to 386.5) | 78.8 (77.0 to 80.5) |
+| 1% low | 56.6 | 149.6 | 53.2 |
+| Frame thread | 10.80 ms | 1.32 | 10.90 |
+| Draw list stage | 7.56 | 0.08 | 7.55 |
+| Render stage | 3.08 | 1.15 | 3.19 |
+| Materials, Uploads, Culling and batches | 0.64, 0.40, 0.96 | 0.05, 0.00, 0.46 | 0.63, 0.58, 0.96 |
+| GPU frame | 3.98 | 2.15 | 3.99 |
+| Draw calls, bound | 102, CPU | 102, GPU | 102, CPU |
+
+| `parts high` (100,000 still parts) | Base | Grouped | Grouping off |
+|---|---|---|---|
+| fps | 33.4 (32.8 to 33.9) | 300.4 (300.2 to 300.7) | 33.7 (33.5 to 33.9) |
+| 1% low | 25.7 | 78.1 | 25.5 |
+| Frame thread | 26.64 ms | 2.13 | 26.35 |
+| Draw list stage | 17.39 | 0.17 | 17.98 |
+| Render stage | 9.13 | 1.86 | 7.65 |
+| Levels of detail, Materials, Uploads, Culling and batches | 1.02, 1.29, 0.88, 3.70 | 0.16, 0.08, 0.00, 0.83 | 0.49, 1.27, 1.56, 2.96 |
+| GPU frame | 7.40 | 2.80 | 6.69 |
+| Draw calls, bound | 110, CPU | 110, GPU | 110, CPU |
+
+The frame's thread is 8 to 12 times shorter and both scenes are now held by the GPU; with grouping off the build matches the base.
+
+Desert Homestead's six stills at 1280 × 720, as R8 (`run.py`, three runs a build, alternating), base → grouped:
+
+| View | fps | 1% low | Frame thread | Draw list | GPU frame |
+|---|---|---|---|---|---|
+| hero | 232.5 → 232.7 | 179.6 → 185.0 | 3.450 → 3.477 ms | 0.269 → 0.241 | 4.14 → 4.14 |
+| mailbox | 237.8 → 237.5 | 186.3 → 183.5 | 3.260 → 3.257 | 0.270 → 0.247 | 4.04 → 4.05 |
+| porch | 264.5 → 264.4 | 187.9 → 188.1 | 3.294 → 3.303 | 0.273 → 0.247 | 3.62 → 3.62 |
+| truck | 247.7 → 247.7 | 179.6 → 187.9 | 3.522 → 3.541 | 0.268 → 0.242 | 3.86 → 3.86 |
+| windmill | 284.3 → 284.5 | 200.7 → 198.9 | 3.233 → 3.215 | 0.264 → 0.234 | 3.35 → 3.35 |
+| crane | 237.2 → 235.8 | 177.7 → 178.9 | 4.002 → 4.050 | 0.276 → 0.246 | 4.02 → 4.01 |
+
+Every view is GPU-bound in both. The Draw list stage is about 0.03 ms shorter and Uploads 0.01 to 0.05; encoding rises about 0.04 to 0.05 ms and After the frame about 0.02, so the frame's thread stays within ±0.05 ms of the base.
+
