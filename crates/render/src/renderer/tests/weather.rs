@@ -244,6 +244,208 @@ fn weather_field_shelters_roof_and_manual_interior_from_snow() {
     );
 }
 
+/// A dark floor seen straight down, 16 studs across, under snow, with a
+/// weather field whose cells west of x = 0 are under a whole canopy (the
+/// field's channel 1 at `CANOPY_CODE`) and east of it open.
+fn floor_half_under_a_crown(renderer: &mut TextureRenderer, snow: f32) -> Vec<u8> {
+    let mut list = list_of(vec![DrawItem {
+        transform: Mat4::from_scale_rotation_translation(
+            Vec3::new(200.0, 1.0, 200.0),
+            glam::Quat::IDENTITY,
+            Vec3::new(0.0, -0.5, 0.0),
+        ),
+        material: Material {
+            base_color: [0.12; 3],
+            ..Material::default()
+        },
+        ..item(Shape::Block, Vec3::ZERO, 1.0)
+    }]);
+    list.camera = Camera {
+        position: Vec3::new(0.0, 30.0, 0.01),
+        look_at: Vec3::ZERO,
+        fov_y_degrees: 30.0,
+    };
+    list.sun.direction = Vec3::new(-0.3, 1.0, -0.2).normalize();
+    list.sun.intensity = 2.0;
+    list.ambient.intensity = 0.4;
+    list.weather = Weather {
+        wetness: 0.0,
+        snow,
+        snow_thickness: 0.3,
+        ..Weather::default()
+    };
+    let size = 64u32;
+    let cells = (0..size * size)
+        .map(|i| {
+            let x = (i % size) as f32 - 32.0 + 0.5;
+            [-1.0e9, if x < 0.0 { 0.45 } else { 0.0 }, 0.0, 0.0]
+        })
+        .collect();
+    list.weather_field = Some(std::sync::Arc::new(crate::WeatherField {
+        origin: [-32.0, -32.0],
+        cell_size: 1.0,
+        size,
+        cells,
+        prints: None,
+    }));
+    renderer.render(&list).unwrap();
+    renderer.read_pixels()
+}
+
+#[test]
+fn snow_under_a_crown_lies_in_patches_and_not_as_a_grey_coat() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let mut renderer = TextureRenderer::new(&device, &queue, SIZE, SIZE);
+    let bare_pixels = floor_half_under_a_crown(&mut renderer, 0.0);
+    let pixels = floor_half_under_a_crown(&mut renderer, 1.0);
+    // Each half's pixels, a few columns clear of the line between them.
+    let side = SIZE as usize;
+    let half = |pixels: &[u8], west: bool| -> Vec<u32> {
+        (0..side * side)
+            .filter(|i| {
+                let x = i % side;
+                if west {
+                    x < side / 2 - 6
+                } else {
+                    x > side / 2 + 6
+                }
+            })
+            .map(|i| brightness(pixels[i * 4..][..4].try_into().unwrap()))
+            .collect()
+    };
+    let (west, east) = (half(&pixels, true), half(&pixels, false));
+    let snow = median(east.clone());
+    let bare = median(half(&bare_pixels, true));
+    assert!(
+        snow > bare + 300,
+        "the open half is snowy: {snow} over {bare}"
+    );
+    let snowy = |values: &[u32]| {
+        values.iter().filter(|&&b| b > (bare + snow) / 2).count() as f32 / values.len() as f32
+    };
+    let grey = |values: &[u32]| {
+        let (low, high) = (bare + (snow - bare) / 4, snow - (snow - bare) / 4);
+        values.iter().filter(|&&b| b > low && b < high).count() as f32 / values.len() as f32
+    };
+    // Under the crown some of the ground is snowy and some bare: about the
+    // share of the snow a whole canopy leaves (0.35), in patches.
+    let under = snowy(&west);
+    assert!(snowy(&east) > 0.95);
+    assert!(
+        under > 0.1 && under < 0.65,
+        "under the crown {under} is snowy"
+    );
+    // Patches, whole or none: few pixels are the grey of a thin coat.
+    assert!(grey(&west) < 0.3, "{} of it is grey", grey(&west));
+}
+
+/// On the ground (a terrain), the bare ground between the patches of snow
+/// under a crown is winter ground: dark mud and dead leaves, browner than
+/// the grey-green ground is without snow. In the open it's snow.
+#[test]
+fn bare_ground_under_a_crown_in_snow_is_mud_and_dead_leaves() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let layers = std::sync::Arc::new(crate::TerrainLayers {
+        id: 47,
+        key: 47,
+        layers: vec![crate::TerrainLayer {
+            color: [0.3, 0.36, 0.28],
+            roughness: 1.0,
+            ..terrain::tests::layer()
+        }],
+        view: crate::TerrainView::Shaded,
+        height_range: [0.0, 1.0],
+        grid_origin: [-50.0, -50.0],
+        grid_cell: [100.0, 100.0],
+    });
+    let mut list = list_of(vec![DrawItem {
+        shape: Shape::Mesh(std::sync::Arc::new(super::Ground)),
+        transform: Mat4::from_scale(Vec3::new(5.0, 1.0, 5.0)),
+        material: Material {
+            terrain: Some(crate::TerrainSurface {
+                layers,
+                weights: [
+                    std::sync::Arc::new(super::Weights(4700, [255, 0, 0, 0])),
+                    std::sync::Arc::new(super::Weights(4701, [0; 4])),
+                ],
+            }),
+            ..Material::default()
+        },
+        uv_tile: 0.0,
+        casts_shadow: false,
+        ..item(Shape::Block, Vec3::ZERO, 1.0)
+    }]);
+    list.camera = Camera {
+        position: Vec3::new(0.0, 30.0, 0.01),
+        look_at: Vec3::ZERO,
+        fov_y_degrees: 30.0,
+    };
+    list.sun.direction = Vec3::new(-0.3, 1.0, -0.2).normalize();
+    list.sun.intensity = 2.0;
+    list.ambient.intensity = 0.4;
+    let size = 64u32;
+    let cells = (0..size * size)
+        .map(|i| {
+            let x = (i % size) as f32 - 32.0 + 0.5;
+            [0.0, if x < 0.0 { 0.45 } else { 0.0 }, 0.0, 0.0]
+        })
+        .collect();
+    list.weather_field = Some(std::sync::Arc::new(crate::WeatherField {
+        origin: [-32.0, -32.0],
+        cell_size: 1.0,
+        size,
+        cells,
+        prints: None,
+    }));
+    let mut renderer = TextureRenderer::new(&device, &queue, SIZE, SIZE);
+    let side = SIZE as usize;
+    let west = |pixels: &[u8]| -> Vec<[u8; 4]> {
+        (0..side * side)
+            .filter(|i| i % side < side / 2 - 6)
+            .map(|i| pixels[i * 4..][..4].try_into().unwrap())
+            .collect()
+    };
+    renderer.render(&list).unwrap();
+    let summer = west(&renderer.read_pixels());
+    list.weather = Weather {
+        snow: 1.0,
+        snow_thickness: 0.3,
+        ..Weather::default()
+    };
+    renderer.render(&list).unwrap();
+    let winter = west(&renderer.read_pixels());
+    let green = median(summer.iter().map(|&p| brightness(p)).collect());
+    // The bare pixels under the crown: darker than the summer ground.
+    let bare: Vec<[u8; 4]> = winter
+        .into_iter()
+        .filter(|&p| brightness(p) < green)
+        .collect();
+    assert!(
+        bare.len() > side,
+        "some ground under the crown is bare: {}",
+        bare.len()
+    );
+    let warmth = |pixels: &[[u8; 4]]| {
+        pixels
+            .iter()
+            .map(|p| i32::from(p[0]) - i32::from(p[1]))
+            .sum::<i32>()
+            / pixels.len() as i32
+    };
+    assert!(
+        warmth(&bare) > warmth(&summer) + 3,
+        "the bare ground is brown, not green: {} against {}",
+        warmth(&bare),
+        warmth(&summer)
+    );
+}
+
 #[test]
 fn snow_footprints_visibly_compact_snow() {
     let Some((device, queue)) = test_device() else {
@@ -352,6 +554,63 @@ fn snow_lies_on_a_plants_crown_though_its_leaves_face_sideways() {
     assert!(
         crown > 60,
         "the top of a plant's crown is snowed on: {crown} brighter"
+    );
+}
+
+/// Snow settles round a low plant's foot, between its stems, up to the
+/// snow's surface and a little over: the ground's height comes from the
+/// weather field, so without one nothing changes.
+#[test]
+fn snow_settles_round_a_plants_foot_and_not_up_its_side() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let mut renderer = TextureRenderer::new(&device, &queue, SIZE, SIZE);
+    // The block as a bush on open ground at y = 0 (no floor drawn, so its
+    // foot shows), its +X side at the foot and well up it.
+    let mut list = block_on_floor();
+    list.items.remove(0);
+    list.items[0].material.translucency = 0.4;
+    let (foot, side) = (Vec3::new(2.0, 0.3, 0.5), WALL);
+    let bare = [
+        pixel_at(&mut renderer, &list, foot),
+        pixel_at(&mut renderer, &list, side),
+    ];
+    list.weather = Weather {
+        snow: 1.0,
+        snow_thickness: 1.0,
+        ..Weather::default()
+    };
+    let unknown_ground = pixel_at(&mut renderer, &list, foot);
+    let size = 16u32;
+    list.weather_field = Some(std::sync::Arc::new(crate::WeatherField {
+        origin: [-8.0, -8.0],
+        cell_size: 1.0,
+        size,
+        cells: vec![[0.0, 0.0, 0.0, 0.0]; (size * size) as usize],
+        prints: None,
+    }));
+    let snowy = [
+        pixel_at(&mut renderer, &list, foot),
+        pixel_at(&mut renderer, &list, side),
+    ];
+    let whiter = |a: [u8; 4], b: [u8; 4]| brightness(a) as i32 - brightness(b) as i32;
+    assert!(
+        whiter(snowy[0], bare[0]) > 150,
+        "snow round its foot: {:?} from {:?}",
+        snowy[0],
+        bare[0]
+    );
+    assert!(
+        whiter(snowy[1], bare[1]).abs() < 40,
+        "but not up its side: {:?} from {:?}",
+        snowy[1],
+        bare[1]
+    );
+    assert!(
+        whiter(unknown_ground, bare[0]) < 60,
+        "nor without a field to say where the ground is: {unknown_ground:?}"
     );
 }
 

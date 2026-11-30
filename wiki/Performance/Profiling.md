@@ -4,7 +4,7 @@ type: performance
 status: current
 verified: 2026-11-25
 verified_commit: a9370a3b
-source: [crates/editor/src/app/viewport_bar.rs, crates/editor/src/profiler.rs, crates/render/src/renderer/gpu_timer.rs, crates/render/src/renderer.rs, crates/core/src/bench.rs, crates/player/src/dev_console.rs]
+source: [crates/editor/src/app/viewport_bar.rs, crates/editor/src/profiler.rs, crates/usage/src/lib.rs, crates/render/src/renderer/gpu_timer.rs, crates/render/src/renderer.rs, crates/core/src/bench.rs, crates/player/src/dev_console.rs]
 docs: [docs/benchmarks.md, docs/rendering/performance.md, docs/architecture/play-mode.md, docs/developer-console.md]
 tags: [perf, tools]
 ---
@@ -18,6 +18,7 @@ Where to look when something is slow.
 | **Editor Profiler** (Game tab) | View > Panels > Profiler (`profiler.rs`) | Frame rate, CPU (game + drawing), viewport GPU time, process memory, both Lua heaps, physics (CPU, steps, bodies), audio, scripts, animation, network; 120-frame averages; a CPU-time bar graph against 60 fps | Readings are taken anyway; the panel only reads them |
 | **Editor Profiler** (Scripts tab; scripting P2 PR 4) | same, then **Record** | Each event handler, script body and task by its own time (share, per call, longest run), and each script function by sampled own and with-calls time and its busiest line; click a row to open it | Off until Record: sampling costs a little script time |
 | **Editor Profiler** (Graphics tab) | same | `RenderStats`: draw calls, batches, triangles, culled items and casters, LOD distribution, GPU memory by kind, per-pass GPU time, surface-shader compile errors | — |
+| **Editor Profiler** (Usage tab, 2026-11-30) | same; works outside Play too (`profiler/usage.rs`, `usage` crate) | The editor's and the whole computer's CPU, memory, GPU (busiest engine), video memory and disk read/write, graphed over the last two minutes; "not reported here" where the system doesn't say (card VRAM in use on Windows, the editor's GPU on NVIDIA Linux) | A thread reading once a second, only while the Profiler panel is drawn |
 | **`RenderStats` / per-pass GPU time** | `TextureRenderer::stats`; `gpu_timer.rs` | Timestamps around each `FramePass` (Shadows, Depth prepass, AO, Volumetric fog, GPU particles, Scene, Post, UI); read a frame or two later | Needs `TIMESTAMP_QUERY`; the player never asks for it |
 | **Tracy** | Build a host with `--features profile-tracy` | `profiling` spans: every frame step, `build_draw_list`, `UiInteraction::layout`, `ScriptRuntime::step`/`stepped`/`heartbeat`, `Physics::step`/`sync`/`substep`/`write_back`, `Replicator::frame` | Zero (spans compile to nothing; hakari leaves `profiling` out so Tracy is never on by accident) |
 | **Viewport bar's FPS** (2026-11-25) | Editor, top left of the Scene View (`app/viewport_bar.rs`) | Frames a second as the viewport shows them (the time from one frame to the next while they come one after another); the tooltip has the CPU and GPU work in one and the whole editor frame's CPU time. Until 2026-11-25 it was `1000 / max(CPU, GPU)`, an estimate that read 41 where 24 were shown | — |

@@ -662,3 +662,84 @@ fn write_template_pictures() {
         let _ = fs::remove_dir_all(&saves);
     }
 }
+
+/// Draws the game menu as players see it, for checking its look by eye:
+/// the rail, each Settings page, Players and the Leave dialog, over the
+/// Third Person template at 1280 × 720. The pictures go to
+/// `AXCENITY_SHOTS` (default `target/game-menu-shots`):
+/// `cargo test -p axcenity-player write_game_menu_shots -- --ignored`.
+#[test]
+#[ignore = "draws the game menu's pictures; run by hand after changing its look"]
+fn write_game_menu_shots() {
+    use axcenity_render::TextureRenderer;
+    let (device, queue) = super::tests::test_gpu().expect("a GPU to draw with");
+    let out = std::env::var_os("AXCENITY_SHOTS").map_or_else(
+        || Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/game-menu-shots"),
+        PathBuf::from,
+    );
+    fs::create_dir_all(&out).unwrap();
+    let template = Template::ThirdPerson;
+    let folder = built_game(template, "menu-shots");
+    let saves = temp("menu-shots", "saves");
+    let (mut app, _) = App::open_game(&folder, &saves, 1.0, Start::Alone);
+    let frames = |app: &mut App, events: Vec<InputEvent>, count: usize| {
+        let mut events = Some(events);
+        for _ in 0..count {
+            let problems = app.game_frame(&events.take().unwrap_or_default(), MoveInput::default());
+            assert!(problems.is_empty(), "{problems:#?}");
+        }
+    };
+    frames(&mut app, Vec::new(), 60);
+    frames(&mut app, vec![key(KeyCode::Escape, true)], 1);
+    frames(&mut app, vec![key(KeyCode::Escape, false)], 30);
+    let world = &app.sim.world;
+    let menu = world
+        .find_first_child(world.workspace(), "GameMenu")
+        .unwrap();
+    let find = |world: &World, path: &[&str]| {
+        path.iter().fold(menu, |at, name| {
+            world
+                .find_first_child(at, name)
+                .unwrap_or_else(|| panic!("GameMenu.{}", path.join(".")))
+        })
+    };
+    let mut renderer = TextureRenderer::new(&device, &queue, VIEW.0, VIEW.1);
+    let mut shoot = |app: &App, name: &str| {
+        let camera = app.shown_camera();
+        for _ in 0..2 {
+            let draw_list = axcenity_scene::build_draw_list_with_ui(
+                &app.sim.world,
+                &app.sim.assets,
+                camera,
+                VIEW,
+                &app.stylesheets,
+            );
+            renderer.render(&draw_list).unwrap();
+        }
+        super::tests::write_png(
+            &out.join(format!("{name}.png")),
+            &renderer.read_pixels(),
+            VIEW,
+        );
+    };
+    shoot(&app, "1-paused");
+    let steps: [(&str, &[&str]); 7] = [
+        ("2-settings-graphics", &["Pause", "Buttons", "Settings"]),
+        ("3-settings-sound", &["Settings", "Tabs", "Sound"]),
+        ("4-settings-chat", &["Settings", "Tabs", "Chat"]),
+        ("5-settings-controls", &["Settings", "Tabs", "Controls"]),
+        ("6-settings-interface", &["Settings", "Tabs", "Interface"]),
+        ("7-players", &["Pause", "Buttons", "Players"]),
+        ("8-leave", &["Pause", "Leave"]),
+    ];
+    for (name, path) in steps {
+        let button = find(&app.sim.world, path);
+        app.sim
+            .scripts
+            .activate_ui_button(&mut app.sim.world, button);
+        frames(&mut app, Vec::new(), 20);
+        shoot(&app, name);
+    }
+    let _ = fs::remove_dir_all(&folder);
+    let _ = fs::remove_dir_all(&saves);
+}
