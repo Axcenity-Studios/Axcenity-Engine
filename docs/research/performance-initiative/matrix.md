@@ -209,10 +209,10 @@ Status **1** since PI-5 (was 5): View > Panels > Performance Advisor (`editor-ad
 | 100,000 repeated meshes | 2 | `stress:parts:high` (blocks of three kinds), `bench_scaling_parts` to 200,000 | Measured (PI-8, PI-13) |
 | 100 million source triangles | 5 | — | PI-8 |
 | 50,000 trees | 3 | Overgrown Street, Desert Homestead's 65,000 LOD groups | PI-8 |
-| 1,000 dynamic lights | 1 | `stress:lights:high` (1,000 PointLights) | CPU measured (PI-8); GPU is R6 |
+| 1,000 dynamic lights | 1 | `stress:lights:high` (1,000 PointLights) | Measured: desktop GPU frame 1.49 ms at 2560 × 1440 (R6) |
 | 10,000 rigid bodies | 1 | `stress:bodies:high` (10,000 awake blocks) | Measured (PI-8) |
-| 1,000 skeletal characters | 1 | `stress:characters:high` (1,000 animated Noodles), crowd scene | CPU measured (PI-8); GPU is R6 |
-| 1 million GPU particles | 1 | `stress:particles:high` (1,000,000 out at once) | CPU measured (PI-8); GPU is R6 |
+| 1,000 skeletal characters | 1 | `stress:characters:high` (1,000 animated Noodles), crowd scene | Measured: desktop 234 fps, CPU-bound (frame thread 4.2 ms, GPU 2.1; R6) |
+| 1 million GPU particles | 1 | `stress:particles:high` (1,000,000 out at once) | Measured: desktop GPU frame 6.3 ms, 4.4 of it the particles (R6) |
 | 64 km² world | 3 | Streaming world (4 km) | PI-8 |
 | 128 to 256 clients | 2 | The server's `--bench-clients` at 128 and 256 (PI-8): all stay in; Network send median 19.7 and 47.8 ms, about 0.17 ms a player | Measured (PI-8). Per-player work cut in PI-12's rest: each player's motion looks only at revised and unsettled parts, so 128 players' Network send median 18.1 → 7.9 ms (container) |
 | 30 GB of assets, large editor scenes, 24-hour run | 5 | — | P2: needs the owner's assets and machine |
