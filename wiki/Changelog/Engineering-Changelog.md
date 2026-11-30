@@ -13,8 +13,9 @@ Architecture-level changes, newest first. Not every commit: the ones that change
 
 ## 2026-11-29
 
-- **Distance haze** (realism pass RP6): an Atmosphere's air fades far surfaces into the sky's own horizon colors by direction, blue lost most; Atmosphere `AerialPerspective` (`docs/rendering/fog.md`).
 - **Ray traced GI relit from kept rays** (RP2 of the realism pass, `docs/rendering/ray-tracing.md`): a quarter of each batch of probes is traced (those moved in or never traced first) and what each ray found is kept on the GPU per probe (`LightProbes::cache_slot`, world cells wrapped round each camera grid so nothing is copied as it moves); the rest are relit from that with no rays, the sun by the shadow maps where they reach. A last compute pass writes the batch over the probes' places. Lamps are kept apart by what their shadows depend on, so a flickering lamp keeps its rays and a moving one lights without shadows until it stands still.
+
+- **Distance haze** (realism pass RP6): an Atmosphere's air fades far surfaces into the sky's own horizon colors by direction, blue lost most; Atmosphere `AerialPerspective` (`docs/rendering/fog.md`).
 
 ## 2026-11-27
 
