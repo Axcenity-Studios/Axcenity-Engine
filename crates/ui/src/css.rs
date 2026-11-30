@@ -50,6 +50,10 @@ pub(super) fn css_dimension(styles: &ResolvedStyles, name: &str) -> Option<Dimen
 
 pub(super) fn css_length(value: &str) -> Option<LengthPercentage> {
     let value = value.trim();
+    // CSS lets a zero go without a unit (`padding: 0 18px`).
+    if value.parse::<f32>() == Ok(0.0) {
+        return Some(LengthPercentage::Length(0.0));
+    }
     if let Some(percent) = value.strip_suffix('%') {
         return percent
             .trim()
