@@ -62,7 +62,7 @@ Dynamic resolution: a frame rate (20 to 360) the render scale moves to hold, bet
 UserGameSettings.TextureQuality: EnumTextureQuality
 ```
 
-How sharp surface textures are: Full, Half or Quarter of their width and height.
+How sharp surface textures are: Full, Half or Quarter of their width and height. Full also keeps them sharp where a surface is seen at a glancing angle (4× anisotropic filtering).
 
 #### AntiAliasing
 
