@@ -100,7 +100,7 @@ R15 is built: sculpt brushes and the Mesh Filter (#317), masks saved (#322), `_C
 
 ## Player-hosted multiplayer and Steam (Paul's request of 2026-11-30)
 
-`docs/research/player-hosted-multiplayer.md`: listen servers stay the model (no host-less peer-to-peer); SH1 join info for scripts and a relay in the project; Steam loaded at run time ([ADR-0054](../Architecture/Architecture-Decisions/ADR-0054-Steam-Is-An-Optional-Platform-Layer-Loaded-At-Run-Time.md), SH2), renet over Steam Networking Sockets (SH3), lobbies and invites (SH4), shipping on Steam (SH5). SH0 (the plan), SH1 and SH2/SH3 (games over Steam, one PR) built.
+`docs/research/player-hosted-multiplayer.md`: listen servers stay the model (no host-less peer-to-peer); SH1 join info for scripts and a relay in the project; Steam loaded at run time ([ADR-0054](../Architecture/Architecture-Decisions/ADR-0054-Steam-Is-An-Optional-Platform-Layer-Loaded-At-Run-Time.md), SH2), renet over Steam Networking Sockets (SH3), lobbies and invites (SH4), shipping on Steam (SH5). SH0 (the plan), SH1, SH2/SH3 (games over Steam, one PR), SH4 (lobbies and invites) and SH5 (Project Settings, Build Game copying the library, development builds, the guide) built; left: PC and Mac hand checks.
 
 ## Import formats and extensibility (Paul's priority 7, 2026-11-14)
 

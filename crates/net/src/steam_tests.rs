@@ -149,10 +149,11 @@ fn a_friend_joins_a_game_hosted_on_steam_with_steam_names_and_accounts() {
         "{:?}",
         alice.output
     );
-    alice.frame();
+    // Friends join through the game's lobby once Steam made it.
+    let lobby = lobby_of(&mut alice);
     assert_eq!(
         alice.network.join_info().link,
-        Some(format!("steam:{}", alice.steam.user()))
+        Some(format!("steam-lobby:{lobby}"))
     );
 
     bob.join(&alice);
@@ -344,6 +345,201 @@ fn a_steam_target_needs_steam_and_a_steam_id() {
             &mut bob.world,
             &mut bob.scripts,
             "steam:76561197960287930",
+            None,
+        )
+        .unwrap_err();
+    assert!(error.contains("isn't running on Steam"), "{error}");
+}
+
+/// The lobby `game` hosts in, once Steam made it.
+fn lobby_of(game: &mut Game) -> axcenity_steam::SteamId {
+    for _ in 0..10 {
+        if let Some(lobby) = game.network.steam_lobby() {
+            return lobby;
+        }
+        game.frame();
+    }
+    panic!("no lobby: {:?}", game.output);
+}
+
+#[test]
+fn a_host_on_steam_opens_a_lobby_friends_join_through_and_invite_to() {
+    let steam = FakeSteamNetwork::new(480);
+    let mut alice = Game::new(&steam, "Alice");
+    alice.start(
+        "scripts/invite.client.lua",
+        r#"local network = game:GetService("NetworkService")
+        print("steam running: " .. tostring(network.SteamRunning))
+        network.JoinInfoChanged:Connect(function()
+            local link = network:GetJoinInfo().Link
+            if link and string.sub(link, 1, 12) == "steam-lobby:" then
+                print("link: " .. link)
+                network:InviteFriends()
+            end
+        end)"#,
+    );
+    alice.host();
+    let lobby = lobby_of(&mut alice);
+    alice.frame();
+    assert!(alice.said("Steam lobby ready"), "{:?}", alice.output);
+    assert!(
+        alice.said(&format!("link: steam-lobby:{lobby}")),
+        "{:?}",
+        alice.output
+    );
+    // The lobby says which game and who hosts; friends see it to join.
+    assert_eq!(
+        steam.lobby_data(lobby, "axcenity_game").as_deref(),
+        Some("Castle")
+    );
+    assert_eq!(
+        steam.lobby_data(lobby, "axcenity_host"),
+        Some(alice.steam.user().to_string())
+    );
+    assert_eq!(
+        steam.rich_presence(alice.steam.user(), "connect"),
+        Some(format!("+connect_lobby {lobby}"))
+    );
+    assert_eq!(steam.invites_opened(alice.steam.user()), [lobby]);
+
+    let mut bob = Game::new(&steam, "Bob");
+    bob.network
+        .join(
+            &mut bob.world,
+            &mut bob.scripts,
+            &format!("steam-lobby:{lobby}"),
+            None,
+        )
+        .unwrap();
+    run_until(&mut [&mut alice, &mut bob], "Bob's join", |games| {
+        games.iter().all(|game| game.players().len() == 2)
+    });
+    assert!(bob.said("Joining Steam lobby"), "{:?}", bob.output);
+    assert_eq!(
+        steam.lobby_members(lobby),
+        [alice.steam.user(), bob.steam.user()]
+    );
+    // Bob's friends can join the same game through him.
+    assert_eq!(
+        steam.rich_presence(bob.steam.user(), "connect"),
+        Some(format!("+connect_lobby {lobby}"))
+    );
+
+    // Alice stops: Bob's game ends, both leave the lobby, and nobody shows
+    // a game to join.
+    bob.network.set_rejoin_seconds(0.0);
+    alice
+        .network
+        .disconnect(&mut alice.world, &mut alice.scripts);
+    run_until(&mut [&mut alice, &mut bob], "the lobby gone", |_| {
+        steam.lobby_members(lobby).is_empty()
+    });
+    assert_eq!(steam.rich_presence(alice.steam.user(), "connect"), None);
+    assert_eq!(steam.rich_presence(bob.steam.user(), "connect"), None);
+}
+
+#[test]
+fn accepting_an_invite_in_a_running_game_joins_the_friend() {
+    let steam = FakeSteamNetwork::new(480);
+    let mut alice = Game::new(&steam, "Alice");
+    let mut bob = Game::new(&steam, "Bob");
+    alice.host();
+    let lobby = lobby_of(&mut alice);
+    // Bob is hosting a game of his own when he accepts: he stops it.
+    bob.host();
+    steam.request_join(bob.steam.user(), lobby);
+    run_until(&mut [&mut alice, &mut bob], "Bob's join", |games| {
+        games[0].players().len() == 2 && games[1].network.is_joined()
+    });
+    assert!(bob.said("joining a friend's game"), "{:?}", bob.output);
+    assert!(bob.said("Stopped hosting."), "{:?}", bob.output);
+}
+
+#[test]
+fn a_lobby_of_another_game_or_version_is_refused_before_joining() {
+    let steam = FakeSteamNetwork::new(480);
+    let mut alice = Game::new(&steam, "Alice");
+    alice.host();
+    let lobby = lobby_of(&mut alice);
+    let mut bob = Game::new(&steam, "Bob");
+    bob.start(
+        "scripts/menu.client.lua",
+        r#"game:GetService("NetworkService").ConnectionFailed:Connect(function(reason)
+            print("failed: " .. reason)
+        end)"#,
+    );
+    // App ID 480 is shared by every developer testing on it.
+    steam.set_lobby_data(lobby, "axcenity_game", "Tower");
+    let target = format!("steam-lobby:{lobby}");
+    bob.network
+        .join(&mut bob.world, &mut bob.scripts, &target, None)
+        .unwrap();
+    run_until(&mut [&mut alice, &mut bob], "the refusal", |games| {
+        games[1].said("failed: ")
+    });
+    assert!(
+        bob.said("failed: That Steam lobby is for \"Tower\", not \"Castle\"."),
+        "{:?}",
+        bob.output
+    );
+    assert_eq!(steam.lobby_members(lobby), [alice.steam.user()]);
+
+    steam.set_lobby_data(lobby, "axcenity_game", "Castle");
+    steam.set_lobby_data(lobby, "axcenity_version", "2.0");
+    bob.output.clear();
+    bob.network
+        .join(&mut bob.world, &mut bob.scripts, &target, None)
+        .unwrap();
+    run_until(&mut [&mut alice, &mut bob], "the refusal", |games| {
+        games[1].said("failed: ")
+    });
+    assert!(
+        bob.said("failed: Version mismatch: the host runs version 2.0"),
+        "{:?}",
+        bob.output
+    );
+    // No connection was made: the host never saw Bob.
+    assert_eq!(alice.players().len(), 1);
+}
+
+#[test]
+fn a_gone_lobby_and_a_bad_lobby_target_say_why() {
+    let steam = FakeSteamNetwork::new(480);
+    let mut bob = Game::new(&steam, "Bob");
+    bob.start(
+        "scripts/menu.client.lua",
+        r#"game:GetService("NetworkService").ConnectionFailed:Connect(function(reason)
+            print("failed: " .. reason)
+        end)"#,
+    );
+    bob.network
+        .join(
+            &mut bob.world,
+            &mut bob.scripts,
+            "steam-lobby:109775240917319999",
+            None,
+        )
+        .unwrap();
+    run_until(&mut [&mut bob], "the failure", |games| {
+        games[0].said("failed: ")
+    });
+    assert!(
+        bob.said("failed: That Steam lobby is gone"),
+        "{:?}",
+        bob.output
+    );
+    let error = bob
+        .network
+        .join(&mut bob.world, &mut bob.scripts, "steam-lobby:castle", None)
+        .unwrap_err();
+    assert!(error.contains("isn't a Steam lobby"), "{error}");
+    bob.network.set_steam(None);
+    let error = bob
+        .network
+        .join(
+            &mut bob.world,
+            &mut bob.scripts,
+            "steam-lobby:109775240917319999",
             None,
         )
         .unwrap_err();

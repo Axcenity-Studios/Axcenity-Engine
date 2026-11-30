@@ -25,10 +25,20 @@ pub fn start(app: Option<&SteamApp>, built: bool) -> Start {
     let Some(app) = app else {
         return Start::Off;
     };
+    // A development build (Build Game's Development profile) carries
+    // `steam_appid.txt` so it starts outside Steam, for testing (SH5).
+    let development = built && app_id_file_beside_player();
+    if development {
+        logs::line(
+            LogLevel::Info,
+            None,
+            "Steam: a development build (steam_appid.txt), so it starts outside Steam.",
+        );
+    }
     let settings = Settings {
         app_id: app.app_id,
         places: axcenity_steam::default_places(),
-        through_steam: built,
+        through_steam: built && !development,
     };
     match Steam::start(&settings) {
         Ok(steam) => {
@@ -52,4 +62,21 @@ pub fn start(app: Option<&SteamApp>, built: bool) -> Start {
             Start::Off
         }
     }
+}
+
+/// Whether `steam_appid.txt` is beside the player (or in a macOS app's
+/// `Contents/Resources`, where Build Game puts it).
+fn app_id_file_beside_player() -> bool {
+    let Some(folder) = std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(std::path::Path::to_path_buf))
+    else {
+        return false;
+    };
+    [
+        folder.join("steam_appid.txt"),
+        folder.join("../Resources/steam_appid.txt"),
+    ]
+    .iter()
+    .any(|path| path.is_file())
 }
