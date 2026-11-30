@@ -200,3 +200,99 @@ Terrain:IsUnderwater(position: Vector3): boolean
 
 Whether `position` is below the water's surface at rest there (GetWaterLevelAt), such as for a swimming check.
 
+#### Raise
+
+```luau
+Terrain:Raise(position: Vector3, radius: number, studs: number): ()
+```
+
+Raises the ground round `position` (its X and Z) by `studs` at the middle, fading out to `radius` studs away: one stamp of the Terrain Studio's Raise brush. A negative `studs` lowers it. Edits from server Scripts reach every player; a LocalScript's stay on its device.
+
+#### Lower
+
+```luau
+Terrain:Lower(position: Vector3, radius: number, studs: number): ()
+```
+
+Lowers the ground round `position` by `studs` at the middle, fading out to `radius` studs away (the Terrain Studio's Lower brush).
+
+#### Smooth
+
+```luau
+Terrain:Smooth(position: Vector3, radius: number, amount: number?): ()
+```
+
+Evens out bumps within `radius` studs of `position`; `amount` from 0 to 1 (default 0.5) is how far, as the Terrain Studio's Smooth brush.
+
+#### Flatten
+
+```luau
+Terrain:Flatten(position: Vector3, radius: number, height: number?, amount: number?): ()
+```
+
+Moves the ground within `radius` studs of `position` toward world Y `height` (default `position`'s Y), all the way at the middle with `amount` 1 (the default), fading out to the edge.
+
+#### PaintMaterial
+
+```luau
+Terrain:PaintMaterial(position: Vector3, radius: number, layer: TerrainLayer | string, amount: number?): ()
+```
+
+Paints TerrainLayer `layer` (the Instance or its name, one of the Terrain's first eight) within `radius` studs of `position`; `amount` from 0 to 1 (default 1) is how much at the middle.
+
+#### ErasePaint
+
+```luau
+Terrain:ErasePaint(position: Vector3, radius: number): ()
+```
+
+Takes paint away within `radius` studs of `position`, back to the TerrainLayers' and Biomes' automatic rules.
+
+#### CutHole
+
+```luau
+Terrain:CutHole(position: Vector3, radius: number): ()
+```
+
+Cuts the ground out within `radius` studs of `position`, for a cave mouth or a pit: nothing is drawn or collided with there.
+
+#### FillHole
+
+```luau
+Terrain:FillHole(position: Vector3, radius: number): ()
+```
+
+Fills holes back in within `radius` studs of `position`.
+
+#### SetWater
+
+```luau
+Terrain:SetWater(position: Vector3, radius: number, level: number?): ()
+```
+
+Fills water to world Y `level` (default `position`'s Y) within `radius` studs of `position`, as the Terrain Studio's Water brush paints it.
+
+#### RemoveWater
+
+```luau
+Terrain:RemoveWater(position: Vector3, radius: number): ()
+```
+
+Takes painted water away within `radius` studs of `position`. The Terrain's own Water (below WaterLevel) is a property.
+
+#### AddFoliage
+
+```luau
+Terrain:AddFoliage(source: string, position: Vector3, options: { Yaw: number?, Scale: number?, CanCollide: boolean?, Lean: number?, Sink: number?, CastShadow: boolean? }?): ()
+```
+
+Places one plant, prop or model on the ground under `position`: `source` is "plant:<name>", "prop:<name>" or a model's path, as in a ScatterRule's Models. `options` may set Yaw (degrees), Scale, CanCollide, Lean (0 to 1, toward the slope), Sink (studs) and CastShadow.
+
+#### RemoveFoliage
+
+```luau
+Terrain:RemoveFoliage(position: Vector3, radius: number): number
+```
+
+Removes the painted plants, props and models within `radius` studs of `position` (not what ScatterRules place) and returns how many.
+

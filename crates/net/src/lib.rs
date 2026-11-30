@@ -40,6 +40,7 @@ mod replicate;
 mod secure;
 mod session;
 pub mod streaming;
+mod terrain_sync;
 mod transport;
 mod wire;
 
@@ -75,10 +76,12 @@ pub use wire::{WireArg, WireKind, WireMessage, WireValue};
 // MP6a, kept apart from the list above so pull requests that add to it
 // don't conflict with this one.
 pub use game::server_moves_characters;
+// Scripting coverage SC3: Terrain edits from server Scripts.
+pub use terrain_sync::{CHUNKS_PER_FRAME, TerrainSync, WireFoliage, WireTerrainChunk};
 
 /// The network protocol's version: games on different ones can't play
 /// together, and the handshake says so. Raise it when a message changes.
-pub const PROTOCOL_VERSION: u32 = 16;
+pub const PROTOCOL_VERSION: u32 = 17;
 /// A chat message as sent on: trimmed, at most 200 characters, and not
 /// empty, whatever a modified client sends.
 pub(crate) fn chat_text(text: &str) -> Option<String> {
@@ -134,6 +137,8 @@ mod steam_tests;
 mod streaming_load_tests;
 #[cfg(test)]
 mod streaming_tests;
+#[cfg(test)]
+mod terrain_sync_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
