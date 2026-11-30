@@ -61,8 +61,9 @@ impl Profiler {
         };
     }
 
-    /// The viewport's graphics card, for reports.
+    /// The viewport's graphics card, for reports and the Usage tab.
     pub fn set_gpu(&mut self, gpu: Gpu) {
+        self.set_usage_card(&gpu);
         self.reports.gpu = Some(gpu);
     }
 

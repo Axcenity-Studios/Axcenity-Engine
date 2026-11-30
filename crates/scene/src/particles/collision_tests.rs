@@ -73,7 +73,7 @@ fn floor(
                             from.z + (to.z - from.z) * t,
                         ),
                         normal: Vector3::new(0.0, 1.0, 0.0),
-                        leaves: false,
+                        plant: None,
                     }
                 })
             })

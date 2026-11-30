@@ -169,7 +169,7 @@ fn the_human_family_has_sound_presets_and_new_offers_them() {
         assert_eq!(workspace.parameter("frame"), 1.0, "{id} keeps the frame");
         assert_eq!(
             workspace.worn_in("underwear_top").as_deref(),
-            Some("axcenity/human-bandeau"),
+            Some("axcenity/human-bralette"),
             "{id}"
         );
     }
