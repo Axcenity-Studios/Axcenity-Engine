@@ -19,6 +19,13 @@ pub const V1_BASE: &str = "axcenity/stylized";
 /// base (MakeHuman's body, ADR-0047).
 pub const DEFAULT_BASE: &str = "axcenity/human";
 
+/// The base models the engine shipped before the human base and no longer
+/// does (ADR-0050): the realistic family and the stylized humanoid. A
+/// project made before then still has them in its own library, so its
+/// characters resolve; Character Studio's own folder drops them
+/// (`project::add_character_packages`), so it offers only the human base.
+pub const RETIRED_BASES: [&str; 2] = ["axcenity/realistic", V1_BASE];
+
 /// Format 1's part names (objects of `HumanoidParts.glb`) and the items
 /// they became.
 pub const V1_ITEMS: [(&str, &str); 12] = [
