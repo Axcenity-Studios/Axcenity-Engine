@@ -27,7 +27,7 @@ Widgets draw their own parts and fire **ValueChanged** when their value changes,
 | `Slider` | A number between MinValue and MaxValue, in Steps. |
 | `Toggle` | On or off; a switch or a checkbox. |
 | `Dropdown` | One of its Options (one per line). |
-| `ProgressBar` | A number shown as a fill; display only. |
+| `ProgressBar` | A number shown as a fill along a bar or round a ring (`Shape`); display only. `Indeterminate` turns it into a loading animation for work with no known end. |
 
 ## Events
 
