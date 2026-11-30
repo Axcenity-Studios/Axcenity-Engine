@@ -407,7 +407,7 @@ Cloud container (4 vCPU Xeon at 2.1 GHz, release build), times in milliseconds. 
 | S10k player, frame median (lavapipe) | 128.9 to 129.5 | 118.9 to 120.1 |
 
 - **What's left when nothing changes is copying**: each frame still copies every kept `DrawItem` into the new list (a few hundred bytes and some `Arc` counts each), about 1.2 ms for 10,000 parts. S10k rebuilds about 1,100 Instances a frame (its falling drops, spinners and recolored blocks) on top of that.
-- **Next steps** (report section 5.2, not done yet): put still, anchored parts into spatial `ItemChunk`s so whole cells skip the copy and the renderer's LOD resolve, then remove the from-scratch path.
+- **Still parts skip the copy** in the player: see [Still parts in shared groups (PI-16)](#still-parts-in-shared-groups-pi-16). The from-scratch path stays for comparing.
 
 ## Small dense patches (biome test projects)
 
@@ -989,3 +989,27 @@ Container, noop backend, the six R1 views, mean of the per-view medians of two a
 | Frame's thread | 21.3 | 18.2 |
 
 The container is 5 to 9 times slower than the desktop and varies about 5% between runs; the desktop's numbers are request R8. Tried and dropped: keeping each grouped item's instance and material flags in its group for planning (`plan_part`) was 5% slower in Culling and batches than building them (copying each kept instance cost more than making it). What's left is Culling and batches, wgpu's recording, encoding and submit (driven by the draw calls; a terrain's 1,400 chunk draws are PI-6), Materials and Motion history.
+
+## Still parts in shared groups (PI-16)
+
+Request R6 put 100,000 still parts (`stress parts high`) at 33 frames a second on the desktop at 1440p: the frame's thread took 27.1 ms (the draw list 17.4, the renderer 9.3) against a GPU frame of 5.3 ms. The kept items were still copied into every frame's list (about 0.5 µs a part with nothing changing), and the renderer worked out each one's level of detail, material and upload needs again.
+
+Now a part whose items haven't changed for 30 frames (`SETTLE_FRAMES`) joins the group of its 32-stud square of space (`scene/src/still_groups.rs`), and each group goes into the list as one `ItemChunk` (`DrawList::chunks`), the same shared `Arc` from frame to frame, so a frame copies none of its items and the renderer's `Cluster` keeps what never changes about them, as for painted plants. A member isn't looked at again until something says it may have changed: the World's revision log names it (`World::revised_since`; when the log can't say, every member is checked as the cache checks anything), the tree walk finds its entry out of date or gone, streaming hides it, or it is blended between physics steps or posed. It then leaves its group, which is made again without it, and draws as its own items until it settles again. Another World, other Assets or a glow change empty every group. Only parts that read nothing from other Instances join (no SurfaceAppearance or light children, not a Decal, not carried by a Tool), and never water, terrain or skinned items. A group's items are in tree order and groups in the order of their squares, so a frame is the same whatever order parts joined in.
+
+- **Motion vectors**: a part leaving a group moves from where the group drew it (`History::note_groups` remembers the items of last frame's groups that are gone).
+- **The renderer forgets** a group's `Cluster` as soon as no list holds its items (checked every frame), so a group made again doesn't keep the old one for 60 frames.
+- **Only the player groups** (`TerrainCache::set_group_still_parts(true)`); the editor's tools read and change `DrawList::items` by part. `AXCENITY_GROUP_STILL_PARTS=off` (or `0`) turns it off in the player, for comparing.
+
+`scene/src/retained_tests.rs` checks over randomized worlds and edits (12 seeds, 200 frames each, edits in bursts so parts settle) that a grouped frame draws exactly the items a from-scratch frame does, plus a join-and-leave test and a streaming one; `temporal.rs` checks a part leaving its group.
+
+Container, noop backend, `stress parts high` (99,989 of 100,002 items drawn, 52 batches, 116 draw calls, the same with and without), owner Ultra at 1280 × 720, two views, in milliseconds:
+
+| Section | Before | After |
+|---|---|---|
+| `build_draw_list` | 47.3 | 1.3 |
+| Uploads | 5.7 | 0.004 |
+| Materials | 5.3 | 0.9 |
+| After the frame | 1.45 | 0.7 |
+| Renderer, all sections | 40.7 | 26.2 to 28.9 |
+
+What's left per item is the renderer's Culling and batches (13 to 15 ms here) and Instances written (4.5 ms): each grouped item is still culled and written one by one. The desktop's numbers are request R10.
