@@ -57,7 +57,9 @@ use crate::sockets;
 use crate::threads::{ThreadTimes, Threads};
 
 mod inspect;
-pub use inspect::{AnimatorView, FadeView, FiredView, LayerView, MachineView, PlayingView};
+pub use inspect::{
+    AnimatorView, FadeView, FiredView, LayerView, MachineView, MatchView, PlayingView,
+};
 
 /// Each animated MeshPart's posed model, by the MeshPart. The draw list
 /// uses these in place of the model's still triangles.
@@ -164,6 +166,9 @@ pub struct Animators {
     shape_maps: HashMap<(u64, u64), Arc<[Option<usize>]>>,
     /// How each model wears each identity live (R2a, ADR-0041).
     identities: LiveIdentities,
+    /// Motion Sets' databases, shared by every Animator that plays them
+    /// on the same model (MM3, MM4).
+    motion_sets: crate::motion_db::MotionDatabases,
 }
 
 /// A pose to work out off the calling thread: everything it needs from
@@ -339,6 +344,9 @@ struct Running {
     /// Its face's blinks, darts and gaze, carried from frame to frame.
     face_motion: Option<FaceMotion>,
     face_lod: FaceLodRun,
+    /// The simulated character its predicted path follows (MM2), while
+    /// its Animator has an intent.
+    trajectory: Option<crate::trajectory::Simulated>,
 }
 
 /// Where a thing's Ragdoll has got to.
@@ -871,7 +879,14 @@ impl Animators {
                 .animator
                 .expect("a state machine comes from an Animator");
             running.machine = self
-                .compile(world, assets, animator, &machine_path, rig.as_deref())
+                .compile(
+                    world,
+                    assets,
+                    animator,
+                    &machine_path,
+                    rig.as_deref(),
+                    model_key,
+                )
                 .map(|compiled| {
                     let mut machine = Machine::new(&compiled);
                     if let Some((path, state, phase)) = was_in
@@ -893,6 +908,13 @@ impl Animators {
                     }
                 });
         }
+        // 0. The predicted path, which the state machine may match.
+        if let Some(animator) = parts.animator {
+            predict_path(world, owner, animator, &mut running.trajectory, game_dt);
+            if let (Some(machine), Some(rig)) = (&mut running.machine, rig.as_deref()) {
+                machine.machine.desired = desired(world, owner, animator, rig);
+            }
+        }
         if let (Some(animator), Some(machine)) = (parts.animator, &mut running.machine) {
             self.run_machine(
                 world,
@@ -904,6 +926,18 @@ impl Animators {
                 enabled,
                 events,
             );
+        }
+        if let Some(animator) = parts.animator {
+            let path = running
+                .machine
+                .as_ref()
+                .zip(rig.as_deref())
+                .and_then(|(machine, rig)| matched_path(world, owner, animator, machine, rig));
+            if let Some(state) = world.animator_mut(animator)
+                && state.matched != path
+            {
+                state.matched = path;
+            }
         }
 
         // 2. What plays on top.
@@ -1257,9 +1291,12 @@ impl Animators {
             }
             // Transitions whose time has come, now the clock has moved on.
             if let Some(live) = world.animator_mut(animator) {
-                running.machine.evaluate(&compiled, &mut live.parameters);
+                running
+                    .machine
+                    .evaluate(&compiled, rig, &mut live.parameters);
+                // Layers crossfade even on inertial transitions.
                 for (layer, machine) in compiled.layers().iter().zip(&mut running.layers) {
-                    machine.evaluate(&layer.machine, &mut live.parameters);
+                    machine.evaluate(&layer.machine, None, &mut live.parameters);
                 }
             }
         }
@@ -1562,6 +1599,7 @@ impl Animators {
         animator: InstanceId,
         path: &str,
         rig: Option<&Rig>,
+        model_key: Option<u64>,
     ) -> Option<Arc<Compiled>> {
         let name = world.full_name(animator).unwrap_or_default();
         let file = match read_state_machine(assets, path) {
@@ -1579,7 +1617,28 @@ impl Animators {
             ));
             return None;
         }
-        let (compiled, problems) = Compiled::new(file, rig, |clip| load_clip(assets, clip));
+        let (mut compiled, mut problems) = Compiled::new(file, rig, |clip| load_clip(assets, clip));
+        let matches = compiled
+            .file
+            .all_states()
+            .any(|(_, state)| state.motion.motion_set().is_some());
+        if matches {
+            let sets = &mut self.motion_sets;
+            let mut built = Vec::new();
+            problems.extend(compiled.bind_motion_sets(&mut |set| {
+                let (Some(rig), Some(key)) = (rig, model_key) else {
+                    return Err("motion matching needs a skinned MeshPart".to_owned());
+                };
+                let (db, left_out) = sets.get(assets, set, rig, key)?;
+                built.extend(
+                    left_out
+                        .into_iter()
+                        .map(|why| format!("the Motion Set `{set}`: {why}")),
+                );
+                Ok(db)
+            }));
+            problems.extend(built);
+        }
         for problem in problems {
             self.report(format!("The state machine `{path}`: {problem}."));
         }
@@ -2060,7 +2119,15 @@ impl RunningMachine {
                 .states
                 .iter()
                 .chain(file.layers.iter().flat_map(|layer| &layer.states))
-                .any(|state| state.motion.clips().into_iter().any(|clip| is(clip)))
+                .any(|state| {
+                    state.motion.clips().into_iter().any(|clip| is(clip))
+                        || state.motion.motion_set().is_some_and(|set| is(set))
+                })
+            || self
+                .compiled
+                .motion_databases()
+                .iter()
+                .any(|(_, db)| db.clips.iter().any(|clip| is(&clip.path)))
     }
 
     /// Its path, and the name of the state playing and the point in it.
@@ -2069,6 +2136,160 @@ impl RunningMachine {
         let name = self.compiled.state_name(current.state).to_owned();
         (self.path, name, current.phase)
     }
+}
+
+/// Moves `animator`'s simulated character on by `dt` toward its intent and
+/// writes the path it predicts from where `owner` stands (MM2). Without an
+/// intent there's no path.
+fn predict_path(
+    world: &mut World,
+    owner: InstanceId,
+    animator: InstanceId,
+    simulated: &mut Option<crate::trajectory::Simulated>,
+    dt: f64,
+) {
+    use crate::trajectory::Springs;
+    let intent = world.animator(animator).and_then(|live| live.intent);
+    let at = world.get(owner).and_then(|thing| {
+        let position = thing.property("Position").and_then(Value::as_vector3)?;
+        let facing = thing
+            .property("Orientation")
+            .and_then(Value::as_vector3)
+            .map_or(0.0, |o| o.y.to_radians());
+        Some((Vec3::new(position.x, position.y, position.z), facing))
+    });
+    let (Some(intent), Some((position, facing_now))) = (intent, at) else {
+        *simulated = None;
+        if let Some(live) = world.animator_mut(animator) {
+            live.trajectory = None;
+        }
+        return;
+    };
+    let velocity = Vec3::new(intent.velocity.x, 0.0, intent.velocity.z);
+    let velocity = if velocity.is_finite() {
+        velocity
+    } else {
+        Vec3::ZERO
+    };
+    let facing = intent
+        .facing
+        .filter(|facing| facing.is_finite())
+        .unwrap_or(facing_now);
+    let springs = Springs::default();
+    let sim = simulated.get_or_insert_with(Default::default);
+    sim.step(velocity, facing_now, facing, dt as f32, springs);
+    let points = sim.predict(position, facing_now, velocity, facing, springs);
+    if let Some(live) = world.animator_mut(animator) {
+        live.trajectory = Some(axcenity_core::Trajectory {
+            points: points
+                .into_iter()
+                .map(|point| axcenity_core::TrajectoryPoint {
+                    time: point.time,
+                    position: axcenity_core::Vector3::new(
+                        point.position.x,
+                        point.position.y,
+                        point.position.z,
+                    ),
+                    facing: point.facing,
+                })
+                .collect(),
+        });
+    }
+}
+
+/// Where the character means to go, for a Motion Matching search: its
+/// predicted path and speed turned into its model file's space (MM4).
+/// `None` without a path.
+fn desired(
+    world: &World,
+    owner: InstanceId,
+    animator: InstanceId,
+    rig: &Rig,
+) -> Option<crate::motion_match::Desired> {
+    let live = world.animator(animator)?;
+    let trajectory = live.trajectory.as_ref()?;
+    let part = world.get(owner)?;
+    let vector = |name| part.property(name).and_then(Value::as_vector3);
+    let (orientation, size) = (vector("Orientation")?, vector("Size")?);
+    let rotation = Quat::from_euler(
+        EulerRot::YXZ,
+        orientation.y.to_radians(),
+        orientation.x.to_radians(),
+        orientation.z.to_radians(),
+    );
+    let size = Vec3::new(size.x, size.y, size.z);
+    let points: Vec<(Vec3, f32)> = trajectory
+        .points
+        .iter()
+        .map(|point| {
+            (
+                Vec3::new(point.position.x, point.position.y, point.position.z),
+                point.facing,
+            )
+        })
+        .collect();
+    let path = crate::motion_db::trajectory_features(&points, rotation, size, rig.fit);
+    let velocity = live.intent.map_or(Vec3::ZERO, |intent| {
+        Vec3::new(intent.velocity.x, 0.0, intent.velocity.z)
+    });
+    let size = Vec3::select(size.abs().cmpgt(Vec3::splat(1e-6)), size, Vec3::ONE);
+    let local = rig
+        .fit
+        .inverse()
+        .transform_vector3(rotation.inverse() * velocity / size);
+    let speed = Vec3::new(local.x, 0.0, local.z).length();
+    Some(crate::motion_match::Desired {
+        path,
+        speed: if speed.is_finite() { speed } else { 0.0 },
+    })
+}
+
+/// Where the frame a Motion Matching state plays goes (MM5): its path
+/// features put back into the world from the character's place now, the
+/// way [`desired`] put the predicted path into the model file's space.
+fn matched_path(
+    world: &World,
+    owner: InstanceId,
+    animator: InstanceId,
+    machine: &RunningMachine,
+    rig: &Rig,
+) -> Option<axcenity_core::Trajectory> {
+    let state = machine.machine.current.state;
+    let (_, db) = machine.compiled.matching(state)?;
+    let matcher = machine.machine.matcher(state)?;
+    let now = world
+        .animator(animator)?
+        .trajectory
+        .as_ref()?
+        .points
+        .first()?;
+    let part = world.get(owner)?;
+    let vector = |name| part.property(name).and_then(Value::as_vector3);
+    let (orientation, size) = (vector("Orientation")?, vector("Size")?);
+    let rotation = Quat::from_euler(
+        EulerRot::YXZ,
+        orientation.y.to_radians(),
+        orientation.x.to_radians(),
+        orientation.z.to_radians(),
+    );
+    let size = Vec3::new(size.x, size.y, size.z);
+    let path = db.path_of(matcher.frame(db));
+    let start = Vec3::new(now.position.x, now.position.y, now.position.z);
+    let mut points = vec![*now];
+    for (k, &time) in crate::trajectory::TIMES.iter().enumerate() {
+        let offset = rig
+            .fit
+            .transform_vector3(Vec3::new(path[k * 2], 0.0, path[k * 2 + 1]));
+        let mut at = start + rotation * (offset * size);
+        at.y = start.y;
+        let (x, z) = (path[6 + k * 2], path[6 + k * 2 + 1]);
+        points.push(axcenity_core::TrajectoryPoint {
+            time,
+            position: Vector3::new(at.x, at.y, at.z),
+            facing: now.facing + (-x).atan2(-z),
+        });
+    }
+    Some(axcenity_core::Trajectory { points })
 }
 
 /// True for a `.gltf`, `.glb` or `.fbx` path.

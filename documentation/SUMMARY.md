@@ -72,6 +72,7 @@
 ## Tools
 
 * [Debugging and profiling](reference/debugging.md)
+* [Performance Advisor](reference/performance-advisor.md)
 * [Keeping this documentation current](reference/maintaining-docs.md)
 
 ## API reference

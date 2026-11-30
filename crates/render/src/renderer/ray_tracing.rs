@@ -37,6 +37,7 @@ use glam::{Mat4, Vec3};
 use rustc_hash::FxHashMap;
 
 use super::clusters::{Cluster, RayKind};
+use super::gpu_timer::{GpuTimer, RayStep};
 use super::posing::Posing;
 use super::ray_cut_outs::{CutOutRaw, CutOuts};
 use super::ray_groups::{
@@ -165,6 +166,8 @@ pub struct RayTracingStats {
     /// Posed (skinned) characters moved into BLASes of their own this
     /// frame.
     pub posed: u32,
+    /// The bent and posed copies' triangles, built into BLASes this frame.
+    pub moving_triangles: u64,
     /// Posed characters in reach left out for the per-frame budget.
     pub posed_left_out: u32,
     /// Swaying items whose sway shows that were traced at rest this frame,
@@ -446,7 +449,8 @@ impl RayScene {
     /// distance from `camera`; `mesh` finds an uploaded mesh. With
     /// `surfaces`, each slot's [`SurfaceRaw`] is kept up to date too.
     /// `clock` is the frame's time and wind (`Frame::clock`), which bends
-    /// swaying items.
+    /// swaying items. With `steps`, each [`RayStep`] is built on its own
+    /// and stamped (`AXCENITY_RAY_STEP_TIMES`).
     pub(super) fn prepare<'a>(
         &mut self,
         (device, queue): (&wgpu::Device, &wgpu::Queue),
@@ -454,6 +458,7 @@ impl RayScene {
         (frame, (camera, sight), reach, surfaces, clock): (u64, (Vec3, Sight), f32, bool, [f32; 4]),
         (draws, clusters, posing): (&'a [Draw<'a>], &[&Cluster], &Posing),
         mesh: impl Fn(MeshKey) -> Option<&'a GpuMesh> + Sync,
+        steps: Option<&GpuTimer>,
     ) {
         if !surfaces {
             self.surfaces = None;
@@ -713,6 +718,10 @@ impl RayScene {
         // A posed or bent copy is built afresh each frame, so the TLAS is
         // too, and so is a group's BLAS made again.
         let any_moved = !moved_of.is_empty();
+        let moving_triangles = moved_of
+            .keys()
+            .map(|&index| u64::from(wanted[index].1.index_count / 3))
+            .sum();
         let changed = !self.built
             || instances != self.instances
             || !to_build.is_empty()
@@ -752,6 +761,12 @@ impl RayScene {
 
         // Record the builds: the swaying items' bending, the BLASes, then
         // the TLAS that uses them.
+        let step = |encoder: &mut wgpu::CommandEncoder, step: usize| {
+            if let Some(timer) = steps {
+                timer.mark_ray_step(encoder, step);
+            }
+        };
+        step(encoder, RayStep::Bending as usize);
         if let Some(bent_meshes) = &self.bent {
             bent_meshes.record(encoder);
         }
@@ -782,35 +797,51 @@ impl RayScene {
                     .collect();
                 self.groups.entry(key, &meshes)
             });
-        let entries: Vec<wgpu::BlasBuildEntry> = to_build
-            .iter()
-            .map(|(key, gpu)| {
-                let entry = &self.blases[key];
-                wgpu::BlasBuildEntry {
-                    blas: &entry.blas,
-                    geometry: wgpu::BlasGeometries::TriangleGeometries(vec![
-                        wgpu::BlasTriangleGeometry {
-                            size: &entry.size,
-                            vertex_buffer: &gpu.vertices,
-                            first_vertex: 0,
-                            vertex_stride: size_of::<crate::mesh::Vertex>() as u64,
-                            index_buffer: Some(&gpu.indices),
-                            first_index: Some(0),
-                            transform_buffer: None,
-                            transform_buffer_offset: None,
-                        },
-                    ]),
+        let new_meshes = to_build.iter().map(|(key, gpu)| {
+            let entry = &self.blases[key];
+            wgpu::BlasBuildEntry {
+                blas: &entry.blas,
+                geometry: wgpu::BlasGeometries::TriangleGeometries(vec![
+                    wgpu::BlasTriangleGeometry {
+                        size: &entry.size,
+                        vertex_buffer: &gpu.vertices,
+                        first_vertex: 0,
+                        vertex_stride: size_of::<crate::mesh::Vertex>() as u64,
+                        index_buffer: Some(&gpu.indices),
+                        first_index: Some(0),
+                        transform_buffer: None,
+                        transform_buffer_offset: None,
+                    },
+                ]),
+            }
+        });
+        let tlas = changed.then_some(&self.tlas);
+        if steps.is_some() {
+            // One build a step, each stamped before it.
+            let new_meshes: Vec<wgpu::BlasBuildEntry> = new_meshes.collect();
+            let moving: Vec<wgpu::BlasBuildEntry> = posed_entries.chain(bundle_entries).collect();
+            let groups: Vec<wgpu::BlasBuildEntry> = group_entries.collect();
+            for (index, entries) in [new_meshes, moving, groups].iter().enumerate() {
+                step(encoder, RayStep::NewMeshes as usize + index);
+                if !entries.is_empty() {
+                    encoder.build_acceleration_structures(entries.iter(), None);
                 }
-            })
-            .chain(posed_entries)
-            .chain(bundle_entries)
-            .chain(group_entries)
-            .collect();
-        if changed || !entries.is_empty() {
-            let tlas = changed.then_some(&self.tlas);
-            encoder.build_acceleration_structures(entries.iter(), tlas);
+            }
+            step(encoder, RayStep::Tlas as usize);
+            if let Some(tlas) = tlas {
+                encoder.build_acceleration_structures(std::iter::empty(), Some(tlas));
+            }
+            step(encoder, RayStep::COUNT);
+        } else {
+            let entries: Vec<wgpu::BlasBuildEntry> = new_meshes
+                .chain(posed_entries)
+                .chain(bundle_entries)
+                .chain(group_entries)
+                .collect();
+            if changed || !entries.is_empty() {
+                encoder.build_acceleration_structures(entries.iter(), tlas);
+            }
         }
-        drop(entries);
         self.slots = slots;
         self.instances = instances;
         self.built = true;
@@ -841,6 +872,7 @@ impl RayScene {
             path_traced_paths: 0,
             bent: self.bent.as_ref().map_or(0, BentMeshes::bent_count),
             posed: self.bent.as_ref().map_or(0, BentMeshes::posed_count),
+            moving_triangles,
             posed_left_out,
             bent_left_out: self.stats.bent_left_out,
             shadow_reach: 0,
@@ -1165,6 +1197,7 @@ pub(super) fn prepare_scene(
         [f32; 4],
     ),
     draws: (&[Draw], &[&Cluster], &Posing),
+    steps: Option<&GpuTimer>,
 ) -> bool {
     let ((device, queue), meshes, custom_meshes) = pipeline;
     if !traces {
@@ -1188,6 +1221,7 @@ pub(super) fn prepare_scene(
         (frame, camera, reach, surfaces, clock),
         draws,
         |key| gpu_mesh_in(meshes, custom_meshes, key),
+        steps,
     );
     scene.stats.rebuilt || scene.stats.meshes > 0
 }
@@ -1455,7 +1489,7 @@ impl RayHitsPass {
                 })],
             }),
             multiview_mask: None,
-            cache: None,
+            cache: crate::pipeline_cache::of(device).as_ref(),
         });
         let uniform = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("ray hits"),

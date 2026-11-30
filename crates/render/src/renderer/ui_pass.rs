@@ -686,7 +686,7 @@ pub(super) fn create_ui_pipeline(
             })],
         }),
         multiview_mask: None,
-        cache: None,
+        cache: crate::pipeline_cache::of(device).as_ref(),
     })
 }
 
@@ -767,7 +767,7 @@ pub(super) fn create_ui_image_pipeline(
                 })],
             }),
             multiview_mask: None,
-            cache: None,
+            cache: crate::pipeline_cache::of(device).as_ref(),
         })
     };
     let image = pipeline("fs_image");
@@ -824,6 +824,6 @@ pub(super) fn create_sky_pipeline(
             })],
         }),
         multiview_mask: None,
-        cache: None,
+        cache: crate::pipeline_cache::of(device).as_ref(),
     })
 }

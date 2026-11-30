@@ -475,6 +475,10 @@ fn main() -> Result<()> {
                         Err(err) => eprintln!("error: couldn't save the report: {err}"),
                     }
                 }
+                // Every frame's steps, for a spreadsheet (as the player's).
+                if let Some(path) = std::env::var_os("AXCENITY_BENCH_TIMELINE") {
+                    let _ = std::fs::write(path, bench.samples.csv());
+                }
                 bench_clients.report(&server.network);
                 server
                     .network
@@ -486,8 +490,23 @@ fn main() -> Result<()> {
         if let Some(stats) = &mut stats {
             stats.frame(started.elapsed(), &laps, rate, &server.network, &server.sim);
         }
-        if let Some(rest) = frame.checked_sub(started.elapsed()) {
-            std::thread::sleep(rest);
+        // Resting at the idle rate, a packet or the next timed task wakes
+        // the server early (`rate::Rates::rest`). The scripts' clock
+        // stood at this frame's start, so the task is due that long after
+        // it.
+        let next_task = server
+            .sim
+            .scripts
+            .seconds_to_next_task()
+            .map(Duration::from_secs_f64);
+        let rest = rates.rest(started.elapsed(), rate, next_task);
+        std::thread::sleep(rest.sleep);
+        let woken = server
+            .network
+            .rest(rest.wait)
+            .context("the game socket couldn't be made non-blocking again")?;
+        if woken && let Some(stats) = &mut stats {
+            stats.woken();
         }
     }
 }

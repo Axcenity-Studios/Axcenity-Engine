@@ -20,6 +20,7 @@ use axcenity_editor_kit::{
     color_palette, css_syntax, lua_syntax, responsive, screen, wheel, widgets,
 };
 // Panel families in crates of their own, under their old module names.
+use axcenity_editor_advisor as advisor;
 use axcenity_editor_benchmark as graphics_benchmark;
 use axcenity_editor_model_studio as model_studio;
 use axcenity_editor_node_graph as node_graph;
@@ -175,6 +176,9 @@ fn wgpu_options() -> eframe::egui_wgpu::WgpuConfiguration {
         // GPU has it (`axcenity_render::adapters::with_ray_queries`).
         axcenity_render::adapters::want_ray_tracing(app::settings::saved_ray_tracing());
         axcenity_render::adapters::with_ray_queries(adapter, &mut descriptor);
+        // The driver's compiled pipelines kept on disk, where the card
+        // offers it (Vulkan; `axcenity_render::pipeline_cache`).
+        axcenity_render::pipeline_cache::with_pipeline_cache(adapter, &mut descriptor);
         descriptor
     });
     eframe::egui_wgpu::WgpuConfiguration {
