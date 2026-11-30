@@ -2824,6 +2824,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::TerrainLayer,
+        "MacroVariation",
+        "0 to 1: lets the layer's colour, saturation and roughness drift in patches tens of studs across, so a field isn't one flat tone.",
+    ),
+    (
+        ClassName::TerrainLayer,
         "HeightBlend",
         "0 to 1: how sharply layers meet where they have height maps.",
     ),

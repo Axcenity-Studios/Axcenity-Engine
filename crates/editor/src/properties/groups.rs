@@ -126,6 +126,7 @@ pub(super) const GROUPS: [(&str, &[&str]); 37] = [
             "TextureRotation",
             "Triplanar",
             "AntiTiling",
+            "MacroVariation",
             "HeightBlend",
         ],
     ),

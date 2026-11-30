@@ -790,6 +790,13 @@ pub(super) fn stand_ins_off() -> bool {
     *OFF.get_or_init(|| std::env::var_os("AXCENITY_NO_STAND_INS").is_some())
 }
 
+/// `AXCENITY_NO_TERRAIN_COLOUR` set: terrain layers have no macro variation,
+/// as before RP4 (to compare).
+pub(super) fn terrain_colour_off() -> bool {
+    static OFF: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *OFF.get_or_init(|| std::env::var_os("AXCENITY_NO_TERRAIN_COLOUR").is_some())
+}
+
 /// How many texels items' textures are filtered across where a surface is
 /// seen at a glancing angle (RP10): the texture quality's
 /// ([`TextureQuality::anisotropy`]; wgpu clamps it to the card's).
