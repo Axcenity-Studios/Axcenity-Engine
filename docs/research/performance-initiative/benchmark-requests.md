@@ -174,3 +174,17 @@ The 2026-11-28 runs had Axcenity and Unity at 2560 × 1405 (GNOME's window) and 
 - **Metrics**: (1) average and 1% low fps, frame thread median, the Draw list stage and every CPU section, GPU frame median, draw calls, bound; (2) as R8
 - **Output**: one table per scene of base, new and new-with-grouping-off, and one per Homestead view of base against new
 
+### R12: half the bent plants' bundles built each frame, in Overgrown Street
+
+- **Asked by**: performance initiative (PI-18), 2026-11-30; **for**: [README.md](README.md) PI-18 and the half-rate bent bundles PR
+- **Why**: R9 put 1.33 ms of Overgrown Street's 1.69 ms Acceleration structures pass in the posed and bent copies' BLASes, built every frame. The owner chose (2026-11-30) to build each bent bundle every other frame, half of them each frame; the container shows half the bundles built a frame and the same picture on a still clock, but only the desktop times it.
+- **Commit or branch**: `perf/half-rate-bent` (record its sha); the same build with `AXCENITY_BEND_EVERY_FRAME=1` is the before
+- **Build**: `cargo build --release -p axcenity-player -p axcenity-editor`
+- **Command**: R9's GI On runs (`axc-rt-steps/target/r9/`), each scene four times alternating with and without `AXCENITY_BEND_EVERY_FRAME=1`, all with `AXCENITY_RAY_STEP_TIMES=1` for the step split, then twice more each way without it for totals
+- **Scene and camera**: Overgrown Street at the spawn (the windy one), and the hero as a check that a lighter scene doesn't get slower
+- **Resolution**: 2560 × 1373 in a headless mutter, as R9
+- **Graphics settings**: RP2's `gi-high-hw.json`
+- **Warm-up**: `--bench`'s own
+- **Runs**: as above
+- **Metrics**: the Acceleration structures pass and its steps, `traced bundles`, `bundles built`, `traced bent`, `traced moving triangles`, and the passes that trace rays (Ray traced shadows, GI, AO, reflections) each way; GPU frame, fps and 1% low, and the frame thread's Ray scene section
+- **Output**: one table per scene, before against after, and a look at the leaves' shadows in motion (any visible trail)

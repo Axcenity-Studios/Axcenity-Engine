@@ -317,3 +317,23 @@ Fedora desktop, `954f627` (PI-18's split, #497), `axcenity-player --bench <frame
 
 The steps add up to the pass within 0.01 ms. The switch itself costs 0.01 to 0.02 ms in the still views and 0.21 ms in the tour (the groups' builds no longer overlap the copies'), so totals come from the runs without it. Each scene's cost is mostly one step: in Overgrown Street the swaying plants' bent copies (1,386 a frame, 447,000 triangles), in the tour the still groups built again as the camera flies (12 a frame; none in a still view), and at hero the bent copies and the TLAS, which is built again every frame because the bent copies change. GI On's cost over GI Off is close to RP2's (+2.25, +2.35, +0.78 there, its windows not quite the same size). Logs and reports: the desktop's `axc-rt-steps/target/r9/`.
 
+
+### R10: still groups chosen by their own square (PI-18, #501)
+
+Fedora desktop, `3e5c200` (#501), R9's three scenes, commands, window and pinning, `gi-high-hw.json`. Before is the same build with `AXCENITY_RAY_GROUPS_BY_ITEM=1` (each item's own distance, as before #501). Four runs each way with `AXCENITY_RAY_STEP_TIMES=1`, alternating, then two each way without it for totals. Medians, before → after, ms:
+
+| | Overgrown spawn | Homestead tour | Homestead hero |
+|---|---|---|---|
+| Acceleration structures, without the switch | 1.697 → 1.667 | 1.935 → 1.883 | 0.465 → 0.469 |
+| with it | 1.695 → 1.689 | 2.149 → 2.099 | 0.486 → 0.491 |
+| still groups (mean, p95 in the tour) | 0.003 both | 1.549 / 3.10 → 1.506 / 3.12 | 0.003 both |
+| posed and bent | 1.337 both | 0.320 both | 0.247 → 0.250 |
+| TLAS | 0.238 → 0.230 | 0.209 → 0.202 | 0.196 → 0.198 |
+| groups built a frame | 0 both | 12 → 8 | 0 both |
+| traced groups | 212 → 146 | 125 → 92 | 119 → 96 |
+| traced instances | 113,893 both | 15,947 both | 15,378 both |
+| Ray traced GI pass | 0.916 → 0.883 | 0.312 → 0.307 | 0.250 → 0.236 |
+| GPU frame | 25.99 → 25.79 | 8.55 → 8.49 | 7.70 → 7.69 |
+| fps, 1% low | 33.6, 31.5 → 33.2, 30.4 | 114.2, 76.7 → 115.0, 77.3 | 126.5, 115.8 → 126.6, 110.8 |
+
+On the tour, groups built drop only 12 → 8 a frame and the still-groups step 1.55 → 1.51 ms (its p95 stays about 3.1 ms): the container's 40-frame flight (404 → 14) doesn't carry over, because the tour's camera is faster and covers more ground, so squares still split and merge often. The fewer, bigger groups cost the rays nothing measurable (GI 0 to −0.03 ms). The 1% lows of the still views moved −3.5% and −4.3%, inside the 5% threshold, with their GPU frames unchanged, so they are read as noise. `gi-high-hw.json` traces only GI, so no other ray pass is compared. Tables and reports: the desktop's `axc-rt-groups/target/r10/`.
