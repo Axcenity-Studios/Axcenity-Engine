@@ -1411,6 +1411,10 @@ impl ClassName {
                 // Adds dust and haze to the air, from 0 to 10: a paler
                 // horizon, a wider glow and a dimmer, redder sun.
                 ("Haze", Value::Number(0.0)),
+                // How thick the air between the camera and what it sees is,
+                // from 0 (none) to 10: far things fade into the sky's own
+                // color, bluer and paler with distance.
+                ("AerialPerspective", Value::Number(0.5)),
                 // Its height fog (exponential): how many times thicker than
                 // Density and Haze make it, leaving the sky as it is (0 is
                 // none, up to 100)...
@@ -2683,6 +2687,9 @@ impl ClassName {
                 ("Triplanar", Value::Bool(false)),
                 // 0 to 1: mixes in a larger, turned copy so repeats show less.
                 ("AntiTiling", Value::Number(0.3)),
+                // 0 to 1: its colour and roughness drift in large patches,
+                // so a field isn't one flat tone.
+                ("MacroVariation", Value::Number(0.3)),
                 // 0 to 1: how sharply layers meet where it has a HeightMap.
                 ("HeightBlend", Value::Number(0.5)),
                 // The automatic rule: where this layer covers the layers
