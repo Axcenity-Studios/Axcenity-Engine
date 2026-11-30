@@ -55,14 +55,15 @@ fn the_workspace_offers_the_human_body_and_shows_it() {
 }
 
 /// The human body is Male or Female, a choice: each wears its own
-/// underwear (boxer briefs; the female one a bandeau top too) and the
+/// underwear (boxer briefs; the female one briefs and a bralette) and the
 /// switch is one undo step. A frame between the two is kept (the slider
 /// under the choice, `Parameter::between`) and wears what the nearer one
 /// does.
 #[test]
 fn male_or_female_is_a_choice_that_wears_its_own_underwear() {
-    const BRIEFS: &str = "axcenity/human-boxer-briefs";
-    const BANDEAU: &str = "axcenity/human-bandeau";
+    const BOXERS: &str = "axcenity/human-boxer-briefs";
+    const BRIEFS: &str = "axcenity/human-briefs";
+    const BRALETTE: &str = "axcenity/human-bralette";
     let folder = test_folder("workspace-frame");
     let mut workspace = CharacterWorkspace::open_new(&folder, &Start::default()).unwrap();
     let frame = workspace
@@ -76,7 +77,7 @@ fn male_or_female_is_a_choice_that_wears_its_own_underwear() {
     assert_eq!(workspace.parameter("frame"), 0.0);
     assert_eq!(
         workspace.worn_in("underwear_bottom").as_deref(),
-        Some(BRIEFS)
+        Some(BOXERS)
     );
     assert_eq!(workspace.worn_in("underwear_top"), None);
 
@@ -86,9 +87,12 @@ fn male_or_female_is_a_choice_that_wears_its_own_underwear() {
         workspace.worn_in("underwear_bottom").as_deref(),
         Some(BRIEFS)
     );
-    assert_eq!(workspace.worn_in("underwear_top").as_deref(), Some(BANDEAU));
+    assert_eq!(
+        workspace.worn_in("underwear_top").as_deref(),
+        Some(BRALETTE)
+    );
     let worn = worn_models(&workspace);
-    for part in ["Bandeau", "BoxerBriefs"] {
+    for part in ["Bralette", "Briefs"] {
         assert!(worn.iter().any(|name| name == part), "{part} in {worn:?}");
     }
 
@@ -96,7 +100,7 @@ fn male_or_female_is_a_choice_that_wears_its_own_underwear() {
     assert_eq!(workspace.parameter("frame"), 0.0);
     assert_eq!(workspace.worn_in("underwear_top"), None);
     let worn = worn_models(&workspace);
-    assert!(!worn.iter().any(|name| name == "Bandeau"), "{worn:?}");
+    assert!(!worn.iter().any(|name| name == "Bralette"), "{worn:?}");
 
     // The underwear follows the choice and can't be taken off or swapped:
     // the Clothing page has no chips for it, and an edit that tries is
@@ -105,26 +109,35 @@ fn male_or_female_is_a_choice_that_wears_its_own_underwear() {
     assert_eq!(chosen, ["underwear_bottom", "underwear_top"]);
     workspace.choose(&frame, 1.0);
     workspace.wear("underwear_top", None);
-    workspace.wear("underwear_bottom", Some("makehuman/female-panties-01"));
+    workspace.wear("underwear_bottom", Some(BOXERS));
     assert_eq!(
         workspace.worn_in("underwear_bottom").as_deref(),
         Some(BRIEFS)
     );
-    assert_eq!(workspace.worn_in("underwear_top").as_deref(), Some(BANDEAU));
+    assert_eq!(
+        workspace.worn_in("underwear_top").as_deref(),
+        Some(BRALETTE)
+    );
     workspace.wear("underwear_top", Some("makehuman/camisole-top"));
-    assert_eq!(workspace.worn_in("underwear_top").as_deref(), Some(BANDEAU));
+    assert_eq!(
+        workspace.worn_in("underwear_top").as_deref(),
+        Some(BRALETTE)
+    );
     workspace.edit(|description| description.items.clear());
     assert_eq!(
         workspace.worn_in("underwear_bottom").as_deref(),
         Some(BRIEFS)
     );
-    assert_eq!(workspace.worn_in("underwear_top").as_deref(), Some(BANDEAU));
+    assert_eq!(
+        workspace.worn_in("underwear_top").as_deref(),
+        Some(BRALETTE)
+    );
     workspace.choose(&frame, 0.0);
-    workspace.wear("underwear_top", Some(BANDEAU));
+    workspace.wear("underwear_top", Some(BRALETTE));
     assert_eq!(workspace.worn_in("underwear_top"), None);
     assert_eq!(
         workspace.worn_in("underwear_bottom").as_deref(),
-        Some(BRIEFS)
+        Some(BOXERS)
     );
 
     // A saved character without its underwear (an older file) gets it.
@@ -136,7 +149,7 @@ fn male_or_female_is_a_choice_that_wears_its_own_underwear() {
         reopened.worn_in("underwear_bottom").as_deref(),
         Some(BRIEFS)
     );
-    assert_eq!(reopened.worn_in("underwear_top").as_deref(), Some(BANDEAU));
+    assert_eq!(reopened.worn_in("underwear_top").as_deref(), Some(BRALETTE));
 
     // A frame between the two is kept (Paul, 2026-11-25: "Restore the
     // ability to adjust character frame options"; until then it was taken
@@ -167,7 +180,10 @@ fn male_or_female_is_a_choice_that_wears_its_own_underwear() {
     });
     assert_eq!(workspace.parameter("frame"), 0.7);
     assert_eq!(steps(&workspace), before + 1, "one step for the drag");
-    assert_eq!(workspace.worn_in("underwear_top").as_deref(), Some(BANDEAU));
+    assert_eq!(
+        workspace.worn_in("underwear_top").as_deref(),
+        Some(BRALETTE)
+    );
     workspace.apply(Intent::SetParameter {
         id: "frame".to_owned(),
         value: 0.3,
@@ -177,7 +193,7 @@ fn male_or_female_is_a_choice_that_wears_its_own_underwear() {
     assert_eq!(workspace.worn_in("underwear_top"), None);
     assert_eq!(
         workspace.worn_in("underwear_bottom").as_deref(),
-        Some(BRIEFS)
+        Some(BOXERS)
     );
     // Exactly halfway dresses as the first choice, and the clothes
     // offered go by the same rule.
@@ -349,7 +365,8 @@ fn a_format_1_character_file_opens_as_the_default_character_with_a_notice() {
 
 #[test]
 fn the_workspace_dresses_the_preview_undoes_and_saves() {
-    const BRIEFS: &str = "axcenity/human-boxer-briefs";
+    const BOXERS: &str = "axcenity/human-boxer-briefs";
+    const BRIEFS: &str = "axcenity/human-briefs";
     let folder = test_folder("workspace");
     let mut workspace = CharacterWorkspace::open_new(&folder, &Start::shipped("female")).unwrap();
     // The humanoid's files are written for the preview.
@@ -363,10 +380,10 @@ fn the_workspace_dresses_the_preview_undoes_and_saves() {
     assert_eq!(default_bottom.as_deref(), Some(BRIEFS));
     assert_eq!(
         workspace.worn_in("underwear_top").as_deref(),
-        Some("axcenity/human-bandeau")
+        Some("axcenity/human-bralette")
     );
     let worn = workspace.worn().join(" ");
-    assert!(worn.contains("Bandeau"), "{worn}");
+    assert!(worn.contains("Bralette"), "{worn}");
 
     let frame = workspace
         .base()
@@ -377,11 +394,11 @@ fn the_workspace_dresses_the_preview_undoes_and_saves() {
     workspace.choose(&frame, 0.0);
     let worn = workspace.worn().join(" ");
     assert!(worn.contains("BoxerBriefs"), "{worn}");
-    assert!(!worn.contains("Bandeau"), "{worn}");
+    assert!(!worn.contains("Bralette"), "{worn}");
     // Only items that fit this body, in the slot asked for, are offered.
     let library = workspace.library();
     let bottoms = workspace.items_for("underwear_bottom");
-    assert!(bottoms.iter().any(|(id, _)| id == BRIEFS));
+    assert!(bottoms.iter().any(|(id, _)| id == BOXERS));
     for (id, _) in &bottoms {
         let item = library.item(id).unwrap();
         assert_eq!(item.slot, "underwear_bottom", "{id}");
@@ -438,7 +455,7 @@ fn the_workspace_dresses_the_preview_undoes_and_saves() {
     );
     assert_eq!(
         workspace.worn_in("underwear_bottom").as_deref(),
-        Some(BRIEFS)
+        Some(BOXERS)
     );
     assert_eq!(workspace.parameter("frame"), 0.0);
     assert_eq!(workspace.description().name, "Test Hero");

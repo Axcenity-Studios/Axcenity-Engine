@@ -1,0 +1,5 @@
+category = "improvement"
+subsystem = "editor"
+title = "Character Studio: the female body wears briefs and a bralette instead of boxer briefs and a bandeau"
+details = "The female body type's underwear is remodelled to look natural: women's briefs with a diagonal leg line, high on the hip and covering the seat, and a soft triangle bralette with a band under the bust and straps over the shoulders. Both are cut from the body's own surface, so they follow every body slider. The boxer briefs stay on the male body, and the bandeau top is still in the library."
+features = ["gameplay.humanoid"]
