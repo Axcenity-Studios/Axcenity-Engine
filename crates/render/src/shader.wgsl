@@ -56,6 +56,8 @@ struct Maps {
 @group(1) @binding(7) var emissive_texture: texture_2d<f32>;
 @group(1) @binding(8) var opacity_texture: texture_2d<f32>;
 @group(1) @binding(9) var specular_texture: texture_2d<f32>;
+// `material_sampler` with no anisotropic filtering, for cut-out tests.
+@group(1) @binding(10) var cut_out_sampler: sampler;
 
 struct VertexIn {
     @location(0) position: vec3<f32>,
@@ -402,19 +404,15 @@ fn vs_shadow_cut_out(
     return out;
 }
 
-// `texture` at `uv` from the mip level its footprint asks for, with no
-// anisotropic filtering (an explicit level takes none). Every cut-out test
-// (opacity, in the shadow maps, the prepass and the scene pass alike) reads
-// it, so cut-outs keep the coverage and cost they had before items' colours
-// were filtered anisotropically (RP10): filtering leaf cards seen edge-on
-// cost 1.3 ms in Overgrown Street's shadow pass and changed how much of
-// each card was left. Only colour and the other maps are filtered 4×.
+// `texture` at `uv` with no anisotropic filtering (`cut_out_sampler`).
+// Every cut-out test (opacity, in the shadow maps, the prepass and the
+// scene pass alike) reads it, so cut-outs keep the coverage and cost they
+// had before items' colours were filtered anisotropically (RP10):
+// filtering leaf cards seen edge-on cost 1.3 ms in Overgrown Street's
+// shadow pass and changed how much of each card was left. Only colour and
+// the other maps are filtered 4×.
 fn isotropic_sample(texture: texture_2d<f32>, uv: vec2<f32>) -> vec4<f32> {
-    let size = vec2<f32>(textureDimensions(texture));
-    let across = dpdx(uv * size);
-    let down = dpdy(uv * size);
-    let level = 0.5 * log2(max(max(dot(across, across), dot(down, down)), 1e-8));
-    return textureSampleLevel(texture, material_sampler, uv, level);
+    return textureSample(texture, cut_out_sampler, uv);
 }
 
 // A cut-out caster's pixel of a shadow map: left out where its texture is

@@ -179,6 +179,13 @@ impl ScenePipeline {
             },
         ];
         entries.extend((3..=9).map(texture_entry));
+        // The cut-out tests' sampler, with no anisotropic filtering.
+        entries.push(wgpu::BindGroupLayoutEntry {
+            binding: 10,
+            visibility: wgpu::ShaderStages::FRAGMENT,
+            ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+            count: None,
+        });
         let material_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("material"),
             entries: &entries,
@@ -188,7 +195,7 @@ impl ScenePipeline {
             create_shadow_pipeline(&device, &shadow_layout, &skinning, Some(&material_layout));
         let settings = GraphicsSettings::default();
         let graphics = settings.effective(&capabilities);
-        let sampler = material_sampler(&device, graphics.texture_quality);
+        let sampler = material_samplers(&device, graphics.texture_quality);
         let (texture_bytes, mesh_bytes) = (GpuBytes::default(), GpuBytes::default());
         let white_texture = create_texture(
             &device,
@@ -627,7 +634,7 @@ impl ScenePipeline {
         if self.graphics.texture_quality != old_quality {
             // Materials are bound with the sampler, whose filtering follows
             // the texture quality (RP10).
-            self.sampler = material_sampler(&self.device, self.graphics.texture_quality);
+            self.sampler = material_samplers(&self.device, self.graphics.texture_quality);
             self.materials.clear();
             self.textures.clear();
             self.sprites.forget(|_| false);
