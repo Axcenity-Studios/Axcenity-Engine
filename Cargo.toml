@@ -53,6 +53,7 @@ axcenity-terrain = { path = "crates/terrain" }
 axcenity-testing = { path = "crates/testing" }
 axcenity-toolbox = { path = "crates/toolbox" }
 axcenity-ui = { path = "crates/ui" }
+axcenity-usage = { path = "crates/usage" }
 axcenity-editor-kit = { path = "crates/editor-kit" }
 axcenity-editor-toolbox = { path = "crates/editor-toolbox" }
 axcenity-editor-benchmark = { path = "crates/editor-benchmark" }
@@ -147,6 +148,10 @@ luau0-src = "=0.22.0"
 # 24 ms for a process with a big scene's mappings, which the player did on
 # the frame's thread every 30 frames (docs/rendering/performance.md).
 memory-stats = { version = "1.2", features = ["always_use_statm"] }
+# What the editor and the whole computer use (CPU, memory, GPU, video
+# memory and disk) for the Profiler's Usage tab, on Windows, macOS and Linux
+# (MIT). Only the parts it reads: no network, sensors or users.
+sysinfo = { version = "0.40", default-features = false, features = ["system", "disk", "gpu"] }
 # The editor's menus in the macOS menu bar (Apache-2.0 OR MIT; Tauri's menu
 # crate). macOS only: Windows and Linux keep the menus in the window.
 muda = { version = "0.21", default-features = false }
@@ -154,6 +159,9 @@ muda = { version = "0.21", default-features = false }
 # The versions muda and rfd already build on.
 objc2 = "0.6"
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSApplication", "NSEvent", "NSResponder"] }
+# How much video memory the editor's Metal device holds, for the
+# Profiler's Usage tab (macOS only; MIT). The version wgpu already builds on.
+objc2-metal = { version = "0.3", default-features = false, features = ["std", "MTLDevice"] }
 # Reads what a double-click on a title bar does (macOS only; MIT).
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSString", "NSUserDefaults"] }
 # Math types Kira's spatial listener and emitters take (MIT OR Apache-2.0).

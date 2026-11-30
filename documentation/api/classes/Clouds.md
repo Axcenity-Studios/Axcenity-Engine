@@ -22,6 +22,15 @@ Clouds.Cover: number
 
 How much of the sky is cloud, from 0 (a clear sky) to 1 (overcast).
 
+```lua
+local clouds = game.Lighting.Clouds
+-- Cloud over through the afternoon.
+for cover = clouds.Cover, 0.9, 0.05 do
+	clouds.Cover = cover
+	task.wait(10)
+end
+```
+
 #### Density
 
 ```luau
