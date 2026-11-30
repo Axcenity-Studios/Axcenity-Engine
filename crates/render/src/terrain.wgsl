@@ -83,16 +83,10 @@ fn vs_terrain(vertex: TerrainIn, chunk: ChunkIn) -> TerrainOut {
             // z: the share of the world's snow here (none under shelter,
             // up to 2 in a weather box), y: how deep prints are on average.
             // w: how high it banks against what stands in it, in studs.
+            // (`snow_ground_lift`: in patches where only a share reaches,
+            // pressed down only where trodden.)
             let sample = weather_sample_as(world_position.xyz, true, true);
-            // Thin cover is a dusting; it has its whole depth by full cover.
-            // Only trodden ground (most of a stud pressed) sinks: a lone
-            // footprint is a fraction of a corner's stud, and pressing the
-            // corners by it drew a walk as a smooth trench a stud wide (the
-            // prints' own shapes are the shading's, `weather_print`).
-            let trodden = smoothstep(0.3, 0.9, sample.y);
-            let lift = snow * smoothstep(0.2, 0.9, cover) * (thickness
-                * snow_drift(world_position.xz) * sample.z * (1.0 - trodden * 0.85) + sample.w);
-            world_position.y += lift;
+            world_position.y += snow * snow_ground_lift(world_position.xyz, sample);
         }
     }
     var out: TerrainOut;
