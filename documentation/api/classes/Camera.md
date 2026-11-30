@@ -8,7 +8,7 @@ description: "A view of the world."
 Instance.new("Camera")
 ```
 
-A view of the world. `workspace.CurrentCamera` (LocalScripts only) is the one the player sees through: its `CameraType` says who moves it, and it turns screen points into rays and back. Camera objects placed in the world are named viewpoints, not drawn: `workspace.CurrentCamera.CFrame = workspace.Overlook.CFrame` cuts to one.
+A view of the world. `workspace.CurrentCamera` (LocalScripts only) is the one the player sees through: its `CameraType` says who moves it, and it turns screen points into rays and back. Camera objects placed in the world are named viewpoints (shown as icons in the editor, not drawn in the game): `workspace.CurrentCamera = workspace.Overlook` looks through one, following it as it moves or tweens, and `workspace.CurrentCamera = nil` comes back. Sequences cut between them.
 
 It also has every member of [Instance](Instance.md).
 
@@ -38,13 +38,21 @@ Camera.FieldOfView: number
 
 How much it sees from top to bottom, in degrees (1 to 120; 50 to start with). Smaller zooms in.
 
+#### Locked
+
+```luau
+Camera.Locked: boolean
+```
+
+If true, the editor's viewport can't select or change it, and the building tools leave it alone. It has no effect in a running game.
+
 #### CFrame
 
 ```luau
 Camera.CFrame: CFrame
 ```
 
-Its Position and Orientation as one CFrame. `workspace.CurrentCamera.CFrame = viewpoint.CFrame` cuts to a viewpoint; TweenService moves it smoothly.
+Its Position and Orientation as one CFrame. `workspace.CurrentCamera.CFrame = viewpoint.CFrame` cuts to a viewpoint once; `workspace.CurrentCamera = viewpoint` keeps looking through it. TweenService moves either smoothly.
 
 #### LookVector
 
@@ -85,6 +93,14 @@ Camera.ViewportSize: Vector2
 ```
 
 `CurrentCamera` only: the view's size in pixels (the window, or the editor's viewport). Read-only.
+
+#### Viewpoint
+
+```luau
+Camera.Viewpoint: Camera?
+```
+
+`CurrentCamera` only: the Camera object it looks through, or nil. Set it (or `workspace.CurrentCamera = viewpoint`) to switch to a placed Camera: the view takes its CFrame and FieldOfView every frame, so tweening or keying the Camera moves the view. Nil, or setting CameraType, gives the camera back.
 
 ### Functions
 
