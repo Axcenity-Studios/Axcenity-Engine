@@ -36,6 +36,7 @@ Tools for finding out why something misbehaves. For slowness see [Profiling](../
 | `AXCENITY_PHYSICS_VERIFY` | Debug builds: physics checks incremental sync against a full read |
 | `World::check_index` | Debug game tests run it every 60 frames |
 | `AXCENITY_RETAINED_DRAW_LIST=off` | Draw from scratch to rule out a stale retained item |
+| `AXCENITY_GROUP_STILL_PARTS=off` | Player: keep still parts out of shared groups, to rule out a member that should have left its group |
 | `AXCENITY_NET_JSON=1` | Send the network wire as JSON to read it |
 | Viewport > View Mode | Editor debug views: wireframe, normals, overdraw and more (`debug-views` feature) |
 | `AXCENITY_SNAPSHOTS=<folder>` | Drawing tests save what they draw |

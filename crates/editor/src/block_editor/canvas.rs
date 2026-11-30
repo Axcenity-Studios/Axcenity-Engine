@@ -75,7 +75,7 @@ pub(super) fn show_canvas(
             rect.center(),
             egui::Align2::CENTER_CENTER,
             "Drag a yellow Events block, such as \"when game starts\", here to begin.",
-            FontId::proportional(14.0),
+            FontId::proportional(crate::theme::type_scale::BODY),
             ui.visuals().weak_text_color(),
         );
     }
@@ -105,7 +105,7 @@ pub(super) fn show_canvas(
                 at + vec2(2.0, -4.0) * z,
                 egui::Align2::LEFT_BOTTOM,
                 LOOSE_NOTE,
-                FontId::proportional(11.0 * z),
+                FontId::proportional(crate::theme::type_scale::SMALL * z),
                 ui.visuals().weak_text_color(),
             );
         }
@@ -278,7 +278,7 @@ pub(super) fn finish_drag(
             palette.center(),
             egui::Align2::CENTER_CENTER,
             theme::with_icon(icons::TRASH, "Drop to delete"),
-            FontId::proportional(16.0),
+            FontId::proportional(crate::theme::type_scale::HEADING),
             Color32::WHITE,
         );
     }
@@ -420,8 +420,11 @@ pub(super) fn show_lua(ui: &mut egui::Ui, rect: Rect, script: &BlockScript) {
                     } else {
                         translation.source
                     };
-                    let job =
-                        lua_syntax::layout_job(&source, FontId::monospace(12.0), ui.visuals());
+                    let job = lua_syntax::layout_job(
+                        &source,
+                        FontId::monospace(crate::theme::type_scale::SMALL),
+                        ui.visuals(),
+                    );
                     ui.add(egui::Label::new(job).selectable(true).extend());
                 });
         }

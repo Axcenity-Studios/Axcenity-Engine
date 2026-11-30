@@ -482,7 +482,7 @@ impl TerrainStudio {
                             rect.center(),
                             egui::Align2::CENTER_CENTER,
                             icons::IMAGE,
-                            egui::FontId::proportional(10.0),
+                            egui::FontId::proportional(crate::theme::size::ICON_TINY),
                             egui::Color32::from_white_alpha(200),
                         );
                     }

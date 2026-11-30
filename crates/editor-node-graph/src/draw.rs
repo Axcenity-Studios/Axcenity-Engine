@@ -130,7 +130,7 @@ pub(super) fn draw_node(
         pos2(header.left() + s(10.0), header.center().y),
         egui::Align2::LEFT_CENTER,
         spec.title,
-        FontId::proportional(13.0 * z),
+        FontId::proportional(crate::theme::type_scale::BODY * z),
         colors.header_text,
     );
     let outline = if has_errors {
@@ -146,13 +146,13 @@ pub(super) fn draw_node(
             pos2(header.right() - s(10.0), header.center().y),
             egui::Align2::RIGHT_CENTER,
             icons::WARNING,
-            FontId::proportional(14.0 * z),
+            FontId::proportional(crate::theme::size::ICON_MEDIUM * z),
             colors.header_text,
         );
     }
 
     let widgets = z >= WIDGETS_ZOOM && interactive;
-    let font = FontId::proportional(12.0 * z);
+    let font = FontId::proportional(crate::theme::type_scale::SMALL * z);
     let mut y = rect.top() + s(HEADER + 4.0);
     // Fields: a label and its control.
     for (field, &field_width) in shape.fields.iter().zip(&shape.field_widths) {
@@ -289,7 +289,7 @@ pub(super) fn draw_node(
         for error in &shape.errors {
             let galley = painter.layout(
                 error.clone(),
-                FontId::proportional(11.5 * z),
+                FontId::proportional(crate::theme::type_scale::SMALL * z),
                 Color32::WHITE,
                 area.width() - s(16.0),
             );

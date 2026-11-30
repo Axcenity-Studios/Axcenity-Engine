@@ -14,10 +14,10 @@ use crate::theme::{
 use crate::widgets;
 use axcenity_render::{
     AmbientOcclusion, AntiAliasing, Capabilities, CloudQuality, DepthOfFieldQuality,
-    EffectiveGraphics, GraphicsSettings, MotionBlurQuality, Quality, RAY_TRACING_DISTANCE_RANGE,
-    RENDER_SCALE_RANGE, RayShadowResolution, RayTracedAmbientOcclusion,
+    DynamicResolution, EffectiveGraphics, GraphicsSettings, MotionBlurQuality, Quality,
+    RAY_TRACING_DISTANCE_RANGE, RENDER_SCALE_RANGE, RayShadowResolution, RayTracedAmbientOcclusion,
     RayTracedGlobalIllumination, RayTracedReflections, RayTracedShadows, ReflectionQuality,
-    ShadowQuality, TEXTURE_BUDGET_RANGE, TextureQuality,
+    ShadowQuality, TARGET_FPS_RANGE, TEXTURE_BUDGET_RANGE, TextureQuality,
 };
 
 /// The file beside eframe's saved settings that says whether the GPU is
@@ -139,6 +139,7 @@ mod graphics;
 mod memory_budget;
 mod search;
 
+use crate::widgets::Tip;
 use appearance::*;
 use graphics::*;
 use search::*;
@@ -201,17 +202,16 @@ impl EditorApp {
                         ui.spacing_mut().item_spacing.y = 2.0;
                         let palette = theme::palette(ui.ctx());
                         ui.label(widgets::micro("Editor", palette.text_weak))
-                            .on_hover_text("Yours: saved on this computer, for every project.");
+                            .tip("Yours: saved on this computer, for every project.");
                         for page in SettingsPage::ALL {
                             if page == SettingsPage::Engine && self.rebuilds.source.is_none() {
                                 continue;
                             }
                             if page == SettingsPage::Project {
                                 ui.add_space(space::M);
-                                ui.label(widgets::micro("Project", palette.text_weak))
-                                    .on_hover_text(
-                                        "Saved in the project's folder, for everyone who opens it.",
-                                    );
+                                ui.label(widgets::micro("Project", palette.text_weak)).tip(
+                                    "Saved in the project's folder, for everyone who opens it.",
+                                );
                             }
                             let selected = self.settings.page == page;
                             if widgets::nav_item(ui, page.icon(), page.label(), None, selected)
@@ -239,7 +239,7 @@ impl EditorApp {
                             ui.vertical(|ui| match self.settings.page {
                                 SettingsPage::Appearance => appearance_page(ui, &mut appearance),
                                 SettingsPage::Typography => typography_page(ui, &mut appearance),
-                                SettingsPage::Layout => self.layout_page(ui),
+                                SettingsPage::Layout => self.layout_page(ui, &mut appearance),
                                 SettingsPage::Saving => self.saving_page(ui),
                                 SettingsPage::Tools => self.tools_page(ui),
                                 SettingsPage::Viewport => self.viewport_page(ui),
@@ -279,7 +279,7 @@ impl EditorApp {
     /// Layout & ribbon: the layout presets and saved layouts, the custom
     /// ribbon tabs, and the start screen's navigation. Which panels show is
     /// the ribbon's Panels ▾ menu and View › Panels, not a list here.
-    fn layout_page(&mut self, ui: &mut egui::Ui) {
+    fn layout_page(&mut self, ui: &mut egui::Ui, appearance: &mut Appearance) {
         page_title(
             ui,
             SettingsPage::Layout.label(),
@@ -292,7 +292,7 @@ impl EditorApp {
             for preset in crate::layout::Preset::ALL {
                 if ui
                     .button(theme::with_icon(preset.icon(), preset.label()))
-                    .on_hover_text(preset.about())
+                    .tip(preset.about())
                     .clicked()
                 {
                     self.layout.use_preset(preset);
@@ -305,7 +305,7 @@ impl EditorApp {
             ui.horizontal(|ui| {
                 if ui
                     .button(theme::with_icon(icons::BOOKMARK_SIMPLE, name))
-                    .on_hover_text("Switch to this saved layout.")
+                    .tip("Switch to this saved layout.")
                     .clicked()
                 {
                     switch = Some(name.clone());
@@ -332,7 +332,7 @@ impl EditorApp {
                     "Save Current Layout…",
                     &palette,
                 ))
-                .on_hover_text("Keep where the panels are now, by name, to switch back to later.")
+                .tip("Keep where the panels are now, by name, to switch back to later.")
                 .clicked()
             {
                 self.layout_name = Some(Default::default());
@@ -344,7 +344,7 @@ impl EditorApp {
                     "Reset Layout",
                     &palette,
                 ))
-                .on_hover_text("Put every panel back where it starts.")
+                .tip("Put every panel back where it starts.")
                 .clicked()
             {
                 self.layout.reset();
@@ -354,6 +354,17 @@ impl EditorApp {
         ui.label(
             egui::RichText::new(
                 "Show or hide a panel from the Home tab's Panels menu, or View › Panels.",
+            )
+            .size(type_scale::CAPTION)
+            .color(palette.text_weak),
+        );
+        ui.add_space(space::S);
+        let row = ui.checkbox(&mut appearance.status_bar, "Show the status bar");
+        found(ui, &row, "Show the status bar");
+        ui.label(
+            egui::RichText::new(
+                "A strip along the bottom with the newest Console message, the error and \
+                 warning counts, background work and how many things are selected.",
             )
             .size(type_scale::CAPTION)
             .color(palette.text_weak),
@@ -389,9 +400,7 @@ impl EditorApp {
                 nav.layout == crate::start::NavLayout::Sidebar,
                 egui::Checkbox::new(&mut nav.folded, "Fold the sidebar to its icons"),
             )
-            .on_hover_text(
-                "Only the pages' icons show, each with a tooltip. Gives the page more room.",
-            );
+            .tip("Only the pages' icons show, each with a tooltip. Gives the page more room.");
         found(ui, &folded, "Fold the sidebar to its icons");
         if nav != self.start.nav() {
             self.start.set_nav(nav);
@@ -478,7 +487,7 @@ impl EditorApp {
                 "New Ribbon Tab…",
                 palette,
             ))
-            .on_hover_text("Make your own ribbon tab from any of the ribbon's groups.")
+            .tip("Make your own ribbon tab from any of the ribbon's groups.")
             .clicked()
         {
             self.ribbon_tabs.edit(None);
@@ -499,16 +508,14 @@ impl EditorApp {
                 &mut self.light_cones,
                 theme::with_icon(icons::FLASHLIGHT, "Show every light's cone"),
             )
-            .on_hover_text(
-                "Off, only the selected light (or the part it's in) shows where it shines.",
-            );
+            .tip("Off, only the selected light (or the part it's in) shows where it shines.");
         found(ui, &row, "Show every light's cone");
         let row = ui
             .checkbox(
                 &mut self.grid,
                 theme::with_icon(icons::GRID_NINE, "Show the measuring grid"),
             )
-            .on_hover_text("Lines and distances in studs on the baseplate, while editing.");
+            .tip("Lines and distances in studs on the baseplate, while editing.");
         found(ui, &row, "Show the measuring grid");
         let row = ui
             .add_enabled(
@@ -520,13 +527,13 @@ impl EditorApp {
                 .text("Grid strength")
                 .custom_formatter(|value, _| format!("{:.0}%", value * 100.0)),
             )
-            .on_hover_text("How solid the grid's lines are. Lower is easier on the eyes.");
+            .tip("How solid the grid's lines are. Lower is easier on the eyes.");
         found(ui, &row, "Grid strength");
         let row = ui.checkbox(
             &mut self.view_cube,
             theme::with_icon(icons::CUBE_FOCUS, "Show the view cube"),
         )
-        .on_hover_text(
+        .tip(
             "The cube in the viewport's corner that turns the camera to a face, edge or corner.",
         );
         found(ui, &row, "Show the view cube");
@@ -535,21 +542,21 @@ impl EditorApp {
                 &mut self.viewport_bar,
                 theme::with_icon(icons::SLIDERS_HORIZONTAL, "Show the viewport bar"),
             )
-            .on_hover_text(VIEWPORT_BAR_HINT);
+            .tip(VIEWPORT_BAR_HINT);
         found(ui, &row, "Show the viewport bar");
         let row = ui
             .checkbox(
                 &mut self.ray_badge,
                 theme::with_icon(icons::SUN, "Show the ray tracing badge"),
             )
-            .on_hover_text(RAY_BADGE_HINT);
+            .tip(RAY_BADGE_HINT);
         found(ui, &row, "Show the ray tracing badge");
         let row = ui
             .checkbox(
                 &mut self.move_guide,
                 theme::with_icon(icons::ARROWS_OUT_CARDINAL, "Show the movement guide"),
             )
-            .on_hover_text(MOVE_GUIDE_HINT);
+            .tip(MOVE_GUIDE_HINT);
         found(ui, &row, "Show the movement guide");
         ui.add_space(space::L);
         section(ui, "Overlays");
@@ -558,84 +565,84 @@ impl EditorApp {
                 &mut self.overlays.colliders,
                 theme::with_icon(icons::CUBE, "Show colliders"),
             )
-            .on_hover_text("The shape each part collides with, including sensors and terrain.");
+            .tip("The shape each part collides with, including sensors and terrain.");
         found(ui, &row, "Show colliders");
         let row = ui
             .checkbox(
                 &mut self.overlays.raycasts,
                 theme::with_icon(icons::LINE_SEGMENT, "Show raycasts"),
             )
-            .on_hover_text("Recent workspace:Raycast calls during Play.");
+            .tip("Recent workspace:Raycast calls during Play.");
         found(ui, &row, "Show raycasts");
         let row = ui
             .checkbox(
                 &mut self.overlays.bounds,
                 theme::with_icon(icons::SQUARE, "Show bounds"),
             )
-            .on_hover_text("Each part's Size box.");
+            .tip("Each part's Size box.");
         found(ui, &row, "Show bounds");
         let row = ui
             .checkbox(
                 &mut self.overlays.emitters,
                 theme::with_icon(icons::SPEAKER_HIGH, "Show audio emitters"),
             )
-            .on_hover_text("Where each spatial Sound is heard from.");
+            .tip("Where each spatial Sound is heard from.");
         found(ui, &row, "Show audio emitters");
         let row = ui
             .checkbox(
                 &mut self.overlays.nav_mesh,
                 theme::with_icon(icons::FOOTPRINTS, "Show navigation mesh"),
             )
-            .on_hover_text("Where characters can walk, coloured by connected ground.");
+            .tip("Where characters can walk, coloured by connected ground.");
         found(ui, &row, "Show navigation mesh");
         let row = ui
             .checkbox(
                 &mut self.overlays.agent_paths,
                 theme::with_icon(icons::PATH, "Show agent paths"),
             )
-            .on_hover_text("The path each NavigationAgent is walking, during Play.");
+            .tip("The path each NavigationAgent is walking, during Play.");
         found(ui, &row, "Show agent paths");
         let row = ui
             .checkbox(
                 &mut self.overlays.constraints,
                 theme::with_icon(icons::LINK_SIMPLE, "Show constraints"),
             )
-            .on_hover_text("Welds as lines between their parts, and every Attachment.");
+            .tip("Welds as lines between their parts, and every Attachment.");
         found(ui, &row, "Show constraints");
         let row = ui
             .checkbox(
                 &mut self.overlays.contacts,
                 theme::with_icon(icons::ARROWS_IN_LINE_VERTICAL, "Show contacts"),
             )
-            .on_hover_text("Where parts touch and how hard they push, during Play.");
+            .tip("Where parts touch and how hard they push, during Play.");
         found(ui, &row, "Show contacts");
         let row = ui
             .checkbox(
                 &mut self.overlays.bodies,
                 theme::with_icon(icons::CROSSHAIR, "Show bodies"),
             )
-            .on_hover_text("Each moving body's center of mass, awake or asleep, during Play.");
+            .tip("Each moving body's center of mass, awake or asleep, during Play.");
         found(ui, &row, "Show bodies");
         let row = ui
             .checkbox(
                 &mut self.overlays.streaming,
                 theme::with_icon(icons::BROADCAST, "Show streaming"),
             )
-            .on_hover_text("What streams around the camera, with Workspace streaming on.");
+            .tip("What streams around the camera, with Workspace streaming on.");
         found(ui, &row, "Show streaming");
         let row = ui
             .checkbox(
                 &mut self.overlays.stream_editing,
                 theme::with_icon(icons::BROADCAST, "Stream while editing"),
             )
-            .on_hover_text("With Workspace streaming on, leave out what's out of range of the camera while editing, as in Play. What's selected always shows.");
+            .tip("With Workspace streaming on, leave out what's out of range of the camera while editing, as in Play. What's selected always shows.");
         found(ui, &row, "Stream while editing");
         let row = ui
             .checkbox(
                 &mut self.overlays.light_probes,
                 theme::with_icon(icons::LIGHTBULB, "Show light probes"),
             )
-            .on_hover_text(
+            .tip(
                 "Each light probe volume's probes, filled with their baked light, and which bakes are missing or out of date.",
             );
         found(ui, &row, "Show light probes");
@@ -644,14 +651,14 @@ impl EditorApp {
                 &mut self.overlays.skeletons,
                 theme::with_icon(icons::BONE, "Show skeletons"),
             )
-            .on_hover_text("Rigged MeshParts' bones, posed during Play and at rest while editing.");
+            .tip("Rigged MeshParts' bones, posed during Play and at rest while editing.");
         found(ui, &row, "Show skeletons");
         let row = ui
             .checkbox(
                 &mut self.overlays.culling,
                 theme::with_icon(icons::FRAME_CORNERS, "Show culling"),
             )
-            .on_hover_text(
+            .tip(
                 "Holds what's drawn to the current view, and outlines what's drawn and culled. \
              Not saved between runs.",
             );
@@ -684,7 +691,7 @@ impl EditorApp {
                     });
             })
             .response
-            .on_hover_text(
+            .tip(
                 "While a project has unsaved changes, a copy of them is written to its \
                  .axcenity/autorecover folder this often. If the editor crashes or the \
                  computer loses power, opening the project offers to recover them. Saving \
@@ -729,7 +736,7 @@ impl EditorApp {
                 }
             })
             .response
-            .on_hover_text(
+            .tip(
                 "The Blender program Edit in Blender opens models in. Leave it empty to use the \
                  one on PATH or in the usual install folder.",
             );
@@ -797,7 +804,7 @@ impl EditorApp {
         } else if self.luau.can_download() {
             if ui
                 .button(format!("Download luau-lsp {}", pinned.version))
-                .on_hover_text("Into the editor's data folder, checked against the version's hash.")
+                .tip("Into the editor's data folder, checked against the version's hash.")
                 .clicked()
             {
                 self.luau.start_download();
@@ -981,7 +988,7 @@ impl EditorApp {
                             &palette,
                         ),
                     )
-                    .on_hover_text("Restore every shortcut to its built-in default.")
+                    .tip("Restore every shortcut to its built-in default.")
                     .clicked()
                 {
                     shortcuts::reset_all();
@@ -1041,7 +1048,7 @@ impl EditorApp {
                         if any_rebindable
                             && ui
                                 .button("Unbind conflicting")
-                                .on_hover_text(
+                                .tip(
                                     "Removes this chord from the conflicting rebindable action(s).",
                                 )
                                 .clicked()
@@ -1139,7 +1146,7 @@ impl EditorApp {
                                     ));
                                     if is_custom {
                                         ui.label(egui::RichText::new("•").color(palette.accent))
-                                            .on_hover_text("Customized shortcut");
+                                            .tip("Customized shortcut");
                                     }
                                 });
                             });
@@ -1191,7 +1198,7 @@ impl EditorApp {
                                             is_custom,
                                             display == "Unbound",
                                         )
-                                        .on_hover_text(if is_recording {
+                                        .tip(if is_recording {
                                             "Press the new key combination, or Esc to cancel."
                                         } else {
                                             "Click to rebind this shortcut."

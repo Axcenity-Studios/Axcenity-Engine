@@ -339,6 +339,7 @@ pub(super) fn card_menu(
     visible: bool,
 ) -> Option<CardAction> {
     let response = ui.interact(rect, id, Sense::click());
+    crate::widgets::describe(&response, egui::WidgetType::Button, None, "More actions");
     let open = egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(&response));
     let shown = theme::ease(
         ui.ctx(),
@@ -363,7 +364,7 @@ pub(super) fn card_menu(
             rect.center(),
             egui::Align2::CENTER_CENTER,
             icons::DOTS_THREE,
-            FontId::proportional(16.0),
+            FontId::proportional(crate::theme::size::ICON_MEDIUM),
             palette.text_strong.gamma_multiply(shown),
         );
     }
@@ -589,7 +590,11 @@ pub(super) fn empty_state_with(
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.vertical_centered(|ui| {
-                ui.label(RichText::new(icon).size(24.0).color(palette.text_weak));
+                ui.label(
+                    RichText::new(icon)
+                        .size(crate::theme::size::ICON_XL)
+                        .color(palette.text_weak),
+                );
                 ui.add_space(4.0);
                 ui.label(
                     RichText::new(title)

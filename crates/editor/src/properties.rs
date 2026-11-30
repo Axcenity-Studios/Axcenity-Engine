@@ -17,6 +17,7 @@ use axcenity_assets::{Assets, is_asset_reference};
 use eframe::egui;
 
 use crate::theme::{self, icons};
+use crate::widgets::Tip;
 pub use axcenity_editor_kit::widgets::transparency_slider;
 pub use axcenity_editor_tools::edit::Edit;
 use axcenity_editor_tools::edit::Field;
@@ -87,7 +88,7 @@ pub fn nothing_selected(
             "Project Settings…",
             &palette,
         ))
-        .on_hover_text("The project's name, branding and the rest, in Settings")
+        .tip("The project's name, branding and the rest, in Settings")
         .clicked()
     {
         pick = Some(NothingSelectedPick::ProjectSettings);
@@ -112,7 +113,7 @@ fn shortcut_row(ui: &mut egui::Ui, name: &str, class: ClassName) -> egui::Respon
         egui::pos2(rect.left() + 14.0, middle),
         egui::Align2::CENTER_CENTER,
         theme::class_icon(class),
-        egui::FontId::proportional(14.0),
+        egui::FontId::proportional(theme::size::ICON_MEDIUM),
         theme::class_color(class, ui.visuals()),
     );
     let class_text = painter.layout_no_wrap(
@@ -205,7 +206,7 @@ pub fn show(
             ui.horizontal(|ui| {
                 ui.label(
                     egui::RichText::new(theme::class_icon(instance.class()))
-                        .size(16.0)
+                        .size(theme::size::ICON_MEDIUM)
                         .color(theme::class_color(instance.class(), ui.visuals())),
                 );
                 // The class keeps its room; a long name ends in "…".
@@ -232,7 +233,7 @@ pub fn show(
                 let icon = theme::AnimKind::Animator.rich_icon(ui.visuals());
                 if ui
                     .button((icon, format!("  Animate {}", instance.name())))
-                    .on_hover_text(
+                    .tip(
                         "Give it an Animator, a new clip and an Animation playing it, and open the clip with Record on",
                     )
                     .clicked()
@@ -244,7 +245,7 @@ pub fn show(
                 && instance.class() == ClassName::Ragdoll
                 && ui
                     .button(theme::with_icon(icons::PERSON_SIMPLE, "Build"))
-                    .on_hover_text(
+                    .tip(
                         "Make a capsule for each main bone of the MeshPart's skeleton and a joint between them, with a humanoid's limits. Replaces what's in the Ragdoll.",
                     )
                     .clicked()
@@ -255,7 +256,7 @@ pub fn show(
                 && instance.class() == ClassName::Fracture
                 && ui
                     .button(theme::with_icon(icons::HAMMER, "Generate"))
-                    .on_hover_text(
+                    .tip(
                         "Cut the part into Pieces convex pieces by Seed and Pattern, and save them as <name>.fracture.glb. Generate again after changing the part or these settings.",
                     )
                     .clicked()
@@ -267,7 +268,7 @@ pub fn show(
                 && generator
                 && ui
                     .button(theme::with_icon(icons::PACKAGE, "Bake"))
-                    .on_hover_text(
+                    .tip(
                         "Keep what it made as ordinary Instances, in a Model beside the Spline (or where a building stands), and remove it. A SplineMesh's bent pieces are saved as <name>.spline.glb.",
                     )
                     .clicked()
@@ -279,7 +280,7 @@ pub fn show(
                     || instance.class() == ClassName::Spline)
                 && ui
                     .button(theme::with_icon(icons::MOUNTAINS, "Flatten Terrain Along"))
-                    .on_hover_text(
+                    .tip(
                         "Flatten a strip of the Terrain under the spline to the curve's height, as wide as its Spline Mesh's road and a stud more each side (8 studs without one). One undo step.",
                     )
                     .clicked()
@@ -290,7 +291,7 @@ pub fn show(
                 ui.horizontal_wrapped(|ui| {
                     if ui
                         .button(theme::with_icon(icons::MOUNTAINS, "Apply to Terrain"))
-                        .on_hover_text(
+                        .tip(
                             "Flatten the ground under its Spline to the curve (with Flatten), paint its Layer Width wide and its Shoulder Layer out over Falloff with an edge Edge Noise breaks up, and take painted foliage off it, thinning over Clear Falloff (with Clear Scatter). One undo step.",
                         )
                         .clicked()
@@ -299,7 +300,7 @@ pub fn show(
                     }
                     if ui
                         .button(theme::with_icon(icons::PATH, "Route"))
-                        .on_hover_text(
+                        .tip(
                             "Lay the Spline's points over the terrain from its first point to its last, climbing no steeper than Max Grade: round a hill or up it in bends. One undo step.",
                         )
                         .clicked()
@@ -317,7 +318,7 @@ pub fn show(
                 && has_mesh
                 && ui
                     .button(theme::with_icon(icons::POLYGON, "Edit in Model Studio"))
-                    .on_hover_text("Edit its model's meshes in the Model Studio tab. Saving writes a .glb.")
+                    .tip("Edit its model's meshes in the Model Studio tab. Saving writes a .glb.")
                     .clicked()
             {
                 edit = Some(Edit::OpenInModelStudio);
@@ -327,7 +328,7 @@ pub fn show(
                 && has_mesh
                 && ui
                     .button(theme::with_icon(icons::ARROW_SQUARE_OUT, "Edit in Blender"))
-                    .on_hover_text(
+                    .tip(
                         "Open its model's .glb in Blender. Save there (Ctrl+S) to send it back.",
                     )
                     .clicked()
@@ -342,7 +343,7 @@ pub fn show(
             let mut filter: String = ui.data_mut(|d| d.get_temp(filter_id)).unwrap_or_default();
             let width = (ui.available_width() - crate::widgets::SEARCH_FIELD_MARGINS).max(60.0);
             crate::widgets::search_field(ui, &mut filter, "Filter properties", width)
-                .on_hover_text("Show only the properties whose names have this in them");
+                .tip("Show only the properties whose names have this in them");
             ui.data_mut(|d| d.insert_temp(filter_id, filter.clone()));
             let filter = filter.trim();
             let filtering = !filter.is_empty();
@@ -456,7 +457,7 @@ pub fn show(
                             let who = target
                                 .and_then(|target| world.full_name(target))
                                 .unwrap_or_else(|| "None".to_owned());
-                            ui.label(who).on_hover_text(
+                            ui.label(who).tip(
                                 "The controller sitting here during Play: set by \
                                  walking into the seat or by seat:Sit(controller).",
                             );
@@ -674,11 +675,7 @@ fn tags_section(ui: &mut egui::Ui, instance: &Instance, open: Option<bool>) -> O
                     let chip = egui::Button::new(format!("{} {tag}  {}", icons::TAG, icons::X))
                         .corner_radius(10.0)
                         .small();
-                    if ui
-                        .add(chip)
-                        .on_hover_text(format!("Remove the tag {tag}"))
-                        .clicked()
-                    {
+                    if ui.add(chip).tip(format!("Remove the tag {tag}")).clicked() {
                         edit = Some(Edit::RemoveTag(tag.clone()));
                     }
                 }
@@ -705,7 +702,7 @@ fn tags_section(ui: &mut egui::Ui, instance: &Instance, open: Option<bool>) -> O
 
 /// A small ✕ button. True when clicked.
 fn widgets_remove(ui: &mut egui::Ui, tooltip: &str) -> bool {
-    ui.small_button(icons::X).on_hover_text(tooltip).clicked()
+    ui.small_button(icons::X).tip(tooltip).clicked()
 }
 
 /// An ObjectValue's `Value`: a dropdown of every Instance in the Workspace
@@ -918,7 +915,7 @@ fn override_name(ui: &mut egui::Ui, name: &str) -> Option<Edit> {
                 .truncate()
                 .sense(egui::Sense::click()),
             )
-            .on_hover_text(
+            .tip(
                 "Overridden: this copy sets it differently from its prefab. Right-click to \
                  apply it to the prefab.",
             );
@@ -1141,7 +1138,7 @@ fn value_control(
             } else {
                 path.as_str()
             })
-            .on_hover_text("Where this terrain's heights and paint are saved, in the project.");
+            .tip("Where this terrain's heights and paint are saved, in the project.");
             None
         }
         value => value_edit(ui, name, value).map(|value| Edit::Property(name, value)),
