@@ -24,6 +24,7 @@
 //! - `advisor.rs` — the Performance Advisor's analysis, its fixes and the Play test it watches
 
 mod advisor;
+mod animation_list;
 mod animator_inspector;
 mod asset_fixes;
 mod asset_refs;
@@ -2414,6 +2415,8 @@ mod block_undo_tests;
 mod building_tests;
 #[cfg(test)]
 mod camera_tests;
+#[cfg(test)]
+mod character_posing_tests;
 #[cfg(test)]
 mod constraint_tests;
 #[cfg(test)]

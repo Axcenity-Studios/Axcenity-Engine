@@ -1,0 +1,5 @@
+category = "fix"
+subsystem = "animation"
+title = "A character's bones show, pick and pose in the Animation tab, and Clips & Animations can be deleted"
+details = "Selecting a character's Model in the Animation tab now follows its body, where its skeleton and Animator are, so Show Bones draws its joints, a joint can be clicked and turned or moved with its gizmo (and moved by IK), and Record keys the bones. Animate on the Model used to give the Model an Animator of its own, whose clips could move the body but never its bones. The keyed-clip preview now poses the character as Play does: its clothes, hair and eyes follow its bones, and its identity and body sliders show. In the outline, right-click an Animation to Rename, Duplicate or Delete it (with its clip), or press Delete over the outline to delete the open one; each is one undo step."
+features = ["animation.clips", "animation.ik"]
