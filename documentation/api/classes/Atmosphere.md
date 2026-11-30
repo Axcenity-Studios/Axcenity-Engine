@@ -68,7 +68,7 @@ Adds dust and haze to the air, from 0 to 10: a paler horizon, a wider glow aroun
 Atmosphere.AerialPerspective: number
 ```
 
-How thick the air between the camera and what it sees is, from 0 (none) to 10: far things fade into the sky's own colors, bluer and paler the further they are, until they melt into the sky behind them. 1 by default.
+How thick the air between the camera and what it sees is, from 0 (none) to 10: far things fade into the sky's own colors, bluer and paler the further they are, until they melt into the sky behind them; under overcast clouds they fade into grey. 0.5 by default.
 
 #### FogDensity
 

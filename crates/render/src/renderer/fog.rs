@@ -176,7 +176,13 @@ impl FogRaw {
     /// With the distance haze of an atmosphere whose sky around the
     /// horizon is `horizon` and whose air takes away `extinction` per stud
     /// (nothing changes for `None`, or with `AXCENITY_NO_AERIAL` set).
-    pub(super) fn with_air(mut self, air: Option<([Vec3; AIR_DIRECTIONS], Vec3)>) -> Self {
+    /// Under `clouds` the horizon is cloud, not the clear sky's blue, so its
+    /// light there turns toward the clouds' own color (`air_under_clouds`).
+    pub(super) fn with_air(
+        mut self,
+        air: Option<([Vec3; AIR_DIRECTIONS], Vec3)>,
+        clouds: &crate::draw_list::Clouds,
+    ) -> Self {
         let Some((horizon, extinction)) = air else {
             return self;
         };
@@ -184,7 +190,10 @@ impl FogRaw {
             return self;
         }
         for (slot, light) in self.air.iter_mut().zip(horizon) {
-            *slot = light.max(Vec3::ZERO).extend(0.0).to_array();
+            *slot = air_under_clouds(light, clouds)
+                .max(Vec3::ZERO)
+                .extend(0.0)
+                .to_array();
         }
         self.air_extinction = extinction.extend(1.0).to_array();
         self
@@ -237,6 +246,28 @@ impl FogRaw {
             ..Self::default()
         }
     }
+}
+
+/// The air's light toward the horizon, `light` under a clear sky, under
+/// `clouds`: its brightness kept, its color turned toward the clouds' own
+/// as far as they cover the sky low down. Looking along the ground a cloud
+/// layer covers more of the view than it does of the sky overhead, so the
+/// share grows faster than the cover (its square root), and thin clouds
+/// let the blue through. On the PC an overcast Overgrown Street hazed blue
+/// before this (RP6).
+fn air_under_clouds(light: Vec3, clouds: &crate::draw_list::Clouds) -> Vec3 {
+    if !clouds.is_drawn() {
+        return light;
+    }
+    const LUMA: Vec3 = Vec3::new(0.2126, 0.7152, 0.0722);
+    let tint = Vec3::from(linear_color(clouds.color));
+    let tint_luma = tint.dot(LUMA);
+    if tint_luma <= 1e-4 || !tint_luma.is_finite() {
+        return light;
+    }
+    let share = clouds.cover.clamp(0.0, 1.0).sqrt() * (clouds.density * 2.0).clamp(0.0, 1.0);
+    let clouded = tint / tint_luma * light.dot(LUMA);
+    light.lerp(clouded, share)
 }
 
 /// `AXCENITY_NO_AERIAL` set: no distance haze, to compare with it.
@@ -638,6 +669,7 @@ fn history_raw(last: Option<&FogCamera>, camera: &FogCamera, frames: u32) -> (Fo
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::draw_list::Clouds;
 
     fn camera(position: Vec3, toward: Vec3) -> FogCamera {
         use glam::camera::rh;
@@ -691,7 +723,7 @@ mod tests {
             Vec3::ONE,
             0.0,
         )
-        .with_air(Some((horizon, extinction)));
+        .with_air(Some((horizon, extinction)), &Clouds::default());
         assert_eq!(raw.color[3], 0.0, "still no fog");
         assert_eq!(raw.air_extinction, [1e-5, 2e-5, 4e-5, 1.0]);
         assert_eq!(raw.air[3], [3.0, 3.0, 3.0, 0.0]);
@@ -704,8 +736,40 @@ mod tests {
             Vec3::ONE,
             0.0,
         );
-        assert_eq!(plain.with_air(None), plain);
-        assert_eq!(plain.with_air(Some((horizon, Vec3::ZERO))), plain);
+        assert_eq!(plain.with_air(None, &Clouds::default()), plain);
+        assert_eq!(
+            plain.with_air(Some((horizon, Vec3::ZERO)), &Clouds::default()),
+            plain
+        );
+    }
+
+    #[test]
+    fn under_overcast_clouds_the_distance_haze_turns_grey_and_keeps_its_brightness() {
+        let blue = Vec3::new(0.2, 0.35, 0.8);
+        let luma = |c: Vec3| c.dot(Vec3::new(0.2126, 0.7152, 0.0722));
+        assert_eq!(
+            air_under_clouds(blue, &Clouds::default()),
+            blue,
+            "a clear sky"
+        );
+        let overcast = Clouds {
+            cover: 1.0,
+            density: 0.8,
+            color: [1.0; 3],
+            ..Clouds::default()
+        };
+        let grey = air_under_clouds(blue, &overcast);
+        assert!((grey.x - grey.z).abs() < 1e-4, "grey: {grey}");
+        assert!((luma(grey) - luma(blue)).abs() < 1e-4, "as bright: {grey}");
+        // Thin or scattered cloud lets some of the blue through.
+        let scattered = air_under_clouds(
+            blue,
+            &Clouds {
+                cover: 0.25,
+                ..overcast
+            },
+        );
+        assert!(scattered.z > grey.z && scattered.z < blue.z, "{scattered}");
     }
 
     #[test]

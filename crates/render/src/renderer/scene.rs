@@ -909,6 +909,7 @@ impl ScenePipeline {
                     .as_ref()
                     .map(crate::Atmosphere::haze_extinction),
             ),
+            &list.clouds,
         );
         // The grid's history: which grid to write, where last frame's
         // camera was, and how this frame's points shift in each cell.

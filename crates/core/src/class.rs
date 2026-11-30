@@ -1414,7 +1414,7 @@ impl ClassName {
                 // How thick the air between the camera and what it sees is,
                 // from 0 (none) to 10: far things fade into the sky's own
                 // color, bluer and paler with distance.
-                ("AerialPerspective", Value::Number(1.0)),
+                ("AerialPerspective", Value::Number(0.5)),
                 // Its height fog (exponential): how many times thicker than
                 // Density and Haze make it, leaving the sky as it is (0 is
                 // none, up to 100)...
