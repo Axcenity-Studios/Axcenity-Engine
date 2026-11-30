@@ -214,12 +214,12 @@ pub(super) fn value_edit(ui: &mut egui::Ui, name: &str, value: Value) -> Option<
             choice_control(ui, name, current, choices, |choice| choice)
                 .map(|choice| Value::String(choice.to_owned()))
         }
-        // A Slider's or ProgressBar's way, and a Toggle's look.
-        Value::String(text) if name == "Orientation" || name == "Style" => {
-            let choices: &[&'static str] = if name == "Orientation" {
-                &["Horizontal", "Vertical"]
-            } else {
-                &["Switch", "Checkbox"]
+        // A Slider's or ProgressBar's way, a ProgressBar's shape and a Toggle's look.
+        Value::String(text) if matches!(name, "Orientation" | "Style" | "Shape") => {
+            let choices: &[&'static str] = match name {
+                "Orientation" => &["Horizontal", "Vertical"],
+                "Shape" => &["Bar", "Ring"],
+                _ => &["Switch", "Checkbox"],
             };
             // What the layout makes of anything else: the first.
             let current = choices
