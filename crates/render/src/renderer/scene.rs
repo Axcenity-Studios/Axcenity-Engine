@@ -186,22 +186,9 @@ impl ScenePipeline {
         // Cut-out casters' shadows, through their texture's holes.
         let shadow_cut_out_pipeline =
             create_shadow_pipeline(&device, &shadow_layout, &skinning, Some(&material_layout));
-        // glTF's default: smooth, blending between mipmap levels, and
-        // repeating past the edges. Filtered across up to 16 texels where a
-        // surface is seen at a glancing angle (RP10), so floors, roads and
-        // walls along the view stay sharp instead of blurring into their
-        // smaller mipmaps.
-        let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
-            label: Some("material textures"),
-            address_mode_u: wgpu::AddressMode::Repeat,
-            address_mode_v: wgpu::AddressMode::Repeat,
-            address_mode_w: wgpu::AddressMode::Repeat,
-            mag_filter: wgpu::FilterMode::Linear,
-            min_filter: wgpu::FilterMode::Linear,
-            mipmap_filter: wgpu::MipmapFilterMode::Linear,
-            anisotropy_clamp: anisotropy(),
-            ..Default::default()
-        });
+        let settings = GraphicsSettings::default();
+        let graphics = settings.effective(&capabilities);
+        let sampler = material_sampler(&device, graphics.texture_quality);
         let (texture_bytes, mesh_bytes) = (GpuBytes::default(), GpuBytes::default());
         let white_texture = create_texture(
             &device,
@@ -219,8 +206,6 @@ impl ScenePipeline {
             maps_uniform_of(&MaterialKey::default()),
         );
 
-        let settings = GraphicsSettings::default();
-        let graphics = settings.effective(&capabilities);
         let samples = graphics.anti_aliasing.samples();
         let cloud_trace = cloud_trace::CloudTrace::new(&device);
         let (sky_pipeline, item_pipelines, outline_pipeline, prefill_pipelines) = scene_pipelines(
@@ -601,6 +586,9 @@ impl ScenePipeline {
         }
         self.fit_targets();
         if self.graphics.texture_quality != old_quality {
+            // Materials are bound with the sampler, whose filtering follows
+            // the texture quality (RP10).
+            self.sampler = material_sampler(&self.device, self.graphics.texture_quality);
             self.materials.clear();
             self.textures.clear();
             self.sprites.forget(|_| false);

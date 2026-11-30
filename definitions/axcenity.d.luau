@@ -581,7 +581,7 @@ declare extern type UserGameSettings with
 	PostProcessing: boolean
 	--- The scene's size as a fraction of the window's, from 0.5 to 2 (kept within that). The UI is always drawn at the window's size.
 	RenderScale: number
-	--- How sharp surface textures are: Full, Half or Quarter of their width and height.
+	--- How sharp surface textures are: Full, Half or Quarter of their width and height. Full also keeps them sharp where a surface is seen at a glancing angle (4× anisotropic filtering).
 	TextureQuality: EnumTextureQuality
 	--- How edges are smoothed: Off, FXAA, MSAA2, MSAA4 or TAA (each frame drawn a fraction of a pixel aside and blended with the frames before, following what moves: smooths edges and thin shapes, a little soft). No preset picks TAA.
 	AntiAliasing: EnumAntiAliasing
