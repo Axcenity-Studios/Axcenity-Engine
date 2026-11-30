@@ -145,6 +145,8 @@ impl EditorApp {
         let mut weather_action = None;
         let mut environment_action = None;
         let preset_names = self.environment_presets.names(&self.assets).to_vec();
+        let mut camera_action = None;
+        let looking_through = self.looking_through();
         let edit = properties::show(ui, world, &self.assets, selected, !editing, &kept, |ui| {
             if nothing {
                 picked = properties::nothing_selected(ui, &place, &recent);
@@ -189,6 +191,16 @@ impl EditorApp {
                     instance.class() == ClassName::Lighting,
                 );
             }
+            if editing
+                && let Some(id) = selected
+                && world
+                    .get(id)
+                    .is_some_and(|instance| instance.class() == ClassName::Camera)
+            {
+                camera_action =
+                    super::super::cameras::camera_section(ui, looking_through == Some(id))
+                        .map(|action| (id, action));
+            }
             // Stylesheets are edited, not the game, so not during Play.
             if editing {
                 style_edit = style_panel::show(ui, world, selected, stylesheets);
@@ -198,6 +210,10 @@ impl EditorApp {
             }
         });
         drop(plugin_rows);
+        if let Some((id, action)) = camera_action {
+            self.camera_action(id, action);
+            ui.ctx().request_repaint();
+        }
         if let Some(action) = environment_action {
             self.environment_action(action);
             ui.ctx().request_repaint();
@@ -1253,6 +1269,14 @@ impl EditorApp {
         self.update_layer_sets();
         self.refresh_nav_mesh(&ctx);
         self.update_sequence_preview();
+        // Looking through a Camera, outside the Sequencer's preview (which
+        // shows its own camera cut).
+        let previewing = !self.playing()
+            && self.layout.is_open(Pane::Sequencer)
+            && self.sequencer.shown().is_some();
+        if !previewing {
+            self.look_through_before_drawing();
+        }
         // The game's particles and streaming, which its frame moves on, are
         // drawn in the viewport while it shows Play; swapped back below.
         self.swap_play_effects();
@@ -1455,7 +1479,13 @@ impl EditorApp {
             })
             .inner;
         self.swap_play_effects();
+        if !has_sequence {
+            self.look_through_after_drawing();
+        }
         if let Some(rect) = self.viewport_rect {
+            if !has_sequence {
+                self.look_through_banner(&ctx, rect);
+            }
             if !self.playing()
                 && !has_sequence
                 && let Some(new_mask) = crate::weather_inspector::viewport_paint_and_overlay(

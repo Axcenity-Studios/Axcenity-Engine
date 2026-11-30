@@ -743,6 +743,10 @@ struct DragInput {
 
 pub struct Viewport {
     camera: FlyCamera,
+    /// The Camera the view looks through (Look through), and its field of
+    /// view: the editing camera draws with that lens, and the Camera's own
+    /// icon isn't drawn. The app keeps the two cameras in step.
+    looking_through: Option<(InstanceId, f32)>,
     keys: MoveKeys,
     /// True while right-dragging, when the cursor is hidden and held.
     looking: bool,
@@ -898,6 +902,7 @@ impl Viewport {
     pub fn new() -> Self {
         Self {
             camera: start_camera(),
+            looking_through: None,
             keys: MoveKeys::default(),
             looking: false,
             target: None,
@@ -1057,9 +1062,24 @@ impl Viewport {
         self.target.as_ref()?.renderer.lod_level_of(id)
     }
 
-    /// The editing camera, as the renderer takes it.
+    /// The editing camera, as the renderer takes it: with the lens of the
+    /// Camera it looks through, if it does.
     pub fn render_camera(&self) -> axcenity_render::Camera {
-        self.camera.to_render_camera()
+        let mut camera = self.camera.to_render_camera();
+        if let Some((_, field_of_view)) = self.looking_through {
+            camera.fov_y_degrees = field_of_view;
+        }
+        camera
+    }
+
+    /// Looks through a Camera (its id and field of view), or stops.
+    pub fn set_looking_through(&mut self, camera: Option<(InstanceId, f32)>) {
+        self.looking_through = camera;
+    }
+
+    /// The Camera the view looks through, if any.
+    pub fn looking_through(&self) -> Option<InstanceId> {
+        self.looking_through.map(|(id, _)| id)
     }
 
     pub fn focus(&self) -> Vec3 {
@@ -1279,7 +1299,7 @@ impl Viewport {
         }
         let camera = match play_camera {
             Some(play) => play.shown.render_camera(),
-            None => self.camera.to_render_camera(),
+            None => self.render_camera(),
         };
         let screen = self.screen(camera, rect);
 
@@ -1397,8 +1417,12 @@ impl Viewport {
 
         // Lights only show as icons while editing (there's a tool), as in
         // Unreal's editor; the game itself doesn't show them.
+        // The Camera looked through is where the eye is: its icon would
+        // cover the view.
         let markers = if tool.is_some() {
-            axcenity_scene::light_markers(world)
+            let mut markers = axcenity_scene::light_markers(world);
+            markers.retain(|marker| Some(marker.id) != self.looking_through());
+            markers
         } else {
             Vec::new()
         };
@@ -1704,8 +1728,15 @@ impl Viewport {
         for marker in &markers {
             let chosen = selection.contains(&marker.id)
                 || marker.part.is_some_and(|part| selection.contains(&part));
-            if marker.kind != MarkerKind::Emitter && (chosen || light_cones) {
-                paint_light_reach(&painter, &screen, world, marker, chosen);
+            match marker.kind {
+                MarkerKind::Emitter => {}
+                MarkerKind::Camera => {
+                    paint_camera_view(&painter, &screen, marker, chosen, rect.aspect_ratio());
+                }
+                _ if chosen || light_cones => {
+                    paint_light_reach(&painter, &screen, world, marker, chosen);
+                }
+                _ => {}
             }
         }
         paint_lights(ui, rect, &lights, selected, pointer);
