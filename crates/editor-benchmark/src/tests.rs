@@ -103,6 +103,7 @@ fn changes_has_a_row_for_every_setting() {
         shadow_distance: _,
         post_processing: _,
         render_scale: _,
+        dynamic_resolution: _,
         texture_quality: _,
         texture_budget: _,
         anti_aliasing: _,
@@ -129,13 +130,14 @@ fn changes_has_a_row_for_every_setting() {
         ray_traced_reflections: _,
         ray_tracing: _,
     } = &high;
-    let edits: [fn(&mut GraphicsSettings); 31] = [
+    let edits: [fn(&mut GraphicsSettings); 32] = [
         |s| s.quality = Quality::Low,
         |s| s.automatic = !s.automatic,
         |s| s.shadow_quality = other(s.shadow_quality(), ShadowQuality::Low, ShadowQuality::Ultra),
         |s| s.shadow_distance = Some(s.shadow_distance() + 100.0),
         |s| s.post_processing = Some(!s.post_processing()),
         |s| s.render_scale = Some(s.render_scale() * 0.5),
+        |s| s.dynamic_resolution = Some(axcenity_render::DynamicResolution::default()),
         |s| {
             s.texture_quality = other(
                 s.texture_quality(),

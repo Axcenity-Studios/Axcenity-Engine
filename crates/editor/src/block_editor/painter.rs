@@ -719,7 +719,7 @@ impl<'a> BlockPainter<'a> {
                     rect.center(),
                     egui::Align2::CENTER_CENTER,
                     *icon,
-                    FontId::proportional(16.0 * self.z),
+                    FontId::proportional(crate::theme::type_scale::HEADING * self.z),
                     Color32::WHITE,
                 );
             }
@@ -945,7 +945,7 @@ impl<'a> BlockPainter<'a> {
             pos2(rect.right() - self.s(9.0), rect.center().y),
             egui::Align2::CENTER_CENTER,
             icons::CARET_DOWN,
-            FontId::proportional(10.0 * self.z),
+            FontId::proportional(crate::theme::type_scale::CAPTION * self.z),
             Color32::WHITE,
         );
         response
@@ -1111,7 +1111,7 @@ impl<'a> BlockPainter<'a> {
                     rect.center(),
                     egui::Align2::CENTER_CENTER,
                     truth_name(*value),
-                    FontId::proportional(10.5 * self.z),
+                    FontId::proportional(crate::theme::type_scale::CAPTION * self.z),
                     Color32::from_white_alpha(170),
                 );
                 let response = self

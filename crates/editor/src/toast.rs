@@ -159,7 +159,7 @@ impl Toasts {
                                 ui.spacing_mut().item_spacing.x = 8.0;
                                 ui.label(
                                     egui::RichText::new(icons::CHECK_CIRCLE)
-                                        .size(15.0)
+                                        .size(theme::size::ICON_MEDIUM)
                                         .color(palette.success),
                                 );
                                 ui.label(
@@ -311,7 +311,11 @@ fn note(
                 ui.set_max_width(360.0);
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 8.0;
-                    ui.label(egui::RichText::new(icon).size(15.0).color(color));
+                    ui.label(
+                        egui::RichText::new(icon)
+                            .size(theme::size::ICON_MEDIUM)
+                            .color(color),
+                    );
                     ui.add(
                         egui::Label::new(
                             egui::RichText::new(text)

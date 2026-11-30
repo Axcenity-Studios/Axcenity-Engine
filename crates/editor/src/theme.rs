@@ -126,6 +126,79 @@ mod tests {
         }
     }
 
+    /// V21: no font size is a number written at the call. Text takes a
+    /// `type_scale` size (times the zoom on a canvas) and icons a
+    /// `size::ICON_*`, so every screen picks from the same few sizes.
+    #[test]
+    fn text_sizes_come_from_the_type_scale() {
+        let crates = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let calls = [
+            "FontId::proportional(",
+            "FontId::monospace(",
+            "FontId::new(",
+            ".size(",
+        ];
+        let mut files = Vec::new();
+        let mut folders: Vec<_> = std::fs::read_dir(&crates)
+            .unwrap()
+            .flatten()
+            .map(|entry| entry.path())
+            .filter(|path| {
+                path.file_name()
+                    .and_then(|name| name.to_str())
+                    .is_some_and(|name| name.starts_with("editor"))
+            })
+            .map(|path| path.join("src"))
+            .collect();
+        while let Some(folder) = folders.pop() {
+            for entry in std::fs::read_dir(&folder).into_iter().flatten().flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    folders.push(path);
+                } else if path.extension().is_some_and(|e| e == "rs")
+                    && !path.to_string_lossy().contains("tests")
+                {
+                    files.push(path);
+                }
+            }
+        }
+        assert!(files.len() > 200, "only {} sources found", files.len());
+        let mut found = Vec::new();
+        for file in files {
+            let source = std::fs::read_to_string(&file).unwrap();
+            // Tests may lay text out at any size.
+            let source = source.split("#[cfg(test)]\nmod tests").next().unwrap();
+            for (number, line) in source.lines().enumerate() {
+                if line.contains("Spinner") {
+                    continue;
+                }
+                for call in calls {
+                    for (at, _) in line.match_indices(call) {
+                        let rest = line[at + call.len()..].trim_start();
+                        // `.size(` is also a method of other things; only
+                        // text is checked.
+                        let text = call != ".size("
+                            || line.contains("RichText")
+                            || line.trim_start().starts_with(".size(");
+                        if text && rest.starts_with(|c: char| c.is_ascii_digit()) {
+                            found.push(format!(
+                                "{}:{}: {}",
+                                file.display(),
+                                number + 1,
+                                line.trim()
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+        assert!(
+            found.is_empty(),
+            "font sizes written as numbers; use theme::type_scale or theme::size::ICON_*:\n{}",
+            found.join("\n")
+        );
+    }
+
     #[test]
     fn overlay_colours_are_written_only_in_the_theme() {
         let sources = [

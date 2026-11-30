@@ -11,6 +11,7 @@ anyhow.workspace = true
 axcenity-assets.workspace = true
 axcenity-core.workspace = true
 axcenity-editor-kit.workspace = true
+axcenity-perf-report.workspace = true
 axcenity-render.workspace = true
 axcenity-scene.workspace = true
 eframe.workspace = true

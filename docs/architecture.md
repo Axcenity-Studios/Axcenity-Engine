@@ -30,3 +30,4 @@ Map only. Open the one file that matches the change.
 - Character Studio (faces): [editor/character-studio.md](editor/character-studio.md)
 - Team Board (tasks shared with the team): [editor/team-board.md](editor/team-board.md)
 - The MCP server for AI clients: [editor/mcp.md](editor/mcp.md)
+- Performance Advisor (findings, evidence, fixes): [editor/performance-advisor.md](editor/performance-advisor.md)

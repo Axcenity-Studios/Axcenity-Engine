@@ -2,7 +2,7 @@
 //! and overlap queries for scripts, and collider outlines for the editor's
 //! visual-debug overlays.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, LazyLock, Mutex};
 
 use axcenity_assets::Assets;
@@ -14,6 +14,7 @@ use rapier3d::parry::shape::{Ball, Cuboid, Shape};
 use rapier3d::prelude::{Collider, Ray};
 
 use super::{Groups, PartState, to_vec3, to_vector3};
+use crate::ball_tree::BallTree;
 use crate::shapes::{self, Form};
 
 /// Where a ray or a cast shape first meets a collider, including a sensor
@@ -232,7 +233,7 @@ fn candidates(
     reach: Reach,
     visit: impl FnMut(InstanceId, &PartState, &Collider, bool),
 ) {
-    candidates_at(world, assets, filter, reach, &|_| None, visit);
+    candidates_at(world, assets, filter, reach, None, visit);
 }
 
 /// A part's place at another moment: its Position and Orientation.
@@ -245,42 +246,91 @@ fn candidates_at(
     assets: &Assets,
     filter: &Filter,
     reach: Reach,
-    rewound: &dyn Fn(InstanceId) -> Option<PastPose>,
+    rewound: Option<&dyn Fn(InstanceId) -> Option<PastPose>>,
     mut visit: impl FnMut(InstanceId, &PartState, &Collider, bool),
 ) {
     let mut bounds = WorkspaceBounds::take(world);
     bounds.update_tree(world);
-    for entry in &mut bounds.entries {
-        let Some(instance) = world.get(entry.id) else {
-            continue;
-        };
-        if entry.terrain {
-            terrain_candidates(world, assets, filter, reach, entry.id, instance, &mut visit);
-            continue;
+    bounds.refresh(world);
+    let WorkspaceBounds {
+        entries,
+        balls,
+        terrains,
+        stale,
+        ..
+    } = &mut bounds;
+    // A stale tree is neither searched nor kept up to date here.
+    let mut balls = balls.as_mut().filter(|_| !*stale);
+    // Only the parts near the reach, from the tree, when there is one and
+    // nothing is tested somewhere else than where it is now; in tree order
+    // either way, so ties go to the same part as walking every one.
+    let near = match (rewound, &balls) {
+        (None, Some(tree)) => {
+            let mut found = Vec::new();
+            tree.near(reach.from, reach.to, reach.radius, &mut found);
+            found.extend(terrains.iter().copied());
+            found.sort_unstable();
+            found.dedup();
+            Some(found)
         }
-        if entry.revision != Some(instance.revision()) {
-            entry.ball = Reach::ball_of(instance);
-            entry.revision = Some(instance.revision());
+        _ => None,
+    };
+    let rewound = rewound.unwrap_or(&|_| None);
+    // A macro rather than a closure, so the walk of every part compiles to
+    // the same loop as before the ball tree (PI-17).
+    macro_rules! look {
+        ($slot:expr, $entry:expr) => {{
+            let (slot, entry): (usize, &mut BoundsEntry) = ($slot, $entry);
+            let Some(instance) = world.get(entry.id) else {
+                continue;
+            };
+            if entry.terrain {
+                terrain_candidates(world, assets, filter, reach, entry.id, instance, &mut visit);
+                continue;
+            }
+            // `refresh` brought every ball up to date already; this is for a
+            // walk without the tree.
+            if entry.revision != Some(instance.revision()) {
+                entry.ball = Reach::ball_of(instance);
+                entry.revision = Some(instance.revision());
+                if let (Some(tree), Some((center, radius))) = (balls.as_mut(), entry.ball)
+                    && tree.has(slot)
+                {
+                    tree.update(slot, center, radius);
+                }
+            }
+            let Some((center, radius)) = entry.ball else {
+                continue;
+            };
+            let then = rewound(entry.id);
+            let center = then.map_or(center, |(position, _)| to_vec3(position));
+            if !reach.touches(center, radius) {
+                continue;
+            }
+            let Some(mut state) = PartState::read(world, entry.id, assets) else {
+                continue;
+            };
+            if let Some((position, orientation)) = then {
+                state.position = position;
+                state.orientation = orientation;
+            }
+            if filter.admits(entry.id, &state, state.can_collide) {
+                let mut collider = shapes::collider(&state.shape, to_vec3(state.size));
+                collider.set_position(state.pose() * *collider.position());
+                visit(entry.id, &state, &collider, state.can_collide);
+            }
+        }};
+    }
+    match near {
+        Some(slots) => {
+            for slot in slots {
+                look!(slot, &mut entries[slot]);
+            }
         }
-        let Some((center, radius)) = entry.ball else {
-            continue;
-        };
-        let then = rewound(entry.id);
-        let center = then.map_or(center, |(position, _)| to_vec3(position));
-        if !reach.touches(center, radius) {
-            continue;
-        }
-        let Some(mut state) = PartState::read(world, entry.id, assets) else {
-            continue;
-        };
-        if let Some((position, orientation)) = then {
-            state.position = position;
-            state.orientation = orientation;
-        }
-        if filter.admits(entry.id, &state, state.can_collide) {
-            let mut collider = shapes::collider(&state.shape, to_vec3(state.size));
-            collider.set_position(state.pose() * *collider.position());
-            visit(entry.id, &state, &collider, state.can_collide);
+        None => {
+            for (slot, entry) in entries.iter_mut().enumerate() {
+                look!(slot, entry);
+            }
         }
     }
     bounds.put_back();
@@ -296,6 +346,13 @@ fn candidates_at(
 /// structure or a child order changes; a ball is worked out again when its
 /// Instance's revision changes, so a moved part is never tested where it
 /// was.
+///
+/// Once the same list has had [`BUILD_AFTER`] quiet queries, the balls go
+/// into a [`BallTree`] that queries search instead of testing every ball,
+/// kept up to date from [`World::revised_since`] (performance PI-17: one
+/// character's two rays a frame tested 100,000 parts each). A Workspace
+/// whose tree changes every frame, or where more than one part in
+/// [`BUSY_SHARE`] moves between queries, keeps walking the list, as before.
 #[derive(Default)]
 struct WorkspaceBounds {
     world: u64,
@@ -303,7 +360,31 @@ struct WorkspaceBounds {
     /// `entries` was made.
     tree: Option<(u64, u64)>,
     entries: Vec<BoundsEntry>,
+    /// Each entry's place in `entries`.
+    slots: HashMap<InstanceId, usize>,
+    /// The entries that are Terrains: queries look at each.
+    terrains: Vec<usize>,
+    /// The balls by place, once built.
+    balls: Option<BallTree>,
+    /// True while `balls` is behind the entries (many parts moved since a
+    /// query): queries walk the list and leave the tree alone until it's
+    /// refit.
+    stale: bool,
+    /// Queries of this list before `balls` is built.
+    queries: u32,
+    /// The World's `revision_version` when the balls were last brought up
+    /// to date.
+    revisions_read: Option<u64>,
 }
+
+/// How many quiet queries of the same Workspace tree come before the ball
+/// tree is built: building costs about as much as a few walks.
+const BUILD_AFTER: u32 = 4;
+
+/// More than one part in this many changed since the last query, and the
+/// query walks the list instead of refitting the tree (measured on the
+/// stress scenes' 10,000 falling bodies, PI-17).
+const BUSY_SHARE: usize = 8;
 
 struct BoundsEntry {
     id: InstanceId,
@@ -362,17 +443,117 @@ impl WorkspaceBounds {
         }
         self.tree = Some(tree);
         self.entries.clear();
+        self.slots.clear();
+        self.terrains.clear();
+        self.balls = None;
+        self.stale = false;
+        self.queries = 0;
+        self.revisions_read = None;
         for id in world.descendants_iter(world.workspace()) {
             let Some(instance) = world.get(id) else {
                 continue;
             };
+            let terrain = instance.class() == ClassName::Terrain;
+            if terrain {
+                self.terrains.push(self.entries.len());
+            }
+            self.slots.insert(id, self.entries.len());
             self.entries.push(BoundsEntry {
                 id,
-                terrain: instance.class() == ClassName::Terrain,
+                terrain,
                 revision: None,
                 ball: None,
             });
         }
+    }
+
+    /// Brings the balls of the parts revised since the last query up to
+    /// date in the ball tree, or builds the tree once the list has been
+    /// queried often enough.
+    fn refresh(&mut self, world: &World) {
+        let version = world.revision_version();
+        let read = self.revisions_read.replace(version);
+        // With many parts moving (a pile of falling bodies), refitting the
+        // tree for each costs more than walking the list: walk it then,
+        // and build the tree again only once it has been quiet a while.
+        let most = self.entries.len() / BUSY_SHARE;
+        let changes = read.and_then(|read| world.revised_since(read));
+        let busy = changes.is_none_or(|ids| ids.len() > most);
+        if busy {
+            self.stale |= self.balls.is_some();
+            self.queries = 0;
+            return;
+        }
+        if self.balls.is_none() || self.stale {
+            self.queries += 1;
+            if self.queries < BUILD_AFTER {
+                return;
+            }
+            // `read_ball` leaves a stale tree alone; it's refit whole.
+            for slot in 0..self.entries.len() {
+                self.read_ball(world, slot);
+            }
+            let balls = self.slot_balls();
+            let refit = self.stale
+                && self
+                    .balls
+                    .as_mut()
+                    .is_some_and(|tree| tree.refit_all(&balls));
+            if !refit {
+                self.balls = Some(BallTree::build(&balls));
+            }
+            self.stale = false;
+            return;
+        }
+        let mut rebuild = false;
+        let ids = read.and_then(|read| world.revised_since(read));
+        for id in ids.into_iter().flatten() {
+            if let Some(&slot) = self.slots.get(&id) {
+                rebuild |= self.read_ball(world, slot);
+            }
+        }
+        if rebuild {
+            self.build();
+        }
+    }
+
+    /// Works out the ball of the entry at `slot` again if its Instance was
+    /// revised, and moves it in the ball tree. True when the tree can't
+    /// take the change (the part has a ball now and didn't, or the other
+    /// way) and has to be built again.
+    fn read_ball(&mut self, world: &World, slot: usize) -> bool {
+        let entry = &mut self.entries[slot];
+        let Some(instance) = world.get(entry.id) else {
+            return false;
+        };
+        if entry.terrain || entry.revision == Some(instance.revision()) {
+            return false;
+        }
+        entry.ball = Reach::ball_of(instance);
+        entry.revision = Some(instance.revision());
+        let Some(tree) = self.balls.as_mut().filter(|_| !self.stale) else {
+            return false;
+        };
+        match entry.ball {
+            Some((center, radius)) if tree.has(slot) => {
+                tree.update(slot, center, radius);
+                false
+            }
+            ball => ball.is_some() != tree.has(slot),
+        }
+    }
+
+    fn build(&mut self) {
+        self.balls = Some(BallTree::build(&self.slot_balls()));
+    }
+
+    /// Each entry's ball by place, Terrains left out (queries look at each
+    /// of those).
+    fn slot_balls(&self) -> Vec<Option<(Vec3, f32)>> {
+        self.entries
+            .iter()
+            .map(|entry| if entry.terrain { None } else { entry.ball })
+            .collect()
     }
 }
 
@@ -449,7 +630,7 @@ pub fn raycast(
     direction: Vector3,
     params: &QueryParams,
 ) -> Option<RayHit> {
-    raycast_rewound(world, assets, origin, direction, params, &|_| None)
+    raycast_in(world, assets, origin, direction, params, None)
 }
 
 /// [`raycast`] against the world as it was (lag compensation, Phase 81):
@@ -462,6 +643,17 @@ pub fn raycast_rewound(
     direction: Vector3,
     params: &QueryParams,
     rewound: &dyn Fn(InstanceId) -> Option<PastPose>,
+) -> Option<RayHit> {
+    raycast_in(world, assets, origin, direction, params, Some(rewound))
+}
+
+fn raycast_in(
+    world: &World,
+    assets: &Assets,
+    origin: Vector3,
+    direction: Vector3,
+    params: &QueryParams,
+    rewound: Option<&dyn Fn(InstanceId) -> Option<PastPose>>,
 ) -> Option<RayHit> {
     let dir = to_vec3(direction);
     let max_toi = dir.length();

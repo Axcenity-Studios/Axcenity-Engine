@@ -1380,6 +1380,11 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
                 ty: "Signal",
                 doc: "Fires with why when hosting or joining fails, a join is refused (such as a version mismatch, a wrong password or a full game) or the connection is lost: `function(reason) ... end`.",
             },
+            Field {
+                name: "JoinInfoChanged",
+                ty: "Signal",
+                doc: "Fires when what GetJoinInfo returns changed: hosting started or stopped, the router forwarded the port, or the relay gave a join code (these arrive a moment after Host).",
+            },
         ],
         operators: &[],
         methods: &[
@@ -1400,6 +1405,12 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
                 doc: "Asks the local network for hosts of this game, waits about a second (it pauses the script), and returns what answered: `{ Name, Version, Address, Players, MaxPlayers, HasPassword }` each, `Address` ready for Join.",
                 params: &[],
                 returns: "{ { Name: string, Version: string, Address: string, Players: number, MaxPlayers: number, HasPassword: boolean } }",
+            },
+            Function {
+                name: "GetJoinInfo",
+                doc: "While hosting, what other players join with, for a menu to show or copy: `Address` (this computer's network address and port, for players on the same network), `PublicAddress` (the address the router forwards to the game, once it has), `Link` (the join link of a secured game: through the relay when there's a code, else the public address, else the network address) and `Code` (the relay's join code, such as \"K7Q-M2P\"). Each is nil when it doesn't apply, and all are while not hosting. Any of them goes to Join.",
+                params: &[],
+                returns: "{ Address: string?, PublicAddress: string?, Link: string?, Code: string? }",
             },
             Function {
                 name: "Disconnect",
@@ -1522,6 +1533,11 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
                 doc: "The scene's size as a fraction of the window's, from 0.5 to 2 (kept within that). The UI is always drawn at the window's size.",
             },
             Field {
+                name: "DynamicResolutionFrameRate",
+                ty: "number?",
+                doc: "Dynamic resolution: a frame rate (20 to 360) the render scale moves to hold, between 50% and 100% unless the player's settings say otherwise, while the GPU is what holds frames back. nil turns it off (the default). Needs a GPU that can time its frames.",
+            },
+            Field {
                 name: "TextureQuality",
                 ty: "EnumTextureQuality",
                 doc: "How sharp surface textures are: Full, Half or Quarter of their width and height.",
@@ -1629,7 +1645,7 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
             Field {
                 name: "RayTracedGlobalIllumination",
                 ty: "EnumRayTracedGlobalIllumination",
-                doc: "Ray traced global illumination: Off, Low (128 light probes a frame, 64 rays each), Medium (256, 128 rays) or High (512, 256 rays). Off at every preset. On, light probes are traced with rays each frame, so bounced light follows the sun, lamps and moving parts: a grid that follows the camera (so no LightProbeVolume is needed) and the world's LightProbeVolumes. With Hardware ray tracing off (the player's setting) or on a GPU that can't ray trace, the rays are traced in software instead: slower (Low suits it), with leaves' holes guessed. Only a GPU without compute shaders keeps the bakes (or real-time GI, as set).",
+                doc: "Ray traced global illumination: Off, Low (128 light probes a frame, 64 rays each), Medium (256, 128 rays) or High (512, 256 rays); a quarter of them traced, the rest relit from what their rays last found. Off at every preset. On, light probes are traced with rays each frame, so bounced light follows the sun, lamps and moving parts: a grid that follows the camera (so no LightProbeVolume is needed) and the world's LightProbeVolumes. With Hardware ray tracing off (the player's setting) or on a GPU that can't ray trace, the rays are traced in software instead: slower (Low suits it), with leaves' holes guessed. Only a GPU without compute shaders keeps the bakes (or real-time GI, as set).",
             },
             Field {
                 name: "RayTracedReflections",
@@ -3311,6 +3327,33 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
             doc: "The lip sync playing, as a table of `Path`, `TimePosition`, `Speed`, `Weight` and `Sound` (if it keeps time with one), or nil.",
             params: &[],
             returns: "{ Path: string, TimePosition: number, Speed: number, Weight: number, Sound: Sound? }?",
+        },
+    ),
+    (
+        ClassName::Animator,
+        Function {
+            name: "SetTrajectory",
+            doc: "Says where the character means to go, for its predicted path (motion matching): `velocity` in studs a second across the ground, and the way to face (the way it goes if left out). It stays until `ClearTrajectory`; until then a Humanoid doesn't set it from its controller.",
+            params: &[("velocity", "Vector3"), ("facing?", "Vector3")],
+            returns: "()",
+        },
+    ),
+    (
+        ClassName::Animator,
+        Function {
+            name: "ClearTrajectory",
+            doc: "Forgets the velocity `SetTrajectory` gave; a Humanoid's Animator follows its controller again.",
+            params: &[],
+            returns: "()",
+        },
+    ),
+    (
+        ClassName::Animator,
+        Function {
+            name: "GetTrajectory",
+            doc: "The character's predicted path at the last frame: a list of points, the first for now and then a third, two thirds and one second ahead, each with `Time` (seconds ahead), `Position` and `Facing` (the way it looks). Empty while nothing says where it means to go.",
+            params: &[],
+            returns: "{ { Time: number, Position: Vector3, Facing: Vector3 } }",
         },
     ),
     (
