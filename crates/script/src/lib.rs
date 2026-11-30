@@ -163,6 +163,7 @@ pub use sequence::sound_actions as sequence_sound_actions;
 pub use sides::{SIDE_ONLY_APIS, Side, SideOnlyApi, side_only};
 pub use spec::{FoundTest, TestReport, TestRequest};
 pub use system::GameSystem;
+pub use terrain::TerrainChunk;
 pub use watchdog::DEFAULT_LIMIT as WATCHDOG_LIMIT;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
