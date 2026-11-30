@@ -16,6 +16,13 @@ UserGameSettings.GraphicsQuality: EnumGraphicsQuality
 
 The preset: Low, Medium, High or Ultra, or Automatic (High, or Low on a computer without a graphics card).
 
+```lua
+-- In a LocalScript: this player's own graphics.
+local settings = game:GetService("UserGameSettings")
+settings.GraphicsQuality = Enum.GraphicsQuality.High
+settings.ShadowLOD = true
+```
+
 #### ShadowQuality
 
 ```luau
