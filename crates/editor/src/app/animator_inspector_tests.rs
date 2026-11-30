@@ -54,3 +54,43 @@ fn the_inspector_follows_the_selected_animator_during_play() {
     assert!(matches!(app.animator_showing(), Showing::Stopped));
     let _ = std::fs::remove_dir_all(&folder);
 }
+
+/// MM5: a Motion Matching state's frame and its last search's cost by
+/// feature are drawn, in a column as narrow as a panel.
+#[test]
+fn a_motion_matching_states_frame_and_costs_are_drawn() {
+    let matching = axcenity_anim::MatchView {
+        set: "assets/animations/hero/Hero.motionset.json".into(),
+        clip: "assets/animations/hero/Walk.anim.json".into(),
+        mirrored: true,
+        time: 0.4,
+        rate: 1.1,
+        frame: 12,
+        frames: 240,
+        best: Some((40, 0.25, [0.1, 0.05, 0.05, 0.03, 0.02], false)),
+        searches: 30,
+        jumps: 4,
+        settling: Some(0.5),
+    };
+    let ctx = theme::test_context();
+    let input = egui::RawInput {
+        screen_rect: Some(egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            egui::vec2(260.0, 600.0),
+        )),
+        ..Default::default()
+    };
+    let _ = crate::theme::run(&ctx, input, |ui| {
+        egui::CentralPanel::default().show(ui, |ui| {
+            super::animator_inspector::matching_view(ui, &matching);
+        });
+    });
+    if let Some(folder) = std::env::var_os("AXCENITY_SNAPSHOTS") {
+        let path = std::path::PathBuf::from(folder).join("animator-inspector-matching.png");
+        crate::snapshot::snapshot(&path, egui::vec2(260.0, 400.0), vec![Vec::new(); 2], |ui| {
+            egui::CentralPanel::default().show(ui, |ui| {
+                super::animator_inspector::matching_view(ui, &matching);
+            });
+        });
+    }
+}

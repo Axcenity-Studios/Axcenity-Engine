@@ -310,6 +310,7 @@ pub(super) fn block_names(kind: &BlockKind) -> (&'static str, &'static [&'static
         BlockKind::HostGame { .. } => ("Host Game", &["Port"]),
         BlockKind::JoinGame { .. } => ("Join Game", &["Address"]),
         BlockKind::LeaveGame => ("Leave Game", &[]),
+        BlockKind::InviteSteamFriends => ("Invite Steam Friends", &[]),
         BlockKind::SetNetworkOwner { .. } => ("Set Network Owner", &["Owner", "Part"]),
         BlockKind::SetNetworkOwnershipAuto { .. } => ("Network Ownership Auto", &["Part"]),
         BlockKind::KickPlayer { .. } => ("Kick Player", &["Player", "Reason"]),

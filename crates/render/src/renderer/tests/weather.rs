@@ -130,10 +130,12 @@ fn snow_whitens_the_tops_of_things_but_not_their_walls() {
             ..Weather::default()
         };
         tops.push(pixel_at(&mut renderer, &list, TOP));
-        assert_eq!(
-            pixel_at(&mut renderer, &list, WALL),
-            bare_wall,
-            "the wall stays bare at cover {cover}"
+        // Not whitened: within a level or two, since ambient occlusion,
+        // reaching 4 studs since RP1, sees the snow lift the top above it.
+        let wall = pixel_at(&mut renderer, &list, WALL);
+        assert!(
+            wall.iter().zip(bare_wall).all(|(&a, b)| a.abs_diff(b) <= 2),
+            "the wall stays bare at cover {cover}: {wall:?} vs {bare_wall:?}"
         );
     }
     let [light, deep] = [tops[0], tops[1]];
@@ -1090,10 +1092,11 @@ fn wind_drives_snow_onto_the_wall_that_faces_it() {
         "{bare:?} bare, {windward:?} facing a gale"
     );
     list.wind = Vec3::new(25.0, 0.0, 0.0);
-    assert_eq!(
-        pixel_at(&mut renderer, &list, WALL),
-        bare,
-        "the lee wall stays bare"
+    // Within a level or two, as in `snow_whitens_the_tops_of_things_but_not_their_walls`.
+    let lee = pixel_at(&mut renderer, &list, WALL);
+    assert!(
+        lee.iter().zip(bare).all(|(&a, b)| a.abs_diff(b) <= 2),
+        "the lee wall stays bare: {lee:?} vs {bare:?}"
     );
 }
 

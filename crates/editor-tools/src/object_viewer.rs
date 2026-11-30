@@ -13,6 +13,7 @@ use eframe::egui;
 use eframe::egui_wgpu::RenderState;
 
 use crate::preview::{Canvas, add_floor};
+use crate::theme;
 
 /// The camera's field of view, degrees.
 const FOV: f32 = 45.0;
@@ -381,7 +382,7 @@ impl ObjectViewer {
                 rect.left_bottom() + egui::vec2(8.0, -6.0),
                 egui::Align2::LEFT_BOTTOM,
                 "Drag to turn · right-drag to pan · scroll to zoom · double-click to frame",
-                egui::FontId::proportional(11.0),
+                egui::FontId::proportional(theme::type_scale::SMALL),
                 egui::Color32::from_white_alpha(170),
             );
         }

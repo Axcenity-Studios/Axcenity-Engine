@@ -1096,6 +1096,7 @@ pub(super) fn palette_parts(
                 address: text("192.168.1.20:47800"),
             }),
             block(BlockKind::LeaveGame),
+            block(BlockKind::InviteSteamFriends),
             R(Expression::IsHost),
             R(Expression::IsConnected),
             block(BlockKind::WhenConnectionFails { body: Vec::new() }),
@@ -1351,7 +1352,11 @@ pub(super) fn lua_hint(
                 .size(theme::type_scale::SMALL)
                 .color(theme::palette(ui.ctx()).text_weak),
         );
-        let job = lua_syntax::layout_job(&lua, FontId::monospace(12.0), ui.visuals());
+        let job = lua_syntax::layout_job(
+            &lua,
+            FontId::monospace(crate::theme::type_scale::SMALL),
+            ui.visuals(),
+        );
         ui.add(egui::Label::new(job));
     }
 }
@@ -1470,7 +1475,7 @@ pub(super) fn show_palette(
                         swatch.center(),
                         egui::Align2::CENTER_CENTER,
                         category.icon(),
-                        FontId::proportional(11.0),
+                        FontId::proportional(crate::theme::size::ICON_SMALL),
                         Color32::WHITE,
                     );
                     let heading = ui.label(

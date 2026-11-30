@@ -222,7 +222,7 @@ fn card(
                     quiet(
                         ui,
                         egui::RichText::new(theme::class_icon(class))
-                            .size(16.0)
+                            .size(theme::size::ICON_MEDIUM)
                             .color(theme::class_color(class, ui.visuals())),
                     );
                     quiet(

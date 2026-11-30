@@ -929,16 +929,22 @@ impl super::ScenePipeline {
         rays: Option<(glam::Vec3, f32)>,
     ) {
         // The pairs some view draws: every camera instance, and the casters
-        // a shadow view kept.
+        // a shadow view kept. With none planned no instance is pending
+        // (its `skin[0]` would be one's place), so none is looked at:
+        // going over every instance and caster twice cost a plant-filled
+        // frame 0.2 ms.
+        let any_planned = !uses.is_empty();
         let mut used = vec![false; uses.len()];
         let all = instances.iter().flatten().chain(
             view_casters
                 .iter()
                 .flat_map(|view| view.instances.iter().flatten()),
         );
-        for raw in all {
-            if raw.skin[1] == PENDING {
-                used[raw.skin[0] as usize] = true;
+        if any_planned {
+            for raw in all {
+                if raw.skin[1] == PENDING {
+                    used[raw.skin[0] as usize] = true;
+                }
             }
         }
         let mut requests: Vec<PoseRequest> = Vec::new();
@@ -1020,12 +1026,14 @@ impl super::ScenePipeline {
                 .iter_mut()
                 .flat_map(|view| view.instances.iter_mut().flatten()),
         );
-        for raw in all {
-            if raw.skin[1] == PENDING {
-                raw.skin = match posed[raw.skin[0] as usize] {
-                    Some(first) => [first, 1],
-                    None => [0, 0],
-                };
+        if any_planned {
+            for raw in all {
+                if raw.skin[1] == PENDING {
+                    raw.skin = match posed[raw.skin[0] as usize] {
+                        Some(first) => [first, 1],
+                        None => [0, 0],
+                    };
+                }
             }
         }
     }

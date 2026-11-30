@@ -30,6 +30,8 @@ pub use egui_phosphor::regular as icons;
 pub mod type_scale {
     /// Page titles on the start screen.
     pub const DISPLAY: f32 = 26.0;
+    /// Panel titles in the title font and codes to read off the screen.
+    pub const TITLE: f32 = 18.0;
     /// Dialog titles and section headings.
     pub const HEADING: f32 = 15.0;
     /// Labels, buttons and panel text.
@@ -38,6 +40,13 @@ pub mod type_scale {
     pub const SMALL: f32 = 11.5;
     /// Captions, badges and status text.
     pub const CAPTION: f32 = 10.5;
+    /// Micro-labels inside small fixed shapes: ruler numbers, view-cube
+    /// faces, kind badges on asset cards, initials on avatars.
+    pub const MICRO: f32 = 9.0;
+
+    /// Every size on the scale, largest first. Text the editor draws uses
+    /// one of these, multiplied by the zoom on canvases.
+    pub const ALL: [f32; 7] = [DISPLAY, TITLE, HEADING, BODY, SMALL, CAPTION, MICRO];
 }
 
 /// Corner radii, in points. There are only three, so shapes that mean the
@@ -75,12 +84,16 @@ pub mod space {
 pub mod size {
     use super::Density;
 
+    /// Carets and dots tucked into a control's corner.
+    pub const ICON_TINY: f32 = 9.0;
     /// Icons inside small text, such as badges and captions.
     pub const ICON_SMALL: f32 = 13.0;
     /// Icons beside body text and on icon buttons.
     pub const ICON_MEDIUM: f32 = 15.0;
-    /// Icons in headers and empty states.
+    /// Icons in headers and pickers.
     pub const ICON_LARGE: f32 = 18.0;
+    /// Icons on empty states and in place of a thumbnail on cards.
+    pub const ICON_XL: f32 = 24.0;
     /// Main buttons ([`crate::widgets::button`]).
     pub const BUTTON_HEIGHT: f32 = 28.0;
 
@@ -624,6 +637,9 @@ pub struct Appearance {
     /// Custom fonts imported by the user, listed in Settings > Text & density.
     #[serde(default)]
     pub custom_fonts: Vec<CustomFont>,
+    /// The strip under the panels with the newest message, the error and
+    /// warning counts, background work and the selection (V22).
+    pub status_bar: bool,
 }
 
 impl Default for Appearance {
@@ -642,6 +658,7 @@ impl Default for Appearance {
             ui_font: UiFont::Inter,
             code_font: CodeFont::JetBrainsMono,
             custom_fonts: Vec::new(),
+            status_bar: true,
         }
     }
 }
@@ -2766,6 +2783,7 @@ mod tests {
                 name: "MyFont".to_owned(),
                 path: "/tmp/MyFont.ttf".to_owned(),
             }],
+            status_bar: false,
         };
         assert_eq!(Appearance::from_text(&appearance.to_text()), appearance);
         assert_eq!(Appearance::from_text("not json"), Appearance::default());

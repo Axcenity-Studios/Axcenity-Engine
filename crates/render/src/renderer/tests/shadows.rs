@@ -190,8 +190,12 @@ fn a_part_in_a_shadow_casting_spot_lights_beam_shadows_the_wall_and_moves_it() {
     list.items[1].transform.w_axis.y = 0.0;
     list.lights[0].cone.as_mut().unwrap().shadows = None;
     let unshadowed = pixel_at(&mut renderer, &list, middle);
+    // A part that casts no shadow still throws a faint contact shadow on
+    // the wall 3 studs behind it (the screen's depth can't tell it doesn't
+    // cast, and contact shadows reach 4 studs since RP1), which a light
+    // without shadows doesn't draw: a few levels, not the shadow's 40.
     assert!(
-        unshadowed[0].abs_diff(lit[0]) <= 2,
+        unshadowed[0].abs_diff(lit[0]) <= 6,
         "{unshadowed:?} vs {lit:?}"
     );
     assert!(renderer.scene.spot_shadow_map.is_none());

@@ -228,21 +228,41 @@ impl Tracked {
 
 /// One player's motion: what they have of each part, and their budget.
 ///
-/// It runs every frame for every player over every part they have, so it
-/// keeps the parts in the order it's given them, with what the player has
-/// of each beside it: while that list stays the same (most frames) it
-/// looks nothing up, and a part that hasn't moved (most parts) costs a
-/// revision check (roadmap M7).
+/// It runs every frame for every player, so it keeps the parts in the
+/// order it's given them, with what the player has of each beside it:
+/// while that list stays the same (most frames) it looks nothing up
+/// (roadmap M7). Nor does it look at every part: only at those the
+/// player doesn't have exactly yet and those the World's revision log
+/// names since the last frame (performance PI-12's rest, after PI-17),
+/// since a part they have exactly that hasn't changed has nothing to
+/// send. A new list of parts, another World, or many changes look at
+/// every part, as before.
 pub struct MotionSender {
     /// The parts the player has, as last given.
     ids: Vec<InstanceId>,
     /// What the player has of each of `ids`, in the same order; `None` for
     /// one not tracked yet.
     parts: Vec<Option<Tracked>>,
+    /// Each of `ids`' place in it, for the revision log's IDs.
+    places: FxHashMap<InstanceId, usize>,
+    /// The places of the parts the player doesn't have exactly, in order:
+    /// looked at every frame until they do.
+    pending: Vec<usize>,
+    /// The World and its revision version at the last frame; `None` looks
+    /// at every part next frame.
+    read: Option<(u64, u64)>,
     /// Bytes they may still be sent.
     budget: f64,
     rate: f64,
+    /// Tests: always look at every part, to check that the log misses
+    /// nothing.
+    #[cfg(test)]
+    pub(crate) look_at_every_part: bool,
 }
+
+/// More changes than one part in this many since the last frame: going
+/// through every part in order is cheaper than finding each.
+const REVISED_SHARE: usize = 8;
 
 impl MotionSender {
     /// For a player who has `world`'s parts as they are now (just sent a
@@ -254,9 +274,39 @@ impl MotionSender {
                 .iter()
                 .map(|&id| world.get(id).map(Tracked::of))
                 .collect(),
+            places: places(parts),
+            pending: Vec::new(),
+            read: None,
             budget: 0.0,
             rate,
+            #[cfg(test)]
+            look_at_every_part: false,
         }
+    }
+
+    /// The places of the parts to look at this frame, in order, or `None`
+    /// for every part. Notes `world`'s revision version for the next.
+    fn places_to_look_at(&mut self, world: &World) -> Option<Vec<usize>> {
+        let read = self
+            .read
+            .replace((world.identity(), world.revision_version()));
+        #[cfg(test)]
+        if self.look_at_every_part {
+            return None;
+        }
+        let (identity, version) = read?;
+        if identity != world.identity() {
+            return None;
+        }
+        let revised = world.revised_since(version)?;
+        if revised.len() > self.ids.len() / REVISED_SHARE {
+            return None;
+        }
+        let mut places = self.pending.clone();
+        places.extend(revised.filter_map(|id| self.places.get(&id).copied()));
+        places.sort_unstable();
+        places.dedup();
+        Some(places)
     }
 
     /// Makes `parts` the parts the player has, keeping what they have of
@@ -273,6 +323,10 @@ impl MotionSender {
             .collect();
         self.ids = parts.to_vec();
         self.parts = parts.iter().map(|id| had.remove(id)).collect();
+        self.places = places(parts);
+        // The places changed: every part is looked at once.
+        self.pending.clear();
+        self.read = None;
     }
 
     /// This frame's motion for the player: `parts` are the parts they
@@ -291,17 +345,36 @@ impl MotionSender {
     ) -> (Vec<Vec<u8>>, Vec<Op>) {
         self.keep(parts);
         self.budget = (self.budget + self.rate * seconds).min(self.rate * BUDGET_BURST);
+        let look_at = self.places_to_look_at(world);
+        let all = 0..self.ids.len();
+        let places: &mut dyn Iterator<Item = usize> = match &look_at {
+            Some(places) => &mut places.iter().copied(),
+            None => &mut all.into_iter(),
+        };
         // Each out-of-date part's place in `parts`, with its priority.
         let mut due: Vec<(usize, f64)> = Vec::new();
         let mut settled = Vec::new();
-        for (index, (&id, slot)) in self.ids.iter().zip(&mut self.parts).enumerate() {
+        let mut pending = Vec::new();
+        for index in places {
+            let (id, slot) = (self.ids[index], &mut self.parts[index]);
+            // Looked at again next frame while they don't have it exactly.
             let Some(instance) = world.get(id) else {
+                if slot.as_ref().is_some_and(|tracked| !tracked.exact) {
+                    pending.push(index);
+                }
                 continue;
             };
             let Some(tracked) = slot else {
                 *slot = Some(Tracked::of(instance));
                 continue;
             };
+            // A part the player has exactly that hasn't moved since (most
+            // parts, every frame): nothing below would change. `exact`
+            // means `sent` is `seen` with no priority, and `still` only
+            // counts while a part isn't exact (performance PI-12's rest).
+            if tracked.exact && instance.motion_revision() == tracked.motion {
+                continue;
+            }
             let now = if instance.motion_revision() == tracked.motion {
                 tracked.seen
             } else {
@@ -329,6 +402,9 @@ impl MotionSender {
                 settled.push(id);
                 continue;
             }
+            if !tracked.exact {
+                pending.push(index);
+            }
             if now != tracked.sent {
                 let nearness = focus.map_or(1.0, |focus| {
                     1.0 / (1.0 + distance(focus, now.position()) / 64.0)
@@ -337,6 +413,7 @@ impl MotionSender {
                 due.push((index, tracked.priority));
             }
         }
+        self.pending = pending;
         // Highest first; ties keep the parts' order (a stable sort).
         due.sort_by(|(_, a), (_, b)| b.total_cmp(a));
         let mut packets = Vec::new();
@@ -374,6 +451,14 @@ impl MotionSender {
             .collect();
         (packets, ops)
     }
+}
+
+fn places(parts: &[InstanceId]) -> FxHashMap<InstanceId, usize> {
+    parts
+        .iter()
+        .enumerate()
+        .map(|(place, &id)| (id, place))
+        .collect()
 }
 
 /// A reliable change with a part's exact motion properties.
