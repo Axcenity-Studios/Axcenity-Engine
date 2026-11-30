@@ -161,6 +161,18 @@ pub const SIDE_ONLY_APIS: &[SideOnlyApi] = &[
         instead: "change them from a LocalScript, such as one behind a settings menu",
     },
     SideOnlyApi {
+        name: "MenuIsOpen",
+        side: Side::Client,
+        because: "the game menu is on the player's screen",
+        instead: "send a RemoteEvent to the player with FireClient, and open or close the menu from a LocalScript that listens",
+    },
+    SideOnlyApi {
+        name: "LeaveGame",
+        side: Side::Client,
+        because: "it ends the game on the player's own device",
+        instead: "to remove a player, call Kick on their Player",
+    },
+    SideOnlyApi {
         name: "RemoveDefaultLoadingScreen",
         side: Side::Client,
         because: "the loading screen is on the player's screen",

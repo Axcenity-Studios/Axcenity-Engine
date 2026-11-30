@@ -340,6 +340,7 @@ impl ScenePipeline {
             realtime_gi: None,
             volumetric_fog: None,
             gpu_particles: None,
+            grass: None,
             water,
             water_frame_bind_group: None,
             cloud_drift: Default::default(),
@@ -1731,6 +1732,22 @@ impl ScenePipeline {
                 );
         }
 
+        // Grass layers, where compute shaders run.
+        if list.grass.is_empty() || !self.capabilities.compute_shaders {
+            self.grass = None;
+        } else {
+            let samples = self.frame_targets.samples;
+            self.grass
+                .get_or_insert_with(|| Box::new(grass::GrassPass::new(&self.device)))
+                .prepare(
+                    (&self.device, &self.queue),
+                    list,
+                    view_proj,
+                    &self.frame_layout,
+                    samples,
+                );
+        }
+
         // The spot and point lights' shadow maps exist only while one of
         // them casts shadows.
         let spot_map = quality
@@ -2226,6 +2243,9 @@ impl ScenePipeline {
         {
             timer.mark_cascade(&mut encoder, SHADOW_CASCADES);
         }
+        if let Some(grass) = &self.grass {
+            grass.place(&mut encoder);
+        }
         let frame_bind_group = &self.frame_bind_group;
         encoder.part("prepass");
         mark(&mut encoder, FramePass::Prepass);
@@ -2272,6 +2292,9 @@ impl ScenePipeline {
                     count(mesh, &batch.instances);
                     prepass_draws += 1;
                     pass.draw_indexed(0..mesh.drawn_indices(snow_caps), 0, batch.instances.clone());
+                }
+                if let Some(grass) = &self.grass {
+                    prepass_draws += grass.draw(&mut pass, true);
                 }
                 stamp_part(&mut pass, PartPass::Prepass, None);
             }
@@ -2467,6 +2490,7 @@ impl ScenePipeline {
             .filter(|_| copied)
             .unwrap_or(frame_bind_group);
         let mut drawn = (0, 0);
+        let mut grass_draws = 0;
         // The depth fill's draw calls, triangles and corners.
         let mut depth_fill = (0, 0, 0);
         let mut draw_batches = |pass: &mut wgpu::RenderPass<'_>, batches: &[Batch], solid: bool| {
@@ -2550,6 +2574,10 @@ impl ScenePipeline {
                 pass.draw_indexed(0..mesh.drawn_indices(snow_caps), 0, batch.instances.clone());
             }
             draw_batches(&mut pass, solid, true);
+            // Grass layers, after the solid items (renderer/grass.rs).
+            if let Some(grass) = &self.grass {
+                grass_draws = grass.draw(&mut pass, false);
+            }
             stamp_part(&mut pass, PartPass::Scene, Some(DrawnPart::Sky));
             pass.set_pipeline(&self.sky_pipeline);
             pass.set_bind_group(2, self.cloud_trace.sky_group(), &[]);
@@ -2599,6 +2627,7 @@ impl ScenePipeline {
             stamp_part(&mut pass, PartPass::Scene, None);
         }
         (counts.items_drawn, counts.batches) = drawn;
+        counts.batches += grass_draws;
         counts.draw_calls += motion_draws + depth_fill.0 + decal_draws.len() as u32;
         counts.prepass_draws = prepass_draws;
         counts.motion_draws = motion_draws;
@@ -3540,6 +3569,7 @@ impl ScenePipeline {
             buffer_bytes: buffers.iter().map(|buffer| buffer.size()).sum::<u64>()
                 + self.posing.stats().bytes
                 + self.gpu_particles.as_ref().map_or(0, |p| p.bytes())
+                + self.grass.as_ref().map_or(0, |grass| grass.bytes())
                 + self
                     .ray_shadows
                     .as_ref()

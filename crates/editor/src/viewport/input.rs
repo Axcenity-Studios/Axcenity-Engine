@@ -346,6 +346,7 @@ impl Viewport {
         stylesheets: &[Stylesheet],
         lights: &[(LightMarker, egui::Pos2)],
     ) -> DragInput {
+        let press = self.track_left_press(ui);
         let Some(tool) = tool else {
             // Nothing to drag. A drag can't be under way either: Play
             // doesn't start during one.
@@ -472,9 +473,14 @@ impl Viewport {
         // A UI element or part's body only once the mouse has moved far
         // enough to be a drag, so a plain click still just selects. It's
         // grabbed where the button went down. UI is on top, so it goes first.
+        // Only a left press this view saw and nothing else: egui's
+        // `drag_started_by(Primary)` is also true when a right-drag starts
+        // while it wrongly thinks the left button is still down (its let-go
+        // was lost), which used to grab the part under the mouse.
         let body_drag = !edit_pivot
             && self.drag.is_none()
             && !alt
+            && press.only_left
             && response.drag_started_by(egui::PointerButton::Primary);
         if body_drag
             && let Some(origin) = press_origin
@@ -590,7 +596,14 @@ impl Viewport {
             (None, _) => {}
         }
         if let Some(dragging) = &mut self.drag {
-            if !down {
+            if press.cancel {
+                // Escape puts everything back where the drag found it.
+                self.drag = None;
+                input.cancelled = true;
+            } else if !down || !press.focused {
+                // Leaving the window mid-drag can lose the button's let-go,
+                // so the drag ends there rather than following the mouse
+                // back in.
                 self.drag = None;
                 input.released = true;
             } else if let Some(pointer) = pointer {
@@ -680,6 +693,35 @@ impl Viewport {
         input.shapes = shapes;
         input.pivot_indicator = pivot_indicator;
         input
+    }
+
+    /// Follows the left button for grabbing a part by its body: held from a
+    /// left press egui reported until it's let go, the window loses focus,
+    /// or the right or middle button goes down (to look or pan).
+    pub(super) fn track_left_press(&mut self, ui: &egui::Ui) -> LeftPress {
+        let (pressed, down, other_pressed, other_down, focused, escape) = ui.input(|input| {
+            let pointer = &input.pointer;
+            (
+                pointer.primary_pressed(),
+                pointer.primary_down(),
+                pointer.button_pressed(egui::PointerButton::Secondary)
+                    || pointer.button_pressed(egui::PointerButton::Middle),
+                pointer.secondary_down() || pointer.middle_down(),
+                input.focused,
+                input.key_pressed(egui::Key::Escape),
+            )
+        });
+        if pressed && !other_down {
+            self.left_press = true;
+        }
+        if !down || !focused || other_pressed {
+            self.left_press = false;
+        }
+        LeftPress {
+            only_left: self.left_press && !other_down && !self.looking,
+            cancel: escape,
+            focused,
+        }
     }
 
     /// If this frame has a plain left click (not the end of a drag, and not
