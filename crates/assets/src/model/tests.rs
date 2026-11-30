@@ -27,6 +27,28 @@ fn a_fluttering_material_is_a_leaf_unless_it_says_otherwise() {
 }
 
 #[test]
+fn leaves_are_known_by_their_wind_their_light_or_a_cut_outs_name() {
+    let of = |text: &str| {
+        let raw = serde_json::value::RawValue::from_string(text.to_owned()).unwrap();
+        super::wind_of(&Some(raw))
+    };
+    assert!(of(r#"{"axcenity_flutter":0.2}"#).is_leaf());
+    assert!(of(r#"{"axcenity_foliage":true}"#).is_leaf());
+    assert!(!of(r#"{"axcenity_sway":0.1}"#).is_leaf());
+    let named = |name: &str, alpha_mode| super::ModelMaterial {
+        name: name.to_owned(),
+        alpha_mode,
+        ..super::ModelMaterial::default()
+    };
+    let cut_out = super::AlphaMode::Mask { cutoff: 0.5 };
+    assert!(named("Oak_Leaves", cut_out).is_leaf());
+    assert!(named("pine needles", cut_out).is_leaf());
+    assert!(!named("Oak_Leaves", super::AlphaMode::Opaque).is_leaf());
+    assert!(!named("Fence", cut_out).is_leaf());
+    assert!(!super::ModelMaterial::default().is_leaf());
+}
+
+#[test]
 fn a_gltf_materials_extras_say_it_is_skin_and_name_its_defined_normal_map() {
     let of = |text: &str| {
         let raw = serde_json::value::RawValue::from_string(text.to_owned()).unwrap();

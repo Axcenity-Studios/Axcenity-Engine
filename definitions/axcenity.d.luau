@@ -591,8 +591,14 @@ declare extern type UserGameSettings with
 	RenderScale: number
 	--- Dynamic resolution: a frame rate (20 to 360) the render scale moves to hold, between 50% and 100% unless the player's settings say otherwise, while the GPU is what holds frames back. nil turns it off (the default). Needs a GPU that can time its frames.
 	DynamicResolutionFrameRate: number?
+	--- The lowest render scale dynamic resolution may drop to, from 0.5 to 2 in steps of 0.05 (0.5 unless set). Can only be set while dynamic resolution is on (DynamicResolutionFrameRate isn't nil); nil goes back to 0.5. It's never above DynamicResolutionMaxScale.
+	DynamicResolutionMinScale: number
+	--- The highest render scale dynamic resolution may rise to, from 0.5 to 2 in steps of 0.05 (1 unless set). Can only be set while dynamic resolution is on (DynamicResolutionFrameRate isn't nil); nil goes back to 1.
+	DynamicResolutionMaxScale: number
 	--- How sharp surface textures are: Full, Half or Quarter of their width and height. Full also keeps them sharp where a surface is seen at a glancing angle (4× anisotropic filtering).
 	TextureQuality: EnumTextureQuality
+	--- The most GPU memory textures may take, in megabytes (16 to 65536): over it, the least recently drawn surface textures lose their largest mips. Reads as the override or the preset's (256 at Low, 512 at Medium, 1024 at High, 2048 at Ultra); without an override a card with more memory may keep more. nil goes back to the preset's.
+	TextureBudget: number
 	--- How edges are smoothed: Off, FXAA, MSAA2, MSAA4 or TAA (each frame drawn a fraction of a pixel aside and blended with the frames before, following what moves: smooths edges and thin shapes, a little soft). No preset picks TAA.
 	AntiAliasing: EnumAntiAliasing
 	--- How corners and creases darken their ambient light: Off, Low or High.
@@ -601,6 +607,12 @@ declare extern type UserGameSettings with
 	ReflectionQuality: EnumReflectionQuality
 	--- Short shadows found on screen for the small gaps the shadow maps miss, such as under a part resting on the floor. On at High and Ultra.
 	ContactShadows: boolean
+	--- Whether the farthest shadow cascade draws each caster at the level of detail its size in that map calls for, not the camera's, which saves time with many trees. On at every preset.
+	ShadowLOD: boolean
+	--- Whether smooth and wet surfaces reflect what's on the screen. On at High and Ultra.
+	ScreenSpaceReflections: boolean
+	--- Whether a reflection probe follows the camera, one face a frame, so a canopy or an eave darkens reflections where no ReflectionProbe's box is. Needs ReflectionQuality Medium or more. On at Ultra.
+	CameraReflectionProbe: boolean
 	--- Light probe volumes traced again a few probes each frame, so their bounced light follows a moving sun or changing lamps. Off at every preset, and off on a GPU without compute shaders.
 	RealtimeGI: boolean
 	--- An Atmosphere's fog lit by the sun with its shadows (sun shafts) and by lamps. On at Ultra, and off on a GPU without compute shaders.
@@ -631,6 +643,10 @@ declare extern type UserGameSettings with
 	RayTracingActive: boolean
 	--- Hardware ray traced sun shadows: Off, Low (1 ray per pixel), Medium (2) or High (4). Off at every preset. With Hardware ray tracing off (the player's setting) or on a GPU that can't ray trace, it reads as chosen but the shadow maps are drawn. Lighting's ShadowSoftness still sets how soft they are.
 	RayTracedShadows: EnumRayTracedShadows
+	--- How many pixels ray traced sun shadows trace from: Half (one of each 2 × 2, about a quarter of the rays; every preset) or Full (sharper edges, much slower).
+	RayTracedShadowResolution: EnumRayTracedShadowResolution
+	--- How far from the camera ray traced effects see, in studs (50 to 5000): farther items are left out of the ray traced scene. 150 at Low, 250 at Medium, 400 at High, 800 at Ultra. nil goes back to the preset's.
+	RayTracingDistance: number
 	--- Hardware ray traced ambient occlusion: Off, Low (2 rays per pixel), Medium (4) or High (8). Off at every preset. On, ambient occlusion is drawn even with AmbientOcclusion off, and things off screen darken corners too. With Hardware ray tracing off (the player's setting) or on a GPU that can't ray trace, it reads as chosen but only AmbientOcclusion's screen-space occlusion is drawn.
 	RayTracedAmbientOcclusion: EnumRayTracedAmbientOcclusion
 	--- Ray traced global illumination: Off, Low (128 light probes a frame, 64 rays each), Medium (256, 128 rays) or High (512, 256 rays); a quarter of them traced, the rest relit from what their rays last found. Off at every preset. On, light probes are traced with rays each frame, so bounced light follows the sun, lamps and moving parts: a grid that follows the camera (so no LightProbeVolume is needed) and the world's LightProbeVolumes. With Hardware ray tracing off (the player's setting) or on a GPU that can't ray trace, the rays are traced in software instead: slower (Low suits it), with leaves' holes guessed. Only a GPU without compute shaders keeps the bakes (or real-time GI, as set).
@@ -1438,6 +1454,16 @@ declare extern type EnumRayTracedReflectionsItems with
 	High: EnumRayTracedReflections
 end
 
+--- One choice of `Enum.RayTracedShadowResolution`.
+declare extern type EnumRayTracedShadowResolution extends EnumItem with
+end
+
+--- The choices of `Enum.RayTracedShadowResolution`.
+declare extern type EnumRayTracedShadowResolutionItems with
+	Full: EnumRayTracedShadowResolution
+	Half: EnumRayTracedShadowResolution
+end
+
 --- Every enum, such as `Enum.Material`, `Enum.PartType` and `Enum.KeyCode`.
 declare extern type EnumLibrary with
 	Material: EnumMaterialItems
@@ -1493,6 +1519,7 @@ declare extern type EnumLibrary with
 	RayTracedAmbientOcclusion: EnumRayTracedAmbientOcclusionItems
 	RayTracedGlobalIllumination: EnumRayTracedGlobalIlluminationItems
 	RayTracedReflections: EnumRayTracedReflectionsItems
+	RayTracedShadowResolution: EnumRayTracedShadowResolutionItems
 end
 
 -- Instances -----------------------------------------------------------------
@@ -4829,6 +4856,48 @@ declare extern type Terrain extends Instance with
 	--- How much the waves differ from place to place, 0 to 1: 0 makes every crest alike and straight; more gathers them into drifting patches of higher and calmer water with bent crests.
 	WaveVariation: number
 	[string]: any
+	--- The ground's height (world Y) under `position`'s X and Z, blended between samples as it's drawn and collided with. nil off the terrain or over a hole.
+	function GetHeightAt(self, position: Vector3): number?
+	--- The way the ground faces under `position`'s X and Z: one stud long, pointing up out of it. nil off the terrain or over a hole.
+	function GetNormalAt(self, position: Vector3): Vector3?
+	--- How steep the ground is under `position`'s X and Z, in degrees: 0 is flat, 90 a wall. The same slope TerrainLayer, Biome and ScatterRule conditions read. nil off the terrain or over a hole.
+	function GetSlopeAt(self, position: Vector3): number?
+	--- Whether the ground under `position`'s X and Z is cut out (the Terrain Studio's Holes tool). False off the terrain.
+	function IsHoleAt(self, position: Vector3): boolean
+	--- The TerrainLayer covering the most of the ground at the sample nearest `position`'s X and Z, painted or placed by its automatic rule: such as a footstep sound's material. nil off the terrain or with no TerrainLayer.
+	function GetMaterialAt(self, position: Vector3): TerrainLayer?
+	--- How much of each TerrainLayer covers the ground at the sample nearest `position`'s X and Z, from 0 to 1 and adding up to 1, keyed by the layer. Layers with none there are left out; empty off the terrain.
+	function GetMaterialWeightsAt(self, position: Vector3): { [TerrainLayer]: number }
+	--- The Biome covering the most of the ground at the sample nearest `position`'s X and Z. nil off the terrain, or where no Biome is.
+	function GetBiomeAt(self, position: Vector3): Biome?
+	--- The world Y of the water's surface at rest over the ground under `position`'s X and Z: water painted there, or the Terrain's own Water where the ground is below WaterLevel, whichever is higher. nil where there's no water (or off the terrain). Waves rise and fall up to WaveHeight about it.
+	function GetWaterLevelAt(self, position: Vector3): number?
+	--- Whether `position` is below the water's surface at rest there (GetWaterLevelAt), such as for a swimming check.
+	function IsUnderwater(self, position: Vector3): boolean
+	--- Raises the ground round `position` (its X and Z) by `studs` at the middle, fading out to `radius` studs away: one stamp of the Terrain Studio's Raise brush. A negative `studs` lowers it. Edits from server Scripts reach every player; a LocalScript's stay on its device.
+	function Raise(self, position: Vector3, radius: number, studs: number): ()
+	--- Lowers the ground round `position` by `studs` at the middle, fading out to `radius` studs away (the Terrain Studio's Lower brush).
+	function Lower(self, position: Vector3, radius: number, studs: number): ()
+	--- Evens out bumps within `radius` studs of `position`; `amount` from 0 to 1 (default 0.5) is how far, as the Terrain Studio's Smooth brush.
+	function Smooth(self, position: Vector3, radius: number, amount: number?): ()
+	--- Moves the ground within `radius` studs of `position` toward world Y `height` (default `position`'s Y), all the way at the middle with `amount` 1 (the default), fading out to the edge.
+	function Flatten(self, position: Vector3, radius: number, height: number?, amount: number?): ()
+	--- Paints TerrainLayer `layer` (the Instance or its name, one of the Terrain's first eight) within `radius` studs of `position`; `amount` from 0 to 1 (default 1) is how much at the middle.
+	function PaintMaterial(self, position: Vector3, radius: number, layer: TerrainLayer | string, amount: number?): ()
+	--- Takes paint away within `radius` studs of `position`, back to the TerrainLayers' and Biomes' automatic rules.
+	function ErasePaint(self, position: Vector3, radius: number): ()
+	--- Cuts the ground out within `radius` studs of `position`, for a cave mouth or a pit: nothing is drawn or collided with there.
+	function CutHole(self, position: Vector3, radius: number): ()
+	--- Fills holes back in within `radius` studs of `position`.
+	function FillHole(self, position: Vector3, radius: number): ()
+	--- Fills water to world Y `level` (default `position`'s Y) within `radius` studs of `position`, as the Terrain Studio's Water brush paints it.
+	function SetWater(self, position: Vector3, radius: number, level: number?): ()
+	--- Takes painted water away within `radius` studs of `position`. The Terrain's own Water (below WaterLevel) is a property.
+	function RemoveWater(self, position: Vector3, radius: number): ()
+	--- Places one plant, prop or model on the ground under `position`: `source` is "plant:<name>", "prop:<name>" or a model's path, as in a ScatterRule's Models. `options` may set Yaw (degrees), Scale, CanCollide, Lean (0 to 1, toward the slope), Sink (studs) and CastShadow.
+	function AddFoliage(self, source: string, position: Vector3, options: { Yaw: number?, Scale: number?, CanCollide: boolean?, Lean: number?, Sink: number?, CastShadow: boolean? }?): ()
+	--- Removes the painted plants, props and models within `radius` studs of `position` (not what ScatterRules place) and returns how many.
+	function RemoveFoliage(self, position: Vector3, radius: number): number
 end
 
 --- Inside a Terrain: one material it's painted with (a tint, texture maps and tiling), and an optional rule that lays it down by height and slope.
@@ -6270,6 +6339,8 @@ declare extern type TerrainPath extends Instance with
 	--- The steepest the editor's Route lets the road climb, in degrees. 8 by default.
 	MaxGrade: number
 	[string]: any
+	--- Applies this TerrainPath to every Terrain in the Workspace, as its Apply to Terrain button does: flattens the ground along its Spline, paints its Layer and ShoulderLayer and clears scatter. Returns whether anything changed. Edits from server Scripts reach every player.
+	function Apply(self): boolean
 end
 
 --- A building made from a footprint (procedural worlds PW6). Standing free, its footprint is its own box (Position, Size, and its turn round Y from Orientation, front facing -Z), which the editor's Move, Rotate and Scale handles change; inside a Spline, the Spline's points are its corners. On a foundation Size.Y studs thick, it stacks Floors storeys FloorHeight studs tall of wall bays about BayWidth studs wide, each a window (WindowChance of them) or plain wall, with a doorway in the middle of the front, under a Flat or Gable roof. Bays, the door and corners are built-in parts unless WallModel, WindowModel, DoorModel or CornerModel name a model to stretch into place. The same Seed gives the same building. Its parts are made again on every device whenever its settings change and are never saved; Bake in the editor keeps them as a Model.
