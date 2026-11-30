@@ -150,13 +150,36 @@ pub(super) fn paint_instance(
                     .map(|n| finite(n as f32).clamp(0.0, 1.0))
                     .unwrap_or(0.0));
         if !text.is_empty() && rect.width > 0.0 && rect.height > 0.0 && text_opacity > 0.0 {
+            let [top, right, bottom, left] = text_inset(styles, rect.width);
             out.push(UiDrawItem::Text(UiText {
-                position: [rect.x + 4.0, rect.y + 4.0],
-                size: [(rect.width - 8.0).max(0.0), (rect.height - 8.0).max(0.0)],
+                position: [rect.x + left, rect.y + top],
+                size: [
+                    (rect.width - left - right).max(0.0),
+                    (rect.height - top - bottom).max(0.0),
+                ],
                 ..styled_text(instance, styles, text_opacity, placeholder, text, warnings)
             }));
         }
     }
+}
+
+/// How far text sits inside its element's box (top, right, bottom, left):
+/// the element's CSS `padding` where it sets any, else 4 pixels a side.
+pub(super) fn text_inset(styles: &ResolvedStyles, width: f32) -> [f32; 4] {
+    let set = [
+        "padding",
+        "padding-top",
+        "padding-right",
+        "padding-bottom",
+        "padding-left",
+    ]
+    .into_iter()
+    .any(|property| css_property(styles, property).is_some());
+    if !set {
+        return [4.0; 4];
+    }
+    let sides = css_padding(styles);
+    [sides.top, sides.right, sides.bottom, sides.left].map(|side| resolve(side, width).max(0.0))
 }
 
 /// A box as [`paint_box`] draws it.

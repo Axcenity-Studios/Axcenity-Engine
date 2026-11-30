@@ -1232,6 +1232,9 @@ pub(crate) fn layout_children(
                         },
                     },
                     flex_grow: css_number(styles, "flex-grow").unwrap_or(0.0).max(0.0),
+                    // 0 keeps its size when the line is too short, so a
+                    // long list in a ScrollingFrame grows the canvas.
+                    flex_shrink: css_number(styles, "flex-shrink").unwrap_or(1.0).max(0.0),
                     margin: css_margin(styles),
                     display: if hidden || !visible(instance) {
                         Display::None

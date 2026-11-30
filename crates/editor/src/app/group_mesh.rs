@@ -39,7 +39,7 @@ const FROM_FIRST: [&str; 8] = [
 
 /// Cached embedded PNG textures for built-in procedural materials (`Wood`,
 /// `Brick`, `Concrete`, …) so grouping many parts encodes each material once.
-fn built_in_embedded(kind: Material) -> Option<EmbeddedMaps> {
+pub(in crate::app) fn built_in_embedded(kind: Material) -> Option<EmbeddedMaps> {
     static CACHE: [OnceLock<Option<EmbeddedMaps>>; Material::ALL.len()] =
         [const { OnceLock::new() }; Material::ALL.len()];
     let index = Material::ALL.iter().position(|&m| m == kind)?;
