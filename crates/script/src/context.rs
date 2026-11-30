@@ -175,6 +175,10 @@ impl Context {
             crate::spline::methods(&lua)
                 .expect("creating Spline methods only fails when out of memory"),
         );
+        methods.extend(
+            crate::terrain::methods(&lua)
+                .expect("creating Terrain methods only fails when out of memory"),
+        );
         methods.push((
             axcenity_core::ClassName::DataModel,
             "GetService",
@@ -874,6 +878,16 @@ impl Context {
     /// The `ReplayService` calls made on this side since the last take.
     pub fn take_replay_requests(&self) -> Vec<crate::replay::ReplayRequest> {
         crate::replay::take_requests(&self.lua)
+    }
+
+    /// The terrain chunks this side's scripts changed since the last take.
+    pub fn take_terrain_edits(&self) -> Vec<crate::TerrainChunk> {
+        crate::terrain::take_edits(&self.lua)
+    }
+
+    /// Every terrain chunk this side's scripts changed since they started.
+    pub fn all_terrain_edits(&self) -> Vec<crate::TerrainChunk> {
+        crate::terrain::all_edits(&self.lua)
     }
 
     /// Fires a no-argument event on one Instance.
