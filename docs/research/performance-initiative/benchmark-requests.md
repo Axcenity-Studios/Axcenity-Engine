@@ -188,3 +188,33 @@ The 2026-11-28 runs had Axcenity and Unity at 2560 × 1405 (GNOME's window) and 
 - **Runs**: as above
 - **Metrics**: the Acceleration structures pass and its steps, `traced bundles`, `bundles built`, `traced bent`, `traced moving triangles`, and the passes that trace rays (Ray traced shadows, GI, AO, reflections) each way; GPU frame, fps and 1% low, and the frame thread's Ray scene section
 - **Output**: one table per scene, before against after, and a look at the leaves' shadows in motion (any visible trail)
+
+### R13: the frame thread's Ray traced scene section, step by step, in Overgrown Street
+
+- **Asked by**: performance initiative (PI-18), 2026-11-30; **for**: [README.md](README.md) PI-18 and the next cut
+- **Why**: R12 showed Overgrown Street bound by the frame's thread: its Ray traced scene section alone is 9.2 ms (fps unchanged though the GPU saved 0.6 ms). The section is now timed step by step (`RayCpuStep`, `AXCENITY_RAY_STEP_TIMES`), and only the desktop has the scene.
+- **Commit or branch**: `perf/ray-cpu-steps` (record its sha)
+- **Build**: `cargo build --release -p axcenity-player`
+- **Command**: R9's GI On run for Overgrown Street at the spawn with `AXCENITY_RAY_STEP_TIMES=1`, twice; once more with ray traced shadows Medium added (the owner's play settings trace shadows too)
+- **Scene and camera**: Overgrown Street at the spawn
+- **Resolution**: 2560 × 1373 in a headless mutter, as R9
+- **Graphics settings**: RP2's `gi-high-hw.json`, and the same with `ray_traced_shadows: Medium`
+- **Warm-up**: `--bench`'s own
+- **Runs**: as above
+- **Metrics**: the table "Within the frame's thread's sections, by step" (median and p95 of each step), the "Drawing on the frame's thread, by section" table, `traced instances`, `traced groups`, `traced bundles`, fps and 1% low
+- **Output**: the two tables per run
+
+### R14: the Ray traced scene section's per-item work cut, in Overgrown Street
+
+- **Asked by**: performance initiative (PI-18), 2026-11-30; **for**: [README.md](README.md) PI-18
+- **Why**: R13 found the 9.4 ms section to be per-item work spread over every step. The change after #511 cuts it (cloud: 7.43 → 6.73 ms on `bench_ray_scene_preparation`); only the desktop says what Overgrown Street gains, and whether fps moves.
+- **Commit or branch**: before `e2e379d` (#511), after `perf/ray-scene-items` (record both shas)
+- **Build**: `cargo build --release -p axcenity-player`, once for each
+- **Command**: R13's GI On run for Overgrown Street at the spawn with `AXCENITY_RAY_STEP_TIMES=1`, before and after alternated, three times each
+- **Scene and camera**: Overgrown Street at the spawn
+- **Resolution**: 2560 × 1373 in a headless mutter, as R9
+- **Graphics settings**: RP2's `gi-high-hw.json`
+- **Warm-up**: `--bench`'s own
+- **Runs**: as above
+- **Metrics**: the table "Within the frame's thread's sections, by step" (median and p95 of each step), the Ray traced scene section and the frame thread's total, `traced instances` and (after only) `TLAS instances`, fps and 1% low, GPU frame
+- **Output**: a before/after table of the medians; pass when the section drops and no other section or the 1% low gets worse by more than the thresholds (3% median, 5% 1% low)
