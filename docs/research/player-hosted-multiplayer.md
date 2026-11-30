@@ -2,7 +2,7 @@
 
 Paul's request of 2026-11-30: many games don't need a dedicated server and are hosted on one player's computer, so check that this works well, research peer-to-peer or client hosting, and make it work well with Steam. This document is the audit, the decisions and the phases SH0–SH5.
 
-- **Status:** SH1, SH2/SH3 (one PR) and SH4 built. SH0 (this plan and [ADR-0054](../../wiki/Architecture/Architecture-Decisions/ADR-0054-Steam-Is-An-Optional-Platform-Layer-Loaded-At-Run-Time.md)) written. The phases are built in order, one PR each ([§5](#5-phases)).
+- **Status:** all phases built: SH0 (this plan and [ADR-0054](../../wiki/Architecture/Architecture-Decisions/ADR-0054-Steam-Is-An-Optional-Platform-Layer-Loaded-At-Run-Time.md)), SH1, SH2/SH3 (one PR), SH4 and SH5, one PR each in merge order ([§5](#5-phases)). Left: the hand checks ([§7](#7-hand-checks)).
 - **Date:** 2026-11-30
 - **Engine:** `main` at `dbd9ea2`
 - **Relies on:** [ADR-0010](../../wiki/Architecture/Architecture-Decisions/ADR-0010-Listen-Server-Replicas-And-Network-IDs.md) (listen servers), [ADR-0026](../../wiki/Architecture/Architecture-Decisions/ADR-0026-Secure-Game-Connections-And-Relay.md) (secure connections and the relay), [multiplayer-readiness.md](multiplayer-readiness.md) (MP0–MP6a), [networking.md](../architecture/networking.md), the [development policy](../development-policy.md).
@@ -105,7 +105,7 @@ One PR per phase against `main`, opened in merge order. Each updates `docs/archi
 | SH4 | **Lobbies and invites.** Lobby with data, the overlay and `InviteFriends`, join requests in a running game and `+connect_lobby` at start, rich presence `connect`, the lobby check, `steam-lobby:<id>`, `SteamRunning`. | Cloud (fake); **PC and Mac** |
 | SH5 | **Shipping on Steam.** Project Settings' Steam section, Build Game copying the library from the SDK folder named in the editor's settings (never a project), development builds, the guide, the hand-check list. | Cloud; **PC** builds and runs one |
 
-**Hand checks** (Paul's PC and Mac, two Steam accounts, App ID 480 "Spacewar", Valve's test app, until the game has its own): Steam starts and the log names the account; host on the PC, invite from the overlay, accept on the Mac and play; Join Game from the Mac's friends list; start the Mac's game from an invite while it isn't running; a version mismatch refused before connecting; quit the host and see the Mac told why; no Windows Firewall prompt when hosting on Steam; the same game without Steam running still hosts by address.
+**Hand checks:** [§7](#7-hand-checks).
 
 ## 6. Results
 
@@ -153,4 +153,32 @@ Not run in the cloud: loading Valve's real library (`sdk_tests.rs`, with `AXCENI
 | `steam` `tests.rs`, `player` `watch.rs` | `+connect_lobby` lines and arguments; the fake lobby's owner, data, full and gone |
 
 Not checked in the cloud: Valve's real lobby calls and callback offsets, the overlay, and Steam starting the game from an invite. These are the hand checks.
+
+### SH5: shipping on Steam (cloud container, 2026-11-30)
+
+[export.md](../project/export.md), [networking.md](../architecture/networking.md#steam), the guide `documentation/learn/multiplayer.md`. Project Settings > Multiplayer and Steam (relay, App ID, "Also host by address"); Settings > External tools > Steamworks SDK; Build Game copying the target's library and writing `steam_appid.txt` for Development builds; the player starting a build with that file where it is.
+
+| Test | Result |
+|---|---|
+| `editor` `build_game.rs`: a game on Steam built for Windows, macOS and Linux from a fake SDK folder | Each target gets its own library beside the executable (`Contents/MacOS` on a Mac); Development writes `steam_appid.txt` with the App ID (`Contents/Resources` on a Mac), Release doesn't; with no SDK the build finishes with a note naming the setting |
+| `editor` settings `multiplayer.rs` | The App ID typed is a whole number or nothing; anything else says why and isn't saved |
+| `project` `tests.rs` | The relay and Steam are saved in `axcenity.json` and taken out when unset |
+| `steam` `tests.rs` | Each system's library is found in an SDK's `redistributable_bin/<system>` |
+| `editor` docs tests | The new guide reads, its sample opens and the learning path still covers the engine |
+
+Not checked in the cloud: a real build on Windows started from Steam, which is the last hand check.
+
+## 7. Hand checks
+
+On Paul's PC (Windows) and Mac, with two Steam accounts (one signed in on each), App ID 480 ("Spacewar", Valve's test app) until the game has its own, and the Steamworks SDK downloaded from partner.steamgames.com. Nothing here needs benchmarks.
+
+1. **The SDK's library binds.** On the PC, `AXCENITY_STEAM_SDK=<sdk folder> cargo nextest run -p axcenity-steam` runs `sdk_tests.rs`: every function the crate calls is in Valve's library, and Steam starts (or says why). Do the same on the Mac.
+2. **Settings.** In the editor, Settings > External tools > Steamworks SDK: Browse to the SDK; the page says it found Windows', macOS' and Linux' libraries. Project Settings > Multiplayer and Steam: type 480; `axcenity.json` gets `"steam": {"app_id": 480}`.
+3. **Steam starts.** Run the `part` sample with `steam.app_id` 480 from the editor's folder on each computer: the log says `Steam: signed in as <name> (account <id>), App ID 480`. With Steam closed it says `warning: playing without Steam: Steam isn't running…` and the game still plays.
+4. **Host and join by invite.** Host on the PC (`--host`); the log says "Steam lobby ready". From a block or script call `InviteFriends()` (or Shift+Tab, View Friends, Invite); accept on the Mac: it joins and both play. No Windows Firewall prompt on the PC.
+5. **Join Game from the friends list.** With the PC hosting, the Mac's friends list shows Join Game on the PC's account; it joins.
+6. **Start from an invite.** Close the Mac's game; invite again; accepting starts it and it joins (`+connect_lobby`).
+7. **Refusals.** Change the Mac's copy's version in `axcenity.json` and join: refused with "Version mismatch…" before connecting. Quit the host: the Mac says "The server closed the connection."
+8. **Also by address.** With `"also_direct": true`, a third copy without Steam joins the PC by address while the Mac is in over Steam.
+9. **A built game.** File > Build Game for Windows with the Development profile: `steam_api64.dll` and `steam_appid.txt` are beside the game, and it starts by double-click and signs in. Build Release: no `steam_appid.txt`; double-clicking asks Steam to start the game (with App ID 480 Steam starts Spacewar, which is expected).
 
