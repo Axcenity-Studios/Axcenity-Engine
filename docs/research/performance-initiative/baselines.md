@@ -397,3 +397,27 @@ Cloud container (4 vCPU, lavapipe), `bench_ray_scene_preparation` (`renderer/tes
 | **Ray traced scene section** | **7.427, 7.198, 7.698** | **6.695, 6.730, 7.147** |
 
 The section drops about 0.6 ms (−9%, median of runs 7.43 → 6.73). Tables halve; wanted items grow by 0.3 ms because the surfaces of items outside groups are now worked out there, once, rather than while the tables are written. The lavapipe GPU shares these cores, so only the desktop (R14) says what Overgrown Street gains.
+
+### R14: the per-item cut in Overgrown Street (PI-18, #512)
+
+Fedora desktop, before `e2e379d` (#511) against after `f27c9de` (#512's first commit), each in its own worktree; Overgrown Street at the spawn, `gi-high-hw.json`, 2560 × 1373 headless mutter, `AXCENITY_RAY_STEP_TIMES=1`, three runs each alternated, pinned. Median of the runs' medians / p95, ms:
+
+| step | before | after |
+|---|---:|---:|
+| wanted items | 2.296 / 2.479 | 1.852 / 2.034 |
+| mesh BLASes | 0.579 / 0.604 | 0.742 / 0.765 |
+| bending | 0.420 / 0.435 | 0.432 / 0.445 |
+| still groups | 1.627 / 1.891 | 1.646 / 1.833 |
+| layout | 0.937 / 0.966 | 0.936 / 0.967 |
+| tables | 1.295 / 1.512 | 1.255 / 1.403 |
+| TLAS instances | 0.071 / 0.076 | 0.073 / 0.084 |
+| recording | 1.902 / 2.177 | 1.976 / 2.335 |
+| **Ray traced scene section** | **9.208** | **9.083** |
+| Materials | 2.116 | 2.296 (+8.5%) |
+| Motion history | 1.853 | 1.945 (+4.9%) |
+| After the frame | 1.120 | 1.173 (+4.8%) |
+| frame thread, all sections | 27.94 | 28.13 |
+| fps, 1% low | 32.55, 30.23 | 32.45, 30.30 |
+| GPU frame | 25.88 | 25.92 |
+
+113,893 traced items both; 13,894 TLAS instances (after). It doesn't pass: the section drops only 0.12 ms (the cloud's field said 0.70), and three sections it doesn't touch rose by more than 3%. Wanted items gained 0.44 ms, but the mesh lookup remembered for a run of one mesh lost 0.16 (Overgrown's items alternate meshes, so the run's branch can't be foreseen, where the cloud's field had runs of 1,550), and the cut-out rows by look saved nothing here. The wanted list also wrote each item's surface slot (36 bytes) twice a frame though nothing read it: about 8 MB of fresh memory a frame, the likeliest cause of the other sections' rise. The second commit takes the mesh memo out and keeps surfaces only while the Path Traced view reads them; R14 is run again on it. Tables: `/mnt/project-files/perf-results/r14-ray-scene-items.md`, the desktop's `axc-ray-items/target/r14/table.md`.

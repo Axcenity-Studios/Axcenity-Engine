@@ -338,11 +338,14 @@ struct WantedList<'a> {
     holes: Vec<bool>,
     posable: Vec<bool>,
     places: Vec<(u32, u32)>,
+    /// Each one's surface where its group has it, kept only while the
+    /// surfaces are (the Path Traced view): empty otherwise, so a frame
+    /// doesn't write 36 bytes an item for nothing.
     surfaces: Vec<Option<SurfaceRaw>>,
 }
 
 impl<'a> WantedList<'a> {
-    fn with_capacity(count: usize) -> Self {
+    fn with_capacity(count: usize, surfaces: bool) -> Self {
         Self {
             wanted: Vec::with_capacity(count),
             items: Vec::with_capacity(count),
@@ -351,11 +354,11 @@ impl<'a> WantedList<'a> {
             holes: Vec::with_capacity(count),
             posable: Vec::with_capacity(count),
             places: Vec::with_capacity(count),
-            surfaces: Vec::with_capacity(count),
+            surfaces: Vec::with_capacity(if surfaces { count } else { 0 }),
         }
     }
 
-    fn push(&mut self, one: WantedOne<'a>) {
+    fn push(&mut self, one: WantedOne<'a>, surfaces: bool) {
         self.wanted.push(one.wanted);
         self.items.push(one.draw.item);
         self.distances.push(one.distance);
@@ -363,7 +366,9 @@ impl<'a> WantedList<'a> {
         self.holes.push(one.holes);
         self.posable.push(one.posable);
         self.places.push((one.draw.cluster, one.draw.at));
-        self.surfaces.push(one.surface);
+        if surfaces {
+            self.surfaces.push(one.surface);
+        }
     }
 
     fn append(&mut self, part: &Self) {
@@ -709,7 +714,7 @@ impl RayScene {
             let mut list = WantedList::default();
             for draw in part {
                 if let Some(one) = want(draw) {
-                    list.push(one);
+                    list.push(one, surfaces);
                 }
             }
             list
@@ -718,8 +723,10 @@ impl RayScene {
         let list = if parts.len() == 1 {
             parts.pop().unwrap_or_default()
         } else {
-            let mut list =
-                WantedList::with_capacity(parts.iter().map(|part| part.wanted.len()).sum());
+            let mut list = WantedList::with_capacity(
+                parts.iter().map(|part| part.wanted.len()).sum(),
+                surfaces,
+            );
             for part in &parts {
                 list.append(part);
             }
@@ -767,18 +774,10 @@ impl RayScene {
         // found here, so the 25,000 items of a meadow look their mesh up
         // once a frame, not twice.
         let mut ready = Vec::with_capacity(wanted.len());
-        // Items one after another mostly share a mesh (a group's plants):
-        // the last one's answer stands for the next of the same mesh.
-        let mut last: Option<(BlasKey, u64, bool)> = None;
+        // Each item looks its mesh up (R14: remembering the last item's
+        // answer for a run of one mesh cost Overgrown Street 0.16 ms, its
+        // meshes alternating too often for the branch to be foreseen).
         for &(key, gpu, _, _) in &wanted {
-            if let Some((last_key, version, was_ready)) = last
-                && last_key == key
-                && version == gpu.version
-            {
-                waiting += u32::from(!was_ready);
-                ready.push(was_ready);
-                continue;
-            }
             let blas = self.blases.entry(key);
             let entry = match blas {
                 std::collections::hash_map::Entry::Occupied(entry)
@@ -819,7 +818,6 @@ impl RayScene {
                 }
             };
             ready.push(is_ready);
-            last = Some((key, gpu.version, is_ready));
         }
         for (key, gpu) in &to_build {
             if let Some(entry) = self.blases.get_mut(key) {
