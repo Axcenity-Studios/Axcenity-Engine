@@ -376,7 +376,13 @@ fn main() -> Result<()> {
     // engine's data folder (or `--data`), never in the game.
     network.set_secure(!arguments.insecure);
     network.set_data_folder(arguments.data.clone().or_else(axcenity_save::saves_folder));
-    network.set_relay(arguments.relay.clone());
+    // `--relay`, else the relay the game carries (SH1).
+    network.set_relay(
+        arguments
+            .relay
+            .clone()
+            .or_else(|| project.manifest.multiplayer.relay.clone()),
+    );
     // A secured server asks the router to forward its port (MP5b), unless
     // told not to or only measuring.
     network.set_port_mapping(!arguments.no_port_map && arguments.bench.is_none());
