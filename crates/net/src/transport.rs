@@ -15,7 +15,7 @@
 //! has never seen that server secured.
 
 use std::cell::{Cell, RefCell};
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 use std::io;
 use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr, ToSocketAddrs, UdpSocket};
 use std::rc::Rc;
@@ -29,6 +29,8 @@ use renet_netcode::{
     ClientAuthentication, NetcodeClientTransport, NetcodeDisconnectReason, ServerAuthentication,
     ServerConfig,
 };
+
+use axcenity_steam::{ConnectionState, Steam, SteamId};
 
 use crate::host_socket::{HostSocket, relayed_player};
 use crate::relayed::{Fetched, RelayEvent, RelayLink, Route, fetch_by_code};
@@ -223,6 +225,104 @@ pub enum ServerEvent {
 /// theirs at random.
 const FIRST_LOOPBACK: ClientId = u64::MAX;
 
+/// Steam connections' ids count up from here (SH3), above any UDP
+/// client's (those stay under `FIRST_LOOPBACK / 2`).
+const FIRST_STEAM: ClientId = FIRST_LOOPBACK / 2 + 1;
+
+/// What a host tells a Steam player it closes the connection on.
+const SERVER_CLOSED: &str = "The server closed the connection.";
+
+/// A host's peer-to-peer listen socket on Steam (player-hosted SH3): Steam
+/// finds each player's route (direct or through Steam Datagram Relay) and
+/// says which account is on each connection; renet's packets ride its
+/// unreliable messages.
+struct SteamListen {
+    steam: Rc<Steam>,
+    socket: axcenity_steam::ListenSocket,
+    /// Each open connection's renet id and account, by Steam's handle.
+    peers: BTreeMap<axcenity_steam::Connection, (ClientId, SteamId)>,
+    next_id: ClientId,
+    /// At most this many connections at once; more are closed as full.
+    max_connections: usize,
+}
+
+impl SteamListen {
+    /// Takes in what Steam says: new connections accepted (or refused when
+    /// full), connected ones added to renet, closed ones taken out, and the
+    /// packets that arrived.
+    fn update(&mut self, renet: &mut RenetServer) {
+        for change in self.steam.take_connection_changes() {
+            if !change.incoming {
+                continue;
+            }
+            match change.state {
+                ConnectionState::Connecting => {
+                    if self.peers.len() >= self.max_connections {
+                        self.steam.close(change.connection, "The server is full.");
+                    } else if !self.steam.accept(change.connection) {
+                        self.steam.close(
+                            change.connection,
+                            "The server couldn't take the connection.",
+                        );
+                    }
+                }
+                ConnectionState::Connected => {
+                    if !self.peers.contains_key(&change.connection) {
+                        let id = self.next_id;
+                        self.next_id += 1;
+                        self.peers.insert(change.connection, (id, change.peer));
+                        renet.add_connection(id);
+                    }
+                }
+                ConnectionState::Closed(_) => {
+                    if let Some((id, _)) = self.peers.remove(&change.connection) {
+                        renet.remove_connection(id);
+                    }
+                }
+            }
+        }
+        for (&connection, &(id, _)) in &self.peers {
+            for packet in self.steam.receive(connection) {
+                let _ = renet.process_packet_from(&packet, id);
+            }
+        }
+    }
+
+    /// Sends renet's packets, and closes the connections renet ended.
+    fn flush(&mut self, renet: &mut RenetServer, closing: &[ClientId]) {
+        for (&connection, &(id, _)) in &self.peers {
+            if let Ok(packets) = renet.get_packets_to_send(id) {
+                for packet in packets {
+                    self.steam.send(connection, &packet);
+                }
+            }
+        }
+        self.peers.retain(|&connection, &mut (id, _)| {
+            if closing.contains(&id) {
+                self.steam.close(connection, SERVER_CLOSED);
+                renet.remove_connection(id);
+                return false;
+            }
+            true
+        });
+    }
+
+    fn steam_id_of(&self, id: ClientId) -> Option<SteamId> {
+        self.peers
+            .values()
+            .find(|(peer, _)| *peer == id)
+            .map(|(_, account)| *account)
+    }
+
+    fn close_all(&mut self, renet: &mut RenetServer) {
+        for (connection, (id, _)) in std::mem::take(&mut self.peers) {
+            self.steam.close(connection, SERVER_CLOSED);
+            renet.remove_connection(id);
+        }
+        self.steam.stop_listening(self.socket);
+    }
+}
+
 /// The listening end: connections arrive over UDP (unless it's in memory
 /// only) and from loopback clients.
 pub struct Server {
@@ -232,6 +332,8 @@ pub struct Server {
     tokens: Option<(TokenPort, String)>,
     /// Its link to a relay (MP5).
     relay: Option<RelayLink>,
+    /// Its listen socket on Steam (SH3).
+    steam: Option<SteamListen>,
     loopbacks: Vec<(ClientId, Rc<Pipe>)>,
     next_loopback: ClientId,
     /// What the loopback emulates.
@@ -311,6 +413,33 @@ impl Server {
         Ok(())
     }
 
+    /// Also takes players over Steam (player-hosted SH3): a peer-to-peer
+    /// listen socket for the signed-in account, for at most
+    /// `max_connections` at once. Steam encrypts and authenticates these
+    /// connections, so they need no token.
+    pub fn start_steam(&mut self, steam: Rc<Steam>, max_connections: usize) -> io::Result<()> {
+        let socket = steam.listen().map_err(io::Error::other)?;
+        self.steam = Some(SteamListen {
+            steam,
+            socket,
+            peers: BTreeMap::new(),
+            next_id: FIRST_STEAM,
+            max_connections: max_connections.max(1),
+        });
+        Ok(())
+    }
+
+    /// Whether it listens on Steam.
+    pub fn is_on_steam(&self) -> bool {
+        self.steam.is_some()
+    }
+
+    /// The Steam account on a connection that came over Steam, as Steam
+    /// checked it.
+    pub fn steam_id_of(&self, id: ConnectionId) -> Option<SteamId> {
+        self.steam.as_ref()?.steam_id_of(id)
+    }
+
     /// What the relay link reported since the last call.
     pub fn relay_events(&self) -> Vec<RelayEvent> {
         self.relay
@@ -339,6 +468,7 @@ impl Server {
             udp: None,
             tokens: None,
             relay: None,
+            steam: None,
             loopbacks: Vec::new(),
             next_loopback: FIRST_LOOPBACK,
             conditions: Conditions::default(),
@@ -418,6 +548,9 @@ impl Server {
         {
             log::warn!("network: {err}");
         }
+        if let Some(steam) = &mut self.steam {
+            steam.update(&mut self.renet);
+        }
         let renet = &mut self.renet;
         self.loopbacks.retain(|(id, pipe)| {
             if pipe.closed.get() == Some(Closed::ByClient) {
@@ -448,11 +581,14 @@ impl Server {
 
     /// Sends everything queued, to every connection.
     pub fn flush(&mut self) {
-        if let Some(udp) = &mut self.udp {
-            udp.send_packets(&mut self.renet);
+        // Steam's and the loopback's packets go first: the UDP socket sends
+        // whatever is left for every connection, and drops what isn't one
+        // of its own.
+        let closing = self.renet.disconnections_id();
+        if let Some(steam) = &mut self.steam {
+            steam.flush(&mut self.renet, &closing);
         }
         let renet = &mut self.renet;
-        let closing = renet.disconnections_id();
         self.loopbacks.retain(|(id, pipe)| {
             if let Ok(packets) = renet.get_packets_to_send(*id) {
                 pipe.to_client.send(pipe, packets);
@@ -464,6 +600,9 @@ impl Server {
             }
             true
         });
+        if let Some(udp) = &mut self.udp {
+            udp.send_packets(&mut self.renet);
+        }
     }
 
     pub fn send(&mut self, id: ConnectionId, channel: Channel, message: Vec<u8>) {
@@ -492,6 +631,9 @@ impl Server {
     /// Where a connection comes from, for the log: its address, or "the
     /// relay".
     pub fn describe(&self, id: ConnectionId) -> Option<String> {
+        if let Some(account) = self.steam_id_of(id) {
+            return Some(format!("Steam account {}", account.account_id()));
+        }
         let address = self.address_of(id)?;
         Some(match relayed_player(address) {
             Some(player) => format!("the relay (player {player})"),
@@ -506,12 +648,20 @@ impl Server {
             udp.disconnect_all(&mut self.renet);
         }
         self.flush();
+        if let Some(mut steam) = self.steam.take() {
+            steam.close_all(&mut self.renet);
+        }
     }
 }
 
 enum Link {
     Udp(Box<NetcodeClientTransport>, SocketAddr),
     Loopback(Rc<Pipe>),
+    /// A connection to a host's Steam account (SH3).
+    Steam {
+        steam: Rc<Steam>,
+        connection: axcenity_steam::Connection,
+    },
     /// Getting a connect token from the server's token port on a thread.
     Fetching {
         answer: Receiver<Result<Fetched, FetchError>>,
@@ -621,6 +771,22 @@ impl Client {
         })
     }
 
+    /// Starts joining the game hosted by the Steam account `host` (SH3):
+    /// Steam finds the way, directly or through its relay network, and
+    /// encrypts the connection.
+    pub fn join_steam(steam: Rc<Steam>, host: SteamId) -> io::Result<Client> {
+        let connection = steam.connect(host).map_err(io::Error::other)?;
+        let mut renet = RenetClient::new(connection_config());
+        renet.set_connecting();
+        Ok(Client {
+            renet,
+            link: Link::Steam { steam, connection },
+            secured: true,
+            route: Some(Route::Steam),
+            ended: None,
+        })
+    }
+
     /// How it reached the server: `None` on the loopback, while getting a
     /// token, and unsecured.
     pub fn route(&self) -> Option<Route> {
@@ -702,6 +868,26 @@ impl Client {
                     self.ended = Some(reason);
                 }
             }
+            Link::Steam { steam, connection } => {
+                for change in steam.take_connection_changes() {
+                    if change.connection != *connection {
+                        continue;
+                    }
+                    match change.state {
+                        ConnectionState::Connecting => {}
+                        ConnectionState::Connected => self.renet.set_connected(),
+                        ConnectionState::Closed(why) => {
+                            if self.ended.is_none() {
+                                self.renet.disconnect_due_to_transport();
+                                self.ended = Some(why);
+                            }
+                        }
+                    }
+                }
+                for packet in steam.receive(*connection) {
+                    self.renet.process_packet(&packet);
+                }
+            }
             Link::Loopback(pipe) => {
                 if pipe.closed.get() == Some(Closed::ByServer) && self.ended.is_none() {
                     self.renet.disconnect_due_to_transport();
@@ -728,6 +914,13 @@ impl Client {
             Link::Loopback(pipe) => {
                 let packets = self.renet.get_packets_to_send();
                 pipe.to_server.send(pipe, packets);
+            }
+            Link::Steam { steam, connection } => {
+                if self.renet.is_connected() {
+                    for packet in self.renet.get_packets_to_send() {
+                        steam.send(*connection, &packet);
+                    }
+                }
             }
         }
     }
@@ -768,6 +961,7 @@ impl Client {
             Link::Fetching { .. } => {}
             Link::Udp(transport, _) => transport.disconnect(),
             Link::Loopback(pipe) => pipe.closed.set(Some(Closed::ByClient)),
+            Link::Steam { steam, connection } => steam.close(*connection, "They left the game."),
         }
         self.renet.disconnect();
         self.ended = Some("You left the game.".to_owned());
