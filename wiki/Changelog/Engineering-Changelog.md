@@ -13,6 +13,7 @@ Architecture-level changes, newest first. Not every commit: the ones that change
 
 ## 2026-11-30
 
+- **Play in a window** (Paul's request): the Play menu (a caret after Play) plays the game in the Scene View, a Window, Fullscreen or Windowed fullscreen, remembered between runs. Still the in-process Play of [ADR-0017](../Architecture/Architecture-Decisions/ADR-0017-Editor-Play-In-Process-On-A-Cloned-World.md): the viewport draws into an immediate egui viewport of its own, which the game hears keys and mouse from (`play/window.rs`, `app/game_window.rs`, `docs/architecture/play-mode.md`).
 - **Terrain macro variation** (realism pass RP4): TerrainLayer `MacroVariation` drifts each layer's colour and roughness in large patches (`docs/terrain.md`).
 - **The camera's reflection probe** (realism pass RP5): a reflection probe that follows the camera, one 128² face of its cube drawn a frame inside the main renderer with the frame's own meshes, textures and pipelines (no second scene), reflected wherever no baked probe's box is; on at Ultra (`camera_reflection_probe`, `docs/rendering/sky.md`).
 
