@@ -133,8 +133,11 @@ pub(super) struct FrameUniform {
     /// normals.
     pub(super) view: [[f32; 4]; 4],
     /// How strongly screen-space ambient occlusion darkens ambient light (0
-    /// while it's off), then unused, then 1 over the scene's width and
-    /// height in pixels, to find a pixel's place in the occlusion texture.
+    /// while it's off), then 1 to shade with its bent normal and coloured
+    /// bounce (0.75 bent normal only, `AXCENITY_NO_AO_BOUNCE`; 0 neither,
+    /// `AXCENITY_NO_GROUNDING`), then 1 over the scene's
+    /// width and height in pixels, to find a pixel's place in the occlusion
+    /// texture.
     pub(super) ambient_occlusion: [f32; 4],
     /// 1 while the environment maps are on, the reflection cubemap's last
     /// mip level, 1 when the sky is an image, and the image's width.
@@ -153,7 +156,9 @@ pub(super) struct FrameUniform {
     /// point shadow map (see [`LightRaw::shadow`]).
     pub(super) point_shadows: [[[f32; 4]; 4]; MAX_POINT_SHADOW_VIEWS],
     /// 1 while contact shadows are drawn, how far toward a light they look
-    /// in studs, and how thick what's on screen is taken to be, then unused.
+    /// in studs, how thick what's on screen is taken to be, and 1 for the
+    /// search packed near the surface with a thickness that grows (0 with
+    /// `AXCENITY_NO_GROUNDING`: even steps, one thickness).
     pub(super) contact: [f32; 4],
     /// How many light probe volumes are drawn, then 1 to leave the sun's
     /// disc out of the sky (while baking light probes, whose sun lights
@@ -279,10 +284,18 @@ pub(super) const FXAA_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Un
 pub(super) const UPSCALE_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 /// The prepass's view-space normals, which ambient occlusion reads.
 pub(super) const NORMAL_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
-/// Ambient occlusion: 1 in the open, toward 0 in corners.
-pub(super) const OCCLUSION_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::R8Unorm;
-/// How far around a point ambient occlusion looks for what hides it, in studs.
+/// Ambient occlusion: r 1 in the open, toward 0 in corners; g and b the
+/// way the open sky lies (the bent normal, see ssao.wgsl), a how little
+/// that counts.
+pub(super) const OCCLUSION_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
+/// How far around a point ray traced (and classic screen-space) ambient
+/// occlusion looks for what hides it, in studs.
 pub(super) const OCCLUSION_RADIUS: f32 = 1.5;
+/// How far around a point horizon-based ambient occlusion looks for what
+/// stands over it, in studs: far enough that a building or a truck darkens
+/// the ground beside it. Near the camera it covers less (ssao.wgsl's
+/// `MAX_SCREEN_RADIUS`).
+pub(super) const HORIZON_RADIUS: f32 = 4.0;
 
 /// How many blur levels bloom uses at render scale 1, each half the size of
 /// the one before. Whatever the scale, the last is this many halvings of the
@@ -328,13 +341,19 @@ pub(super) const MAX_POINT_SHADOW_VIEWS: usize = MAX_POINT_SHADOWS * POINT_SHADO
 /// its angle: a little over 90° wide, so filtering at a face's edge stays
 /// inside it.
 pub(super) const POINT_SHADOW_SPREAD: f32 = 1.05;
-/// How far contact shadows look toward a light, in studs. They're for the
-/// small gaps the shadow maps miss, so it's short.
-pub(super) const CONTACT_SHADOW_LENGTH: f32 = 1.0;
-/// How thick contact shadows take what's on screen to be, in studs: a step
-/// of the search behind a surface by more than this has passed behind it,
-/// not into it.
+/// How far contact shadows look toward a light, in studs: far enough to
+/// reach the underside of a truck or a porch, with their steps packed
+/// close to the surface (lighting.wgsl's `contact_visibility`).
+pub(super) const CONTACT_SHADOW_LENGTH: f32 = 4.0;
+/// How thick contact shadows take what's on screen to be at the surface, in
+/// studs: a step of the search behind a surface by more than this has
+/// passed behind it, not into it. It grows along the search
+/// (lighting.wgsl's `CONTACT_THICKENING`), as what's far out is mostly
+/// something big.
 pub(super) const CONTACT_SHADOW_THICKNESS: f32 = 0.5;
+/// Contact shadows before RP1 (`AXCENITY_NO_GROUNDING`): 1 stud, 12 even
+/// steps, the same thickness all along.
+pub(super) const CLASSIC_CONTACT_SHADOW_LENGTH: f32 = 1.0;
 
 /// Post-processing settings for the shader. Must match `Post` in post.wgsl.
 #[repr(C)]
@@ -433,7 +452,9 @@ pub(super) struct OcclusionUniform {
     /// Turns view space to clip space, and back.
     pub(super) projection: [[f32; 4]; 4],
     pub(super) inv_projection: [[f32; 4]; 4],
-    /// Samples per pixel, the radius in studs, then unused.
+    /// Lines across the screen per pixel (classic occlusion: samples), the
+    /// ray traced and classic radius, the horizons' radius (both in studs),
+    /// and steps along each half line.
     pub(super) settings: [f32; 4],
 }
 
@@ -577,8 +598,8 @@ pub(super) struct GpuMesh {
     pub(super) cap_index_count: u32,
     /// Its corners, for [`RenderStats::vertices`](crate::RenderStats::vertices).
     pub(super) vertex_count: u32,
-    /// 16-bit for the built-in shapes, 32-bit for callers' meshes, which
-    /// can have more than 65,536 corners.
+    /// 16-bit for the built-in shapes and for callers' meshes of up to
+    /// 65,536 corners (`gpu::index_format_for`), 32-bit for larger ones.
     pub(super) index_format: wgpu::IndexFormat,
     /// The caller's [`MeshSource::version`] these vertices are of.
     pub(super) version: u64,
@@ -805,6 +826,21 @@ pub(super) fn material_sampler(
         anisotropy_clamp: anisotropy(quality),
         ..Default::default()
     })
+}
+
+/// `AXCENITY_NO_GROUNDING` set: ambient occlusion and contact shadows as
+/// they were before RP1 (point-sampled occlusion over 1.5 studs, no bent
+/// normals or coloured bounce, 1-stud contact shadows), to compare the two.
+pub(super) fn grounding_off() -> bool {
+    static OFF: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *OFF.get_or_init(|| std::env::var_os("AXCENITY_NO_GROUNDING").is_some())
+}
+
+/// `AXCENITY_NO_AO_BOUNCE` set: RP1's ambient occlusion and contact shadows
+/// without its coloured multi-bounce, to see what the bounce alone gives.
+pub(super) fn ao_bounce_off() -> bool {
+    static OFF: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *OFF.get_or_init(|| std::env::var_os("AXCENITY_NO_AO_BOUNCE").is_some())
 }
 
 /// One uploaded mesh per [`Shape`].
@@ -1323,6 +1359,8 @@ pub(super) struct ScenePipeline {
     /// Whether frames are timed while there's a timer: on unless a host
     /// turns it off (the player times only while someone is looking).
     pub(super) time_gpu: bool,
+    /// Dynamic resolution's controller while it's on (PI-4).
+    pub(super) steer: Option<ResolutionSteer>,
     /// Times each frame to its finished picture, while a benchmark asks
     /// (renderer/latency.rs).
     pub(super) latency: Option<latency::LatencyWatch>,

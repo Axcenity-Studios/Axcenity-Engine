@@ -86,6 +86,45 @@ impl HostSocket {
         }
     }
 
+    /// Waits up to `timeout` for a packet to arrive, leaving it for
+    /// [`HostSocket::update`]: true if one did. The socket blocks only for
+    /// this wait, the host's rest between frames (performance initiative
+    /// PI-1b); it is non-blocking again before this returns, or the error
+    /// says it couldn't be, and the host must stop rather than block in a
+    /// frame.
+    pub fn wait_for_packet(&self, timeout: Duration) -> io::Result<bool> {
+        if timeout.is_zero() {
+            return Ok(false);
+        }
+        self.socket.set_read_timeout(Some(timeout))?;
+        self.socket.set_nonblocking(false)?;
+        let mut probe = [0; 1];
+        let peeked = self.socket.peek_from(&mut probe);
+        // Twice, should the first fail: a blocking socket would hang the
+        // next frame's `recv_from`.
+        self.socket
+            .set_nonblocking(true)
+            .or_else(|_| self.socket.set_nonblocking(true))?;
+        Ok(match peeked {
+            Ok(_) => true,
+            // Nothing came in time.
+            Err(err)
+                if matches!(
+                    err.kind(),
+                    io::ErrorKind::WouldBlock
+                        | io::ErrorKind::TimedOut
+                        | io::ErrorKind::Interrupted
+                ) =>
+            {
+                false
+            }
+            // Anything else means something arrived (Windows reports a
+            // datagram longer than the probe as an error, and resets): the
+            // frame's `update` deals with it.
+            Err(_) => true,
+        })
+    }
+
     /// Advances netcode by `elapsed` and takes in every packet that came.
     pub fn update(&mut self, elapsed: Duration, server: &mut RenetServer) -> io::Result<()> {
         self.netcode.update(elapsed);
@@ -223,5 +262,35 @@ mod tests {
         }
         assert_eq!(relayed_player("203.0.113.4:47800".parse().unwrap()), None);
         assert_eq!(relayed_player("[2001:db8::1]:47800".parse().unwrap()), None);
+    }
+
+    #[test]
+    fn a_rest_ends_when_a_packet_comes_and_leaves_the_socket_non_blocking() {
+        use std::time::Instant;
+        let mut server = crate::transport::Server::listen(0, 4).unwrap();
+        let port = server.port().unwrap();
+        let started = Instant::now();
+        assert!(!server.wait_for_packet(Duration::from_millis(50)).unwrap());
+        assert!(started.elapsed() >= Duration::from_millis(40));
+        assert!(!server.wait_for_packet(Duration::ZERO).unwrap());
+
+        let sender = UdpSocket::bind("127.0.0.1:0").unwrap();
+        let sending = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(50));
+            sender.send_to(b"not netcode", ("127.0.0.1", port)).unwrap();
+        });
+        let started = Instant::now();
+        assert!(server.wait_for_packet(Duration::from_secs(5)).unwrap());
+        assert!(
+            started.elapsed() < Duration::from_secs(2),
+            "woke when it came"
+        );
+        sending.join().unwrap();
+        // The frame takes the packet, and finds nothing more without
+        // waiting: a socket left blocking would wait out its timeout here.
+        let started = Instant::now();
+        server.update(Duration::from_millis(1));
+        server.update(Duration::from_millis(1));
+        assert!(started.elapsed() < Duration::from_secs(1));
     }
 }

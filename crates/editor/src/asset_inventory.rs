@@ -657,6 +657,12 @@ impl AssetInventory {
             let width = ui.available_width();
             let (rect, response) =
                 ui.allocate_exact_size(egui::vec2(width, 40.0), egui::Sense::click());
+            widgets::describe(
+                &response,
+                egui::WidgetType::SelectableLabel,
+                Some(selected),
+                &item.name,
+            );
             widgets::paint_hover(ui, rect, &response, selected, theme::radius::CARD);
             let painter = ui.painter_at(rect);
             let left = rect.min.x + 8.0;

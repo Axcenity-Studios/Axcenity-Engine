@@ -1075,6 +1075,17 @@ impl StartScreen {
         self.reference.look_up(name);
     }
 
+    /// Opens `page` of the documentation (its path in `documentation/`) at
+    /// the heading `anchor`, for Help > Learn. False when there's no such
+    /// page.
+    pub fn open_page(&mut self, page: &str, anchor: &str) -> bool {
+        let Some(index) = docs::library().index_of(page) else {
+            return false;
+        };
+        let _ = self.follow_doc(Some(DocAction::Open(index, Some(anchor.to_owned()))));
+        true
+    }
+
     /// Help > Learn: the Learn, Documentation and API Reference pages in a window over the
     /// open project, at the same place as on the start screen. `project` is
     /// the open project's folder. Returns a tutorial's sample to open.
