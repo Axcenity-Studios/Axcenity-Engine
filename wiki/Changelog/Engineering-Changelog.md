@@ -20,7 +20,9 @@ Architecture-level changes, newest first. Not every commit: the ones that change
 - **Terrain macro variation** (realism pass RP4): TerrainLayer `MacroVariation` drifts each layer's colour and roughness in large patches (`docs/terrain.md`).
 - **The camera's reflection probe** (realism pass RP5): a reflection probe that follows the camera, one 128² face of its cube drawn a frame inside the main renderer with the frame's own meshes, textures and pipelines (no second scene), reflected wherever no baked probe's box is; on at Ultra (`camera_reflection_probe`, `docs/rendering/sky.md`).
 
-- **Rain, snow and footprints under trees and at edges**: the weather's sky rays pass through plants' crowns (`RayHit::leaves`), so the ground under trees gets some rain, thin patchy snow, fewer drops and drips from the leaves; partial snow and wetness lie in ragged patches instead of an even grey coat; rain thins across a WeatherVolume's `BlendDistance`; a foot prints only while it bears weight, where it was planted, and terrain corners sink only where the ground is trodden (`docs/rendering/weather.md`).
+- **Rain, snow and footprints under trees and at edges**: the weather's sky rays pass through plants' crowns (`RayHit::plant`), so the ground under trees gets some rain, thin patchy snow, fewer drops and drips from the leaves; partial snow and wetness lie in ragged patches instead of an even grey coat; rain thins across a WeatherVolume's `BlendDistance`; a foot prints only while it bears weight, where it was planted, and terrain corners sink only where the ground is trodden (`docs/rendering/weather.md`).
+
+- **Snow among plants and winter ground**: snow drifts against tree trunks (the plant's foot from `RayHit::plant` stands in the drift field), settles between grass blades and round stems up to the snow's surface (`snow_among_blades`, ground height from the weather field), lies in patches of real depth where only a share reaches (`snow_patch_depth`, `snow_ground_lift`), and the bare ground between them on terrain is dark mud and dead leaves (`docs/rendering/weather.md`).
 
 ## 2026-11-29
 
