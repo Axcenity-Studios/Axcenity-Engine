@@ -1759,6 +1759,7 @@ impl App {
                         steering.is_some(),
                     );
                     context.notes.push(renderer.pipelines_note());
+                    context.notes.push(renderer.stats().memory_note());
                 }
                 match axcenity_perf_report::save_bench(bench, folder, context) {
                     Ok(path) => logs::line(
