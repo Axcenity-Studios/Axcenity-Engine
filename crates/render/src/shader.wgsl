@@ -403,12 +403,12 @@ fn vs_shadow_cut_out(
 }
 
 // `texture` at `uv` from the mip level its footprint asks for, with no
-// anisotropic filtering (an explicit level takes none): the shadow maps'
-// cut-outs keep the coverage and cost they had before items' textures were
-// filtered anisotropically (RP10). Filtering leaf cards seen edge-on from
-// the sun cost 1.3 ms in Overgrown Street's shadow pass and changed how
-// much of each card casts; the camera's own passes keep it, as the prepass
-// and the scene pass must test cut-outs alike.
+// anisotropic filtering (an explicit level takes none). Every cut-out test
+// (opacity, in the shadow maps, the prepass and the scene pass alike) reads
+// it, so cut-outs keep the coverage and cost they had before items' colours
+// were filtered anisotropically (RP10): filtering leaf cards seen edge-on
+// cost 1.3 ms in Overgrown Street's shadow pass and changed how much of
+// each card was left. Only colour and the other maps are filtered 4×.
 fn isotropic_sample(texture: texture_2d<f32>, uv: vec2<f32>) -> vec4<f32> {
     let size = vec2<f32>(textureDimensions(texture));
     let across = dpdx(uv * size);
@@ -538,7 +538,10 @@ fn standard_surface(input: SurfaceInput) -> Surface {
     let metalness_texel = textureSample(metalness_texture, material_sampler, uv);
     let roughness_texel = textureSample(roughness_texture, material_sampler, uv);
     let emissive_texel = textureSample(emissive_texture, material_sampler, uv);
-    let opacity_texel = textureSample(opacity_texture, material_sampler, uv);
+    // Opacity is read with no anisotropic filtering, as every cut-out test
+    // reads it (`isotropic_sample`).
+    let alpha = isotropic_sample(base_color_texture, uv).a;
+    let opacity_texel = isotropic_sample(opacity_texture, uv);
     let opacity_map = map_value(opacity_texel, maps.opacity, maps.invert.w);
     var out: Surface;
     out.base_color = input.color * texel.rgb;
@@ -553,7 +556,7 @@ fn standard_surface(input: SurfaceInput) -> Surface {
     out.roughness = input.roughness * map_value(roughness_texel, maps.roughness, maps.invert.y);
     out.normal = surface_normal(input.normal, input.tangent, uv);
     out.emissive = input.emissive * emissive_texel.rgb;
-    out.opacity = input.opacity * mix(texel.a, opacity_map, maps.settings.w);
+    out.opacity = input.opacity * mix(alpha, opacity_map, maps.settings.w);
     // Skin's pores and fine lines (skin.wgsl), finer than its maps, under
     // any makeup. `maps` is uniform, so every pixel takes the same branch.
     if maps.shading.x == SHADING_SKIN && maps.settings.x > 0.0 {
@@ -766,8 +769,8 @@ fn far_cut_threshold(cutoff: f32, blur: f32, pixel: vec2<f32>) -> f32 {
 // A cut-out surface's opacity at this pixel, as `standard_surface` and
 // `fs_main` work it out.
 fn cut_out_opacity(in: VertexOut) -> f32 {
-    let texel = textureSample(base_color_texture, material_sampler, in.uv);
-    let opacity_texel = textureSample(opacity_texture, material_sampler, in.uv);
+    let texel = isotropic_sample(base_color_texture, in.uv);
+    let opacity_texel = isotropic_sample(opacity_texture, in.uv);
     let opacity_map = map_value(opacity_texel, maps.opacity, maps.invert.w);
     return in.base_color.a * mix(texel.a, opacity_map, maps.settings.w);
 }
