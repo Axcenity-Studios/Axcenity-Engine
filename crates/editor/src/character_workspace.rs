@@ -591,8 +591,6 @@ impl CharacterWorkspace {
         self.autosave.untouched = None;
         self.animators.clear();
         self.applied = None;
-        // A tile tried on belongs to the character it was tried on.
-        self.browser.end_preview();
         // Held versions belong to the character they were held of.
         self.clear_comparison();
         self.sync_preview_face(true);
@@ -631,8 +629,6 @@ impl CharacterWorkspace {
     /// Changes the description as one undo step and shows it. A drag that
     /// was open is closed first.
     pub fn edit(&mut self, change: impl FnOnce(&mut Description)) {
-        // A tile tried on gives way to any change of the character.
-        let previewing = self.drop_preview();
         self.history.commit(&self.description);
         let before = self.description.clone();
         let mut changed = before.clone();
@@ -647,7 +643,7 @@ impl CharacterWorkspace {
             } else {
                 self.history.record(before, &self.description)
             };
-        if recorded || previewing {
+        if recorded {
             self.refresh();
         }
     }
@@ -655,7 +651,6 @@ impl CharacterWorkspace {
     /// A change that is part of a gesture: a drag's changes are one undo
     /// step, closed by its [`Gesture::Commit`]; nothing changed, no step.
     pub fn transact(&mut self, change: impl FnOnce(&mut Description), gesture: Gesture) {
-        self.drop_preview();
         self.history.begin(&self.description);
         let mut changed = self.description.clone();
         change(&mut changed);
@@ -681,11 +676,8 @@ impl CharacterWorkspace {
 
     /// Ends a drag going back to where it started.
     pub fn cancel_edit(&mut self) {
-        let previewing = self.drop_preview();
         if let Some(start) = self.history.cancel() {
             self.description = start;
-            self.refresh();
-        } else if previewing {
             self.refresh();
         }
     }
@@ -947,21 +939,15 @@ impl CharacterWorkspace {
     }
 
     pub fn undo(&mut self) {
-        let previewing = self.drop_preview();
         if let Some(before) = self.history.undo(self.description.clone()) {
             self.description = before;
-            self.refresh();
-        } else if previewing {
             self.refresh();
         }
     }
 
     pub fn redo(&mut self) {
-        let previewing = self.drop_preview();
         if let Some(after) = self.history.redo(self.description.clone()) {
             self.description = after;
-            self.refresh();
-        } else if previewing {
             self.refresh();
         }
     }
@@ -1080,7 +1066,6 @@ impl CharacterWorkspace {
     /// pictures): its undo is left alone.
     pub(crate) fn show_only(&mut self, description: Description) {
         let library = self.library();
-        self.browser.end_preview();
         self.description = adopt(description, &library).0;
         self.animators.clear();
         self.applied = None;
