@@ -324,3 +324,9 @@ The choices of `Enum.RayTracedReflections`.
 
 Items: `Off`, `Low`, `Medium`, `High`
 
+## Enum.RayTracedShadowResolution
+
+The choices of `Enum.RayTracedShadowResolution`.
+
+Items: `Full`, `Half`
+

@@ -13,6 +13,7 @@
 //! machine ([`TREE_GENERATOR_VERSION`] changes when the output does).
 
 pub mod leaves;
+pub mod looks;
 pub mod mesher;
 mod paint;
 pub mod recipe;
@@ -25,6 +26,7 @@ use axcenity_assets::{AlphaMode, Model, ModelError, ModelMaterial, Primitive};
 use glam::Vec3;
 
 pub use leaves::Crown;
+pub use looks::{BARK_LOOKS, BarkLook, HEIGHT_RANGE, LEAF_LOOKS, LeafLook};
 pub use mesher::{TreeLevel, TreeMesh};
 pub use recipe::{
     Bark, BranchLevel, Curve, Leaves, LodDetail, MeshDetail, Preset, TreeRecipe, Trunk, textures,
