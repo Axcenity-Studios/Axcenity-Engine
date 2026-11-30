@@ -361,6 +361,9 @@ pub struct ViewportScene<'a> {
     pub chat: Option<ChatView>,
     /// The ProximityPrompts that show during Play, drawn over the game UI.
     pub prompts: Vec<axcenity_ui::PromptView>,
+    /// The game menu is open during Play (`GuiService.MenuIsOpen`), so the
+    /// hotbar, chat, leaderboard and prompts aren't drawn over it.
+    pub menu_open: bool,
     /// The cursor over a ClickDetector during Play (a CSS cursor name).
     pub click_cursor: Option<String>,
     /// The Developer Console and its `fps` readout during Play (Phase 71),
@@ -1209,6 +1212,7 @@ impl Viewport {
             leaderboard,
             chat,
             prompts,
+            menu_open,
             click_cursor,
             console,
             light_cones,
@@ -1649,6 +1653,7 @@ impl Viewport {
                     .as_ref()
                     .map(|(lines, typing)| (lines.as_slice(), typing.as_deref())),
                 prompts: &prompts,
+                menu_open,
             },
             stylesheets,
             &camera,

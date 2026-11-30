@@ -90,6 +90,7 @@ Source and tests win when a doc is wrong. Update the topic file you used.
 | Setting up an AI assistant with a project (user guide: `--mcp --check`, client configs, profiles, local models, troubleshooting) | [mcp/README.md](mcp/README.md) |
 | MCP measurements: definition tokens, result sizes, workflows, latency, S10k, small local models, the confusing-tool review | [mcp/benchmarks.md](mcp/benchmarks.md) |
 | In-game UI, the string table and languages | [ui.md](ui.md) |
+| The default game menu (the templates' `GameMenu`: pause rail, Settings pages bound to settings by row name, Players, Leave; `menu.css`, `MenuSettings.module.lua`) | [project/templates.md](project/templates.md) |
 | Terrain algorithms | [terrain.md](terrain.md) |
 
 Product scope is one story in `prd/`. The roadmap is one phase in `plans/`. Don't open either file in full.
