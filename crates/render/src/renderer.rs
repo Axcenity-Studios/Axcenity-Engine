@@ -50,7 +50,7 @@ pub use gpu_timer::{DrawnPart, FramePass, PartPass, PartTimes, RayStep, part_lab
 pub use path_tracer::MOST_PATHS as PATH_TRACED_MOST_PATHS;
 pub use posing::PosingStats;
 pub use probe_bake::{BakedProbe, LIGHT_PROBE_BAKE_SIZE, LightProbeBaker, PROBE_BAKE_SIZE};
-pub use ray_tracing::RayTracingStats;
+pub use ray_tracing::{RayCpuStep, RayTracingStats};
 pub use surface_shaders::{ShaderError, SurfaceShader};
 
 mod atmosphere_sky;
@@ -243,6 +243,11 @@ pub struct RenderStats {
     /// [`RayStep::ALL`]'s order, while `AXCENITY_RAY_STEP_TIMES` times
     /// them apart (`None` otherwise).
     pub ray_step_times: [Option<Duration>; RayStep::COUNT],
+    /// The frame's thread's time for each step of preparing the ray traced
+    /// scene, in [`RayCpuStep::ALL`]'s order, while
+    /// `AXCENITY_RAY_STEP_TIMES` is set (`None` otherwise, and while
+    /// nothing traces rays): the "Ray traced scene" section, step by step.
+    pub ray_cpu_times: [Option<Duration>; RayCpuStep::COUNT],
     /// Casters and triangles drawn into each cascade this frame.
     pub cascade_casters: [u32; SHADOW_CASCADE_COUNT],
     pub cascade_triangles: [u64; SHADOW_CASCADE_COUNT],
