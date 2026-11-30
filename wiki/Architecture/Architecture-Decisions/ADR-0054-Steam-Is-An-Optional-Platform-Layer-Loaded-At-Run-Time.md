@@ -51,4 +51,4 @@ Steam is an optional platform layer in a new crate, `axcenity-steam`, which load
 
 ## Implementation references
 
-- Plan: `docs/research/player-hosted-multiplayer.md` phases SH2 (the crate), SH3 (the transport), SH4 (lobbies and invites), SH5 (Build Game)
+- Plan: `docs/research/player-hosted-multiplayer.md` phases SH2 (the crate), SH3 (the transport), SH4 (lobbies and invites), SH5 (Project Settings and Build Game), all built
