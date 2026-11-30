@@ -179,6 +179,13 @@ impl ScenePipeline {
             },
         ];
         entries.extend((3..=9).map(texture_entry));
+        // The cut-out tests' sampler, with no anisotropic filtering.
+        entries.push(wgpu::BindGroupLayoutEntry {
+            binding: 10,
+            visibility: wgpu::ShaderStages::FRAGMENT,
+            ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+            count: None,
+        });
         let material_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("material"),
             entries: &entries,
@@ -186,18 +193,9 @@ impl ScenePipeline {
         // Cut-out casters' shadows, through their texture's holes.
         let shadow_cut_out_pipeline =
             create_shadow_pipeline(&device, &shadow_layout, &skinning, Some(&material_layout));
-        // glTF's default: smooth, blending between mipmap levels, and
-        // repeating past the edges.
-        let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
-            label: Some("material textures"),
-            address_mode_u: wgpu::AddressMode::Repeat,
-            address_mode_v: wgpu::AddressMode::Repeat,
-            address_mode_w: wgpu::AddressMode::Repeat,
-            mag_filter: wgpu::FilterMode::Linear,
-            min_filter: wgpu::FilterMode::Linear,
-            mipmap_filter: wgpu::MipmapFilterMode::Linear,
-            ..Default::default()
-        });
+        let settings = GraphicsSettings::default();
+        let graphics = settings.effective(&capabilities);
+        let sampler = material_samplers(&device, graphics.texture_quality);
         let (texture_bytes, mesh_bytes) = (GpuBytes::default(), GpuBytes::default());
         let white_texture = create_texture(
             &device,
@@ -215,8 +213,6 @@ impl ScenePipeline {
             maps_uniform_of(&MaterialKey::default()),
         );
 
-        let settings = GraphicsSettings::default();
-        let graphics = settings.effective(&capabilities);
         let samples = graphics.anti_aliasing.samples();
         let cloud_trace = cloud_trace::CloudTrace::new(&device);
         let (sky_pipeline, item_pipelines, outline_pipeline, prefill_pipelines) = scene_pipelines(
@@ -636,6 +632,9 @@ impl ScenePipeline {
         }
         self.fit_targets();
         if self.graphics.texture_quality != old_quality {
+            // Materials are bound with the sampler, whose filtering follows
+            // the texture quality (RP10).
+            self.sampler = material_samplers(&self.device, self.graphics.texture_quality);
             self.materials.clear();
             self.textures.clear();
             self.sprites.forget(|_| false);
@@ -817,7 +816,11 @@ impl ScenePipeline {
             self.bind_frame();
         }
         let ray_gi_batch = match &mut self.ray_gi {
-            Some(gi) => gi.plan(&self.queue, &self.light_probes, &self.graphics),
+            Some(gi) => gi.plan(
+                (&self.device, &self.queue),
+                (&self.light_probes, &planned_lights.lights),
+                &self.graphics,
+            ),
             None => None,
         };
         // Otherwise, with real-time GI, a few of their probes are traced
@@ -1343,9 +1346,7 @@ impl ScenePipeline {
         // the frame reads them, so its other borrows can stay (a frame
         // that fails loses them, and the next works them out again).
         let mut clusters = std::mem::take(&mut self.clusters);
-        if self.frame.is_multiple_of(60) {
-            clusters.forget_unused(self.frame);
-        }
+        clusters.forget_unused(self.frame);
         let groups = clusters.of(&groups, self.frame);
         cpu.lap(CpuSection::Lods);
         // Each draw's material binding, worked out once for the uploads
@@ -1487,6 +1488,9 @@ impl ScenePipeline {
         }
         cpu.lap(CpuSection::Posing);
         // What moved since last frame, for the motion vectors.
+        if self.frame_targets.temporal.is_some() {
+            self.history.note_groups(&list.chunks);
+        }
         let moved = self.frame_targets.temporal.as_ref().map(|_| {
             let (posing, foliage) = (&self.posing, &self.foliage);
             let moved = self.history.moved(
@@ -1789,6 +1793,7 @@ impl ScenePipeline {
                 frame_uniform.clock,
             ),
             (&draws, &groups, &self.posing),
+            timer.filter(|timer| timer.splits_ray_steps()),
         );
         cpu.lap(CpuSection::RayScene);
         // Without ray queries, GI's rays walk a scene built in software.
@@ -2214,13 +2219,7 @@ impl ScenePipeline {
         let ray_gi_drawn = if let (Some(gi), Some(batch), Some(scene)) =
             (&mut self.ray_gi, &ray_gi_batch, gi_scene)
         {
-            gi.trace(
-                (&self.device, &self.queue),
-                &mut encoder,
-                scene,
-                batch,
-                &self.light_probes,
-            )
+            gi.trace(&self.device, &mut encoder, scene, batch, &self.light_probes)
         } else {
             false
         };
@@ -2890,12 +2889,16 @@ impl ScenePipeline {
         bindings: &[u32],
     ) -> wgpu::BindGroup {
         let (environment, sky_image) = self.environment.views();
+        let empty = &self.empty_shadow_view;
+        let sun = self.shadow_map.as_ref().map_or(empty, |map| &map.array);
         let entries: Vec<wgpu::BindGroupEntry> = bindings
             .iter()
             .map(|&binding| wgpu::BindGroupEntry {
                 binding,
                 resource: match binding {
                     0 => self.frame_buffer.as_entire_binding(),
+                    1 => wgpu::BindingResource::TextureView(sun),
+                    2 => wgpu::BindingResource::Sampler(&self.shadow_sampler),
                     3 => self.light_buffer.as_entire_binding(),
                     10 => wgpu::BindingResource::TextureView(environment),
                     11 => wgpu::BindingResource::Sampler(&self.environment.sampler),
@@ -3089,6 +3092,13 @@ impl ScenePipeline {
         self.ray_gi.as_ref().map(|gi| gi.probes_traced)
     }
 
+    /// How many probes ray traced GI has relit from what their rays last
+    /// found, while it's on.
+    #[cfg(test)]
+    pub(super) fn probes_relit(&self) -> Option<u64> {
+        self.ray_gi.as_ref().map(|gi| gi.probes_relit)
+    }
+
     /// How far lighting.wgsl's `shading_noise` moves the shadow filters'
     /// and contact shadows' per-pixel turn in the next frame
     /// (`Frame::noise.x`). With TAA it's the frame's index (of 64), so the
@@ -3266,6 +3276,11 @@ impl ScenePipeline {
                 .as_ref()
                 .filter(|_| self.time_gpu)
                 .map_or([None; SHADOW_CASCADES], gpu_timer::GpuTimer::last_cascades),
+            ray_step_times: self
+                .gpu_timer
+                .as_ref()
+                .filter(|_| self.time_gpu)
+                .map_or([None; RayStep::COUNT], gpu_timer::GpuTimer::last_ray_steps),
             cascade_casters: counts.cascade_casters,
             cascade_triangles: counts.cascade_triangles,
             cascade_draws: counts.cascade_draws,
@@ -3569,8 +3584,11 @@ impl ScenePipeline {
                 && gpu.version == made.version
                 && made.indices.len() > gpu.index_count as usize
             {
-                gpu.indices =
-                    index_buffer(&self.device, "mesh", bytemuck::cast_slice(&made.indices));
+                gpu.indices = index_buffer(
+                    &self.device,
+                    "mesh",
+                    &index_bytes(&made.indices, gpu.index_format),
+                );
                 gpu.cap_index_count = made.indices.len() as u32;
                 gpu._bytes = self
                     .mesh_bytes
@@ -3642,10 +3660,9 @@ impl ScenePipeline {
                 }
             }
         }
-        for draw in draws {
-            if let Some(shader) = &draw.item.material.surface_shader {
-                self.prepare_surface_shader(shader);
-            }
+        // Each surface shader once, not each draw's item read again.
+        for &shader in &uses.surface_shaders {
+            self.prepare_surface_shader(shader);
         }
         for item in &list.items {
             if let Some(surface) = &item.material.terrain {
@@ -4401,12 +4418,13 @@ fn create_white_occlusion(device: &wgpu::Device, queue: &wgpu::Queue) -> wgpu::T
         usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
         view_formats: &[],
     });
+    // Open, with no bent normal (ssao.wgsl's `OPEN`).
     queue.write_texture(
         texture.as_image_copy(),
-        &[255],
+        &[255, 128, 128, 255],
         wgpu::TexelCopyBufferLayout {
             offset: 0,
-            bytes_per_row: Some(1),
+            bytes_per_row: Some(4),
             rows_per_image: Some(1),
         },
         wgpu::Extent3d {

@@ -142,7 +142,7 @@ fn mark(ui: &mut egui::Ui, icon: &str, tip: &str, lit: bool) -> egui::Response {
             rect.center(),
             egui::Align2::CENTER_CENTER,
             icon,
-            egui::FontId::proportional(12.0),
+            egui::FontId::proportional(theme::size::ICON_SMALL),
             colour,
         );
     }
@@ -174,7 +174,7 @@ pub(super) fn sides_menu(
         // A row's own: as wide as any other mark.
         None => egui::Button::new(
             egui::RichText::new(icons::ARROWS_LEFT_RIGHT)
-                .size(12.0)
+                .size(theme::size::ICON_SMALL)
                 .color(palette.text_muted),
         )
         .frame(false)

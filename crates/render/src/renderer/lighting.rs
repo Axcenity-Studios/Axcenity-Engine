@@ -29,13 +29,13 @@ use super::posing::PENDING;
 use super::skinning::JointRaw;
 use super::terrain::LastArrays;
 use super::{
-    Batch, CASCADE_SPLIT_BLEND, CONTACT_SHADOW_LENGTH, CONTACT_SHADOW_THICKNESS, FAR_PLANE,
-    FrameUniform, InstanceRaw, LIGHT_SCALE, LIGHTS_PER_TILE, LightRaw, MATERIAL_TEXTURES,
-    MAX_LIGHTS, MAX_POINT_SHADOWS, MAX_SPOT_SHADOW_DEGREES, MAX_SPOT_SHADOWS, MAX_SUN_SIZE,
-    MAX_TILES, MIN_TILE_SIZE, MapsUniform, MaterialKey, MeshKey, NEAR_PLANE, POINT_SHADOW_SPREAD,
-    PointShadow, PostUniform, SHADING_CLOTH, SHADING_HAIR, SHADING_SKIN, SHADING_STANDARD,
-    SHADING_TOON, SHADING_UNLIT, SHADOW_CASCADES, SHADOW_CASTER_RANGE, SpotShadow, StandInKey,
-    WeatherBoxRaw,
+    Batch, CASCADE_SPLIT_BLEND, CLASSIC_CONTACT_SHADOW_LENGTH, CONTACT_SHADOW_LENGTH,
+    CONTACT_SHADOW_THICKNESS, FAR_PLANE, FrameUniform, InstanceRaw, LIGHT_SCALE, LIGHTS_PER_TILE,
+    LightRaw, MATERIAL_TEXTURES, MAX_LIGHTS, MAX_POINT_SHADOWS, MAX_SPOT_SHADOW_DEGREES,
+    MAX_SPOT_SHADOWS, MAX_SUN_SIZE, MAX_TILES, MIN_TILE_SIZE, MapsUniform, MaterialKey, MeshKey,
+    NEAR_PLANE, POINT_SHADOW_SPREAD, PointShadow, PostUniform, SHADING_CLOTH, SHADING_HAIR,
+    SHADING_SKIN, SHADING_STANDARD, SHADING_TOON, SHADING_UNLIT, SHADOW_CASCADES,
+    SHADOW_CASTER_RANGE, SpotShadow, StandInKey, WeatherBoxRaw,
 };
 use crate::{HairShading, SKIN_MAKEUP_LAYERS, SURFACE_PARAMETERS, SkinLayers};
 
@@ -153,19 +153,41 @@ pub(super) fn frame_uniform(
         spot_shadows: [Mat4::IDENTITY.to_cols_array_2d(); MAX_SPOT_SHADOWS],
         view: view.to_cols_array_2d(),
         // The scene's size is filled in when it's drawn.
-        ambient_occlusion: [occlusion_drawn(list, graphics), 0.0, 1.0, 1.0],
+        // y: 1 to shade with the occlusion's bent normal and its coloured
+        // bounce (RP1), 0.75 with the bent normal only, 0 with neither.
+        ambient_occlusion: [
+            occlusion_drawn(list, graphics),
+            if super::grounding_off() {
+                0.0
+            } else if super::ao_bounce_off() {
+                0.75
+            } else {
+                1.0
+            },
+            1.0,
+            1.0,
+        ],
         // The environment maps fill these in when they're on.
         environment: [0.0; 4],
         sky_light: [[0.0; 4]; 9],
         reflection_probes: [0; 4],
         probes: Default::default(),
         point_shadows: Default::default(),
-        contact: [
-            f32::from(u8::from(contact_drawn(list.shadows, graphics))),
-            CONTACT_SHADOW_LENGTH,
-            CONTACT_SHADOW_THICKNESS,
-            0.0,
-        ],
+        contact: if super::grounding_off() {
+            [
+                f32::from(u8::from(contact_drawn(list.shadows, graphics))),
+                CLASSIC_CONTACT_SHADOW_LENGTH,
+                CONTACT_SHADOW_THICKNESS,
+                0.0,
+            ]
+        } else {
+            [
+                f32::from(u8::from(contact_drawn(list.shadows, graphics))),
+                CONTACT_SHADOW_LENGTH,
+                CONTACT_SHADOW_THICKNESS,
+                1.0,
+            ]
+        },
         light_probes: [0; 4],
         volumes: Default::default(),
         clock: [list.time, wind.x, wind.y, wind.z],
@@ -657,7 +679,8 @@ pub(super) fn casters_in_views(
             .collect();
         let pieces: Vec<(u32, &Vec<Caster>)> = firsts.into_iter().zip(casters).collect();
         let parts = map_each(&pieces, share, |&(first, casters)| {
-            let mut kept: Vec<(u128, &Caster)> = Vec::new();
+            // Room for all of them: growing as they come copied them again.
+            let mut kept: Vec<(u128, &Caster)> = Vec::with_capacity(casters.len());
             let mut left_out = 0;
             for (at, caster) in casters.iter().enumerate() {
                 let drawn = view.touches(caster.sphere).then(|| how(caster)).flatten();
@@ -982,6 +1005,11 @@ pub(super) struct FrameUses<'a> {
     pub(super) first_draw: Vec<u32>,
     /// Every distinct mesh of a caller's the draws use, by address.
     pub(super) meshes: Vec<&'a Arc<dyn crate::MeshSource>>,
+    /// Every distinct surface shader (by key) of the list's own draws'
+    /// materials and of the groups' ([`Cluster::surface_shaders`], all of
+    /// a group's whether or not each item is drawn): what the uploads
+    /// prepare, without reading every draw's item again.
+    pub(super) surface_shaders: Vec<&'a crate::SurfaceShader>,
 }
 
 impl<'a> FrameUses<'a> {
@@ -1007,7 +1035,11 @@ impl<'a> FrameUses<'a> {
             let mut seen_meshes: FxHashSet<*const ()> = FxHashSet::default();
             let mut meshes = Vec::new();
             let mut last_arrays = LastArrays::default();
+            let mut shaders: Vec<&'a crate::SurfaceShader> = Vec::new();
             for (at, draw) in draws.iter().enumerate() {
+                if let Some(shader) = &draw.item.material.surface_shader {
+                    shaders.push(shader);
+                }
                 let key = material_key_with(draw.item, &mut last_arrays);
                 let digest = key_digest(&key);
                 let index = places
@@ -1023,18 +1055,35 @@ impl<'a> FrameUses<'a> {
                     meshes.push(source);
                 }
             }
-            (draws.len() as u32, distinct, material_of, meshes)
+            (draws.len() as u32, distinct, material_of, meshes, shaders)
         });
         let mut uses = Self {
             materials: vec![MaterialKey::default()],
             material_of: Vec::with_capacity(draws.len()),
             first_draw: vec![0],
             meshes: Vec::new(),
+            surface_shaders: Vec::new(),
         };
+        let mut seen_shaders: FxHashSet<u64> = FxHashSet::default();
         // Room for every part's materials at once (a terrain's pieces are
         // a material each): growing as they come moves them all again
         // each time.
         let most: usize = parts.iter().map(|(_, distinct, ..)| distinct.len()).sum();
+        for (.., shaders) in &parts {
+            uses.surface_shaders.extend(
+                shaders
+                    .iter()
+                    .filter(|shader| seen_shaders.insert(shader.key())),
+            );
+        }
+        for cluster in clusters {
+            uses.surface_shaders.extend(
+                cluster
+                    .surface_shaders
+                    .iter()
+                    .filter(|shader| seen_shaders.insert(shader.key())),
+            );
+        }
         uses.materials.reserve(most);
         uses.first_draw.reserve(most);
         let mut places = MaterialPlaces::default();
@@ -1042,7 +1091,7 @@ impl<'a> FrameUses<'a> {
         places.note(key_digest(&MaterialKey::default()), 0);
         let mut seen_meshes: FxHashSet<*const ()> = FxHashSet::default();
         let mut start = 0;
-        for (len, distinct, material_of, meshes) in parts {
+        for (len, distinct, material_of, meshes, _) in parts {
             let remap: Vec<u32> = distinct
                 .into_iter()
                 .map(|(key, first, digest)| uses.place(&mut places, key, digest, start + first))
@@ -1684,7 +1733,14 @@ fn plan_part<'a>(
     bounds: &(impl Fn(MeshKey, Option<&Skin>) -> Bounds + Sync),
     keep_seen: bool,
 ) -> PlanPart<'a> {
-    let mut part = PlanPart::default();
+    // Room for every draw as an instance and a caster: growing them as
+    // they came copied each again (most of a share's are one or the other).
+    let mut part = PlanPart {
+        instances: Vec::with_capacity(ordered.len()),
+        casters: Vec::with_capacity(ordered.len()),
+        in_view: Vec::with_capacity(ordered.len()),
+        ..PlanPart::default()
+    };
     // Items sharing a mesh are next to each other, so its bounds are looked
     // up once per run of them (unless a skin moves them).
     let mut last_bounds: Option<(MeshKey, Bounds)> = None;
@@ -1767,19 +1823,10 @@ fn plan_part<'a>(
         let caster_at = caster.then(|| {
             let mut raw = raw;
             raw.emissive_fade[3] = draw.shadow;
-            let lods = match &item.shape {
-                crate::Shape::Mesh(source) => [1, 2].map(|level| {
-                    (level <= source.lod_count())
-                        .then(|| source.lod(level))
-                        .flatten()
-                        .map(|lod| MeshKey::Custom(lod.key()))
-                }),
-                _ => [None; 2],
-            };
             part.casters.push(Caster {
                 mesh,
                 level: draw.level.unwrap_or(0) as u8,
-                lods,
+                lods: caster_lods(item),
                 stand_in: StandInKey::of(&item.shape),
                 cut_out,
                 sphere,
@@ -1855,6 +1902,19 @@ fn plan_part<'a>(
         }
     }
     part
+}
+
+/// A caster's own mesh's two simpler copies (`Caster::lods`).
+fn caster_lods(item: &DrawItem) -> [Option<MeshKey>; 2] {
+    match &item.shape {
+        crate::Shape::Mesh(source) => [1, 2].map(|level| {
+            (level <= source.lod_count())
+                .then(|| source.lod(level))
+                .flatten()
+                .map(|lod| MeshKey::Custom(lod.key()))
+        }),
+        _ => [None; 2],
+    }
 }
 
 /// Puts `parts` together, in order: a batch cut in two by where a share of
@@ -2698,6 +2758,7 @@ mod sort_tests {
             material_of: Vec::new(),
             first_draw: Vec::new(),
             meshes: meshes.iter().collect(),
+            surface_shaders: Vec::new(),
         }
     }
 

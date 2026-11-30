@@ -525,12 +525,16 @@ declare extern type NetworkService with
 	IsConnected: boolean
 	--- Fires with why when hosting or joining fails, a join is refused (such as a version mismatch, a wrong password or a full game) or the connection is lost: `function(reason) ... end`.
 	ConnectionFailed: Signal
+	--- Fires when what GetJoinInfo returns changed: hosting started or stopped, the router forwarded the port, or the relay gave a join code (these arrive a moment after Host).
+	JoinInfoChanged: Signal
 	--- Hosts the game on this device on UDP `port` (47800 if left out), for at most `Players.MaxPlayers` players; with a `password`, only players who give it can join. ConnectionFailed fires if the port is taken.
 	function Host(self, port: number?, password: string?): ()
 	--- Joins the game hosted at `address`, such as `NetworkService:Join("192.168.1.20:47800")`, with its `password` if it has one. The player on this device may be renamed (a second `Player` is `Player2`). ConnectionFailed fires with why if it fails or is refused.
 	function Join(self, address: string, password: string?): ()
 	--- Asks the local network for hosts of this game, waits about a second (it pauses the script), and returns what answered: `{ Name, Version, Address, Players, MaxPlayers, HasPassword }` each, `Address` ready for Join.
 	function FindLanGames(self): { { Name: string, Version: string, Address: string, Players: number, MaxPlayers: number, HasPassword: boolean } }
+	--- While hosting, what other players join with, for a menu to show or copy: `Address` (this computer's network address and port, for players on the same network), `PublicAddress` (the address the router forwards to the game, once it has), `Link` (the join link of a secured game: through the relay when there's a code, else the public address, else the network address) and `Code` (the relay's join code, such as "K7Q-M2P"). Each is nil when it doesn't apply, and all are while not hosting. Any of them goes to Join.
+	function GetJoinInfo(self): { Address: string?, PublicAddress: string?, Link: string?, Code: string? }
 	--- Leaves the game joined, or stops hosting; the other players leave `Players`.
 	function Disconnect(self): ()
 end
@@ -583,7 +587,7 @@ declare extern type UserGameSettings with
 	RenderScale: number
 	--- Dynamic resolution: a frame rate (20 to 360) the render scale moves to hold, between 50% and 100% unless the player's settings say otherwise, while the GPU is what holds frames back. nil turns it off (the default). Needs a GPU that can time its frames.
 	DynamicResolutionFrameRate: number?
-	--- How sharp surface textures are: Full, Half or Quarter of their width and height.
+	--- How sharp surface textures are: Full, Half or Quarter of their width and height. Full also keeps them sharp where a surface is seen at a glancing angle (4× anisotropic filtering).
 	TextureQuality: EnumTextureQuality
 	--- How edges are smoothed: Off, FXAA, MSAA2, MSAA4 or TAA (each frame drawn a fraction of a pixel aside and blended with the frames before, following what moves: smooths edges and thin shapes, a little soft). No preset picks TAA.
 	AntiAliasing: EnumAntiAliasing
@@ -625,7 +629,7 @@ declare extern type UserGameSettings with
 	RayTracedShadows: EnumRayTracedShadows
 	--- Hardware ray traced ambient occlusion: Off, Low (2 rays per pixel), Medium (4) or High (8). Off at every preset. On, ambient occlusion is drawn even with AmbientOcclusion off, and things off screen darken corners too. With Hardware ray tracing off (the player's setting) or on a GPU that can't ray trace, it reads as chosen but only AmbientOcclusion's screen-space occlusion is drawn.
 	RayTracedAmbientOcclusion: EnumRayTracedAmbientOcclusion
-	--- Ray traced global illumination: Off, Low (128 light probes a frame, 64 rays each), Medium (256, 128 rays) or High (512, 256 rays). Off at every preset. On, light probes are traced with rays each frame, so bounced light follows the sun, lamps and moving parts: a grid that follows the camera (so no LightProbeVolume is needed) and the world's LightProbeVolumes. With Hardware ray tracing off (the player's setting) or on a GPU that can't ray trace, the rays are traced in software instead: slower (Low suits it), with leaves' holes guessed. Only a GPU without compute shaders keeps the bakes (or real-time GI, as set).
+	--- Ray traced global illumination: Off, Low (128 light probes a frame, 64 rays each), Medium (256, 128 rays) or High (512, 256 rays); a quarter of them traced, the rest relit from what their rays last found. Off at every preset. On, light probes are traced with rays each frame, so bounced light follows the sun, lamps and moving parts: a grid that follows the camera (so no LightProbeVolume is needed) and the world's LightProbeVolumes. With Hardware ray tracing off (the player's setting) or on a GPU that can't ray trace, the rays are traced in software instead: slower (Low suits it), with leaves' holes guessed. Only a GPU without compute shaders keeps the bakes (or real-time GI, as set).
 	RayTracedGlobalIllumination: EnumRayTracedGlobalIllumination
 	--- Hardware ray traced reflections on glossy surfaces: Off, Low (surfaces smoother than 0.15 roughness, traced at half size), Medium (smoother than 0.3) or High (smoother than 0.5). Off at every preset. On, a smooth part mirrors what's around it, even off the screen, fading into the reflection probes as it gets rougher; see-through parts, water and terrain keep the probes. With Hardware ray tracing off (the player's setting) or on a GPU that can't ray trace, it reads as chosen but only the reflection probes are used.
 	RayTracedReflections: EnumRayTracedReflections

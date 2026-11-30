@@ -21,7 +21,7 @@ Where a Lighting value is also a cost, the world's value is a request and the se
 | Shadow distance ceiling | 75 studs | 100 | 150 | 300 |
 | Post-processing | off | on | on | on |
 | Render scale (50% to 200%) | 75% | 100% | 100% | 100% |
-| Texture quality | Quarter | Half | Full | Full |
+| Texture quality (Full also filters items' textures across 4 texels at glancing angles, RP10) | Quarter | Half | Full | Full |
 | Texture memory budget (16 MB to 64 GB), on a card that doesn't say how much memory it has | 256 MB | 512 MB | 1024 MB | 2048 MB |
 | Mesh memory budget (half the texture memory budget; no override of its own) | 128 MB | 256 MB | 512 MB | 1024 MB |
 
@@ -29,7 +29,7 @@ Where a Lighting value is also a cost, the world's value is a request and the se
 
 **When a world needs more** (`RenderStats::memory_warnings`): `RenderStats::texture_bytes_wanted` is what the textures held would take with no level left out, and `freed_for_budget` counts the meshes and textures freed to fit a budget since the settings last changed. The editor's Graphics page shows a warning under the quality when the textures wanted are over the texture budget (they are drawn at lower detail), when meshes are over theirs, or when anything was freed to fit, each saying what to change.
 | Anti-aliasing (TAA is an override only) | Off | FXAA | MSAA 4× | MSAA 4× |
-| Ambient occlusion | Off | Low (8 samples) | High (16) | High |
+| Ambient occlusion (horizon-based, 4 studs: Low 2 lines × 3 steps, High 3 × 4) | Off | Low | High | High |
 | Reflection quality (environment maps, reflection probes) | Low: the gradient, no sky image or probes | Medium: 64², 32 samples | High: 128², 64 | Ultra: 256², 128 |
 | Contact shadows | off | off | on | on |
 | Far shadow detail (`shadow_lod`: the farthest cascade draws each caster at the level of detail its size in that map calls for, [shadows.md](shadows.md)) | on | on | on | on |
@@ -46,7 +46,7 @@ Where a Lighting value is also a cost, the world's value is a request and the se
 | Ray traced shadows (rays a pixel for soft shadows; only on a GPU that can ray trace, [ray-tracing.md](ray-tracing.md)) | Off | Off | Off | Off |
 | Ray traced shadow resolution (while ray traced shadows are on: Full traces every pixel, Half one of each 2 × 2 and fills the rest, [ray-tracing.md](ray-tracing.md)) | Half | Half | Half | Half |
 | Ray traced ambient occlusion (2 rays a pixel at half size at Low, 4 at Medium and High; only on a GPU that can ray trace) | Off | Off | Off | Off |
-| Ray traced GI (128, 256 or 512 light probes a frame with 64, 128 or 256 rays, the camera's own and any volumes'; traced in software on a GPU that can't ray trace but runs compute shaders, in Real-time GI's place) | Off | Off | Off | Off |
+| Ray traced GI (128, 256 or 512 light probes a frame, a quarter traced and the rest relit from their kept rays, with 64, 128 or 256 rays, the camera's own and any volumes'; traced in software on a GPU that can't ray trace but runs compute shaders, in Real-time GI's place) | Off | Off | Off | Off |
 | Ray traced reflections (glossy solid surfaces trace a mirror ray: Low smoother than 0.15 roughness at half size, Medium 0.3, High 0.5; reflection probes past the cutoff and without ray queries) | Off | Off | Off | Off |
 | Projected decals (follow the preset; no override) | none | 128 within 150 studs | 512 within 300 | 1024 within 600 |
 

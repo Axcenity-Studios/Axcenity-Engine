@@ -1253,3 +1253,186 @@ fn bench_scaling_parts() {
         println!("  CPU {:<28} {}", "renderer, all sections", millis(total));
     }
 }
+
+/// The frame thread's CPU time drawing a project of the user's own, section
+/// by section, so its CPU-side work can be profiled on a machine whose GPU
+/// is slow (the cloud's lavapipe): each frame waits for the GPU before the
+/// next starts, and only the frame thread's own work is counted.
+/// `AXCENITY_BENCH_PROJECT` names the project, `AXCENITY_BENCH_VIEWS` the
+/// cameras (as `AXCENITY_SHOT_VIEWS`), `AXCENITY_BENCH_GRAPHICS` an optional
+/// graphics settings file (as `--graphics` reads), `AXCENITY_BENCH_SIZE`
+/// the size (`1280x720`) and `AXCENITY_BENCH_FRAMES` the frames measured
+/// (30, after 24 that load).
+///
+/// `cargo test -p axcenity-player --release -- --ignored bench_project_frame_thread --nocapture --test-threads 1`
+#[test]
+#[ignore = "benchmark: run with --release -- --ignored bench_"]
+fn bench_project_frame_thread() {
+    let (Some(folder), Some(views)) = (
+        std::env::var_os("AXCENITY_BENCH_PROJECT"),
+        std::env::var("AXCENITY_BENCH_VIEWS").ok(),
+    ) else {
+        eprintln!("skipped bench_project_frame_thread: set AXCENITY_BENCH_PROJECT and _VIEWS");
+        return;
+    };
+    let (width, height) = std::env::var("AXCENITY_BENCH_SIZE")
+        .ok()
+        .and_then(|size| {
+            let (width, height) = size.split_once('x')?;
+            Some((width.parse().ok()?, height.parse().ok()?))
+        })
+        .unwrap_or(SIZE);
+    let frames: usize = std::env::var("AXCENITY_BENCH_FRAMES")
+        .ok()
+        .and_then(|frames| frames.parse().ok())
+        .unwrap_or(30);
+    let settings: GraphicsSettings = match std::env::var_os("AXCENITY_BENCH_GRAPHICS") {
+        Some(path) => serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap(),
+        None => GraphicsSettings::preset(Quality::Ultra),
+    };
+    let folder = PathBuf::from(folder);
+    let project = axcenity_project::load(&folder).unwrap();
+    for problem in &project.problems {
+        eprintln!("load problem: {problem}");
+    }
+    let world = project.world;
+    let assets = Assets::new(&folder);
+    let vector_of = |text: &str| {
+        let numbers: Vec<f32> = text.split(',').map(|n| n.trim().parse().unwrap()).collect();
+        Vec3::new(numbers[0], numbers[1], numbers[2])
+    };
+    let (device, queue) = if std::env::var_os("AXCENITY_BENCH_NOOP").is_some() {
+        noop_gpu()
+    } else {
+        bench_gpu().expect("no graphics adapter")
+    };
+    let mut renderer = TextureRenderer::new(&device, &queue, width, height);
+    renderer.set_graphics(&settings);
+    let mut cache = crate::game_terrain_cache();
+    let mut frame_number = 0u32;
+    for view in views.split(';').filter(|view| !view.trim().is_empty()) {
+        let parts: Vec<&str> = view.trim().split(':').collect();
+        let camera = Camera {
+            position: vector_of(parts[1]),
+            look_at: vector_of(parts[2]),
+            fov_y_degrees: parts.get(3).map_or(70.0, |fov| fov.parse().unwrap()),
+        };
+        let mut particles = axcenity_scene::Particles::new();
+        let mut build = |cache: &mut TerrainCache| {
+            let mut list = axcenity_scene::build_draw_list_posed(
+                &world,
+                &assets,
+                camera,
+                &Default::default(),
+                cache,
+            );
+            list.time = frame_number as f32 / 60.0;
+            frame_number += 1;
+            particles.update(&world, 1.0 / 60.0);
+            particles.draw(&mut list, &world, &assets);
+            list
+        };
+        // Models load on other threads: draw until the list stops growing.
+        let first = Instant::now();
+        let mut last = (usize::MAX, usize::MAX);
+        let mut steady = 0;
+        while steady < 24 && first.elapsed() < Duration::from_secs(900) {
+            let list = build(&mut cache);
+            let now = (
+                list.items.len(),
+                list.chunks.iter().map(|c| c.items.len()).sum(),
+            );
+            steady = if now == last { steady + 1 } else { 0 };
+            last = now;
+            renderer.render(&list).unwrap();
+            device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+        }
+        println!(
+            "{}: loaded in {:.1} s ({} items, {} in groups)",
+            parts[0],
+            first.elapsed().as_secs_f64(),
+            last.0,
+            last.1
+        );
+        let mut built = Vec::new();
+        let mut sections: Vec<Vec<Duration>> = vec![Vec::new(); axcenity_render::CpuSection::COUNT];
+        for _ in 0..frames {
+            let start = Instant::now();
+            let list = build(&mut cache);
+            built.push(start.elapsed());
+            renderer.render(&list).unwrap();
+            device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+            for (times, time) in sections.iter_mut().zip(renderer.stats().cpu_times) {
+                times.push(time);
+            }
+        }
+        let median = |times: &mut Vec<Duration>| {
+            times.sort();
+            times.get(times.len() / 2).copied().unwrap_or_default()
+        };
+        let stats = renderer.stats();
+        println!(
+            "{} ({width} × {height})\n  {} of {} items drawn in {} batches, {} culled; {} draw calls\n  shadow casters {} drawn, {} culled",
+            parts[0],
+            stats.items_drawn,
+            stats.items_submitted,
+            stats.batches,
+            stats.items_culled,
+            stats.draw_calls,
+            stats.shadow_casters_drawn,
+            stats.shadow_casters_culled,
+        );
+        println!(
+            "  CPU {:<28} {}",
+            "build_draw_list",
+            millis(median(&mut built))
+        );
+        let mut total = Duration::ZERO;
+        for (section, times) in axcenity_render::CpuSection::ALL.iter().zip(&mut sections) {
+            let time = median(times);
+            total += time;
+            println!("  CPU {:<28} {}", section.name(), millis(time));
+        }
+        println!("  CPU {:<28} {}", "renderer, all sections", millis(total));
+    }
+    for error in assets.take_errors() {
+        eprintln!("asset error: {error}");
+    }
+}
+
+/// wgpu's no-op backend, which takes every call and draws nothing, with the
+/// features of this machine's own adapter (so the renderer takes the paths
+/// it would here): the frame thread's own work, without a GPU's.
+fn noop_gpu() -> (wgpu::Device, wgpu::Queue) {
+    let instance = axcenity_render::adapters::instance();
+    let real = pollster::block_on(axcenity_render::adapters::adapter(&instance, None))
+        .expect("no graphics adapter to copy the features of");
+    let features = real.features();
+    let mut descriptor = wgpu::InstanceDescriptor::new_without_display_handle();
+    descriptor.backends = wgpu::Backends::NOOP;
+    descriptor.backend_options.noop = wgpu::NoopBackendOptions {
+        enable: true,
+        limits: Some(real.limits()),
+        features: Some(features),
+        // A desktop card's paths, not a software adapter's.
+        device_type: Some(wgpu::DeviceType::DiscreteGpu),
+        ..wgpu::NoopBackendOptions::enabled()
+    };
+    let noop = wgpu::Instance::new(descriptor);
+    let adapter = pollster::block_on(noop.request_adapter(&wgpu::RequestAdapterOptions::default()))
+        .expect("no no-op adapter");
+    println!(
+        "adapter: wgpu's no-op backend (features of {})",
+        real.get_info().name
+    );
+    let mut device = wgpu::DeviceDescriptor {
+        label: Some("no-op benchmark device"),
+        required_features: features
+            & (wgpu::Features::TIMESTAMP_QUERY | wgpu::Features::TEXTURE_COMPRESSION_BC),
+        required_limits: real.limits(),
+        ..Default::default()
+    };
+    axcenity_render::adapters::want_ray_tracing(true);
+    axcenity_render::adapters::with_ray_queries(&adapter, &mut device);
+    pollster::block_on(adapter.request_device(&device)).expect("no no-op device")
+}

@@ -1,6 +1,7 @@
 //! A state machine file made ready to run, and the [`Machine`] that runs it.
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use axcenity_assets::{Pose, Rig};
 use axcenity_core::Parameter;
@@ -9,10 +10,12 @@ use crate::animators::LoadedClip;
 use crate::blend_space::blend_space_weights;
 use crate::clip::{Clip, RootMotion};
 use crate::files::{
-    ANY_STATE, BlendMode, Condition, LayerMode, Motion, ParameterDef, StateMachineFile, Test,
-    blend_weights, with_returns,
+    ANY_STATE, BlendMode, Condition, LayerMode, Motion, MotionMatching, MoveBy, ParameterDef,
+    StateMachineFile, Test, blend_weights, with_returns,
 };
 use crate::inertialize::{Offsets, VELOCITY_STEP, half_life};
+use crate::motion_db::MotionDatabase;
+use crate::motion_match::{Desired, Matcher};
 use crate::property_clip::EvaluatedProperty;
 
 /// An animator's parameters, by name.
@@ -114,6 +117,12 @@ enum CompiledMotion {
         /// Each child's point and clip.
         children: Vec<([f64; 2], Option<Clip>)>,
     },
+    /// A Motion Matching state (MM4); `db` is `None` until its Motion Set
+    /// is bound ([`Compiled::bind_motion_sets`]), or if it couldn't be.
+    Matching {
+        settings: MotionMatching,
+        db: Option<Arc<MotionDatabase>>,
+    },
 }
 
 /// A Number parameter's value, 0 if it isn't one.
@@ -154,6 +163,8 @@ impl CompiledState {
                 let weights = self.weights(parameters).unwrap_or_default();
                 shared(children.iter().map(|(_, clip)| clip).zip(weights))
             }
+            // Its frames come from its Machine's matcher.
+            CompiledMotion::Matching { .. } => Vec::new(),
         }
     }
 
@@ -162,7 +173,7 @@ impl CompiledState {
     /// single clip.
     fn weights(&self, parameters: &Parameters) -> Option<Vec<f64>> {
         match &self.motion {
-            CompiledMotion::Clip(_) => None,
+            CompiledMotion::Clip(_) | CompiledMotion::Matching { .. } => None,
             CompiledMotion::Tree {
                 parameter,
                 children,
@@ -310,6 +321,20 @@ impl Compiled {
                                     }
                                 })
                                 .collect(),
+                        }
+                    }
+                    Motion::MotionMatching(matching) => {
+                        for filter in &matching.tags {
+                            if !file.parameters.iter().any(|p| p.name() == filter.parameter) {
+                                problems.push(format!(
+                                    "the Motion Matching state `{}` filters `{}` frames by `{}`, which isn't a parameter",
+                                    state.name, filter.tag, filter.parameter
+                                ));
+                            }
+                        }
+                        CompiledMotion::Matching {
+                            settings: matching.clone(),
+                            db: None,
                         }
                     }
                     Motion::BlendSpace(space) => {
@@ -545,7 +570,9 @@ impl Compiled {
     pub fn clip(&self, state: usize) -> Option<&Clip> {
         match &self.states.get(state)?.motion {
             CompiledMotion::Clip(clip) => clip.as_deref(),
-            CompiledMotion::Tree { .. } | CompiledMotion::Space { .. } => None,
+            CompiledMotion::Tree { .. }
+            | CompiledMotion::Space { .. }
+            | CompiledMotion::Matching { .. } => None,
         }
     }
 
@@ -587,6 +614,93 @@ impl Compiled {
     /// the file's order, for the editor. `None` for a single clip.
     pub fn tree_weights(&self, state: usize, parameters: &Parameters) -> Option<Vec<f64>> {
         self.states.get(state)?.weights(parameters)
+    }
+}
+
+impl Compiled {
+    /// Gives each Motion Matching state its Motion Set's database, from
+    /// `get` (a set's path to its database). Returns what went wrong. A
+    /// layer's Motion Matching states don't play (only the base layer
+    /// moves the character).
+    pub fn bind_motion_sets(
+        &mut self,
+        get: &mut dyn FnMut(&str) -> Result<Arc<MotionDatabase>, String>,
+    ) -> Vec<String> {
+        let mut problems = Vec::new();
+        for state in &mut self.states {
+            if let CompiledMotion::Matching { settings, db } = &mut state.motion {
+                if settings.set.is_empty() {
+                    problems.push(format!(
+                        "the Motion Matching state `{}` has no Motion Set",
+                        state.name
+                    ));
+                    continue;
+                }
+                match get(&settings.set) {
+                    Ok(found) => {
+                        for filter in &settings.tags {
+                            if !found
+                                .clips
+                                .iter()
+                                .any(|clip| clip.tags.contains(&filter.tag))
+                            {
+                                problems.push(format!(
+                                    "no clip of `{}` is tagged `{}`, which the Motion Matching state `{}` filters by",
+                                    settings.set, filter.tag, state.name
+                                ));
+                            }
+                        }
+                        *db = Some(found);
+                    }
+                    Err(problem) => problems.push(format!(
+                        "the Motion Matching state `{}` can't use `{}`: {problem}",
+                        state.name, settings.set
+                    )),
+                }
+            }
+        }
+        for layer in &self.layers {
+            for state in &layer.machine.states {
+                if matches!(state.motion, CompiledMotion::Matching { .. }) {
+                    problems.push(format!(
+                        "the layer `{}`'s state `{}` is a Motion Matching state, which plays only on the base layer",
+                        layer.name, state.name
+                    ));
+                }
+            }
+        }
+        problems
+    }
+
+    /// `state`'s Motion Matching settings and database, if it's a Motion
+    /// Matching state whose set was bound.
+    pub fn matching(&self, state: usize) -> Option<(&MotionMatching, &Arc<MotionDatabase>)> {
+        match &self.states.get(state)?.motion {
+            CompiledMotion::Matching {
+                settings,
+                db: Some(db),
+            } => Some((settings, db)),
+            _ => None,
+        }
+    }
+
+    /// Every bound Motion Set's database, with the set's path.
+    pub fn motion_databases(&self) -> Vec<(&str, &Arc<MotionDatabase>)> {
+        self.states
+            .iter()
+            .filter_map(|state| match &state.motion {
+                CompiledMotion::Matching {
+                    settings,
+                    db: Some(db),
+                } => Some((settings.set.as_str(), db)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// `state`'s speed (1 as recorded).
+    fn speed(&self, state: usize) -> f64 {
+        self.states.get(state).map_or(1.0, |state| state.speed)
     }
 }
 
@@ -712,6 +826,12 @@ pub struct Machine {
     /// An inertialized switch dying away, over the fade if there's one too
     /// (a crossfade that started while it was going).
     pub inertia: Option<Inertia>,
+    /// The frames its Motion Matching states play (MM4), one for each such
+    /// state that shows.
+    pub matchers: Vec<Matcher>,
+    /// Where the character means to go, for Motion Matching searches; the
+    /// host sets it each frame (`None` is standing still).
+    pub desired: Option<Desired>,
 }
 
 impl Machine {
@@ -724,7 +844,82 @@ impl Machine {
             },
             fade: None,
             inertia: None,
+            matchers: Vec::new(),
+            desired: None,
         }
+    }
+
+    /// The matcher of Motion Matching state `state`, if it has one.
+    pub fn matcher(&self, state: usize) -> Option<&Matcher> {
+        self.matchers.iter().find(|matcher| matcher.state == state)
+    }
+
+    /// Starts a matcher for `state` if it's a Motion Matching state without
+    /// one, at the frame that best fits where the character means to go.
+    fn ensure_matcher(&mut self, controller: &Compiled, state: usize, parameters: &Parameters) {
+        if self.matcher(state).is_some() {
+            return;
+        }
+        let Some((settings, db)) = controller.matching(state) else {
+            return;
+        };
+        let desired = self.desired.unwrap_or_else(Desired::standing);
+        let allowed = crate::motion_match::allowed(&settings.tags, parameters);
+        if let Some(matcher) = Matcher::start(state, db, &desired, &allowed) {
+            self.matchers.push(matcher);
+        }
+    }
+
+    /// Poses `pose` (at rest) as `playing` is: a Motion Matching state as
+    /// its matcher plays it, any other through the controller.
+    fn sample_state(
+        &self,
+        controller: &Compiled,
+        playing: Playing,
+        rig: &Rig,
+        parameters: &Parameters,
+        pose: &mut Pose,
+    ) {
+        match (
+            self.matcher(playing.state),
+            controller.matching(playing.state),
+        ) {
+            (Some(matcher), Some((_, db))) => *pose = matcher.pose(db, rig),
+            _ => controller.sample(playing.state, playing.phase, rig, parameters, pose),
+        }
+    }
+
+    /// Plays its matchers on by `dt` seconds and lets each search when it's
+    /// time, dropping those of states that no longer show. Returns each
+    /// one's root motion (none for a state that the controller moves).
+    fn step_matchers(
+        &mut self,
+        controller: &Compiled,
+        rig: &Rig,
+        parameters: &Parameters,
+        dt: f64,
+    ) -> Vec<(usize, RootMotion)> {
+        let showing = [
+            Some(self.current.state),
+            self.fade.map(|fade| fade.from.state),
+        ];
+        self.matchers
+            .retain(|matcher| showing.contains(&Some(matcher.state)));
+        let desired = self.desired.unwrap_or_else(Desired::standing);
+        let mut moved = Vec::new();
+        for matcher in &mut self.matchers {
+            let Some((settings, db)) = controller.matching(matcher.state) else {
+                continue;
+            };
+            let speed = controller.speed(matcher.state).abs();
+            let (motion, ran_out) = matcher.step(db, settings, rig, &desired, dt * speed);
+            let allowed = crate::motion_match::allowed(&settings.tags, parameters);
+            matcher.search(db, settings, rig, &desired, &allowed, ran_out);
+            if settings.move_by == MoveBy::Animation {
+                moved.push((matcher.state, motion));
+            }
+        }
+        moved
     }
 
     /// Switches to `state` from its start, blending from the pose now over
@@ -771,11 +966,20 @@ impl Machine {
             .rewound(controller, parameters, VELOCITY_STEP)
             .pose(controller, rig, parameters);
         let left = self.current;
+        self.ensure_matcher(controller, state, parameters);
         let mut to = rig.rest_pose();
-        controller.sample(state, 0.0, rig, parameters, &mut to);
         let mut to_after = rig.rest_pose();
-        let ahead = VELOCITY_STEP / controller.duration(state, parameters);
-        controller.sample(state, ahead, rig, parameters, &mut to_after);
+        match (self.matcher(state), controller.matching(state)) {
+            (Some(matcher), Some((_, db))) => {
+                to = matcher.pose(db, rig);
+                to_after = matcher.shifted(db, VELOCITY_STEP).pose(db, rig);
+            }
+            _ => {
+                controller.sample(state, 0.0, rig, parameters, &mut to);
+                let ahead = VELOCITY_STEP / controller.duration(state, parameters);
+                controller.sample(state, ahead, rig, parameters, &mut to_after);
+            }
+        }
         self.current = Playing { state, phase: 0.0 };
         self.fade = None;
         self.inertia = Some(Inertia {
@@ -798,6 +1002,11 @@ impl Machine {
         }
         if let Some(inertia) = &mut back.inertia {
             inertia.elapsed = (inertia.elapsed - seconds).max(0.0);
+        }
+        for matcher in &mut back.matchers {
+            if let Some((_, db)) = controller.matching(matcher.state) {
+                *matcher = matcher.shifted(db, -seconds);
+            }
         }
         back
     }
@@ -888,6 +1097,7 @@ impl Machine {
                 Some(chosen.index),
             ),
         }
+        self.ensure_matcher(controller, chosen.to, parameters);
         Some(chosen.index)
     }
 
@@ -906,6 +1116,7 @@ impl Machine {
             return Advanced::default();
         }
         let before = (self.current, self.fade);
+        self.ensure_matcher(controller, self.current.state, parameters);
         self.step(controller, parameters, dt);
         let events = controller.events(
             before.0.state,
@@ -919,20 +1130,27 @@ impl Machine {
                 motion: RootMotion::default(),
             };
         };
+        let matched = self.step_matchers(controller, rig, parameters, dt);
+        let matched_motion = |state: usize| {
+            matched
+                .iter()
+                .find(|(of, _)| *of == state)
+                .map_or_else(RootMotion::default, |(_, motion)| *motion)
+        };
         let weight = self.fade.map_or(1.0, |fade| fade.weight()) as f32;
-        let mut motion = controller
-            .root_motion(
-                before.0.state,
-                rig,
-                parameters,
-                before.0.phase,
-                self.current.phase,
-            )
-            .scaled(weight);
+        let mut motion = (controller.root_motion(
+            before.0.state,
+            rig,
+            parameters,
+            before.0.phase,
+            self.current.phase,
+        ) + matched_motion(before.0.state))
+        .scaled(weight);
         if let Some(old) = before.1 {
             let to = old.from.phase + dt / controller.duration(old.from.state, parameters);
-            let from = controller
-                .root_motion(old.from.state, rig, parameters, old.from.phase, to)
+            let from =
+                (controller.root_motion(old.from.state, rig, parameters, old.from.phase, to)
+                    + matched_motion(old.from.state))
                 .scaled(1.0 - weight);
             motion = motion + from;
         }
@@ -977,7 +1195,7 @@ impl Machine {
         let bones = rig.bones.len();
         let sample = |playing: Playing| {
             let mut pose = rig.rest_pose();
-            controller.sample(playing.state, playing.phase, rig, parameters, &mut pose);
+            self.sample_state(controller, playing, rig, parameters, &mut pose);
             let animated = controller.animated(playing.state, parameters, bones);
             (pose, animated)
         };
@@ -1019,16 +1237,10 @@ impl Machine {
         weight: f64,
     ) -> Pose {
         let mut pose = rig.rest_pose();
-        controller.sample(
-            self.current.state,
-            self.current.phase,
-            rig,
-            parameters,
-            &mut pose,
-        );
+        self.sample_state(controller, self.current, rig, parameters, &mut pose);
         if let Some(fade) = &self.fade {
             let mut old = rig.rest_pose();
-            controller.sample(fade.from.state, fade.from.phase, rig, parameters, &mut old);
+            self.sample_state(controller, fade.from, rig, parameters, &mut old);
             let weight = weight.clamp(0.0, 1.0) as f32;
             for (new, old) in pose.iter_mut().zip(&old) {
                 *new = old.lerp(new, weight);
