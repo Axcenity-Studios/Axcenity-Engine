@@ -54,7 +54,7 @@ The scene's size as a fraction of the window's, from 0.5 to 2 (kept within that)
 UserGameSettings.TextureQuality: EnumTextureQuality
 ```
 
-How sharp surface textures are: Full, Half or Quarter of their width and height.
+How sharp surface textures are: Full, Half or Quarter of their width and height. Full also keeps them sharp where a surface is seen at a glancing angle (4× anisotropic filtering).
 
 #### AntiAliasing
 

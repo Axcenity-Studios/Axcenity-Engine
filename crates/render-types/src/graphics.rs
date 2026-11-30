@@ -178,6 +178,17 @@ impl TextureQuality {
             TextureQuality::Full => 0,
         }
     }
+
+    /// How many texels items' textures are filtered across where a surface
+    /// is seen at a glancing angle (RP10): 4 at Full, the High and Ultra
+    /// presets' (most of 16's sharpness for about two thirds of its cost on
+    /// an RX 9070 XT), 1 (none) below. Terrain keeps its own 8.
+    pub fn anisotropy(self) -> u16 {
+        match self {
+            TextureQuality::Quarter | TextureQuality::Half => 1,
+            TextureQuality::Full => 4,
+        }
+    }
 }
 
 /// How the scene's edges are smoothed. Ordered from cheapest to dearest,
