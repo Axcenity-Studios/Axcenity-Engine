@@ -32,9 +32,9 @@ pub use scatter_mask::{
 
 /// How much Raise, Lower and Sculpt move the ground in one stamp at full
 /// strength, as a fraction of the brush's radius.
-const RAISE_PER_STAMP: f32 = 0.05;
+pub const RAISE_PER_STAMP: f32 = 0.05;
 /// How far Flatten and Smooth go in one stamp at full strength.
-const BLEND_PER_STAMP: f32 = 0.5;
+pub const BLEND_PER_STAMP: f32 = 0.5;
 /// The most stamps one call to [`Stroke::advance`] makes, so a huge jump
 /// (the mouse leaving and coming back far away) can't freeze the editor.
 const MAX_STAMPS_PER_STEP: usize = 64;

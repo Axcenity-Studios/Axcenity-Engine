@@ -1513,6 +1513,7 @@ pub(crate) fn particle_surfaces(
             hit.map(|hit| axcenity_scene::SurfaceHit {
                 position: hit.position,
                 normal: hit.normal,
+                leaves: hit.leaves,
             })
         })
         .collect()

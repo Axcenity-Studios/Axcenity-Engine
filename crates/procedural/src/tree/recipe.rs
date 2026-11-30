@@ -452,6 +452,36 @@ pub mod textures {
     pub const BROAD_LEAVES_NORMAL: &str = "textures/leaves_broad_normal.jpg";
     pub const CONIFER: &str = "textures/leaves_conifer.png";
     pub const CONIFER_NORMAL: &str = "textures/leaves_conifer_normal.jpg";
+    pub const MOSSY_BARK: &str = "textures/bark_mossy_color.jpg";
+    pub const MOSSY_BARK_NORMAL: &str = "textures/bark_mossy_normal.jpg";
+    pub const SMOOTH_BARK: &str = "textures/bark_smooth_color.jpg";
+    pub const SMOOTH_BARK_NORMAL: &str = "textures/bark_smooth_normal.jpg";
+    /// Sixteen dry oak leaves, four by four, their stems at the right.
+    pub const AUTUMN_LEAVES: &str = "textures/leaves_autumn.png";
+    pub const AUTUMN_LEAVES_NORMAL: &str = "textures/leaves_autumn_normal.jpg";
+    /// [`BROAD_LEAVES`] and [`CONIFER`] in greys (the leaf's own light and
+    /// dark kept), so the leaves' colour is the colour they come out.
+    pub const BROAD_LEAVES_PAINT: &str = "textures/leaves_broad_paint.png";
+    pub const CONIFER_PAINT: &str = "textures/leaves_conifer_paint.png";
+    /// Each of the leaves in [`AUTUMN_LEAVES`], stems at the right.
+    pub const AUTUMN_LEAF_CELLS: [[f32; 4]; 16] = [
+        [0.011, 0.041, 0.249, 0.189],
+        [0.255, 0.058, 0.498, 0.205],
+        [0.513, 0.055, 0.744, 0.214],
+        [0.753, 0.051, 0.987, 0.207],
+        [0.013, 0.294, 0.252, 0.439],
+        [0.258, 0.296, 0.500, 0.439],
+        [0.500, 0.315, 0.752, 0.446],
+        [0.748, 0.320, 0.998, 0.448],
+        [0.021, 0.563, 0.239, 0.690],
+        [0.248, 0.559, 0.497, 0.690],
+        [0.502, 0.552, 0.750, 0.688],
+        [0.764, 0.571, 0.978, 0.688],
+        [0.017, 0.820, 0.231, 0.937],
+        [0.279, 0.811, 0.477, 0.933],
+        [0.511, 0.812, 0.748, 0.933],
+        [0.753, 0.814, 0.990, 0.941],
+    ];
     /// The three sprays in [`CONIFER`], small to large, their stems at the
     /// right.
     pub const CONIFER_SPRAYS: [[f32; 4]; 3] = [
@@ -545,29 +575,74 @@ impl Curve {
     }
 }
 
-/// The recipes the editor starts from.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// The recipes the editor starts from (its species).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Preset {
     /// A broad deciduous tree: a short trunk, long spreading limbs.
     Oak,
-    /// A conifer: one straight trunk to the top, short level whorls.
-    Pine,
+    /// A round-crowned broadleaf: limbs reaching up into a dome.
+    Maple,
     /// A slender tree with fine, drooping twigs.
     Birch,
+    /// Long whips hanging from arching limbs.
+    Willow,
+    /// A tall, narrow column of upswept limbs.
+    Poplar,
+    /// A conifer: one straight trunk to the top, short level whorls.
+    Pine,
+    /// A dense, dark cone of drooping boughs down to the ground.
+    Spruce,
+    /// A shrub: many stems from the ground, leafy all over.
+    Bush,
     /// A bare, broken tree.
     Dead,
 }
 
 impl Preset {
-    pub const ALL: [Preset; 4] = [Preset::Oak, Preset::Pine, Preset::Birch, Preset::Dead];
+    pub const ALL: [Preset; 9] = [
+        Preset::Oak,
+        Preset::Maple,
+        Preset::Birch,
+        Preset::Willow,
+        Preset::Poplar,
+        Preset::Pine,
+        Preset::Spruce,
+        Preset::Bush,
+        Preset::Dead,
+    ];
 
     pub fn name(self) -> &'static str {
         match self {
             Preset::Oak => "Oak",
-            Preset::Pine => "Pine",
+            Preset::Maple => "Maple",
             Preset::Birch => "Birch",
+            Preset::Willow => "Willow",
+            Preset::Poplar => "Poplar",
+            Preset::Pine => "Pine",
+            Preset::Spruce => "Spruce",
+            Preset::Bush => "Bush",
             Preset::Dead => "Dead Tree",
         }
+    }
+
+    /// What it looks like, in a sentence (the editor's hints).
+    pub fn description(self) -> &'static str {
+        match self {
+            Preset::Oak => "A broad, spreading tree on a stout trunk.",
+            Preset::Maple => "A round, dense crown of limbs reaching up.",
+            Preset::Birch => "A slender pale trunk with fine, drooping twigs.",
+            Preset::Willow => "Long leafy whips hanging from arching limbs.",
+            Preset::Poplar => "A tall, narrow column of upswept limbs.",
+            Preset::Pine => "A tall conifer: a bare trunk under level whorls.",
+            Preset::Spruce => "A dark cone of drooping boughs down to the ground.",
+            Preset::Bush => "A low shrub of many stems, leafy all over.",
+            Preset::Dead => "A bare, broken, weathered tree.",
+        }
+    }
+
+    /// The name of its recipe and model files (no spaces).
+    pub fn file_stem(self) -> String {
+        self.name().replace(' ', "")
     }
 }
 
@@ -805,6 +880,387 @@ impl TreeRecipe {
                 },
                 mesh: MeshDetail {
                     min_radius: 0.012,
+                    ..MeshDetail::default()
+                },
+                ..base
+            },
+            Preset::Maple => TreeRecipe {
+                trunk: Trunk {
+                    length: 22.0,
+                    radius: 1.0,
+                    tip_radius: 0.2,
+                    lean: 3.0,
+                    wobble: 0.5,
+                    buttress: 0.3,
+                    ..Trunk::default()
+                },
+                levels: vec![
+                    BranchLevel {
+                        count: 8,
+                        start: 0.3,
+                        angle: 42.0,
+                        angle_spread: 12.0,
+                        length: 0.62,
+                        // Longest in the middle: a dome.
+                        length_along: Curve::new(&[[0.0, 0.8], [0.45, 1.0], [1.0, 0.45]]),
+                        gravity: 0.2,
+                        upward: 0.45,
+                        ..level.clone()
+                    },
+                    BranchLevel {
+                        name: "Limbs".to_owned(),
+                        count: 6,
+                        angle: 42.0,
+                        length: 0.5,
+                        gravity: 0.2,
+                        upward: 0.35,
+                        randomness: 0.35,
+                        ..twigs.clone()
+                    },
+                    BranchLevel {
+                        count: 4,
+                        length: 0.4,
+                        terminal: true,
+                        ..twigs.clone()
+                    },
+                ],
+                bark: Bark {
+                    color: [0.8, 0.78, 0.74],
+                    uv_tile: [3.0, 5.0],
+                    texture: textures::PINE_BARK.to_owned(),
+                    normal_map: textures::PINE_BARK_NORMAL.to_owned(),
+                    twist: 1.0,
+                    weathering: 0.15,
+                    ..Bark::default()
+                },
+                leaves: Leaves {
+                    clusters: 4.0,
+                    per_cluster: 8,
+                    size: 0.55,
+                    spread: 70.0,
+                    fold: 0.12,
+                    twig_start: 0.2,
+                    limb_start: 0.45,
+                    pockets: 0.25,
+                    pocket_size: 3.0,
+                    color: [0.17, 0.3, 0.07],
+                    texture: textures::BROAD_LEAVES_PAINT.to_owned(),
+                    normal_map: textures::BROAD_LEAVES_NORMAL.to_owned(),
+                    cells: Leaves::grid(3, 3),
+                    ..Leaves::default()
+                },
+                ..base
+            },
+            Preset::Willow => TreeRecipe {
+                trunk: Trunk {
+                    length: 18.0,
+                    radius: 1.2,
+                    tip_radius: 0.25,
+                    lean: 6.0,
+                    wobble: 0.9,
+                    wobble_length: 10.0,
+                    buttress: 0.45,
+                    ..Trunk::default()
+                },
+                levels: vec![
+                    // Arching limbs from low on the trunk.
+                    BranchLevel {
+                        count: 9,
+                        start: 0.35,
+                        angle: 50.0,
+                        angle_spread: 12.0,
+                        length: 0.7,
+                        length_along: Curve::new(&[[0.0, 1.0], [1.0, 0.6]]),
+                        gravity: 0.5,
+                        upward: 0.55,
+                        randomness: 0.3,
+                        ..level.clone()
+                    },
+                    BranchLevel {
+                        name: "Limbs".to_owned(),
+                        count: 5,
+                        start: 0.3,
+                        angle: 40.0,
+                        length: 0.45,
+                        gravity: 0.6,
+                        upward: 0.2,
+                        ..twigs.clone()
+                    },
+                    // The whips: long, thin and hanging straight down.
+                    BranchLevel {
+                        name: "Whips".to_owned(),
+                        count: 6,
+                        start: 0.2,
+                        angle: 30.0,
+                        angle_spread: 10.0,
+                        length: 1.6,
+                        length_along: Curve::new(&[[0.0, 1.0], [1.0, 0.7]]),
+                        radius: 0.4,
+                        tip_radius: 0.35,
+                        gravity: 3.0,
+                        upward: 0.0,
+                        randomness: 0.1,
+                        terminal: true,
+                        ..twigs.clone()
+                    },
+                ],
+                bark: Bark {
+                    color: [0.8, 0.76, 0.7],
+                    uv_tile: [4.0, 8.0],
+                    texture: textures::OAK_BARK.to_owned(),
+                    normal_map: textures::OAK_BARK_NORMAL.to_owned(),
+                    twist: 2.0,
+                    weathering: 0.1,
+                    ..Bark::default()
+                },
+                leaves: Leaves {
+                    clusters: 4.0,
+                    per_cluster: 6,
+                    size: 0.5,
+                    width: 0.28,
+                    spread: 40.0,
+                    droop: 0.3,
+                    fold: 0.15,
+                    face_out: 0.2,
+                    twig_start: 0.05,
+                    limb_start: 0.7,
+                    color: [0.24, 0.36, 0.1],
+                    flutter: 0.1,
+                    texture: textures::BROAD_LEAVES_PAINT.to_owned(),
+                    normal_map: textures::BROAD_LEAVES_NORMAL.to_owned(),
+                    cells: Leaves::grid(3, 3),
+                    ..Leaves::default()
+                },
+                mesh: MeshDetail {
+                    min_radius: 0.012,
+                    // The whips hang on the crown's outside, where no
+                    // shell hides them, so the farther copies keep fewer.
+                    lods: MeshDetail::default()
+                        .lods
+                        .into_iter()
+                        .zip([0.25, 0.14, 0.07])
+                        .map(|(lod, leaves)| LodDetail { leaves, ..lod })
+                        .collect(),
+                    ..MeshDetail::default()
+                },
+                ..base
+            },
+            Preset::Poplar => TreeRecipe {
+                trunk: Trunk {
+                    length: 36.0,
+                    radius: 0.8,
+                    tip_radius: 0.08,
+                    flare: 0.35,
+                    lean: 1.5,
+                    wobble: 0.3,
+                    buttress: 0.2,
+                    ..Trunk::default()
+                },
+                levels: vec![
+                    BranchLevel {
+                        count: 20,
+                        start: 0.15,
+                        end: 0.97,
+                        angle: 22.0,
+                        angle_spread: 6.0,
+                        length: 0.26,
+                        length_along: Curve::new(&[[0.0, 0.7], [0.35, 1.0], [1.0, 0.35]]),
+                        radius: 0.4,
+                        gravity: 0.05,
+                        upward: 0.5,
+                        randomness: 0.15,
+                        ..level.clone()
+                    },
+                    BranchLevel {
+                        count: 6,
+                        angle: 28.0,
+                        length: 0.45,
+                        gravity: 0.1,
+                        upward: 0.4,
+                        terminal: true,
+                        ..twigs.clone()
+                    },
+                ],
+                bark: Bark {
+                    color: [0.85, 0.85, 0.82],
+                    uv_tile: [3.0, 5.0],
+                    texture: textures::SMOOTH_BARK.to_owned(),
+                    normal_map: textures::SMOOTH_BARK_NORMAL.to_owned(),
+                    weathering: 0.1,
+                    ..Bark::default()
+                },
+                leaves: Leaves {
+                    clusters: 4.5,
+                    per_cluster: 8,
+                    size: 0.45,
+                    spread: 60.0,
+                    twig_start: 0.15,
+                    limb_start: 0.3,
+                    face_out: 0.4,
+                    color: [0.8, 0.95, 0.75],
+                    flutter: 0.12,
+                    texture: textures::BROAD_LEAVES.to_owned(),
+                    normal_map: textures::BROAD_LEAVES_NORMAL.to_owned(),
+                    cells: Leaves::grid(3, 3),
+                    ..Leaves::default()
+                },
+                // A narrow crown is all shell: the farther copies leave
+                // out a little less of its inside.
+                mesh: MeshDetail {
+                    lods: MeshDetail::default()
+                        .lods
+                        .into_iter()
+                        .zip([0.4, 0.55, 0.65])
+                        .map(|(lod, shell)| LodDetail { shell, ..lod })
+                        .collect(),
+                    ..MeshDetail::default()
+                },
+                ..base
+            },
+            Preset::Spruce => TreeRecipe {
+                trunk: Trunk {
+                    length: 34.0,
+                    radius: 0.85,
+                    tip_radius: 0.04,
+                    flare: 0.4,
+                    lean: 1.0,
+                    wobble: 0.15,
+                    buttress: 0.2,
+                    relief: 0.04,
+                    relief_ridges: 16,
+                    ..Trunk::default()
+                },
+                levels: vec![
+                    // Boughs in close whorls down to the ground, drooping.
+                    BranchLevel {
+                        count: 60,
+                        whorls: 12,
+                        bare_below: 0.06,
+                        start: 0.06,
+                        end: 0.98,
+                        angle: 88.0,
+                        angle_spread: 6.0,
+                        length: 0.3,
+                        length_along: Curve::new(&[[0.0, 1.0], [1.0, 0.08]]),
+                        radius: 0.3,
+                        gravity: 0.7,
+                        upward: 0.12,
+                        randomness: 0.1,
+                        ..level.clone()
+                    },
+                    BranchLevel {
+                        count: 7,
+                        angle: 55.0,
+                        length: 0.35,
+                        gravity: 0.35,
+                        upward: 0.0,
+                        terminal: true,
+                        ..twigs.clone()
+                    },
+                ],
+                pipe: 0.3,
+                bark: Bark {
+                    color: [0.75, 0.68, 0.62],
+                    uv_tile: [3.0, 6.0],
+                    texture: textures::PINE_BARK.to_owned(),
+                    normal_map: textures::PINE_BARK_NORMAL.to_owned(),
+                    twist: 1.0,
+                    ..Bark::default()
+                },
+                leaves: Leaves {
+                    clusters: 3.0,
+                    per_cluster: 3,
+                    size: 1.4,
+                    size_jitter: 0.2,
+                    spread: 30.0,
+                    droop: 0.15,
+                    fold: 0.05,
+                    face_out: 0.3,
+                    twig_start: 0.0,
+                    limb_start: 0.3,
+                    top_scale: 0.5,
+                    top_lift: 0.7,
+                    color: [0.08, 0.2, 0.09],
+                    texture: textures::CONIFER_PAINT.to_owned(),
+                    normal_map: textures::CONIFER_NORMAL.to_owned(),
+                    cells: textures::CONIFER_SPRAYS.to_vec(),
+                    stem_right: true,
+                    ..Leaves::default()
+                },
+                ..base
+            },
+            Preset::Bush => TreeRecipe {
+                trunk: Trunk {
+                    length: 2.2,
+                    radius: 0.25,
+                    tip_radius: 0.3,
+                    flare: 0.6,
+                    flare_height: 0.5,
+                    lean: 8.0,
+                    wobble: 0.15,
+                    wobble_length: 3.0,
+                    sink: 0.45,
+                    buttress: 0.0,
+                    relief: 0.0,
+                    root_spread: 0.8,
+                    ..Trunk::default()
+                },
+                levels: vec![
+                    // Stems from the ground up, splaying out.
+                    BranchLevel {
+                        name: "Stems".to_owned(),
+                        count: 9,
+                        start: 0.1,
+                        end: 0.6,
+                        angle: 38.0,
+                        angle_spread: 14.0,
+                        length: 1.0,
+                        length_along: Curve::new(&[[0.0, 1.0], [1.0, 0.7]]),
+                        radius: 0.7,
+                        tip_radius: 0.25,
+                        gravity: 0.45,
+                        upward: 0.2,
+                        randomness: 0.35,
+                        terminal: true,
+                        ..level.clone()
+                    },
+                    BranchLevel {
+                        count: 6,
+                        start: 0.25,
+                        angle: 45.0,
+                        length: 0.45,
+                        randomness: 0.45,
+                        terminal: true,
+                        ..twigs.clone()
+                    },
+                ],
+                pipe: 0.4,
+                bark: Bark {
+                    color: [0.75, 0.7, 0.65],
+                    uv_tile: [1.5, 3.0],
+                    texture: textures::BIRCH_BARK.to_owned(),
+                    normal_map: textures::BIRCH_BARK_NORMAL.to_owned(),
+                    ..Bark::default()
+                },
+                leaves: Leaves {
+                    clusters: 5.0,
+                    per_cluster: 7,
+                    size: 0.35,
+                    spread: 75.0,
+                    twig_start: 0.1,
+                    limb_start: 0.35,
+                    face_out: 0.6,
+                    shade_thinning: 0.4,
+                    color: [0.75, 0.9, 0.7],
+                    texture: textures::BROAD_LEAVES.to_owned(),
+                    normal_map: textures::BROAD_LEAVES_NORMAL.to_owned(),
+                    cells: Leaves::grid(3, 3),
+                    ..Leaves::default()
+                },
+                mesh: MeshDetail {
+                    segment_length: 0.4,
+                    min_radius: 0.006,
+                    triangles: 40_000,
                     ..MeshDetail::default()
                 },
                 ..base
