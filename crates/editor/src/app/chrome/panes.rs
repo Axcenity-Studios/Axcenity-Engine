@@ -401,6 +401,7 @@ impl EditorApp {
             }
             Some(BrowserAction::EditMaterial(path)) => self.open_material(&path),
             Some(BrowserAction::EditModel(path)) => self.open_in_model_studio(&path),
+            Some(BrowserAction::EditTree(path)) => self.open_tree_of_model(&path),
             Some(BrowserAction::EditInBlender(path)) => self.edit_in_blender(&path),
             Some(BrowserAction::FindReferences(path)) => self.find_asset_references(&path),
             Some(BrowserAction::View(path)) => self.view_asset(&path),
@@ -1332,8 +1333,14 @@ impl EditorApp {
             .show(ui, |ui| match render_state {
                 Some(render_state) => {
                     self.viewport_rect = Some(ui.available_rect_before_wrap());
-                    let top_inset =
-                        super::viewport_bar::top_inset(self.viewport_bar, ui.available_width());
+                    // The game's own window shows only the game: no view
+                    // cube, grid, badge or viewport bar.
+                    let game_window = self.drawing_game_window;
+                    let top_inset = if game_window {
+                        0.0
+                    } else {
+                        super::viewport_bar::top_inset(self.viewport_bar, ui.available_width())
+                    };
                     self.viewport.show(
                         ui,
                         render_state,
@@ -1376,13 +1383,14 @@ impl EditorApp {
                                 .as_ref()
                                 .map(|play| play.prompts())
                                 .unwrap_or_default(),
+                            menu_open: self.play.as_ref().is_some_and(|play| play.menu_open()),
                             click_cursor: self.play.as_ref().and_then(|play| play.click_cursor()),
                             console: std::mem::take(&mut console),
                             light_cones: self.light_cones,
-                            view_cube: self.view_cube,
+                            view_cube: self.view_cube && !game_window,
                             top_inset,
-                            ray_badge: self.ray_badge,
-                            grid: self.grid,
+                            ray_badge: self.ray_badge && !game_window,
+                            grid: self.grid && !game_window,
                             move_guide: self.move_guide,
                             grid_strength: self.grid_strength,
                             overlays: self.overlays,
@@ -1488,7 +1496,9 @@ impl EditorApp {
                 .as_ref()
                 .and_then(|play| play.cost())
                 .map_or(std::time::Duration::ZERO, |cost| cost.total);
-            self.viewport_bar(&ctx, rect, ui.layer_id().order, output.render, play_cpu);
+            if !self.drawing_game_window {
+                self.viewport_bar(&ctx, rect, ui.layer_id().order, output.render, play_cpu);
+            }
         }
         if let Some(render) = output.render {
             self.profiler.record_render(render);

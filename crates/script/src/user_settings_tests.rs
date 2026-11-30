@@ -432,3 +432,66 @@ fn dynamic_resolution_is_a_frame_rate_or_nil_for_off() {
         None
     );
 }
+
+/// The scripting coverage pass (2026-11-30): every override the editor's
+/// Graphics settings has, a game's own settings menu can set too.
+#[test]
+fn every_graphics_override_is_a_setting_for_local_scripts() {
+    let mut world = World::new();
+    let mut runtime = ScriptRuntime::new();
+    runtime.set_graphics(
+        &GraphicsSettings::preset(Quality::High),
+        &Capabilities::default(),
+    );
+    let printed = run(
+        &mut runtime,
+        &mut world,
+        "scripts/more.client.lua",
+        "local s = game:GetService('UserGameSettings')
+        print(s.TextureBudget, s.RayTracingDistance, s.RayTracedShadowResolution)
+        print(s.ShadowLOD, s.ScreenSpaceReflections, s.CameraReflectionProbe)
+        print(s.DynamicResolutionMinScale, s.DynamicResolutionMaxScale)
+        print(pcall(function() s.DynamicResolutionMinScale = 0.6 end))
+        s.TextureBudget = 3000.4
+        s.RayTracingDistance = 9000
+        s.RayTracedShadowResolution = Enum.RayTracedShadowResolution.Full
+        s.ShadowLOD = false
+        s.ScreenSpaceReflections = false
+        s.CameraReflectionProbe = true
+        s.DynamicResolutionFrameRate = 90
+        s.DynamicResolutionMaxScale = 1.5
+        s.DynamicResolutionMinScale = 2
+        print(s.TextureBudget, s.RayTracingDistance, s.RayTracedShadowResolution)
+        print(s.ShadowLOD, s.ScreenSpaceReflections, s.CameraReflectionProbe)
+        print(s.DynamicResolutionMinScale, s.DynamicResolutionMaxScale)",
+    );
+    assert_eq!(printed[0], "1024\t400\tEnum.RayTracedShadowResolution.Half");
+    assert_eq!(printed[1], "true\ttrue\tfalse");
+    assert_eq!(printed[2], "0.5\t1");
+    assert!(
+        printed[3].starts_with("false\t") && printed[3].contains("set DynamicResolutionFrameRate"),
+        "{printed:?}"
+    );
+    assert_eq!(
+        printed[4],
+        "3000\t5000\tEnum.RayTracedShadowResolution.Full"
+    );
+    assert_eq!(printed[5], "false\tfalse\ttrue");
+    // The lowest is never above the highest.
+    assert_eq!(printed[6], "1.5\t1.5");
+    let change = runtime.take_graphics_change().unwrap();
+    assert_eq!(change.texture_budget, Some(3000));
+    assert_eq!(change.ray_tracing_distance, Some(5000.0));
+    assert_eq!(
+        change.ray_traced_shadow_resolution,
+        Some(axcenity_render_types::RayShadowResolution::Full)
+    );
+    assert_eq!(change.shadow_lod, Some(false));
+    assert_eq!(change.screen_space_reflections, Some(false));
+    assert_eq!(change.camera_reflection_probe, Some(true));
+    let dynamic = change.dynamic_resolution.unwrap();
+    assert_eq!(
+        (dynamic.target_fps, dynamic.min_scale, dynamic.max_scale),
+        (90.0, 1.5, 1.5)
+    );
+}

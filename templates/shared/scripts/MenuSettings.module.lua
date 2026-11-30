@@ -1,9 +1,25 @@
--- START HERE to change the pause and settings menus: the actions players
--- can rebind (names from File > Input...), and the save slot that Save and
--- Load use. The menus themselves are the GameMenu ScreenGui (open it in
--- the UI Designer; it's a prefab, assets/prefabs/GameMenu.prefab.json) and
--- menu.css.
+-- START HERE to change the game menu (Menu: Escape, or Start on a
+-- controller). The menu itself is the GameMenu ScreenGui: open it in the UI
+-- Designer (it's a prefab, assets/prefabs/GameMenu.prefab.json) to move,
+-- restyle or delete parts, and change its colours in menu.css. Its
+-- LocalScript is GameMenu.client.lua.
 return {
+	-- The name at the top of the menu.
+	Title = "My Game",
+	-- The actions players can rebind on the Controls page (names from
+	-- File > Input...).
 	Actions = { "Jump", "Run", "Crouch", "Interact" },
+	-- The save slot that Save and Load use (GameSaves.server.lua).
 	Slot = 1,
+	-- Set any of these to false to leave that part out.
+	SettingsButton = true,
+	PlayersButton = true,
+	SaveAndLoad = true,
+	ResetCharacter = true,
+	LeaveButton = true,
+	GraphicsPage = true,
+	SoundPage = true,
+	ChatPage = true,
+	ControlsPage = true,
+	InterfacePage = true,
 }

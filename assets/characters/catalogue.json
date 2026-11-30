@@ -38,6 +38,34 @@
       ]
     },
     {
+      "id": "axcenity/human-bralette",
+      "manifest": "human/items/bralette/Bralette.item.json",
+      "label": "Bralette",
+      "kind": "garment",
+      "slot": "underwear_top",
+      "tier": "built_in",
+      "bases": [
+        "axcenity/human"
+      ],
+      "tags": [
+        "underwear"
+      ]
+    },
+    {
+      "id": "axcenity/human-briefs",
+      "manifest": "human/items/briefs/Briefs.item.json",
+      "label": "Briefs",
+      "kind": "garment",
+      "slot": "underwear_bottom",
+      "tier": "built_in",
+      "bases": [
+        "axcenity/human"
+      ],
+      "tags": [
+        "underwear"
+      ]
+    },
+    {
       "id": "makehuman/armsleeve-fishnet-large",
       "manifest": "human/wardrobe/armsleeve_fishnet_large/ArmsleeveFishnetLarge.item.json",
       "label": "Fishnet sleeves, large",

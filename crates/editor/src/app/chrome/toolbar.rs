@@ -111,11 +111,72 @@ impl EditorApp {
                 self.play();
             }
         }
+        if let Some(mode) = clicks.play_in {
+            self.play_in(mode);
+        }
         if clicks.run {
             self.run();
         }
         if clicks.stop {
             self.stop();
+        }
+    }
+
+    /// Insert > Nature: a tree of each species, and the Tree Studio to
+    /// shape them.
+    fn nature_menu(&mut self, ui: &mut egui::Ui, playing: bool, chosen: &mut Option<Insertable>) {
+        let button = ui
+            .add_enabled(
+                !playing,
+                RibbonButton::new(icons::TREE, "Nature").dropdown(),
+            )
+            .on_hover_text(
+                "Insert a tree of a species (oak, maple, birch, willow, poplar, pine, spruce, \
+                 bush or a dead tree) grown from a recipe written into the project, or open \
+                 the Tree Studio to shape them.",
+            )
+            .on_disabled_hover_text("Press Stop to edit.");
+        let mut species = None;
+        let mut studio = false;
+        egui::Popup::menu(&button).show(|ui| {
+            insert_items(ui, &[&Insertable::NATURE], chosen);
+            ui.separator();
+            for preset in axcenity_procedural::tree::Preset::ALL {
+                let icon = match preset {
+                    axcenity_procedural::tree::Preset::Pine
+                    | axcenity_procedural::tree::Preset::Spruce => icons::TREE_EVERGREEN,
+                    axcenity_procedural::tree::Preset::Bush => icons::PLANT,
+                    _ => icons::TREE,
+                };
+                if ui
+                    .button(theme::menu_item(ui.ctx(), icon, preset.name()))
+                    .tip(preset.description())
+                    .clicked()
+                {
+                    species = Some(preset);
+                    ui.close();
+                }
+            }
+            ui.separator();
+            if ui
+                .button(theme::menu_item(
+                    ui.ctx(),
+                    Pane::TreeStudio.icon(),
+                    "Tree Studio…",
+                ))
+                .tip("Shape a tree's size, branches, bark and leaves, with a live preview.")
+                .clicked()
+            {
+                studio = true;
+                ui.close();
+            }
+        });
+        if let Some(species) = species {
+            let near = self.selected;
+            self.insert_tree_species(species, near);
+        }
+        if studio {
+            self.open_tree_studio();
         }
     }
 
@@ -126,6 +187,9 @@ impl EditorApp {
         // Drawn right to left, so Stop first.
         ui.spacing_mut().item_spacing.x = 2.0;
         for (index, button) in buttons.iter().enumerate().rev() {
+            if index == 0 {
+                self.pinned_play_window(ui, clicks);
+            }
             let clicked = ui
                 .add_enabled(
                     button.enabled,
@@ -139,6 +203,73 @@ impl EditorApp {
                 1 => clicks.run |= clicked,
                 _ => clicks.stop |= clicked,
             }
+        }
+    }
+
+    /// The caret after the pinned Play: the Play menu (viewport, window,
+    /// fullscreen or windowed fullscreen).
+    fn pinned_play_window(&mut self, ui: &mut egui::Ui, clicks: &mut RibbonClicks) {
+        let palette = theme::palette(ui.ctx());
+        let mode = self.shown_play_window();
+        let enabled = self.project.is_some();
+        let (rect, button) = ui.allocate_exact_size(
+            egui::vec2(16.0, 26.0),
+            if enabled {
+                egui::Sense::click()
+            } else {
+                egui::Sense::hover()
+            },
+        );
+        // Named for screen readers (and the palette test) by what it opens.
+        button.widget_info(|| {
+            egui::WidgetInfo::labeled(egui::WidgetType::Button, enabled, "Play In")
+        });
+        if ui.is_rect_visible(rect) {
+            let hover = theme::ease(
+                ui.ctx(),
+                button.id.with("hover"),
+                button.hovered() && enabled,
+            );
+            ui.painter().rect_filled(
+                rect,
+                theme::radius::CONTROL,
+                palette.control_hover.gamma_multiply(hover),
+            );
+            ui.painter().text(
+                rect.center(),
+                egui::Align2::CENTER_CENTER,
+                icons::CARET_DOWN,
+                egui::FontId::proportional(theme::size::ICON_SMALL),
+                if enabled {
+                    theme::mix(palette.text_weak, palette.text_strong, hover)
+                } else {
+                    palette.text_muted
+                },
+            );
+        }
+        let button = button.tip(if enabled {
+            format!("Play in: {}. {}", mode.label(), mode.hint())
+        } else {
+            "Open a project first.".to_owned()
+        });
+        egui::Popup::menu(&button).show(|ui| {
+            if let Some(mode) = self.play_window_menu(ui) {
+                clicks.play_in = Some(mode);
+            }
+        });
+    }
+
+    /// Where Play shows the game: this Play's place while it plays, else
+    /// the Play menu's choice.
+    pub(in crate::app) fn shown_play_window(&self) -> crate::play::window::PlayWindow {
+        if self.playing() {
+            self.game_window
+                .as_ref()
+                .map_or(crate::play::window::PlayWindow::Viewport, |window| {
+                    window.mode
+                })
+        } else {
+            self.play_window
         }
     }
 
@@ -369,7 +500,7 @@ impl EditorApp {
         match group {
             RibbonGroup::Game => ribbon::group_tinted(ui, "Game", Some(group.hue()), |ui| {
                 let [play, run, stop] = self.play_buttons(ui.ctx());
-                let mut add = |button: &PlayButton| {
+                let add = |ui: &mut egui::Ui, button: &PlayButton| {
                     let ribbon_button = RibbonButton::new(button.icon, button.label)
                         .family(theme::filled())
                         .color(button.color);
@@ -378,9 +509,28 @@ impl EditorApp {
                         .on_disabled_hover_text(button.disabled_hover)
                         .clicked()
                 };
-                clicks.play = add(&play);
-                clicks.run = add(&run);
-                clicks.stop = add(&stop);
+                clicks.play = add(ui, &play);
+                // Where Play shows the game: the viewport, a window,
+                // fullscreen or windowed fullscreen (remembered).
+                let mode = self.shown_play_window();
+                let button = ui
+                    .add_enabled(
+                        can_play,
+                        RibbonButton::new(mode.icon(), mode.short_label()).dropdown(),
+                    )
+                    .tip(format!(
+                        "Where Play shows the game: {}. {}",
+                        mode.label(),
+                        mode.hint()
+                    ))
+                    .on_disabled_hover_text("Open a project first.");
+                egui::Popup::menu(&button).show(|ui| {
+                    if let Some(mode) = self.play_window_menu(ui) {
+                        clicks.play_in = Some(mode);
+                    }
+                });
+                clicks.run = add(ui, &run);
+                clicks.stop = add(ui, &stop);
             }),
             RibbonGroup::Clients => ribbon::group_tinted(ui, "Clients", Some(group.hue()), |ui| {
                 self.play_settings_controls(ui, playing);
@@ -701,15 +851,7 @@ impl EditorApp {
                         playing,
                         &mut clicks.insert,
                     );
-                    insert_menu(
-                        ui,
-                        (icons::TREE, "Nature"),
-                        "Insert a tree grown from a recipe, with its recipe and model written \
-                     into the project.",
-                        &[&Insertable::NATURE],
-                        playing,
-                        &mut clicks.insert,
-                    );
+                    self.nature_menu(ui, playing, &mut clicks.insert);
                     let studios_open = [Pane::Animation, Pane::Sequencer, Pane::CharacterStudio]
                         .into_iter()
                         .any(|pane| self.layout.is_open(pane));
@@ -863,6 +1005,18 @@ impl EditorApp {
                     .clicked()
                 {
                     self.layout.open(Pane::ModelStudio);
+                }
+                let trees = RibbonButton::new(Pane::TreeStudio.icon(), "Tree Studio")
+                    .selected(self.layout.is_open(Pane::TreeStudio));
+                if ui
+                    .add_enabled(can_play, trees)
+                    .tip(
+                        "Open the Tree Studio: pick a tree's species and shape its size, branches, bark and leaves, with a live preview. Every tree of that kind in the scene changes with it.",
+                    )
+                    .on_disabled_hover_text("Open a project first.")
+                    .clicked()
+                {
+                    self.open_tree_studio();
                 }
                 for (pane, hint) in [
                     (
