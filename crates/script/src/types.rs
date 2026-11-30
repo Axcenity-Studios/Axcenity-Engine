@@ -959,6 +959,15 @@ pub struct LuaEnumType(EnumType);
 
 impl UserData for LuaEnumType {
     fn add_methods<M: UserDataMethods<Self>>(methods: &mut M) {
+        // Every choice, in order, such as for a settings menu's Dropdown.
+        methods.add_method("GetEnumItems", |_, this, ()| {
+            Ok(this
+                .0
+                .item_names()
+                .into_iter()
+                .filter_map(|name| LuaEnumItem::find(this.0, name))
+                .collect::<Vec<_>>())
+        });
         methods.add_meta_method(MetaMethod::Index, |_, this, name: String| {
             LuaEnumItem::find(this.0, &name)
                 .ok_or_else(|| mlua::Error::runtime(not_an_item(this.0, &name)))

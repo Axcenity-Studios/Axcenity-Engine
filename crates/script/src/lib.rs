@@ -115,6 +115,7 @@ mod tween;
 mod types;
 mod user_settings;
 mod watchdog;
+mod weather;
 
 use std::cell::Ref;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -1188,6 +1189,8 @@ mod spline_tests;
 mod terrain_tests;
 #[cfg(test)]
 mod utilities_tests;
+#[cfg(test)]
+mod weather_tests;
 
 /// Whether `event` presses something bound to the action `name`.
 fn presses(map: &InputMap, name: &str, event: &InputEvent) -> bool {
