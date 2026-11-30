@@ -39,7 +39,7 @@ use rustc_hash::FxHashMap;
 use super::clusters::{Cluster, RayKind};
 use super::gpu_timer::{GpuTimer, RayStep};
 use super::posing::Posing;
-use super::ray_cut_outs::{CutOutRaw, CutOuts, Look, LookOf};
+use super::ray_cut_outs::{CutOutRaw, CutOuts};
 use super::ray_groups::{
     GROUP_TRIANGLES_PER_FRAME, GROUPED_TRIANGLES, GroupKey, MIN_GROUP, Member, StillGroups,
     fold_print, group_cell, grouped_by_item, item_print,
@@ -322,71 +322,11 @@ struct WantedOne<'a> {
     holes: bool,
     /// Whether a skin may pose it.
     posable: bool,
-    /// Its surface for rays that hit it, where its group has them worked
-    /// out already (the rest are worked out on the frame's thread).
-    surface: Option<SurfaceRaw>,
-}
-
-/// The wanted items of a frame (or of a part of its draws), value by
-/// value.
-#[derive(Default)]
-struct WantedList<'a> {
-    wanted: Vec<Wanted<'a>>,
-    items: Vec<&'a DrawItem>,
-    distances: Vec<f32>,
-    shadows: Vec<f32>,
-    holes: Vec<bool>,
-    posable: Vec<bool>,
-    places: Vec<(u32, u32)>,
-    /// Each one's surface where its group has it, kept only while the
-    /// surfaces are (the Path Traced view): empty otherwise, so a frame
-    /// doesn't write 36 bytes an item for nothing.
-    surfaces: Vec<Option<SurfaceRaw>>,
-}
-
-impl<'a> WantedList<'a> {
-    fn with_capacity(count: usize, surfaces: bool) -> Self {
-        Self {
-            wanted: Vec::with_capacity(count),
-            items: Vec::with_capacity(count),
-            distances: Vec::with_capacity(count),
-            shadows: Vec::with_capacity(count),
-            holes: Vec::with_capacity(count),
-            posable: Vec::with_capacity(count),
-            places: Vec::with_capacity(count),
-            surfaces: Vec::with_capacity(if surfaces { count } else { 0 }),
-        }
-    }
-
-    fn push(&mut self, one: WantedOne<'a>, surfaces: bool) {
-        self.wanted.push(one.wanted);
-        self.items.push(one.draw.item);
-        self.distances.push(one.distance);
-        self.shadows.push(one.shadow);
-        self.holes.push(one.holes);
-        self.posable.push(one.posable);
-        self.places.push((one.draw.cluster, one.draw.at));
-        if surfaces {
-            self.surfaces.push(one.surface);
-        }
-    }
-
-    fn append(&mut self, part: &Self) {
-        self.wanted.extend_from_slice(&part.wanted);
-        self.items.extend_from_slice(&part.items);
-        self.distances.extend_from_slice(&part.distances);
-        self.shadows.extend_from_slice(&part.shadows);
-        self.holes.extend_from_slice(&part.holes);
-        self.posable.extend_from_slice(&part.posable);
-        self.places.extend_from_slice(&part.places);
-        self.surfaces.extend_from_slice(&part.surfaces);
-    }
 }
 
 /// One slot: an item of the ray traced scene, and a row of the tables rays
 /// look their hits up in (`Surfaces`, `CutOuts`, the path tracer's). A hit's
 /// slot is its TLAS instance's first one plus the geometry hit.
-#[cfg(feature = "debug-views")]
 #[derive(Clone, Copy, PartialEq)]
 struct Slot {
     mesh: BlasKey,
@@ -538,7 +478,6 @@ pub(super) struct RayScene {
     blases: FxHashMap<BlasKey, MeshBlas>,
     tlas: wgpu::Tlas,
     capacity: u32,
-    #[cfg(feature = "debug-views")]
     slots: Vec<Slot>,
     instances: Vec<Instance>,
     /// Whether the TLAS has been built with `instances`.
@@ -567,7 +506,6 @@ impl RayScene {
             blases: FxHashMap::default(),
             tlas: create_tlas(device, capacity),
             capacity,
-            #[cfg(feature = "debug-views")]
             slots: Vec::new(),
             instances: Vec::new(),
             built: false,
@@ -623,15 +561,7 @@ impl RayScene {
         steps: Option<&GpuTimer>,
     ) {
         let mut laps = CpuLaps::start(self.times_cpu_steps);
-        if surfaces {
-            // Each group's surfaces are worked out before its items are
-            // wanted (once a group: it keeps them), so the renderer's
-            // threads read them with the rest.
-            let table = self.surfaces.get_or_insert_with(|| Surfaces::new(device));
-            for cluster in clusters {
-                cluster.surfaces(&mut table.texture_colors);
-            }
-        } else {
+        if !surfaces {
             self.surfaces = None;
         }
         // Each draw within reach, worked out on its own: shared among the
@@ -702,67 +632,47 @@ impl RayScene {
                 shadow,
                 holes: kind.holes && distance <= holes_reach(),
                 posable: kept.is_none() && item.skin.is_some(),
-                surface: surfaces
-                    .then(|| {
-                        let cluster = clusters.get(draw.cluster as usize)?;
-                        Some(cluster.known_surfaces()?[at])
-                    })
-                    .flatten(),
             })
         };
-        let mut parts: Vec<WantedList<'a>> = super::parallel::map_parts(draws, |part| {
-            let mut list = WantedList::default();
-            for draw in part {
-                if let Some(one) = want(draw) {
-                    list.push(one, surfaces);
-                }
-            }
-            list
-        });
-        // The parts joined, value by value (copied whole, not item by item).
-        let list = if parts.len() == 1 {
-            parts.pop().unwrap_or_default()
+        let parts: Vec<Vec<WantedOne<'a>>> = if super::parallel::worth_sharing(draws.len()) {
+            super::parallel::shared(|| {
+                super::parallel::map_parts(draws, |part| part.iter().filter_map(want).collect())
+            })
         } else {
-            let mut list = WantedList::with_capacity(
-                parts.iter().map(|part| part.wanted.len()).sum(),
-                surfaces,
-            );
-            for part in &parts {
-                list.append(part);
+            vec![draws.iter().filter_map(want).collect()]
+        };
+        let count: usize = parts.iter().map(Vec::len).sum();
+        // The items wanted, and the meshes they need.
+        let mut wanted: Vec<Wanted<'a>> = Vec::with_capacity(count);
+        let mut wanted_items = Vec::with_capacity(count);
+        // Each wanted item's distance, for bending the nearest first.
+        let mut wanted_distances = Vec::with_capacity(count);
+        // How much of its shadow each casts (`Draw::shadow`, and a small
+        // plant's shorter reach when traced).
+        let mut wanted_shadows = Vec::with_capacity(count);
+        // Whether rays pass through each one's holes (a cut-out within
+        // `HOLES_REACH`).
+        let mut wanted_holes = Vec::with_capacity(count);
+        // Whether each may be posed by a skin: an item of a cluster isn't
+        // (`Cluster::skinned`), so its item needn't be read to find out.
+        let mut wanted_posable = Vec::with_capacity(count);
+        let mut wanted_surfaces: Vec<SurfaceRaw> = Vec::new();
+        for one in parts.into_iter().flatten() {
+            if surfaces {
+                let table = self.surfaces.get_or_insert_with(|| Surfaces::new(device));
+                let draw = one.draw;
+                wanted_surfaces.push(match clusters.get(draw.cluster as usize) {
+                    Some(cluster) => cluster.surfaces(&mut table.texture_colors)[draw.at as usize],
+                    None => surface_of(&draw.item.material, &mut table.texture_colors),
+                });
             }
-            list
-        };
-        let WantedList {
-            // The items wanted, and the meshes they need.
-            wanted,
-            items: wanted_items,
-            // Each wanted item's distance, for bending the nearest first.
-            distances: wanted_distances,
-            // How much of its shadow each casts (`Draw::shadow`, and a
-            // small plant's shorter reach when traced).
-            shadows: wanted_shadows,
-            // Whether rays pass through each one's holes (a cut-out within
-            // `HOLES_REACH`).
-            holes: wanted_holes,
-            // Whether each may be posed by a skin: an item of a cluster
-            // isn't (`Cluster::skinned`), so its item needn't be read to
-            // find out.
-            posable: wanted_posable,
-            // Each one's group and place in it (`Draw::cluster`, `Draw::at`).
-            places: wanted_places,
-            surfaces: known_surfaces,
-        } = list;
-        // What rays find on each: its group's, or worked out here.
-        let wanted_surfaces: Vec<SurfaceRaw> = match self.surfaces.as_mut().filter(|_| surfaces) {
-            Some(table) => known_surfaces
-                .iter()
-                .zip(&wanted_items)
-                .map(|(known, item)| {
-                    known.unwrap_or_else(|| surface_of(&item.material, &mut table.texture_colors))
-                })
-                .collect(),
-            None => Vec::new(),
-        };
+            wanted.push(one.wanted);
+            wanted_items.push(one.draw.item);
+            wanted_distances.push(one.distance);
+            wanted_shadows.push(one.shadow);
+            wanted_holes.push(one.holes);
+            wanted_posable.push(one.posable);
+        }
 
         laps.lap(RayCpuStep::Wanted);
 
@@ -774,9 +684,6 @@ impl RayScene {
         // found here, so the 25,000 items of a meadow look their mesh up
         // once a frame, not twice.
         let mut ready = Vec::with_capacity(wanted.len());
-        // Each item looks its mesh up (R14: remembering the last item's
-        // answer for a run of one mesh cost Overgrown Street 0.16 ms, its
-        // meshes alternating too often for the branch to be foreseen).
         for &(key, gpu, _, _) in &wanted {
             let blas = self.blases.entry(key);
             let entry = match blas {
@@ -804,20 +711,19 @@ impl RayScene {
                 }
             };
             entry.last_used = frame;
-            let is_ready = if entry.built || to_build.iter().any(|(queued, _)| *queued == key) {
-                true
-            } else {
-                let triangles = u64::from(gpu.index_count / 3);
-                if triangles > budget && budget < BLAS_TRIANGLES_PER_FRAME {
-                    waiting += 1;
-                    false
-                } else {
-                    budget = budget.saturating_sub(triangles);
-                    to_build.push((key, gpu));
-                    true
-                }
-            };
-            ready.push(is_ready);
+            if entry.built || to_build.iter().any(|(queued, _)| *queued == key) {
+                ready.push(true);
+                continue;
+            }
+            let triangles = u64::from(gpu.index_count / 3);
+            if triangles > budget && budget < BLAS_TRIANGLES_PER_FRAME {
+                waiting += 1;
+                ready.push(false);
+                continue;
+            }
+            budget = budget.saturating_sub(triangles);
+            to_build.push((key, gpu));
+            ready.push(true);
         }
         for (key, gpu) in &to_build {
             if let Some(entry) = self.blases.get_mut(key) {
@@ -881,9 +787,6 @@ impl RayScene {
             }
         }
         laps.lap(RayCpuStep::Layout);
-        // Only the editor's Path Traced view reads the slots' meshes and
-        // transforms (`RayScene::slots`).
-        #[cfg(feature = "debug-views")]
         let slots: Vec<Slot> = laid
             .order
             .iter()
@@ -895,29 +798,14 @@ impl RayScene {
                 }
             })
             .collect();
-        // Each wanted item's cut-out row, worked out in the order the
-        // items came (a group's together, mostly the same row), then
-        // taken in slot order.
-        let mut last_row = None;
-        let rows: Vec<CutOutRaw> = (0..wanted.len())
-            .map(|index| {
+        let cut_outs: Vec<CutOutRaw> = laid
+            .order
+            .iter()
+            .map(|&index| {
                 let ((mesh, cut_out), gpu, _, _) = wanted[index];
                 if wanted_holes[index] {
-                    let (cluster, at) = wanted_places[index];
-                    let look = match clusters.get(cluster as usize) {
-                        Some(cluster) => LookOf::InGroup {
-                            group: std::ptr::from_ref::<Cluster>(cluster) as usize,
-                            look: cluster.cut_out_look(at as usize),
-                        },
-                        None => LookOf::Own(Look::of(wanted_items[index])),
-                    };
                     self.cut_outs
-                        .slot(
-                            (device, queue),
-                            (wanted_items[index], look),
-                            (mesh, gpu.version),
-                            &mut last_row,
-                        )
+                        .slot((device, queue), wanted_items[index], mesh, gpu.version)
                         .casting(wanted_shadows[index])
                 } else if cut_out {
                     // Past `HOLES_REACH`: every hit on its cards counts,
@@ -928,7 +816,6 @@ impl RayScene {
                 }
             })
             .collect();
-        let cut_outs: Vec<CutOutRaw> = laid.order.iter().map(|&index| rows[index]).collect();
         self.cut_outs.write(device, queue, cut_outs);
         if let Some(table) = &mut self.surfaces {
             let raw: Vec<SurfaceRaw> = laid
@@ -939,7 +826,7 @@ impl RayScene {
             table.write(device, queue, raw);
         }
         laps.lap(RayCpuStep::Tables);
-        let count = laid.order.len() as u32;
+        let count = slots.len() as u32;
         let instances = laid.instances;
         if instances.len() as u32 > self.capacity {
             self.capacity = (instances.len() as u32).next_power_of_two();
@@ -1078,10 +965,7 @@ impl RayScene {
                 encoder.build_acceleration_structures(entries.iter(), tlas);
             }
         }
-        #[cfg(feature = "debug-views")]
-        {
-            self.slots = slots;
-        }
+        self.slots = slots;
         self.instances = instances;
         self.built = true;
         laps.lap(RayCpuStep::Recording);
@@ -1502,10 +1386,8 @@ impl Surfaces {
             self.buffer = surface_buffer(device, self.capacity);
             self.written.clear();
         }
-        // Compared as bytes: what the GPU would be given.
-        let bytes: &[u8] = bytemuck::cast_slice(&raw);
-        if bytes != bytemuck::cast_slice::<SurfaceRaw, u8>(&self.written) && !raw.is_empty() {
-            queue.write_buffer(&self.buffer, 0, bytes);
+        if raw != self.written && !raw.is_empty() {
+            queue.write_buffer(&self.buffer, 0, bytemuck::cast_slice(&raw));
         }
         self.written = raw;
     }

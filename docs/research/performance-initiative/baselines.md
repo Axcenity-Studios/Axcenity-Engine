@@ -420,4 +420,24 @@ Fedora desktop, before `e2e379d` (#511) against after `f27c9de` (#512's first co
 | fps, 1% low | 32.55, 30.23 | 32.45, 30.30 |
 | GPU frame | 25.88 | 25.92 |
 
-113,893 traced items both; 13,894 TLAS instances (after). It doesn't pass: the section drops only 0.12 ms (the cloud's field said 0.70), and three sections it doesn't touch rose by more than 3%. Wanted items gained 0.44 ms, but the mesh lookup remembered for a run of one mesh lost 0.16 (Overgrown's items alternate meshes, so the run's branch can't be foreseen, where the cloud's field had runs of 1,550), and the cut-out rows by look saved nothing here. The wanted list also wrote each item's surface slot (36 bytes) twice a frame though nothing read it: about 8 MB of fresh memory a frame, the likeliest cause of the other sections' rise. The second commit takes the mesh memo out and keeps surfaces only while the Path Traced view reads them; R14 is run again on it. Tables: `/mnt/project-files/perf-results/r14-ray-scene-items.md`, the desktop's `axc-ray-items/target/r14/table.md`.
+113,893 traced items both; 13,894 TLAS instances (after). It doesn't pass: the section drops only 0.12 ms (the cloud's field said 0.70), and three sections it doesn't touch rose by more than 3%. Wanted items gained 0.44 ms, but the mesh lookup remembered for a run of one mesh lost 0.16 (Overgrown's items alternate meshes, so the run's branch can't be foreseen, where the cloud's field had runs of 1,550), and the cut-out rows by look saved nothing here. The wanted list also wrote each item's surface slot (36 bytes) twice a frame though nothing read it: about 8 MB of fresh memory a frame, the likeliest cause of the other sections' rise. The second commit took the mesh memo out and kept surfaces only while the Path Traced view reads them; R14b ran again on it. Tables: `/mnt/project-files/perf-results/r14-ray-scene-items.md`, the desktop's `axc-ray-items/target/r14/table.md`.
+
+### R14b: the per-item cut again, at `d38bfbd` (PI-18, #512)
+
+As R14, after `d38bfbd`. Median of the runs' medians, ms:
+
+| | before (`e2e379d`) | after (`d38bfbd`) |
+|---|---:|---:|
+| wanted items | 2.250 | 1.810 |
+| mesh BLASes | 0.555 | 0.741 |
+| tables | 1.285 | 1.271 |
+| recording | 1.873 | 1.927 |
+| all steps | 9.046 | 8.866 |
+| **Ray traced scene section** | **9.048** | **8.986** |
+| Materials, Motion history | 2.138, 1.855 | 2.138, 1.854 |
+| After the frame | 1.044 | 1.111 (+6.4%) |
+| frame thread | 27.696 | 27.674 |
+| fps, 1% low | 32.87, 30.81 | 32.92, 30.81 |
+| GPU frame | 25.75 | 25.87 |
+
+Materials and Motion history are back (the 8 MB of surface slots was their cause), but the mesh step still gives back 0.19 ms of the 0.44 the wanted items save, the section moves 0.06 ms and the frame nothing, and After the frame is 0.07 ms over. So the per-item changes were taken out of #512: it keeps the bench, `TLAS instances` and these records. Tables: `/mnt/project-files/perf-results/r14b-ray-scene-items.md`, the desktop's `axc-ray-items/target/r14b/table.md`.

@@ -9,6 +9,9 @@
 //! `cargo test -p axcenity-render --release -- --ignored
 //! bench_ray_scene_preparation --nocapture --test-threads 1`. On lavapipe
 //! the GPU's work shares the CPU, so compare runs on one machine only.
+//! Its plants come in long runs of one mesh and look, kinder than a real
+//! scene's mix: a cut that wins here may not in Overgrown Street (R14b), so
+//! check one on the desktop before keeping it.
 
 use std::sync::Arc;
 use std::time::Duration;
