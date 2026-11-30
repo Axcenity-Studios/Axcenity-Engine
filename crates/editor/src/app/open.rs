@@ -8,8 +8,8 @@ use crate::explorer::{Opens, opens_with, scene_bounds};
 impl EditorApp {
     /// Opens `id` as a double-click on its Explorer row does: a script in
     /// its tab, UI in the UI Designer, an Animation's clip or an Animator's
-    /// state machine in the Animation tab, and anything else in the scene
-    /// selected and framed in the viewport.
+    /// state machine in the Animation tab, a Camera looked through, and
+    /// anything else in the scene selected and framed in the viewport.
     pub(in crate::app) fn open_instance(&mut self, ctx: &egui::Context, id: InstanceId) {
         let world = shown(&self.world, &self.play);
         let opens = opens_with(world, id);
@@ -40,6 +40,12 @@ impl EditorApp {
                 };
                 let now = ctx.input(|input| input.time);
                 self.viewport.frame(center, radius, now, seconds);
+                self.layout.open(Pane::Scene);
+                ctx.request_repaint();
+            }
+            Opens::Camera => {
+                self.select_from_viewport(Some(id));
+                self.look_through(id);
                 self.layout.open(Pane::Scene);
                 ctx.request_repaint();
             }
