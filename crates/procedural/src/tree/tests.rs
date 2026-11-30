@@ -241,8 +241,14 @@ fn a_tree_is_a_model_as_tall_as_it_was_grown() {
             }
         }
         // The trunk's length and sunk foot, give or take its lean and the
-        // limbs that reach above it.
+        // limbs that reach above it. A bush's stems grow well above its
+        // short trunk.
         let tall = recipe.trunk.length + recipe.trunk.sink;
+        let tall = if recipe.name == "Bush" {
+            tall * 1.6
+        } else {
+            tall
+        };
         assert!(
             model.size[1] > tall * 0.85 && model.size[1] < tall * 1.6,
             "{}: {:?}",
@@ -1080,4 +1086,131 @@ fn the_packed_colour_sways_out_along_the_limbs_and_flutters_at_the_tips() {
     }
     let (deep, open) = (mean(&mut deep.into_iter()), mean(&mut open.into_iter()));
     assert!(deep + 0.05 < open, "{deep} {open}");
+}
+
+#[test]
+fn every_species_has_its_own_shape() {
+    // (width over height of the whole tree, from the bark's box)
+    let shape = |preset: Preset| {
+        let tree = generate(&TreeRecipe::preset(preset), 0);
+        let (mut low, mut high) = (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN));
+        for level in [&tree.full().bark, &tree.full().leaves] {
+            for p in &level.positions {
+                low = low.min(Vec3::from(*p));
+                high = high.max(Vec3::from(*p));
+            }
+        }
+        let size = high - low;
+        (size.x.max(size.z) / size.y, size.y)
+    };
+    let (poplar, _) = shape(Preset::Poplar);
+    let (oak, _) = shape(Preset::Oak);
+    let (maple, _) = shape(Preset::Maple);
+    let (bush, bush_height) = shape(Preset::Bush);
+    let (_, spruce_height) = shape(Preset::Spruce);
+    assert!(poplar < 0.45, "a poplar is a narrow column: {poplar}");
+    assert!(oak > poplar * 1.8 && maple > poplar * 1.5, "{oak} {maple}");
+    assert!(bush > 0.8, "a bush is about as wide as it's tall: {bush}");
+    assert!(bush_height < 8.0 && spruce_height > 25.0);
+    // A spruce is leafy down to the ground; a pine's bottom is bare.
+    let lowest_leaf = |preset: Preset| {
+        let tree = generate(&TreeRecipe::preset(preset), 0);
+        let leaves = &tree.full().leaves;
+        let low = leaves
+            .positions
+            .iter()
+            .map(|p| p[1])
+            .fold(f32::MAX, f32::min);
+        low / TreeRecipe::preset(preset).trunk.length
+    };
+    assert!(lowest_leaf(Preset::Spruce) < 0.15);
+    assert!(lowest_leaf(Preset::Pine) > 0.25);
+    // A willow's whips hang its leaves far lower than an oak's crown.
+    let (willow, oak) = (lowest_leaf(Preset::Willow), lowest_leaf(Preset::Oak));
+    assert!(willow < 0.3 && willow < oak * 0.7, "{willow} {oak}");
+}
+
+#[test]
+fn a_bark_or_leaf_look_is_found_again_from_the_recipe() {
+    use super::looks::{BARK_LOOKS, BarkLook, LEAF_LOOKS, LeafLook};
+    let mut recipe = TreeRecipe::preset(Preset::Oak);
+    for (index, look) in BARK_LOOKS.iter().enumerate() {
+        look.apply(&mut recipe.bark);
+        assert_eq!(BarkLook::of(&recipe.bark), Some(index), "{}", look.name);
+        assert_eq!(recipe.bark.color, look.color);
+    }
+    for (index, look) in LEAF_LOOKS.iter().enumerate() {
+        look.apply(&mut recipe.leaves);
+        assert_eq!(LeafLook::of(&recipe.leaves), Some(index), "{}", look.name);
+        assert_eq!(recipe.leaves.textured(), !look.texture.is_empty());
+        // Every look grows leaves, cut out of its picture when it has one.
+        let tree = generate(&recipe, 0);
+        assert!(tree.full().leaves.triangles() > 1000, "{}", look.name);
+    }
+    recipe.bark.texture = "textures/my_bark.png".to_owned();
+    assert_eq!(BarkLook::of(&recipe.bark), None);
+    // Each species starts on one of the looks.
+    for preset in Preset::ALL {
+        let recipe = TreeRecipe::preset(preset);
+        assert!(BarkLook::of(&recipe.bark).is_some(), "{preset:?}");
+        assert!(LeafLook::of(&recipe.leaves).is_some(), "{preset:?}");
+    }
+}
+
+#[test]
+fn every_picture_a_look_names_comes_with_the_engine() {
+    use super::looks::{BARK_LOOKS, LEAF_LOOKS};
+    let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/trees");
+    let files = BARK_LOOKS
+        .iter()
+        .flat_map(|look| [look.texture, look.normal_map])
+        .chain(
+            LEAF_LOOKS
+                .iter()
+                .flat_map(|look| [look.texture, look.normal_map]),
+        )
+        .filter(|file| !file.is_empty());
+    for file in files {
+        assert!(folder.join(file).exists(), "{file}");
+    }
+}
+
+#[test]
+fn a_tree_made_taller_keeps_its_shape() {
+    for preset in [Preset::Oak, Preset::Pine, Preset::Bush] {
+        let recipe = TreeRecipe::preset(preset);
+        let model = generate(&recipe, 0).to_model(&recipe).unwrap();
+        let mut taller = recipe.clone();
+        taller.set_height(recipe.height() * 1.5);
+        assert!((taller.height() - recipe.height() * 1.5).abs() < 1e-3);
+        let tall = generate(&taller, 0).to_model(&taller).unwrap();
+        let ratio = tall.size[1] / model.size[1];
+        assert!((ratio - 1.5).abs() < 0.15, "{preset:?}: {ratio}");
+        // As wide for its height, give or take.
+        let shape = |size: [f32; 3]| size[0].max(size[2]) / size[1];
+        let (a, b) = (shape(model.size), shape(tall.size));
+        assert!((a - b).abs() < a * 0.25, "{preset:?}: {a} {b}");
+        // Leaves keep their size.
+        assert_eq!(taller.leaves.size, recipe.leaves.size);
+    }
+    let mut tiny = TreeRecipe::preset(Preset::Oak);
+    tiny.set_height(0.0);
+    assert_eq!(tiny.height(), super::looks::HEIGHT_RANGE.0);
+}
+
+/// Prints each species' size: `cargo test -p axcenity-procedural
+/// print_species_sizes -- --ignored --nocapture`.
+#[test]
+#[ignore]
+fn print_species_sizes() {
+    for recipe in every_preset() {
+        let model = generate(&recipe, 0).to_model(&recipe).unwrap();
+        let mut tall = recipe.clone();
+        tall.set_height(recipe.height() * 1.5);
+        let big = generate(&tall, 0).to_model(&tall).unwrap();
+        println!(
+            "{}: {:?}, ×1.5 tall: {:?}",
+            recipe.name, model.size, big.size
+        );
+    }
 }
