@@ -9,5 +9,9 @@ The bark and leaf maps Insert > Tree's recipes use (foliage plan T5, `docs/resea
 | `bark_birch_color.jpg`, `bark_birch_normal.jpg` | Bark013 (https://ambientcg.com/a/Bark013) | 1024 × 1024, NormalGL; the Color map made grey and pale, for a birch |
 | `leaves_broad.png`, `leaves_broad_normal.jpg` | LeafSet024 (https://ambientcg.com/a/LeafSet024) | 1024 × 1024; the Opacity map is the PNG's alpha. A 3 × 3 grid of leaves, stems down |
 | `leaves_conifer.png`, `leaves_conifer_normal.jpg` | LeafSet019 (https://ambientcg.com/a/LeafSet019) | 1024 × 1024; Opacity as alpha. Three sprays, stems at the right (`textures::CONIFER_SPRAYS`) |
+| `bark_mossy_color.jpg`, `bark_mossy_normal.jpg` | Bark016 (https://ambientcg.com/a/Bark016) | 1024 × 1024, Color and NormalGL |
+| `bark_smooth_color.jpg`, `bark_smooth_normal.jpg` | Bark003 (https://ambientcg.com/a/Bark003) | 1024 × 1024, Color and NormalGL |
+| `leaves_autumn.png`, `leaves_autumn_normal.jpg` | LeafSet030 (https://ambientcg.com/a/LeafSet030) | 1024 × 1024; Opacity as alpha. Sixteen dry oak leaves, four by four, stems at the right (`textures::AUTUMN_LEAF_CELLS`) |
+| `leaves_broad_paint.png`, `leaves_conifer_paint.png` | LeafSet024, LeafSet019 | `leaves_broad.png` and `leaves_conifer.png` in greys, their average lifted to about 88%, so a leaf colour is the leaves' own (the Tree Studio's "any colour" looks) |
 
 The editor embeds them (`crates/editor/src/app/trees.rs`) and writes them to a project's `assets/trees/textures/` beside the first tree's recipe; the recipe's `texture` and `normal_map` name them relative to its own folder, so a recipe can point at a project's own maps instead.

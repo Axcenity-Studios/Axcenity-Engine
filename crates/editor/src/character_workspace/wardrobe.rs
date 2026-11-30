@@ -493,8 +493,6 @@ impl CharacterWorkspace {
             ));
             return;
         }
-        // A tile of it tried on goes with it.
-        self.end_preview();
         self.notice = Some(match remove(&library_root(&self.folder), &item) {
             Ok(()) => format!(
                 "{} is out of the library. It can be downloaded again.",

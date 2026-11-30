@@ -5,16 +5,16 @@
 //! (the character's body type's, the other's, or all), the page's slots
 //! as one row of categories, the worn items folded to a line each (`worn.rs`), a row
 //! of the items worn last and picture tiles of the character wearing each
-//! item, as many across as fit the panel. Resting the pointer on a tile
-//! (`browser::REST`) shows it on the character without wearing it, once
-//! its models are loaded in the background; a click wears it as one undo
-//! step, and a click on the worn tile takes it off. What is listed is `browser::list`;
+//! item, as many across as fit the panel. Only a click changes the
+//! character: it wears the tile as one undo step, and a click on the worn
+//! tile takes it off. The tile under the pointer is read in the
+//! background, so that click seldom waits. What is listed is `browser::list`;
 //! this only draws it and returns intents.
 
 use axcenity_avatar::{BaseManifest, Library};
 use eframe::egui::{self, Sense, vec2};
 
-use super::super::browser::{self, Browse, Browser, Cut, Entry, Filters, Listing, Pick, Shelf};
+use super::super::browser::{self, Browse, Cut, Entry, Filters, Listing, Pick, Shelf};
 use super::super::intent::Intent;
 use super::super::{CharacterWorkspace, nav};
 use super::{wardrobe, worn};
@@ -36,8 +36,6 @@ struct Tile<'a> {
     favourite: Option<bool>,
     /// The body type it is made for, when that isn't the character's.
     made_for: Option<&'a str>,
-    /// The tile previewed on the character (the pointer is on it).
-    trying: bool,
     /// What a click on it wears (`None`: nothing in its slot), when a
     /// click changes anything.
     click: Option<Option<String>>,
@@ -261,7 +259,7 @@ pub(super) fn page(
         let tiles: Vec<Tile> = listing
             .recent
             .iter()
-            .map(|entry| item_tile(entry, state, &labels))
+            .map(|entry| item_tile(entry, &labels))
             .collect();
         intents.extend(grid(ui, workspace, "recent", &tiles, &mut hovered));
         ui.add_space(4.0);
@@ -315,7 +313,6 @@ pub(super) fn page(
                     .is_some_and(|item| item.slots().any(|s| *s == slot.id))
             });
             tiles.push(Tile {
-                trying: state.trying() == Some(&pick),
                 pick,
                 label: none,
                 picture: none_picture(&slot.id),
@@ -332,58 +329,15 @@ pub(super) fn page(
                 },
             });
         }
-        tiles.extend(entries.iter().map(|entry| item_tile(entry, state, &labels)));
+        tiles.extend(entries.iter().map(|entry| item_tile(entry, &labels)));
         intents.extend(grid(ui, workspace, &slot.id, &tiles, &mut hovered));
         ui.add_space(4.0);
     }
-    // The tile under the pointer: said when it changes, so what it would
-    // show is loaded in the background while the pointer rests there.
+    // The tile under the pointer: said when it changes, so what a click
+    // on it would show is loaded in the background. Nothing is shown on
+    // the character until the click.
     if hovered != state.over {
         intents.push(Intent::Browse(Browse::Over(hovered.clone())));
-    }
-    // It is previewed once the pointer has rested on it, without the page
-    // scrolling, and its models are in: a tile crossed on the way to
-    // another, or scrolled past, is never shown on the character.
-    let (now, scrolled, moved) = ui.input(|input| {
-        (
-            input.time,
-            input.smooth_scroll_delta != egui::Vec2::ZERO
-                || input
-                    .raw
-                    .events
-                    .iter()
-                    .any(|event| matches!(event, egui::Event::MouseWheel { .. })),
-            input.pointer.delta() != egui::Vec2::ZERO,
-        )
-    });
-    let rest = egui::Id::new("browser tile the pointer rests on");
-    let since = ui.data_mut(|data| {
-        let kept: Option<(Option<Pick>, f64)> = data.get_temp(rest);
-        match kept {
-            Some((tile, since)) if tile == hovered && !scrolled => since,
-            _ => {
-                data.insert_temp(rest, (hovered.clone(), now));
-                now
-            }
-        }
-    });
-    let shown = match &hovered {
-        // The tile previewed stays so while the pointer is on it.
-        Some(_) if hovered == state.hovered => hovered.clone(),
-        Some(_) if now - since >= browser::REST && hovered == state.over && state.ready => {
-            hovered.clone()
-        }
-        Some(_) => {
-            ui.ctx().request_repaint();
-            None
-        }
-        None => None,
-    };
-    // After Esc or a click the tiles can shift under a still pointer (the
-    // worn items' lines change), so a muted tile waits for the pointer to
-    // move.
-    if state.hover_changed(&hovered, &shown, moved) {
-        intents.push(Intent::Browse(Browse::Hover(shown)));
     }
 
     intents
@@ -497,7 +451,7 @@ fn filters_menu(
 
 /// A tile for `entry`; `labels` are the body types' names
 /// (`browser::cut_labels`).
-fn item_tile<'a>(entry: &'a Entry, state: &Browser, labels: &'a (String, String)) -> Tile<'a> {
+fn item_tile<'a>(entry: &'a Entry, labels: &'a (String, String)) -> Tile<'a> {
     let made_for = entry.other_cut.map(|feminine| {
         if feminine {
             labels.1.as_str()
@@ -550,7 +504,6 @@ fn item_tile<'a>(entry: &'a Entry, state: &Browser, labels: &'a (String, String)
         "\nClick to wear it."
     });
     Tile {
-        trying: state.trying() == Some(&pick),
         pick,
         label: &entry.item.label,
         picture: entry.item.id.clone(),
@@ -604,9 +557,6 @@ fn grid_rows(
                 } else if touched.clicked
                     && let Some(item) = &tile.click
                 {
-                    // The clicked tile is under the pointer still: it
-                    // isn't previewed again until the pointer moves off.
-                    intents.push(Intent::Browse(Browse::Clicked(tile.pick.clone())));
                     intents.push(Intent::Wear {
                         slot: tile.pick.slot.clone(),
                         item: item.clone(),
@@ -657,11 +607,9 @@ fn draw_tile(
         }
     }
     let hovered = response.hovered();
-    if tile.worn || tile.trying || hovered {
+    if tile.worn || hovered {
         let (width, colour) = if tile.worn {
             (2.0, palette.accent)
-        } else if tile.trying {
-            (2.0, palette.text_secondary)
         } else {
             (1.0, palette.text_muted)
         };

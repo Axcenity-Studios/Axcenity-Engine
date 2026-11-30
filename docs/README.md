@@ -51,6 +51,7 @@ Source and tests win when a doc is wrong. Update the topic file you used.
 | Optional hardware ray tracing: what wgpu 30's ray queries offer per backend, RX 9070 XT measurements (`benchmarks/ray-tracing-probe`), which effects pay off, denoising, acceleration structures, fallback, other engines, and phases RT0–RT5 | [research/hardware-ray-tracing.md](research/hardware-ray-tracing.md) |
 | Multiplayer readiness for public hosting (Paul's priority 1 of 2026-11-14): what exists against scale tests, secure connections, NAT and relay, prediction and rollback, validation and operational tests; decisions D1–D5 and phases MP0–MP7 | [research/multiplayer-readiness.md](research/multiplayer-readiness.md) |
 | Player-hosted multiplayer and Steam (Paul's request of 2026-11-30): listen servers as the model (no host-less peer-to-peer), the gaps on the way to a host, Steam loaded at run time (ADR-0054), renet over Steam Networking Sockets, lobbies and invites, shipping (Build Game copying the library), phases SH0–SH5 and the PC and Mac hand checks | [research/player-hosted-multiplayer.md](research/player-hosted-multiplayer.md) |
+| Scripting coverage (Paul's request of 2026-11-30): what the editor controls that scripts couldn't (graphics settings, terrain, weather presets and queries, examples, blocks), what was already covered and why, stages SC1–SC6 | [research/scripting-coverage.md](research/scripting-coverage.md) |
 | How Axcenity compares with Unity, Unreal, Roblox Studio, Godot and s&box, the XB10k cross-engine results, and recommendations C1–C10 with their owners | [research/engine-comparison.md](research/engine-comparison.md) |
 | The editor window, ribbon, or theme | [editor/shell.md](editor/shell.md) |
 | Selection or Properties | [editor/selection.md](editor/selection.md) |
@@ -89,6 +90,7 @@ Source and tests win when a doc is wrong. Update the topic file you used.
 | Setting up an AI assistant with a project (user guide: `--mcp --check`, client configs, profiles, local models, troubleshooting) | [mcp/README.md](mcp/README.md) |
 | MCP measurements: definition tokens, result sizes, workflows, latency, S10k, small local models, the confusing-tool review | [mcp/benchmarks.md](mcp/benchmarks.md) |
 | In-game UI, the string table and languages | [ui.md](ui.md) |
+| The default game menu (the templates' `GameMenu`: pause rail, Settings pages bound to settings by row name, Players, Leave; `menu.css`, `MenuSettings.module.lua`) | [project/templates.md](project/templates.md) |
 | Terrain algorithms | [terrain.md](terrain.md) |
 
 Product scope is one story in `prd/`. The roadmap is one phase in `plans/`. Don't open either file in full.

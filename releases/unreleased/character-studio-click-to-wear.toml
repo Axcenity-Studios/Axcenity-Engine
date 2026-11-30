@@ -1,0 +1,5 @@
+category = "improvement"
+subsystem = "editor"
+title = "Character Studio puts clothes and hair on only when you click them"
+details = "On the Hair and Clothing pages, resting the pointer on a tile used to show the character wearing it, so moving or dragging across the tiles looked like the clothes going on by themselves. Now moving, resting or dragging over the tiles changes nothing on the character: a click wears the item (one undo step) and a click on the worn tile takes it off. What a tile would show is still loaded in the background while the pointer is on it, so the click is quick."
+features = ["gameplay.humanoid"]

@@ -29,6 +29,9 @@ pub struct OverlayView<'a> {
     /// chat isn't drawn.
     pub chat: Option<(&'a [ChatLine], Option<&'a str>)>,
     pub prompts: &'a [PromptView],
+    /// The game menu is open (`GuiService.MenuIsOpen`): nothing is drawn,
+    /// so the menu isn't covered.
+    pub menu_open: bool,
 }
 
 /// The overlays' draw items, bottom first.
@@ -41,6 +44,9 @@ pub fn overlay_items(
     height: u32,
 ) -> Vec<UiDrawItem> {
     let mut items = Vec::new();
+    if view.menu_open {
+        return items;
+    }
     if let Some(inventory) = view.inventory {
         items.extend(hotbar_items(world, inventory, stylesheets, width, height));
     }
