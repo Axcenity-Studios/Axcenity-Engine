@@ -285,6 +285,23 @@ pub struct Manifest {
     /// Multiplayer settings the game carries (player-hosted SH1).
     #[serde(default)]
     pub multiplayer: Multiplayer,
+    /// The game on Steam (player-hosted SH2, ADR-0054): without it, Steam
+    /// is never loaded.
+    #[serde(default)]
+    pub steam: Option<SteamApp>,
+}
+
+/// `steam` in the manifest: the game's Steam App ID (not a secret) and how
+/// it hosts there.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct SteamApp {
+    /// The App ID from Steamworks (480 is Valve's test game, Spacewar).
+    pub app_id: u32,
+    /// A game hosted under Steam also opens its UDP port, for players
+    /// without Steam or a LAN party; otherwise it listens on Steam only.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub also_direct: bool,
 }
 
 /// `multiplayer` in the manifest.
@@ -677,6 +694,7 @@ pub(crate) fn load_project_with(
                 ray_traced_by_default: false,
                 chosen_picture: false,
                 multiplayer: Multiplayer::default(),
+                steam: None,
             }
         }
     };
