@@ -42,11 +42,11 @@ use super::posing::Posing;
 use super::ray_cut_outs::{CutOutRaw, CutOuts};
 use super::ray_groups::{
     GROUP_TRIANGLES_PER_FRAME, GROUPED_TRIANGLES, GroupKey, MIN_GROUP, Member, StillGroups,
-    fold_print, item_print,
+    fold_print, group_cell, grouped_by_item, item_print,
 };
 use super::ray_sway::{
     BENT_TRIANGLES, BentMeshes, BundleKey, POSED_TRIANGLES, PosedKey, SEEN_SWAY_PIXELS, Sight,
-    Swaying, bending, bundle_cell,
+    Swaying, bending, bent_every_frame, bundle_cell,
 };
 use super::scene::gpu_mesh_in;
 use super::{Draw, GpuMesh, MeshKey, ScenePipeline, StandInKey};
@@ -166,8 +166,14 @@ pub struct RayTracingStats {
     /// Posed (skinned) characters moved into BLASes of their own this
     /// frame.
     pub posed: u32,
-    /// The bent and posed copies' triangles, built into BLASes this frame.
+    /// The bent and posed copies' triangles, built into BLASes this frame
+    /// (a bent bundle kept from the frame before isn't counted).
     pub moving_triangles: u64,
+    /// Bundles of bent copies traced this frame (one BLAS and TLAS
+    /// instance each), and how many of them were built this frame: about
+    /// half, the rest kept from the frame before (`ray_sway.rs`).
+    pub bundles: u32,
+    pub bundles_built: u32,
     /// Posed characters in reach left out for the per-frame budget.
     pub posed_left_out: u32,
     /// Swaying items whose sway shows that were traced at rest this frame,
@@ -397,6 +403,9 @@ pub(super) struct RayScene {
     pub(super) cut_outs: CutOuts,
     /// Swaying items' bent copies, made the first time the wind blows.
     bent: Option<BentMeshes>,
+    /// Whether every bundle of bent copies is built every frame
+    /// (`AXCENITY_BEND_EVERY_FRAME`), not half of them each frame.
+    pub(super) bend_every_frame: bool,
     /// Small still items' groups.
     groups: StillGroups,
     pub(super) stats: RayTracingStats,
@@ -415,6 +424,7 @@ impl RayScene {
             surfaces: None,
             cut_outs: CutOuts::new(device),
             bent: None,
+            bend_every_frame: bent_every_frame(),
             groups: StillGroups::default(),
             stats: RayTracingStats::default(),
         }
@@ -645,7 +655,7 @@ impl RayScene {
             (device, queue),
             (&in_slots, &moved, &sways),
             (&wanted, &wanted_distances),
-            frame,
+            (frame, camera),
         );
         let laid = lay_out(&in_slots, &moved, &grouped, &wanted, &wanted_distances);
         let moved_of: FxHashMap<usize, Moved> = in_slots
@@ -654,19 +664,30 @@ impl RayScene {
             .filter_map(|(&index, moved)| Some((index, (*moved)?)))
             .collect();
         // Each bundle's bent copies become its BLAS's geometries, in slot
-        // order.
+        // order: built this frame, or kept from the frame before.
+        let mut bent_triangles = 0;
         if let Some(meshes) = &mut self.bent {
             for (key, range) in &laid.bundles {
-                let copies = laid.order[range.clone()]
+                let (copies, from): (Vec<_>, Vec<_>) = laid.order[range.clone()]
                     .iter()
                     .filter_map(|index| {
                         let Some(Moved::Bent(copy)) = moved_of.get(index) else {
                             return None;
                         };
-                        Some((*copy, size_of_mesh(wanted[*index].1, key.0)))
+                        let (mesh, gpu, transform, _) = wanted[*index];
+                        Some((
+                            (*copy, size_of_mesh(gpu, key.0)),
+                            (mesh, rows_3x4(transform)),
+                        ))
                     })
-                    .collect();
-                meshes.bundle(device, *key, copies, frame);
+                    .unzip();
+                let triangles: u64 = copies
+                    .iter()
+                    .map(|(_, size)| u64::from(size.index_count.unwrap_or(0) / 3))
+                    .sum();
+                if meshes.bundle(device, *key, (copies, from), (frame, self.bend_every_frame)) {
+                    bent_triangles += triangles;
+                }
             }
         }
         let slots: Vec<Slot> = laid
@@ -718,10 +739,12 @@ impl RayScene {
         // A posed or bent copy is built afresh each frame, so the TLAS is
         // too, and so is a group's BLAS made again.
         let any_moved = !moved_of.is_empty();
-        let moving_triangles = moved_of
-            .keys()
-            .map(|&index| u64::from(wanted[index].1.index_count / 3))
-            .sum();
+        let moving_triangles = bent_triangles
+            + moved_of
+                .iter()
+                .filter(|(_, moved)| matches!(moved, Moved::Posed(_)))
+                .map(|(&index, _)| u64::from(wanted[index].1.index_count / 3))
+                .sum::<u64>();
         let changed = !self.built
             || instances != self.instances
             || !to_build.is_empty()
@@ -854,6 +877,7 @@ impl RayScene {
         }
         self.groups.forget_unused(frame);
         let (groups, groups_built) = self.groups.counts();
+        let (bundles, bundles_built) = self.bent.as_ref().map_or((0, 0), BentMeshes::bundle_counts);
         let grouped = laid
             .groups
             .iter()
@@ -873,6 +897,8 @@ impl RayScene {
             bent: self.bent.as_ref().map_or(0, BentMeshes::bent_count),
             posed: self.bent.as_ref().map_or(0, BentMeshes::posed_count),
             moving_triangles,
+            bundles,
+            bundles_built,
             posed_left_out,
             bent_left_out: self.stats.bent_left_out,
             shadow_reach: 0,
@@ -1029,13 +1055,14 @@ impl RayScene {
         (device, queue): (&wgpu::Device, &wgpu::Queue),
         (in_slots, moved, sways): (&[usize], &[Option<Moved>], &[bool]),
         (wanted, distances): (&[Wanted<'_>], &[f32]),
-        frame: u64,
+        (frame, camera): (u64, Vec3),
     ) -> Vec<Option<GroupKey>> {
         let mut grouped = vec![None; in_slots.len()];
         self.groups.begin();
         if !groups_on() {
             return grouped;
         }
+        let by_item = grouped_by_item();
         // Each slot's group and fingerprint, if it's grouped at all: shared
         // among the renderer's threads.
         let slots: Vec<usize> = (0..in_slots.len()).collect();
@@ -1050,7 +1077,12 @@ impl RayScene {
                 return None;
             }
             let wide = gpu.index_format == wgpu::IndexFormat::Uint32;
-            let cell = bundle_cell(transform.w_axis.truncate(), distances[index]);
+            let at = transform.w_axis.truncate();
+            let cell = if by_item {
+                bundle_cell(at, distances[index])
+            } else {
+                group_cell(at, camera)
+            };
             Some((
                 (cut_out, mask, wide, cell),
                 item_print(mesh, gpu, cut_out, &transform),

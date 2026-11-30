@@ -1056,6 +1056,135 @@ mod sun_shadows {
         assert_eq!(moved.groups_built, 1, "{moved:?}");
         assert!(moved.rebuilt);
     }
+
+    /// A camera flying over a field of small still blocks builds few
+    /// groups again: a square of ground is chosen by its own distance, so
+    /// its group changes only when the whole square is split or merged,
+    /// not each time one of its blocks crosses a distance (R9's tour built
+    /// 12 groups a frame).
+    #[test]
+    fn flying_over_still_items_builds_few_groups_again() {
+        let Some((device, queue)) = ray_test_device() else {
+            return skipped();
+        };
+        let mut renderer = TextureRenderer::new(&device, &queue, 32, 32);
+        renderer.set_graphics(&traced(RayTracedShadows::Low));
+        let mut items = vec![big_block()];
+        for i in 0..24 {
+            for j in 0..24 {
+                items.push(DrawItem {
+                    transform: Mat4::from_scale_rotation_translation(
+                        Vec3::splat(0.5),
+                        glam::Quat::IDENTITY,
+                        Vec3::new(i as f32 * 2.0 - 24.0, -1.0, j as f32 * 2.0 - 40.0),
+                    ),
+                    ..big_block()
+                });
+            }
+        }
+        let mut list = list_of(items);
+        list.shadows.enabled = true;
+        let mut built = 0;
+        let mut groups = 0;
+        for frame in 0..40 {
+            list.camera.position = Vec3::new(-20.0 + frame as f32 * 0.5, 2.0, 0.0);
+            list.camera.look_at = list.camera.position + Vec3::new(0.0, -0.5, -1.0);
+            renderer.render(&list).unwrap();
+            let stats = renderer.stats().ray_tracing;
+            if frame > 0 {
+                built += stats.groups_built;
+            }
+            groups = stats.groups;
+        }
+        eprintln!("{built} groups built again in 39 frames, {groups} groups");
+        assert!(groups >= 4, "{groups} groups");
+        assert!(built <= 39, "{built} groups built again in 39 frames");
+    }
+
+    /// Swaying plants' bundles of bent copies are built every other frame,
+    /// half of them each frame: one not due keeps the BLAS built the frame
+    /// before, so in a still moment of the wind (the clock held) every
+    /// frame shades exactly as building them all does, and a bundle whose
+    /// plants changed is built at once.
+    #[test]
+    fn half_the_bent_bundles_are_built_each_frame_and_shade_the_same() {
+        use crate::Sway;
+        let Some((device, queue)) = ray_test_device() else {
+            return skipped();
+        };
+        // Poles in front of the wall, about 10 studs from the camera (8-stud
+        // squares), across four squares, swaying in a strong wind.
+        let pole = |x: f32| DrawItem {
+            transform: Mat4::from_scale_rotation_translation(
+                Vec3::new(0.6, 6.0, 0.6),
+                glam::Quat::IDENTITY,
+                Vec3::new(x, 0.0, -7.0),
+            ),
+            sway: Some(Sway {
+                base: -3.0,
+                height: 6.0,
+                strength: 1.0,
+                flutter: 0.0,
+            }),
+            ..big_block()
+        };
+        let mut list = shadowed_wall();
+        list.items
+            .extend([-13.0, -9.0, -5.0, -1.0, 3.0, 7.0, 11.0, 15.0].map(pole));
+        list.wind = Vec3::new(30.0, 0.0, 0.0);
+        list.time = 0.4;
+        let mut half = TextureRenderer::new(&device, &queue, 64, 64);
+        let mut every = TextureRenderer::new(&device, &queue, 64, 64);
+        for renderer in [&mut half, &mut every] {
+            renderer.set_graphics(&traced(RayTracedShadows::Low));
+        }
+        let frame = |list: &DrawList, renderers: [&mut TextureRenderer; 2]| {
+            renderers.map(|renderer| {
+                renderer.render(list).unwrap();
+                (renderer.read_pixels(), renderer.stats().ray_tracing)
+            })
+        };
+        let [(first, stats), _] = frame(&list, [&mut half, &mut every]);
+        assert!(stats.bundles >= 4, "{stats:?}");
+        assert_eq!(stats.bundles_built, stats.bundles, "all built at first");
+        let [(without, _), _] = {
+            let mut still = list.clone();
+            still.items.truncate(2);
+            frame(&still, [&mut half, &mut every])
+        };
+        assert_ne!(first, without, "the poles shade the wall");
+        every
+            .scene
+            .ray_scene
+            .as_mut()
+            .expect("traced")
+            .bend_every_frame = true;
+        let mut built = Vec::new();
+        for step in 0..6 {
+            // Every pole moved a little: every bundle's copies change.
+            if step == 3 {
+                for pole in &mut list.items[2..] {
+                    pole.transform.w_axis.z = -7.5;
+                }
+            }
+            let [(pixels, stats), (every_pixels, every_stats)] =
+                frame(&list, [&mut half, &mut every]);
+            assert_eq!(pixels, every_pixels, "frame {step} shades the same");
+            assert_eq!(every_stats.bundles_built, every_stats.bundles);
+            assert_eq!(stats.bundles, every_stats.bundles);
+            built.push((stats.bundles_built, stats.bundles));
+        }
+        eprintln!("bundles built a frame, of all: {built:?}");
+        // The frame they all came back, and the frame they all moved, every
+        // bundle is built at once; otherwise about half a frame, and two
+        // frames in a row all of them.
+        let all = built[0].1;
+        assert_eq!([built[0].0, built[3].0], [all, all], "{built:?}");
+        for steps in [[1, 2], [4, 5]] {
+            let [(a, _), (b, _)] = steps.map(|step| built[step]);
+            assert!(a < all && b < all && a + b >= all, "{built:?}");
+        }
+    }
 }
 
 /// Ray traced ambient occlusion (RT3, renderer/ray_ao.rs).
@@ -2142,10 +2271,15 @@ mod build_steps {
                 renderer.scene.gpu_timer.as_mut().unwrap().split_ray_steps();
             }
             let mut pictures = Vec::new();
-            for _ in 0..6 {
+            for frame in 0..6 {
                 renderer.render(&list).unwrap();
                 device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
                 pictures.push(renderer.read_pixels());
+                // The bent copy built every frame, so each frame has it to
+                // time (not half the bundles a frame).
+                if frame == 0 {
+                    renderer.scene.ray_scene.as_mut().unwrap().bend_every_frame = true;
+                }
             }
             (pictures, renderer.stats())
         };

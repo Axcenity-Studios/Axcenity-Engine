@@ -1347,9 +1347,7 @@ impl ScenePipeline {
         // the frame reads them, so its other borrows can stay (a frame
         // that fails loses them, and the next works them out again).
         let mut clusters = std::mem::take(&mut self.clusters);
-        if self.frame.is_multiple_of(60) {
-            clusters.forget_unused(self.frame);
-        }
+        clusters.forget_unused(self.frame);
         let groups = clusters.of(&groups, self.frame);
         cpu.lap(CpuSection::Lods);
         // Each draw's material binding, worked out once for the uploads
@@ -1491,6 +1489,9 @@ impl ScenePipeline {
         }
         cpu.lap(CpuSection::Posing);
         // What moved since last frame, for the motion vectors.
+        if self.frame_targets.temporal.is_some() {
+            self.history.note_groups(&list.chunks);
+        }
         let moved = self.frame_targets.temporal.as_ref().map(|_| {
             let (posing, foliage) = (&self.posing, &self.foliage);
             let moved = self.history.moved(
