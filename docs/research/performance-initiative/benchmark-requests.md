@@ -128,3 +128,19 @@ The 2026-11-28 runs had Axcenity and Unity at 2560 × 1405 (GNOME's window) and 
 - **Runs**: 3 a build (`run.py`'s default), median shown with the range
 - **Metrics**: fps, 1% low, `cpu_frame_thread_ms`, `cpu_render_step_ms` and every `cpu_sections_ms` entry, the Draw list stage, GPU frame ms
 - **Output**: one table per view of base against new (the same columns as `r1-720p-sections.md`), and whether the frame is still CPU-bound
+
+### R9: the ray traced scene's build, step by step
+
+- **Asked by**: performance initiative (PI-18), 2026-11-29; **for**: [README.md](README.md) PI-18 and [../../rendering/ray-tracing.md](../../rendering/ray-tracing.md) "Timing"
+- **Why**: RP2's runs put 0.45 to 1.92 ms of GI On's cost in the Acceleration structures pass. It is one pass on the GPU, so which step (sway bending, new meshes' BLASes, posed and bent copies, still groups, the TLAS) costs needs the step split, and only a real GPU times it.
+- **Commit or branch**: `perf/ray-scene-steps` (record its sha)
+- **Build**: `cargo build --release -p axcenity-player`
+- **Command**: the realism pass's RP2 GI On runs (their commands in `target/rp2/tables.md` of the perf worktree), each twice with `AXCENITY_RAY_STEP_TIMES=1` and twice without, alternating; GI Off once for reference
+- **Scene and camera**: Overgrown Street at the spawn, Desert Homestead's tour (cooked), hero, as RP2
+- **Resolution**: 2560 × 1373 window, as RP2
+- **Graphics settings**: `benchmarks/features/owner-ultra.json` with ray traced GI on, as RP2
+- **Warm-up**: `--bench`'s own
+- **Runs**: 2 a setting
+- **Metrics**: the Acceleration structures pass's mean with and without the switch, each `Acceleration structures: <step>` part with the switch, and the counts `traced bent`, `traced posed`, `traced moving triangles`, `traced groups`, `ray groups built`, `ray meshes built`, `TLAS rebuilt`, `traced instances`
+- **Output**: one table per scene of the steps and counts
+

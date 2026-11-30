@@ -1242,9 +1242,12 @@ pub(super) fn ray_tracing_in_use(effective: &EffectiveGraphics) -> String {
         // GI's rays are then traced in software (RL3).
         if effective.ray_traced_gi_in_software {
             return format!(
-                "{off}; GI {} traced in software ({} probes a frame, {} rays each)",
+                "{off}; GI {} traced in software ({} probes a frame, {} traced, {} rays each)",
                 effective.ray_traced_global_illumination.label(),
                 effective.ray_traced_global_illumination.probes_per_frame(),
+                effective
+                    .ray_traced_global_illumination
+                    .probes_traced_per_frame(),
                 effective.ray_traced_global_illumination.rays()
             );
         }
@@ -1267,9 +1270,12 @@ pub(super) fn ray_tracing_in_use(effective: &EffectiveGraphics) -> String {
     }
     if effective.ray_traced_global_illumination != RayTracedGlobalIllumination::Off {
         effects.push(format!(
-            "GI {} ({} probes a frame, {} rays each)",
+            "GI {} ({} probes a frame, {} traced, {} rays each)",
             effective.ray_traced_global_illumination.label(),
             effective.ray_traced_global_illumination.probes_per_frame(),
+            effective
+                .ray_traced_global_illumination
+                .probes_traced_per_frame(),
             effective.ray_traced_global_illumination.rays()
         ));
     }
