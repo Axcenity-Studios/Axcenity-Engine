@@ -276,6 +276,7 @@ impl HostIo for App {
                 leaderboard: self.sim.scripts.leaderboard_shown(),
                 chat: Some((&lines, self.chat_typing.as_deref())),
                 prompts: &prompts,
+                menu_open: self.sim.scripts.menu_open(),
             },
             &self.stylesheets,
             &render_camera,
@@ -361,7 +362,7 @@ fn particle_surfaces(
             hit.map(|hit| axcenity_scene::SurfaceHit {
                 position: hit.position,
                 normal: hit.normal,
-                leaves: hit.leaves,
+                plant: hit.plant,
             })
         })
         .collect()
