@@ -435,6 +435,39 @@ fn streaming_while_editing_hides_what_is_far_but_never_the_selection() {
     assert!(streaming.settings().is_none());
 }
 
+#[test]
+fn a_cameras_frustum_is_its_view_shaped_like_the_game_and_never_rolled() {
+    // Straight ahead (-Z), 90° tall and twice as wide: one stud out, the
+    // view is two studs tall and four wide.
+    let corners = camera_corners(Vec3::ZERO, Quat::IDENTITY, 90.0, 2.0, 1.0);
+    let expected = [
+        Vec3::new(-2.0, 1.0, -1.0),
+        Vec3::new(2.0, 1.0, -1.0),
+        Vec3::new(2.0, -1.0, -1.0),
+        Vec3::new(-2.0, -1.0, -1.0),
+    ];
+    for (corner, expected) in corners.iter().zip(expected) {
+        assert!(corner.abs_diff_eq(expected, 1e-4), "{corner} vs {expected}");
+    }
+    // A roll doesn't turn the frustum: the game's view has no roll.
+    let rolled =
+        axcenity_scene::rotation_from_orientation(axcenity_core::Vector3::new(0.0, 0.0, 40.0));
+    let rolled = camera_corners(Vec3::ZERO, rolled, 90.0, 2.0, 1.0);
+    assert!(rolled[0].abs_diff_eq(expected[0], 1e-4));
+    // Turned a quarter left (Y = 90), it looks along -X, up still +Y.
+    let left =
+        axcenity_scene::rotation_from_orientation(axcenity_core::Vector3::new(0.0, 90.0, 0.0));
+    let (forward, _, up) = camera_axes(left);
+    assert!(forward.abs_diff_eq(Vec3::NEG_X, 1e-4), "{forward}");
+    assert!(up.abs_diff_eq(Vec3::Y, 1e-4), "{up}");
+    // Looking straight down still has a frustum, turned the way it faces.
+    let down =
+        axcenity_scene::rotation_from_orientation(axcenity_core::Vector3::new(-90.0, 0.0, 0.0));
+    let (forward, right, up) = camera_axes(down);
+    assert!(forward.y < -0.99 && right.is_finite() && up.is_finite());
+    assert!(up.z < -0.01, "the top of the view is ahead of it: {up}");
+}
+
 /// One frame of the viewport's dragging over a 1280×720 view with the
 /// Select tool and nothing selected, given `events` and whether the
 /// window has the focus. Returns what the drag did, and whether egui
