@@ -34,7 +34,7 @@
 //!   ends a shadow ray at the first leaf it meets.
 
 use glam::{Mat4, Vec3};
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxHashMap, FxHashSet};
 
 use super::clusters::{Cluster, RayKind};
 use super::gpu_timer::{GpuTimer, RayStep};
@@ -44,6 +44,7 @@ use super::ray_groups::{
     GROUP_TRIANGLES_PER_FRAME, GROUPED_TRIANGLES, GroupKey, MIN_GROUP, Member, StillGroups,
     fold_print, group_cell, grouped_by_item, item_print,
 };
+use super::ray_still_cache::{Reused, Seen, StillCache};
 use super::ray_sway::{
     BENT_TRIANGLES, BentMeshes, BundleKey, POSED_TRIANGLES, PosedKey, SEEN_SWAY_PIXELS, Sight,
     Swaying, bending, bent_every_frame, bundle_cell,
@@ -110,7 +111,7 @@ fn switch_off(name: &str, cell: &'static std::sync::OnceLock<bool>) -> bool {
     *cell.get_or_init(|| std::env::var_os(name).is_some())
 }
 
-fn groups_on() -> bool {
+pub(super) fn groups_on() -> bool {
     static OFF: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     !switch_off("AXCENITY_NO_RAY_GROUPS", &OFF)
 }
@@ -127,7 +128,7 @@ fn reach_on(name: &str, cell: &'static std::sync::OnceLock<bool>) -> bool {
 }
 
 /// [`SWAY_DISTANCE`] and [`HOLES_REACH`], or no limit when lifted.
-fn sway_distance() -> f32 {
+pub(super) fn sway_distance() -> f32 {
     if reach_on("AXCENITY_NO_SWAY_DISTANCE", &SWAY_OFF) {
         SWAY_DISTANCE
     } else {
@@ -135,7 +136,7 @@ fn sway_distance() -> f32 {
     }
 }
 
-fn holes_reach() -> f32 {
+pub(super) fn holes_reach() -> f32 {
     if reach_on("AXCENITY_NO_HOLES_REACH", &HOLES_OFF) {
         HOLES_REACH
     } else {
@@ -273,6 +274,10 @@ pub struct RayTracingStats {
     pub groups: u32,
     pub grouped: u32,
     pub groups_built: u32,
+    /// Of `groups` and `grouped`, those taken whole from the last frame
+    /// (`ray_still_cache.rs`): none of their items worked out again.
+    pub groups_reused: u32,
+    pub grouped_reused: u32,
 }
 
 struct MeshBlas {
@@ -303,7 +308,7 @@ pub(super) struct Surfaces {
 /// A mesh's BLAS: the mesh, and whether it's built for a cut-out (without
 /// the opaque flag, so rays can pass through its holes). A mesh drawn both
 /// ways has one of each.
-type BlasKey = (MeshKey, bool);
+pub(super) type BlasKey = (MeshKey, bool);
 
 /// An item wanted in the ray traced scene: its BLAS, mesh, transform and
 /// instance mask.
@@ -314,6 +319,8 @@ type Wanted<'a> = (BlasKey, &'a GpuMesh, Mat4, u8);
 struct WantedOne<'a> {
     wanted: Wanted<'a>,
     draw: &'a Draw<'a>,
+    /// Its place among the frame's draws.
+    index: u32,
     /// How far it is from the camera, to the nearest point of its bounds.
     distance: f32,
     /// How much of its shadow it casts when traced.
@@ -327,10 +334,10 @@ struct WantedOne<'a> {
 /// One slot: an item of the ray traced scene, and a row of the tables rays
 /// look their hits up in (`Surfaces`, `CutOuts`, the path tracer's). A hit's
 /// slot is its TLAS instance's first one plus the geometry hit.
-#[derive(Clone, Copy, PartialEq)]
-struct Slot {
-    mesh: BlasKey,
-    transform: [f32; 12],
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct Slot {
+    pub(super) mesh: BlasKey,
+    pub(super) transform: [f32; 12],
 }
 
 /// A copy of an item's mesh made for this frame alone.
@@ -374,14 +381,21 @@ const IN_PLACE: [f32; 12] = [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1
 
 /// The frame's slots and TLAS instances.
 struct Laid {
-    /// Each slot's item (an index into the wanted items).
+    /// Each slot's item (an index into the wanted items), or [`REUSED`]
+    /// for one of a group taken whole.
     order: Vec<usize>,
+    /// How many slots are items with an instance of their own (the first).
+    own: usize,
     instances: Vec<Instance>,
     /// Each bundle with its items' slots' range in `order`.
     bundles: Vec<(BundleKey, std::ops::Range<usize>)>,
-    /// Each group with its items' slots' range in `order`.
-    groups: Vec<(GroupKey, std::ops::Range<usize>)>,
+    /// Each group with its items' slots' range in `order`, and whether
+    /// it's taken whole from the last frame.
+    groups: Vec<(GroupKey, std::ops::Range<usize>, bool)>,
 }
+
+/// [`Laid::order`] of a slot of a group taken whole.
+const REUSED: usize = usize::MAX;
 
 /// Lays out the frame's slots and TLAS instances from `in_slots` (indices
 /// into `wanted`), each one's `moved` copy and the group it's `grouped`
@@ -391,13 +405,17 @@ struct Laid {
 /// biggest meshes first so a bundle's BLAS seldom has to be made again for
 /// a frame's different items. Bundles change every frame and go last, as
 /// wgpu uploads a TLAS's instances from the first that changed.
-/// `distances` is how far each wanted item is from the camera.
+/// `distances` is how far each wanted item is from the camera. The groups
+/// taken whole (`reused`, each with its first item's place among the
+/// frame's draws and its count) go among the others by their first item,
+/// as `draw_of` places each wanted item, so the slots are the same as if
+/// they were worked out.
 fn lay_out(
     in_slots: &[usize],
     moved: &[Option<Moved>],
     grouped: &[Option<GroupKey>],
-    wanted: &[Wanted<'_>],
-    distances: &[f32],
+    (wanted, distances, draw_of): (&[Wanted<'_>], &[f32], &[u32]),
+    reused: &[(GroupKey, u32, usize)],
 ) -> Laid {
     let mut order = Vec::with_capacity(in_slots.len());
     let mut instances = Vec::new();
@@ -438,8 +456,30 @@ fn lay_out(
         });
         order.push(index);
     }
-    let mut groups = Vec::with_capacity(group_items.len());
-    for (key, items) in group_items {
+    let own = order.len();
+    // The groups worked out and those taken whole, by their first item.
+    let mut firsts: Vec<(u32, usize, bool)> = group_items
+        .iter()
+        .enumerate()
+        .map(|(at, (_, items))| (draw_of[items[0]], at, false))
+        .chain(
+            reused
+                .iter()
+                .enumerate()
+                .map(|(at, &(_, first, _))| (first, at, true)),
+        )
+        .collect();
+    firsts.sort_unstable();
+    let mut group_items: Vec<Option<(GroupKey, Vec<usize>)>> =
+        group_items.into_iter().map(Some).collect();
+    let mut groups = Vec::with_capacity(firsts.len());
+    for (_, at, taken) in firsts {
+        let (key, items) = if taken {
+            let (key, _, count) = reused[at];
+            (key, vec![REUSED; count])
+        } else {
+            group_items[at].take().expect("each group once")
+        };
         let first = order.len();
         instances.push(Instance {
             blas: InstanceBlas::Group(key),
@@ -448,7 +488,7 @@ fn lay_out(
             mask: key.1,
         });
         order.extend(items);
-        groups.push((key, first..order.len()));
+        groups.push((key, first..order.len(), taken));
     }
     // A stable sort: items of one size stay in the frame's order.
     bundled.sort_by(|a, b| a.0.cmp(&b.0).then(b.1.cmp(&a.1)));
@@ -467,6 +507,7 @@ fn lay_out(
     }
     Laid {
         order,
+        own,
         instances,
         bundles,
         groups,
@@ -496,6 +537,9 @@ pub(super) struct RayScene {
     pub(super) cpu_steps: Option<[std::time::Duration; RayCpuStep::COUNT]>,
     /// Small still items' groups.
     groups: StillGroups,
+    /// The groups kept whole from frame to frame while nothing about them
+    /// changes.
+    pub(super) still: StillCache,
     pub(super) stats: RayTracingStats,
 }
 
@@ -516,8 +560,54 @@ impl RayScene {
             times_cpu_steps: times_cpu_steps(),
             cpu_steps: None,
             groups: StillGroups::default(),
+            still: StillCache::default(),
             stats: RayTracingStats::default(),
         }
+    }
+
+    /// Whether this scene's slots, TLAS instances and slot tables are the
+    /// same as `other`'s, or the first difference.
+    #[cfg(test)]
+    pub(super) fn same_as(&self, other: &RayScene) -> Result<(), String> {
+        let first = |a: usize, b: usize, same: &dyn Fn(usize) -> bool| -> Option<usize> {
+            (0..a.max(b)).find(|&at| at >= a || at >= b || !same(at))
+        };
+        if let Some(at) = first(self.slots.len(), other.slots.len(), &|at| {
+            self.slots[at] == other.slots[at]
+        }) {
+            return Err(format!(
+                "slot {at} of {} / {}: {:?} / {:?}",
+                self.slots.len(),
+                other.slots.len(),
+                self.slots.get(at),
+                other.slots.get(at)
+            ));
+        }
+        if let Some(at) = first(self.instances.len(), other.instances.len(), &|at| {
+            self.instances[at] == other.instances[at]
+        }) {
+            return Err(format!(
+                "TLAS instance {at} of {} / {}",
+                self.instances.len(),
+                other.instances.len()
+            ));
+        }
+        let (a, b) = (self.cut_outs.written(), other.cut_outs.written());
+        if let Some(at) = first(a.len(), b.len(), &|at| a[at] == b[at]) {
+            return Err(format!("cut-out row {at} of {} / {}", a.len(), b.len()));
+        }
+        let surfaces = |scene: &RayScene| {
+            scene
+                .surfaces
+                .as_ref()
+                .map(|table| table.written.clone())
+                .unwrap_or_default()
+        };
+        let (a, b) = (surfaces(self), surfaces(other));
+        if let Some(at) = first(a.len(), b.len(), &|at| a[at] == b[at]) {
+            return Err(format!("surface row {at} of {} / {}", a.len(), b.len()));
+        }
+        Ok(())
     }
 
     /// The TLAS, built (this frame or before) with the frame's items.
@@ -564,13 +654,27 @@ impl RayScene {
         if !surfaces {
             self.surfaces = None;
         }
-        // Each draw within reach, worked out on its own: shared among the
-        // renderer's threads (a meadow is a hundred thousand), in order.
-        let want = |draw: &'a Draw<'a>| -> Option<WantedOne<'a>> {
+        self.groups.begin();
+        // The groups nothing about has changed are taken whole, and their
+        // items' draws passed over (`ray_still_cache.rs`).
+        let runs = super::ray_still_cache::runs(draws);
+        let plan = self.still.plan(
+            (draws, clusters, &runs),
+            (camera, reach, surfaces, frame),
+            &mesh,
+            &mut self.groups,
+            groups_on() && !grouped_by_item() && super::ray_still_cache::cache_on(),
+        );
+        // Each other draw within reach, worked out on its own: shared among
+        // the renderer's threads (a meadow is a hundred thousand), in order.
+        // What each looked at is kept for the cache.
+        let want = |&index: &u32| -> (Option<WantedOne<'a>>, Seen) {
+            let mut seen = Seen::default();
+            let draw: &'a Draw<'a> = &draws[index as usize];
             let item = draw.item;
             // The copy fading out of a level-of-detail switch.
             if draw.fade > 1.0 {
-                return None;
+                return (None, seen);
             }
             // What never changes of an item in a group comes from its
             // cluster, where it was worked out once: a frame doesn't read
@@ -593,11 +697,23 @@ impl RayScene {
                         Some(cluster) => cluster.stand_ins[at],
                         None => StandInKey::of(&item.shape),
                     };
-                    stand_in.mesh(level, drawn, |key| mesh(key).is_some())?
+                    if !super::types::stand_ins_off()
+                        && let StandInKey::Mesh(asked) | StandInKey::Covered(asked) = stand_in
+                    {
+                        seen.keys[0] = Some((asked, mesh(asked).map(|gpu| gpu.version)));
+                    }
+                    match stand_in.mesh(level, drawn, |key| mesh(key).is_some()) {
+                        Some(key) => key,
+                        None => return (None, seen),
+                    }
                 }
                 _ => drawn,
             };
-            let gpu = mesh(key)?;
+            let gpu = mesh(key);
+            seen.keys[1] = Some((key, gpu.map(|gpu| gpu.version)));
+            let Some(gpu) = gpu else {
+                return (None, seen);
+            };
             let (transform, (center, radius)) = match kept {
                 Some(cluster) => {
                     let transform = cluster.transforms[at];
@@ -605,9 +721,10 @@ impl RayScene {
                 }
                 None => (item.transform, item_sphere(item, gpu)),
             };
+            seen.sphere = Some((center, radius));
             let distance = center.distance(camera) - radius;
             if distance > reach {
-                return None;
+                return (None, seen);
             }
             let kind = match clusters.get(draw.cluster as usize) {
                 Some(cluster) => cluster.ray_kinds[at],
@@ -625,23 +742,33 @@ impl RayScene {
             // of its shadow is gone. One casting none isn't in the shadow
             // rays' mask at all.
             let casts = draw.casts_shadow && shadow > 0.0 && (kind.holes || shadow >= 0.5);
-            Some(WantedOne {
+            let one = WantedOne {
                 wanted: ((key, kind.holes), gpu, transform, mask_of(kind, casts)),
                 draw,
+                index,
                 distance,
                 shadow,
                 holes: kind.holes && distance <= holes_reach(),
                 posable: kept.is_none() && item.skin.is_some(),
-            })
+            };
+            (Some(one), seen)
         };
-        let parts: Vec<Vec<WantedOne<'a>>> = if super::parallel::worth_sharing(draws.len()) {
-            super::parallel::shared(|| {
-                super::parallel::map_parts(draws, |part| part.iter().filter_map(want).collect())
-            })
-        } else {
-            vec![draws.iter().filter_map(want).collect()]
-        };
-        let count: usize = parts.iter().map(Vec::len).sum();
+        let todo = &plan.todo;
+        let parts: Vec<Vec<(Option<WantedOne<'a>>, Seen)>> =
+            if super::parallel::worth_sharing(todo.len()) {
+                super::parallel::shared(|| {
+                    super::parallel::map_parts(todo, |part| part.iter().map(want).collect())
+                })
+            } else {
+                vec![todo.iter().map(want).collect()]
+            };
+        let count: usize = parts
+            .iter()
+            .map(|part| part.iter().filter(|(one, _)| one.is_some()).count())
+            .sum();
+        let mut seen: Vec<Seen> = Vec::with_capacity(todo.len());
+        // Each wanted item's place among the frame's draws.
+        let mut wanted_draws: Vec<u32> = Vec::with_capacity(count);
         // The items wanted, and the meshes they need.
         let mut wanted: Vec<Wanted<'a>> = Vec::with_capacity(count);
         let mut wanted_items = Vec::with_capacity(count);
@@ -657,7 +784,12 @@ impl RayScene {
         // (`Cluster::skinned`), so its item needn't be read to find out.
         let mut wanted_posable = Vec::with_capacity(count);
         let mut wanted_surfaces: Vec<SurfaceRaw> = Vec::new();
-        for one in parts.into_iter().flatten() {
+        for (one, looked) in parts.into_iter().flatten() {
+            seen.push(looked);
+            let Some(one) = one else {
+                continue;
+            };
+            wanted_draws.push(one.index);
             if surfaces {
                 let table = self.surfaces.get_or_insert_with(|| Surfaces::new(device));
                 let draw = one.draw;
@@ -725,6 +857,20 @@ impl RayScene {
             to_build.push((key, gpu));
             ready.push(true);
         }
+        // The groups taken whole keep their items' meshes in use, as their
+        // items would.
+        for key in self.still.reused_meshes(&plan.reused) {
+            if let Some(entry) = self.blases.get_mut(&key) {
+                entry.last_used = frame;
+            }
+        }
+        // The draws traced but waiting for their BLAS, for the cache.
+        let unready: FxHashSet<u32> = ready
+            .iter()
+            .zip(&wanted_draws)
+            .filter(|(ready, _)| !**ready)
+            .map(|(_, &index)| index)
+            .collect();
         for (key, gpu) in &to_build {
             if let Some(entry) = self.blases.get_mut(key) {
                 entry.built = true;
@@ -746,14 +892,25 @@ impl RayScene {
             frame,
         );
         laps.lap(RayCpuStep::Bending);
-        let grouped = self.group_still(
+        let (grouped, prints) = self.group_still(
             (device, queue),
             (&in_slots, &moved, &sways),
             (&wanted, &wanted_distances),
             (frame, camera),
         );
         laps.lap(RayCpuStep::Groups);
-        let laid = lay_out(&in_slots, &moved, &grouped, &wanted, &wanted_distances);
+        let reused: Vec<(GroupKey, u32, usize)> = plan
+            .reused
+            .iter()
+            .map(|&Reused { key, first_draw }| (key, first_draw, self.still.count(&key)))
+            .collect();
+        let laid = lay_out(
+            &in_slots,
+            &moved,
+            &grouped,
+            (&wanted, &wanted_distances, &wanted_draws),
+            &reused,
+        );
         let moved_of: FxHashMap<usize, Moved> = in_slots
             .iter()
             .zip(&moved)
@@ -787,24 +944,27 @@ impl RayScene {
             }
         }
         laps.lap(RayCpuStep::Layout);
-        let slots: Vec<Slot> = laid
-            .order
-            .iter()
-            .map(|&index| {
-                let (mesh, _, transform, _) = wanted[index];
-                Slot {
-                    mesh,
+        // The slots' rows: worked out for the items worked out, as they were
+        // for a group taken whole.
+        let rows = laid.order.len();
+        let mut slots: Vec<Slot> = Vec::with_capacity(rows);
+        let mut cut_outs: Vec<CutOutRaw> = Vec::with_capacity(rows);
+        let mut surface_rows: Vec<SurfaceRaw> =
+            Vec::with_capacity(if self.surfaces.is_some() { rows } else { 0 });
+        let tracing_surfaces = self.surfaces.is_some();
+        let cut_out_table = &mut self.cut_outs;
+        let mut work_out = |range: std::ops::Range<usize>,
+                            slots: &mut Vec<Slot>,
+                            cut_outs: &mut Vec<CutOutRaw>,
+                            surface_rows: &mut Vec<SurfaceRaw>| {
+            for &index in &laid.order[range] {
+                let ((mesh, cut_out), gpu, transform, _) = wanted[index];
+                slots.push(Slot {
+                    mesh: (mesh, cut_out),
                     transform: rows_3x4(transform),
-                }
-            })
-            .collect();
-        let cut_outs: Vec<CutOutRaw> = laid
-            .order
-            .iter()
-            .map(|&index| {
-                let ((mesh, cut_out), gpu, _, _) = wanted[index];
-                if wanted_holes[index] {
-                    self.cut_outs
+                });
+                cut_outs.push(if wanted_holes[index] {
+                    cut_out_table
                         .slot((device, queue), wanted_items[index], mesh, gpu.version)
                         .casting(wanted_shadows[index])
                 } else if cut_out {
@@ -813,17 +973,58 @@ impl RayScene {
                     CutOutRaw::default().casting(wanted_shadows[index])
                 } else {
                     CutOutRaw::default()
+                });
+                if tracing_surfaces {
+                    surface_rows.push(wanted_surfaces[index]);
                 }
+            }
+        };
+        work_out(0..laid.own, &mut slots, &mut cut_outs, &mut surface_rows);
+        for (key, range, taken) in &laid.groups {
+            if *taken {
+                let (kept_slots, kept_cut_outs, kept_surfaces) = self.still.rows(key);
+                slots.extend_from_slice(kept_slots);
+                cut_outs.extend_from_slice(kept_cut_outs);
+                if tracing_surfaces {
+                    surface_rows.extend_from_slice(kept_surfaces);
+                }
+            } else {
+                work_out(range.clone(), &mut slots, &mut cut_outs, &mut surface_rows);
+            }
+        }
+        let bundled = laid
+            .groups
+            .last()
+            .map_or(laid.own, |(_, range, _)| range.end);
+        work_out(bundled..rows, &mut slots, &mut cut_outs, &mut surface_rows);
+        // What this frame made of its runs and groups, for the next.
+        let traced: Vec<super::ray_still_cache::Traced> = laid
+            .groups
+            .iter()
+            .map(|(key, range, taken)| {
+                let members = if *taken {
+                    Vec::new()
+                } else {
+                    laid.order[range.clone()]
+                        .iter()
+                        .map(|&index| wanted_draws[index])
+                        .collect()
+                };
+                let print = prints.get(key).copied().unwrap_or_default();
+                (*key, members, range.clone(), print, *taken)
             })
             .collect();
+        self.still.record(
+            &plan,
+            (draws, clusters, &runs),
+            (camera, reach, frame),
+            (&seen, &unready),
+            &traced,
+            (&slots, &cut_outs, &surface_rows),
+        );
         self.cut_outs.write(device, queue, cut_outs);
         if let Some(table) = &mut self.surfaces {
-            let raw: Vec<SurfaceRaw> = laid
-                .order
-                .iter()
-                .map(|&index| wanted_surfaces[index])
-                .collect();
-            table.write(device, queue, raw);
+            table.write(device, queue, surface_rows);
         }
         laps.lap(RayCpuStep::Tables);
         let count = slots.len() as u32;
@@ -912,8 +1113,8 @@ impl RayScene {
         let group_entries = laid
             .groups
             .iter()
-            .filter(|(key, _)| self.groups.building(key))
-            .filter_map(|(key, range)| {
+            .filter(|(key, _, _)| self.groups.building(key))
+            .filter_map(|(key, range, _)| {
                 let meshes: Vec<&GpuMesh> = laid.order[range.clone()]
                     .iter()
                     .map(|&index| wanted[index].1)
@@ -982,7 +1183,7 @@ impl RayScene {
         let grouped = laid
             .groups
             .iter()
-            .map(|(_, range)| range.len() as u32)
+            .map(|(_, range, _)| range.len() as u32)
             .sum();
         let built = self.blases.values().filter(|entry| entry.built);
         self.stats = RayTracingStats {
@@ -1007,6 +1208,8 @@ impl RayScene {
             groups,
             grouped,
             groups_built,
+            groups_reused: self.still.reused.0,
+            grouped_reused: self.still.reused.1,
         };
         laps.lap(RayCpuStep::After);
         self.cpu_steps = laps.0.map(|(_, times)| times);
@@ -1153,18 +1356,19 @@ impl RayScene {
     /// [`GROUPED_TRIANGLES`] triangles, and not see-through, by the square
     /// of ground they stand on. Returns each slot's group, or `None` for one
     /// traced as an instance of its own (not groupable, too few in its
-    /// square, or its group waiting to be built).
+    /// square, or its group waiting to be built), and each traced group's
+    /// fingerprint. `self.groups.begin()` was called this frame.
     fn group_still(
         &mut self,
         (device, queue): (&wgpu::Device, &wgpu::Queue),
         (in_slots, moved, sways): (&[usize], &[Option<Moved>], &[bool]),
         (wanted, distances): (&[Wanted<'_>], &[f32]),
         (frame, camera): (u64, Vec3),
-    ) -> Vec<Option<GroupKey>> {
+    ) -> (Vec<Option<GroupKey>>, FxHashMap<GroupKey, u64>) {
         let mut grouped = vec![None; in_slots.len()];
-        self.groups.begin();
+        let mut prints = FxHashMap::default();
         if !groups_on() {
-            return grouped;
+            return (grouped, prints);
         }
         let by_item = grouped_by_item();
         // Each slot's group and fingerprint, if it's grouped at all: shared
@@ -1248,9 +1452,10 @@ impl RayScene {
                 for slot in slots {
                     grouped[slot] = Some(key);
                 }
+                prints.insert(key, print);
             }
         }
-        grouped
+        (grouped, prints)
     }
 }
 

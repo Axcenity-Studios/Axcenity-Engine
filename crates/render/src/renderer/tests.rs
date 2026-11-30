@@ -46,6 +46,7 @@ mod outlines;
 mod point_and_contact_shadows;
 mod ray_reflections;
 mod ray_scene_bench;
+mod ray_still_cache;
 mod ray_tracing;
 mod realtime_gi;
 mod reflection_probes;
