@@ -208,6 +208,8 @@ fn every_ribbon_and_menu_command_can_be_run_from_the_palette() {
         "Brush",
         "Overlays",
         "View Mode",
+        // The Game group's Play menu, at its default (Play in a window).
+        "Scene View",
     ];
     for tab in BuiltInTab::ALL {
         app.ribbon_tabs.set_active(ActiveTab::BuiltIn(tab));
@@ -228,7 +230,7 @@ fn every_ribbon_and_menu_command_can_be_run_from_the_palette() {
         .iter()
         .flat_map(|(menu, submenus)| std::iter::once(*menu).chain(submenus.iter().copied()))
         .chain(dropdowns)
-        .chain(["Network"])
+        .chain(["Network", "Play In"])
         .collect();
     let commands = app.palette_commands(&ctx);
     // A menu item's label ends with its shortcut ("Save ⌘S").

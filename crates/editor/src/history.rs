@@ -339,6 +339,19 @@ pub struct Changed {
     pub after: Snapshot,
 }
 
+/// Drops a step that can't be redone any more. An undone insert left its
+/// Instance out of the tree, and with the step gone nothing can bring it
+/// back, so it's destroyed.
+fn forget(world: &mut World, step: Step) {
+    if let StepKind::Tree(moves) | StepKind::Files { moves, .. } | StepKind::Blobs { moves, .. } =
+        step.kind
+    {
+        for made in moves.iter().filter(|step| step.before.is_none()) {
+            let _ = world.destroy(made.id);
+        }
+    }
+}
+
 #[derive(Debug, Default)]
 pub struct History {
     undo: Vec<Step>,
@@ -927,14 +940,7 @@ impl History {
         // An undone insert left its Instance out of the tree. With the step
         // gone, nothing can bring it back, so destroy it.
         for step in self.redo.drain(..) {
-            if let StepKind::Tree(moves)
-            | StepKind::Files { moves, .. }
-            | StepKind::Blobs { moves, .. } = step.kind
-            {
-                for made in moves.iter().filter(|step| step.before.is_none()) {
-                    let _ = world.destroy(made.id);
-                }
-            }
+            forget(world, step);
         }
         let number = self.next_number();
         self.undo.push(Step {
@@ -948,6 +954,23 @@ impl History {
     /// Ends the current gesture, so the next change starts a new step.
     pub fn seal(&mut self) {
         self.open = None;
+    }
+
+    /// Takes back the step the open gesture (a drag) has been adding to, as
+    /// if it had never been made: its "before" values go back, and it can't
+    /// be redone. Returns what [`History::undo`] does, or `None` if no
+    /// gesture was open.
+    pub fn cancel_open(&mut self, world: &mut World) -> Option<Restored> {
+        let open = self.open?;
+        if self.top_number() != open {
+            self.seal();
+            return None;
+        }
+        let restored = self.undo(world)?;
+        if let Some(step) = self.redo.pop() {
+            forget(world, step);
+        }
+        Some(restored)
     }
 
     /// True while a gesture (a drag, typing a name) is still adding to the
