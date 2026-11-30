@@ -18,9 +18,9 @@ pub enum Template {
     Arena,
 }
 
-/// What every genre template has too: the pause menu, the settings menu
-/// with rebinding, and the save slot. A template's own file of the same
-/// path is used instead.
+/// What every template has (the game menu kit): the pause menu, the
+/// settings menu with rebinding, and the save slot. A genre template's own
+/// file of the same path is used instead.
 const SHARED_FOLDER: &str = "shared";
 
 // The `templates/` files, embedded by `build.rs`.
@@ -122,15 +122,12 @@ impl Template {
             .map(|(_, _, bytes)| *bytes)
     }
 
-    /// Every file a project made from this genre template starts with, by
-    /// its path in the project: the shared files, then the template's own
-    /// (which win). Empty for the others.
+    /// Every file a project made from this template starts with, by its
+    /// path in the project: the shared files (the game menu kit), then a
+    /// genre template's own (which win).
     pub fn files(self) -> Vec<(&'static str, &'static [u8])> {
-        let Some(folder) = self.folder() else {
-            return Vec::new();
-        };
         let mut files: Vec<(&str, &[u8])> = Vec::new();
-        for wanted in [SHARED_FOLDER, folder] {
+        for wanted in std::iter::once(SHARED_FOLDER).chain(self.folder()) {
             for (template, path, bytes) in TEMPLATE_FILES {
                 if *template != wanted {
                     continue;
@@ -169,6 +166,71 @@ impl Template {
             _ => EMPTY_WORLD,
         }
     }
+
+    /// The world a new project from it starts with: a blank template's
+    /// world with the game menu placed in its Workspace (a genre
+    /// template's own `world.json` places it already).
+    fn world_with_game_menu(self) -> String {
+        let text = self.world();
+        if !Template::BLANK.contains(&self) {
+            return text.to_owned();
+        }
+        let mut world: serde_json::Value =
+            serde_json::from_str(text).expect("the blank worlds are JSON");
+        let workspace = world["workspace"]
+            .as_object_mut()
+            .expect("the blank worlds have a Workspace");
+        let children = workspace
+            .entry("children")
+            .or_insert_with(|| serde_json::Value::Array(Vec::new()));
+        if let Some(children) = children.as_array_mut() {
+            children.push(game_menu_placement());
+        }
+        serde_json::to_string_pretty(&world).unwrap_or_else(|_| text.to_owned()) + "\n"
+    }
+}
+
+/// The game menu prefab, as the kit places it in a world's Workspace.
+pub const GAME_MENU_PREFAB: &str = "assets/prefabs/GameMenu.prefab.json";
+
+/// A linked copy of the game menu prefab, as `world.json` writes it.
+fn game_menu_placement() -> serde_json::Value {
+    serde_json::json!({
+        "class": "ScreenGui",
+        "name": "GameMenu",
+        "prefab": GAME_MENU_PREFAB,
+    })
+}
+
+/// The game menu kit (`templates/shared/`): its prefab and mark, `menu.css`,
+/// its scripts and save slot, and its game test, by path in a project.
+pub fn game_menu_files() -> Vec<(&'static str, &'static [u8])> {
+    TEMPLATE_FILES
+        .iter()
+        .filter(|(template, _, _)| *template == SHARED_FOLDER)
+        .map(|(_, path, bytes)| (*path, *bytes))
+        .collect()
+}
+
+/// Adds the game menu kit's files to the project in `folder`, leaving its
+/// game test out (it expects a character to hold still) and keeping every
+/// file the project has already (an earlier kit, perhaps changed). Returns
+/// the paths written, in the kit's order. The caller places the prefab
+/// ([`GAME_MENU_PREFAB`]).
+pub fn add_game_menu(folder: &Path) -> Result<Vec<&'static str>, SaveError> {
+    let mut written = Vec::new();
+    for (path, bytes) in game_menu_files() {
+        let target = folder.join(path);
+        if path.starts_with("tests/") || target.exists() {
+            continue;
+        }
+        if let Some(parent) = target.parent() {
+            fs::create_dir_all(parent).map_err(SaveError::new(parent))?;
+        }
+        fs::write(&target, bytes).map_err(SaveError::new(&target))?;
+        written.push(path);
+    }
+    Ok(written)
 }
 
 // New worlds use Neutral tone mapping and automatic exposure; a world saved
@@ -241,9 +303,11 @@ pub(super) const BASEPLATE_WORLD: &str = r#"{
 "#;
 
 /// Makes a new project called `name` in a new folder inside `parent`, with a
-/// baseplate in its world, and returns the folder. See [`create_project_from`].
+/// baseplate in its world, and returns the folder: the Baseplate template
+/// without the game menu kit, for tools and tests that want a plain world.
+/// New Project uses [`create_project_from`].
 pub fn create_project(parent: &Path, name: &str) -> Result<PathBuf, SaveError> {
-    create_project_from(parent, name, Template::Baseplate)
+    create_project_with(parent, name, Template::Baseplate, false)
 }
 
 /// Makes a new project called `name` from `template` in a new folder inside
@@ -254,6 +318,17 @@ pub fn create_project_from(
     parent: &Path,
     name: &str,
     template: Template,
+) -> Result<PathBuf, SaveError> {
+    create_project_with(parent, name, template, true)
+}
+
+/// [`create_project_from`], with the game menu kit (`game_menu`) or
+/// without it (a blank template's world and files alone).
+fn create_project_with(
+    parent: &Path,
+    name: &str,
+    template: Template,
+    game_menu: bool,
 ) -> Result<PathBuf, SaveError> {
     let folder = make_project_folder(parent, name)?;
     let name = name.trim();
@@ -267,7 +342,14 @@ pub fn create_project_from(
     let mut written = fs::create_dir(folder.join(SCRIPTS_FOLDER))
         .map_err(SaveError::new(&folder))
         .and_then(|()| write_through_temporary(&folder.join(MANIFEST_FILE), &manifest_text))
-        .and_then(|()| write_through_temporary(&folder.join(WORLD_FILE), template.world()));
+        .and_then(|()| {
+            let world = if game_menu {
+                template.world_with_game_menu()
+            } else {
+                template.world().to_owned()
+            };
+            write_through_temporary(&folder.join(WORLD_FILE), &world)
+        });
     if template.has_default_sky() {
         written = written.and_then(|()| add_default_sky(&folder).map(|_| ()));
     }
@@ -278,7 +360,12 @@ pub fn create_project_from(
             crate::add_default_game_character(&folder, shipped.as_deref()).map(|_| ())
         });
     }
-    for (path, bytes) in template.files() {
+    let files = if game_menu || template.folder().is_some() {
+        template.files()
+    } else {
+        Vec::new()
+    };
+    for (path, bytes) in files {
         if written.is_err() {
             break;
         }
