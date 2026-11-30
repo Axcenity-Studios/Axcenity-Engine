@@ -680,6 +680,7 @@ impl EditorApp {
                     self.add_ui_handler(id, &event, body.as_deref())
                 }
                 DesignerAction::OpenScript { path, line } => self.open_script(&path, Some(line)),
+                DesignerAction::ShowCss(id) => self.show_ui_css(id),
                 DesignerAction::Bevel {
                     id,
                     normal,
