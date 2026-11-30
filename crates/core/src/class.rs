@@ -2404,6 +2404,12 @@ impl ClassName {
                 ];
                 properties.extend(collision_properties());
                 properties.extend(body_properties());
+                if self == ClassName::NegateOperation {
+                    // Negated from a MeshPart or a union: the model it's
+                    // drawn and cut as (`csg::negated_model`), in place of
+                    // its Shape. Empty for a negated Part.
+                    properties.push(("MeshId", Value::String(String::new())));
+                }
                 if self.is_seat() {
                     properties.extend([
                         // The character controller sitting on it, or none.
