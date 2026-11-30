@@ -12,6 +12,8 @@ Every change to this wiki, newest first: one line each. Keep the five newest als
 
 | Date | Pages | Change | By |
 |---|---|---|---|
+| 2026-11-30 | Engine-Systems/Networking, Reference/File-Formats, Reference/Configuration-Reference | Shipping on Steam: Project Settings' Multiplayer and Steam, the editor's Steamworks SDK setting, Build Game copying the library and `steam_appid.txt` in Development builds (SH5) | Claude |
+| 2026-11-30 | Engine-Systems/Networking | Steam lobbies, invites, Join Game from the friends list and `+connect_lobby` (SH4) | Claude |
 | 2026-11-30 | Engine-Systems/Networking, Architecture/System-Inventory, Reference/Dependencies, Reference/Configuration-Reference | Games hosted and joined over Steam (SH2/SH3): the `steam` crate loaded at run time, `steam:<id>`, Steam accounts as UserId, `libloading` | Claude |
 | 2026-11-30 | ADR-0054, ADR-Index, Engine-Systems/Networking | Player-hosted multiplayer and Steam plan (SH0): Steam loaded at run time, renet over Steam Networking Sockets | Claude |
 | 2026-11-29 | Engine-Systems/Animation | MM6: tag filters, box search (47 µs vs 153 µs brute force on 18k frames), tuning presets | Claude |

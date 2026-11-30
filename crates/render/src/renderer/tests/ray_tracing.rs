@@ -2278,7 +2278,9 @@ mod build_steps {
                 // The bent copy built every frame, so each frame has it to
                 // time (not half the bundles a frame).
                 if frame == 0 {
-                    renderer.scene.ray_scene.as_mut().unwrap().bend_every_frame = true;
+                    let scene = renderer.scene.ray_scene.as_mut().unwrap();
+                    scene.bend_every_frame = true;
+                    scene.times_cpu_steps = split;
                 }
             }
             (pictures, renderer.stats())
@@ -2293,6 +2295,15 @@ mod build_steps {
         assert!(whole == stepped, "the pictures differ");
 
         assert_eq!(whole_stats.ray_step_times, [None; RayStep::COUNT]);
+        // The frame's thread's steps too, within its Ray traced scene
+        // section.
+        assert_eq!(whole_stats.ray_cpu_times, [None; crate::RayCpuStep::COUNT]);
+        let cpu_steps: Duration = stats.ray_cpu_times.iter().map(|time| time.unwrap()).sum();
+        let section = stats.cpu_time(crate::CpuSection::RayScene);
+        assert!(
+            cpu_steps <= section && cpu_steps > Duration::ZERO,
+            "{cpu_steps:?} of {section:?}"
+        );
         let pass = stats
             .pass_time(FramePass::AccelerationStructures)
             .expect("the pass is timed");

@@ -1138,3 +1138,34 @@ fn a_manifest_names_its_relay_and_steam_app() {
     assert_eq!(plain.multiplayer, Multiplayer::default());
     assert_eq!(plain.steam, None);
 }
+
+#[test]
+fn the_relay_and_steam_are_saved_in_the_manifest_and_taken_out_when_unset() {
+    let parent = std::env::temp_dir().join(format!(
+        "axcenity-multiplayer-manifest-{}",
+        std::process::id()
+    ));
+    let _ = fs::remove_dir_all(&parent);
+    fs::create_dir_all(&parent).unwrap();
+    let folder = create_project(&parent, "Castle").unwrap();
+    let steam = SteamApp {
+        app_id: 480,
+        also_direct: true,
+    };
+    set_steam(&folder, Some(&steam)).unwrap();
+    let relay = Multiplayer {
+        relay: Some("relay.example:47810".to_owned()),
+    };
+    set_multiplayer(&folder, &relay).unwrap();
+    let manifest = read_manifest(&folder).unwrap();
+    assert_eq!(manifest.steam, Some(steam));
+    assert_eq!(manifest.multiplayer, relay);
+    set_steam(&folder, None).unwrap();
+    set_multiplayer(&folder, &Multiplayer::default()).unwrap();
+    let text = fs::read_to_string(folder.join(MANIFEST_FILE)).unwrap();
+    assert!(
+        !text.contains("steam") && !text.contains("multiplayer"),
+        "{text}"
+    );
+    let _ = fs::remove_dir_all(&parent);
+}
