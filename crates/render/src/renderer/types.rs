@@ -201,6 +201,11 @@ pub(super) struct FrameUniform {
     /// averages it away (lighting.wgsl's `shading_noise`); y: 1 while TAA
     /// is on, so hair cards' alpha is hashed (hair.wgsl).
     pub(super) noise: [f32; 4],
+    /// How the sun's light comes through a leaf (realism pass RP8,
+    /// `lighting::leaf_light`; shader.wgsl's `through_thin`): the share
+    /// scattered forward, Henyey-Greenstein's g, the wrap, and the forward
+    /// lobe's scale.
+    pub(super) leaves: [f32; 4],
     /// The boxes that set the weather inside them (`DrawList::weather_boxes`),
     /// in the order they apply; `precipitation.z` of them are drawn
     /// (lighting.wgsl's `weather_sample`).
@@ -788,6 +793,13 @@ impl StandInKey {
 pub(super) fn stand_ins_off() -> bool {
     static OFF: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *OFF.get_or_init(|| std::env::var_os("AXCENITY_NO_STAND_INS").is_some())
+}
+
+/// `AXCENITY_NO_TERRAIN_COLOUR` set: terrain layers have no macro variation,
+/// as before RP4 (to compare).
+pub(super) fn terrain_colour_off() -> bool {
+    static OFF: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *OFF.get_or_init(|| std::env::var_os("AXCENITY_NO_TERRAIN_COLOUR").is_some())
 }
 
 /// How many texels items' textures are filtered across where a surface is

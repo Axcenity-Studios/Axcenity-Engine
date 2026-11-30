@@ -1723,6 +1723,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::Atmosphere,
+        "AerialPerspective",
+        "How thick the air between the camera and what it sees is, from 0 (none) to 10: far things fade into the sky's own colors, bluer and paler the further they are, until they melt into the sky behind them; under overcast clouds they fade into grey. 0.5 by default.",
+    ),
+    (
+        ClassName::Atmosphere,
         "FogDensity",
         "How many times thicker the height fog is than Density and Haze make it, from 0 (no fog, the sky kept) to 100, leaving the sky and the sun's color as they are. 1 by default.",
     ),
@@ -2821,6 +2826,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::TerrainLayer,
         "AntiTiling",
         "0 to 1: mixes in a larger, turned copy of the textures so repeats show less.",
+    ),
+    (
+        ClassName::TerrainLayer,
+        "MacroVariation",
+        "0 to 1: lets the layer's colour, saturation and roughness drift in patches tens of studs across, so a field isn't one flat tone.",
     ),
     (
         ClassName::TerrainLayer,

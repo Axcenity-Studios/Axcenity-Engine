@@ -38,6 +38,7 @@ mod grid;
 mod grouped_items;
 mod hair;
 mod index_widths;
+mod leaf_light;
 mod lens;
 mod level_of_detail;
 mod light_probe_volumes;
@@ -61,6 +62,7 @@ mod streaming;
 mod sun_rays;
 mod surface_shaders;
 mod temporal;
+mod terrain_colour;
 mod texture_budget;
 mod ui;
 mod upscaling;
@@ -1087,6 +1089,12 @@ fn stats_count_items_batches_and_gpu_bytes_by_kind() {
     renderer.render(&list).unwrap();
     let shadowed = renderer.stats().target_bytes;
     assert!(shadowed > plain + 1024 * 1024, "{plain} then {shadowed}");
+    // By kind (RP11): the shadows' bytes are the sun's shadow maps', and
+    // the kinds add up to the total.
+    let kinds = renderer.stats().targets;
+    assert_eq!(kinds.total(), shadowed);
+    assert_eq!(kinds.sun_shadows, shadowed - plain, "{kinds:?}");
+    assert!(kinds.scene >= 64 * 32 * 12, "{kinds:?}");
     settings.anti_aliasing = Some(crate::AntiAliasing::Msaa4);
     renderer.set_graphics(&settings);
     renderer.render(&list).unwrap();
@@ -2946,4 +2954,28 @@ fn a_pixel_too_bright_or_not_a_number_does_not_spread_through_bloom() {
             differs(&drawn, &most)
         );
     }
+}
+
+#[test]
+fn the_memory_note_lists_each_kind_of_target_that_has_any() {
+    let mb = 1024 * 1024;
+    let targets = crate::TargetBytes {
+        scene: 30 * mb,
+        sun_shadows: 64 * mb,
+        volumetric_fog: 6 * mb,
+        ..Default::default()
+    };
+    let stats = RenderStats {
+        texture_bytes: 900 * mb,
+        mesh_bytes: 300 * mb,
+        buffer_bytes: 20 * mb,
+        target_bytes: targets.total(),
+        targets,
+        ..Default::default()
+    };
+    assert_eq!(
+        stats.memory_note(),
+        "GPU memory 1320 MB: textures 900, meshes 300, buffers 20, targets 100 \
+         (scene 30, sun shadows 64, volumetric fog 6)"
+    );
 }

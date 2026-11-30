@@ -20,6 +20,11 @@ struct Sprites {
 fn fog_dust(i: u32) -> DustBox {
     return sprites.fog.dust[i];
 }
+// The distance haze's light toward eighth `i` of the way round, read from
+// the uniform, not from a copy of `Fog` (see `fog_dust`).
+fn fog_air(i: u32) -> vec3<f32> {
+    return sprites.fog.air[i].rgb;
+}
 @group(1) @binding(0) var sprite_texture: texture_2d<f32>;
 @group(1) @binding(1) var sprite_sampler: sampler;
 

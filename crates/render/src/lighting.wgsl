@@ -110,6 +110,13 @@ struct Frame {
     // (`shading_noise`); y: 1 while TAA is on (hair cards' hashed alpha,
     // hair.wgsl).
     noise: vec4<f32>,
+    // How the sun's light comes through a leaf (realism pass RP8,
+    // `through_thin`): x the share of it scattered forward, the rest spread
+    // evenly; y how far forward (Henyey-Greenstein's g); z how far round
+    // onto the leaf's sunny side it still comes through (wrap); w the
+    // forward lobe's scale, so that it passes as much light as the even
+    // spread (worked out from y on the CPU, `leaf_light`).
+    leaves: vec4<f32>,
     // The boxes that set the weather inside them by hand (WeatherVolumes),
     // in the order they apply (`weather_sample`).
     weather_boxes: array<WeatherBox, MAX_WEATHER_BOXES>,
@@ -207,6 +214,11 @@ const LIGHTS_PER_TILE: u32 = 64u;
 // so only that box is loaded (see the note at the top of fog.wgsl).
 fn fog_dust(i: u32) -> DustBox {
     return frame.fog.dust[i];
+}
+// The distance haze's light toward eighth `i` of the way round, read from
+// the uniform, not from a copy of `Fog` (see `fog_dust`).
+fn fog_air(i: u32) -> vec3<f32> {
+    return frame.fog.air[i].rgb;
 }
 @group(0) @binding(1) var shadow_map: texture_depth_2d_array;
 @group(0) @binding(2) var shadow_sampler: sampler_comparison;
@@ -1139,6 +1151,17 @@ fn ambient_specular(f0: vec3<f32>, roughness: f32, n_dot_v: f32) -> vec3<f32> {
 // fit's own albedo for a white f0 (ab.x + ab.y): so a white metal of any
 // roughness reflects all of an even sky, as it should (a white furnace).
 // The Standard model's.
+// How much of the sky's and probes' reflection a point with ambient
+// `occlusion` keeps (RP3; Lagarde and de Rousiers, "Moving Frostbite to
+// PBR", 2014): a smooth surface's reflection is a narrow cone, mostly
+// blocked only where the point is deeply occluded or seen edge-on, so it
+// keeps more than its diffuse light; a rough one's is as wide as its
+// diffuse light and keeps as much.
+fn specular_occlusion(n_dot_v: f32, occlusion: f32, roughness: f32) -> f32 {
+    let alpha = roughness * roughness;
+    return saturate(pow(n_dot_v + occlusion, exp2(-16.0 * alpha - 1.0)) - 1.0 + occlusion);
+}
+
 fn ambient_specular_whole(f0: vec3<f32>, roughness: f32, n_dot_v: f32) -> vec3<f32> {
     let albedo = clamp(1.0 - 0.55 * roughness, 0.05, 1.0);
     return ambient_specular(f0, roughness, n_dot_v) * (1.0 + f0 * (1.0 / albedo - 1.0));
@@ -1277,7 +1300,8 @@ fn see_through_specular(
     }
     let environment = frame.sky_top.w;
     let reflectance = ambient_specular_whole(f0, roughness, n_dot_v);
-    return reflected + occlusion * reflectance * (frame.ambient.rgb
+    return reflected + specular_occlusion(n_dot_v, occlusion, roughness) * reflectance
+        * (frame.ambient.rgb
         + traced_reflected(world_position, reflect(-v, n), roughness, environment, pixel, false));
 }
 
@@ -2605,7 +2629,7 @@ fn shade_surface(
         bounce);
     let ambient = diffuse_open * diffuse_color * (frame.ambient.rgb
         + surrounding_diffuse(world_position, sky_n, environment))
-        + occlusion * reflectance * (frame.ambient.rgb
+        + specular_occlusion(n_dot_v, occlusion, roughness) * reflectance * (frame.ambient.rgb
         + traced_reflected(world_position, reflection, roughness, environment, pixel, solid));
     return sun + lit + ambient;
 }

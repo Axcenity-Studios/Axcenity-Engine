@@ -9,6 +9,7 @@ use std::sync::Arc;
 
 use glam::{Mat4, Vec3};
 
+use super::atmosphere_sky::AIR_DIRECTIONS;
 use super::lighting::linear_color;
 use super::*;
 use crate::draw_list::{Dust, Fog, MAX_DUST_BOXES};
@@ -89,6 +90,14 @@ pub(super) struct FogRaw {
     pub(super) dust_count: [u32; 4],
     /// The boxes of dust (`Fog::dust`), in the order they apply.
     pub(super) dust: [DustRaw; MAX_DUST_BOXES],
+    /// The distance haze (aerial perspective, RP6): the sky just above
+    /// the horizon each eighth of the way round from +X toward +Z
+    /// (`SkyLook::air_horizon`, rgb)...
+    pub(super) air: [[f32; 4]; AIR_DIRECTIONS],
+    /// ...and how much of each color the air takes away per stud
+    /// (`Atmosphere::haze_extinction`), w: 1 while it's drawn. Drawn with an
+    /// atmosphere, whether or not there's fog.
+    pub(super) air_extinction: [f32; 4],
 }
 
 /// One box of dust. Must match `DustBox` in fog.wgsl.
@@ -164,6 +173,37 @@ impl FogRaw {
         raw
     }
 
+    /// With the distance haze of an atmosphere whose sky around the
+    /// horizon is `horizon` and whose air takes away `extinction` per stud
+    /// (nothing changes for `None`, or with `AXCENITY_NO_AERIAL` set).
+    /// Under `clouds` the horizon is cloud, not the clear sky's blue, so its
+    /// light there turns toward the clouds' own color (`air_under_clouds`).
+    pub(super) fn with_air(
+        mut self,
+        air: Option<([Vec3; AIR_DIRECTIONS], Vec3)>,
+        clouds: &crate::draw_list::Clouds,
+    ) -> Self {
+        let Some((horizon, extinction)) = air else {
+            return self;
+        };
+        if aerial_off() || extinction.max_element() <= 0.0 || !extinction.is_finite() {
+            return self;
+        }
+        for (slot, light) in self.air.iter_mut().zip(horizon) {
+            *slot = air_under_clouds(light, clouds)
+                .max(Vec3::ZERO)
+                .extend(0.0)
+                .to_array();
+        }
+        // The air takes blue away fastest, so even a grey air light would
+        // add blue haze; under cloud the light is scattered every way and
+        // the air thins every color alike, as far as the clouds cover it.
+        let even = Vec3::splat(extinction.dot(LUMA));
+        let extinction = extinction.lerp(even, cloud_share(clouds));
+        self.air_extinction = extinction.extend(1.0).to_array();
+        self
+    }
+
     fn without_dust(
         fog: &Fog,
         horizon: Vec3,
@@ -211,6 +251,48 @@ impl FogRaw {
             ..Self::default()
         }
     }
+}
+
+/// The air's light toward the horizon, `light` under a clear sky, under
+/// `clouds`: its brightness kept, its color turned toward the clouds' own
+/// as far as they cover the sky low down. Looking along the ground a cloud
+/// layer covers more of the view than it does of the sky overhead, so the
+/// share grows faster than the cover (its square root), and thin clouds
+/// let the blue through. On the PC an overcast Overgrown Street hazed blue
+/// before this (RP6).
+fn air_under_clouds(light: Vec3, clouds: &crate::draw_list::Clouds) -> Vec3 {
+    let share = cloud_share(clouds);
+    if share <= 0.0 {
+        return light;
+    }
+    let tint = Vec3::from(linear_color(clouds.color));
+    let tint_luma = tint.dot(LUMA);
+    if tint_luma <= 1e-4 || !tint_luma.is_finite() {
+        return light;
+    }
+    let clouded = tint / tint_luma * light.dot(LUMA);
+    light.lerp(clouded, share)
+}
+
+/// Brightness weights of linear red, green and blue.
+const LUMA: Vec3 = Vec3::new(0.2126, 0.7152, 0.0722);
+
+/// How far `clouds` hide the clear sky low down, 0 to 1: the square root
+/// of their cover (a layer fills more of the view along the ground than
+/// overhead), full from a density of a quarter (Overgrown Street's 0.28
+/// overcast fell short of it at half that rate), less for thinner cloud.
+fn cloud_share(clouds: &crate::draw_list::Clouds) -> f32 {
+    if !clouds.is_drawn() {
+        return 0.0;
+    }
+    let share = clouds.cover.clamp(0.0, 1.0).sqrt() * (clouds.density * 4.0).clamp(0.0, 1.0);
+    if share.is_finite() { share } else { 0.0 }
+}
+
+/// `AXCENITY_NO_AERIAL` set: no distance haze, to compare with it.
+fn aerial_off() -> bool {
+    static OFF: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *OFF.get_or_init(|| std::env::var_os("AXCENITY_NO_AERIAL").is_some())
 }
 
 /// Whether the volumetric fog is drawn for `fog`: the settings allow it,
@@ -606,6 +688,7 @@ fn history_raw(last: Option<&FogCamera>, camera: &FogCamera, frames: u32) -> (Fo
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::draw_list::Clouds;
 
     fn camera(position: Vec3, toward: Vec3) -> FogCamera {
         use glam::camera::rh;
@@ -645,6 +728,100 @@ mod tests {
         let turned = camera(Vec3::ZERO, Vec3::X);
         assert_eq!(history_raw(Some(&last), &turned, 3).1, 0);
         assert!(!last.cuts_to(&camera(Vec3::ZERO, Vec3::new(1.0, 0.0, -10.0))));
+    }
+
+    #[test]
+    fn the_distance_haze_is_packed_with_an_atmosphere_fog_or_none() {
+        let horizon: [Vec3; AIR_DIRECTIONS] = std::array::from_fn(|i| Vec3::splat(i as f32));
+        let extinction = Vec3::new(1e-5, 2e-5, 4e-5);
+        let raw = FogRaw::new(
+            &Fog::default(),
+            Vec3::ZERO,
+            Vec3::ZERO,
+            Vec3::Y,
+            Vec3::ONE,
+            0.0,
+        )
+        .with_air(Some((horizon, extinction)), &Clouds::default());
+        assert_eq!(raw.color[3], 0.0, "still no fog");
+        assert_eq!(raw.air_extinction, [1e-5, 2e-5, 4e-5, 1.0]);
+        assert_eq!(raw.air[3], [3.0, 3.0, 3.0, 0.0]);
+        // None without an atmosphere, or with air that takes nothing away.
+        let plain = FogRaw::new(
+            &Fog::default(),
+            Vec3::ZERO,
+            Vec3::ZERO,
+            Vec3::Y,
+            Vec3::ONE,
+            0.0,
+        );
+        assert_eq!(plain.with_air(None, &Clouds::default()), plain);
+        assert_eq!(
+            plain.with_air(Some((horizon, Vec3::ZERO)), &Clouds::default()),
+            plain
+        );
+    }
+
+    #[test]
+    fn under_overcast_clouds_the_distance_haze_turns_grey_and_keeps_its_brightness() {
+        let blue = Vec3::new(0.2, 0.35, 0.8);
+        let luma = |c: Vec3| c.dot(Vec3::new(0.2126, 0.7152, 0.0722));
+        assert_eq!(
+            air_under_clouds(blue, &Clouds::default()),
+            blue,
+            "a clear sky"
+        );
+        let overcast = Clouds {
+            cover: 1.0,
+            density: 0.8,
+            color: [1.0; 3],
+            ..Clouds::default()
+        };
+        let grey = air_under_clouds(blue, &overcast);
+        assert!((grey.x - grey.z).abs() < 1e-4, "grey: {grey}");
+        assert!((luma(grey) - luma(blue)).abs() < 1e-4, "as bright: {grey}");
+        // Thin or scattered cloud lets some of the blue through.
+        let scattered = air_under_clouds(
+            blue,
+            &Clouds {
+                cover: 0.25,
+                ..overcast
+            },
+        );
+        assert!(scattered.z > grey.z && scattered.z < blue.z, "{scattered}");
+        // Overgrown Street's overcast: a thin-looking density still covers.
+        let thin = Clouds {
+            density: 0.28,
+            ..overcast
+        };
+        let grey = air_under_clouds(blue, &thin);
+        assert!((grey.x - grey.z).abs() < 1e-4, "grey: {grey}");
+    }
+
+    #[test]
+    fn under_overcast_clouds_the_air_thins_every_color_alike() {
+        let horizon = [Vec3::new(0.2, 0.35, 0.8); AIR_DIRECTIONS];
+        let extinction = Vec3::new(1e-5, 2e-5, 4e-5);
+        let air = |clouds: &Clouds| {
+            FogRaw::default()
+                .with_air(Some((horizon, extinction)), clouds)
+                .air_extinction
+        };
+        assert_eq!(air(&Clouds::default()), [1e-5, 2e-5, 4e-5, 1.0]);
+        let overcast = Clouds {
+            cover: 1.0,
+            density: 0.8,
+            color: [1.0; 3],
+            ..Clouds::default()
+        };
+        let [r, g, b, on] = air(&overcast);
+        assert_eq!(on, 1.0);
+        assert!((r - b).abs() < 1e-9 && (g - b).abs() < 1e-9, "{r} {g} {b}");
+        let even = extinction.dot(LUMA);
+        assert!(
+            (g - even).abs() < 1e-9,
+            "as thick overall: {g} against {even}"
+        );
     }
 
     #[test]

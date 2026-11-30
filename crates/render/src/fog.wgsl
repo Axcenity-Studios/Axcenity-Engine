@@ -12,6 +12,9 @@
 // pixel, and cost 50 ms of GPU time a box at 2560 x 1440 on an RX 9070 XT
 // under radv (docs/rendering/performance.md, "Fog boxes read one at a
 // time").
+//
+// The distance haze's light around the horizon (`air`) is read the same
+// way, through `fog_air(i)`.
 
 // How far away the sky is taken to be, in studs. Must match
 // `Fog::SKY_DISTANCE` in draw_list.rs.
@@ -46,7 +49,17 @@ struct Fog {
     // Boxes of dust, mist or haze (FogEffects with a Density, or marked
     // Interior), in the order they apply: lowest priority first.
     dust: array<DustBox, MAX_DUST>,
+    // The distance haze (aerial perspective, RP6): the sky just above the
+    // horizon each eighth of the way round from +X toward +Z (rgb)...
+    air: array<vec4<f32>, AIR_DIRECTIONS>,
+    // ...and how much of each color the air takes away per stud, w: 1 while
+    // it's drawn (with an atmosphere, fog or none).
+    air_extinction: vec4<f32>,
 }
+
+// How many ways around the horizon the air's light is kept. Must match
+// `AIR_DIRECTIONS` in renderer/atmosphere_sky.rs.
+const AIR_DIRECTIONS: u32 = 8u;
 
 // The most boxes of dust drawn at once. Must match `MAX_DUST_BOXES` in
 // draw_list.rs.
@@ -216,13 +229,43 @@ fn fog_transmittance(fog: Fog, eye: vec3<f32>, dir: vec3<f32>, distance: f32) ->
 // height fog's own light (by how open the air is) and the dust's, so those
 // are left out here.
 fn fogged(fog: Fog, eye: vec3<f32>, position: vec3<f32>, color: vec3<f32>) -> vec3<f32> {
-    if fog.color.w == 0.0 {
+    if fog.color.w == 0.0 && fog.air_extinction.w < 0.5 {
         return color;
     }
     let to = position - eye;
     let distance = length(to);
     let dir = to / max(distance, 1e-4);
-    return fogged_along(fog, eye, dir, distance, color);
+    let hazed = air_hazed(fog, dir, distance, color);
+    if fog.color.w == 0.0 {
+        return hazed;
+    }
+    return fogged_along(fog, eye, dir, distance, hazed);
+}
+
+// The sky's light just above the horizon looking along `dir`, between the
+// eighths of the way round it was looked at.
+fn air_light(dir: vec3<f32>) -> vec3<f32> {
+    let turn = atan2(dir.z, dir.x) / 6.28318531 * f32(AIR_DIRECTIONS);
+    let below = floor(turn);
+    let first = u32(i32(below) + i32(AIR_DIRECTIONS)) % AIR_DIRECTIONS;
+    let second = (first + 1u) % AIR_DIRECTIONS;
+    // Read through `fog_air`, as the boxes are through `fog_dust`: indexing
+    // the array on `fog`, a value, would copy all eight on every pixel.
+    return mix(fog_air(first), fog_air(second), turn - below);
+}
+
+// Aerial perspective (RP6): the light from `distance` studs along `dir`
+// that the air between takes away, each color by its own amount (blue
+// most), made up by the air's own light, which a long way through it is
+// the sky just above the horizon that way. So far things turn bluer and
+// paler and, far enough, melt into the sky behind them. Unlike the height
+// fog it's in the sky's own colors, through the air's own thickness.
+fn air_hazed(fog: Fog, dir: vec3<f32>, distance: f32, color: vec3<f32>) -> vec3<f32> {
+    if fog.air_extinction.w < 0.5 {
+        return color;
+    }
+    let through = exp(-fog.air_extinction.rgb * distance);
+    return color * through + air_light(dir) * (1.0 - through);
 }
 
 // `fogged` for what's `distance` studs along `dir` (normalized) from `eye`.
