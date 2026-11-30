@@ -521,6 +521,7 @@ fn block_category(kind: &BlockKind) -> Category {
         BlockKind::HostGame { .. }
         | BlockKind::JoinGame { .. }
         | BlockKind::LeaveGame
+        | BlockKind::InviteSteamFriends
         | BlockKind::SetNetworkOwner { .. }
         | BlockKind::SetNetworkOwnershipAuto { .. }
         | BlockKind::KickPlayer { .. }
@@ -779,6 +780,7 @@ pub(crate) fn block_icon(kind: &BlockKind) -> &'static str {
         | BlockKind::LeaveGame
         | BlockKind::SetNetworkOwner { .. }
         | BlockKind::SetNetworkOwnershipAuto { .. } => icons::USERS,
+        BlockKind::InviteSteamFriends => icons::USER_PLUS,
         BlockKind::KickPlayer { .. } => icons::USER_MINUS,
         BlockKind::WhenChatMessageReceived { .. }
         | BlockKind::SendChatMessage { .. }
@@ -2682,6 +2684,7 @@ fn sections<'a>(kind: &'a mut BlockKind, objects: &[ObjectInfo]) -> Vec<Section<
             Slot(address, SlotKind::Text),
         ])],
         BlockKind::LeaveGame => vec![Row(vec![label("leave game")])],
+        BlockKind::InviteSteamFriends => vec![Row(vec![label("invite Steam friends")])],
         BlockKind::SetNetworkOwner { target, owner } => vec![Row(vec![
             label("let"),
             Slot(owner, SlotKind::Any),

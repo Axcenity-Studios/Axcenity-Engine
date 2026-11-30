@@ -1205,7 +1205,7 @@ fn mip_count(width: u32, height: u32) -> u32 {
 pub(super) fn create_material(
     device: &wgpu::Device,
     layout: &wgpu::BindGroupLayout,
-    sampler: &wgpu::Sampler,
+    samplers: &super::types::MaterialSamplers,
     textures: [&GpuTexture; MATERIAL_TEXTURES],
     maps: MapsUniform,
 ) -> GpuMaterial {
@@ -1241,7 +1241,11 @@ pub(super) fn create_material(
             view(0, &base.srgb),
             wgpu::BindGroupEntry {
                 binding: 1,
-                resource: wgpu::BindingResource::Sampler(sampler),
+                resource: wgpu::BindingResource::Sampler(&samplers.filtered),
+            },
+            wgpu::BindGroupEntry {
+                binding: 10,
+                resource: wgpu::BindingResource::Sampler(&samplers.cut_out),
             },
             wgpu::BindGroupEntry {
                 binding: 2,

@@ -131,3 +131,78 @@ fn the_callback_message_has_the_sdks_layout() {
     assert_eq!(std::ptr::addr_of!(message.param) as usize - base, 8);
     assert_eq!(std::ptr::addr_of!(message.size) as usize - base, 16);
 }
+
+#[test]
+fn an_invites_command_line_names_its_lobby() {
+    assert_eq!(
+        lobby_in_command_line("+connect_lobby 109775240917319681"),
+        Some(SteamId(109_775_240_917_319_681))
+    );
+    assert_eq!(
+        lobby_in_command_line("-dev +connect_lobby  109775240917319681 +map castle"),
+        Some(SteamId(109_775_240_917_319_681))
+    );
+    assert_eq!(lobby_in_command_line(""), None);
+    assert_eq!(lobby_in_command_line("+connect_lobby"), None);
+    assert_eq!(lobby_in_command_line("+connect_lobby castle"), None);
+    assert_eq!(lobby_in_command_line("+connect_lobby 0"), None);
+}
+
+#[test]
+fn a_fake_lobby_is_made_entered_and_ends_when_its_last_member_leaves() {
+    let network = FakeSteamNetwork::new(480);
+    let alice = Steam::with_backend(Box::new(network.sign_in("Alice")));
+    let bob = Steam::with_backend(Box::new(network.sign_in("Bob")));
+    let carol = Steam::with_backend(Box::new(network.sign_in("Carol")));
+    alice.create_lobby(2);
+    let events = alice.take_lobby_events();
+    let Some(LobbyEvent::Created(Ok(lobby))) = events.first().cloned() else {
+        panic!("{events:?}");
+    };
+    assert_eq!(
+        events[1],
+        LobbyEvent::Entered {
+            lobby,
+            result: Ok(())
+        }
+    );
+    assert!(alice.set_lobby_data(lobby, "game", "Castle"));
+    assert_eq!(alice.lobby_owner(lobby), alice.user());
+
+    bob.join_lobby(lobby);
+    assert_eq!(
+        bob.take_lobby_events(),
+        [LobbyEvent::Entered {
+            lobby,
+            result: Ok(())
+        }]
+    );
+    assert_eq!(bob.lobby_data(lobby, "game"), "Castle");
+    // Only the owner sets the lobby's data.
+    assert!(!bob.set_lobby_data(lobby, "game", "Tower"));
+    carol.join_lobby(lobby);
+    assert_eq!(
+        carol.take_lobby_events(),
+        [LobbyEvent::Entered {
+            lobby,
+            result: Err("That Steam lobby is full.".to_owned())
+        }]
+    );
+    // Carol can't read a lobby she isn't in.
+    assert_eq!(carol.lobby_data(lobby, "game"), "");
+
+    alice.invite_friends(lobby);
+    assert_eq!(network.invites_opened(alice.user()), [lobby]);
+    alice.leave_lobby(lobby);
+    assert_eq!(bob.lobby_owner(lobby), bob.user());
+    bob.leave_lobby(lobby);
+    assert!(network.lobby_members(lobby).is_empty());
+    carol.join_lobby(lobby);
+    assert_eq!(
+        carol.take_lobby_events(),
+        [LobbyEvent::Entered {
+            lobby,
+            result: Err("That Steam lobby is gone: its game has ended.".to_owned())
+        }]
+    );
+}
