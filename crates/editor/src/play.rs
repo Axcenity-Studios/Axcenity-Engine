@@ -37,6 +37,7 @@ use crate::profiler::{FrameCost, GameLoad};
 
 pub mod kept;
 pub mod multi;
+pub mod window;
 
 pub use kept::PlayEdits;
 #[cfg(test)]
@@ -1307,6 +1308,12 @@ impl GameKeys {
             }
         }
         keys
+    }
+
+    /// Whether `key` is held down, as the game heard it.
+    #[cfg(test)]
+    pub fn holds(&self, key: KeyCode) -> bool {
+        self.held.contains(&key)
     }
 
     /// Follows a frame's `input` as the game sees it.
