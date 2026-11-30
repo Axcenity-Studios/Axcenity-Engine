@@ -1971,6 +1971,7 @@ impl EditorApp {
         }
         self.generate_frame();
         self.palette_frame(ctx);
+        self.css_shortcut(ctx);
         if !studio {
             self.shortcuts(ctx);
         }
