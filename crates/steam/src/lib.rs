@@ -25,7 +25,7 @@ use std::fmt;
 use std::path::PathBuf;
 
 pub use fake::{FakeSteam, FakeSteamNetwork};
-pub use find::{default_places, find_library, library_file_name};
+pub use find::{Platform, default_places, find_library, find_library_for, library_file_name};
 
 /// A Steam account (or lobby): its SteamID64.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
