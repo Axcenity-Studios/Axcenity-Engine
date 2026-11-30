@@ -31,25 +31,17 @@
 //!   Axcenity Wardrobe's garments to download into the library.
 //! - **Favourites and recently used** are editor state, kept beside the
 //!   preset favourites (`presets.rs`, `favourites.json`).
-//! - **A click wears, a hover previews.** A click on a tile wears it
+//! - **Only a click wears.** A click on a tile wears it
 //!   ([`CharacterWorkspace::wear`], one undo step); a click on the worn
-//!   tile takes it off. Hovering a tile shows the character wearing it
-//!   ([`Browser::preview`], shown in the character's place by
-//!   `compare.rs`'s `shown`), with no undo step and no change to the
-//!   description. Esc, moving off the tile, leaving the page or any edit
-//!   puts the character back. After a click or Esc the tile under the
-//!   still pointer is not previewed again until the pointer moves off it
-//!   ([`Browser::muted`]).
-//! - **A preview waits for the pointer to rest, and for its models.** The
-//!   panel says which tile the pointer is over ([`Browse::Over`]); what
-//!   that tile would show is read on the loader's thread
-//!   ([`CharacterWorkspace::warm`], [`Browser::ready`]), and the panel
-//!   asks for the preview ([`Browse::Hover`]) only once the pointer has
-//!   stayed on the tile for [`REST`] seconds without scrolling and those
-//!   models are in. Before (measured 2026-11-25, `timing_tests.rs`
-//!   `browser_costs`) every tile the pointer crossed read its model on the
-//!   interface's thread, 24 to 147 ms each: scrolling the page with the
-//!   pointer over it stalled once per tile.
+//!   tile takes it off. Moving or dragging the pointer over tiles changes
+//!   nothing on the character (Paul, 2026-11-30: a tile used to be shown
+//!   on the character while the pointer rested on it, which read as the
+//!   clothes going on by themselves when the pointer crossed the page).
+//! - **What a click would show is read ahead.** The panel says which tile
+//!   the pointer is over ([`Browse::Over`]); what that tile would show is
+//!   read on the loader's thread ([`CharacterWorkspace::warm`],
+//!   [`Browser::ready`]), so the click that wears it seldom waits for a
+//!   model. Nothing is shown until the click.
 //! - **The worn items' own controls** fold to one line each
 //!   ([`Browser::unfolded`], editor state).
 //!
@@ -67,11 +59,6 @@ use axcenity_avatar::{
 use super::intent::Gesture;
 use super::thumbnails::Subject;
 use super::{Category, CharacterWorkspace, presets, value_of};
-
-/// How long the pointer stays on a tile before the tile is previewed, in
-/// seconds: long enough that tiles crossed on the way to another, or
-/// scrolled past, aren't, and short enough to feel like a hover.
-pub const REST: f64 = 0.15;
 
 /// How many items "Recently used" keeps.
 pub const MAX_RECENT_ITEMS: usize = 12;
@@ -248,16 +235,9 @@ pub enum Browse {
     /// The Clothing page shows the online wardrobe (`wardrobe.rs`) in
     /// place of the library's clothes, or the library's again.
     Online(bool),
-    /// The tile the pointer is over (`None`: none), whether or not it is
-    /// previewed yet: what it would show is loaded in the background.
+    /// The tile the pointer is over (`None`: none): what a click on it
+    /// would show is loaded in the background.
     Over(Option<Pick>),
-    /// The tile to preview (`None`: none): the one under the pointer, once
-    /// the pointer has rested on it and its models are loaded.
-    Hover(Option<Pick>),
-    /// A tile was clicked (what the click wears follows as its own
-    /// intent): its preview ends and it is muted, so the tile under the
-    /// still pointer isn't previewed again until the pointer moves off it.
-    Clicked(Pick),
     /// Unfolds (or folds) the worn item's own controls, by its ID.
     Unfold(String, bool),
 }
@@ -270,22 +250,12 @@ pub struct Browser {
     pub show_drafts: bool,
     /// The Clothing page shows the online wardrobe, not the library.
     pub online: bool,
-    pub hovered: Option<Pick>,
-    /// The tile the pointer is over, previewed yet or not.
+    /// The tile the pointer is over.
     pub over: Option<Pick>,
     /// Whether what [`Browser::over`] would show is loaded (or can't be):
-    /// its preview can start without reading a model on the interface's
+    /// a click on it wears it without reading a model on the interface's
     /// thread. Brought up to date each frame by the shell.
     pub ready: bool,
-    /// What the preview shows in the character's place while a tile is
-    /// hovered: the character wearing it.
-    pub preview: Option<Description>,
-    /// The tile under the pointer when a preview ended (Esc, an edit such
-    /// as the click that wears it or takes it off): no Hover is taken
-    /// until the pointer moves off it, or the panel, still seeing the
-    /// pointer there (or a tile shifted under it), would bring a preview
-    /// back.
-    pub muted: Option<Pick>,
     /// The worn items whose own controls are unfolded, by ID (folded to
     /// one line each otherwise).
     pub unfolded: BTreeSet<String>,
@@ -304,59 +274,6 @@ impl Browser {
             Shelf::Hair => &mut self.hair,
             Shelf::Clothing => &mut self.clothing,
         }
-    }
-
-    /// The tile being previewed: the one under the pointer.
-    pub fn trying(&self) -> Option<&Pick> {
-        self.hovered.as_ref()
-    }
-
-    /// Whether a tile is shown on the character in its place.
-    pub fn previewing(&self) -> bool {
-        self.preview.is_some()
-    }
-
-    /// Forgets the tile hovered: the character is shown again. The tile
-    /// under the pointer is muted (see [`Browser::muted`]).
-    pub fn end_preview(&mut self) {
-        if let Some(pick) = self.hovered.take() {
-            self.muted = Some(pick);
-        }
-        self.preview = None;
-    }
-
-    /// Whether the panel should report `shown`, the tile to preview now
-    /// (the one the pointer has rested on, or none): when it changed, and
-    /// once the pointer has moved off a muted tile (so the mute ends).
-    /// `over` is the tile under the pointer, rested or not, and `moved`
-    /// whether the pointer moved this frame: a still pointer never ends a
-    /// mute, though the tiles may shift under it, and nor does a pointer
-    /// that moves about on the muted tile.
-    pub fn hover_changed(&self, over: &Option<Pick>, shown: &Option<Pick>, moved: bool) -> bool {
-        match &self.muted {
-            Some(_) => moved && *over != self.muted,
-            None => *shown != self.hovered,
-        }
-    }
-
-    /// The pointer is over `pick` now (`None`: no tile). Returns false,
-    /// changing nothing, for the muted tile.
-    pub fn hover(&mut self, pick: Option<Pick>) -> bool {
-        if pick.is_some() && pick == self.muted {
-            return false;
-        }
-        self.muted = None;
-        self.hovered = pick;
-        true
-    }
-
-    /// Works out the preview again for `description` (after a hover):
-    /// `None` when the tile is what's worn already.
-    pub fn update_preview(&mut self, description: &Description, library: &Library) {
-        self.preview = self.trying().and_then(|pick| {
-            let shown = dressed(description, library, &pick.slot, pick.item.as_deref());
-            (shown != *description).then_some(shown)
-        });
     }
 }
 
@@ -782,44 +699,11 @@ impl CharacterWorkspace {
     pub fn browse(&mut self, change: Browse) {
         match change {
             Browse::Filters(shelf, filters) => *self.browser.filters_mut(shelf) = filters,
-            Browse::ShowDrafts(on) => {
-                self.browser.show_drafts = on;
-                // A draft tile previewed goes when drafts are hidden.
-                if !on {
-                    let library = self.library();
-                    let draft = self
-                        .browser
-                        .hovered
-                        .as_ref()
-                        .and_then(|pick| pick.item.as_deref())
-                        .and_then(|id| library.item(id))
-                        .is_some_and(|item| {
-                            item.is_draft()
-                                && !self.description.items.iter().any(|w| w.id == item.id)
-                        });
-                    if draft {
-                        self.browser.hovered = None;
-                    }
-                }
-            }
-            Browse::Online(on) => {
-                self.browser.online = on;
-                // A tile previewed was one of the library's.
-                self.browser.hovered = None;
-            }
+            Browse::ShowDrafts(on) => self.browser.show_drafts = on,
+            Browse::Online(on) => self.browser.online = on,
             Browse::Over(pick) => {
                 self.browser.over = pick;
                 self.warm_tile();
-                return;
-            }
-            Browse::Hover(pick) => {
-                if !self.browser.hover(pick) {
-                    return;
-                }
-            }
-            Browse::Clicked(pick) => {
-                self.browser.hovered = None;
-                self.browser.muted = Some(pick);
             }
             Browse::Unfold(item, open) => {
                 if open {
@@ -827,12 +711,8 @@ impl CharacterWorkspace {
                 } else {
                     self.browser.unfolded.remove(&item);
                 }
-                return;
             }
         }
-        let library = self.library();
-        self.browser.update_preview(&self.description, &library);
-        self.refresh();
     }
 
     /// Starts reading what the tile under the pointer would show (the
@@ -874,22 +754,6 @@ impl CharacterWorkspace {
             ready &= ticket.status() != LoadStatus::Loading;
         }
         ready
-    }
-
-    /// Takes a tile's preview off the character.
-    pub fn end_preview(&mut self) {
-        if self.drop_preview() {
-            self.refresh();
-        }
-    }
-
-    /// Ends a tile's preview without showing the character again (the
-    /// caller does): whether one was on. Every change to the description
-    /// calls it, so what is edited is what is seen.
-    pub(super) fn drop_preview(&mut self) -> bool {
-        let was = self.browser.trying().is_some() || self.browser.previewing();
-        self.browser.end_preview();
-        was
     }
 
     /// Marks item `id` a favourite, or not (editor state).

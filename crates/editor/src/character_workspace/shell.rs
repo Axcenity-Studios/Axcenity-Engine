@@ -267,7 +267,6 @@ impl CharacterWorkspace {
             Intent::ToggleFavourite(id) => self.toggle_favourite(&id),
             Intent::ToggleItemFavourite(id) => self.toggle_item_favourite(&id),
             Intent::Browse(change) => self.browse(change),
-            Intent::EndPreview => self.end_preview(),
             Intent::Wardrobe(ask) => self.ask_wardrobe(ask),
             Intent::SetItemVariant { item, variant } => {
                 self.set_item_variant(&item, variant.as_deref())
@@ -450,7 +449,6 @@ impl CharacterWorkspace {
             return Vec::new();
         }
         let dragging = self.dragging();
-        let previewing = self.browser.trying().is_some();
         let intents = ui.input_mut(|input| {
             let mut intents = Vec::new();
             if input.consume_key(
@@ -468,9 +466,6 @@ impl CharacterWorkspace {
             }
             if dragging && input.consume_key(egui::Modifiers::NONE, egui::Key::Escape) {
                 intents.push(Intent::CancelEdit);
-            } else if previewing && input.consume_key(egui::Modifiers::NONE, egui::Key::Escape) {
-                // Esc takes a browser tile's preview off the character.
-                intents.push(Intent::EndPreview);
             }
             intents
         });
@@ -516,8 +511,6 @@ impl CharacterWorkspace {
         {
             self.focus(ViewPreset::FullBody);
         }
-        // A browser tile previewed is a preview of its page too.
-        self.end_preview();
         // What was searched for was a control of the page left.
         self.control_search.clear();
         self.selection.pick_category(category);

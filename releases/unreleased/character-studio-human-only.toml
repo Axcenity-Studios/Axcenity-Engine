@@ -1,0 +1,5 @@
+category = "fix"
+subsystem = "editor"
+title = "Character Studio offers only the human (MakeHuman) base: the old realistic and stylized bodies are gone"
+details = "The engine has shipped only the human base since 2026-11-25, but Character Studio's own folder kept the realistic and stylized families an earlier build had copied there, so New and the start page still offered them with their clothes and presets. Opening Character Studio now takes them out of its folder (their catalogue entries, items made only for them, their presets and their folders), so only the human base, its wardrobe and its presets are listed. A project's own character library is left as it is, since its characters may be on those bodies."
+features = ["gameplay.humanoid"]

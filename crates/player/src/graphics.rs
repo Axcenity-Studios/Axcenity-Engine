@@ -134,6 +134,7 @@ mod tests {
             contact_shadows: Some(true),
             shadow_lod: Some(false),
             screen_space_reflections: Some(false),
+            camera_reflection_probe: Some(false),
             realtime_gi: Some(true),
             volumetric_fog: Some(false),
             cloud_quality: Some(CloudQuality::Medium),

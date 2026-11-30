@@ -88,6 +88,9 @@ impl BaseManifest {
         }
         for (index, corner) in self.corners.iter().enumerate() {
             shape(p, format!("corners[{index}]"), &corner.shape);
+            for (k, moved) in corner.bones.iter().enumerate() {
+                bone(p, format!("corners[{index}].bones[{k}]"), &moved.bone);
+            }
         }
         for (index, region) in self.regions.iter().enumerate() {
             if let Some(mask) = &region.mask_shape {
