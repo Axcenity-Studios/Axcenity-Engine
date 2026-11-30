@@ -13,6 +13,7 @@ Architecture-level changes, newest first. Not every commit: the ones that change
 
 ## 2026-11-30
 
+- **Placeable cameras**: Camera viewpoints are drawn in the editor as icons with their frustum and moved like free-standing lights; Look through and Move to view in Properties; `workspace.CurrentCamera = camera` (`Camera.Viewpoint`) looks through a Camera live, so tweening or keying it moves the game's view, with a Sequence's cut winning while it holds the camera (`docs/editor/transforms.md`, `docs/scripting/client-server.md`).
 - **Terrain queries from scripts** (SC2): `Terrain:GetHeightAt`, `GetNormalAt`, `GetSlopeAt`, `IsHoleAt`, `GetMaterialAt`, `GetMaterialWeightsAt`, `GetBiomeAt`, `GetWaterLevelAt` and `IsUnderwater`, over the `terrain` crate's placement and material rules (`docs/terrain.md`).
 - **Scripting coverage** (SC1, `docs/research/scripting-coverage.md`): an audit of what the editor controls against what scripts can reach (every Instance property already was; the gaps are actions such as terrain edits and weather presets); `UserGameSettings` gains every remaining `graphics.json` override (texture budget, ray tracing distance and shadow resolution, shadow LOD, screen-space reflections, camera reflection probe, dynamic resolution's scales).
 - **Terrain macro variation** (realism pass RP4): TerrainLayer `MacroVariation` drifts each layer's colour and roughness in large patches (`docs/terrain.md`).
