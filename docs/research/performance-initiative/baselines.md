@@ -482,3 +482,33 @@ As R14, after `d38bfbd`. Median of the runs' medians, ms:
 | GPU frame | 25.75 | 25.87 |
 
 Materials and Motion history are back (the 8 MB of surface slots was their cause), but the mesh step still gives back 0.19 ms of the 0.44 the wanted items save, the section moves 0.06 ms and the frame nothing, and After the frame is 0.07 ms over. So the per-item changes were taken out of #512: it keeps the bench, `TLAS instances` and these records. Tables: `/mnt/project-files/perf-results/r14b-ray-scene-items.md`, the desktop's `axc-ray-items/target/r14b/table.md`.
+
+### R15: more items in still groups (PI-18, measuring switch)
+
+Fedora desktop, `perf/ray-grouped-triangles` at `bc402a24`, R9's scenes and window, `gi-high-hw.json`, pinned; each limit twice with `AXCENITY_RAY_STEP_TIMES=1` and once without, alternating:
+
+| | Overgrown 256 | 1024 | 4096 | 16384 | Homestead tour 256 | 1024 | 4096 | 16384 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| TLAS instances | 13,894 | 4,334 | 2,088 | 2,728 | 1,820 | 514 | 225 | 206 |
+| Ray traced scene section | 9.19 | 9.10 | 9.14 | 9.23 | 1.52 | 1.63 | 1.65 | 1.65 |
+| frame thread | 27.99 | 27.48 | 27.57 | 27.62 | 5.16 | 5.30 | 5.32 | 5.34 |
+| Acceleration structures | 1.14 | 1.11 | 1.09 | 1.12 | 1.77 | 2.60 | 2.93 | 3.20 |
+| GPU frame | 25.82 | 25.98 | 25.89 | 26.04 | 8.47 | 9.51 | 9.83 | 10.00 |
+| fps, 1% low | 32.5, 30.5 | 33.2, 30.9 | 33.0, 30.8 | 33.3, 31.3 | 116.4, 78.4 | 106.3, 72.8 | 102.1, 63.7 | 99.7, 62.9 |
+
+Fewer TLAS instances save Overgrown's frame thread 0.4 to 0.5 ms (the TLAS's instances and its recording), but the tour's moving camera builds bigger groups again: its pass costs up to 1.4 ms more and its 1% low drops 7 to 20%. The limit stays at 256. Tables: `/mnt/project-files/perf-results/r15-grouped-triangle-limit.md`.
+
+### R16: motion history beside the ray traced scene (PI-18)
+
+Fedora desktop, `d181d92e`, one release build, R9's scenes and window, `gi-high-hw.json`, pinned, without `AXCENITY_RAY_STEP_TIMES`; before is `AXCENITY_MOTION_BESIDE_RAYS=0`, alternating, three runs each, medians:
+
+| | Overgrown spawn | Homestead tour |
+|---|---|---|
+| frame thread | 27.65 → **27.09** | 5.14 → 4.97 |
+| Motion history | 1.92 → 0 | 0.24 → 0 |
+| Ray traced scene (with motion history after) | 8.95 → 10.32 | 1.50 → 1.57 |
+| GPU frame | 25.99 → 26.03 | 8.56 both |
+| fps, 1% low | 32.99, 31.16 → **33.61, 31.25** | 115.0, 77.5 → 115.0, 77.7 |
+| bound | CPU in one run of three → GPU in all | GPU |
+
+The frame thread is 0.55 ms shorter in Overgrown Street (per run 27.65/27.49/27.65 → 27.26/26.99/27.09) and now just over its GPU frame, which holds every run; other sections moved under 0.04 ms. Only 0.55 of motion history's 1.92 ms overlaps: both jobs share most of their work out over the renderer's pool, so side by side they mostly take turns on the same threads. Tables: `/mnt/project-files/perf-results/r16-motion-beside-rays.md`.
