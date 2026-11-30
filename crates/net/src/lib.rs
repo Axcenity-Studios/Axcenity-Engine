@@ -129,6 +129,8 @@ mod secure_tests;
 #[cfg(test)]
 mod smoothing_tests;
 #[cfg(test)]
+mod steam_tests;
+#[cfg(test)]
 mod streaming_load_tests;
 #[cfg(test)]
 mod streaming_tests;
