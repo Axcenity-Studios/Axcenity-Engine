@@ -3,9 +3,13 @@
 //! pipelines, shadow maps and bindings (no second renderer or copy of the
 //! scene). One face of its cube is drawn each frame from where the camera
 //! was when the cube began (all six on the first frame, or when its layer
-//! is new); when the sixth is drawn the cube is filtered into its layer of
-//! the reflection probes' array, in the same frame, and reflected from its
-//! box ([`CAMERA_PROBE_HALF_SIZE`] around that point) wherever no
+//! is new, and filtered into its layer at once). Once its sixth face is
+//! drawn, the cube is filtered over the next six frames, a face a frame,
+//! from a second cube while the next is drawn, into a cube of its own,
+//! copied whole into its layer of the reflection probes' array when done:
+//! filtering all six in one frame cost 2.3 ms on an RX 9070 XT at Ultra, a
+//! spike every sixth frame. It's reflected from its box
+//! ([`CAMERA_PROBE_HALF_SIZE`] around where it was drawn) wherever no
 //! reflection probe's box is. A canopy, an eave or a building then hides
 //! the sky in reflections, where the sky's own image showed it white.
 //!
@@ -46,14 +50,25 @@ pub(super) const CAMERA_PROBE_BLEND: f32 = 25.0;
 /// over its distance (about a pixel across at its size).
 pub(super) const CAMERA_PROBE_SMALLEST: f32 = 0.012;
 
-/// The faces drawn this frame (see [`CameraProbe::plan`]).
+/// The faces drawn this frame (see [`Schedule::plan`]).
+#[derive(Debug, PartialEq)]
 pub(super) struct FacePlan {
     pub(super) faces: Range<u32>,
     /// Where the cube is drawn from.
     pub(super) center: Vec3,
-    /// Whether the cube is whole after these faces, and filtered into
-    /// `layer` this frame.
+    /// Which of the two cubes the faces are drawn into.
+    pub(super) cube: usize,
+    /// Whether the cube is whole after these faces: its levels are drawn.
     pub(super) completes: bool,
+    /// Whether it's then filtered into `layer` at once, all six faces
+    /// (a layer with no cube yet).
+    pub(super) at_once: bool,
+    /// The face of the other cube, the last whole one, filtered this frame
+    /// into the filtered cube.
+    pub(super) filter_face: Option<u32>,
+    /// Whether the filtered cube is whole after this frame's face, and
+    /// copied into `layer`.
+    pub(super) publish: bool,
     pub(super) layer: u32,
 }
 
@@ -71,10 +86,15 @@ pub(super) struct CameraProbe {
     /// Its multisampled copy, while the scene draws with MSAA.
     msaa: Option<wgpu::TextureView>,
     depth: wgpu::TextureView,
-    /// The cube the faces go into, with the levels the filter blurs down.
-    source: wgpu::Texture,
-    /// `source`'s largest level, face by face.
-    source_faces: Vec<wgpu::TextureView>,
+    /// The two cubes the faces go into, with the levels the filter blurs
+    /// down: one is drawn while the other, the last whole one, is filtered.
+    sources: [wgpu::Texture; 2],
+    /// Each source's largest level, face by face.
+    source_faces: [Vec<wgpu::TextureView>; 2],
+    /// The last whole cube filtered a face a frame, at the probes' array's
+    /// size and levels, then copied into its layer; made at the first
+    /// frame that filters, again when the array's size changes.
+    filtered: Option<wgpu::Texture>,
     mirror: wgpu::RenderPipeline,
     mirror_group: wgpu::BindGroup,
     /// Each face's frame uniform.
@@ -94,6 +114,11 @@ pub(super) struct Schedule {
     next_face: u32,
     /// Where the cube being drawn is drawn from.
     cube_center: Vec3,
+    /// Which of the two cubes is being drawn.
+    drawing: usize,
+    /// Where the other cube, the last whole one, was drawn from while it's
+    /// waiting to be filtered.
+    whole: Option<Vec3>,
     /// The layer of the probes' array holding a whole cube, and where that
     /// cube was drawn from.
     shown: Option<(u32, Vec3)>,
@@ -129,40 +154,44 @@ impl CameraProbe {
             .then(|| target("camera probe face (MSAA)", HDR_FORMAT, samples, attachment));
         let depth = target("camera probe depth", DEPTH_FORMAT, samples, attachment);
         let levels = CAMERA_PROBE_SIZE.ilog2() + 1;
-        let source = device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("camera probe cube"),
-            size: wgpu::Extent3d {
-                depth_or_array_layers: 6,
-                ..size
-            },
-            mip_level_count: levels,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: HDR_FORMAT,
-            usage: attachment | wgpu::TextureUsages::TEXTURE_BINDING,
-            view_formats: &[],
-        });
-        let source_faces = (0..6)
-            .map(|layer| {
-                source.create_view(&wgpu::TextureViewDescriptor {
-                    dimension: Some(wgpu::TextureViewDimension::D2),
-                    base_mip_level: 0,
-                    mip_level_count: Some(1),
-                    base_array_layer: layer,
-                    array_layer_count: Some(1),
-                    ..Default::default()
-                })
+        let source = || {
+            device.create_texture(&wgpu::TextureDescriptor {
+                label: Some("camera probe cube"),
+                size: wgpu::Extent3d {
+                    depth_or_array_layers: 6,
+                    ..size
+                },
+                mip_level_count: levels,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: HDR_FORMAT,
+                usage: attachment | wgpu::TextureUsages::TEXTURE_BINDING,
+                view_formats: &[],
             })
-            .collect();
+        };
+        let sources = [source(), source()];
+        let faces_of = |source: &wgpu::Texture| {
+            (0..6)
+                .map(|layer| {
+                    source.create_view(&wgpu::TextureViewDescriptor {
+                        dimension: Some(wgpu::TextureViewDimension::D2),
+                        base_mip_level: 0,
+                        mip_level_count: Some(1),
+                        base_array_layer: layer,
+                        array_layer_count: Some(1),
+                        ..Default::default()
+                    })
+                })
+                .collect()
+        };
+        let source_faces = [faces_of(&sources[0]), faces_of(&sources[1])];
         let square = (CAMERA_PROBE_SIZE, CAMERA_PROBE_SIZE, 1);
         let mut bytes =
             target_bytes(square, HDR_FORMAT, 1) + target_bytes(square, DEPTH_FORMAT, samples);
         if samples > 1 {
             bytes += target_bytes(square, HDR_FORMAT, samples);
         }
-        bytes += (0..levels)
-            .map(|level| u64::from((CAMERA_PROBE_SIZE >> level).max(1)).pow(2) * 6 * 8)
-            .sum::<u64>();
+        bytes += 2 * cube_bytes(CAMERA_PROBE_SIZE, levels);
         let face_view = face.create_view(&Default::default());
         let (mirror, mirror_group) = mirror_pass(device, &face_view);
         let uniforms = (0..6)
@@ -180,8 +209,9 @@ impl CameraProbe {
             face: face_view,
             msaa: msaa.map(|msaa| msaa.create_view(&Default::default())),
             depth: depth.create_view(&Default::default()),
-            source,
+            sources,
             source_faces,
+            filtered: None,
             mirror,
             mirror_group,
             uniforms,
@@ -192,39 +222,107 @@ impl CameraProbe {
     }
 }
 
+impl CameraProbe {
+    /// Makes the cube the last whole cube is filtered into, a face a frame,
+    /// at `array`'s size and levels, unless it's there already.
+    pub(super) fn keep_filtered_like(&mut self, device: &wgpu::Device, array: &wgpu::Texture) {
+        let (size, levels) = (array.width(), array.mip_level_count());
+        if self
+            .filtered
+            .as_ref()
+            .is_some_and(|held| held.width() == size && held.mip_level_count() == levels)
+        {
+            return;
+        }
+        if let Some(old) = self.filtered.take() {
+            self.bytes -= cube_bytes(old.width(), old.mip_level_count());
+        }
+        self.filtered = Some(device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("camera probe filtered cube"),
+            size: wgpu::Extent3d {
+                width: size,
+                height: size,
+                depth_or_array_layers: 6,
+            },
+            mip_level_count: levels,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: array.format(),
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+            view_formats: &[],
+        }));
+        self.bytes += cube_bytes(size, levels);
+    }
+}
+
+/// Bytes of a cube of `size` with `levels` levels, 8 bytes a texel.
+fn cube_bytes(size: u32, levels: u32) -> u64 {
+    (0..levels)
+        .map(|level| u64::from((size >> level).max(1)).pow(2) * 6 * 8)
+        .sum()
+}
+
 impl Schedule {
     /// Which faces to draw this frame with the camera at `camera`, given
     /// the probe's `layer` in the probes' array and whether it was given
     /// that layer this frame ([`super::probes::Probes::camera_layer`]):
     /// the next face of the cube being drawn (a new cube begins at the
-    /// camera after the sixth), or all six when the layer holds no cube.
+    /// camera after the sixth), or all six when the layer holds no cube,
+    /// filtered at once. Meanwhile the last whole cube is filtered a face
+    /// a frame, the same face as is drawn, and shown once its sixth is.
     /// `None` without a layer.
     pub(super) fn plan(&mut self, camera: Vec3, layer: Option<(u32, bool)>) -> Option<FacePlan> {
         let Some((layer, fresh)) = layer else {
             self.shown = None;
+            self.whole = None;
             self.next_face = 0;
             return None;
         };
         if fresh || self.shown.is_some_and(|(held, _)| held != layer) {
             self.shown = None;
+            self.whole = None;
         }
-        let (faces, completes) = if self.shown.is_none() {
+        let cube = self.drawing;
+        if self.shown.is_none() {
             self.cube_center = camera;
-            (0..6, true)
-        } else {
-            if self.next_face == 0 {
-                self.cube_center = camera;
-            }
-            (self.next_face..self.next_face + 1, self.next_face == 5)
-        };
-        self.next_face = faces.end % 6;
-        if completes {
-            self.shown = Some((layer, self.cube_center));
+            self.next_face = 0;
+            self.shown = Some((layer, camera));
+            return Some(FacePlan {
+                faces: 0..6,
+                center: camera,
+                cube,
+                completes: true,
+                at_once: true,
+                filter_face: None,
+                publish: false,
+                layer,
+            });
         }
+        let face = self.next_face;
+        if face == 0 {
+            self.cube_center = camera;
+        }
+        let filter_face = self.whole.map(|_| face);
+        let publish = face == 5 && self.whole.is_some();
+        if publish {
+            self.shown = self.whole.map(|center| (layer, center));
+        }
+        let completes = face == 5;
+        if completes {
+            // The cube just finished waits to be filtered, in the next six
+            // frames, while the next is drawn into the other.
+            self.whole = Some(self.cube_center);
+            self.drawing = 1 - self.drawing;
+        }
+        self.next_face = (face + 1) % 6;
         Some(FacePlan {
-            faces,
+            faces: face..face + 1,
             center: self.cube_center,
+            cube,
             completes,
+            at_once: false,
+            filter_face,
+            publish,
             layer,
         })
     }
@@ -339,8 +437,10 @@ pub(super) fn plan_faces(
 }
 
 impl ScenePipeline {
-    /// Draws `faces` of the camera's reflection probe into its cube, and
-    /// filters the cube into the probes' array when `plan` completes it.
+    /// Draws `plan`'s faces of the camera's reflection probe into its cube,
+    /// and filters as `plan` says: the whole cube into the probes' array
+    /// at once, or a face of the last whole cube, copied into the array
+    /// once its sixth is filtered.
     /// The frame's instances hold each face's batches' instances already.
     pub(super) fn draw_camera_probe(
         &self,
@@ -419,7 +519,7 @@ impl ScenePipeline {
                 label: Some("camera probe mirror"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                     depth_slice: None,
-                    view: &probe.source_faces[face.face as usize],
+                    view: &probe.source_faces[plan.cube][face.face as usize],
                     resolve_target: None,
                     ops: wgpu::Operations {
                         load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
@@ -433,16 +533,60 @@ impl ScenePipeline {
             pass.set_bind_group(0, &probe.mirror_group, &[]);
             pass.draw(0..3, 0..1);
         }
-        if plan.completes
-            && let Some((array, samples)) = self.probes.array(self.graphics.reflection_quality)
-        {
+        let Some((array, samples)) = self.probes.array(self.graphics.reflection_quality) else {
+            return;
+        };
+        let drawn = &probe.sources[plan.cube];
+        if plan.completes && plan.at_once {
             self.environment.filter_in(
                 (&self.device, &self.queue),
                 encoder,
-                &probe.source,
+                drawn,
                 (array, plan.layer * 6),
                 samples,
             );
+        } else if plan.completes {
+            self.environment.downsample_in(&self.device, encoder, drawn);
+        }
+        let Some(filtered) = &probe.filtered else {
+            return;
+        };
+        if let Some(face) = plan.filter_face {
+            self.environment.prefilter_face_in(
+                (&self.device, &self.queue),
+                encoder,
+                &probe.sources[1 - plan.cube],
+                (filtered, 0, face),
+                samples,
+            );
+        }
+        if plan.publish {
+            for level in 0..filtered.mip_level_count() {
+                let side = (filtered.width() >> level).max(1);
+                encoder.copy_texture_to_texture(
+                    wgpu::TexelCopyTextureInfo {
+                        texture: filtered,
+                        mip_level: level,
+                        origin: wgpu::Origin3d::ZERO,
+                        aspect: wgpu::TextureAspect::All,
+                    },
+                    wgpu::TexelCopyTextureInfo {
+                        texture: array,
+                        mip_level: level,
+                        origin: wgpu::Origin3d {
+                            x: 0,
+                            y: 0,
+                            z: plan.layer * 6,
+                        },
+                        aspect: wgpu::TextureAspect::All,
+                    },
+                    wgpu::Extent3d {
+                        width: side,
+                        height: side,
+                        depth_or_array_layers: 6,
+                    },
+                );
+            }
         }
     }
 }
@@ -516,21 +660,50 @@ mod tests {
     fn a_new_layer_draws_the_whole_cube_then_one_face_a_frame() {
         let mut probe = Schedule::default();
         let first = probe.plan(Vec3::ZERO, Some((3, true))).unwrap();
-        assert_eq!((first.faces, first.completes, first.layer), (0..6, true, 3));
-        // One face a frame, each from where the cube began.
+        assert_eq!(
+            (first.faces, first.completes, first.at_once),
+            (0..6, true, true)
+        );
+        assert_eq!(
+            (first.filter_face, first.publish, first.layer),
+            (None, false, 3)
+        );
+        assert!(probe.raw().is_some());
+        // One face a frame, each from where the cube began. Nothing waits
+        // to be filtered yet: the whole cube was filtered at once.
         for face in 0..6 {
             let at = Vec3::new(face as f32, 0.0, 0.0);
             let plan = probe.plan(at, Some((3, false))).unwrap();
             assert_eq!(plan.faces, face..face + 1);
             assert_eq!(plan.center, Vec3::ZERO, "face {face}");
+            assert_eq!((plan.cube, plan.at_once), (0, false));
             assert_eq!(plan.completes, face == 5);
+            assert_eq!((plan.filter_face, plan.publish), (None, false));
         }
-        // The next cube begins where the camera is.
-        let next = probe.plan(Vec3::X * 9.0, Some((3, false))).unwrap();
-        assert_eq!((next.faces, next.center), (0..1, Vec3::X * 9.0));
-        // A layer given afresh (its cube is gone) is drawn whole again.
+        // The next cube begins where the camera is, in the other cube,
+        // while the last whole one is filtered a face a frame and shown
+        // once its sixth is.
+        for face in 0..6 {
+            let plan = probe.plan(Vec3::X * 9.0, Some((3, false))).unwrap();
+            assert_eq!((plan.faces, plan.center), (face..face + 1, Vec3::X * 9.0));
+            assert_eq!((plan.cube, plan.filter_face), (1, Some(face)));
+            assert_eq!(plan.publish, face == 5);
+            // The cube shown is still the one drawn at zero (filtered at
+            // once, then again from the same place).
+            assert_eq!(probe.shown, Some((3, Vec3::ZERO)), "face {face}");
+        }
+        let plan = probe.plan(Vec3::Y * 4.0, Some((3, false))).unwrap();
+        assert_eq!((plan.cube, plan.filter_face), (0, Some(0)));
+        for _ in 1..6 {
+            probe.plan(Vec3::Y * 4.0, Some((3, false)));
+        }
+        assert_eq!(probe.shown, Some((3, Vec3::X * 9.0)));
+        // A layer given afresh (its cube is gone) is drawn whole again, and
+        // the cube waiting to be filtered is dropped.
         let again = probe.plan(Vec3::Y, Some((1, true))).unwrap();
         assert_eq!((again.faces, again.center, again.layer), (0..6, Vec3::Y, 1));
+        let next = probe.plan(Vec3::Y, Some((1, false))).unwrap();
+        assert_eq!(next.filter_face, None);
         assert!(probe.plan(Vec3::Y, None).is_none());
         assert!(probe.shown.is_none());
     }

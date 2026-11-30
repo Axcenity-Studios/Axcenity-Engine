@@ -359,7 +359,13 @@ impl Environment {
         // 1. The sky into the source's largest level. Nothing is read from
         // the source yet, so the blank cube stands in for it.
         let blank = self.group(device, &self.blank_cube);
-        draw_faces(&mut encoder, (&maps.source, 0, 0), &self.sky_face, &blank);
+        draw_faces(
+            &mut encoder,
+            (&maps.source, 0, 0),
+            0..6,
+            &self.sky_face,
+            &blank,
+        );
         // 2. and 3.
         self.blur(device, &mut encoder, &maps.source, (&maps.reflections, 0));
         queue.submit([encoder.finish()]);
@@ -412,6 +418,51 @@ impl Environment {
         self.blur(device, encoder, source, (target, first_layer));
     }
 
+    /// Step 2 of a bake alone, into `encoder`: each level of `source` below
+    /// its largest from the one above it (the camera's reflection probe,
+    /// once its cube is whole).
+    pub(super) fn downsample_in(
+        &self,
+        device: &wgpu::Device,
+        encoder: &mut wgpu::CommandEncoder,
+        source: &wgpu::Texture,
+    ) {
+        for level in 1..source.mip_level_count() {
+            let above = self.group(device, &cube_view(source, level - 1..level));
+            draw_faces(encoder, (source, level, 0), 0..6, &self.downsample, &above);
+        }
+    }
+
+    /// Step 3 of a bake for one face, into `encoder`: every level of face
+    /// `face` of the cube at `first_layer` of `target` from the whole of
+    /// `source`, whose levels are drawn already. The camera's reflection
+    /// probe filters one face a frame this way, so no frame pays for six.
+    pub(super) fn prefilter_face_in(
+        &self,
+        (device, queue): (&wgpu::Device, &wgpu::Queue),
+        encoder: &mut wgpu::CommandEncoder,
+        source: &wgpu::Texture,
+        (target, first_layer, face): (&wgpu::Texture, u32, u32),
+        samples: u32,
+    ) {
+        let last_level = (target.mip_level_count() - 1) as f32;
+        let uniform = BakeUniform {
+            settings: [0.0, 0.0, samples as f32, last_level],
+            ..Zeroable::zeroed()
+        };
+        queue.write_buffer(&self.uniform, 0, bytemuck::bytes_of(&uniform));
+        let whole = self.group(device, &cube_view(source, 0..source.mip_level_count()));
+        for level in 0..target.mip_level_count() {
+            draw_faces(
+                encoder,
+                (target, level, first_layer),
+                face..face + 1,
+                &self.prefilter,
+                &whole,
+            );
+        }
+    }
+
     /// Steps 2 and 3 of a bake: each level of `source` below its largest
     /// from the one above it, then each level of the cube at `first_layer`
     /// of `target` from the whole source, one roughness per level (see
@@ -423,16 +474,13 @@ impl Environment {
         source: &wgpu::Texture,
         (target, first_layer): (&wgpu::Texture, u32),
     ) {
-        let source_levels = source.mip_level_count();
-        for level in 1..source_levels {
-            let above = self.group(device, &cube_view(source, level - 1..level));
-            draw_faces(encoder, (source, level, 0), &self.downsample, &above);
-        }
-        let whole = self.group(device, &cube_view(source, 0..source_levels));
+        self.downsample_in(device, encoder, source);
+        let whole = self.group(device, &cube_view(source, 0..source.mip_level_count()));
         for level in 0..target.mip_level_count() {
             draw_faces(
                 encoder,
                 (target, level, first_layer),
+                0..6,
                 &self.prefilter,
                 &whole,
             );
@@ -466,15 +514,16 @@ impl Environment {
     }
 }
 
-/// Draws `pipeline` into every face of `level` of the cube at array layer
+/// Draws `pipeline` into `faces` of `level` of the cube at array layer
 /// `first_layer` of `texture`.
 fn draw_faces(
     encoder: &mut wgpu::CommandEncoder,
     (texture, level, first_layer): (&wgpu::Texture, u32, u32),
+    faces: std::ops::Range<u32>,
     pipeline: &wgpu::RenderPipeline,
     group: &wgpu::BindGroup,
 ) {
-    for face in 0..6 {
+    for face in faces {
         let view = texture.create_view(&wgpu::TextureViewDescriptor {
             dimension: Some(wgpu::TextureViewDimension::D2),
             base_mip_level: level,
