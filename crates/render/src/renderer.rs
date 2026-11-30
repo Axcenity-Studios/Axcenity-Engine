@@ -45,7 +45,7 @@ use glyphon::{
     TextBounds, TextRenderer as GlyphTextRenderer, Viewport as TextViewport,
 };
 pub use gpu_particles::MAX_GPU_PARTICLES;
-pub use gpu_timer::{DrawnPart, FramePass, PartPass, PartTimes, part_label};
+pub use gpu_timer::{DrawnPart, FramePass, PartPass, PartTimes, RayStep, part_label};
 #[cfg(feature = "debug-views")]
 pub use path_tracer::MOST_PATHS as PATH_TRACED_MOST_PATHS;
 pub use posing::PosingStats;
@@ -238,6 +238,10 @@ pub struct RenderStats {
     /// draw (off, or kept from an earlier frame while the far cascades take
     /// turns).
     pub cascade_times: [Option<Duration>; SHADOW_CASCADE_COUNT],
+    /// The GPU's time for each step of building the ray traced scene, in
+    /// [`RayStep::ALL`]'s order, while `AXCENITY_RAY_STEP_TIMES` times
+    /// them apart (`None` otherwise).
+    pub ray_step_times: [Option<Duration>; RayStep::COUNT],
     /// Casters and triangles drawn into each cascade this frame.
     pub cascade_casters: [u32; SHADOW_CASCADE_COUNT],
     pub cascade_triangles: [u64; SHADOW_CASCADE_COUNT],

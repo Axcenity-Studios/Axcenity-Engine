@@ -1624,6 +1624,22 @@ impl App {
                 ("cascade 3 casters", u64::from(stats.cascade_casters[2])),
                 ("cascade 4 casters", u64::from(stats.cascade_casters[3])),
                 ("traced instances", u64::from(stats.ray_tracing.instances)),
+                ("traced bent", u64::from(stats.ray_tracing.bent)),
+                ("traced posed", u64::from(stats.ray_tracing.posed)),
+                (
+                    "traced moving triangles",
+                    stats.ray_tracing.moving_triangles,
+                ),
+                ("traced groups", u64::from(stats.ray_tracing.groups)),
+                (
+                    "ray groups built",
+                    u64::from(stats.ray_tracing.groups_built),
+                ),
+                (
+                    "ray meshes built",
+                    u64::from(stats.ray_tracing.meshes_built),
+                ),
+                ("TLAS rebuilt", u64::from(stats.ray_tracing.rebuilt)),
                 ("command buffers", u64::from(stats.command_buffers)),
             ]);
             let (width, height) = renderer.size();
