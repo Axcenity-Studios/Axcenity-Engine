@@ -1,0 +1,5 @@
+category = "fix"
+subsystem = "editor"
+title = "Character Studio: the Elderly body's fingers are no longer bent out of shape"
+details = "The age shape moves an older body's hands about 5 to 6 cm (narrower shoulders, thinner arms), but the hand and finger bones stayed where the younger body has them, so the fingers bent about joints outside them and looked disfigured, worst on the Elderly preset. Each body corner (masculine and feminine muscle, fat and age) now carries how far it moves every joint, measured when the human base is built, and the joints move with the skin by the corner's weight."
+features = ["gameplay.humanoid"]

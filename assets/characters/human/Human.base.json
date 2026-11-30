@@ -7492,6 +7492,424 @@
             1
           ]
         }
+      ],
+      "bones": [
+        {
+          "bone": "Chest",
+          "offset": [
+            0.0,
+            -0.01724,
+            0.00318
+          ]
+        },
+        {
+          "bone": "Hips",
+          "offset": [
+            0.0,
+            0.00758,
+            0.00395
+          ]
+        },
+        {
+          "bone": "LeftHand",
+          "offset": [
+            -0.00037,
+            -0.00053,
+            0.00025
+          ]
+        },
+        {
+          "bone": "LeftIndexDistal",
+          "offset": [
+            -0.00051,
+            -0.00069,
+            0.00012
+          ]
+        },
+        {
+          "bone": "LeftIndexIntermediate",
+          "offset": [
+            -0.00047,
+            -0.00068,
+            0.00013
+          ]
+        },
+        {
+          "bone": "LeftIndexProximal",
+          "offset": [
+            -0.00044,
+            -0.00066,
+            0.00015
+          ]
+        },
+        {
+          "bone": "LeftLittleDistal",
+          "offset": [
+            -0.00062,
+            -0.00065,
+            0.00015
+          ]
+        },
+        {
+          "bone": "LeftLittleIntermediate",
+          "offset": [
+            -0.00058,
+            -0.00065,
+            0.00016
+          ]
+        },
+        {
+          "bone": "LeftLittleProximal",
+          "offset": [
+            -0.00054,
+            -0.00064,
+            0.00017
+          ]
+        },
+        {
+          "bone": "LeftLowerArm",
+          "offset": [
+            -0.00015,
+            -0.00075,
+            0.00025
+          ]
+        },
+        {
+          "bone": "LeftLowerArmTwist",
+          "offset": [
+            -0.00026,
+            -0.00064,
+            0.00025
+          ]
+        },
+        {
+          "bone": "LeftLowerLeg",
+          "offset": [
+            -0.00708,
+            -0.00506,
+            -0.0
+          ]
+        },
+        {
+          "bone": "LeftLowerLegTwist",
+          "offset": [
+            -0.00354,
+            -0.00253,
+            -0.0
+          ]
+        },
+        {
+          "bone": "LeftMiddleDistal",
+          "offset": [
+            -0.00059,
+            -0.0007,
+            0.00011
+          ]
+        },
+        {
+          "bone": "LeftMiddleIntermediate",
+          "offset": [
+            -0.00054,
+            -0.00069,
+            0.00012
+          ]
+        },
+        {
+          "bone": "LeftMiddleProximal",
+          "offset": [
+            -0.00048,
+            -0.00066,
+            0.00015
+          ]
+        },
+        {
+          "bone": "LeftRingDistal",
+          "offset": [
+            -0.00062,
+            -0.00069,
+            0.00012
+          ]
+        },
+        {
+          "bone": "LeftRingIntermediate",
+          "offset": [
+            -0.00057,
+            -0.00068,
+            0.00013
+          ]
+        },
+        {
+          "bone": "LeftRingProximal",
+          "offset": [
+            -0.00051,
+            -0.00066,
+            0.00015
+          ]
+        },
+        {
+          "bone": "LeftThumbDistal",
+          "offset": [
+            -0.00038,
+            -0.00058,
+            0.00024
+          ]
+        },
+        {
+          "bone": "LeftThumbIntermediate",
+          "offset": [
+            -0.00037,
+            -0.00057,
+            0.00024
+          ]
+        },
+        {
+          "bone": "LeftThumbProximal",
+          "offset": [
+            -0.00037,
+            -0.00058,
+            0.00023
+          ]
+        },
+        {
+          "bone": "LeftUpperArm",
+          "offset": [
+            -0.00019,
+            -0.00071,
+            0.00025
+          ]
+        },
+        {
+          "bone": "LeftUpperArmTwist",
+          "offset": [
+            -0.00019,
+            -0.00071,
+            0.00025
+          ]
+        },
+        {
+          "bone": "LeftUpperLeg",
+          "offset": [
+            -0.00353,
+            -0.00185,
+            0.00385
+          ]
+        },
+        {
+          "bone": "LeftUpperLegTwist",
+          "offset": [
+            -0.00381,
+            -0.00211,
+            0.00354
+          ]
+        },
+        {
+          "bone": "RightHand",
+          "offset": [
+            0.00037,
+            -0.00053,
+            0.00025
+          ]
+        },
+        {
+          "bone": "RightIndexDistal",
+          "offset": [
+            0.00051,
+            -0.00069,
+            0.00012
+          ]
+        },
+        {
+          "bone": "RightIndexIntermediate",
+          "offset": [
+            0.00047,
+            -0.00068,
+            0.00013
+          ]
+        },
+        {
+          "bone": "RightIndexProximal",
+          "offset": [
+            0.00044,
+            -0.00066,
+            0.00015
+          ]
+        },
+        {
+          "bone": "RightLittleDistal",
+          "offset": [
+            0.00062,
+            -0.00065,
+            0.00015
+          ]
+        },
+        {
+          "bone": "RightLittleIntermediate",
+          "offset": [
+            0.00058,
+            -0.00065,
+            0.00016
+          ]
+        },
+        {
+          "bone": "RightLittleProximal",
+          "offset": [
+            0.00054,
+            -0.00064,
+            0.00017
+          ]
+        },
+        {
+          "bone": "RightLowerArm",
+          "offset": [
+            0.00015,
+            -0.00075,
+            0.00025
+          ]
+        },
+        {
+          "bone": "RightLowerArmTwist",
+          "offset": [
+            0.00026,
+            -0.00064,
+            0.00025
+          ]
+        },
+        {
+          "bone": "RightLowerLeg",
+          "offset": [
+            0.00708,
+            -0.00506,
+            -0.0
+          ]
+        },
+        {
+          "bone": "RightLowerLegTwist",
+          "offset": [
+            0.00354,
+            -0.00253,
+            -0.0
+          ]
+        },
+        {
+          "bone": "RightMiddleDistal",
+          "offset": [
+            0.00059,
+            -0.0007,
+            0.00011
+          ]
+        },
+        {
+          "bone": "RightMiddleIntermediate",
+          "offset": [
+            0.00054,
+            -0.00069,
+            0.00012
+          ]
+        },
+        {
+          "bone": "RightMiddleProximal",
+          "offset": [
+            0.00048,
+            -0.00066,
+            0.00015
+          ]
+        },
+        {
+          "bone": "RightRingDistal",
+          "offset": [
+            0.00062,
+            -0.00069,
+            0.00012
+          ]
+        },
+        {
+          "bone": "RightRingIntermediate",
+          "offset": [
+            0.00057,
+            -0.00068,
+            0.00013
+          ]
+        },
+        {
+          "bone": "RightRingProximal",
+          "offset": [
+            0.00051,
+            -0.00066,
+            0.00015
+          ]
+        },
+        {
+          "bone": "RightThumbDistal",
+          "offset": [
+            0.00038,
+            -0.00058,
+            0.00024
+          ]
+        },
+        {
+          "bone": "RightThumbIntermediate",
+          "offset": [
+            0.00037,
+            -0.00057,
+            0.00024
+          ]
+        },
+        {
+          "bone": "RightThumbProximal",
+          "offset": [
+            0.00037,
+            -0.00058,
+            0.00023
+          ]
+        },
+        {
+          "bone": "RightUpperArm",
+          "offset": [
+            0.00019,
+            -0.00071,
+            0.00025
+          ]
+        },
+        {
+          "bone": "RightUpperArmTwist",
+          "offset": [
+            0.00019,
+            -0.00071,
+            0.00025
+          ]
+        },
+        {
+          "bone": "RightUpperLeg",
+          "offset": [
+            0.00353,
+            -0.00185,
+            0.00385
+          ]
+        },
+        {
+          "bone": "RightUpperLegTwist",
+          "offset": [
+            0.00381,
+            -0.00211,
+            0.00354
+          ]
+        },
+        {
+          "bone": "Spine",
+          "offset": [
+            0.0,
+            0.00758,
+            0.00395
+          ]
+        },
+        {
+          "bone": "UpperChest",
+          "offset": [
+            0.0,
+            -0.0201,
+            0.00462
+          ]
+        }
       ]
     },
     {
@@ -7528,6 +7946,64 @@
           "to": [
             0,
             1
+          ]
+        }
+      ],
+      "bones": [
+        {
+          "bone": "Chest",
+          "offset": [
+            0.0,
+            -0.02771,
+            0.01136
+          ]
+        },
+        {
+          "bone": "Hips",
+          "offset": [
+            0.0,
+            -0.01892,
+            0.01442
+          ]
+        },
+        {
+          "bone": "LeftUpperLeg",
+          "offset": [
+            -0.00708,
+            -0.02537,
+            0.01808
+          ]
+        },
+        {
+          "bone": "LeftUpperLegTwist",
+          "offset": [
+            -0.00651,
+            -0.02334,
+            0.01663
+          ]
+        },
+        {
+          "bone": "RightUpperLeg",
+          "offset": [
+            0.00708,
+            -0.02537,
+            0.01808
+          ]
+        },
+        {
+          "bone": "RightUpperLegTwist",
+          "offset": [
+            0.00651,
+            -0.02334,
+            0.01663
+          ]
+        },
+        {
+          "bone": "Spine",
+          "offset": [
+            0.0,
+            -0.01892,
+            0.01442
           ]
         }
       ]
@@ -7593,6 +8069,512 @@
           "to": [
             0,
             1
+          ]
+        }
+      ],
+      "bones": [
+        {
+          "bone": "Chest",
+          "offset": [
+            0.0,
+            -0.00485,
+            -0.00309
+          ]
+        },
+        {
+          "bone": "Head",
+          "offset": [
+            0.0,
+            -0.03482,
+            -0.01564
+          ]
+        },
+        {
+          "bone": "Hips",
+          "offset": [
+            0.0,
+            0.00055,
+            0.00024
+          ]
+        },
+        {
+          "bone": "Jaw",
+          "offset": [
+            0.0,
+            -0.03378,
+            -0.01044
+          ]
+        },
+        {
+          "bone": "LeftEye",
+          "offset": [
+            -0.00067,
+            -0.03733,
+            -0.00877
+          ]
+        },
+        {
+          "bone": "LeftFoot",
+          "offset": [
+            -0.02639,
+            -0.00561,
+            -0.02201
+          ]
+        },
+        {
+          "bone": "LeftHand",
+          "offset": [
+            -0.04959,
+            0.02086,
+            -0.01324
+          ]
+        },
+        {
+          "bone": "LeftIndexDistal",
+          "offset": [
+            -0.06214,
+            0.04032,
+            -0.01928
+          ]
+        },
+        {
+          "bone": "LeftIndexIntermediate",
+          "offset": [
+            -0.06096,
+            0.0368,
+            -0.01886
+          ]
+        },
+        {
+          "bone": "LeftIndexProximal",
+          "offset": [
+            -0.05945,
+            0.0332,
+            -0.01825
+          ]
+        },
+        {
+          "bone": "LeftLittleDistal",
+          "offset": [
+            -0.0602,
+            0.03648,
+            -0.00596
+          ]
+        },
+        {
+          "bone": "LeftLittleIntermediate",
+          "offset": [
+            -0.0596,
+            0.03417,
+            -0.00679
+          ]
+        },
+        {
+          "bone": "LeftLittleProximal",
+          "offset": [
+            -0.05894,
+            0.03119,
+            -0.00802
+          ]
+        },
+        {
+          "bone": "LeftLowerArm",
+          "offset": [
+            -0.02194,
+            -0.00679,
+            -0.01324
+          ]
+        },
+        {
+          "bone": "LeftLowerArmTwist",
+          "offset": [
+            -0.03576,
+            0.00703,
+            -0.01324
+          ]
+        },
+        {
+          "bone": "LeftLowerLeg",
+          "offset": [
+            0.00133,
+            0.01614,
+            -0.0034
+          ]
+        },
+        {
+          "bone": "LeftLowerLegTwist",
+          "offset": [
+            -0.01253,
+            0.00527,
+            -0.0127
+          ]
+        },
+        {
+          "bone": "LeftMiddleDistal",
+          "offset": [
+            -0.06408,
+            0.04141,
+            -0.01343
+          ]
+        },
+        {
+          "bone": "LeftMiddleIntermediate",
+          "offset": [
+            -0.06238,
+            0.03757,
+            -0.0136
+          ]
+        },
+        {
+          "bone": "LeftMiddleProximal",
+          "offset": [
+            -0.06033,
+            0.03287,
+            -0.01415
+          ]
+        },
+        {
+          "bone": "LeftRingDistal",
+          "offset": [
+            -0.06353,
+            0.03942,
+            -0.00905
+          ]
+        },
+        {
+          "bone": "LeftRingIntermediate",
+          "offset": [
+            -0.06209,
+            0.03588,
+            -0.00983
+          ]
+        },
+        {
+          "bone": "LeftRingProximal",
+          "offset": [
+            -0.06049,
+            0.03184,
+            -0.01104
+          ]
+        },
+        {
+          "bone": "LeftShoulder",
+          "offset": [
+            0.0001,
+            -0.02456,
+            0.00213
+          ]
+        },
+        {
+          "bone": "LeftThumbDistal",
+          "offset": [
+            -0.05207,
+            0.03397,
+            -0.02332
+          ]
+        },
+        {
+          "bone": "LeftThumbIntermediate",
+          "offset": [
+            -0.05158,
+            0.02914,
+            -0.02023
+          ]
+        },
+        {
+          "bone": "LeftThumbProximal",
+          "offset": [
+            -0.05313,
+            0.02544,
+            -0.01736
+          ]
+        },
+        {
+          "bone": "LeftToes",
+          "offset": [
+            -0.02807,
+            0.0,
+            -0.02087
+          ]
+        },
+        {
+          "bone": "LeftUpperArm",
+          "offset": [
+            -0.0092,
+            -0.01953,
+            -0.01324
+          ]
+        },
+        {
+          "bone": "LeftUpperArmTwist",
+          "offset": [
+            -0.01022,
+            -0.01851,
+            -0.01324
+          ]
+        },
+        {
+          "bone": "LeftUpperLeg",
+          "offset": [
+            0.00883,
+            -0.02602,
+            0.00036
+          ]
+        },
+        {
+          "bone": "LeftUpperLegTwist",
+          "offset": [
+            0.00823,
+            -0.02264,
+            6e-05
+          ]
+        },
+        {
+          "bone": "Neck",
+          "offset": [
+            0.0,
+            -0.02162,
+            -0.0054
+          ]
+        },
+        {
+          "bone": "RightEye",
+          "offset": [
+            0.00067,
+            -0.03733,
+            -0.00877
+          ]
+        },
+        {
+          "bone": "RightFoot",
+          "offset": [
+            0.02639,
+            -0.00561,
+            -0.02201
+          ]
+        },
+        {
+          "bone": "RightHand",
+          "offset": [
+            0.04959,
+            0.02086,
+            -0.01324
+          ]
+        },
+        {
+          "bone": "RightIndexDistal",
+          "offset": [
+            0.06214,
+            0.04032,
+            -0.01928
+          ]
+        },
+        {
+          "bone": "RightIndexIntermediate",
+          "offset": [
+            0.06096,
+            0.0368,
+            -0.01886
+          ]
+        },
+        {
+          "bone": "RightIndexProximal",
+          "offset": [
+            0.05945,
+            0.0332,
+            -0.01825
+          ]
+        },
+        {
+          "bone": "RightLittleDistal",
+          "offset": [
+            0.0602,
+            0.03648,
+            -0.00596
+          ]
+        },
+        {
+          "bone": "RightLittleIntermediate",
+          "offset": [
+            0.0596,
+            0.03417,
+            -0.00679
+          ]
+        },
+        {
+          "bone": "RightLittleProximal",
+          "offset": [
+            0.05894,
+            0.03119,
+            -0.00802
+          ]
+        },
+        {
+          "bone": "RightLowerArm",
+          "offset": [
+            0.02194,
+            -0.00679,
+            -0.01324
+          ]
+        },
+        {
+          "bone": "RightLowerArmTwist",
+          "offset": [
+            0.03576,
+            0.00703,
+            -0.01324
+          ]
+        },
+        {
+          "bone": "RightLowerLeg",
+          "offset": [
+            -0.00133,
+            0.01614,
+            -0.0034
+          ]
+        },
+        {
+          "bone": "RightLowerLegTwist",
+          "offset": [
+            0.01253,
+            0.00527,
+            -0.0127
+          ]
+        },
+        {
+          "bone": "RightMiddleDistal",
+          "offset": [
+            0.06408,
+            0.04141,
+            -0.01343
+          ]
+        },
+        {
+          "bone": "RightMiddleIntermediate",
+          "offset": [
+            0.06238,
+            0.03757,
+            -0.0136
+          ]
+        },
+        {
+          "bone": "RightMiddleProximal",
+          "offset": [
+            0.06033,
+            0.03287,
+            -0.01415
+          ]
+        },
+        {
+          "bone": "RightRingDistal",
+          "offset": [
+            0.06353,
+            0.03942,
+            -0.00905
+          ]
+        },
+        {
+          "bone": "RightRingIntermediate",
+          "offset": [
+            0.06209,
+            0.03588,
+            -0.00983
+          ]
+        },
+        {
+          "bone": "RightRingProximal",
+          "offset": [
+            0.06049,
+            0.03184,
+            -0.01104
+          ]
+        },
+        {
+          "bone": "RightShoulder",
+          "offset": [
+            -0.0001,
+            -0.02456,
+            0.00213
+          ]
+        },
+        {
+          "bone": "RightThumbDistal",
+          "offset": [
+            0.05207,
+            0.03397,
+            -0.02332
+          ]
+        },
+        {
+          "bone": "RightThumbIntermediate",
+          "offset": [
+            0.05158,
+            0.02914,
+            -0.02023
+          ]
+        },
+        {
+          "bone": "RightThumbProximal",
+          "offset": [
+            0.05313,
+            0.02544,
+            -0.01736
+          ]
+        },
+        {
+          "bone": "RightToes",
+          "offset": [
+            0.02807,
+            0.0,
+            -0.02087
+          ]
+        },
+        {
+          "bone": "RightUpperArm",
+          "offset": [
+            0.0092,
+            -0.01953,
+            -0.01324
+          ]
+        },
+        {
+          "bone": "RightUpperArmTwist",
+          "offset": [
+            0.01022,
+            -0.01851,
+            -0.01324
+          ]
+        },
+        {
+          "bone": "RightUpperLeg",
+          "offset": [
+            -0.00883,
+            -0.02602,
+            0.00036
+          ]
+        },
+        {
+          "bone": "RightUpperLegTwist",
+          "offset": [
+            -0.00823,
+            -0.02264,
+            6e-05
+          ]
+        },
+        {
+          "bone": "Spine",
+          "offset": [
+            0.0,
+            0.00055,
+            0.00024
+          ]
+        },
+        {
+          "bone": "UpperChest",
+          "offset": [
+            0.0,
+            -0.01438,
+            -0.01605
           ]
         }
       ]
@@ -7676,6 +8658,384 @@
             1
           ]
         }
+      ],
+      "bones": [
+        {
+          "bone": "Chest",
+          "offset": [
+            0.0,
+            -0.00214,
+            -0.0
+          ]
+        },
+        {
+          "bone": "Hips",
+          "offset": [
+            0.0,
+            -0.00182,
+            -0.00022
+          ]
+        },
+        {
+          "bone": "LeftHand",
+          "offset": [
+            -0.00052,
+            -0.00058,
+            -0.0
+          ]
+        },
+        {
+          "bone": "LeftIndexDistal",
+          "offset": [
+            -0.00093,
+            -0.00087,
+            -9e-05
+          ]
+        },
+        {
+          "bone": "LeftIndexIntermediate",
+          "offset": [
+            -0.00085,
+            -0.00086,
+            -8e-05
+          ]
+        },
+        {
+          "bone": "LeftIndexProximal",
+          "offset": [
+            -0.00077,
+            -0.00082,
+            -7e-05
+          ]
+        },
+        {
+          "bone": "LeftLittleDistal",
+          "offset": [
+            -0.00099,
+            -0.00085,
+            -7e-05
+          ]
+        },
+        {
+          "bone": "LeftLittleIntermediate",
+          "offset": [
+            -0.00092,
+            -0.00084,
+            -7e-05
+          ]
+        },
+        {
+          "bone": "LeftLittleProximal",
+          "offset": [
+            -0.00084,
+            -0.00082,
+            -7e-05
+          ]
+        },
+        {
+          "bone": "LeftLowerArm",
+          "offset": [
+            -0.00035,
+            -0.00075,
+            -0.0
+          ]
+        },
+        {
+          "bone": "LeftLowerArmTwist",
+          "offset": [
+            -0.00044,
+            -0.00067,
+            -0.0
+          ]
+        },
+        {
+          "bone": "LeftMiddleDistal",
+          "offset": [
+            -0.00102,
+            -0.00092,
+            -0.0001
+          ]
+        },
+        {
+          "bone": "LeftMiddleIntermediate",
+          "offset": [
+            -0.00092,
+            -0.00089,
+            -9e-05
+          ]
+        },
+        {
+          "bone": "LeftMiddleProximal",
+          "offset": [
+            -0.0008,
+            -0.00084,
+            -8e-05
+          ]
+        },
+        {
+          "bone": "LeftRingDistal",
+          "offset": [
+            -0.00103,
+            -0.00092,
+            -0.0001
+          ]
+        },
+        {
+          "bone": "LeftRingIntermediate",
+          "offset": [
+            -0.00093,
+            -0.00089,
+            -9e-05
+          ]
+        },
+        {
+          "bone": "LeftRingProximal",
+          "offset": [
+            -0.00082,
+            -0.00084,
+            -8e-05
+          ]
+        },
+        {
+          "bone": "LeftThumbDistal",
+          "offset": [
+            -0.00072,
+            -0.0006,
+            0.0
+          ]
+        },
+        {
+          "bone": "LeftThumbIntermediate",
+          "offset": [
+            -0.00064,
+            -0.0006,
+            -0.0
+          ]
+        },
+        {
+          "bone": "LeftThumbProximal",
+          "offset": [
+            -0.00059,
+            -0.00065,
+            -2e-05
+          ]
+        },
+        {
+          "bone": "LeftUpperArm",
+          "offset": [
+            -0.00138,
+            0.00027,
+            -0.0
+          ]
+        },
+        {
+          "bone": "LeftUpperArmTwist",
+          "offset": [
+            -0.00129,
+            0.00019,
+            -0.0
+          ]
+        },
+        {
+          "bone": "LeftUpperLeg",
+          "offset": [
+            0.01753,
+            -0.00266,
+            -0.0
+          ]
+        },
+        {
+          "bone": "LeftUpperLegTwist",
+          "offset": [
+            0.01613,
+            -0.00245,
+            -1e-05
+          ]
+        },
+        {
+          "bone": "RightHand",
+          "offset": [
+            0.00052,
+            -0.00058,
+            -0.0
+          ]
+        },
+        {
+          "bone": "RightIndexDistal",
+          "offset": [
+            0.00093,
+            -0.00087,
+            -9e-05
+          ]
+        },
+        {
+          "bone": "RightIndexIntermediate",
+          "offset": [
+            0.00085,
+            -0.00086,
+            -8e-05
+          ]
+        },
+        {
+          "bone": "RightIndexProximal",
+          "offset": [
+            0.00077,
+            -0.00082,
+            -7e-05
+          ]
+        },
+        {
+          "bone": "RightLittleDistal",
+          "offset": [
+            0.00099,
+            -0.00085,
+            -7e-05
+          ]
+        },
+        {
+          "bone": "RightLittleIntermediate",
+          "offset": [
+            0.00092,
+            -0.00084,
+            -7e-05
+          ]
+        },
+        {
+          "bone": "RightLittleProximal",
+          "offset": [
+            0.00084,
+            -0.00082,
+            -7e-05
+          ]
+        },
+        {
+          "bone": "RightLowerArm",
+          "offset": [
+            0.00035,
+            -0.00075,
+            -0.0
+          ]
+        },
+        {
+          "bone": "RightLowerArmTwist",
+          "offset": [
+            0.00044,
+            -0.00067,
+            -0.0
+          ]
+        },
+        {
+          "bone": "RightMiddleDistal",
+          "offset": [
+            0.00102,
+            -0.00092,
+            -0.0001
+          ]
+        },
+        {
+          "bone": "RightMiddleIntermediate",
+          "offset": [
+            0.00092,
+            -0.00089,
+            -9e-05
+          ]
+        },
+        {
+          "bone": "RightMiddleProximal",
+          "offset": [
+            0.0008,
+            -0.00084,
+            -8e-05
+          ]
+        },
+        {
+          "bone": "RightRingDistal",
+          "offset": [
+            0.00103,
+            -0.00092,
+            -0.0001
+          ]
+        },
+        {
+          "bone": "RightRingIntermediate",
+          "offset": [
+            0.00093,
+            -0.00089,
+            -9e-05
+          ]
+        },
+        {
+          "bone": "RightRingProximal",
+          "offset": [
+            0.00082,
+            -0.00084,
+            -8e-05
+          ]
+        },
+        {
+          "bone": "RightThumbDistal",
+          "offset": [
+            0.00072,
+            -0.0006,
+            0.0
+          ]
+        },
+        {
+          "bone": "RightThumbIntermediate",
+          "offset": [
+            0.00064,
+            -0.0006,
+            -0.0
+          ]
+        },
+        {
+          "bone": "RightThumbProximal",
+          "offset": [
+            0.00059,
+            -0.00065,
+            -2e-05
+          ]
+        },
+        {
+          "bone": "RightUpperArm",
+          "offset": [
+            0.00138,
+            0.00027,
+            -0.0
+          ]
+        },
+        {
+          "bone": "RightUpperArmTwist",
+          "offset": [
+            0.00129,
+            0.00019,
+            -0.0
+          ]
+        },
+        {
+          "bone": "RightUpperLeg",
+          "offset": [
+            -0.01753,
+            -0.00266,
+            -0.0
+          ]
+        },
+        {
+          "bone": "RightUpperLegTwist",
+          "offset": [
+            -0.01613,
+            -0.00245,
+            -1e-05
+          ]
+        },
+        {
+          "bone": "Spine",
+          "offset": [
+            0.0,
+            -0.00182,
+            -0.00022
+          ]
+        }
       ]
     },
     {
@@ -7739,6 +9099,32 @@
           "to": [
             0,
             1
+          ]
+        }
+      ],
+      "bones": [
+        {
+          "bone": "Chest",
+          "offset": [
+            0.0,
+            0.00026,
+            0.00679
+          ]
+        },
+        {
+          "bone": "LeftShoulder",
+          "offset": [
+            0.0,
+            0.0,
+            0.00843
+          ]
+        },
+        {
+          "bone": "RightShoulder",
+          "offset": [
+            0.0,
+            0.0,
+            0.00843
           ]
         }
       ]
@@ -7817,6 +9203,384 @@
             1
           ]
         }
+      ],
+      "bones": [
+        {
+          "bone": "Chest",
+          "offset": [
+            0.0,
+            0.00209,
+            -0.0
+          ]
+        },
+        {
+          "bone": "Hips",
+          "offset": [
+            0.0,
+            0.00178,
+            0.00022
+          ]
+        },
+        {
+          "bone": "LeftHand",
+          "offset": [
+            0.00051,
+            0.00057,
+            -0.0
+          ]
+        },
+        {
+          "bone": "LeftIndexDistal",
+          "offset": [
+            0.00091,
+            0.00086,
+            8e-05
+          ]
+        },
+        {
+          "bone": "LeftIndexIntermediate",
+          "offset": [
+            0.00083,
+            0.00084,
+            8e-05
+          ]
+        },
+        {
+          "bone": "LeftIndexProximal",
+          "offset": [
+            0.00075,
+            0.0008,
+            7e-05
+          ]
+        },
+        {
+          "bone": "LeftLittleDistal",
+          "offset": [
+            0.00097,
+            0.00084,
+            7e-05
+          ]
+        },
+        {
+          "bone": "LeftLittleIntermediate",
+          "offset": [
+            0.0009,
+            0.00083,
+            7e-05
+          ]
+        },
+        {
+          "bone": "LeftLittleProximal",
+          "offset": [
+            0.00082,
+            0.0008,
+            7e-05
+          ]
+        },
+        {
+          "bone": "LeftLowerArm",
+          "offset": [
+            0.00035,
+            0.00074,
+            -0.0
+          ]
+        },
+        {
+          "bone": "LeftLowerArmTwist",
+          "offset": [
+            0.00043,
+            0.00065,
+            -0.0
+          ]
+        },
+        {
+          "bone": "LeftMiddleDistal",
+          "offset": [
+            0.001,
+            0.00091,
+            0.0001
+          ]
+        },
+        {
+          "bone": "LeftMiddleIntermediate",
+          "offset": [
+            0.0009,
+            0.00088,
+            9e-05
+          ]
+        },
+        {
+          "bone": "LeftMiddleProximal",
+          "offset": [
+            0.00078,
+            0.00083,
+            8e-05
+          ]
+        },
+        {
+          "bone": "LeftRingDistal",
+          "offset": [
+            0.00101,
+            0.0009,
+            9e-05
+          ]
+        },
+        {
+          "bone": "LeftRingIntermediate",
+          "offset": [
+            0.00091,
+            0.00087,
+            9e-05
+          ]
+        },
+        {
+          "bone": "LeftRingProximal",
+          "offset": [
+            0.0008,
+            0.00082,
+            8e-05
+          ]
+        },
+        {
+          "bone": "LeftThumbDistal",
+          "offset": [
+            0.00071,
+            0.00059,
+            -0.0
+          ]
+        },
+        {
+          "bone": "LeftThumbIntermediate",
+          "offset": [
+            0.00063,
+            0.00059,
+            0.0
+          ]
+        },
+        {
+          "bone": "LeftThumbProximal",
+          "offset": [
+            0.00058,
+            0.00064,
+            2e-05
+          ]
+        },
+        {
+          "bone": "LeftUpperArm",
+          "offset": [
+            0.00135,
+            -0.00026,
+            -0.0
+          ]
+        },
+        {
+          "bone": "LeftUpperArmTwist",
+          "offset": [
+            0.00127,
+            -0.00018,
+            -0.0
+          ]
+        },
+        {
+          "bone": "LeftUpperLeg",
+          "offset": [
+            -0.01719,
+            0.00261,
+            -0.0
+          ]
+        },
+        {
+          "bone": "LeftUpperLegTwist",
+          "offset": [
+            -0.01581,
+            0.0024,
+            1e-05
+          ]
+        },
+        {
+          "bone": "RightHand",
+          "offset": [
+            -0.00051,
+            0.00057,
+            -0.0
+          ]
+        },
+        {
+          "bone": "RightIndexDistal",
+          "offset": [
+            -0.00091,
+            0.00086,
+            8e-05
+          ]
+        },
+        {
+          "bone": "RightIndexIntermediate",
+          "offset": [
+            -0.00083,
+            0.00084,
+            8e-05
+          ]
+        },
+        {
+          "bone": "RightIndexProximal",
+          "offset": [
+            -0.00075,
+            0.0008,
+            7e-05
+          ]
+        },
+        {
+          "bone": "RightLittleDistal",
+          "offset": [
+            -0.00097,
+            0.00084,
+            7e-05
+          ]
+        },
+        {
+          "bone": "RightLittleIntermediate",
+          "offset": [
+            -0.0009,
+            0.00083,
+            7e-05
+          ]
+        },
+        {
+          "bone": "RightLittleProximal",
+          "offset": [
+            -0.00082,
+            0.0008,
+            7e-05
+          ]
+        },
+        {
+          "bone": "RightLowerArm",
+          "offset": [
+            -0.00035,
+            0.00074,
+            -0.0
+          ]
+        },
+        {
+          "bone": "RightLowerArmTwist",
+          "offset": [
+            -0.00043,
+            0.00065,
+            -0.0
+          ]
+        },
+        {
+          "bone": "RightMiddleDistal",
+          "offset": [
+            -0.001,
+            0.00091,
+            0.0001
+          ]
+        },
+        {
+          "bone": "RightMiddleIntermediate",
+          "offset": [
+            -0.0009,
+            0.00088,
+            9e-05
+          ]
+        },
+        {
+          "bone": "RightMiddleProximal",
+          "offset": [
+            -0.00078,
+            0.00083,
+            8e-05
+          ]
+        },
+        {
+          "bone": "RightRingDistal",
+          "offset": [
+            -0.00101,
+            0.0009,
+            9e-05
+          ]
+        },
+        {
+          "bone": "RightRingIntermediate",
+          "offset": [
+            -0.00091,
+            0.00087,
+            9e-05
+          ]
+        },
+        {
+          "bone": "RightRingProximal",
+          "offset": [
+            -0.0008,
+            0.00082,
+            8e-05
+          ]
+        },
+        {
+          "bone": "RightThumbDistal",
+          "offset": [
+            -0.00071,
+            0.00059,
+            -0.0
+          ]
+        },
+        {
+          "bone": "RightThumbIntermediate",
+          "offset": [
+            -0.00063,
+            0.00059,
+            0.0
+          ]
+        },
+        {
+          "bone": "RightThumbProximal",
+          "offset": [
+            -0.00058,
+            0.00064,
+            2e-05
+          ]
+        },
+        {
+          "bone": "RightUpperArm",
+          "offset": [
+            -0.00135,
+            -0.00026,
+            -0.0
+          ]
+        },
+        {
+          "bone": "RightUpperArmTwist",
+          "offset": [
+            -0.00127,
+            -0.00018,
+            -0.0
+          ]
+        },
+        {
+          "bone": "RightUpperLeg",
+          "offset": [
+            0.01719,
+            0.00261,
+            -0.0
+          ]
+        },
+        {
+          "bone": "RightUpperLegTwist",
+          "offset": [
+            0.01581,
+            0.0024,
+            1e-05
+          ]
+        },
+        {
+          "bone": "Spine",
+          "offset": [
+            0.0,
+            0.00178,
+            0.00022
+          ]
+        }
       ]
     },
     {
@@ -7855,6 +9619,512 @@
             1
           ]
         }
+      ],
+      "bones": [
+        {
+          "bone": "Chest",
+          "offset": [
+            0.0,
+            0.00469,
+            0.00067
+          ]
+        },
+        {
+          "bone": "Head",
+          "offset": [
+            0.0,
+            0.00313,
+            0.00053
+          ]
+        },
+        {
+          "bone": "Hips",
+          "offset": [
+            0.0,
+            0.00207,
+            -0.00026
+          ]
+        },
+        {
+          "bone": "Jaw",
+          "offset": [
+            0.0,
+            0.00279,
+            0.00077
+          ]
+        },
+        {
+          "bone": "LeftEye",
+          "offset": [
+            0.0,
+            0.00327,
+            0.00116
+          ]
+        },
+        {
+          "bone": "LeftFoot",
+          "offset": [
+            0.00361,
+            0.00096,
+            -0.00213
+          ]
+        },
+        {
+          "bone": "LeftHand",
+          "offset": [
+            0.00139,
+            0.00556,
+            -0.00024
+          ]
+        },
+        {
+          "bone": "LeftIndexDistal",
+          "offset": [
+            0.00194,
+            0.00557,
+            -0.00024
+          ]
+        },
+        {
+          "bone": "LeftIndexIntermediate",
+          "offset": [
+            0.00186,
+            0.00556,
+            -0.00022
+          ]
+        },
+        {
+          "bone": "LeftIndexProximal",
+          "offset": [
+            0.0017,
+            0.00569,
+            -0.00031
+          ]
+        },
+        {
+          "bone": "LeftLittleDistal",
+          "offset": [
+            0.002,
+            0.00566,
+            -0.00046
+          ]
+        },
+        {
+          "bone": "LeftLittleIntermediate",
+          "offset": [
+            0.00193,
+            0.00567,
+            -0.00043
+          ]
+        },
+        {
+          "bone": "LeftLittleProximal",
+          "offset": [
+            0.0018,
+            0.00568,
+            -0.00036
+          ]
+        },
+        {
+          "bone": "LeftLowerArm",
+          "offset": [
+            0.00087,
+            0.00609,
+            -0.00024
+          ]
+        },
+        {
+          "bone": "LeftLowerArmTwist",
+          "offset": [
+            0.00113,
+            0.00583,
+            -0.00024
+          ]
+        },
+        {
+          "bone": "LeftLowerLeg",
+          "offset": [
+            0.00154,
+            -0.00012,
+            -0.00162
+          ]
+        },
+        {
+          "bone": "LeftLowerLegTwist",
+          "offset": [
+            0.00258,
+            0.00042,
+            -0.00188
+          ]
+        },
+        {
+          "bone": "LeftMiddleDistal",
+          "offset": [
+            0.00206,
+            0.00558,
+            -0.00029
+          ]
+        },
+        {
+          "bone": "LeftMiddleIntermediate",
+          "offset": [
+            0.00186,
+            0.00571,
+            -0.00037
+          ]
+        },
+        {
+          "bone": "LeftMiddleProximal",
+          "offset": [
+            0.00174,
+            0.00567,
+            -0.00034
+          ]
+        },
+        {
+          "bone": "LeftRingDistal",
+          "offset": [
+            0.00206,
+            0.0057,
+            -0.00047
+          ]
+        },
+        {
+          "bone": "LeftRingIntermediate",
+          "offset": [
+            0.00193,
+            0.00572,
+            -0.0004
+          ]
+        },
+        {
+          "bone": "LeftRingProximal",
+          "offset": [
+            0.00176,
+            0.00568,
+            -0.00035
+          ]
+        },
+        {
+          "bone": "LeftShoulder",
+          "offset": [
+            7e-05,
+            0.00342,
+            -0.00023
+          ]
+        },
+        {
+          "bone": "LeftThumbDistal",
+          "offset": [
+            0.00141,
+            0.0054,
+            -0.0003
+          ]
+        },
+        {
+          "bone": "LeftThumbIntermediate",
+          "offset": [
+            0.00146,
+            0.00545,
+            -0.00033
+          ]
+        },
+        {
+          "bone": "LeftThumbProximal",
+          "offset": [
+            0.00144,
+            0.00554,
+            -0.00028
+          ]
+        },
+        {
+          "bone": "LeftToes",
+          "offset": [
+            0.00307,
+            0.0,
+            -0.00144
+          ]
+        },
+        {
+          "bone": "LeftUpperArm",
+          "offset": [
+            0.0025,
+            0.00445,
+            -0.00024
+          ]
+        },
+        {
+          "bone": "LeftUpperArmTwist",
+          "offset": [
+            0.00237,
+            0.00458,
+            -0.00024
+          ]
+        },
+        {
+          "bone": "LeftUpperLeg",
+          "offset": [
+            -0.01622,
+            0.00406,
+            -0.00183
+          ]
+        },
+        {
+          "bone": "LeftUpperLegTwist",
+          "offset": [
+            -0.0148,
+            0.00372,
+            -0.00181
+          ]
+        },
+        {
+          "bone": "Neck",
+          "offset": [
+            0.0,
+            0.00376,
+            0.00152
+          ]
+        },
+        {
+          "bone": "RightEye",
+          "offset": [
+            0.0,
+            0.00327,
+            0.00116
+          ]
+        },
+        {
+          "bone": "RightFoot",
+          "offset": [
+            -0.00361,
+            0.00096,
+            -0.00213
+          ]
+        },
+        {
+          "bone": "RightHand",
+          "offset": [
+            -0.00139,
+            0.00556,
+            -0.00024
+          ]
+        },
+        {
+          "bone": "RightIndexDistal",
+          "offset": [
+            -0.00194,
+            0.00557,
+            -0.00024
+          ]
+        },
+        {
+          "bone": "RightIndexIntermediate",
+          "offset": [
+            -0.00186,
+            0.00556,
+            -0.00022
+          ]
+        },
+        {
+          "bone": "RightIndexProximal",
+          "offset": [
+            -0.0017,
+            0.00569,
+            -0.00031
+          ]
+        },
+        {
+          "bone": "RightLittleDistal",
+          "offset": [
+            -0.002,
+            0.00566,
+            -0.00046
+          ]
+        },
+        {
+          "bone": "RightLittleIntermediate",
+          "offset": [
+            -0.00193,
+            0.00567,
+            -0.00043
+          ]
+        },
+        {
+          "bone": "RightLittleProximal",
+          "offset": [
+            -0.0018,
+            0.00568,
+            -0.00036
+          ]
+        },
+        {
+          "bone": "RightLowerArm",
+          "offset": [
+            -0.00087,
+            0.00609,
+            -0.00024
+          ]
+        },
+        {
+          "bone": "RightLowerArmTwist",
+          "offset": [
+            -0.00113,
+            0.00583,
+            -0.00024
+          ]
+        },
+        {
+          "bone": "RightLowerLeg",
+          "offset": [
+            -0.00154,
+            -0.00012,
+            -0.00162
+          ]
+        },
+        {
+          "bone": "RightLowerLegTwist",
+          "offset": [
+            -0.00258,
+            0.00042,
+            -0.00188
+          ]
+        },
+        {
+          "bone": "RightMiddleDistal",
+          "offset": [
+            -0.00206,
+            0.00558,
+            -0.00029
+          ]
+        },
+        {
+          "bone": "RightMiddleIntermediate",
+          "offset": [
+            -0.00186,
+            0.00571,
+            -0.00037
+          ]
+        },
+        {
+          "bone": "RightMiddleProximal",
+          "offset": [
+            -0.00174,
+            0.00567,
+            -0.00034
+          ]
+        },
+        {
+          "bone": "RightRingDistal",
+          "offset": [
+            -0.00206,
+            0.0057,
+            -0.00047
+          ]
+        },
+        {
+          "bone": "RightRingIntermediate",
+          "offset": [
+            -0.00193,
+            0.00572,
+            -0.0004
+          ]
+        },
+        {
+          "bone": "RightRingProximal",
+          "offset": [
+            -0.00176,
+            0.00568,
+            -0.00035
+          ]
+        },
+        {
+          "bone": "RightShoulder",
+          "offset": [
+            -7e-05,
+            0.00342,
+            -0.00023
+          ]
+        },
+        {
+          "bone": "RightThumbDistal",
+          "offset": [
+            -0.00141,
+            0.0054,
+            -0.0003
+          ]
+        },
+        {
+          "bone": "RightThumbIntermediate",
+          "offset": [
+            -0.00146,
+            0.00545,
+            -0.00033
+          ]
+        },
+        {
+          "bone": "RightThumbProximal",
+          "offset": [
+            -0.00144,
+            0.00554,
+            -0.00028
+          ]
+        },
+        {
+          "bone": "RightToes",
+          "offset": [
+            -0.00307,
+            0.0,
+            -0.00144
+          ]
+        },
+        {
+          "bone": "RightUpperArm",
+          "offset": [
+            -0.0025,
+            0.00445,
+            -0.00024
+          ]
+        },
+        {
+          "bone": "RightUpperArmTwist",
+          "offset": [
+            -0.00237,
+            0.00458,
+            -0.00024
+          ]
+        },
+        {
+          "bone": "RightUpperLeg",
+          "offset": [
+            0.01622,
+            0.00406,
+            -0.00183
+          ]
+        },
+        {
+          "bone": "RightUpperLegTwist",
+          "offset": [
+            0.0148,
+            0.00372,
+            -0.00181
+          ]
+        },
+        {
+          "bone": "Spine",
+          "offset": [
+            0.0,
+            0.00207,
+            -0.00026
+          ]
+        },
+        {
+          "bone": "UpperChest",
+          "offset": [
+            0.0,
+            0.0026,
+            -0.0
+          ]
+        }
       ]
     },
     {
@@ -7880,6 +10150,512 @@
           "to": [
             0,
             1
+          ]
+        }
+      ],
+      "bones": [
+        {
+          "bone": "Chest",
+          "offset": [
+            0.0,
+            0.00826,
+            0.00524
+          ]
+        },
+        {
+          "bone": "Head",
+          "offset": [
+            0.0,
+            -0.02696,
+            0.03438
+          ]
+        },
+        {
+          "bone": "Hips",
+          "offset": [
+            0.0,
+            0.0082,
+            0.00836
+          ]
+        },
+        {
+          "bone": "Jaw",
+          "offset": [
+            0.0,
+            -0.01239,
+            0.03122
+          ]
+        },
+        {
+          "bone": "LeftEye",
+          "offset": [
+            -8e-05,
+            -0.01337,
+            0.03223
+          ]
+        },
+        {
+          "bone": "LeftFoot",
+          "offset": [
+            0.03018,
+            0.00809,
+            -0.00686
+          ]
+        },
+        {
+          "bone": "LeftHand",
+          "offset": [
+            -0.00384,
+            -0.00325,
+            0.04014
+          ]
+        },
+        {
+          "bone": "LeftIndexDistal",
+          "offset": [
+            -0.00057,
+            -0.00522,
+            0.04322
+          ]
+        },
+        {
+          "bone": "LeftIndexIntermediate",
+          "offset": [
+            -0.00094,
+            -0.00488,
+            0.04232
+          ]
+        },
+        {
+          "bone": "LeftIndexProximal",
+          "offset": [
+            -0.0015,
+            -0.00462,
+            0.04157
+          ]
+        },
+        {
+          "bone": "LeftLittleDistal",
+          "offset": [
+            -0.00451,
+            -0.00833,
+            0.04081
+          ]
+        },
+        {
+          "bone": "LeftLittleIntermediate",
+          "offset": [
+            -0.0041,
+            -0.00783,
+            0.04038
+          ]
+        },
+        {
+          "bone": "LeftLittleProximal",
+          "offset": [
+            -0.0045,
+            -0.00714,
+            0.03979
+          ]
+        },
+        {
+          "bone": "LeftLowerArm",
+          "offset": [
+            -0.00728,
+            0.00018,
+            0.04014
+          ]
+        },
+        {
+          "bone": "LeftLowerArmTwist",
+          "offset": [
+            -0.00556,
+            -0.00153,
+            0.04014
+          ]
+        },
+        {
+          "bone": "LeftLowerLeg",
+          "offset": [
+            -0.00495,
+            0.00306,
+            -0.00021
+          ]
+        },
+        {
+          "bone": "LeftLowerLegTwist",
+          "offset": [
+            0.01261,
+            0.00558,
+            -0.00354
+          ]
+        },
+        {
+          "bone": "LeftMiddleDistal",
+          "offset": [
+            -0.00186,
+            -0.00696,
+            0.04229
+          ]
+        },
+        {
+          "bone": "LeftMiddleIntermediate",
+          "offset": [
+            -0.00204,
+            -0.0065,
+            0.04151
+          ]
+        },
+        {
+          "bone": "LeftMiddleProximal",
+          "offset": [
+            -0.00251,
+            -0.00621,
+            0.04084
+          ]
+        },
+        {
+          "bone": "LeftRingDistal",
+          "offset": [
+            -0.0029,
+            -0.00801,
+            0.04137
+          ]
+        },
+        {
+          "bone": "LeftRingIntermediate",
+          "offset": [
+            -0.00292,
+            -0.00723,
+            0.04053
+          ]
+        },
+        {
+          "bone": "LeftRingProximal",
+          "offset": [
+            -0.00342,
+            -0.00659,
+            0.04017
+          ]
+        },
+        {
+          "bone": "LeftShoulder",
+          "offset": [
+            0.00013,
+            -0.01603,
+            0.03688
+          ]
+        },
+        {
+          "bone": "LeftThumbDistal",
+          "offset": [
+            -0.00038,
+            -0.00291,
+            0.04499
+          ]
+        },
+        {
+          "bone": "LeftThumbIntermediate",
+          "offset": [
+            -0.00153,
+            -0.00294,
+            0.04316
+          ]
+        },
+        {
+          "bone": "LeftThumbProximal",
+          "offset": [
+            -0.00307,
+            -0.00394,
+            0.04133
+          ]
+        },
+        {
+          "bone": "LeftToes",
+          "offset": [
+            0.01579,
+            0.0,
+            -0.00791
+          ]
+        },
+        {
+          "bone": "LeftUpperArm",
+          "offset": [
+            0.00302,
+            -0.01011,
+            0.04014
+          ]
+        },
+        {
+          "bone": "LeftUpperArmTwist",
+          "offset": [
+            0.0022,
+            -0.00929,
+            0.04014
+          ]
+        },
+        {
+          "bone": "LeftUpperLeg",
+          "offset": [
+            0.00171,
+            0.00334,
+            0.0038
+          ]
+        },
+        {
+          "bone": "LeftUpperLegTwist",
+          "offset": [
+            0.00117,
+            0.00332,
+            0.00348
+          ]
+        },
+        {
+          "bone": "Neck",
+          "offset": [
+            0.0,
+            -0.01084,
+            0.04723
+          ]
+        },
+        {
+          "bone": "RightEye",
+          "offset": [
+            8e-05,
+            -0.01337,
+            0.03223
+          ]
+        },
+        {
+          "bone": "RightFoot",
+          "offset": [
+            -0.03018,
+            0.00809,
+            -0.00686
+          ]
+        },
+        {
+          "bone": "RightHand",
+          "offset": [
+            0.00384,
+            -0.00325,
+            0.04014
+          ]
+        },
+        {
+          "bone": "RightIndexDistal",
+          "offset": [
+            0.00057,
+            -0.00522,
+            0.04322
+          ]
+        },
+        {
+          "bone": "RightIndexIntermediate",
+          "offset": [
+            0.00094,
+            -0.00488,
+            0.04232
+          ]
+        },
+        {
+          "bone": "RightIndexProximal",
+          "offset": [
+            0.0015,
+            -0.00462,
+            0.04157
+          ]
+        },
+        {
+          "bone": "RightLittleDistal",
+          "offset": [
+            0.00451,
+            -0.00833,
+            0.04081
+          ]
+        },
+        {
+          "bone": "RightLittleIntermediate",
+          "offset": [
+            0.0041,
+            -0.00783,
+            0.04038
+          ]
+        },
+        {
+          "bone": "RightLittleProximal",
+          "offset": [
+            0.0045,
+            -0.00714,
+            0.03979
+          ]
+        },
+        {
+          "bone": "RightLowerArm",
+          "offset": [
+            0.00728,
+            0.00018,
+            0.04014
+          ]
+        },
+        {
+          "bone": "RightLowerArmTwist",
+          "offset": [
+            0.00556,
+            -0.00153,
+            0.04014
+          ]
+        },
+        {
+          "bone": "RightLowerLeg",
+          "offset": [
+            0.00495,
+            0.00306,
+            -0.00021
+          ]
+        },
+        {
+          "bone": "RightLowerLegTwist",
+          "offset": [
+            -0.01261,
+            0.00558,
+            -0.00354
+          ]
+        },
+        {
+          "bone": "RightMiddleDistal",
+          "offset": [
+            0.00186,
+            -0.00696,
+            0.04229
+          ]
+        },
+        {
+          "bone": "RightMiddleIntermediate",
+          "offset": [
+            0.00204,
+            -0.0065,
+            0.04151
+          ]
+        },
+        {
+          "bone": "RightMiddleProximal",
+          "offset": [
+            0.00251,
+            -0.00621,
+            0.04084
+          ]
+        },
+        {
+          "bone": "RightRingDistal",
+          "offset": [
+            0.0029,
+            -0.00801,
+            0.04137
+          ]
+        },
+        {
+          "bone": "RightRingIntermediate",
+          "offset": [
+            0.00292,
+            -0.00723,
+            0.04053
+          ]
+        },
+        {
+          "bone": "RightRingProximal",
+          "offset": [
+            0.00342,
+            -0.00659,
+            0.04017
+          ]
+        },
+        {
+          "bone": "RightShoulder",
+          "offset": [
+            -0.00013,
+            -0.01603,
+            0.03688
+          ]
+        },
+        {
+          "bone": "RightThumbDistal",
+          "offset": [
+            0.00038,
+            -0.00291,
+            0.04499
+          ]
+        },
+        {
+          "bone": "RightThumbIntermediate",
+          "offset": [
+            0.00153,
+            -0.00294,
+            0.04316
+          ]
+        },
+        {
+          "bone": "RightThumbProximal",
+          "offset": [
+            0.00307,
+            -0.00394,
+            0.04133
+          ]
+        },
+        {
+          "bone": "RightToes",
+          "offset": [
+            -0.01579,
+            0.0,
+            -0.00791
+          ]
+        },
+        {
+          "bone": "RightUpperArm",
+          "offset": [
+            -0.00302,
+            -0.01011,
+            0.04014
+          ]
+        },
+        {
+          "bone": "RightUpperArmTwist",
+          "offset": [
+            -0.0022,
+            -0.00929,
+            0.04014
+          ]
+        },
+        {
+          "bone": "RightUpperLeg",
+          "offset": [
+            -0.00171,
+            0.00334,
+            0.0038
+          ]
+        },
+        {
+          "bone": "RightUpperLegTwist",
+          "offset": [
+            -0.00117,
+            0.00332,
+            0.00348
+          ]
+        },
+        {
+          "bone": "Spine",
+          "offset": [
+            0.0,
+            0.0082,
+            0.00836
+          ]
+        },
+        {
+          "bone": "UpperChest",
+          "offset": [
+            0.0,
+            -0.01028,
+            0.01268
           ]
         }
       ]
@@ -8721,7 +11497,7 @@
             0.05773,
             0.99833
           ],
-          "travel": 0.0298,
+          "travel": 0.02979,
           "screen": {
             "three_quarter": [
               0.997,
@@ -8740,7 +11516,7 @@
             1.0,
             -0.0
           ],
-          "travel": 0.02854,
+          "travel": 0.02853,
           "screen": {
             "front": [
               0.0,
@@ -8836,7 +11612,7 @@
             1.0,
             -0.0
           ],
-          "travel": 0.0091,
+          "travel": 0.00911,
           "screen": {
             "front": [
               0.0,
@@ -8863,7 +11639,7 @@
             0.0,
             -0.0
           ],
-          "travel": 0.0079,
+          "travel": 0.00789,
           "screen": {
             "front": [
               1.0,
@@ -8908,7 +11684,7 @@
             1.0,
             -0.0
           ],
-          "travel": 0.0091,
+          "travel": 0.00911,
           "screen": {
             "front": [
               0.0,
@@ -8935,7 +11711,7 @@
             0.0,
             -0.0
           ],
-          "travel": 0.0079,
+          "travel": 0.00789,
           "screen": {
             "front": [
               -1.0,
@@ -8980,7 +11756,7 @@
             0.99869,
             -0.0
           ],
-          "travel": 0.00396,
+          "travel": 0.00395,
           "screen": {
             "front": [
               0.051,
@@ -9097,7 +11873,7 @@
             0.93221,
             -0.36192
           ],
-          "travel": 0.01844,
+          "travel": 0.01845,
           "screen": {
             "front": [
               0.0,
@@ -9145,7 +11921,7 @@
             0.16178,
             0.98683
           ],
-          "travel": 0.00626,
+          "travel": 0.00625,
           "screen": {
             "three_quarter": [
               0.974,
@@ -9370,7 +12146,7 @@
             -0.16181,
             0.37541
           ],
-          "travel": 0.01564,
+          "travel": 0.01563,
           "screen": {
             "front": [
               0.985,
@@ -9419,7 +12195,7 @@
             -0.16181,
             0.37541
           ],
-          "travel": 0.01564,
+          "travel": 0.01563,
           "screen": {
             "front": [
               -0.985,
@@ -9491,7 +12267,7 @@
             1.0,
             -0.0
           ],
-          "travel": 0.00952,
+          "travel": 0.00951,
           "screen": {
             "front": [
               0.0,
@@ -9606,7 +12382,7 @@
             -1.0,
             -0.0
           ],
-          "travel": 0.00456,
+          "travel": 0.00455,
           "screen": {
             "front": [
               0.0,
@@ -9654,7 +12430,7 @@
             0.0,
             1.0
           ],
-          "travel": 0.02124,
+          "travel": 0.02125,
           "screen": {
             "three_quarter": [
               1.0,
@@ -9673,7 +12449,7 @@
             -1.0,
             -0.0
           ],
-          "travel": 0.03066,
+          "travel": 0.03065,
           "screen": {
             "front": [
               0.0,
@@ -9721,7 +12497,7 @@
             -0.98017,
             0.16803
           ],
-          "travel": 0.01446,
+          "travel": 0.01445,
           "screen": {
             "front": [
               0.107,
@@ -9769,7 +12545,7 @@
             0.02515,
             -0.0
           ],
-          "travel": 0.0161,
+          "travel": 0.01609,
           "screen": {
             "front": [
               1.0,
@@ -9839,7 +12615,7 @@
             0.4193,
             -0.71528
           ],
-          "travel": 0.0123,
+          "travel": 0.01231,
           "screen": {
             "front": [
               0.8,
@@ -9911,7 +12687,7 @@
             0.4193,
             -0.71528
           ],
-          "travel": 0.0123,
+          "travel": 0.01231,
           "screen": {
             "front": [
               -0.8,
@@ -9960,7 +12736,7 @@
             0.00211,
             -0.29454
           ],
-          "travel": 0.01132,
+          "travel": 0.01133,
           "screen": {
             "front": [
               1.0,
