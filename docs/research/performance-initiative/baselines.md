@@ -337,3 +337,148 @@ Fedora desktop, `3e5c200` (#501), R9's three scenes, commands, window and pinnin
 | fps, 1% low | 33.6, 31.5 → 33.2, 30.4 | 114.2, 76.7 → 115.0, 77.3 | 126.5, 115.8 → 126.6, 110.8 |
 
 On the tour, groups built drop only 12 → 8 a frame and the still-groups step 1.55 → 1.51 ms (its p95 stays about 3.1 ms): the container's 40-frame flight (404 → 14) doesn't carry over, because the tour's camera is faster and covers more ground, so squares still split and merge often. The fewer, bigger groups cost the rays nothing measurable (GI 0 to −0.03 ms). The 1% lows of the still views moved −3.5% and −4.3%, inside the 5% threshold, with their GPU frames unchanged, so they are read as noise. `gi-high-hw.json` traces only GI, so no other ray pass is compared. Tables and reports: the desktop's `axc-rt-groups/target/r10/`.
+
+### R11: still parts in shared groups on the desktop (PI-16)
+
+Fedora desktop, base `6743fef1` against PI-16 at `be8fe366` (#503's head before its rebase), each built in its own worktree, pinned, `benchmarks/features/owner-ultra.json`. Stress scenes: `axcenity-player --bench 600 --size 2560x1440` (every run drew at 2560 × 1405), two rounds a build, the order swapped; medians, fps with its range. The third column is the new build with `AXCENITY_GROUP_STILL_PARTS=off`.
+
+| `parts mainstream` (50,000 still parts) | Base | Grouped | Grouping off |
+|---|---|---|---|
+| fps | 81.2 (79.5 to 82.9) | 386.2 (385.8 to 386.5) | 78.8 (77.0 to 80.5) |
+| 1% low | 56.6 | 149.6 | 53.2 |
+| Frame thread | 10.80 ms | 1.32 | 10.90 |
+| Draw list stage | 7.56 | 0.08 | 7.55 |
+| Render stage | 3.08 | 1.15 | 3.19 |
+| Materials, Uploads, Culling and batches | 0.64, 0.40, 0.96 | 0.05, 0.00, 0.46 | 0.63, 0.58, 0.96 |
+| GPU frame | 3.98 | 2.15 | 3.99 |
+| Draw calls, bound | 102, CPU | 102, GPU | 102, CPU |
+
+| `parts high` (100,000 still parts) | Base | Grouped | Grouping off |
+|---|---|---|---|
+| fps | 33.4 (32.8 to 33.9) | 300.4 (300.2 to 300.7) | 33.7 (33.5 to 33.9) |
+| 1% low | 25.7 | 78.1 | 25.5 |
+| Frame thread | 26.64 ms | 2.13 | 26.35 |
+| Draw list stage | 17.39 | 0.17 | 17.98 |
+| Render stage | 9.13 | 1.86 | 7.65 |
+| Levels of detail, Materials, Uploads, Culling and batches | 1.02, 1.29, 0.88, 3.70 | 0.16, 0.08, 0.00, 0.83 | 0.49, 1.27, 1.56, 2.96 |
+| GPU frame | 7.40 | 2.80 | 6.69 |
+| Draw calls, bound | 110, CPU | 110, GPU | 110, CPU |
+
+The frame's thread is 8 to 12 times shorter and both scenes are now held by the GPU; with grouping off the build matches the base.
+
+Desert Homestead's six stills at 1280 × 720, as R8 (`run.py`, three runs a build, alternating), base → grouped:
+
+| View | fps | 1% low | Frame thread | Draw list | GPU frame |
+|---|---|---|---|---|---|
+| hero | 232.5 → 232.7 | 179.6 → 185.0 | 3.450 → 3.477 ms | 0.269 → 0.241 | 4.14 → 4.14 |
+| mailbox | 237.8 → 237.5 | 186.3 → 183.5 | 3.260 → 3.257 | 0.270 → 0.247 | 4.04 → 4.05 |
+| porch | 264.5 → 264.4 | 187.9 → 188.1 | 3.294 → 3.303 | 0.273 → 0.247 | 3.62 → 3.62 |
+| truck | 247.7 → 247.7 | 179.6 → 187.9 | 3.522 → 3.541 | 0.268 → 0.242 | 3.86 → 3.86 |
+| windmill | 284.3 → 284.5 | 200.7 → 198.9 | 3.233 → 3.215 | 0.264 → 0.234 | 3.35 → 3.35 |
+| crane | 237.2 → 235.8 | 177.7 → 178.9 | 4.002 → 4.050 | 0.276 → 0.246 | 4.02 → 4.01 |
+
+Every view is GPU-bound in both. The Draw list stage is about 0.03 ms shorter and Uploads 0.01 to 0.05; encoding rises about 0.04 to 0.05 ms and After the frame about 0.02, so the frame's thread stays within ±0.05 ms of the base.
+
+### R12: half the bent plants' bundles built each frame (PI-18, #505)
+
+Fedora desktop, `87ed64a` (#505's `4f6535f` with main merged), R9's commands, window and pinning, `gi-high-hw.json`. Before is the same build with `AXCENITY_BEND_EVERY_FRAME=1`. Four runs each way with `AXCENITY_RAY_STEP_TIMES=1`, alternating, then two each way without it. Medians, before → after, ms:
+
+| | Overgrown spawn | Homestead hero |
+|---|---|---|
+| Acceleration structures, without the switch | 1.662 → **1.147** | 0.463 → 0.426 |
+| with it | 1.686 → 1.170 | 0.490 → 0.460 |
+| posed and bent (mean, p95) | 1.334, 1.35 → **0.818, 0.98** | 0.244 → 0.210 |
+| bending, new meshes, still groups, TLAS | 0.107, 0.003, 0.003, 0.232 both | unchanged |
+| traced bundles, built a frame | 74, 74 → 74, 38 | 26, 26 → 26, 15 |
+| traced bent | 1,386 both | |
+| moving triangles a frame | 446,680 → 334,145 | 8,782 → 5,808 |
+| Ray traced GI pass | 0.882 → 0.877 | 0.232 → 0.233 |
+| frame thread's Ray scene section | 9.26 → 9.24 | |
+| GPU frame | 25.77 → 25.15 | 7.66 → 7.63 |
+| fps, 1% low | 32.7, 30.6 → 32.7, 30.7 | 127.0, 116.2 → 127.6, 116.3 |
+
+In Overgrown Street the pass drops 0.52 ms (−31%) and the GPU frame 0.62 ms, but fps doesn't move: the frame's thread is the limit there, and its Ray scene section alone is 9.2 ms. Posed characters (9) are still built every frame, so posed and bent doesn't halve. Leaves' shadows in motion (Overgrown spawn and canopy at 2560 × 1440, ray traced shadows Medium added, wind on, frames 100 to 119, before against after): the pictures differ by 0.017 and 0.003 levels on average, no pixel by more than 16, and the change from frame to frame is the same each way (0.362 and 0.264), so no trail shows. Tables: the desktop's `axc-bent/target/r12/tables.md`.
+
+### R13: the frame thread's Ray traced scene section, step by step (PI-18, #511)
+
+Fedora desktop, `e2e379d` (#511), Overgrown Street at the spawn, R9's GI On run (`gi-high-hw.json`, 2560 × 1373 headless mutter, pinned) with `AXCENITY_RAY_STEP_TIMES=1`: two runs, then one with `ray_traced_shadows: Medium` added. Median / p95, ms:
+
+| step | GI, run 1 | GI, run 2 | GI and shadows |
+|---|---:|---:|---:|
+| wanted items | 2.304 / 2.449 | 2.325 / 2.483 | 2.205 / 2.384 |
+| mesh BLASes | 0.719 / 0.737 | 0.692 / 0.709 | 0.684 / 0.708 |
+| bending | 0.420 / 0.438 | 0.426 / 0.444 | 0.414 / 0.436 |
+| still groups | 1.641 / 1.915 | 1.654 / 1.910 | 1.643 / 1.886 |
+| layout | 0.940 / 0.968 | 0.948 / 0.982 | 0.967 / 1.003 |
+| tables | 1.310 / 1.462 | 1.319 / 1.512 | 1.331 / 1.499 |
+| TLAS instances | 0.071 / 0.078 | 0.070 / 0.075 | 0.070 / 0.076 |
+| recording | 1.926 / 2.193 | 1.878 / 2.054 | 1.896 / 2.098 |
+| after | 0.015 | 0.015 | 0.014 |
+| **Ray traced scene section** | **9.388** / 9.877 | 9.356 / 9.813 | 9.250 / 9.699 |
+| frame thread, all sections | 28.13 | 28.26 | 27.42 |
+| fps, 1% low | 32.5, 30.6 | 32.3, 29.3 | 33.1, 30.9 |
+| GPU frame | 25.88 | 25.95 | 23.78 (ray traced shadows 5.94) |
+
+113,893 traced items, 146 groups, 74 bundles (38 built a frame); CPU-bound in every run. No step dominates: the section is per-item work spread over every step (about 80 ns an item in all), and a third of the frame's thread. Outside it: Culling and batches 4.4, Encoding 2.3, Materials 2.1 to 2.3, Motion history 1.9, Levels of detail 1.7, Submit 1.2, After the frame 1.1. Tables: the desktop's `axc-ray-cpu/target/r13/tables.md`.
+
+### Cloud: the frame thread's per-item work cut (PI-18, after #511)
+
+Cloud container (4 vCPU, lavapipe), `bench_ray_scene_preparation` (`renderer/tests/ray_scene_bench.rs`: 24,475 traced items, 92 groups, 11 bundles, 458 bent; 40 measured frames), release, `e2e379d` against this change, alternated three times. Median of each run, ms:
+
+| step | before (`e2e379d`) | after |
+|---|---|---|
+| wanted items | 1.886, 1.918, 2.043 | 2.163, 2.226, 2.332 |
+| mesh BLASes | 0.445, 0.429, 0.458 | 0.351, 0.326, 0.370 |
+| bending | 0.475, 0.462, 0.493 | 0.497, 0.477, 0.523 |
+| still groups | 1.658, 1.672, 1.711 | 1.620, 1.595, 1.734 |
+| layout | 0.763, 0.740, 0.757 | 0.733, 0.729, 0.790 |
+| tables | 1.902, 1.781, 1.948 | 0.932, 0.955, 1.017 |
+| TLAS instances | 0.026, 0.026, 0.028 | 0.026, 0.025, 0.026 |
+| recording | 0.176, 0.155, 0.174 | 0.149, 0.150, 0.152 |
+| **Ray traced scene section** | **7.427, 7.198, 7.698** | **6.695, 6.730, 7.147** |
+
+The section drops about 0.6 ms (−9%, median of runs 7.43 → 6.73). Tables halve; wanted items grow by 0.3 ms because the surfaces of items outside groups are now worked out there, once, rather than while the tables are written. The lavapipe GPU shares these cores, so only the desktop (R14) says what Overgrown Street gains.
+
+### R14: the per-item cut in Overgrown Street (PI-18, #512)
+
+Fedora desktop, before `e2e379d` (#511) against after `f27c9de` (#512's first commit), each in its own worktree; Overgrown Street at the spawn, `gi-high-hw.json`, 2560 × 1373 headless mutter, `AXCENITY_RAY_STEP_TIMES=1`, three runs each alternated, pinned. Median of the runs' medians / p95, ms:
+
+| step | before | after |
+|---|---:|---:|
+| wanted items | 2.296 / 2.479 | 1.852 / 2.034 |
+| mesh BLASes | 0.579 / 0.604 | 0.742 / 0.765 |
+| bending | 0.420 / 0.435 | 0.432 / 0.445 |
+| still groups | 1.627 / 1.891 | 1.646 / 1.833 |
+| layout | 0.937 / 0.966 | 0.936 / 0.967 |
+| tables | 1.295 / 1.512 | 1.255 / 1.403 |
+| TLAS instances | 0.071 / 0.076 | 0.073 / 0.084 |
+| recording | 1.902 / 2.177 | 1.976 / 2.335 |
+| **Ray traced scene section** | **9.208** | **9.083** |
+| Materials | 2.116 | 2.296 (+8.5%) |
+| Motion history | 1.853 | 1.945 (+4.9%) |
+| After the frame | 1.120 | 1.173 (+4.8%) |
+| frame thread, all sections | 27.94 | 28.13 |
+| fps, 1% low | 32.55, 30.23 | 32.45, 30.30 |
+| GPU frame | 25.88 | 25.92 |
+
+113,893 traced items both; 13,894 TLAS instances (after). It doesn't pass: the section drops only 0.12 ms (the cloud's field said 0.70), and three sections it doesn't touch rose by more than 3%. Wanted items gained 0.44 ms, but the mesh lookup remembered for a run of one mesh lost 0.16 (Overgrown's items alternate meshes, so the run's branch can't be foreseen, where the cloud's field had runs of 1,550), and the cut-out rows by look saved nothing here. The wanted list also wrote each item's surface slot (36 bytes) twice a frame though nothing read it: about 8 MB of fresh memory a frame, the likeliest cause of the other sections' rise. The second commit took the mesh memo out and kept surfaces only while the Path Traced view reads them; R14b ran again on it. Tables: `/mnt/project-files/perf-results/r14-ray-scene-items.md`, the desktop's `axc-ray-items/target/r14/table.md`.
+
+### R14b: the per-item cut again, at `d38bfbd` (PI-18, #512)
+
+As R14, after `d38bfbd`. Median of the runs' medians, ms:
+
+| | before (`e2e379d`) | after (`d38bfbd`) |
+|---|---:|---:|
+| wanted items | 2.250 | 1.810 |
+| mesh BLASes | 0.555 | 0.741 |
+| tables | 1.285 | 1.271 |
+| recording | 1.873 | 1.927 |
+| all steps | 9.046 | 8.866 |
+| **Ray traced scene section** | **9.048** | **8.986** |
+| Materials, Motion history | 2.138, 1.855 | 2.138, 1.854 |
+| After the frame | 1.044 | 1.111 (+6.4%) |
+| frame thread | 27.696 | 27.674 |
+| fps, 1% low | 32.87, 30.81 | 32.92, 30.81 |
+| GPU frame | 25.75 | 25.87 |
+
+Materials and Motion history are back (the 8 MB of surface slots was their cause), but the mesh step still gives back 0.19 ms of the 0.44 the wanted items save, the section moves 0.06 ms and the frame nothing, and After the frame is 0.07 ms over. So the per-item changes were taken out of #512: it keeps the bench, `TLAS instances` and these records. Tables: `/mnt/project-files/perf-results/r14b-ray-scene-items.md`, the desktop's `axc-ray-items/target/r14b/table.md`.
