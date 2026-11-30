@@ -1308,7 +1308,7 @@ fn bench_project_frame_thread() {
     };
     let mut renderer = TextureRenderer::new(&device, &queue, width, height);
     renderer.set_graphics(&settings);
-    let mut cache = TerrainCache::new();
+    let mut cache = crate::game_terrain_cache();
     let mut frame_number = 0u32;
     for view in views.split(';').filter(|view| !view.trim().is_empty()) {
         let parts: Vec<&str> = view.trim().split(':').collect();
