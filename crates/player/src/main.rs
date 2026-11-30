@@ -1636,6 +1636,8 @@ impl App {
                     "traced moving triangles",
                     stats.ray_tracing.moving_triangles,
                 ),
+                ("traced bundles", u64::from(stats.ray_tracing.bundles)),
+                ("bundles built", u64::from(stats.ray_tracing.bundles_built)),
                 ("traced groups", u64::from(stats.ray_tracing.groups)),
                 (
                     "ray groups built",
