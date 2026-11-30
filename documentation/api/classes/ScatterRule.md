@@ -54,6 +54,12 @@ ScatterRule.Density: number
 
 How many it places per 100 square studs where the ground suits it, at most one per Spacing square. 1 by default.
 
+```lua
+local flowers = workspace.Terrain.Flowers
+flowers.Density = 0.8
+flowers.Seed = 42
+```
+
 #### MinHeight
 
 ```luau
