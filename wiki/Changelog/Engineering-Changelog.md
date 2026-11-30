@@ -13,6 +13,7 @@ Architecture-level changes, newest first. Not every commit: the ones that change
 
 ## 2026-11-30
 
+- **Terrain queries from scripts** (SC2): `Terrain:GetHeightAt`, `GetNormalAt`, `GetSlopeAt`, `IsHoleAt`, `GetMaterialAt`, `GetMaterialWeightsAt`, `GetBiomeAt`, `GetWaterLevelAt` and `IsUnderwater`, over the `terrain` crate's placement and material rules (`docs/terrain.md`).
 - **Scripting coverage** (SC1, `docs/research/scripting-coverage.md`): an audit of what the editor controls against what scripts can reach (every Instance property already was; the gaps are actions such as terrain edits and weather presets); `UserGameSettings` gains every remaining `graphics.json` override (texture budget, ray tracing distance and shadow resolution, shadow LOD, screen-space reflections, camera reflection probe, dynamic resolution's scales).
 - **Terrain macro variation** (realism pass RP4): TerrainLayer `MacroVariation` drifts each layer's colour and roughness in large patches (`docs/terrain.md`).
 - **The camera's reflection probe** (realism pass RP5): a reflection probe that follows the camera, one 128² face of its cube drawn a frame inside the main renderer with the frame's own meshes, textures and pipelines (no second scene), reflected wherever no baked probe's box is; on at Ultra (`camera_reflection_probe`, `docs/rendering/sky.md`).

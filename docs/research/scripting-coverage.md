@@ -29,7 +29,7 @@ Grass (wild grass and weeds), seasons, the tree generator, Character Studio on M
 ## Stages
 
 - **SC1**: this audit; `UserGameSettings` `TextureBudget`, `RayTracingDistance`, `RayTracedShadowResolution` (`Enum.RayTracedShadowResolution`), `ShadowLOD`, `ScreenSpaceReflections`, `CameraReflectionProbe`, `DynamicResolutionMinScale` and `DynamicResolutionMaxScale`; the graphics blocks offer them.
-- **SC2**: Terrain queries: height, normal, material weights, water and holes at a point.
+- **SC2**: Terrain queries: `GetHeightAt`, `GetNormalAt`, `GetSlopeAt`, `IsHoleAt`, `GetMaterialAt`, `GetMaterialWeightsAt`, `GetBiomeAt`, `GetWaterLevelAt`, `IsUnderwater` (`script/src/terrain.rs`).
 - **SC3**: Terrain edits from scripts (sculpt, paint, holes, water, biomes, paths, foliage), sent from the server to clients as region patches (`TerrainData::read_region`/`write_region`).
 - **SC4**: Weather presets from scripts and the weather at a point.
 - **SC5**: API Reference examples for the newer classes and services.
