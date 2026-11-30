@@ -110,3 +110,29 @@ Weather.SurfaceMask: string
 
 Manual interior/exterior surface mask cells painted in the editor (format: "x,z:I;x,z:E"). Overrides automatic sky-visibility detection.
 
+### Functions
+
+#### ApplyPreset
+
+```luau
+Weather:ApplyPreset(name: string, seconds: number?): ()
+```
+
+Sets this Weather to one of the Weather inspector's one-click presets (see GetPresetNames), easing in over the preset's own time or `seconds`, and the Workspace's GlobalWind to its wind. For the sky and weather together, use Lighting:TransitionToPreset; while one runs it keeps setting the Weather.
+
+#### GetPresetNames
+
+```luau
+Weather:GetPresetNames(): { string }
+```
+
+The names ApplyPreset takes: Clear, Drizzle, Rain, Storm, Light Snow, Heavy Snow, Blizzard and Wet After Rain.
+
+#### GetWeatherAt
+
+```luau
+Weather:GetWeatherAt(position: Vector3): { Wetness: number, Snow: number, SnowThickness: number, Rain: number, Snowfall: number, Sheltered: boolean }
+```
+
+How wet and snowy it is at `position`, where this Weather is heading, with the WeatherVolumes there blended in as surfaces show them: Wetness and Snow (0 to 1), SnowThickness (studs), Rain and Snowfall (0 to 1, none where a WeatherVolume keeps them off) and Sheltered. Roofs and painted Interior cells aren't counted (they're found from what's drawn): mark a shelter with a WeatherVolume to know it here.
+
