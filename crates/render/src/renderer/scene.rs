@@ -420,6 +420,7 @@ impl ScenePipeline {
             last_frame: None,
             gpu_wait: Duration::ZERO,
             time_gpu: true,
+            steer: None,
             counts: FrameCounts::default(),
             frozen_view: None,
             culling_bounds: Vec::new(),
@@ -498,11 +499,49 @@ impl ScenePipeline {
     }
 
     /// Uses `settings` from the next frame (see [`Self::set_graphics`]).
+    /// Dynamic resolution's frame (PI-4): takes the GPU's latest time and
+    /// the host's CPU work, and sets the scale the next frame is drawn
+    /// at. `None` while it's off.
+    pub(super) fn steer_resolution(&mut self, cpu_work: Option<Duration>) -> Option<f32> {
+        let dynamic = self.graphics.dynamic_resolution?;
+        let steer = self.steer.as_mut()?;
+        // Dynamic resolution needs the GPU's times, whoever looks at them.
+        self.time_gpu = true;
+        let timer = self.gpu_timer.as_ref();
+        let reading = FrameReading {
+            gpu_ms: timer
+                .and_then(gpu_timer::GpuTimer::last)
+                .map(|time| time.as_secs_f32() * 1000.0),
+            gpu_readings: timer.map_or(0, gpu_timer::GpuTimer::readings),
+            cpu_ms: cpu_work.map(|time| time.as_secs_f32() * 1000.0),
+        };
+        let scale = steer.frame(&dynamic, reading);
+        if scale != self.graphics.render_scale {
+            self.graphics.render_scale = scale;
+            // The scene's targets are made again at the new size (and
+            // TAA's history starts again), the output's stay.
+            self.fit_targets();
+        }
+        Some(scale)
+    }
+
     fn apply_graphics(&mut self, settings: &GraphicsSettings) {
         let old_quality = self.graphics.texture_quality;
         let old_samples = self.graphics.anti_aliasing.samples();
         self.settings = settings.clone();
         self.graphics = settings.effective(&self.capabilities);
+        // Dynamic resolution (PI-4) keeps its scale across new settings,
+        // within their range.
+        match self.graphics.dynamic_resolution {
+            Some(dynamic) => {
+                let steer = self
+                    .steer
+                    .get_or_insert_with(|| ResolutionSteer::new(&dynamic));
+                self.graphics.render_scale =
+                    steer.scale().clamp(dynamic.min_scale, dynamic.max_scale);
+            }
+            None => self.steer = None,
+        }
         // Counted against the budgets in use: new ones start again.
         self.freed_for_budget = 0;
         if !self.graphics.realtime_gi && self.realtime_gi.take().is_some() {
@@ -778,7 +817,11 @@ impl ScenePipeline {
             self.bind_frame();
         }
         let ray_gi_batch = match &mut self.ray_gi {
-            Some(gi) => gi.plan(&self.queue, &self.light_probes, &self.graphics),
+            Some(gi) => gi.plan(
+                (&self.device, &self.queue),
+                (&self.light_probes, &planned_lights.lights),
+                &self.graphics,
+            ),
             None => None,
         };
         // Otherwise, with real-time GI, a few of their probes are traced
@@ -1750,6 +1793,7 @@ impl ScenePipeline {
                 frame_uniform.clock,
             ),
             (&draws, &groups, &self.posing),
+            timer.filter(|timer| timer.splits_ray_steps()),
         );
         cpu.lap(CpuSection::RayScene);
         // Without ray queries, GI's rays walk a scene built in software.
@@ -2175,13 +2219,7 @@ impl ScenePipeline {
         let ray_gi_drawn = if let (Some(gi), Some(batch), Some(scene)) =
             (&mut self.ray_gi, &ray_gi_batch, gi_scene)
         {
-            gi.trace(
-                (&self.device, &self.queue),
-                &mut encoder,
-                scene,
-                batch,
-                &self.light_probes,
-            )
+            gi.trace(&self.device, &mut encoder, scene, batch, &self.light_probes)
         } else {
             false
         };
@@ -2851,12 +2889,16 @@ impl ScenePipeline {
         bindings: &[u32],
     ) -> wgpu::BindGroup {
         let (environment, sky_image) = self.environment.views();
+        let empty = &self.empty_shadow_view;
+        let sun = self.shadow_map.as_ref().map_or(empty, |map| &map.array);
         let entries: Vec<wgpu::BindGroupEntry> = bindings
             .iter()
             .map(|&binding| wgpu::BindGroupEntry {
                 binding,
                 resource: match binding {
                     0 => self.frame_buffer.as_entire_binding(),
+                    1 => wgpu::BindingResource::TextureView(sun),
+                    2 => wgpu::BindingResource::Sampler(&self.shadow_sampler),
                     3 => self.light_buffer.as_entire_binding(),
                     10 => wgpu::BindingResource::TextureView(environment),
                     11 => wgpu::BindingResource::Sampler(&self.environment.sampler),
@@ -3050,6 +3092,13 @@ impl ScenePipeline {
         self.ray_gi.as_ref().map(|gi| gi.probes_traced)
     }
 
+    /// How many probes ray traced GI has relit from what their rays last
+    /// found, while it's on.
+    #[cfg(test)]
+    pub(super) fn probes_relit(&self) -> Option<u64> {
+        self.ray_gi.as_ref().map(|gi| gi.probes_relit)
+    }
+
     /// How far lighting.wgsl's `shading_noise` moves the shadow filters'
     /// and contact shadows' per-pixel turn in the next frame
     /// (`Frame::noise.x`). With TAA it's the frame's index (of 64), so the
@@ -3227,6 +3276,11 @@ impl ScenePipeline {
                 .as_ref()
                 .filter(|_| self.time_gpu)
                 .map_or([None; SHADOW_CASCADES], gpu_timer::GpuTimer::last_cascades),
+            ray_step_times: self
+                .gpu_timer
+                .as_ref()
+                .filter(|_| self.time_gpu)
+                .map_or([None; RayStep::COUNT], gpu_timer::GpuTimer::last_ray_steps),
             cascade_casters: counts.cascade_casters,
             cascade_triangles: counts.cascade_triangles,
             cascade_draws: counts.cascade_draws,
@@ -3530,8 +3584,11 @@ impl ScenePipeline {
                 && gpu.version == made.version
                 && made.indices.len() > gpu.index_count as usize
             {
-                gpu.indices =
-                    index_buffer(&self.device, "mesh", bytemuck::cast_slice(&made.indices));
+                gpu.indices = index_buffer(
+                    &self.device,
+                    "mesh",
+                    &index_bytes(&made.indices, gpu.index_format),
+                );
                 gpu.cap_index_count = made.indices.len() as u32;
                 gpu._bytes = self
                     .mesh_bytes
@@ -3603,10 +3660,9 @@ impl ScenePipeline {
                 }
             }
         }
-        for draw in draws {
-            if let Some(shader) = &draw.item.material.surface_shader {
-                self.prepare_surface_shader(shader);
-            }
+        // Each surface shader once, not each draw's item read again.
+        for &shader in &uses.surface_shaders {
+            self.prepare_surface_shader(shader);
         }
         for item in &list.items {
             if let Some(surface) = &item.material.terrain {
@@ -4362,12 +4418,13 @@ fn create_white_occlusion(device: &wgpu::Device, queue: &wgpu::Queue) -> wgpu::T
         usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
         view_formats: &[],
     });
+    // Open, with no bent normal (ssao.wgsl's `OPEN`).
     queue.write_texture(
         texture.as_image_copy(),
-        &[255],
+        &[255, 128, 128, 255],
         wgpu::TexelCopyBufferLayout {
             offset: 0,
-            bytes_per_row: Some(1),
+            bytes_per_row: Some(4),
             rows_per_image: Some(1),
         },
         wgpu::Extent3d {

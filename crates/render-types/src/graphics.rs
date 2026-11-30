@@ -9,6 +9,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::DynamicResolution;
+
 /// A quality preset. Each sets every graphics setting that has no override.
 #[derive(
     Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize,
@@ -234,9 +236,10 @@ impl AntiAliasing {
 pub enum AmbientOcclusion {
     /// No darkening, and no prepass or ambient occlusion targets.
     Off,
-    /// 8 samples per pixel.
+    /// Horizons along 2 lines across the screen per pixel, 3 steps each
+    /// way (12 depth reads).
     Low,
-    /// 16 samples per pixel.
+    /// Horizons along 3 lines, 4 steps each way (24 depth reads).
     High,
 }
 
@@ -255,8 +258,9 @@ impl AmbientOcclusion {
         }
     }
 
-    /// How many points around each pixel are tested for what hides it: 0
-    /// when it's off.
+    /// How many points around each pixel the classic occlusion (before
+    /// RP1, `AXCENITY_NO_GROUNDING`) tests for what hides it: 0 when it's
+    /// off.
     pub fn samples(self) -> u32 {
         match self {
             AmbientOcclusion::Off => 0,
@@ -572,17 +576,19 @@ impl RayTracedReflections {
 /// probes traced with rays each frame, in place of real-time GI's drawn
 /// faces, so bounced light follows the sun, lamps, sky and moving things
 /// within a second. Traced with the GPU's ray queries, or in software on a
-/// GPU without them (RL3; slower). Ordered from cheapest to dearest.
+/// GPU without them (RL3; slower). A quarter of the probes updated each
+/// frame are traced; the rest are relit from what their rays found when
+/// last traced, with no rays (RP2). Ordered from cheapest to dearest.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub enum RayTracedGlobalIllumination {
     /// Light probes keep their bakes, or real-time GI's drawn faces (as its
     /// own setting says).
     Off,
-    /// 128 probes a frame, 64 rays each.
+    /// 128 probes a frame (32 traced), 64 rays each.
     Low,
-    /// 256 probes a frame, 128 rays each.
+    /// 256 probes a frame (64 traced), 128 rays each.
     Medium,
-    /// 512 probes a frame, 256 rays each.
+    /// 512 probes a frame (128 traced), 256 rays each.
     High,
 }
 
@@ -603,7 +609,7 @@ impl RayTracedGlobalIllumination {
         }
     }
 
-    /// Probes traced each frame: 0 when off.
+    /// Probes updated each frame, traced or relit: 0 when off.
     pub fn probes_per_frame(self) -> u32 {
         match self {
             RayTracedGlobalIllumination::Off => 0,
@@ -611,6 +617,13 @@ impl RayTracedGlobalIllumination {
             RayTracedGlobalIllumination::Medium => 256,
             RayTracedGlobalIllumination::High => 512,
         }
+    }
+
+    /// Of those, the most traced with rays each frame (those that have
+    /// moved or never been traced first): a quarter. The rest are relit
+    /// from what their rays last found.
+    pub fn probes_traced_per_frame(self) -> u32 {
+        self.probes_per_frame() / 4
     }
 
     /// Rays traced from each probe: 0 when off.
@@ -790,6 +803,11 @@ pub struct GraphicsSettings {
     /// always drawn at the output's size.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub render_scale: Option<f32>,
+    /// Dynamic resolution (PI-4, off unless set): a frame rate the render
+    /// scale moves to hold between its lowest and highest, while the GPU
+    /// is what holds frames back. In place of `render_scale` while on.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dynamic_resolution: Option<DynamicResolution>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub texture_quality: Option<TextureQuality>,
     /// The most GPU memory textures may take, in megabytes (MiB). Over it,
@@ -1354,11 +1372,22 @@ impl GraphicsSettings {
             );
         }
         let texture_budget = u64::from(self.texture_budget_on(capabilities)) * 1024 * 1024;
+        let dynamic_resolution = self.dynamic_resolution.map(|dynamic| dynamic.checked());
+        if dynamic_resolution.is_some() && !capabilities.timestamp_queries {
+            notes.push(
+                "Dynamic resolution is off: this GPU can't time its frames, so the render scale \
+                 stays where it is."
+                    .to_owned(),
+            );
+        }
+        let dynamic_resolution = dynamic_resolution.filter(|_| capabilities.timestamp_queries);
         EffectiveGraphics {
             shadow_quality,
             shadow_distance: self.shadow_distance(),
             post_processing: self.post_processing(),
-            render_scale: self.render_scale(),
+            render_scale: dynamic_resolution
+                .map_or(self.render_scale(), |dynamic| dynamic.max_scale),
+            dynamic_resolution,
             texture_quality: self.texture_quality(),
             texture_budget,
             mesh_budget: texture_budget / MESH_BUDGET_SHARE,
@@ -1470,8 +1499,12 @@ pub struct EffectiveGraphics {
     pub shadow_distance: f32,
     pub post_processing: bool,
     /// The scene's size as a fraction of the output's. A scene too big for
-    /// the GPU's textures is drawn at the largest size it can hold.
+    /// the GPU's textures is drawn at the largest size it can hold. Under
+    /// dynamic resolution, the highest it may be (where it starts).
     pub render_scale: f32,
+    /// Dynamic resolution's setting, checked (`DynamicResolution::checked`),
+    /// or `None` while it's off or the GPU can't time its frames.
+    pub dynamic_resolution: Option<DynamicResolution>,
     pub texture_quality: TextureQuality,
     /// The most bytes textures may take on the GPU.
     pub texture_budget: u64,
@@ -1988,6 +2021,11 @@ mod tests {
             shadow_distance: Some(80.0),
             post_processing: Some(false),
             render_scale: Some(0.5),
+            dynamic_resolution: Some(DynamicResolution {
+                target_fps: 90.0,
+                min_scale: 0.6,
+                max_scale: 1.2,
+            }),
             texture_quality: Some(TextureQuality::Quarter),
             texture_budget: Some(300),
             anti_aliasing: Some(AntiAliasing::Fxaa),
@@ -2533,6 +2571,11 @@ mod tests {
             RayTracedGlobalIllumination::ALL.map(RayTracedGlobalIllumination::probes_per_frame),
             [0, 128, 256, 512]
         );
+        assert_eq!(
+            RayTracedGlobalIllumination::ALL
+                .map(RayTracedGlobalIllumination::probes_traced_per_frame),
+            [0, 32, 64, 128]
+        );
     }
 
     #[test]
@@ -2634,6 +2677,7 @@ mod tests {
                         shadow_distance: Some(60.0),
                         post_processing: post,
                         render_scale: Some(0.5),
+                        dynamic_resolution: None,
                         texture_quality: Some(TextureQuality::Half),
                         texture_budget: Some(200),
                         anti_aliasing,
@@ -2735,5 +2779,42 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn dynamic_resolution_starts_at_its_highest_and_needs_gpu_times() {
+        let settings = GraphicsSettings {
+            render_scale: Some(0.6),
+            dynamic_resolution: Some(DynamicResolution {
+                target_fps: 1000.0,
+                min_scale: 0.7,
+                max_scale: 1.25,
+            }),
+            ..GraphicsSettings::default()
+        };
+        let timed = Capabilities {
+            timestamp_queries: true,
+            ..Capabilities::default()
+        };
+        let effective = settings.effective(&timed);
+        let dynamic = effective.dynamic_resolution.unwrap();
+        assert_eq!(dynamic.target_fps, 360.0, "checked");
+        assert_eq!(
+            effective.render_scale, 1.25,
+            "its highest, not the fixed scale"
+        );
+        let untimed = Capabilities {
+            timestamp_queries: false,
+            ..Capabilities::default()
+        };
+        let effective = settings.effective(&untimed);
+        assert_eq!(effective.dynamic_resolution, None);
+        assert_eq!(effective.render_scale, 0.6, "the fixed scale stays");
+        assert!(
+            effective
+                .notes
+                .iter()
+                .any(|note| note.contains("Dynamic resolution"))
+        );
     }
 }

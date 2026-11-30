@@ -178,7 +178,7 @@ fn grid(ui: &mut egui::Ui, images: &[TexturePick], current: &str) -> Option<Stri
                                             rect.center(),
                                             egui::Align2::CENTER_CENTER,
                                             icons::IMAGE,
-                                            egui::FontId::proportional(22.0),
+                                            egui::FontId::proportional(theme::size::ICON_XL),
                                             palette.text_muted,
                                         );
                                     }

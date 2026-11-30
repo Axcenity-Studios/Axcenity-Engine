@@ -532,6 +532,21 @@ impl ScriptRuntime {
         self.server.lua.used_memory() + self.client.lua.used_memory()
     }
 
+    /// Game seconds until the soonest timed `task.wait(n)` or
+    /// `task.delay(n)` on either side is due, or `None` while none waits
+    /// (`Scheduler::seconds_to_next`: waits for the next frame are left
+    /// out). A dedicated server resting at its idle rate wakes for it, so
+    /// a timed task is no later than at the tick rate (performance
+    /// initiative PI-1b).
+    pub fn seconds_to_next_task(&self) -> Option<f64> {
+        let server = scheduler::seconds_to_next(&self.server.lua);
+        let client = scheduler::seconds_to_next(&self.client.lua);
+        match (server, client) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (a, b) => a.or(b),
+        }
+    }
+
     /// MeshParts `workspace:Raycast` collides as, matching physics, and the
     /// data tables `DataService` reads. Cloning `assets` shares the same
     /// loaded models and tables. The player and editor Play both call this;

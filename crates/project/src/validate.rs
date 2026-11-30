@@ -525,6 +525,7 @@ impl Scan {
                         Motion::Clip(_) => "clip",
                         Motion::BlendTree(_) => "blend tree",
                         Motion::BlendSpace(_) => "blend space",
+                        Motion::MotionMatching(_) => "motion matching",
                     };
                     let site = Site::StateClip {
                         file: path.clone(),

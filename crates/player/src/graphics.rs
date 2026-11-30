@@ -121,6 +121,11 @@ mod tests {
             shadow_distance: Some(90.0),
             post_processing: Some(false),
             render_scale: Some(1.25),
+            dynamic_resolution: Some(axcenity_render::DynamicResolution {
+                target_fps: 120.0,
+                min_scale: 0.6,
+                max_scale: 1.0,
+            }),
             texture_quality: Some(TextureQuality::Half),
             texture_budget: Some(512),
             anti_aliasing: Some(AntiAliasing::Fxaa),

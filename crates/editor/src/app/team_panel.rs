@@ -205,6 +205,7 @@ pub(crate) fn member_color(color: [u8; 3]) -> egui::Color32 {
 /// A member's initial in a filled circle of their colour.
 fn avatar(ui: &mut egui::Ui, name: &str, color: [u8; 3], size: f32) -> egui::Response {
     let (rect, response) = ui.allocate_exact_size(egui::vec2(size, size), egui::Sense::click());
+    crate::widgets::describe(&response, egui::WidgetType::Button, None, name);
     let fill = member_color(color);
     ui.painter().circle_filled(rect.center(), size * 0.5, fill);
     let initial: String = name.chars().next().unwrap_or('?').to_uppercase().collect();

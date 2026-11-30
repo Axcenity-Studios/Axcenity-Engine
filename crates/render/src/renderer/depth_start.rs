@@ -103,7 +103,7 @@ impl DepthStart {
                 targets: &[],
             }),
             multiview_mask: None,
-            cache: None,
+            cache: crate::pipeline_cache::of(device).as_ref(),
         });
         Self {
             enabled: std::env::var_os("AXCENITY_NO_DEPTH_START").is_none(),

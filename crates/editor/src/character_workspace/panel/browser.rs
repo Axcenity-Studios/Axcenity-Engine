@@ -632,6 +632,7 @@ fn draw_tile(
     let picture_height = (width * 1.25).round();
     let (rect, response) =
         ui.allocate_exact_size(vec2(width, picture_height + 22.0), Sense::click());
+    crate::widgets::describe(&response, egui::WidgetType::Button, None, tile.label);
     let image = egui::Rect::from_min_size(rect.min, vec2(width, picture_height));
     let painter = ui.painter_at(rect);
     painter.rect_filled(image, theme::radius::CARD, palette.inset);
@@ -650,7 +651,7 @@ fn draw_tile(
                 } else {
                     icons::PROHIBIT
                 },
-                egui::FontId::proportional(22.0),
+                egui::FontId::proportional(theme::size::ICON_XL),
                 palette.text_muted,
             );
         }
@@ -674,8 +675,11 @@ fn draw_tile(
     // Badges along the picture's foot: Draft, Worn.
     let mut x = image.left() + 4.0;
     let mut badge = |text: &str, fill: egui::Color32, colour: egui::Color32| {
-        let galley =
-            painter.layout_no_wrap(text.to_owned(), egui::FontId::proportional(10.5), colour);
+        let galley = painter.layout_no_wrap(
+            text.to_owned(),
+            egui::FontId::proportional(theme::type_scale::CAPTION),
+            colour,
+        );
         let at = egui::pos2(x + 4.0, image.bottom() - 4.0 - galley.size().y - 2.0);
         let back = egui::Rect::from_min_size(at, galley.size()).expand2(vec2(4.0, 2.0));
         painter.rect_filled(back, 3.0, fill);
@@ -705,7 +709,7 @@ fn draw_tile(
     let label = widgets::elided(
         ui,
         tile.label,
-        egui::FontId::proportional(12.0),
+        egui::FontId::proportional(theme::type_scale::SMALL),
         colour,
         width - 4.0,
         1,
@@ -743,7 +747,7 @@ fn draw_tile(
                 } else {
                     icons::STAR
                 },
-                egui::FontId::proportional(15.0),
+                egui::FontId::proportional(theme::size::ICON_MEDIUM),
                 if favourite {
                     palette.accent
                 } else {
