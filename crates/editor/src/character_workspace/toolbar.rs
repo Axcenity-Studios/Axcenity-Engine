@@ -223,7 +223,7 @@ fn name_field(ui: &mut egui::Ui, workspace: &CharacterWorkspace) -> Option<Inten
     None
 }
 
-/// What New offers: for each family (realistic first), a heading
+/// What New offers: for each family (the engine's first), a heading
 /// (`None`), then its whole-character presets, or its default character
 /// when it has none.
 pub(super) fn new_choices(
