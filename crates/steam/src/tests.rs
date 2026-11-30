@@ -206,3 +206,31 @@ fn a_fake_lobby_is_made_entered_and_ends_when_its_last_member_leaves() {
         }]
     );
 }
+
+#[test]
+fn each_systems_library_is_found_in_an_sdk() {
+    let sdk = temp_folder("each-system");
+    for (platform, folder) in [
+        (Platform::Windows, "win64"),
+        (Platform::MacOS, "osx"),
+        (Platform::Linux, "linux64"),
+    ] {
+        let bin = sdk.join("sdk/redistributable_bin").join(folder);
+        std::fs::create_dir_all(&bin).unwrap();
+        std::fs::write(bin.join(platform.library_file_name()), b"library").unwrap();
+    }
+    let places = [sdk.clone()];
+    assert_eq!(
+        find_library_for(&places, Platform::Windows),
+        Some(sdk.join("sdk/redistributable_bin/win64/steam_api64.dll"))
+    );
+    assert_eq!(
+        find_library_for(&places, Platform::MacOS),
+        Some(sdk.join("sdk/redistributable_bin/osx/libsteam_api.dylib"))
+    );
+    assert_eq!(
+        find_library_for(&places, Platform::Linux),
+        Some(sdk.join("sdk/redistributable_bin/linux64/libsteam_api.so"))
+    );
+    let _ = std::fs::remove_dir_all(&sdk);
+}

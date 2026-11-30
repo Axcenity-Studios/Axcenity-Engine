@@ -143,11 +143,96 @@ fn holes_reach() -> f32 {
     }
 }
 
+/// The steps of [`RayScene::prepare`] on the frame's thread, in the order
+/// they run: together they are the "Ray traced scene" `CpuSection` but for
+/// what `prepare_scene` does around them. Timed while
+/// `AXCENITY_RAY_STEP_TIMES` is set, for `RenderStats::ray_cpu_times`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RayCpuStep {
+    /// Each draw within reach and its tables' rows (`want`, on the
+    /// renderer's threads, then gathered).
+    Wanted,
+    /// Each wanted item's mesh BLAS looked up, new ones made.
+    Meshes,
+    /// Posed and swaying items chosen and bent (`RayScene::bend`).
+    Bending,
+    /// Small still items grouped (`RayScene::group_still`).
+    Groups,
+    /// Slots and TLAS instances laid out, bundles filled.
+    Layout,
+    /// The slots', cut-outs' and surfaces' tables written.
+    Tables,
+    /// The TLAS's instances set.
+    Instances,
+    /// The bending and the builds recorded.
+    Recording,
+    /// Freeing what isn't used and the counts.
+    After,
+}
+
+impl RayCpuStep {
+    pub const COUNT: usize = 9;
+    pub const ALL: [RayCpuStep; Self::COUNT] = [
+        Self::Wanted,
+        Self::Meshes,
+        Self::Bending,
+        Self::Groups,
+        Self::Layout,
+        Self::Tables,
+        Self::Instances,
+        Self::Recording,
+        Self::After,
+    ];
+
+    /// The step's name, as `--bench` prints it.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Wanted => "Ray traced scene: wanted items",
+            Self::Meshes => "Ray traced scene: mesh BLASes",
+            Self::Bending => "Ray traced scene: bending",
+            Self::Groups => "Ray traced scene: still groups",
+            Self::Layout => "Ray traced scene: layout",
+            Self::Tables => "Ray traced scene: tables",
+            Self::Instances => "Ray traced scene: TLAS instances",
+            Self::Recording => "Ray traced scene: recording",
+            Self::After => "Ray traced scene: after",
+        }
+    }
+}
+
+/// Whether [`RayCpuStep`]s are timed (`AXCENITY_RAY_STEP_TIMES`, which
+/// splits the GPU's builds into [`RayStep`]s too).
+fn times_cpu_steps() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("AXCENITY_RAY_STEP_TIMES").is_some())
+}
+
+/// Laps of [`RayCpuStep`]s, or nothing while they aren't timed.
+struct CpuLaps(Option<(std::time::Instant, [std::time::Duration; RayCpuStep::COUNT])>);
+
+impl CpuLaps {
+    fn start(on: bool) -> Self {
+        Self(on.then(|| (std::time::Instant::now(), Default::default())))
+    }
+
+    /// Ends `step`: the time since the last lap is its.
+    fn lap(&mut self, step: RayCpuStep) {
+        if let Some((last, times)) = &mut self.0 {
+            let now = std::time::Instant::now();
+            times[step as usize] += now - *last;
+            *last = now;
+        }
+    }
+}
+
 /// How many items ray tracing saw in a frame, for [`crate::RenderStats`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct RayTracingStats {
-    /// Items in the TLAS.
+    /// Items in the TLAS (its slots).
     pub instances: u32,
+    /// The TLAS's instances: items with one of their own, groups and
+    /// bundles (what wgpu walks each time it builds the TLAS).
+    pub tlas_instances: u32,
     /// Meshes with a built BLAS.
     pub meshes: u32,
     /// Their triangles.
@@ -406,6 +491,9 @@ pub(super) struct RayScene {
     /// Whether every bundle of bent copies is built every frame
     /// (`AXCENITY_BEND_EVERY_FRAME`), not half of them each frame.
     pub(super) bend_every_frame: bool,
+    /// Whether [`RayCpuStep`]s are timed, and the last frame's times.
+    pub(super) times_cpu_steps: bool,
+    pub(super) cpu_steps: Option<[std::time::Duration; RayCpuStep::COUNT]>,
     /// Small still items' groups.
     groups: StillGroups,
     pub(super) stats: RayTracingStats,
@@ -425,6 +513,8 @@ impl RayScene {
             cut_outs: CutOuts::new(device),
             bent: None,
             bend_every_frame: bent_every_frame(),
+            times_cpu_steps: times_cpu_steps(),
+            cpu_steps: None,
             groups: StillGroups::default(),
             stats: RayTracingStats::default(),
         }
@@ -470,6 +560,7 @@ impl RayScene {
         mesh: impl Fn(MeshKey) -> Option<&'a GpuMesh> + Sync,
         steps: Option<&GpuTimer>,
     ) {
+        let mut laps = CpuLaps::start(self.times_cpu_steps);
         if !surfaces {
             self.surfaces = None;
         }
@@ -583,6 +674,8 @@ impl RayScene {
             wanted_posable.push(one.posable);
         }
 
+        laps.lap(RayCpuStep::Wanted);
+
         // New or changed meshes get a BLAS, built within the budget.
         let mut budget = BLAS_TRIANGLES_PER_FRAME;
         let mut to_build: Vec<(BlasKey, &'a GpuMesh)> = Vec::new();
@@ -644,6 +737,7 @@ impl RayScene {
 
         // The frame's slots: items whose BLAS is (or is being) built.
         let in_slots: Vec<usize> = (0..wanted.len()).filter(|&index| ready[index]).collect();
+        laps.lap(RayCpuStep::Meshes);
         let (in_slots, moved, sways, posed_left_out) = self.bend(
             (device, queue),
             in_slots,
@@ -651,12 +745,14 @@ impl RayScene {
             (clock, sight, posing),
             frame,
         );
+        laps.lap(RayCpuStep::Bending);
         let grouped = self.group_still(
             (device, queue),
             (&in_slots, &moved, &sways),
             (&wanted, &wanted_distances),
             (frame, camera),
         );
+        laps.lap(RayCpuStep::Groups);
         let laid = lay_out(&in_slots, &moved, &grouped, &wanted, &wanted_distances);
         let moved_of: FxHashMap<usize, Moved> = in_slots
             .iter()
@@ -690,6 +786,7 @@ impl RayScene {
                 }
             }
         }
+        laps.lap(RayCpuStep::Layout);
         let slots: Vec<Slot> = laid
             .order
             .iter()
@@ -728,6 +825,7 @@ impl RayScene {
                 .collect();
             table.write(device, queue, raw);
         }
+        laps.lap(RayCpuStep::Tables);
         let count = slots.len() as u32;
         let instances = laid.instances;
         if instances.len() as u32 > self.capacity {
@@ -781,6 +879,8 @@ impl RayScene {
                 self.tlas[index] = None;
             }
         }
+
+        laps.lap(RayCpuStep::Instances);
 
         // Record the builds: the swaying items' bending, the BLASes, then
         // the TLAS that uses them.
@@ -868,6 +968,7 @@ impl RayScene {
         self.slots = slots;
         self.instances = instances;
         self.built = true;
+        laps.lap(RayCpuStep::Recording);
 
         // Meshes nothing has wanted for a while are freed.
         self.blases
@@ -886,6 +987,7 @@ impl RayScene {
         let built = self.blases.values().filter(|entry| entry.built);
         self.stats = RayTracingStats {
             instances: count,
+            tlas_instances: self.instances.len() as u32,
             meshes: built.clone().count() as u32,
             triangles: built
                 .map(|entry| u64::from(entry.size.index_count.unwrap_or(0) / 3))
@@ -906,6 +1008,8 @@ impl RayScene {
             grouped,
             groups_built,
         };
+        laps.lap(RayCpuStep::After);
+        self.cpu_steps = laps.0.map(|(_, times)| times);
     }
 
     /// Builds this frame's posed items from their posed corners (`posing`)
