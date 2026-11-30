@@ -845,6 +845,13 @@ pub struct GraphicsSettings {
     /// say something stands over the way it leaves. On at High and Ultra.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub screen_space_reflections: Option<bool>,
+    /// A reflection probe that follows the camera, one face of its cube
+    /// drawn a frame with the frame's own meshes and textures, reflected
+    /// where no reflection probe's box is: a canopy or an eave hides the
+    /// sky in it, where the sky's own image showed white (RP5). Needs the
+    /// environment maps (reflection quality Medium or more). On at Ultra.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub camera_reflection_probe: Option<bool>,
     /// Light probe volumes kept up to date as the world's light changes,
     /// a few probes each frame. Off at every preset.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1065,6 +1072,13 @@ impl GraphicsSettings {
     pub fn screen_space_reflections(&self) -> bool {
         self.screen_space_reflections
             .unwrap_or(self.quality >= Quality::High)
+    }
+
+    /// Whether a reflection probe follows the camera: the override, or the
+    /// preset's (on at Ultra).
+    pub fn camera_reflection_probe(&self) -> bool {
+        self.camera_reflection_probe
+            .unwrap_or(self.quality >= Quality::Ultra)
     }
 
     /// Whether light probe volumes are traced again as the light changes:
@@ -1410,6 +1424,9 @@ impl GraphicsSettings {
             contact_shadows: self.contact_shadows(),
             shadow_lod: self.shadow_lod(),
             screen_space_reflections,
+            // It is drawn into the environment maps' probe array.
+            camera_reflection_probe: self.camera_reflection_probe()
+                && reflection_quality.map().is_some(),
             realtime_gi,
             realtime_gi_tier: self.realtime_gi_tier(),
             volumetric_fog,
@@ -1534,6 +1551,9 @@ pub struct EffectiveGraphics {
     /// Whether smooth surfaces reflect what's on the screen (needs the
     /// prepass's depth and normals, and compute shaders).
     pub screen_space_reflections: bool,
+    /// Whether a reflection probe follows the camera (needs the
+    /// environment maps).
+    pub camera_reflection_probe: bool,
     /// Whether light probe volumes are traced again as the light changes.
     pub realtime_gi: bool,
     /// How much real-time GI traces each frame while it's on.
@@ -2045,6 +2065,7 @@ mod tests {
             contact_shadows: Some(true),
             shadow_lod: Some(false),
             screen_space_reflections: Some(true),
+            camera_reflection_probe: Some(true),
             realtime_gi: Some(true),
             volumetric_fog: Some(false),
             cloud_quality: Some(CloudQuality::Low),
@@ -2286,6 +2307,37 @@ mod tests {
             assert!(tier.probes_per_frame <= RealtimeGiTier::MAX_PROBES_PER_FRAME);
             last = work;
         }
+    }
+
+    #[test]
+    fn the_camera_reflection_probe_is_on_at_ultra_and_needs_the_environment_maps() {
+        let preset = |quality| GraphicsSettings::preset(quality).camera_reflection_probe();
+        assert_eq!(Quality::ALL.map(preset), [false, false, false, true]);
+        let effective = |settings: GraphicsSettings| {
+            settings
+                .effective(&Capabilities::default())
+                .camera_reflection_probe
+        };
+        assert!(effective(GraphicsSettings::preset(Quality::Ultra)));
+        assert!(effective(GraphicsSettings {
+            camera_reflection_probe: Some(true),
+            ..GraphicsSettings::preset(Quality::Medium)
+        }));
+        assert!(!effective(GraphicsSettings {
+            camera_reflection_probe: Some(false),
+            ..GraphicsSettings::preset(Quality::Ultra)
+        }));
+        // Without environment maps there's no probe array to draw it into.
+        assert!(!effective(GraphicsSettings {
+            reflection_quality: Some(ReflectionQuality::Low),
+            ..GraphicsSettings::preset(Quality::Ultra)
+        }));
+        // Saved only when set.
+        let json = serde_json::to_string(&GraphicsSettings::default()).unwrap();
+        assert!(!json.contains("camera_reflection_probe"), "{json}");
+        let read: GraphicsSettings =
+            serde_json::from_str(r#"{"camera_reflection_probe":false}"#).unwrap();
+        assert_eq!(read.camera_reflection_probe, Some(false));
     }
 
     #[test]
@@ -2697,6 +2749,7 @@ mod tests {
                         contact_shadows: post,
                         shadow_lod: post,
                         screen_space_reflections: post,
+                        camera_reflection_probe: post,
                         realtime_gi: post,
                         volumetric_fog: post,
                         cloud_quality: Some(CloudQuality::Medium),
@@ -2742,6 +2795,9 @@ mod tests {
                         assert!(
                             effective.screen_space_reflections
                                 <= settings.screen_space_reflections()
+                        );
+                        assert!(
+                            effective.camera_reflection_probe <= settings.camera_reflection_probe()
                         );
                         assert!(effective.realtime_gi <= settings.realtime_gi());
                         assert!(effective.volumetric_fog <= settings.volumetric_fog());

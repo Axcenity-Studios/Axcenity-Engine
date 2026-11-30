@@ -43,7 +43,15 @@ pub(super) struct Probes {
     drawn: Vec<ProbeRaw>,
     /// How many bakes have been filtered into a layer, for tests.
     pub(super) filters: u32,
+    /// The camera's reflection probe's layer (renderer/camera_probe.rs),
+    /// and whether it was given that layer this frame (what it held is
+    /// gone), while it's drawn.
+    camera_layer: Option<(u32, bool)>,
 }
+
+/// What [`ProbeMaps::layers`] holds in the camera's probe's layer: no
+/// bake's key (they're hashes of the bake's pixels).
+const CAMERA_PROBE: u64 = u64::MAX;
 
 struct ProbeMaps {
     /// Each face's size.
@@ -89,6 +97,7 @@ impl Probes {
             }),
             drawn: Vec::new(),
             filters: 0,
+            camera_layer: None,
         }
     }
 
@@ -96,25 +105,28 @@ impl Probes {
     /// a usable bake) and makes sure each is filtered into a layer, filtering
     /// only bakes not already there. The array is made, resized or freed to
     /// fit them at `quality`. True when it was, so the frame's bindings must
-    /// be made again.
+    /// be made again. With `camera_probe`, one layer is kept for the
+    /// camera's reflection probe too ([`Probes::camera_layer`]), and one
+    /// fewer box is drawn.
     pub(super) fn prepare(
         &mut self,
         (device, queue): (&wgpu::Device, &wgpu::Queue),
         environment: &Environment,
         probes: &[ReflectionProbe],
         camera: Vec3,
-        (quality, max_texture_size): (ReflectionQuality, u32),
+        (quality, max_texture_size, camera_probe): (ReflectionQuality, u32, bool),
     ) -> bool {
         let mut chosen: Vec<&ReflectionProbe> = probes
             .iter()
             .filter(|probe| usable(probe, max_texture_size))
             .collect();
         chosen.sort_by(|a, b| distance_to(a, camera).total_cmp(&distance_to(b, camera)));
-        chosen.truncate(MAX_PROBES);
+        chosen.truncate(MAX_PROBES - usize::from(camera_probe));
         // The smallest first, so a small box inside a big one wins there.
         chosen.sort_by(|a, b| volume(a).total_cmp(&volume(b)));
-        let map = quality.map().filter(|_| !chosen.is_empty());
-        let wanted = map.map(|map| (map.size, chosen.len().next_power_of_two()));
+        let map = quality.map().filter(|_| !chosen.is_empty() || camera_probe);
+        let layers = chosen.len() + usize::from(camera_probe);
+        let wanted = map.map(|map| (map.size, layers.next_power_of_two()));
         let made = self
             .maps
             .as_ref()
@@ -124,10 +136,14 @@ impl Probes {
             self.maps = wanted.map(|(size, layers)| ProbeMaps::new(device, size, layers));
         }
         self.drawn.clear();
+        self.camera_layer = None;
         let (Some(map), Some(maps)) = (map, &mut self.maps) else {
             return rebind;
         };
-        let keys: Vec<u64> = chosen.iter().map(|probe| probe.image.key).collect();
+        let mut keys: Vec<u64> = chosen.iter().map(|probe| probe.image.key).collect();
+        if camera_probe {
+            keys.push(CAMERA_PROBE);
+        }
         for probe in chosen {
             let key = probe.image.key;
             let layer = match maps.layers.iter().position(|held| *held == Some(key)) {
@@ -155,7 +171,41 @@ impl Probes {
             };
             self.drawn.push(raw(probe, layer as u32));
         }
+        if camera_probe {
+            let held = maps
+                .layers
+                .iter()
+                .position(|held| *held == Some(CAMERA_PROBE));
+            let layer = held.unwrap_or_else(|| {
+                maps.layers
+                    .iter()
+                    .position(|held| held.is_none_or(|held| !keys.contains(&held)))
+                    .expect("a free layer")
+            });
+            maps.layers[layer] = Some(CAMERA_PROBE);
+            self.camera_layer = Some((layer as u32, held.is_none()));
+        }
         rebind
+    }
+
+    /// The camera's reflection probe's layer, and whether it was given it
+    /// this frame, while [`Probes::prepare`] kept one.
+    pub(super) fn camera_layer(&self) -> Option<(u32, bool)> {
+        self.camera_layer
+    }
+
+    /// Draws the camera's reflection probe as `probe` this frame, after
+    /// (around) every box, which win inside theirs.
+    pub(super) fn show_camera_probe(&mut self, probe: ProbeRaw) {
+        if self.drawn.len() < MAX_PROBES {
+            self.drawn.push(probe);
+        }
+    }
+
+    /// The array and the samples its quality filters with, while it exists.
+    pub(super) fn array(&self, quality: ReflectionQuality) -> Option<(&wgpu::Texture, u32)> {
+        let maps = self.maps.as_ref()?;
+        Some((&maps.texture, quality.map()?.samples))
     }
 
     /// The frame uniform's probes, and how many there are.
@@ -197,7 +247,10 @@ impl ProbeMaps {
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
             format: ENVIRONMENT_FORMAT,
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+            // Copied into: the camera's reflection probe's whole cube.
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                | wgpu::TextureUsages::TEXTURE_BINDING
+                | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
         });
         let bytes = (0..levels)
@@ -260,9 +313,25 @@ fn volume(probe: &ReflectionProbe) -> f32 {
 }
 
 fn raw(probe: &ReflectionProbe, layer: u32) -> ProbeRaw {
+    box_raw(
+        (probe.center, probe.rotation),
+        probe.half_size,
+        probe.blend_distance,
+        layer,
+    )
+}
+
+/// A box at `center`, turned by `rotation`, `half_size` along its own
+/// axes, fading in over `blend` studs inside its faces, reflecting `layer`.
+pub(super) fn box_raw(
+    (center, rotation): (Vec3, Quat),
+    half_size: Vec3,
+    blend: f32,
+    layer: u32,
+) -> ProbeRaw {
     ProbeRaw {
-        to_box: to_box_rows(probe.center, probe.rotation),
-        extent: probe.half_size.extend(probe.blend_distance).to_array(),
+        to_box: to_box_rows(center, rotation),
+        extent: half_size.extend(blend).to_array(),
         layer: [layer, 0, 0, 0],
     }
 }
