@@ -965,6 +965,12 @@ def main():
     # The feminine frame's joints, as its skin is brought into the pose
     # (the same floor, the same way: `shape_moves`).
     frame_bones = build.shape_bone_offsets(joints, "Frame_Feminine")
+    # And each corner shape's (the frames' muscle, fat and age): the old
+    # body's arms and hands are 5 to 6 cm from the default one's, and
+    # without its joints the fingers turned about bones outside them
+    # (Paul, 2026-11-30: the Elderly preset's fingers looked disfigured).
+    corner_bones = {name: build.shape_bone_offsets(joints, name)
+                    for name in SHAPES if name != "Frame_Feminine" and name in body_shapes}
     build_expressions = set(build.expressions)
     face_parameters = [p for p in build.face_parameters
                        if any(p.get(end) in body_shapes for end in ("low", "high"))]
@@ -1010,6 +1016,7 @@ def main():
     report["face"]["features"], report["face"]["handles"] = face.features_and_handles(
         face_parameters, body_shapes, pieces[0][2], heads)
     report["frame_bones"] = frame_bones
+    report["corner_bones"] = corner_bones
     # Every MakeHuman skin as an image beside the manifest (ADR-0048).
     report["skins"] = skins.write(args.assets, args.out, args.texture_size)
     for left in report["skins"]["left_out"]:

@@ -530,10 +530,32 @@ pub fn resolve(library: &Library, description: &Description) -> Result<Resolved,
             .iter()
             .map(|factor| span(value(&factor.parameter), factor.from, factor.to))
             .product();
-        identity.layers.push(IdentityLayer {
+        let mut layer = IdentityLayer {
             shapes: vec![(corner.shape.clone(), weight)],
             bones: Vec::new(),
-        });
+        };
+        for moved in &corner.bones {
+            let offset = moved.offset.map(|axis| axis * weight);
+            if offset == [0.0; 3] {
+                continue;
+            }
+            layer.bones.push(BoneChange {
+                bone: moved.bone.clone(),
+                offset,
+                scale: 1.0,
+            });
+            let total = bones
+                .entry(moved.bone.clone())
+                .or_insert_with(|| BoneChange {
+                    bone: moved.bone.clone(),
+                    offset: [0.0; 3],
+                    scale: 1.0,
+                });
+            for (sum, axis) in total.offset.iter_mut().zip(offset) {
+                *sum += axis;
+            }
+        }
+        identity.layers.push(layer);
     }
     for region in &base.regions {
         if let Some(mask) = &region.mask_shape {

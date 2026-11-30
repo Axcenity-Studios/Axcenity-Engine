@@ -1089,3 +1089,80 @@ fn the_human_bases_underwear_goes_under_its_clothes() {
         }
     }
 }
+
+/// Paul, 2026-11-30: "When I select the Elderly preset his fingers look
+/// strange and disfigured." The old body's age shape moves the arms and
+/// hands 4 to 6 cm, and its bones stayed where the default body has them,
+/// so the posed fingers bent about joints outside them. Each corner shape
+/// carries the joints it moves, and the Elderly body's finger bones go
+/// where its fingers are.
+#[test]
+fn the_elderly_body_moves_its_hands_bones_with_its_hands() {
+    let library = read();
+    let base = library.base("axcenity/human").unwrap();
+    for shape in ["Masculine_Age_Old", "Feminine_Age_Old"] {
+        let corner = base
+            .corners
+            .iter()
+            .find(|corner| corner.shape == shape)
+            .unwrap_or_else(|| panic!("{shape} is a corner"));
+        for bone in [
+            "LeftHand",
+            "LeftIndexProximal",
+            "RightLittleDistal",
+            "LeftThumbProximal",
+        ] {
+            let moved = corner
+                .bones
+                .iter()
+                .find(|moved| moved.bone == bone)
+                .unwrap_or_else(|| panic!("{shape} moves {bone}"));
+            let length = moved.offset.iter().map(|a| a * a).sum::<f32>().sqrt();
+            assert!(length > 0.03, "{shape} {bone}: {length} m");
+        }
+    }
+    let elder = &library.presets["axcenity/human-body-elder"];
+    let mut character = Description::new("Old", "axcenity/human");
+    character.items = base.defaults.items.iter().map(WornItem::new).collect();
+    axcenity_avatar::apply_preset(&mut character, elder, &library).unwrap();
+    for frame in [0.0, 1.0] {
+        character.parameters.insert("frame".to_owned(), frame);
+        let resolved = axcenity_avatar::resolve(&library, &character).unwrap();
+        let shape = if frame == 0.0 {
+            "Masculine_Age_Old"
+        } else {
+            "Feminine_Age_Old"
+        };
+        let weight = resolved.shapes[shape];
+        assert!(weight > 0.8, "{shape} at {weight}");
+        let corner = base.corners.iter().find(|c| c.shape == shape).unwrap();
+        // What the age corner adds to a finger bone is in what the
+        // character's bones are moved by.
+        let expected = corner
+            .bones
+            .iter()
+            .find(|moved| moved.bone == "LeftIndexProximal")
+            .unwrap()
+            .offset
+            .map(|axis| axis * weight);
+        let layer = resolved
+            .identity
+            .layers
+            .iter()
+            .find(|layer| layer.shapes.iter().any(|(name, _)| name == shape))
+            .unwrap();
+        let change = layer
+            .bones
+            .iter()
+            .find(|change| change.bone == "LeftIndexProximal")
+            .expect("the age layer moves the finger");
+        for (a, b) in change.offset.iter().zip(expected) {
+            assert!(
+                (a - b).abs() < 1e-5,
+                "{:?} against {expected:?}",
+                change.offset
+            );
+        }
+        assert!(resolved.bones.contains_key("LeftIndexProximal"));
+    }
+}
