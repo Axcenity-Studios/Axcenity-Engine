@@ -22,6 +22,7 @@ mod logs;
 mod preload;
 mod replay_view;
 mod splash;
+mod steam;
 mod watch;
 mod window;
 
@@ -117,6 +118,15 @@ const USAGE: &str = "usage: axcenity-player [--watch] [--dev] [--host [port] [--
                      --replay watches a .replay of the game (Space pauses, Left/Right jump, \
                      Up/Down speed, Tab follows a player)";
 
+/// The player's terrain and draw cache: it groups still parts
+/// (`TerrainCache::set_group_still_parts`, performance PI-16), since
+/// nothing in the player reads the draw list's items by part.
+fn game_terrain_cache() -> axcenity_scene::TerrainCache {
+    let mut cache = axcenity_scene::TerrainCache::new();
+    cache.set_group_still_parts(true);
+    cache
+}
+
 fn main() -> Result<()> {
     axcenity_release::console::attach_parent_console();
     // `--version` (and `--version --json`): this build's version, channel,
@@ -204,6 +214,13 @@ fn main() -> Result<()> {
             Err(err) => log::warn!("could not start the game's log: {err}"),
         }
     }
+    // Steam, if the project names its App ID (SH2), before the window: a
+    // built game Steam didn't start quits here while Steam starts it.
+    let steam = match steam::start(project.manifest.steam.as_ref(), game_path.is_none()) {
+        steam::Start::On(steam) => Some(steam),
+        steam::Start::Off => None,
+        steam::Start::Quit => return Ok(()),
+    };
     // The F9 Developer Console: in a development run, else only when the
     // project turns it on or the player is started with `--dev`.
     let console_allowed = dev_console::console_allowed(
@@ -303,6 +320,10 @@ fn main() -> Result<()> {
     scripts.set_save_folder(data_folder.clone());
     // Who plays, the same each time on this install (Phase 64).
     scripts.set_user_id(axcenity_save::user_id() as f64);
+    // On Steam, the player is their Steam account (SH3).
+    if let Some(steam) = &steam {
+        scripts.set_user_id(f64::from(steam.user().account_id()));
+    }
     // LocalScripts see the saved graphics settings from the start. The
     // GPU's own capabilities replace these guesses once the window opens.
     let unknown_gpu = Capabilities::default();
@@ -357,9 +378,25 @@ fn main() -> Result<()> {
     // project.
     network.set_data_folder(axcenity_save::saves_folder());
     network.set_secure(!arguments.lan);
-    network.set_relay(arguments.relay.clone());
+    // `--relay`, else the relay the game carries (SH1).
+    network.set_relay(
+        arguments
+            .relay
+            .clone()
+            .or_else(|| project.manifest.multiplayer.relay.clone()),
+    );
     // Hosting secured asks the router to forward the port (MP5b).
     network.set_port_mapping(!arguments.no_port_map && arguments.bench.is_none());
+    // Hosted under Steam, players join through Steam (SH3), and also by
+    // address if the project says so.
+    network.set_steam_direct(
+        project
+            .manifest
+            .steam
+            .as_ref()
+            .is_some_and(|app| app.also_direct),
+    );
+    network.set_steam(steam);
     match arguments.network {
         Some(NetworkStart::Host(port)) => {
             let password = arguments.password.clone();
@@ -417,7 +454,7 @@ fn main() -> Result<()> {
     });
     if app.bench.is_some() && std::env::var_os("AXCENITY_BENCH_TIMELINE").is_some() {
         app.bench_counts = Some(
-            "camera x,camera y,camera z,look x,look y,look z,items drawn,triangles,draw calls,shadow casters,seconds,focused,drawn\n"
+            "camera x,camera y,camera z,look x,look y,look z,items drawn,triangles,draw calls,shadow casters,seconds,focused,drawn,render scale\n"
                 .to_owned(),
         );
     }
@@ -903,7 +940,7 @@ impl App {
             stylesheets,
             audio: GameAudio::default(),
             particles: axcenity_scene::Particles::new(),
-            terrain: axcenity_scene::TerrainCache::new(),
+            terrain: game_terrain_cache(),
             region_waits: Vec::new(),
             window: None,
             renderer: None,
@@ -978,7 +1015,7 @@ impl App {
         self.sim.characters = Controllers::default();
         self.sim.agents = Agents::default();
         self.particles = axcenity_scene::Particles::new();
-        self.terrain = axcenity_scene::TerrainCache::new();
+        self.terrain = game_terrain_cache();
         self.sim.animators = Animators::with_ground(axcenity_character::foot_ground);
         self.sim
             .animators
@@ -1586,6 +1623,11 @@ impl App {
                 renderer.gpu_wait(),
             ));
         }
+        // The scale this frame drew at, for the timeline: dynamic
+        // resolution's where it steers, else the settings'.
+        let drawn_scale = renderer
+            .resolution_steering()
+            .map_or(renderer.graphics().render_scale, |(scale, _, _)| scale);
         // Dynamic resolution (PI-4) moves the next frame's scale from the
         // GPU's time and this frame's own work.
         if shown {
@@ -1625,6 +1667,8 @@ impl App {
                     "traced moving triangles",
                     stats.ray_tracing.moving_triangles,
                 ),
+                ("traced bundles", u64::from(stats.ray_tracing.bundles)),
+                ("bundles built", u64::from(stats.ray_tracing.bundles_built)),
                 ("traced groups", u64::from(stats.ray_tracing.groups)),
                 (
                     "ray groups built",
@@ -1651,7 +1695,7 @@ impl App {
             let camera = draw_list.camera;
             let _ = writeln!(
                 counts,
-                "{:.2},{:.2},{:.2},{:.2},{:.2},{:.2},{},{},{},{},{:.4},{},{}",
+                "{:.2},{:.2},{:.2},{:.2},{:.2},{:.2},{},{},{},{},{:.4},{},{},{:.3}",
                 camera.position.x,
                 camera.position.y,
                 camera.position.z,
@@ -1667,7 +1711,8 @@ impl App {
                 // window's state did to its pacing (`docs/benchmarks.md`).
                 self.launched.elapsed().as_secs_f64(),
                 u8::from(self.focused),
-                u8::from(!unseen)
+                u8::from(!unseen),
+                drawn_scale
             );
         }
         self.note_memory();

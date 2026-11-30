@@ -154,6 +154,13 @@ impl ScriptRuntime {
         self.client.set_network_status(is_host, is_connected);
     }
 
+    /// Sets what `NetworkService:GetJoinInfo()` returns on both contexts,
+    /// firing `JoinInfoChanged` where it changed (SH1).
+    pub fn set_join_info(&mut self, world: &mut World, info: &crate::JoinInfo) {
+        self.server.set_join_info(world, info);
+        self.client.set_join_info(world, info);
+    }
+
     /// This device joined a server elsewhere (Phase 64): every script
     /// stops, `world` becomes `replica` (the server's world as it sent it,
     /// see `World::empty_replica`), and `player` (the server's Player for

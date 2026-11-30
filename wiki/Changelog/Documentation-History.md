@@ -12,6 +12,8 @@ Every change to this wiki, newest first: one line each. Keep the five newest als
 
 | Date | Pages | Change | By |
 |---|---|---|---|
+| 2026-11-30 | Engine-Systems/Networking, Architecture/System-Inventory, Reference/Dependencies, Reference/Configuration-Reference | Games hosted and joined over Steam (SH2/SH3): the `steam` crate loaded at run time, `steam:<id>`, Steam accounts as UserId, `libloading` | Claude |
+| 2026-11-30 | ADR-0054, ADR-Index, Engine-Systems/Networking | Player-hosted multiplayer and Steam plan (SH0): Steam loaded at run time, renet over Steam Networking Sockets | Claude |
 | 2026-11-29 | Engine-Systems/Animation | MM6: tag filters, box search (47 µs vs 153 µs brute force on 18k frames), tuning presets | Claude |
 | 2026-11-29 | Engine-Systems/Animation | MM5: motion matching tools (Motion Set section, preview, inspector, matched path overlay) | Claude |
 | 2026-11-29 | Engine-Systems/Animation | Motion Matching state (MM4), measured foot slide on the Quaternius takes | Claude |
@@ -28,6 +30,7 @@ Every change to this wiki, newest first: one line each. Keep the five newest als
 | 2026-11-29 | World streaming, Known bottlenecks, Optimization log | The streaming partition follows the moves log instead of splitting the world again, and a teleport's Instances go over a few frames: worst server frame 42 → 14.5 ms (PI-7) | Claude |
 | 2026-11-29 | Networking | A server resting at its idle rate wakes at once for a packet or the next timed script task (join 0.21 → 0.06–0.08 s), and `--stats` gains mean, p99, overruns, packet wakes and memory change (PI-1b) | Claude |
 | 2026-11-29 | Coding standards, System inventory, Dependencies, Optimization log | The disk pipeline cache on Vulkan (PI-3) and its measurement: no gain on lavapipe, native Vulkan pending; its one `unsafe` call (and the ray query one) listed with the debugger's; `crc32fast` | Claude |
+| 2026-11-29 | Benchmark history | The desktop's R5 to R8 in the performance initiative's baselines (dynamic resolution at 4K, the stress scenes' GPU side, the revision log with falling bodies, the 720p frame-thread cuts); reports name a pinned run's threads apart from the computer's; the timeline keeps each frame's render scale | Claude |
 | 2026-11-29 | Profiling | One performance report format for the editor and `--bench-report` (player, test runner, server) with machine, GPU capabilities, commit and settings, CSV export, and `axcenity-bench-check --compare` (PI-2b) | Claude |
 | 2026-11-29 | Profiling | The Profiler's Reports tab: Record a stretch of Play, saved as JSON and Markdown in `.axcenity/profiles`, compared with the initiative's regression thresholds (PI-2); the initiative's benchmark request form | Claude |
 | 2026-11-29 | Networking, Optimization log, Benchmark history | The dedicated server's frame rate (`--tick-rate`, `--idle-tick-rate`) and hosting numbers in `--stats` (PI-1), measured with 16 bots | Claude |
