@@ -117,10 +117,13 @@ UP = {"from": [0, 1], "to": [0, 1]}
 DOWN = {"from": [0, -1], "to": [0, 1]}
 
 
-def corners(shapes):
+def corners(shapes, bones=None):
     """The corner drivers of the frame's own muscle, fat and age shapes:
     MakeHuman mixes a target per gender, muscle and weight, so each is
-    driven by the product of the sliders it belongs to (section 7)."""
+    driven by the product of the sliders it belongs to (section 7). Each
+    carries the joints its shape moves (`bones`, from `build.py`'s
+    `corner_bones`), so the skin turns about joints that are in it."""
+    bones = bones or {}
     out = []
     for frame, factor in (("Masculine", MASCULINE), ("Feminine", FEMININE)):
         for way, span in (("Up", UP), ("Down", DOWN)):
@@ -131,7 +134,10 @@ def corners(shapes):
                 out.append((f"{frame}_Muscle_{mw}_Fat_{fw}",
                             [factor, {"parameter": "muscle", **ms}, {"parameter": "fat", **fs}]))
         out.append((f"{frame}_Age_Old", [factor, {"parameter": "age", **UP}]))
-    return [{"shape": shape, "factors": factors} for shape, factors in out if shape in shapes]
+    return [{"shape": shape, "factors": factors,
+             **({"bones": [{"bone": b, "offset": o} for b, o in sorted(bones[shape].items())]}
+                if bones.get(shape) else {})}
+            for shape, factors in out if shape in shapes]
 
 
 def base_manifest(data):
@@ -213,7 +219,7 @@ def base_manifest(data):
         "groups": GROUPS + [g for g in FACE_GROUPS + [SKIN_GROUP]
                             if any(p["group"] == g["id"] for p in parameters)],
         "parameters": parameters,
-        "corners": corners(shapes),
+        "corners": corners(shapes, data.get("corner_bones")),
         "regions": [{"id": rid, "label": label, "map_index": k + 1} for k, (rid, label) in enumerate(REGIONS)],
         "slots": SLOTS,
         "sockets": SOCKETS,
