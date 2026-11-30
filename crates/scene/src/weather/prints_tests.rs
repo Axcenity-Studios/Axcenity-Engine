@@ -17,6 +17,7 @@ fn ground(_skip: Option<InstanceId>, paths: &[(Vector3, Vector3)]) -> Vec<Option
             (from.y >= 0.0 && to.y <= 0.0).then(|| SurfaceHit {
                 position: Vector3::new(from.x, 0.0, from.z),
                 normal: Vector3::new(0.0, 1.0, 0.0),
+                leaves: false,
             })
         })
         .collect()
@@ -417,6 +418,57 @@ fn a_posed_characters_feet_print_where_they_are_down() {
 }
 
 #[test]
+fn a_walk_through_deep_snow_leaves_separate_steps_and_no_furrow() {
+    // Snow a stud deep: a foot swinging half a stud over the ground is
+    // still in it.
+    let (mut world, _) = snowy_world(1.0);
+    let (_, [left, right]) = posed_character(&mut world);
+    place_foot(&mut world, left, [-0.4, 0.25, 0.0], 0.0);
+    place_foot(&mut world, right, [0.4, 0.25, 1.5], 0.0);
+    let mut state = state_at(Vec3::new(0.0, 5.0, 0.0));
+    update(&mut state, &world, 0.016);
+    let kept = state.prints.kept();
+
+    // The right foot swings forward low through the snow, and the left one
+    // stays planted: nothing is pressed along the swing.
+    for step in 1..=10 {
+        let z = 1.5 - 0.3 * step as f32;
+        place_foot(&mut world, right, [0.4, 0.75, z], 0.0);
+        update(&mut state, &world, 0.016);
+    }
+    let at = |state: &WeatherState, x: f32, z: f32| state.prints.pressed_at(x, z);
+    for z in [0.6, 0.0, -0.6] {
+        assert_eq!(at(&state, 0.4, z), 0.0, "no furrow at z = {z}");
+    }
+    assert_eq!(state.prints.kept(), kept, "nor any print");
+
+    // It comes down at z = -1.5 and rolls a little forward on it: one
+    // print there, pressed where it was planted, not smeared ahead.
+    place_foot(&mut world, right, [0.4, 0.25, -1.5], 0.0);
+    update(&mut state, &world, 0.016);
+    assert_eq!(state.prints.kept(), kept + 1);
+    for nudge in 1..=3 {
+        place_foot(
+            &mut world,
+            right,
+            [0.4, 0.25, -1.5 - 0.04 * nudge as f32],
+            0.0,
+        );
+        update(&mut state, &world, 0.016);
+    }
+    assert_eq!(state.prints.kept(), kept + 1, "the same step");
+    assert!(at(&state, 0.4, -1.67) > 0.8);
+    // A foot is about 0.78 studs long, most of it ahead of the ankle.
+    assert_eq!(at(&state, 0.4, -2.35), 0.0, "not dragged out ahead");
+    // Between the two steps the snow is untouched.
+    assert_eq!(at(&state, 0.4, 0.6), 0.0);
+    assert!(
+        at(&state, -0.4, -0.17) > 0.8,
+        "the planted left foot's print"
+    );
+}
+
+#[test]
 fn a_block_characters_steps_print_at_its_legs_in_turn() {
     let (mut world, _) = snowy_world(0.5);
     // Insert > Character's block rig: its legs are parts that follow it.
@@ -601,6 +653,7 @@ fn what_stands_in_the_snow_is_no_roof_to_the_ground_under_it() {
                     (from.y >= top && to.y <= top).then(|| SurfaceHit {
                         position: Vector3::new(from.x, top, from.z),
                         normal: Vector3::new(0.0, 1.0, 0.0),
+                        leaves: false,
                     })
                 })
                 .collect()
