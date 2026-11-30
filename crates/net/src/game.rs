@@ -13,7 +13,7 @@ use std::time::Duration;
 
 use axcenity_core::streaming::Settings;
 use axcenity_core::{ClassName, InstanceId, Value, Vector3, World};
-use axcenity_script::{ConsoleRun, LanGame, NetworkRequest, ScriptRuntime, Side};
+use axcenity_script::{ConsoleRun, JoinInfo, LanGame, NetworkRequest, ScriptRuntime, Side};
 
 use crate::discovery::{HostInfo, LanAnswerer, LanSearch};
 use crate::handshake::{GameInfo, Message};
@@ -198,6 +198,9 @@ pub struct Network {
     mapper: Option<PortMapper>,
     /// Hosting: the address the router forwards to the game.
     public_address: Option<std::net::SocketAddr>,
+    /// Hosting on the network: this computer's address on its network and
+    /// the game's port, for LAN players (SH1).
+    lan_address: Option<std::net::SocketAddr>,
     /// Tests' fake routers.
     #[cfg(test)]
     pub(crate) map_gateways: Option<crate::port_map::Gateways>,
@@ -265,6 +268,7 @@ impl Network {
             port_mapping: false,
             mapper: None,
             public_address: None,
+            lan_address: None,
             #[cfg(test)]
             map_gateways: None,
             rejoin_key: 0,
@@ -687,6 +691,9 @@ impl Network {
                 .map_err(|err| format!("Can't host on port {port}: {err}."))?
         };
         let port = server.port().unwrap_or(port);
+        // Without a network, only this computer can join.
+        let ip = crate::port_map::this_computers_address().unwrap_or(std::net::Ipv4Addr::LOCALHOST);
+        self.lan_address = Some(std::net::SocketAddr::from((ip, port)));
         let fingerprint = server.fingerprint().map(str::to_owned);
         let own_player = own_player.then(|| local_name(world, scripts));
         let host = Host::new(
@@ -861,6 +868,34 @@ impl Network {
     /// Hosting through a relay: the game's join code, once it has one.
     pub fn join_code(&self) -> Option<&str> {
         self.join_code.as_deref()
+    }
+
+    /// While hosting on the network: what other players join with
+    /// (`NetworkService:GetJoinInfo()`, SH1). Empty otherwise.
+    pub fn join_info(&self) -> JoinInfo {
+        let Session::Hosting(host) = &self.session else {
+            return JoinInfo::default();
+        };
+        let Some(lan) = self.lan_address.filter(|_| host.server().port().is_some()) else {
+            return JoinInfo::default();
+        };
+        let fingerprint = host.server().fingerprint();
+        let code = self.join_code.as_deref();
+        let link = fingerprint.map(
+            |fingerprint| match (code, &self.relay, self.public_address) {
+                (Some(code), Some(relay), _) => {
+                    crate::secure::join_link(&format!("{relay}/{code}"), fingerprint)
+                }
+                (_, _, Some(public)) => crate::secure::join_link(&public.to_string(), fingerprint),
+                _ => crate::secure::join_link(&lan.to_string(), fingerprint),
+            },
+        );
+        JoinInfo {
+            address: Some(lan.to_string()),
+            public_address: self.public_address.map(|address| address.to_string()),
+            link,
+            code: code.map(display_code),
+        }
     }
 
     /// Joined: how this device reached the host.
@@ -1222,6 +1257,7 @@ impl Network {
             self.apply(world, scripts, event);
         }
         scripts.set_network_status(self.is_hosting(), self.is_hosting() || self.is_joined());
+        scripts.set_join_info(world, &self.join_info());
         self.chat_and_kicks(world, scripts);
         if scripts.is_client_only() && matches!(self.session, Session::Joined(_)) {
             self.smoother.step(world, self.seconds);

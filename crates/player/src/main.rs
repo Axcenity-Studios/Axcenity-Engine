@@ -357,7 +357,13 @@ fn main() -> Result<()> {
     // project.
     network.set_data_folder(axcenity_save::saves_folder());
     network.set_secure(!arguments.lan);
-    network.set_relay(arguments.relay.clone());
+    // `--relay`, else the relay the game carries (SH1).
+    network.set_relay(
+        arguments
+            .relay
+            .clone()
+            .or_else(|| project.manifest.multiplayer.relay.clone()),
+    );
     // Hosting secured asks the router to forward the port (MP5b).
     network.set_port_mapping(!arguments.no_port_map && arguments.bench.is_none());
     match arguments.network {
