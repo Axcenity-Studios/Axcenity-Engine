@@ -63,6 +63,7 @@
 * [Animation](reference/animation.md)
 * [Audio](reference/audio.md)
 * [UI](reference/ui.md)
+* [UI kit: themes and components](reference/ui-kit.md)
 * [Multiplayer and networking](reference/networking.md)
 
 ## Assets and projects
