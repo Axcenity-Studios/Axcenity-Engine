@@ -21,7 +21,9 @@
 //! - `files.rs` — save, scripts, import, and files changed outside the editor
 //! - `assets.rs` — Assets panel drops, prefabs, and imported files
 //! - `asset_fixes.rs` — the Asset Check scan and its fixes
+//! - `advisor.rs` — the Performance Advisor's analysis, its fixes and the Play test it watches
 
+mod advisor;
 mod animator_inspector;
 mod asset_fixes;
 mod asset_refs;
@@ -84,6 +86,7 @@ mod search;
 mod sequencer;
 mod session;
 pub(crate) mod settings;
+mod status_bar;
 
 mod buildings;
 mod collab_conflicts;
@@ -227,6 +230,9 @@ pub struct EditorApp {
     /// Every selected Instance, in the order they were added. The viewport and
     /// Explorer highlight all of them. Ctrl toggles; Shift extends.
     selection: Vec<InstanceId>,
+    /// Background work shown on the status bar (V22), set at the end of
+    /// each frame by `place_busy`.
+    status_busy: Option<toast::Busy>,
     /// What was selected lately, newest first, for the empty Properties
     /// panel, and the world it was selected in (another world's ids mean
     /// nothing here).
@@ -388,6 +394,9 @@ pub struct EditorApp {
     cooker: Option<crate::cooking::Cooker>,
     /// The last asset check, for the Asset Check panel.
     asset_check: AssetCheck,
+    /// The Performance Advisor's last analysis and the Play test it
+    /// watches (`app/advisor.rs`).
+    advisor: crate::advisor::Advisor,
     /// The Tags panel's rename box.
     tags: crate::tags::TagsPanel,
     /// The Layers panel (R16.2), this person's view of the data layers
@@ -610,6 +619,10 @@ pub struct EditorApp {
     capabilities: Option<axcenity_render::Capabilities>,
     /// The graphics adapter, for the About box's diagnostics.
     adapter: Option<String>,
+    /// The driver's compiled pipelines kept on disk where the card offers it
+    /// (Vulkan), opened before the viewport's renderer is made and saved
+    /// when the editor closes (`axcenity_render::pipeline_cache`).
+    pipeline_cache: Option<axcenity_render::pipeline_cache::DiskPipelineCache>,
     /// Debug › Graphics Benchmark: its window, a run, and the last report
     /// (saved between runs).
     benchmark: crate::graphics_benchmark::GraphicsBenchmark,
@@ -691,6 +704,7 @@ impl DockViewer<'_> {
             Pane::Mixer => self.app.mixer_pane(ui),
             Pane::AssetCheck => self.app.asset_check_pane(ui),
             Pane::LodInspector => self.app.lod_inspector_pane(ui),
+            Pane::PerformanceAdvisor => self.app.advisor_pane(ui),
             Pane::BehaviorTree => self.app.behavior_tree_pane(ui),
             Pane::Dialogue => self.app.dialogue_pane(ui),
             Pane::DataTable => self.app.data_table_pane(ui),
@@ -1055,6 +1069,7 @@ impl EditorApp {
             generators: Default::default(),
             selected: None,
             selection: Vec::new(),
+            status_busy: None,
             recent_selections: (0, Vec::new()),
             lod_preview: None,
             version_history: Default::default(),
@@ -1124,6 +1139,7 @@ impl EditorApp {
             cook_textures: false,
             cooker: None,
             asset_check: AssetCheck::default(),
+            advisor: Default::default(),
             tags: crate::tags::TagsPanel::default(),
             layers: Default::default(),
             layer_view: Default::default(),
@@ -1220,6 +1236,7 @@ impl EditorApp {
             graphics: axcenity_render::GraphicsSettings::default(),
             capabilities: None,
             adapter: None,
+            pipeline_cache: None,
             benchmark: Default::default(),
             movie: Default::default(),
             rebuilds: Rebuilds {
@@ -1830,6 +1847,10 @@ impl EditorApp {
             ));
             self.profiler
                 .set_gpu(axcenity_render::gpu_report(&render_state.adapter));
+            self.pipeline_cache = axcenity_render::pipeline_cache::DiskPipelineCache::open(
+                &render_state.device,
+                &info,
+            );
         }
         // Engine code changed: rebuild in the background (debug editors only).
         self.engine_frame(ctx);
@@ -2062,6 +2083,17 @@ impl EditorApp {
                 .frame(egui::Frame::new().fill(palette.app_bg))
                 .show_separator_line(false)
                 .show(ui, |ui| self.toolbar(ui));
+        }
+        // The status bar runs along the bottom, under the dock (V22).
+        if has_project && self.appearance.status_bar {
+            egui::Panel::bottom("status bar")
+                .exact_size(status_bar::HEIGHT)
+                .frame(
+                    egui::Frame::new()
+                        .fill(palette.app_bg)
+                        .inner_margin(egui::Margin::ZERO),
+                )
+                .show(ui, |ui| self.status_bar(ui));
         }
         // Every panel is a tab in the docking area, which fills the rest of
         // the window (see `layout.rs`). Each panel acts on what was done in
@@ -2333,7 +2365,8 @@ impl EditorApp {
                 fraction: progress.done as f32 / progress.total.max(1) as f32,
             }
         });
-        self.toasts.busy = self.engine_busy().or(textures);
+        let busy = self.engine_busy().or(textures);
+        self.place_busy(busy);
         let offer = self.toasts.show(ctx);
         self.follow_offer(offer);
         self.cover_while_finishing(ctx);
@@ -2343,6 +2376,8 @@ impl EditorApp {
 
 #[cfg(test)]
 mod accessibility_tests;
+#[cfg(test)]
+mod advisor_tests;
 #[cfg(test)]
 mod agent_tests;
 #[cfg(test)]

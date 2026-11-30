@@ -697,6 +697,12 @@ pub(crate) struct EmbeddedNote {
     pub(crate) hashes: Vec<u64>,
 }
 
+/// What a note says when every image was cooked or can't be. 2 since
+/// odd-sized images are cooked too (2026-11-29): a note saying 1 left them
+/// RGBA, so its model is looked at once more (its copies are current, so
+/// only those images are cooked).
+const COMPLETE: u64 = 2;
+
 /// Reads a note written by [`mark_embedded_cooked`] at `path`.
 pub(crate) fn read_note_at(path: &Path) -> Option<EmbeddedNote> {
     let bytes = fs::read(path).ok()?;
@@ -714,7 +720,7 @@ pub(crate) fn read_note_at(path: &Path) -> Option<EmbeddedNote> {
             modified: words[1],
             hash: words[2],
         },
-        complete: words[3] == 1,
+        complete: words[3] == COMPLETE,
         hashes: words[4..].to_vec(),
     })
 }
@@ -736,7 +742,8 @@ pub fn mark_embedded_cooked(
     hashes: &[u64],
 ) -> io::Result<()> {
     let mut out = MAGIC.to_vec();
-    for value in [stamp.len, stamp.modified, stamp.hash, u64::from(complete)] {
+    let complete = if complete { COMPLETE } else { 0 };
+    for value in [stamp.len, stamp.modified, stamp.hash, complete] {
         out.extend_from_slice(&value.to_le_bytes());
     }
     for hash in hashes {

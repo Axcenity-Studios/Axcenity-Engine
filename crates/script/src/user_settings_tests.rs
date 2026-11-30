@@ -394,3 +394,41 @@ fn a_game_turns_hardware_ray_tracing_on_for_its_next_start() {
         .expect("the host sees the change");
     assert_eq!(change.ray_tracing, Some(true));
 }
+
+#[test]
+fn dynamic_resolution_is_a_frame_rate_or_nil_for_off() {
+    let mut world = World::new();
+    let mut runtime = ScriptRuntime::new();
+    runtime.set_graphics(&GraphicsSettings::default(), &Capabilities::default());
+    let printed = run(
+        &mut runtime,
+        &mut world,
+        "scripts/dynamic.client.lua",
+        "local s = game:GetService('UserGameSettings')
+        print(s.DynamicResolutionFrameRate)
+        s.DynamicResolutionFrameRate = 5000
+        print(s.DynamicResolutionFrameRate)",
+    );
+    assert_eq!(printed, ["nil", "360"]);
+    let change = runtime.take_graphics_change().unwrap();
+    assert_eq!(
+        change.dynamic_resolution,
+        Some(axcenity_render_types::DynamicResolution {
+            target_fps: 360.0,
+            ..Default::default()
+        })
+    );
+    let printed = run(
+        &mut runtime,
+        &mut world,
+        "scripts/off.client.lua",
+        "local s = game:GetService('UserGameSettings')
+        s.DynamicResolutionFrameRate = nil
+        print(s.DynamicResolutionFrameRate)",
+    );
+    assert_eq!(printed, ["nil"]);
+    assert_eq!(
+        runtime.take_graphics_change().unwrap().dynamic_resolution,
+        None
+    );
+}

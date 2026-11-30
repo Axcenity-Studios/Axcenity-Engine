@@ -30,8 +30,8 @@ use crate::draw_list::{
     DrawList, Shape, Skin, TextureSource, UiDrawItem, UiRectangle, UiText, is_turned,
 };
 use crate::graphics::{
-    Capabilities, EffectiveGraphics, GraphicsSettings, POINT_SHADOW_FACES, ShadowMapSize,
-    read_capabilities,
+    Capabilities, EffectiveGraphics, FrameReading, GraphicsSettings, POINT_SHADOW_FACES,
+    ResolutionSteer, ShadowMapSize, Steering, read_capabilities,
 };
 use crate::mesh::{self};
 use anyhow::{Context, Result};
@@ -45,7 +45,7 @@ use glyphon::{
     TextBounds, TextRenderer as GlyphTextRenderer, Viewport as TextViewport,
 };
 pub use gpu_particles::MAX_GPU_PARTICLES;
-pub use gpu_timer::{DrawnPart, FramePass, PartPass, PartTimes, part_label};
+pub use gpu_timer::{DrawnPart, FramePass, PartPass, PartTimes, RayStep, part_label};
 #[cfg(feature = "debug-views")]
 pub use path_tracer::MOST_PATHS as PATH_TRACED_MOST_PATHS;
 pub use posing::PosingStats;
@@ -124,7 +124,7 @@ use gpu::mip_levels;
 use gpu::{
     DepthUse, create_frame_bind_group, create_instance_buffer, create_material, create_pipeline,
     create_pipeline_for, create_shadow_layers, create_shadow_pipeline, create_shadow_views,
-    create_target_texture, create_texture, drawable_size, index_buffer, shader_module,
+    create_target_texture, create_texture, drawable_size, index_buffer, index_bytes, shader_module,
     target_bytes, update_custom_mesh, upload_custom_mesh_with, upload_mesh, upload_texture,
 };
 use lighting::{
@@ -167,7 +167,18 @@ pub struct Renderer {
     present_wait: Duration,
     /// The card drawing, for performance reports.
     gpu: axcenity_perf_report::Gpu,
+    /// The driver's compiled pipelines kept on disk, where the card offers
+    /// it (Vulkan; `pipeline_cache.rs`), saved after the first frames.
+    pipeline_cache: Option<crate::pipeline_cache::DiskPipelineCache>,
+    /// How long the startup pipelines took to build.
+    pipelines_ms: f64,
+    frames_drawn: u32,
 }
+
+/// The frames after which the window's renderer saves its pipeline cache:
+/// the first frame builds the scene's own pipelines, and a few seconds in
+/// most materials have been seen.
+const SAVE_PIPELINES_AFTER: [u32; 2] = [1, 300];
 
 /// Draws a scene into a texture instead of a window, using a GPU device that
 /// someone else set up. The editor uses this for its viewport: egui owns the
@@ -227,6 +238,10 @@ pub struct RenderStats {
     /// draw (off, or kept from an earlier frame while the far cascades take
     /// turns).
     pub cascade_times: [Option<Duration>; SHADOW_CASCADE_COUNT],
+    /// The GPU's time for each step of building the ray traced scene, in
+    /// [`RayStep::ALL`]'s order, while `AXCENITY_RAY_STEP_TIMES` times
+    /// them apart (`None` otherwise).
+    pub ray_step_times: [Option<Duration>; RayStep::COUNT],
     /// Casters and triangles drawn into each cascade this frame.
     pub cascade_casters: [u32; SHADOW_CASCADE_COUNT],
     pub cascade_triangles: [u64; SHADOW_CASCADE_COUNT],
@@ -392,6 +407,7 @@ impl Renderer {
         // Hardware ray tracing where the GPU has it, for the optional ray
         // traced effects.
         crate::adapters::with_ray_queries(&adapter, &mut descriptor);
+        crate::pipeline_cache::with_pipeline_cache(&adapter, &mut descriptor);
         let (device, queue) = adapter
             .request_device(&descriptor)
             .await
@@ -421,6 +437,8 @@ impl Renderer {
         surface.configure(&device, &config);
         let capabilities = read_capabilities(&device, Some(&adapter.get_info()));
         let gpu = crate::gpu_report(&adapter);
+        let pipeline_cache =
+            crate::pipeline_cache::DiskPipelineCache::open(&device, &adapter.get_info());
         let building = std::time::Instant::now();
         let mut scene =
             ScenePipeline::new(device, queue, config.format, width, height, capabilities);
@@ -428,10 +446,8 @@ impl Renderer {
         // A window's frames are shown: never more than one waiting behind
         // the one the GPU draws (`TextureRenderer::set_one_frame_ahead`).
         scene.one_frame_ahead = true;
-        log::info!(
-            "graphics pipelines ready in {} ms",
-            building.elapsed().as_millis()
-        );
+        let pipelines_ms = building.elapsed().as_secs_f64() * 1000.0;
+        log::info!("graphics pipelines ready in {pipelines_ms:.0} ms");
 
         Ok(Self {
             surface,
@@ -441,6 +457,9 @@ impl Renderer {
             config,
             present_wait: Duration::ZERO,
             gpu,
+            pipeline_cache,
+            pipelines_ms,
+            frames_drawn: 0,
         })
     }
 
@@ -450,11 +469,77 @@ impl Renderer {
         &self.gpu
     }
 
+    /// How long the startup pipelines took to build, in milliseconds.
+    pub fn pipelines_ms(&self) -> f64 {
+        self.pipelines_ms
+    }
+
+    /// What the disk pipeline cache found and wrote; `None` where there's
+    /// none (not Vulkan, or `AXCENITY_PIPELINE_CACHE=off`).
+    pub fn pipeline_cache_stats(&self) -> Option<crate::pipeline_cache::CacheStats> {
+        self.pipeline_cache.as_ref().map(|cache| cache.stats())
+    }
+
+    /// The startup pipelines' build time and what the disk pipeline cache
+    /// found, for a performance report's notes: a cold start and a warm one
+    /// are told apart by it.
+    pub fn pipelines_note(&self) -> String {
+        let cache = match self.pipeline_cache_stats() {
+            Some(stats) => format!(
+                "pipeline cache {} ({:.1} MB)",
+                stats.found.label(),
+                stats.loaded_bytes as f64 / 1e6
+            ),
+            None => "no pipeline cache (not Vulkan, or turned off)".to_owned(),
+        };
+        format!(
+            "startup pipelines built in {:.0} ms, {cache}",
+            self.pipelines_ms
+        )
+    }
+
+    /// Saves the pipeline cache now (on a thread) if pipelines were added,
+    /// for example after a level loads. It's also saved after the first
+    /// frames and when the renderer closes.
+    pub fn save_pipeline_cache(&mut self) {
+        if let Some(cache) = &mut self.pipeline_cache {
+            cache.save();
+        }
+    }
+
     /// Times the GPU's frame and passes (in [`Renderer::stats`]) while on,
     /// where the GPU can take timestamps. Off at first: a timed frame
     /// costs a few tiny GPU passes and a readback.
     pub fn set_gpu_timing(&mut self, on: bool) {
-        self.scene.time_gpu = on;
+        self.scene.time_gpu = on || self.scene.steer.is_some();
+    }
+
+    /// Dynamic resolution (PI-4, `GraphicsSettings::dynamic_resolution`):
+    /// call once a frame after [`render`](Self::render), with the frame's
+    /// CPU work (not its waits for the GPU or the display) where the host
+    /// knows it. Moves the render scale for the next frame and returns
+    /// it, or `None` while dynamic resolution is off. The GPU is timed
+    /// while it's on.
+    pub fn steer_resolution(&mut self, cpu_work: Option<Duration>) -> Option<f32> {
+        self.scene.steer_resolution(cpu_work)
+    }
+
+    /// Dynamic resolution's scale now, why it last stayed or moved, and
+    /// the average scale since [`reset_resolution_average`](Self::reset_resolution_average),
+    /// or `None` while it's off.
+    pub fn resolution_steering(&self) -> Option<(f32, Steering, f32)> {
+        self.scene
+            .steer
+            .as_ref()
+            .map(|steer| (steer.scale(), steer.steering(), steer.average_scale()))
+    }
+
+    /// Starts dynamic resolution's average scale again (a benchmark's
+    /// measured frames start).
+    pub fn reset_resolution_average(&mut self) {
+        if let Some(steer) = &mut self.scene.steer {
+            steer.reset_average();
+        }
     }
 
     /// Whether the GPU can be timed at all.
@@ -674,6 +759,10 @@ impl Renderer {
         self.scene.queue.present(frame);
         self.present_wait += presenting.elapsed();
         self.hidden = false;
+        self.frames_drawn = self.frames_drawn.saturating_add(1);
+        if SAVE_PIPELINES_AFTER.contains(&self.frames_drawn) {
+            self.save_pipeline_cache();
+        }
         Ok(())
     }
 }
@@ -816,6 +905,19 @@ impl TextureRenderer {
     /// See [`Renderer::set_background_uploads`].
     pub fn set_background_uploads(&mut self, on: bool) {
         self.scene.set_background_uploads(on);
+    }
+
+    /// See [`Renderer::steer_resolution`].
+    pub fn steer_resolution(&mut self, cpu_work: Option<Duration>) -> Option<f32> {
+        self.scene.steer_resolution(cpu_work)
+    }
+
+    /// See [`Renderer::resolution_steering`].
+    pub fn resolution_steering(&self) -> Option<(f32, Steering, f32)> {
+        self.scene
+            .steer
+            .as_ref()
+            .map(|steer| (steer.scale(), steer.steering(), steer.average_scale()))
     }
 
     /// See [`Renderer::set_keep_undrawn`].

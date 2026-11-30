@@ -282,6 +282,36 @@ pub struct Manifest {
     /// scene, taken again at each save.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub chosen_picture: bool,
+    /// Multiplayer settings the game carries (player-hosted SH1).
+    #[serde(default)]
+    pub multiplayer: Multiplayer,
+    /// The game on Steam (player-hosted SH2, ADR-0054): without it, Steam
+    /// is never loaded.
+    #[serde(default)]
+    pub steam: Option<SteamApp>,
+}
+
+/// `steam` in the manifest: the game's Steam App ID (not a secret) and how
+/// it hosts there.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct SteamApp {
+    /// The App ID from Steamworks (480 is Valve's test game, Spacewar).
+    pub app_id: u32,
+    /// A game hosted under Steam also opens its UDP port, for players
+    /// without Steam or a LAN party; otherwise it listens on Steam only.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub also_direct: bool,
+}
+
+/// `multiplayer` in the manifest.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Multiplayer {
+    /// The `axcenity-relay` (`"host:port"`) a hosted game gets a join code
+    /// from, and codes are looked up on, unless `--relay` names another.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub relay: Option<String>,
 }
 
 fn default_show_splash() -> bool {
@@ -663,6 +693,8 @@ pub(crate) fn load_project_with(
                 memory_budget: Default::default(),
                 ray_traced_by_default: false,
                 chosen_picture: false,
+                multiplayer: Multiplayer::default(),
+                steam: None,
             }
         }
     };

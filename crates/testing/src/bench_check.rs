@@ -432,6 +432,39 @@ fn scene_folder(scene: &str, options: &Options) -> Result<Option<PathBuf>, Strin
         }
         return Ok(Some(folder));
     }
+    // `stress:<workload>:<level>`, PI-8's scenes.
+    if let Some(rest) = scene.strip_prefix("stress:") {
+        let (workload, level) = rest
+            .split_once(':')
+            .and_then(|(workload, level)| {
+                Some((
+                    axcenity_testing::stress::Workload::from_name(workload)?,
+                    axcenity_testing::stress::Level::from_name(level)?,
+                ))
+            })
+            .ok_or_else(|| format!("{scene}: give stress:<workload>:<level>"))?;
+        let folder =
+            PathBuf::from("target").join(format!("stress-{}-{}", workload.name(), level.name()));
+        if !folder.join("world.json").exists() {
+            let status = binary(
+                "axcenity-test",
+                &[
+                    "--make-stress",
+                    &folder.to_string_lossy(),
+                    "--workload",
+                    workload.name(),
+                    "--level",
+                    level.name(),
+                ],
+            )?
+            .status()
+            .map_err(|err| err.to_string())?;
+            if !status.success() {
+                return Err(format!("couldn't write the {scene} scene"));
+            }
+        }
+        return Ok(Some(folder));
+    }
     // The showcase is made from the owner's Overgrown Carriage, holding
     // the run's camera view; only the camera changes between views.
     if let Some(view) = scene.strip_prefix("showcase:") {

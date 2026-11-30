@@ -290,6 +290,7 @@ impl Bot {
                 axcenity_net::Route::Direct => "direct",
                 axcenity_net::Route::Punched(_) => "punched",
                 axcenity_net::Route::Relayed(_) => "relayed",
+                axcenity_net::Route::Steam => "steam",
             }),
             rejoins: self.network.rejoins(),
             rejoining: self.network.is_rejoining(),

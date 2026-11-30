@@ -10,6 +10,11 @@
 //! frame rate it ran at and whether it was idle, how many frames took more
 //! than twice their budget (spikes), the frame steps that grow with players
 //! (network send, physics, scripts), and CPU and bandwidth per player.
+//!
+//! PI-1b adds the frame's mean and p99, overruns (frames past their
+//! budget, which delay the next), how often a packet woke the server from
+//! its idle rest, and memory against the first interval's, so a slow leak
+//! over hours shows as a growing number.
 
 use std::fs::File;
 use std::io::Write;
@@ -42,6 +47,12 @@ pub struct ServerStats {
     frames: Vec<f64>,
     /// This interval's frames that took more than twice their budget.
     spikes: usize,
+    /// This interval's frames that took more than their budget.
+    overruns: usize,
+    /// This interval's idle rests a packet ended early.
+    woken: usize,
+    /// The memory at the first interval's end, to compare with.
+    first_memory: Option<u64>,
     /// This interval's frames at the idle rate.
     idle_frames: usize,
     /// The slowest rate run this interval (the idle one, if any).
@@ -68,6 +79,9 @@ impl ServerStats {
             since: Instant::now(),
             frames: Vec::new(),
             spikes: 0,
+            overruns: 0,
+            woken: 0,
+            first_memory: None,
             idle_frames: 0,
             lowest_rate: u32::MAX,
             steps: [Duration::ZERO; STEPS.len()],
@@ -76,12 +90,20 @@ impl ServerStats {
         })
     }
 
+    /// A packet ended the server's idle rest early.
+    pub fn woken(&mut self) {
+        self.woken += 1;
+    }
+
     /// After each frame, which took `took` to run (not counting the wait),
     /// at `rate` frames a second, with `laps` its steps.
     pub fn frame(&mut self, took: Duration, laps: &Laps, rate: u32, network: &Network, sim: &Sim) {
         self.frames.push(took.as_secs_f64() * 1000.0);
         if is_spike(took, rate) {
             self.spikes += 1;
+        }
+        if is_overrun(took, rate) {
+            self.overruns += 1;
         }
         if network.is_hosting_nobody() {
             self.idle_frames += 1;
@@ -129,6 +151,15 @@ impl ServerStats {
             .map(|time| time.as_secs_f64() * 1000.0 / count)
             .collect();
         let spikes = std::mem::take(&mut self.spikes);
+        let overruns = std::mem::take(&mut self.overruns);
+        let woken = std::mem::take(&mut self.woken);
+        let mean = frames.iter().sum::<f64>() / count;
+        if self.first_memory.is_none() {
+            self.first_memory = memory;
+        }
+        let memory_change = memory
+            .zip(self.first_memory)
+            .map(|(now, first)| now as i64 - first as i64);
         let idle = std::mem::take(&mut self.idle_frames) as f64 / count;
         let rate = std::mem::replace(&mut self.lowest_rate, u32::MAX);
         self.steps = [Duration::ZERO; STEPS.len()];
@@ -141,12 +172,17 @@ impl ServerStats {
             ),
             None => "CPU not known here".to_owned(),
         };
-        let memory_text = memory
-            .map(|bytes| format!("memory {:.0} MB", bytes as f64 / 1e6))
-            .unwrap_or_else(|| "memory not known here".to_owned());
+        let memory_text = match (memory, memory_change) {
+            (Some(bytes), Some(change)) => format!(
+                "memory {:.0} MB ({:+.1} MB since the first interval)",
+                bytes as f64 / 1e6,
+                change as f64 / 1e6
+            ),
+            _ => "memory not known here".to_owned(),
+        };
         println!(
-            "[{t:6.1} s] {players} players; {fps:.0} frames a second{}, frame p50 {:.2} ms, p95 {:.2}, \
-             max {:.2}, {spikes} over twice their budget; {cpu_text}; {memory_text}; \
+            "[{t:6.1} s] {players} players; {fps:.0} frames a second{}{}, frame mean {mean:.2} ms, p50 {:.2}, \
+             p95 {:.2}, p99 {:.2}, max {:.2}, {overruns} over their budget, {spikes} over twice; {cpu_text}; {memory_text}; \
              network {:.3} ms, send {:.3} ms, physics {:.3} ms, scripts {:.3} ms a frame; \
              round trip p50 {:.0} ms, max {:.0}; loss {:.1}%; sending {:.1} KB/s \
              ({:.1} per player), receiving {:.1} KB/s; {instances} Instances, Lua {:.1} MB; {flags} flags",
@@ -155,8 +191,14 @@ impl ServerStats {
             } else {
                 String::new()
             },
+            if woken > 0 {
+                format!(", woken by a packet {woken} times")
+            } else {
+                String::new()
+            },
             percentile(&frames, 0.5),
             percentile(&frames, 0.95),
+            percentile(&frames, 0.99),
             percentile(&frames, 1.0),
             step_ms[0],
             step_ms[1],
@@ -177,12 +219,17 @@ impl ServerStats {
                 "fps": fps,
                 "idle_share": idle,
                 "lowest_rate": rate,
+                "frame_mean_ms": mean,
                 "frame_p50_ms": percentile(&frames, 0.5),
                 "frame_p95_ms": percentile(&frames, 0.95),
+                "frame_p99_ms": percentile(&frames, 0.99),
                 "frame_max_ms": percentile(&frames, 1.0),
+                "overruns": overruns,
                 "spikes": spikes,
+                "woken_by_packets": woken,
                 "cpu_cores": cores,
                 "memory_bytes": memory,
+                "memory_change_bytes": memory_change,
                 "network_ms": step_ms[0],
                 "network_send_ms": step_ms[1],
                 "physics_ms": step_ms[2],
@@ -204,6 +251,11 @@ impl ServerStats {
 /// A frame that took more than twice its budget at `rate` frames a second.
 fn is_spike(took: Duration, rate: u32) -> bool {
     took.as_secs_f64() * f64::from(rate) > 2.0
+}
+
+/// A frame that took more than its budget: the next one starts late.
+fn is_overrun(took: Duration, rate: u32) -> bool {
+    took.as_secs_f64() * f64::from(rate) > 1.0
 }
 
 /// Cores' worth of CPU used between two readings `seconds` apart.
@@ -271,6 +323,13 @@ mod tests {
             cores_used(Some(Duration::from_secs(1)), Some(Duration::ZERO), 1.0),
             None
         );
+    }
+
+    #[test]
+    fn an_overrun_is_a_frame_over_its_budget() {
+        assert!(!is_overrun(Duration::from_millis(16), 60));
+        assert!(is_overrun(Duration::from_millis(17), 60));
+        assert!(!is_overrun(Duration::from_millis(99), 10));
     }
 
     #[test]

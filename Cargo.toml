@@ -44,6 +44,7 @@ axcenity-updater = { path = "crates/updater", default-features = false }
 axcenity-render = { path = "crates/render" }
 axcenity-render-types = { path = "crates/render-types" }
 axcenity-save = { path = "crates/save" }
+axcenity-steam = { path = "crates/steam" }
 axcenity-samples = { path = "crates/samples" }
 axcenity-scene = { path = "crates/scene" }
 axcenity-script = { path = "crates/script" }
@@ -55,6 +56,7 @@ axcenity-ui = { path = "crates/ui" }
 axcenity-editor-kit = { path = "crates/editor-kit" }
 axcenity-editor-toolbox = { path = "crates/editor-toolbox" }
 axcenity-editor-benchmark = { path = "crates/editor-benchmark" }
+axcenity-editor-advisor = { path = "crates/editor-advisor" }
 axcenity-editor-model-studio = { path = "crates/editor-model-studio" }
 axcenity-editor-node-graph = { path = "crates/editor-node-graph" }
 axcenity-editor-tools = { path = "crates/editor-tools" }
@@ -71,6 +73,8 @@ bytemuck = { version = "1", features = ["derive"] }
 # The local wall clock, for the Console's timestamps. Already built into the
 # editor through rmcp; MIT OR Apache-2.0.
 chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
+# The disk pipeline cache's checksum (`render`). MIT OR Apache-2.0.
+crc32fast = "1.5"
 # The editor's app shell: egui plus its window and wgpu backend. `persistence`
 # remembers the theme, recent projects and window layout between runs. 0.36 is the
 # release built on wgpu 30 and winit 0.30, the versions `render` and `player`
@@ -120,6 +124,9 @@ intel_tex_2 = "0.5"
 texture2ddecoder = "0.1.2"
 kira = "0.12"
 log = "0.4"
+# Loads the developer's own copy of Valve's steam_api library at run time
+# (ADR-0054), so the engine never links or ships it. ISC.
+libloading = "0.8"
 # Decodes the logo PNG for the player's window icon, and writes the editor's
 # project thumbnails. (The editor gets PNG decoding through eframe.)
 png = "0.18"
