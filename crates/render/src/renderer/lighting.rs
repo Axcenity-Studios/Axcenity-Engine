@@ -2567,15 +2567,15 @@ pub(super) fn linear_color([r, g, b]: [f32; 3]) -> Vec3 {
 /// leaf lit from behind glows brightest looking toward the sun through it,
 /// as Unreal's two-sided foliage and real leaves do; before RP8 it was
 /// spread evenly, so a crown looked the same from every side.
-pub(super) const LEAF_FORWARD_SHARE: f32 = 0.5;
+pub(super) const LEAF_FORWARD_SHARE: f32 = 0.7;
 /// How far forward that share goes: Henyey-Greenstein's g, from 0 (every
 /// way alike) toward 1 (straight on).
-pub(super) const LEAF_FORWARD_G: f32 = 0.4;
+pub(super) const LEAF_FORWARD_G: f32 = 0.5;
 /// How far round onto a leaf's sunny side the sun's light still comes
 /// through (in the cosine of the angle, as a wrap): light bends through a
 /// crown's leaves, so a card turned a little toward the sun isn't dark
 /// behind. 0 before RP8.
-pub(super) const LEAF_WRAP: f32 = 0.25;
+pub(super) const LEAF_WRAP: f32 = 0.35;
 
 /// `Frame::leaves`: [`LEAF_FORWARD_SHARE`], [`LEAF_FORWARD_G`],
 /// [`LEAF_WRAP`] and the forward lobe's scale. `AXCENITY_NO_LEAF_LIGHT`
