@@ -88,7 +88,7 @@ pub fn asset_files(world: &World) -> Vec<AssetFile> {
                 .map(str::to_owned)
         };
         match instance.class() {
-            class if class.has_model() => {
+            _ if axcenity_core::csg::uses_model(instance) => {
                 if let Some(mesh_id) = text("MeshId") {
                     add(AssetFile::Model(mesh_id));
                 }

@@ -366,6 +366,126 @@ fn to_terrain_raises_the_ground_to_a_part_s_top_and_removes_it_as_one_step() {
     );
 }
 
+#[test]
+fn mesh_parts_and_unions_negate_cut_and_turn_back_as_they_were() {
+    use axcenity_mesh_edit::{Mesh, write_glb};
+    let folder = copy_of_example("part", "solid-negate-mesh");
+    // A closed ball model, as a MeshPart.
+    let look = axcenity_mesh_edit::GlbMaterial {
+        name: "Stone".into(),
+        base_color: [0.5, 0.5, 0.5, 1.0],
+        metallic: 0.0,
+        roughness: 0.8,
+        emissive: [0.0; 3],
+        blend: false,
+        base_color_texture: None,
+    };
+    std::fs::create_dir_all(folder.join("assets/models")).unwrap();
+    std::fs::write(
+        folder.join("assets/models/ball.glb"),
+        write_glb(
+            &[Mesh::ball(axcenity_render::glam::Vec3::ONE)],
+            std::slice::from_ref(&look),
+            &look,
+        ),
+    )
+    .unwrap();
+    let mut app = EditorApp::new(Some(&folder));
+    let block = part(&mut app, "Block", [8.0, 4.0, 8.0], [0.0, 2.0, 0.0]);
+    let ball = app.world.create(ClassName::MeshPart).unwrap();
+    app.world.set_name(ball, "Ball").unwrap();
+    let v = |[x, y, z]: [f32; 3]| Value::Vector3(axcenity_core::Vector3::new(x, y, z));
+    for (name, value) in [
+        ("MeshId", Value::String("assets/models/ball.glb".into())),
+        ("Size", v([4.0, 4.0, 4.0])),
+        ("Position", v([0.0, 4.0, 0.0])),
+        ("Anchored", Value::Bool(true)),
+        (
+            "CollisionFidelity",
+            app.world
+                .get(ball)
+                .unwrap()
+                .property("CollisionFidelity")
+                .cloned()
+                .unwrap(),
+        ),
+    ] {
+        app.world.set_property(ball, name, value).unwrap();
+    }
+    let workspace = app.world.workspace();
+    app.world.set_parent(ball, Some(workspace)).unwrap();
+    let before = crate::history::snapshot(&app.world, ball);
+
+    // Negated, it's a NegateOperation cut as the ball's model, with the
+    // MeshPart kept inside it.
+    app.select_many(vec![ball]);
+    app.solid_action(SolidAction::Negate);
+    assert_eq!(app.history.undo_label(), Some("Negate 1 parts"));
+    let negate = app.selected.unwrap();
+    let instance = app.world.get(negate).unwrap();
+    assert_eq!(instance.class(), ClassName::NegateOperation);
+    assert_eq!(instance.name(), "Ball");
+    assert_eq!(
+        axcenity_core::csg::negated_model(instance),
+        Some("assets/models/ball.glb")
+    );
+    assert_eq!(instance.children(), [ball]);
+    assert!(axcenity_core::csg::in_union(&app.world, ball));
+
+    // It cuts a crater out of the block.
+    app.select_many(vec![block, negate]);
+    app.solid_action(SolidAction::Union);
+    assert_eq!(app.history.undo_label(), Some("Union 2 parts"));
+    let union = app.selected.unwrap();
+    let mesh_id = app
+        .world
+        .get(union)
+        .unwrap()
+        .property("MeshId")
+        .and_then(Value::as_str)
+        .unwrap()
+        .to_owned();
+    let solid = axcenity_mesh_edit::solid_of(&app.world, &app.assets, union).unwrap();
+    let half_ball = 4.0 / 3.0 * std::f32::consts::PI * 8.0 / 2.0;
+    let volume = solid.mesh.volume();
+    assert!(
+        volume < 256.0 - 0.9 * half_ball && volume > 256.0 - half_ball,
+        "{volume} ({mesh_id})"
+    );
+
+    // Separate, then negating again gives the very same MeshPart back,
+    // moved where the negated one was moved to.
+    app.select_many(vec![union]);
+    app.solid_action(SolidAction::Separate);
+    app.world
+        .set_property(negate, "Position", v([1.0, 4.0, 0.0]))
+        .unwrap();
+    app.select_many(vec![negate]);
+    app.solid_action(SolidAction::Negate);
+    assert_eq!(app.selected, Some(ball));
+    assert!(app.world.get(negate).unwrap().parent().is_none());
+    assert_eq!(app.world.get(ball).unwrap().parent(), Some(workspace));
+    app.world
+        .set_property(ball, "Position", v([0.0, 4.0, 0.0]))
+        .unwrap();
+    assert_eq!(crate::history::snapshot(&app.world, ball), before);
+
+    // A union negates the same way, keeping its parts.
+    let a = part(&mut app, "A", [2.0, 2.0, 2.0], [10.0, 1.0, 0.0]);
+    let b = part(&mut app, "B", [2.0, 2.0, 2.0], [11.0, 1.0, 0.0]);
+    app.select_many(vec![a, b]);
+    app.solid_action(SolidAction::Union);
+    let pair = app.selected.unwrap();
+    app.solid_action(SolidAction::Negate);
+    let negated = app.selected.unwrap();
+    assert_eq!(app.world.get(negated).unwrap().children(), [pair]);
+    assert!(axcenity_core::csg::in_union(&app.world, a));
+    app.solid_action(SolidAction::Negate);
+    assert_eq!(app.selected, Some(pair));
+    assert_eq!(app.world.get(pair).unwrap().children(), [a, b]);
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
 /// Draws `app`'s world from `camera` until the picture stops changing
 /// (models and textures load in the background).
 fn draw(
