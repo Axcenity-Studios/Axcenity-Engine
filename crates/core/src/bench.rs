@@ -410,6 +410,10 @@ pub struct BenchRun {
     /// The drawing's work on the frame's thread, section by section
     /// (the renderer's `CpuSection`s), for a host that draws.
     pub drawing: StageSamples,
+    /// Steps within one of `drawing`'s sections, for a host that times
+    /// them (the ray traced scene's, `AXCENITY_RAY_STEP_TIMES`). Its frame
+    /// is the steps' sum.
+    pub drawing_parts: StageSamples,
     /// Each kept frame's time from its start to its picture being
     /// finished on the GPU, for a host that measures it
     /// ([`BenchRun::record_latency`]).
@@ -448,6 +452,7 @@ impl BenchRun {
             gpu: StageSamples::new(),
             gpu_parts: StageSamples::new(),
             drawing: StageSamples::new(),
+            drawing_parts: StageSamples::new(),
             latency: Vec::new(),
             waits: Vec::new(),
             between: false,
@@ -518,6 +523,16 @@ impl BenchRun {
         if self.seen >= self.warm_up && !self.done() {
             let total = sections.iter().map(|(_, time)| *time).sum();
             self.drawing.record(total, sections);
+        }
+    }
+
+    /// Notes the steps within a drawing section this frame (an empty list
+    /// notes nothing). Like [`BenchRun::record_gpu`], only kept while
+    /// measuring: call it before [`BenchRun::record`].
+    pub fn record_drawing_parts(&mut self, parts: &[(&'static str, Duration)]) {
+        if self.seen >= self.warm_up && !self.done() && !parts.is_empty() {
+            let total = parts.iter().map(|(_, time)| *time).sum();
+            self.drawing_parts.record(total, parts);
         }
     }
 
@@ -669,6 +684,13 @@ impl BenchRun {
                     .table("Drawing on the frame's thread, by section"),
             );
         }
+        if self.drawing_parts.frames() > 0 {
+            text.push_str(
+                &self
+                    .drawing_parts
+                    .table("Within the frame's thread's sections, by step"),
+            );
+        }
         if self.gpu.frames() > 0 {
             text.push_str(&self.gpu.table("GPU, from timestamps"));
         }
@@ -722,6 +744,13 @@ impl BenchRun {
         json.pop();
         if self.drawing.frames() > 0 {
             let _ = write!(json, ",\"drawing\":{}", self.drawing.stages_json());
+        }
+        if self.drawing_parts.frames() > 0 {
+            let _ = write!(
+                json,
+                ",\"drawing_parts\":{}",
+                self.drawing_parts.stages_json()
+            );
         }
         if self.gpu.frames() > 0 {
             let _ = write!(json, ",\"gpu\":{}", self.gpu.stages_json());
@@ -1136,6 +1165,38 @@ mod tests {
             !headless
                 .finish_text("server", "S10k")
                 .contains("Drawing on")
+        );
+    }
+
+    #[test]
+    fn a_sections_steps_get_a_table_of_their_own_only_when_timed() {
+        let mut run = BenchRun::new(0, 2);
+        for _ in 0..2 {
+            run.record_drawing(&[("Ray traced scene", ms(3))]);
+            // Not timed: nothing noted.
+            run.record_drawing_parts(&[]);
+            run.record(&Laps::start());
+        }
+        assert_eq!(run.drawing_parts.frames(), 0);
+        assert!(!run.finish_text("player", "Patch").contains("by step"));
+        let mut run = BenchRun::new(0, 2);
+        for _ in 0..2 {
+            run.record_drawing(&[("Ray traced scene", ms(3))]);
+            run.record_drawing_parts(&[
+                ("Ray traced scene: wanted items", ms(1)),
+                ("Ray traced scene: TLAS instances", ms(2)),
+            ]);
+            run.record(&Laps::start());
+        }
+        assert_eq!(run.drawing_parts.frame_summary().median, ms(3));
+        // The section's own total isn't counted twice.
+        assert_eq!(run.drawing.frame_summary().median, ms(3));
+        let text = run.finish_text("player", "Patch");
+        assert!(text.contains("by step (2 frames)"), "{text}");
+        let json = text.lines().last().unwrap();
+        assert!(
+            json.contains("\"drawing_parts\":[{\"name\":\"Ray traced scene: wanted items\""),
+            "{json}"
         );
     }
 

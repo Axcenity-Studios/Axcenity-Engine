@@ -444,6 +444,28 @@ pub fn set_loading_screen(folder: &Path, loading: &LoadingScreen) -> Result<(), 
     update_manifest(folder, "loading_screen", value)
 }
 
+/// Stores the game's multiplayer settings (`multiplayer`, SH1); the
+/// defaults take the key out.
+pub fn set_multiplayer(folder: &Path, multiplayer: &Multiplayer) -> Result<(), SaveError> {
+    if *multiplayer == Multiplayer::default() {
+        return remove_manifest_key(folder, "multiplayer");
+    }
+    let value = serde_json::to_value(multiplayer).expect("multiplayer settings are plain data");
+    update_manifest(folder, "multiplayer", value)
+}
+
+/// Stores the game's Steam App ID and how it hosts there (`steam`, SH5);
+/// `None` takes the key out, and the game never loads Steam.
+pub fn set_steam(folder: &Path, steam: Option<&SteamApp>) -> Result<(), SaveError> {
+    match steam {
+        Some(steam) => {
+            let value = serde_json::to_value(steam).expect("Steam settings are plain data");
+            update_manifest(folder, "steam", value)
+        }
+        None => remove_manifest_key(folder, "steam"),
+    }
+}
+
 /// Sets one key of the manifest, keeping the rest of the file as it was.
 pub(crate) fn update_manifest(
     folder: &Path,
