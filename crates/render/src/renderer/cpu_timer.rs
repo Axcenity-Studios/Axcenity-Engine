@@ -24,13 +24,16 @@ pub enum CpuSection {
     Casters,
     /// Animated items' joints and shapes.
     Posing,
-    /// What moved since last frame, for motion vectors.
+    /// What moved since last frame, for motion vectors. Worked out beside
+    /// the ray traced scene when a frame traces rays, and then counted in
+    /// [`CpuSection::RayScene`].
     Motion,
     /// The instances written to the GPU.
     Instances,
     /// UI text and quads, particles and the lamps' shadow maps.
     Interface,
-    /// The ray traced scene's tables and builds.
+    /// The ray traced scene's tables and builds (and motion history, worked
+    /// out beside it on another thread).
     RayScene,
     /// Recording every pass's draws.
     Passes,
