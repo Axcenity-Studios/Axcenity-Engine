@@ -1007,6 +1007,9 @@ const LEAF_ROUGHNESS_INSIDE: f32 = 0.9;
 // for it: snow caps a bush.
 const LEAF_SNOW_CROWN: f32 = 0.65;
 const LEAF_SNOW_LIFT: f32 = 0.45;
+// How much less snow a low plant's leaves hold (grass, ferns: thin leaves
+// that bend under it), as a share of what a crown's hold.
+const LEAF_SNOW_LOW: f32 = 0.5;
 // How far a low plant's leaves face up for the light, whichever way their
 // cards face (added to the bent normal before it's made unit length), and
 // the heights in studs between which that fades out: grass and low brush
@@ -1118,6 +1121,18 @@ fn lit_leaf(
         + vec3<f32>(0.0, LEAF_SNOW_LIFT * canopy.openness, 0.0));
     var weather = weathered_lying(in.world_position, lie, false, false, true, -1.0, bent,
         base_color, metalness, rough);
+    // Little snow clings to a blade of grass or a low plant's thin leaves:
+    // half what lies on a crown's.
+    weather.base_color = mix(base_color, weather.base_color,
+        1.0 - LEAF_SNOW_LOW * low * weather.snow);
+    // Snow settled between the blades and round the stems near the ground.
+    let settled = snow_among_blades(in.world_position);
+    if settled > 0.0 {
+        weather.base_color = mix(weather.base_color, SNOW_COLOR, settled);
+        weather.roughness = mix(weather.roughness, SNOW_ROUGHNESS, settled);
+        weather.metalness = mix(weather.metalness, 0.0, settled);
+        weather.snow = max(weather.snow, settled);
+    }
     // A wet leaf has a sheen, never a mirror's shine.
     weather.roughness = max(weather.roughness, min(rough, WET_LEAF_ROUGHNESS));
     // `bent` leans by the crown, not by bumps: no bump shadowing.
