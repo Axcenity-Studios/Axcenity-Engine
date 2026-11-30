@@ -218,3 +218,18 @@ The 2026-11-28 runs had Axcenity and Unity at 2560 × 1405 (GNOME's window) and 
 - **Runs**: as above
 - **Metrics**: the table "Within the frame's thread's sections, by step" (median and p95 of each step), the Ray traced scene section and the frame thread's total, `traced instances` and (after only) `TLAS instances`, fps and 1% low, GPU frame
 - **Output**: a before/after table of the medians; pass when the section drops and no other section or the 1% low gets worse by more than the thresholds (3% median, 5% 1% low)
+
+### R15: more items in still groups, fewer TLAS instances (PI-18)
+
+- **Asked by**: performance initiative (PI-18), 2026-11-30; **for**: [README.md](README.md) PI-18
+- **Why**: R14b left Overgrown Street held by the frame's thread (27.7 ms against a 25.9 ms GPU frame), with 13,894 TLAS instances for 113,893 traced items: only items of at most 256 triangles are grouped, and every other item is a TLAS instance of its own, which the layout, the TLAS's instances and wgpu's recording of its build (1.9 ms) walk every frame. `AXCENITY_RAY_GROUPED_TRIANGLES` raises the limit to see what fewer instances save on both sides, against bigger groups to build again.
+- **Commit or branch**: `perf/ray-grouped-triangles` (record its sha)
+- **Build**: `cargo build --release -p axcenity-player`
+- **Command**: R13's run for Overgrown Street at the spawn and R10's Homestead tour, each with `AXCENITY_RAY_GROUPED_TRIANGLES` unset (256), `1024`, `4096` and `16384`: twice with `AXCENITY_RAY_STEP_TIMES=1` (the frame thread's steps) and once without (the GPU's totals and fps)
+- **Scene and camera**: Overgrown Street at the spawn; Desert Homestead's tour
+- **Resolution**: 2560 × 1373 in a headless mutter, as R9
+- **Graphics settings**: RP2's `gi-high-hw.json`
+- **Warm-up**: `--bench`'s own
+- **Runs**: as above, alternating the limits
+- **Metrics**: `TLAS instances`, `traced groups`, groups built a frame, the frame thread's steps and Ray traced scene section, the frame thread's total, Acceleration structures and Ray traced GI passes, GPU frame, fps and 1% low (and the still-groups step's p95 on the tour)
+- **Output**: one table per scene, a column per limit

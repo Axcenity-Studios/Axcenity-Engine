@@ -31,6 +31,19 @@ use super::{GpuMesh, MeshKey};
 /// Items with at most this many triangles are grouped.
 pub(super) const GROUPED_TRIANGLES: u32 = 256;
 
+/// [`GROUPED_TRIANGLES`], or `AXCENITY_RAY_GROUPED_TRIANGLES` in its place
+/// (a measuring switch: more items grouped means fewer TLAS instances for
+/// wgpu to walk, and bigger groups to build again when they change).
+pub(super) fn grouped_triangles() -> u32 {
+    static LIMIT: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    *LIMIT.get_or_init(|| {
+        std::env::var("AXCENITY_RAY_GROUPED_TRIANGLES")
+            .ok()
+            .and_then(|limit| limit.parse().ok())
+            .unwrap_or(GROUPED_TRIANGLES)
+    })
+}
+
 /// The most triangles built into groups' BLASes in one frame: about 2.6 ms
 /// of the GPU on an RX 9070 XT (2.6 ms a million,
 /// `docs/research/hardware-ray-tracing.md`).

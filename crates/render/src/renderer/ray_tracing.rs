@@ -41,8 +41,8 @@ use super::gpu_timer::{GpuTimer, RayStep};
 use super::posing::Posing;
 use super::ray_cut_outs::{CutOutRaw, CutOuts};
 use super::ray_groups::{
-    GROUP_TRIANGLES_PER_FRAME, GROUPED_TRIANGLES, GroupKey, MIN_GROUP, Member, StillGroups,
-    fold_print, group_cell, grouped_by_item, item_print,
+    GROUP_TRIANGLES_PER_FRAME, GroupKey, MIN_GROUP, Member, StillGroups, fold_print, group_cell,
+    grouped_by_item, grouped_triangles, item_print,
 };
 use super::ray_sway::{
     BENT_TRIANGLES, BentMeshes, BundleKey, POSED_TRIANGLES, PosedKey, SEEN_SWAY_PIXELS, Sight,
@@ -1150,7 +1150,7 @@ impl RayScene {
     /// Groups this frame's small still items (`ray_groups.rs`): those of
     /// `in_slots` (indices into `wanted`, as far as `distances`) neither
     /// `moved` nor swaying where it shows (`sways`), of at most
-    /// [`GROUPED_TRIANGLES`] triangles, and not see-through, by the square
+    /// `grouped_triangles()` triangles, and not see-through, by the square
     /// of ground they stand on. Returns each slot's group, or `None` for one
     /// traced as an instance of its own (not groupable, too few in its
     /// square, or its group waiting to be built).
@@ -1167,6 +1167,7 @@ impl RayScene {
             return grouped;
         }
         let by_item = grouped_by_item();
+        let limit = grouped_triangles();
         // Each slot's group and fingerprint, if it's grouped at all: shared
         // among the renderer's threads.
         let slots: Vec<usize> = (0..in_slots.len()).collect();
@@ -1177,7 +1178,7 @@ impl RayScene {
             }
             let index = in_slots[slot];
             let ((mesh, cut_out), gpu, transform, mask) = wanted[index];
-            if gpu.index_count / 3 > GROUPED_TRIANGLES || mask == MASK_SEE_THROUGH {
+            if gpu.index_count / 3 > limit || mask == MASK_SEE_THROUGH {
                 return None;
             }
             let wide = gpu.index_format == wgpu::IndexFormat::Uint32;
