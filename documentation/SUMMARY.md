@@ -41,6 +41,7 @@
 * [Assets: import and manage](learn/assets.md)
 * [Debugging and performance](learn/debugging-and-performance.md)
 * [Publishing your game](learn/publishing.md)
+* [Multiplayer: host on a player's computer](learn/multiplayer.md)
 
 ## Architecture
 
