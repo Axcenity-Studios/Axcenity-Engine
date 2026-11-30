@@ -929,3 +929,175 @@ fn turning_retained_items_off_draws_from_scratch() {
     draw_checked(&world, &assets, &mut cache, "off");
     assert_eq!(cache.draw_cache.rebuilt_last_frame(), 0, "it isn't used");
 }
+
+/// A cache that groups parts unchanged for two frames, as the player's does
+/// after half a second.
+fn grouping() -> TerrainCache {
+    let mut cache = retained();
+    cache.set_group_still_after(2);
+    cache
+}
+
+/// Every item a list draws, its own and its groups', as text.
+fn all_drawn(list: &DrawList) -> Vec<String> {
+    list.items
+        .iter()
+        .chain(list.chunks.iter().flat_map(|chunk| chunk.items.iter()))
+        .map(|item| format!("{item:?}"))
+        .collect()
+}
+
+/// `kept` draws the same items as `fresh`, with those not in a group in
+/// `fresh`'s order, and the same lights, decals and probes.
+fn assert_same_grouped(kept: &DrawList, fresh: &DrawList, context: &str) {
+    let (mut all_kept, mut all_fresh) = (all_drawn(kept), all_drawn(fresh));
+    all_kept.sort();
+    all_fresh.sort();
+    assert_eq!(
+        all_kept.len(),
+        all_fresh.len(),
+        "{context}: item counts differ"
+    );
+    for (index, (a, b)) in all_kept.iter().zip(&all_fresh).enumerate() {
+        assert_eq!(a, b, "{context}: item {index} by order");
+    }
+    // The list's own items are in the order a walk of the tree gives.
+    let mut fresh_items = fresh.items.iter().map(|item| format!("{item:?}"));
+    for (index, item) in kept.items.iter().enumerate() {
+        let item = format!("{item:?}");
+        assert!(
+            fresh_items.any(|fresh| fresh == item),
+            "{context}: own item {index} out of order"
+        );
+    }
+    let lists_only = |list: &DrawList| DrawList {
+        items: Vec::new(),
+        chunks: Vec::new(),
+        ..list.clone()
+    };
+    assert_same(&lists_only(kept), &lists_only(fresh), context);
+}
+
+#[test]
+fn grouped_frames_draw_what_frames_from_scratch_do_through_random_edits() {
+    let assets = Assets::new(examples().join("mesh"));
+    let mut most_grouped = 0;
+    for seed in 1..=12_u64 {
+        let mut random = Random(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ 0x5157);
+        let mut world = World::new();
+        let mut scene = Scene::default();
+        scene.containers.push(world.workspace());
+        for _ in 0..60 {
+            add_something(&mut world, &mut scene, &mut random);
+        }
+        let mut cache = grouping();
+        for frame in 0..200 {
+            // Quiet stretches, so parts settle into groups between edits.
+            if frame % 20 < 8 {
+                for _ in 0..random.below(5) {
+                    edit(&mut world, &mut scene, &mut random);
+                }
+            }
+            let kept = from_cache(&world, &assets, &mut cache);
+            assert_same_grouped(
+                &kept,
+                &from_scratch(&world, &assets),
+                &format!("seed {seed} frame {frame}"),
+            );
+            most_grouped = most_grouped.max(cache.draw_cache.grouped());
+        }
+    }
+    assert!(most_grouped > 20, "parts were grouped ({most_grouped})");
+}
+
+#[test]
+fn a_still_part_joins_its_group_and_leaves_it_when_it_changes() {
+    let mut world = World::new();
+    let workspace = world.workspace();
+    let parts: Vec<_> = (0..50).map(|_| part(&mut world, workspace)).collect();
+    for (at, &part) in parts.iter().enumerate() {
+        set(
+            &mut world,
+            part,
+            "Position",
+            vector(at as f32 * 10.0, 0.0, 0.0),
+        );
+    }
+    let assets = Assets::default();
+    let mut cache = grouping();
+    let frame = |world: &World, cache: &mut TerrainCache| {
+        let list = from_cache(world, &assets, cache);
+        assert_same_grouped(&list, &from_scratch(world, &assets), "frame");
+        list
+    };
+    for _ in 0..2 {
+        assert_eq!(frame(&world, &mut cache).items.len(), 50, "not yet grouped");
+    }
+    let list = frame(&world, &mut cache);
+    assert!(list.items.is_empty(), "all grouped after two still frames");
+    assert_eq!(cache.draw_cache.grouped(), 50);
+    // 500 studs of parts in squares of 32.
+    assert_eq!(list.chunks.len(), 16);
+    let before = list
+        .chunks
+        .iter()
+        .map(|chunk| chunk.items.clone())
+        .collect::<Vec<_>>();
+    let list = frame(&world, &mut cache);
+    for (chunk, kept) in list.chunks.iter().zip(&before) {
+        assert!(
+            Arc::ptr_eq(&chunk.items, kept),
+            "a still frame shares its groups"
+        );
+    }
+
+    set(&mut world, parts[7], "Position", vector(70.0, 5.0, 0.0));
+    let list = frame(&world, &mut cache);
+    assert_eq!(list.items.len(), 1, "the moved part is drawn on its own");
+    assert_eq!(cache.draw_cache.grouped(), 49);
+    let remade = list
+        .chunks
+        .iter()
+        .zip(&before)
+        .filter(|(chunk, kept)| !Arc::ptr_eq(&chunk.items, kept))
+        .count();
+    assert_eq!(remade, 1, "only its group is made again");
+    for _ in 0..2 {
+        frame(&world, &mut cache);
+    }
+    assert_eq!(cache.draw_cache.grouped(), 50, "and back once it's still");
+}
+
+#[test]
+fn what_streaming_hides_leaves_its_group() {
+    let mut world = World::new();
+    let workspace = world.workspace();
+    for (name, value) in [
+        ("StreamingEnabled", Value::Bool(true)),
+        ("StreamingMinRadius", Value::Number(64.0)),
+        ("StreamingTargetRadius", Value::Number(200.0)),
+    ] {
+        set(&mut world, workspace, name, value);
+    }
+    for x in [0.0, 150.0, 900.0] {
+        let part = part(&mut world, workspace);
+        set(&mut world, part, "Position", vector(x, 0.0, 0.0));
+    }
+    let assets = Assets::default();
+    let mut cache = grouping();
+    let drawn = |world: &World, cache: &mut TerrainCache| {
+        let list = from_cache(world, &assets, cache);
+        all_drawn(&list).len()
+    };
+    cache.streaming.step(&world, Vec3::ZERO, 1.0);
+    for _ in 0..4 {
+        assert_eq!(drawn(&world, &mut cache), 2);
+    }
+    assert_eq!(cache.draw_cache.grouped(), 2);
+    cache
+        .streaming
+        .step(&world, Vec3::new(900.0, 0.0, 0.0), 1.0);
+    assert_eq!(drawn(&world, &mut cache), 1, "a grouped part streamed out");
+    cache.streaming.step(&world, Vec3::ZERO, 1.0);
+    assert_eq!(drawn(&world, &mut cache), 2, "and back");
+}
