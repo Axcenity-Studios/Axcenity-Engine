@@ -1,0 +1,15 @@
+[package]
+name = "axcenity-steam"
+description = "Steam for Axcenity games (player-hosted SH2, ADR-0054): loads the developer's copy of Valve's Steamworks library at run time, with a fake backend for tests."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+libloading.workspace = true
+log.workspace = true
+axcenity-workspace-hack.workspace = true
+
+[lints]
+workspace = true

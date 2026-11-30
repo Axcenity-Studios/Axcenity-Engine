@@ -22,6 +22,7 @@ mod logs;
 mod preload;
 mod replay_view;
 mod splash;
+mod steam;
 mod watch;
 mod window;
 
@@ -213,6 +214,13 @@ fn main() -> Result<()> {
             Err(err) => log::warn!("could not start the game's log: {err}"),
         }
     }
+    // Steam, if the project names its App ID (SH2), before the window: a
+    // built game Steam didn't start quits here while Steam starts it.
+    let steam = match steam::start(project.manifest.steam.as_ref(), game_path.is_none()) {
+        steam::Start::On(steam) => Some(steam),
+        steam::Start::Off => None,
+        steam::Start::Quit => return Ok(()),
+    };
     // The F9 Developer Console: in a development run, else only when the
     // project turns it on or the player is started with `--dev`.
     let console_allowed = dev_console::console_allowed(
@@ -312,6 +320,10 @@ fn main() -> Result<()> {
     scripts.set_save_folder(data_folder.clone());
     // Who plays, the same each time on this install (Phase 64).
     scripts.set_user_id(axcenity_save::user_id() as f64);
+    // On Steam, the player is their Steam account (SH3).
+    if let Some(steam) = &steam {
+        scripts.set_user_id(f64::from(steam.user().account_id()));
+    }
     // LocalScripts see the saved graphics settings from the start. The
     // GPU's own capabilities replace these guesses once the window opens.
     let unknown_gpu = Capabilities::default();
@@ -375,6 +387,16 @@ fn main() -> Result<()> {
     );
     // Hosting secured asks the router to forward the port (MP5b).
     network.set_port_mapping(!arguments.no_port_map && arguments.bench.is_none());
+    // Hosted under Steam, players join through Steam (SH3), and also by
+    // address if the project says so.
+    network.set_steam_direct(
+        project
+            .manifest
+            .steam
+            .as_ref()
+            .is_some_and(|app| app.also_direct),
+    );
+    network.set_steam(steam);
     match arguments.network {
         Some(NetworkStart::Host(port)) => {
             let password = arguments.password.clone();
