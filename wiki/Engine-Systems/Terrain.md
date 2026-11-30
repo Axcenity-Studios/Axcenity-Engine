@@ -4,8 +4,8 @@ type: system
 status: current
 implementation: implemented
 crates: [terrain, core, scene, physics, project, procedural]
-source: [crates/terrain/src/lib.rs, crates/terrain/src/brush.rs, crates/terrain/src/brush/scatter.rs, crates/terrain/src/brush/scatter_mask.rs, crates/project/src/scatter_palettes.rs, crates/terrain/src/generate.rs, crates/terrain/src/tiles.rs, crates/terrain/src/erosion.rs, crates/terrain/src/mesh.rs, crates/terrain/src/files.rs, crates/terrain/src/job.rs, crates/terrain/src/volume.rs, crates/core/src/terrain.rs, crates/scene/src/terrain.rs, crates/scene/src/foliage.rs, crates/procedural/src/terrain_scatter.rs, crates/procedural/src/paths.rs, crates/procedural/src/obstacles.rs, crates/terrain/src/biomes.rs, crates/project/src/world_presets.rs, crates/project/src/terrain_files.rs, crates/scene/src/terrain_water.rs]
-docs: [docs/terrain.md, docs/editor/scatter.md, crates/terrain/CLAUDE.md]
+source: [crates/terrain/src/lib.rs, crates/terrain/src/brush.rs, crates/terrain/src/brush/scatter.rs, crates/terrain/src/brush/scatter_mask.rs, crates/project/src/scatter_palettes.rs, crates/terrain/src/generate.rs, crates/terrain/src/tiles.rs, crates/terrain/src/erosion.rs, crates/terrain/src/mesh.rs, crates/terrain/src/files.rs, crates/terrain/src/job.rs, crates/terrain/src/volume.rs, crates/core/src/terrain.rs, crates/scene/src/terrain.rs, crates/scene/src/foliage.rs, crates/procedural/src/terrain_scatter.rs, crates/procedural/src/paths.rs, crates/procedural/src/obstacles.rs, crates/terrain/src/biomes.rs, crates/project/src/world_presets.rs, crates/project/src/terrain_files.rs, crates/scene/src/terrain_water.rs, crates/scene/src/grass.rs]
+docs: [docs/terrain.md, docs/editor/scatter.md, docs/rendering/grass.md, crates/terrain/CLAUDE.md]
 verified: 2026-11-23
 verified_commit: 428a3e9f
 tags: [system/terrain]
@@ -54,6 +54,8 @@ Since 2026-11-27 a landscape can be **tiles**: several Terrains of the same size
 Since PW3, world presets (`.axworld`, `project/src/world_presets.rs`) save and restore a whole setup: generator settings, the layers, biomes and rules (as prefab JSON, heights scaled to the target terrain) and the water. Six are built in (the editor makes them from its presets); a project's own live in `presets/`.
 
 Since 2026-11-29 (realism pass RP4) each TerrainLayer has `MacroVariation` (0 to 1, default 0.3): `terrain.wgsl`'s `macro_drift` shifts the layer's brightness, saturation and roughness in world-space noise patches about 90 and 25 studs across, so a large field of one layer isn't one flat tone at a distance. `AXCENITY_NO_TERRAIN_COLOUR` turns it off for A/B checks. (Its first build also had `AntiTiling`'s turned copy bring its height, roughness and occlusion along; that tap was most of its 0.26 ms in Desert Homestead's crane view and was dropped.) Old worlds get the default 0.3, so their ground changes a little.
+
+Since 2026-11-30 (foliage plan G1, G2) a Terrain can hold `GrassLayer`s: wild grass with weeds, flowers, seed heads and dead brush, generated on the GPU around the camera each frame and never `DrawItem`s or saved plants ([ADR-0053](../Architecture/Architecture-Decisions/ADR-0053-Foliage-Data-Per-Corner-And-Grass-Generated-On-The-GPU.md)). `scene/src/grass.rs` keeps each layer's ground as a sample grid (height, how much grows by `Layer`, slope and water, holes marked) and remakes only the chunks whose heights, paint or painted water changed; the renderer places tufts in a compute pass and draws 8 indirect draws a pass (`docs/rendering/grass.md`). The Terrain Studio adds layers from presets (Wild Meadow, Lawn, Tall Grass, Dry Steppe, Weedy Field).
 
 ```mermaid
 flowchart LR
