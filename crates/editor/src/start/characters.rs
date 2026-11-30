@@ -113,8 +113,8 @@ impl Shelf {
             .collect();
         self.recent = recent::recent(folder);
         self.packs = packs::packs(folder);
-        // Both families (plan section 0, decision 7), realistic first: each
-        // family's whole-character presets, or its default character.
+        // Each family (the engine's human base first): its whole-character
+        // presets, or its default character.
         let own = presets::read_own(folder);
         let mut cards = Vec::new();
         for base in presets::families(&library) {

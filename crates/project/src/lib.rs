@@ -73,7 +73,7 @@ mod user_templates;
 
 pub use character_library::{
     CHARACTER_LIBRARY_PATH, add_character_library, add_character_packages,
-    add_character_packages_for,
+    add_character_packages_for, remove_retired_packages,
 };
 pub use collision_groups::{
     COLLISION_GROUPS_FILE, parse_collision_groups, save_collision_groups, write_collision_groups,
