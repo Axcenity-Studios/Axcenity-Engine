@@ -16,6 +16,8 @@ Architecture-level changes, newest first. Not every commit: the ones that change
 - **Terrain macro variation** (realism pass RP4): TerrainLayer `MacroVariation` drifts each layer's colour and roughness in large patches (`docs/terrain.md`).
 - **The camera's reflection probe** (realism pass RP5): a reflection probe that follows the camera, one 128² face of its cube drawn a frame inside the main renderer with the frame's own meshes, textures and pipelines (no second scene), reflected wherever no baked probe's box is; on at Ultra (`camera_reflection_probe`, `docs/rendering/sky.md`).
 
+- **Rain, snow and footprints under trees and at edges**: the weather's sky rays pass through plants' crowns (`RayHit::leaves`), so the ground under trees gets some rain, thin patchy snow, fewer drops and drips from the leaves; partial snow and wetness lie in ragged patches instead of an even grey coat; rain thins across a WeatherVolume's `BlendDistance`; a foot prints only while it bears weight, where it was planted, and terrain corners sink only where the ground is trodden (`docs/rendering/weather.md`).
+
 ## 2026-11-29
 
 - **Specular occlusion and specular anti-aliasing** (realism pass RP3): Lagarde's specular occlusion in place of multiplying reflections by AO; roughness widened by the normals' spread (Kaplanyan, Toksvig) (`docs/rendering/reflections.md`).

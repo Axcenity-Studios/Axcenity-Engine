@@ -1354,8 +1354,8 @@ fn light_surface_low(
     cavity: f32,
     pools: bool,
 ) -> vec3<f32> {
-    let weather = weathered_lying(world_position, geometric, pools, false, cavity, n, base_color,
-        metalness, roughness);
+    let weather = weathered_lying(world_position, geometric, pools, false, false, cavity, n,
+        base_color, metalness, roughness);
     micro_open = filled_occlusion(micro_open, weather.filled);
     return shade_surface(world_position, geometric, weather.normal, pixel, weather.base_color,
         weather.metalness, weather.roughness, filled_occlusion(occlusion, weather.filled),
@@ -1639,16 +1639,33 @@ const SHELTER_LOW: vec2<f32> = vec2<f32>(2.5, 4.5);
 // field's `bank`, at most 3 studs), up to this share of the snow's thickness.
 const SNOW_BANK: vec2<f32> = vec2<f32>(0.4, 0.65);
 
-// (exposure, footprint depth) at `world_position` from `weather_field`
-// alone: 1 and 0 outside it or while there is none.
-fn weather_field_sample(world_position: vec3<f32>, ground: bool) -> vec3<f32> {
+// How much of what falls the plants' crowns over a `weather_field` cell
+// catch, from 0 to 1. It's carried in the cell's channel 1 (y) in Auto
+// cells, from 0 to `CANOPY_CODE`; a painted cell (-1 or +1) has none. Must
+// match `CANOPY_CODE` in scene/src/weather.rs.
+const CANOPY_CODE: f32 = 0.45;
+fn weather_cell_canopy(cell: vec4<f32>) -> f32 {
+    if abs(cell.y) > 0.5 {
+        return 0.0;
+    }
+    return saturate(cell.y / CANOPY_CODE);
+}
+
+// Rain and snow fall partly through a plant's crown: under a whole canopy
+// the ground has this much less of the world's wetness (x) and of its snow
+// (y). Snow is caught on the leaves more than rain is.
+const CANOPY_KEEPS: vec2<f32> = vec2<f32>(0.4, 0.65);
+
+// (exposure, footprint depth, bank, canopy) at `world_position` from
+// `weather_field` alone: 1, 0, 0 and 0 outside it or while there is none.
+fn weather_field_sample(world_position: vec3<f32>, ground: bool) -> vec4<f32> {
     if frame.weather.w <= 0.5 || frame.weather_bounds.w <= 0.0 || frame.weather_bounds.z <= 0.0 {
-        return vec3<f32>(1.0, 0.0, 0.0);
+        return vec4<f32>(1.0, 0.0, 0.0, 0.0);
     }
     let size = i32(frame.weather_bounds.w);
     let grid = (world_position.xz - frame.weather_bounds.xy) / frame.weather_bounds.z - 0.5;
     if grid.x < -0.5 || grid.y < -0.5 || grid.x > f32(size) - 0.5 || grid.y > f32(size) - 0.5 {
-        return vec3<f32>(1.0, 0.0, 0.0);
+        return vec4<f32>(1.0, 0.0, 0.0, 0.0);
     }
     let x0 = i32(floor(grid.x));
     let z0 = i32(floor(grid.y));
@@ -1664,10 +1681,43 @@ fn weather_field_sample(world_position: vec3<f32>, ground: bool) -> vec3<f32> {
     // Fading out toward the field's edge, so a drift doesn't end in a step
     // where the field does.
     let edge = min(min(grid.x, grid.y), min(f32(size) - 1.0 - grid.x, f32(size) - 1.0 - grid.y));
-    return vec3<f32>(mix(mix(e00, e10, f.x), mix(e01, e11, f.x), f.y),
+    let fade = clamp(edge / 6.0, 0.0, 1.0);
+    let canopy = mix(mix(weather_cell_canopy(c00), weather_cell_canopy(c10), f.x),
+        mix(weather_cell_canopy(c01), weather_cell_canopy(c11), f.x), f.y);
+    return vec4<f32>(mix(mix(e00, e10, f.x), mix(e01, e11, f.x), f.y),
         clamp(mix(mix(c00.z, c10.z, f.x), mix(c01.z, c11.z, f.x), f.y), 0.0, 1.0),
-        max(mix(mix(c00.w, c10.w, f.x), mix(c01.w, c11.w, f.x), f.y), 0.0) * clamp(edge / 6.0, 0.0, 1.0));
+        max(mix(mix(c00.w, c10.w, f.x), mix(c01.w, c11.w, f.x), f.y), 0.0) * fade,
+        canopy * fade);
 }
+
+// The shares (x wetness, y snow) that an exposure of `open` under a canopy
+// of `canopy` leaves (`CANOPY_KEEPS`).
+fn weather_open_shares(open: f32, canopy: f32) -> vec2<f32> {
+    return open * (vec2<f32>(1.0) - CANOPY_KEEPS * canopy);
+}
+
+// Where a share of the world's snow or wetness is between none and whole
+// (where shelter begins, under a crown, across a weather box's faces) it
+// lies in patches that are whole or none, with ragged edges `edge` wide,
+// and not as a thin, even coat: the share is how much of the ground the
+// patches cover. Snow drifts into some places and not others, and wet
+// ground dries in blotches; an even fade read as a grey film. Shares of
+// 0 and from 1 are left as they are.
+fn weather_patches(place: vec2<f32>, share: f32, edge: f32) -> f32 {
+    if share <= 0.0 || share >= 1.0 {
+        return max(share, 0.0);
+    }
+    let n = 0.5 * cloud_noise2(place * 0.37 + 17.0) + 0.3 * cloud_noise2(place * 1.1 + 3.0)
+        + 0.2 * cloud_noise2(place * 3.7 + 9.0);
+    // Spread over 0 to 1 more evenly than the sum of octaves is, so the
+    // patches cover about the share of the ground the share says.
+    let spread = saturate((n - 0.5) * 2.2 + 0.5);
+    let s = share * (1.0 + 2.0 * edge) - edge;
+    return smoothstep(spread - edge, spread + edge, s);
+}
+// How ragged those patches' edges are (a share of the share).
+const SNOW_PATCH_EDGE: f32 = 0.1;
+const WET_PATCH_EDGE: f32 = 0.18;
 
 // How far inside weather box `b` `p` is: whole inside, fading to none
 // across its faces (half its fade outside them, half inside, as
@@ -1706,13 +1756,15 @@ fn weather_boxed(shares: vec2<f32>, world_position: vec3<f32>) -> vec2<f32> {
 // open: `weather_field`), and each weather box (a WeatherVolume) there
 // sets its own in their place, from 0 to 2.
 fn weather_sample(world_position: vec3<f32>) -> vec3<f32> {
-    return weather_sample_as(world_position, false).xyz;
+    return weather_sample_as(world_position, false, true).xyz;
 }
 
 // `weather_sample` for the ground (`ground`), which what's low doesn't
 // shelter (`weather_cell_exposure`), with w how high the snow banks there
 // against what stands in it, in studs (0 for anything but the ground).
-fn weather_sample_as(world_position: vec3<f32>, ground: bool) -> vec4<f32> {
+// Under `canopy` (false for a plant's own leaves, which are the crown)
+// the plants' crowns keep some of the rain and snow off.
+fn weather_sample_as(world_position: vec3<f32>, ground: bool, canopy: bool) -> vec4<f32> {
     var exposure = 1.0;
     let dust_count = min(frame.fog.dust_count.x, MAX_DUST);
     for (var i = 0u; i < dust_count; i++) {
@@ -1722,7 +1774,8 @@ fn weather_sample_as(world_position: vec3<f32>, ground: bool) -> vec4<f32> {
         }
     }
     let field = weather_field_sample(world_position, ground);
-    let shares = weather_boxed(vec2<f32>(exposure * field.x), world_position);
+    let shares = weather_boxed(weather_open_shares(exposure * field.x, select(0.0, field.w, canopy)),
+        world_position);
     let thickness = select(0.35, frame.weather.z, frame.weather.z > 0.0);
     let bank = select(0.0, min(field.z * SNOW_BANK.x, SNOW_BANK.y * thickness) * min(shares.y, 1.0), ground);
     return vec4<f32>(shares.x, field.y, shares.y, bank);
@@ -1767,7 +1820,10 @@ fn snow_cap_cover(world_position: vec3<f32>, rise: f32) -> f32 {
     let tongues = cloud_noise2(world_position.xz / SNOW_CAP_RAGGED.y + world_position.y * 0.7)
         * 0.65 + cloud_noise2(world_position.zx / (SNOW_CAP_RAGGED.y * 0.37)) * 0.35;
     let foot = SNOW_CAP_RAGGED.x * depth * tongues;
-    return smoothstep(foot, foot + SNOW_CAP_WHOLE, rise) * smoothstep(0.02, 0.3, here);
+    // A partial share (under a crown, where shelter begins) lies in the
+    // same patches as on what isn't lifted (`weather_patches`).
+    return smoothstep(foot, foot + SNOW_CAP_WHOLE, rise)
+        * weather_patches(world_position.xz, here, SNOW_PATCH_EDGE);
 }
 
 // How far, in studs, the snow lifts a corner at `world_position` whose
@@ -1794,7 +1850,7 @@ fn snow_cap(world_position: vec3<f32>, up: f32) -> f32 {
 // faces. Nor are prints: their shape is in the print map, `weather_print`.)
 fn weather_snow_depth(world_position: vec3<f32>, ground: bool) -> f32 {
     let field = weather_field_sample(world_position, ground);
-    let share = weather_boxed(vec2<f32>(field.x), world_position).y;
+    let share = weather_boxed(weather_open_shares(field.x, field.w), world_position).y;
     let thickness = select(0.35, frame.weather.z, frame.weather.z > 0.0);
     // The drift against what stands in it, as a share of the thickness.
     let bank = select(0.0, min(field.z * SNOW_BANK.x, SNOW_BANK.y * thickness) / thickness
@@ -2015,13 +2071,14 @@ fn weathered_prepass_on(world_position: vec3<f32>, geometric: vec3<f32>, roughne
     }
     let sample = weather_sample(world_position);
     let up = geometric.y;
-    let water = weather_wet(world_position, up, weather_blown(world_position, geometric, sample.x),
-        true, 1.0);
+    let water = weather_wet(world_position, up, weather_patches(world_position.xz + 41.0,
+        weather_blown(world_position, geometric, sample.x), WET_PATCH_EDGE), true, 1.0);
     if water.x <= 0.0 {
         return out;
     }
     // Snow over it is matte again.
-    let snow = snow_lying(world_position.xz, up, frame.weather.y) * min(sample.z, 1.0);
+    let snow = snow_lying(world_position.xz, up, frame.weather.y)
+        * weather_patches(world_position.xz, min(sample.z, 1.0), SNOW_PATCH_EDGE);
     let away = distance(frame.camera_position.xyz, world_position);
     var film = weather_film(roughness, away);
     if ground {
@@ -2052,8 +2109,8 @@ fn weathered(
     metalness: f32,
     roughness: f32,
 ) -> Weathered {
-    return weathered_lying(world_position, geometric, true, false, -1.0, n, base_color, metalness,
-        roughness);
+    return weathered_lying(world_position, geometric, true, false, false, -1.0, n, base_color,
+        metalness, roughness);
 }
 
 // `light_surface` for the ground (the terrain): snow lies on it under what's
@@ -2070,8 +2127,8 @@ fn light_ground(
     dielectric: vec3<f32>,
     cavity: f32,
 ) -> vec3<f32> {
-    let weather = weathered_lying(world_position, geometric, true, true, cavity, n, base_color,
-        metalness, roughness);
+    let weather = weathered_lying(world_position, geometric, true, true, false, cavity, n,
+        base_color, metalness, roughness);
     micro_open = filled_occlusion(micro_open, weather.filled);
     return shade_surface(world_position, geometric, weather.normal, pixel, weather.base_color,
         weather.metalness, weather.roughness, filled_occlusion(occlusion, weather.filled), dielectric,
@@ -2083,13 +2140,16 @@ fn light_ground(
 // `lie`: its own normal for most, and for a leaf the way its place in its
 // plant's crown faces, since snow lies on a bush and not on each card of
 // it. `pools` is whether water can stand on it in puddles and gather in
-// its low spots, `cavity` how low the surface lies here by its own maps
-// (`wet_gathered`; below 0 not known).
+// its low spots, `crown` whether it's a plant's own leaves (the crown that
+// keeps some rain and snow off what's under it, not under it itself),
+// `cavity` how low the surface lies here by its own maps (`wet_gathered`;
+// below 0 not known).
 fn weathered_lying(
     world_position: vec3<f32>,
     lie: vec3<f32>,
     pools: bool,
     ground: bool,
+    crown: bool,
     cavity: f32,
     n: vec3<f32>,
     base_color: vec3<f32>,
@@ -2102,10 +2162,12 @@ fn weathered_lying(
     if wetness <= 0.0 && cover <= 0.0 {
         return out;
     }
-    let sample = weather_sample_as(world_position, ground);
+    let sample = weather_sample_as(world_position, ground, !crown);
     // The shares of the world's wetness and snow here: how exposed to the
-    // sky it is, or what a weather box sets (up to 2).
-    let wet_share = weather_blown(world_position, lie, sample.x);
+    // sky it is, or what a weather box sets (up to 2), lying in patches
+    // where they're partial.
+    let wet_share = weather_patches(world_position.xz + 41.0,
+        weather_blown(world_position, lie, sample.x), WET_PATCH_EDGE);
     let snow_share = sample.z;
     if wet_share <= 0.001 && snow_share <= 0.001 {
         return out;
@@ -2126,7 +2188,8 @@ fn weathered_lying(
     // Snow first, since what it covers shows through only at its edge.
     // No whiter than whole: a deeper share only lifts it (`snow_cap`,
     // terrain.wgsl).
-    let lying = snow_lying(place, snow_driven(lie), cover) * min(snow_share, 1.0);
+    let lying = snow_lying(place, snow_driven(lie), cover)
+        * weather_patches(place, min(snow_share, 1.0), SNOW_PATCH_EDGE);
     // Deep footprints thin the snow slightly on thin layers so ground peeks through.
     let snow_thin = footprint * clamp(0.45 - 0.15 * thickness, 0.1, 0.45);
     let snow = clamp(lying * (1.0 - snow_thin), 0.0, 1.0);
