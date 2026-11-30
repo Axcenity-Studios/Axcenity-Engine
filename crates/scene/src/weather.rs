@@ -62,6 +62,14 @@ const SNOW_NEAR: (f32, f32) = (2.5, 9.0);
 /// for the ground it stands on ([`bank_heights`]).
 const BANK_MOST: f32 = 3.0;
 const BANK_REACH: i32 = 3;
+/// How deep a hollow in the ground can be (studs) for the water gathering
+/// in it ([`hollow_depths`]), how many cells round a cell the ground it lies
+/// in is averaged over, and how far a cell may stand over the lowest
+/// within two cells and still be ground (higher, it's something standing
+/// on it, whose top isn't counted).
+const HOLLOW_MOST: f32 = 1.0;
+const HOLLOW_REACH: i32 = 5;
+const HOLLOW_GROUND_STEP: f32 = 0.75;
 /// Spindrift: lying snow the wind picks up and runs along the ground. The
 /// most streaks of it at once; the wind (level, studs a second) from which
 /// it starts and by which there's all of it; and how high over the snow
@@ -1265,8 +1273,12 @@ impl WeatherState {
                     }
                 })
                 .collect();
-            for (cell, bank) in cells.iter_mut().zip(bank_heights(&standing)) {
-                cell[3] = bank;
+            for ((cell, bank), hollow) in cells
+                .iter_mut()
+                .zip(bank_heights(&standing))
+                .zip(hollow_depths(&grid.roof_y))
+            {
+                cell[3] = pack_ground(bank, hollow);
             }
         }
 
@@ -1663,6 +1675,82 @@ fn spread(canopy: &[f32]) -> Vec<f32> {
         out
     };
     blur(&blur(canopy, (1, 0)), (0, 1))
+}
+
+/// A field cell's channel 3: how high the snow banks there (`bank`, 0 to
+/// [`BANK_MOST`], in 64ths of a stud) and how deep a hollow in the ground
+/// it lies in (`hollow`, 0 to [`HOLLOW_MOST`], in 63 steps), as one `f32`
+/// (`bank + 256 × hollow`, whole numbers well inside an `f32`'s exact
+/// range). lighting.wgsl's `weather_cell_ground` takes it apart.
+fn pack_ground(bank: f32, hollow: f32) -> f32 {
+    let bank = (bank.clamp(0.0, BANK_MOST) * 64.0).round();
+    let hollow = (hollow.clamp(0.0, HOLLOW_MOST) / HOLLOW_MOST * 63.0).round();
+    bank + 256.0 * hollow
+}
+
+/// How deep each cell of a field of roof heights (`FIELD_SIZE` a side,
+/// [`OPEN_SKY_Y`] for none) lies under the ground around it, in studs and
+/// at most [`HOLLOW_MOST`]: the average height of the ground within
+/// [`HOLLOW_REACH`] cells less its own, where water gathers in the rain.
+/// Only the ground counts, not the tops of what stands on it (a cell more
+/// than [`HOLLOW_GROUND_STEP`] over the lowest within two cells), so the
+/// ground beside a wall is no hollow.
+fn hollow_depths(roof_y: &[f32]) -> Vec<f32> {
+    let side = FIELD_SIZE as i32;
+    let known = |height: f32| height > OPEN_SKY_Y * 0.5;
+    let at = |x: i32, z: i32| roof_y[(z.clamp(0, side - 1) * side + x.clamp(0, side - 1)) as usize];
+    // Which cells are the ground, and their heights (weighted by that).
+    let mut ground = vec![0.0f32; roof_y.len()];
+    let mut heights = vec![0.0f32; roof_y.len()];
+    for z in 0..side {
+        for x in 0..side {
+            let here = at(x, z);
+            if !known(here) {
+                continue;
+            }
+            let mut lowest = here;
+            for dz in -2..=2 {
+                for dx in -2..=2 {
+                    let near = at(x + dx, z + dz);
+                    if known(near) {
+                        lowest = lowest.min(near);
+                    }
+                }
+            }
+            if here - lowest <= HOLLOW_GROUND_STEP {
+                let i = (z * side + x) as usize;
+                ground[i] = 1.0;
+                heights[i] = here;
+            }
+        }
+    }
+    // The ground's average round each cell: a box along x, then along z.
+    let blur = |values: &[f32], step: (i32, i32)| -> Vec<f32> {
+        let mut out = vec![0.0; values.len()];
+        for z in 0..side {
+            for x in 0..side {
+                let mut sum = 0.0;
+                for k in -HOLLOW_REACH..=HOLLOW_REACH {
+                    let (nx, nz) = (x + k * step.0, z + k * step.1);
+                    if nx >= 0 && nz >= 0 && nx < side && nz < side {
+                        sum += values[(nz * side + nx) as usize];
+                    }
+                }
+                out[(z * side + x) as usize] = sum;
+            }
+        }
+        out
+    };
+    let weight = blur(&blur(&ground, (1, 0)), (0, 1));
+    let sum = blur(&blur(&heights, (1, 0)), (0, 1));
+    (0..roof_y.len())
+        .map(|i| {
+            if ground[i] <= 0.0 || weight[i] <= 0.0 {
+                return 0.0;
+            }
+            (sum[i] / weight[i] - heights[i]).clamp(0.0, HOLLOW_MOST)
+        })
+        .collect()
 }
 
 /// How far what stands in each cell of a field of roof heights (`FIELD_SIZE`
@@ -2105,6 +2193,59 @@ mod tests {
         );
     }
 
+    /// A field cell's bank and hollow (channel 3, `pack_ground`).
+    fn bank(cell: [f32; 4]) -> f32 {
+        (cell[3] % 256.0) / 64.0
+    }
+    fn hollow(cell: [f32; 4]) -> f32 {
+        (cell[3] / 256.0).floor() / 63.0 * HOLLOW_MOST
+    }
+
+    #[test]
+    fn the_field_knows_the_hollows_in_the_ground_and_not_the_foot_of_a_wall() {
+        let (mut world, weather) = world_with_weather();
+        set(&mut world, weather, "Intensity", Value::Number(1.0));
+        let mut random = Random::default();
+        let mut state = WeatherState::default();
+        state.note_camera(view(Vec3::new(0.0, 5.0, 0.0)));
+        // Level ground at y = 0 with a bowl 0.6 studs deep round (-10, 0),
+        // and a wall 5 studs high at x = 12 to 14.
+        let mut ground = |_skip: Option<InstanceId>, paths: &[(Vector3, Vector3)]| {
+            paths
+                .iter()
+                .map(|(from, _)| {
+                    let bowl = (4.0 - (from.x + 10.0).hypot(from.z)).max(0.0) / 4.0;
+                    let wall = (12.0..14.0).contains(&from.x);
+                    Some(SurfaceHit {
+                        position: Vector3::new(
+                            from.x,
+                            if wall { 5.0 } else { -0.6 * bowl },
+                            from.z,
+                        ),
+                        normal: Vector3::new(0.0, 1.0, 0.0),
+                        plant: None,
+                    })
+                })
+                .collect()
+        };
+        for _ in 0..8 {
+            state.update(&world, 0.016, &mut random, &mut ground);
+        }
+        let field = state.field().expect("weather field populated");
+        let cell = |x: f32, z: f32| {
+            let gx = (x - field.origin[0]).floor() as usize;
+            let gz = (z - field.origin[1]).floor() as usize;
+            field.cells[gz * field.size as usize + gx]
+        };
+        assert!(hollow(cell(-9.5, 0.5)) > 0.25, "{:?}", cell(-9.5, 0.5));
+        assert!(hollow(cell(-13.5, 0.5)) < hollow(cell(-10.5, 0.5)));
+        assert_eq!(hollow(cell(0.5, 20.5)), 0.0, "level ground");
+        assert_eq!(hollow(cell(11.5, 0.5)), 0.0, "the foot of the wall");
+        assert_eq!(hollow(cell(12.5, 0.5)), 0.0, "the wall's top");
+        // The bank is kept beside it.
+        assert!(bank(cell(11.5, 0.5)) > 1.0);
+    }
+
     #[test]
     fn rain_falls_through_a_trees_crown_thinned_and_drips_from_it() {
         let (mut world, weather) = world_with_weather();
@@ -2160,10 +2301,10 @@ mod tests {
         // in the open.
         // (the higher crown's: the first over every cell west of x = 0).
         assert!(
-            one[3] > 2.0 && cell(-4.5)[3] > 0.5 && cell(-7.5)[3] > 0.2,
+            bank(one) > 2.0 && bank(cell(-4.5)) > 0.5 && bank(cell(-7.5)) > 0.2,
             "{one:?}"
         );
-        assert_eq!((open[3], two[3]), (0.0, 0.0));
+        assert_eq!((bank(open), bank(two)), (0.0, 0.0));
         // The shade softens out over the crown's rim, both ways.
         let (rim_in, rim_out) = (cell(-0.5)[1], cell(0.5)[1]);
         assert!(
