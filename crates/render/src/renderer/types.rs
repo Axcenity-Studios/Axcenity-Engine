@@ -797,6 +797,61 @@ pub(super) fn terrain_colour_off() -> bool {
     *OFF.get_or_init(|| std::env::var_os("AXCENITY_NO_TERRAIN_COLOUR").is_some())
 }
 
+/// How many texels items' textures are filtered across where a surface is
+/// seen at a glancing angle (RP10): the texture quality's
+/// ([`TextureQuality::anisotropy`]; wgpu clamps it to the card's).
+/// `AXCENITY_ANISOTROPY` sets another (1 to 16; 1 is none, as before RP10)
+/// to compare against.
+pub(super) fn anisotropy(quality: crate::TextureQuality) -> u16 {
+    static CLAMP: std::sync::OnceLock<Option<u16>> = std::sync::OnceLock::new();
+    CLAMP
+        .get_or_init(|| {
+            std::env::var("AXCENITY_ANISOTROPY")
+                .ok()
+                .and_then(|value| value.trim().parse::<u16>().ok())
+                .map(|clamp| clamp.clamp(1, 16))
+        })
+        .unwrap_or_else(|| quality.anisotropy())
+}
+
+/// The samplers of items' textures (material bindings 1 and 10).
+pub(super) struct MaterialSamplers {
+    /// glTF's default (smooth, blending between mipmap levels, repeating
+    /// past the edges), filtered across [`anisotropy`]'s texels at a
+    /// glancing angle, so floors, roads and walls along the view stay sharp
+    /// instead of blurring into their smaller mips.
+    pub(super) filtered: wgpu::Sampler,
+    /// The same with no anisotropic filtering, for every cut-out test
+    /// (opacity, `cut_out_sampler` in shader.wgsl): cut-outs keep the
+    /// coverage and cost they had before RP10. Filtering leaf cards seen
+    /// edge-on cost 1.3 ms in Overgrown Street's canopy shadows; reading
+    /// opacity at a level worked out by hand still cost 0.4 ms a pass there.
+    pub(super) cut_out: wgpu::Sampler,
+}
+
+pub(super) fn material_samplers(
+    device: &wgpu::Device,
+    quality: crate::TextureQuality,
+) -> MaterialSamplers {
+    let sampler = |label, anisotropy_clamp| {
+        device.create_sampler(&wgpu::SamplerDescriptor {
+            label: Some(label),
+            address_mode_u: wgpu::AddressMode::Repeat,
+            address_mode_v: wgpu::AddressMode::Repeat,
+            address_mode_w: wgpu::AddressMode::Repeat,
+            mag_filter: wgpu::FilterMode::Linear,
+            min_filter: wgpu::FilterMode::Linear,
+            mipmap_filter: wgpu::MipmapFilterMode::Linear,
+            anisotropy_clamp,
+            ..Default::default()
+        })
+    };
+    MaterialSamplers {
+        filtered: sampler("material textures", anisotropy(quality)),
+        cut_out: sampler("material cut-outs", 1),
+    }
+}
+
 /// `AXCENITY_NO_GROUNDING` set: ambient occlusion and contact shadows as
 /// they were before RP1 (point-sampled occlusion over 1.5 studs, no bent
 /// normals or coloured bounce, 1-stud contact shadows), to compare the two.
@@ -1305,7 +1360,7 @@ pub(super) struct ScenePipeline {
     /// How many instances fit in `instance_buffer` before it must grow.
     pub(super) instance_capacity: usize,
     pub(super) material_layout: wgpu::BindGroupLayout,
-    pub(super) sampler: wgpu::Sampler,
+    pub(super) sampler: MaterialSamplers,
     /// One white pixel, for maps an item doesn't have: it changes nothing.
     pub(super) white_texture: GpuTexture,
     /// For items with no textures, such as every built-in shape.
