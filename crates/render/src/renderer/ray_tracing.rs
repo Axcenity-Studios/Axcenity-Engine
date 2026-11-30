@@ -42,7 +42,7 @@ use super::posing::Posing;
 use super::ray_cut_outs::{CutOutRaw, CutOuts};
 use super::ray_groups::{
     GROUP_TRIANGLES_PER_FRAME, GROUPED_TRIANGLES, GroupKey, MIN_GROUP, Member, StillGroups,
-    fold_print, item_print,
+    fold_print, group_cell, grouped_by_item, item_print,
 };
 use super::ray_sway::{
     BENT_TRIANGLES, BentMeshes, BundleKey, POSED_TRIANGLES, PosedKey, SEEN_SWAY_PIXELS, Sight,
@@ -645,7 +645,7 @@ impl RayScene {
             (device, queue),
             (&in_slots, &moved, &sways),
             (&wanted, &wanted_distances),
-            frame,
+            (frame, camera),
         );
         let laid = lay_out(&in_slots, &moved, &grouped, &wanted, &wanted_distances);
         let moved_of: FxHashMap<usize, Moved> = in_slots
@@ -1029,13 +1029,14 @@ impl RayScene {
         (device, queue): (&wgpu::Device, &wgpu::Queue),
         (in_slots, moved, sways): (&[usize], &[Option<Moved>], &[bool]),
         (wanted, distances): (&[Wanted<'_>], &[f32]),
-        frame: u64,
+        (frame, camera): (u64, Vec3),
     ) -> Vec<Option<GroupKey>> {
         let mut grouped = vec![None; in_slots.len()];
         self.groups.begin();
         if !groups_on() {
             return grouped;
         }
+        let by_item = grouped_by_item();
         // Each slot's group and fingerprint, if it's grouped at all: shared
         // among the renderer's threads.
         let slots: Vec<usize> = (0..in_slots.len()).collect();
@@ -1050,7 +1051,12 @@ impl RayScene {
                 return None;
             }
             let wide = gpu.index_format == wgpu::IndexFormat::Uint32;
-            let cell = bundle_cell(transform.w_axis.truncate(), distances[index]);
+            let at = transform.w_axis.truncate();
+            let cell = if by_item {
+                bundle_cell(at, distances[index])
+            } else {
+                group_cell(at, camera)
+            };
             Some((
                 (cut_out, mask, wide, cell),
                 item_print(mesh, gpu, cut_out, &transform),
