@@ -13,6 +13,7 @@ Architecture-level changes, newest first. Not every commit: the ones that change
 
 ## 2026-11-30
 
+- **Terrain edits from scripts** (SC3): `Terrain:Raise`, `Lower`, `Smooth`, `Flatten`, `PaintMaterial`, `ErasePaint`, `CutHole`, `FillHole`, `SetWater`, `RemoveWater`, `AddFoliage`, `RemoveFoliage` and `TerrainPath:Apply`, each one stamp of the Terrain Studio's brush; a server Script's edits reach every player as changed chunks (`net::terrain_sync`, `Message::TerrainPatch`, protocol 17), late joiners included (`docs/terrain.md`, `docs/architecture/networking.md`).
 - **Terrain queries from scripts** (SC2): `Terrain:GetHeightAt`, `GetNormalAt`, `GetSlopeAt`, `IsHoleAt`, `GetMaterialAt`, `GetMaterialWeightsAt`, `GetBiomeAt`, `GetWaterLevelAt` and `IsUnderwater`, over the `terrain` crate's placement and material rules (`docs/terrain.md`).
 - **Scripting coverage** (SC1, `docs/research/scripting-coverage.md`): an audit of what the editor controls against what scripts can reach (every Instance property already was; the gaps are actions such as terrain edits and weather presets); `UserGameSettings` gains every remaining `graphics.json` override (texture budget, ray tracing distance and shadow resolution, shadow LOD, screen-space reflections, camera reflection probe, dynamic resolution's scales).
 - **Terrain macro variation** (realism pass RP4): TerrainLayer `MacroVariation` drifts each layer's colour and roughness in large patches (`docs/terrain.md`).
