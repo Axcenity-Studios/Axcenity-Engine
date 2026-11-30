@@ -858,6 +858,169 @@ end)"#,
 end)
 print("Runs first")"#,
     ),
+    (
+        "Weather.ApplyPreset",
+        r#"local weather = game.Lighting.Weather
+weather:ApplyPreset("Storm", 20)
+task.wait(120)
+weather:ApplyPreset("Wet After Rain")"#,
+    ),
+    (
+        "Weather.GetWeatherAt",
+        r#"local weather = game.Lighting.Weather
+local here = weather:GetWeatherAt(workspace.Campfire.Position)
+if here.Rain > 0.5 and not here.Sheltered then
+	workspace.Campfire.Fire.Enabled = false
+end"#,
+    ),
+    (
+        "Weather.Precipitation",
+        r#"local weather = game.Lighting.Weather
+weather.Precipitation = Enum.Precipitation.Snow
+weather.Intensity = 0.6
+weather.SnowCover = 0.8"#,
+    ),
+    (
+        "WeatherVolume.Wetness",
+        r#"-- A porch that stays dry and bare whatever the sky does.
+local porch = Instance.new("WeatherVolume")
+porch.Size = Vector3.new(12, 8, 6)
+porch.Position = workspace.House.Porch.Position
+porch.Wetness = 0
+porch.Snow = 0
+porch.Parent = workspace"#,
+    ),
+    (
+        "Clouds.Cover",
+        r#"local clouds = game.Lighting.Clouds
+-- Cloud over through the afternoon.
+for cover = clouds.Cover, 0.9, 0.05 do
+	clouds.Cover = cover
+	task.wait(10)
+end"#,
+    ),
+    (
+        "Atmosphere.Haze",
+        r#"local atmosphere = game.Lighting.Atmosphere
+atmosphere.Haze = 2
+atmosphere.Density = 0.4"#,
+    ),
+    (
+        "Terrain.GetHeightAt",
+        r#"local ground = workspace.Terrain
+local spot = Vector3.new(40, 0, -25)
+local height = ground:GetHeightAt(spot)
+if height then
+	workspace.Chest:PivotTo(CFrame.new(spot.X, height + 1, spot.Z))
+end"#,
+    ),
+    (
+        "Terrain.GetMaterialAt",
+        r#"local ground = workspace.Terrain
+local root = script.Parent:WaitForChild("HumanoidRootPart")
+local layer = ground:GetMaterialAt(root.Position)
+if layer and layer.Name == "Sand" then
+	print("Footsteps on sand")
+end"#,
+    ),
+    (
+        "Terrain.IsUnderwater",
+        r#"local ground = workspace.Terrain
+local head = script.Parent:WaitForChild("Head")
+while true do
+	head.Parent.Humanoid.WalkSpeed = if ground:IsUnderwater(head.Position) then 8 else 16
+	task.wait(0.25)
+end"#,
+    ),
+    (
+        "Terrain.Lower",
+        r#"-- A crater where the meteor lands.
+local ground = workspace.Terrain
+local at = workspace.Meteor.Position
+ground:Lower(at, 12, 4)
+ground:PaintMaterial(at, 10, "Rock")
+ground:RemoveFoliage(at, 14)"#,
+    ),
+    (
+        "Terrain.AddFoliage",
+        r#"local ground = workspace.Terrain
+for i = 1, 10 do
+	local at = Vector3.new(math.random(-50, 50), 0, math.random(-50, 50))
+	ground:AddFoliage("plant:Bush", at, { Yaw = math.random(0, 359), Scale = 1 + math.random() })
+end"#,
+    ),
+    (
+        "TerrainPath.Apply",
+        r#"-- A road the player has unlocked.
+workspace.NewRoad.Path:Apply()"#,
+    ),
+    (
+        "Biome.MinHeight",
+        r#"-- Raise the snow line as the season warms.
+local snow = workspace.Terrain.Snowline
+snow.MinHeight = snow.MinHeight + 10"#,
+    ),
+    (
+        "ScatterRule.Density",
+        r#"local flowers = workspace.Terrain.Flowers
+flowers.Density = 0.8
+flowers.Seed = 42"#,
+    ),
+    (
+        "BuildingGenerator.Floors",
+        r#"local tower = workspace.Tower
+tower.Floors = 6
+tower.Seed = math.random(1, 1000)"#,
+    ),
+    (
+        "Spline.GetPositionAt",
+        r#"local track = workspace.Track
+local cart = workspace.Cart
+for t = 0, 1, 0.01 do
+	cart.Position = track:GetPositionAt(t)
+	task.wait()
+end"#,
+    ),
+    (
+        "FaceControls.SetExpression",
+        r#"local face = workspace.Guide.Head.FaceControls
+face:SetExpression("Happy", 1, 0.3)
+task.wait(2)
+face:ClearExpression("Happy")"#,
+    ),
+    (
+        "Sequence.Play",
+        r#"local intro = workspace.Intro
+intro:Play()
+intro.Completed:Wait()
+print("The intro finished")"#,
+    ),
+    (
+        "NetworkService.Host",
+        r#"local network = game:GetService("NetworkService")
+network:Host(47800, "secret")"#,
+    ),
+    (
+        "UserGameSettings.GraphicsQuality",
+        r#"-- In a LocalScript: this player's own graphics.
+local settings = game:GetService("UserGameSettings")
+settings.GraphicsQuality = Enum.GraphicsQuality.High
+settings.ShadowLOD = true"#,
+    ),
+    (
+        "DataLayerService.SetLayerActive",
+        r#"local layers = game:GetService("DataLayerService")
+layers:SetLayerActive("Night", true)
+layers:SetLayerActive("Day", false)"#,
+    ),
+    (
+        "Animator.SetTrajectory",
+        r#"local animator = script.Parent.Humanoid.Animator
+local root = script.Parent.HumanoidRootPart
+game:GetService("RunService").Heartbeat:Connect(function()
+	animator:SetTrajectory(root.AssemblyLinearVelocity, root.CFrame.LookVector)
+end)"#,
+    ),
 ];
 
 /// Every example, as `(qualified name, Luau)`, for tests that check them

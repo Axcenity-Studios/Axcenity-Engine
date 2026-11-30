@@ -278,6 +278,16 @@ WeatherVolume.Wetness: number
 
 How much of the world's wetness is inside it, from 0 to 2 (0 by default): 0 dry, 1 as wet as under open sky, more wetter still, up to soaked. It takes the place of the shelter the engine finds, so 1 wets the floor under a roof.
 
+```lua
+-- A porch that stays dry and bare whatever the sky does.
+local porch = Instance.new("WeatherVolume")
+porch.Size = Vector3.new(12, 8, 6)
+porch.Position = workspace.House.Porch.Position
+porch.Wetness = 0
+porch.Snow = 0
+porch.Parent = workspace
+```
+
 #### BlendDistance
 
 ```luau
@@ -368,7 +378,7 @@ Fires when another part stops touching this one: once they've been apart for a f
 WeatherVolume:UnionAsync(parts: {Instance}, options: {[string]: any}?): UnionOperation
 ```
 
-Joins the part and `parts` into one solid and returns it as a new UnionOperation (its Parent is nil), with this part's look and physics. NegateOperations among `parts` are cut out. The work runs in the background and the script waits for it. Errors, saying why, if a part isn't a closed solid (a Capsule, or a model with holes). `options.CollisionFidelity` sets the union's.
+Joins the part and `parts` into one solid and returns it as a new UnionOperation (its Parent is nil), with this part's look and physics. NegateOperations among `parts` are cut out. The work runs in the background and the script waits for it. Parts, MeshParts and unions can be mixed, imported models with holes included; each face keeps its part's look. Errors, saying why, if a part's model can't be loaded. `options.CollisionFidelity` sets the union's.
 
 #### SubtractAsync
 

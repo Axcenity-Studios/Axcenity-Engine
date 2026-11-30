@@ -341,6 +341,9 @@ fn described_fields_and_methods_exist() {
         (ClassName::Animation, "Instance.new('Animation')"),
         (ClassName::Sequence, "Instance.new('Sequence')"),
         (ClassName::Spline, "Instance.new('Spline')"),
+        (ClassName::Terrain, "Instance.new('Terrain')"),
+        (ClassName::TerrainPath, "Instance.new('TerrainPath')"),
+        (ClassName::Weather, "Instance.new('Weather')"),
         (ClassName::FaceControls, "Instance.new('FaceControls')"),
         (
             ClassName::NavigationAgent,
