@@ -202,6 +202,13 @@ impl Sampler {
                 reading.engine_cores = Some(cores);
                 reading.cpu.engine = Some((cores / threads * 100.0).clamp(0.0, 100.0));
             }
+            // The computer's figure (`/proc/stat`'s ticks on Linux) and the
+            // process's (its own exact time) are counted differently: a
+            // GPU-bound player read 3% against the computer's 2%. The
+            // computer is never less busy than one of its processes.
+            if let (Some(system), Some(engine)) = (&mut reading.cpu.system, reading.cpu.engine) {
+                *system = system.max(engine);
+            }
         }
         let total = system.total_memory();
         reading.memory_total = (total > 0).then_some(total);
