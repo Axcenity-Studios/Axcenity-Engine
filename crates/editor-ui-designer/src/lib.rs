@@ -410,6 +410,10 @@ pub struct UiDesigner {
     gui: Option<InstanceId>,
     /// The selection last followed, so a change is followed once.
     followed: Option<InstanceId>,
+    /// The ScreenGuis designed lately, newest first, given by the editor
+    /// ([`UiDesigner::set_recent`]): shown when nothing else is, and at
+    /// the top of the ScreenGui picker.
+    recent: Vec<InstanceId>,
     /// The screen previewed, or `None` for the design size.
     preview: Option<(u32, u32)>,
     /// Points per screen pixel.
@@ -535,6 +539,7 @@ impl Default for UiDesigner {
         Self {
             gui: None,
             followed: None,
+            recent: Vec::new(),
             preview: None,
             zoom: 0.5,
             pan: egui::vec2(FIT_MARGIN, FIT_MARGIN),
@@ -934,8 +939,21 @@ impl UiDesigner {
             }
         }
         if screen_gui_of(world, self.gui) != self.gui || self.gui.is_none() {
-            self.gui = screen_guis(world).first().copied();
+            // The one designed last, if it's still there, else the first.
+            self.gui = self
+                .recent
+                .iter()
+                .copied()
+                .find(|&gui| screen_gui_of(world, Some(gui)) == Some(gui))
+                .or_else(|| screen_guis(world).first().copied());
         }
+    }
+
+    /// The ScreenGuis designed lately, newest first: with nothing selected
+    /// in one, the designer opens the newest still there, and the picker
+    /// lists them first, so a menu worked on lately is a click away.
+    pub fn set_recent(&mut self, recent: Vec<InstanceId>) {
+        self.recent = recent;
     }
 
     /// Offers the rule sets read from the `.css` file `file` in Styles.
@@ -1148,15 +1166,34 @@ impl UiDesigner {
             if guis.len() > 1 {
                 responsive::room_for(ui, 130.0);
                 let name = |id| world.get(id).map_or("", |instance| instance.name());
+                // Recent first (when there's more than one), then all.
+                let recent: Vec<InstanceId> = self
+                    .recent
+                    .iter()
+                    .copied()
+                    .filter(|id| guis.contains(id))
+                    .take(5)
+                    .collect();
                 egui::ComboBox::from_id_salt("ui designer screen gui")
                     .width(110.0)
                     .selected_text(name(gui))
                     .show_ui(ui, |ui| {
-                        for id in guis {
+                        let mut pick = |ui: &mut egui::Ui, id: InstanceId| {
                             if ui.selectable_label(id == gui, name(id)).clicked() {
                                 self.gui = Some(id);
                                 actions.push(DesignerAction::Select(Some(id)));
                             }
+                        };
+                        if recent.len() > 1 && guis.len() > recent.len() {
+                            widgets::section_label(ui, "Recent");
+                            for &id in &recent {
+                                pick(ui, id);
+                            }
+                            ui.separator();
+                            widgets::section_label(ui, "All");
+                        }
+                        for id in guis {
+                            pick(ui, id);
                         }
                     });
             }
