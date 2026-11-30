@@ -810,6 +810,8 @@ pub struct Viewport {
     /// `UserInputService.MouseBehavior` and `MouseIconEnabled` as last
     /// applied to the cursor during Play.
     held_cursor: (axcenity_core::MouseBehavior, bool),
+    /// The OS window `held_cursor` was asked of (`hold_cursor`).
+    cursor_window: egui::ViewportId,
     /// Where the viewport was last drawn, in points.
     last_rect: egui::Rect,
     /// Its size in pixels when last drawn, as the game's UI is laid out.
@@ -942,6 +944,7 @@ impl Viewport {
             ui_took_press: false,
             ui_mouse_taken: false,
             held_cursor: (axcenity_core::MouseBehavior::Default, true),
+            cursor_window: egui::ViewportId::ROOT,
             last_rect: egui::Rect::NOTHING,
             last_pixels: (0, 0),
             frozen_culling: None,
@@ -995,27 +998,39 @@ impl Viewport {
     /// asks (`mouse`, with `MouseIconEnabled`): hidden in the middle of the
     /// viewport for LockCenter, hidden where it is for
     /// LockCurrentPosition. Stop passes the defaults, which let it go.
+    /// `window` is the OS window the game shows in: the editor's
+    /// (`ViewportId::ROOT`) or the game's own (Play in a window).
     pub fn hold_cursor(
         &mut self,
         ctx: &egui::Context,
         mouse: (axcenity_core::MouseBehavior, bool),
+        window: egui::ViewportId,
     ) {
         use axcenity_core::MouseBehavior;
         let (behavior, icon) = mouse;
-        if mouse != self.held_cursor {
+        // A game that moved to another window holds the cursor there.
+        if mouse != self.held_cursor || window != self.cursor_window {
+            if window != self.cursor_window && self.held_cursor.0 != MouseBehavior::Default {
+                capture_mouse_in(ctx, self.cursor_window, false);
+            }
             self.held_cursor = mouse;
+            self.cursor_window = window;
             if !self.looking {
-                capture_mouse(ctx, behavior != MouseBehavior::Default);
-                ctx.send_viewport_cmd(egui::ViewportCommand::CursorVisible(
-                    icon && behavior == MouseBehavior::Default,
-                ));
+                capture_mouse_in(ctx, window, behavior != MouseBehavior::Default);
+                ctx.send_viewport_cmd_to(
+                    window,
+                    egui::ViewportCommand::CursorVisible(
+                        icon && behavior == MouseBehavior::Default,
+                    ),
+                );
             }
         }
         // `Confined` (Windows, X11) lets the cursor drift; put it back.
         if behavior == MouseBehavior::LockCenter && self.last_rect.is_positive() {
-            ctx.send_viewport_cmd(egui::ViewportCommand::CursorPosition(
-                self.last_rect.center(),
-            ));
+            ctx.send_viewport_cmd_to(
+                window,
+                egui::ViewportCommand::CursorPosition(self.last_rect.center()),
+            );
         }
     }
 
@@ -2247,6 +2262,11 @@ fn set_move_key(keys: &mut MoveKeys, key: egui::Key, pressed: bool) {
 
 /// While looking around, hides the cursor and keeps it in the window.
 fn capture_mouse(ctx: &egui::Context, captured: bool) {
+    capture_mouse_in(ctx, ctx.viewport_id(), captured);
+}
+
+/// [`capture_mouse`] in the OS window `window`.
+fn capture_mouse_in(ctx: &egui::Context, window: egui::ViewportId, captured: bool) {
     // macOS can only hold the cursor still (`Locked`); Windows and X11 can
     // only keep it inside the window (`Confined`). Wayland can do both.
     let grab = match (captured, cfg!(target_os = "macos")) {
@@ -2254,8 +2274,8 @@ fn capture_mouse(ctx: &egui::Context, captured: bool) {
         (true, true) => egui::CursorGrab::Locked,
         (true, false) => egui::CursorGrab::Confined,
     };
-    ctx.send_viewport_cmd(egui::ViewportCommand::CursorGrab(grab));
-    ctx.send_viewport_cmd(egui::ViewportCommand::CursorVisible(!captured));
+    ctx.send_viewport_cmd_to(window, egui::ViewportCommand::CursorGrab(grab));
+    ctx.send_viewport_cmd_to(window, egui::ViewportCommand::CursorVisible(!captured));
 }
 
 #[cfg(test)]
