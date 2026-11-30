@@ -24,6 +24,7 @@ Every significant optimization: the problem, its root cause, the fix, and what i
 |---|---|---|---|---|
 | Software-traced GI no longer stutters a moving camera: mesh BVHs past 4,000 triangles a frame built on rayon's pool, each new mesh written alone after the last, the items chosen from the camera's place on a grid of 16 steps across the reach | 2026-11-29 | Render | Before, from the PC's RP2 timelines (Desert Homestead tour, low-sw, base e50f0afc): 341 spike frames in 3,600, the Render step 24.2 ms against 6.6, GPU unchanged; 1% lows 30 fps. After: cloud test only (writes and builds off the frame); PC timing pending | RX 9070 XT, Fedora |
 | Video memory pass: 16-bit indices for meshes up to 65,536 corners, one copy of an image embedded in models loading together, odd-sized textures cooked to BC7/BC5 | 2026-11-29 | Render, assets, cooking | Desert Homestead, `owner-ultra`, 640 × 360, `--bench 10`, RP11's breakdown: GPU memory 2,123 → 1,872 MB (textures 1,557 → 1,324, meshes 227 → 208); the same spawn view | Container |
+| Still parts kept in shared groups: a part unchanged for 30 frames joins its 32-stud square's `ItemChunk`, shared between frames, until the revision log, the tree, streaming, a blend or a pose says it changed (PI-16) | 2026-11-30 | Scene, render | `stress parts high` (100,000 still parts), wgpu noop backend, owner Ultra, 1280 × 720: `build_draw_list` 47.3 → 1.3 ms, renderer 40.7 → 26 to 29 ms (Uploads 5.7 → 0.004, Materials 5.3 → 0.9); identical counts; desktop timing R10 pending | Container |
 | The frame's thread at 720p: painted water chunks kept, a group's reach asked once a chunk, early cull distance, surface shaders gathered once, lists sized at once | 2026-11-29 | Render, scene | Desert Homestead, six R1 views, wgpu noop backend, 1280 × 720, mean of per-view medians, 2 alternating rounds against origin/main: frame's thread 21.3 → 18.2 ms (−15%; draw list 3.23 → 1.54, Levels of detail 1.88 → 1.33, Casters 1.03 → 0.83); the same counts in every view; desktop timing R8 pending | Container |
 | The server's work per player: each player's motion looks only at revised and unsettled parts (PI-12's rest) | 2026-11-29 | Server, networking | Streaming world, `--bench-clients`, two alternating rounds: Network send median 64 players 7.47 → 4.98 ms, 128 players 18.1 → 7.9 ms; bytes the same | Container |
 | The World's revision log; physics' sync and the query ball tree visit only what changed (PI-17) | 2026-11-29 | Core, physics | `stress:parts:high`, test runner, 3 alternating rounds: frame 4.83 → 0.097 ms (Characters 2.43 → 0.020, Physics 2.29 → 0.046); falling bodies +0.4 to +0.6% instructions, desktop timing R7 pending | Container |
@@ -562,7 +563,7 @@ Every significant optimization: the problem, its root cause, the fix, and what i
 | **Root cause** | Every frame re-derived every part's `DrawItem` from properties |
 | **Solution** | `DrawCache` keyed by revision plus recorded dependencies; randomized equality tests against from-scratch |
 | **Before → after** | `bench_build_10000_parts` 6.4–8.0 → 1.2–1.5 ms; S10k Draw list 12.9 → 4.3–4.4 ms |
-| **Left** | Copying kept items (~1.2 ms per 10k); next: spatial `ItemChunk`s |
+| **Left** | Copying kept items (~1.2 ms per 10k): done for still parts in the player by PI-16 (below) |
 
 ### Mesh hulls and the mouse ray
 
@@ -670,6 +671,17 @@ Every significant optimization: the problem, its root cause, the fix, and what i
 | **Root cause** | One shared 0.2 s tick: every player's reconcile ran on the same frame (0.6 ms each in the container, timed inside), and a region request from anyone made everyone tick; `CREATES_PER_FRAME` (1,000) was each player's, so a wave sent everyone's at once |
 | **Solution** | Each player's own turn in the 0.2 s (`tick_offset`), a region request hurries only its player, `CREATES_PER_FRAME_ALL` (4,000) shared with the player cut short first next frame, and a tick that looks only at units coming and going while `Partition::changes` stays the same (checked against a full look through random walks and edits) |
 | **Before → after** | 64 players: worst frame 284 → 65 ms, 1% low 4.8 → 18.3 fps, mean 20.7 → 17.7 ms, median 13.8 → 14.3 (inside the container's noise); 16 players: worst 72 → 48 ms, 1% low 17 → 30 fps |
+
+### Still parts in shared groups (PI-16)
+
+| | |
+|---|---|
+| **Problem** | R6 on the desktop: 100,000 still parts (`stress parts high`) at 33 fps at 1440p, the frame's thread 27.1 ms (draw list 17.4, renderer 9.3) against a 5.3 ms GPU frame (PI-13's measured limit) |
+| **Root cause** | The retained cache still visited every kept entry each frame and copied its items into the new list (about 0.5 µs a part), and the renderer worked out each item's level of detail, material and uploads again |
+| **Solution** | `scene/src/still_groups.rs`: a part unchanged for `SETTLE_FRAMES` (30) joins the group of its 32-stud square, and a group goes into `DrawList::chunks` as one shared `ItemChunk`, so the renderer's `Cluster` keeps its fixed facts. A member leaves (its group made again) when `World::revised_since` names it (or every member is checked when the log can't say), the tree walk finds it out of date, streaming hides it, or it is blended or posed. `History::note_groups` gives a leaving part its motion vector; clusters are forgotten as soon as no list holds their items. Player only (`set_group_still_parts`); `AXCENITY_GROUP_STILL_PARTS=off` compares |
+| **Before → after** | Container (noop, two views): `build_draw_list` 47.3 → 1.3 ms, renderer 40.7 → 26 to 29 ms; identical counts. Desktop: request R10 |
+| **Left** | The renderer's Culling and batches (13 to 15 ms) and Instances written (4.5 ms) still go item by item within a group |
+| **Detail** | `docs/rendering/performance.md`, "Still parts in shared groups (PI-16)" |
 
 ### The frame's thread at 720p (Desert Homestead)
 
