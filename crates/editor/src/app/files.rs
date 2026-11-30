@@ -232,7 +232,8 @@ impl EditorApp {
             || self.behavior.unsaved()
             || self.dialogues.unsaved()
             || self.data_tables.unsaved()
-            || self.materials.unsaved();
+            || self.materials.unsaved()
+            || self.tree_studio.unsaved();
         let save_world =
             world_unsaved || (scripts.is_empty() && !graphs_unsaved && !project.keep_world_file);
 
@@ -257,6 +258,7 @@ impl EditorApp {
             || !self.save_dialogues(&mut saved)
             || !self.save_data_tables(&mut saved)
             || !self.save_materials(&mut saved)
+            || !self.save_trees(&mut saved)
         {
             self.toasts.error("Could not save. Output says why.");
             return false;
