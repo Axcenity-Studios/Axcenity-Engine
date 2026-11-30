@@ -272,15 +272,31 @@ fn the_navigation_is_in_the_briefs_order_with_features_from_detailed() {
     assert_eq!(face.iter().find(|f| f.id == "nose").unwrap().changed, 2);
     assert!(nav::features(&base, &description, Category::Face, Level::Quick).is_empty());
     assert!(nav::features(&base, &description, Category::Hair, Level::Advanced).is_empty());
-    // The human base's manifest has no features for the body, so the
-    // Body page lists its groups, from Detailed.
+    // The Body page lists its groups that aren't features (Frame, Build,
+    // Proportions, the Bust) and its features in the groups' order, from
+    // Detailed.
     let body = |level| -> Vec<String> {
         nav::features(&base, &description, Category::Body, level)
             .into_iter()
             .map(|f| f.id)
             .collect()
     };
-    assert_eq!(body(Level::Detailed), ["frame", "build", "proportions"]);
+    assert_eq!(
+        body(Level::Detailed),
+        [
+            "frame",
+            "build",
+            "proportions",
+            "torso",
+            "bust",
+            "stomach",
+            "hips",
+            "arms",
+            "hands",
+            "legs",
+            "feet"
+        ]
+    );
     assert!(body(Level::Quick).is_empty());
     assert_eq!(body(Level::Advanced), body(Level::Detailed));
     assert_eq!(nav::changed(&base, &description, Category::Face), 2);
