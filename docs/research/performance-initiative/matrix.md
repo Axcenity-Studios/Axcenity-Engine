@@ -23,7 +23,7 @@ A Rust workspace of 46 crates (`core` Instance tree in a generational arena, no 
 | GPU timing for terrain, vegetation, particles, transparency, upscaling, transfers | 3 | `DrawnPart` splits the prepass and scene by part; particles and post are passes | Uploads (transfers) aren't timed; upscaling is inside Post | Add an Uploads stamp and split Post's upscale if PI-4 needs it | Attributes PI-4's cost | S | PI-4 | GPU test | P2 |
 | Average, median, 1% and 0.1% lows, spread, percentiles | 1 | `core::bench::BenchRun` (`--bench`: average, 1% low, 0.1% low, std dev, p99) | Editor Profiler shows 120-frame averages only | PI-2 brings the same numbers to the editor | One set of numbers everywhere | S | — | unit | P0 |
 | Draw calls, batches, triangles, culled items and casters, LOD spread, GPU memory by kind | 1 | `RenderStats`, Profiler Graphics tab, `--bench` "each frame" | Indirect draws: none exist | — | — | — | — | existing | — |
-| Shader compilation and pipeline creation time | 3 | `log` lines at startup; surface shaders cached by hash in memory | Not in `--bench` or the Profiler; no disk cache | PI-3 times pipeline creation and adds the cache | Startup and first-sight stutter | M | — | bench cold/warm | P1 |
+| Shader compilation and pipeline creation time | 1 | `log` lines at startup; surface shaders cached by hash in memory; `--bench-report` notes the startup pipeline time and the disk cache's state (PI-3) | Lavapipe: 28 to 31 s at startup, all in the driver, which no cache shortens there | Desktop Vulkan timing (R4) | Startup and first-sight stutter | M | — | bench cold/warm | P1 |
 | Editor Profiler (CPU and GPU graphs, per-pass, memory, scripts) | 1 | `editor/src/profiler.rs`, `profiler/scripts.rs`, Reports tab `profiler/reports.rs` and `capture.rs` (PI-2), shared format `perf-report` (PI-2b) | Was live only; now recordings are saved as JSON, CSV and Markdown with the machine, GPU, build and settings, compared with thresholds, and `--bench-report` writes the same from the CLI | PI-2: Capture (a span of Play), export JSON and Markdown, compare with a saved report, filter rows | Shareable, comparable evidence | M | — | unit + GUI harness | P0 |
 | CPU- or GPU-bound indicator | 1 | `--bench` "bound", Profiler | Only reliable where the GPU is the limit (clocks follow load; documented) | — | — | — | — | existing | — |
 | Profiling off in production | 1 | Tracy compiled out unless the feature is on; timers only while asked | — | — | — | — | — | existing | — |
@@ -88,7 +88,7 @@ A Rust workspace of 46 crates (`core` Instance tree in a generational arena, no 
 | Half-resolution AO, traced shadows at half (#447), AO rays (#452) | 1 | Merged 2026-11-28 | — | — | — | — | — | existing | — |
 | Clouds traced at half size, then per pixel | 1 | `cloud_trace.rs` (0.04 to 0.44 ms) | — | — | — | — | — | existing | — |
 | Volumetric fog at froxel resolution | 1 | `volumetric_fog.wgsl` (0.38 ms against Unity's 0.88) | — | — | — | — | — | existing | — |
-| Transient targets, resources alive only while used | 1 | `FrameTargets` (ADR-0013) | No aliasing between passes (no render graph, ADR-0009) | Not planned while ADR-0009 stands | — | — | — | — | — |
+| Transient targets, resources alive only while used | 1 | `FrameTargets` (ADR-0009) | No aliasing between passes (no render graph, ADR-0009) | Not planned while ADR-0009 stands | — | — | — | — | — |
 
 ## Phase 7: resolution, anti-aliasing, upscaling
 
@@ -97,7 +97,7 @@ A Rust workspace of 46 crates (`core` Instance tree in a generational arena, no 
 | Configurable internal resolution | 1 | `GraphicsSettings::render_scale` | — | — | — | — | — | existing | — |
 | Spatial upscaling | 1 | `upscale.wgsl` (FSR 1 EASU and RCAS, MIT, in `NOTICE`) | — | — | — | — | — | existing | — |
 | Temporal upscaling | 1 | TAA history read through Catmull-Rom (`temporal.wgsl`), `ultra-rt-all-upscaled.json` | TAA quality decisions are RP7's | — | — | — | — | — | — |
-| Dynamic resolution (target frame time, limits, smooth changes, GPU-bound detection) | 5 | — | Render scale is fixed for a run | **PI-4**: an opt-in controller in `render-types` (pure, unit-tested) fed by the GPU frame time; changes in steps with hysteresis; UI stays native; `--bench` reports the scale it ran at | Holds a target on weaker GPUs without a preset change | M | — | unit + lavapipe run + desktop | P1 |
+| Dynamic resolution (target frame time, limits, smooth changes, GPU-bound detection) | 5 | `render-types` `ResolutionSteer` (PI-4), the player | Not in the editor's viewport yet; desktop timing pending | **PI-4**: an opt-in controller in `render-types` (pure, unit-tested) fed by the GPU frame time; changes in steps with hysteresis; UI stays native; `--bench` reports the scale it ran at | Holds a target on weaker GPUs without a preset change | M | — | unit + lavapipe run + desktop | Done (player) |
 | FSR 2/3, DLSS, XeSS | — | — | FSR 2/3 (MIT) would replace the in-house temporal path the realism thread is judging in RP7; DLSS and XeSS ship vendor SDKs under their own licences | After RP7, as an optional plugin boundary if wanted: Paul's call (licensing, section 27) | — | L | RP7 | — | — |
 | MSAA, FXAA, TAA | 1 | MSAA stays Ultra's default until RP7 | — | — | — | — | — | — | — |
 
@@ -116,7 +116,7 @@ A Rust workspace of 46 crates (`core` Instance tree in a generational arena, no 
 |---|---|---|---|---|---|---|---|---|---|
 | Job system (pools, parallel loops, background jobs) | 3 | rayon's global pool (render planning, encoders, terrain, snow caps, cooking), physics' pool (`physics/src/threads.rs`), loading workers (`assets/src/loading.rs`), navmesh worker, upload thread | No central scheduler or priorities; worker counts from `available_parallelism` per pool. No measured contention or oversubscription | Not replaced (the brief's own rule). Document the pools and their counts in the Threading model page; measure oversubscription on a 4-core machine in PI-8 | — | S | PI-8 | bench | P2 |
 | ECS | 7 | No ECS by ADR-0002; class and tag index (M2) answers "find all X" | — | — | — | — | — | — | — |
-| Transform dirty flags, cached world transforms | 1 | Retained draw items (M4), `motion_revision`, physics sync reads moved parts only (M3) | Copying retained items about 1.2 ms per 10,000 parts | Spatial item chunks for still parts (Known bottlenecks, M4 next step) | 1 ms per 10,000 parts (measured cost) | M | — | `bench_mesh_parts` | P2 |
+| Transform dirty flags, cached world transforms | 1 | Retained draw items (M4), `motion_revision`, physics sync reads moved parts only (M3) | Copying retained items about 1.2 ms per 10,000 parts | Spatial item chunks for still parts: done in the player (PI-16) | 1 ms per 10,000 parts (measured cost) | M | — | `bench_mesh_parts` | P2 |
 | Multithreaded physics | 1 | rapier `parallel` on physics' own threads (L4) | Physics is still the largest simulation cost | — | — | — | — | — | — |
 | Parallel animation | 1 | Posing threads (`anim` `ThreadTimes`) | — | — | — | — | — | — | — |
 | Scripting | 2 | M6 scheduler, chunk cache, coroutine reuse | Property reads about 4,000 instructions each (mlua) | Upstream mlua work (L3); not in this initiative | — | — | — | — | — |
@@ -143,14 +143,14 @@ A Rust workspace of 46 crates (`core` Instance tree in a generational arena, no 
 | Texture compression, cooked assets | 1 | BC7, BC5 (L2), cooked packs (G12) | — | — | — | — | — | — | — |
 | Mip streaming by screen size | 3 | Budget drops least recently drawn mips | Not driven by on-screen size | After PI-8's asset scene shows a need | — | L | PI-8 | — | P2 |
 | Virtual texturing | — | — | Not justified by any project's size yet | — | — | — | — | — | — |
-| Persistent shader and pipeline caches | 5 | Surface shaders cached in memory only | Built-in pipelines compile at start every run | **PI-3** | Startup | M | — | cold and warm | P1 |
+| Persistent shader and pipeline caches | 1 | Disk pipeline cache on Vulkan (PI-3, `render/src/pipeline_cache.rs`); DirectX 12 and Metal keep the driver's | No gain on lavapipe (it stores nothing in an app cache); native Vulkan unmeasured | R4 on the desktop | Startup | M | — | cold and warm | P1 |
 | Pipeline prewarming | 3 | Built-in pipelines at start; surface shaders on first use | First use of a surface shader can hitch | Compile a project's surface shaders behind the loading screen, after PI-3 | First-sight stutter | S | PI-3 | — | P2 |
 
 ## Phase 12: large worlds
 
 | Feature | Status | Where | Limits and bottlenecks | Proposal | Benefit | Complexity | Depends on | Testing | Priority |
 |---|---|---|---|---|---|---|---|---|---|
-| Spatial partition, distance streaming, persistent entities, async cell loads, unloading, editor view | 3 | `core::streaming` (Phase 80, off by default), R16 overlay, data layers | A Workspace tree change splits the whole partition again (about 12 ms at 51,000 parts); a flat Model is one unit | **PI-7** | Spikes | M | — | `streaming_tests.rs`, bench | P1 |
+| Spatial partition, distance streaming, persistent entities, async cell loads, unloading, editor view | 3 | `core::streaming` (Phase 80, off by default), R16 overlay, data layers | A flat Model is one unit; a Folder moving or more than 256 moves at once still split everything again (35 ms at 51,000 parts); tree changes otherwise follow the moves log (PI-7) | **PI-7** done | Spikes | M | — | `streaming/patch/tests.rs`, `streaming_tests.rs`, bench | Done |
 | Floating origin | 5 | Positions are f32 studs (`core::value::Vector3`) | At 16,000 studs (about 5.6 km) an f32 step is 0.002 studs, under a millimetre, but vertex positions transformed in world space lose more; the brief's 64 km² world is ±11,400 studs | Measure vertex jitter at 10,000 studs first; camera-relative rendering is the likely first step, not a floating origin | — | L | measurement | — | P2 |
 | Terrain streaming and chunk LOD | 3 | Chunk meshes, weights on a worker while streaming | — | — | — | — | — | — | — |
 | Physics activation regions | 1 | `Physics::set_far_sleep` (Phase 80) | — | — | — | — | — | — | — |
@@ -173,7 +173,7 @@ Covered by the foliage work (#449 to #460: Mtree-style trees, GPU grass, LODs, s
 | Delta updates, quantized motion, priority, bandwidth budget | 1 | `replicate.rs` sends only changes; `motion.rs` quantized, prioritized by distance, budgeted | — | — | — | — | — | existing | — |
 | Snapshot compression | 3 | postcard (S10k 1.02 MB) | No general compression | Measure join time over a real link before adding a compressor (new dependency) | Join time | S | measurement | — | P2 |
 | Prediction, reconciliation, interpolation | 1 | MP6a, smoothing 0.1 s behind | Predicted physics bodies (MP6b) is Paul's call | — | — | — | — | — | — |
-| Teleport replication spike | 2 | `replicate::create` about 14 ms when a teleport's tick sends a second's Instances | — | **PI-7** spreads it | Server spikes | M | — | bench | P1 |
+| Teleport replication spike | 2 | At most 1,000 Instances a frame (`CREATES_PER_FRAME`, PI-7): a teleport costs 6.5 to 8.4 ms over two or three frames, was 10 to 17 ms in one | A player's tick still goes over all their units' members (about 5 ms every 0.2 s) | PI-12, PI-13 | Server spikes | M | — | bench | Done |
 | 128 to 256 simulated clients | 3 | `axcenity-bots --count n` (MP1) | `MaxPlayers` 8 by default (`--max-players`) | PI-8 runs bots at 32, 128, 256 | Density evidence | S | PI-1 | bench | P1 |
 
 ## Phase 15: editor
@@ -189,7 +189,7 @@ Covered by the foliage work (#449 to #460: Mtree-style trees, GPU grass, LODs, s
 
 ## Phase 16: Performance Advisor
 
-Status **5**: none exists. **PI-5**, P1. Building blocks: `RenderStats`, the LOD Inspector, `OverdrawStats`, the memory budget, the script profiler, the Streaming overlay's unit sizes, the class and tag index, and the editor's undo history for fixes.
+Status **1** since PI-5 (was 5): View > Panels > Performance Advisor (`editor-advisor`, [../../editor/performance-advisor.md](../../editor/performance-advisor.md)). Eleven rules over the viewport's last `RenderStats`, the Profiler's script recording, the last Play test and the world, measured findings kept apart from rules of thumb, each with evidence, severity and its documentation; two fixes (anchor still parts, lamp shadows off on short-reach lamps), previewed, confirmed, batched as one undo step. Not yet: `OverdrawStats` (it reads the picture back, only on request), per-pass GPU times (they need the desktop's numbers to set fair thresholds), ignoring a finding per project.
 
 ## Phase 17: hardware detection and presets
 
@@ -198,25 +198,44 @@ Status **5**: none exists. **PI-5**, P1. Building blocks: `RenderStats`, the LOD
 | GPU capabilities, video memory | 1 | `Capabilities`, `video_memory.rs`; the full report (every optional wgpu feature by family, main limits, driver, texture budget, upscalers) is `render::gpu_report` in every performance report (PI-2b) | — | — |
 | Presets Low to Ultra, Custom by overrides | 1 | `GraphicsSettings` presets and overrides, `automatic` | — | — |
 | Measured recommendation | 1 | Graphics Benchmark (`editor-benchmark`): tiers from GPU p95, Apply with undo, keeps the project's settings unless applied | — | — |
-| CPU cores and topology, system memory | 3 | `perf-report`'s `Machine` (PI-2b): CPU name, physical cores (Linux), threads, memory, OS version, in every report | **PI-9**: show them beside the GPU's capabilities in the editor and let the recommendation lower CPU-heavy settings (draw distance, shadow cascades) on small machines | P1 |
+| CPU cores and topology, system memory | 1 | `perf-report`'s `Machine` (PI-2b): CPU name, physical cores (Linux, Windows and macOS since PI-9), threads, memory, OS version, in every report and the Graphics Benchmark's report and window (PI-9). The benchmark budgets a built-in card with no memory of its own from the computer's and names the processor when the CPU sets the pace. CPU-heavy settings aren't lowered by core count: the benchmark measures each preset's CPU time already, and a preset fits only when CPU and GPU both do. Performance and efficiency cores, caches and the player's Automatic preset by device kind are not done: no hybrid CPU or built-in card to measure them on | — |
 | Upscaler detection | 1 | FSR 1 needs nothing; no vendor upscalers | — | — |
 
 ## Phase 18: stress tests
 
 | Workload (brief) | Status | Where | Priority |
 |---|---|---|---|
-| 100,000 entities | 3 | S10k (10,000), streaming world (51,000) | PI-8 |
-| 100,000 repeated meshes | 3 | `bench_2000_mesh_parts`, `bench_10000_parts` | PI-8 |
+| 100,000 entities | 2 | `stress:parts:high` (100,000 anchored parts), S10k, streaming world (51,000) | Measured (PI-8) |
+| 100,000 repeated meshes | 2 | `stress:parts:high` (blocks of three kinds), `bench_scaling_parts` to 200,000 | Measured (PI-8, PI-13) |
 | 100 million source triangles | 5 | — | PI-8 |
 | 50,000 trees | 3 | Overgrown Street, Desert Homestead's 65,000 LOD groups | PI-8 |
-| 1,000 dynamic lights | 5 | Graphics Benchmark's 80 lamps | PI-8 |
-| 10,000 rigid bodies | 3 | S10k's drop lifter and physics benches | PI-8 |
-| 1,000 skeletal characters | 3 | crowd scene, `bench_20_walking_characters` | PI-8 |
-| 1 million GPU particles | 3 | `bench_particles` up to 100,000 | PI-8 |
+| 1,000 dynamic lights | 1 | `stress:lights:high` (1,000 PointLights) | Measured: desktop GPU frame 1.49 ms at 2560 × 1440 (R6) |
+| 10,000 rigid bodies | 1 | `stress:bodies:high` (10,000 awake blocks) | Measured (PI-8) |
+| 1,000 skeletal characters | 1 | `stress:characters:high` (1,000 animated Noodles), crowd scene | Measured: desktop 234 fps, CPU-bound (frame thread 4.2 ms, GPU 2.1; R6) |
+| 1 million GPU particles | 1 | `stress:particles:high` (1,000,000 out at once) | Measured: desktop GPU frame 6.3 ms, 4.4 of it the particles (R6) |
 | 64 km² world | 3 | Streaming world (4 km) | PI-8 |
-| 128 to 256 clients | 3 | `axcenity-bots` | PI-8 |
+| 128 to 256 clients | 2 | The server's `--bench-clients` at 128 and 256 (PI-8): all stay in; Network send median 19.7 and 47.8 ms, about 0.17 ms a player | Measured (PI-8). Per-player work cut in PI-12's rest: each player's motion looks only at revised and unsettled parts, so 128 players' Network send median 18.1 → 7.9 ms (container) |
 | 30 GB of assets, large editor scenes, 24-hour run | 5 | — | P2: needs the owner's assets and machine |
+
+## PI-13: where existing systems stop scaling
+
+Measured in the container on 2026-11-29 (numbers in [baselines.md](baselines.md#pi-13-scalability-limits)). Each system's load was stepped up until it stopped scaling or the step was big enough to say it doesn't stop within reach. Container times are about 2.5× the owner's desktop for CPU work. GPU-side limits (cascades, the texture budget's shrinking, anti-aliasing and upscaling cost) can't be measured on lavapipe and stay with the benchmark requests. "Cause" is from timers where a section is named, and from reading the code where it says so.
+
+| System | Load stepped | Scales? | Limit and cause | Next |
+|---|---|---|---|---|
+| Streaming partition | 10k to 400k parts, 200 to 8,000 units | Yes | A split from scratch is linear (about 0.57 µs a part, 227 ms at 400k), and happens only for a new world or when patching gives up. After PI-7 a tree edit costs about 0.02 ms at any size. The refresh with nothing moved grows with units (0.4 ms at 8,000 units: it looks at every unit's bounds) and would reach 1 ms near a million parts | Nothing now |
+| Retained draw list (`scene::DrawCache`) | 10k to 200k still parts | Linear, but in all parts, not in what changed | About 0.5 µs a part every frame with nothing changing (25 ms at 50k, 101 ms at 200k in the container). From the code, not split by timer: the cache visits every kept entry each frame (`World::get`, the revision check, and streaming's hidden check when streaming is on) and copies its items into a new `DrawList` | **Measured limit.** Keep still parts' items in shared groups between frames, as plants already are (`DrawList::chunks`), so a still frame copies none of them. **Done for the draw list (PI-16)**: 47.3 → 1.3 ms at 100k; the renderer's culling and instances by the group are left |
+| Renderer frame thread (culling, batches, uploads, materials) | 8k to 161k items drawn | Linear in items | 7 → 87 ms from 10k to 200k parts. The largest section is Culling and batches (about 0.19 µs an item, 38 ms at 200k), then Uploads (instance data written each frame, 16.6 ms) and Materials (10.7 ms). Each item is looked at one by one every frame | **Measured limit.** The same change as the row above, carried into the renderer: cull, batch and keep instances per group of still items (the "Hierarchical spatial culling" row's proposal). P1, after PI-6 |
+| Instancing | 10k to 200k parts of the same few kinds | Yes | 36 → 51 batches and 84 → 110 draw calls for 20× the parts | Nothing now |
+| Shadow caster culling | 30k to 400k casters | Yes | Casters drawn stay at about 11,000 as the world grows; the rest are culled | Nothing now |
+| Interest management (per player) | 1 to 64 players on the streaming world | No, in its worst frames | One shared 0.2 s tick (`net::streaming::Streams::frame`): every player's reconcile and rebuild run on the same frame, about 0.75 ms a player, so 26 to 29 ms every 0.2 s at 32 players and 46 to 77 ms at 64. A `RequestStreamAroundAsync` from anyone makes everyone tick early | Fixed in PI-12: each player's own turn, and a tick that looks only at units coming and going (worst frame at 64 players 284 → 65 ms) |
+| Streaming a teleport to many players | Every player teleported at once (the tour does), 8 to 64 | No | `CREATES_PER_FRAME` (1,000) is per player, so a wave of teleports sends everyone's at once: 34 ms at 8 players, 63 at 16, 159 at 32, 280 at 64 | Fixed in PI-12: `CREATES_PER_FRAME_ALL` (4,000) shared, the player cut short first next frame. Left: the frame every player's region request lands in (about 58 ms at 64) |
+| Delta replication (the replicator's compare and messages) | 1 to 64 players | Yes, for the median | Network send's median grows 2.73 → 6.21 ms (about 0.055 ms a player); bytes stay about 1.1 KB a player a frame. The fixed 2.7 ms is the comparison of the whole world, paid once whatever the player count | PI-12 looks at the fixed part |
+| Physics with players' characters | 1 to 64 | Yes | 1.85 → 2.26 ms | Nothing now |
+| Joining | 1 to 64 at once | Yes | All in within 4 to 6 frames; the snapshot grows 171 → 239 KB | Nothing now |
+| Scripted and character rays (`physics::query`) | 10k to 100k still parts (PI-8) | Linear in all parts | Every ray goes through every part in the Workspace: `candidates_at` visits each kept entry, checks its revision and tests its bounding ball (about 110 instructions a part a ray, from callgrind). One player character's two rays a frame cost 2.55 ms at 100,000 parts; a hundred NPCs walking would cost a hundred times that | **Fixed in PI-17** (container): the bounds are kept in a ball tree refit from the World's revision log; one character's rays at 100,000 still parts 2.43 → 0.020 ms. A Workspace where more than one part in eight moved walks as before |
+| Physics sync with nothing moving | 10k to 100k anchored parts (PI-8) | Linear in all parts | `Physics::sync_changes` looks at every part's revision every frame to find what changed (about 65 instructions a part, 2.39 ms at 100,000) | **Fixed in PI-17** (container): the sync looks only at what `World::revised_since` names, 2.29 → 0.046 ms at 100,000 still parts; more than one part in eight revised walks every part as before |
 
 ## Summary of statuses
 
-Most of what the brief lists is built and measured: culling, levels of detail and their generation, instancing, GPU skinning and particles, tiled lights, shadow cascades with turns, caster culling and kept lamp shadows, render scale with FSR 1, TAA, budgets for GPU memory, background loading, cooked textures, streaming with interest management, delta replication, prediction, the headless server, bots, `--bench` with lows and percentiles and the regression check. The real gaps are smaller and more specific: no dynamic resolution, no disk pipeline cache, no saved profiler reports, no server rate control or hosting numbers for CPU and memory, no Performance Advisor, terrain chunks as separate draws, partition re-splits and teleport spikes in streaming worlds, and stress scenes for lights, particles, triangles, characters and clients at scale. The roadmap in [README.md](README.md) takes them in that order of evidence.
+Most of what the brief lists is built and measured: culling, levels of detail and their generation, instancing, GPU skinning and particles, tiled lights, shadow cascades with turns, caster culling and kept lamp shadows, render scale with FSR 1, TAA, budgets for GPU memory, background loading, cooked textures, streaming with interest management, delta replication, prediction, the headless server, bots, `--bench` with lows and percentiles and the regression check. The real gaps are smaller and more specific: no dynamic resolution (since PI-4: built), no saved profiler reports, no server rate control or hosting numbers for CPU and memory, no Performance Advisor (since PI-5: built), terrain chunks as separate draws, partition re-splits and teleport spikes in streaming worlds, and stress scenes for lights, particles, triangles, characters and clients at scale. The roadmap in [README.md](README.md) takes them in that order of evidence.

@@ -50,13 +50,18 @@ pub struct ControllerDoc {
     layer: usize,
     /// The preview model's bones, by path, for picking a layer's mask.
     bones: Vec<String>,
+    /// A Motion Matching state's Motion Set section (MM5), and the
+    /// databases the preview binds its sets to.
+    pub motion_set: super::motion_set_panel::MotionSetPanel,
+    motion_dbs: axcenity_anim::motion_db::MotionDatabases,
 }
 
 /// The state machine running in the preview.
 struct PreviewRun {
-    /// What it was made from: the model's key and the controller without
-    /// its graph positions (moving a box doesn't start it again).
-    made_from: (u64, StateMachineFile),
+    /// What it was made from: the model's key, the controller without
+    /// its graph positions (moving a box doesn't start it again) and how
+    /// many times a Motion Set was written.
+    made_from: (u64, StateMachineFile, u64),
     compiled: Arc<Compiled>,
     machine: Machine,
     parameters: BTreeMap<String, Parameter>,
@@ -94,6 +99,8 @@ impl ControllerDoc {
             base: None,
             layer: 0,
             bones: Vec::new(),
+            motion_set: Default::default(),
+            motion_dbs: Default::default(),
         }
     }
 

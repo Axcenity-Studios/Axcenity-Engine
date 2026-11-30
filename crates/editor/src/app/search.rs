@@ -333,12 +333,13 @@ pub(super) fn command_category(command: &Command) -> Category {
 
 /// The panels that are tools of their own (editors, studios, monitors),
 /// rather than the Explorer, Properties, Console and Assets.
-const TOOL_PANES: [Pane; 25] = [
+const TOOL_PANES: [Pane; 26] = [
     Pane::Animation,
     Pane::UiDesigner,
     Pane::Terrain,
     Pane::Scatter,
     Pane::Profiler,
+    Pane::PerformanceAdvisor,
     Pane::Mixer,
     Pane::AssetCheck,
     Pane::BehaviorTree,
