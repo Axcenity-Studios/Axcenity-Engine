@@ -42,11 +42,49 @@ pub struct LagHistory {
     tracks: FxHashMap<InstanceId, VecDeque<(f64, PastPose)>>,
     /// How far back each Player's shots are turned, in seconds.
     rewind: FxHashMap<InstanceId, f64>,
+    /// The World (its identity) and its `revision_version` at the last
+    /// record: a frame looks at only the parts revised since (performance
+    /// PI-12), as a part's motion revision goes up only with its revision.
+    read: Option<(u64, u64)>,
+    /// Look at every part each frame, so a test can compare the two.
+    #[cfg(test)]
+    pub(crate) look_at_everything: bool,
 }
+
+/// A frame looks at every part instead of the revised ones when more than
+/// one in this many were revised.
+const REVISED_SHARE: usize = 8;
 
 struct Seen {
     motion: u64,
     pose: PastPose,
+}
+
+/// Notes where part `id` is at `clock` if it moved since `seen`, the part
+/// as last read (at `before`).
+fn note(
+    world: &World,
+    id: InstanceId,
+    seen: &mut Seen,
+    tracks: &mut FxHashMap<InstanceId, VecDeque<(f64, PastPose)>>,
+    before: f64,
+    clock: f64,
+) {
+    let Some(part) = world.get(id) else {
+        return;
+    };
+    if part.motion_revision() == seen.motion {
+        return;
+    }
+    seen.motion = part.motion_revision();
+    let now = pose_of(part);
+    let track = tracks.entry(id).or_default();
+    if track.is_empty() {
+        // Where it stood until now.
+        track.push_back((before, seen.pose));
+    }
+    track.push_back((clock, now));
+    seen.pose = now;
 }
 
 impl LagHistory {
@@ -55,23 +93,27 @@ impl LagHistory {
     pub fn record(&mut self, world: &World, clock: f64) {
         let before = self.clock;
         self.clock = clock;
+        let read = self
+            .read
+            .replace((world.identity(), world.revision_version()));
         self.catch_up(world);
-        for (&id, seen) in &mut self.parts {
-            let Some(part) = world.get(id) else {
-                continue;
-            };
-            if part.motion_revision() == seen.motion {
-                continue;
+        let revised = self.revised(world, read);
+        let tracks = &mut self.tracks;
+        // A part revised twice is seen the second time with its motion
+        // already noted.
+        match revised {
+            Some(revised) => {
+                for id in revised {
+                    if let Some(seen) = self.parts.get_mut(&id) {
+                        note(world, id, seen, tracks, before, clock);
+                    }
+                }
             }
-            seen.motion = part.motion_revision();
-            let now = pose_of(part);
-            let track = self.tracks.entry(id).or_default();
-            if track.is_empty() {
-                // Where it stood until now.
-                track.push_back((before, seen.pose));
+            None => {
+                for (&id, seen) in &mut self.parts {
+                    note(world, id, seen, tracks, before, clock);
+                }
             }
-            track.push_back((clock, now));
-            seen.pose = now;
         }
         let oldest = clock - HISTORY_SECONDS;
         self.tracks.retain(|_, track| {
@@ -82,6 +124,24 @@ impl LagHistory {
             // Still for the whole second: where it is now is right.
             track.back().is_some_and(|&(time, _)| time > oldest)
         });
+    }
+
+    /// The Instances revised since the last record, if the World's log
+    /// still has them all and they're few enough to be worth it.
+    fn revised(&self, world: &World, read: Option<(u64, u64)>) -> Option<Vec<InstanceId>> {
+        #[cfg(test)]
+        if self.look_at_everything {
+            return None;
+        }
+        let (identity, version) = read?;
+        if identity != world.identity() {
+            return None;
+        }
+        let revised = world.revised_since(version)?;
+        if revised.len() > self.parts.len() / REVISED_SHARE {
+            return None;
+        }
+        Some(revised.collect())
     }
 
     /// Reads parts that came into the Workspace (or every part, the first
@@ -286,6 +346,48 @@ mod tests {
         }
         assert!(lag.tracks.is_empty());
         assert_eq!(lag.pose_at(moving, 2.5), None);
+    }
+
+    /// PI-12: looking at only the revised parts finds the same history as
+    /// looking at every part, through moves, other edits and parts that
+    /// come and go.
+    #[test]
+    fn looking_at_only_the_revised_parts_keeps_the_same_history() {
+        let mut world = World::new();
+        let mut parts: Vec<InstanceId> = (0..30).map(|i| part(&mut world, i as f32)).collect();
+        let mut quick = LagHistory::default();
+        let mut everything = LagHistory {
+            look_at_everything: true,
+            ..LagHistory::default()
+        };
+        for frame in 0..90_usize {
+            let clock = frame as f64 / 30.0;
+            for (i, &id) in parts.iter().enumerate() {
+                if (i + frame) % 4 == 0 {
+                    at(&mut world, id, (i * 100 + frame) as f32);
+                }
+            }
+            let other = parts[frame % parts.len()];
+            world.set_name(other, format!("Renamed{frame}")).unwrap();
+            if frame % 10 == 5 {
+                world.destroy(parts.remove(0)).unwrap();
+                parts.push(part(&mut world, -1.0));
+            }
+            quick.record(&world, clock);
+            everything.record(&world, clock);
+            let mut a: Vec<_> = quick.tracks.keys().copied().collect();
+            let mut b: Vec<_> = everything.tracks.keys().copied().collect();
+            a.sort_unstable();
+            b.sort_unstable();
+            assert_eq!(a, b, "frame {frame}");
+            for &id in &a {
+                for back in [0.02, 0.1, 0.4, 0.9] {
+                    let x = |lag: &LagHistory| lag.pose_at(id, clock - back).map(|(p, _)| p.x);
+                    assert_eq!(x(&quick), x(&everything), "frame {frame}");
+                }
+            }
+        }
+        assert!(!quick.tracks.is_empty());
     }
 
     #[test]
