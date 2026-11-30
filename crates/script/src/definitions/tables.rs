@@ -1376,6 +1376,11 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
                 doc: "True while this device is hosting or joined to a multiplayer game. Read-only.",
             },
             Field {
+                name: "SteamRunning",
+                ty: "boolean",
+                doc: "True when the game runs on Steam: the project names a Steam App ID and Steam started. Then Host hosts on Steam, friends join from Steam (an invite or Join Game) and InviteFriends opens Steam's invite dialog. Read-only.",
+            },
+            Field {
                 name: "ConnectionFailed",
                 ty: "Signal",
                 doc: "Fires with why when hosting or joining fails, a join is refused (such as a version mismatch, a wrong password or a full game) or the connection is lost: `function(reason) ... end`.",
@@ -1396,7 +1401,7 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
             },
             Function {
                 name: "Join",
-                doc: "Joins the game hosted at `address`, such as `NetworkService:Join(\"192.168.1.20:47800\")`, with its `password` if it has one. The player on this device may be renamed (a second `Player` is `Player2`). ConnectionFailed fires with why if it fails or is refused.",
+                doc: "Joins the game hosted at `address`, such as `NetworkService:Join(\"192.168.1.20:47800\")`, with its `password` if it has one. Also takes a join link, a relay code, `steam:<SteamID64>` (a host on Steam) and `steam-lobby:<id>` (a Steam lobby, checked to be this game and version before joining its host). The player on this device may be renamed (a second `Player` is `Player2`). ConnectionFailed fires with why if it fails or is refused.",
                 params: &[("address", "string"), ("password", "string?")],
                 returns: "()",
             },
@@ -1408,13 +1413,19 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
             },
             Function {
                 name: "GetJoinInfo",
-                doc: "While hosting, what other players join with, for a menu to show or copy: `Address` (this computer's network address and port, for players on the same network), `PublicAddress` (the address the router forwards to the game, once it has), `Link` (the join link of a secured game: through the relay when there's a code, else the public address, else the network address) and `Code` (the relay's join code, such as \"K7Q-M2P\"). Each is nil when it doesn't apply, and all are while not hosting. Any of them goes to Join.",
+                doc: "While hosting, what other players join with, for a menu to show or copy: `Address` (this computer's network address and port, for players on the same network), `PublicAddress` (the address the router forwards to the game, once it has), `Link` (the join link of a secured game: through the relay when there's a code, else the public address, else the network address; on Steam, `steam-lobby:<id>` once its lobby is made, else `steam:<SteamID64>`) and `Code` (the relay's join code, such as \"K7Q-M2P\"). Each is nil when it doesn't apply, and all are while not hosting. Any of them goes to Join.",
                 params: &[],
                 returns: "{ Address: string?, PublicAddress: string?, Link: string?, Code: string? }",
             },
             Function {
                 name: "Disconnect",
                 doc: "Leaves the game joined, or stops hosting; the other players leave `Players`.",
+                params: &[],
+                returns: "()",
+            },
+            Function {
+                name: "InviteFriends",
+                doc: "On Steam (SteamRunning), opens Steam's overlay to invite friends to the game this device hosts or joined; a friend who accepts joins it, starting the game if it isn't running. Off Steam, or with no game, it does nothing and warns.",
                 params: &[],
                 returns: "()",
             },

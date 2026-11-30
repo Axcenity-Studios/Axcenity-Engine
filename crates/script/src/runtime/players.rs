@@ -154,6 +154,13 @@ impl ScriptRuntime {
         self.client.set_network_status(is_host, is_connected);
     }
 
+    /// Sets `NetworkService.SteamRunning` on both contexts (SH4): whether
+    /// the game runs on Steam, so a menu can offer Invite Friends.
+    pub fn set_steam_running(&mut self, running: bool) {
+        self.server.set_steam_running(running);
+        self.client.set_steam_running(running);
+    }
+
     /// Sets what `NetworkService:GetJoinInfo()` returns on both contexts,
     /// firing `JoinInfoChanged` where it changed (SH1).
     pub fn set_join_info(&mut self, world: &mut World, info: &crate::JoinInfo) {
