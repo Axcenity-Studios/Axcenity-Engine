@@ -252,6 +252,19 @@ Container, release builds of `origin/main` at `26b099a` (before) and `perf/repli
 
 The bytes sent are the same before and after to the byte (73,622 a frame to all at 64 players, 158,261 at 128). Where it went, by callgrind (32 bots, the difference of a 100- and a 300-frame run so the joins drop out): Network send was 41.6 million instructions a frame, 18.0 million of them each player's `MotionSender::frame` comparing every part they have with what they were sent; with the first two changes (a part they have exactly that hasn't moved skipped first; `wanted_units` testing a far unit's distance before looking it up) 27.6 million, the motion 7.4 million. The third, the motion looking only at revised and unsettled parts, took most of the rest at 128 players, where each player has the most parts. What's left per frame: `Replicator::frame_at` (about 12 million instructions on this world, once a frame whatever the players), each player's streaming tick (`Streams::for_peer`, about 0.45 million a player) and the teleport waves' frames (the p95).
 
+### PI-12: the server's fixed cost a frame
+
+Container, release builds of `origin/main` at `0a07d6a` (before) and `perf/replicate-changed` (after), run one after the other, two rounds each, `axcenity-server <streaming world> --bench 600 --bench-clients <n> --max-players 128 --no-port-map` (the world's tour teleports every player every 5 s). Averages of the two rounds, ms.
+
+| Players | | Network send median | Network send p95 | Frame median | Frame mean | 1% low | Average |
+|---|---|---|---|---|---|---|---|
+| 1 | before | 2.87 | 4.09 | 3.88 | 4.00 | 92.6 fps | 249.9 fps |
+| 1 | after | 0.18 | 0.53 | 1.04 | 1.21 | 114.7 | 831.6 |
+| 32 | before | 3.96 | 19.17 | 5.16 | 7.04 | 32.1 | 142.0 |
+| 32 | after | 1.20 | 14.89 | 2.32 | 3.83 | 38.7 | 261.1 |
+
+The bytes sent are the same (988 a frame at one player, 34,006 at 32; the snapshot 171,062 and 204,642 bytes). Where it went, by callgrind of Network send alone (one player, 300 frames): `Replicator::frame_at` compared every one of the about 51,000 Instances sent with what was sent of it, `LagHistory::record` read every part's motion revision and `owned_parts` every part's revision, each about 2 million instructions a frame. Each now takes the Instances `World::revised_since` names (PI-17's log). The first build did that only while the tree stayed the same, and read the whole world on a tree change as before: that frame (the second teleport's, frame 538) became the worst, Network send 8.4 to 10.0 → 12.9 to 14.2 ms, because the world was no longer read every frame and so was cold in memory (timed inside: 13 ms in the replicator, 5 of them its walk). So a tree change is worked out from the log too: the replicator lists what's sent again, creates what came and destroys what went, and the ownership cache catches up from the Workspace's moves; that frame is back to 8.7 to 9.6 ms. The 0.1% low (the one worst of 600 frames) is unchanged within its noise: 76.9 / 60.8 before, 77.3 / 47.2 after at one player (the 47.2 run's worst frame was a single 21 ms one outside the teleports), 27.4 / 29.2 against 27.8 / 28.8 at 32.
+
 ### R4: the disk pipeline cache on the desktop (PI-3)
 
 Fedora desktop (Ryzen 9 9950X3D, RX 9070 XT, Mesa 26.2.7 RADV), `origin/main` at `f64884729`, run by the realism thread, 2026-11-29; tables and every case's report: https://claude.ai/artifact/1fAQG36gVook4JZd3iL4YA. Two runs a case.
