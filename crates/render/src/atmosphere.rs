@@ -78,7 +78,9 @@ pub struct Atmosphere {
     pub haze: f32,
     /// How thick the air between the camera and what it sees is, for the
     /// distance haze (aerial perspective, RP6): 1 is the sky's air (at
-    /// `AIR_METRES_PER_STUD`), 0 none, 10 ten times as much.
+    /// `AIR_METRES_PER_STUD`), 0 none, 10 ten times as much. 0.5 by default:
+    /// on the PC's Desert Homestead stills 1 turned the far range lavender
+    /// and 0.5 kept the ridges' detail while they still stepped back.
     pub aerial_perspective: f32,
 }
 
@@ -95,7 +97,7 @@ impl Default for Atmosphere {
             decay: [1.0; 3],
             glare: 0.0,
             haze: 0.0,
-            aerial_perspective: 1.0,
+            aerial_perspective: 0.5,
         }
     }
 }
@@ -419,7 +421,17 @@ mod tests {
 
     #[test]
     fn the_distance_haze_takes_away_blue_most_and_scales_with_its_thickness() {
-        let air = Atmosphere::default().haze_extinction();
+        let air = Atmosphere {
+            aerial_perspective: 1.0,
+            ..Default::default()
+        }
+        .haze_extinction();
+        assert!(
+            Atmosphere::default()
+                .haze_extinction()
+                .abs_diff_eq(air * 0.5, 1e-9),
+            "half the sky's air by default"
+        );
         assert!(
             air.z > air.y && air.y > air.x,
             "blue, then green, then red: {air}"
@@ -437,6 +449,7 @@ mod tests {
         assert!(thick.haze_extinction().abs_diff_eq(air * 2.0, 1e-9));
         let hazy = Atmosphere {
             haze: 1.0,
+            aerial_perspective: 1.0,
             ..Default::default()
         };
         assert!(hazy.haze_extinction().x > air.x, "dust thickens it");
