@@ -79,6 +79,8 @@ pub enum SessionEvent {
     },
     /// The server sent what's around a place this device asked for.
     StreamedAround(u64),
+    /// Chunks of Terrains server Scripts changed (SC3).
+    TerrainPatch(Vec<crate::terrain_sync::WireTerrainChunk>),
 }
 
 /// What a host is.
@@ -626,6 +628,9 @@ impl Join {
                 }
                 Some(Message::ChatLine { player, text }) => {
                     events.push(SessionEvent::ChatLine { player, text });
+                }
+                Some(Message::TerrainPatch { chunks }) => {
+                    events.push(SessionEvent::TerrainPatch(chunks));
                 }
                 Some(Message::StreamedAround { request }) => {
                     events.push(SessionEvent::StreamedAround(request));
