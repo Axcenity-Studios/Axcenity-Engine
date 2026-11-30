@@ -247,7 +247,10 @@ impl ProbeMaps {
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
             format: ENVIRONMENT_FORMAT,
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+            // Copied into: the camera's reflection probe's whole cube.
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                | wgpu::TextureUsages::TEXTURE_BINDING
+                | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
         });
         let bytes = (0..levels)
