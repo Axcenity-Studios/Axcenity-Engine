@@ -76,6 +76,8 @@ Grass is a terrain layer the GPU fills with blades each frame around the camera.
 - **G4. Optional.** Tile Hi-Z against last frame's depth, casting into cascade 0 at a quarter density, characters bending grass. Each kept only if it measures worth it.
 - **G5. Moving scenes over.** A "Convert to grass layer" action on ScatterRules of small grass cards, opt-in, with a backup. Overgrown Street's Fine grass and Forest grass are the A/B test.
 
+**Status (2026-11-30):** G1 and G2 built (weather brief thread): the `GrassLayer` with weeds, flowers, seed heads and dead brush, its Terrain Studio presets, the compute pass and 8 indirect draws a pass (4 kinds × near and far shapes). Not yet: the painted density map and Grass brush, `TerrainPath` clearing, `Stiffness`, `TerrainBlend`, `CastShadow`, `Style`, the Stylized preset and G3–G5. As built: `docs/rendering/grass.md`.
+
 **Cost targets** (to confirm on the PC): under 0.1 ms of CPU a frame; +4 to 6 draw calls with hundreds of grass batches removed; at most 1.5 ms of GPU at 2560 × 1440 Ultra for a full meadow; no shadow-map casters by default; nothing added to the TLAS or BLASes (blades receive ray traced shadows and AO, which trace from prepass pixels). Gate: Overgrown Street with its grass rules converted is faster than with the cards, checked against stills first.
 
 ## Phase 3: seasons

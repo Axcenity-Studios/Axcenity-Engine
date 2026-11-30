@@ -495,6 +495,11 @@ pub enum ClassName {
     /// the editor flattens and paints the ground under it, and Route lays
     /// its points over the terrain within `MaxGrade`.
     TerrainPath,
+    /// Inside a Terrain: wild ground cover the GPU grows over the ground
+    /// around the camera each frame (foliage plan G1): grass tufts with
+    /// broadleaf weeds, flowers, seed heads and dead brush, in natural
+    /// patches. Never saved per blade; nothing collides with it.
+    GrassLayer,
     /// A building made from a footprint (procedural worlds PW6): its own
     /// `Size` box, or the corners of the Spline it's in. Floors of walls,
     /// windows and a door from built-in parts or your module models,
@@ -661,6 +666,7 @@ impl ClassName {
         ClassName::ScatterRule,
         ClassName::Biome,
         ClassName::TerrainPath,
+        ClassName::GrassLayer,
         ClassName::BuildingGenerator,
     ];
 
@@ -808,6 +814,7 @@ impl ClassName {
             ClassName::ScatterRule => "ScatterRule",
             ClassName::Biome => "Biome",
             ClassName::TerrainPath => "TerrainPath",
+            ClassName::GrassLayer => "GrassLayer",
             ClassName::BuildingGenerator => "BuildingGenerator",
         }
     }
@@ -2792,6 +2799,56 @@ impl ClassName {
                 ("EdgeNoise", Value::Number(0.3)),
                 ("NoiseScale", Value::Number(48.0)),
             ],
+            ClassName::GrassLayer => vec![
+                ("Enabled", Value::Bool(true)),
+                // A tuft's height and a blade's width at its foot, in
+                // studs, and tufts a square stud where it grows fully.
+                ("BladeHeight", Value::Number(1.4)),
+                ("BladeWidth", Value::Number(0.045)),
+                ("Density", Value::Number(12.0)),
+                // 0 to 1: gathers it into thick patches with bare ground
+                // between, ClumpSize studs across.
+                ("Clumping", Value::Number(0.45)),
+                ("ClumpSize", Value::Number(6.0)),
+                // 0 to 1: how far blades lean out, and how much they bend over.
+                ("Lean", Value::Number(0.45)),
+                ("Curvature", Value::Number(0.5)),
+                // How far it gives in the wind: 1 is grass, 0 still.
+                ("WindResponse", Value::Number(1.0)),
+                ("RootColor", Value::Color3(Color3::new(0.16, 0.22, 0.08))),
+                ("TipColor", Value::Color3(Color3::new(0.42, 0.52, 0.2))),
+                // Dead and dry blades' colour.
+                ("DryColor", Value::Color3(Color3::new(0.66, 0.58, 0.4))),
+                // 0 to 1: how much each patch's tone and hue drift.
+                ("ColorVariation", Value::Number(0.5)),
+                // 0 to 1: how much of it has dried (dead blades, browned
+                // tips), more in some patches than others.
+                ("Dryness", Value::Number(0.15)),
+                // 0 to 1: how much light comes through a blade.
+                ("Translucency", Value::Number(0.35)),
+                // 0 to 1 each: shares of the tufts that are broadleaf weeds
+                // (rosettes, docks, clover), flowers, seed heads and dead
+                // brush, each gathered in patches of its own.
+                ("Weeds", Value::Number(0.08)),
+                ("Flowers", Value::Number(0.04)),
+                ("SeedHeads", Value::Number(0.04)),
+                ("DeadBrush", Value::Number(0.04)),
+                // The flowers that aren't white or yellow.
+                ("FlowerColor", Value::Color3(Color3::new(0.55, 0.38, 0.72))),
+                // Only on ground this TerrainLayer (by name) covers at least
+                // LayerThreshold of, thinning out below it. Empty for any ground.
+                ("Layer", Value::String(String::new())),
+                ("LayerThreshold", Value::Number(0.3)),
+                // Steeper than MaxSlope degrees, it thins out over SlopeFade.
+                ("MaxSlope", Value::Number(40.0)),
+                ("SlopeFade", Value::Number(8.0)),
+                // Whether it grows under the terrain's water.
+                ("Underwater", Value::Bool(false)),
+                // The farthest it's drawn, in studs.
+                ("MaxDistance", Value::Number(150.0)),
+                // The same seed gives the same layout.
+                ("Seed", Value::Number(1.0)),
+            ],
             ClassName::TerrainPath => vec![
                 ("Enabled", Value::Bool(true)),
                 // Studs across its strip, and studs past each edge over
@@ -3474,6 +3531,7 @@ impl ClassName {
             | ClassName::ScatterRule
             | ClassName::Biome
             | ClassName::TerrainPath
+            | ClassName::GrassLayer
             | ClassName::BuildingGenerator
             | ClassName::Checkpoint
             | ClassName::Spline
