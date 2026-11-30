@@ -37,6 +37,7 @@ use crate::profiler::{FrameCost, GameLoad};
 
 pub mod kept;
 pub mod multi;
+pub mod window;
 
 pub use kept::PlayEdits;
 #[cfg(test)]
@@ -731,6 +732,17 @@ impl Session {
         self.sim.scripts.mouse()
     }
 
+    /// `GuiService.MenuIsOpen`: the game menu is open.
+    pub fn menu_open(&self) -> bool {
+        self.sim.scripts.menu_open()
+    }
+
+    /// Whether a LocalScript called `GuiService:LeaveGame()` since the
+    /// last call (the editor then stops Play).
+    pub fn take_leave_request(&mut self) -> bool {
+        self.sim.scripts.take_leave_request()
+    }
+
     /// What the last frame's steps took, or `None` if it didn't run.
     /// The last frame's steps' times, by the benchmark's stage names. Only
     /// `bench_project_play` reads them so far; the Profiler shows `cost`.
@@ -1298,6 +1310,12 @@ impl GameKeys {
         keys
     }
 
+    /// Whether `key` is held down, as the game heard it.
+    #[cfg(test)]
+    pub fn holds(&self, key: KeyCode) -> bool {
+        self.held.contains(&key)
+    }
+
     /// Follows a frame's `input` as the game sees it.
     pub fn follow(&mut self, input: &[InputEvent]) {
         for event in input {
@@ -1502,7 +1520,7 @@ pub(crate) fn particle_surfaces(
             hit.map(|hit| axcenity_scene::SurfaceHit {
                 position: hit.position,
                 normal: hit.normal,
-                leaves: hit.leaves,
+                plant: hit.plant,
             })
         })
         .collect()

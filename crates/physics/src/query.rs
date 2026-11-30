@@ -28,10 +28,12 @@ pub struct RayHit {
     /// False when the hit is a sensor (`CanCollide` off). The ray still
     /// reports it. A kinematic character ignores those hits.
     pub can_collide: bool,
-    /// Whether it's a plant's crown (a MeshPart or a Terrain's colliding
-    /// plant whose model has leaves, `Model::has_leaves`): rain and snow
-    /// fall partly through it, so it's no whole roof to what's under it.
-    pub leaves: bool,
+    /// Where it stands, when it's a plant's crown (a MeshPart or a
+    /// Terrain's colliding plant whose model has leaves,
+    /// `Model::has_leaves`): the middle of the bottom of its box, the foot
+    /// of its trunk. Rain and snow fall partly through a crown, so it's no
+    /// whole roof to what's under it, and snow drifts against its trunk.
+    pub plant: Option<Vector3>,
 }
 
 /// Marks a Terrain's colliding plant with leaves among the query colliders
@@ -39,14 +41,20 @@ pub struct RayHit {
 /// reads there: a simulated collider's weights are set in another copy).
 const LEAVES_MARK: u128 = 1 << 127;
 
-/// Whether `collider`, found for `state`, is a plant's crown: a MeshPart's
-/// model with leaves, or a Terrain's plant marked [`LEAVES_MARK`].
-fn leafy(state: &PartState, collider: &Collider) -> bool {
-    match &state.shape {
+/// Where `collider`, found for `state`, stands if it's a plant's crown (a
+/// MeshPart's model with leaves, or a Terrain's plant marked
+/// [`LEAVES_MARK`]): the middle of the bottom of its box.
+fn leafy(state: &PartState, collider: &Collider) -> Option<Vector3> {
+    let plant = match &state.shape {
         Form::Mesh(Some(model), _) => model.has_leaves(),
         Form::Terrain(_) => collider.user_data == LEAVES_MARK,
         _ => false,
-    }
+    };
+    plant.then(|| {
+        let aabb = collider.compute_aabb();
+        let middle = aabb.center();
+        Vector3::new(middle.x, aabb.mins.y, middle.z)
+    })
 }
 
 /// Which parts a query finds: scripts' `RaycastParams` and
@@ -714,7 +722,7 @@ fn raycast_in(
                 normal: to_vector3(hit.normal),
                 distance: hit.time_of_impact,
                 can_collide: solid,
-                leaves: leafy(state, collider),
+                plant: leafy(state, collider),
             });
         },
     );
@@ -764,8 +772,8 @@ pub fn surface_hits(
         reach,
         |id, state, collider, solid| {
             if solid {
-                let leaves = leafy(state, collider);
-                near.push((id, collider.clone(), collider.compute_aabb(), leaves));
+                let plant = leafy(state, collider);
+                near.push((id, collider.clone(), collider.compute_aabb(), plant));
             }
         },
     );
@@ -780,7 +788,7 @@ pub fn surface_hits(
         }
         let ray = Ray::new(from, (to - from) / length);
         let (path_low, path_high) = (from.min(to), from.max(to));
-        for (id, collider, aabb, leaves) in &near {
+        for (id, collider, aabb, plant) in &near {
             if aabb.mins.cmpgt(path_high).any() || aabb.maxs.cmplt(path_low).any() {
                 continue;
             }
@@ -812,7 +820,7 @@ pub fn surface_hits(
                 normal: to_vector3(found.normal),
                 distance: found.time_of_impact,
                 can_collide: true,
-                leaves: *leaves,
+                plant: *plant,
             });
         }
     }
@@ -889,7 +897,7 @@ pub fn shapecast(
                 normal: to_vector3(other.rotation * hit.normal2),
                 distance: hit.time_of_impact,
                 can_collide: solid,
-                leaves: leafy(state, collider),
+                plant: leafy(state, collider),
             });
         },
     );

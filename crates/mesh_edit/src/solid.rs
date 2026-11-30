@@ -4,51 +4,73 @@
 //!
 //! Each part becomes a [`Solid`]: its shape (a Part's at its `Size`, a
 //! MeshPart's or UnionOperation's model stretched to its `Size`), its
-//! looks and where it is. [`combine`] puts them in the first part's frame,
+//! looks and where it is. Its looks are read as Group as Mesh reads them
+//! ([`crate::group`]): a MeshPart keeps its model's materials and every
+//! texture (linked files wherever they are, embedded ones, normal and
+//! other maps), its MaterialVariant or SurfaceAppearances; a Part its
+//! color, material and, when the editor supplies them, its built-in
+//! material's textures. [`combine`] puts them in the first part's frame,
 //! runs the booleans and centers the result, which is written as a `.glb`
 //! and stretched back to its `Size` like any MeshPart's model.
+//!
+//! A model doesn't have to be a closed solid: one with holes, open sheets
+//! or overlapping pieces is combined too ([`crate::boolean`]).
 
 use std::path::Path;
 
 use axcenity_assets::{Assets, MODELS_FOLDER, Model, safe_file_name, unique_file_name};
-use axcenity_core::{ClassName, InstanceId, Value, Vector3, World};
+use axcenity_core::{ClassName, InstanceId, Material, Vector3, World};
 use glam::{EulerRot, Quat, Vec3};
 
 use crate::csg::{Operation, boolean};
-use crate::generate::{model_materials, part_look, part_mesh};
+use crate::generate::model_materials;
+use crate::glb::EmbeddedMaps;
+use crate::group::{
+    GroupLook, Purpose, make_material_names_unique, model_folder, model_glb, only_used, part_source,
+};
 use crate::{GlbMaterial, Mesh, Surface, write_glb};
 
-/// A part ready to combine: its closed mesh in its own space, the looks
-/// its `Surface::Outer` indices name, and where it is.
+/// The name of a union model's one object.
+const OBJECT: &str = "Union";
+
+/// A part ready to combine: its mesh in its own space, the looks its
+/// `Surface::Outer` indices name, where it is, and notes about anything
+/// of its look that couldn't be carried (each a sentence naming it).
 #[derive(Clone, Debug)]
 pub struct Solid {
     pub name: String,
     pub mesh: Mesh,
-    pub materials: Vec<GlbMaterial>,
+    pub looks: Vec<GroupLook>,
     pub position: Vec3,
     pub rotation: Quat,
+    pub notes: Vec<String>,
 }
 
 /// The solid parts combine into: its mesh centered on `position` in the
-/// frame `rotation`, its looks, and the box it fills (a UnionOperation's
-/// `Size`).
+/// frame `rotation`, its looks, the box it fills (a UnionOperation's
+/// `Size`), and the parts' notes.
 #[derive(Clone, Debug)]
 pub struct Combined {
     pub mesh: Mesh,
-    pub materials: Vec<GlbMaterial>,
+    pub looks: Vec<GroupLook>,
     pub position: Vec3,
     pub rotation: Quat,
     pub size: Vec3,
+    pub notes: Vec<String>,
 }
 
 impl Combined {
-    /// The result as a `.glb` with one object, at its size in studs.
-    pub fn glb(&self) -> Vec<u8> {
-        write_glb(
-            std::slice::from_ref(&self.mesh),
-            &self.materials,
-            &crate::glb::plain_material(),
-        )
+    /// The project folder the `.glb` goes in: `assets/models`, or the
+    /// folder holding both it and every texture file a look links.
+    pub fn folder(&self) -> String {
+        model_folder(&self.looks)
+    }
+
+    /// The result as a `.glb` with one object, at its size in studs, to be
+    /// written into the project folder `folder` (its textures are linked
+    /// relative to it).
+    pub fn glb(&self, folder: &str) -> Vec<u8> {
+        model_glb(OBJECT, &self.mesh, &self.looks, &[], folder)
     }
 
     /// `rotation` as an `Orientation` in degrees (Z, then X, then Y), each
@@ -61,63 +83,33 @@ impl Combined {
 }
 
 /// The Part, NegateOperation, MeshPart or UnionOperation `part` as a
-/// solid. An error names it when it can't be: a Capsule, a model that
-/// can't be loaded, or a mesh that isn't closed.
+/// solid. An error names it when it can't be: a model that can't be
+/// loaded, or one with no triangles.
 pub fn solid_of(world: &World, assets: &Assets, part: InstanceId) -> Result<Solid, String> {
-    let instance = world
-        .get(part)
-        .ok_or_else(|| "A part to combine isn't in the game any more".to_owned())?;
-    let name = instance.name().to_owned();
-    let vector = |property| {
-        instance
-            .property(property)
-            .and_then(Value::as_vector3)
-            .map(|v| Vec3::new(v.x, v.y, v.z))
-    };
-    let (mesh, materials) = if instance.class().has_model() {
-        let mesh_id = instance
-            .property("MeshId")
-            .and_then(Value::as_str)
-            .unwrap_or_default();
-        let model = assets
-            .model_blocking(mesh_id)
-            .ok_or_else(|| format!("`{name}` has no model to combine (MeshId `{mesh_id}`)"))?;
-        // The model in its file's units, stretched to the part's Size.
-        let mut mesh = Mesh::from_model(&model);
-        let native = Vec3::from(model.size);
-        let size = vector("Size").unwrap_or(native).abs();
-        let stretch = Vec3::select(native.cmpgt(Vec3::ZERO), size / native, Vec3::ONE);
-        let center = Vec3::from(model.center);
-        for position in &mut mesh.positions {
-            *position = (*position - center) * stretch;
-        }
-        for normal in &mut mesh.normals {
-            *normal = (*normal / stretch).normalize_or_zero();
-        }
-        let folder = assets.folder().unwrap_or_default().join(MODELS_FOLDER);
-        (mesh, model_materials(&model, &folder))
-    } else if instance.class().is_part() {
-        (part_mesh(instance, "combined")?, vec![part_look(instance)])
-    } else {
-        return Err(format!("`{name}` isn't a part, so it can't be combined"));
-    };
-    let open = mesh.open_edges();
-    if open > 0 {
-        return Err(format!(
-            "`{name}` isn't a closed solid ({open} of its edges have a face on one side only), so it can't be combined"
-        ));
+    solid_of_with(world, assets, part, |_| None)
+}
+
+/// [`solid_of`], with `built_in_maps` supplying the textures of Parts'
+/// built-in materials (`Wood`, `Brick`, …) so their faces keep them.
+pub fn solid_of_with(
+    world: &World,
+    assets: &Assets,
+    part: InstanceId,
+    built_in_maps: impl FnMut(Material) -> Option<EmbeddedMaps>,
+) -> Result<Solid, String> {
+    let (source, notes) = part_source(world, assets, part, built_in_maps, Purpose::Combine)?;
+    let mut mesh = source.mesh;
+    mesh.tidy_for_combining();
+    if mesh.is_empty() {
+        return Err(format!("`{}` has no triangles to combine", source.name));
     }
-    let orientation = instance
-        .property("Orientation")
-        .and_then(Value::as_vector3)
-        .unwrap_or_default();
-    let [x, y, z] = [orientation.x, orientation.y, orientation.z].map(f32::to_radians);
     Ok(Solid {
-        name,
+        name: source.name,
         mesh,
-        materials,
-        position: vector("Position").unwrap_or_default(),
-        rotation: Quat::from_euler(EulerRot::YXZ, y, x, z),
+        looks: source.looks,
+        position: source.position,
+        rotation: source.rotation,
+        notes,
     })
 }
 
@@ -130,26 +122,36 @@ pub fn combine(keep: &[Solid], cut: &[Solid], operation: Operation) -> Result<Co
         .first()
         .ok_or_else(|| "Pick at least one part that isn't negated".to_owned())?;
     let to_frame = first.rotation.inverse();
-    let mut materials: Vec<GlbMaterial> = Vec::new();
+    let mut looks: Vec<GroupLook> = Vec::new();
+    let mut keys: Vec<String> = Vec::new();
     let mut place = |solid: &Solid| {
         // Parts that look the same share one surface, so where their
         // faces meet in a plane they become one face.
         let mut index_of: Vec<u32> = solid
-            .materials
+            .looks
             .iter()
-            .map(|material| {
-                let found = materials.iter().position(|seen| seen == material);
+            .map(|look| {
+                let key = look.key();
+                let found = keys.iter().position(|seen| *seen == key);
                 found.unwrap_or_else(|| {
-                    materials.push(material.clone());
-                    materials.len() - 1
+                    keys.push(key);
+                    looks.push(look.clone());
+                    looks.len() - 1
                 }) as u32
             })
             .collect();
         if index_of.is_empty() {
-            materials.push(crate::glb::plain_material());
-            index_of.push(materials.len() as u32 - 1);
+            looks.push(GroupLook::plain_plastic());
+            keys.push(String::new());
+            index_of.push(looks.len() as u32 - 1);
         }
-        let turn = to_frame * solid.rotation;
+        // A part turned as the first is isn't turned at all, so its
+        // corners land exactly.
+        let turn = if solid.rotation == first.rotation {
+            Quat::IDENTITY
+        } else {
+            to_frame * solid.rotation
+        };
         let shift = to_frame * (solid.position - first.position);
         let mut mesh = solid.mesh.clone();
         for position in &mut mesh.positions {
@@ -176,7 +178,8 @@ pub fn combine(keep: &[Solid], cut: &[Solid], operation: Operation) -> Result<Co
         let mesh = place(solid);
         result = boolean(&result, &mesh, Operation::Subtract);
     }
-    if result.is_empty() || result.volume() <= 0.0 {
+    let closed = result.open_edges() == 0;
+    if result.is_empty() || (closed && result.volume() <= 0.0) {
         return Err(match operation {
             Operation::Intersect => "The parts don't overlap, so their intersection is empty",
             _ => "Nothing is left once the negated parts are cut out",
@@ -186,49 +189,35 @@ pub fn combine(keep: &[Solid], cut: &[Solid], operation: Operation) -> Result<Co
     // Pieces of one face with a plain look (no texture) join even where
     // their uvs don't meet, such as two blocks' tops side by side.
     let plain = |surface: Surface| match surface {
-        Surface::Outer(index) => materials
+        Surface::Outer(index) => looks
             .get(index as usize)
-            .is_some_and(|material| material.base_color_texture.is_none()),
+            .is_some_and(|look| !look.has_textures()),
         Surface::Interior => false,
     };
     let merged = crate::merge::merge_flat_faces(&result, &plain);
-    if merged.open_edges() == 0 {
+    if merged.open_edges() <= result.open_edges() {
         result = merged;
     }
-    let materials = only_used(&mut result, materials);
+    let mut looks = only_used(&mut result, looks);
+    make_material_names_unique(&mut looks);
     let (min, max) = result.bounds();
     let middle = (min + max) / 2.0;
     for position in &mut result.positions {
         *position -= middle;
     }
+    let notes = keep
+        .iter()
+        .chain(cut)
+        .flat_map(|solid| solid.notes.clone())
+        .collect();
     Ok(Combined {
         mesh: result,
-        materials,
+        looks,
         position: first.position + first.rotation * middle,
         rotation: first.rotation,
-        size: max - min,
+        size: (max - min).max(Vec3::splat(1e-3)),
+        notes,
     })
-}
-
-/// The looks `mesh`'s triangles use, in order, with its surfaces
-/// renumbered to match.
-fn only_used(mesh: &mut Mesh, materials: Vec<GlbMaterial>) -> Vec<GlbMaterial> {
-    let mut new_index = vec![None; materials.len()];
-    let mut kept = Vec::new();
-    for triangle in &mut mesh.triangles {
-        if let Surface::Outer(index) = triangle.surface {
-            let index = index as usize;
-            if index >= materials.len() {
-                continue;
-            }
-            let new = *new_index[index].get_or_insert_with(|| {
-                kept.push(materials[index].clone());
-                kept.len() - 1
-            });
-            triangle.surface = Surface::Outer(new as u32);
-        }
-    }
-    kept
 }
 
 /// The parts `parts` combined as the editor's Union (`Operation::Union`)
@@ -239,9 +228,21 @@ pub fn combine_parts(
     parts: &[InstanceId],
     operation: Operation,
 ) -> Result<Combined, String> {
+    combine_parts_with(world, assets, parts, operation, |_| None)
+}
+
+/// [`combine_parts`], with `built_in_maps` supplying the textures of
+/// Parts' built-in materials (see [`solid_of_with`]).
+pub fn combine_parts_with(
+    world: &World,
+    assets: &Assets,
+    parts: &[InstanceId],
+    operation: Operation,
+    mut built_in_maps: impl FnMut(Material) -> Option<EmbeddedMaps>,
+) -> Result<Combined, String> {
     let (mut keep, mut cut) = (Vec::new(), Vec::new());
     for &part in parts {
-        let solid = solid_of(world, assets, part)?;
+        let solid = solid_of_with(world, assets, part, &mut built_in_maps)?;
         let negated = world
             .get(part)
             .is_some_and(|instance| instance.class() == ClassName::NegateOperation);
@@ -254,23 +255,34 @@ pub fn combine_parts(
     combine(&keep, &cut, operation)
 }
 
-/// Writes a combined solid's `.glb` as `assets/models/<name>.union.glb`
-/// (numbered if that's taken) and returns its project-relative path.
+/// Writes a combined solid's `.glb` as `<folder>/<name>.union.glb` (see
+/// [`Combined::folder`]; `assets/models` unless its textures are
+/// elsewhere; numbered if that's taken) and returns its project-relative
+/// path.
 pub fn save_union(
     project: &Path,
     assets: &Assets,
     name: &str,
     combined: &Combined,
 ) -> Result<String, String> {
-    let folder = project.join(MODELS_FOLDER);
-    std::fs::create_dir_all(&folder)
-        .map_err(|err| format!("Could not make the folder `{MODELS_FOLDER}`: {err}"))?;
+    let folder = combined.folder();
+    let full = if folder.is_empty() {
+        project.to_path_buf()
+    } else {
+        project.join(&folder)
+    };
+    std::fs::create_dir_all(&full)
+        .map_err(|err| format!("Could not make the folder `{folder}`: {err}"))?;
     let stem = safe_file_name(name).unwrap_or_else(|| "Union".to_owned());
     let file = unique_file_name(&format!("{stem}.union.glb"), |file| {
-        folder.join(file).exists()
+        full.join(file).exists()
     });
-    let path = format!("{MODELS_FOLDER}/{file}");
-    std::fs::write(project.join(&path), combined.glb())
+    let path = if folder.is_empty() {
+        file
+    } else {
+        format!("{folder}/{file}")
+    };
+    std::fs::write(project.join(&path), combined.glb(&folder))
         .map_err(|err| format!("Could not write `{path}`: {err}"))?;
     assets.forget(&path);
     Ok(path)
