@@ -767,6 +767,11 @@ impl ScenePipeline {
                 let plan = probe
                     .schedule
                     .plan(list.camera.position, self.probes.camera_layer());
+                if plan.as_ref().is_some_and(|plan| plan.filter_face.is_some())
+                    && let Some((array, _)) = self.probes.array(self.graphics.reflection_quality)
+                {
+                    probe.keep_filtered_like(&self.device, array);
+                }
                 if let Some(raw) = probe.schedule.raw() {
                     self.probes.show_camera_probe(raw);
                 }
