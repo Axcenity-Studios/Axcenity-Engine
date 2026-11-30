@@ -413,6 +413,7 @@ impl ScenePipeline {
             cpu_times: [Duration::ZERO; CpuSection::COUNT],
             one_frame_ahead: false,
             frame_in_parts: encoders::in_parts_by_default(),
+            motion_beside_rays: motion_beside_rays(),
             last_frame: None,
             gpu_wait: Duration::ZERO,
             time_gpu: true,
@@ -1580,41 +1581,6 @@ impl ScenePipeline {
             posed_remade = true;
         }
         cpu.lap(CpuSection::Posing);
-        // What moved since last frame, for the motion vectors.
-        if self.frame_targets.temporal.is_some() {
-            self.history.note_groups(&list.chunks);
-        }
-        let moved = self.frame_targets.temporal.as_ref().map(|_| {
-            let (posing, foliage) = (&self.posing, &self.foliage);
-            let moved = self.history.moved(
-                &draws,
-                Some(&in_view),
-                (
-                    |skin, mesh| posing.offset(skin, mesh),
-                    |mesh| foliage.first(mesh),
-                ),
-                clock,
-            );
-            let blur = list
-                .lens
-                .motion_blur
-                .filter(|share| share.is_finite())
-                .map_or(0.0, |share| share.clamp(0.0, 1.0));
-            self.temporal.prepare(
-                (&self.device, &self.queue),
-                &self.history,
-                (view_proj, drawn_view_proj, jitter),
-                (
-                    self.frame_targets.size,
-                    taa_upscales.then_some(self.frame_targets.output),
-                ),
-                (blur, self.graphics.motion_blur),
-                clock,
-                &moved,
-            );
-            moved
-        });
-        cpu.lap(CpuSection::Motion);
 
         let mut instance_count = instances.iter().map(Vec::len).sum::<usize>() as u32;
         let mut pieces: Vec<&[InstanceRaw]> = instances.iter().map(Vec::as_slice).collect();
@@ -1883,31 +1849,83 @@ impl ScenePipeline {
         let path_traced = self.path_traced();
         cpu.lap(CpuSection::Interface);
         let may_trace = self.may_trace_rays();
-        let tracing = ray_tracing::prepare_scene(
-            (&mut self.ray_scene, &mut self.parked_ray_scene, may_trace),
-            (
-                (&self.device, &self.queue),
-                &self.meshes,
-                &self.custom_meshes,
-            ),
-            &mut encoder,
-            (
-                traces_rays,
-                self.frame,
+        // What moved since last frame, for the motion vectors: worked out
+        // on one of the renderer's threads while the ray traced scene is
+        // prepared here (they share nothing they write), else first.
+        let temporal_on = self.frame_targets.temporal.is_some();
+        let mut motion = {
+            let (history, temporal) = (&mut self.history, &mut self.temporal);
+            let (posing, foliage) = (&self.posing, &self.foliage);
+            let (device, queue) = (&self.device, &self.queue);
+            let targets = &self.frame_targets;
+            let motion_blur = self.graphics.motion_blur;
+            let (draws, in_view) = (&draws, &in_view);
+            move || {
+                if !temporal_on {
+                    return None;
+                }
+                history.note_groups(&list.chunks);
+                let moved = history.moved(
+                    draws,
+                    Some(in_view),
+                    (
+                        |skin, mesh| posing.offset(skin, mesh),
+                        |mesh| foliage.first(mesh),
+                    ),
+                    clock,
+                );
+                let blur = list
+                    .lens
+                    .motion_blur
+                    .filter(|share| share.is_finite())
+                    .map_or(0.0, |share| share.clamp(0.0, 1.0));
+                temporal.prepare(
+                    (device, queue),
+                    history,
+                    (view_proj, drawn_view_proj, jitter),
+                    (targets.size, taa_upscales.then_some(targets.output)),
+                    (blur, motion_blur),
+                    clock,
+                    &moved,
+                );
+                Some(moved)
+            }
+        };
+        let side_by_side = temporal_on && traces_rays && self.motion_beside_rays;
+        let mut prepare_rays = || {
+            ray_tracing::prepare_scene(
+                (&mut self.ray_scene, &mut self.parked_ray_scene, may_trace),
                 (
-                    glam::Vec3::from_slice(&frame_uniform.camera_position[..3]),
-                    ray_sway::Sight::of(view_proj, self.frame_targets.size.1),
+                    (&self.device, &self.queue),
+                    &self.meshes,
+                    &self.custom_meshes,
                 ),
-                self.graphics.ray_tracing_distance,
-                ray_gi_batch.is_some()
-                    || water_rays
-                    || path_traced
-                    || ray_reflection_uniform.is_some(),
-                frame_uniform.clock,
-            ),
-            (&draws, &groups, &self.posing),
-            timer.filter(|timer| timer.splits_ray_steps()),
-        );
+                &mut encoder,
+                (
+                    traces_rays,
+                    self.frame,
+                    (
+                        glam::Vec3::from_slice(&frame_uniform.camera_position[..3]),
+                        ray_sway::Sight::of(view_proj, self.frame_targets.size.1),
+                    ),
+                    self.graphics.ray_tracing_distance,
+                    ray_gi_batch.is_some()
+                        || water_rays
+                        || path_traced
+                        || ray_reflection_uniform.is_some(),
+                    frame_uniform.clock,
+                ),
+                (&draws, &groups, &self.posing),
+                timer.filter(|timer| timer.splits_ray_steps()),
+            )
+        };
+        let (moved, tracing) = if side_by_side {
+            parallel::beside(motion, prepare_rays)
+        } else {
+            let moved = motion();
+            cpu.lap(CpuSection::Motion);
+            (moved, prepare_rays())
+        };
         cpu.lap(CpuSection::RayScene);
         // Without ray queries, GI's rays walk a scene built in software.
         if ray_gi_batch.is_some() && self.graphics.ray_traced_gi_in_software {
@@ -4699,4 +4717,14 @@ enum ShadowStep<'a> {
 fn cut_out_fill_forced() -> bool {
     static FORCED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *FORCED.get_or_init(|| std::env::var_os("AXCENITY_CUT_OUT_FILL").is_some())
+}
+
+/// Whether motion history is worked out beside the ray traced scene, on
+/// one of the renderer's threads: yes unless `AXCENITY_MOTION_BESIDE_RAYS`
+/// is `0` (one after the other, as before, to compare with).
+fn motion_beside_rays() -> bool {
+    static BESIDE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *BESIDE.get_or_init(|| {
+        std::env::var("AXCENITY_MOTION_BESIDE_RAYS").map_or(true, |value| value.trim() != "0")
+    })
 }
