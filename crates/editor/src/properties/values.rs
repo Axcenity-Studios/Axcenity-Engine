@@ -134,7 +134,7 @@ pub(super) fn value_edit(ui: &mut egui::Ui, name: &str, value: Value) -> Option<
             )
             .changed()
             .then_some(Value::Number(number)),
-        Value::Number(mut number) if matches!(name, "Glare" | "Haze") => ui
+        Value::Number(mut number) if matches!(name, "Glare" | "Haze" | "AerialPerspective") => ui
             .add(egui::Slider::new(&mut number, 0.0..=10.0).clamping(egui::SliderClamping::Always))
             .changed()
             .then_some(Value::Number(number)),

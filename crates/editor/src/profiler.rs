@@ -772,6 +772,14 @@ impl Profiler {
             let total = kinds.iter().map(|(_, count)| count).sum::<u64>();
             row(ui, "Total", bytes(total as usize));
         });
+        // Where the render targets' bytes go (RP11), only kinds with any.
+        grid.section("Render targets", |ui| {
+            for (kind, count) in stats.targets.kinds() {
+                if count > 0 {
+                    row(ui, &capitalized(kind), bytes(count as usize));
+                }
+            }
+        });
         grid.show(ui);
         self.shaders(ui, Some(stats));
     }
@@ -1312,6 +1320,14 @@ fn thousands(count: u64) -> String {
         out.push(digit);
     }
     out
+}
+
+/// `text` with its first letter a capital, for a row's name.
+fn capitalized(text: &str) -> String {
+    let mut letters = text.chars();
+    letters.next().map_or_else(String::new, |first| {
+        first.to_uppercase().chain(letters).collect()
+    })
 }
 
 #[cfg(test)]
