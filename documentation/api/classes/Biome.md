@@ -46,6 +46,12 @@ Biome.MinHeight: number
 
 Studs above the terrain's bottom where the biome starts. 0 by default.
 
+```lua
+-- Raise the snow line as the season warms.
+local snow = workspace.Terrain.Snowline
+snow.MinHeight = snow.MinHeight + 10
+```
+
 #### MaxHeight
 
 ```luau

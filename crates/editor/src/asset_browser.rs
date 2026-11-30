@@ -336,6 +336,9 @@ pub enum BrowserAction {
     EditMaterial(String),
     /// Open the model file at this path in the Model Studio.
     EditModel(String),
+    /// Open the recipe the tree model at this path was grown from in the
+    /// Tree Studio.
+    EditTree(String),
     /// Open the `.glb` at this path in Blender (R15.4).
     EditInBlender(String),
     /// List what uses the asset at this path (Phase 70).
@@ -887,6 +890,9 @@ pub(super) enum ItemMenu {
         path: String,
     },
     EditModel {
+        path: String,
+    },
+    EditTree {
         path: String,
     },
     EditInBlender {

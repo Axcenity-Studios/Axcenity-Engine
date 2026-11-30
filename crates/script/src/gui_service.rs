@@ -6,6 +6,14 @@
 //! to the world, so both sides see the same ones, and a save slot keeps
 //! them (as the settings `UI/TextScale`, `UI/HighContrast` and
 //! `UI/ReducedMotion`).
+//!
+//! `MenuIsOpen` and `LeaveGame` are the game menu's (the templates'
+//! `GameMenu`, `docs/project/templates.md`), and belong to the player's
+//! device, so LocalScripts only: while a menu is open the cursor is free,
+//! the character stands still, ProximityPrompts and the engine's overlays
+//! (hotbar, chat, leaderboard) hide, and input reaches scripts as
+//! `gameProcessedEvent`. `LeaveGame` asks the host to end the game
+//! ([`ScriptRuntime::take_leave_request`](crate::ScriptRuntime::take_leave_request)).
 
 use axcenity_core::{TEXT_SCALE_RANGE, UI_SETTING_PREFIX, Value};
 use mlua::{MetaMethod, UserData, UserDataFields, UserDataMethods};
@@ -16,6 +24,17 @@ use crate::types::type_name;
 /// `GuiService`, as scripts see it. Holds nothing itself.
 #[derive(Clone, Copy)]
 pub struct LuaGuiService;
+
+/// The game menu's state on the player's device, kept in the client
+/// interpreter's app data.
+#[derive(Default)]
+pub struct GameMenuState {
+    /// `GuiService.MenuIsOpen`.
+    pub open: bool,
+    /// True once `GuiService:LeaveGame()` was called, until the host
+    /// takes it.
+    pub leave: bool,
+}
 
 /// Sets the game UI setting `property` to `value`. An error saying what it
 /// takes when it doesn't fit, and nothing changes.
@@ -65,9 +84,35 @@ impl UserData for LuaGuiService {
                 set(lua, property, &value)
             });
         }
+        fields.add_field_method_get("MenuIsOpen", |lua, _| {
+            crate::sides::check(lua, "MenuIsOpen")?;
+            Ok(lua
+                .app_data_ref::<GameMenuState>()
+                .is_some_and(|menu| menu.open))
+        });
+        fields.add_field_method_set("MenuIsOpen", |lua, _, value: mlua::Value| {
+            crate::sides::check(lua, "MenuIsOpen")?;
+            let mlua::Value::Boolean(open) = value else {
+                return Err(mlua::Error::runtime(format!(
+                    "GuiService.MenuIsOpen must be true or false, not a {}",
+                    type_name(lua, &value)
+                )));
+            };
+            if let Some(mut menu) = lua.app_data_mut::<GameMenuState>() {
+                menu.open = open;
+            }
+            Ok(())
+        });
     }
 
     fn add_methods<M: UserDataMethods<Self>>(methods: &mut M) {
         methods.add_meta_method(MetaMethod::ToString, |_, _, ()| Ok("GuiService"));
+        methods.add_method("LeaveGame", |lua, _, ()| {
+            crate::sides::check(lua, "LeaveGame")?;
+            if let Some(mut menu) = lua.app_data_mut::<GameMenuState>() {
+                menu.leave = true;
+            }
+            Ok(())
+        });
     }
 }
