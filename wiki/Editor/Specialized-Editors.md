@@ -4,8 +4,8 @@ type: system
 status: current
 implementation: implemented
 crates: [editor, mesh_edit, anim, blocks, ui]
-source: [crates/editor-model-studio/src/lib.rs, crates/editor/src/animation.rs, crates/editor/src/sequencer.rs, crates/editor/src/movie.rs, crates/editor/src/movie/job.rs, crates/editor/src/movie/encode.rs, crates/editor/src/app/movie.rs, crates/editor-ui-designer/src/lib.rs, crates/editor/src/material_editor.rs, crates/editor/src/material_graph.rs, crates/editor/src/block_editor.rs, crates/editor-node-graph/src/lib.rs, crates/editor/src/behavior_tree.rs, crates/editor/src/dialogue_editor.rs, crates/editor/src/data_table.rs, crates/editor/src/terrain_studio.rs, crates/editor/src/scatter_pane.rs, crates/editor/src/app/scatter_pane.rs, crates/editor/src/effect_editor.rs]
-docs: [docs/editor/model-studio.md, docs/editor/import.md, docs/project/sequences.md, docs/editor/movie.md, docs/ui.md, docs/editor/assets.md, docs/scripting/blocks.md, docs/scripting/graphs.md, docs/terrain.md, docs/editor/scatter.md, docs/research/usability/usability-audit.md]
+source: [crates/editor-model-studio/src/lib.rs, crates/editor/src/animation.rs, crates/editor/src/sequencer.rs, crates/editor/src/movie.rs, crates/editor/src/movie/job.rs, crates/editor/src/movie/encode.rs, crates/editor/src/app/movie.rs, crates/editor-ui-designer/src/lib.rs, crates/editor/src/material_editor.rs, crates/editor/src/material_graph.rs, crates/editor/src/block_editor.rs, crates/editor-node-graph/src/lib.rs, crates/editor/src/behavior_tree.rs, crates/editor/src/dialogue_editor.rs, crates/editor/src/data_table.rs, crates/editor/src/terrain_studio.rs, crates/editor/src/scatter_pane.rs, crates/editor/src/app/scatter_pane.rs, crates/editor/src/effect_editor.rs, crates/editor/src/tree_studio.rs, crates/editor/src/app/trees.rs, crates/procedural/src/tree/looks.rs]
+docs: [docs/editor/model-studio.md, docs/editor/import.md, docs/project/sequences.md, docs/editor/movie.md, docs/ui.md, docs/editor/assets.md, docs/scripting/blocks.md, docs/scripting/graphs.md, docs/terrain.md, docs/editor/scatter.md, docs/editor/building.md, docs/research/usability/usability-audit.md]
 verified: 2026-11-23
 verified_commit: 428a3e9f
 tags: [system/editor, tools]
@@ -28,6 +28,7 @@ The editor's tabs beyond the Scene, Explorer and Properties. Each is a module (o
 | Data Table | `data_table.rs` | Data tables | `*.data.json` | `assets::data_table`, `DataService` |
 | Effect | `effect_editor.rs`, `app/effect_tab.rs` (R17.3) | The selected particle effect: a preview of its own (play, loop, slow motion), each emitter's module stack (Properties' rows, the world's undo), counts and costs; R17.5: a Place backdrop with the place's Lighting and wind, and Lighting-aware presets (`scene::EffectPreset`) added as one undo step | `assets/effects/*.prefab.json` (a prefab) | `scene::Particles`, `render` particles |
 | Terrain Studio | `terrain_studio.rs`, `terrain_studio/` | Sculpt, paint, generate, erode, layers, biomes, scatter rules | terrain folders | `terrain` |
+| Tree Studio | `tree_studio.rs`, `app/trees.rs` (foliage T5b) | A tree recipe: species, size and trunk, branch levels, bark and leaf looks and colours, detail; live preview, own undo | `assets/trees/*.axtree` + the `.glb` grown from it | `procedural::tree` |
 | Scatter | `scatter_pane.rs`, `app/scatter_pane.rs`, `app/decal_scatter.rs` | A palette of props and models (weight, size, collide, turn, lean, sink, masks) painted onto terrain, and of pictures brushed on as ProjectedDecals | `presets/*.axscatter`; painted foliage in the terrain's `foliage.json`; decals as Instances in `world.json` | `terrain::brush` (`Operation::Scatter`), `procedural::decal_scatter` |
 
 ## Character Studio
@@ -63,6 +64,10 @@ flowchart LR
 - **History across cuts.** `TextureRenderer::forget_history` (new with this) drops TAA's picture, the motion vectors' last frame and the fog grid at each cut, and a few thrown-away frames follow, as at the movie's start (the warm-up, which also lets ray traced light and uploads settle).
 - **No encoder in the engine.** Video goes through the machine's `ffmpeg` executable (`std::process`, raw frames on its input), found on `PATH` or by `AXCENITY_FFMPEG`, and the formats offered come from its `-encoders` listing. A PNG sequence (the `png` crate) needs nothing. This keeps video codecs and their licences out of the workspace's dependencies.
 - **Headless.** `axcenity-editor --render-movie` runs the same job with a device of its own.
+
+## Tree Studio
+
+Foliage T5b (2026-11-30), after Paul found Insert > Tree gave only an oak he couldn't change. Every setting of the `.axtree` recipe already existed in `procedural::tree::recipe` (about 60, from T1–W4) but none was in the editor. The tab edits one recipe; each edit grows the tree again on a thread of its own (`TreeStudio::start_growing`, at most one at a time, the newest recipe next), and `app/trees.rs` hands the model to `Assets` under the recipe's own `assets/trees/<Name>.glb` (`Assets::insert`), so the preview (an `ObjectViewer` kept at its camera, `show_model_again`) and every tree of that kind in the scene change together, as a material edit does. Trees of that kind are resized by as much as the model changed (a "Grow trees" world step) so each keeps its own scale. The recipe and model are written by the tab's Save or the project's Save. Species (nine `Preset`s) open their own recipe files; bark and leaf looks (`procedural/src/tree/looks.rs`) only set file names, colours and cells, and are found again from the file names, so the recipe format didn't change (`TREE_FORMAT` 1, `TREE_GENERATOR_VERSION` 9). "Any colour" leaf looks use grey copies of the leaf pictures so the leaf colour is multiplied with a near-white picture. Not built yet: curves drawn as graphs, `.axfoliage` shrubs and grass clumps, wind and season previews, palms.
 
 ## UI Designer
 

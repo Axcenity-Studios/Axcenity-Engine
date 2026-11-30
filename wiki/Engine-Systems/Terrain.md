@@ -4,7 +4,7 @@ type: system
 status: current
 implementation: implemented
 crates: [terrain, core, scene, physics, project, procedural]
-source: [crates/terrain/src/lib.rs, crates/terrain/src/brush.rs, crates/terrain/src/brush/scatter.rs, crates/terrain/src/brush/scatter_mask.rs, crates/project/src/scatter_palettes.rs, crates/terrain/src/generate.rs, crates/terrain/src/tiles.rs, crates/terrain/src/erosion.rs, crates/terrain/src/mesh.rs, crates/terrain/src/files.rs, crates/terrain/src/job.rs, crates/terrain/src/volume.rs, crates/core/src/terrain.rs, crates/scene/src/terrain.rs, crates/scene/src/foliage.rs, crates/procedural/src/terrain_scatter.rs, crates/procedural/src/paths.rs, crates/procedural/src/obstacles.rs, crates/terrain/src/biomes.rs, crates/project/src/world_presets.rs, crates/project/src/terrain_files.rs, crates/scene/src/terrain_water.rs, crates/scene/src/grass.rs]
+source: [crates/terrain/src/lib.rs, crates/terrain/src/brush.rs, crates/terrain/src/brush/scatter.rs, crates/terrain/src/brush/scatter_mask.rs, crates/project/src/scatter_palettes.rs, crates/terrain/src/generate.rs, crates/terrain/src/tiles.rs, crates/terrain/src/erosion.rs, crates/terrain/src/mesh.rs, crates/terrain/src/files.rs, crates/terrain/src/job.rs, crates/terrain/src/volume.rs, crates/core/src/terrain.rs, crates/scene/src/terrain.rs, crates/scene/src/foliage.rs, crates/procedural/src/terrain_scatter.rs, crates/procedural/src/paths.rs, crates/procedural/src/obstacles.rs, crates/terrain/src/biomes.rs, crates/project/src/world_presets.rs, crates/project/src/terrain_files.rs, crates/scene/src/terrain_water.rs, crates/script/src/terrain.rs, crates/net/src/terrain_sync.rs, crates/scene/src/grass.rs]
 docs: [docs/terrain.md, docs/editor/scatter.md, docs/rendering/grass.md, crates/terrain/CLAUDE.md]
 verified: 2026-11-23
 verified_commit: 428a3e9f
@@ -27,6 +27,8 @@ flowchart LR
   SC --> WA[terrain water: a flood item per chunk<br/>below WaterLevel, a mesh of<br/>painted cells per chunk]
   TD --> PH[physics heightfield + colliding foliage]
   TD <--> PR[project terrain_files: PNG + JSON]
+  TD --> SCR[script terrain.rs: GetHeightAt,<br/>GetMaterialAt, water, holes;<br/>Raise, PaintMaterial, CutHole, SetWater]
+  SCR --> TSY[net terrain_sync.rs:<br/>changed chunks to players]
 ```
 
 Chunk meshes (`terrain/src/mesh.rs`, `scene/src/terrain.rs`): each frame the scene picks every chunk's level of detail (by distance, full detail for a chunk with holes), then builds each chunk so its sides meet its neighbours': a side next to a finer chunk takes that chunk's samples and fans its cells out to them, so the surface is watertight across every seam with no T-junctions, and a full-detail chunk is never changed (it stays exactly the collider). There are no skirts: until 2026-11-16 every chunk hung one from each side to hide cracks between levels, and the owner saw them as messy, stepped walls at the terrain's border and slivers at seams. Meshes are quick, so they're built in the frame that needs them, streaming or not; while streaming only the weights are made on the worker. The renderer uploads terrain chunk meshes right away even with background uploads on (the editor's viewport always has them): left to the upload thread, a chunk switching level was missing for a few frames, a sky-coloured square in the ground while the camera moved.

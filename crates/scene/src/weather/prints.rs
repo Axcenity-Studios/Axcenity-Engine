@@ -79,6 +79,19 @@ const LIGHTEST: f32 = 0.03;
 /// A thing that moved further than this in one update (studs) was put
 /// there, not dragged: no trail between.
 const SWEEP_MOST: f32 = 6.0;
+/// A foot is down (bearing weight) while its bone is within this share of
+/// the body's height of the lowest it has been over the ground: a foot
+/// swinging forward through deep snow, or lifting at the toe, doesn't
+/// press, so a walk leaves steps and not a furrow.
+const FOOT_DOWN: f32 = 0.025;
+/// A foot that's down prints where it was planted: while it stays within
+/// this share of its length of there (the heel rolling onto the toe, an
+/// animation's little slide) it presses the same print deeper; further,
+/// it starts a print of its own. It's never dragged.
+const FOOT_SLIP: f32 = 0.2;
+/// A foot's print narrows toward its heel: at the heel it's this share of
+/// its width at the ball (a sole, not a box).
+const HEEL_NARROW: f32 = 0.72;
 /// One kept outline covers at most this many studs of a trail, and a trail
 /// that leaves the straight line by this many studs, or turns its thing by
 /// more than about 8 degrees, starts another.
@@ -410,6 +423,22 @@ fn pressed(sunk: f32, plane: &Plane) -> Option<f32> {
     // presses the snow right through whatever the ray's rounding.
     let depth = ((sunk + 0.01) / plane.deep).min(1.0);
     (depth >= LIGHTEST).then_some(depth)
+}
+
+/// A foot's `contact` (a box `half_long` studs from its middle at `middle`
+/// to its toe and heel), narrowed toward the heel as a sole is
+/// ([`HEEL_NARROW`]).
+fn sole(mut contact: Contact, middle: Vec2, half_long: f32) -> Contact {
+    let ahead = contact.heading;
+    let side = ahead.perp();
+    let points = contact.shape.points.iter().map(|&p| {
+        let along = (p - middle).dot(ahead);
+        let across = (p - middle).dot(side);
+        let back = (-along / half_long.max(0.01)).clamp(0.0, 1.0);
+        middle + ahead * along + side * across * (1.0 + (HEEL_NARROW - 1.0) * back)
+    });
+    contact.shape.points = hull(points.collect());
+    contact
 }
 
 /// Where a box (its corners grown by `round` level) meets the snow: the
@@ -1724,10 +1753,69 @@ impl Prints {
             // is behind it.
             let centre = place + turn * Vec3::new(0.0, -ankle * 0.5, -0.23 * long);
             let half = Vec3::new(wide * 0.5 - round, ankle * 0.5, long * 0.5 - round);
+            // Down only near its lowest: a lifted foot presses nothing.
+            let down = place.y - under <= walker.ankle + FOOT_DOWN * height;
             let contact = snow_over(snow, ground, top)
-                .and_then(|plane| box_contact(centre, turn, half, round, &plane));
-            self.press(key, contact);
+                .filter(|_| down)
+                .and_then(|plane| box_contact(centre, turn, half, round, &plane))
+                .map(|contact| sole(contact, level(centre), half.z));
+            self.press_foot(key, contact, FOOT_SLIP * long);
         }
+    }
+
+    /// What one foot (`key`) presses now: `contact` while it's down, or
+    /// nothing. A foot prints where it was planted, as a foot does, and is
+    /// never dragged as a part is ([`Self::press`]): while it stays within
+    /// `slip` studs of where it was planted, its print there is pressed
+    /// deeper; further away it starts a print of its own.
+    fn press_foot(&mut self, key: (InstanceId, u8), contact: Option<Contact>, slip: f32) {
+        let Some(contact) = contact else {
+            self.movers.remove(&key);
+            return;
+        };
+        let mover = self.movers.entry(key).or_default();
+        if mover.last.as_ref().is_some_and(|last| last.same(&contact)) {
+            // It stands still: `rest` keeps its print fresh.
+            return;
+        }
+        let planted = mover
+            .open
+            .filter(|open| open.start.distance(contact.centre) <= slip);
+        let fill = self.fill;
+        self.stamp(&contact.shape);
+        let open = match planted {
+            Some(open) => {
+                // The same step: its kept outline is the deepest of it.
+                if let Some(kept) = self
+                    .stamps
+                    .iter_mut()
+                    .rev()
+                    .find(|kept| kept.id == open.stamp)
+                {
+                    if contact.shape.depth >= kept.shape.depth {
+                        kept.shape = contact.shape.clone();
+                        (kept.low, kept.high) = kept.shape.bounds();
+                    }
+                    kept.born = fill;
+                }
+                Open {
+                    resting: false,
+                    ..open
+                }
+            }
+            None => Open {
+                stamp: self.keep(contact.shape.clone()),
+                start: contact.centre,
+                heading: contact.heading,
+                way: None,
+                resting: false,
+            },
+        };
+        let mover = self.movers.entry(key).or_default();
+        mover.last = Some(contact);
+        mover.open = Some(open);
+        mover.stamped = fill;
+        mover.moved = self.updates;
     }
 
     /// A character whose feet aren't posed in the world (its legs are
