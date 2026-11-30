@@ -89,10 +89,10 @@ The engine's persistent engineering memory: what exists, why it exists, how it w
 
 | Date | Page | Change |
 |---|---|---|
-| 2026-11-29 | Networking | An idle server wakes at once for a joining player or a due task; more hosting numbers in `--stats` |
-| 2026-11-29 | Coding standards, Optimization log | The disk pipeline cache on Vulkan, measured: no gain on lavapipe, native Vulkan pending |
-| 2026-11-29 | Profiling | One performance report format for the editor and `--bench-report`, with the machine, GPU, commit and settings, CSV, and `axcenity-bench-check --compare` |
-| 2026-11-29 | Profiling | The Profiler's Reports tab: Record a stretch of Play, saved as JSON and Markdown and compared with the regression thresholds |
-| 2026-11-29 | Networking, Optimization log, Benchmark history | The dedicated server's frame rate and idle rate, and hosting numbers in `--stats` |
+| 2026-11-30 | Engine-Systems/Networking | Steam lobbies, invites and Join Game (SH4) |
+| 2026-11-30 | Engine-Systems/Networking, Reference/Dependencies | Games hosted and joined over Steam (SH2/SH3) |
+| 2026-11-30 | ADR-0054, Engine-Systems/Networking | Player-hosted multiplayer and Steam plan (SH0) |
+| 2026-11-29 | Engine-Systems/Animation | MM6: tag filters, box search (47 µs vs 153 µs brute force on 18k frames), tuning presets |
+| 2026-11-29 | Engine-Systems/Animation | MM5: motion matching tools (Motion Set section, preview, inspector, matched path overlay) |
 
 Keep the five newest rows here; the full list is [Documentation history](Changelog/Documentation-History.md).

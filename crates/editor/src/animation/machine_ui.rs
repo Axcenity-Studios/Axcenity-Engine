@@ -39,7 +39,9 @@ impl AnimationStudio {
                             .id_salt("state machine inspector stacked")
                             .default_open(true)
                             .icon(widgets::chevron)
-                            .show(ui, |ui| self.controller_inspector(ui));
+                            .show(ui, |ui| {
+                                self.controller_inspector(ui, project, assets, output)
+                            });
                     });
             });
         } else {
@@ -52,7 +54,9 @@ impl AnimationStudio {
                     .show(ui, |ui| {
                         egui::ScrollArea::vertical()
                             .id_salt("state machine inspector scroll")
-                            .show(ui, |ui| self.controller_inspector(ui))
+                            .show(ui, |ui| {
+                                self.controller_inspector(ui, project, assets, output)
+                            })
                     });
             }
             let mut graph_rect = egui::Rect::NOTHING;
@@ -313,9 +317,22 @@ impl AnimationStudio {
         });
     }
 
-    pub(super) fn controller_inspector(&mut self, ui: &mut egui::Ui) {
+    pub(super) fn controller_inspector(
+        &mut self,
+        ui: &mut egui::Ui,
+        project: &Path,
+        assets: &Assets,
+        output: &mut Output,
+    ) {
         if let Some(controller) = &mut self.machine.doc {
             controller.inspector(ui, &self.files.clips);
+            let before = controller.motion_set.written;
+            if let Err(problem) = controller.motion_set_section(ui, project, assets, &self.files) {
+                output.error(problem);
+            }
+            if controller.motion_set.written != before {
+                self.rescan(project);
+            }
         }
     }
 }

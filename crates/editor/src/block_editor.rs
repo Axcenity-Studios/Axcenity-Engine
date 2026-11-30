@@ -155,7 +155,7 @@ pub struct BlockContext<'a> {
 }
 
 // Sizes at zoom 1, in points, on a 4-point grid.
-const FONT_SIZE: f32 = 13.0;
+const FONT_SIZE: f32 = theme::type_scale::BODY;
 const ROW_HEIGHT: f32 = 40.0;
 const PAD: f32 = 12.0;
 const GAP: f32 = 8.0;
@@ -521,6 +521,7 @@ fn block_category(kind: &BlockKind) -> Category {
         BlockKind::HostGame { .. }
         | BlockKind::JoinGame { .. }
         | BlockKind::LeaveGame
+        | BlockKind::InviteSteamFriends
         | BlockKind::SetNetworkOwner { .. }
         | BlockKind::SetNetworkOwnershipAuto { .. }
         | BlockKind::KickPlayer { .. }
@@ -779,6 +780,7 @@ pub(crate) fn block_icon(kind: &BlockKind) -> &'static str {
         | BlockKind::LeaveGame
         | BlockKind::SetNetworkOwner { .. }
         | BlockKind::SetNetworkOwnershipAuto { .. } => icons::USERS,
+        BlockKind::InviteSteamFriends => icons::USER_PLUS,
         BlockKind::KickPlayer { .. } => icons::USER_MINUS,
         BlockKind::WhenChatMessageReceived { .. }
         | BlockKind::SendChatMessage { .. }
@@ -2682,6 +2684,7 @@ fn sections<'a>(kind: &'a mut BlockKind, objects: &[ObjectInfo]) -> Vec<Section<
             Slot(address, SlotKind::Text),
         ])],
         BlockKind::LeaveGame => vec![Row(vec![label("leave game")])],
+        BlockKind::InviteSteamFriends => vec![Row(vec![label("invite Steam friends")])],
         BlockKind::SetNetworkOwner { target, owner } => vec![Row(vec![
             label("let"),
             Slot(owner, SlotKind::Any),
@@ -3819,6 +3822,12 @@ fn show_categories(ui: &mut egui::Ui, rect: Rect, state: &mut State) {
             for category in Category::ALL {
                 let (item, response) =
                     ui.allocate_exact_size(vec2(rect.width(), 52.0), Sense::click());
+                crate::widgets::describe(
+                    &response,
+                    egui::WidgetType::SelectableLabel,
+                    Some(category == state.category && state.search.is_empty()),
+                    category.name(),
+                );
                 let response = response
                     .on_hover_cursor(CursorIcon::PointingHand)
                     .on_hover_text(category.name());
@@ -3850,14 +3859,14 @@ fn show_categories(ui: &mut egui::Ui, rect: Rect, state: &mut State) {
                     swatch.center(),
                     egui::Align2::CENTER_CENTER,
                     category.icon(),
-                    FontId::proportional(15.0),
+                    FontId::proportional(theme::size::ICON_MEDIUM),
                     Color32::WHITE,
                 );
                 ui.painter().text(
                     pos2(item.center().x, item.top() + 41.0),
                     egui::Align2::CENTER_CENTER,
                     category.short_name(),
-                    FontId::new(10.5, theme::medium_family()),
+                    FontId::new(theme::type_scale::CAPTION, theme::medium_family()),
                     visuals.text_color(),
                 );
                 if response.clicked() {

@@ -110,7 +110,11 @@ pub fn show_many(
                 } else {
                     (icons::STACK, palette.text_weak)
                 };
-                ui.label(egui::RichText::new(icon).size(16.0).color(color));
+                ui.label(
+                    egui::RichText::new(icon)
+                        .size(crate::theme::size::ICON_MEDIUM)
+                        .color(color),
+                );
                 let title = if kinds == 1 {
                     count_name(world, ids)
                 } else {

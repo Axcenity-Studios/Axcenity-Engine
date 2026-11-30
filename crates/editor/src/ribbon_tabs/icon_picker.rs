@@ -204,7 +204,7 @@ fn icon_cell(
         rect.center(),
         egui::Align2::CENTER_CENTER,
         icon_glyph(name),
-        egui::FontId::proportional(18.0),
+        egui::FontId::proportional(theme::size::ICON_LARGE),
         ink,
     );
     response.on_hover_text(icon_label(name))

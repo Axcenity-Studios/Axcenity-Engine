@@ -1,0 +1,22 @@
+[package]
+name = "axcenity-editor-advisor"
+description = "The Axcenity editor's Performance Advisor: what makes the open world slow, with the evidence and safe fixes."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+axcenity-assets.workspace = true
+axcenity-core.workspace = true
+axcenity-editor-kit.workspace = true
+axcenity-physics.workspace = true
+axcenity-render.workspace = true
+eframe.workspace = true
+axcenity-workspace-hack.workspace = true
+
+[dev-dependencies]
+axcenity-editor-kit = { workspace = true, features = ["test-support"] }
+
+[lints]
+workspace = true

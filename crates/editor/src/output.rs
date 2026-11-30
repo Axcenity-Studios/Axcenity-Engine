@@ -194,6 +194,11 @@ impl Output {
         self.push(OutputKind::Command, text.into());
     }
 
+    /// How many kept lines are of `kind`.
+    pub fn count(&self, kind: OutputKind) -> usize {
+        self.counts[kind.index()]
+    }
+
     /// Removes every line.
     pub fn clear(&mut self) {
         self.gone += self.lines.len();
@@ -571,13 +576,20 @@ fn draw_line(
             )
             .extend(),
         );
-        ui.add(
+        let mark = ui.add(
             egui::Label::new(
                 egui::RichText::new(icon)
                     .font(egui::FontId::proportional(font.size))
                     .color(icon_color),
             )
             .extend(),
+        );
+        // The icon is a glyph; a screen reader says what kind of line it is.
+        crate::widgets::describe(
+            &mark,
+            egui::WidgetType::Label,
+            None,
+            format!("{:?}", line.kind),
         );
         if count > 1 {
             count_badge(ui, count, icon_color, palette);
@@ -755,7 +767,7 @@ fn filter_toggle(
         rect.left_center() + egui::vec2(13.0, 0.0),
         egui::Align2::CENTER_CENTER,
         icon,
-        egui::FontId::proportional(13.0),
+        egui::FontId::proportional(theme::size::ICON_SMALL),
         icon_color,
     );
     ui.painter().galley(

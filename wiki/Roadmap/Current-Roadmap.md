@@ -98,6 +98,10 @@ Procedural world creation (Paul's Priority 3 of 2026-11-14) is planned in `docs/
 
 R15 is built: sculpt brushes and the Mesh Filter (#317), masks saved (#322), `_COL` collision pieces (#319) and the Collision fold that makes them (#334), the Levels of detail fold (#320) and Edit in Blender (#321).
 
+## Player-hosted multiplayer and Steam (Paul's request of 2026-11-30)
+
+`docs/research/player-hosted-multiplayer.md`: listen servers stay the model (no host-less peer-to-peer); SH1 join info for scripts and a relay in the project; Steam loaded at run time ([ADR-0054](../Architecture/Architecture-Decisions/ADR-0054-Steam-Is-An-Optional-Platform-Layer-Loaded-At-Run-Time.md), SH2), renet over Steam Networking Sockets (SH3), lobbies and invites (SH4), shipping on Steam (SH5). SH0 (the plan), SH1, SH2/SH3 (games over Steam, one PR) and SH4 (lobbies and invites) built.
+
 ## Import formats and extensibility (Paul's priority 7, 2026-11-14)
 
 `docs/research/import-formats-and-plugins.md`: OBJ read directly through `ufbx` (P7.1), USD converted to `.glb` on import by an editor-only `convert` crate ([ADR-0027](../Architecture/Architecture-Decisions/ADR-0027-Convert-New-Model-Formats-To-glTF-On-Import.md), P7.2), mesh import presets (P7.3), plugin API 3 (P7.4); Alembic deferred until a geometry-cache workflow needs it (P7.5), USD animation later (P7.6), native extensions deferred.

@@ -638,16 +638,19 @@ fn the_same_embedded_texture_in_two_models_is_one_image() {
     let bytes = checker_png();
     let project = Path::new("project");
     let shared = embedded_key(Some(project), &bytes);
-    let image = Arc::new(Image::new(2, 2, vec![255; 16]));
-    share_embedded(shared, &image);
+    let image = share_embedded(shared, Arc::new(Image::new(2, 2, vec![255; 16])));
     let found = shared_embedded(shared).expect("still in use");
     assert!(Arc::ptr_eq(&found, &image));
+    // A second model that decoded the same bytes at the same time gets the
+    // first one's image, so only one is uploaded.
+    let second = share_embedded(shared, Arc::new(Image::new(2, 2, vec![255; 16])));
+    assert!(Arc::ptr_eq(&second, &image));
     assert!(shared_embedded(embedded_key(Some(project), b"other bytes")).is_none());
     // Not with another project: a cooked image reads its own project's files.
     let elsewhere = embedded_key(Some(Path::new("other project")), &bytes);
     assert!(shared_embedded(elsewhere).is_none());
     // It's let go with the last model that used it.
-    drop((image, found));
+    drop((image, found, second));
     assert!(shared_embedded(shared).is_none());
 }
 

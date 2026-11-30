@@ -119,6 +119,19 @@ pub(in crate::app) const SEARCHABLE: &[SearchableSetting] = {
         ),
         setting(
             Layout,
+            "Show the status bar",
+            &[
+                "Status bar",
+                "Status strip",
+                "Footer",
+                "Error count",
+                "Bottom bar",
+            ],
+            "A strip along the bottom with the newest message, the error and warning \
+             counts, background work and the selection.",
+        ),
+        setting(
+            Layout,
             "Start screen navigation",
             &[
                 "Sidebar",

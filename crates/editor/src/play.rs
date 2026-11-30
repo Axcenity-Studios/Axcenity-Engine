@@ -1026,7 +1026,8 @@ impl HostIo for PlayHost<'_> {
                         .scripts
                         .finish_lan_search(&mut session.sim.world, &[]);
                 }
-                NetworkRequest::Disconnect => {}
+                // Play isn't on Steam: nothing to invite to.
+                NetworkRequest::Disconnect | NetworkRequest::InviteFriends => {}
                 // The viewport streams around the camera, and Play has
                 // no other device to send a region to.
                 NetworkRequest::StreamAround { request, .. } => {

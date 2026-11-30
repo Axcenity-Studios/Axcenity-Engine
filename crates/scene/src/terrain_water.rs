@@ -81,6 +81,10 @@ pub(crate) struct WaterCache {
     /// The hash of the ring of cells around each chunk ([`ring_hash`]),
     /// with the water versions of the chunks around it it was read at.
     rings: HashMap<(usize, usize), (Around, u64)>,
+    /// Whether each chunk holds painted water, row by row, with the water
+    /// version it was read at: scanning every cell for it each frame was
+    /// most of a big terrain's draw.
+    wet: Vec<(u64, bool)>,
 }
 
 /// The water versions of a chunk and the eight around it, row by row.
@@ -113,6 +117,36 @@ fn ring_hash(data: &TerrainData, (cx, cz): (usize, usize)) -> u64 {
 type BuiltWater = (u64, Option<Arc<PaintedWater>>);
 
 impl WaterCache {
+    /// Reads again which chunks hold painted water where their water
+    /// changed, and says whether any does.
+    fn note_wet(&mut self, data: &TerrainData) -> bool {
+        let (chunks_x, chunks_z) = data.chunk_counts();
+        if self.wet.len() != chunks_x * chunks_z {
+            // Versions start at 1, so every chunk is read.
+            self.wet = vec![(0, false); chunks_x * chunks_z];
+        }
+        let mut any = false;
+        for cz in 0..chunks_z {
+            for cx in 0..chunks_x {
+                let version = data.chunk_water_version(cx, cz);
+                let (read, wet) = &mut self.wet[cz * chunks_x + cx];
+                if *read != version {
+                    *read = version;
+                    *wet = data.chunk_has_water(cx, cz);
+                }
+                any |= *wet;
+            }
+        }
+        any
+    }
+
+    /// Whether chunk (`cx`, `cz`) holds painted water, as last noted.
+    fn is_wet(&self, chunks_x: usize, (cx, cz): (usize, usize)) -> bool {
+        self.wet
+            .get(cz * chunks_x + cx)
+            .is_some_and(|&(_, wet)| wet)
+    }
+
     fn lowest(
         &mut self,
         data: &TerrainData,
@@ -248,7 +282,7 @@ pub(crate) fn draw(
     items: &mut Vec<DrawItem>,
 ) {
     let (chunks_x, chunks_z) = data.chunk_counts();
-    let painted = data.has_water();
+    let painted = cache.note_wet(data);
     if water.level.is_none() && !painted {
         return;
     }
@@ -272,7 +306,7 @@ pub(crate) fn draw(
                 ));
             }
             if painted
-                && data.chunk_has_water(cx, cz)
+                && cache.is_wet(chunks_x, (cx, cz))
                 && let Some(mesh) = cache.painted(id, data, placement, water.level, (cx, cz))
             {
                 // The mesh is the chunk's footprint across (-0.5 to 0.5),
@@ -498,5 +532,44 @@ impl MeshSource for PaintedWater {
     }
     fn indices(&self) -> &[u32] {
         &self.indices
+    }
+}
+
+#[cfg(test)]
+mod wet_tests {
+    use super::*;
+    use axcenity_core::{NO_WATER, SampleRect};
+
+    /// The kept flags follow painting and clearing water, chunk by chunk.
+    #[test]
+    fn wet_chunks_follow_painted_water() {
+        let mut data = TerrainData::flat(65, 65, 0.5).unwrap();
+        let (chunks_x, _) = data.chunk_counts();
+        let mut cache = WaterCache::default();
+        assert!(!cache.note_wet(&data));
+        let (size_x, _) = data.size();
+        let levels = data.water_mut_in(SampleRect::new(33, 33, 36, 35));
+        for z in 33..35 {
+            for x in 33..36 {
+                levels[z * size_x + x] = 0.6;
+            }
+        }
+        assert!(cache.note_wet(&data));
+        for cz in 0..chunks_x {
+            for cx in 0..chunks_x {
+                assert_eq!(
+                    cache.is_wet(chunks_x, (cx, cz)),
+                    data.chunk_has_water(cx, cz),
+                    "chunk {cx}, {cz}"
+                );
+            }
+        }
+        let levels = data.water_mut_in(SampleRect::new(33, 33, 36, 35));
+        for z in 33..35 {
+            for x in 33..36 {
+                levels[z * size_x + x] = NO_WATER;
+            }
+        }
+        assert!(!cache.note_wet(&data));
     }
 }
