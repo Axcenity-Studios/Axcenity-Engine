@@ -36,6 +36,8 @@ use crate::wire::{WireKind, WireMessage};
 use crate::{DEFAULT_PORT, DISCOVERY_PORT};
 use axcenity_relay::protocol::{display_code, normalize_code};
 
+mod steam_lobby;
+
 /// Netcode takes this many connections beyond `MaxPlayers`, so a player
 /// who finds the game full is told so by the handshake.
 const SPARE_CONNECTIONS: usize = 4;
@@ -206,6 +208,8 @@ pub struct Network {
     steam: Option<std::rc::Rc<axcenity_steam::Steam>>,
     /// Hosting on Steam also opens the UDP port (`steam.also_direct`).
     steam_direct: bool,
+    /// The Steam lobbies this device made or is in (SH4).
+    lobbies: steam_lobby::Lobbies,
     /// Tests' fake routers.
     #[cfg(test)]
     pub(crate) map_gateways: Option<crate::port_map::Gateways>,
@@ -299,6 +303,7 @@ impl Network {
             lan_address: None,
             steam: None,
             steam_direct: false,
+            lobbies: steam_lobby::Lobbies::default(),
             #[cfg(test)]
             map_gateways: None,
             rejoin_key: 0,
@@ -779,7 +784,10 @@ impl Network {
         }
         self.start_relay();
         self.start_port_mapping(port);
-        self.log_steam_hosting();
+        if self.steam.is_some() {
+            self.log_steam_hosting();
+            self.open_lobby(max_players);
+        }
         Ok(port)
     }
 
@@ -816,6 +824,7 @@ impl Network {
             self.game.name, self.game.version
         ));
         self.log_steam_hosting();
+        self.open_lobby(max_players);
         Ok(0)
     }
 
@@ -984,8 +993,9 @@ impl Network {
         let Session::Hosting(host) = &self.session else {
             return JoinInfo::default();
         };
-        let on_steam = match (&self.steam, host.server().is_on_steam()) {
-            (Some(steam), true) => Some(format!("steam:{}", steam.user())),
+        let on_steam = match (&self.steam, host.server().is_on_steam(), self.steam_lobby()) {
+            (Some(_), true, Some(lobby)) => Some(format!("steam-lobby:{lobby}")),
+            (Some(steam), true, None) => Some(format!("steam:{}", steam.user())),
             _ => None,
         };
         let Some(lan) = self.lan_address.filter(|_| host.server().port().is_some()) else {
@@ -1195,6 +1205,15 @@ impl Network {
         address: &str,
         password: Option<String>,
     ) -> Result<(), String> {
+        if address.trim().starts_with("steam-lobby:") {
+            let Some(lobby) = steam_lobby::steam_lobby(address) else {
+                return Err(format!(
+                    "\"{}\" isn't a Steam lobby: steam-lobby: and the lobby's number.",
+                    address.trim()
+                ));
+            };
+            return self.join_lobby(world, scripts, lobby);
+        }
         let to = self.join_target(address, password)?;
         let client = self
             .client_for(&to)
@@ -1310,6 +1329,7 @@ impl Network {
                 self.log.push("Left the game.".to_owned());
             }
         }
+        self.leave_lobbies();
         self.answerer = None;
         self.join_code = None;
         // Dropping the mapper removes the router's mappings.
@@ -1362,6 +1382,7 @@ impl Network {
         for request in scripts.take_network_requests() {
             self.follow(world, scripts, request);
         }
+        self.follow_lobbies(world, scripts);
         let elapsed = Duration::from_secs_f64(seconds.max(0.0));
         self.seconds = seconds.max(0.0);
         self.clock += self.seconds;
@@ -1401,6 +1422,7 @@ impl Network {
             self.apply(world, scripts, event);
         }
         scripts.set_network_status(self.is_hosting(), self.is_hosting() || self.is_joined());
+        scripts.set_steam_running(self.steam.is_some());
         scripts.set_join_info(world, &self.join_info());
         self.chat_and_kicks(world, scripts);
         if scripts.is_client_only() && matches!(self.session, Session::Joined(_)) {
@@ -1697,6 +1719,10 @@ impl Network {
             }
             NetworkRequest::Disconnect => {
                 self.disconnect(world, scripts);
+                Ok(())
+            }
+            NetworkRequest::InviteFriends => {
+                self.invite_friends();
                 Ok(())
             }
             NetworkRequest::StreamAround {
