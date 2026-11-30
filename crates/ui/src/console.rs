@@ -674,6 +674,18 @@ pub fn console_items(
     out
 }
 
+/// The ray traced scene's steps on the frame's thread in `stats`, by name,
+/// for `--bench`: empty unless `AXCENITY_RAY_STEP_TIMES` timed them.
+pub fn drawing_part_times(
+    stats: &axcenity_render::RenderStats,
+) -> Vec<(&'static str, std::time::Duration)> {
+    axcenity_render::RayCpuStep::ALL
+        .into_iter()
+        .zip(stats.ray_cpu_times)
+        .filter_map(|(step, time)| Some((step.label(), time?)))
+        .collect()
+}
+
 /// How tall the open console is in a view `height` pixels tall.
 fn panel_height(height: f32) -> f32 {
     (height * HEIGHT_SHARE).max(LINE_HEIGHT * 6.0).min(height)

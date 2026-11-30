@@ -806,6 +806,7 @@ dependencies = [
  "axcenity-scene",
  "axcenity-script",
  "axcenity-sim",
+ "axcenity-steam",
  "axcenity-teamwork",
  "axcenity-terrain",
  "axcenity-testing",

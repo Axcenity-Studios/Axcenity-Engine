@@ -45,7 +45,7 @@ Command-line flags, environment variables, Cargo features and settings files. Ga
 | `AXCENITY_TOOLBOX` | Path to the built `axcenity-toolbox` binary for the Python package's tests |
 | `AXCENITY_PHYSICS_VERIFY` | Debug: cross-check incremental physics sync |
 | `AXCENITY_NET_JSON=1` | Send the network wire as JSON |
-| `AXCENITY_STEAM_SDK` | A Steamworks SDK folder (or its `redistributable_bin/<platform>`) the player loads Valve's `steam_api` library from when it isn't beside the executable (player-hosted SH2); with it set, `axcenity-steam`'s `sdk_tests` check the library |
+| `AXCENITY_STEAM_SDK` | A Steamworks SDK folder (or its `redistributable_bin/<platform>`) the player loads Valve's `steam_api` library from when it isn't beside the executable (player-hosted SH2); with it set, `axcenity-steam`'s `sdk_tests` check the library; Build Game uses it when the editor's Steamworks SDK setting (Settings > External tools, SH5) is empty |
 | `AXCENITY_SAVE_DIR` | Override the saves folder (tests) |
 | `AXCENITY_EXPORT_SMOKE` | Packaging smoke test destination |
 | `AXCENITY_ASSETS_SOURCE_HASH` | Set by `assets/build.rs`; stamps cooked models |
