@@ -36,6 +36,7 @@ mod terrain;
 pub mod tool;
 mod ui_settings;
 mod value;
+pub mod weather;
 mod world;
 
 pub use animation::{

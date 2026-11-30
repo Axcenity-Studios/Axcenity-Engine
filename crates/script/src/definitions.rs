@@ -372,6 +372,7 @@ fn write() -> Writer {
             let signature = format!("{qualified}.{choice}");
             w.entry(ApiKind::EnumItem, choice, signature, &item_doc);
         }
+        w.line(&format!("\tfunction GetEnumItems(self): {{ {item} }}"));
         w.end();
     }
     w.doc("", ENUM_GLOBAL_DOC);

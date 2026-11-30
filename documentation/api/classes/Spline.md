@@ -40,6 +40,15 @@ Spline:GetPositionAt(t: number): Vector3
 
 The point `t` of the way along the curve by distance: 0 is its first point, 1 its end (its first point again when Closed), 0.5 halfway along. Errors if it has no SplinePoint.
 
+```lua
+local track = workspace.Track
+local cart = workspace.Cart
+for t = 0, 1, 0.01 do
+	cart.Position = track:GetPositionAt(t)
+	task.wait()
+end
+```
+
 #### GetCFrameAt
 
 ```luau
