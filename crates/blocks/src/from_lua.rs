@@ -1839,7 +1839,7 @@ impl<'a> Converter<'a> {
     }
 
     /// `NetworkService:Host(47800)`, `Join("192.168.1.20:47800")` and
-    /// `Disconnect()`. With a password they stay Lua.
+    /// `Disconnect()` and `InviteFriends()`. With a password they stay Lua.
     fn network_call(&self, call: &Expr, scope: Scope) -> Option<BlockKind> {
         let ExprKind::Method(object, method, args) = &call.kind else {
             return None;
@@ -1855,6 +1855,7 @@ impl<'a> Converter<'a> {
                 address: self.expression(address, scope),
             },
             ("Disconnect", []) => BlockKind::LeaveGame,
+            ("InviteFriends", []) => BlockKind::InviteSteamFriends,
             _ => return None,
         })
     }
