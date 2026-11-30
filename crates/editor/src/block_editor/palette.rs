@@ -1096,6 +1096,7 @@ pub(super) fn palette_parts(
                 address: text("192.168.1.20:47800"),
             }),
             block(BlockKind::LeaveGame),
+            block(BlockKind::InviteSteamFriends),
             R(Expression::IsHost),
             R(Expression::IsConnected),
             block(BlockKind::WhenConnectionFails { body: Vec::new() }),
