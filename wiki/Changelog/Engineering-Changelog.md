@@ -25,6 +25,8 @@ Architecture-level changes, newest first. Not every commit: the ones that change
 
 - **Snow among plants and winter ground**: snow drifts against tree trunks (the plant's foot from `RayHit::plant` stands in the drift field), settles between grass blades and round stems up to the snow's surface (`snow_among_blades`, ground height from the weather field), lies in patches of real depth where only a share reaches (`snow_patch_depth`, `snow_ground_lift`), and the bare ground between them on terrain is dark mud and dead leaves (`docs/rendering/weather.md`).
 
+- **Rain that stands in the ground's hollows**: the weather field carries how deep each cell's ground lies below its surroundings (`hollow_depths`, packed with the snow bank), so on terrain puddles fill real hollows from the deepest, murky with silt, rough in patches and strewn with bits of leaf, with mud round them, and soaked ground is no longer one sheet of glass; rain runs down trunks under crowns (`stemflow`); the Storm preset's clouds are darker (`docs/rendering/weather.md`).
+
 ## 2026-11-29
 
 - **Specular occlusion and specular anti-aliasing** (realism pass RP3): Lagarde's specular occlusion in place of multiplying reflections by AO; roughness widened by the normals' spread (Kaplanyan, Toksvig) (`docs/rendering/reflections.md`).
