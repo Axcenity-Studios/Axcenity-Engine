@@ -37,6 +37,28 @@ pub(super) const SCENE_SHADER: &str = concat!(
     include_str!("../cloth.wgsl"),
     include_str!("../surface.wgsl")
 );
+/// Grass layers' pipelines (renderer/grass.rs): the scene's shader, then
+/// the grass layer's uniform and noise, then `grass.wgsl`.
+pub(super) const GRASS_SHADER: &str = concat!(
+    include_str!("../sky.wgsl"),
+    include_str!("../fog.wgsl"),
+    include_str!("../clouds.wgsl"),
+    include_str!("../cloud_fill.wgsl"),
+    include_str!("../lighting.wgsl"),
+    include_str!("../sway.wgsl"),
+    include_str!("../shader.wgsl"),
+    include_str!("../skin.wgsl"),
+    include_str!("../hair.wgsl"),
+    include_str!("../cloth.wgsl"),
+    include_str!("../surface.wgsl"),
+    include_str!("../grass_field.wgsl"),
+    include_str!("../grass.wgsl")
+);
+/// Grass layers' placing pass (`grass_place.wgsl`).
+pub(super) const GRASS_PLACE_SHADER: &str = concat!(
+    include_str!("../grass_field.wgsl"),
+    include_str!("../grass_place.wgsl")
+);
 /// Water's shader: the scene's, then water.wgsl, with nothing traced (see
 /// renderer/water.rs).
 pub(super) const WATER_SHADER: &str = concat!(

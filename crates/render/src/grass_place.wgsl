@@ -1,0 +1,236 @@
+// Grass layers' compute pass (renderer/grass.rs, foliage plan G2): places a
+// layer's tufts around the camera each frame and counts them into the
+// indirect draws' arguments. Compiled after grass_field.wgsl.
+//
+// The ground is cut into square tiles, one workgroup each. A tile outside
+// the view or past the layer's reach stops at once. The tufts stand on a
+// grid anchored to the world (`dry_color.w` studs between lines), one at a
+// jittered spot in each cell, so they never crawl as the camera moves.
+// With distance they thin out by whole levels: a cell whose numbers are
+// both multiples of 2^l is of level l, and level l is drawn to twice the
+// distance level l - 1 is (`GRASS_FULL` for level 0), the highest to the
+// layer's farthest. A tile walks only the cells of the lowest level it
+// shows, so a far tile costs no more than a near one; each tuft shrinks
+// into the ground before its level's reach, so nothing pops.
+
+@group(0) @binding(0) var<uniform> grass_field: GrassField;
+// Per sample: x the ground's world Y, y how much grows there (0 to 1),
+// written as -1 minus that when the cell from the sample to +X and +Z is a
+// hole.
+@group(0) @binding(1) var ground: texture_2d<f32>;
+@group(0) @binding(2) var<storage, read_write> tufts: array<Tuft>;
+
+// `draw_indexed_indirect`'s arguments, one set per bucket.
+struct DrawArgs {
+    index_count: u32,
+    instance_count: atomic<u32>,
+    first_index: u32,
+    base_vertex: i32,
+    first_instance: u32,
+}
+@group(0) @binding(3) var<storage, read_write> draws: array<DrawArgs, 8>;
+
+// The highest level tufts thin to.
+const TOP_LEVEL: u32 = 3u;
+
+fn bucket_base(bucket: u32) -> u32 {
+    return grass_field.bases[bucket / 4u][bucket % 4u];
+}
+
+fn bucket_capacity(bucket: u32) -> u32 {
+    return grass_field.capacities[bucket / 4u][bucket % 4u];
+}
+
+// How far tufts of `level` are drawn.
+fn level_reach(level: u32) -> f32 {
+    if level >= TOP_LEVEL {
+        return grass_field.shape.w;
+    }
+    return min(grass_field.tip_color.w * f32(1u << level), grass_field.shape.w);
+}
+
+// The ground at world `place`: x its world Y, y how much grows there, or
+// y below 0 off the layer or over a hole.
+fn ground_at(place: vec2<f32>) -> vec2<f32> {
+    let grid = (place - grass_field.grid.xy) / grass_field.grid.zw;
+    let last = grass_field.samples.xy - 1.0;
+    if any(grid < vec2<f32>(0.0)) || any(grid > last) {
+        return vec2<f32>(0.0, -1.0);
+    }
+    let cell = min(floor(grid), last - 1.0);
+    let f = grid - cell;
+    let i = vec2<i32>(cell);
+    let a = textureLoad(ground, i, 0).xy;
+    if a.y < -0.5 {
+        return vec2<f32>(0.0, -1.0);
+    }
+    let b = textureLoad(ground, i + vec2<i32>(1, 0), 0).xy;
+    let c = textureLoad(ground, i + vec2<i32>(0, 1), 0).xy;
+    let d = textureLoad(ground, i + vec2<i32>(1, 1), 0).xy;
+    // Split along the same diagonal as the terrain's triangles (from
+    // (x, z + 1) to (x + 1, z), terrain/src/mesh.rs), so roots sit on the
+    // drawn ground.
+    var y: f32;
+    if f.x + f.y <= 1.0 {
+        y = a.x + (b.x - a.x) * f.x + (c.x - a.x) * f.y;
+    } else {
+        y = d.x + (c.x - d.x) * (1.0 - f.x) + (b.x - d.x) * (1.0 - f.y);
+    }
+    let grows = vec4<f32>(a.y, b.y, c.y, d.y);
+    let open = select(grows, -grows - 1.0, grows < vec4<f32>(-0.5));
+    let cover = mix(mix(open.x, open.y, f.x), mix(open.z, open.w, f.x), f.y);
+    return vec2<f32>(y, max(cover, 0.0));
+}
+
+// Whether the sphere round `center` touches the view.
+fn in_view(center: vec3<f32>, radius: f32) -> bool {
+    for (var i = 0u; i < 6u; i += 1u) {
+        let plane = grass_field.planes[i];
+        if dot(plane.xyz, center) + plane.w < -radius {
+            return false;
+        }
+    }
+    return true;
+}
+
+// Whether the box from `low` to `high` touches the view (by its corner
+// farthest along each plane's normal).
+fn box_in_view(low: vec3<f32>, high: vec3<f32>) -> bool {
+    for (var i = 0u; i < 6u; i += 1u) {
+        let plane = grass_field.planes[i];
+        let far = select(low, high, plane.xyz >= vec3<f32>(0.0));
+        if dot(plane.xyz, far) + plane.w < 0.0 {
+            return false;
+        }
+    }
+    return true;
+}
+
+// Which kind of tuft grows at `place`, from `pick` (0 to 1): the layer's
+// shares of each, gathered into the patches each grows in.
+fn kind_at(place: vec2<f32>, pick: f32, dryness: f32) -> u32 {
+    let shares = grass_field.species;
+    let seed = grass_seed();
+    // Weeds come up in loose patches, flowers in drifts, dead brush where
+    // it's dry and in its own patches, seed heads anywhere.
+    let weeds = shares.x * (0.25 + 1.5 * smoothstep(0.35, 0.75, grass_noise2(place / 7.0, seed + 3u)));
+    let flowers = shares.y * (0.1 + 2.4 * smoothstep(0.55, 0.85, grass_noise2(place / 5.0, seed + 5u)));
+    let heads = shares.z * (0.5 + grass_noise(place / 9.0, seed + 6u));
+    let dead = shares.w * (0.2 + 1.8 * smoothstep(0.45, 0.8, grass_noise2(place / 11.0, seed + 7u)))
+        * (0.5 + dryness);
+    // Their shares of the tufts, at most all of them between them.
+    let scale = 0.85 / max(weeds + flowers + heads + dead, 0.85);
+    var edge = weeds * scale;
+    if pick < edge {
+        return KIND_WEED;
+    }
+    edge += (flowers + heads) * scale;
+    if pick < edge {
+        return KIND_STALK;
+    }
+    edge += dead * scale;
+    if pick < edge {
+        return KIND_DEAD;
+    }
+    return KIND_GRASS;
+}
+
+fn place_tuft(cell: vec2<i32>, step: f32) {
+    let seed = grass_seed();
+    let word = grass_cell_word(cell, seed);
+    let h = grass_hash4(word);
+    // Its level: how many times both of its cell's numbers halve evenly.
+    let level = min(u32(min(countTrailingZeros(cell.x), countTrailingZeros(cell.y))), TOP_LEVEL);
+    // Anywhere in the block of cells its level stands for, so the tufts
+    // left far off don't line up in rows.
+    let place = (vec2<f32>(cell) + h.xy * f32(1u << level)) * step;
+    let groundy = ground_at(place);
+    if groundy.y <= 0.0 {
+        return;
+    }
+    let root = vec3<f32>(place.x, groundy.x, place.y);
+    let distance = length(root - grass_field.eye.xyz);
+    let reach = level_reach(level);
+    if distance >= reach {
+        return;
+    }
+    // Where the ground is patchy: bare spots and thick ones.
+    let clumping = grass_field.form.x;
+    let clump = grass_noise2(place / max(grass_field.form.y, 0.5), seed);
+    let patchy = mix(1.0, smoothstep(0.28, 0.62, clump), clumping);
+    if h.z >= groundy.y * patchy {
+        return;
+    }
+    let dryness = grass_dryness_at(place);
+    let kind = kind_at(place, h.w, dryness);
+    let tuft_seed = grass_pcg(word + 41u) & 0xffffu;
+    let tall = grass_tall(place, tuft_seed);
+    let height = grass_field.shape.x * tall;
+    // Shrinks into the ground over the last fifth of its reach.
+    let fade = 1.0 - smoothstep(0.8 * reach, reach, distance);
+    // Wider the more tufts round it have thinned out.
+    let thinned = clamp(log2(max(distance, grass_field.tip_color.w) / grass_field.tip_color.w),
+        0.0, f32(TOP_LEVEL));
+    let widen = exp2(0.75 * thinned);
+    let up = select(1.6, 1.0, kind == KIND_GRASS || kind == KIND_DEAD);
+    let center = root + vec3<f32>(0.0, 0.5 * height * up, 0.0);
+    let radius = height * (0.75 + grass_field.form.z) * widen + 0.3 * height;
+    if !in_view(center, radius) {
+        return;
+    }
+    let far = distance > grass_field.flower_color.w * (0.85 + 0.3 * grass_unit(grass_pcg(word + 29u)));
+    let bucket = kind * 2u + select(0u, 1u, far);
+    let slot = atomicAdd(&draws[bucket].instance_count, 1u);
+    if slot < bucket_capacity(bucket) {
+        tufts[bucket_base(bucket) + slot] = Tuft(root,
+            pack_tuft(kind, far, fade, widen, tuft_seed));
+    }
+}
+
+@compute @workgroup_size(64)
+fn grass_place(@builtin(workgroup_id) tile_id: vec3<u32>,
+    @builtin(local_invocation_index) lane: u32) {
+    let size = grass_field.eye.w;
+    let tile = vec2<i32>(grass_field.tiles.xy) + vec2<i32>(tile_id.xy);
+    let low = vec2<f32>(tile) * size;
+    let high = low + size;
+    let eye = grass_field.eye.xyz;
+    let ground_low = grass_field.samples.z;
+    let ground_high = grass_field.samples.w;
+    let nearest = vec3<f32>(clamp(eye.x, low.x, high.x), clamp(eye.y, ground_low, ground_high),
+        clamp(eye.z, low.y, high.y));
+    let tile_distance = length(nearest - eye);
+    if tile_distance >= grass_field.shape.w {
+        return;
+    }
+    let tallest = grass_field.shape.x * 2.6;
+    let margin = tallest;
+    if !box_in_view(vec3<f32>(low.x - margin, ground_low, low.y - margin),
+        vec3<f32>(high.x + margin, ground_high + tallest, high.y + margin)) {
+        return;
+    }
+    let step = grass_field.dry_color.w;
+    let full = grass_field.tip_color.w;
+    // The lowest level any of the tile's tufts is drawn at.
+    let level = u32(clamp(ceil(log2(max(tile_distance, full) / full)), 0.0, f32(TOP_LEVEL)));
+    let stride = 1 << level;
+    // The cells whose corner is in the tile, so tiles share none.
+    let first = vec2<i32>(ceil(low / step));
+    let end = vec2<i32>(ceil(high / step));
+    // The first multiple of the stride at or after `first` (arithmetic
+    // shifts round down, also below 0).
+    let start = ((first + vec2<i32>(stride - 1)) >> vec2<u32>(level)) << vec2<u32>(level);
+    let counts = max((end - start + vec2<i32>(stride - 1)) / vec2<i32>(stride), vec2<i32>(0));
+    let total = u32(counts.x * counts.y);
+    for (var i = lane; i < total; i += 64u) {
+        let at = vec2<i32>(i32(i % u32(counts.x)), i32(i / u32(counts.x)));
+        place_tuft(start + at * stride, step);
+    }
+}
+
+// Caps each bucket's count at what it holds, after placing.
+@compute @workgroup_size(8)
+fn grass_cap(@builtin(local_invocation_index) bucket: u32) {
+    let count = atomicLoad(&draws[bucket].instance_count);
+    atomicStore(&draws[bucket].instance_count, min(count, bucket_capacity(bucket)));
+}
