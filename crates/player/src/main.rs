@@ -1796,6 +1796,8 @@ impl App {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod ui_kit_shots;
 
 #[cfg(test)]
 mod input_tests;
