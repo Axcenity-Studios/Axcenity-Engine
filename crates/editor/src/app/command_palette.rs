@@ -222,6 +222,8 @@ pub(super) enum Command {
     Play,
     /// Run without a player (roadmap G14).
     Run,
+    /// The Play menu: where Play shows the game, then Play.
+    PlayIn(crate::play::window::PlayWindow),
     Stop,
     Tool(Tool),
     EditPivot,
@@ -999,6 +1001,32 @@ impl EditorApp {
             None,
             when(!playing && project, "Open a project, and press Stop."),
         );
+        for mode in crate::play::window::PlayWindow::ALL {
+            let title = match mode {
+                crate::play::window::PlayWindow::Viewport => "Play in the Scene View",
+                crate::play::window::PlayWindow::Windowed => "Play in a Window",
+                crate::play::window::PlayWindow::Fullscreen => "Play Fullscreen",
+                crate::play::window::PlayWindow::WindowedFullscreen => {
+                    "Play in Windowed Fullscreen"
+                }
+            };
+            add(
+                Command::PlayIn(mode),
+                title,
+                &ribbon("Game"),
+                &[
+                    mode.label(),
+                    mode.short_label(),
+                    "Play in",
+                    "Separate window",
+                ],
+                None,
+                when(
+                    project && !(playing && self.running()),
+                    "Open a project, and stop Run.",
+                ),
+            );
+        }
         add(
             Command::Stop,
             "Stop",
@@ -1430,6 +1458,11 @@ impl EditorApp {
             Command::Run => {
                 if !playing && self.project.is_some() {
                     self.run();
+                }
+            }
+            Command::PlayIn(mode) => {
+                if self.project.is_some() {
+                    self.play_in(mode);
                 }
             }
             Command::Stop => self.stop(),

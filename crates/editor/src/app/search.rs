@@ -433,6 +433,7 @@ fn command_description(command: &Command) -> String {
         Command::Solid(action) => action.hover(),
         Command::TerrainTool(tool) => tool.hint(),
         Command::ViewMode(mode) => mode.hint(),
+        Command::PlayIn(mode) => mode.hint(),
         Command::Tool(tool) => return tool_description(*tool),
         Command::EditPivot => {
             "Move or rotate the selected Part's or Model's pivot point without moving the object."
