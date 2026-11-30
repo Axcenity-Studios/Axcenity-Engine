@@ -75,6 +75,7 @@ Ports 47800 (game) and 47801 (LAN discovery). `--host [port]`, `--join addr:port
 - A connection that sends junk at renet's full rate costs other players some packets for the ~3 s until it's kicked; silent connections can hold the spare slots for 10 s until MP4's connect tokens.
 - No matchmaking, and no public relay (Axcenity runs none; anyone can run `axcenity-relay`). Replays don't record animation poses, sounds, particles or screen GUIs, and the timeline isn't clickable. Lag compensation covers `workspace:Raycast` only, and a part's pose between two recorded frames is interpolated linearly.
 - A RemoteEvent message with no handler is dropped (Roblox queues it).
+- No Steam yet: no Steam identity, lobbies, invites or Steam Datagram Relay. Planned in `docs/research/player-hosted-multiplayer.md` (SH1–SH5, [ADR-0054](../Architecture/Architecture-Decisions/ADR-0054-Steam-Is-An-Optional-Platform-Layer-Loaded-At-Run-Time.md)). When a listen server's host leaves, the game ends for everyone (no host migration).
 
 ## Development guidance
 
@@ -86,4 +87,4 @@ Ports 47800 (game) and 47801 (LAN discovery). `--host [port]`, `--join addr:port
 
 ## Related documentation
 
-`docs/architecture/networking.md`, `docs/architecture/streaming.md`; [World streaming](World-Streaming.md); [ADR-0010](../Architecture/Architecture-Decisions/ADR-0010-Listen-Server-Replicas-And-Network-IDs.md)
+`docs/architecture/networking.md`, `docs/architecture/streaming.md`; [World streaming](World-Streaming.md); [ADR-0010](../Architecture/Architecture-Decisions/ADR-0010-Listen-Server-Replicas-And-Network-IDs.md), [ADR-0054](../Architecture/Architecture-Decisions/ADR-0054-Steam-Is-An-Optional-Platform-Layer-Loaded-At-Run-Time.md); plan `docs/research/player-hosted-multiplayer.md`
