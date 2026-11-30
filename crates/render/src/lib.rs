@@ -67,7 +67,7 @@ pub use renderer::{
     BakedProbe, CpuSection, CullingBounds, DrawnPart, FramePass, LIGHT_PROBE_BAKE_SIZE, LOD_LEVELS,
     LOD_SCREEN_SIZES, LightProbeBaker, MAX_GPU_PARTICLES, PROBE_BAKE_SIZE, PartPass, PartTimes,
     PosingStats, RayCpuStep, RayStep, RayTracingStats, RenderStats, Renderer, SHADOW_CASCADE_COUNT,
-    ShaderError, SurfaceShader, TextureRenderer, part_label,
+    ShaderError, SurfaceShader, TargetBytes, TextureRenderer, part_label,
 };
 pub use tone_mapping::ToneMapping;
 pub use water::{DEFAULT_WAVE_VARIATION, WATER_GRID, Water, water_surface};
