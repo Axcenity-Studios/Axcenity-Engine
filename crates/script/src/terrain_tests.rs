@@ -189,3 +189,154 @@ fn water_is_the_terrains_own_and_what_was_painted() {
     assert_eq!(printed[2], "true false");
     assert_eq!(printed[3], "true false");
 }
+
+#[test]
+fn a_script_raises_lowers_flattens_and_smooths_the_ground() {
+    let mut world = World::new();
+    let mut runtime = ScriptRuntime::new();
+    ground(&mut world);
+    let printed = run(
+        &mut runtime,
+        &mut world,
+        r#"
+        local ground = workspace.Ground
+        local middle = Vector3.new(0, 0, 0)
+        local function h() return string.format("%.2f", ground:GetHeightAt(middle)) end
+        -- The middle of the brush moves by as many studs as asked.
+        ground:Raise(middle, 16, 5)
+        print(h())
+        ground:Lower(middle, 16, 2)
+        print(h())
+        -- A negative amount goes the other way.
+        ground:Raise(middle, 16, -3)
+        print(h())
+        ground:Flatten(middle, 16, 40)
+        print(h())
+        -- Flatten to the position's own height when no height is given.
+        ground:Flatten(Vector3.new(0, 12, 0), 16)
+        print(h())
+        -- A spike, smoothed back toward its neighbours.
+        ground:Raise(middle, 2, 20)
+        local spike = ground:GetHeightAt(middle)
+        ground:Smooth(middle, 4, 1)
+        print(ground:GetHeightAt(middle) < spike)
+        print(pcall(function() ground:Raise(middle, 0, 1) end))
+        print(pcall(function() ground:Raise(middle, 8) end))
+        "#,
+    );
+    assert_eq!(printed[..5], ["35.00", "33.00", "30.00", "40.00", "12.00"]);
+    assert_eq!(printed[5], "true");
+    assert!(
+        printed[6].contains("radius in studs greater than 0"),
+        "{printed:?}"
+    );
+    assert!(printed[7].contains("how many studs"), "{printed:?}");
+    // Every chunk the edits touched is noted once for the host to send,
+    // and kept for players who join later.
+    assert_eq!(runtime.take_terrain_edits().len(), 1);
+    assert!(runtime.take_terrain_edits().is_empty());
+    assert_eq!(runtime.all_terrain_edits().len(), 1);
+}
+
+#[test]
+fn a_script_paints_cuts_holes_and_floods_the_ground() {
+    let mut world = World::new();
+    let mut runtime = ScriptRuntime::new();
+    let terrain = ground(&mut world);
+    for name in ["Grass", "Rock"] {
+        let layer = world.create(ClassName::TerrainLayer).unwrap();
+        world.set_name(layer, name.to_owned()).unwrap();
+        world.set_parent(layer, Some(terrain)).unwrap();
+    }
+    let printed = run(
+        &mut runtime,
+        &mut world,
+        r#"
+        local ground = workspace.Ground
+        local middle = Vector3.new(0, 0, 0)
+        ground:PaintMaterial(middle, 4, "Rock")
+        print(ground:GetMaterialAt(middle))
+        ground:ErasePaint(middle, 4)
+        ground:PaintMaterial(middle, 4, ground.Rock, 1)
+        print(ground:GetMaterialAt(middle))
+        ground:ErasePaint(middle, 4)
+        print(ground:GetMaterialAt(middle))
+        print(pcall(function() ground:PaintMaterial(middle, 4, "Sand") end))
+        ground:CutHole(middle, 4)
+        print(ground:IsHoleAt(middle), ground:GetHeightAt(middle))
+        ground:FillHole(middle, 4)
+        print(ground:IsHoleAt(middle))
+        local east = Vector3.new(28, 0, 28)
+        ground:SetWater(east, 6, 70)
+        print(string.format("%.1f", ground:GetWaterLevelAt(east)))
+        ground:RemoveWater(east, 6)
+        print(ground:GetWaterLevelAt(east))
+        "#,
+    );
+    assert_eq!(printed[0], "Rock");
+    assert_eq!(printed[1], "Rock");
+    assert_eq!(printed[2], "Grass");
+    assert!(
+        printed[3].starts_with("false ") && printed[3].contains("TerrainLayers"),
+        "{printed:?}"
+    );
+    assert_eq!(printed[4], "true nil");
+    assert_eq!(printed[5], "false");
+    assert_eq!(printed[6], "70.0");
+    assert_eq!(printed[7], "nil");
+}
+
+#[test]
+fn a_script_places_and_clears_foliage() {
+    let mut world = World::new();
+    let mut runtime = ScriptRuntime::new();
+    let terrain = ground(&mut world);
+    let printed = run(
+        &mut runtime,
+        &mut world,
+        r#"
+        local ground = workspace.Ground
+        ground:AddFoliage("plant:Bush", Vector3.new(2, 0, 2), { Scale = 2, Yaw = 90, CanCollide = true })
+        ground:AddFoliage("prop:Lamp", Vector3.new(-20, 0, -20))
+        print(ground:RemoveFoliage(Vector3.new(0, 0, 0), 6))
+        print(ground:RemoveFoliage(Vector3.new(0, 0, 0), 6))
+        print(pcall(function() ground:AddFoliage("plant:Nope", Vector3.new(0, 0, 0)) end))
+        print(pcall(function() ground:AddFoliage("plant:Bush", Vector3.new(900, 0, 0)) end))
+        "#,
+    );
+    assert_eq!(printed[0], "1");
+    assert_eq!(printed[1], "0");
+    assert!(
+        printed[2].contains("AddFoliage needs what to place"),
+        "{printed:?}"
+    );
+    assert!(printed[3].contains("off the terrain"), "{printed:?}");
+    let foliage = world.terrain(terrain).unwrap().foliage();
+    assert_eq!(foliage.len(), 1);
+    assert_eq!(foliage[0].source.entry(), "prop:Lamp");
+    // At X -20, Z -20: a quarter of the way along the 8 cells, 1.5 cells in.
+    assert!((foliage[0].x - 1.5).abs() < 1e-4 && (foliage[0].z - 1.5).abs() < 1e-4);
+}
+
+#[test]
+fn plugins_cant_edit_terrain_in_the_editor() {
+    let mut world = World::new();
+    let terrain = ground(&mut world);
+    let edit = crate::EditRuntime::new();
+    let env = edit.environment(&world).unwrap();
+    let function = edit
+        .load(
+            &env,
+            "plugin.lua",
+            "print(pcall(function() workspace.Ground:Raise(Vector3.new(0, 0, 0), 8, 1) end))",
+        )
+        .unwrap();
+    let before = world.terrain(terrain).unwrap().heights().to_vec();
+    edit.run(&mut world, &function, ());
+    let printed: Vec<String> = edit.take_output().into_iter().map(|l| l.text).collect();
+    assert!(
+        printed[0].contains("only works while the game runs"),
+        "{printed:?}"
+    );
+    assert_eq!(world.terrain(terrain).unwrap().heights(), before);
+}

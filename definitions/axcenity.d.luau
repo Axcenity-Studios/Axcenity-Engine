@@ -4874,6 +4874,30 @@ declare extern type Terrain extends Instance with
 	function GetWaterLevelAt(self, position: Vector3): number?
 	--- Whether `position` is below the water's surface at rest there (GetWaterLevelAt), such as for a swimming check.
 	function IsUnderwater(self, position: Vector3): boolean
+	--- Raises the ground round `position` (its X and Z) by `studs` at the middle, fading out to `radius` studs away: one stamp of the Terrain Studio's Raise brush. A negative `studs` lowers it. Edits from server Scripts reach every player; a LocalScript's stay on its device.
+	function Raise(self, position: Vector3, radius: number, studs: number): ()
+	--- Lowers the ground round `position` by `studs` at the middle, fading out to `radius` studs away (the Terrain Studio's Lower brush).
+	function Lower(self, position: Vector3, radius: number, studs: number): ()
+	--- Evens out bumps within `radius` studs of `position`; `amount` from 0 to 1 (default 0.5) is how far, as the Terrain Studio's Smooth brush.
+	function Smooth(self, position: Vector3, radius: number, amount: number?): ()
+	--- Moves the ground within `radius` studs of `position` toward world Y `height` (default `position`'s Y), all the way at the middle with `amount` 1 (the default), fading out to the edge.
+	function Flatten(self, position: Vector3, radius: number, height: number?, amount: number?): ()
+	--- Paints TerrainLayer `layer` (the Instance or its name, one of the Terrain's first eight) within `radius` studs of `position`; `amount` from 0 to 1 (default 1) is how much at the middle.
+	function PaintMaterial(self, position: Vector3, radius: number, layer: TerrainLayer | string, amount: number?): ()
+	--- Takes paint away within `radius` studs of `position`, back to the TerrainLayers' and Biomes' automatic rules.
+	function ErasePaint(self, position: Vector3, radius: number): ()
+	--- Cuts the ground out within `radius` studs of `position`, for a cave mouth or a pit: nothing is drawn or collided with there.
+	function CutHole(self, position: Vector3, radius: number): ()
+	--- Fills holes back in within `radius` studs of `position`.
+	function FillHole(self, position: Vector3, radius: number): ()
+	--- Fills water to world Y `level` (default `position`'s Y) within `radius` studs of `position`, as the Terrain Studio's Water brush paints it.
+	function SetWater(self, position: Vector3, radius: number, level: number?): ()
+	--- Takes painted water away within `radius` studs of `position`. The Terrain's own Water (below WaterLevel) is a property.
+	function RemoveWater(self, position: Vector3, radius: number): ()
+	--- Places one plant, prop or model on the ground under `position`: `source` is "plant:<name>", "prop:<name>" or a model's path, as in a ScatterRule's Models. `options` may set Yaw (degrees), Scale, CanCollide, Lean (0 to 1, toward the slope), Sink (studs) and CastShadow.
+	function AddFoliage(self, source: string, position: Vector3, options: { Yaw: number?, Scale: number?, CanCollide: boolean?, Lean: number?, Sink: number?, CastShadow: boolean? }?): ()
+	--- Removes the painted plants, props and models within `radius` studs of `position` (not what ScatterRules place) and returns how many.
+	function RemoveFoliage(self, position: Vector3, radius: number): number
 end
 
 --- Inside a Terrain: one material it's painted with (a tint, texture maps and tiling), and an optional rule that lays it down by height and slope.
@@ -6315,6 +6339,8 @@ declare extern type TerrainPath extends Instance with
 	--- The steepest the editor's Route lets the road climb, in degrees. 8 by default.
 	MaxGrade: number
 	[string]: any
+	--- Applies this TerrainPath to every Terrain in the Workspace, as its Apply to Terrain button does: flattens the ground along its Spline, paints its Layer and ShoulderLayer and clears scatter. Returns whether anything changed. Edits from server Scripts reach every player.
+	function Apply(self): boolean
 end
 
 --- A building made from a footprint (procedural worlds PW6). Standing free, its footprint is its own box (Position, Size, and its turn round Y from Orientation, front facing -Z), which the editor's Move, Rotate and Scale handles change; inside a Spline, the Spline's points are its corners. On a foundation Size.Y studs thick, it stacks Floors storeys FloorHeight studs tall of wall bays about BayWidth studs wide, each a window (WindowChance of them) or plain wall, with a doorway in the middle of the front, under a Flat or Gable roof. Bays, the door and corners are built-in parts unless WallModel, WindowModel, DoorModel or CornerModel name a model to stretch into place. The same Seed gives the same building. Its parts are made again on every device whenever its settings change and are never saved; Bake in the editor keeps them as a Model.

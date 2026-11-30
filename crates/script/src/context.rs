@@ -880,6 +880,16 @@ impl Context {
         crate::replay::take_requests(&self.lua)
     }
 
+    /// The terrain chunks this side's scripts changed since the last take.
+    pub fn take_terrain_edits(&self) -> Vec<crate::TerrainChunk> {
+        crate::terrain::take_edits(&self.lua)
+    }
+
+    /// Every terrain chunk this side's scripts changed since they started.
+    pub fn all_terrain_edits(&self) -> Vec<crate::TerrainChunk> {
+        crate::terrain::all_edits(&self.lua)
+    }
+
     /// Fires a no-argument event on one Instance.
     pub fn fire_instance_event(
         &self,
