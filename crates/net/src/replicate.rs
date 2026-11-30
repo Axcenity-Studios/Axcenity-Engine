@@ -234,6 +234,9 @@ struct Sent {
     ///
     /// [`revision_without_motion`]: Instance::revision_without_motion
     revision: u64,
+    /// Its place in the order updates send changes in (services, then
+    /// what's inside, parents first), as of the last time the tree changed.
+    order: u32,
     name: String,
     parent: Option<InstanceId>,
     /// In the Instance's own order (by name), which never changes: its
@@ -253,9 +256,10 @@ fn sent_properties(instance: &Instance) -> impl Iterator<Item = (&'static str, &
 }
 
 impl Sent {
-    fn of(instance: &Instance) -> Sent {
+    fn of(instance: &Instance, order: u32) -> Sent {
         Sent {
             revision: instance.revision_without_motion(),
+            order,
             name: instance.name().to_owned(),
             parent: instance.parent(),
             properties: sent_properties(instance)
@@ -473,7 +477,22 @@ pub struct Replicator {
     face_ids: Vec<InstanceId>,
     faces: SentFaces,
     structure: Option<u64>,
+    /// The World (its identity) and its `revision_version` at the last
+    /// frame: while the tree stays the same, a frame looks at only the
+    /// Instances revised since (performance PI-12).
+    read: Option<(u64, u64)>,
+    /// Look at every Instance each frame, as before the revision log, so a
+    /// test can compare the two.
+    #[cfg(test)]
+    pub(crate) look_at_everything: bool,
+    /// How many frames looked at only the revised Instances.
+    #[cfg(test)]
+    pub(crate) revised_frames: usize,
 }
+
+/// A frame looks at every Instance instead of the revised ones when more
+/// than one in this many were revised.
+const REVISED_SHARE: usize = 2;
 
 /// The Animators players get that have live state.
 fn animators(world: &World, inside: &[InstanceId]) -> Vec<(InstanceId, SentAnimator)> {
@@ -583,36 +602,50 @@ impl Replicator {
             }
         }
         self.animators = now_animators.into_iter().collect();
+        let read = self
+            .read
+            .replace((world.identity(), world.revision_version()));
         let mut ops = Vec::new();
         let mut seen = FxHashSet::default();
-        if tree_changed {
-            seen.reserve(self.services.len() + self.inside.len());
-        }
-        for &id in self.services.iter().chain(&self.inside) {
-            if tree_changed {
-                seen.insert(id);
+        if !tree_changed && let Some(revised) = self.revised(world, read) {
+            #[cfg(test)]
+            {
+                self.revised_frames += 1;
             }
-            let Some(instance) = world.get(id) else {
-                continue;
-            };
-            match self.sent.get_mut(&id) {
-                // Nothing but its motion changed: comparing would find
-                // nothing.
-                Some(before) if before.revision == instance.revision_without_motion() => {}
-                Some(before) => {
-                    let change = before.update(id, instance);
-                    if !change.is_empty() {
-                        ops.push(Op::Change(change));
-                    }
+            self.changes_of(world, revised, &mut ops);
+        } else {
+            if tree_changed {
+                seen.reserve(self.services.len() + self.inside.len());
+            }
+            for (order, &id) in self.services.iter().chain(&self.inside).enumerate() {
+                if tree_changed {
+                    seen.insert(id);
                 }
-                None => {
-                    // A service is always there: only its properties.
-                    if !instance.class().is_service()
-                        && let Some(op) = create(world, id)
-                    {
-                        ops.push(op);
+                let Some(instance) = world.get(id) else {
+                    continue;
+                };
+                let order = u32::try_from(order).unwrap_or(u32::MAX);
+                match self.sent.get_mut(&id) {
+                    Some(before) => {
+                        before.order = order;
+                        // Nothing but its motion changed: comparing would
+                        // find nothing.
+                        if before.revision != instance.revision_without_motion() {
+                            let change = before.update(id, instance);
+                            if !change.is_empty() {
+                                ops.push(Op::Change(change));
+                            }
+                        }
                     }
-                    self.sent.insert(id, Sent::of(instance));
+                    None => {
+                        // A service is always there: only its properties.
+                        if !instance.class().is_service()
+                            && let Some(op) = create(world, id)
+                        {
+                            ops.push(op);
+                        }
+                        self.sent.insert(id, Sent::of(instance, order));
+                    }
                 }
             }
         }
@@ -634,6 +667,53 @@ impl Replicator {
             animators: wire_animators,
             faces: self.faces.frame(world, &self.face_ids, clock),
             ..Update::default()
+        }
+    }
+
+    /// The Instances revised since the last frame, if the revision log
+    /// still has them all for this World and they're few enough to be
+    /// worth it; otherwise `None`, and the frame looks at everything.
+    fn revised(&self, world: &World, read: Option<(u64, u64)>) -> Option<Vec<InstanceId>> {
+        #[cfg(test)]
+        if self.look_at_everything {
+            return None;
+        }
+        let (identity, version) = read?;
+        if identity != world.identity() {
+            return None;
+        }
+        let revised = world.revised_since(version)?;
+        if revised.len() > self.sent.len() / REVISED_SHARE {
+            return None;
+        }
+        Some(revised.collect())
+    }
+
+    /// The changes of the `revised` Instances, in the order a look at
+    /// every Instance would find them, so an update is the same either
+    /// way. While the tree is the same, what's sent is exactly what's in
+    /// `sent`: an ID not there isn't sent (a server-only Instance) or is
+    /// gone.
+    fn changes_of(&mut self, world: &World, revised: Vec<InstanceId>, ops: &mut Vec<Op>) {
+        let mut changed: Vec<(u32, InstanceId)> = revised
+            .into_iter()
+            .filter_map(|id| {
+                let before = self.sent.get(&id)?;
+                let instance = world.get(id)?;
+                (before.revision != instance.revision_without_motion())
+                    .then_some((before.order, id))
+            })
+            .collect();
+        changed.sort_unstable();
+        changed.dedup();
+        for (_, id) in changed {
+            let (Some(before), Some(instance)) = (self.sent.get_mut(&id), world.get(id)) else {
+                continue;
+            };
+            let change = before.update(id, instance);
+            if !change.is_empty() {
+                ops.push(Op::Change(change));
+            }
         }
     }
 }
