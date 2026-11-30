@@ -181,6 +181,12 @@ fn handle(ctx: &egui::Context) -> Handle {
 /// One swatch, ringed when it's the current color or the mouse is on it.
 fn swatch(ui: &mut egui::Ui, rgb: [u8; 3], current: [u8; 3]) -> egui::Response {
     let (rect, response) = ui.allocate_exact_size(egui::Vec2::splat(SWATCH), egui::Sense::click());
+    crate::widgets::describe(
+        &response,
+        egui::WidgetType::ColorButton,
+        Some(rgb == current),
+        format!("#{:02X}{:02X}{:02X}", rgb[0], rgb[1], rgb[2]),
+    );
     let palette = theme::palette(ui.ctx());
     let [r, g, b] = rgb;
     let stroke = if rgb == current || response.hovered() {
@@ -322,6 +328,12 @@ fn saved_palettes(ui: &mut egui::Ui, current: [u8; 3]) -> Option<[u8; 3]> {
 fn button(ui: &mut egui::Ui, color: &mut Color32, alpha: Alpha) -> egui::Response {
     let size = ui.spacing().interact_size;
     let (rect, mut response) = ui.allocate_exact_size(size, egui::Sense::click());
+    crate::widgets::describe(
+        &response,
+        egui::WidgetType::ColorButton,
+        None,
+        format!("Color #{:02X}{:02X}{:02X}", color.r(), color.g(), color.b()),
+    );
     if ui.is_rect_visible(rect) {
         egui::color_picker::show_color_at(ui.painter(), *color, rect);
         // A thin outline, so white shows on a white panel and black on black.

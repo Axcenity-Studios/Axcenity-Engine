@@ -17,7 +17,7 @@ The conventions the codebase already follows. Where they come from: the root `CL
 
 - **Simple, idiomatic Rust.** Explain non-obvious Rust concepts briefly where you introduce them (root `CLAUDE.md`).
 - **Edition 2024**, Rust **1.97.0** (pinned). `cargo fmt --all`; `cargo clippy --workspace --all-targets -- -D warnings` must be clean (`clippy::all` warns at the workspace level, `-D` turns warnings into errors).
-- **`unsafe_code = "deny"`** for the whole workspace. The only allowed `unsafe` is in `crates/script/src/debugger.rs` (Luau's step hook and reading a paused script's locals). Keep new code safe.
+- **`unsafe_code = "deny"`** for the whole workspace. The only allowed `unsafe` is in `crates/script/src/debugger.rs` (Luau's step hook and reading a paused script's locals), `crates/render/src/adapters.rs` (wgpu's opt-in to its experimental ray queries, [ADR-0025](../Architecture/Architecture-Decisions/ADR-0025-Optional-Ray-Tracing-Through-Ray-Queries.md)) and `crates/render/src/pipeline_cache.rs`'s `create` (wgpu's `create_pipeline_cache`, handed only checksummed data this build wrote; Paul's decision 2026-11-29). Keep new code safe.
 - **No panics on bad input.** Loaders report errors once and carry on (`ModelError::Damaged`, `Project::problems`). `panic = "unwind"` stays on in every profile because asset loaders and editor Play recover with `catch_unwind`.
 - **Errors**: `anyhow` in binaries and at the edges; typed errors where callers match on them. Script-facing errors read `path:line: message`.
 - **No `HashMap` iteration into output.** Sort, or use `BTreeMap`, where order shows. `FxHashMap` for engine-keyed maps; SipHash for strings from players, files or the network.

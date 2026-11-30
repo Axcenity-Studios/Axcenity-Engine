@@ -42,6 +42,9 @@ axcenity-workspace-hack.workspace = true
 axcenity-avatar.workspace = true
 # Tests check the example's Fracture pieces match what Generate makes.
 axcenity-mesh-edit.workspace = true
+# `bench_project_frame_thread` can draw on wgpu's no-op backend
+# (`AXCENITY_BENCH_NOOP`), to time the frame thread without a GPU.
+wgpu = { workspace = true, features = ["noop"] }
 
 [features]
 # Sends profiler spans to Tracy (roadmap I1): `--features profile-tracy`.

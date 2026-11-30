@@ -19,6 +19,7 @@ Measured 2026-11-25 on the owner's desktop: Ryzen 9 9950X3D, Radeon RX 9070 XT (
 - **Unity cannot trace rays here.** Its player reports no ray tracing support with Vulkan under Linux, so only the rasterized configuration is compared. Axcenity's ray traced configurations run at 77 to 78 frames a second in the same views at 1080p.
 - **2026-11-27, ray tracing in both**: HDRP traces rays only with DirectX 12, and Unity's Linux editor builds a Windows player without its ray tracing shaders, so Unity's numbers need the Windows editor (the port is ready for it). Axcenity with traced shadows and AO is 94 to 144 frames a second, over the 90 target in all six views. Rasterized, Unity is 1.08 to 1.38 times faster ("Ray tracing in both engines" below).
 - **2026-11-28, Unreal Engine 5.9 joins** (the same dump, the same rules, timed the same way): at 1920 × 1080 Unreal is 0.71 to 1.03 times Axcenity's frame rate (170 to 195 frames a second, Axcenity 185 to 241, Unity 227 to 258); at 2560 × 1405 it is 0.79 to 1.27 times (161 to 183, in a window GNOME left at 2560 × 1440), ahead of both in the hero and mailbox views and the tour. Its frame barely grows with the window (5.1 → 5.6 ms in the hero view, Axcenity's 5.2 → 6.8), and it uses 1.1 to 1.5 cores and 2.3 to 2.5 GB of video memory ("Unreal Engine 5 beside the two" below).
+- **2026-11-29, every engine at its full size** (benchmark requests R1 to R3): the Unreal port above rendered below the window's size. Unreal 5.9's `r.ScreenPercentage.Default.Desktop.Mode` defaults to scaling by the display's rows (100% at 720, about 75% at 1080, 62% at 1440 and 50% at 2160), so every Unreal number at 1080p, 1405p and 1440p before this date is of a smaller picture. With the port set to 100% (now its `DefaultEngine.ini`) and every engine's picture exactly the asked size, Axcenity is ahead of Unreal in every view at every size, ahead of Unity at 3840 × 2160 and in the lighter 1440p views, and behind Unity in the hero, mailbox and crane views at 1440p (Unity 1.11 to 1.15 times faster) and everywhere at 720p, where its frame's thread limits it ("Every engine at its full size" below).
 - **The pictures are close** (`~/Projects/Unity Projects/Desert Homestead HDRP/Comparison/all-views.jpg`; with Unreal, `~/Projects/Unreal Projects/Desert Homestead UE/Comparison/all-views.jpg`): the same framing, plants, terrain paint and lighting direction in all six views. What differs is listed under "Appearance".
 
 ## Frame rate
@@ -797,6 +798,8 @@ The raster views are 7 to 10% slower than the fourth session's table (hero 196.1
 
 ## Unreal Engine 5 beside the two (2026-11-28)
 
+> **Corrected 2026-11-29**: the Unreal numbers in this section are of a smaller picture than the window: the port left Unreal's screen percentage at its default, which scales by the display's rows (about 75% at 1080p and 62% at 1405p and 1440p). Like-for-like numbers are under "Every engine at its full size".
+
 The owner asked for the scene in Unreal Engine 5.9, timed as Unity and Axcenity are. How the port is built and what is the same: README.md, "The Unreal Engine 5 port". In short: the Unity port's dump, every mesh, level, texture and placement the same, the engine's level-of-detail and cull rules, cascaded shadow maps, TAA, SSAO, volumetric fog and clouds, no Lumen and no ray tracing, the packaged Shipping build.
 
 All three timed the same day, one run at a time, the engines taking turns, three runs each, pinned to CPUs 0-7 and 16-23, vsync off, every run limited by the GPU (98 to 100% load): Axcenity built at origin/main 4ecf2a40 with `owner-ultra.json` (fresh project copies, cooked with `axcenity-editor --cook`; its runs were timed again an hour later, see the last bullet); Unity's Linux Vulkan player as on 2026-11-25; Unreal 5.9.0 preview (changelist 60738873), Vulkan (RADV). The six views' pictures, Axcenity and Unity as on 2026-11-25 and Unreal from the first run: `~/Projects/Unreal Projects/Desert Homestead UE/Comparison/all-views.jpg`. Runs: `target/cross-engine/homestead/runs/three-*`.
@@ -854,6 +857,57 @@ What the machine was doing (the median runs, 1920 × 1080; at 2560 × 1405 the C
 - **Axcenity's first runs were of uncooked copies**: made by hand without `axcenity-editor --cook`, they drew every texture uncompressed, 6.7 to 7.0 GB of video memory, 5.4 to 5.5 GB of memory and 4.3 s to the first frame, which looked like a regression since 2026-11-27 (the build of that day, f01da632, read the same on those copies). Cooked, the same views read 2.9 GB, 2.7 to 2.9 GB and 1.2 s, at frame rates 0.5 to 2% higher; the tables are those runs (`runs/three-*-uncooked-axcenity` keeps the first). `run.py` now cooks each copy before timing it.
 - **Load** isn't compared: Unity's `load_ms` is its spawning of the instances (0.8 s), Unreal's the process's start to its first frame (0.9 s), and Axcenity's launch to first frame 1.2 s, three different things.
 - **Not done**: Unreal with Nanite, Lumen, virtual shadow maps or TSR (what a project made for Unreal would use; this port imposes the engine's rules instead), its ray tracing, the plants' sway (none in either port), the ablations (`ablate.sh` runs Axcenity and Unity only), and a look at Unreal's frame pass by pass.
+
+## Every engine at its full size (2026-11-29)
+
+Benchmark requests R1 to R3 (`docs/research/performance-initiative/benchmark-requests.md`), for the performance initiative and the realism pass: the three engines at 1280 × 720, 3840 × 2160 and exactly 2560 × 1440, on origin/main e50f0afc with `owner-ultra.json`, three runs each, the engines taking turns, pinned to CPUs 0-7 and 16-23, vsync off. Each engine drew on a headless mutter virtual monitor (`dbus-run-session -- mutter --headless --wayland --virtual-monitor WxH`) sized so its picture came out exactly at the asked size (Axcenity's window adds a 35-pixel title bar). Unity's run 3 at 2160 hung once when the machine slept and was run again.
+
+**Unreal's screen percentage.** In Unreal 5.9 `r.ScreenPercentage.Default.Desktop.Mode` defaults to BasedOnDisplayResolution (`LegacyScreenPercentageDriver.cpp`), and `BaseEngine.ini`'s `[Rendering.AutoScreenPercentage]` maps 720 display rows to 720 rendered and 2160 to 1080: 100% at 720p, about 75% at 1080p, about 62% at 1440p, 50% at 2160p. The port's `[SystemSettings]` now sets `r.ScreenPercentage=100`, `r.ScreenPercentage.Default=100`, `r.ScreenPercentage.Default.Desktop.Mode=0` (Manual) and `r.DynamicRes.OperationMode=0`. With them the hero view's GPU time grows with the pixels (4.9 → 7.3 → 12.3 ms at 720p, 1440p and 2160p, against 4.9 → 5.5 → 6.5 at the default), and the ground's fine detail at 1440p measures 22.1 against Unity's 20.2 and the default's 12.4. "Port default" below is the old setting.
+
+Frames a second, median of three runs, 1% low in brackets.
+
+2560 × 1440:
+
+| View | Axcenity | Unity | Unreal, port default | Unreal, 100% |
+|---|---|---|---|---|
+| hero | 143.3 (133) | 162.1 (149) | 168.3 (148) | 130.2 (117) |
+| mailbox | 144.2 (134) | 160.5 (146) | 180.6 (160) | 138.7 (126) |
+| porch | 190.3 (155) | 163.8 (158) | 181.5 (162) | 143.6 (127) |
+| truck | 173.1 (149) | 158.8 (153) | 162.2 (144) | 125.5 (112) |
+| windmill | 206.7 (166) | 177.7 (169) | 158.8 (142) | 119.9 (110) |
+| crane | 148.4 (135) | 171.2 (161) | 168.5 (150) | 124.3 (114) |
+| tour | 162.3 (123) | 150.7 (29) | 172.0 (143) | 130.5 (110) |
+
+3840 × 2160:
+
+| View | Axcenity | Unity | Unreal, port default | Unreal, 100% |
+|---|---|---|---|---|
+| hero | 87.4 (79) | 83.4 (81) | 145.2 (131) | 78.3 (74) |
+| mailbox | 88.6 (81) | 82.0 (77) | 154.7 (140) | 83.5 (78) |
+| porch | 125.8 (120) | 82.1 (81) | 161.8 (144) | 90.8 (84) |
+| truck | 113.3 (109) | 82.3 (81) | 141.1 (127) | 79.8 (76) |
+| windmill | 140.9 (132) | 90.4 (89) | 134.0 (122) | 73.7 (70) |
+| crane | 90.2 (88) | 85.5 (84) | 141.6 (127) | 74.1 (70) |
+| tour | 101.1 (75) | 79.6 (25) | 146.1 (125) | 78.1 (70) |
+
+1280 × 720 (both Unreal builds render at 100% here and match within 1 to 2 frames a second):
+
+| View | Axcenity | Unity | Unreal |
+|---|---|---|---|
+| hero | 233.4 (179) | 322.0 (257) | 191.9 (168) |
+| mailbox | 240.7 (183) | 321.1 (266) | 201.2 (178) |
+| porch | 245.4 (181) | 314.2 (278) | 202.8 (178) |
+| truck | 232.2 (176) | 312.1 (254) | 181.9 (162) |
+| windmill | 246.4 (190) | 336.6 (221) | 179.2 (159) |
+| crane | 207.7 (174) | 333.7 (225) | 191.8 (169) |
+| tour | 228.1 (161) | 300.4 (35) | 195.2 (160) |
+
+- **Against Unreal at 100%**, Axcenity is ahead in every view at every size: Unreal's frame rate is 0.58 to 0.96 times Axcenity's at 1440p, 0.52 to 0.94 at 2160p and 0.72 to 0.92 at 720p.
+- **Against Unity**, Axcenity is ahead at 2160p: a little in the busy views (hero, mailbox and crane: Unity 0.93 to 0.95 times Axcenity's frame rate) and 27 to 56% in the porch, truck, windmill and the tour. At 1440p it is ahead in those four and behind in hero, mailbox and crane (Unity 1.11 to 1.15 times faster); at 720p Unity is 1.28 to 1.61 times faster.
+- **At 720p Axcenity is held by its frame's thread**: about 4 ms of frame thread against 3.3 to 4.0 ms of GPU time, the GPU 87 to 99% busy (the performance initiative's work).
+- **Unity's tour 1% low** (25 to 35 at every size) is one hitch in its tour, in every run.
+- **Video memory at 2160p**: Axcenity 3.5 GB, Unity 5.6 GB, Unreal 3.4 GB at 100% (2.8 GB at the default); at 720p Axcenity 2.8 to 2.9 GB, Unity 3.5 GB, Unreal 2.3 GB.
+- The full tables (GPU ms, CPU, video memory, RAM and passes) are on the owner's desktop: `target/r1-collect.md`, `target/three-2160-collect.md` and `target/three-1440-matched-collect.md`.
 
 ## What these numbers don't cover
 

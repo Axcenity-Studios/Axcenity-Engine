@@ -330,7 +330,7 @@ pub(in crate::app) fn playing_badge(ui: &mut egui::Ui, paused: bool, running: bo
             ui.label(
                 egui::RichText::new(filled_icons::CIRCLE)
                     .family(theme::filled())
-                    .size(7.0)
+                    .size(crate::theme::size::ICON_TINY)
                     .color(color.gamma_multiply(pulse)),
             );
             ui.label(

@@ -1262,8 +1262,10 @@ mod ambient_occlusion {
             let on = colors(&mut renderer, &list, &points);
             assert!(renderer.scene.ray_ao.is_some());
             assert!(renderer.stats().ray_tracing.instances >= 2);
+            // Less than before RP1: the pale floor (0.8) gives back some of
+            // it as light bouncing about the corner (`multi_bounce`).
             assert!(
-                on[0][0] + 8 < off[0][0],
+                on[0][0] + 4 < off[0][0],
                 "{rays:?}: the corner darkens: {on:?} vs {off:?}"
             );
             assert!(
@@ -1377,8 +1379,9 @@ mod ambient_occlusion {
         );
         let (walled, open) =
             with_and_without(RayTracedAmbientOcclusion::High, AmbientOcclusion::Off);
+        // (By less since RP1's coloured bounce on the pale floor.)
         assert!(
-            walled[0] + 6 < open[0],
+            walled[0] + 3 < open[0],
             "the rays find it: {walled:?} vs {open:?}"
         );
     }
@@ -1464,13 +1467,16 @@ mod global_illumination {
         let world = with_volume(&moved, before.clone());
         let mut renderer = TextureRenderer::new(&device, &queue, 64, 64);
         renderer.set_graphics(&traced(RayTracedGlobalIllumination::Medium));
-        // Medium traces 256 probes a frame: half through the camera's finest
-        // 2,048 and the volume's 8, so each comes round every 16 frames, and
-        // half through its coarser grids; two seconds settle them.
+        // Medium updates 256 probes a frame, 64 of them traced: those never
+        // traced first (the camera's finest 2,048 and the volume's 8 within
+        // 33 frames), the rest relit from what their rays found, half
+        // through the near ones; two seconds settle them.
         for _ in 0..120 {
             renderer.render(&world).unwrap();
         }
-        assert_eq!(renderer.scene.probes_ray_traced(), Some(120 * 256));
+        assert_eq!(renderer.scene.probes_ray_traced(), Some(120 * 64));
+        let relit = renderer.scene.probes_relit().unwrap();
+        assert!(relit > 80 * 192, "relit once traced: {relit}");
         assert_eq!(renderer.scene.probes_traced(), None, "no faces drawn");
         let held = probes_held(&renderer);
         let to_after = difference(&held, &after);
@@ -1560,6 +1566,142 @@ mod global_illumination {
         assert!(renderer.scene.soft_scene.is_none());
     }
 
+    /// A flat grid of `side` × `side` squares in the unit square, two
+    /// triangles each, as a caller's mesh with key `key`.
+    struct Sheet {
+        key: u64,
+        positions: Vec<[f32; 3]>,
+        normals: Vec<[f32; 3]>,
+        indices: Vec<u32>,
+    }
+
+    impl Sheet {
+        fn new(key: u64, side: u32) -> Self {
+            let corners = side + 1;
+            let positions = (0..corners * corners)
+                .map(|at| {
+                    let (x, z) = (at % corners, at / corners);
+                    [
+                        x as f32 / side as f32 - 0.5,
+                        0.0,
+                        z as f32 / side as f32 - 0.5,
+                    ]
+                })
+                .collect::<Vec<_>>();
+            let indices = (0..side * side)
+                .flat_map(|at| {
+                    let (x, z) = (at % side, at / side);
+                    let corner = z * corners + x;
+                    [
+                        corner,
+                        corner + corners,
+                        corner + 1,
+                        corner + 1,
+                        corner + corners,
+                        corner + corners + 1,
+                    ]
+                })
+                .collect();
+            Self {
+                key,
+                normals: vec![[0.0, 1.0, 0.0]; positions.len()],
+                positions,
+                indices,
+            }
+        }
+    }
+
+    impl crate::MeshSource for Sheet {
+        fn key(&self) -> u64 {
+            self.key
+        }
+        fn positions(&self) -> &[[f32; 3]] {
+            &self.positions
+        }
+        fn normals(&self) -> &[[f32; 3]] {
+            &self.normals
+        }
+        fn uvs(&self) -> &[[f32; 2]] {
+            &[]
+        }
+        fn indices(&self) -> &[u32] {
+            &self.indices
+        }
+    }
+
+    fn sheet(key: u64, side: u32, at: Vec3) -> DrawItem {
+        let mut item = block(at, Vec3::new(4.0, 1.0, 4.0), [0.5; 3]);
+        item.shape = Shape::Mesh(Arc::new(Sheet::new(key, side)));
+        item
+    }
+
+    #[test]
+    fn traced_in_software_a_big_mesh_is_built_off_the_frame_and_a_new_one_is_written_alone() {
+        let Some((device, queue)) = test_device() else {
+            return skipped();
+        };
+        // A sheet of 20,000 triangles: more than a frame builds itself
+        // (`TRIANGLES_PER_FRAME`), so rayon's pool builds it and it joins a
+        // later frame. Before (2026-11-29) the frame built it, holding its
+        // thread up for as long as that took.
+        let mut world = yard(SUN_ON_WALL);
+        world.items.push(sheet(7001, 100, Vec3::new(0.0, 0.2, 3.0)));
+        let mut renderer = TextureRenderer::new(&device, &queue, 32, 32);
+        renderer.set_graphics(&traced(RayTracedGlobalIllumination::Low));
+        renderer.render(&world).unwrap();
+        let first = renderer.scene.soft_scene.as_ref().unwrap().stats;
+        assert_eq!(
+            (first.items, first.meshes, first.meshes_waiting),
+            (2, 1, 1),
+            "{first:?}"
+        );
+        let mut frames = 1;
+        while renderer
+            .scene
+            .soft_scene
+            .as_ref()
+            .unwrap()
+            .stats
+            .meshes_waiting
+            > 0
+        {
+            assert!(frames < 600, "built within 600 frames");
+            std::thread::sleep(std::time::Duration::from_millis(5));
+            renderer.render(&world).unwrap();
+            frames += 1;
+        }
+        let built = renderer.scene.soft_scene.as_ref().unwrap().stats;
+        assert_eq!((built.items, built.meshes), (3, 2), "{built:?}");
+        assert_eq!(built.triangles, 12 + 20_000);
+
+        // Nothing changed: only the header is written.
+        renderer.render(&world).unwrap();
+        let still = renderer.scene.soft_scene.as_ref().unwrap().stats;
+        assert_eq!(still.words_written, 1, "{still:?}");
+
+        // A new small mesh: it's written after the others, with the items'
+        // part, not the big sheet's BVH again.
+        world.items.push(sheet(7002, 2, Vec3::new(3.0, 0.2, 3.0)));
+        renderer.render(&world).unwrap();
+        let added = renderer.scene.soft_scene.as_ref().unwrap().stats;
+        assert_eq!(
+            (added.items, added.meshes, added.holes),
+            (4, 3, 0),
+            "{added:?}"
+        );
+        assert!(
+            added.words_written < 2_000,
+            "the new mesh and the items, not every mesh: {added:?}"
+        );
+
+        // A camera that moves a little, within one step of the reach's grid,
+        // keeps the items as they were.
+        world.camera.position += Vec3::new(0.05, 0.0, 0.0);
+        renderer.render(&world).unwrap();
+        let moved = renderer.scene.soft_scene.as_ref().unwrap().stats;
+        assert_eq!(moved.words_written, 1, "{moved:?}");
+    }
+
     /// Traces the yard's probes from nothing with Medium, and checks the
     /// sunlit red wall's light reaches them.
     fn red_wall_bounces_red(device: &wgpu::Device, queue: &wgpu::Queue) -> TextureRenderer {
@@ -1640,12 +1782,12 @@ mod global_illumination {
         let world = yard_with_block(Vec3::new(-8.0, 3.0, 0.0));
         let mut renderer = TextureRenderer::new(device, queue, 32, 32);
         renderer.set_graphics(&traced(RayTracedGlobalIllumination::Medium));
-        // Medium traces 256 a frame, half of them near: every one of the
-        // finest 2,048 within 16.
-        for _ in 0..17 {
+        // Medium traces 64 a frame, those never traced first: every one of
+        // the finest 2,048 within 32.
+        for _ in 0..33 {
             renderer.render(&world).unwrap();
         }
-        assert_eq!(renderer.scene.probes_ray_traced(), Some(17 * 256));
+        assert_eq!(renderer.scene.probes_ray_traced(), Some(33 * 64));
         let all = texels_held(&renderer);
         assert_eq!(
             all.len(),
@@ -1702,12 +1844,14 @@ mod global_illumination {
                 }
             }
         }
-        // This frame's batch (128 of the finest grid's probes, a layer
-        // along Z) was traced after the move, so those differ.
+        // This frame's batch (up to 256 of the finest grid's probes) was
+        // updated after the move, so those differ.
         assert!(kept >= 1920 - 256, "kept their light: {kept} of 1920");
+        // Its 64 traced are those whose rays aren't kept for where they
+        // stand: the new row's first (each the last of its row along X).
         assert!(
-            untraced >= 128 - 16,
-            "the new row starts untraced: {untraced} of 128"
+            (64..=64 + 16).contains(&untraced),
+            "the new row starts untraced, then is traced first: {untraced} of 128"
         );
         // Back where it was: copied along again, not started over.
         renderer
@@ -1942,5 +2086,90 @@ mod reaches {
         let views: Vec<_> = cascade_views(&uniform.cascades, 2).collect();
         assert_eq!(views.len(), 2);
         assert!(views.iter().all(|view| !view.touches(behind)));
+    }
+}
+
+/// `AXCENITY_RAY_STEP_TIMES` builds the ray traced scene a step at a time to
+/// time each step: the same structures, so the same picture, with every
+/// step's time inside the acceleration structures pass.
+mod build_steps {
+    use super::*;
+    use crate::{RayStep, RayTracedShadows, Sway};
+
+    fn timed_ray_device() -> Option<(wgpu::Device, wgpu::Queue)> {
+        let instance = crate::adapters::instance();
+        let adapter = pollster::block_on(crate::adapters::adapter(&instance, None)).ok()?;
+        if !adapter.features().contains(wgpu::Features::TIMESTAMP_QUERY) {
+            return None;
+        }
+        let mut descriptor = wgpu::DeviceDescriptor::default();
+        crate::adapters::want_ray_tracing(true);
+        crate::adapters::with_ray_queries(&adapter, &mut descriptor);
+        if !descriptor
+            .required_features
+            .contains(wgpu::Features::EXPERIMENTAL_RAY_QUERY)
+        {
+            return None;
+        }
+        descriptor.required_features |= wgpu::Features::TIMESTAMP_QUERY;
+        pollster::block_on(adapter.request_device(&descriptor)).ok()
+    }
+
+    #[test]
+    fn a_scene_built_step_by_step_draws_the_same_and_times_each_step() {
+        let Some((device, queue)) = timed_ray_device() else {
+            return skipped();
+        };
+        let settings = crate::GraphicsSettings {
+            shadow_quality: Some(ShadowQuality::Off),
+            ray_traced_shadows: Some(RayTracedShadows::High),
+            ..crate::GraphicsSettings::default()
+        };
+        // A wall and a swaying block in the wind, so there is a bent copy
+        // to build each frame and the TLAS with it.
+        let mut list = shadowed_wall();
+        list.items[1].sway = Some(Sway {
+            base: -1.0,
+            height: 2.0,
+            strength: 1.0,
+            flutter: 0.0,
+        });
+        list.wind = Vec3::new(30.0, 0.0, 0.0);
+        let frames = |split: bool| {
+            let mut renderer = TextureRenderer::new(&device, &queue, 48, 48);
+            renderer.set_graphics(&settings);
+            if split {
+                renderer.scene.gpu_timer.as_mut().unwrap().split_ray_steps();
+            }
+            let mut pictures = Vec::new();
+            for _ in 0..6 {
+                renderer.render(&list).unwrap();
+                device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+                pictures.push(renderer.read_pixels());
+            }
+            (pictures, renderer.stats())
+        };
+        let (whole, whole_stats) = frames(false);
+        let (stepped, stats) = frames(true);
+        assert!(
+            stats.ray_tracing.bent > 0 && stats.ray_tracing.rebuilt,
+            "{stats:?}"
+        );
+        assert!(stats.ray_tracing.moving_triangles > 0, "{stats:?}");
+        assert!(whole == stepped, "the pictures differ");
+
+        assert_eq!(whole_stats.ray_step_times, [None; RayStep::COUNT]);
+        let pass = stats
+            .pass_time(FramePass::AccelerationStructures)
+            .expect("the pass is timed");
+        let steps: Vec<Duration> = stats
+            .ray_step_times
+            .iter()
+            .map(|time| time.unwrap())
+            .collect();
+        assert!(
+            steps.iter().sum::<Duration>() <= pass,
+            "{steps:?} in {pass:?}"
+        );
     }
 }

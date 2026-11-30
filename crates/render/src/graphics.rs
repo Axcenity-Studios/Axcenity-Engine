@@ -10,6 +10,9 @@ pub use axcenity_render_types::{
     RayTracedReflections, RayTracedShadows, RealtimeGiTier, ReflectionQuality, ShadowMapSize,
     ShadowQuality, SpotShadowMapSize, TEXTURE_BUDGET_RANGE, TextureQuality,
 };
+pub use axcenity_render_types::{
+    DynamicResolution, FrameReading, ResolutionSteer, SCALE_STEP, Steering, TARGET_FPS_RANGE,
+};
 pub use axcenity_render_types::{MESH_BUDGET_SHARE, texture_budget_for, whole_gib};
 
 /// The formats of the scene's HDR color and its depth, which multisampling
