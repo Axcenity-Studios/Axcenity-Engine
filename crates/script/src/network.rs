@@ -46,6 +46,9 @@ pub enum NetworkRequest {
     },
     /// `Disconnect()`.
     Disconnect,
+    /// `InviteFriends()` (player-hosted SH4): Steam's invite dialog for
+    /// the game this device hosts or joined.
+    InviteFriends,
     /// `FindLanGames()`: a script waits for
     /// [`ScriptRuntime::finish_lan_search`](crate::ScriptRuntime::finish_lan_search).
     FindLanGames,
@@ -111,6 +114,10 @@ pub(crate) struct NetworkStatus {
     pub is_host: bool,
     pub is_connected: bool,
 }
+
+/// Whether the game runs on Steam (`NetworkService.SteamRunning`, SH4).
+#[derive(Clone, Copy, Default)]
+pub(crate) struct SteamRunning(pub bool);
 
 /// Updates the multiplayer status seen by `NetworkService.IsHost` and
 /// `NetworkService.IsConnected`.
@@ -367,6 +374,11 @@ impl UserData for LuaNetworkService {
                 .app_data_ref::<NetworkStatus>()
                 .is_some_and(|status| status.is_connected))
         });
+        fields.add_field_method_get("SteamRunning", |lua, _| {
+            Ok(lua
+                .app_data_ref::<SteamRunning>()
+                .is_some_and(|running| running.0))
+        });
         fields.add_field_method_get("ConnectionFailed", |_, _| {
             Ok(LuaSignal::named(Owner::NetworkService, "ConnectionFailed"))
         });
@@ -431,6 +443,10 @@ impl UserData for LuaNetworkService {
         methods.add_method("GetJoinInfo", |lua, _, ()| join_info_table(lua));
         methods.add_method("Disconnect", |lua, _, ()| {
             request(lua, NetworkRequest::Disconnect);
+            Ok(())
+        });
+        methods.add_method("InviteFriends", |lua, _, ()| {
+            request(lua, NetworkRequest::InviteFriends);
             Ok(())
         });
         methods.add_meta_method(MetaMethod::ToString, |_, _, ()| Ok("NetworkService"));
