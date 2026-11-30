@@ -363,8 +363,8 @@
 /* Forest: Moss and pine greens with golden accents. */
 .theme-forest {
     --ax-theme: Forest;
-    --ax-font: "Nunito";
-    --ax-font-display: "Nunito";
+    --ax-font: "Inter";
+    --ax-font-display: "Poppins";
     --ax-base-1: #1b2520;
     --ax-base-2: #131a17;
     --ax-base-3: #2a3831;
@@ -503,8 +503,8 @@
 /* Candy: Pastel pinks, round and playful. */
 .theme-candy {
     --ax-theme: Candy;
-    --ax-font: "Nunito";
-    --ax-font-display: "Nunito";
+    --ax-font: "Poppins";
+    --ax-font-display: "Poppins";
     --ax-base-1: #fff6fb;
     --ax-base-2: #fde8f3;
     --ax-base-3: #f6cfe5;
