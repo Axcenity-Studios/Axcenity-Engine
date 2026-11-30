@@ -124,7 +124,9 @@ impl EditorApp {
     pub(super) fn insert(&mut self, what: Insertable, near: Option<InstanceId>) {
         // A light or emitter with no part to go in stands on its own at the
         // camera's focus point, as in Unreal: no lamp or holder part.
+        // (A Camera is placed where the editor's camera is, below.)
         if what.class().can_stand_free()
+            && what != Insertable::Camera
             && !tree::light_has_part_parent(&self.world, near.or(self.selected))
         {
             let at = self.insert_position();
