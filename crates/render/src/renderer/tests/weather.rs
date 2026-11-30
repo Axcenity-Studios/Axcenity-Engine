@@ -244,6 +244,101 @@ fn weather_field_shelters_roof_and_manual_interior_from_snow() {
     );
 }
 
+/// A dark floor seen straight down, 16 studs across, under snow, with a
+/// weather field whose cells west of x = 0 are under a whole canopy (the
+/// field's channel 1 at `CANOPY_CODE`) and east of it open.
+fn floor_half_under_a_crown(renderer: &mut TextureRenderer, snow: f32) -> Vec<u8> {
+    let mut list = list_of(vec![DrawItem {
+        transform: Mat4::from_scale_rotation_translation(
+            Vec3::new(200.0, 1.0, 200.0),
+            glam::Quat::IDENTITY,
+            Vec3::new(0.0, -0.5, 0.0),
+        ),
+        material: Material {
+            base_color: [0.12; 3],
+            ..Material::default()
+        },
+        ..item(Shape::Block, Vec3::ZERO, 1.0)
+    }]);
+    list.camera = Camera {
+        position: Vec3::new(0.0, 30.0, 0.01),
+        look_at: Vec3::ZERO,
+        fov_y_degrees: 30.0,
+    };
+    list.sun.direction = Vec3::new(-0.3, 1.0, -0.2).normalize();
+    list.sun.intensity = 2.0;
+    list.ambient.intensity = 0.4;
+    list.weather = Weather {
+        wetness: 0.0,
+        snow,
+        snow_thickness: 0.3,
+        ..Weather::default()
+    };
+    let size = 64u32;
+    let cells = (0..size * size)
+        .map(|i| {
+            let x = (i % size) as f32 - 32.0 + 0.5;
+            [-1.0e9, if x < 0.0 { 0.45 } else { 0.0 }, 0.0, 0.0]
+        })
+        .collect();
+    list.weather_field = Some(std::sync::Arc::new(crate::WeatherField {
+        origin: [-32.0, -32.0],
+        cell_size: 1.0,
+        size,
+        cells,
+        prints: None,
+    }));
+    renderer.render(&list).unwrap();
+    renderer.read_pixels()
+}
+
+#[test]
+fn snow_under_a_crown_lies_in_patches_and_not_as_a_grey_coat() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let mut renderer = TextureRenderer::new(&device, &queue, SIZE, SIZE);
+    let bare_pixels = floor_half_under_a_crown(&mut renderer, 0.0);
+    let pixels = floor_half_under_a_crown(&mut renderer, 1.0);
+    // Each half's pixels, a few columns clear of the line between them.
+    let side = SIZE as usize;
+    let half = |pixels: &[u8], west: bool| -> Vec<u32> {
+        (0..side * side)
+            .filter(|i| {
+                let x = i % side;
+                if west {
+                    x < side / 2 - 6
+                } else {
+                    x > side / 2 + 6
+                }
+            })
+            .map(|i| brightness(pixels[i * 4..][..4].try_into().unwrap()))
+            .collect()
+    };
+    let (west, east) = (half(&pixels, true), half(&pixels, false));
+    let snow = median(east.clone());
+    let bare = median(half(&bare_pixels, true));
+    assert!(snow > bare + 300, "the open half is snowy: {snow} over {bare}");
+    let snowy = |values: &[u32]| {
+        values.iter().filter(|&&b| b > (bare + snow) / 2).count() as f32 / values.len() as f32
+    };
+    let grey = |values: &[u32]| {
+        let (low, high) = (bare + (snow - bare) / 4, snow - (snow - bare) / 4);
+        values.iter().filter(|&&b| b > low && b < high).count() as f32 / values.len() as f32
+    };
+    // Under the crown some of the ground is snowy and some bare: about the
+    // share of the snow a whole canopy leaves (0.35), in patches.
+    let under = snowy(&west);
+    assert!(snowy(&east) > 0.95);
+    assert!(
+        under > 0.1 && under < 0.65,
+        "under the crown {under} is snowy"
+    );
+    // Patches, whole or none: few pixels are the grey of a thin coat.
+    assert!(grey(&west) < 0.3, "{} of it is grey", grey(&west));
+}
+
 #[test]
 fn snow_footprints_visibly_compact_snow() {
     let Some((device, queue)) = test_device() else {
