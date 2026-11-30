@@ -2,7 +2,7 @@
 
 Paul's request of 2026-11-30: many games don't need a dedicated server and are hosted on one player's computer, so check that this works well, research peer-to-peer or client hosting, and make it work well with Steam. This document is the audit, the decisions and the phases SH0–SH5.
 
-- **Status:** SH0 (this plan and [ADR-0054](../../wiki/Architecture/Architecture-Decisions/ADR-0054-Steam-Is-An-Optional-Platform-Layer-Loaded-At-Run-Time.md)) written. The phases are built in order, one PR each ([§5](#5-phases)).
+- **Status:** SH1 built. SH0 (this plan and [ADR-0054](../../wiki/Architecture/Architecture-Decisions/ADR-0054-Steam-Is-An-Optional-Platform-Layer-Loaded-At-Run-Time.md)) written. The phases are built in order, one PR each ([§5](#5-phases)).
 - **Date:** 2026-11-30
 - **Engine:** `main` at `dbd9ea2`
 - **Relies on:** [ADR-0010](../../wiki/Architecture/Architecture-Decisions/ADR-0010-Listen-Server-Replicas-And-Network-IDs.md) (listen servers), [ADR-0026](../../wiki/Architecture/Architecture-Decisions/ADR-0026-Secure-Game-Connections-And-Relay.md) (secure connections and the relay), [multiplayer-readiness.md](multiplayer-readiness.md) (MP0–MP6a), [networking.md](../architecture/networking.md), the [development policy](../development-policy.md).
@@ -84,7 +84,7 @@ A **Steam lobby** is how friends find a host. Hosting under Steam creates one (f
 - `NetworkService.SteamRunning` (read-only): whether this device is on Steam.
 - `NetworkService:InviteFriends()`: Steam's invite dialog (an error without Steam).
 - `axcenity.json` gains `multiplayer.relay` (a relay a game carries, used when `--relay` isn't given) and a `steam` section (`app_id`, `lobby`, `also_direct`).
-- Blocks gain "invite Steam friends" and "join info".
+- Blocks gain "invite Steam friends" (SH4).
 
 ## 4. What stays Paul's call
 
@@ -100,7 +100,7 @@ One PR per phase against `main`, opened in merge order. Each updates `docs/archi
 | Phase | What | Tested where |
 |---|---|---|
 | SH0 | This plan and ADR-0054 | — |
-| SH1 | **Join info for scripts, a relay in the project.** `NetworkService:GetJoinInfo()`, `JoinInfoChanged`, `multiplayer.relay` in `axcenity.json`, blocks. | Cloud |
+| SH1 | **Join info for scripts, a relay in the project.** `NetworkService:GetJoinInfo()`, `JoinInfoChanged`, `multiplayer.relay` in `axcenity.json`. | Cloud |
 | SH2 | **Steam loaded at run time.** `crates/steam`: finding and loading the library, `SteamAPI_InitFlat` with its error, manual dispatch, the user's SteamID and name, the overlay, rich presence, launch arguments; the fake backend; layout tests against the SDK headers; the `steam` project section; the player starting Steam. | Cloud (fake backend; the real library loads and reports "Steam isn't running"); **Paul's PC** with Steam |
 | SH3 | **Games over Steam.** The Steam link in `transport.rs`, hosting and joining over Steam, UserId from the connection, `steam:<id>`. | Cloud (two fake accounts in one process); **PC and Mac** with two Steam accounts |
 | SH4 | **Lobbies and invites.** Lobby with data, `InviteFriends`, join requests in a running game and `+connect_lobby` at start, rich presence `connect`, the lobby check, `steam-lobby:<id>`, `SteamRunning`. | Cloud (fake); **PC and Mac** |
@@ -110,4 +110,13 @@ One PR per phase against `main`, opened in merge order. Each updates `docs/archi
 
 ## 6. Results
 
-Filled in per phase.
+### SH1: join info and a relay in the project (cloud container, 2026-11-30)
+
+[networking.md](../architecture/networking.md#lua-and-blocks). `NetworkService:GetJoinInfo()` and `JoinInfoChanged`; `multiplayer.relay` in `axcenity.json` for the player and `axcenity-server` when `--relay` isn't given.
+
+| Test (`net` `tests.rs`) | Result |
+|---|---|
+| A secured host over UDP; a LocalScript listening to `JoinInfoChanged` | Fires on the first frame with the network address and port and the join link with the fingerprint; a second game joins with that link; stopping fires it again with everything nil |
+| A LAN host | An address, no link |
+| A host on a relay | `Code` is the code as people read it (`K7Q-M2P`), `Link` goes through the relay |
+| Hosting in memory (single-player, Play) | Nothing |
