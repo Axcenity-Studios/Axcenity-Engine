@@ -16,6 +16,13 @@
 //!   buffer where it stands in the world, a mesh's copies in one dispatch,
 //!   and built as the geometries of one BLAS a [`BundleKey`].
 //!
+//! - Each bundle's BLAS is built every other frame, half of them on each
+//!   (a checkerboard of their squares, [`due`]): a bundle not due keeps
+//!   the BLAS built the frame before, so its shadow trails its plants by
+//!   at most one frame. One whose copies changed is built at once.
+//!   `AXCENITY_BEND_EVERY_FRAME` builds every bundle every frame, as
+//!   before (a measuring switch).
+//!
 //! Posed (skinned or morphed) characters get a BLAS of their own each,
 //! built straight from the frame's posed corners (CO8, `posing.rs`): their
 //! joints, identity shapes and expressions as every pass draws them,
@@ -76,6 +83,29 @@ pub(super) fn bundle_cell(position: glam::Vec3, distance: f32) -> [i32; 3] {
 }
 
 type GeometrySize = wgpu::BlasTriangleGeometrySizeDescriptor;
+
+/// What a bent copy is of: its mesh (and whether it's a cut-out) and the
+/// rows of its item's 3 by 4 transform. A bundle's BLAS built from the
+/// same copies in the same order may be kept a frame: each geometry is
+/// still the slot's item it was built for.
+pub(super) type CopyOf = ((MeshKey, bool), [f32; 12]);
+
+/// Whether the bundle `key` is due to be built in `frame`: every other
+/// frame, the squares of the ground in a checkerboard, so half the bundles
+/// are built each frame (a bundle's other keys flip it too, so cut-outs
+/// and solid plants on one square take turns).
+pub(super) fn due(key: &BundleKey, frame: u64) -> bool {
+    let (cut_out, mask, wide, [side, x, z]) = *key;
+    let turn = (x ^ z ^ side) as u64 ^ u64::from(mask) ^ u64::from(cut_out) ^ u64::from(wide);
+    (turn ^ frame) & 1 == 0
+}
+
+/// Whether every bundle is built every frame, as before half were
+/// (`AXCENITY_BEND_EVERY_FRAME`, a measuring switch).
+pub(super) fn bent_every_frame() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("AXCENITY_BEND_EVERY_FRAME").is_some())
+}
 
 /// A swaying item to bend this frame: its mesh, where it stands and its
 /// [`bending`].
@@ -231,6 +261,12 @@ struct Bundle {
     /// This frame's copies in geometry order: each one's first corner
     /// among the bent positions and its mesh's size.
     copies: Vec<(u32, GeometrySize)>,
+    /// What the BLAS was last built from, in geometry order, and in which
+    /// frame (`None` while it's never been built).
+    built_from: Vec<CopyOf>,
+    built_at: Option<u64>,
+    /// Whether it's built this frame (or keeps the frame before's).
+    building: bool,
     last_used: u64,
 }
 
@@ -308,6 +344,8 @@ pub(super) struct BentMeshes {
     dispatches: Vec<(MeshKey, u32, u64)>,
     /// How many items were bent this frame.
     bent: u32,
+    /// How many bundles were built this frame.
+    bundles_built: u32,
     /// Bound in a mesh's foliage data's place when it has none.
     no_foliage: wgpu::Buffer,
 }
@@ -435,6 +473,7 @@ impl BentMeshes {
             groups: FxHashMap::default(),
             dispatches: Vec::new(),
             bent: 0,
+            bundles_built: 0,
             no_foliage: device.create_buffer(&wgpu::BufferDescriptor {
                 label: Some("no foliage corners"),
                 size: 16,
@@ -451,9 +490,11 @@ impl BentMeshes {
         }
         for bundle in self.bundles.values_mut() {
             bundle.copies.clear();
+            bundle.building = false;
         }
         self.dispatches.clear();
         self.bent = 0;
+        self.bundles_built = 0;
     }
 
     /// Bends this frame's `swaying` items in the wind of `clock`
@@ -595,14 +636,17 @@ impl BentMeshes {
     /// Makes this frame's bent `copies` (each one's first corner among the
     /// bent positions, from [`BentMeshes::bend`], and its mesh's size) the
     /// geometries of `key`'s BLAS, in that order, making the BLAS if it
-    /// has none or one they don't fit.
+    /// has none or one they don't fit. `from` is what each copy is of.
+    /// Returns whether the BLAS is built this frame: unless `every_frame`,
+    /// one built the frame before from the same copies is kept while the
+    /// bundle isn't [`due`].
     pub(super) fn bundle(
         &mut self,
         device: &wgpu::Device,
         key: BundleKey,
-        copies: Vec<(u32, GeometrySize)>,
-        frame: u64,
-    ) {
+        (copies, from): (Vec<(u32, GeometrySize)>, Vec<CopyOf>),
+        (frame, every_frame): (u64, bool),
+    ) -> bool {
         let old = self
             .bundles
             .get(&key)
@@ -625,13 +669,27 @@ impl BentMeshes {
                     blas,
                     room,
                     copies: Vec::new(),
+                    built_from: Vec::new(),
+                    built_at: None,
+                    building: false,
                     last_used: frame,
                 },
             );
         }
         let bundle = self.bundles.get_mut(&key).expect("made above");
+        let kept = !every_frame
+            && !due(&key, frame)
+            && bundle.built_at.is_some_and(|at| at + 1 == frame)
+            && bundle.built_from == from;
         bundle.copies = copies;
         bundle.last_used = frame;
+        bundle.building = !kept;
+        if !kept {
+            bundle.built_from = from;
+            bundle.built_at = Some(frame);
+            self.bundles_built += 1;
+        }
+        !kept
     }
 
     /// Builds `key`'s BLAS this frame from the frame's posed corners from
@@ -737,7 +795,8 @@ impl BentMeshes {
     }
 
     /// What builds the bundle `key`'s BLAS from its copies' bent positions
-    /// and their meshes' triangles (`meshes`, in the copies' order).
+    /// and their meshes' triangles (`meshes`, in the copies' order), if
+    /// it's built this frame.
     pub(super) fn bundle_entry<'a>(
         &'a self,
         key: &BundleKey,
@@ -745,7 +804,7 @@ impl BentMeshes {
     ) -> Option<wgpu::BlasBuildEntry<'a>> {
         let bundle = self.bundles.get(key)?;
         // A geometry left out would move the ones after it to other slots.
-        if bundle.copies.is_empty() || bundle.copies.len() != meshes.len() {
+        if !bundle.building || bundle.copies.is_empty() || bundle.copies.len() != meshes.len() {
             return None;
         }
         let geometries = bundle
@@ -780,6 +839,17 @@ impl BentMeshes {
     /// How many swaying items were bent this frame.
     pub(super) fn bent_count(&self) -> u32 {
         self.bent
+    }
+
+    /// How many bundles of bent copies are traced this frame, and how many
+    /// of them were built.
+    pub(super) fn bundle_counts(&self) -> (u32, u32) {
+        let traced = self
+            .bundles
+            .values()
+            .filter(|bundle| !bundle.copies.is_empty())
+            .count();
+        (traced as u32, self.bundles_built)
     }
 
     /// How many posed characters were moved into BLASes this frame.
@@ -939,6 +1009,26 @@ mod tests {
         let copies = vec![(0, size(40, 120)), (40, size(40, 120)), (80, size(40, 120))];
         assert!(!fits(&old, &copies));
         assert_eq!(sizes(&room_for(&old, &copies)), [(40, 120); 5]);
+    }
+
+    #[test]
+    fn half_the_bundles_are_due_each_frame_in_turn() {
+        let key = |x: i32, z: i32| (false, 1_u8, false, [3, x, z]);
+        for frame in 0..4 {
+            // Side by side, squares take turns.
+            assert_ne!(due(&key(0, 0), frame), due(&key(1, 0), frame));
+            assert_ne!(due(&key(0, 0), frame), due(&key(0, 1), frame));
+            // Each square every other frame.
+            assert_ne!(due(&key(2, 5), frame), due(&key(2, 5), frame + 1));
+            // Cut-outs and solid plants on one square too.
+            let (cut_out, solid) = ((true, 1, false, [3, 0, 0]), key(0, 0));
+            assert_ne!(due(&cut_out, frame), due(&solid, frame));
+        }
+        let squares: Vec<_> = (-8..8)
+            .flat_map(|x| (-8..8).map(move |z| key(x, z)))
+            .collect();
+        let due_now = squares.iter().filter(|key| due(key, 7)).count();
+        assert_eq!(due_now * 2, squares.len());
     }
 
     #[test]
