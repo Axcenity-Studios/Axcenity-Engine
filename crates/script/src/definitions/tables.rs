@@ -1540,7 +1540,7 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
             Field {
                 name: "TextureQuality",
                 ty: "EnumTextureQuality",
-                doc: "How sharp surface textures are: Full, Half or Quarter of their width and height.",
+                doc: "How sharp surface textures are: Full, Half or Quarter of their width and height. Full also keeps them sharp where a surface is seen at a glancing angle (4× anisotropic filtering).",
             },
             Field {
                 name: "AntiAliasing",
