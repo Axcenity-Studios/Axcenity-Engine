@@ -2,22 +2,26 @@
 //! MeshPart. The recipe (`.axtree`) and the model grown from it (`.glb`,
 //! with its simpler copies as `_LOD1` and `_LOD2` objects) are written into
 //! the project's `assets/trees/` the first time, so the tree loads, cooks,
-//! scatters and packs as any model does. A recipe edited by hand grows a
-//! new model the next time a tree of it is inserted.
+//! scatters and packs as any model does. The Tree Studio tab
+//! (`tree_studio.rs`, T5b) edits a recipe and grows its model again live;
+//! a recipe edited by hand grows a new model the next time a tree of it is
+//! inserted.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::time::Instant;
 
 use axcenity_mesh_edit::MaterialMaps;
 use axcenity_procedural::tree::{self, Preset, Tree, TreeRecipe, textures};
 
 use super::*;
+use crate::tree_studio::{GrowStats, Grown, TreeAction, TreeDocument, model_of, species_named};
 
 /// Where a project keeps its grown trees.
 pub(crate) const TREES_FOLDER: &str = "assets/trees";
 
-/// The bark and leaf maps the built-in recipes name, by their path
-/// relative to the trees folder (`assets/trees/textures/README.md`).
-const TEXTURES: [(&str, &[u8]); 10] = [
+/// The bark and leaf maps the built-in looks name, by their path relative
+/// to the trees folder (`assets/trees/textures/README.md`).
+const TEXTURES: [(&str, &[u8]); 18] = [
     (
         textures::OAK_BARK,
         include_bytes!("../../../../assets/trees/textures/bark_oak_color.jpg"),
@@ -43,6 +47,22 @@ const TEXTURES: [(&str, &[u8]); 10] = [
         include_bytes!("../../../../assets/trees/textures/bark_birch_normal.jpg"),
     ),
     (
+        textures::MOSSY_BARK,
+        include_bytes!("../../../../assets/trees/textures/bark_mossy_color.jpg"),
+    ),
+    (
+        textures::MOSSY_BARK_NORMAL,
+        include_bytes!("../../../../assets/trees/textures/bark_mossy_normal.jpg"),
+    ),
+    (
+        textures::SMOOTH_BARK,
+        include_bytes!("../../../../assets/trees/textures/bark_smooth_color.jpg"),
+    ),
+    (
+        textures::SMOOTH_BARK_NORMAL,
+        include_bytes!("../../../../assets/trees/textures/bark_smooth_normal.jpg"),
+    ),
+    (
         textures::BROAD_LEAVES,
         include_bytes!("../../../../assets/trees/textures/leaves_broad.png"),
     ),
@@ -51,12 +71,28 @@ const TEXTURES: [(&str, &[u8]); 10] = [
         include_bytes!("../../../../assets/trees/textures/leaves_broad_normal.jpg"),
     ),
     (
+        textures::BROAD_LEAVES_PAINT,
+        include_bytes!("../../../../assets/trees/textures/leaves_broad_paint.png"),
+    ),
+    (
+        textures::AUTUMN_LEAVES,
+        include_bytes!("../../../../assets/trees/textures/leaves_autumn.png"),
+    ),
+    (
+        textures::AUTUMN_LEAVES_NORMAL,
+        include_bytes!("../../../../assets/trees/textures/leaves_autumn_normal.jpg"),
+    ),
+    (
         textures::CONIFER,
         include_bytes!("../../../../assets/trees/textures/leaves_conifer.png"),
     ),
     (
         textures::CONIFER_NORMAL,
         include_bytes!("../../../../assets/trees/textures/leaves_conifer_normal.jpg"),
+    ),
+    (
+        textures::CONIFER_PAINT,
+        include_bytes!("../../../../assets/trees/textures/leaves_conifer_paint.png"),
     ),
 ];
 
@@ -109,15 +145,24 @@ pub(crate) struct TreeFiles {
 /// and says where the model is. A recipe already there is kept (it may
 /// have been edited) and its model grown again when it's newer.
 pub(crate) fn tree_files(project: &Path, preset: Preset) -> Result<TreeFiles, String> {
+    tree_files_named(project, &preset.file_stem(), || TreeRecipe::preset(preset))
+}
+
+/// [`tree_files`] for the recipe `assets/trees/<stem>.axtree`, made by
+/// `make` when the project hasn't one.
+pub(crate) fn tree_files_named(
+    project: &Path,
+    stem: &str,
+    make: impl FnOnce() -> TreeRecipe,
+) -> Result<TreeFiles, String> {
     let folder = project.join(TREES_FOLDER);
     std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
-    let name = preset.name().replace(' ', "");
-    let recipe_path = folder.join(format!("{name}.axtree"));
-    let model_path = folder.join(format!("{name}.glb"));
+    let recipe_path = folder.join(format!("{stem}.axtree"));
+    let model_path = folder.join(format!("{stem}.glb"));
     let recipe = match std::fs::read_to_string(&recipe_path) {
-        Ok(text) => TreeRecipe::from_json(&text).map_err(|e| format!("`{name}.axtree` {e}"))?,
+        Ok(text) => TreeRecipe::from_json(&text).map_err(|e| format!("`{stem}.axtree` {e}"))?,
         Err(_) => {
-            let recipe = TreeRecipe::preset(preset);
+            let recipe = make();
             std::fs::write(&recipe_path, recipe.to_json()).map_err(|e| e.to_string())?;
             recipe
         }
@@ -135,18 +180,60 @@ pub(crate) fn tree_files(project: &Path, preset: Preset) -> Result<TreeFiles, St
     }
     let size = grown
         .to_model(&recipe)
-        .map_err(|e| format!("`{name}.axtree` grows no tree: {e}"))?
+        .map_err(|e| format!("`{stem}.axtree` grows no tree: {e}"))?
         .size;
     Ok(TreeFiles {
-        mesh_id: format!("{TREES_FOLDER}/{name}.glb"),
+        mesh_id: format!("{TREES_FOLDER}/{stem}.glb"),
         size: Vector3::new(size[0], size[1], size[2]),
         grown: stale,
     })
 }
 
+/// Grows `recipe` as the model file written beside it in `folder` (the
+/// project's trees folder) would be, writing the built-in maps it names
+/// there first: the file's bytes, and the model loaded from them, as the
+/// scene would load the file. Runs on the Tree Studio's thread.
+pub(crate) fn grow(folder: &Path, recipe: &TreeRecipe) -> Result<Grown, String> {
+    let started = Instant::now();
+    std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
+    let maps = texture_maps(folder, recipe)?;
+    let tree = tree::generate(recipe, 0);
+    let objects = tree.objects(recipe);
+    let glb = axcenity_mesh_edit::write_objects_glb(&objects, &maps);
+    let model = axcenity_assets::load_model(&glb, folder, axcenity_assets::ModelFormat::Gltf)
+        .map_err(|e| format!("it grows no tree: {e}"))?;
+    let mut triangles = vec![tree.triangles()];
+    triangles.extend(tree.levels.iter().skip(1).map(|level| level.triangles()));
+    let stats = GrowStats {
+        triangles,
+        size: model.size,
+        millis: started.elapsed().as_millis(),
+    };
+    Ok(Grown {
+        recipe: recipe.clone(),
+        glb,
+        model,
+        stats,
+    })
+}
+
+/// The recipe a tree model was grown from, `assets/trees/<Name>.axtree`
+/// beside `assets/trees/<Name>.glb`, when the project has it.
+pub(crate) fn recipe_of(project: &Path, mesh_id: &str) -> Option<String> {
+    let stem = mesh_id
+        .strip_prefix(&format!("{TREES_FOLDER}/"))?
+        .strip_suffix(".glb")?;
+    if stem.contains('/') {
+        return None;
+    }
+    let path = format!("{TREES_FOLDER}/{stem}.axtree");
+    project.join(&path).exists().then_some(path)
+}
+
 impl EditorApp {
-    /// Inserts a tree of the default kind (an oak) in front of the camera,
-    /// writing its files into the project first.
+    /// Inserts a tree of the kind open in the Tree Studio (or the species
+    /// last picked, an oak at first) in front of the camera, writing its
+    /// files into the project first.
     pub(super) fn insert_tree(&mut self, near: Option<InstanceId>) {
         let Some(project) = self.project.as_ref().map(|project| project.folder.clone()) else {
             self.output.warning(
@@ -155,7 +242,25 @@ impl EditorApp {
             );
             return;
         };
-        let files = match tree_files(&project, Preset::Oak) {
+        // The open recipe's edits are its trees' own: write them first.
+        if self.tree_studio.document.is_some() && !self.save_open_tree() {
+            return;
+        }
+        let files = match &self.tree_studio.document {
+            Some(document) => {
+                let stem = document
+                    .path
+                    .rsplit('/')
+                    .next()
+                    .and_then(|file| file.strip_suffix(".axtree"))
+                    .unwrap_or("Tree")
+                    .to_owned();
+                let recipe = document.recipe.clone();
+                tree_files_named(&project, &stem, || recipe)
+            }
+            None => tree_files(&project, self.tree_studio.species.unwrap_or(Preset::Oak)),
+        };
+        let files = match files {
             Ok(files) => files,
             Err(err) => {
                 self.output
@@ -165,8 +270,8 @@ impl EditorApp {
         };
         if files.grown {
             self.output.info(format!(
-                "Grew `{}` from its recipe beside it. Edit the recipe and insert a tree again \
-                 to grow it anew.",
+                "Grew `{}` from its recipe beside it. Select the tree and press Edit in Tree \
+                 Studio to change its size, branches, bark and leaves.",
                 files.mesh_id
             ));
         }
@@ -181,11 +286,662 @@ impl EditorApp {
             ],
         );
     }
+
+    /// Inserts a tree of `species`: Insert > Nature's species list.
+    pub(super) fn insert_tree_species(&mut self, species: Preset, near: Option<InstanceId>) {
+        if self
+            .tree_studio
+            .document
+            .as_ref()
+            .is_some_and(|document| species_named(&document.recipe.name) != Some(species))
+        {
+            self.open_tree_species(species);
+        }
+        self.tree_studio.species = Some(species);
+        self.insert_tree(near);
+    }
+
+    /// The Tree Studio tab: draws it, grows the open recipe again when it
+    /// changed, and hands each grown model to `Assets`.
+    pub(super) fn tree_studio_pane(
+        &mut self,
+        ui: &mut egui::Ui,
+        render_state: Option<&RenderState>,
+    ) {
+        self.tree_studio_frame();
+        let action = self.tree_studio.show(ui, render_state, &self.assets);
+        if let Some(action) = action {
+            self.tree_action(action);
+        }
+        // An edit made this frame starts growing at once.
+        self.tree_studio_frame();
+    }
+
+    /// Takes in a grown tree and starts growing the recipe again if it was
+    /// edited since.
+    fn tree_studio_frame(&mut self) {
+        if let Some(result) = self.tree_studio.take_grown() {
+            self.take_grown_tree(result);
+        }
+        let Some(folder) = self.trees_folder() else {
+            return;
+        };
+        if let Some(recipe) = self.tree_studio.needs_growing().cloned() {
+            self.tree_studio
+                .start_growing(recipe, move |recipe| grow(&folder, recipe));
+        }
+    }
+
+    fn trees_folder(&self) -> Option<PathBuf> {
+        Some(self.project.as_ref()?.folder.join(TREES_FOLDER))
+    }
+
+    /// Shows a grown tree: in the preview, and in every tree of its kind in
+    /// the scene, each resized as the model was (keeping its own scale).
+    fn take_grown_tree(&mut self, result: Result<Grown, String>) {
+        let grown = match result {
+            Ok(grown) => grown,
+            Err(why) => {
+                self.tree_studio.error = Some(why);
+                return;
+            }
+        };
+        let Some(document) = &mut self.tree_studio.document else {
+            return;
+        };
+        let mesh_id = document.mesh_id();
+        document.grown = Some((grown.recipe.clone(), grown.glb));
+        self.tree_studio.error = None;
+        self.tree_studio.stats = Some(grown.stats);
+        let new_size = grown.model.size;
+        let old_size = match self.assets.model_slot(&mesh_id) {
+            axcenity_assets::Slot::Ready(model) => Some(model.size),
+            _ => None,
+        };
+        let model = self.assets.insert(&mesh_id, grown.model);
+        self.tree_studio.viewer.show_model_again(&mesh_id, &model);
+        if let Some(old_size) = old_size {
+            self.resize_trees(&mesh_id, old_size, new_size);
+        }
+    }
+
+    /// Resizes every MeshPart drawing `mesh_id` by how much its model's
+    /// size changed from `old` to `new`, so each keeps its own scale.
+    fn resize_trees(&mut self, mesh_id: &str, old: [f32; 3], new: [f32; 3]) {
+        if old
+            .iter()
+            .zip(&new)
+            .all(|(a, b)| (a - b).abs() <= a.abs() * 1e-4)
+        {
+            return;
+        }
+        let root = self.world.root();
+        let edits: Vec<(InstanceId, Vec<Edit>)> = self
+            .world
+            .descendants(root)
+            .into_iter()
+            .filter_map(|id| {
+                let instance = self.world.get(id)?;
+                if instance.class() != ClassName::MeshPart
+                    || instance.property("MeshId").and_then(Value::as_str) != Some(mesh_id)
+                {
+                    return None;
+                }
+                let Some(Value::Vector3(size)) = instance.property("Size") else {
+                    return None;
+                };
+                let scale = |axis: usize, value: f32| {
+                    if old[axis].abs() < 1e-6 {
+                        value
+                    } else {
+                        value * new[axis] / old[axis]
+                    }
+                };
+                let resized = Vector3::new(scale(0, size.x), scale(1, size.y), scale(2, size.z));
+                Some((id, vec![Edit::Property("Size", Value::Vector3(resized))]))
+            })
+            .collect();
+        if !edits.is_empty() && self.play.is_none() {
+            self.change_many(Field::Property("Size"), "Grow trees".to_owned(), edits);
+        }
+    }
+
+    /// Does what the Tree Studio asked.
+    pub(super) fn tree_action(&mut self, action: TreeAction) {
+        match action {
+            TreeAction::OpenSpecies(species) => self.open_tree_species(species),
+            TreeAction::Save => {
+                self.save_open_tree();
+            }
+            TreeAction::SaveAs(name) => self.save_tree_as(&name),
+            TreeAction::Revert => self.revert_open_tree(),
+            TreeAction::Insert => {
+                let near = self.selected;
+                self.insert_tree(near);
+            }
+        }
+    }
+
+    /// Opens the Tree Studio: on the selected tree's recipe when a grown
+    /// tree is selected, or as it was.
+    pub(super) fn open_tree_studio(&mut self) {
+        let project = self.project.as_ref().map(|project| project.folder.clone());
+        let selected = self.selected.and_then(|id| {
+            let mesh_id = self.world.get(id)?.property("MeshId")?.as_str()?.to_owned();
+            recipe_of(project.as_deref()?, &mesh_id)
+        });
+        match selected {
+            Some(path) => self.open_tree(&path),
+            None => self.layout.open(Pane::TreeStudio),
+        }
+    }
+
+    /// Opens the recipe of `species` in the Tree Studio, writing the
+    /// species' own into the project first if it hasn't one.
+    pub(super) fn open_tree_species(&mut self, species: Preset) {
+        let Some(project) = self.project.as_ref().map(|project| project.folder.clone()) else {
+            self.output
+                .warning("A tree's recipe is written into the project: save the project first.");
+            return;
+        };
+        let path = format!("{TREES_FOLDER}/{}.axtree", species.file_stem());
+        if !project.join(&path).exists() {
+            let folder = project.join(TREES_FOLDER);
+            let written = std::fs::create_dir_all(&folder).and_then(|()| {
+                std::fs::write(project.join(&path), TreeRecipe::preset(species).to_json())
+            });
+            if let Err(err) = written {
+                self.output
+                    .error(format!("Could not write `{path}`: {err}"));
+                return;
+            }
+            self.asset_browser.file_changed(&path);
+        }
+        self.tree_studio.species = Some(species);
+        self.open_tree(&path);
+    }
+
+    /// Opens the recipe at `path` (`assets/trees/<Name>.axtree`) in the
+    /// Tree Studio, keeping the open one's edits by writing them first.
+    pub(super) fn open_tree(&mut self, path: &str) {
+        let Some(project) = self.project.as_ref().map(|project| project.folder.clone()) else {
+            return;
+        };
+        if self
+            .tree_studio
+            .document
+            .as_ref()
+            .is_some_and(|document| document.path == path)
+        {
+            self.layout.open(Pane::TreeStudio);
+            return;
+        }
+        if self.tree_studio.unsaved() && !self.save_open_tree() {
+            return;
+        }
+        let recipe = std::fs::read_to_string(project.join(path))
+            .map_err(|e| e.to_string())
+            .and_then(|text| TreeRecipe::from_json(&text));
+        match recipe {
+            Ok(recipe) => {
+                self.tree_studio
+                    .open(TreeDocument::new(path.to_owned(), recipe));
+                self.layout.open(Pane::TreeStudio);
+            }
+            Err(why) => self.output.error(format!("Could not open `{path}`: {why}")),
+        }
+    }
+
+    /// Opens the recipe the tree model `mesh_id` was grown from.
+    pub(super) fn open_tree_of_model(&mut self, mesh_id: &str) {
+        let Some(project) = self.project.as_ref().map(|project| project.folder.clone()) else {
+            return;
+        };
+        match recipe_of(&project, mesh_id) {
+            Some(path) => self.open_tree(&path),
+            None => self.output.warning(format!(
+                "`{mesh_id}` has no recipe beside it (an .axtree of the same name)."
+            )),
+        }
+    }
+
+    /// Opens the recipe the MeshPart `id`'s model was grown from.
+    pub(super) fn open_tree_of(&mut self, id: InstanceId) {
+        let Some(project) = self.project.as_ref().map(|project| project.folder.clone()) else {
+            return;
+        };
+        let mesh_id = self
+            .world
+            .get(id)
+            .and_then(|instance| instance.property("MeshId"))
+            .and_then(Value::as_str)
+            .map(str::to_owned);
+        match mesh_id.and_then(|mesh_id| recipe_of(&project, &mesh_id)) {
+            Some(path) => self.open_tree(&path),
+            None => self.output.warning(
+                "That model wasn't grown from a tree recipe: insert a tree from Insert > \
+                 Nature to shape one in the Tree Studio.",
+            ),
+        }
+    }
+
+    /// Writes the open recipe and its model. False (and says why) when it
+    /// couldn't.
+    pub(super) fn save_open_tree(&mut self) -> bool {
+        let mut saved = Vec::new();
+        let ok = self.save_trees(&mut saved);
+        if ok && !saved.is_empty() {
+            self.output.info(format!("Saved {}.", saved.join(", ")));
+        }
+        ok
+    }
+
+    /// Writes the open recipe and its model when it has changes (the
+    /// project's Save). Adds what it wrote to `saved`. False when it
+    /// couldn't.
+    pub(super) fn save_trees(&mut self, saved: &mut Vec<String>) -> bool {
+        let Some(folder) = self.trees_folder() else {
+            return true;
+        };
+        if !self.tree_studio.unsaved() {
+            return true;
+        }
+        // The model grown from the recipe as it is now: the one being
+        // grown, or grown here and now.
+        if self.tree_studio.growing()
+            && let Some(result) = self.tree_studio.wait()
+        {
+            self.take_grown_tree(result);
+        }
+        let Some(document) = &self.tree_studio.document else {
+            return true;
+        };
+        let recipe = document.recipe.clone();
+        let glb = match &document.grown {
+            Some((grown, glb)) if *grown == recipe => glb.clone(),
+            _ => match grow(&folder, &recipe) {
+                Ok(grown) => grown.glb,
+                Err(why) => {
+                    self.output
+                        .error(format!("Could not grow `{}`: {why}", document.path));
+                    return false;
+                }
+            },
+        };
+        let (path, mesh_id) = (document.path.clone(), document.mesh_id());
+        let Some(project) = self.project.as_ref().map(|project| project.folder.clone()) else {
+            return true;
+        };
+        let written = std::fs::write(project.join(&path), recipe.to_json())
+            .and_then(|()| std::fs::write(project.join(&mesh_id), &glb));
+        if let Err(err) = written {
+            self.output
+                .error(format!("Could not write `{path}`: {err}"));
+            return false;
+        }
+        if let Some(document) = &mut self.tree_studio.document {
+            document.mark_saved();
+        }
+        for file in [&path, &mesh_id] {
+            self.asset_browser.file_changed(file);
+        }
+        saved.push(path);
+        saved.push(mesh_id);
+        true
+    }
+
+    /// Puts the open recipe back as it was last written, and its trees.
+    fn revert_open_tree(&mut self) {
+        let Some(path) = self.tree_studio.document.as_ref().map(|d| d.path.clone()) else {
+            return;
+        };
+        let Some(project) = self.project.as_ref().map(|project| project.folder.clone()) else {
+            return;
+        };
+        let recipe = std::fs::read_to_string(project.join(&path))
+            .map_err(|e| e.to_string())
+            .and_then(|text| TreeRecipe::from_json(&text));
+        match recipe {
+            Ok(recipe) => {
+                self.tree_studio.edit(|now| *now = recipe);
+                if let Some(document) = &mut self.tree_studio.document {
+                    document.mark_saved();
+                }
+            }
+            Err(why) => self.output.error(format!("Could not read `{path}`: {why}")),
+        }
+    }
+
+    /// Writes the open recipe as a new kind named `name`, opens it, and
+    /// changes the selected trees of the old kind to it (one undo step).
+    fn save_tree_as(&mut self, name: &str) {
+        let Some(project) = self.project.as_ref().map(|project| project.folder.clone()) else {
+            return;
+        };
+        let Some(old) = self.tree_studio.document.as_ref() else {
+            return;
+        };
+        let stem = name.replace(' ', "");
+        let path = format!("{TREES_FOLDER}/{stem}.axtree");
+        if path == old.path || project.join(&path).exists() {
+            self.output
+                .error(format!("There's already a tree named `{stem}`."));
+            return;
+        }
+        let old_mesh = old.mesh_id();
+        let mut recipe = old.recipe.clone();
+        // Keeps its species' name, so Reset still knows what it started as.
+        if species_named(&recipe.name).is_none() {
+            recipe.name = name.to_owned();
+        }
+        if let Err(err) = std::fs::write(project.join(&path), recipe.to_json()) {
+            self.output
+                .error(format!("Could not write `{path}`: {err}"));
+            return;
+        }
+        // The edited model the old kind's trees are drawn with now.
+        let edited = match self.assets.model_slot(&old_mesh) {
+            axcenity_assets::Slot::Ready(model) => Some(model.size),
+            _ => None,
+        };
+        let mut document = TreeDocument::new(path.clone(), recipe);
+        // Unsaved, so Save writes its model.
+        document.mark_unsaved();
+        self.tree_studio.open(document);
+        if !self.save_open_tree() {
+            return;
+        }
+        // The selected trees of the old kind are the new kind now (they're
+        // already its size).
+        let new_mesh = model_of(&path);
+        let edits: Vec<(InstanceId, Vec<Edit>)> = self
+            .selection
+            .iter()
+            .copied()
+            .filter(|id| {
+                self.world
+                    .get(*id)
+                    .and_then(|instance| instance.property("MeshId"))
+                    .and_then(Value::as_str)
+                    == Some(old_mesh.as_str())
+            })
+            .map(|id| {
+                (
+                    id,
+                    vec![Edit::Property("MeshId", Value::String(new_mesh.clone()))],
+                )
+            })
+            .collect();
+        if !edits.is_empty() {
+            self.change_many(Field::Property("MeshId"), format!("Use tree {stem}"), edits);
+            self.history.seal();
+        }
+        // The other trees of the old kind go back to what it last saved.
+        self.assets.forget(&old_mesh);
+        if let (Some(edited), Some(saved)) = (edited, self.assets.model_blocking(&old_mesh)) {
+            self.resize_trees(&old_mesh, edited, saved.size);
+            self.history.seal();
+        }
+        self.output.info(format!(
+            "Saved the new kind of tree `{path}`. Insert or select trees to use it."
+        ));
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::app::tests::copy_of_example;
+
+    /// Grows the open recipe as the tab would, waiting for it.
+    fn grow_now(app: &mut EditorApp) {
+        app.tree_studio_frame();
+        let result = app.tree_studio.wait().expect("a tree is growing");
+        app.take_grown_tree(result);
+    }
+
+    fn trees_of(app: &EditorApp, mesh_id: &str) -> Vec<InstanceId> {
+        let root = app.world.root();
+        app.world
+            .descendants(root)
+            .into_iter()
+            .filter(|id| {
+                app.world
+                    .get(*id)
+                    .and_then(|i| i.property("MeshId"))
+                    .and_then(Value::as_str)
+                    == Some(mesh_id)
+            })
+            .collect()
+    }
+
+    fn size_of(app: &EditorApp, id: InstanceId) -> Vector3 {
+        match app.world.get(id).unwrap().property("Size") {
+            Some(Value::Vector3(size)) => *size,
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[test]
+    fn the_tree_studio_shapes_a_species_live_in_the_scene_and_saves_it() {
+        let folder = copy_of_example("touched", "tree-studio");
+        let mut app = EditorApp::new(Some(&folder));
+        // Insert > Nature > Maple writes the maple's files and opens nothing.
+        app.insert_tree_species(Preset::Maple, None);
+        let mesh_id = "assets/trees/Maple.glb";
+        let maple = trees_of(&app, mesh_id);
+        assert_eq!(maple.len(), 1);
+        let before = size_of(&app, maple[0]);
+        assert!(folder.join("assets/trees/Maple.axtree").exists());
+
+        // Edit in Tree Studio opens its recipe.
+        app.apply(maple[0], Edit::OpenInTreeStudio);
+        assert!(app.layout.is_open(Pane::TreeStudio));
+        let document = app.tree_studio.document.as_ref().unwrap();
+        assert_eq!(document.path, "assets/trees/Maple.axtree");
+        assert_eq!(document.species(), Preset::Maple);
+        grow_now(&mut app);
+        assert!(
+            app.tree_studio.stats.is_some(),
+            "{:?}",
+            app.tree_studio.error
+        );
+        assert_eq!(
+            size_of(&app, maple[0]),
+            before,
+            "the same recipe grows the same tree"
+        );
+
+        // Twice as tall, with red leaves: the scene's maple grows with it.
+        app.tree_studio.edit(|recipe| {
+            recipe.set_height(recipe.height() * 2.0);
+            crate::tree_studio::paint_leaves(&mut recipe.leaves, [0.42, 0.03, 0.02]);
+        });
+        assert!(app.unsaved(), "the recipe waits for Save");
+        grow_now(&mut app);
+        let after = size_of(&app, maple[0]);
+        assert!(
+            after.y > before.y * 1.8 && after.y < before.y * 2.2,
+            "{before:?} -> {after:?}"
+        );
+        let model = app.assets.model_blocking(mesh_id).unwrap();
+        let leaves = model
+            .primitives
+            .iter()
+            .find(|p| p.material.name == "Leaves")
+            .unwrap();
+        assert!((leaves.material.base_color[0] - 0.42).abs() < 1e-3);
+        assert!(leaves.material.base_color_texture.is_some());
+        assert!(
+            folder
+                .join("assets/trees/textures/leaves_broad_paint.png")
+                .exists()
+        );
+
+        // Save writes the recipe and its model; a fresh load reads them.
+        assert!(app.save());
+        assert!(!app.tree_studio.unsaved());
+        let text = std::fs::read_to_string(folder.join("assets/trees/Maple.axtree")).unwrap();
+        let saved = TreeRecipe::from_json(&text).unwrap();
+        assert_eq!(saved.leaves.color, [0.42, 0.03, 0.02]);
+        let bytes = std::fs::read(folder.join(mesh_id)).unwrap();
+        let reloaded = axcenity_assets::load_model(
+            &bytes,
+            &folder.join(TREES_FOLDER),
+            axcenity_assets::ModelFormat::Gltf,
+        )
+        .unwrap();
+        assert!((reloaded.size[1] - model.size[1]).abs() < 1e-3);
+
+        // Undo over the tab puts the recipe back; the tree follows.
+        assert!(app.tree_studio.undo());
+        grow_now(&mut app);
+        let back = size_of(&app, maple[0]);
+        assert!(
+            (back.y - before.y).abs() < before.y * 0.02,
+            "{before:?} {back:?}"
+        );
+    }
+
+    #[test]
+    fn save_as_new_makes_another_kind_for_the_selected_trees_only() {
+        let folder = copy_of_example("touched", "tree-save-as");
+        let mut app = EditorApp::new(Some(&folder));
+        app.insert_tree_species(Preset::Oak, None);
+        app.insert_tree_species(Preset::Oak, None);
+        let oaks = trees_of(&app, "assets/trees/Oak.glb");
+        assert_eq!(oaks.len(), 2);
+        let other_size = size_of(&app, oaks[1]);
+        app.open_tree_of(oaks[0]);
+        grow_now(&mut app);
+        app.tree_studio
+            .edit(|recipe| recipe.set_height(recipe.height() * 0.5));
+        grow_now(&mut app);
+        app.selection = vec![oaks[0]];
+        app.tree_action(TreeAction::SaveAs("Short Oak".to_owned()));
+        assert_eq!(
+            app.tree_studio.document.as_ref().unwrap().path,
+            "assets/trees/ShortOak.axtree"
+        );
+        assert!(folder.join("assets/trees/ShortOak.glb").exists());
+        assert_eq!(trees_of(&app, "assets/trees/ShortOak.glb"), vec![oaks[0]]);
+        // The other oak is an oak as it was saved.
+        assert_eq!(trees_of(&app, "assets/trees/Oak.glb"), vec![oaks[1]]);
+        let other = size_of(&app, oaks[1]);
+        assert!((other.y - other_size.y).abs() < other_size.y * 0.02);
+        assert!(size_of(&app, oaks[0]).y < other.y * 0.6);
+        let oak = TreeRecipe::from_json(
+            &std::fs::read_to_string(folder.join("assets/trees/Oak.axtree")).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(oak, TreeRecipe::preset(Preset::Oak));
+    }
+
+    #[test]
+    fn the_tree_studio_tab_draws_every_section() {
+        let folder = copy_of_example("touched", "tree-studio-draw");
+        let mut app = EditorApp::new(Some(&folder));
+        app.open_tree_species(Preset::Willow);
+        let ctx = crate::theme::test_context();
+        for _ in 0..2 {
+            let _ = crate::theme::run(&ctx, egui::RawInput::default(), |ui| {
+                egui::CentralPanel::default().show(ui, |ui| app.tree_studio_pane(ui, None));
+            });
+        }
+        let result = app.tree_studio.wait();
+        if let Some(result) = result {
+            app.take_grown_tree(result);
+        }
+        assert!(
+            app.tree_studio.stats.is_some(),
+            "{:?}",
+            app.tree_studio.error
+        );
+        // A picture of the tab to look at: set `AXCENITY_SNAPSHOTS` to a
+        // folder.
+        if let Some(out) = std::env::var_os("AXCENITY_SNAPSHOTS").map(PathBuf::from) {
+            crate::snapshot::snapshot_rendered(
+                &out.join("tree-studio.png"),
+                egui::vec2(1440.0, 900.0),
+                vec![Vec::new(); 6],
+                |ui, render_state| {
+                    egui::CentralPanel::default()
+                        .show(ui, |ui| app.tree_studio_pane(ui, Some(render_state)));
+                },
+            );
+        }
+    }
+
+    /// Draws every species side by side into `AXCENITY_SNAPSHOTS` (a
+    /// folder): `cargo test -p axcenity-editor tree_species_picture --
+    /// --ignored`.
+    #[test]
+    #[ignore]
+    fn tree_species_picture() {
+        use axcenity_render::TextureRenderer;
+        use axcenity_render::glam::Vec3;
+        let Some(out) = std::env::var_os("AXCENITY_SNAPSHOTS").map(PathBuf::from) else {
+            return;
+        };
+        let instance = axcenity_render::adapters::instance();
+        let Some((device, queue)) =
+            pollster::block_on(axcenity_render::adapters::adapter(&instance, None))
+                .ok()
+                .and_then(|adapter| {
+                    pollster::block_on(adapter.request_device(&Default::default())).ok()
+                })
+        else {
+            eprintln!("skipped: no graphics adapter on this machine");
+            return;
+        };
+        let project = crate::character_studio::test_folder("tree-species-picture");
+        let mut world = World::new();
+        let workspace = world.workspace();
+        let mut x = 0.0;
+        let only: Option<String> = std::env::var("AXCENITY_TREES").ok();
+        for preset in Preset::ALL {
+            if only
+                .as_ref()
+                .is_some_and(|only| !only.split(',').any(|name| name == preset.file_stem()))
+            {
+                continue;
+            }
+            let files = tree_files(&project, preset).unwrap();
+            let part = world.create(ClassName::MeshPart).unwrap();
+            let size = files.size;
+            x += size.x.max(size.z) / 2.0 + 4.0;
+            for (name, value) in [
+                ("Anchored", Value::Bool(true)),
+                ("MeshId", Value::String(files.mesh_id.clone())),
+                ("Size", Value::Vector3(size)),
+                (
+                    "Position",
+                    Value::Vector3(Vector3::new(x, size.y / 2.0, 0.0)),
+                ),
+            ] {
+                world.set_property(part, name, value).unwrap();
+            }
+            world.set_parent(part, Some(workspace)).unwrap();
+            x += size.x.max(size.z) / 2.0 + 4.0;
+        }
+        let assets = axcenity_assets::Assets::new(&project);
+        let middle = Vec3::new(x / 2.0, 14.0, 0.0);
+        let camera = axcenity_render::Camera {
+            position: middle + Vec3::new(0.0, 4.0, x * 0.5),
+            look_at: middle,
+            fov_y_degrees: 45.0,
+        };
+        let (width, height) = (2400, 900);
+        let mut renderer = TextureRenderer::new(&device, &queue, width, height);
+        // Models load the first time they're drawn.
+        for _ in 0..3 {
+            let list = axcenity_scene::build_draw_list(&world, &assets, camera);
+            renderer.render(&list).unwrap();
+        }
+        let pixels = renderer.read_pixels();
+        std::fs::create_dir_all(&out).unwrap();
+        crate::snapshot::save_png(&out.join("tree-species.png"), (width, height), &pixels);
+    }
 
     #[test]
     fn a_tree_writes_its_recipe_and_model_once_and_loads_as_a_model() {
