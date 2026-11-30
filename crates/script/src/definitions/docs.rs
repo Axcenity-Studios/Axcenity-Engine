@@ -3148,6 +3148,141 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "The steepest the editor's Route lets the road climb, in degrees. 8 by default.",
     ),
     (
+        ClassName::GrassLayer,
+        "Enabled",
+        "If false, it isn't drawn. True by default.",
+    ),
+    (
+        ClassName::GrassLayer,
+        "BladeHeight",
+        "How tall a tuft of grass stands, in studs. Tussocks vary around it, and weeds, flower stalks and dead brush are sized from it. 1.4 by default.",
+    ),
+    (
+        ClassName::GrassLayer,
+        "BladeWidth",
+        "How wide a blade is at its foot, in studs. 0.045 by default.",
+    ),
+    (
+        ClassName::GrassLayer,
+        "Density",
+        "Tufts a square stud where it grows fully (a tuft is several blades). Fewer are drawn far away, each one wider, so it costs about the same seen from anywhere. 12 by default.",
+    ),
+    (
+        ClassName::GrassLayer,
+        "Clumping",
+        "0 to 1: how much it gathers into thick patches with bare or thin ground between, ClumpSize studs across. 0 is even all over. 0.45 by default.",
+    ),
+    (
+        ClassName::GrassLayer,
+        "ClumpSize",
+        "Studs across its patches. 6 by default.",
+    ),
+    (
+        ClassName::GrassLayer,
+        "Lean",
+        "0 to 1: how far blades lean out from the middle of their tuft. 0.45 by default.",
+    ),
+    (
+        ClassName::GrassLayer,
+        "Curvature",
+        "0 to 1: how much blades bend over along their length. 0.5 by default.",
+    ),
+    (
+        ClassName::GrassLayer,
+        "WindResponse",
+        "How far it gives in the Workspace's GlobalWind: 1 is grass, 0 stands still. 1 by default.",
+    ),
+    (
+        ClassName::GrassLayer,
+        "RootColor",
+        "The colour of blades at their foot.",
+    ),
+    (
+        ClassName::GrassLayer,
+        "TipColor",
+        "The colour of blades at their tips.",
+    ),
+    (
+        ClassName::GrassLayer,
+        "DryColor",
+        "The colour of dry and dead blades, and of dead brush.",
+    ),
+    (
+        ClassName::GrassLayer,
+        "ColorVariation",
+        "0 to 1: how much tufts' colour differs from one to the next. 0.5 by default.",
+    ),
+    (
+        ClassName::GrassLayer,
+        "Dryness",
+        "0 to 1: how much of it has dried out, in patches. 0 is green all over, 1 straw. 0.15 by default.",
+    ),
+    (
+        ClassName::GrassLayer,
+        "Translucency",
+        "0 to 1: how much light comes through blades from behind. 0.35 by default.",
+    ),
+    (
+        ClassName::GrassLayer,
+        "Weeds",
+        "0 to 1: the share of tufts that are broad-leaved weeds (rosettes, docks and clover), gathered in loose patches. 0.08 by default.",
+    ),
+    (
+        ClassName::GrassLayer,
+        "Flowers",
+        "0 to 1: the share of tufts that are flowers on stalks, in drifts. 0.04 by default.",
+    ),
+    (
+        ClassName::GrassLayer,
+        "SeedHeads",
+        "0 to 1: the share of tufts that are grasses gone to seed, with nodding heads. 0.04 by default.",
+    ),
+    (
+        ClassName::GrassLayer,
+        "DeadBrush",
+        "0 to 1: the share of tufts that are dead twigs and stems, more where it's dry. 0.04 by default.",
+    ),
+    (
+        ClassName::GrassLayer,
+        "FlowerColor",
+        "The colour of some of its flowers; others are white or yellow.",
+    ),
+    (
+        ClassName::GrassLayer,
+        "Layer",
+        "The name of the Terrain's TerrainLayer it grows on, thinning out where that layer is painted less than LayerThreshold. Empty (the default) grows on the whole terrain.",
+    ),
+    (
+        ClassName::GrassLayer,
+        "LayerThreshold",
+        "0 to 1: how much of Layer the ground needs for it to grow fully; it thins out over the 0.2 below. 0.3 by default.",
+    ),
+    (
+        ClassName::GrassLayer,
+        "MaxSlope",
+        "The steepest ground it grows on, in degrees. 40 by default.",
+    ),
+    (
+        ClassName::GrassLayer,
+        "SlopeFade",
+        "Degrees past MaxSlope over which it thins out. 8 by default.",
+    ),
+    (
+        ClassName::GrassLayer,
+        "Underwater",
+        "If true, it grows under the Terrain's water too. False by default.",
+    ),
+    (
+        ClassName::GrassLayer,
+        "MaxDistance",
+        "How far from the camera it's drawn, in studs. 150 by default.",
+    ),
+    (
+        ClassName::GrassLayer,
+        "Seed",
+        "Changes where each tuft stands. The same Seed gives the same grass. 1 by default.",
+    ),
+    (
         ClassName::BuildingGenerator,
         "Seed",
         "Changes which bays get windows. The same Seed and settings give the same building. 1 by default.",
@@ -6082,6 +6217,9 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         }
         ClassName::TerrainPath => {
             "Inside a Spline: a road or path on the terrain (procedural worlds PW4), Width studs across along the Spline's curve. ScatterRules keep off it (ClearScatter) wherever it goes, on every device, without changing the terrain. In the editor, Apply to Terrain flattens the ground under it to the curve, paints its Layer and its ShoulderLayer out over Falloff with an edge EdgeNoise breaks up, and takes painted foliage off it, thinning it over ClearFalloff (one undo step), and Route lays the Spline's points over the terrain from its first point to its last, no stretch climbing more than MaxGrade degrees, so a road winds round or up a hill (one undo step). Put a SplineMesh in the same Spline for the road's surface."
+        }
+        ClassName::GrassLayer => {
+            "Inside a Terrain: wild grass drawn over the ground on the graphics card, with weeds, flowers, seed heads and dead brush among it. Each tuft stands where the ground's Layer, slope and water let it grow, gathered into patches by Clumping, and nothing grows over holes. It sways in the GlobalWind, takes snow and rain from the Weather like leaves, and thins out with distance up to MaxDistance. It's never saved as parts and nothing collides with it."
         }
         ClassName::BuildingGenerator => {
             "A building made from a footprint (procedural worlds PW6). Standing free, its footprint is its own box (Position, Size, and its turn round Y from Orientation, front facing -Z), which the editor's Move, Rotate and Scale handles change; inside a Spline, the Spline's points are its corners. On a foundation Size.Y studs thick, it stacks Floors storeys FloorHeight studs tall of wall bays about BayWidth studs wide, each a window (WindowChance of them) or plain wall, with a doorway in the middle of the front, under a Flat or Gable roof. Bays, the door and corners are built-in parts unless WallModel, WindowModel, DoorModel or CornerModel name a model to stretch into place. The same Seed gives the same building. Its parts are made again on every device whenever its settings change and are never saved; Bake in the editor keeps them as a Model."
