@@ -523,6 +523,8 @@ pub struct EditorApp {
     /// Boxed: two worlds of its own would make every `EditorApp` on the
     /// stack much bigger.
     object_viewer: Box<axcenity_editor_tools::object_viewer::ObjectViewer>,
+    /// The Tree Studio tab (`tree_studio.rs`).
+    tree_studio: Box<crate::tree_studio::TreeStudio>,
     /// The Effect tab (roadmap R17.3).
     effect_editor: Box<crate::effect_editor::EffectEditor>,
     /// The Character Studio tab (facial animation F6).
@@ -720,6 +722,7 @@ impl DockViewer<'_> {
             Pane::Tests => self.app.tests_pane(ui),
             Pane::Plugins => self.app.plugins_pane(ui),
             Pane::ModelStudio => self.app.model_studio_pane(ui, self.render_state),
+            Pane::TreeStudio => self.app.tree_studio_pane(ui, self.render_state),
             Pane::ObjectViewer => {
                 self.app
                     .object_viewer
@@ -1203,6 +1206,7 @@ impl EditorApp {
             sequencer: Default::default(),
             model_studio: Default::default(),
             object_viewer: Default::default(),
+            tree_studio: Default::default(),
             effect_editor: Default::default(),
             character_studio: Default::default(),
             character_workspace: None,
@@ -2279,6 +2283,10 @@ impl EditorApp {
             self.apply_ui_drag(edit);
             ctx.request_repaint();
         }
+        if output.drag_cancelled {
+            self.cancel_drag();
+            ctx.request_repaint();
+        }
         if let Some(rect) = self.viewport_rect {
             self.tool_panel(ctx, rect);
         }
@@ -2446,6 +2454,8 @@ mod ik_tests;
 mod import_preset_tests;
 #[cfg(test)]
 mod imported_clip_tests;
+#[cfg(test)]
+mod insert_place_tests;
 #[cfg(test)]
 mod joint_tests;
 #[cfg(test)]

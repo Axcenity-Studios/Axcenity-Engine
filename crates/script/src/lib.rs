@@ -109,11 +109,13 @@ mod spec;
 mod spline;
 pub mod system;
 mod task;
+mod terrain;
 mod tree;
 mod tween;
 mod types;
 mod user_settings;
 mod watchdog;
+mod weather;
 
 use std::cell::Ref;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -162,6 +164,7 @@ pub use sequence::sound_actions as sequence_sound_actions;
 pub use sides::{SIDE_ONLY_APIS, Side, SideOnlyApi, side_only};
 pub use spec::{FoundTest, TestReport, TestRequest};
 pub use system::GameSystem;
+pub use terrain::TerrainChunk;
 pub use watchdog::DEFAULT_LIMIT as WATCHDOG_LIMIT;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1183,7 +1186,11 @@ mod seat_tests;
 #[cfg(test)]
 mod spline_tests;
 #[cfg(test)]
+mod terrain_tests;
+#[cfg(test)]
 mod utilities_tests;
+#[cfg(test)]
+mod weather_tests;
 
 /// Whether `event` presses something bound to the action `name`.
 fn presses(map: &InputMap, name: &str, event: &InputEvent) -> bool {
