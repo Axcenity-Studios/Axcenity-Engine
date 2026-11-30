@@ -265,6 +265,7 @@
     * [GuiService](api/types/GuiService.md)
     * [UserGameSettings](api/types/UserGameSettings.md)
     * [Tween](api/types/Tween.md)
+    * [ProgressTracker](api/types/ProgressTracker.md)
     * [TweenInfo](api/types/TweenInfo.md)
     * [InputObject](api/types/InputObject.md)
     * [RaycastResult](api/types/RaycastResult.md)

@@ -179,6 +179,10 @@ impl Context {
             crate::terrain::methods(&lua)
                 .expect("creating Terrain methods only fails when out of memory"),
         );
+        methods.extend(
+            crate::progress::methods(&lua)
+                .expect("creating ProgressBar methods only fails when out of memory"),
+        );
         methods.push((
             axcenity_core::ClassName::DataModel,
             "GetService",
