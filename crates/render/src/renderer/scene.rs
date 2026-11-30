@@ -943,6 +943,15 @@ impl ScenePipeline {
             } else {
                 0.0
             },
+        )
+        .with_air(
+            sky.air_horizon.zip(
+                list.sky
+                    .atmosphere
+                    .as_ref()
+                    .map(crate::Atmosphere::haze_extinction),
+            ),
+            &list.clouds,
         );
         // The grid's history: which grid to write, where last frame's
         // camera was, and how this frame's points shift in each cell.
