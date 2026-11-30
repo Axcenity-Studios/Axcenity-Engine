@@ -144,3 +144,18 @@ The 2026-11-28 runs had Axcenity and Unity at 2560 × 1405 (GNOME's window) and 
 - **Metrics**: the Acceleration structures pass's mean with and without the switch, each `Acceleration structures: <step>` part with the switch, and the counts `traced bent`, `traced posed`, `traced moving triangles`, `traced groups`, `ray groups built`, `ray meshes built`, `TLAS rebuilt`, `traced instances`
 - **Output**: one table per scene of the steps and counts
 
+### R10: still groups chosen by their own square, on the tour
+
+- **Asked by**: performance initiative (PI-18), 2026-11-30; **for**: [README.md](README.md) PI-18 and the stable ray groups PR
+- **Why**: R9 put 1.55 ms of the tour's acceleration structures in still groups built again as the camera flies (12 a frame). Groups are now chosen by their square's own distance; the container shows 404 → 14 groups built again over a 40-frame flight, but only the desktop times it, and bigger squares may cost the rays a little.
+- **Commit or branch**: `perf/stable-ray-groups` (record its sha); the same build with `AXCENITY_RAY_GROUPS_BY_ITEM=1` is the before
+- **Build**: `cargo build --release -p axcenity-player -p axcenity-editor`
+- **Command**: R9's GI On runs (`axc-rt-steps/target/r9/`), each scene four times alternating with and without `AXCENITY_RAY_GROUPS_BY_ITEM=1`, all with `AXCENITY_RAY_STEP_TIMES=1` for the step split, then twice more each way without it for totals
+- **Scene and camera**: as R9: Overgrown Street at the spawn, Desert Homestead's tour, hero
+- **Resolution**: 2560 × 1373 in a headless mutter, as R9
+- **Graphics settings**: RP2's `gi-high-hw.json`
+- **Warm-up**: `--bench`'s own
+- **Runs**: as above
+- **Metrics**: the Acceleration structures pass and its steps, `ray groups built`, `traced groups`, `traced instances`, and the passes that trace rays (Ray traced shadows, GI, AO, reflections) each way; GPU frame, fps and 1% low
+- **Output**: one table per scene, before against after
+
