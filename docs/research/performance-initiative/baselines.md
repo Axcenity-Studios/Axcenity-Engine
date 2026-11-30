@@ -295,3 +295,25 @@ Fedora desktop, base `f61a220` against the 720p cuts at `7bd536e` (the "Cut fram
 
 The frame's thread is 0.5 to 0.6 ms shorter in every view, most of it the Draw list stage (−58 to −60%), then Posing (−48 to −63%), levels of detail (−9 to −21%), uploads (−7 to −15%) and submit (−4 to −29%) inside Render. The GPU frame, draw calls, triangles and video memory are the same. Every view is now held by the GPU (load 96 to 100%), so the frame rate rose most where the CPU had held it (windmill +15%, crane +13%). Every section's table: the desktop's `axc-ft-new/target/r8-tables.md`.
 
+### R9: the ray traced scene's build, step by step (PI-18)
+
+Fedora desktop, `954f627` (PI-18's split, #497), `axcenity-player --bench <frames> --bench-report <folder> --size 2560x1373 --graphics <file>`, pinned to CPUs 0-7 and 16-23, each run in its own headless mutter (every run drew at exactly 2560 × 1373). Settings: RP2's `gi-high-hw.json` (owner-ultra with `ray_tracing` and `ray_traced_global_illumination: High`) and the same with GI Off. Scenes as RP2: Overgrown Street at the spawn (900 frames), Desert Homestead's tour (3,600) and its hero view (900). Each scene with `AXCENITY_RAY_STEP_TIMES=1`, without, without, with, then GI Off once. Means of each run's pass, ms:
+
+| | Overgrown spawn | Homestead tour | Homestead hero |
+|---|---|---|---|
+| Acceleration structures, without the switch | 1.694, 1.692 | 1.928, 1.929 | 0.464, 0.464 |
+| with it | 1.703, 1.710 | 2.143, 2.146 | 0.488, 0.485 |
+| bending | 0.11 | 0.04 | 0.03 |
+| new meshes | 0.003 | 0.02 | 0.003 |
+| posed and bent | **1.34** | 0.32 | **0.25** |
+| still groups | 0.003 | **1.55** | 0.003 |
+| TLAS | 0.25 | 0.21 | 0.19 |
+| traced instances, bent, posed | 113,893, 1,386, 9 | 15,947, 76, 0 | 15,378, 87, 0 |
+| moving triangles a frame | 446,680 | 21,790 | 8,782 |
+| traced groups, groups built a frame | 212, 0 | 125, **12** | 119, 0 |
+| TLAS rebuilt | every frame | every frame | every frame |
+| GPU frame, GI On against Off | 25.7 against 23.0 (+2.69) | 8.39 against 5.93 (+2.45) | 7.44 against 6.56 (+0.87) |
+| Ray traced GI pass | 1.27 | 0.44 | 0.31 |
+
+The steps add up to the pass within 0.01 ms. The switch itself costs 0.01 to 0.02 ms in the still views and 0.21 ms in the tour (the groups' builds no longer overlap the copies'), so totals come from the runs without it. Each scene's cost is mostly one step: in Overgrown Street the swaying plants' bent copies (1,386 a frame, 447,000 triangles), in the tour the still groups built again as the camera flies (12 a frame; none in a still view), and at hero the bent copies and the TLAS, which is built again every frame because the bent copies change. GI On's cost over GI Off is close to RP2's (+2.25, +2.35, +0.78 there, its windows not quite the same size). Logs and reports: the desktop's `axc-rt-steps/target/r9/`.
+
