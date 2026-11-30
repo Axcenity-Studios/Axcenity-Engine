@@ -3772,6 +3772,10 @@ declare extern type ProgressBar extends Instance with
 	MaxValue: number
 	--- "Horizontal" (fills from the left) or "Vertical" (fills from the bottom). Style the filled part with CSS ProgressBar::fill, which can be a linear-gradient.
 	Orientation: string
+	--- "Bar" (a filled track) or "Ring" (a circle that fills clockwise from the top). A ring's track is the ProgressBar's background colour and its thickness is the width of CSS ProgressBar::fill.
+	Shape: string
+	--- On, it shows work going on without saying how far: a piece of fill slides along the bar or spins round the ring, whatever Value is. Turn it off and set Value once you know how far along the work is.
+	Indeterminate: boolean
 	--- If true, keyboard and controller navigation can focus it (CSS :focus). On by default for buttons, text boxes, sliders, toggles and dropdowns.
 	Selectable: boolean
 	--- The Id of the element focus moves to when up is pressed while this is focused. Empty picks the nearest selectable element that way.

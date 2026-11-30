@@ -2024,6 +2024,13 @@ impl ClassName {
                     // "Horizontal" (fills from the left) or "Vertical"
                     // (fills from the bottom).
                     ("Orientation", Value::String("Horizontal".to_owned())),
+                    // "Bar" (a filled track) or "Ring" (a circle filled
+                    // clockwise from the top, in the middle of its box).
+                    ("Shape", Value::String("Bar".to_owned())),
+                    // On, it shows work going on without saying how far:
+                    // a piece of fill slides along the bar, or spins round
+                    // the ring, whatever Value is.
+                    ("Indeterminate", Value::Bool(false)),
                 ]);
                 properties
             }

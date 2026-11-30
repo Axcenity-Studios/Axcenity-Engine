@@ -107,6 +107,10 @@ pub(crate) struct PseudoClasses<'a> {
     /// Only where elements go is wanted (a pass for hit tests), so their
     /// boxes, text and scroll bars aren't painted.
     pub(crate) unpainted: bool,
+    /// Seconds the host's UI has been running: what animated widgets
+    /// (an indeterminate ProgressBar) are drawn at. 0 where nothing runs,
+    /// such as the UI Designer's artboard.
+    pub(crate) time: f32,
 }
 
 /// The pointer and focus states selectors match against: what a
