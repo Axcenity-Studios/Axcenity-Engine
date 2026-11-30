@@ -207,6 +207,7 @@ pub(super) fn frame_uniform(
         // And while TAA is on (x and y). z: how often lightning flashes
         // (`lightning` in lighting.wgsl).
         noise: [0.0, 0.0, lightning_uniform(&list.weather), 0.0],
+        leaves: leaf_light(),
         weather_boxes,
         // Filled in while the snow has prints.
         weather_prints: [0.0; 4],
@@ -2619,6 +2620,78 @@ pub(super) fn linear_color([r, g, b]: [f32; 3]) -> Vec3 {
         }
     }
     Vec3::new(channel(r), channel(g), channel(b))
+}
+
+/// How much of the sun's light that comes through a leaf goes on forward,
+/// as it was going, rather than evenly every way (realism pass RP8). A
+/// leaf lit from behind glows brightest looking toward the sun through it,
+/// as Unreal's two-sided foliage and real leaves do; before RP8 it was
+/// spread evenly, so a crown looked the same from every side.
+pub(super) const LEAF_FORWARD_SHARE: f32 = 0.7;
+/// How far forward that share goes: Henyey-Greenstein's g, from 0 (every
+/// way alike) toward 1 (straight on).
+pub(super) const LEAF_FORWARD_G: f32 = 0.5;
+/// How far round onto a leaf's sunny side the sun's light still comes
+/// through (in the cosine of the angle, as a wrap): light bends through a
+/// crown's leaves, so a card turned a little toward the sun isn't dark
+/// behind. 0 before RP8.
+pub(super) const LEAF_WRAP: f32 = 0.35;
+
+/// `Frame::leaves`: [`LEAF_FORWARD_SHARE`], [`LEAF_FORWARD_G`],
+/// [`LEAF_WRAP`] and the forward lobe's scale. `AXCENITY_NO_LEAF_LIGHT`
+/// set: as before RP8 (all evenly, no wrap), to compare with it;
+/// `AXCENITY_LEAF_LIGHT=share,g,wrap` tries other values.
+pub(super) fn leaf_light() -> [f32; 4] {
+    static LIGHT: std::sync::OnceLock<[f32; 4]> = std::sync::OnceLock::new();
+    *LIGHT.get_or_init(|| {
+        let [share, g, wrap] = if std::env::var_os("AXCENITY_NO_LEAF_LIGHT").is_some() {
+            [0.0; 3]
+        } else {
+            std::env::var("AXCENITY_LEAF_LIGHT")
+                .ok()
+                .and_then(|text| parse_leaf_light(&text))
+                .unwrap_or([LEAF_FORWARD_SHARE, LEAF_FORWARD_G, LEAF_WRAP])
+        };
+        [share, g, wrap, forward_lobe_scale(g)]
+    })
+}
+
+/// `share,g,wrap`, each clamped to what the shader can take.
+fn parse_leaf_light(text: &str) -> Option<[f32; 3]> {
+    let values: Vec<f32> = text
+        .split(',')
+        .map(|value| value.trim().parse().ok())
+        .collect::<Option<_>>()?;
+    let [share, g, wrap] = values[..] else {
+        return None;
+    };
+    Some([
+        share.clamp(0.0, 1.0),
+        g.clamp(0.0, 0.95),
+        wrap.clamp(0.0, 1.0),
+    ])
+}
+
+/// What Henyey-Greenstein's phase function with `g` is scaled by so that
+/// light coming straight through passes as much as an even spread (`1/π`
+/// a steradian): one over its cosine-weighted integral over the far side.
+/// At `g` 0 that's 4, and `4 · 1/4π` is the even spread's `1/π`.
+pub(super) fn forward_lobe_scale(g: f32) -> f32 {
+    const STEPS: u32 = 256;
+    let phase = |mu: f32| {
+        (1.0 - g * g) / (4.0 * std::f32::consts::PI * (1.0 + g * g - 2.0 * g * mu).powf(1.5))
+    };
+    // 2π ∫₀¹ p(μ) μ dμ, by the midpoint rule.
+    let integral: f32 = (0..STEPS)
+        .map(|i| {
+            let mu = (i as f32 + 0.5) / STEPS as f32;
+            phase(mu) * mu
+        })
+        .sum::<f32>()
+        * 2.0
+        * std::f32::consts::PI
+        / STEPS as f32;
+    1.0 / integral
 }
 
 #[cfg(test)]

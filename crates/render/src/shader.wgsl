@@ -1128,7 +1128,7 @@ fn lit_leaf(
     let through = amount * (1.0 - weather.snow);
     return reflected_light * (1.0 - LEAF_REFLECTION_LOSS * through)
         + through_thin(in.world_position, geometric, shaded.normal, far, in.clip_position.xy,
-            weather.base_color, THROUGH_LEAF_TINT, occlusion, open, through);
+            weather.base_color, THROUGH_LEAF_TINT, occlusion, open, through, frame.leaves);
 }
 
 // Thin cloth that hangs (a drape, washing on a line) with light coming
@@ -1155,14 +1155,19 @@ fn lit_thin_cloth(
     let through = amount * (1.0 - weather.snow);
     return reflected_light * (1.0 - LEAF_REFLECTION_LOSS * through)
         + through_thin(in.world_position, geometric, shaded.normal, -shaded.normal,
-            in.clip_position.xy, weather.base_color, vec3<f32>(1.0), occlusion, 1.0, through);
+            in.clip_position.xy, weather.base_color, vec3<f32>(1.0), occlusion, 1.0, through,
+            vec4<f32>(0.0));
 }
 
 // The light that comes through a thin surface from its far side, from the
-// sun and from the sky behind it, scattered evenly toward the viewer. The
-// sun lights each leaf by its own card (`n`), a sharp thing; the sky by the
+// sun and from the sky behind it, scattered toward the viewer. The sun
+// lights each leaf by its own card (`n`), a sharp thing; the sky by the
 // crown around it (`far`, the way its far side faces, and `open`), a soft
-// one. Occlusion counts by half: what's close in front of a leaf doesn't
+// one. `light` is `Frame::leaves` for a leaf (realism pass RP8): part of
+// the sun's light goes on forward (Henyey-Greenstein), so a leaf glows
+// brightest seen against the sun, and it comes through a card turned a
+// little toward the sun too (wrap). All zeros, the sun's light is spread
+// evenly, as cloth's is (and leaves' before RP8). Occlusion counts by half: what's close in front of a leaf doesn't
 // block what reaches it from behind. What passes is at most what the
 // surface doesn't reflect (`LEAF_REFLECTION_LOSS`), so a pale leaf with a
 // strong tint can't give back more than reaches it.
@@ -1177,11 +1182,20 @@ fn through_thin(
     occlusion: f32,
     open: f32,
     amount: f32,
+    light: vec4<f32>,
 ) -> vec3<f32> {
     let sun_visible = soft_sun_visibility(world_position, -geometric, pixel)
         * cloud_shadow(frame.clouds, world_position, frame.sun_direction.xyz);
-    let from_sun = frame.sun_radiance.rgb * sun_visible
-        * max(dot(-n, frame.sun_direction.xyz), 0.0) / PI;
+    let wrap = light.z;
+    let reach = clamp((dot(-n, frame.sun_direction.xyz) + wrap) / (1.0 + wrap), 0.0, 1.0)
+        / (1.0 + wrap);
+    let g = light.y;
+    let toward_sun = dot(normalize(frame.camera_position.xyz - world_position),
+        -frame.sun_direction.xyz);
+    let forward = light.w * (1.0 - g * g)
+        / (4.0 * PI * pow(max(1.0 + g * g - 2.0 * g * toward_sun, 1e-4), 1.5));
+    let from_sun = frame.sun_radiance.rgb * sun_visible * reach
+        * mix(1.0 / PI, forward, light.x);
     let from_sky = surrounding_diffuse(world_position, far, frame.sky_top.w) * open;
     let reflects = base_color * (1.0 - LEAF_REFLECTION_LOSS * amount);
     let passes = min(amount * base_color * tint, max(vec3<f32>(1.0) - reflects, vec3<f32>(0.0)));
