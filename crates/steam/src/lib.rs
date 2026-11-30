@@ -1,4 +1,4 @@
-//! Steam for Axcenity games (player-hosted multiplayer SH2, ADR-0054).
+//! Steam for Axcenity games (player-hosted multiplayer SH2–SH4, ADR-0054).
 //!
 //! Steam is optional and loaded at run time: a game whose project names a
 //! Steam App ID looks for the developer's copy of Valve's `steam_api`
@@ -71,6 +71,41 @@ pub struct ConnectionChange {
     pub state: ConnectionState,
 }
 
+/// What happened with lobbies (`ISteamMatchmaking`, player-hosted SH4),
+/// gathered by [`Backend::run_frame`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum LobbyEvent {
+    /// The lobby [`Backend::create_lobby`] asked for, or why there's none.
+    Created(Result<SteamId, String>),
+    /// This account entered `lobby` (its own, or one it asked to join), or
+    /// why it couldn't.
+    Entered {
+        lobby: SteamId,
+        result: Result<(), String>,
+    },
+    /// The player asked Steam to join `lobby`: they accepted an invite or
+    /// chose Join Game on a friend (`GameLobbyJoinRequested_t`, or
+    /// `GameRichPresenceJoinRequested_t` with `+connect_lobby <id>`).
+    JoinRequested { lobby: SteamId },
+}
+
+/// The lobby in a Steam launch or connect line: `+connect_lobby <id>`, as
+/// Steam starts a game from an invite and puts in rich presence `connect`.
+pub fn lobby_in_command_line(line: &str) -> Option<SteamId> {
+    let mut words = line.split_whitespace();
+    while let Some(word) = words.next() {
+        if word == "+connect_lobby" {
+            return words
+                .next()?
+                .parse::<u64>()
+                .ok()
+                .filter(|&id| id != 0)
+                .map(SteamId);
+        }
+    }
+    None
+}
+
 /// What the engine asks of Steam. The real backend calls Valve's library;
 /// the fake one ([`FakeSteam`]) answers in memory.
 pub trait Backend {
@@ -105,6 +140,22 @@ pub trait Backend {
     /// The connection changes since the last call (gathered by
     /// [`run_frame`](Self::run_frame)).
     fn take_connection_changes(&self) -> Vec<ConnectionChange>;
+
+    /// Asks for a friends-only lobby for at most `max_members`; the answer
+    /// is a [`LobbyEvent::Created`], then [`LobbyEvent::Entered`].
+    fn create_lobby(&self, max_members: u32);
+    /// Asks to enter `lobby`; the answer is a [`LobbyEvent::Entered`].
+    fn join_lobby(&self, lobby: SteamId);
+    fn leave_lobby(&self, lobby: SteamId);
+    /// Sets the lobby's `key` (only its owner can); false if refused.
+    fn set_lobby_data(&self, lobby: SteamId, key: &str, value: &str) -> bool;
+    /// The lobby's `key`, or empty, for a lobby this account is in.
+    fn lobby_data(&self, lobby: SteamId, key: &str) -> String;
+    fn lobby_owner(&self, lobby: SteamId) -> SteamId;
+    /// Opens the Steam overlay's dialog for inviting friends to `lobby`.
+    fn invite_friends(&self, lobby: SteamId);
+    /// The lobby events since the last call.
+    fn take_lobby_events(&self) -> Vec<LobbyEvent>;
 }
 
 /// How to start Steam.
@@ -238,6 +289,38 @@ impl Steam {
 
     pub fn take_connection_changes(&self) -> Vec<ConnectionChange> {
         self.backend.take_connection_changes()
+    }
+
+    pub fn create_lobby(&self, max_members: u32) {
+        self.backend.create_lobby(max_members);
+    }
+
+    pub fn join_lobby(&self, lobby: SteamId) {
+        self.backend.join_lobby(lobby);
+    }
+
+    pub fn leave_lobby(&self, lobby: SteamId) {
+        self.backend.leave_lobby(lobby);
+    }
+
+    pub fn set_lobby_data(&self, lobby: SteamId, key: &str, value: &str) -> bool {
+        self.backend.set_lobby_data(lobby, key, value)
+    }
+
+    pub fn lobby_data(&self, lobby: SteamId, key: &str) -> String {
+        self.backend.lobby_data(lobby, key)
+    }
+
+    pub fn lobby_owner(&self, lobby: SteamId) -> SteamId {
+        self.backend.lobby_owner(lobby)
+    }
+
+    pub fn invite_friends(&self, lobby: SteamId) {
+        self.backend.invite_friends(lobby);
+    }
+
+    pub fn take_lobby_events(&self) -> Vec<LobbyEvent> {
+        self.backend.take_lobby_events()
     }
 
     /// One line for the log: who's signed in to which game.

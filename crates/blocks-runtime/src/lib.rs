@@ -958,6 +958,8 @@ pub enum BlockKind {
     },
     /// Leaves the game joined, or stops hosting.
     LeaveGame,
+    /// Opens Steam's invite dialog for the game (player-hosted SH4).
+    InviteSteamFriends,
     /// Gives `target`'s assembly to `owner` (a Player, or nil for the
     /// server) to simulate: `SetNetworkOwner` (Phase 66).
     SetNetworkOwner {
@@ -2851,6 +2853,7 @@ impl BlockKind {
             BlockKind::HostGame { .. }
                 | BlockKind::JoinGame { .. }
                 | BlockKind::LeaveGame
+                | BlockKind::InviteSteamFriends
                 | BlockKind::WhenConnectionFails { .. }
         )
     }
