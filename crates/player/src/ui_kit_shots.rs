@@ -427,6 +427,59 @@ fn gallery(theme: &str) -> World {
         w.set_property(toggle, "Value", Value::Bool(*on)).unwrap();
     }
     add(w, page, Slider, "range", [404.0, 596.0, 260.0, 24.0], "");
+    // Rings, a spinner and a loading bar (ProgressBar Shape and Indeterminate).
+    for (i, (class, value)) in [
+        ("progress primary", 72.0),
+        ("progress success thick", 45.0),
+        ("progress warning thin", 88.0),
+        ("progress danger soft", 30.0),
+    ]
+    .iter()
+    .enumerate()
+    {
+        let ring = add(
+            w,
+            page,
+            ProgressBar,
+            class,
+            [404.0 + i as f32 * 68.0, 684.0, 56.0, 56.0],
+            "",
+        );
+        w.set_property(ring, "Shape", Value::String("Ring".into()))
+            .unwrap();
+        w.set_property(ring, "Value", Value::Number(*value))
+            .unwrap();
+    }
+    let spinner = add(
+        w,
+        page,
+        ProgressBar,
+        "progress accent bare",
+        [676.0, 690.0, 44.0, 44.0],
+        "",
+    );
+    w.set_property(spinner, "Shape", Value::String("Ring".into()))
+        .unwrap();
+    w.set_property(spinner, "Indeterminate", Value::Bool(true))
+        .unwrap();
+    add(
+        w,
+        page,
+        TextLabel,
+        "caption",
+        [24.0, 720.0, 360.0, 26.0],
+        "Loading world…",
+    );
+    let loading = add(
+        w,
+        page,
+        ProgressBar,
+        "progress info",
+        [24.0, 750.0, 360.0, 8.0],
+        "",
+    );
+    w.set_property(loading, "Indeterminate", Value::Bool(true))
+        .unwrap();
     add(
         w,
         page,
@@ -553,10 +606,24 @@ fn write_ui_kit_shots() {
     let mut renderer = TextureRenderer::new(&device, &queue, VIEW.0, VIEW.1);
     for theme in axcenity_ui::kit::THEMES {
         let world = gallery(theme.name);
+        // The UI's clock, so the loading bar and spinner are caught mid-way.
+        let mut interaction = axcenity_ui::UiInteraction::default();
         // Twice: text is laid out on the first frame.
         for _ in 0..2 {
-            let draw_list =
-                axcenity_scene::build_draw_list_with_ui(&world, &assets, camera, VIEW, &[]);
+            let (draw_list, _) = axcenity_scene::build_draw_list_with_ui_interaction(
+                &world,
+                &assets,
+                camera,
+                VIEW,
+                &[],
+                axcenity_scene::UiFrame {
+                    interaction: &mut interaction,
+                    input: axcenity_ui::UiInput::default(),
+                    seconds: 0.5,
+                },
+                &axcenity_scene::Poses::new(),
+                &mut axcenity_scene::TerrainCache::new(),
+            );
             renderer.render(&draw_list).unwrap();
         }
         super::tests::write_png(
