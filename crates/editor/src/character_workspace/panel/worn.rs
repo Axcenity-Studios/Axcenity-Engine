@@ -13,7 +13,7 @@ use axcenity_avatar::{
 };
 use eframe::egui;
 
-use super::super::browser::{Browse, COLOUR_VALUE, Declared, HAIR_COLOURS, Pick, role_label};
+use super::super::browser::{Browse, COLOUR_VALUE, Declared, HAIR_COLOURS, role_label};
 use super::super::intent::{Gesture, Intent};
 use super::super::selection::Level;
 use super::row::{self, Row};
@@ -121,13 +121,6 @@ pub(super) fn controls(
     )
     .clicked()
     {
-        // The tiles move up under the still pointer when its line goes:
-        // none is previewed until the pointer moves (as after a click on
-        // a tile).
-        intents.push(Intent::Browse(Browse::Clicked(Pick {
-            slot: item.slot.clone(),
-            item: Some(item.id.clone()),
-        })));
         intents.push(Intent::Wear {
             slot: item.slot.clone(),
             item: None,
