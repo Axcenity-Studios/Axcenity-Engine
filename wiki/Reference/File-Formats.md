@@ -17,13 +17,15 @@ Every file the engine reads or writes, with its owner and where the full format 
 
 | File | Holds | Owner | Version | Format doc |
 |---|---|---|---|---|
-| `axcenity.json` | Manifest: name, `format_version`, `engine` (`created_with`, `saved_with`), `version`, start level, loading screen, splash, developer console | `project` | `FORMAT_VERSION` 6 | `docs/project/world.md` |
+| `axcenity.json` | Manifest: name, `format_version`, `engine` (`created_with`, `saved_with`), `version`, start level, loading screen, splash, developer console, `multiplayer` (`relay`, SH1), `steam` (`app_id`, `also_direct`, SH2) | `project` | `FORMAT_VERSION` 6 | `docs/project/world.md` |
 | `world.json`, `levels/<name>.world.json` | Instances (services, Workspace) | `project::world_file` | project's | `docs/project/world.md`, `levels.md` |
 | `scripts/**/*.server.lua`, `*.client.lua`, `*.module.lua` | Luau | `project`, `script` | — | `docs/scripting/client-server.md`, `modules.md` |
 | `*.server.blocks.json`, `*.client.blocks.json` | Block scripts (+ Graph view layout) | `blocks-runtime` | — | `docs/project/world.md` |
 | `ui/*.css`, `ui/*.uigraph.json` | Stylesheets; UI Event Graphs (format_version 1) | `ui`, `project::ui_graphs` | — | `docs/ui.md`, `docs/scripting/ui-graphs.md` |
 | `input.json`, `strings.json`, `collision-groups.json` | Input map, string table, collision groups | `core`, `project` | optional files | `docs/project/layout.md` |
-| `assets/animations/**/*.anim.json`, `*.statemachine.json` | Clips, state machines | `anim` | `anim::files::FORMAT_VERSION` 2 | `docs/project/animation-files.md` |
+| `assets/animations/**/*.anim.json`, `*.statemachine.json` | Clips, state machines | `anim` | `anim::files::FORMAT_VERSION` 2 (a transition's optional `blend_mode`, MM1, leaves the version alone) | `docs/project/animation-files.md` |
+| `*.motionset.json` | Motion Sets (the clips motion matching picks from) | `anim` | `anim::motion_set::MOTION_SET_FORMAT` 1 | `docs/project/animation-files.md` |
+| `.axcenity/imported/*.motiondb` | A Motion Set's database cache (binary, `AXMMDB` header, rebuilt when its sources' hash changes) | `anim` | `motion_db::cached::VERSION` 1 | `docs/project/animation-files.md` |
 | `*.sequence.json` | Cutscene sequences. A camera cut's `transition` (`Dissolve`, `FadeThrough`) is optional and left out for a plain cut, so the format stayed 1; tracks may name the scene's properties (`ClockTime`, `Wetness`, `FocusDistance`…); the Environment track's keys (`environment`: a preset's name at a time, with an easing and a clock turn) are optional too and left out when there are none, so files from before it are written byte for byte as they were | `anim::sequence` | `SEQUENCE_FORMAT` 1 | `docs/project/sequences.md` |
 | `assets/environments/<name>.environment.json` | Environment presets: values of Lighting, its Atmosphere, Clouds, Weather and ColorCorrectionEffect, and the Workspace's `GlobalWind`, by class and property name; a value left out isn't touched. A new optional file, so no project format change (ADR-0016) | `anim::environment` | `ENVIRONMENT_FORMAT` 1 | `docs/project/sequences.md` |
 | `*.material.json` | Material files (values, maps, shader, graph) | `assets::material` | optional | `docs/rendering/models.md` |

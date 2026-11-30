@@ -901,14 +901,15 @@ pub(super) fn upload_custom_mesh_with(
     } else {
         Vec::new()
     };
+    let format = index_format_for(vertices.len());
     let mut mesh = upload_buffers(
         device,
         bytes,
         "mesh",
         &vertices,
-        (bytemuck::cast_slice(indices), bytemuck::cast_slice(&skirt)),
+        (&index_bytes(indices, format), &index_bytes(&skirt, format)),
         (indices.len(), skirt.len()),
-        wgpu::IndexFormat::Uint32,
+        format,
     );
     mesh.version = source.version();
     mesh.skin = skinning.upload(source);
@@ -984,6 +985,30 @@ pub(super) fn custom_vertices(source: &dyn MeshSource) -> Option<Vec<Vertex>> {
 
 fn vertex_bounds(vertices: &[Vertex]) -> Bounds {
     Bounds::around(vertices.iter().map(|vertex| Vec3::from(vertex.position)))
+}
+
+/// The narrowest index format for a mesh of `corners` corners: 16-bit
+/// while every index fits in 16 bits (up to 65,536 corners), as for the
+/// built-in shapes, halving its indices' memory; 32-bit past that. Every
+/// pass and ray tracing reads either ([`GpuMesh::index_format`]).
+pub(super) fn index_format_for(corners: usize) -> wgpu::IndexFormat {
+    if corners <= usize::from(u16::MAX) + 1 {
+        wgpu::IndexFormat::Uint16
+    } else {
+        wgpu::IndexFormat::Uint32
+    }
+}
+
+/// `indices` as an index buffer's bytes in `format`. For 16-bit, each must
+/// be below 65,536, as [`index_format_for`] makes sure.
+pub(super) fn index_bytes(indices: &[u32], format: wgpu::IndexFormat) -> Vec<u8> {
+    match format {
+        wgpu::IndexFormat::Uint16 => indices
+            .iter()
+            .flat_map(|&index| (index as u16).to_le_bytes())
+            .collect(),
+        wgpu::IndexFormat::Uint32 => bytemuck::cast_slice(indices).to_vec(),
+    }
 }
 
 /// A mesh's index buffer, as every pass and ray tracing read it.
@@ -1180,7 +1205,7 @@ fn mip_count(width: u32, height: u32) -> u32 {
 pub(super) fn create_material(
     device: &wgpu::Device,
     layout: &wgpu::BindGroupLayout,
-    sampler: &wgpu::Sampler,
+    samplers: &super::types::MaterialSamplers,
     textures: [&GpuTexture; MATERIAL_TEXTURES],
     maps: MapsUniform,
 ) -> GpuMaterial {
@@ -1216,7 +1241,11 @@ pub(super) fn create_material(
             view(0, &base.srgb),
             wgpu::BindGroupEntry {
                 binding: 1,
-                resource: wgpu::BindingResource::Sampler(sampler),
+                resource: wgpu::BindingResource::Sampler(&samplers.filtered),
+            },
+            wgpu::BindGroupEntry {
+                binding: 10,
+                resource: wgpu::BindingResource::Sampler(&samplers.cut_out),
             },
             wgpu::BindGroupEntry {
                 binding: 2,

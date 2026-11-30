@@ -14,6 +14,15 @@
 //! - [`Compiled`] and [`Machine`]: a state machine made ready to run, and
 //!   what runs it (which state plays, and blends between them), with its
 //!   layers ([`CompiledLayer`]) and 2D blend spaces ([`blend_space_weights`]).
+//! - [`inertialize`]: hiding a switch between poses by letting each bone's
+//!   offset die away on a spring, for inertial transitions (MM1).
+//! - [`trajectory`]: a character's predicted path from where it means to
+//!   go, on springs (MM2).
+//! - [`motion_set`] and [`motion_db`]: a Motion Set (`*.motionset.json`,
+//!   the clips motion matching picks from) and its database of every
+//!   frame's features, with the search and the disk cache (MM3).
+//! - [`motion_match`]: what a Motion Matching state plays, its searches and
+//!   jumps (MM4).
 //! - [`Animators`]: runs every Animator, AnimationTrack and played Animation
 //!   in a world each frame, posing skeletons ([`Poses`]) and setting keyed
 //!   properties; owned by the host like physics.
@@ -46,19 +55,25 @@ mod feet;
 pub mod files;
 pub mod ik;
 mod ik_control;
+pub mod inertialize;
 mod lip_sync;
 mod live_identity;
+pub mod motion_db;
+pub mod motion_match;
+pub mod motion_set;
 mod property_clip;
 pub mod ragdoll;
 mod retarget;
 pub mod sequence;
 mod sockets;
 mod threads;
+pub mod trajectory;
 pub mod twist;
 
 pub use animators::{
     AnimatorEvent, AnimatorView, Animators, FadeView, FiredView, LayerView, LoadedClip,
-    MachineView, PlayingView, Poses, load_clip, read_retarget_profile, read_state_machine,
+    MachineView, MatchView, PlayingView, Poses, load_clip, read_retarget_profile,
+    read_state_machine,
 };
 pub use blend_space::{blend_space_weights, triangulate};
 pub use body_shape::{BODY_SLIDERS, BodyShape};
@@ -67,12 +82,12 @@ pub use bones::{
     pose_bones, take_bones,
 };
 pub use cleanup::{
-    Mirrored, Tolerance, fix_loop_seam, mirror, partners, reduce_keys, retime, smooth,
+    Mirrored, PoseMirror, Tolerance, fix_loop_seam, mirror, partners, reduce_keys, retime, smooth,
 };
 pub use clip::{Clip, RootMotion};
 pub use controller::{
-    Advanced, Compiled, CompiledLayer, Fade, Machine, Parameters, Playing, bone_mask, exit_reached,
-    holds,
+    Advanced, Compiled, CompiledLayer, Fade, Inertia, Machine, Parameters, Playing, bone_mask,
+    exit_reached, holds,
 };
 pub use easing::{DEFAULT_BEZIER, Easing, EasingDirection, EasingStyle, cubic_bezier, ease};
 pub use face::{
@@ -84,11 +99,11 @@ pub use face_play::{
 };
 pub use feet::{GroundHit, GroundProbe};
 pub use files::{
-    ANIMATIONS_FOLDER, ANY_STATE, BlendChild, BlendSpace, BlendSpaceChild, BlendTree,
+    ANIMATIONS_FOLDER, ANY_STATE, BlendChild, BlendMode, BlendSpace, BlendSpaceChild, BlendTree,
     CLIP_EXTENSION, ClipEvent, ClipFile, Condition, DEFAULT_BLEND, FileError, Interp, LayerDef,
-    LayerMode, Motion, ParameterDef, PropertyKeyframe, PropertyName, PropertyTrack, ReturnDef,
-    ReturnWhen, SHARED_FOLDER, STATE_MACHINE_EXTENSION, StateDef, StateMachineFile, TakeLink, Test,
-    TransitionDef, blend_weights, with_returns,
+    LayerMode, Motion, MotionMatching, MoveBy, ParameterDef, PropertyKeyframe, PropertyName,
+    PropertyTrack, ReturnDef, ReturnWhen, SHARED_FOLDER, STATE_MACHINE_EXTENSION, StateDef,
+    StateMachineFile, TagFilter, TakeLink, Test, TransitionDef, blend_weights, with_returns,
 };
 pub use lip_sync::{
     CompiledVisemes, LipTiming, default_viseme_map, find_viseme_map, lip_sync_from_audio,
@@ -117,8 +132,18 @@ mod face_tests;
 #[cfg(test)]
 mod ik_control_tests;
 #[cfg(test)]
+mod inertial_tests;
+#[cfg(test)]
 mod layer_tests;
+#[cfg(test)]
+mod motion_db_tests;
+#[cfg(test)]
+mod motion_match_tests;
+#[cfg(test)]
+mod motion_tuning_tests;
 #[cfg(test)]
 mod state_machine_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod trajectory_tests;
