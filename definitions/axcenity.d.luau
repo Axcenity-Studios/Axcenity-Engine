@@ -4856,6 +4856,24 @@ declare extern type Terrain extends Instance with
 	--- How much the waves differ from place to place, 0 to 1: 0 makes every crest alike and straight; more gathers them into drifting patches of higher and calmer water with bent crests.
 	WaveVariation: number
 	[string]: any
+	--- The ground's height (world Y) under `position`'s X and Z, blended between samples as it's drawn and collided with. nil off the terrain or over a hole.
+	function GetHeightAt(self, position: Vector3): number?
+	--- The way the ground faces under `position`'s X and Z: one stud long, pointing up out of it. nil off the terrain or over a hole.
+	function GetNormalAt(self, position: Vector3): Vector3?
+	--- How steep the ground is under `position`'s X and Z, in degrees: 0 is flat, 90 a wall. The same slope TerrainLayer, Biome and ScatterRule conditions read. nil off the terrain or over a hole.
+	function GetSlopeAt(self, position: Vector3): number?
+	--- Whether the ground under `position`'s X and Z is cut out (the Terrain Studio's Holes tool). False off the terrain.
+	function IsHoleAt(self, position: Vector3): boolean
+	--- The TerrainLayer covering the most of the ground at the sample nearest `position`'s X and Z, painted or placed by its automatic rule: such as a footstep sound's material. nil off the terrain or with no TerrainLayer.
+	function GetMaterialAt(self, position: Vector3): TerrainLayer?
+	--- How much of each TerrainLayer covers the ground at the sample nearest `position`'s X and Z, from 0 to 1 and adding up to 1, keyed by the layer. Layers with none there are left out; empty off the terrain.
+	function GetMaterialWeightsAt(self, position: Vector3): { [TerrainLayer]: number }
+	--- The Biome covering the most of the ground at the sample nearest `position`'s X and Z. nil off the terrain, or where no Biome is.
+	function GetBiomeAt(self, position: Vector3): Biome?
+	--- The world Y of the water's surface at rest over the ground under `position`'s X and Z: water painted there, or the Terrain's own Water where the ground is below WaterLevel, whichever is higher. nil where there's no water (or off the terrain). Waves rise and fall up to WaveHeight about it.
+	function GetWaterLevelAt(self, position: Vector3): number?
+	--- Whether `position` is below the water's surface at rest there (GetWaterLevelAt), such as for a swimming check.
+	function IsUnderwater(self, position: Vector3): boolean
 end
 
 --- Inside a Terrain: one material it's painted with (a tint, texture maps and tiling), and an optional rule that lays it down by height and slope.

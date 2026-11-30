@@ -109,6 +109,7 @@ mod spec;
 mod spline;
 pub mod system;
 mod task;
+mod terrain;
 mod tree;
 mod tween;
 mod types;
@@ -1182,6 +1183,8 @@ mod query_tests;
 mod seat_tests;
 #[cfg(test)]
 mod spline_tests;
+#[cfg(test)]
+mod terrain_tests;
 #[cfg(test)]
 mod utilities_tests;
 
