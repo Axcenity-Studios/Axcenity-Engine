@@ -5,8 +5,9 @@
 //!
 //! It edits a character [`Description`] (format 2; a format 1 file, CS2's
 //! `Look`, migrates when it's opened) on a base model of the character
-//! library: the realistic family (ADR-0032), the default, or the stylized
-//! one (plan section 0, decision 7: both are offered, [`offers_base`]).
+//! library: the human base (ADR-0050), the one family the engine ships
+//! ([`offers_base`]; the retired realistic and stylized families are taken
+//! out of the studio's folder when it opens).
 //! Its controls come from the base model's manifest (the
 //! parameters by group and category, the slots) and the catalogue (the
 //! items that fit), so a new body or item shows up without code. The
