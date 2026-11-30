@@ -335,13 +335,13 @@ fn gallery(theme: &str) -> World {
     );
 
     // Stats.
-    let stat = add(w, page, Frame, "stat", [1024.0, 320.0, 232.0, 96.0], "");
+    let stat = add(w, page, Frame, "stat", [1024.0, 320.0, 232.0, 120.0], "");
     add(
         w,
         stat,
         TextLabel,
         "stat-title",
-        [0.0, 0.0, 200.0, 18.0],
+        [0.0, 0.0, 200.0, 22.0],
         "Coins",
     );
     add(
@@ -349,7 +349,7 @@ fn gallery(theme: &str) -> World {
         stat,
         TextLabel,
         "stat-value",
-        [0.0, 0.0, 200.0, 38.0],
+        [0.0, 0.0, 200.0, 40.0],
         "12,480",
     );
     add(
@@ -357,16 +357,16 @@ fn gallery(theme: &str) -> World {
         stat,
         TextLabel,
         "stat-desc",
-        [0.0, 0.0, 200.0, 16.0],
+        [0.0, 0.0, 200.0, 20.0],
         "+320 today",
     );
-    add(w, page, TextLabel, "kbd", [1024.0, 432.0, 40.0, 30.0], "E");
+    add(w, page, TextLabel, "kbd", [1024.0, 452.0, 40.0, 30.0], "E");
     add(
         w,
         page,
         TextLabel,
         "muted",
-        [1072.0, 432.0, 180.0, 30.0],
+        [1072.0, 452.0, 180.0, 30.0],
         "to interact",
     );
     add(
@@ -374,7 +374,7 @@ fn gallery(theme: &str) -> World {
         page,
         TextLabel,
         "chat-bubble",
-        [1024.0, 474.0, 150.0, 34.0],
+        [1024.0, 486.0, 140.0, 28.0],
         "gg!",
     );
     add(
@@ -382,7 +382,7 @@ fn gallery(theme: &str) -> World {
         page,
         TextLabel,
         "chat-bubble mine",
-        [1100.0, 514.0, 150.0, 34.0],
+        [1110.0, 516.0, 140.0, 28.0],
         "Ready?",
     );
 
@@ -458,19 +458,18 @@ fn gallery(theme: &str) -> World {
         }
     }
 
-    // A modal over a corner.
     // A modal fills its parent: here a corner of the page, not the screen.
-    let corner = add(w, page, Frame, "", [784.0, 600.0, 470.0, 180.0], "");
+    let corner = add(w, page, Frame, "", [784.0, 592.0, 470.0, 204.0], "");
     w.set_property(corner, "BackgroundTransparency", Value::Number(1.0))
         .unwrap();
-    let modal = add(w, corner, Frame, "modal", [0.0, 0.0, 470.0, 180.0], "");
-    let modal_box = add(w, modal, Frame, "modal-box", [0.0, 0.0, 380.0, 150.0], "");
+    let modal = add(w, corner, Frame, "modal", [0.0, 0.0, 470.0, 204.0], "");
+    let modal_box = add(w, modal, Frame, "modal-box", [0.0, 0.0, 400.0, 190.0], "");
     add(
         w,
         modal_box,
         TextLabel,
         "modal-title",
-        [0.0, 0.0, 330.0, 26.0],
+        [0.0, 0.0, 330.0, 32.0],
         "Leave the game?",
     );
     add(
@@ -478,7 +477,7 @@ fn gallery(theme: &str) -> World {
         modal_box,
         TextLabel,
         "modal-text",
-        [0.0, 0.0, 330.0, 20.0],
+        [0.0, 0.0, 330.0, 26.0],
         "Unsaved progress will be lost.",
     );
     let actions = add(
