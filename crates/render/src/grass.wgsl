@@ -350,8 +350,13 @@ fn fs_grass(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) v
     let occlusion = pow(screen, LEAF_SCREEN_OCCLUSION) * clamp(in.foliage.x, 0.0, 1.0);
     // Dry blades let less light through.
     let through = grass_field.look.w * (1.0 - 0.6 * in.surface.z);
+    // Not `solid`: the screen-space searches a solid surface makes (contact
+    // shadows, the bent sky normal, reflections' sky) march through the
+    // prepass's depth, which a field of thin blades turns into speckle, at
+    // a cost of their steps on every blade's pixel. Grass is grounded by
+    // its own root-to-tip shade and screen-space occlusion instead.
     let color = lit_leaf(in, shaded, geometric, 0.0, clamp(in.surface.y, 0.04, 1.0), occlusion,
-        vec3<f32>(0.04), true, through, false);
+        vec3<f32>(0.04), false, through, false);
     let seen = fogged(frame.fog, frame.camera_position.xyz, in.world_position, color);
     return vec4<f32>(seen, 1.0);
 }
