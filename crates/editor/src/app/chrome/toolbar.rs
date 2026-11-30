@@ -119,6 +119,64 @@ impl EditorApp {
         }
     }
 
+    /// Insert > Nature: a tree of each species, and the Tree Studio to
+    /// shape them.
+    fn nature_menu(&mut self, ui: &mut egui::Ui, playing: bool, chosen: &mut Option<Insertable>) {
+        let button = ui
+            .add_enabled(
+                !playing,
+                RibbonButton::new(icons::TREE, "Nature").dropdown(),
+            )
+            .on_hover_text(
+                "Insert a tree of a species (oak, maple, birch, willow, poplar, pine, spruce, \
+                 bush or a dead tree) grown from a recipe written into the project, or open \
+                 the Tree Studio to shape them.",
+            )
+            .on_disabled_hover_text("Press Stop to edit.");
+        let mut species = None;
+        let mut studio = false;
+        egui::Popup::menu(&button).show(|ui| {
+            insert_items(ui, &[&Insertable::NATURE], chosen);
+            ui.separator();
+            for preset in axcenity_procedural::tree::Preset::ALL {
+                let icon = match preset {
+                    axcenity_procedural::tree::Preset::Pine
+                    | axcenity_procedural::tree::Preset::Spruce => icons::TREE_EVERGREEN,
+                    axcenity_procedural::tree::Preset::Bush => icons::PLANT,
+                    _ => icons::TREE,
+                };
+                if ui
+                    .button(theme::menu_item(ui.ctx(), icon, preset.name()))
+                    .tip(preset.description())
+                    .clicked()
+                {
+                    species = Some(preset);
+                    ui.close();
+                }
+            }
+            ui.separator();
+            if ui
+                .button(theme::menu_item(
+                    ui.ctx(),
+                    Pane::TreeStudio.icon(),
+                    "Tree Studio…",
+                ))
+                .tip("Shape a tree's size, branches, bark and leaves, with a live preview.")
+                .clicked()
+            {
+                studio = true;
+                ui.close();
+            }
+        });
+        if let Some(species) = species {
+            let near = self.selected;
+            self.insert_tree_species(species, near);
+        }
+        if studio {
+            self.open_tree_studio();
+        }
+    }
+
     /// Play (or Pause, Continue), Run and Stop at the right of the ribbon's
     /// tab row, styled like the navigation tabs, on every tab.
     fn pinned_play(&mut self, ui: &mut egui::Ui, clicks: &mut RibbonClicks) {
@@ -701,15 +759,7 @@ impl EditorApp {
                         playing,
                         &mut clicks.insert,
                     );
-                    insert_menu(
-                        ui,
-                        (icons::TREE, "Nature"),
-                        "Insert a tree grown from a recipe, with its recipe and model written \
-                     into the project.",
-                        &[&Insertable::NATURE],
-                        playing,
-                        &mut clicks.insert,
-                    );
+                    self.nature_menu(ui, playing, &mut clicks.insert);
                     let studios_open = [Pane::Animation, Pane::Sequencer, Pane::CharacterStudio]
                         .into_iter()
                         .any(|pane| self.layout.is_open(pane));
@@ -863,6 +913,18 @@ impl EditorApp {
                     .clicked()
                 {
                     self.layout.open(Pane::ModelStudio);
+                }
+                let trees = RibbonButton::new(Pane::TreeStudio.icon(), "Tree Studio")
+                    .selected(self.layout.is_open(Pane::TreeStudio));
+                if ui
+                    .add_enabled(can_play, trees)
+                    .tip(
+                        "Open the Tree Studio: pick a tree's species and shape its size, branches, bark and leaves, with a live preview. Every tree of that kind in the scene changes with it.",
+                    )
+                    .on_disabled_hover_text("Open a project first.")
+                    .clicked()
+                {
+                    self.open_tree_studio();
                 }
                 for (pane, hint) in [
                     (

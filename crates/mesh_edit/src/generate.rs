@@ -151,15 +151,14 @@ struct Source {
 /// A Part's shape at its size, in its one look.
 fn part_source(part: &Instance) -> Result<Source, String> {
     Ok(Source {
-        mesh: part_mesh(part, "fractured")?,
+        mesh: part_mesh(part),
         materials: vec![part_look(part)],
         folder: MODELS_FOLDER.to_owned(),
     })
 }
 
-/// A Part's shape at its `Size`, centered on the origin. `verb` says what
-/// a Capsule can't be yet ("fractured").
-pub(crate) fn part_mesh(part: &Instance, verb: &str) -> Result<Mesh, String> {
+/// A Part's shape at its `Size`, centered on the origin.
+pub(crate) fn part_mesh(part: &Instance) -> Mesh {
     let size = part
         .property("Size")
         .and_then(Value::as_vector3)
@@ -169,18 +168,14 @@ pub(crate) fn part_mesh(part: &Instance, verb: &str) -> Result<Mesh, String> {
         .property("Shape")
         .and_then(Value::as_part_type)
         .unwrap_or(PartType::Block);
-    Ok(match shape {
+    match shape {
         PartType::Block => Mesh::block(size),
         PartType::Wedge => Mesh::wedge(size),
         PartType::CornerWedge => Mesh::corner_wedge(size),
         PartType::Ball => Mesh::ball(size),
         PartType::Cylinder => Mesh::cylinder(size),
-        PartType::Capsule => {
-            return Err(format!(
-                "Capsules can't be {verb} yet; use a Block, Wedge, Corner Wedge, Ball or Cylinder"
-            ));
-        }
-    })
+        PartType::Capsule => Mesh::capsule(size),
+    }
 }
 
 /// A Part's one look: its `Color`, `Metalness`, `Roughness`, and its
