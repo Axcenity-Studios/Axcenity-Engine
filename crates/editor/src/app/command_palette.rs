@@ -238,6 +238,7 @@ pub(super) enum Command {
     Constraint(Option<ClassName>),
     InsertScript(ClassName),
     InsertControls,
+    InsertGameMenu,
     TerrainStudio,
     ModelStudio,
     TreeStudio,
@@ -1218,6 +1219,14 @@ impl EditorApp {
             None,
             when(editing, "Open a project, and press Stop to edit."),
         );
+        add(
+            Command::InsertGameMenu,
+            "Insert Game Menu",
+            &ribbon("UI"),
+            &["Game Menu", "pause", "settings", "escape"],
+            None,
+            when(editing, "Open a project, and press Stop to edit."),
+        );
         for class in explorer::SCRIPT_CLASSES {
             add(
                 Command::InsertScript(class),
@@ -1490,6 +1499,7 @@ impl EditorApp {
             }
             Command::InsertScript(class) if !playing => self.act(Action::InsertScript(class)),
             Command::InsertControls if !playing => self.insert_controls_ui(),
+            Command::InsertGameMenu if !playing => self.insert_game_menu(),
             Command::TerrainStudio => self.layout.open(Pane::Terrain),
             Command::ModelStudio => self.layout.open(Pane::ModelStudio),
             Command::TreeStudio => self.open_tree_studio(),
@@ -1512,6 +1522,7 @@ impl EditorApp {
             | Command::Weld
             | Command::InsertScript(_)
             | Command::InsertControls
+            | Command::InsertGameMenu
             | Command::TerrainTool(_)
             | Command::PluginButton { .. }
             | Command::PluginAction { .. } => {

@@ -81,6 +81,9 @@ impl EditorApp {
         if clicks.insert_controls {
             self.insert_controls_ui();
         }
+        if clicks.insert_game_menu {
+            self.insert_game_menu();
+        }
         if clicks.weld {
             self.weld_selected();
         }
@@ -999,6 +1002,18 @@ impl EditorApp {
                          map's actions, and a LocalScript that rebinds one to the next key \
                          or button pressed after its button is clicked. In the game, Menu \
                          (Escape, or Start on a controller) shows it.",
+                    )
+                    .on_disabled_hover_text("Open a project, and press Stop to edit.")
+                    .clicked();
+                let button = RibbonButton::new(icons::PAUSE_CIRCLE, "Game Menu");
+                clicks.insert_game_menu = ui
+                    .add_enabled(!playing && can_play, button)
+                    .tip(
+                        "Insert the game menu the templates have: Menu (Escape, or Start on a \
+                         controller) pauses the game, with Settings (graphics, sound, chat, \
+                         controls, interface), Players, Save and Load and Leave. Its files go \
+                         into the project (any it has already are kept): change what's on it \
+                         in scripts/MenuSettings.module.lua and its colours in menu.css.",
                     )
                     .on_disabled_hover_text("Open a project, and press Stop to edit.")
                     .clicked();
