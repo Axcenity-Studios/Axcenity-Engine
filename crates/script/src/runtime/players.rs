@@ -243,6 +243,20 @@ impl ScriptRuntime {
         requests
     }
 
+    /// The terrain chunks the Scripts changed (`terrain:Raise` and the
+    /// other edits, SC3) since the last call. The host sends them to every
+    /// player (`net::terrain_sync`); LocalScripts' edits stay on their own
+    /// device.
+    pub fn take_terrain_edits(&mut self) -> Vec<crate::TerrainChunk> {
+        self.server.take_terrain_edits()
+    }
+
+    /// Every terrain chunk the Scripts changed since they started, for a
+    /// player who joins later.
+    pub fn all_terrain_edits(&self) -> Vec<crate::TerrainChunk> {
+        self.server.all_terrain_edits()
+    }
+
     /// Streaming (Phase 80), on a device following a server: `gone` is
     /// off this device now (`StreamingState` reads StreamedOut), and each
     /// of `arrived` that had gone fires `StreamedIn`.

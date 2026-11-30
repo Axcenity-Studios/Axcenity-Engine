@@ -426,6 +426,7 @@ impl EditorApp {
         self.dialogues = crate::dialogue_editor::DialogueStudio::default();
         self.data_tables = DataTableStudio::default();
         self.materials = Default::default();
+        *self.tree_studio = Default::default();
         self.asset_check.clear();
         self.advisor.clear();
         self.replace_world(project.world);
