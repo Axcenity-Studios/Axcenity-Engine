@@ -1715,6 +1715,13 @@ fn weather_patches(place: vec2<f32>, share: f32, edge: f32) -> f32 {
     let s = share * (1.0 + 2.0 * edge) - edge;
     return smoothstep(spread - edge, spread + edge, s);
 }
+// Bare ground among winter snow (`weathered_lying`): wet mud, dead
+// leaves, how much of the ground's own color they take, and the mud's
+// roughness (wet, half-frozen: a dull sheen).
+const WINTER_MUD: vec3<f32> = vec3<f32>(0.05, 0.043, 0.035);
+const WINTER_LITTER: vec3<f32> = vec3<f32>(0.15, 0.09, 0.045);
+const WINTER_GROUND: f32 = 0.85;
+const WINTER_MUD_ROUGHNESS: f32 = 0.55;
 // How ragged those patches' edges are (a share of the share).
 const SNOW_PATCH_EDGE: f32 = 0.1;
 const WET_PATCH_EDGE: f32 = 0.18;
@@ -1855,7 +1862,85 @@ fn weather_snow_depth(world_position: vec3<f32>, ground: bool) -> f32 {
     // The drift against what stands in it, as a share of the thickness.
     let bank = select(0.0, min(field.z * SNOW_BANK.x, SNOW_BANK.y * thickness) / thickness
         * min(share, 1.0), ground);
-    return share + bank;
+    return snow_patch_depth(world_position.xz, share) + bank;
+}
+
+// The ground's height under `world_position` from `weather_field`'s
+// roof heights (the sky-visibility rays pass plants' crowns and land on
+// the ground under them; nothing that's drawn only, as grass is, stops
+// them), or -1e9 outside the field, without one, or where a cell saw open
+// sky.
+fn weather_ground_y(world_position: vec3<f32>) -> f32 {
+    if frame.weather.w <= 0.5 || frame.weather_bounds.w <= 0.0 || frame.weather_bounds.z <= 0.0 {
+        return -1.0e9;
+    }
+    let size = i32(frame.weather_bounds.w);
+    let grid = (world_position.xz - frame.weather_bounds.xy) / frame.weather_bounds.z - 0.5;
+    if grid.x < 0.0 || grid.y < 0.0 || grid.x > f32(size) - 1.0 || grid.y > f32(size) - 1.0 {
+        return -1.0e9;
+    }
+    let x0 = i32(floor(grid.x));
+    let z0 = i32(floor(grid.y));
+    let f = fract(grid);
+    let roofs = vec4<f32>(weather_cell(x0, z0, size).x, weather_cell(x0 + 1, z0, size).x,
+        weather_cell(x0, z0 + 1, size).x, weather_cell(x0 + 1, z0 + 1, size).x);
+    if min(min(roofs.x, roofs.y), min(roofs.z, roofs.w)) <= -1.0e8 {
+        return -1.0e9;
+    }
+    return mix(mix(roofs.x, roofs.y, f.x), mix(roofs.z, roofs.w, f.x), f.y);
+}
+
+// How deep a patch of snow is (a share of the whole depth) where only a
+// `share` of the world's snow reaches (under a crown, where shelter
+// begins): thinner than in the open, and none between the patches.
+fn snow_patch_depth(place: vec2<f32>, share: f32) -> f32 {
+    if share <= 0.0 || share >= 1.0 {
+        return max(share, 0.0);
+    }
+    return weather_patches(place, share, SNOW_PATCH_EDGE) * (0.4 + 0.6 * share);
+}
+
+// How far the snow lifts level ground at `world_position`, in studs, from
+// its `weather_sample_as` (ground) `sample`: the whole thickness heaped into
+// drifts, in patches where only a share reaches (as they're colored,
+// `weathered_lying`), pressed down where it's trodden, and banked against
+// what stands in it. Thin cover is a dusting; it has its whole depth by
+// full cover. Only trodden ground (most of a stud pressed) sinks: a lone
+// footprint is a fraction of a stud, and its shape is the shading's
+// (`weather_print`).
+fn snow_ground_lift(world_position: vec3<f32>, sample: vec4<f32>) -> f32 {
+    let trodden = smoothstep(0.3, 0.9, sample.y);
+    return smoothstep(0.2, 0.9, frame.weather.y) * (frame.weather.z
+        * snow_drift(world_position.xz) * snow_patch_depth(world_position.xz, sample.z)
+        * (1.0 - trodden * 0.85) + sample.w);
+}
+
+// How much snow has settled on a plant's leaf or blade at `world_position`
+// near the ground, 0 to 1: between the blades of grass and round the stems
+// up to the snow's surface, and raggedly a little over it, so the snow's
+// edge isn't a line drawn across the grass. None on a plant that stands
+// under a roof (its ground is the roof's top, above it). The clumps reach
+// over the surface by this share of the depth plus up to this much more
+// (by noise), and 0.03 studs.
+const SNOW_AMONG_BLADES: vec2<f32> = vec2<f32>(0.08, 0.3);
+fn snow_among_blades(world_position: vec3<f32>) -> f32 {
+    if frame.weather.y <= 0.0 || frame.weather.z <= 0.0 {
+        return 0.0;
+    }
+    let ground = weather_ground_y(world_position);
+    let over = world_position.y - ground;
+    if over < -0.1 || over > 2.5 * frame.weather.z + 0.5 {
+        return 0.0;
+    }
+    let at = vec3<f32>(world_position.x, ground + 0.05, world_position.z);
+    let depth = snow_ground_lift(at, weather_sample_as(at, true, true));
+    if depth <= 0.005 {
+        return 0.0;
+    }
+    let ragged = 0.6 * cloud_noise2(world_position.xz * 5.3 + 11.0)
+        + 0.4 * cloud_noise2(world_position.xz * 17.0 + world_position.y * 9.0);
+    let reach = depth * (1.0 + SNOW_AMONG_BLADES.x + SNOW_AMONG_BLADES.y * ragged) + 0.03;
+    return 1.0 - smoothstep(reach - 0.06 - 0.1 * depth, reach, over);
 }
 
 // How the depth of the snow changes over the ground at `world_position`
@@ -2222,6 +2307,22 @@ fn weathered_lying(
     let level = max(pooled, smoothstep(0.0, WET_GATHERED_LEVEL, water.z));
     out.filled = level * water.x;
     out.normal = normalize(mix(n, lie, level * water.x) + vec3<f32>(dimples.x, 0.0, dimples.y));
+    // Winter ground: where only part of the snow reaches (under a crown,
+    // where shelter begins), the ground between its patches is dark, wet,
+    // half-frozen mud strewn with dead leaves, not the summer's green.
+    if ground && cover > 0.0 {
+        let muddy = smoothstep(0.0, 0.15, snow_share) * saturate((1.0 - snow_share) * 3.0)
+            * smoothstep(0.1, 0.6, cover) * (1.0 - smoothstep(0.1, 0.5, lying));
+        if muddy > 0.0 {
+            let fine = cloud_noise2(place * 9.0 + 3.0);
+            let leaves = smoothstep(0.6, 0.8, cloud_noise2(place * 2.3 + 7.0) + 0.25 * fine)
+                * (0.5 + 0.5 * fine);
+            let mud = mix(out.base_color * 0.4, WINTER_MUD * (0.8 + 0.4 * fine), 0.7);
+            let litter = WINTER_LITTER * (0.65 + 0.7 * fine);
+            out.base_color = mix(out.base_color, mix(mud, litter, leaves), muddy * WINTER_GROUND);
+            out.roughness = mix(out.roughness, WINTER_MUD_ROUGHNESS, muddy * (1.0 - leaves));
+        }
+    }
     if snow <= 0.0 {
         return out;
     }
