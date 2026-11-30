@@ -1014,4 +1014,4 @@ Container, noop backend, `stress parts high` (99,989 of 100,002 items drawn, 52 
 
 Desert Homestead's six R1 views, the same way (two alternating rounds against origin/main): `build_draw_list` 0.96 → 0.82 ms and the renderer 12.0 → 11.4 ms, the same items and casters drawn in every view. Fewer casters are counted culled, since a group no view touches is passed over whole, and the crane view draws in 2 more batches and 6 more draw calls (its grouped parts batch apart from the list's own items).
 
-What's left per item is the renderer's Culling and batches (13 to 15 ms here) and Instances written (4.5 ms): each grouped item is still culled and written one by one. The desktop's numbers are request R10.
+What's left per item is the renderer's Culling and batches (13 to 15 ms here) and Instances written (4.5 ms): each grouped item is still culled and written one by one. The desktop's numbers are request R11.
