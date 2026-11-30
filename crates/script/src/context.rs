@@ -839,6 +839,11 @@ impl Context {
         crate::network::set_status(&self.lua, is_host, is_connected);
     }
 
+    /// Sets `NetworkService.SteamRunning`.
+    pub fn set_steam_running(&self, running: bool) {
+        self.lua.set_app_data(crate::network::SteamRunning(running));
+    }
+
     /// Sets what `NetworkService:GetJoinInfo()` returns, firing
     /// `JoinInfoChanged` when it changed.
     pub fn set_join_info(&self, world: &mut World, info: &crate::network::JoinInfo) {

@@ -66,7 +66,7 @@ pub use renderer::PATH_TRACED_MOST_PATHS;
 pub use renderer::{
     BakedProbe, CpuSection, CullingBounds, DrawnPart, FramePass, LIGHT_PROBE_BAKE_SIZE, LOD_LEVELS,
     LOD_SCREEN_SIZES, LightProbeBaker, MAX_GPU_PARTICLES, PROBE_BAKE_SIZE, PartPass, PartTimes,
-    PosingStats, RayStep, RayTracingStats, RenderStats, Renderer, SHADOW_CASCADE_COUNT,
+    PosingStats, RayCpuStep, RayStep, RayTracingStats, RenderStats, Renderer, SHADOW_CASCADE_COUNT,
     ShaderError, SurfaceShader, TargetBytes, TextureRenderer, part_label,
 };
 pub use tone_mapping::ToneMapping;

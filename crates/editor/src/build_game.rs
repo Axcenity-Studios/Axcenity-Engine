@@ -69,6 +69,15 @@ impl ExportTarget {
         }
     }
 
+    /// The system Valve's Steam library is copied for.
+    fn steam_platform(self) -> axcenity_steam::Platform {
+        match self {
+            Self::Windows => axcenity_steam::Platform::Windows,
+            Self::MacOS => axcenity_steam::Platform::MacOS,
+            Self::Linux => axcenity_steam::Platform::Linux,
+        }
+    }
+
     /// The player's name in the built game.
     pub fn output_name(self) -> &'static str {
         match self {
@@ -119,6 +128,9 @@ pub struct BuiltGame {
     /// What's wrong with the project's branding: the build uses Axcenity's
     /// pictures in its place.
     pub notes: Vec<String>,
+    /// A game on Steam whose Steam library couldn't be copied: why, and
+    /// what to do (SH5).
+    pub steam_note: Option<String>,
     /// What was built and how (R13), also written beside the game.
     pub report: BuildReport,
     /// Where the text report was written.
@@ -132,7 +144,15 @@ pub struct Profile<'a> {
     pub name: &'a str,
     pub settings: &'a BuildProfile,
     pub world: Option<&'a World>,
+    /// The Steamworks SDK folder Valve's library is copied from, for a game
+    /// on Steam (Settings > External tools; SH5). `None` looks in
+    /// `AXCENITY_STEAM_SDK`. Never a project's: each developer has their
+    /// own SDK.
+    pub steam_sdk: Option<&'a Path>,
 }
+
+/// The file a development build starts outside Steam with.
+pub const STEAM_APP_ID_FILE: &str = "steam_appid.txt";
 
 /// Asset Check's problems that a build reports (R13): missing files, bad
 /// references, broken dependencies and files that won't import, leaving
@@ -259,6 +279,7 @@ pub fn build_game(
         name: project::RELEASE_PROFILE,
         settings: &release,
         world: None,
+        steam_sdk: None,
     };
     build_game_with(folder, destination, target, player, archive, &profile)
 }
@@ -318,6 +339,9 @@ pub fn build_game_with(
     // The game's name and icon (CW8.2); a bad icon is said and left out, so
     // the build uses Axcenity's.
     let manifest = project::read_manifest(folder);
+    let steam = manifest
+        .as_ref()
+        .and_then(|manifest| manifest.steam.clone());
     let name = manifest
         .as_ref()
         .map(|manifest| manifest.name.trim().to_owned())
@@ -371,6 +395,48 @@ pub fn build_game_with(
     )?;
     write(credits.join("game.axgame"), Contents::Bytes(&game), false)?;
     drop(game);
+    // A game on Steam (SH5): Valve's library beside the player, from the
+    // developer's own SDK; and for a development build, the App ID file
+    // that lets it start outside Steam (in Resources on a Mac, where
+    // codesign takes every file beside the player for code).
+    let mut steam_note = None;
+    if let Some(steam) = &steam {
+        let places: Vec<PathBuf> = match profile.steam_sdk {
+            Some(sdk) => vec![sdk.to_path_buf()],
+            None => std::env::var_os("AXCENITY_STEAM_SDK")
+                .map(PathBuf::from)
+                .into_iter()
+                .collect(),
+        };
+        let platform = target.steam_platform();
+        match axcenity_steam::find_library_for(&places, platform) {
+            Some(library) => write(
+                bundle.join(platform.library_file_name()),
+                Contents::Copy(&library),
+                false,
+            )?,
+            None => {
+                steam_note = Some(format!(
+                    "The game is on Steam (App ID {}), but {} wasn't found{}: set your Steamworks \
+                 SDK folder in Settings > External tools, or copy it from the SDK's \
+                 redistributable_bin beside the game. Without it the game plays without Steam.",
+                    steam.app_id,
+                    platform.library_file_name(),
+                    match places.first() {
+                        Some(place) => format!(" in {}", place.display()),
+                        None => String::new(),
+                    }
+                ))
+            }
+        }
+        if profile.settings.steam_app_id_file {
+            write(
+                credits.join(STEAM_APP_ID_FILE),
+                Contents::Bytes(steam.app_id.to_string().as_bytes()),
+                false,
+            )?;
+        }
+    }
     match target {
         ExportTarget::MacOS => {
             if let Some(icon) = &icon {
@@ -457,6 +523,7 @@ pub fn build_game_with(
         .map(|(path, reason)| format!("{path}: {reason}"))
         .collect();
     build_report.notes = notes.clone();
+    build_report.notes.extend(steam_note.clone());
     if let Some(reason) = &unsigned {
         build_report
             .notes
@@ -477,6 +544,7 @@ pub fn build_game_with(
         archive,
         unsigned,
         notes,
+        steam_note,
         report: build_report,
         report_path: destination.join(project::BUILD_REPORT_TEXT_FILE),
     })
@@ -607,6 +675,7 @@ pub fn build_from_command_line(mut args: impl Iterator<Item = OsString>) -> bool
         name: &profile_name,
         settings: &settings,
         world: None,
+        steam_sdk: None,
     };
     match build_game_with(
         &folder,
@@ -639,6 +708,9 @@ pub fn build_from_command_line(mut args: impl Iterator<Item = OsString>) -> bool
             }
             for note in &built.notes {
                 println!("{note} The build uses Axcenity's in its place.");
+            }
+            if let Some(note) = &built.steam_note {
+                println!("{note}");
             }
             println!(
                 "{} profile; report at {}",
@@ -700,6 +772,109 @@ mod tests {
         fn out(&self, path: &str) -> PathBuf {
             self.root.join("out").join(path)
         }
+    }
+
+    /// SH5: a game on Steam gets Valve's library for the system it's built
+    /// for from the developer's SDK; a Development build also gets the App
+    /// ID file that starts it outside Steam, a Release build never does;
+    /// without the library the build says what to do.
+    #[test]
+    fn a_game_on_steam_ships_the_sdks_library_and_development_builds_its_app_id() {
+        let scratch = Scratch::new("steam");
+        let project = scratch.root.join("project");
+        project::set_steam(
+            &project,
+            Some(&project::SteamApp {
+                app_id: 480,
+                also_direct: false,
+            }),
+        )
+        .unwrap();
+        let sdk = scratch.root.join("steamworks");
+        for (folder, name) in [
+            ("win64", "steam_api64.dll"),
+            ("osx", "libsteam_api.dylib"),
+            ("linux64", "libsteam_api.so"),
+        ] {
+            let bin = sdk.join("sdk/redistributable_bin").join(folder);
+            fs::create_dir_all(&bin).unwrap();
+            fs::write(bin.join(name), format!("Valve's {folder} library")).unwrap();
+        }
+        let (_, development) = project::built_in_profiles()
+            .into_iter()
+            .find(|(name, _)| *name == "Development")
+            .unwrap();
+        let release = project::BuildProfile::default();
+        let build = |out: &str, target, name, settings, sdk: &Path| {
+            let profile = Profile {
+                name,
+                settings,
+                world: None,
+                steam_sdk: Some(sdk),
+            };
+            build_game_with(
+                &project,
+                &scratch.root.join(out),
+                target,
+                &scratch.root.join("player"),
+                false,
+                &profile,
+            )
+            .unwrap()
+        };
+        let built = build(
+            "dev-linux",
+            ExportTarget::Linux,
+            "Development",
+            &development,
+            &sdk,
+        );
+        assert_eq!(built.steam_note, None);
+        let out = scratch.root.join("dev-linux");
+        assert_eq!(
+            fs::read_to_string(out.join("libsteam_api.so")).unwrap(),
+            "Valve's linux64 library"
+        );
+        assert_eq!(
+            fs::read_to_string(out.join(STEAM_APP_ID_FILE)).unwrap(),
+            "480"
+        );
+
+        build(
+            "release-windows",
+            ExportTarget::Windows,
+            "Release",
+            &release,
+            &sdk,
+        );
+        let out = scratch.root.join("release-windows");
+        assert!(out.join("steam_api64.dll").is_file());
+        assert!(!out.join(STEAM_APP_ID_FILE).exists());
+
+        build(
+            "dev-mac",
+            ExportTarget::MacOS,
+            "Development",
+            &development,
+            &sdk,
+        );
+        let app = scratch.root.join("dev-mac/AxcenityPlayer.app/Contents");
+        assert!(app.join("MacOS/libsteam_api.dylib").is_file());
+        assert!(app.join("Resources").join(STEAM_APP_ID_FILE).is_file());
+
+        let empty = scratch.root.join("no-sdk");
+        fs::create_dir_all(&empty).unwrap();
+        let built = build(
+            "no-sdk-out",
+            ExportTarget::Linux,
+            "Release",
+            &release,
+            &empty,
+        );
+        let note = built.steam_note.expect("a note saying what to do");
+        assert!(note.contains("libsteam_api.so wasn't found"), "{note}");
+        assert!(built.report.notes.contains(&note));
+        assert!(!scratch.root.join("no-sdk-out/libsteam_api.so").exists());
     }
 
     impl Drop for Scratch {
@@ -768,6 +943,7 @@ mod tests {
                 name: "Development",
                 settings: &development,
                 world: None,
+                steam_sdk: None,
             },
         )
         .unwrap();
@@ -819,6 +995,7 @@ mod tests {
                 name: "Strict",
                 settings: &stopping,
                 world: None,
+                steam_sdk: None,
             },
         )
         .unwrap_err();
