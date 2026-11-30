@@ -13,6 +13,7 @@ Architecture-level changes, newest first. Not every commit: the ones that change
 
 ## 2026-11-30
 
+- **Negate takes MeshParts and unions**: a negated one is a NegateOperation with the model as its `MeshId`, drawn, collided and cut as it (`core::csg::uses_model`), keeping the MeshPart or union inside it to come back unchanged (`docs/architecture/solid-modeling.md`).
 - **Play in a window** (Paul's request): the Play menu (a caret after Play) plays the game in the Scene View, a Window, Fullscreen or Windowed fullscreen, remembered between runs. Still the in-process Play of [ADR-0017](../Architecture/Architecture-Decisions/ADR-0017-Editor-Play-In-Process-On-A-Cloned-World.md): the viewport draws into an immediate egui viewport of its own, which the game hears keys and mouse from (`play/window.rs`, `app/game_window.rs`, `docs/architecture/play-mode.md`).
 - **API examples for the newer systems** (SC5): 22 more API Reference examples (`script/src/definitions/examples.rs`): weather, clouds, atmosphere, terrain queries and edits, biomes, scatter rules, buildings, splines, faces, sequences, hosting, graphics settings, data layers and motion matching.
 - **Weather from scripts** (SC4): `Weather:ApplyPreset(name, seconds?)`, `GetPresetNames` and `GetWeatherAt(position)`. The inspector's presets, what a Weather asks for (`WeatherTarget`) and the WeatherVolumes' reading (with `inside`, lighting.wgsl's blend) moved into `core::weather`, read by `scene`, `script` and the editor (`docs/rendering/weather.md`).
