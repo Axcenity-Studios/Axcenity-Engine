@@ -165,6 +165,7 @@ pub use sides::{SIDE_ONLY_APIS, Side, SideOnlyApi, side_only};
 pub use spec::{FoundTest, TestReport, TestRequest};
 pub use system::GameSystem;
 pub use terrain::TerrainChunk;
+pub use user_settings::DisplayMode;
 pub use watchdog::DEFAULT_LIMIT as WATCHDOG_LIMIT;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -905,6 +906,18 @@ impl ScriptRuntime {
     /// them since the last call.
     pub fn take_graphics_change(&mut self) -> Option<GraphicsSettings> {
         self.client.take_graphics_change()
+    }
+
+    /// Hands LocalScripts the game window's mode (`UserGameSettings.DisplayMode`)
+    /// and whether this host can change it (it has a window of its own).
+    pub fn set_display(&mut self, mode: DisplayMode, supported: bool) {
+        self.client.set_display(mode, supported);
+    }
+
+    /// The display mode a LocalScript picked, if one changed it since the
+    /// last call.
+    pub fn take_display_change(&mut self) -> Option<DisplayMode> {
+        self.client.take_display_change()
     }
 
     /// Removes and returns the output produced since the last call.
