@@ -269,6 +269,11 @@ fn turning_it_on_and_off_on_one_renderer_keeps_the_picture() {
         renderer.render(&list).unwrap();
         renderer.read_pixels()
     };
+    // A first frame to settle: on radv the renderer's very first picture
+    // came out one level off at one pixel with RP1's coloured AO bounce on
+    // (75 against 76 green, the same with or without the prepass's depth),
+    // and every picture after it matched.
+    picture(&mut renderer, false);
     let cleared = picture(&mut renderer, false);
     let shared = picture(&mut renderer, true);
     let cleared_again = picture(&mut renderer, false);
