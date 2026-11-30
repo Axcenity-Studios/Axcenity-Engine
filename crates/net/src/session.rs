@@ -363,6 +363,12 @@ impl Host {
         let Some(Message::Hello { name, user_id, .. }) = hello else {
             unreachable!("admit only takes a Hello")
         };
+        // Over Steam the player is the Steam account on the connection, as
+        // Steam checked it, not whatever their device says (SH3).
+        let user_id = self
+            .server
+            .steam_id_of(id)
+            .map_or(user_id, |account| u64::from(account.account_id()));
         let mut events = Vec::new();
         if let Some(old) = stale {
             self.rejoin_keys.remove(&old);
