@@ -319,7 +319,10 @@ fn snow_under_a_crown_lies_in_patches_and_not_as_a_grey_coat() {
     let (west, east) = (half(&pixels, true), half(&pixels, false));
     let snow = median(east.clone());
     let bare = median(half(&bare_pixels, true));
-    assert!(snow > bare + 300, "the open half is snowy: {snow} over {bare}");
+    assert!(
+        snow > bare + 300,
+        "the open half is snowy: {snow} over {bare}"
+    );
     let snowy = |values: &[u32]| {
         values.iter().filter(|&&b| b > (bare + snow) / 2).count() as f32 / values.len() as f32
     };
