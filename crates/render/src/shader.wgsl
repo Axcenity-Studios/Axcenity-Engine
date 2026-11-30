@@ -440,6 +440,29 @@ fn fs_shadow_cut_out(in: ShadowCutOut) {
     }
 }
 
+// How much the normal map's mipmap spread the pixel's normals (1 over the
+// spread's von Mises-Fisher sharpness), set by `surface_normal`.
+var<private> normal_spread: f32 = 0.0;
+
+// Specular anti-aliasing (RP3): how far a GGX lobe this pixel's highlight
+// is spread over adds to its width, so a bumpy or curved surface far away
+// doesn't sparkle and crawl. Two parts: the normal map's mipmaps
+// (`normal_spread`, Toksvig) and how fast the normal turns across the
+// pixel on screen (Kaplanyan and Hoffman, "Stable specular highlights",
+// 2016, as Filament does: its variance over 0.15 of a pixel, at most 0.2
+// added to alpha squared).
+fn filtered_roughness(roughness: f32, n: vec3<f32>) -> f32 {
+    let du = dpdx(n);
+    let dv = dpdy(n);
+    let screen = SPECULAR_AA_VARIANCE * (dot(du, du) + dot(dv, dv));
+    let added = min(2.0 * screen + normal_spread, SPECULAR_AA_MOST);
+    let alpha = roughness * roughness;
+    return sqrt(sqrt(saturate(alpha * alpha + added)));
+}
+
+const SPECULAR_AA_VARIANCE: f32 = 0.15;
+const SPECULAR_AA_MOST: f32 = 0.2;
+
 // One map's value: the channel picked by `mask`, inverted if `invert` is 1.
 fn map_value(texel: vec4<f32>, mask: vec4<f32>, invert: f32) -> f32 {
     let value = dot(texel, mask);
@@ -450,6 +473,13 @@ fn map_value(texel: vec4<f32>, mask: vec4<f32>, invert: f32) -> f32 {
 // from the mesh's normal `n` (unit length) and `tangent`.
 fn surface_normal(n: vec3<f32>, tangent: vec4<f32>, uv: vec2<f32>) -> vec3<f32> {
     let texel = textureSample(normal_texture, material_sampler, uv).xyz;
+    // A normal map's smaller mipmaps average bumpy normals into shorter
+    // ones: how much shorter says how much they spread (Toksvig), for
+    // `filtered_roughness`. Only a map with all three channels keeps it.
+    if maps.settings.x != 0.0 && maps.specular.y == 0.0 {
+        let length = clamp(length(texel * 2.0 - 1.0), 0.001, 1.0);
+        normal_spread = (1.0 - length * length) / max(3.0 * length - length * length * length, 0.001);
+    }
     // Skin's defined normal map, when it has a share (skin.wgsl).
     let defined = skin_defined_texel(uv);
     return mapped_normal(n, tangent, texel, defined);
@@ -598,6 +628,16 @@ fn srgb(color: vec3<f32>) -> vec3<f32> {
 // double-sided items show their backs, which are lit as fronts facing the
 // other way, so the normal and tangent are turned to face the camera.
 fn pixel_surface(in: VertexOut, facing: f32) -> Surface {
+    return pixel_surface_with(in, facing, true);
+}
+
+// `pixel_surface`, with specular anti-aliasing (`filtered_roughness`) or
+// without: the prepass keeps the material's own roughness, as before RP3.
+// Widening it there took the normal's screen derivatives on every pixel of
+// Overgrown Street's cut-out leaves before their alpha test, and its depth
+// prepass took 1 to 2.3 ms longer; what it writes is only which pixels ray
+// traced and screen-space reflections march (smooth enough) and their cone.
+fn pixel_surface_with(in: VertexOut, facing: f32, specular_aa: bool) -> Surface {
     var input: SurfaceInput;
     input.uv = in.uv;
     input.world_position = in.world_position;
@@ -610,6 +650,9 @@ fn pixel_surface(in: VertexOut, facing: f32) -> Surface {
     input.roughness = in.surface.y;
     input.emissive = in.emissive;
     var shaded = surface(input);
+    if specular_aa {
+        shaded.roughness = filtered_roughness(shaded.roughness, shaded.normal);
+    }
     // What the snow lifted is the snow: the top of the slab, and its sides
     // (the mesh's skirt), whichever way they face.
     if in.rise > 0.0 {
@@ -1266,7 +1309,7 @@ fn fs_prepass_standard(in: VertexOut, @builtin(front_facing) front: bool) -> @lo
 
 fn prepass_pixel(in: VertexOut, front: bool, standard: bool) -> vec4<f32> {
     let facing = select(-1.0, 1.0, front);
-    let shaded = pixel_surface(in, facing);
+    let shaded = pixel_surface_with(in, facing, false);
     let strand = textureSample(metalness_texture, material_sampler, in.uv).g;
     let blur = cut_out_blur(in.uv);
     let cut = cut_threshold(in, in.surface.z, strand, blur);
