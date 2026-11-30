@@ -526,6 +526,7 @@ fn value_choices(property: &str) -> &'static [&'static str] {
         "width" | "height" => &["100%", "50%", "100px", "auto"],
         "opacity" => &["1", "0.8", "0.5", "0"],
         "flex-grow" => &["0", "1"],
+        "flex-shrink" => &["1", "0"],
         "background-image" => &["linear-gradient(#3478f6, #142238)"],
         _ => &[],
     }
@@ -548,6 +549,7 @@ fn example_value(property: &str) -> &'static str {
         "justify-content" => "center",
         "align-items" => "center",
         "flex-grow" => "1",
+        "flex-shrink" => "0",
         "font-family" => "Montserrat",
         "font-weight" => "bold",
         "font-style" => "italic",
