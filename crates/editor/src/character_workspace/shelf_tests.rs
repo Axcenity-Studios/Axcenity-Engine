@@ -75,7 +75,7 @@ fn the_overview_names_the_body_type_hair_and_what_it_wears() {
     let female = shelf::overview(workspace.description(), &library);
     // The base's choices (the body type, the skin), then its label.
     assert_eq!(female.body, "Female · Caucasian · Human", "{female:?}");
-    assert_eq!(female.look, "Bald · Boxer briefs, Bandeau top");
+    assert_eq!(female.look, "Bald · Briefs, Bralette");
 
     // A build on the default character: what it sets is counted.
     let mut athletic = applier::default_description(&library, DEFAULT_BASE);

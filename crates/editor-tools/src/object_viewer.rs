@@ -206,6 +206,20 @@ impl ObjectViewer {
         self.take(subject, title)
     }
 
+    /// Shows the model file `mesh_id` as [`show_model`](Self::show_model)
+    /// does, but keeps the camera where it is when something is already on
+    /// show: for a model made again as it's edited (the Tree Studio's
+    /// preview), so the view doesn't jump at each change.
+    pub fn show_model_again(&mut self, mesh_id: &str, model: &Model) -> bool {
+        if self.is_empty() {
+            return self.show_model(mesh_id, model);
+        }
+        let view = self.view;
+        let shown = self.show_model(mesh_id, model);
+        self.view = view;
+        shown
+    }
+
     /// Shows `subject` (whose Workspace holds the object), framed.
     fn take(&mut self, subject: World, title: String) -> bool {
         let Some((low, high)) = parts_box(&subject) else {

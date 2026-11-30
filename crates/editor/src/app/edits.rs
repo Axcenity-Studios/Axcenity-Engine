@@ -181,6 +181,10 @@ impl EditorApp {
                 self.route_terrain_path(id);
                 return;
             }
+            Edit::OpenInTreeStudio => {
+                self.open_tree_of(id);
+                return;
+            }
             Edit::OpenInModelStudio | Edit::OpenInBlender => {
                 let mesh_id = self
                     .world
@@ -426,6 +430,20 @@ impl EditorApp {
             })
             .collect();
         self.change_many(Field::Property(property), label, edits);
+    }
+    /// Escape stopped a drag in the viewport: what it moved goes back where
+    /// it was, with nothing left to undo or redo for it.
+    pub(super) fn cancel_drag(&mut self) {
+        self.dragged_parts.clear();
+        self.ui_drag_baselines.clear();
+        if self.playing() {
+            return;
+        }
+        if let Some(restored) = self.history.cancel_open(&mut self.world) {
+            self.apply_history_texts(restored.texts);
+            self.write_package_files(&restored.blobs);
+            self.report_skipped(restored.skipped);
+        }
     }
     /// The parts the building tools act on: the selected parts and those
     /// inside selected Models, the last selected last.
@@ -1292,6 +1310,10 @@ impl EditorApp {
         if self.model_studio.has_pointer() && self.model_studio.undo() {
             return;
         }
+        // So does the Tree Studio: its recipe's edits.
+        if self.tree_studio.has_pointer() && !self.playing() && self.tree_studio.undo() {
+            return;
+        }
         if !self.viewport.is_dragging() && !self.ui_designer.is_dragging() && !self.playing() {
             if self.team_refuses_world_swap(false) {
                 return;
@@ -1351,6 +1373,9 @@ impl EditorApp {
             return;
         }
         if self.model_studio.has_pointer() && self.model_studio.redo() {
+            return;
+        }
+        if self.tree_studio.has_pointer() && !self.playing() && self.tree_studio.redo() {
             return;
         }
         if !self.viewport.is_dragging() && !self.ui_designer.is_dragging() && !self.playing() {
@@ -1630,6 +1655,7 @@ pub(super) fn set(world: &mut World, id: InstanceId, edit: Edit) -> anyhow::Resu
         | Edit::RouteTerrainPath
         | Edit::OpenInModelStudio
         | Edit::OpenInBlender
+        | Edit::OpenInTreeStudio
         | Edit::PreviewSound(_)
         | Edit::Keep(..)
         | Edit::Attribute(..)

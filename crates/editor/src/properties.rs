@@ -313,6 +313,22 @@ pub fn show(
                 .property("MeshId")
                 .and_then(Value::as_str)
                 .is_some_and(|id| !id.is_empty());
+            let grown_tree = instance
+                .property("MeshId")
+                .and_then(Value::as_str)
+                .is_some_and(crate::tree_studio::is_tree_model);
+            if !playing
+                && instance.class() == ClassName::MeshPart
+                && grown_tree
+                && ui
+                    .button(theme::with_icon(icons::TREE, "Edit in Tree Studio"))
+                    .tip(
+                        "Shape this kind of tree in the Tree Studio tab: its species, size, branches, bark, leaves and their colour, with a live preview. Every tree of this kind changes with it.",
+                    )
+                    .clicked()
+            {
+                edit = Some(Edit::OpenInTreeStudio);
+            }
             if !playing
                 && instance.class() == ClassName::MeshPart
                 && has_mesh

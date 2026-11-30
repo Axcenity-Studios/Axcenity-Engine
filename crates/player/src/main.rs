@@ -1401,6 +1401,8 @@ impl App {
         // and hidden as while the right button is.
         let eyes = self.sim.characters.zoomed_to_eyes(&self.sim.world)
             && !self.sim.scripts.camera_scripted();
+        // The game menu frees the cursor, even zoomed in to the eyes.
+        let eyes = eyes && !self.sim.scripts.menu_open();
         let (lock, visible) = input::cursor_mode(behavior, icon, self.looking || eyes);
         if (behavior, icon) != self.mouse || eyes != self.eyes_look {
             self.mouse = (behavior, icon);
@@ -1554,7 +1556,8 @@ impl App {
             ctx.ended()
         };
         self.schedule = schedule;
-        if ended {
+        // `GuiService:LeaveGame()` (the game menu's Leave) closes the game.
+        if ended || self.sim.scripts.take_leave_request() {
             event_loop.exit();
             return;
         }
