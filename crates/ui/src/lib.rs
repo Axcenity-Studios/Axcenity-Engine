@@ -16,6 +16,7 @@ mod dialogue_box;
 mod gamepad;
 mod hotbar;
 mod interact;
+pub mod kit;
 mod leaderboard;
 mod loading;
 mod overlay;

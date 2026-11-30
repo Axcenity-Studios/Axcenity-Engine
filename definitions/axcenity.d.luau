@@ -3065,6 +3065,8 @@ declare extern type ScreenGui extends Instance with
 	Class: string
 	--- The CSS identifier used to style this UI Instance.
 	Id: string
+	--- The UI kit theme it and everything inside it are drawn in: a built-in preset (Axcenity, Daylight, Midnight, Ember, Forest, Ocean, Candy, Arcade, Parchment, Terminal, Frost, Royal) or the name of a project's own `.theme-name` rule (`"Night Sky"` is `.theme-night-sky`). Inside it, the kit's component classes (`btn primary`, `card`, `progress`…) style elements. Empty uses the theme of the nearest ancestor that has one, and with none the kit doesn't apply. Set it from a script to switch the look at once.
+	Theme: string
 	--- If true, the UI in this ScreenGui is drawn.
 	Enabled: boolean
 	--- Fixed keeps positions and sizes as authored. Fit lays this ScreenGui out at DesignWidth by DesignHeight, then scales it uniformly so it stays proportional and inside the screen. Scale scales it the same way but lays it out over the whole screen, so elements anchored to an edge stay there.
@@ -3086,6 +3088,8 @@ declare extern type Frame extends Instance with
 	Class: string
 	--- The CSS identifier used to style this UI Instance.
 	Id: string
+	--- The UI kit theme it and everything inside it are drawn in: a built-in preset (Axcenity, Daylight, Midnight, Ember, Forest, Ocean, Candy, Arcade, Parchment, Terminal, Frost, Royal) or the name of a project's own `.theme-name` rule (`"Night Sky"` is `.theme-night-sky`). Inside it, the kit's component classes (`btn primary`, `card`, `progress`…) style elements. Empty uses the theme of the nearest ancestor that has one, and with none the kit doesn't apply. Set it from a script to switch the look at once.
+	Theme: string
 	--- The top-left position relative to the parent, in scale and pixel offsets.
 	Position: UDim2
 	--- The size relative to the parent, in scale and pixel offsets.
@@ -3451,6 +3455,8 @@ declare extern type ScrollingFrame extends Instance with
 	Class: string
 	--- The CSS identifier used to style this UI Instance.
 	Id: string
+	--- The UI kit theme it and everything inside it are drawn in: a built-in preset (Axcenity, Daylight, Midnight, Ember, Forest, Ocean, Candy, Arcade, Parchment, Terminal, Frost, Royal) or the name of a project's own `.theme-name` rule (`"Night Sky"` is `.theme-night-sky`). Inside it, the kit's component classes (`btn primary`, `card`, `progress`…) style elements. Empty uses the theme of the nearest ancestor that has one, and with none the kit doesn't apply. Set it from a script to switch the look at once.
+	Theme: string
 	--- The top-left position relative to the parent, in scale and pixel offsets.
 	Position: UDim2
 	--- The size of the window onto the canvas, relative to the parent, in scale and pixel offsets.
@@ -3716,6 +3722,8 @@ declare extern type BillboardGui extends Instance with
 	Class: string
 	--- The CSS identifier used to style this billboard.
 	Id: string
+	--- The UI kit theme it and everything inside it are drawn in: a built-in preset (Axcenity, Daylight, Midnight, Ember, Forest, Ocean, Candy, Arcade, Parchment, Terminal, Frost, Royal) or the name of a project's own `.theme-name` rule (`"Night Sky"` is `.theme-night-sky`). Inside it, the kit's component classes (`btn primary`, `card`, `progress`…) style elements. Empty uses the theme of the nearest ancestor that has one, and with none the kit doesn't apply. Set it from a script to switch the look at once.
+	Theme: string
 	--- If false, this billboard is not drawn.
 	Enabled: boolean
 	--- The on-screen size, in scale of the viewport plus a pixel offset.
