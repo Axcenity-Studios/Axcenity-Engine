@@ -76,10 +76,96 @@ pub fn add_character_packages_for(
 /// copied in or brought up to date; what `from` can't read is skipped.
 ///
 /// Character Studio's workspace calls it for its own folder, so it offers
-/// everything the engine ships.
+/// everything the engine ships, and nothing it has retired: the packages
+/// of a base model in [`axcenity_avatar::RETIRED_BASES`] (the realistic
+/// and stylized families an earlier build copied in) are taken out first
+/// ([`remove_retired_packages`]).
 pub fn add_character_packages(project: &Path, from: &Path) -> Result<Vec<String>, SaveError> {
+    remove_retired_packages(project)?;
     let (shipped, _, _) = Library::read(from);
     copy_packages(project, from, &shipped, |_| true, true)
+}
+
+/// Takes the base models the engine no longer ships
+/// ([`axcenity_avatar::RETIRED_BASES`]) out of `folder`'s library, with
+/// the items made only for them and the presets on them: their catalogue
+/// entries, and each top folder of the library that held nothing else
+/// (`realistic/`, `humanoid/`). Items and presets of other bases, and
+/// files the catalogue doesn't list outside those folders, are kept.
+/// Returns the IDs taken out. Only for a folder the engine keeps for
+/// itself (Character Studio's): a project's library keeps them, since
+/// its characters may be on them.
+pub fn remove_retired_packages(folder: &Path) -> Result<Vec<String>, SaveError> {
+    let root = folder.join(CHARACTER_LIBRARY_PATH);
+    let (library, catalogue, _) = Library::read(&root);
+    if catalogue.is_none() {
+        return Ok(Vec::new());
+    }
+    let retired = |base: &str| axcenity_avatar::RETIRED_BASES.contains(&base);
+    if !library.bases.keys().any(|id| retired(id)) {
+        return Ok(Vec::new());
+    }
+    let mut kept = Library::new();
+    let mut removed = Vec::new();
+    // The library paths of what is taken out and of what stays.
+    let (mut gone, mut staying) = (Vec::new(), Vec::new());
+    for (id, base) in &library.bases {
+        let path = library.manifest_path(id).unwrap_or_default().to_owned();
+        if retired(id) {
+            removed.push(id.clone());
+            gone.push(path);
+        } else {
+            staying.push(path.clone());
+            kept.add_base(path, base.clone());
+        }
+    }
+    for (id, item) in &library.items {
+        let path = library.manifest_path(id).unwrap_or_default().to_owned();
+        if !item.bases.is_empty() && item.bases.iter().all(|base| retired(base)) {
+            removed.push(id.clone());
+            gone.push(path);
+        } else {
+            staying.push(path.clone());
+            kept.add_item(path, item.clone());
+        }
+    }
+    for (id, preset) in &library.presets {
+        let path = library.preset_path(id).unwrap_or_default().to_owned();
+        if retired(&preset.base) {
+            removed.push(id.clone());
+            gone.push(path);
+        } else {
+            staying.push(path.clone());
+            // A preset read from the library has its block.
+            let _ = kept.add_preset(path, preset.clone());
+        }
+    }
+    let top = |path: &str| path.split('/').next().unwrap_or_default().to_owned();
+    let staying: std::collections::BTreeSet<String> = staying.iter().map(|p| top(p)).collect();
+    let mut folders: Vec<String> = gone
+        .iter()
+        .filter(|path| path.contains('/'))
+        .map(|path| top(path))
+        .filter(|folder| !folder.is_empty() && !staying.contains(folder))
+        .collect();
+    folders.sort();
+    folders.dedup();
+    for name in folders {
+        let path = root.join(&name);
+        if path.is_dir() {
+            fs::remove_dir_all(&path).map_err(SaveError::new(&path))?;
+        }
+    }
+    // A retired manifest in a folder something else keeps: just its file.
+    for path in &gone {
+        let file = root.join(path);
+        if file.is_file() {
+            fs::remove_file(&file).map_err(SaveError::new(&file))?;
+        }
+    }
+    let catalogue = root.join("catalogue.json");
+    fs::write(&catalogue, Catalogue::of(&kept).to_json()).map_err(SaveError::new(&catalogue))?;
+    Ok(removed)
 }
 
 /// [`add_character_packages`] for the bases and items `wanted` names, with
@@ -340,6 +426,70 @@ mod tests {
         let (library, _, _) = Library::read(&root);
         assert_eq!(&library.base(HUMAN).unwrap().label, label);
         assert_eq!(fs::read_to_string(&notes).unwrap(), "ours");
+        let _ = fs::remove_dir_all(&project);
+    }
+
+    /// Character Studio's folder from an earlier build held the realistic
+    /// and stylized families: copying the library takes them out (their
+    /// entries and folders), keeping the human base, its items and a file
+    /// of the folder's own.
+    #[test]
+    fn retired_families_are_taken_out_of_the_studios_folder() {
+        let project = temp("retired");
+        add_character_packages(&project, &shipped()).unwrap();
+        let root = project.join(CHARACTER_LIBRARY_PATH);
+        let (mut library, _, _) = Library::read(&root);
+        let human = library.base(HUMAN).unwrap().clone();
+        let bandeau = library.item("axcenity/human-bandeau").unwrap().clone();
+        let preset_id = library.presets.keys().next().unwrap().clone();
+        let preset = library.preset(&preset_id).unwrap().clone();
+        for (folder, id) in [
+            ("realistic", "axcenity/realistic"),
+            ("humanoid", "axcenity/stylized"),
+        ] {
+            fs::create_dir_all(root.join(folder).join("presets")).unwrap();
+            let mut base = human.clone();
+            base.id = id.to_owned();
+            base.family = folder.to_owned();
+            let manifest = format!("{folder}/Old.base.json");
+            fs::write(root.join(&manifest), base.to_json()).unwrap();
+            library.add_base(manifest, base);
+            let mut item = bandeau.clone();
+            item.id = format!("{id}-top");
+            item.bases = vec![id.to_owned()];
+            let manifest = format!("{folder}/Top.item.json");
+            fs::write(root.join(&manifest), item.to_json()).unwrap();
+            library.add_item(manifest, item);
+            let mut value: serde_json::Value = serde_json::from_str(&preset.to_json()).unwrap();
+            value["base"] = id.into();
+            value["preset"]["id"] = format!("{id}-preset").into();
+            let old = Description::from_json(&value.to_string()).unwrap();
+            let file = format!("{folder}/presets/old.preset.json");
+            fs::write(root.join(&file), old.to_json()).unwrap();
+            library.add_preset(file, old).unwrap();
+        }
+        fs::write(
+            root.join("catalogue.json"),
+            Catalogue::of(&library).to_json(),
+        )
+        .unwrap();
+        let notes = root.join("NOTES.txt");
+        fs::write(&notes, "ours").unwrap();
+        let (before, _, problems) = Library::read(&root);
+        assert!(problems.is_empty(), "{problems:?}");
+        assert_eq!(before.bases.len(), 3);
+
+        add_character_packages(&project, &shipped()).unwrap();
+        let (after, _, problems) = Library::read(&root);
+        assert!(problems.is_empty(), "{problems:?}");
+        let (whole, _, _) = Library::read(&shipped());
+        assert_eq!(after, whole);
+        assert!(!root.join("realistic").exists());
+        assert!(!root.join("humanoid").exists());
+        assert!(root.join("human").is_dir());
+        assert_eq!(fs::read_to_string(&notes).unwrap(), "ours");
+        // Nothing left to take out.
+        assert!(remove_retired_packages(&project).unwrap().is_empty());
         let _ = fs::remove_dir_all(&project);
     }
 }
