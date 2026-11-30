@@ -92,6 +92,7 @@ mod ownership;
 mod physical;
 mod players;
 mod profile;
+mod progress;
 mod prompt;
 mod query;
 mod random;

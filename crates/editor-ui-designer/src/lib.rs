@@ -335,6 +335,16 @@ pub enum DesignerAction {
     },
     /// Opens the script at `path` with the cursor on `line`.
     OpenScript { path: String, line: usize },
+    /// Writes `code` (`what` it is, for Output) at the end of the
+    /// LocalScript of the element's ScreenGui, as [`AddHandler`](Self::AddHandler)
+    /// does, and opens it with the cursor on its line `line` (from 1): a
+    /// ProgressBar's tracking code (`links::progress_snippets`).
+    AddCode {
+        id: InstanceId,
+        what: String,
+        code: String,
+        line: usize,
+    },
     /// Puts a UI kit component (`components.rs`, named `name`) in
     /// `parent`, pasted from `clipboard`, as one undo step. With `theme`,
     /// that ScreenGui gets that Theme in the same step, because nothing

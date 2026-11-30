@@ -663,6 +663,12 @@ impl EditorApp {
                 DesignerAction::AddHandler { id, event, body } => {
                     self.add_ui_handler(id, &event, body.as_deref())
                 }
+                DesignerAction::AddCode {
+                    id,
+                    what,
+                    code,
+                    line,
+                } => self.add_ui_code(id, &what, &code, line),
                 DesignerAction::OpenScript { path, line } => self.open_script(&path, Some(line)),
                 DesignerAction::InsertComponent {
                     parent,

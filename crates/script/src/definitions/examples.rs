@@ -734,6 +734,30 @@ music:Play()"#,
 end)"#,
     ),
     (
+        "ProgressBar.Track",
+        r#"local loading = script.Parent.Loading
+local tracker = loading.Bar:Track({"Map", "Sounds", "Players"}, loading.Status)
+tracker:Run({
+	{"Map", function() task.wait(1) end},
+	{"Sounds", function() task.wait(0.5) end},
+	{"Players", function() task.wait(0.5) end},
+})
+loading.Visible = false"#,
+    ),
+    (
+        "ProgressBar.Bind",
+        r#"local humanoid = game.Players.LocalPlayer.Character:WaitForChild("Humanoid")
+script.Parent.HealthBar:Bind(humanoid, "Health", "MaxHealth")"#,
+    ),
+    (
+        "ProgressBar.Watch",
+        r#"local coinCollected = game.ReplicatedStorage.CoinCollected
+local tracker = script.Parent.Coins:Watch(coinCollected.OnClientEvent, 10)
+tracker.Completed:Connect(function()
+	print("All coins found!")
+end)"#,
+    ),
+    (
         "Lighting.TransitionToPreset",
         r#"local Lighting = game:GetService("Lighting")
 -- A storm rolls in over half a minute, then clears.
