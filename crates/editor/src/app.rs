@@ -2283,6 +2283,10 @@ impl EditorApp {
             self.apply_ui_drag(edit);
             ctx.request_repaint();
         }
+        if output.drag_cancelled {
+            self.cancel_drag();
+            ctx.request_repaint();
+        }
         if let Some(rect) = self.viewport_rect {
             self.tool_panel(ctx, rect);
         }

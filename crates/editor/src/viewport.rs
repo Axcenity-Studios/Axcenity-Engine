@@ -204,6 +204,9 @@ pub struct ViewportOutput {
     pub ui_drag: Option<UiDragEdit>,
     /// True on the frame a drag is let go, which ends that drag's undo step.
     pub drag_released: bool,
+    /// True on the frame Escape stops a drag: its undo step is taken back,
+    /// so what it moved goes back where it was.
+    pub drag_cancelled: bool,
     /// Where something dragged from another panel (an asset) would land,
     /// while it's over the viewport.
     pub drop: Option<DropTarget>,
@@ -742,6 +745,20 @@ struct DragInput {
     edit: Option<DragEdit>,
     ui_edit: Option<UiDragEdit>,
     released: bool,
+    /// Escape stopped the drag: what it moved goes back.
+    cancelled: bool,
+}
+
+/// The left button as [`Viewport::track_left_press`] sees it this frame.
+#[derive(Clone, Copy, Debug)]
+struct LeftPress {
+    /// The left button went down over the view and is the only one held,
+    /// so a drag may grab what's under the mouse.
+    only_left: bool,
+    /// Escape was pressed: a drag under way is cancelled.
+    cancel: bool,
+    /// The editor's window has the focus.
+    focused: bool,
 }
 
 pub struct Viewport {
@@ -763,6 +780,9 @@ pub struct Viewport {
     speed_changed_at: Option<f64>,
     /// What's being dragged, if anything.
     drag: Option<Dragging>,
+    /// The left button went down over the view (a press egui reported) and
+    /// nothing has ended it since: see [`Self::track_left_press`].
+    left_press: bool,
     /// The ParticleEmitters' particles, shown while editing and during Play.
     particles: Particles,
     /// True from the left button going down with a terrain brush until
@@ -908,6 +928,7 @@ impl Viewport {
             opening: false,
             speed_changed_at: None,
             drag: None,
+            left_press: false,
             spline_drag: None,
             spline_press: false,
             handle_drag: None,
@@ -1952,6 +1973,7 @@ impl Viewport {
             drag: drag.edit,
             ui_drag: drag.ui_edit,
             drag_released: drag.released || spline_released,
+            drag_cancelled: drag.cancelled,
             drop,
             terrain,
             surface,
