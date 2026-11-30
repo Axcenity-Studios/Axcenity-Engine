@@ -433,6 +433,7 @@ impl ScenePipeline {
             no_ray_shadows,
             ray_reflections: None,
             screen_reflections: None,
+            camera_probe: None,
             no_ray_reflections,
             weather_field,
             weather_field_capacity,
@@ -770,7 +771,22 @@ impl ScenePipeline {
         ) {
             self.bind_frame();
         }
-        // So are the reflection probes, each only when it's new.
+        // The camera's reflection probe (renderer/camera_probe.rs) is drawn
+        // with the scene's pipelines, so at its samples a pixel.
+        let samples = self.frame_targets.samples;
+        let camera_probe = self.graphics.camera_reflection_probe;
+        if camera_probe != self.camera_probe.is_some()
+            || self
+                .camera_probe
+                .as_ref()
+                .is_some_and(|probe| probe.samples != samples)
+        {
+            self.camera_probe = camera_probe
+                .then(|| Box::new(camera_probe::CameraProbe::new(&self.device, samples)));
+            self.bind_frame();
+        }
+        // So are the reflection probes, each only when it's new, with a
+        // layer kept for the camera's.
         if self.probes.prepare(
             (&self.device, &self.queue),
             &self.environment,
@@ -779,10 +795,29 @@ impl ScenePipeline {
             (
                 self.graphics.reflection_quality,
                 self.capabilities.max_texture_size,
+                camera_probe,
             ),
         ) {
             self.bind_frame();
         }
+        // Which of its faces are drawn this frame, and the cube it shows.
+        let probe_plan = match &mut self.camera_probe {
+            Some(probe) => {
+                let plan = probe
+                    .schedule
+                    .plan(list.camera.position, self.probes.camera_layer());
+                if plan.as_ref().is_some_and(|plan| plan.filter_face.is_some())
+                    && let Some((array, _)) = self.probes.array(self.graphics.reflection_quality)
+                {
+                    probe.keep_filtered_like(&self.device, array);
+                }
+                if let Some(raw) = probe.schedule.raw() {
+                    self.probes.show_camera_probe(raw);
+                }
+                plan
+            }
+            None => None,
+        };
         // And the light probe volumes, each only when it's new, with the
         // camera's own grids of probes, out to the rays' reach, while ray
         // traced GI is on.
@@ -1220,6 +1255,18 @@ impl ScenePipeline {
         let cascade_drawn = self.schedule_cascades(list, &mut frame_uniform, aspect);
         self.queue
             .write_buffer(&self.frame_buffer, 0, bytemuck::bytes_of(&frame_uniform));
+        // Each face of the camera's reflection probe drawn this frame sees
+        // the frame from its own camera.
+        if let (Some(plan), Some(probe)) = (&probe_plan, &self.camera_probe) {
+            for face in plan.faces.clone() {
+                let uniform = camera_probe::face_uniform(&frame_uniform, plan.center, face);
+                self.queue.write_buffer(
+                    &probe.uniforms[face as usize],
+                    0,
+                    bytemuck::bytes_of(&uniform),
+                );
+            }
+        }
         // The sun's cascades, then the spot lights' views, then the point
         // lights' faces.
         let shadow_views = frame_uniform
@@ -1481,6 +1528,38 @@ impl ScenePipeline {
             self.temporal
                 .bind_previous(&self.device, self.posing.previous());
         }
+        cpu.lap(CpuSection::Posing);
+        // The camera's reflection probe's faces this frame: what each sees
+        // of the solid items that aren't posed, painted plants or too small
+        // to show. Their instances go after the shadow views'.
+        let probe_faces = probe_plan.as_ref().map(|plan| {
+            let (meshes, custom_meshes) = (&self.meshes, &self.custom_meshes);
+            let bounds = |mesh, skin: Option<&Skin>| item_bounds(meshes, custom_meshes, mesh, skin);
+            let wanted = camera_probe::probe_draws(&draws, plan.center, bounds);
+            camera_probe::plan_faces(
+                (list, &draws, &uses),
+                plan.faces.clone(),
+                plan.center,
+                &wanted,
+                bounds,
+            )
+        });
+        cpu.lap(CpuSection::CameraProbe);
+        // Each face's draws are marked for the foliage table along with the
+        // shadow views' casters, as views of their own.
+        let shadow_view_count = view_casters.len();
+        for (_, plan) in probe_faces.iter().flatten() {
+            view_casters.push(lighting::ViewCasters {
+                instances: plan.instances.clone(),
+                groups: plan
+                    .batches
+                    .iter()
+                    .map(|batch| ((batch.mesh, None), batch.instances.clone()))
+                    .collect(),
+                still_groups: 0,
+                left_out: 0,
+            });
+        }
         // Plants with packed data per corner (foliage W3b): each instance
         // and caster drawn with one gets its corners' place in the table.
         {
@@ -1492,6 +1571,11 @@ impl ScenePipeline {
                 |key| gpu_mesh_in(meshes, custom_meshes, key),
             );
         }
+        let probe_face_instances: Vec<Vec<Vec<InstanceRaw>>> = view_casters
+            .split_off(shadow_view_count)
+            .into_iter()
+            .map(|view| view.instances)
+            .collect();
         if self.foliage.generation != self.foliage_generation {
             self.foliage_generation = self.foliage.generation;
             posed_remade = true;
@@ -1515,6 +1599,26 @@ impl ScenePipeline {
             casters_by_view.push((groups, view.left_out, view.still_groups));
             pieces.extend(view.instances.iter().map(Vec::as_slice));
             instance_count += view.instances.iter().map(Vec::len).sum::<usize>() as u32;
+        }
+        // Then each of the camera's reflection probe's faces'.
+        let mut face_draws = Vec::new();
+        for ((face, plan), face_instances) in
+            probe_faces.iter().flatten().zip(&probe_face_instances)
+        {
+            let first = instance_count;
+            face_draws.push(camera_probe::FaceDraws {
+                face: *face,
+                batches: plan
+                    .batches
+                    .iter()
+                    .map(|batch| Batch {
+                        instances: batch.instances.start + first..batch.instances.end + first,
+                        ..batch.clone()
+                    })
+                    .collect(),
+            });
+            pieces.extend(face_instances.iter().map(Vec::as_slice));
+            instance_count += face_instances.iter().map(Vec::len).sum::<usize>() as u32;
         }
         self.ensure_instance_capacity(instance_count as usize);
         write_pieces(&self.queue, &self.instance_buffer, &pieces);
@@ -2310,6 +2414,14 @@ impl ScenePipeline {
         // The sky's clouds, for the scene's sky pass to lay over its sky.
         mark(&mut encoder, FramePass::Clouds);
         self.cloud_trace.draw(&mut encoder);
+        // The camera's reflection probe's faces, drawn and filtered into
+        // its layer before the scene reflects it.
+        mark(&mut encoder, FramePass::CameraProbe);
+        let probe_drawn = probe_plan.is_some();
+        if let Some(plan) = &probe_plan {
+            encoder.part("camera probe");
+            self.draw_camera_probe(&mut encoder, plan, &face_draws, snow_caps);
+        }
         encoder.part("scene");
         mark(&mut encoder, FramePass::Scene);
         let emitter_draws = self
@@ -2725,6 +2837,7 @@ impl ScenePipeline {
                     self.volumetric_fog.is_some(),
                     self.gpu_particles.is_some(),
                     self.cloud_trace.traced(),
+                    probe_drawn,
                     true,
                     true,
                     turned.drawn || ui_drawn,
@@ -2830,7 +2943,7 @@ impl ScenePipeline {
     /// or the depth and normal prepass (`kind`): its pipeline, its material
     /// or terrain binding, and its mesh, which is returned. `None` skips
     /// it: a caller's mesh with broken data was never uploaded.
-    fn bind_batch(
+    pub(super) fn bind_batch(
         &self,
         pass: &mut wgpu::RenderPass<'_>,
         batch: &Batch,
@@ -3010,13 +3123,13 @@ impl ScenePipeline {
             (None, None) => &self.no_ray_reflections,
         };
         // Compute layouts (volumetric fog's) leave the foliage table out.
-        let bind = |layout, prepass_depth, occlusion, foliage| {
+        let bind_with = |frame_buffer, layout, prepass_depth, occlusion, foliage| {
             create_frame_bind_group(
                 &self.device,
                 layout,
                 foliage,
                 [
-                    &self.frame_buffer,
+                    frame_buffer,
                     &self.light_buffer,
                     &self.tile_buffer,
                     self.posing.posed(),
@@ -3042,7 +3155,33 @@ impl ScenePipeline {
                 ],
             )
         };
+        let bind = |layout, prepass_depth, occlusion, foliage| {
+            bind_with(
+                &self.frame_buffer,
+                layout,
+                prepass_depth,
+                occlusion,
+                foliage,
+            )
+        };
         let foliage = Some(self.foliage.buffer());
+        // The camera's reflection probe's faces read nothing of the
+        // camera's screen.
+        let probe_groups = self.camera_probe.as_ref().map(|probe| {
+            probe
+                .uniforms
+                .iter()
+                .map(|uniform| {
+                    bind_with(
+                        uniform,
+                        &self.frame_layout,
+                        &self.no_prepass_depth_view,
+                        &self.no_occlusion_view,
+                        foliage,
+                    )
+                })
+                .collect::<Vec<_>>()
+        });
         self.frame_bind_group = bind(&self.frame_layout, prepass_depth, occlusion, foliage);
         self.prepass_frame_bind_group = bind(
             &self.frame_layout,
@@ -3076,6 +3215,11 @@ impl ScenePipeline {
             .map(|pass| self.frame_subset(&pass.frame_layout, &ray_gi::FRAME_BINDINGS));
         if let Some(pass) = &mut self.ray_reflections {
             pass.frame_group = ray_reflections_group;
+        }
+        if let Some(groups) = probe_groups
+            && let Some(probe) = &mut self.camera_probe
+        {
+            probe.groups = groups;
         }
         #[cfg(feature = "debug-views")]
         self.bind_path_tracer();
@@ -3280,7 +3424,8 @@ impl ScenePipeline {
             sun_shadows: self.shadow_map.as_ref().map_or(0, |map| map.bytes),
             lamp_shadows: shadow_bytes - self.shadow_map.as_ref().map_or(0, |map| map.bytes),
             sky: self.environment.bytes() + self.cloud_trace.bytes(),
-            reflection_probes: self.probes.bytes(),
+            reflection_probes: self.probes.bytes()
+                + self.camera_probe.as_ref().map_or(0, |probe| probe.bytes),
             global_illumination: self.realtime_gi.as_ref().map_or(0, |gi| gi.bytes())
                 + self.ray_gi.as_ref().map_or(0, |gi| gi.bytes())
                 + self.soft_scene.as_ref().map_or(0, |soft| soft.bytes()),
