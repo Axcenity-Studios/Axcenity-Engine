@@ -153,6 +153,11 @@ impl Cluster {
         }
     }
 
+    /// The group's items, whose address names the group while it's kept.
+    pub(super) fn items(&self) -> &Arc<[DrawItem]> {
+        &self.items
+    }
+
     /// What a ray finds on each item (`surface_of`), worked out the first
     /// time it's asked for. `texture_colors` is the ray traced scene's
     /// table of each texture's average color.

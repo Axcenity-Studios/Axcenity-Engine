@@ -97,6 +97,7 @@ mod ray_groups;
 mod ray_reflections;
 mod ray_shadows;
 mod ray_soft;
+mod ray_still_cache;
 mod ray_sway;
 mod ray_tracing;
 mod realtime_gi;
