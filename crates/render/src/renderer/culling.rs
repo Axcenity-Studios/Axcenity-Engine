@@ -32,6 +32,11 @@ impl Frustum {
         Self { planes }
     }
 
+    /// Its planes: unit normal and offset, inside where `normal · p + offset >= 0`.
+    pub(super) fn planes(&self) -> [Vec4; 6] {
+        self.planes
+    }
+
     /// False only when `sphere` is wholly outside. A sphere that isn't a
     /// number (NaN) counts as touching, so nothing is culled by mistake.
     pub(super) fn touches(&self, (center, radius): Sphere) -> bool {

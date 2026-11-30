@@ -2269,6 +2269,7 @@ pub fn class_icon(class: ClassName) -> &'static str {
         ClassName::ScatterRule => icons::TREE_STRUCTURE,
         ClassName::Biome => icons::MOUNTAINS,
         ClassName::TerrainPath => icons::PATH,
+        ClassName::GrassLayer => icons::PLANT,
         ClassName::BuildingGenerator => icons::BUILDINGS,
         ClassName::ThirdPersonController => icons::PERSON_SIMPLE_WALK,
         ClassName::FirstPersonController => icons::EYE,
@@ -2381,6 +2382,7 @@ pub fn class_color(class: ClassName, visuals: &egui::Visuals) -> Color32 {
         ClassName::Terrain
         | ClassName::TerrainLayer
         | ClassName::ScatterRule
+        | ClassName::GrassLayer
         | ClassName::Biome => pick((140, 200, 110), (60, 125, 35)),
         ClassName::ThirdPersonController
         | ClassName::FirstPersonController
