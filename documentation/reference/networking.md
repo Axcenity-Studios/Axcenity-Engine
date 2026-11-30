@@ -7,7 +7,7 @@ samples: [remote, streaming]
 
 # Multiplayer and networking
 
-Multiplayer works on a local network and between friends who connect directly. It isn't ready for public internet servers: connections aren't encrypted or authenticated yet, and there's no matchmaking or relay.
+Games are hosted on one player's computer (a listen server) or on a dedicated server. Connections over the internet are encrypted and authenticated; players reach a host by address, a join link, a relay's join code, or through Steam. There's no matchmaking. A step-by-step guide: [Multiplayer: host on a player's computer](../learn/multiplayer.md).
 
 ## How it works
 
@@ -24,8 +24,9 @@ The **server** owns the game: it runs Scripts and physics and sends each player 
 | The player | `axcenity-player --host <project>` | `axcenity-player --join 192.168.1.20:47800 <project>` |
 | A dedicated server | `axcenity-server <project>` (no window, graphics or audio) | — |
 | A script | `NetworkService:Host()` | `NetworkService:Join()`, or find games with `NetworkService:FindLanGames()` |
+| Steam (with a Steam App ID) | the same | an invite, **Join Game** in the friends list, `steam-lobby:<id>` or `steam:<SteamID64>` |
 
-Games use UDP port **47800**, and **47801** to find games on the local network. `--password` protects a game. `NetworkService.ConnectionFailed` says why a join failed.
+Games use UDP and TCP port **47800**, and **47801** to find games on the local network; a game hosted on Steam needs no port. `--password` protects a game. `NetworkService:GetJoinInfo()` says what players join with, `NetworkService.ConnectionFailed` why a join failed, and on Steam `NetworkService:InviteFriends()` opens Steam's invite dialog.
 
 ## Testing in the editor
 
@@ -41,6 +42,6 @@ Set **Clients** (1 to 8) in the Home tab's Game group before Play to run several
 
 **Partly built, off to start.** With `Workspace.StreamingEnabled` on, each player has only the part of the world near them: the server sends what's within `Workspace.StreamingTargetRadius`, and their device frees what's far away, including its GPU copies, and lets far physics sleep. Scripts check `Instance.StreamingState` and wait for `Instance.StreamedIn`, or ask for an area with `Player:RequestStreamAroundAsync()`. A Model's `Model.ModelStreamingMode` keeps it whole (Atomic) or always loaded (Persistent).
 
-> **Known limits.** No encryption or connect tokens: LAN and trusted direct play only. No relay, matchmaking, lag compensation or replays. Tested with 8 players; larger LAN games haven't been measured. A RemoteEvent message that arrives before a handler is connected is dropped.
+> **Known limits.** No matchmaking and no public relay (anyone can run `axcenity-relay`). When the host leaves, the game ends for everyone. A RemoteEvent message that arrives before a handler is connected is dropped.
 
 More: [Networking](https://github.com/PaulJanota/Axcenity-Engine/blob/main/wiki/Engine-Systems/Networking.md) and [World streaming](https://github.com/PaulJanota/Axcenity-Engine/blob/main/wiki/Engine-Systems/World-Streaming.md) in the engineering wiki.

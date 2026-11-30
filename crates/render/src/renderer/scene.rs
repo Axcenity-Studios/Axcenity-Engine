@@ -3281,6 +3281,11 @@ impl ScenePipeline {
                 .as_ref()
                 .filter(|_| self.time_gpu)
                 .map_or([None; RayStep::COUNT], gpu_timer::GpuTimer::last_ray_steps),
+            ray_cpu_times: self
+                .ray_scene
+                .as_ref()
+                .and_then(|scene| scene.cpu_steps)
+                .map_or([None; RayCpuStep::COUNT], |times| times.map(Some)),
             cascade_casters: counts.cascade_casters,
             cascade_triangles: counts.cascade_triangles,
             cascade_draws: counts.cascade_draws,

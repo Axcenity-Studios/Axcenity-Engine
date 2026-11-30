@@ -2201,6 +2201,7 @@ impl Writer {
                 self.line(format!("NetworkService:Join({address})"));
             }
             BlockKind::LeaveGame => self.line("NetworkService:Disconnect()".to_owned()),
+            BlockKind::InviteSteamFriends => self.line("NetworkService:InviteFriends()".to_owned()),
             BlockKind::SetNetworkOwner { target: t, owner } => {
                 let owner = self.expression(owner)?;
                 self.line(format!("{}:SetNetworkOwner({owner})", self.target(t)?));
