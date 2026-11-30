@@ -394,7 +394,7 @@ pub(super) const HOLES: &str = "hidden skin showing";
 /// The lower layers the gate checks under whatever else is worn: the
 /// human base's cut underwear. A lower layer never comes through an upper
 /// one where the upper one covers it at rest.
-const UNDER: [&str; 2] = ["BoxerBriefs", "Bandeau"];
+const UNDER: [&str; 4] = ["BoxerBriefs", "Bandeau", "Briefs", "Bralette"];
 
 /// The cover each garment of `garments` gives at rest: (garment name,
 /// covered body corners), and for each lower layer worn ([`UNDER`]) and
@@ -792,7 +792,8 @@ fn human_clothes_cover_the_human_cast() {
         failures.len()
     );
     // First measured on 2026-11-24, as open defects of drafts. The cut
-    // underwear (boxer briefs, bandeau) has none in any pose. The MakeHuman
+    // underwear (boxer briefs, bandeau; since 2026-11-30 the feminine
+    // frame's briefs and bralette too) has none in any pose. The MakeHuman
     // outfits are as their authors fitted them: the women's T-shirt and
     // jeans let a few corners of skin through, 2 mm at rest on the heavy
     // and muscular bodies and up to 9 mm in the stride; the men's shirt
@@ -818,6 +819,11 @@ fn human_clothes_cover_the_human_cast() {
     // moving the joints their shapes move (the old body's hands and arms,
     // `Corner::bones`), the men's walk fell from 4 bodies and 4.25 mm to
     // one and 1.58 mm, and hidden skin showing in the stride to 32.04 mm.
+    // The same day the feminine frame's bandeau gave way to a bralette,
+    // whose band is narrower: the bare body (in its underwear) hides less,
+    // so more of what the women's outfit hides is checked, and one corner
+    // of its back, between the shoulder blades, shows by 3.17 mm on the
+    // old woman in the T-pose (a defect of the outfit the bandeau masked).
     let known = [
         ("FemaleCasualsuit01", "rest", 3, 0.00208),
         ("FemaleCasualsuit01", "TPose", 5, 0.00229),
@@ -826,6 +832,7 @@ fn human_clothes_cover_the_human_cast() {
         ("MaleCasualsuit01", "TPose", 1, 0.00100),
         ("MaleCasualsuit01", "Walk@18", 1, 0.00158),
         ("hidden skin showing", "rest", 8, 0.03450),
+        ("hidden skin showing", "TPose", 1, 0.00317),
         ("hidden skin showing", "Walk@18", 24, 0.03204),
     ]
     .map(|(garment, pose, cases, worst)| Known {
@@ -975,9 +982,17 @@ const fn known(garment: &'static str, pose: &'static str, cases: usize, worst: f
 /// suit 1.76 to 8.44 mm, the sport suit 1.76 to 7.43 mm) and two garments
 /// gained a record of 1 and 2 mm. The shoulders now sit on the chest as
 /// the library's do; the garments are as they were.
+/// 2026-11-30: the feminine frame wears briefs and a bralette in place of
+/// the boxer briefs and the bandeau, which cover less, so the bare body
+/// hides less and more of the skin the outfits' own files hide is checked:
+/// three outfits show hidden skin the boxer briefs had covered (the harem
+/// pants, the jean shorts, the women's second casual suit, at the legs in
+/// the stride), and the fisherman's sweater, whose hem the boxer briefs
+/// came through, lets the briefs through instead, a little farther. Those
+/// records moved over; four others fell.
 /// Lower these as items improve; never raise one to pass an item.
 #[rustfmt::skip]
-const WARDROBE_KNOWN: [Known; 120] = [
+const WARDROBE_KNOWN: [Known; 125] = [
     known("ArmsleeveFishnetLarge", "Walk@18", 5, 0.00284),
     known("ArmsleeveFishnetMedium", "Walk@18", 5, 0.00284),
     known("ArmsleeveFishnetSmall", "Walk@18", 5, 0.00284),
@@ -985,9 +1000,10 @@ const WARDROBE_KNOWN: [Known; 120] = [
     known("ArmsleeveWhiteM", "Walk@18", 5, 0.00284),
     known("ArmsleeveWhiteS", "Walk@18", 5, 0.00284),
     known("BodiceStyleTop: hidden skin showing", "rest", 1, 0.00145),
-    known("BoxerBriefs through SweaterFisherman", "TPose", 3, 0.00769),
-    known("BoxerBriefs through SweaterFisherman", "Walk@18", 5, 0.00790),
-    known("BoxerBriefs through SweaterFisherman", "rest", 3, 0.00769),
+    known("BoxerBriefs through SweaterFisherman", "Walk@18", 2, 0.00260),
+    known("Briefs through SweaterFisherman", "TPose", 2, 0.00986),
+    known("Briefs through SweaterFisherman", "Walk@18", 3, 0.01204),
+    known("Briefs through SweaterFisherman", "rest", 2, 0.00986),
     known("CamisoleTop", "TPose", 4, 0.00754),
     known("CamisoleTop", "Walk@18", 6, 0.01261),
     known("CamisoleTop", "rest", 2, 0.00345),
@@ -999,16 +1015,16 @@ const WARDROBE_KNOWN: [Known; 120] = [
     known("CargoPants", "rest", 1, 0.00140),
     known("CrudeMaleShirt", "TPose", 1, 0.00104),
     known("CrudeMaleShirt", "Walk@18", 5, 0.00302),
-    known("CrudeMaleShirt: hidden skin showing", "Walk@18", 6, 0.00731),
+    known("CrudeMaleShirt: hidden skin showing", "Walk@18", 4, 0.00453),
     known("Crudefemaletshirt: hidden skin showing", "Walk@18", 6, 0.00598),
     known("FemaleCasualsuit01", "TPose", 2, 0.00206),
     known("FemaleCasualsuit01", "Walk@18", 3, 0.00844),
     known("FemaleCasualsuit01", "rest", 2, 0.00181),
-    known("FemaleCasualsuit01: hidden skin showing", "Walk@18", 3, 0.02173),
+    known("FemaleCasualsuit01: hidden skin showing", "Walk@18", 3, 0.00832),
     known("FemaleCasualsuit02", "TPose", 3, 0.02364),
     known("FemaleCasualsuit02", "Walk@18", 3, 0.02882),
     known("FemaleCasualsuit02", "rest", 3, 0.02364),
-    known("FemaleCasualsuit02: hidden skin showing", "Walk@18", 3, 0.00811),
+    known("FemaleCasualsuit02: hidden skin showing", "Walk@18", 3, 0.02115),
     known("FemaleElegantsuit01", "TPose", 3, 0.00330),
     known("FemaleElegantsuit01", "Walk@18", 3, 0.00281),
     known("FemaleElegantsuit01", "rest", 3, 0.00337),
@@ -1021,11 +1037,12 @@ const WARDROBE_KNOWN: [Known; 120] = [
     known("FemaleSportsuit01", "TPose", 2, 0.00206),
     known("FemaleSportsuit01", "Walk@18", 2, 0.00743),
     known("FemaleSportsuit01", "rest", 2, 0.00181),
-    known("FemaleSportsuit01: hidden skin showing", "Walk@18", 3, 0.02858),
+    known("FemaleSportsuit01: hidden skin showing", "Walk@18", 3, 0.02651),
     known("FemaleTop01", "TPose", 3, 0.01935),
     known("FemaleTop01", "Walk@18", 3, 0.01574),
     known("FemaleTop01", "rest", 3, 0.01612),
     known("JeanShorts", "Walk@18", 2, 0.00136),
+    known("JeanShorts: hidden skin showing", "Walk@18", 3, 0.00942),
     known("LegWarmerSocks", "TPose", 3, 0.00183),
     known("LegWarmerSocks", "Walk@18", 3, 0.00183),
     known("LegWarmerSocks", "rest", 3, 0.00183),
@@ -1058,6 +1075,9 @@ const WARDROBE_KNOWN: [Known; 120] = [
     known("PantsHarem", "TPose", 5, 0.00507),
     known("PantsHarem", "Walk@18", 5, 0.00759),
     known("PantsHarem", "rest", 5, 0.00507),
+    known("PantsHarem: hidden skin showing", "TPose", 1, 0.01156),
+    known("PantsHarem: hidden skin showing", "Walk@18", 3, 0.02957),
+    known("PantsHarem: hidden skin showing", "rest", 1, 0.01156),
     known("PantsWool", "TPose", 1, 0.00135),
     known("PantsWool", "Walk@18", 3, 0.01324),
     known("PantsWool", "rest", 1, 0.00135),
@@ -1101,9 +1121,9 @@ const WARDROBE_KNOWN: [Known; 120] = [
 ];
 
 /// Paul's test of 2026-11-25: the human base's underwear came through its
-/// outfits. Worn alone the briefs and the bandeau are drawn whole; under
-/// an outfit neither is drawn at all, on every body of the human cast (a
-/// top takes the bandeau's place and a bottom the briefs': `Slot::hidden_by`),
+/// outfits. Worn alone the underwear is drawn whole; under an outfit none
+/// of it is drawn at all, on every body of the human cast (a top takes the
+/// bralette's place and a bottom the briefs': `Slot::hidden_by`),
 /// and the socks of the shoes are cut where the jeans cover them.
 #[test]
 fn the_human_bases_underwear_is_not_drawn_under_an_outfit() {
@@ -1136,7 +1156,7 @@ fn the_human_bases_underwear_is_not_drawn_under_an_outfit() {
         };
         let alone = triangles(&[shoes]);
         let dressed = triangles(&[shoes, suit]);
-        for name in ["BoxerBriefs", "Bandeau"] {
+        for name in UNDER {
             let Some(whole) = alone(name) else {
                 continue;
             };

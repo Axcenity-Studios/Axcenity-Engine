@@ -671,6 +671,9 @@ def cut_items():
          underwear.boxer_briefs, None),
         ("Bandeau", "bandeau", manifests.BANDEAU, "Bandeau top", "underwear_top", underwear.bandeau,
          "Frame_Feminine"),
+        ("Briefs", "briefs", manifests.BRIEFS, "Briefs", "underwear_bottom", underwear.briefs, "Frame_Feminine"),
+        ("Bralette", "bralette", manifests.BRALETTE, "Bralette", "underwear_top", underwear.bralette,
+         "Frame_Feminine"),
     )
 
 
@@ -697,8 +700,7 @@ def write_cut_item(root, spec, build, joints, body_points, body_groups, body_sha
             move = Vector((offset[0], -offset[2], offset[1]))
             at[bone] = (head + move, tail + move, parent)
     garment = make(on, triangles, body_groups, at)
-    mi, mj, mt = garment["mix"]
-    garment["points"] = body_points[mi] * (1 - mt) + body_points[mj] * mt + garment["offset"]
+    garment["points"] = underwear.mixed(garment["mix"], body_points) + garment["offset"]
     shapes = {}
     for shape, moves in body_shapes.items():
         if shape in build.expressions:
