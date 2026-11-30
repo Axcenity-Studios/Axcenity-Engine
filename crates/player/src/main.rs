@@ -1690,6 +1690,10 @@ impl App {
                     u64::from(stats.ray_tracing.groups_built),
                 ),
                 (
+                    "ray groups taken whole",
+                    u64::from(stats.ray_tracing.groups_reused),
+                ),
+                (
                     "ray meshes built",
                     u64::from(stats.ray_tracing.meshes_built),
                 ),
