@@ -361,6 +361,7 @@ impl ApplicationHandler for App {
                 } else if pressed
                     && key == Some(KeyCode::Slash)
                     && axcenity_ui::chat_enabled(&self.sim.world)
+                    && !self.sim.scripts.menu_open()
                 {
                     // `/` opens the chat (Phase 67).
                     self.chat_typing = Some(String::new());

@@ -323,6 +323,7 @@ pub(super) fn command_category(command: &Command) -> Category {
         | Command::TerrainTool(_)
         | Command::TerrainStudio
         | Command::ModelStudio
+        | Command::TreeStudio
         | Command::Scatter
         | Command::Constraint(_)
         | Command::RibbonTab(_) => Category::Tool,
@@ -333,7 +334,7 @@ pub(super) fn command_category(command: &Command) -> Category {
 
 /// The panels that are tools of their own (editors, studios, monitors),
 /// rather than the Explorer, Properties, Console and Assets.
-const TOOL_PANES: [Pane; 26] = [
+const TOOL_PANES: [Pane; 27] = [
     Pane::Animation,
     Pane::UiDesigner,
     Pane::Terrain,
@@ -352,6 +353,7 @@ const TOOL_PANES: [Pane; 26] = [
     Pane::Sequencer,
     Pane::Tests,
     Pane::ModelStudio,
+    Pane::TreeStudio,
     Pane::ObjectViewer,
     Pane::Effect,
     Pane::CharacterStudio,
@@ -433,6 +435,7 @@ fn command_description(command: &Command) -> String {
         Command::Solid(action) => action.hover(),
         Command::TerrainTool(tool) => tool.hint(),
         Command::ViewMode(mode) => mode.hint(),
+        Command::PlayIn(mode) => mode.hint(),
         Command::Tool(tool) => return tool_description(*tool),
         Command::EditPivot => {
             "Move or rotate the selected Part's or Model's pivot point without moving the object."
@@ -556,6 +559,10 @@ fn command_description(command: &Command) -> String {
             "Paint a mix of plants, props and models onto terrain, each with its size, share and collide."
         }
         Command::ModelStudio => "Make and edit models: meshes, UVs, painting, sculpting and rigs.",
+        Command::InsertTree(species) => return species.description().to_owned(),
+        Command::TreeStudio => {
+            "Shape trees: species, size, branches, bark, leaves and their colour, with a live preview."
+        }
         Command::PluginButton { .. } => "A button a plugin added.",
         Command::PluginAction { .. } => "A command a plugin added.",
         Command::Palette => "Run any menu or ribbon command by typing part of its name.",
