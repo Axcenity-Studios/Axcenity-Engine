@@ -769,18 +769,41 @@ pub(super) fn stand_ins_off() -> bool {
     *OFF.get_or_init(|| std::env::var_os("AXCENITY_NO_STAND_INS").is_some())
 }
 
-/// How many texels items' and terrain's textures are filtered across where
-/// a surface is seen at a glancing angle (RP10): 16, the most GPUs offer
-/// (wgpu clamps it to the card's). `AXCENITY_ANISOTROPY` sets another (1 to
-/// 16; 1 is none) to compare against, as items had none and terrain 8
-/// before RP10.
-pub(super) fn anisotropy() -> u16 {
-    static CLAMP: std::sync::OnceLock<u16> = std::sync::OnceLock::new();
-    *CLAMP.get_or_init(|| {
-        std::env::var("AXCENITY_ANISOTROPY")
-            .ok()
-            .and_then(|value| value.trim().parse::<u16>().ok())
-            .map_or(16, |clamp| clamp.clamp(1, 16))
+/// How many texels items' textures are filtered across where a surface is
+/// seen at a glancing angle (RP10): the texture quality's
+/// ([`TextureQuality::anisotropy`]; wgpu clamps it to the card's).
+/// `AXCENITY_ANISOTROPY` sets another (1 to 16; 1 is none, as before RP10)
+/// to compare against.
+pub(super) fn anisotropy(quality: crate::TextureQuality) -> u16 {
+    static CLAMP: std::sync::OnceLock<Option<u16>> = std::sync::OnceLock::new();
+    CLAMP
+        .get_or_init(|| {
+            std::env::var("AXCENITY_ANISOTROPY")
+                .ok()
+                .and_then(|value| value.trim().parse::<u16>().ok())
+                .map(|clamp| clamp.clamp(1, 16))
+        })
+        .unwrap_or_else(|| quality.anisotropy())
+}
+
+/// The sampler of items' textures: glTF's default (smooth, blending between
+/// mipmap levels, repeating past the edges), filtered across
+/// [`anisotropy`]'s texels at a glancing angle, so floors, roads and walls
+/// along the view stay sharp instead of blurring into their smaller mips.
+pub(super) fn material_sampler(
+    device: &wgpu::Device,
+    quality: crate::TextureQuality,
+) -> wgpu::Sampler {
+    device.create_sampler(&wgpu::SamplerDescriptor {
+        label: Some("material textures"),
+        address_mode_u: wgpu::AddressMode::Repeat,
+        address_mode_v: wgpu::AddressMode::Repeat,
+        address_mode_w: wgpu::AddressMode::Repeat,
+        mag_filter: wgpu::FilterMode::Linear,
+        min_filter: wgpu::FilterMode::Linear,
+        mipmap_filter: wgpu::MipmapFilterMode::Linear,
+        anisotropy_clamp: anisotropy(quality),
+        ..Default::default()
     })
 }
 

@@ -1,17 +1,20 @@
-//! Items' textures are filtered across many texels where a surface is seen
-//! at a glancing angle (RP10, `types::anisotropy`), so stripes running away
-//! from the camera along a long floor stay stripes toward the horizon
-//! instead of blurring to grey.
+//! Items' textures are filtered across several texels where a surface is
+//! seen at a glancing angle (RP10, `types::anisotropy`, 4 at Full texture
+//! quality), so stripes running away from the camera along a long floor
+//! stay stripes toward the horizon instead of blurring to grey.
 
 use super::*;
 use crate::Shading;
 
 const SIZE: u32 = 128;
+/// The far band's variation (levels) it must keep at 4×: lavapipe gives
+/// 2.5 with none, 13.4 at 4× and 25 at 16×.
+const FOUR_TIMES: f32 = 8.0;
 
 /// How much the far band of a wide floor striped along its length varies
 /// across the picture (the mean absolute difference between neighbouring
 /// pixels, in levels), seen level from 4 studs up.
-fn far_stripes(device: &wgpu::Device, queue: &wgpu::Queue) -> f32 {
+fn far_stripes(renderer: &mut TextureRenderer) -> f32 {
     // Stripes four texels wide down the texture's Y (the floor's length),
     // the same across its X. In the cloud (lavapipe) the far band varies
     // by about 2.5 levels with no anisotropic filtering and 25 with 16.
@@ -40,7 +43,6 @@ fn far_stripes(device: &wgpu::Device, queue: &wgpu::Queue) -> f32 {
         look_at: Vec3::new(0.0, 4.0, -20.0),
         fov_y_degrees: 60.0,
     };
-    let mut renderer = TextureRenderer::new(device, queue, SIZE, SIZE);
     renderer.render(&list).unwrap();
     let pixels = renderer.read_pixels();
     let luma = |x: u32, y: u32| f32::from(pixels[((y * SIZE + x) * 4) as usize]);
@@ -67,11 +69,41 @@ fn stripes_along_a_long_floor_stay_stripes_toward_the_horizon() {
         eprintln!("skipped: no graphics adapter on this machine");
         return;
     };
-    let varies = far_stripes(&device, &queue);
-    let anisotropy = super::super::anisotropy();
-    eprintln!("far stripes: {varies:.2} levels between neighbours (anisotropy {anisotropy})");
+    let mut renderer = TextureRenderer::new(&device, &queue, SIZE, SIZE);
+    let full = far_stripes(&mut renderer);
+    let anisotropy = super::super::anisotropy(crate::TextureQuality::Full);
+    eprintln!("far stripes: {full:.2} levels between neighbours (anisotropy {anisotropy})");
     // `AXCENITY_ANISOTROPY` may turn it down to compare.
-    if anisotropy >= 16 {
-        assert!(varies > 15.0, "the far stripes blur to grey: {varies:.2}");
+    if anisotropy == 4 {
+        assert!(full > FOUR_TIMES, "the far stripes blur to grey: {full:.2}");
     }
+
+    // Half texture quality filters with none; going back to Full makes the
+    // sampler again and the materials with it.
+    renderer.set_graphics(&GraphicsSettings {
+        texture_quality: Some(crate::TextureQuality::Half),
+        ..GraphicsSettings::default()
+    });
+    let half = far_stripes(&mut renderer);
+    renderer.set_graphics(&GraphicsSettings::default());
+    let again = far_stripes(&mut renderer);
+    eprintln!("half quality {half:.2}, full again {again:.2}");
+    if anisotropy == 4 {
+        assert!(
+            half < full * 0.5,
+            "half quality is as sharp as full: {half:.2} against {full:.2}"
+        );
+    }
+    assert!(
+        (again - full).abs() < 0.01,
+        "full quality changed: {again:.2} against {full:.2}"
+    );
+}
+
+#[test]
+fn full_texture_quality_filters_across_four_texels_and_lower_ones_none() {
+    use crate::TextureQuality;
+    assert_eq!(TextureQuality::Full.anisotropy(), 4);
+    assert_eq!(TextureQuality::Half.anisotropy(), 1);
+    assert_eq!(TextureQuality::Quarter.anisotropy(), 1);
 }

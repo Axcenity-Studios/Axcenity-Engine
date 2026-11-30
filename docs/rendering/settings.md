@@ -21,7 +21,7 @@ Where a Lighting value is also a cost, the world's value is a request and the se
 | Shadow distance ceiling | 75 studs | 100 | 150 | 300 |
 | Post-processing | off | on | on | on |
 | Render scale (50% to 200%) | 75% | 100% | 100% | 100% |
-| Texture quality | Quarter | Half | Full | Full |
+| Texture quality (Full also filters items' textures across 4 texels at glancing angles, RP10) | Quarter | Half | Full | Full |
 | Texture memory budget (16 MB to 64 GB), on a card that doesn't say how much memory it has | 256 MB | 512 MB | 1024 MB | 2048 MB |
 | Mesh memory budget (half the texture memory budget; no override of its own) | 128 MB | 256 MB | 512 MB | 1024 MB |
 
