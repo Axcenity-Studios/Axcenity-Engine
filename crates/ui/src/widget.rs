@@ -760,6 +760,12 @@ pub(crate) fn dropdown_list(
     };
     paint_part(whole, &list_styles, 1.0, &mut items);
     let rows_start = items.len();
+    // The row under the pointer: a faint wash of the rows' own text colour,
+    // so it shows on a dark list as on a light one.
+    let hover_tint = match css_color(&option_styles, "color") {
+        Some((color, _)) => css_rgba([color.r, color.g, color.b, 0.1]),
+        None => "rgba(0, 0, 0, 0.08)".to_owned(),
+    };
     let highlight = |color: &str| {
         with_defaults(
             ResolvedStyles::default(),
@@ -787,7 +793,7 @@ pub(crate) fn dropdown_list(
             );
         }
         if lit == Some(index) {
-            paint_part(row_box, &highlight("rgba(0, 0, 0, 0.08)"), 1.0, &mut items);
+            paint_part(row_box, &highlight(&hover_tint), 1.0, &mut items);
         }
         let mut text = styled_text(
             instance,

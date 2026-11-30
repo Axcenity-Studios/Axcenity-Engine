@@ -307,10 +307,6 @@
     font-size: 14px;
 }
 
-.gm-dropdown::option:hover {
-    background-color: rgba(69, 98, 230, 0.22);
-}
-
 .gm-slider::track {
     background-color: var(--gm-control-hover);
     border-radius: 3px;
