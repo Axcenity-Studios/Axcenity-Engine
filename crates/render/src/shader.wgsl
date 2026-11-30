@@ -612,6 +612,16 @@ fn srgb(color: vec3<f32>) -> vec3<f32> {
 // double-sided items show their backs, which are lit as fronts facing the
 // other way, so the normal and tangent are turned to face the camera.
 fn pixel_surface(in: VertexOut, facing: f32) -> Surface {
+    return pixel_surface_with(in, facing, true);
+}
+
+// `pixel_surface`, with specular anti-aliasing (`filtered_roughness`) or
+// without: the prepass keeps the material's own roughness, as before RP3.
+// Widening it there took the normal's screen derivatives on every pixel of
+// Overgrown Street's cut-out leaves before their alpha test, and its depth
+// prepass took 1 to 2.3 ms longer; what it writes is only which pixels ray
+// traced and screen-space reflections march (smooth enough) and their cone.
+fn pixel_surface_with(in: VertexOut, facing: f32, specular_aa: bool) -> Surface {
     var input: SurfaceInput;
     input.uv = in.uv;
     input.world_position = in.world_position;
@@ -624,7 +634,9 @@ fn pixel_surface(in: VertexOut, facing: f32) -> Surface {
     input.roughness = in.surface.y;
     input.emissive = in.emissive;
     var shaded = surface(input);
-    shaded.roughness = filtered_roughness(shaded.roughness, shaded.normal);
+    if specular_aa {
+        shaded.roughness = filtered_roughness(shaded.roughness, shaded.normal);
+    }
     // What the snow lifted is the snow: the top of the slab, and its sides
     // (the mesh's skirt), whichever way they face.
     if in.rise > 0.0 {
@@ -1281,7 +1293,7 @@ fn fs_prepass_standard(in: VertexOut, @builtin(front_facing) front: bool) -> @lo
 
 fn prepass_pixel(in: VertexOut, front: bool, standard: bool) -> vec4<f32> {
     let facing = select(-1.0, 1.0, front);
-    let shaded = pixel_surface(in, facing);
+    let shaded = pixel_surface_with(in, facing, false);
     let strand = textureSample(metalness_texture, material_sampler, in.uv).g;
     let blur = cut_out_blur(in.uv);
     let cut = cut_threshold(in, in.surface.z, strand, blur);
