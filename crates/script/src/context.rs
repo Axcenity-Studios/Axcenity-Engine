@@ -175,6 +175,10 @@ impl Context {
             crate::spline::methods(&lua)
                 .expect("creating Spline methods only fails when out of memory"),
         );
+        methods.extend(
+            crate::terrain::methods(&lua)
+                .expect("creating Terrain methods only fails when out of memory"),
+        );
         methods.push((
             axcenity_core::ClassName::DataModel,
             "GetService",
