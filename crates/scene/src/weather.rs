@@ -24,6 +24,7 @@ use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use axcenity_core::weather::{WeatherTarget, WeatherVolumeBox};
 use axcenity_core::{ClassName, Instance, Value, Vector3, World};
 use axcenity_render::glam::{Mat4, Quat, Vec3};
 use axcenity_render::{
@@ -112,6 +113,10 @@ const DRIP_LEDGE: f32 = 1.5;
 /// How many drips a second fall from each stud of such an edge at Intensity
 /// 1, the most that start in one update, and the most falling at once.
 const DRIPS_A_SECOND: f32 = 7.0;
+/// How many drips a second fall from the leaves over each stud of ground
+/// under a whole canopy at Intensity 1: big drops gathered on the leaves,
+/// falling from inside the crown.
+const CANOPY_DRIPS_A_SECOND: f32 = 1.2;
 const DRIPS_AN_UPDATE: usize = 48;
 const MOST_DRIPS: usize = 900;
 /// How fast a drip gains speed, in studs a second each second (gravity on
@@ -124,6 +129,28 @@ const PASSERS_AN_UPDATE: usize = 4;
 /// How far over the ground (studs) what's above it starts to shelter it, and
 /// from where it shelters it wholly: lighting.wgsl's `SHELTER_LOW`.
 const SHELTER_LOW: (f32, f32) = (2.5, 4.5);
+/// A plant's crown is no roof: rain and snow fall partly through it. A
+/// sky-visibility ray that lands on leaves (`SurfaceHit::plant`) is cast
+/// on through them, past at most this many crowns, to what's under them.
+const CANOPY_LAYERS: usize = 3;
+/// How much of what falls one crown catches: the cell's canopy is
+/// `1 - (1 - this)^crowns`, from 0 (open) to 1 (under crown after crown).
+const CANOPY_CATCH: f32 = 0.7;
+/// The most of the falling drops a whole canopy keeps off what's under it
+/// (the rest fall through between its leaves).
+const CANOPY_DROPS: f32 = 0.6;
+/// How the canopy is carried in the field's channel 1 in Auto cells (ones
+/// not painted Interior or Exterior, which are -1 and +1): from 0 to this,
+/// below the 0.5 the shaders read as painted. Matches lighting.wgsl's
+/// `CANOPY_CODE`.
+const CANOPY_CODE: f32 = 0.45;
+/// How many cells (studs) each way a crown's canopy is softened over in the
+/// field, so the ground under a tree shades off into the open round it
+/// rather than stopping at the crown's 1-stud cells.
+const CANOPY_SPREAD: i32 = 2;
+/// How high a plant's trunk stands over the ground for the snow drifting
+/// against it ([`bank_heights`]), in studs.
+const TRUNK_STANDS: f32 = 3.0;
 
 /// Manual interior/exterior surface override painted on a 1-stud world XZ cell.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -281,22 +308,9 @@ impl Target {
     }
 
     fn read(weather: &Instance) -> Self {
-        let share = |name| match weather.property(name) {
-            Some(Value::Number(value)) if value.is_finite() => value.clamp(0.0, 1.0) as f32,
-            _ => 0.0,
-        };
-        let enabled = weather
-            .property("Enabled")
-            .and_then(Value::as_bool)
-            .unwrap_or(true);
-        let transition = match weather.property("TransitionTime") {
-            Some(Value::Number(value)) if value.is_finite() => value.max(0.0) as f32,
-            _ => 0.0,
-        };
-        let snow_thickness = match weather.property("SnowThickness") {
-            Some(Value::Number(value)) if value.is_finite() => value.clamp(0.0, 2.0) as f32,
-            _ => DEFAULT_SNOW_THICKNESS,
-        };
+        // What falls and lies is core's to read (`core::weather`), the same
+        // for scripts' `GetWeatherAt`.
+        let shared = WeatherTarget::read(weather);
         let occlusion = weather
             .property("OcclusionEnabled")
             .and_then(Value::as_bool)
@@ -313,36 +327,14 @@ impl Target {
             Some(Value::String(s)) => s.clone(),
             _ => String::new(),
         };
-        if !enabled {
-            return Self {
-                rain: 0.0,
-                snow: 0.0,
-                wetness: 0.0,
-                cover: 0.0,
-                snow_thickness,
-                lightning: 0.0,
-                transition,
-                occlusion,
-                footprints,
-                footprint_fade,
-                surface_mask,
-            };
-        }
-        let intensity = share("Intensity");
-        let falling = match weather.property("Precipitation") {
-            Some(Value::EnumItem(item)) => item.item.as_str(),
-            _ => "None",
-        };
-        let rain = if falling == "Rain" { intensity } else { 0.0 };
-        let snow = if falling == "Snow" { intensity } else { 0.0 };
         Self {
-            rain,
-            snow,
-            wetness: share("Wetness").max(rain),
-            cover: share("SnowCover").max(snow),
-            snow_thickness,
-            lightning: share("Lightning"),
-            transition,
+            rain: shared.rain,
+            snow: shared.snowfall,
+            wetness: shared.wetness,
+            cover: shared.cover,
+            snow_thickness: shared.snow_thickness,
+            lightning: shared.lightning,
+            transition: shared.transition,
             occlusion,
             footprints,
             footprint_fade,
@@ -464,62 +456,48 @@ pub(crate) struct WeatherVolume {
     /// The volume's `Precipitation`: false keeps drops out even under open
     /// sky, true lets them fall even under a roof.
     pub precipitation: bool,
+    /// The volume as core reads it, which measures points against it the
+    /// same way for scripts (`core::weather::weather_at`).
+    shape: WeatherVolumeBox,
 }
 
 impl WeatherVolume {
-    /// Whether `point` is in the box (at its faces: drops don't fade).
+    /// Whether `point` is in the box (at its faces).
     fn contains(&self, point: Vec3) -> bool {
-        let local = self.weather_box.to_box.transform_point3(point);
-        local.abs().cmple(self.weather_box.half_size).all()
+        self.shape.contains(Vector3::new(point.x, point.y, point.z))
+    }
+
+    /// How far inside the box `point` is: whole inside, fading to none
+    /// across its faces over its `BlendDistance`, half outside them and
+    /// half inside (lighting.wgsl's `weather_box_inside`).
+    fn inside(&self, point: Vec3) -> f32 {
+        self.shape.inside(Vector3::new(point.x, point.y, point.z))
     }
 }
 
 /// The world's enabled WeatherVolumes in the Workspace (not the ones kept
 /// inside a UnionOperation), in the order they apply: lowest `Priority`
 /// first, equal ones in Explorer order, so of two that overlap the later
-/// one wins.
+/// one wins (`core::weather::weather_volumes`).
 pub(crate) fn weather_volumes(world: &World) -> Vec<WeatherVolume> {
-    let mut found: Vec<(f64, WeatherVolume)> = world
-        .all_below(world.workspace(), |class| class == ClassName::WeatherVolume)
+    axcenity_core::weather::weather_volumes(world)
         .into_iter()
-        .filter(|&id| !axcenity_core::csg::out_of_world(world, id))
-        .filter_map(|id| world.get(id))
-        .filter(|volume| volume.property("Enabled") != Some(&Value::Bool(false)))
-        .filter_map(|volume| {
-            let number = |name: &str| volume.property(name).and_then(Value::as_number);
-            // A share of the world's wetness or snow, from 0 to 2 (a NaN
-            // counts as none).
-            let share = |name: &str| match number(name) {
-                Some(n) if n > 0.0 => n.min(2.0) as f32,
-                _ => 0.0,
-            };
-            // Its box is its Size, whatever its Shape.
-            let vector = |name: &str| {
-                let v = volume.property(name).and_then(Value::as_vector3)?;
-                Some(Vec3::new(v.x, v.y, v.z))
-            };
-            let (center, size) = (vector("Position")?, vector("Size")?);
-            let rotation = volume
-                .property("Orientation")
-                .and_then(Value::as_vector3)
-                .map_or(Quat::IDENTITY, rotation_from_orientation);
-            let priority = number("Priority").filter(|n| !n.is_nan()).unwrap_or(0.0);
-            let volume = WeatherVolume {
+        .map(|shape| {
+            let v = |v: Vector3| Vec3::new(v.x, v.y, v.z);
+            let rotation = rotation_from_orientation(shape.orientation);
+            WeatherVolume {
                 weather_box: WeatherBox {
-                    to_box: Mat4::from_rotation_translation(rotation, center).inverse(),
-                    half_size: size.abs() * 0.5,
-                    blend: number("BlendDistance").map_or(0.0, |n| n.max(0.0)) as f32,
-                    wetness: share("Wetness"),
-                    snow: share("Snow"),
+                    to_box: Mat4::from_rotation_translation(rotation, v(shape.center)).inverse(),
+                    half_size: v(shape.half_size),
+                    blend: shape.blend,
+                    wetness: shape.wetness,
+                    snow: shape.snow,
                 },
-                precipitation: volume.property("Precipitation") == Some(&Value::Bool(true)),
-            };
-            Some((priority, volume))
+                precipitation: shape.precipitation,
+                shape,
+            }
         })
-        .collect();
-    // A stable sort, so equal priorities keep Explorer order.
-    found.sort_by(|a, b| a.0.total_cmp(&b.0));
-    found.into_iter().map(|(_, volume)| volume).collect()
+        .collect()
 }
 
 /// [`weather_volumes`]' boxes, for the draw list.
@@ -575,6 +553,16 @@ struct SkyGrid {
     /// `FIELD_SIZE * FIELD_SIZE` highest solid surface Y seen from above, or
     /// [`OPEN_SKY_Y`] if open sky.
     roof_y: Vec<f32>,
+    /// How much of what falls the plants' crowns over each cell catch, 0
+    /// to 1 (see [`CANOPY_CATCH`]); `roof_y` is what's under them.
+    canopy: Vec<f32>,
+    /// The top of the highest crown over each cell ([`OPEN_SKY_Y`] with
+    /// none): drops below it are thinned out.
+    canopy_y: Vec<f32>,
+    /// Whether a plant's trunk stands in each cell (the foot of the first
+    /// crown over it, physics' `RayHit::plant`, is in the cell): snow
+    /// drifts against it ([`TRUNK_STANDS`]).
+    trunk: Vec<bool>,
     /// True if cell has been raycast at least once at its current world XZ.
     sampled: Vec<bool>,
     /// Rolling refresh index so moving roofs/doors eventually update.
@@ -589,6 +577,9 @@ impl SkyGrid {
         Self {
             origin,
             roof_y: vec![OPEN_SKY_Y; count],
+            canopy: vec![0.0; count],
+            canopy_y: vec![OPEN_SKY_Y; count],
+            trunk: vec![false; count],
             sampled: vec![false; count],
             cursor: 0,
             camera_y,
@@ -603,6 +594,9 @@ impl SkyGrid {
         }
         let count = FIELD_SIZE * FIELD_SIZE;
         let mut next_roof = vec![OPEN_SKY_Y; count];
+        let mut next_canopy = vec![0.0; count];
+        let mut next_canopy_y = vec![OPEN_SKY_Y; count];
+        let mut next_trunk = vec![false; count];
         let mut next_sampled = vec![false; count];
         let dx = new_origin[0] - self.origin[0];
         let dz = new_origin[1] - self.origin[1];
@@ -619,11 +613,17 @@ impl SkyGrid {
                 let old_idx = (old_z as usize) * FIELD_SIZE + (old_x as usize);
                 let new_idx = z * FIELD_SIZE + x;
                 next_roof[new_idx] = self.roof_y[old_idx];
+                next_canopy[new_idx] = self.canopy[old_idx];
+                next_canopy_y[new_idx] = self.canopy_y[old_idx];
+                next_trunk[new_idx] = self.trunk[old_idx];
                 next_sampled[new_idx] = self.sampled[old_idx];
             }
         }
         self.origin = new_origin;
         self.roof_y = next_roof;
+        self.canopy = next_canopy;
+        self.canopy_y = next_canopy_y;
+        self.trunk = next_trunk;
         self.sampled = next_sampled;
     }
 
@@ -669,6 +669,53 @@ impl SkyGrid {
             })
             .collect();
         let mut hits = surfaces(None, &paths);
+        // Through the plants' crowns: each ray that lands on leaves is cast
+        // on from just inside them (a ray starting inside a collider passes
+        // out of it), all such rays in one query, past up to
+        // `CANOPY_LAYERS` crowns. What's under them is the roof.
+        let mut paths = paths;
+        let mut crowns = vec![0u8; paths.len()];
+        let mut crown_top = vec![OPEN_SKY_Y; paths.len()];
+        let mut trunk = vec![false; paths.len()];
+        for _ in 0..CANOPY_LAYERS {
+            let through: Vec<usize> = hits
+                .iter()
+                .enumerate()
+                .filter(|(_, hit)| hit.as_ref().is_some_and(|hit| hit.plant.is_some()))
+                .map(|(ray, _)| ray)
+                .collect();
+            if through.is_empty() {
+                break;
+            }
+            let on: Vec<(Vector3, Vector3)> = through
+                .iter()
+                .map(|&ray| {
+                    let hit = hits[ray].expect("a ray through leaves hit them");
+                    if crowns[ray] == 0 {
+                        crown_top[ray] = hit.position.y;
+                        // The first crown's trunk stands in this ray's cell.
+                        let (x, z) = (paths[ray].0.x, paths[ray].0.z);
+                        trunk[ray] = hit.plant.is_some_and(|foot| {
+                            foot.x.floor() == x.floor() && foot.z.floor() == z.floor()
+                        });
+                    }
+                    crowns[ray] += 1;
+                    let from = Vector3::new(paths[ray].0.x, hit.position.y - 0.05, paths[ray].0.z);
+                    paths[ray].0 = from;
+                    (from, paths[ray].1)
+                })
+                .collect();
+            for (ray, hit) in through.into_iter().zip(surfaces(None, &on)) {
+                hits[ray] = hit;
+            }
+        }
+        // Still on leaves after the most crowns: taken as under them all.
+        for (ray, hit) in hits.iter_mut().enumerate() {
+            if hit.as_ref().is_some_and(|hit| hit.plant.is_some()) {
+                crowns[ray] += 1;
+                *hit = None;
+            }
+        }
         if !passers.is_empty() {
             // Each passer's rays in one query, for the first few of them.
             let mut again: Vec<(usize, Vec<usize>)> = Vec::new();
@@ -696,23 +743,39 @@ impl SkyGrid {
                 }
             }
         }
-        for (&idx, hit) in indices.iter().zip(hits) {
+        for (ray, (&idx, hit)) in indices.iter().zip(hits).enumerate() {
             self.roof_y[idx] = match hit {
                 Some(hit) => hit.position.y,
                 None => OPEN_SKY_Y,
             };
+            self.canopy[idx] = 1.0 - (1.0 - CANOPY_CATCH).powi(i32::from(crowns[ray]));
+            self.canopy_y[idx] = crown_top[ray];
+            self.trunk[idx] = trunk[ray];
             self.sampled[idx] = true;
         }
     }
 
-    /// Looks up the cached roof height at world `(x, z)`, if inside the grid.
-    fn roof_at(&self, x: f32, z: f32) -> Option<f32> {
+    /// The cell at world `(x, z)`, if inside the grid.
+    fn cell_at(&self, x: f32, z: f32) -> Option<usize> {
         let gx = (x.floor() as i32) - self.origin[0];
         let gz = (z.floor() as i32) - self.origin[1];
         if gx < 0 || gz < 0 || gx >= FIELD_SIZE as i32 || gz >= FIELD_SIZE as i32 {
             return None;
         }
-        Some(self.roof_y[(gz as usize) * FIELD_SIZE + (gx as usize)])
+        Some((gz as usize) * FIELD_SIZE + (gx as usize))
+    }
+
+    /// Looks up the cached roof height at world `(x, z)`, if inside the grid.
+    fn roof_at(&self, x: f32, z: f32) -> Option<f32> {
+        self.cell_at(x, z).map(|cell| self.roof_y[cell])
+    }
+
+    /// How much of what falls at world `position` the crowns over it catch:
+    /// none above the highest crown or outside the grid.
+    fn canopy_at(&self, position: Vec3) -> f32 {
+        self.cell_at(position.x, position.z)
+            .filter(|&cell| position.y < self.canopy_y[cell])
+            .map_or(0.0, |cell| self.canopy[cell])
     }
 }
 
@@ -1039,32 +1102,65 @@ impl WeatherState {
                 }
             }
         }
-        if edges.is_empty() {
+        // And under the plants' crowns: the cells with a canopy and ground
+        // found under it, by how much of the rain the crowns catch.
+        let mut crowns = Vec::new();
+        let mut canopy = 0.0;
+        for (here, (&cover, (&top, &below))) in grid
+            .canopy
+            .iter()
+            .zip(grid.canopy_y.iter().zip(&grid.roof_y))
+            .enumerate()
+        {
+            if grid.sampled[here] && cover > 0.0 && below > OPEN_SKY_Y * 0.5 && top > below + 1.0 {
+                crowns.push((here as i32 % size, here as i32 / size, top, below));
+                canopy += cover;
+            }
+        }
+        if edges.is_empty() && crowns.is_empty() {
             self.drip_debt = 0.0;
             return;
         }
-        self.drip_debt += DRIPS_A_SECOND * rain * seconds * edges.len() as f32;
+        let from_edges = DRIPS_A_SECOND * edges.len() as f32;
+        let from_crowns = CANOPY_DRIPS_A_SECOND * canopy;
+        self.drip_debt += (from_edges + from_crowns) * rain * seconds;
         let starting = (self.drip_debt as usize)
             .min(DRIPS_AN_UPDATE)
             .min(MOST_DRIPS.saturating_sub(self.drips.len()));
         self.drip_debt = (self.drip_debt - starting as f32).min(1.0);
         for _ in 0..starting {
-            let pick = ((random.next() * edges.len() as f32) as usize).min(edges.len() - 1);
-            let (x, z, dx, dz, top, below) = edges[pick];
-            // Somewhere along the side the two cells share.
-            let along = random.next() - 0.5;
-            let out = 0.5 + 0.12 * (random.next() - 0.5);
-            let cell = Vec3::new(
-                (grid.origin[0] + x) as f32 + 0.5,
-                0.0,
-                (grid.origin[1] + z) as f32 + 0.5,
-            );
-            let offset = Vec3::new(
-                dx as f32 * out + dz as f32 * along,
-                0.0,
-                dz as f32 * out + dx as f32 * along,
-            );
-            let position = cell + offset + Vec3::Y * top;
+            let position = if random.next() * (from_edges + from_crowns) < from_edges {
+                let pick = ((random.next() * edges.len() as f32) as usize).min(edges.len() - 1);
+                let (x, z, dx, dz, top, below) = edges[pick];
+                // Somewhere along the side the two cells share.
+                let along = random.next() - 0.5;
+                let out = 0.5 + 0.12 * (random.next() - 0.5);
+                let cell = Vec3::new(
+                    (grid.origin[0] + x) as f32 + 0.5,
+                    0.0,
+                    (grid.origin[1] + z) as f32 + 0.5,
+                );
+                let offset = Vec3::new(
+                    dx as f32 * out + dz as f32 * along,
+                    0.0,
+                    dz as f32 * out + dx as f32 * along,
+                );
+                (cell + offset + Vec3::Y * top, below)
+            } else {
+                // Anywhere in the cell, from inside the crown.
+                let pick = ((random.next() * crowns.len() as f32) as usize).min(crowns.len() - 1);
+                let (x, z, top, below) = crowns[pick];
+                let high = below + (top - below) * (0.35 + 0.4 * random.next());
+                (
+                    Vec3::new(
+                        (grid.origin[0] + x) as f32 + random.next(),
+                        high,
+                        (grid.origin[1] + z) as f32 + random.next(),
+                    ),
+                    below,
+                )
+            };
+            let (position, below) = position;
             let sheltered = match self.volume_precipitation(position) {
                 Some(falls) => !falls,
                 None => self.interiors.iter().any(|b| b.contains(position)),
@@ -1088,10 +1184,27 @@ impl WeatherState {
             && let Some(grid) = &self.sky_grid
             && grid.origin == origin
         {
-            for (cell, &roof) in cells.iter_mut().zip(grid.roof_y.iter()) {
+            for ((cell, &roof), canopy) in
+                cells.iter_mut().zip(&grid.roof_y).zip(spread(&grid.canopy))
+            {
                 cell[0] = roof;
+                cell[1] = canopy * CANOPY_CODE;
             }
-            for (cell, bank) in cells.iter_mut().zip(bank_heights(&grid.roof_y)) {
+            // A plant's trunk is no roof (the rays pass its crown), but snow
+            // drifts against it as against a post.
+            let standing: Vec<f32> = grid
+                .roof_y
+                .iter()
+                .zip(&grid.trunk)
+                .map(|(&roof, &trunk)| {
+                    if trunk && roof > OPEN_SKY_Y * 0.5 {
+                        roof + TRUNK_STANDS
+                    } else {
+                        roof
+                    }
+                })
+                .collect();
+            for (cell, bank) in cells.iter_mut().zip(bank_heights(&standing)) {
                 cell[3] = bank;
             }
         }
@@ -1162,10 +1275,41 @@ impl WeatherState {
     /// WeatherVolume the drop is in decides before any of them: occluded
     /// if its `Precipitation` is off, and not if it's on, whatever the
     /// roof says.
+    /// Whether no drop falls at `position`: [`Self::falls_through`] lets
+    /// fewer than half of them through.
     fn is_drop_occluded(&self, position: Vec3) -> bool {
-        if let Some(falls) = self.volume_precipitation(position) {
-            return !falls;
+        self.falls_through(position) < 0.5
+    }
+
+    /// How many of the drops falling at `position` get there, from 0 to 1:
+    /// none under a roof, in an Interior volume or a cell painted Interior,
+    /// some under the plants' crowns ([`CANOPY_DROPS`]), and then each
+    /// WeatherVolume there in turn sets its own by how far inside it the
+    /// point is (its `BlendDistance`), so the last one wins and the rain
+    /// thins out across its faces instead of stopping at a wall.
+    fn falls_through(&self, position: Vec3) -> f32 {
+        let mut share = if self.is_sheltered(position) {
+            0.0
+        } else {
+            let canopy = match &self.sky_grid {
+                Some(grid) if self.occlusion_enabled => grid.canopy_at(position),
+                _ => 0.0,
+            };
+            1.0 - CANOPY_DROPS * canopy
+        };
+        for volume in &self.volumes {
+            let weight = volume.inside(position);
+            if weight > 0.0 {
+                let falls = if volume.precipitation { 1.0 } else { 0.0 };
+                share += (falls - share) * weight;
+            }
         }
+        share
+    }
+
+    /// Whether a roof, an Interior volume or a cell painted Interior keeps
+    /// the drops off `position` (WeatherVolumes aside).
+    fn is_sheltered(&self, position: Vec3) -> bool {
         if !self.occlusion_enabled && self.manual_mask.is_empty() && self.interiors.is_empty() {
             return false;
         }
@@ -1231,7 +1375,10 @@ impl WeatherState {
             let shown = (amount * drops.len() as f32).round() as usize;
             for drop in &drops[..shown.min(drops.len())] {
                 let position = around(drop.position, eye);
-                if self.is_drop_occluded(position) {
+                // Each drop its own share of the way through (its phase), so
+                // where some fall the same ones do from frame to frame.
+                let chance = (drop.phase / std::f32::consts::TAU * 31.0).fract();
+                if self.falls_through(position) <= chance {
                     continue;
                 }
                 let out = ((position - eye) / (BOX * 0.5)).length().min(1.0);
@@ -1432,6 +1579,29 @@ struct Look {
     near: (f32, f32),
     /// Whether its picture is a streak, laid along its fall.
     streak: bool,
+}
+
+/// A field's canopy (`FIELD_SIZE` a side) averaged over the cells within
+/// [`CANOPY_SPREAD`] of each, one axis then the other, edges held: the
+/// shade under a crown softens out past its rim.
+fn spread(canopy: &[f32]) -> Vec<f32> {
+    let side = FIELD_SIZE as i32;
+    let blur = |from: &[f32], step: (i32, i32)| -> Vec<f32> {
+        let mut out = vec![0.0; from.len()];
+        for z in 0..side {
+            for x in 0..side {
+                let mut sum = 0.0;
+                for k in -CANOPY_SPREAD..=CANOPY_SPREAD {
+                    let sx = (x + k * step.0).clamp(0, side - 1);
+                    let sz = (z + k * step.1).clamp(0, side - 1);
+                    sum += from[(sz * side + sx) as usize];
+                }
+                out[(z * side + x) as usize] = sum / (2 * CANOPY_SPREAD + 1) as f32;
+            }
+        }
+        out
+    };
+    blur(&blur(canopy, (1, 0)), (0, 1))
 }
 
 /// How far what stands in each cell of a field of roof heights (`FIELD_SIZE`
@@ -1721,6 +1891,7 @@ mod tests {
                     Some(SurfaceHit {
                         position: Vector3::new(from.x, 2.0, from.z),
                         normal: Vector3::new(0.0, 1.0, 0.0),
+                        plant: None,
                     })
                 })
                 .collect()
@@ -1781,6 +1952,7 @@ mod tests {
                             from.z,
                         ),
                         normal: Vector3::new(0.0, 1.0, 0.0),
+                        plant: None,
                     })
                 })
                 .collect()
@@ -1846,6 +2018,7 @@ mod tests {
                     Some(SurfaceHit {
                         position: Vector3::new(from.x, 12.0, from.z),
                         normal: Vector3::new(0.0, 1.0, 0.0),
+                        plant: None,
                     })
                 })
                 .collect()
@@ -1869,6 +2042,100 @@ mod tests {
             field.cells.iter().all(|c| (c[0] - 12.0).abs() < 1e-3),
             "every cell records roof_y = 12.0"
         );
+    }
+
+    #[test]
+    fn rain_falls_through_a_trees_crown_thinned_and_drips_from_it() {
+        let (mut world, weather) = world_with_weather();
+        set(&mut world, weather, "Intensity", Value::Number(1.0));
+        let mut random = Random::default();
+        let mut state = WeatherState::default();
+        let camera = Vec3::new(0.0, 5.0, 0.0);
+        state.note_camera(view(camera));
+        // West of x = 0 a crown of leaves from y = 14 down (a ray starting
+        // inside it passes out), the ground at y = 0 everywhere; between
+        // x = -10 and -20 two crowns, one over the other.
+        let mut crowns = |_skip: Option<InstanceId>, paths: &[(Vector3, Vector3)]| {
+            paths
+                .iter()
+                .map(|(from, _)| {
+                    let leaves_at = [14.0, 8.0]
+                        .into_iter()
+                        .filter(|&top| from.x < 0.0 && (top == 14.0 || from.x < -10.0))
+                        .find(|&top| from.y > top);
+                    Some(SurfaceHit {
+                        position: Vector3::new(from.x, leaves_at.unwrap_or(0.0), from.z),
+                        normal: Vector3::new(0.0, 1.0, 0.0),
+                        // Each crown's trunk: the higher's at x = -5.3, the
+                        // lower's at -15.3.
+                        plant: leaves_at.map(|top| {
+                            let x = if top == 14.0 { -5.3 } else { -15.3 };
+                            Vector3::new(x, 0.0, 0.4)
+                        }),
+                    })
+                })
+                .collect()
+        };
+        for _ in 0..8 {
+            state.update(&world, 0.016, &mut random, &mut crowns);
+        }
+        // The ground under the crowns is the roof, and the crowns are in
+        // the field's channel 1, one crown less than two.
+        let field = state.field().expect("weather field populated");
+        let cell = |x: f32| {
+            let gx = (x - field.origin[0]).floor() as usize;
+            let gz = (0.5 - field.origin[1]).floor() as usize;
+            field.cells[gz * field.size as usize + gx]
+        };
+        let (open, one, two) = (cell(10.5), cell(-5.5), cell(-15.5));
+        assert_eq!((open[0], open[1]), (0.0, 0.0), "the open ground");
+        assert_eq!(one[0], 0.0, "the ground under the crown is no roof over it");
+        assert!(
+            (one[1] - CANOPY_CATCH * CANOPY_CODE).abs() < 1e-4,
+            "{one:?}"
+        );
+        assert!(two[1] > one[1] && two[1] < CANOPY_CODE, "{two:?}");
+        // Snow drifts against the trunks (the bank, channel 3), and nowhere
+        // in the open.
+        // (the higher crown's: the first over every cell west of x = 0).
+        assert!(
+            one[3] > 2.0 && cell(-4.5)[3] > 0.5 && cell(-7.5)[3] > 0.2,
+            "{one:?}"
+        );
+        assert_eq!((open[3], two[3]), (0.0, 0.0));
+        // The shade softens out over the crown's rim, both ways.
+        let (rim_in, rim_out) = (cell(-0.5)[1], cell(0.5)[1]);
+        assert!(
+            rim_in > rim_out && rim_out > 0.0 && rim_in < one[1],
+            "{rim_in} {rim_out}"
+        );
+
+        // Fewer drops fall under the crowns than in the open, but some do.
+        let drops = state.sprites(view(camera));
+        let count = |inside: &dyn Fn(Vec3) -> bool| {
+            drops.iter().filter(|drop| inside(drop.position)).count() as f32
+        };
+        let low = |p: Vec3| p.y < 8.0 && p.z.abs() < 30.0;
+        let under = count(&|p| low(p) && (-10.0..-1.0).contains(&p.x));
+        let beside = count(&|p| low(p) && (1.0..10.0).contains(&p.x));
+        assert!(beside > 50.0, "{beside}");
+        assert!(
+            under > 0.15 * beside,
+            "rain falls under the crown: {under} of {beside}"
+        );
+        assert!(under < 0.75 * beside, "but less of it: {under} of {beside}");
+
+        // And drips fall from the crowns, landing on the ground.
+        for _ in 0..30 {
+            state.update(&world, 0.05, &mut random, &mut crowns);
+        }
+        assert!(
+            state
+                .drips
+                .iter()
+                .any(|drip| drip.position.x < 0.0 && drip.floor == 0.0)
+        );
+        assert!(state.drips.iter().all(|drip| drip.position.y < 14.0));
     }
 
     #[test]
@@ -1898,6 +2165,7 @@ mod tests {
                     Some(SurfaceHit {
                         position: Vector3::new(from.x, 2.0, from.z),
                         normal: Vector3::new(0.0, 1.0, 0.0),
+                        plant: None,
                     })
                 })
                 .collect()
@@ -1990,6 +2258,31 @@ mod tests {
         let turned = weather_volumes(&world)[0];
         assert!(turned.contains(Vec3::new(10.0, 6.0, 5.0)));
         assert!(!turned.contains(Vec3::new(19.0, 6.0, -4.0)));
+        // Core measures points (for scripts too) as the shaders' box does,
+        // however it's turned.
+        set(
+            &mut world,
+            shelter,
+            "Orientation",
+            Value::Vector3(Vector3::new(20.0, -35.0, 70.0)),
+        );
+        let turned = weather_volumes(&world)[0];
+        for point in [
+            Vec3::new(10.0, 6.0, 5.0),
+            Vec3::new(-3.0, 1.0, 8.0),
+            Vec3::new(14.0, 9.5, -2.0),
+        ] {
+            let mat4 = turned.weather_box.to_box.transform_point3(point);
+            let core = turned.shape.local(Vector3::new(point.x, point.y, point.z));
+            assert!(
+                (mat4 - Vec3::new(core.x, core.y, core.z)).length() < 1e-3,
+                "{mat4} vs {core:?}"
+            );
+        }
+        assert_eq!(
+            DEFAULT_SNOW_THICKNESS,
+            axcenity_core::weather::DEFAULT_SNOW_THICKNESS
+        );
 
         // Sorted by Priority, Explorer order between equal ones; the
         // disabled one is left out, and so is one outside the Workspace.
@@ -2043,9 +2336,10 @@ mod tests {
             state
         };
         // West of x = 0 a volume that keeps the rain out, 20 studs high
-        // from the ground.
+        // from the ground. The rain thins out across its faces, over its
+        // BlendDistance (1 stud), half outside them and half inside.
         let dry = weather_volume(&mut world, [-20.0, 10.0, 0.0], [40.0, 20.0, 80.0]);
-        let in_the_dry = |p: Vec3| p.x < 0.0 && (0.0..20.0).contains(&p.y);
+        let in_the_dry = |p: Vec3| p.x < -0.5 && (0.5..19.5).contains(&p.y);
 
         // Under open sky: no drop in the volume, and rain all round it.
         let state = rain_in(&world, &mut no_surfaces, &mut random);
@@ -2080,13 +2374,15 @@ mod tests {
                     Some(SurfaceHit {
                         position: Vector3::new(from.x, 12.0, from.z),
                         normal: Vector3::new(0.0, 1.0, 0.0),
+                        plant: None,
                     })
                 })
                 .collect()
         };
         let shed = weather_volume(&mut world, [14.0, 5.0, 0.0], [20.0, 10.0, 80.0]);
         set(&mut world, shed, "Precipitation", Value::Bool(true));
-        let in_the_shed = |p: Vec3| p.x > 4.0 && p.x < 24.0 && (0.0..10.0).contains(&p.y);
+        // (Its faces, blended over a stud, half outside them, count.)
+        let in_the_shed = |p: Vec3| p.x > 3.5 && p.x < 24.5 && (-0.5..10.5).contains(&p.y);
         let state = rain_in(&world, &mut roof, &mut random);
         assert!(state.is_drop_occluded(Vec3::new(0.0, 3.0, 0.0)));
         assert!(!state.is_drop_occluded(Vec3::new(10.0, 3.0, 0.0)));
@@ -2135,6 +2431,7 @@ mod tests {
                     Some(SurfaceHit {
                         position: Vector3::new(from.x, 0.0, from.z),
                         normal: Vector3::new(0.0, 1.0, 0.0),
+                        plant: None,
                     })
                 })
                 .collect()

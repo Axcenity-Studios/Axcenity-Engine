@@ -401,6 +401,7 @@ impl EditorApp {
             }
             Some(BrowserAction::EditMaterial(path)) => self.open_material(&path),
             Some(BrowserAction::EditModel(path)) => self.open_in_model_studio(&path),
+            Some(BrowserAction::EditTree(path)) => self.open_tree_of_model(&path),
             Some(BrowserAction::EditInBlender(path)) => self.edit_in_blender(&path),
             Some(BrowserAction::FindReferences(path)) => self.find_asset_references(&path),
             Some(BrowserAction::View(path)) => self.view_asset(&path),
@@ -1374,6 +1375,7 @@ impl EditorApp {
                                 .as_ref()
                                 .map(|play| play.prompts())
                                 .unwrap_or_default(),
+                            menu_open: self.play.as_ref().is_some_and(|play| play.menu_open()),
                             click_cursor: self.play.as_ref().and_then(|play| play.click_cursor()),
                             console: std::mem::take(&mut console),
                             light_cones: self.light_cones,

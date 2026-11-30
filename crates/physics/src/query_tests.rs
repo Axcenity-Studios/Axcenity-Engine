@@ -533,6 +533,75 @@ fn points_inside_colliding_parts_and_under_terrain_are_inside_solids() {
     assert_eq!(skipped, [false], "a skipped part isn't solid");
 }
 
+/// A box of a model, its one material as `material` says.
+fn block_model(material: axcenity_assets::ModelMaterial) -> axcenity_assets::Model {
+    let corners: Vec<[f32; 3]> = (0..8)
+        .map(|i| [(i & 1) as f32, ((i >> 1) & 1) as f32, ((i >> 2) & 1) as f32])
+        .collect();
+    let primitive = axcenity_assets::Primitive::new(
+        corners,
+        vec![[0.0, 1.0, 0.0]; 8],
+        Vec::new(),
+        vec![
+            0, 2, 1, 1, 2, 3, 4, 5, 6, 5, 7, 6, 0, 1, 4, 1, 5, 4, 2, 6, 3, 3, 6, 7, 0, 4, 2, 2, 4,
+            6, 1, 3, 5, 3, 7, 5,
+        ],
+        material,
+    );
+    axcenity_assets::Model::from_primitives(vec![primitive]).unwrap()
+}
+
+/// The weather's sky-visibility rays: a hit on a plant's crown (a model
+/// with leaves) says so and where it stands, so the rays can be cast on
+/// through it and snow drifts against its trunk.
+#[test]
+fn a_hit_on_leaves_says_so() {
+    let mut world = World::new();
+    floor(&mut world);
+    let assets = Assets::default();
+    let leaves = axcenity_assets::ModelMaterial {
+        flutter: 0.1,
+        ..axcenity_assets::ModelMaterial::default()
+    };
+    assets.insert("crown.glb", block_model(leaves));
+    assets.insert(
+        "crate.glb",
+        block_model(axcenity_assets::ModelMaterial::default()),
+    );
+    for (x, mesh_id) in [(0.0, "crown.glb"), (10.0, "crate.glb")] {
+        let id = world.create(ClassName::MeshPart).unwrap();
+        world.set_parent(id, Some(world.workspace())).unwrap();
+        set(&mut world, id, "MeshId", Value::String(mesh_id.to_owned()));
+        set(&mut world, id, "Position", Value::Vector3(v(x, 8.0, 0.0)));
+        set(&mut world, id, "Size", Value::Vector3(v(6.0, 6.0, 6.0)));
+        set(&mut world, id, "Anchored", Value::Bool(true));
+    }
+    let down = |x: f32| (v(x, 30.0, 0.0), v(x, -1.0, 0.0));
+    let hits = surface_hits(&world, &assets, None, &[down(0.0), down(10.0), down(20.0)]);
+    let crown = hits[0].unwrap();
+    assert!(
+        (crown.position.y - 11.0).abs() < 1e-3
+            && crown
+                .plant
+                .is_some_and(|foot| (foot.y - 5.0).abs() < 1e-3 && foot.x.abs() < 1e-3),
+        "{crown:?}"
+    );
+    let top = hits[1].unwrap();
+    assert!(
+        (top.position.y - 11.0).abs() < 1e-3 && top.plant.is_none(),
+        "{top:?}"
+    );
+    assert!(hits[2].unwrap().plant.is_none(), "the floor");
+    // Cast on from just inside the crown, the ray passes out to the floor.
+    let under = surface_hits(
+        &world,
+        &assets,
+        None,
+        &[(v(0.0, 10.95, 0.0), v(0.0, -1.0, 0.0))],
+    );
+    assert!(under[0].unwrap().position.y.abs() < 1e-3, "{under:?}");
+}
+
 /// Roadmap R17.4: particles' paths meet solid surfaces, passing by their
 /// own part, parts with CanCollide off and the parts they start inside.
 #[test]

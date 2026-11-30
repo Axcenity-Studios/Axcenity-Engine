@@ -58,6 +58,11 @@ NetworkService:Host(port: number?, password: string?): ()
 
 Hosts the game on this device on UDP `port` (47800 if left out), for at most `Players.MaxPlayers` players; with a `password`, only players who give it can join. ConnectionFailed fires if the port is taken.
 
+```lua
+local network = game:GetService("NetworkService")
+network:Host(47800, "secret")
+```
+
 #### Join
 
 ```luau

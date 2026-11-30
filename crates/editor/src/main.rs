@@ -100,6 +100,7 @@ mod terrain_studio;
 mod theme;
 mod thumbnail;
 mod toast;
+mod tree_studio;
 #[cfg(test)]
 mod ui_cost_tests;
 mod version_explorer;
