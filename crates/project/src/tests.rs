@@ -286,9 +286,11 @@ fn every_template_makes_a_project_that_loads_cleanly() {
                 // The placed copy is filled in from the shared prefab.
                 assert!(project.world.find_first_child(menu, "Pause").is_some());
                 assert!(project.world.find_first_child(menu, "Settings").is_some());
+                assert!(project.world.find_first_child(menu, "Players").is_some());
                 let paths: Vec<_> = project.scripts.iter().map(|s| s.path.as_str()).collect();
                 for shared in [
                     "scripts/GameMenu.client.lua",
+                    "scripts/GameMenu.server.lua",
                     "scripts/GameSaves.server.lua",
                     "scripts/LocalGui.module.lua",
                     "scripts/MenuSettings.module.lua",
