@@ -525,12 +525,16 @@ declare extern type NetworkService with
 	IsConnected: boolean
 	--- Fires with why when hosting or joining fails, a join is refused (such as a version mismatch, a wrong password or a full game) or the connection is lost: `function(reason) ... end`.
 	ConnectionFailed: Signal
+	--- Fires when what GetJoinInfo returns changed: hosting started or stopped, the router forwarded the port, or the relay gave a join code (these arrive a moment after Host).
+	JoinInfoChanged: Signal
 	--- Hosts the game on this device on UDP `port` (47800 if left out), for at most `Players.MaxPlayers` players; with a `password`, only players who give it can join. ConnectionFailed fires if the port is taken.
 	function Host(self, port: number?, password: string?): ()
 	--- Joins the game hosted at `address`, such as `NetworkService:Join("192.168.1.20:47800")`, with its `password` if it has one. The player on this device may be renamed (a second `Player` is `Player2`). ConnectionFailed fires with why if it fails or is refused.
 	function Join(self, address: string, password: string?): ()
 	--- Asks the local network for hosts of this game, waits about a second (it pauses the script), and returns what answered: `{ Name, Version, Address, Players, MaxPlayers, HasPassword }` each, `Address` ready for Join.
 	function FindLanGames(self): { { Name: string, Version: string, Address: string, Players: number, MaxPlayers: number, HasPassword: boolean } }
+	--- While hosting, what other players join with, for a menu to show or copy: `Address` (this computer's network address and port, for players on the same network), `PublicAddress` (the address the router forwards to the game, once it has), `Link` (the join link of a secured game: through the relay when there's a code, else the public address, else the network address) and `Code` (the relay's join code, such as "K7Q-M2P"). Each is nil when it doesn't apply, and all are while not hosting. Any of them goes to Join.
+	function GetJoinInfo(self): { Address: string?, PublicAddress: string?, Link: string?, Code: string? }
 	--- Leaves the game joined, or stops hosting; the other players leave `Players`.
 	function Disconnect(self): ()
 end

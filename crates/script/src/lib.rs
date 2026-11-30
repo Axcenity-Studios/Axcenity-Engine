@@ -152,7 +152,7 @@ pub use input::{KeyEvent, PromptInput};
 pub use instance::LuaInstance;
 pub use lent::{WorldMut, WorldRef, world as lent_world, world_mut as lent_world_mut};
 pub use levels::Levels;
-pub use network::{LanGame, NetworkRequest};
+pub use network::{JoinInfo, LanGame, NetworkRequest};
 pub use profile::{FunctionCost, ScriptProfile, WorkCost, WorkKind};
 pub use prompt::ShownPrompt;
 pub use remote::{Loopback, MAX_TABLE_DEPTH, Message, MessageKind, RemoteValue, Transport};

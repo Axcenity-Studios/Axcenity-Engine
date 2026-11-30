@@ -282,6 +282,19 @@ pub struct Manifest {
     /// scene, taken again at each save.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub chosen_picture: bool,
+    /// Multiplayer settings the game carries (player-hosted SH1).
+    #[serde(default)]
+    pub multiplayer: Multiplayer,
+}
+
+/// `multiplayer` in the manifest.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Multiplayer {
+    /// The `axcenity-relay` (`"host:port"`) a hosted game gets a join code
+    /// from, and codes are looked up on, unless `--relay` names another.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub relay: Option<String>,
 }
 
 fn default_show_splash() -> bool {
@@ -663,6 +676,7 @@ pub(crate) fn load_project_with(
                 memory_budget: Default::default(),
                 ray_traced_by_default: false,
                 chosen_picture: false,
+                multiplayer: Multiplayer::default(),
             }
         }
     };
