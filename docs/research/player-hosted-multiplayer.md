@@ -2,7 +2,7 @@
 
 Paul's request of 2026-11-30: many games don't need a dedicated server and are hosted on one player's computer, so check that this works well, research peer-to-peer or client hosting, and make it work well with Steam. This document is the audit, the decisions and the phases SH0–SH5.
 
-- **Status:** SH1 built. SH0 (this plan and [ADR-0054](../../wiki/Architecture/Architecture-Decisions/ADR-0054-Steam-Is-An-Optional-Platform-Layer-Loaded-At-Run-Time.md)) written. The phases are built in order, one PR each ([§5](#5-phases)).
+- **Status:** SH1 and SH2/SH3 (one PR) built. SH0 (this plan and [ADR-0054](../../wiki/Architecture/Architecture-Decisions/ADR-0054-Steam-Is-An-Optional-Platform-Layer-Loaded-At-Run-Time.md)) written. The phases are built in order, one PR each ([§5](#5-phases)).
 - **Date:** 2026-11-30
 - **Engine:** `main` at `dbd9ea2`
 - **Relies on:** [ADR-0010](../../wiki/Architecture/Architecture-Decisions/ADR-0010-Listen-Server-Replicas-And-Network-IDs.md) (listen servers), [ADR-0026](../../wiki/Architecture/Architecture-Decisions/ADR-0026-Secure-Game-Connections-And-Relay.md) (secure connections and the relay), [multiplayer-readiness.md](multiplayer-readiness.md) (MP0–MP6a), [networking.md](../architecture/networking.md), the [development policy](../development-policy.md).
@@ -101,9 +101,8 @@ One PR per phase against `main`, opened in merge order. Each updates `docs/archi
 |---|---|---|
 | SH0 | This plan and ADR-0054 | — |
 | SH1 | **Join info for scripts, a relay in the project.** `NetworkService:GetJoinInfo()`, `JoinInfoChanged`, `multiplayer.relay` in `axcenity.json`. | Cloud |
-| SH2 | **Steam loaded at run time.** `crates/steam`: finding and loading the library, `SteamAPI_InitFlat` with its error, manual dispatch, the user's SteamID and name, the overlay, rich presence, launch arguments; the fake backend; layout tests against the SDK headers; the `steam` project section; the player starting Steam. | Cloud (fake backend; the real library loads and reports "Steam isn't running"); **Paul's PC** with Steam |
-| SH3 | **Games over Steam.** The Steam link in `transport.rs`, hosting and joining over Steam, UserId from the connection, `steam:<id>`. | Cloud (two fake accounts in one process); **PC and Mac** with two Steam accounts |
-| SH4 | **Lobbies and invites.** Lobby with data, `InviteFriends`, join requests in a running game and `+connect_lobby` at start, rich presence `connect`, the lobby check, `steam-lobby:<id>`, `SteamRunning`. | Cloud (fake); **PC and Mac** |
+| SH2/SH3 | **Steam loaded at run time, and games over Steam** (one PR: the crate was written with its networking). `crates/steam`: finding and loading the library, `SteamAPI_InitFlat` with its error, manual dispatch, the user's SteamID and name, rich presence, launch arguments, Networking Sockets; the fake backend; layout checks; the `steam` project section (`app_id`, `also_direct`); the player starting Steam. The Steam link in `transport.rs`, hosting and joining over Steam, UserId from the connection, `steam:<id>`. | Cloud (two fake accounts in one process); **PC and Mac** with Steam and two accounts |
+| SH4 | **Lobbies and invites.** Lobby with data, the overlay and `InviteFriends`, join requests in a running game and `+connect_lobby` at start, rich presence `connect`, the lobby check, `steam-lobby:<id>`, `SteamRunning`. | Cloud (fake); **PC and Mac** |
 | SH5 | **Shipping on Steam.** Project Settings' Steam section, Build Game copying the library from the SDK folder named in the editor's settings (never a project), development builds, the guide, the hand-check list. | Cloud; **PC** builds and runs one |
 
 **Hand checks** (Paul's PC and Mac, two Steam accounts, App ID 480 "Spacewar", Valve's test app, until the game has its own): Steam starts and the log names the account; host on the PC, invite from the overlay, accept on the Mac and play; Join Game from the Mac's friends list; start the Mac's game from an invite while it isn't running; a version mismatch refused before connecting; quit the host and see the Mac told why; no Windows Firewall prompt when hosting on Steam; the same game without Steam running still hosts by address.
@@ -120,3 +119,21 @@ One PR per phase against `main`, opened in merge order. Each updates `docs/archi
 | A LAN host | An address, no link |
 | A host on a relay | `Code` is the code as people read it (`K7Q-M2P`), `Link` goes through the relay |
 | Hosting in memory (single-player, Play) | Nothing |
+
+### SH2/SH3: games over Steam (cloud container, 2026-11-30)
+
+[networking.md](../architecture/networking.md#steam). `crates/steam` (the flat C API through `libloading`, every `unsafe` line in `ffi.rs`), `Server::start_steam`, `Client::join_steam`, `steam:<SteamID64>`, `steam.app_id` and `steam.also_direct` in `axcenity.json`, the player starting Steam before its window.
+
+| Test | Result |
+|---|---|
+| `net` `steam_tests.rs`: Alice hosts on fake Steam, Bob joins with `steam:<her id>` | Both see "Alice" and "Bob"; Bob's UserId on the host is his account ID, taken from the connection (his device sent 0); no UDP port; `GetJoinInfo().Link` is `steam:<id>` |
+| Joining an account that isn't hosting | `ConnectionFailed`: "Nobody is hosting on that Steam account." |
+| `MaxPlayers` 1 | Refused with the handshake's "The game is full" |
+| The host stops | Bob is told "The server closed the connection." and doesn't try to rejoin |
+| A player leaves; a connection cut by Steam | Gone from the host's Players; the cut one rejoins the same host |
+| `also_direct` | One host takes Bob over Steam and Carol (no Steam) over UDP |
+| `steam` `tests.rs` | Library found beside the game, in an SDK folder or its `redistributable_bin/<platform>`; no library and a file that isn't one each say why |
+
+Found on the way: the UDP socket's `send_packets` takes every connection's packets from renet and drops those that aren't its own, so a host with both Steam and UDP players lost the Steam ones' packets. `Server::flush` now sends Steam's and the loopback's first.
+
+Not run in the cloud: loading Valve's real library (`sdk_tests.rs`, with `AXCENITY_STEAM_SDK` set). The struct layouts were checked against the `steamworks-sys` 0.12 crate's bindgen layout tests for Windows, Linux and macOS instead. That run, and real Steam between two computers, are hand checks (above).
