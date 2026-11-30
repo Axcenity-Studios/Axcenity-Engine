@@ -55,6 +55,7 @@ pub use surface_shaders::{ShaderError, SurfaceShader};
 
 mod atmosphere_sky;
 mod auto_exposure;
+mod camera_probe;
 mod cloud_trace;
 mod clouds;
 mod clusters;
@@ -373,7 +374,7 @@ pub struct TargetBytes {
     pub lamp_shadows: u64,
     /// The sky's environment maps and image, and the traced clouds.
     pub sky: u64,
-    /// Reflection probes' cubemaps.
+    /// Reflection probes' cubemaps, with the camera's own probe.
     pub reflection_probes: u64,
     /// Real-time and ray traced GI, and software ray tracing's scene.
     pub global_illumination: u64,

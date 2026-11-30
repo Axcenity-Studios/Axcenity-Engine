@@ -12,6 +12,7 @@ mod ambient_occlusion;
 mod anisotropy;
 mod anti_aliasing;
 mod auto_exposure;
+mod camera_probe;
 mod card_set;
 mod character_models_evidence;
 mod cloth;
@@ -1250,6 +1251,8 @@ fn stats_time_each_pass_the_frame_draws() {
                 | FramePass::Particles
                 // No clouds in this sky.
                 | FramePass::Clouds
+                // The camera reflection probe: only at Ultra.
+                | FramePass::CameraProbe
         );
         assert_eq!(stats.pass_time(pass).is_some(), expected, "{pass:?}");
     }
