@@ -9,7 +9,7 @@
 //! the one to draw. Everything here lives in the client interpreter's app
 //! data, so the editor's Play and the player move it the same way.
 
-use axcenity_core::{ClassName, InstanceId, Vector2, Vector3, World};
+use axcenity_core::{ClassName, InstanceId, Value, Vector2, Vector3, World};
 use glam::camera::rh;
 use glam::{EulerRot, Mat4, Quat, Vec3};
 use mlua::{FromLua, Lua, MetaMethod, UserData, UserDataFields, UserDataMethods};
@@ -216,6 +216,13 @@ pub struct Camera {
     /// the first frame it followed that subject.
     hold: Option<(InstanceId, LuaCFrame)>,
     shakes: Vec<Shake>,
+    /// The Camera Instance it looks through (`workspace.CurrentCamera =
+    /// viewpoint`, or `Viewpoint`): each step it takes that Camera's
+    /// Position, Orientation and FieldOfView, so tweening or keying the
+    /// Camera moves the view.
+    pub viewpoint: Option<InstanceId>,
+    /// A Sequence's camera cut is in charge: it wins over the viewpoint.
+    pub(crate) cut: bool,
 }
 
 impl Default for Camera {
@@ -231,6 +238,8 @@ impl Default for Camera {
             viewport: Vector2::new(1.0, 1.0),
             hold: None,
             shakes: Vec::new(),
+            viewpoint: None,
+            cut: false,
         }
     }
 }
@@ -254,6 +263,9 @@ impl Camera {
     /// Moves a following camera after its subject and the shakes on by
     /// `seconds`, and says what to draw.
     pub fn step(&mut self, world: &World, seconds: f64) -> GameCamera {
+        if !self.cut {
+            self.look_through_viewpoint(world);
+        }
         let following = matches!(self.camera_type, CameraType::Follow | CameraType::Track);
         match self.subject.filter(|_| following) {
             Some(subject) => {
@@ -294,6 +306,54 @@ impl Camera {
                 position: shake,
                 orientation: turn,
             },
+        }
+    }
+
+    /// Looks through the Camera Instance `viewpoint` from now on (holding
+    /// the camera Scriptable), or, with `None`, gives the camera back to
+    /// the host (Custom) if it looked through one.
+    pub fn set_viewpoint(&mut self, world: &World, viewpoint: Option<InstanceId>) {
+        let was = self.viewpoint.is_some();
+        self.viewpoint = viewpoint;
+        self.hold = None;
+        self.moved = false;
+        if viewpoint.is_some() {
+            self.camera_type = CameraType::Scriptable;
+            // Scripts read the new view straight away.
+            if !self.cut {
+                self.look_through_viewpoint(world);
+            }
+        } else if was {
+            self.camera_type = CameraType::Custom;
+            self.state = self.host;
+        }
+    }
+
+    /// Takes the viewpoint's place and lens. One that's gone (destroyed,
+    /// or no longer a Camera) is let go, and the camera stays where it was.
+    fn look_through_viewpoint(&mut self, world: &World) {
+        let Some(id) = self.viewpoint else {
+            return;
+        };
+        let Some(viewpoint) = world
+            .get(id)
+            .filter(|instance| instance.class() == ClassName::Camera)
+        else {
+            self.viewpoint = None;
+            return;
+        };
+        let vector = |name| match viewpoint.property(name) {
+            Some(Value::Vector3(v)) => Some(*v),
+            _ => None,
+        };
+        if let (Some(position), Some(orientation)) = (vector("Position"), vector("Orientation")) {
+            self.state = CameraState {
+                position,
+                orientation,
+            };
+        }
+        if let Some(Value::Number(degrees)) = viewpoint.property("FieldOfView") {
+            self.field_of_view = (*degrees as f32).clamp(MIN_FIELD_OF_VIEW, MAX_FIELD_OF_VIEW);
         }
     }
 
@@ -482,6 +542,34 @@ pub(crate) fn set_field_of_view(lua: &Lua, degrees: f64) -> mlua::Result<()> {
 }
 
 /// Sets one of the camera's Vector3 fields, and marks the camera moved.
+/// `workspace.CurrentCamera = viewpoint` and `CurrentCamera.Viewpoint =
+/// viewpoint`: look through a Camera Instance, or (nil) stop.
+pub(crate) fn set_viewpoint(lua: &Lua, value: mlua::Value) -> mlua::Result<()> {
+    let wrong = |lua: &Lua, value: &mlua::Value| {
+        mlua::Error::runtime(format!(
+            "the camera can look through a Camera (an Instance whose ClassName is Camera) or \
+             nil, not a {}",
+            type_name(lua, value)
+        ))
+    };
+    let viewpoint = match &value {
+        mlua::Value::Nil => None,
+        _ => Some(
+            LuaInstance::from_lua(value.clone(), lua)
+                .map_err(|_| wrong(lua, &value))?
+                .0,
+        ),
+    };
+    let world = crate::instance::world(lua)?;
+    if let Some(id) = viewpoint
+        && world.get(id).map(|instance| instance.class()) != Some(ClassName::Camera)
+    {
+        return Err(wrong(lua, &value));
+    }
+    camera_mut(lua)?.set_viewpoint(&world, viewpoint);
+    Ok(())
+}
+
 fn set_vector(
     lua: &Lua,
     field: &str,
@@ -587,6 +675,8 @@ impl UserData for LuaCamera {
                 })?;
             let kind = CameraType::from_name(item.name).unwrap_or_default();
             let mut camera = camera_mut(lua)?;
+            // Choosing how the camera moves stops looking through a Camera.
+            camera.viewpoint = None;
             if camera.camera_type != kind {
                 camera.camera_type = kind;
                 camera.hold = None;
@@ -642,6 +732,12 @@ impl UserData for LuaCamera {
             })?;
             camera_mut(lua)?.focus = Some(cf);
             Ok(())
+        });
+        fields.add_field_method_get("Viewpoint", |lua, _| {
+            Ok(camera_ref(lua)?.viewpoint.map(LuaInstance))
+        });
+        fields.add_field_method_set("Viewpoint", |lua, _, value: mlua::Value| {
+            set_viewpoint(lua, value)
         });
         fields.add_field_method_get("ViewportSize", |lua, _| {
             Ok(LuaVector2(camera_ref(lua)?.viewport))
@@ -786,6 +882,36 @@ mod tests {
             let look = to_vec3(look_vector(camera.state.orientation));
             assert!((back.z - 30.0 * to_vec3(ray.direction).dot(look)).abs() < 1e-3);
         }
+    }
+
+    #[test]
+    fn a_sequences_cut_wins_over_the_viewpoint_and_hands_back_to_it() {
+        let mut world = World::new();
+        let shot = world.create(ClassName::Camera).unwrap();
+        world.set_parent(shot, Some(world.workspace())).unwrap();
+        world
+            .set_property(
+                shot,
+                "Position",
+                Value::Vector3(Vector3::new(1.0, 2.0, 3.0)),
+            )
+            .unwrap();
+        let mut camera = Camera::default();
+        camera.set_viewpoint(&world, Some(shot));
+        assert_eq!(camera.state.position, Vector3::new(1.0, 2.0, 3.0));
+        // A cut holds its own shot.
+        camera.cut = true;
+        camera.state.position = Vector3::new(9.0, 9.0, 9.0);
+        let held = camera.step(&world, 0.1).scripted.unwrap();
+        assert_eq!(held.position, Vector3::new(9.0, 9.0, 9.0));
+        // After it, the viewpoint has the view again.
+        camera.cut = false;
+        let back = camera.step(&world, 0.1).scripted.unwrap();
+        assert_eq!(back.position, Vector3::new(1.0, 2.0, 3.0));
+        // Letting go goes back to the host's camera.
+        camera.set_viewpoint(&world, None);
+        assert_eq!(camera.camera_type, CameraType::Custom);
+        assert_eq!(camera.step(&world, 0.1).scripted, None);
     }
 
     #[test]

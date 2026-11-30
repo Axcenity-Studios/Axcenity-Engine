@@ -337,3 +337,85 @@ fn the_mouse_is_only_on_the_players_side() {
         "{output:?}"
     );
 }
+
+#[test]
+fn current_camera_looks_through_a_placed_camera_as_it_tweens_until_set_back_to_nil() {
+    let mut world = World::new();
+    let shot = add(
+        &mut world,
+        ClassName::Camera,
+        "Shot",
+        Vector3::new(0.0, 10.0, 0.0),
+    );
+    world
+        .set_property(shot, "FieldOfView", Value::Number(30.0))
+        .unwrap();
+    let mut runtime = ScriptRuntime::new();
+    runtime.set_camera(HOST);
+    start(
+        &mut runtime,
+        &mut world,
+        r#"
+        local camera = workspace.CurrentCamera
+        workspace.CurrentCamera = workspace.Shot
+        print(camera.Viewpoint, camera.CameraType, camera.Position, camera.FieldOfView)
+        game:GetService("TweenService"):Create(workspace.Shot, TweenInfo.new(1, Enum.EasingStyle.Linear), {
+            Position = Vector3.new(10, 10, 0),
+            FieldOfView = 70,
+        }):Play()
+        print(pcall(function() workspace.CurrentCamera = workspace end))
+        "#,
+    );
+    let output = lines(&mut runtime);
+    assert_eq!(output[0], "Shot\tEnum.CameraType.Scriptable\t0, 10, 0\t30");
+    assert!(
+        output[1].starts_with("false") && output[1].contains("look through a Camera"),
+        "{output:?}"
+    );
+    // Half way through the tween, the view is half way along with the Camera.
+    for _ in 0..30 {
+        runtime.step(&mut world, FRAME);
+    }
+    let game = runtime.step_camera(&world, FRAME);
+    let view = game.view(HOST);
+    assert!(
+        near(view.position, Vector3::new(5.0, 10.0, 0.0)),
+        "{view:?}"
+    );
+    assert!((view.field_of_view - 50.0).abs() < 0.5, "{view:?}");
+
+    // Nil gives the camera back to the host.
+    start(
+        &mut runtime,
+        &mut world,
+        r#"
+        workspace.CurrentCamera = nil
+        print(workspace.CurrentCamera.Viewpoint, workspace.CurrentCamera.CameraType)
+        "#,
+    );
+    assert_eq!(lines(&mut runtime), ["nil\tEnum.CameraType.Custom"]);
+    assert_eq!(runtime.step_camera(&world, FRAME).scripted, None);
+
+    // Setting CameraType lets go of the viewpoint too, and a destroyed
+    // viewpoint is let go of where it last was.
+    start(
+        &mut runtime,
+        &mut world,
+        r#"
+        workspace.CurrentCamera.Viewpoint = workspace.Shot
+        workspace.CurrentCamera.CameraType = Enum.CameraType.Fixed
+        print(workspace.CurrentCamera.Viewpoint)
+        workspace.CurrentCamera = workspace.Shot
+        workspace.Shot:Destroy()
+        "#,
+    );
+    assert_eq!(lines(&mut runtime), ["nil"]);
+    let game = runtime.step_camera(&world, FRAME);
+    assert!(game.scripted.is_some(), "it stays where the Camera was");
+    start(
+        &mut runtime,
+        &mut world,
+        "print(workspace.CurrentCamera.Viewpoint, workspace.CurrentCamera.CameraType)",
+    );
+    assert_eq!(lines(&mut runtime), ["nil\tEnum.CameraType.Scriptable"]);
+}
