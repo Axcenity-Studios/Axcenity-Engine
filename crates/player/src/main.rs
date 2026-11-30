@@ -417,7 +417,7 @@ fn main() -> Result<()> {
     });
     if app.bench.is_some() && std::env::var_os("AXCENITY_BENCH_TIMELINE").is_some() {
         app.bench_counts = Some(
-            "camera x,camera y,camera z,look x,look y,look z,items drawn,triangles,draw calls,shadow casters,seconds,focused,drawn\n"
+            "camera x,camera y,camera z,look x,look y,look z,items drawn,triangles,draw calls,shadow casters,seconds,focused,drawn,render scale\n"
                 .to_owned(),
         );
     }
@@ -1586,6 +1586,11 @@ impl App {
                 renderer.gpu_wait(),
             ));
         }
+        // The scale this frame drew at, for the timeline: dynamic
+        // resolution's where it steers, else the settings'.
+        let drawn_scale = renderer
+            .resolution_steering()
+            .map_or(renderer.graphics().render_scale, |(scale, _, _)| scale);
         // Dynamic resolution (PI-4) moves the next frame's scale from the
         // GPU's time and this frame's own work.
         if shown {
@@ -1635,7 +1640,7 @@ impl App {
             let camera = draw_list.camera;
             let _ = writeln!(
                 counts,
-                "{:.2},{:.2},{:.2},{:.2},{:.2},{:.2},{},{},{},{},{:.4},{},{}",
+                "{:.2},{:.2},{:.2},{:.2},{:.2},{:.2},{},{},{},{},{:.4},{},{},{:.3}",
                 camera.position.x,
                 camera.position.y,
                 camera.position.z,
@@ -1651,7 +1656,8 @@ impl App {
                 // window's state did to its pacing (`docs/benchmarks.md`).
                 self.launched.elapsed().as_secs_f64(),
                 u8::from(self.focused),
-                u8::from(!unseen)
+                u8::from(!unseen),
+                drawn_scale
             );
         }
         self.note_memory();
