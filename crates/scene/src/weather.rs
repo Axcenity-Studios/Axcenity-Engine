@@ -130,7 +130,7 @@ const PASSERS_AN_UPDATE: usize = 4;
 /// from where it shelters it wholly: lighting.wgsl's `SHELTER_LOW`.
 const SHELTER_LOW: (f32, f32) = (2.5, 4.5);
 /// A plant's crown is no roof: rain and snow fall partly through it. A
-/// sky-visibility ray that lands on leaves (`SurfaceHit::leaves`) is cast
+/// sky-visibility ray that lands on leaves (`SurfaceHit::plant`) is cast
 /// on through them, past at most this many crowns, to what's under them.
 const CANOPY_LAYERS: usize = 3;
 /// How much of what falls one crown catches: the cell's canopy is
@@ -148,6 +148,9 @@ const CANOPY_CODE: f32 = 0.45;
 /// field, so the ground under a tree shades off into the open round it
 /// rather than stopping at the crown's 1-stud cells.
 const CANOPY_SPREAD: i32 = 2;
+/// How high a plant's trunk stands over the ground for the snow drifting
+/// against it ([`bank_heights`]), in studs.
+const TRUNK_STANDS: f32 = 3.0;
 
 /// Manual interior/exterior surface override painted on a 1-stud world XZ cell.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -556,6 +559,10 @@ struct SkyGrid {
     /// The top of the highest crown over each cell ([`OPEN_SKY_Y`] with
     /// none): drops below it are thinned out.
     canopy_y: Vec<f32>,
+    /// Whether a plant's trunk stands in each cell (the foot of the first
+    /// crown over it, physics' `RayHit::plant`, is in the cell): snow
+    /// drifts against it ([`TRUNK_STANDS`]).
+    trunk: Vec<bool>,
     /// True if cell has been raycast at least once at its current world XZ.
     sampled: Vec<bool>,
     /// Rolling refresh index so moving roofs/doors eventually update.
@@ -572,6 +579,7 @@ impl SkyGrid {
             roof_y: vec![OPEN_SKY_Y; count],
             canopy: vec![0.0; count],
             canopy_y: vec![OPEN_SKY_Y; count],
+            trunk: vec![false; count],
             sampled: vec![false; count],
             cursor: 0,
             camera_y,
@@ -588,6 +596,7 @@ impl SkyGrid {
         let mut next_roof = vec![OPEN_SKY_Y; count];
         let mut next_canopy = vec![0.0; count];
         let mut next_canopy_y = vec![OPEN_SKY_Y; count];
+        let mut next_trunk = vec![false; count];
         let mut next_sampled = vec![false; count];
         let dx = new_origin[0] - self.origin[0];
         let dz = new_origin[1] - self.origin[1];
@@ -606,6 +615,7 @@ impl SkyGrid {
                 next_roof[new_idx] = self.roof_y[old_idx];
                 next_canopy[new_idx] = self.canopy[old_idx];
                 next_canopy_y[new_idx] = self.canopy_y[old_idx];
+                next_trunk[new_idx] = self.trunk[old_idx];
                 next_sampled[new_idx] = self.sampled[old_idx];
             }
         }
@@ -613,6 +623,7 @@ impl SkyGrid {
         self.roof_y = next_roof;
         self.canopy = next_canopy;
         self.canopy_y = next_canopy_y;
+        self.trunk = next_trunk;
         self.sampled = next_sampled;
     }
 
@@ -665,11 +676,12 @@ impl SkyGrid {
         let mut paths = paths;
         let mut crowns = vec![0u8; paths.len()];
         let mut crown_top = vec![OPEN_SKY_Y; paths.len()];
+        let mut trunk = vec![false; paths.len()];
         for _ in 0..CANOPY_LAYERS {
             let through: Vec<usize> = hits
                 .iter()
                 .enumerate()
-                .filter(|(_, hit)| hit.as_ref().is_some_and(|hit| hit.leaves))
+                .filter(|(_, hit)| hit.as_ref().is_some_and(|hit| hit.plant.is_some()))
                 .map(|(ray, _)| ray)
                 .collect();
             if through.is_empty() {
@@ -681,6 +693,11 @@ impl SkyGrid {
                     let hit = hits[ray].expect("a ray through leaves hit them");
                     if crowns[ray] == 0 {
                         crown_top[ray] = hit.position.y;
+                        // The first crown's trunk stands in this ray's cell.
+                        let (x, z) = (paths[ray].0.x, paths[ray].0.z);
+                        trunk[ray] = hit.plant.is_some_and(|foot| {
+                            foot.x.floor() == x.floor() && foot.z.floor() == z.floor()
+                        });
                     }
                     crowns[ray] += 1;
                     let from = Vector3::new(paths[ray].0.x, hit.position.y - 0.05, paths[ray].0.z);
@@ -694,7 +711,7 @@ impl SkyGrid {
         }
         // Still on leaves after the most crowns: taken as under them all.
         for (ray, hit) in hits.iter_mut().enumerate() {
-            if hit.as_ref().is_some_and(|hit| hit.leaves) {
+            if hit.as_ref().is_some_and(|hit| hit.plant.is_some()) {
                 crowns[ray] += 1;
                 *hit = None;
             }
@@ -733,6 +750,7 @@ impl SkyGrid {
             };
             self.canopy[idx] = 1.0 - (1.0 - CANOPY_CATCH).powi(i32::from(crowns[ray]));
             self.canopy_y[idx] = crown_top[ray];
+            self.trunk[idx] = trunk[ray];
             self.sampled[idx] = true;
         }
     }
@@ -1172,7 +1190,21 @@ impl WeatherState {
                 cell[0] = roof;
                 cell[1] = canopy * CANOPY_CODE;
             }
-            for (cell, bank) in cells.iter_mut().zip(bank_heights(&grid.roof_y)) {
+            // A plant's trunk is no roof (the rays pass its crown), but snow
+            // drifts against it as against a post.
+            let standing: Vec<f32> = grid
+                .roof_y
+                .iter()
+                .zip(&grid.trunk)
+                .map(|(&roof, &trunk)| {
+                    if trunk && roof > OPEN_SKY_Y * 0.5 {
+                        roof + TRUNK_STANDS
+                    } else {
+                        roof
+                    }
+                })
+                .collect();
+            for (cell, bank) in cells.iter_mut().zip(bank_heights(&standing)) {
                 cell[3] = bank;
             }
         }
@@ -1859,7 +1891,7 @@ mod tests {
                     Some(SurfaceHit {
                         position: Vector3::new(from.x, 2.0, from.z),
                         normal: Vector3::new(0.0, 1.0, 0.0),
-                        leaves: false,
+                        plant: None,
                     })
                 })
                 .collect()
@@ -1920,7 +1952,7 @@ mod tests {
                             from.z,
                         ),
                         normal: Vector3::new(0.0, 1.0, 0.0),
-                        leaves: false,
+                        plant: None,
                     })
                 })
                 .collect()
@@ -1986,7 +2018,7 @@ mod tests {
                     Some(SurfaceHit {
                         position: Vector3::new(from.x, 12.0, from.z),
                         normal: Vector3::new(0.0, 1.0, 0.0),
-                        leaves: false,
+                        plant: None,
                     })
                 })
                 .collect()
@@ -2034,7 +2066,12 @@ mod tests {
                     Some(SurfaceHit {
                         position: Vector3::new(from.x, leaves_at.unwrap_or(0.0), from.z),
                         normal: Vector3::new(0.0, 1.0, 0.0),
-                        leaves: leaves_at.is_some(),
+                        // Each crown's trunk: the higher's at x = -5.3, the
+                        // lower's at -15.3.
+                        plant: leaves_at.map(|top| {
+                            let x = if top == 14.0 { -5.3 } else { -15.3 };
+                            Vector3::new(x, 0.0, 0.4)
+                        }),
                     })
                 })
                 .collect()
@@ -2058,6 +2095,14 @@ mod tests {
             "{one:?}"
         );
         assert!(two[1] > one[1] && two[1] < CANOPY_CODE, "{two:?}");
+        // Snow drifts against the trunks (the bank, channel 3), and nowhere
+        // in the open.
+        // (the higher crown's: the first over every cell west of x = 0).
+        assert!(
+            one[3] > 2.0 && cell(-4.5)[3] > 0.5 && cell(-7.5)[3] > 0.2,
+            "{one:?}"
+        );
+        assert_eq!((open[3], two[3]), (0.0, 0.0));
         // The shade softens out over the crown's rim, both ways.
         let (rim_in, rim_out) = (cell(-0.5)[1], cell(0.5)[1]);
         assert!(
@@ -2120,7 +2165,7 @@ mod tests {
                     Some(SurfaceHit {
                         position: Vector3::new(from.x, 2.0, from.z),
                         normal: Vector3::new(0.0, 1.0, 0.0),
-                        leaves: false,
+                        plant: None,
                     })
                 })
                 .collect()
@@ -2329,7 +2374,7 @@ mod tests {
                     Some(SurfaceHit {
                         position: Vector3::new(from.x, 12.0, from.z),
                         normal: Vector3::new(0.0, 1.0, 0.0),
-                        leaves: false,
+                        plant: None,
                     })
                 })
                 .collect()
@@ -2386,7 +2431,7 @@ mod tests {
                     Some(SurfaceHit {
                         position: Vector3::new(from.x, 0.0, from.z),
                         normal: Vector3::new(0.0, 1.0, 0.0),
-                        leaves: false,
+                        plant: None,
                     })
                 })
                 .collect()
