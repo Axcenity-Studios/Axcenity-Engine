@@ -814,16 +814,19 @@ fn human_clothes_cover_the_human_cast() {
     // were turned against the chest instead of the world (`mocap.SWUNG`,
     // the motion review of 2026-11-25: in the jog they had been left 51
     // degrees behind the leaning chest): hidden skin showing in the
-    // stride, 48.57 to 34.72 mm.
+    // stride, 48.57 to 34.72 mm. 2026-11-30: when the body corners began
+    // moving the joints their shapes move (the old body's hands and arms,
+    // `Corner::bones`), the men's walk fell from 4 bodies and 4.25 mm to
+    // one and 1.58 mm, and hidden skin showing in the stride to 32.04 mm.
     let known = [
         ("FemaleCasualsuit01", "rest", 3, 0.00208),
         ("FemaleCasualsuit01", "TPose", 5, 0.00229),
         ("FemaleCasualsuit01", "Walk@18", 12, 0.00529),
         ("MaleCasualsuit01", "rest", 1, 0.00100),
         ("MaleCasualsuit01", "TPose", 1, 0.00100),
-        ("MaleCasualsuit01", "Walk@18", 4, 0.00425),
+        ("MaleCasualsuit01", "Walk@18", 1, 0.00158),
         ("hidden skin showing", "rest", 8, 0.03450),
-        ("hidden skin showing", "Walk@18", 24, 0.03472),
+        ("hidden skin showing", "Walk@18", 24, 0.03204),
     ]
     .map(|(garment, pose, cases, worst)| Known {
         garment,
