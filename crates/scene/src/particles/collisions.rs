@@ -42,6 +42,10 @@ const MAX_EVENT_ROUNDS: usize = 4;
 pub struct SurfaceHit {
     pub position: Vector3,
     pub normal: Vector3,
+    /// Whether it's a plant's crown (physics' `RayHit::leaves`): rain and
+    /// snow fall partly through it, so it's no whole roof to the ground
+    /// under it (the weather's sky-visibility rays pass on through it).
+    pub leaves: bool,
 }
 
 /// What colliding particles land on: given the part to pass by (the

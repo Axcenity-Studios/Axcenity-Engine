@@ -591,8 +591,14 @@ declare extern type UserGameSettings with
 	RenderScale: number
 	--- Dynamic resolution: a frame rate (20 to 360) the render scale moves to hold, between 50% and 100% unless the player's settings say otherwise, while the GPU is what holds frames back. nil turns it off (the default). Needs a GPU that can time its frames.
 	DynamicResolutionFrameRate: number?
+	--- The lowest render scale dynamic resolution may drop to, from 0.5 to 2 in steps of 0.05 (0.5 unless set). Can only be set while dynamic resolution is on (DynamicResolutionFrameRate isn't nil); nil goes back to 0.5. It's never above DynamicResolutionMaxScale.
+	DynamicResolutionMinScale: number
+	--- The highest render scale dynamic resolution may rise to, from 0.5 to 2 in steps of 0.05 (1 unless set). Can only be set while dynamic resolution is on (DynamicResolutionFrameRate isn't nil); nil goes back to 1.
+	DynamicResolutionMaxScale: number
 	--- How sharp surface textures are: Full, Half or Quarter of their width and height. Full also keeps them sharp where a surface is seen at a glancing angle (4× anisotropic filtering).
 	TextureQuality: EnumTextureQuality
+	--- The most GPU memory textures may take, in megabytes (16 to 65536): over it, the least recently drawn surface textures lose their largest mips. Reads as the override or the preset's (256 at Low, 512 at Medium, 1024 at High, 2048 at Ultra); without an override a card with more memory may keep more. nil goes back to the preset's.
+	TextureBudget: number
 	--- How edges are smoothed: Off, FXAA, MSAA2, MSAA4 or TAA (each frame drawn a fraction of a pixel aside and blended with the frames before, following what moves: smooths edges and thin shapes, a little soft). No preset picks TAA.
 	AntiAliasing: EnumAntiAliasing
 	--- How corners and creases darken their ambient light: Off, Low or High.
@@ -601,6 +607,12 @@ declare extern type UserGameSettings with
 	ReflectionQuality: EnumReflectionQuality
 	--- Short shadows found on screen for the small gaps the shadow maps miss, such as under a part resting on the floor. On at High and Ultra.
 	ContactShadows: boolean
+	--- Whether the farthest shadow cascade draws each caster at the level of detail its size in that map calls for, not the camera's, which saves time with many trees. On at every preset.
+	ShadowLOD: boolean
+	--- Whether smooth and wet surfaces reflect what's on the screen. On at High and Ultra.
+	ScreenSpaceReflections: boolean
+	--- Whether a reflection probe follows the camera, one face a frame, so a canopy or an eave darkens reflections where no ReflectionProbe's box is. Needs ReflectionQuality Medium or more. On at Ultra.
+	CameraReflectionProbe: boolean
 	--- Light probe volumes traced again a few probes each frame, so their bounced light follows a moving sun or changing lamps. Off at every preset, and off on a GPU without compute shaders.
 	RealtimeGI: boolean
 	--- An Atmosphere's fog lit by the sun with its shadows (sun shafts) and by lamps. On at Ultra, and off on a GPU without compute shaders.
@@ -631,6 +643,10 @@ declare extern type UserGameSettings with
 	RayTracingActive: boolean
 	--- Hardware ray traced sun shadows: Off, Low (1 ray per pixel), Medium (2) or High (4). Off at every preset. With Hardware ray tracing off (the player's setting) or on a GPU that can't ray trace, it reads as chosen but the shadow maps are drawn. Lighting's ShadowSoftness still sets how soft they are.
 	RayTracedShadows: EnumRayTracedShadows
+	--- How many pixels ray traced sun shadows trace from: Half (one of each 2 × 2, about a quarter of the rays; every preset) or Full (sharper edges, much slower).
+	RayTracedShadowResolution: EnumRayTracedShadowResolution
+	--- How far from the camera ray traced effects see, in studs (50 to 5000): farther items are left out of the ray traced scene. 150 at Low, 250 at Medium, 400 at High, 800 at Ultra. nil goes back to the preset's.
+	RayTracingDistance: number
 	--- Hardware ray traced ambient occlusion: Off, Low (2 rays per pixel), Medium (4) or High (8). Off at every preset. On, ambient occlusion is drawn even with AmbientOcclusion off, and things off screen darken corners too. With Hardware ray tracing off (the player's setting) or on a GPU that can't ray trace, it reads as chosen but only AmbientOcclusion's screen-space occlusion is drawn.
 	RayTracedAmbientOcclusion: EnumRayTracedAmbientOcclusion
 	--- Ray traced global illumination: Off, Low (128 light probes a frame, 64 rays each), Medium (256, 128 rays) or High (512, 256 rays); a quarter of them traced, the rest relit from what their rays last found. Off at every preset. On, light probes are traced with rays each frame, so bounced light follows the sun, lamps and moving parts: a grid that follows the camera (so no LightProbeVolume is needed) and the world's LightProbeVolumes. With Hardware ray tracing off (the player's setting) or on a GPU that can't ray trace, the rays are traced in software instead: slower (Low suits it), with leaves' holes guessed. Only a GPU without compute shaders keeps the bakes (or real-time GI, as set).
@@ -1438,6 +1454,16 @@ declare extern type EnumRayTracedReflectionsItems with
 	High: EnumRayTracedReflections
 end
 
+--- One choice of `Enum.RayTracedShadowResolution`.
+declare extern type EnumRayTracedShadowResolution extends EnumItem with
+end
+
+--- The choices of `Enum.RayTracedShadowResolution`.
+declare extern type EnumRayTracedShadowResolutionItems with
+	Full: EnumRayTracedShadowResolution
+	Half: EnumRayTracedShadowResolution
+end
+
 --- Every enum, such as `Enum.Material`, `Enum.PartType` and `Enum.KeyCode`.
 declare extern type EnumLibrary with
 	Material: EnumMaterialItems
@@ -1493,6 +1519,7 @@ declare extern type EnumLibrary with
 	RayTracedAmbientOcclusion: EnumRayTracedAmbientOcclusionItems
 	RayTracedGlobalIllumination: EnumRayTracedGlobalIlluminationItems
 	RayTracedReflections: EnumRayTracedReflectionsItems
+	RayTracedShadowResolution: EnumRayTracedShadowResolutionItems
 end
 
 -- Instances -----------------------------------------------------------------

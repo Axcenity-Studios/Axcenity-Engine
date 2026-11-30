@@ -1549,9 +1549,24 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
                 doc: "Dynamic resolution: a frame rate (20 to 360) the render scale moves to hold, between 50% and 100% unless the player's settings say otherwise, while the GPU is what holds frames back. nil turns it off (the default). Needs a GPU that can time its frames.",
             },
             Field {
+                name: "DynamicResolutionMinScale",
+                ty: "number",
+                doc: "The lowest render scale dynamic resolution may drop to, from 0.5 to 2 in steps of 0.05 (0.5 unless set). Can only be set while dynamic resolution is on (DynamicResolutionFrameRate isn't nil); nil goes back to 0.5. It's never above DynamicResolutionMaxScale.",
+            },
+            Field {
+                name: "DynamicResolutionMaxScale",
+                ty: "number",
+                doc: "The highest render scale dynamic resolution may rise to, from 0.5 to 2 in steps of 0.05 (1 unless set). Can only be set while dynamic resolution is on (DynamicResolutionFrameRate isn't nil); nil goes back to 1.",
+            },
+            Field {
                 name: "TextureQuality",
                 ty: "EnumTextureQuality",
                 doc: "How sharp surface textures are: Full, Half or Quarter of their width and height. Full also keeps them sharp where a surface is seen at a glancing angle (4× anisotropic filtering).",
+            },
+            Field {
+                name: "TextureBudget",
+                ty: "number",
+                doc: "The most GPU memory textures may take, in megabytes (16 to 65536): over it, the least recently drawn surface textures lose their largest mips. Reads as the override or the preset's (256 at Low, 512 at Medium, 1024 at High, 2048 at Ultra); without an override a card with more memory may keep more. nil goes back to the preset's.",
             },
             Field {
                 name: "AntiAliasing",
@@ -1572,6 +1587,21 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
                 name: "ContactShadows",
                 ty: "boolean",
                 doc: "Short shadows found on screen for the small gaps the shadow maps miss, such as under a part resting on the floor. On at High and Ultra.",
+            },
+            Field {
+                name: "ShadowLOD",
+                ty: "boolean",
+                doc: "Whether the farthest shadow cascade draws each caster at the level of detail its size in that map calls for, not the camera's, which saves time with many trees. On at every preset.",
+            },
+            Field {
+                name: "ScreenSpaceReflections",
+                ty: "boolean",
+                doc: "Whether smooth and wet surfaces reflect what's on the screen. On at High and Ultra.",
+            },
+            Field {
+                name: "CameraReflectionProbe",
+                ty: "boolean",
+                doc: "Whether a reflection probe follows the camera, one face a frame, so a canopy or an eave darkens reflections where no ReflectionProbe's box is. Needs ReflectionQuality Medium or more. On at Ultra.",
             },
             Field {
                 name: "RealtimeGI",
@@ -1647,6 +1677,16 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
                 name: "RayTracedShadows",
                 ty: "EnumRayTracedShadows",
                 doc: "Hardware ray traced sun shadows: Off, Low (1 ray per pixel), Medium (2) or High (4). Off at every preset. With Hardware ray tracing off (the player's setting) or on a GPU that can't ray trace, it reads as chosen but the shadow maps are drawn. Lighting's ShadowSoftness still sets how soft they are.",
+            },
+            Field {
+                name: "RayTracedShadowResolution",
+                ty: "EnumRayTracedShadowResolution",
+                doc: "How many pixels ray traced sun shadows trace from: Half (one of each 2 × 2, about a quarter of the rays; every preset) or Full (sharper edges, much slower).",
+            },
+            Field {
+                name: "RayTracingDistance",
+                ty: "number",
+                doc: "How far from the camera ray traced effects see, in studs (50 to 5000): farther items are left out of the ray traced scene. 150 at Low, 250 at Medium, 400 at High, 800 at Ultra. nil goes back to the preset's.",
             },
             Field {
                 name: "RayTracedAmbientOcclusion",
