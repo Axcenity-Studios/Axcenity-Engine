@@ -36,6 +36,6 @@ From a terminal: `axcenity-editor --build-game <project folder> <output folder> 
 
 ## Multiplayer
 
-Built games can host and join over the local network: start the player with `--host`, and others join with `--join <address>`. A dedicated server, `axcenity-server`, runs a game with no window. Multiplayer is **partly built**: it's for LAN play and trusted friends (connections aren't encrypted or authenticated yet), and internet servers aren't supported. See [Multiplayer and networking](../reference/networking.md).
+Built games are hosted on a player's computer: start the player with `--host` (or call `NetworkService:Host()` from a menu), and others join with `--join` and the address, link or relay code the host shares. Games with a Steam App ID host and join through Steam, and Build Game copies Valve's Steam library from your Steamworks SDK into them. A dedicated server, `axcenity-server`, runs a game with no window. See [Multiplayer: host on a player's computer](multiplayer.md) and [Multiplayer and networking](../reference/networking.md).
 
 > **Known limits.** macOS builds aren't signed with an Apple Developer ID or notarized: the first time, players Control-click the app and choose **Open**. There's no web, mobile or console export; Axcenity targets Windows, macOS and Linux desktops.
