@@ -14,6 +14,7 @@
 //! the player has toggled it off with Tab.
 
 use super::*;
+use crate::hud_look as look;
 use crate::prompt::{text_item, text_width};
 use crate::style::{PseudoElement, resolve_part_styles};
 use crate::widget::{paint_part, px, with_defaults};
@@ -142,9 +143,11 @@ pub fn leaderboard_items(
     let board_styles = with_defaults(
         resolve_styles(world, service, stylesheets, pseudo),
         &[
-            ("background-color", "rgba(17, 17, 20, 0.75)".to_owned()),
-            ("color", "#ffffff".to_owned()),
-            ("border-radius", px(8.0)),
+            ("background-color", look::SURFACE.to_owned()),
+            ("color", look::TEXT.to_owned()),
+            ("border", look::EDGE.to_owned()),
+            ("border-radius", px(look::RADIUS)),
+            ("font-family", look::FONT.to_owned()),
             ("font-weight", "500".to_owned()),
         ],
     );
@@ -152,10 +155,8 @@ pub fn leaderboard_items(
         resolve_part_styles(world, service, stylesheets, pseudo, PseudoElement::Key),
         &[
             ("font-weight", "700".to_owned()),
-            (
-                "color",
-                css_property(&board_styles, "color").unwrap_or_else(|| "#ffffff".to_owned()),
-            ),
+            ("font-family", look::FONT.to_owned()),
+            ("color", look::ACCENT_TEXT.to_owned()),
         ],
     );
     let opacity = css_number(&board_styles, "opacity")
@@ -178,10 +179,14 @@ pub fn leaderboard_items(
         .map(|(player, _)| {
             with_defaults(
                 resolve_styles(world, *player, stylesheets, pseudo),
-                &[(
-                    "color",
-                    css_property(&board_styles, "color").unwrap_or_else(|| "#ffffff".to_owned()),
-                )],
+                &[
+                    (
+                        "color",
+                        css_property(&board_styles, "color")
+                            .unwrap_or_else(|| look::TEXT.to_owned()),
+                    ),
+                    ("font-family", look::FONT.to_owned()),
+                ],
             )
         })
         .collect();
