@@ -557,10 +557,11 @@ fn generate_writes_a_part_s_pieces() {
     // Only parts break.
     let folder = world.create(ClassName::Folder).unwrap();
     assert!(generate_for(&world, &assets, &project, folder, &settings).is_err());
+    // A Capsule breaks too.
     world
         .set_property(pane, "Shape", Value::PartType(PartType::Capsule))
         .unwrap();
-    assert!(generate_for(&world, &assets, &project, pane, &settings).is_err());
+    assert!(generate_for(&world, &assets, &project, pane, &settings).is_ok());
 
     let _ = std::fs::remove_dir_all(&project);
 }

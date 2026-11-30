@@ -210,7 +210,7 @@ fn thousands(n: usize) -> String {
 /// The Part, MeshPart or UnionOperation `part` ready to group, and notes
 /// about anything of its look that can't be carried into the model (each
 /// a sentence naming the part). An error names the part when it can't be
-/// grouped at all: a Capsule, or a model that can't be loaded.
+/// grouped at all: a model that can't be loaded.
 pub fn group_source(
     world: &World,
     assets: &Assets,
@@ -226,11 +226,35 @@ pub fn group_source_with(
     world: &World,
     assets: &Assets,
     part: InstanceId,
-    mut built_in_maps: impl FnMut(Material) -> Option<EmbeddedMaps>,
+    built_in_maps: impl FnMut(Material) -> Option<EmbeddedMaps>,
 ) -> Result<(GroupSource, Vec<String>), String> {
+    part_source(world, assets, part, built_in_maps, Purpose::Group)
+}
+
+/// What a part's triangles and looks are read for: Group as Mesh bakes
+/// each part's `Transparency` into its looks; Union keeps it on the
+/// UnionOperation instead, as the first part's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Purpose {
+    Group,
+    Combine,
+}
+
+/// [`group_source_with`] for `purpose`.
+pub(crate) fn part_source(
+    world: &World,
+    assets: &Assets,
+    part: InstanceId,
+    mut built_in_maps: impl FnMut(Material) -> Option<EmbeddedMaps>,
+    purpose: Purpose,
+) -> Result<(GroupSource, Vec<String>), String> {
+    let verb = match purpose {
+        Purpose::Group => "group",
+        Purpose::Combine => "combine",
+    };
     let instance = world
         .get(part)
-        .ok_or_else(|| "A part to group isn't in the game any more".to_owned())?;
+        .ok_or_else(|| format!("A part to {verb} isn't in the game any more"))?;
     let name = instance.name().to_owned();
     let vector = |property| {
         instance
@@ -240,7 +264,10 @@ pub fn group_source_with(
     };
     let number = |property| instance.property(property).and_then(Value::as_number);
     let size = vector("Size").unwrap_or(Vec3::ONE).abs();
-    let visible = (1.0 - number("Transparency").unwrap_or(0.0) as f32).clamp(0.0, 1.0);
+    let visible = match purpose {
+        Purpose::Group => (1.0 - number("Transparency").unwrap_or(0.0) as f32).clamp(0.0, 1.0),
+        Purpose::Combine => 1.0,
+    };
     let collides = instance.property("CanCollide").and_then(Value::as_bool) != Some(false);
     let mut notes = Vec::new();
 
@@ -251,7 +278,7 @@ pub fn group_source_with(
             .unwrap_or_default();
         let model = assets
             .model_blocking(mesh_id)
-            .ok_or_else(|| format!("`{name}` has no model to group (MeshId `{mesh_id}`)"))?;
+            .ok_or_else(|| format!("`{name}` has no model to {verb} (MeshId `{mesh_id}`)"))?;
         let resolved = assets.resolve(mesh_id);
         let file = resolved.split('#').next().unwrap_or_default();
         let folder = file.rsplit_once('/').map_or("", |(folder, _)| folder);
@@ -360,7 +387,7 @@ pub fn group_source_with(
         };
         (mesh, looks, collision)
     } else if instance.class().is_part() {
-        let mut mesh = part_mesh(instance, "grouped")?;
+        let mut mesh = part_mesh(instance);
         let kind = instance
             .property("Material")
             .and_then(Value::as_material)
@@ -429,7 +456,7 @@ pub fn group_source_with(
         };
         (mesh, vec![look], collision)
     } else {
-        return Err(format!("`{name}` isn't a part, so it can't be grouped"));
+        return Err(format!("`{name}` isn't a part, so it can't be {verb}d"));
     };
     if instance
         .children()
@@ -1124,7 +1151,7 @@ pub fn group_with_mode(sources: &[GroupSource], mode: GroupMode) -> Result<Group
 
 /// Gives every look in `looks` a unique, non-empty `material.name` so each
 /// material slot in the grouped `.glb` can be targeted individually.
-fn make_material_names_unique(looks: &mut [GroupLook]) {
+pub(crate) fn make_material_names_unique(looks: &mut [GroupLook]) {
     let mut used = std::collections::HashSet::new();
     for look in looks {
         let base = look.display_name();
@@ -1140,7 +1167,7 @@ fn make_material_names_unique(looks: &mut [GroupLook]) {
 
 /// The looks `mesh`'s triangles use, in order, with its surfaces
 /// renumbered to match.
-fn only_used(mesh: &mut Mesh, looks: Vec<GroupLook>) -> Vec<GroupLook> {
+pub(crate) fn only_used(mesh: &mut Mesh, looks: Vec<GroupLook>) -> Vec<GroupLook> {
     let mut new_index = vec![None; looks.len()];
     let mut kept = Vec::new();
     for triangle in &mut mesh.triangles {
@@ -1191,12 +1218,7 @@ impl Grouped {
     /// folder holding both it and every texture a look links, since a
     /// model's textures must be inside its own folder.
     pub fn folder(&self) -> String {
-        let mut folder = MODELS_FOLDER.to_owned();
-        for file in self.looks.iter().flat_map(|look| look.maps.files()) {
-            let parent = file.rsplit_once('/').map_or("", |(parent, _)| parent);
-            folder = common_folder(&folder, parent);
-        }
-        folder
+        model_folder(&self.looks)
     }
 
     /// The grouped model as a `.glb` written into the project folder
@@ -1205,47 +1227,71 @@ impl Grouped {
     /// each collision piece as an object `Group_COL1`, `Group_COL2`, …
     /// that isn't drawn.
     pub fn glb(&self, folder: &str) -> Vec<u8> {
-        let mut file = File::default();
-        let materials: Vec<usize> = self
-            .looks
-            .iter()
-            .map(|look| {
-                let maps = look.maps.map(|path| relative_path(folder, path));
-                file.add_material_with_embedded(&look.material, &maps, &look.embedded)
-            })
-            .collect();
-        let mut surfaces: Vec<u32> = self.mesh.triangles.iter().map(look_index).collect();
-        surfaces.sort_unstable();
-        surfaces.dedup();
-        let primitives: Vec<serde_json::Value> = surfaces
-            .into_iter()
-            .filter_map(|index| {
-                let material = *materials.get(index as usize)?;
-                let vertices = surface_triangles(&self.mesh, Surface::Outer(index));
-                Some(file.add_primitive(&vertices, material))
-            })
-            .collect();
-        let mut nodes = vec![json!({ "name": OBJECT, "mesh": 0 })];
-        let mut meshes = vec![json!({ "name": OBJECT, "primitives": primitives })];
-        for (k, piece) in self.collision.iter().enumerate() {
-            let name = format!("{OBJECT}_COL{}", k + 1);
-            // Only the corners count (the hull of them), so any triangles
-            // through them do: a fan.
-            let vertices = Vertices {
-                positions: piece.clone(),
-                normals: vec![Vec3::Y; piece.len()],
-                indices: (1..piece.len() as u32 - 1)
-                    .flat_map(|i| [0, i, i + 1])
-                    .collect(),
-                ..Vertices::default()
-            };
-            let primitive = file.add_primitive(&vertices, materials.first().copied().unwrap_or(0));
-            nodes.push(json!({ "name": name, "mesh": meshes.len() }));
-            meshes.push(json!({ "name": name, "primitives": [primitive] }));
-        }
-        let roots = (0..nodes.len()).collect();
-        file.finish(nodes, meshes, roots)
+        model_glb(OBJECT, &self.mesh, &self.looks, &self.collision, folder)
     }
+}
+
+/// The project folder a model with `looks` goes in: `assets/models`, or
+/// the folder holding both it and every texture a look links.
+pub(crate) fn model_folder(looks: &[GroupLook]) -> String {
+    let mut folder = MODELS_FOLDER.to_owned();
+    for file in looks.iter().flat_map(|look| look.maps.files()) {
+        let parent = file.rsplit_once('/').map_or("", |(parent, _)| parent);
+        folder = common_folder(&folder, parent);
+    }
+    folder
+}
+
+/// `mesh` (each `Surface::Outer(i)` drawn in `looks[i]`) as a `.glb`
+/// written into the project folder `folder`: one object, `object`, with a
+/// primitive per look, and each of `collision` as an object
+/// `<object>_COL1`, `<object>_COL2`, … that isn't drawn.
+pub(crate) fn model_glb(
+    object: &str,
+    mesh: &Mesh,
+    looks: &[GroupLook],
+    collision: &[Vec<Vec3>],
+    folder: &str,
+) -> Vec<u8> {
+    let mut file = File::default();
+    let materials: Vec<usize> = looks
+        .iter()
+        .map(|look| {
+            let maps = look.maps.map(|path| relative_path(folder, path));
+            file.add_material_with_embedded(&look.material, &maps, &look.embedded)
+        })
+        .collect();
+    let mut surfaces: Vec<u32> = mesh.triangles.iter().map(look_index).collect();
+    surfaces.sort_unstable();
+    surfaces.dedup();
+    let primitives: Vec<serde_json::Value> = surfaces
+        .into_iter()
+        .filter_map(|index| {
+            let material = *materials.get(index as usize)?;
+            let vertices = surface_triangles(mesh, Surface::Outer(index));
+            Some(file.add_primitive(&vertices, material))
+        })
+        .collect();
+    let mut nodes = vec![json!({ "name": object, "mesh": 0 })];
+    let mut meshes = vec![json!({ "name": object, "primitives": primitives })];
+    for (k, piece) in collision.iter().enumerate() {
+        let name = format!("{object}_COL{}", k + 1);
+        // Only the corners count (the hull of them), so any triangles
+        // through them do: a fan.
+        let vertices = Vertices {
+            positions: piece.clone(),
+            normals: vec![Vec3::Y; piece.len()],
+            indices: (1..piece.len() as u32 - 1)
+                .flat_map(|i| [0, i, i + 1])
+                .collect(),
+            ..Vertices::default()
+        };
+        let primitive = file.add_primitive(&vertices, materials.first().copied().unwrap_or(0));
+        nodes.push(json!({ "name": name, "mesh": meshes.len() }));
+        meshes.push(json!({ "name": name, "primitives": [primitive] }));
+    }
+    let roots = (0..nodes.len()).collect();
+    file.finish(nodes, meshes, roots)
 }
 
 /// The deepest folder holding both `a` and `b` (project folders, `/`
