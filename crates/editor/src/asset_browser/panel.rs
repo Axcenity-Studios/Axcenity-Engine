@@ -445,6 +445,7 @@ impl AssetBrowser {
             }
             ItemMenu::EditMaterial { path } => return Some(BrowserAction::EditMaterial(path)),
             ItemMenu::EditModel { path } => return Some(BrowserAction::EditModel(path)),
+            ItemMenu::EditTree { path } => return Some(BrowserAction::EditTree(path)),
             ItemMenu::EditInBlender { path } => return Some(BrowserAction::EditInBlender(path)),
             ItemMenu::FindReferences { path } => return Some(BrowserAction::FindReferences(path)),
             ItemMenu::Plugin {
@@ -1401,6 +1402,19 @@ impl AssetBrowser {
                         .clicked()
                 {
                     menu = Some(ItemMenu::EditMaterial { path: path.clone() });
+                    ui.close();
+                }
+                if model
+                    && crate::tree_studio::is_tree_model(&path)
+                    && ui
+                        .button(format!("{} Edit in Tree Studio", icons::TREE))
+                        .on_hover_text(
+                            "Shape this kind of tree in the Tree Studio: its size, branches, \
+                             bark and leaves. Every tree of this kind changes with it.",
+                        )
+                        .clicked()
+                {
+                    menu = Some(ItemMenu::EditTree { path: path.clone() });
                     ui.close();
                 }
                 if model
