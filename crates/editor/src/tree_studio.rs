@@ -303,18 +303,23 @@ impl TreeStudio {
         self.hovered = ui.rect_contains_pointer(ui.max_rect());
         let mut action = None;
         if self.document.is_none() {
-            ui.add_space(12.0);
-            widgets::empty_state(
-                ui,
-                icons::TREE,
-                "No tree open",
-                "Pick a species to shape its trees: their size, branches, bark and leaves.",
-                None,
-            );
-            ui.add_space(8.0);
-            ui.vertical_centered(|ui| {
-                species_buttons(ui, None, &mut action);
-            });
+            // Scrolls, so a short strip still fits it.
+            egui::ScrollArea::vertical()
+                .id_salt("tree studio species")
+                .auto_shrink([false, false])
+                .show(ui, |ui| {
+                    widgets::empty_state(
+                        ui,
+                        icons::TREE,
+                        "No tree open",
+                        "Pick a species to shape its trees: their size, branches, bark and leaves.",
+                        None,
+                    );
+                    ui.add_space(8.0);
+                    ui.vertical_centered(|ui| {
+                        species_buttons(ui, None, &mut action);
+                    });
+                });
             return action;
         }
         self.toolbar(ui, &mut action);
