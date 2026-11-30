@@ -152,9 +152,15 @@ pub fn methods(lua: &Lua) -> mlua::Result<Vec<(ClassName, &'static str, Function
             // made here too: both take a while.
             let work = std::thread::spawn(move || {
                 let combined = combine(&keep, &cut, together)?;
-                let model =
-                    axcenity_assets::load_model(&combined.glb(), &folder, ModelFormat::Gltf)
-                        .map_err(|err| format!("the solid couldn't be read back: {err}"))?;
+                // Its textures are linked from the folder it would be saved
+                // in, so they're read from there.
+                let inside = combined.folder();
+                let model = axcenity_assets::load_model(
+                    &combined.glb(&inside),
+                    &folder.join(&inside),
+                    ModelFormat::Gltf,
+                )
+                .map_err(|err| format!("the solid couldn't be read back: {err}"))?;
                 if precise {
                     let size = combined.size;
                     axcenity_physics::prepare_precise(&model, Vector3::new(size.x, size.y, size.z));
