@@ -288,8 +288,8 @@ impl StyleCache {
 /// pseudo-element: a ScrollingFrame's bar (`::scrollbar`) and the thumb
 /// dragged along it (`::thumb`, also a Slider's and a switch's knob), and
 /// the widgets' parts (`::track`, `::fill`, `::check`, and a Dropdown's
-/// `::list` and each `::option` in it), and a ProximityPrompt's `::key`
-/// cap and hold `::ring`.
+/// `::list` and each `::option` in it), a ProximityPrompt's `::key`
+/// cap and hold `::ring`, and the chat window's `::input` bar.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum PseudoElement {
     Scrollbar,
@@ -301,6 +301,8 @@ pub(crate) enum PseudoElement {
     Option,
     Key,
     Ring,
+    /// The chat window's input bar (`TextChatService::input`).
+    Input,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -1149,6 +1151,7 @@ fn parse_selector(selector: &str) -> Option<Selector> {
                         "option" => PseudoElement::Option,
                         "key" => PseudoElement::Key,
                         "ring" => PseudoElement::Ring,
+                        "input" => PseudoElement::Input,
                         _ => return None,
                     });
                     specificity.2 += 1;

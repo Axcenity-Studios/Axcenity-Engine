@@ -690,6 +690,81 @@ fn write_game_menu_shots() {
         }
     };
     frames(&mut app, Vec::new(), 60);
+    let mut renderer = TextureRenderer::new(&device, &queue, VIEW.0, VIEW.1);
+    // The HUD first: a hotbar of three Tools, a leaderboard, chat lines,
+    // and the chat's input bar empty, then typed in.
+    {
+        use axcenity_core::ClassName;
+        let world = &mut app.sim.world;
+        let character = axcenity_character::player_character(world).expect("a character");
+        let inventory = axcenity_gameplay::player_inventory(world).unwrap_or_else(|| {
+            let inventory = world.create(ClassName::Inventory).unwrap();
+            world.set_parent(inventory, Some(character)).unwrap();
+            inventory
+        });
+        for name in ["Sword", "Bow", "Potion"] {
+            let tool = world.create(ClassName::Tool).unwrap();
+            world.set_name(tool, name).unwrap();
+            world.set_parent(tool, Some(inventory)).unwrap();
+        }
+        let player = world.get(world.players()).unwrap().children()[0];
+        let stats = world.create(ClassName::Folder).unwrap();
+        world.set_name(stats, "leaderstats").unwrap();
+        world.set_parent(stats, Some(player)).unwrap();
+        for (name, value) in [("Coins", 120.0), ("Wins", 3.0)] {
+            let stat = world.create(ClassName::IntValue).unwrap();
+            world.set_name(stat, name).unwrap();
+            world.set_parent(stat, Some(stats)).unwrap();
+            world
+                .set_property(stat, "Value", Value::Number(value))
+                .unwrap();
+        }
+    }
+    frames(&mut app, Vec::new(), 10);
+    let lines = [
+        (None, "Welcome to the game!".to_owned()),
+        (Some("Paul".to_owned()), "Who's up for a race?".to_owned()),
+        (
+            Some("Ada".to_owned()),
+            "Me! Meet at the start line".to_owned(),
+        ),
+    ];
+    for (name, typing) in [("0-hud", Some("")), ("0-hud-typing", Some("On my way"))] {
+        let camera = app.shown_camera();
+        let inventory = axcenity_gameplay::player_inventory(&app.sim.world);
+        for _ in 0..2 {
+            let mut draw_list = axcenity_scene::build_draw_list_with_ui(
+                &app.sim.world,
+                &app.sim.assets,
+                camera,
+                VIEW,
+                &app.stylesheets,
+            );
+            draw_list.ui.extend(axcenity_ui::overlay_items(
+                &app.sim.world,
+                &axcenity_ui::OverlayView {
+                    inventory,
+                    abilities: &[],
+                    quests: &[],
+                    dialogue: None,
+                    leaderboard: true,
+                    chat: Some((&lines, typing)),
+                    prompts: &[],
+                    menu_open: false,
+                },
+                &app.stylesheets,
+                &camera,
+                VIEW.0,
+                VIEW.1,
+            ));
+            renderer.render(&draw_list).unwrap();
+        }
+        super::tests::write_png(
+            &out.join(format!("{name}.png")),
+            &renderer.read_pixels(),
+            VIEW,
+        );
+    }
     frames(&mut app, vec![key(KeyCode::Escape, true)], 1);
     frames(&mut app, vec![key(KeyCode::Escape, false)], 30);
     let world = &app.sim.world;
@@ -703,7 +778,6 @@ fn write_game_menu_shots() {
                 .unwrap_or_else(|| panic!("GameMenu.{}", path.join(".")))
         })
     };
-    let mut renderer = TextureRenderer::new(&device, &queue, VIEW.0, VIEW.1);
     let mut shoot = |app: &App, name: &str| {
         let camera = app.shown_camera();
         for _ in 0..2 {
