@@ -166,7 +166,7 @@ pub fn avatar(ui: &mut egui::Ui, person: &str) -> egui::Response {
         rect.center(),
         egui::Align2::CENTER_CENTER,
         if initials.is_empty() { "?" } else { &initials },
-        egui::FontId::new(9.5, theme::medium_family()),
+        egui::FontId::new(theme::type_scale::MICRO, theme::medium_family()),
         egui::Color32::WHITE,
     );
     response.on_hover_text(person)

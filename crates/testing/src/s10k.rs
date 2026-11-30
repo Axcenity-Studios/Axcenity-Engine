@@ -43,6 +43,21 @@ const SIDE: usize = 95;
 /// animation's character and its clips, so the scene needs no
 /// other folder.
 const ASSETS: &[(&str, &[u8])] = &[
+    NOODLE_ASSETS[0],
+    NOODLE_ASSETS[1],
+    NOODLE_ASSETS[2],
+    NOODLE_ASSETS[3],
+    NOODLE_ASSETS[4],
+    NOODLE_ASSETS[5],
+    NOODLE_ASSETS[6],
+    (
+        "assets/audio/chime.wav",
+        include_bytes!("../../samples/projects/audio/assets/audio/chime.wav"),
+    ),
+];
+
+/// animation's Noodle and its clips, for scenes with characters.
+pub(crate) const NOODLE_ASSETS: [(&str, &[u8]); 7] = [
     (
         "assets/models/noodle.fbx",
         include_bytes!("../../samples/projects/animation/assets/models/noodle.fbx"),
@@ -72,10 +87,6 @@ const ASSETS: &[(&str, &[u8])] = &[
     (
         "assets/animations/noodle/Wave.anim.json",
         include_bytes!("../../samples/projects/animation/assets/animations/noodle/Wave.anim.json"),
-    ),
-    (
-        "assets/audio/chime.wav",
-        include_bytes!("../../samples/projects/audio/assets/audio/chime.wav"),
     ),
 ];
 

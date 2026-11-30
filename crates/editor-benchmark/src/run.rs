@@ -21,6 +21,7 @@ use super::report::{
     Adapter, Measurement, PassTime, REPORT_VERSION, Recommendation, Report, Tier, Timing,
 };
 use super::workloads::Workload;
+use axcenity_perf_report::Machine;
 use axcenity_render::video_memory;
 
 /// How many frames each measurement takes.
@@ -107,7 +108,9 @@ pub struct Run {
     assets: Assets,
     worlds: HashMap<Workload, World>,
     adapter: Adapter,
-    video_memory: Option<JoinHandle<Option<u64>>>,
+    /// The card's memory and the computer (a Windows read starts
+    /// PowerShell), read off the editor's thread while the town draws.
+    hardware: Option<JoinHandle<(Option<u64>, Machine)>>,
     size: (u32, u32),
     setup_ms: f32,
     phase: Phase,
@@ -153,9 +156,9 @@ impl Run {
             timestamps: capabilities.timestamp_queries,
         };
         let (vendor, id) = (info.vendor, info.device);
-        let video_memory = std::thread::Builder::new()
-            .name("video memory".to_owned())
-            .spawn(move || video_memory::read(vendor, id))
+        let hardware = std::thread::Builder::new()
+            .name("hardware".to_owned())
+            .spawn(move || (video_memory::read(vendor, id), Machine::current()))
             .ok();
         Run {
             plan,
@@ -165,7 +168,7 @@ impl Run {
             assets: Assets::default(),
             worlds: HashMap::new(),
             adapter,
-            video_memory,
+            hardware,
             size,
             setup_ms,
             phase: Phase::Preset(0),
@@ -417,6 +420,7 @@ impl Run {
                 .map_or(0, |since| since.as_secs()),
             adapter: self.adapter.clone(),
             video_memory: None,
+            machine: None,
             cpu_threads: std::thread::available_parallelism().map_or(1, |n| n.get()),
             size: self.size,
             setup_ms: self.setup_ms,
@@ -434,11 +438,12 @@ impl Run {
 
     fn finish(&mut self) -> Report {
         let mut report = self.report();
-        report.video_memory = self
-            .video_memory
-            .take()
-            .and_then(|thread| thread.join().ok())
-            .flatten();
+        if let Some((video_memory, machine)) =
+            self.hardware.take().and_then(|thread| thread.join().ok())
+        {
+            report.video_memory = video_memory;
+            report.machine = Some(machine);
+        }
         report.recommendation = recommend::recommend(&report);
         report
     }

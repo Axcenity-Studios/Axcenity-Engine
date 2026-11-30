@@ -121,6 +121,48 @@ pub(crate) fn set_status(lua: &Lua, is_host: bool, is_connected: bool) {
     });
 }
 
+/// What other players join this device's hosted game with (player-hosted
+/// multiplayer SH1), for a menu to show: `NetworkService:GetJoinInfo()`.
+/// Each is `None` when it doesn't apply; all are while not hosting.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct JoinInfo {
+    /// `"address:port"` on this computer's network (LAN players).
+    pub address: Option<String>,
+    /// `"address:port"` the router forwards to the game (port mapping).
+    pub public_address: Option<String>,
+    /// The join link (`axcenity://join/...#fingerprint`) of a secured host:
+    /// through the relay when there's a code, else the public address,
+    /// else the network address.
+    pub link: Option<String>,
+    /// The relay's join code, such as `K7Q-M2P`.
+    pub code: Option<String>,
+}
+
+/// Sets what `GetJoinInfo` returns; true when it changed.
+pub(crate) fn set_join_info(lua: &Lua, info: &JoinInfo) -> bool {
+    if lua.app_data_ref::<JoinInfo>().as_deref() == Some(info) {
+        return false;
+    }
+    if lua.app_data_ref::<JoinInfo>().is_none() && *info == JoinInfo::default() {
+        return false;
+    }
+    lua.set_app_data(info.clone());
+    true
+}
+
+fn join_info_table(lua: &Lua) -> mlua::Result<Table> {
+    let info = lua
+        .app_data_ref::<JoinInfo>()
+        .map(|info| info.clone())
+        .unwrap_or_default();
+    let table = lua.create_table()?;
+    table.raw_set("Address", info.address)?;
+    table.raw_set("PublicAddress", info.public_address)?;
+    table.raw_set("Link", info.link)?;
+    table.raw_set("Code", info.code)?;
+    Ok(table)
+}
+
 /// Whether `id` isn't on this device: streamed out, or destroyed.
 pub(crate) fn is_streamed_out(lua: &Lua, id: InstanceId, exists: bool) -> bool {
     !exists
@@ -328,6 +370,9 @@ impl UserData for LuaNetworkService {
         fields.add_field_method_get("ConnectionFailed", |_, _| {
             Ok(LuaSignal::named(Owner::NetworkService, "ConnectionFailed"))
         });
+        fields.add_field_method_get("JoinInfoChanged", |_, _| {
+            Ok(LuaSignal::named(Owner::NetworkService, "JoinInfoChanged"))
+        });
         // A field holding a function: `NetworkService:FindLanGames()` calls
         // it with the service, as a method. Only a Lua function can pause.
         fields.add_field_method_get("FindLanGames", |lua, _| find_function(lua));
@@ -383,6 +428,7 @@ impl UserData for LuaNetworkService {
                 Ok(())
             },
         );
+        methods.add_method("GetJoinInfo", |lua, _, ()| join_info_table(lua));
         methods.add_method("Disconnect", |lua, _, ()| {
             request(lua, NetworkRequest::Disconnect);
             Ok(())

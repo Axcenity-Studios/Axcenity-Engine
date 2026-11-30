@@ -221,14 +221,14 @@ fn name_row(ui: &mut egui::Ui, editor: &mut TabEditor, palette: &theme::Palette)
             rect.center() - egui::vec2(0.0, 1.0),
             egui::Align2::CENTER_CENTER,
             icon_glyph(&editor.icon),
-            egui::FontId::proportional(22.0),
+            egui::FontId::proportional(theme::size::ICON_XL),
             ink,
         );
         ui.painter().text(
             rect.right_bottom() - egui::vec2(5.0, 3.0),
             egui::Align2::RIGHT_BOTTOM,
             icons::CARET_DOWN,
-            egui::FontId::proportional(9.0),
+            egui::FontId::proportional(theme::size::ICON_TINY),
             palette.text_weak,
         );
         if response
