@@ -179,6 +179,11 @@ pub fn field_help(name: &str) -> Option<&'static str> {
         "size" => "how big, in studs",
         "language" => "a language code, such as en or fr",
         "curve" => "the tone mapping curve",
+        "preset" => "a preset's name, such as Storm",
+        "operation" => "what to do to the ground",
+        "amount" => {
+            "how much: studs to raise or lower, a height to flatten to, or 0 to 1 to smooth"
+        }
         "time" => "the time of day, in hours (0 to 24)",
         "quality" => "a graphics quality level",
         "setting" => "the graphics setting",
@@ -942,6 +947,26 @@ fn block_words(kind: &BlockKind) -> Words {
             "Set atmosphere",
             "Sets one of the Atmosphere's numbers, such as its density (fog), optionally smoothly over a duration.",
             "Thicken the fog in a swamp.",
+        ),
+        B::ApplyWeatherPreset { .. } => (
+            "Apply weather preset",
+            "Sets the Weather to one of the Weather inspector's presets (Rain, Storm, Blizzard...), easing in over the preset's own time or a duration you give.",
+            "Start a storm when the boss appears.",
+        ),
+        B::TransitionEnvironment { .. } => (
+            "Change environment",
+            "Moves the sky, clouds and weather to an environment preset (built in, such as Storm or SnowNight, or the project's own), at once or over some seconds.",
+            "Fade to evening as the level ends.",
+        ),
+        B::ShapeTerrain { .. } => (
+            "Shape terrain",
+            "Raises, lowers, smooths or flattens the ground round a position, like a stroke of the Terrain Studio's brush. Raise and Lower take studs; Flatten takes a height.",
+            "Blow a crater where a rocket lands.",
+        ),
+        B::EditTerrainArea { .. } => (
+            "Edit terrain area",
+            "Cuts or fills holes, removes water, paint or painted plants round a position on the ground.",
+            "Open a cave mouth when a switch is pulled.",
         ),
         B::ToggleVisibility { .. } => (
             "Toggle visibility",
