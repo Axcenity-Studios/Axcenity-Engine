@@ -575,6 +575,10 @@ declare extern type GuiService with
 	HighContrast: boolean
 	--- If true, UI motion that's only for looks happens at once: CSS transitions, tweens of UI elements, and the Animations and AnimationTracks playing on them jump to where they end (a looping one holds its first frame). Events such as Completed and Stopped still fire.
 	ReducedMotion: boolean
+	--- Set by a game menu's LocalScript while it's open (the templates' GameMenu does): the cursor is free and shown, the character stands still, ProximityPrompts, the hotbar, chat and leaderboard hide, and input reaches the game's scripts with gameProcessedEvent true. This device only; LocalScripts only. LocalScripts only.
+	MenuIsOpen: boolean
+	--- Ends the game on this device, as a menu's Leave or Quit button does: the player closes (a joined player leaves the server), and the editor stops Play. LocalScripts only. LocalScripts only.
+	function LeaveGame(self): ()
 end
 
 --- This computer's graphics settings, from `game:GetService("UserGameSettings")`, for a settings menu. `GraphicsQuality` picks a preset, and each other field overrides one of its values; reading a field gives the value chosen (its override, or the preset's), and setting it to nil goes back to the preset's. Changing the preset keeps the overrides. Saved on this computer by the player (never in the game); in the editor's Play they start from the editor's Graphics settings and are put back at Stop. The GPU may draw less than was chosen: the player's log and the editor's Settings say why. LocalScripts only.
@@ -763,6 +767,7 @@ declare extern type EnumMaterialItems with
 	Neon: EnumMaterial
 	Ice: EnumMaterial
 	Rubber: EnumMaterial
+	function GetEnumItems(self): { EnumMaterial }
 end
 
 --- One choice of `Enum.PartType`.
@@ -777,6 +782,7 @@ declare extern type EnumPartTypeItems with
 	Wedge: EnumPartType
 	Capsule: EnumPartType
 	CornerWedge: EnumPartType
+	function GetEnumItems(self): { EnumPartType }
 end
 
 --- One choice of `Enum.KeyCode`.
@@ -855,6 +861,7 @@ declare extern type EnumKeyCodeItems with
 	Thumbstick1: EnumKeyCode
 	Thumbstick2: EnumKeyCode
 	Unknown: EnumKeyCode
+	function GetEnumItems(self): { EnumKeyCode }
 end
 
 --- One choice of `Enum.TextureChannel`.
@@ -867,6 +874,7 @@ declare extern type EnumTextureChannelItems with
 	Green: EnumTextureChannel
 	Blue: EnumTextureChannel
 	Alpha: EnumTextureChannel
+	function GetEnumItems(self): { EnumTextureChannel }
 end
 
 --- One choice of `Enum.ParticleType`.
@@ -881,6 +889,7 @@ declare extern type EnumParticleTypeItems with
 	Fire: EnumParticleType
 	Star: EnumParticleType
 	Magic: EnumParticleType
+	function GetEnumItems(self): { EnumParticleType }
 end
 
 --- One choice of `Enum.ToneMapping`.
@@ -892,6 +901,7 @@ declare extern type EnumToneMappingItems with
 	Classic: EnumToneMapping
 	Neutral: EnumToneMapping
 	Filmic: EnumToneMapping
+	function GetEnumItems(self): { EnumToneMapping }
 end
 
 --- One choice of `Enum.EasingStyle`.
@@ -907,6 +917,7 @@ declare extern type EnumEasingStyleItems with
 	Back: EnumEasingStyle
 	Bounce: EnumEasingStyle
 	Elastic: EnumEasingStyle
+	function GetEnumItems(self): { EnumEasingStyle }
 end
 
 --- One choice of `Enum.EasingDirection`.
@@ -918,6 +929,7 @@ declare extern type EnumEasingDirectionItems with
 	In: EnumEasingDirection
 	Out: EnumEasingDirection
 	InOut: EnumEasingDirection
+	function GetEnumItems(self): { EnumEasingDirection }
 end
 
 --- One choice of `Enum.PlaybackState`.
@@ -932,6 +944,7 @@ declare extern type EnumPlaybackStateItems with
 	Paused: EnumPlaybackState
 	Completed: EnumPlaybackState
 	Cancelled: EnumPlaybackState
+	function GetEnumItems(self): { EnumPlaybackState }
 end
 
 --- One choice of `Enum.GraphicsQuality`.
@@ -945,6 +958,7 @@ declare extern type EnumGraphicsQualityItems with
 	Medium: EnumGraphicsQuality
 	High: EnumGraphicsQuality
 	Ultra: EnumGraphicsQuality
+	function GetEnumItems(self): { EnumGraphicsQuality }
 end
 
 --- One choice of `Enum.ShadowQuality`.
@@ -958,6 +972,7 @@ declare extern type EnumShadowQualityItems with
 	Medium: EnumShadowQuality
 	High: EnumShadowQuality
 	Ultra: EnumShadowQuality
+	function GetEnumItems(self): { EnumShadowQuality }
 end
 
 --- One choice of `Enum.TextureQuality`.
@@ -969,6 +984,7 @@ declare extern type EnumTextureQualityItems with
 	Quarter: EnumTextureQuality
 	Half: EnumTextureQuality
 	Full: EnumTextureQuality
+	function GetEnumItems(self): { EnumTextureQuality }
 end
 
 --- One choice of `Enum.AntiAliasing`.
@@ -982,6 +998,7 @@ declare extern type EnumAntiAliasingItems with
 	MSAA2: EnumAntiAliasing
 	MSAA4: EnumAntiAliasing
 	TAA: EnumAntiAliasing
+	function GetEnumItems(self): { EnumAntiAliasing }
 end
 
 --- One choice of `Enum.AmbientOcclusion`.
@@ -993,6 +1010,7 @@ declare extern type EnumAmbientOcclusionItems with
 	Off: EnumAmbientOcclusion
 	Low: EnumAmbientOcclusion
 	High: EnumAmbientOcclusion
+	function GetEnumItems(self): { EnumAmbientOcclusion }
 end
 
 --- One choice of `Enum.ReflectionQuality`.
@@ -1005,6 +1023,7 @@ declare extern type EnumReflectionQualityItems with
 	Medium: EnumReflectionQuality
 	High: EnumReflectionQuality
 	Ultra: EnumReflectionQuality
+	function GetEnumItems(self): { EnumReflectionQuality }
 end
 
 --- One choice of `Enum.CloudQuality`.
@@ -1017,6 +1036,7 @@ declare extern type EnumCloudQualityItems with
 	Medium: EnumCloudQuality
 	High: EnumCloudQuality
 	Ultra: EnumCloudQuality
+	function GetEnumItems(self): { EnumCloudQuality }
 end
 
 --- One choice of `Enum.DepthOfField`.
@@ -1028,6 +1048,7 @@ declare extern type EnumDepthOfFieldItems with
 	Off: EnumDepthOfField
 	Low: EnumDepthOfField
 	High: EnumDepthOfField
+	function GetEnumItems(self): { EnumDepthOfField }
 end
 
 --- One choice of `Enum.MotionBlur`.
@@ -1039,6 +1060,7 @@ declare extern type EnumMotionBlurItems with
 	Off: EnumMotionBlur
 	Low: EnumMotionBlur
 	High: EnumMotionBlur
+	function GetEnumItems(self): { EnumMotionBlur }
 end
 
 --- One choice of `Enum.UserInputType`.
@@ -1059,6 +1081,7 @@ declare extern type EnumUserInputTypeItems with
 	Gamepad3: EnumUserInputType
 	Gamepad4: EnumUserInputType
 	None: EnumUserInputType
+	function GetEnumItems(self): { EnumUserInputType }
 end
 
 --- One choice of `Enum.UserInputState`.
@@ -1072,6 +1095,7 @@ declare extern type EnumUserInputStateItems with
 	End: EnumUserInputState
 	Cancel: EnumUserInputState
 	None: EnumUserInputState
+	function GetEnumItems(self): { EnumUserInputState }
 end
 
 --- One choice of `Enum.AssetFetchStatus`.
@@ -1082,6 +1106,7 @@ end
 declare extern type EnumAssetFetchStatusItems with
 	Success: EnumAssetFetchStatus
 	Failure: EnumAssetFetchStatus
+	function GetEnumItems(self): { EnumAssetFetchStatus }
 end
 
 --- One choice of `Enum.MouseBehavior`.
@@ -1093,6 +1118,7 @@ declare extern type EnumMouseBehaviorItems with
 	Default: EnumMouseBehavior
 	LockCenter: EnumMouseBehavior
 	LockCurrentPosition: EnumMouseBehavior
+	function GetEnumItems(self): { EnumMouseBehavior }
 end
 
 --- One choice of `Enum.CameraType`.
@@ -1106,6 +1132,7 @@ declare extern type EnumCameraTypeItems with
 	Follow: EnumCameraType
 	Fixed: EnumCameraType
 	Track: EnumCameraType
+	function GetEnumItems(self): { EnumCameraType }
 end
 
 --- One choice of `Enum.RenderPriority`.
@@ -1119,6 +1146,7 @@ declare extern type EnumRenderPriorityItems with
 	Camera: EnumRenderPriority
 	Character: EnumRenderPriority
 	Last: EnumRenderPriority
+	function GetEnumItems(self): { EnumRenderPriority }
 end
 
 --- One choice of `Enum.ActuatorType`.
@@ -1130,6 +1158,7 @@ declare extern type EnumActuatorTypeItems with
 	None: EnumActuatorType
 	Motor: EnumActuatorType
 	Servo: EnumActuatorType
+	function GetEnumItems(self): { EnumActuatorType }
 end
 
 --- One choice of `Enum.ActuatorRelativeTo`.
@@ -1141,6 +1170,7 @@ declare extern type EnumActuatorRelativeToItems with
 	Attachment0: EnumActuatorRelativeTo
 	Attachment1: EnumActuatorRelativeTo
 	World: EnumActuatorRelativeTo
+	function GetEnumItems(self): { EnumActuatorRelativeTo }
 end
 
 --- One choice of `Enum.PositionAlignmentMode`.
@@ -1151,6 +1181,7 @@ end
 declare extern type EnumPositionAlignmentModeItems with
 	OneAttachment: EnumPositionAlignmentMode
 	TwoAttachment: EnumPositionAlignmentMode
+	function GetEnumItems(self): { EnumPositionAlignmentMode }
 end
 
 --- One choice of `Enum.OrientationAlignmentMode`.
@@ -1161,6 +1192,7 @@ end
 declare extern type EnumOrientationAlignmentModeItems with
 	OneAttachment: EnumOrientationAlignmentMode
 	TwoAttachment: EnumOrientationAlignmentMode
+	function GetEnumItems(self): { EnumOrientationAlignmentMode }
 end
 
 --- One choice of `Enum.RaycastFilterType`.
@@ -1171,6 +1203,7 @@ end
 declare extern type EnumRaycastFilterTypeItems with
 	Exclude: EnumRaycastFilterType
 	Include: EnumRaycastFilterType
+	function GetEnumItems(self): { EnumRaycastFilterType }
 end
 
 --- One choice of `Enum.FracturePattern`.
@@ -1181,6 +1214,7 @@ end
 declare extern type EnumFracturePatternItems with
 	Uniform: EnumFracturePattern
 	Impact: EnumFracturePattern
+	function GetEnumItems(self): { EnumFracturePattern }
 end
 
 --- One choice of `Enum.CollisionFidelity`.
@@ -1193,6 +1227,7 @@ declare extern type EnumCollisionFidelityItems with
 	Box: EnumCollisionFidelity
 	Hull: EnumCollisionFidelity
 	PreciseConvexDecomposition: EnumCollisionFidelity
+	function GetEnumItems(self): { EnumCollisionFidelity }
 end
 
 --- One choice of `Enum.ProximityPromptExclusivity`.
@@ -1204,6 +1239,7 @@ declare extern type EnumProximityPromptExclusivityItems with
 	OnePerButton: EnumProximityPromptExclusivity
 	OneGlobally: EnumProximityPromptExclusivity
 	AlwaysShow: EnumProximityPromptExclusivity
+	function GetEnumItems(self): { EnumProximityPromptExclusivity }
 end
 
 --- One choice of `Enum.HumanoidStateType`.
@@ -1220,6 +1256,7 @@ declare extern type EnumHumanoidStateTypeItems with
 	Swimming: EnumHumanoidStateType
 	Ragdoll: EnumHumanoidStateType
 	Dead: EnumHumanoidStateType
+	function GetEnumItems(self): { EnumHumanoidStateType }
 end
 
 --- One choice of `Enum.ReverbType`.
@@ -1235,6 +1272,7 @@ declare extern type EnumReverbTypeItems with
 	ConcertHall: EnumReverbType
 	Arena: EnumReverbType
 	SewerPipe: EnumReverbType
+	function GetEnumItems(self): { EnumReverbType }
 end
 
 --- One choice of `Enum.RollOffMode`.
@@ -1247,6 +1285,7 @@ declare extern type EnumRollOffModeItems with
 	Linear: EnumRollOffMode
 	LinearSquare: EnumRollOffMode
 	InverseTapered: EnumRollOffMode
+	function GetEnumItems(self): { EnumRollOffMode }
 end
 
 --- One choice of `Enum.Precipitation`.
@@ -1258,6 +1297,7 @@ declare extern type EnumPrecipitationItems with
 	None: EnumPrecipitation
 	Rain: EnumPrecipitation
 	Snow: EnumPrecipitation
+	function GetEnumItems(self): { EnumPrecipitation }
 end
 
 --- One choice of `Enum.SplineTangentMode`.
@@ -1269,6 +1309,7 @@ declare extern type EnumSplineTangentModeItems with
 	Auto: EnumSplineTangentMode
 	Linear: EnumSplineTangentMode
 	Free: EnumSplineTangentMode
+	function GetEnumItems(self): { EnumSplineTangentMode }
 end
 
 --- One choice of `Enum.SplineFollowMode`.
@@ -1280,6 +1321,7 @@ declare extern type EnumSplineFollowModeItems with
 	Loop: EnumSplineFollowMode
 	PingPong: EnumSplineFollowMode
 	Once: EnumSplineFollowMode
+	function GetEnumItems(self): { EnumSplineFollowMode }
 end
 
 --- One choice of `Enum.BuildingRoofStyle`.
@@ -1290,6 +1332,7 @@ end
 declare extern type EnumBuildingRoofStyleItems with
 	Flat: EnumBuildingRoofStyle
 	Gable: EnumBuildingRoofStyle
+	function GetEnumItems(self): { EnumBuildingRoofStyle }
 end
 
 --- One choice of `Enum.EffectOperation`.
@@ -1300,6 +1343,7 @@ end
 declare extern type EnumEffectOperationItems with
 	Add: EnumEffectOperation
 	Multiply: EnumEffectOperation
+	function GetEnumItems(self): { EnumEffectOperation }
 end
 
 --- One choice of `Enum.NormalId`.
@@ -1314,6 +1358,7 @@ declare extern type EnumNormalIdItems with
 	Left: EnumNormalId
 	Bottom: EnumNormalId
 	Front: EnumNormalId
+	function GetEnumItems(self): { EnumNormalId }
 end
 
 --- One choice of `Enum.ModelStreamingMode`.
@@ -1325,6 +1370,7 @@ declare extern type EnumModelStreamingModeItems with
 	Default: EnumModelStreamingMode
 	Atomic: EnumModelStreamingMode
 	Persistent: EnumModelStreamingMode
+	function GetEnumItems(self): { EnumModelStreamingMode }
 end
 
 --- One choice of `Enum.StreamingState`.
@@ -1335,6 +1381,7 @@ end
 declare extern type EnumStreamingStateItems with
 	StreamedIn: EnumStreamingState
 	StreamedOut: EnumStreamingState
+	function GetEnumItems(self): { EnumStreamingState }
 end
 
 --- One choice of `Enum.RayTracedShadows`.
@@ -1347,6 +1394,7 @@ declare extern type EnumRayTracedShadowsItems with
 	Low: EnumRayTracedShadows
 	Medium: EnumRayTracedShadows
 	High: EnumRayTracedShadows
+	function GetEnumItems(self): { EnumRayTracedShadows }
 end
 
 --- One choice of `Enum.ParticleEmitterShape`.
@@ -1359,6 +1407,7 @@ declare extern type EnumParticleEmitterShapeItems with
 	Sphere: EnumParticleEmitterShape
 	Cylinder: EnumParticleEmitterShape
 	Disc: EnumParticleEmitterShape
+	function GetEnumItems(self): { EnumParticleEmitterShape }
 end
 
 --- One choice of `Enum.ParticleEmitterShapeStyle`.
@@ -1369,6 +1418,7 @@ end
 declare extern type EnumParticleEmitterShapeStyleItems with
 	Volume: EnumParticleEmitterShapeStyle
 	Surface: EnumParticleEmitterShapeStyle
+	function GetEnumItems(self): { EnumParticleEmitterShapeStyle }
 end
 
 --- One choice of `Enum.ParticleEmitterShapeInOut`.
@@ -1380,6 +1430,7 @@ declare extern type EnumParticleEmitterShapeInOutItems with
 	Outward: EnumParticleEmitterShapeInOut
 	Inward: EnumParticleEmitterShapeInOut
 	InAndOut: EnumParticleEmitterShapeInOut
+	function GetEnumItems(self): { EnumParticleEmitterShapeInOut }
 end
 
 --- One choice of `Enum.ParticleEmitterEmitOn`.
@@ -1392,6 +1443,7 @@ declare extern type EnumParticleEmitterEmitOnItems with
 	Birth: EnumParticleEmitterEmitOn
 	Death: EnumParticleEmitterEmitOn
 	Collision: EnumParticleEmitterEmitOn
+	function GetEnumItems(self): { EnumParticleEmitterEmitOn }
 end
 
 --- One choice of `Enum.ParticleFlipbookLayout`.
@@ -1404,6 +1456,7 @@ declare extern type EnumParticleFlipbookLayoutItems with
 	Grid2x2: EnumParticleFlipbookLayout
 	Grid4x4: EnumParticleFlipbookLayout
 	Grid8x8: EnumParticleFlipbookLayout
+	function GetEnumItems(self): { EnumParticleFlipbookLayout }
 end
 
 --- One choice of `Enum.ParticleFlipbookMode`.
@@ -1416,6 +1469,7 @@ declare extern type EnumParticleFlipbookModeItems with
 	OneShot: EnumParticleFlipbookMode
 	PingPong: EnumParticleFlipbookMode
 	Random: EnumParticleFlipbookMode
+	function GetEnumItems(self): { EnumParticleFlipbookMode }
 end
 
 --- One choice of `Enum.RayTracedAmbientOcclusion`.
@@ -1428,6 +1482,7 @@ declare extern type EnumRayTracedAmbientOcclusionItems with
 	Low: EnumRayTracedAmbientOcclusion
 	Medium: EnumRayTracedAmbientOcclusion
 	High: EnumRayTracedAmbientOcclusion
+	function GetEnumItems(self): { EnumRayTracedAmbientOcclusion }
 end
 
 --- One choice of `Enum.RayTracedGlobalIllumination`.
@@ -1440,6 +1495,7 @@ declare extern type EnumRayTracedGlobalIlluminationItems with
 	Low: EnumRayTracedGlobalIllumination
 	Medium: EnumRayTracedGlobalIllumination
 	High: EnumRayTracedGlobalIllumination
+	function GetEnumItems(self): { EnumRayTracedGlobalIllumination }
 end
 
 --- One choice of `Enum.RayTracedReflections`.
@@ -1452,6 +1508,7 @@ declare extern type EnumRayTracedReflectionsItems with
 	Low: EnumRayTracedReflections
 	Medium: EnumRayTracedReflections
 	High: EnumRayTracedReflections
+	function GetEnumItems(self): { EnumRayTracedReflections }
 end
 
 --- One choice of `Enum.RayTracedShadowResolution`.
@@ -1462,6 +1519,7 @@ end
 declare extern type EnumRayTracedShadowResolutionItems with
 	Full: EnumRayTracedShadowResolution
 	Half: EnumRayTracedShadowResolution
+	function GetEnumItems(self): { EnumRayTracedShadowResolution }
 end
 
 --- Every enum, such as `Enum.Material`, `Enum.PartType` and `Enum.KeyCode`.
@@ -1925,7 +1983,7 @@ declare extern type Part extends Instance with
 	--- Fires when another part stops touching this one: once they've been apart for a few physics steps, or at once when one of them can't touch the other any more (`CanTouch` off, or set not to collide). The handler gets the other part.
 	TouchEnded: Signal
 	[string]: any
-	--- Joins the part and `parts` into one solid and returns it as a new UnionOperation (its Parent is nil), with this part's look and physics. NegateOperations among `parts` are cut out. The work runs in the background and the script waits for it. Errors, saying why, if a part isn't a closed solid (a Capsule, or a model with holes). `options.CollisionFidelity` sets the union's.
+	--- Joins the part and `parts` into one solid and returns it as a new UnionOperation (its Parent is nil), with this part's look and physics. NegateOperations among `parts` are cut out. The work runs in the background and the script waits for it. Parts, MeshParts and unions can be mixed, imported models with holes included; each face keeps its part's look. Errors, saying why, if a part's model can't be loaded. `options.CollisionFidelity` sets the union's.
 	function UnionAsync(self, parts: {Instance}, options: {[string]: any}?): UnionOperation
 	--- Cuts every one of `parts` out of the part and returns what's left as a new UnionOperation (its Parent is nil), with this part's look and physics: a crater where a ball was. The work runs in the background and the script waits for it. Errors, saying why, if a part isn't a closed solid or nothing is left. `options.CollisionFidelity` sets the union's.
 	function SubtractAsync(self, parts: {Instance}, options: {[string]: any}?): UnionOperation
@@ -2024,7 +2082,7 @@ declare extern type MeshPart extends Instance with
 	--- Fires when another part stops touching this one: once they've been apart for a few physics steps, or at once when one of them can't touch the other any more (`CanTouch` off, or set not to collide). The handler gets the other part.
 	TouchEnded: Signal
 	[string]: any
-	--- Joins the part and `parts` into one solid and returns it as a new UnionOperation (its Parent is nil), with this part's look and physics. NegateOperations among `parts` are cut out. The work runs in the background and the script waits for it. Errors, saying why, if a part isn't a closed solid (a Capsule, or a model with holes). `options.CollisionFidelity` sets the union's.
+	--- Joins the part and `parts` into one solid and returns it as a new UnionOperation (its Parent is nil), with this part's look and physics. NegateOperations among `parts` are cut out. The work runs in the background and the script waits for it. Parts, MeshParts and unions can be mixed, imported models with holes included; each face keeps its part's look. Errors, saying why, if a part's model can't be loaded. `options.CollisionFidelity` sets the union's.
 	function UnionAsync(self, parts: {Instance}, options: {[string]: any}?): UnionOperation
 	--- Cuts every one of `parts` out of the part and returns what's left as a new UnionOperation (its Parent is nil), with this part's look and physics: a crater where a ball was. The work runs in the background and the script waits for it. Errors, saying why, if a part isn't a closed solid or nothing is left. `options.CollisionFidelity` sets the union's.
 	function SubtractAsync(self, parts: {Instance}, options: {[string]: any}?): UnionOperation
@@ -2125,7 +2183,7 @@ declare extern type UnionOperation extends Instance with
 	--- Fires when another part stops touching this one: once they've been apart for a few physics steps, or at once when one of them can't touch the other any more (`CanTouch` off, or set not to collide). The handler gets the other part.
 	TouchEnded: Signal
 	[string]: any
-	--- Joins the part and `parts` into one solid and returns it as a new UnionOperation (its Parent is nil), with this part's look and physics. NegateOperations among `parts` are cut out. The work runs in the background and the script waits for it. Errors, saying why, if a part isn't a closed solid (a Capsule, or a model with holes). `options.CollisionFidelity` sets the union's.
+	--- Joins the part and `parts` into one solid and returns it as a new UnionOperation (its Parent is nil), with this part's look and physics. NegateOperations among `parts` are cut out. The work runs in the background and the script waits for it. Parts, MeshParts and unions can be mixed, imported models with holes included; each face keeps its part's look. Errors, saying why, if a part's model can't be loaded. `options.CollisionFidelity` sets the union's.
 	function UnionAsync(self, parts: {Instance}, options: {[string]: any}?): UnionOperation
 	--- Cuts every one of `parts` out of the part and returns what's left as a new UnionOperation (its Parent is nil), with this part's look and physics: a crater where a ball was. The work runs in the background and the script waits for it. Errors, saying why, if a part isn't a closed solid or nothing is left. `options.CollisionFidelity` sets the union's.
 	function SubtractAsync(self, parts: {Instance}, options: {[string]: any}?): UnionOperation
@@ -2238,7 +2296,7 @@ declare extern type NegateOperation extends Instance with
 	--- Fires when another part stops touching this one: once they've been apart for a few physics steps, or at once when one of them can't touch the other any more (`CanTouch` off, or set not to collide). The handler gets the other part.
 	TouchEnded: Signal
 	[string]: any
-	--- Joins the part and `parts` into one solid and returns it as a new UnionOperation (its Parent is nil), with this part's look and physics. NegateOperations among `parts` are cut out. The work runs in the background and the script waits for it. Errors, saying why, if a part isn't a closed solid (a Capsule, or a model with holes). `options.CollisionFidelity` sets the union's.
+	--- Joins the part and `parts` into one solid and returns it as a new UnionOperation (its Parent is nil), with this part's look and physics. NegateOperations among `parts` are cut out. The work runs in the background and the script waits for it. Parts, MeshParts and unions can be mixed, imported models with holes included; each face keeps its part's look. Errors, saying why, if a part's model can't be loaded. `options.CollisionFidelity` sets the union's.
 	function UnionAsync(self, parts: {Instance}, options: {[string]: any}?): UnionOperation
 	--- Cuts every one of `parts` out of the part and returns what's left as a new UnionOperation (its Parent is nil), with this part's look and physics: a crater where a ball was. The work runs in the background and the script waits for it. Errors, saying why, if a part isn't a closed solid or nothing is left. `options.CollisionFidelity` sets the union's.
 	function SubtractAsync(self, parts: {Instance}, options: {[string]: any}?): UnionOperation
@@ -2366,7 +2424,7 @@ declare extern type Seat extends Instance with
 	--- Fires when another part stops touching this one: once they've been apart for a few physics steps, or at once when one of them can't touch the other any more (`CanTouch` off, or set not to collide). The handler gets the other part.
 	TouchEnded: Signal
 	[string]: any
-	--- Joins the part and `parts` into one solid and returns it as a new UnionOperation (its Parent is nil), with this part's look and physics. NegateOperations among `parts` are cut out. The work runs in the background and the script waits for it. Errors, saying why, if a part isn't a closed solid (a Capsule, or a model with holes). `options.CollisionFidelity` sets the union's.
+	--- Joins the part and `parts` into one solid and returns it as a new UnionOperation (its Parent is nil), with this part's look and physics. NegateOperations among `parts` are cut out. The work runs in the background and the script waits for it. Parts, MeshParts and unions can be mixed, imported models with holes included; each face keeps its part's look. Errors, saying why, if a part's model can't be loaded. `options.CollisionFidelity` sets the union's.
 	function UnionAsync(self, parts: {Instance}, options: {[string]: any}?): UnionOperation
 	--- Cuts every one of `parts` out of the part and returns what's left as a new UnionOperation (its Parent is nil), with this part's look and physics: a crater where a ball was. The work runs in the background and the script waits for it. Errors, saying why, if a part isn't a closed solid or nothing is left. `options.CollisionFidelity` sets the union's.
 	function SubtractAsync(self, parts: {Instance}, options: {[string]: any}?): UnionOperation
@@ -2501,7 +2559,7 @@ declare extern type VehicleSeat extends Instance with
 	--- Fires when another part stops touching this one: once they've been apart for a few physics steps, or at once when one of them can't touch the other any more (`CanTouch` off, or set not to collide). The handler gets the other part.
 	TouchEnded: Signal
 	[string]: any
-	--- Joins the part and `parts` into one solid and returns it as a new UnionOperation (its Parent is nil), with this part's look and physics. NegateOperations among `parts` are cut out. The work runs in the background and the script waits for it. Errors, saying why, if a part isn't a closed solid (a Capsule, or a model with holes). `options.CollisionFidelity` sets the union's.
+	--- Joins the part and `parts` into one solid and returns it as a new UnionOperation (its Parent is nil), with this part's look and physics. NegateOperations among `parts` are cut out. The work runs in the background and the script waits for it. Parts, MeshParts and unions can be mixed, imported models with holes included; each face keeps its part's look. Errors, saying why, if a part's model can't be loaded. `options.CollisionFidelity` sets the union's.
 	function UnionAsync(self, parts: {Instance}, options: {[string]: any}?): UnionOperation
 	--- Cuts every one of `parts` out of the part and returns what's left as a new UnionOperation (its Parent is nil), with this part's look and physics: a crater where a ball was. The work runs in the background and the script waits for it. Errors, saying why, if a part isn't a closed solid or nothing is left. `options.CollisionFidelity` sets the union's.
 	function SubtractAsync(self, parts: {Instance}, options: {[string]: any}?): UnionOperation
@@ -2618,7 +2676,7 @@ declare extern type DamageZone extends Instance with
 	--- Fires when another part stops touching this one: once they've been apart for a few physics steps, or at once when one of them can't touch the other any more (`CanTouch` off, or set not to collide). The handler gets the other part.
 	TouchEnded: Signal
 	[string]: any
-	--- Joins the part and `parts` into one solid and returns it as a new UnionOperation (its Parent is nil), with this part's look and physics. NegateOperations among `parts` are cut out. The work runs in the background and the script waits for it. Errors, saying why, if a part isn't a closed solid (a Capsule, or a model with holes). `options.CollisionFidelity` sets the union's.
+	--- Joins the part and `parts` into one solid and returns it as a new UnionOperation (its Parent is nil), with this part's look and physics. NegateOperations among `parts` are cut out. The work runs in the background and the script waits for it. Parts, MeshParts and unions can be mixed, imported models with holes included; each face keeps its part's look. Errors, saying why, if a part's model can't be loaded. `options.CollisionFidelity` sets the union's.
 	function UnionAsync(self, parts: {Instance}, options: {[string]: any}?): UnionOperation
 	--- Cuts every one of `parts` out of the part and returns what's left as a new UnionOperation (its Parent is nil), with this part's look and physics: a crater where a ball was. The work runs in the background and the script waits for it. Errors, saying why, if a part isn't a closed solid or nothing is left. `options.CollisionFidelity` sets the union's.
 	function SubtractAsync(self, parts: {Instance}, options: {[string]: any}?): UnionOperation
@@ -2735,7 +2793,7 @@ declare extern type ReverbZone extends Instance with
 	--- Fires when another part stops touching this one: once they've been apart for a few physics steps, or at once when one of them can't touch the other any more (`CanTouch` off, or set not to collide). The handler gets the other part.
 	TouchEnded: Signal
 	[string]: any
-	--- Joins the part and `parts` into one solid and returns it as a new UnionOperation (its Parent is nil), with this part's look and physics. NegateOperations among `parts` are cut out. The work runs in the background and the script waits for it. Errors, saying why, if a part isn't a closed solid (a Capsule, or a model with holes). `options.CollisionFidelity` sets the union's.
+	--- Joins the part and `parts` into one solid and returns it as a new UnionOperation (its Parent is nil), with this part's look and physics. NegateOperations among `parts` are cut out. The work runs in the background and the script waits for it. Parts, MeshParts and unions can be mixed, imported models with holes included; each face keeps its part's look. Errors, saying why, if a part's model can't be loaded. `options.CollisionFidelity` sets the union's.
 	function UnionAsync(self, parts: {Instance}, options: {[string]: any}?): UnionOperation
 	--- Cuts every one of `parts` out of the part and returns what's left as a new UnionOperation (its Parent is nil), with this part's look and physics: a crater where a ball was. The work runs in the background and the script waits for it. Errors, saying why, if a part isn't a closed solid or nothing is left. `options.CollisionFidelity` sets the union's.
 	function SubtractAsync(self, parts: {Instance}, options: {[string]: any}?): UnionOperation
@@ -2856,7 +2914,7 @@ declare extern type SpawnLocation extends Instance with
 	--- Fires when another part stops touching this one: once they've been apart for a few physics steps, or at once when one of them can't touch the other any more (`CanTouch` off, or set not to collide). The handler gets the other part.
 	TouchEnded: Signal
 	[string]: any
-	--- Joins the part and `parts` into one solid and returns it as a new UnionOperation (its Parent is nil), with this part's look and physics. NegateOperations among `parts` are cut out. The work runs in the background and the script waits for it. Errors, saying why, if a part isn't a closed solid (a Capsule, or a model with holes). `options.CollisionFidelity` sets the union's.
+	--- Joins the part and `parts` into one solid and returns it as a new UnionOperation (its Parent is nil), with this part's look and physics. NegateOperations among `parts` are cut out. The work runs in the background and the script waits for it. Parts, MeshParts and unions can be mixed, imported models with holes included; each face keeps its part's look. Errors, saying why, if a part's model can't be loaded. `options.CollisionFidelity` sets the union's.
 	function UnionAsync(self, parts: {Instance}, options: {[string]: any}?): UnionOperation
 	--- Cuts every one of `parts` out of the part and returns what's left as a new UnionOperation (its Parent is nil), with this part's look and physics: a crater where a ball was. The work runs in the background and the script waits for it. Errors, saying why, if a part isn't a closed solid or nothing is left. `options.CollisionFidelity` sets the union's.
 	function SubtractAsync(self, parts: {Instance}, options: {[string]: any}?): UnionOperation
@@ -4267,7 +4325,7 @@ declare extern type GraphicsVolume extends Instance with
 	--- Fires when another part stops touching this one: once they've been apart for a few physics steps, or at once when one of them can't touch the other any more (`CanTouch` off, or set not to collide). The handler gets the other part.
 	TouchEnded: Signal
 	[string]: any
-	--- Joins the part and `parts` into one solid and returns it as a new UnionOperation (its Parent is nil), with this part's look and physics. NegateOperations among `parts` are cut out. The work runs in the background and the script waits for it. Errors, saying why, if a part isn't a closed solid (a Capsule, or a model with holes). `options.CollisionFidelity` sets the union's.
+	--- Joins the part and `parts` into one solid and returns it as a new UnionOperation (its Parent is nil), with this part's look and physics. NegateOperations among `parts` are cut out. The work runs in the background and the script waits for it. Parts, MeshParts and unions can be mixed, imported models with holes included; each face keeps its part's look. Errors, saying why, if a part's model can't be loaded. `options.CollisionFidelity` sets the union's.
 	function UnionAsync(self, parts: {Instance}, options: {[string]: any}?): UnionOperation
 	--- Cuts every one of `parts` out of the part and returns what's left as a new UnionOperation (its Parent is nil), with this part's look and physics: a crater where a ball was. The work runs in the background and the script waits for it. Errors, saying why, if a part isn't a closed solid or nothing is left. `options.CollisionFidelity` sets the union's.
 	function SubtractAsync(self, parts: {Instance}, options: {[string]: any}?): UnionOperation
@@ -4392,7 +4450,7 @@ declare extern type WeatherVolume extends Instance with
 	--- Fires when another part stops touching this one: once they've been apart for a few physics steps, or at once when one of them can't touch the other any more (`CanTouch` off, or set not to collide). The handler gets the other part.
 	TouchEnded: Signal
 	[string]: any
-	--- Joins the part and `parts` into one solid and returns it as a new UnionOperation (its Parent is nil), with this part's look and physics. NegateOperations among `parts` are cut out. The work runs in the background and the script waits for it. Errors, saying why, if a part isn't a closed solid (a Capsule, or a model with holes). `options.CollisionFidelity` sets the union's.
+	--- Joins the part and `parts` into one solid and returns it as a new UnionOperation (its Parent is nil), with this part's look and physics. NegateOperations among `parts` are cut out. The work runs in the background and the script waits for it. Parts, MeshParts and unions can be mixed, imported models with holes included; each face keeps its part's look. Errors, saying why, if a part's model can't be loaded. `options.CollisionFidelity` sets the union's.
 	function UnionAsync(self, parts: {Instance}, options: {[string]: any}?): UnionOperation
 	--- Cuts every one of `parts` out of the part and returns what's left as a new UnionOperation (its Parent is nil), with this part's look and physics: a crater where a ball was. The work runs in the background and the script waits for it. Errors, saying why, if a part isn't a closed solid or nothing is left. `options.CollisionFidelity` sets the union's.
 	function SubtractAsync(self, parts: {Instance}, options: {[string]: any}?): UnionOperation
@@ -4856,6 +4914,48 @@ declare extern type Terrain extends Instance with
 	--- How much the waves differ from place to place, 0 to 1: 0 makes every crest alike and straight; more gathers them into drifting patches of higher and calmer water with bent crests.
 	WaveVariation: number
 	[string]: any
+	--- The ground's height (world Y) under `position`'s X and Z, blended between samples as it's drawn and collided with. nil off the terrain or over a hole.
+	function GetHeightAt(self, position: Vector3): number?
+	--- The way the ground faces under `position`'s X and Z: one stud long, pointing up out of it. nil off the terrain or over a hole.
+	function GetNormalAt(self, position: Vector3): Vector3?
+	--- How steep the ground is under `position`'s X and Z, in degrees: 0 is flat, 90 a wall. The same slope TerrainLayer, Biome and ScatterRule conditions read. nil off the terrain or over a hole.
+	function GetSlopeAt(self, position: Vector3): number?
+	--- Whether the ground under `position`'s X and Z is cut out (the Terrain Studio's Holes tool). False off the terrain.
+	function IsHoleAt(self, position: Vector3): boolean
+	--- The TerrainLayer covering the most of the ground at the sample nearest `position`'s X and Z, painted or placed by its automatic rule: such as a footstep sound's material. nil off the terrain or with no TerrainLayer.
+	function GetMaterialAt(self, position: Vector3): TerrainLayer?
+	--- How much of each TerrainLayer covers the ground at the sample nearest `position`'s X and Z, from 0 to 1 and adding up to 1, keyed by the layer. Layers with none there are left out; empty off the terrain.
+	function GetMaterialWeightsAt(self, position: Vector3): { [TerrainLayer]: number }
+	--- The Biome covering the most of the ground at the sample nearest `position`'s X and Z. nil off the terrain, or where no Biome is.
+	function GetBiomeAt(self, position: Vector3): Biome?
+	--- The world Y of the water's surface at rest over the ground under `position`'s X and Z: water painted there, or the Terrain's own Water where the ground is below WaterLevel, whichever is higher. nil where there's no water (or off the terrain). Waves rise and fall up to WaveHeight about it.
+	function GetWaterLevelAt(self, position: Vector3): number?
+	--- Whether `position` is below the water's surface at rest there (GetWaterLevelAt), such as for a swimming check.
+	function IsUnderwater(self, position: Vector3): boolean
+	--- Raises the ground round `position` (its X and Z) by `studs` at the middle, fading out to `radius` studs away: one stamp of the Terrain Studio's Raise brush. A negative `studs` lowers it. Edits from server Scripts reach every player; a LocalScript's stay on its device.
+	function Raise(self, position: Vector3, radius: number, studs: number): ()
+	--- Lowers the ground round `position` by `studs` at the middle, fading out to `radius` studs away (the Terrain Studio's Lower brush).
+	function Lower(self, position: Vector3, radius: number, studs: number): ()
+	--- Evens out bumps within `radius` studs of `position`; `amount` from 0 to 1 (default 0.5) is how far, as the Terrain Studio's Smooth brush.
+	function Smooth(self, position: Vector3, radius: number, amount: number?): ()
+	--- Moves the ground within `radius` studs of `position` toward world Y `height` (default `position`'s Y), all the way at the middle with `amount` 1 (the default), fading out to the edge.
+	function Flatten(self, position: Vector3, radius: number, height: number?, amount: number?): ()
+	--- Paints TerrainLayer `layer` (the Instance or its name, one of the Terrain's first eight) within `radius` studs of `position`; `amount` from 0 to 1 (default 1) is how much at the middle.
+	function PaintMaterial(self, position: Vector3, radius: number, layer: TerrainLayer | string, amount: number?): ()
+	--- Takes paint away within `radius` studs of `position`, back to the TerrainLayers' and Biomes' automatic rules.
+	function ErasePaint(self, position: Vector3, radius: number): ()
+	--- Cuts the ground out within `radius` studs of `position`, for a cave mouth or a pit: nothing is drawn or collided with there.
+	function CutHole(self, position: Vector3, radius: number): ()
+	--- Fills holes back in within `radius` studs of `position`.
+	function FillHole(self, position: Vector3, radius: number): ()
+	--- Fills water to world Y `level` (default `position`'s Y) within `radius` studs of `position`, as the Terrain Studio's Water brush paints it.
+	function SetWater(self, position: Vector3, radius: number, level: number?): ()
+	--- Takes painted water away within `radius` studs of `position`. The Terrain's own Water (below WaterLevel) is a property.
+	function RemoveWater(self, position: Vector3, radius: number): ()
+	--- Places one plant, prop or model on the ground under `position`: `source` is "plant:<name>", "prop:<name>" or a model's path, as in a ScatterRule's Models. `options` may set Yaw (degrees), Scale, CanCollide, Lean (0 to 1, toward the slope), Sink (studs) and CastShadow.
+	function AddFoliage(self, source: string, position: Vector3, options: { Yaw: number?, Scale: number?, CanCollide: boolean?, Lean: number?, Sink: number?, CastShadow: boolean? }?): ()
+	--- Removes the painted plants, props and models within `radius` studs of `position` (not what ScatterRules place) and returns how many.
+	function RemoveFoliage(self, position: Vector3, radius: number): number
 end
 
 --- Inside a Terrain: one material it's painted with (a tint, texture maps and tiling), and an optional rule that lays it down by height and slope.
@@ -6297,6 +6397,67 @@ declare extern type TerrainPath extends Instance with
 	--- The steepest the editor's Route lets the road climb, in degrees. 8 by default.
 	MaxGrade: number
 	[string]: any
+	--- Applies this TerrainPath to every Terrain in the Workspace, as its Apply to Terrain button does: flattens the ground along its Spline, paints its Layer and ShoulderLayer and clears scatter. Returns whether anything changed. Edits from server Scripts reach every player.
+	function Apply(self): boolean
+end
+
+--- Inside a Terrain: wild grass drawn over the ground on the graphics card, with weeds, flowers, seed heads and dead brush among it. Each tuft stands where the ground's Layer, slope and water let it grow, gathered into patches by Clumping, and nothing grows over holes. It sways in the GlobalWind, takes snow and rain from the Weather like leaves, and thins out with distance up to MaxDistance. It's never saved as parts and nothing collides with it.
+declare extern type GrassLayer extends Instance with
+	--- If false, it isn't drawn. True by default.
+	Enabled: boolean
+	--- How tall a tuft of grass stands, in studs. Tussocks vary around it, and weeds, flower stalks and dead brush are sized from it. 1.4 by default.
+	BladeHeight: number
+	--- How wide a blade is at its foot, in studs. 0.045 by default.
+	BladeWidth: number
+	--- Tufts a square stud where it grows fully (a tuft is several blades). Fewer are drawn far away, each one wider, so it costs about the same seen from anywhere. 12 by default.
+	Density: number
+	--- 0 to 1: how much it gathers into thick patches with bare or thin ground between, ClumpSize studs across. 0 is even all over. 0.45 by default.
+	Clumping: number
+	--- Studs across its patches. 6 by default.
+	ClumpSize: number
+	--- 0 to 1: how far blades lean out from the middle of their tuft. 0.45 by default.
+	Lean: number
+	--- 0 to 1: how much blades bend over along their length. 0.5 by default.
+	Curvature: number
+	--- How far it gives in the Workspace's GlobalWind: 1 is grass, 0 stands still. 1 by default.
+	WindResponse: number
+	--- The colour of blades at their foot.
+	RootColor: Color3
+	--- The colour of blades at their tips.
+	TipColor: Color3
+	--- The colour of dry and dead blades, and of dead brush.
+	DryColor: Color3
+	--- 0 to 1: how much tufts' colour differs from one to the next. 0.5 by default.
+	ColorVariation: number
+	--- 0 to 1: how much of it has dried out, in patches. 0 is green all over, 1 straw. 0.15 by default.
+	Dryness: number
+	--- 0 to 1: how much light comes through blades from behind. 0.35 by default.
+	Translucency: number
+	--- 0 to 1: the share of tufts that are broad-leaved weeds (rosettes, docks and clover), gathered in loose patches. 0.08 by default.
+	Weeds: number
+	--- 0 to 1: the share of tufts that are flowers on stalks, in drifts. 0.04 by default.
+	Flowers: number
+	--- 0 to 1: the share of tufts that are grasses gone to seed, with nodding heads. 0.04 by default.
+	SeedHeads: number
+	--- 0 to 1: the share of tufts that are dead twigs and stems, more where it's dry. 0.04 by default.
+	DeadBrush: number
+	--- The colour of some of its flowers; others are white or yellow.
+	FlowerColor: Color3
+	--- The name of the Terrain's TerrainLayer it grows on, thinning out where that layer is painted less than LayerThreshold. Empty (the default) grows on the whole terrain.
+	Layer: string
+	--- 0 to 1: how much of Layer the ground needs for it to grow fully; it thins out over the 0.2 below. 0.3 by default.
+	LayerThreshold: number
+	--- The steepest ground it grows on, in degrees. 40 by default.
+	MaxSlope: number
+	--- Degrees past MaxSlope over which it thins out. 8 by default.
+	SlopeFade: number
+	--- If true, it grows under the Terrain's water too. False by default.
+	Underwater: boolean
+	--- How far from the camera it's drawn, in studs. 150 by default.
+	MaxDistance: number
+	--- Changes where each tuft stands. The same Seed gives the same grass. 1 by default.
+	Seed: number
+	[string]: any
 end
 
 --- A building made from a footprint (procedural worlds PW6). Standing free, its footprint is its own box (Position, Size, and its turn round Y from Orientation, front facing -Z), which the editor's Move, Rotate and Scale handles change; inside a Spline, the Spline's points are its corners. On a foundation Size.Y studs thick, it stacks Floors storeys FloorHeight studs tall of wall bays about BayWidth studs wide, each a window (WindowChance of them) or plain wall, with a doorway in the middle of the front, under a Flat or Gable roof. Bays, the door and corners are built-in parts unless WallModel, WindowModel, DoorModel or CornerModel name a model to stretch into place. The same Seed gives the same building. Its parts are made again on every device whenever its settings change and are never saved; Bake in the editor keeps them as a Model.
@@ -6492,6 +6653,7 @@ declare extern type InstanceLibrary with
 		& ((className: "ScatterRule") -> ScatterRule)
 		& ((className: "Biome") -> Biome)
 		& ((className: "TerrainPath") -> TerrainPath)
+		& ((className: "GrassLayer") -> GrassLayer)
 		& ((className: "BuildingGenerator") -> BuildingGenerator)
 		& ((className: string) -> Instance)
 end

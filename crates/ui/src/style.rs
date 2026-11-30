@@ -40,6 +40,7 @@ pub const SUPPORTED_PROPERTIES: &[&str] = &[
     "display",
     "flex-direction",
     "flex-grow",
+    "flex-shrink",
     "font-family",
     "font-size",
     "font-style",

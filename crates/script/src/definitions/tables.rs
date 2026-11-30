@@ -1510,9 +1510,19 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
                 ty: "boolean",
                 doc: "If true, UI motion that's only for looks happens at once: CSS transitions, tweens of UI elements, and the Animations and AnimationTracks playing on them jump to where they end (a looping one holds its first frame). Events such as Completed and Stopped still fire.",
             },
+            Field {
+                name: "MenuIsOpen",
+                ty: "boolean",
+                doc: "Set by a game menu's LocalScript while it's open (the templates' GameMenu does): the cursor is free and shown, the character stands still, ProximityPrompts, the hotbar, chat and leaderboard hide, and input reaches the game's scripts with gameProcessedEvent true. This device only; LocalScripts only.",
+            },
         ],
         operators: &[],
-        methods: &[],
+        methods: &[Function {
+            name: "LeaveGame",
+            doc: "Ends the game on this device, as a menu's Leave or Quit button does: the player closes (a joined player leaves the server), and the editor stops Play. LocalScripts only.",
+            params: &[],
+            returns: "()",
+        }],
     },
     ValueType {
         class: "UserGameSettings",
@@ -2227,7 +2237,7 @@ const CENTER_OF_MASS_DOC: &str =
 const CURRENT_PHYSICAL_DOC: &str = "The physical properties in use: `CustomPhysicalProperties`, or its Material's when that's nil. Read-only.";
 const PIVOT_TO_DOC: &str = "Moves and turns it so its pivot is at `target`. A Model's parts all move together and keep their places relative to each other.";
 
-const UNION_ASYNC_DOC: &str = "Joins the part and `parts` into one solid and returns it as a new UnionOperation (its Parent is nil), with this part's look and physics. NegateOperations among `parts` are cut out. The work runs in the background and the script waits for it. Errors, saying why, if a part isn't a closed solid (a Capsule, or a model with holes). `options.CollisionFidelity` sets the union's.";
+const UNION_ASYNC_DOC: &str = "Joins the part and `parts` into one solid and returns it as a new UnionOperation (its Parent is nil), with this part's look and physics. NegateOperations among `parts` are cut out. The work runs in the background and the script waits for it. Parts, MeshParts and unions can be mixed, imported models with holes included; each face keeps its part's look. Errors, saying why, if a part's model can't be loaded. `options.CollisionFidelity` sets the union's.";
 const SUBTRACT_ASYNC_DOC: &str = "Cuts every one of `parts` out of the part and returns what's left as a new UnionOperation (its Parent is nil), with this part's look and physics: a crater where a ball was. The work runs in the background and the script waits for it. Errors, saying why, if a part isn't a closed solid or nothing is left. `options.CollisionFidelity` sets the union's.";
 const INTERSECT_ASYNC_DOC: &str = "Keeps only where the part and all of `parts` overlap, as a new UnionOperation (its Parent is nil), with this part's look and physics. The work runs in the background and the script waits for it. Errors, saying why, if a part isn't a closed solid or they don't overlap. `options.CollisionFidelity` sets the union's.";
 
@@ -3517,6 +3527,237 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
             doc: "Sets PatrolSpline: the agent walks `spline`'s points in order from now on (nil stops).",
             params: &[("spline", "Spline?")],
             returns: "()",
+        },
+    ),
+    (
+        ClassName::Terrain,
+        Function {
+            name: "GetHeightAt",
+            doc: "The ground's height (world Y) under `position`'s X and Z, blended between samples as it's drawn and collided with. nil off the terrain or over a hole.",
+            params: &[("position", "Vector3")],
+            returns: "number?",
+        },
+    ),
+    (
+        ClassName::Terrain,
+        Function {
+            name: "GetNormalAt",
+            doc: "The way the ground faces under `position`'s X and Z: one stud long, pointing up out of it. nil off the terrain or over a hole.",
+            params: &[("position", "Vector3")],
+            returns: "Vector3?",
+        },
+    ),
+    (
+        ClassName::Terrain,
+        Function {
+            name: "GetSlopeAt",
+            doc: "How steep the ground is under `position`'s X and Z, in degrees: 0 is flat, 90 a wall. The same slope TerrainLayer, Biome and ScatterRule conditions read. nil off the terrain or over a hole.",
+            params: &[("position", "Vector3")],
+            returns: "number?",
+        },
+    ),
+    (
+        ClassName::Terrain,
+        Function {
+            name: "IsHoleAt",
+            doc: "Whether the ground under `position`'s X and Z is cut out (the Terrain Studio's Holes tool). False off the terrain.",
+            params: &[("position", "Vector3")],
+            returns: "boolean",
+        },
+    ),
+    (
+        ClassName::Terrain,
+        Function {
+            name: "GetMaterialAt",
+            doc: "The TerrainLayer covering the most of the ground at the sample nearest `position`'s X and Z, painted or placed by its automatic rule: such as a footstep sound's material. nil off the terrain or with no TerrainLayer.",
+            params: &[("position", "Vector3")],
+            returns: "TerrainLayer?",
+        },
+    ),
+    (
+        ClassName::Terrain,
+        Function {
+            name: "GetMaterialWeightsAt",
+            doc: "How much of each TerrainLayer covers the ground at the sample nearest `position`'s X and Z, from 0 to 1 and adding up to 1, keyed by the layer. Layers with none there are left out; empty off the terrain.",
+            params: &[("position", "Vector3")],
+            returns: "{ [TerrainLayer]: number }",
+        },
+    ),
+    (
+        ClassName::Terrain,
+        Function {
+            name: "GetBiomeAt",
+            doc: "The Biome covering the most of the ground at the sample nearest `position`'s X and Z. nil off the terrain, or where no Biome is.",
+            params: &[("position", "Vector3")],
+            returns: "Biome?",
+        },
+    ),
+    (
+        ClassName::Terrain,
+        Function {
+            name: "GetWaterLevelAt",
+            doc: "The world Y of the water's surface at rest over the ground under `position`'s X and Z: water painted there, or the Terrain's own Water where the ground is below WaterLevel, whichever is higher. nil where there's no water (or off the terrain). Waves rise and fall up to WaveHeight about it.",
+            params: &[("position", "Vector3")],
+            returns: "number?",
+        },
+    ),
+    (
+        ClassName::Terrain,
+        Function {
+            name: "IsUnderwater",
+            doc: "Whether `position` is below the water's surface at rest there (GetWaterLevelAt), such as for a swimming check.",
+            params: &[("position", "Vector3")],
+            returns: "boolean",
+        },
+    ),
+    (
+        ClassName::Terrain,
+        Function {
+            name: "Raise",
+            doc: "Raises the ground round `position` (its X and Z) by `studs` at the middle, fading out to `radius` studs away: one stamp of the Terrain Studio's Raise brush. A negative `studs` lowers it. Edits from server Scripts reach every player; a LocalScript's stay on its device.",
+            params: &[
+                ("position", "Vector3"),
+                ("radius", "number"),
+                ("studs", "number"),
+            ],
+            returns: "()",
+        },
+    ),
+    (
+        ClassName::Terrain,
+        Function {
+            name: "Lower",
+            doc: "Lowers the ground round `position` by `studs` at the middle, fading out to `radius` studs away (the Terrain Studio's Lower brush).",
+            params: &[
+                ("position", "Vector3"),
+                ("radius", "number"),
+                ("studs", "number"),
+            ],
+            returns: "()",
+        },
+    ),
+    (
+        ClassName::Terrain,
+        Function {
+            name: "Smooth",
+            doc: "Evens out bumps within `radius` studs of `position`; `amount` from 0 to 1 (default 0.5) is how far, as the Terrain Studio's Smooth brush.",
+            params: &[
+                ("position", "Vector3"),
+                ("radius", "number"),
+                ("amount", "number?"),
+            ],
+            returns: "()",
+        },
+    ),
+    (
+        ClassName::Terrain,
+        Function {
+            name: "Flatten",
+            doc: "Moves the ground within `radius` studs of `position` toward world Y `height` (default `position`'s Y), all the way at the middle with `amount` 1 (the default), fading out to the edge.",
+            params: &[
+                ("position", "Vector3"),
+                ("radius", "number"),
+                ("height", "number?"),
+                ("amount", "number?"),
+            ],
+            returns: "()",
+        },
+    ),
+    (
+        ClassName::Terrain,
+        Function {
+            name: "PaintMaterial",
+            doc: "Paints TerrainLayer `layer` (the Instance or its name, one of the Terrain's first eight) within `radius` studs of `position`; `amount` from 0 to 1 (default 1) is how much at the middle.",
+            params: &[
+                ("position", "Vector3"),
+                ("radius", "number"),
+                ("layer", "TerrainLayer | string"),
+                ("amount", "number?"),
+            ],
+            returns: "()",
+        },
+    ),
+    (
+        ClassName::Terrain,
+        Function {
+            name: "ErasePaint",
+            doc: "Takes paint away within `radius` studs of `position`, back to the TerrainLayers' and Biomes' automatic rules.",
+            params: &[("position", "Vector3"), ("radius", "number")],
+            returns: "()",
+        },
+    ),
+    (
+        ClassName::Terrain,
+        Function {
+            name: "CutHole",
+            doc: "Cuts the ground out within `radius` studs of `position`, for a cave mouth or a pit: nothing is drawn or collided with there.",
+            params: &[("position", "Vector3"), ("radius", "number")],
+            returns: "()",
+        },
+    ),
+    (
+        ClassName::Terrain,
+        Function {
+            name: "FillHole",
+            doc: "Fills holes back in within `radius` studs of `position`.",
+            params: &[("position", "Vector3"), ("radius", "number")],
+            returns: "()",
+        },
+    ),
+    (
+        ClassName::Terrain,
+        Function {
+            name: "SetWater",
+            doc: "Fills water to world Y `level` (default `position`'s Y) within `radius` studs of `position`, as the Terrain Studio's Water brush paints it.",
+            params: &[
+                ("position", "Vector3"),
+                ("radius", "number"),
+                ("level", "number?"),
+            ],
+            returns: "()",
+        },
+    ),
+    (
+        ClassName::Terrain,
+        Function {
+            name: "RemoveWater",
+            doc: "Takes painted water away within `radius` studs of `position`. The Terrain's own Water (below WaterLevel) is a property.",
+            params: &[("position", "Vector3"), ("radius", "number")],
+            returns: "()",
+        },
+    ),
+    (
+        ClassName::Terrain,
+        Function {
+            name: "AddFoliage",
+            doc: "Places one plant, prop or model on the ground under `position`: `source` is \"plant:<name>\", \"prop:<name>\" or a model's path, as in a ScatterRule's Models. `options` may set Yaw (degrees), Scale, CanCollide, Lean (0 to 1, toward the slope), Sink (studs) and CastShadow.",
+            params: &[
+                ("source", "string"),
+                ("position", "Vector3"),
+                (
+                    "options",
+                    "{ Yaw: number?, Scale: number?, CanCollide: boolean?, Lean: number?, Sink: number?, CastShadow: boolean? }?",
+                ),
+            ],
+            returns: "()",
+        },
+    ),
+    (
+        ClassName::Terrain,
+        Function {
+            name: "RemoveFoliage",
+            doc: "Removes the painted plants, props and models within `radius` studs of `position` (not what ScatterRules place) and returns how many.",
+            params: &[("position", "Vector3"), ("radius", "number")],
+            returns: "number",
+        },
+    ),
+    (
+        ClassName::TerrainPath,
+        Function {
+            name: "Apply",
+            doc: "Applies this TerrainPath to every Terrain in the Workspace, as its Apply to Terrain button does: flattens the ground along its Spline, paints its Layer and ShoulderLayer and clears scatter. Returns whether anything changed. Edits from server Scripts reach every player.",
+            params: &[],
+            returns: "boolean",
         },
     ),
     (
