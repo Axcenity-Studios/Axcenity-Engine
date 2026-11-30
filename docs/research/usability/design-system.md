@@ -1,6 +1,6 @@
 # Editor design system audit and modernization plan
 
-Paul's brief of 2026-11-10: audit the editor's whole interface for usability, visual consistency, component reuse, layout, interaction states, accessibility and performance, then propose a prioritized, phased plan. **Nothing in this file is implemented yet.** Each phase starts only after Paul approves it.
+Paul's brief of 2026-11-10: audit the editor's whole interface for usability, visual consistency, component reuse, layout, interaction states, accessibility and performance, then propose a prioritized, phased plan. **All six phases are done** (Phases 1–5 in November 2026, Phase 6 on 2026-11-29); the per-phase reports are in [verification.md](verification.md).
 
 - **Date:** 2026-11-10, on `main` at `0461abe` (after PR #59).
 - **Builds on:** the [usability audit](usability-audit.md) (U1–U20, all merged), its research [engine-conventions.md](engine-conventions.md) (cited **[R§n]**), and the passes on [Model Studio](model-studio.md), the [Block editor](block-editor.md), the [UI Designer](ui-designer.md) and the [reviewed systems](reviewed-systems.md). Those fixed *what each control says and does*. This pass is about *how the editor looks and behaves as one product*: the design language, the shared components, layout and workspaces, interaction states, feedback, accessibility, and UI cost. It doesn't repeat their findings.
@@ -411,25 +411,25 @@ Each item gives the eight things the brief asks for: what happens **now**, the *
 
 ### Low priority
 
-#### V20. One time unit in timelines *(fixes DS13; S)*
+#### V20. One time unit in timelines *(fixes DS13; S; done in Phase 6)*
 `animation::Timeline` labels seconds (with frame ticks between, as the dope sheet does) so the Sequencer and the Animation tab's take bar match the dope sheet. Frame numbers stay in the playhead's hover. Verified by tour 12, 13 and 83 and the timeline tests.
 
-#### V21. Hand-written font sizes go through the scale *(fixes DS14; S)*
+#### V21. Hand-written font sizes go through the scale *(fixes DS14; S; done in Phase 6)*
 Unzoomed text sizes 10, 12 and 14 become `CAPTION`, `SMALL` and `HEADING`-adjacent sizes from `type_scale`; canvas text keeps zoom but starts from the scale (`type_scale::BODY * zoom`). Touches the timeline, dope sheet, curves, graphs, toasts and view cube. Could break: text that was sized to fit a fixed box. Verified by: tour shots 10–14, 80–85.
 
-#### V22. A status bar *(DS3; M; Paul's call)*
+#### V22. A status bar *(DS3; M; Paul's call; done in Phase 6, on by default with a switch)*
 A 22-point strip under the dock: the last Console message (click opens the Console), error and warning counts, background work (moving the Busy toast there), and the selection count. It costs 22 points of height on every screen, so V2 and V3 come first; if they're enough, skip this.
 
-#### V23. Rebind shortcuts *(M; after V16)*
+#### V23. Rebind shortcuts *(M; after V16; already in `main` before Phase 6)*
 Settings ▸ Shortcuts: click a shortcut, press new keys, conflicts shown in the same context, Reset to defaults, saved in eframe storage.
 
-#### V24. One graph canvas *(L; after V1)*
+#### V24. One graph canvas *(L; after V1; done by unified Phase 91)*
 Move the block Graph view and the Animation state machine onto `node_graph`'s canvas (pan, zoom, box select, add-node menu), keeping their own node types. Large and risky for little user-visible gain once V1 has made them look alike; revisit only when one of them needs a canvas feature the others have.
 
-#### V25. Tooltips for keyboard focus *(fixes DS23; S)*
+#### V25. Tooltips for keyboard focus *(fixes DS23; S; done in Phase 6)*
 A focused control shows its tooltip after the same delay as hover. One helper in `widgets.rs` that the shared widgets use.
 
-#### V26. Screen-reader labels on rows and chips *(fixes DS26; S)*
+#### V26. Screen-reader labels on rows and chips *(fixes DS26; S; done in Phase 6)*
 `widget_info` with a role and label on Explorer rows, Assets cards and chips, Console lines and nav items that don't have one.
 
 ## E. Phased plan

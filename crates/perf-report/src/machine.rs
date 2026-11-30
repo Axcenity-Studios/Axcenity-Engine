@@ -24,8 +24,14 @@ pub struct Machine {
     /// `Win32_Processor` on Windows, `hw.physicalcpu` on macOS.
     #[serde(default)]
     pub cpu_cores: Option<u32>,
-    /// Threads the process may run at once.
+    /// Threads the process may run at once: fewer than the computer's
+    /// while it is pinned to some of them (`taskset`).
     pub cpu_threads: u32,
+    /// The computer's threads (logical processors), where the system says:
+    /// `/proc/cpuinfo` on Linux, `NUMBER_OF_PROCESSORS` on Windows,
+    /// `hw.logicalcpu` on macOS.
+    #[serde(default)]
+    pub cpu_logical: Option<u32>,
     /// The computer's memory in bytes.
     #[serde(default)]
     pub memory_bytes: Option<u64>,
@@ -39,14 +45,28 @@ impl Machine {
         MACHINE.get_or_init(read).clone()
     }
 
+    /// "16 cores, 32 threads", with the threads this run had where it was
+    /// pinned to fewer: "16 cores, 32 threads (16 for this run)".
+    pub fn cores_and_threads(&self) -> String {
+        let threads = self.cpu_logical.unwrap_or(self.cpu_threads);
+        let mut text = match self.cpu_cores {
+            Some(cores) => format!("{cores} cores, {threads} threads"),
+            None => format!("{threads} threads"),
+        };
+        if threads != self.cpu_threads {
+            text.push_str(&format!(" ({} for this run)", self.cpu_threads));
+        }
+        text
+    }
+
     /// The computer as Markdown lines (no heading).
     pub fn markdown(&self) -> String {
         let unknown = || "not known".to_owned();
-        let mut cpu = self.cpu.clone().unwrap_or_else(unknown);
-        match self.cpu_cores {
-            Some(cores) => cpu.push_str(&format!(", {cores} cores, {} threads", self.cpu_threads)),
-            None => cpu.push_str(&format!(", {} threads", self.cpu_threads)),
-        }
+        let cpu = format!(
+            "{}, {}",
+            self.cpu.clone().unwrap_or_else(unknown),
+            self.cores_and_threads()
+        );
         format!(
             "- System: {}\n- CPU: {cpu}\n- Memory: {}\n",
             self.os_version.clone().unwrap_or_else(|| self.os.clone()),
@@ -71,6 +91,7 @@ fn read() -> Machine {
             let cpuinfo = std::fs::read_to_string("/proc/cpuinfo").unwrap_or_default();
             machine.cpu = linux_cpu_name(&cpuinfo);
             machine.cpu_cores = linux_cores(&cpuinfo);
+            machine.cpu_logical = linux_threads(&cpuinfo);
             machine.memory_bytes = std::fs::read_to_string("/proc/meminfo")
                 .ok()
                 .and_then(|text| linux_memory(&text));
@@ -97,6 +118,10 @@ fn read() -> Machine {
             .map_or((None, None), |text| windows_memory_and_cores(&text));
             machine.memory_bytes = memory;
             machine.cpu_cores = cores;
+            machine.cpu_logical = std::env::var("NUMBER_OF_PROCESSORS")
+                .ok()
+                .and_then(|text| text.trim().parse().ok())
+                .filter(|&threads| threads > 0);
             machine.os_version = run("cmd", &["/C", "ver"])
                 .map(|text| text.trim().to_owned())
                 .filter(|text| !text.is_empty());
@@ -109,6 +134,9 @@ fn read() -> Machine {
             machine.cpu_cores = run("sysctl", &["-n", "hw.physicalcpu"])
                 .and_then(|text| text.trim().parse().ok())
                 .filter(|&cores| cores > 0);
+            machine.cpu_logical = run("sysctl", &["-n", "hw.logicalcpu"])
+                .and_then(|text| text.trim().parse().ok())
+                .filter(|&threads| threads > 0);
             machine.os_version =
                 run("sw_vers", &["-productVersion"]).map(|text| format!("macOS {}", text.trim()));
         }
@@ -172,6 +200,19 @@ fn linux_cores(cpuinfo: &str) -> Option<u32> {
     (!cores.is_empty()).then_some(cores.len() as u32)
 }
 
+/// The `processor` entries: every logical processor, whatever the
+/// process is pinned to.
+fn linux_threads(cpuinfo: &str) -> Option<u32> {
+    let count = cpuinfo
+        .lines()
+        .filter(|line| {
+            line.split_once(':')
+                .is_some_and(|(key, _)| key.trim() == "processor")
+        })
+        .count();
+    (count > 0).then_some(count as u32)
+}
+
 fn linux_memory(meminfo: &str) -> Option<u64> {
     let line = meminfo.lines().find(|line| line.starts_with("MemTotal:"))?;
     let kib: u64 = line.split_whitespace().nth(1)?.parse().ok()?;
@@ -215,6 +256,8 @@ mod tests {
         );
         assert_eq!(linux_cores(CPUINFO), Some(2));
         assert_eq!(linux_cores("processor : 0\n"), None);
+        assert_eq!(linux_threads(CPUINFO), Some(3));
+        assert_eq!(linux_threads(""), None);
         assert_eq!(
             linux_memory("MemTotal:       65536000 kB\nMemFree: 1 kB\n"),
             Some(65_536_000 * 1024)
@@ -252,6 +295,33 @@ mod tests {
         );
         assert_eq!(windows_memory_and_cores("\r\n"), (None, None));
         assert_eq!(windows_memory_and_cores("x\r\n0\r\n"), (None, None));
+    }
+
+    /// A run pinned to half the computer (R6 on the desktop) said "16
+    /// cores, 16 threads" of a 32-thread processor.
+    #[test]
+    fn a_pinned_run_names_the_computers_threads_and_its_own() {
+        let machine = Machine {
+            cpu_cores: Some(16),
+            cpu_threads: 16,
+            cpu_logical: Some(32),
+            ..Machine::default()
+        };
+        assert_eq!(
+            machine.cores_and_threads(),
+            "16 cores, 32 threads (16 for this run)"
+        );
+        let unpinned = Machine {
+            cpu_threads: 32,
+            ..machine.clone()
+        };
+        assert_eq!(unpinned.cores_and_threads(), "16 cores, 32 threads");
+        let old = Machine {
+            cpu_cores: None,
+            cpu_threads: 8,
+            ..Machine::default()
+        };
+        assert_eq!(old.cores_and_threads(), "8 threads");
     }
 
     #[test]

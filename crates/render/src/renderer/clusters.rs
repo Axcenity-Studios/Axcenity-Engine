@@ -28,7 +28,7 @@ use super::ray_tracing::{SurfaceRaw, surface_of};
 use super::terrain::LastArrays;
 use super::{MaterialKey, MeshKey, StandInKey};
 use crate::draw_list::{DrawItem, ItemChunk};
-use crate::{MeshSource, Shape};
+use crate::{MeshSource, Shape, SurfaceShader};
 
 /// A cluster nothing has drawn for this many frames is let go.
 const FORGET_AFTER: u64 = 600;
@@ -86,6 +86,8 @@ pub(super) struct Cluster {
     pub(super) skinned: Vec<bool>,
     /// Each item's [`RayKind`].
     pub(super) ray_kinds: Vec<RayKind>,
+    /// The distinct surface shaders among the items' materials (by key).
+    pub(super) surface_shaders: Vec<SurfaceShader>,
     /// What a ray finds on each item, once something traced asks.
     surfaces: OnceLock<Vec<SurfaceRaw>>,
 }
@@ -106,6 +108,16 @@ impl Cluster {
             })
             .collect();
         let digests = materials.iter().map(key_digest).collect();
+        let mut surface_shaders: Vec<SurfaceShader> = Vec::new();
+        for item in items.iter() {
+            if let Some(shader) = &item.material.surface_shader
+                && !surface_shaders
+                    .iter()
+                    .any(|kept| kept.key() == shader.key())
+            {
+                surface_shaders.push(shader.clone());
+            }
+        }
         let mut meshes: Vec<Arc<dyn MeshSource>> = Vec::new();
         let mut mesh_indexes: FxHashMap<*const (), u32> = FxHashMap::default();
         let mesh_of = items
@@ -136,6 +148,7 @@ impl Cluster {
             transforms: items.iter().map(|item| item.transform).collect(),
             skinned: items.iter().map(|item| item.skin.is_some()).collect(),
             ray_kinds: items.iter().map(RayKind::of).collect(),
+            surface_shaders,
             surfaces: OnceLock::new(),
         }
     }
@@ -182,9 +195,14 @@ impl Clusters {
 
     /// Lets go of clusters not drawn for [`FORGET_AFTER`] frames, and with
     /// them their hold on the items.
+    /// A cluster whose items nothing else holds any more goes at once: the
+    /// scene made its group again (a still part left it), so those items
+    /// can never come back.
     pub(super) fn forget_unused(&mut self, frame: u64) {
-        self.by_address
-            .retain(|_, cluster| frame.saturating_sub(cluster.last_used) < FORGET_AFTER);
+        self.by_address.retain(|_, cluster| {
+            frame.saturating_sub(cluster.last_used) < FORGET_AFTER
+                && Arc::strong_count(&cluster.items) > 1
+        });
     }
 
     #[cfg(test)]
@@ -301,18 +319,23 @@ mod tests {
     #[test]
     fn a_cluster_keeps_its_items_until_it_is_forgotten() {
         let mut clusters = Clusters::default();
+        let held = chunk(vec![plant([0.5; 3], 0.0, 1.0)]);
         let weak = {
             let chunk = chunk(vec![plant([1.0; 3], 0.0, 1.0)]);
-            clusters.of(&[&chunk], 1);
+            clusters.of(&[&chunk, &held], 1);
             Arc::downgrade(&chunk.items)
         };
-        // The scene let go of the group; the cluster still holds its
+        // The scene let go of the first group; the cluster still holds its
         // items, so no other group can turn up at their address.
         assert!(weak.upgrade().is_some());
+        // A group nothing else holds can never come back, and goes at the
+        // next forgetting; one the scene still holds stays a while undrawn.
+        clusters.forget_unused(2);
+        assert_eq!(clusters.len(), 1);
+        assert!(weak.upgrade().is_none());
         clusters.forget_unused(1 + FORGET_AFTER - 1);
         assert_eq!(clusters.len(), 1);
         clusters.forget_unused(1 + FORGET_AFTER);
         assert_eq!(clusters.len(), 0);
-        assert!(weak.upgrade().is_none());
     }
 }

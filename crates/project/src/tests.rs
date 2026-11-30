@@ -1107,3 +1107,34 @@ fn every_template_passes_asset_check() {
     }
     let _ = fs::remove_dir_all(parent);
 }
+
+#[test]
+fn a_manifest_names_its_relay_and_steam_app() {
+    let manifest: Manifest = serde_json::from_str(
+        r#"{"format_version": 1, "name": "Castle", "multiplayer": {"relay": "relay.example:47900"},
+            "steam": {"app_id": 480, "also_direct": true}}"#,
+    )
+    .unwrap();
+    assert_eq!(
+        manifest.multiplayer.relay.as_deref(),
+        Some("relay.example:47900")
+    );
+    assert_eq!(
+        manifest.steam,
+        Some(SteamApp {
+            app_id: 480,
+            also_direct: true
+        })
+    );
+    // A typo is an error, not Steam quietly off.
+    assert!(
+        serde_json::from_str::<Manifest>(
+            r#"{"format_version": 1, "name": "Castle", "steam": {"appid": 480}}"#
+        )
+        .is_err()
+    );
+    let plain: Manifest =
+        serde_json::from_str(r#"{"format_version": 1, "name": "Castle"}"#).unwrap();
+    assert_eq!(plain.multiplayer, Multiplayer::default());
+    assert_eq!(plain.steam, None);
+}

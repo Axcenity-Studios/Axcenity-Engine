@@ -615,8 +615,11 @@ impl CharacterWorkspace {
         // own: the backdrop is any colour the person picks.
         let label = |rect: Rect, text: String| {
             let painter = ui.painter_at(rect);
-            let galley =
-                painter.layout_no_wrap(text, egui::FontId::proportional(14.0), palette.text_strong);
+            let galley = painter.layout_no_wrap(
+                text,
+                egui::FontId::proportional(theme::type_scale::HEADING),
+                palette.text_strong,
+            );
             let at = egui::pos2(rect.left() + 22.0, rect.bottom() - 16.0 - galley.size().y);
             let card = Rect::from_min_size(at, galley.size()).expand2(vec2(8.0, 4.0));
             painter.rect_filled(card, theme::radius::CARD, compare::backing(&palette));
