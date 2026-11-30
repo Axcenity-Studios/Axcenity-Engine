@@ -278,6 +278,16 @@ WeatherVolume.Wetness: number
 
 How much of the world's wetness is inside it, from 0 to 2 (0 by default): 0 dry, 1 as wet as under open sky, more wetter still, up to soaked. It takes the place of the shelter the engine finds, so 1 wets the floor under a roof.
 
+```lua
+-- A porch that stays dry and bare whatever the sky does.
+local porch = Instance.new("WeatherVolume")
+porch.Size = Vector3.new(12, 8, 6)
+porch.Position = workspace.House.Porch.Position
+porch.Wetness = 0
+porch.Snow = 0
+porch.Parent = workspace
+```
+
 #### BlendDistance
 
 ```luau
