@@ -5,7 +5,9 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, VecDeque};
 use std::rc::Rc;
 
-use crate::{Backend, Connection, ConnectionChange, ConnectionState, ListenSocket, SteamId};
+use crate::{
+    Backend, Connection, ConnectionChange, ConnectionState, ListenSocket, LobbyEvent, SteamId,
+};
 
 /// The first fake account's SteamID64: an individual account in the
 /// public universe, as real ones are.
@@ -28,6 +30,16 @@ struct FakeConnection {
     inbox: VecDeque<Vec<u8>>,
 }
 
+/// The first fake lobby's SteamID64: a chat-room ID, as real lobbies have.
+const FIRST_LOBBY: u64 = 109_775_240_917_319_680 + 1;
+
+struct FakeLobby {
+    /// Members in the order they entered; the first is the owner.
+    members: Vec<SteamId>,
+    data: BTreeMap<String, String>,
+    max_members: u32,
+}
+
 #[derive(Default)]
 struct Hub {
     app_id: u32,
@@ -39,6 +51,12 @@ struct Hub {
     last_handle: u32,
     /// Packets sent, for tests.
     sent: u64,
+    lobbies: BTreeMap<SteamId, FakeLobby>,
+    lobbies_made: u64,
+    /// Each account's lobby events, until taken.
+    lobby_events: BTreeMap<SteamId, Vec<LobbyEvent>>,
+    /// The lobbies each account opened the invite dialog for.
+    invites_opened: BTreeMap<SteamId, Vec<SteamId>>,
 }
 
 impl Hub {
@@ -58,6 +76,10 @@ impl Hub {
             state: link.state.clone(),
         };
         self.changes.entry(link.owner).or_default().push(change);
+    }
+
+    fn lobby_event(&mut self, account: SteamId, event: LobbyEvent) {
+        self.lobby_events.entry(account).or_default().push(event);
     }
 
     fn set_state(&mut self, connection: Connection, state: ConnectionState) {
@@ -129,6 +151,53 @@ impl FakeSteamNetwork {
             hub.set_state(mine, ConnectionState::Closed(reason.to_owned()));
             hub.connections.remove(&mine);
             hub.set_state(other, ConnectionState::Closed(reason.to_owned()));
+        }
+    }
+
+    /// `account`'s player accepts an invite to `lobby`, or chooses Join
+    /// Game on a friend in it, while their game runs.
+    pub fn request_join(&self, account: SteamId, lobby: SteamId) {
+        self.hub
+            .borrow_mut()
+            .lobby_event(account, LobbyEvent::JoinRequested { lobby });
+    }
+
+    /// The lobbies `account` opened Steam's invite dialog for.
+    pub fn invites_opened(&self, account: SteamId) -> Vec<SteamId> {
+        self.hub
+            .borrow()
+            .invites_opened
+            .get(&account)
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    /// `lobby`'s `key`, as anyone in it sees it.
+    pub fn lobby_data(&self, lobby: SteamId, key: &str) -> Option<String> {
+        self.hub
+            .borrow()
+            .lobbies
+            .get(&lobby)?
+            .data
+            .get(key)
+            .cloned()
+    }
+
+    /// Who is in `lobby`; empty once it's gone.
+    pub fn lobby_members(&self, lobby: SteamId) -> Vec<SteamId> {
+        self.hub
+            .borrow()
+            .lobbies
+            .get(&lobby)
+            .map(|lobby| lobby.members.clone())
+            .unwrap_or_default()
+    }
+
+    /// Sets `lobby`'s `key` as its owner would, for a test's lobby that
+    /// isn't an Axcenity game's.
+    pub fn set_lobby_data(&self, lobby: SteamId, key: &str, value: &str) {
+        if let Some(lobby) = self.hub.borrow_mut().lobbies.get_mut(&lobby) {
+            lobby.data.insert(key.to_owned(), value.to_owned());
         }
     }
 
@@ -296,6 +365,101 @@ impl Backend for FakeSteam {
         self.hub
             .borrow_mut()
             .changes
+            .remove(&self.id)
+            .unwrap_or_default()
+    }
+    fn create_lobby(&self, max_members: u32) {
+        let mut hub = self.hub.borrow_mut();
+        hub.lobbies_made += 1;
+        let lobby = SteamId(FIRST_LOBBY + hub.lobbies_made);
+        hub.lobbies.insert(
+            lobby,
+            FakeLobby {
+                members: vec![self.id],
+                data: BTreeMap::new(),
+                max_members: max_members.max(1),
+            },
+        );
+        hub.lobby_event(self.id, LobbyEvent::Created(Ok(lobby)));
+        hub.lobby_event(
+            self.id,
+            LobbyEvent::Entered {
+                lobby,
+                result: Ok(()),
+            },
+        );
+    }
+
+    fn join_lobby(&self, lobby: SteamId) {
+        let mut hub = self.hub.borrow_mut();
+        let result = match hub.lobbies.get_mut(&lobby) {
+            None => Err("That Steam lobby is gone: its game has ended.".to_owned()),
+            Some(found) if found.members.contains(&self.id) => Ok(()),
+            Some(found) if found.members.len() >= found.max_members as usize => {
+                Err("That Steam lobby is full.".to_owned())
+            }
+            Some(found) => {
+                found.members.push(self.id);
+                Ok(())
+            }
+        };
+        hub.lobby_event(self.id, LobbyEvent::Entered { lobby, result });
+    }
+
+    fn leave_lobby(&self, lobby: SteamId) {
+        let mut hub = self.hub.borrow_mut();
+        let Some(found) = hub.lobbies.get_mut(&lobby) else {
+            return;
+        };
+        found.members.retain(|&member| member != self.id);
+        // Steam hands an owner's lobby to the next member, and ends it
+        // when the last one leaves.
+        if found.members.is_empty() {
+            hub.lobbies.remove(&lobby);
+        }
+    }
+
+    fn set_lobby_data(&self, lobby: SteamId, key: &str, value: &str) -> bool {
+        let mut hub = self.hub.borrow_mut();
+        match hub.lobbies.get_mut(&lobby) {
+            Some(found) if found.members.first() == Some(&self.id) => {
+                found.data.insert(key.to_owned(), value.to_owned());
+                true
+            }
+            _ => false,
+        }
+    }
+
+    fn lobby_data(&self, lobby: SteamId, key: &str) -> String {
+        let hub = self.hub.borrow();
+        hub.lobbies
+            .get(&lobby)
+            .filter(|found| found.members.contains(&self.id))
+            .and_then(|found| found.data.get(key).cloned())
+            .unwrap_or_default()
+    }
+
+    fn lobby_owner(&self, lobby: SteamId) -> SteamId {
+        let hub = self.hub.borrow();
+        hub.lobbies
+            .get(&lobby)
+            .and_then(|found| found.members.first().copied())
+            .unwrap_or(SteamId(0))
+    }
+
+    fn invite_friends(&self, lobby: SteamId) {
+        self.hub
+            .borrow_mut()
+            .invites_opened
+            .entry(self.id)
+            .or_default()
+            .push(lobby);
+    }
+
+    fn take_lobby_events(&self) -> Vec<LobbyEvent> {
+        self.hub
+            .borrow_mut()
+            .lobby_events
             .remove(&self.id)
             .unwrap_or_default()
     }
