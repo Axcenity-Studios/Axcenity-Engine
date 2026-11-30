@@ -11,7 +11,7 @@
 //! VehicleSeat, else the server.
 
 use std::cell::RefCell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use axcenity_core::{ClassName, InstanceId, Value, Vector3, World};
@@ -67,14 +67,31 @@ struct PartCache {
     /// Each part, its revision when read, and whether it was unanchored
     /// then.
     parts: FxHashMap<InstanceId, (u64, bool)>,
+    /// The unanchored ones of `parts`, in ID order.
+    loose: BTreeSet<InstanceId>,
+    /// The World (its identity) and its `revision_version` at the last
+    /// read: while the Workspace's tree stays the same, a frame rereads
+    /// only the parts revised since (performance PI-12).
+    read: Option<(u64, u64)>,
+    /// Reread every part each frame, so a test can compare the two.
+    #[cfg(test)]
+    read_everything: bool,
 }
+
+/// A frame rereads every part instead of the revised ones when more than
+/// one in this many were revised.
+const REVISED_SHARE: usize = 2;
 
 impl PartCache {
     /// The unanchored parts, by ID.
     fn unanchored(&mut self, world: &World) -> Vec<InstanceId> {
+        let read = self
+            .read
+            .replace((world.identity(), world.revision_version()));
         let workspace = world.workspace();
         let version = world.structure_version_of(workspace);
-        if self.workspace != Some(version) {
+        let tree_changed = self.workspace != Some(version);
+        if tree_changed {
             // Catch up from what moved, as physics does; read everything
             // again when that isn't known.
             let moves = self
@@ -113,22 +130,67 @@ impl PartCache {
             }
             self.workspace = Some(version);
         }
-        let mut unanchored = Vec::new();
-        for (&id, (revision, loose)) in &mut self.parts {
-            if let Some(part) = world.get(id)
-                && part.revision() != *revision
-            {
-                *revision = part.revision();
-                *loose = is_unanchored(part);
+        let revised = if tree_changed {
+            None
+        } else {
+            self.revised(world, read)
+        };
+        match revised {
+            Some(revised) => {
+                for id in revised {
+                    let (Some((revision, loose)), Some(part)) =
+                        (self.parts.get_mut(&id), world.get(id))
+                    else {
+                        continue;
+                    };
+                    if part.revision() == *revision {
+                        continue;
+                    }
+                    *revision = part.revision();
+                    *loose = is_unanchored(part);
+                    if *loose {
+                        self.loose.insert(id);
+                    } else {
+                        self.loose.remove(&id);
+                    }
+                }
             }
-            if *loose {
-                unanchored.push(id);
+            None => {
+                self.loose.clear();
+                for (&id, (revision, loose)) in &mut self.parts {
+                    if let Some(part) = world.get(id)
+                        && part.revision() != *revision
+                    {
+                        *revision = part.revision();
+                        *loose = is_unanchored(part);
+                    }
+                    if *loose {
+                        self.loose.insert(id);
+                    }
+                }
             }
         }
         // Assemblies don't depend on the order; comparing with last
-        // frame's list does.
-        unanchored.sort_unstable();
-        unanchored
+        // frame's list does, so it's in ID order.
+        self.loose.iter().copied().collect()
+    }
+
+    /// The Instances revised since the last read, if the World's log still
+    /// has them all and they're few enough to be worth it.
+    fn revised(&self, world: &World, read: Option<(u64, u64)>) -> Option<Vec<InstanceId>> {
+        #[cfg(test)]
+        if self.read_everything {
+            return None;
+        }
+        let (identity, version) = read?;
+        if identity != world.identity() {
+            return None;
+        }
+        let revised = world.revised_since(version)?;
+        if revised.len() > self.parts.len() / REVISED_SHARE {
+            return None;
+        }
+        Some(revised.collect())
     }
 }
 
@@ -327,4 +389,51 @@ pub fn owned_parts(
     ownership.settings.retain(|root, _| world.contains(*root));
     ownership.current = current;
     owned
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// PI-12: rereading only the revised parts finds the same unanchored
+    /// parts as rereading every part, through anchoring, moves and parts
+    /// that come and go.
+    #[test]
+    fn rereading_only_the_revised_parts_finds_the_same_unanchored_parts() {
+        let mut world = World::new();
+        let make = |world: &mut World| {
+            let part = world.create(ClassName::Part).unwrap();
+            world.set_parent(part, Some(world.workspace())).unwrap();
+            part
+        };
+        let mut parts: Vec<InstanceId> = (0..30).map(|_| make(&mut world)).collect();
+        let mut quick = PartCache::default();
+        let mut everything = PartCache {
+            read_everything: true,
+            ..PartCache::default()
+        };
+        let mut loose_seen = 0;
+        for frame in 0..60_usize {
+            let part = parts[frame * 7 % parts.len()];
+            let anchored = frame % 3 == 0;
+            world
+                .set_property(part, "Anchored", Value::Bool(anchored))
+                .unwrap();
+            world
+                .set_property(
+                    parts[frame % parts.len()],
+                    "Position",
+                    Value::Vector3(Vector3::new(frame as f32, 0.0, 0.0)),
+                )
+                .unwrap();
+            if frame % 10 == 9 {
+                world.destroy(parts.remove(0)).unwrap();
+                parts.push(make(&mut world));
+            }
+            let a = quick.unanchored(&world);
+            assert_eq!(a, everything.unanchored(&world), "frame {frame}");
+            loose_seen = loose_seen.max(a.len());
+        }
+        assert!(loose_seen > 5, "parts were let go: {loose_seen}");
+    }
 }
