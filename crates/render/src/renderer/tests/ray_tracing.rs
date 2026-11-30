@@ -1056,6 +1056,50 @@ mod sun_shadows {
         assert_eq!(moved.groups_built, 1, "{moved:?}");
         assert!(moved.rebuilt);
     }
+
+    /// A camera flying over a field of small still blocks builds few
+    /// groups again: a square of ground is chosen by its own distance, so
+    /// its group changes only when the whole square is split or merged,
+    /// not each time one of its blocks crosses a distance (R9's tour built
+    /// 12 groups a frame).
+    #[test]
+    fn flying_over_still_items_builds_few_groups_again() {
+        let Some((device, queue)) = ray_test_device() else {
+            return skipped();
+        };
+        let mut renderer = TextureRenderer::new(&device, &queue, 32, 32);
+        renderer.set_graphics(&traced(RayTracedShadows::Low));
+        let mut items = vec![big_block()];
+        for i in 0..24 {
+            for j in 0..24 {
+                items.push(DrawItem {
+                    transform: Mat4::from_scale_rotation_translation(
+                        Vec3::splat(0.5),
+                        glam::Quat::IDENTITY,
+                        Vec3::new(i as f32 * 2.0 - 24.0, -1.0, j as f32 * 2.0 - 40.0),
+                    ),
+                    ..big_block()
+                });
+            }
+        }
+        let mut list = list_of(items);
+        list.shadows.enabled = true;
+        let mut built = 0;
+        let mut groups = 0;
+        for frame in 0..40 {
+            list.camera.position = Vec3::new(-20.0 + frame as f32 * 0.5, 2.0, 0.0);
+            list.camera.look_at = list.camera.position + Vec3::new(0.0, -0.5, -1.0);
+            renderer.render(&list).unwrap();
+            let stats = renderer.stats().ray_tracing;
+            if frame > 0 {
+                built += stats.groups_built;
+            }
+            groups = stats.groups;
+        }
+        eprintln!("{built} groups built again in 39 frames, {groups} groups");
+        assert!(groups >= 4, "{groups} groups");
+        assert!(built <= 39, "{built} groups built again in 39 frames");
+    }
 }
 
 /// Ray traced ambient occlusion (RT3, renderer/ray_ao.rs).
