@@ -303,6 +303,15 @@ pub(super) fn block_names(kind: &BlockKind) -> (&'static str, &'static [&'static
         BlockKind::SetToneMapping { .. } => ("Set Tone Mapping", &["Tone Mapping"]),
         BlockKind::SetClockTime { .. } => ("Set Time of Day", &["Hours"]),
         BlockKind::SetAtmosphere { .. } => ("Set Atmosphere", &["Property", "Value"]),
+        BlockKind::ApplyWeatherPreset { .. } => ("Apply Weather Preset", &["Preset"]),
+        BlockKind::TransitionEnvironment { .. } => ("Change Environment", &["Preset"]),
+        BlockKind::ShapeTerrain { .. } => (
+            "Shape Terrain",
+            &["Operation", "Position", "Radius", "Amount"],
+        ),
+        BlockKind::EditTerrainArea { .. } => {
+            ("Edit Terrain Area", &["Operation", "Position", "Radius"])
+        }
         BlockKind::SetLanguage { .. } => ("Set Language", &["Language"]),
         BlockKind::LoadLevel { .. } => ("Load Level", &["Level", "Spawn"]),
         BlockKind::AddLevel { .. } => ("Add Level", &["Level"]),
@@ -438,6 +447,14 @@ pub(super) fn block_pin_names(kind: &BlockKind) -> Vec<&'static str> {
         }
         BlockKind::SetAtmosphere { duration, .. } => {
             let mut names = vec!["Property", "Value"];
+            if duration.is_some() {
+                names.push("Duration (s)");
+            }
+            names
+        }
+        BlockKind::ApplyWeatherPreset { duration, .. }
+        | BlockKind::TransitionEnvironment { duration, .. } => {
+            let mut names = vec!["Preset"];
             if duration.is_some() {
                 names.push("Duration (s)");
             }
