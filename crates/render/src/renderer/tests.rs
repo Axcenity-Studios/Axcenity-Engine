@@ -1145,6 +1145,7 @@ fn stats_time_the_prepass_and_the_scene_by_what_is_drawn() {
         (PartPass::Prepass, DrawnPart::Items, true),
         (PartPass::Prepass, DrawnPart::Scattered, false),
         (PartPass::Prepass, DrawnPart::Terrain, false),
+        (PartPass::Prepass, DrawnPart::Grass, false),
         (PartPass::Prepass, DrawnPart::Sky, false),
         (PartPass::Scene, DrawnPart::Items, true),
         (PartPass::Scene, DrawnPart::Scattered, false),

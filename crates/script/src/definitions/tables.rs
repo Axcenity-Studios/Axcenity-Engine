@@ -3973,7 +3973,7 @@ pub(super) const CLASS_FIELDS: &[(ClassName, Field)] = &[
         Field {
             name: "CFrame",
             ty: "CFrame",
-            doc: "Its Position and Orientation as one CFrame. `workspace.CurrentCamera.CFrame = viewpoint.CFrame` cuts to a viewpoint; TweenService moves it smoothly.",
+            doc: "Its Position and Orientation as one CFrame. `workspace.CurrentCamera.CFrame = viewpoint.CFrame` cuts to a viewpoint once; `workspace.CurrentCamera = viewpoint` keeps looking through it. TweenService moves either smoothly.",
         },
     ),
     (
@@ -4014,6 +4014,14 @@ pub(super) const CLASS_FIELDS: &[(ClassName, Field)] = &[
             name: "ViewportSize",
             ty: "Vector2",
             doc: "`CurrentCamera` only: the view's size in pixels (the window, or the editor's viewport). Read-only.",
+        },
+    ),
+    (
+        ClassName::Camera,
+        Field {
+            name: "Viewpoint",
+            ty: "Camera?",
+            doc: "`CurrentCamera` only: the Camera object it looks through, or nil. Set it (or `workspace.CurrentCamera = viewpoint`) to switch to a placed Camera: the view takes its CFrame and FieldOfView every frame, so tweening or keying the Camera moves the view. Nil, or setting CameraType, gives the camera back.",
         },
     ),
     (
@@ -4277,7 +4285,7 @@ pub(super) const CLASS_FIELDS: &[(ClassName, Field)] = &[
         Field {
             name: "CurrentCamera",
             ty: "Camera",
-            doc: "The camera the player sees through.",
+            doc: "The camera the player sees through. Set it to a Camera object to look through that Camera (its `Viewpoint`), and to nil to go back to the player's own camera.",
         },
     ),
     (

@@ -333,9 +333,11 @@ pub enum ClassName {
     /// one active with `SaveService:SetCheckpoint`, which captures the game
     /// there, and `SaveService:RestoreCheckpoint` returns to it.
     Checkpoint,
-    /// A named viewpoint in the world, which scripts cut to with
-    /// `workspace.CurrentCamera.CFrame = viewpoint.CFrame`. Not drawn and
-    /// not a body.
+    /// A named viewpoint in the world: a shot for a Sequence's camera
+    /// cuts, and what `workspace.CurrentCamera = viewpoint` looks through
+    /// in the game (following it as it moves or tweens). Its Position and
+    /// Orientation are in the world, even inside a part. The editor shows
+    /// it as an icon with its view's frustum; the game doesn't draw it.
     Camera,
     /// A point and a direction on the part it's parented to, which moves
     /// with the part. `Position` and `Orientation` are relative to the
@@ -886,9 +888,11 @@ impl ClassName {
 
     /// A light or a ParticleEmitter: inside a part it works from the part,
     /// and elsewhere from its own `Position` and `Orientation`
-    /// ([`free_standing_properties`]).
+    /// ([`free_standing_properties`]). A Camera too, but it always works
+    /// from its own, even inside a part: it's placed, moved and turned the
+    /// same way in the editor.
     pub fn can_stand_free(self) -> bool {
-        self.is_light() || self == ClassName::ParticleEmitter
+        self.is_light() || matches!(self, ClassName::ParticleEmitter | ClassName::Camera)
     }
 
     /// A MeshPart or UnionOperation: drawn and collided as the model its
@@ -2400,6 +2404,12 @@ impl ClassName {
                 ];
                 properties.extend(collision_properties());
                 properties.extend(body_properties());
+                if self == ClassName::NegateOperation {
+                    // Negated from a MeshPart or a union: the model it's
+                    // drawn and cut as (`csg::negated_model`), in place of
+                    // its Shape. Empty for a negated Part.
+                    properties.push(("MeshId", Value::String(String::new())));
+                }
                 if self.is_seat() {
                     properties.extend([
                         // The character controller sitting on it, or none.
