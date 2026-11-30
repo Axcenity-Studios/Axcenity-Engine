@@ -326,9 +326,12 @@ fn shafts() -> (DrawList, Vec3, Vec3) {
     )
 }
 
+/// Without the camera's reflection probe: it reflects the fogged air
+/// around, so even the near blocks wouldn't be black.
 fn ultra(volumetric: bool) -> GraphicsSettings {
     GraphicsSettings {
         volumetric_fog: Some(volumetric),
+        camera_reflection_probe: Some(false),
         ..GraphicsSettings::preset(Quality::Ultra)
     }
 }

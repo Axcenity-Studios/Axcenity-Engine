@@ -439,6 +439,13 @@ pub(in crate::app) const SEARCHABLE: &[SearchableSetting] = {
         ),
         setting(
             Graphics,
+            "Camera reflection probe",
+            &["Reflections", "Reflection probe", "Real-time reflections"],
+            "A reflection probe that follows the camera, so canopies and eaves hide the sky \
+             in reflections. Low cost.",
+        ),
+        setting(
+            Graphics,
             "Clouds",
             &["Cloud quality", "Sky", "Volumetric clouds"],
             "How detailed volumetric clouds are. Low cost.",

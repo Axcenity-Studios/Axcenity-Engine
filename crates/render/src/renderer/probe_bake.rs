@@ -194,8 +194,9 @@ impl ProbeCamera {
     }
 
     /// Draws with `settings`, at a render scale of 100%, never tracing
-    /// light probes of its own, and without TAA (each face is a different
-    /// view, so there's no last frame to blend with).
+    /// light probes or keeping a camera reflection probe of its own (its
+    /// faces are a probe already), and without TAA (each face is a
+    /// different view, so there's no last frame to blend with).
     pub(super) fn set_graphics(&mut self, settings: &GraphicsSettings) {
         let anti_aliasing = match settings.anti_aliasing() {
             crate::AntiAliasing::Taa => crate::AntiAliasing::Off,
@@ -204,6 +205,7 @@ impl ProbeCamera {
         self.renderer.set_graphics(&GraphicsSettings {
             render_scale: Some(1.0),
             realtime_gi: Some(false),
+            camera_reflection_probe: Some(false),
             anti_aliasing: Some(anti_aliasing),
             ..settings.clone()
         });
@@ -323,7 +325,7 @@ fn face_direction(face: u32, u: f32, v: f32) -> Vec3 {
 /// Straight up and down look a hair toward +Z, so `look_at`'s up (+Y) is
 /// never along the view and the picture's top is -Z (up) or +Z (down), as
 /// the faces have it.
-fn face_camera(center: Vec3, face: u32) -> Camera {
+pub(super) fn face_camera(center: Vec3, face: u32) -> Camera {
     const NUDGE: f32 = 1e-4;
     let forward = match face {
         0 => Vec3::X,
