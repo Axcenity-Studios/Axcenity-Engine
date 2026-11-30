@@ -1401,6 +1401,10 @@ pub(super) struct ScenePipeline {
     /// Whether a frame is recorded into several encoders that are encoded
     /// side by side (renderer/encoders.rs).
     pub(super) frame_in_parts: bool,
+    /// Whether motion history is worked out on one of the renderer's
+    /// threads while the ray traced scene is prepared on the frame's
+    /// (`AXCENITY_MOTION_BESIDE_RAYS`, `parallel::beside`).
+    pub(super) motion_beside_rays: bool,
     /// The last frame's submission, for the next frame to wait for.
     pub(super) last_frame: Option<wgpu::SubmissionIndex>,
     /// How long the last frame waited for an earlier one's GPU work.
