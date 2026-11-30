@@ -117,6 +117,15 @@ const USAGE: &str = "usage: axcenity-player [--watch] [--dev] [--host [port] [--
                      --replay watches a .replay of the game (Space pauses, Left/Right jump, \
                      Up/Down speed, Tab follows a player)";
 
+/// The player's terrain and draw cache: it groups still parts
+/// (`TerrainCache::set_group_still_parts`, performance PI-16), since
+/// nothing in the player reads the draw list's items by part.
+fn game_terrain_cache() -> axcenity_scene::TerrainCache {
+    let mut cache = axcenity_scene::TerrainCache::new();
+    cache.set_group_still_parts(true);
+    cache
+}
+
 fn main() -> Result<()> {
     axcenity_release::console::attach_parent_console();
     // `--version` (and `--version --json`): this build's version, channel,
@@ -909,7 +918,7 @@ impl App {
             stylesheets,
             audio: GameAudio::default(),
             particles: axcenity_scene::Particles::new(),
-            terrain: axcenity_scene::TerrainCache::new(),
+            terrain: game_terrain_cache(),
             region_waits: Vec::new(),
             window: None,
             renderer: None,
@@ -984,7 +993,7 @@ impl App {
         self.sim.characters = Controllers::default();
         self.sim.agents = Agents::default();
         self.particles = axcenity_scene::Particles::new();
-        self.terrain = axcenity_scene::TerrainCache::new();
+        self.terrain = game_terrain_cache();
         self.sim.animators = Animators::with_ground(axcenity_character::foot_ground);
         self.sim
             .animators

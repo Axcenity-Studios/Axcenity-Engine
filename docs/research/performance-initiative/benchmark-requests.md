@@ -159,3 +159,18 @@ The 2026-11-28 runs had Axcenity and Unity at 2560 × 1405 (GNOME's window) and 
 - **Metrics**: the Acceleration structures pass and its steps, `ray groups built`, `traced groups`, `traced instances`, and the passes that trace rays (Ray traced shadows, GI, AO, reflections) each way; GPU frame, fps and 1% low
 - **Output**: one table per scene, before against after
 
+### R11: still parts in shared groups on the desktop
+
+- **Asked by**: thread "Cut frame thread cost at 720p", 2026-11-30; **for**: the PI-16 PR (still parts in shared groups) and [../../rendering/performance.md](../../rendering/performance.md#still-parts-in-shared-groups-pi-16)
+- **Why**: R6 had `parts high` (100,000 still parts) at 33 fps with the frame's thread at 27.1 ms against a 5.3 ms GPU frame. The container's noop bench gives `build_draw_list` 47.3 → 1.3 ms and the renderer 40.7 → 26 to 29 ms with identical counts, but only the desktop says what the frame rate becomes, and Desert Homestead should not get slower
+- **Commit or branch**: `perf/still-groups` against origin/main at its base (record both shas)
+- **Build**: `cargo build --release -p axcenity-player -p axcenity-testing` in two worktrees (one per sha)
+- **Command**: (1) for `--level mainstream` and `--level high`: `target/release/axcenity-test --make-stress target/stress-parts-<l> --workload parts --level <l>` once, then `target/release/axcenity-player --bench 600 --bench-report target/r11/<build>-parts-<l> --size 2560x1440 --graphics benchmarks/features/owner-ultra.json target/stress-parts-<l>` with each build, plus the new build with `AXCENITY_GROUP_STILL_PARTS=off` as a third, alternating, the order swapped each round; (2) Desert Homestead stills as R8: `python3 benchmarks/cross-engine/homestead/run.py --engine axcenity --what stills --size 1280x720 --label sg-<base|new>` in each worktree, alternating, then `collect.py`
+- **Scene and camera**: (1) where Play starts, as R6; (2) the six still views, cooked copy, as R1
+- **Resolution**: (1) 2560 × 1440 window, (2) 1280 × 720 window (record the real sizes)
+- **Graphics settings**: `benchmarks/features/owner-ultra.json`
+- **Warm-up**: `--bench`'s and `run.py`'s own
+- **Runs**: (1) 2 rounds a scene and build, (2) 3 a build (`run.py`'s default); medians shown with the range
+- **Metrics**: (1) average and 1% low fps, frame thread median, the Draw list stage and every CPU section, GPU frame median, draw calls, bound; (2) as R8
+- **Output**: one table per scene of base, new and new-with-grouping-off, and one per Homestead view of base against new
+

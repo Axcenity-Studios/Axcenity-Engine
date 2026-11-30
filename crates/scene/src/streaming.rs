@@ -33,6 +33,8 @@ pub struct Streaming {
     /// R16.2), whether streaming is on or not.
     also_hidden: FxHashSet<InstanceId>,
     regions: Vec<(Vec3, f64)>,
+    /// Goes up each time what's hidden may have changed.
+    version: u64,
     clock: f64,
     focus: Vec3,
     next_tick: f64,
@@ -55,15 +57,23 @@ impl Streaming {
     /// streams out does.
     pub fn set_also_hidden(&mut self, ids: impl IntoIterator<Item = InstanceId>) {
         self.also_hidden = ids.into_iter().collect();
+        self.version += 1;
     }
 
     /// What [`set_also_hidden`](Self::set_also_hidden) left out.
     pub fn take_also_hidden(&mut self) -> FxHashSet<InstanceId> {
+        self.version += 1;
         std::mem::take(&mut self.also_hidden)
     }
 
     /// Whether anything is out of range now: when nothing is, a frame needn't
     /// ask about each Instance.
+    /// Goes up each time what [`is_hidden`](Self::is_hidden) says may have
+    /// changed.
+    pub(crate) fn version(&self) -> u64 {
+        self.version
+    }
+
     pub(crate) fn hides_anything(&self) -> bool {
         !self.hidden.is_empty() || !self.also_hidden.is_empty()
     }
@@ -90,6 +100,9 @@ impl Streaming {
         self.focus = focus;
         self.settings = Settings::of(world);
         let Some(settings) = self.settings else {
+            if !self.hidden.is_empty() {
+                self.version += 1;
+            }
             self.hidden.clear();
             self.shown.clear();
             return;
@@ -129,6 +142,9 @@ impl Streaming {
                 hidden.extend(unit.members.iter().copied());
             }
         }
+        if hidden != self.hidden {
+            self.version += 1;
+        }
         self.hidden = hidden;
         self.shown = shown;
     }
@@ -141,6 +157,7 @@ impl Streaming {
         if self.hidden.is_empty() {
             return;
         }
+        self.version += 1;
         for id in ids {
             self.hidden.remove(&id);
             for inside in world.descendants_iter(id) {
