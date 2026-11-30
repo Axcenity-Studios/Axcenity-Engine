@@ -80,7 +80,7 @@ struct PartCache {
 
 /// A frame rereads every part instead of the revised ones when more than
 /// one in this many were revised.
-const REVISED_SHARE: usize = 2;
+const REVISED_SHARE: usize = 8;
 
 impl PartCache {
     /// The unanchored parts, by ID.
@@ -90,8 +90,7 @@ impl PartCache {
             .replace((world.identity(), world.revision_version()));
         let workspace = world.workspace();
         let version = world.structure_version_of(workspace);
-        let tree_changed = self.workspace != Some(version);
-        if tree_changed {
+        if self.workspace != Some(version) {
             // Catch up from what moved, as physics does; read everything
             // again when that isn't known.
             let moves = self
@@ -102,6 +101,8 @@ impl PartCache {
                     // What left (or was destroyed with what it's in) goes.
                     self.parts
                         .retain(|&id, _| world.is_descendant_of(id, workspace));
+                    let parts = &self.parts;
+                    self.loose.retain(|id| parts.contains_key(id));
                     for top in moves {
                         if !world.is_descendant_of(top, workspace) {
                             continue;
@@ -110,8 +111,13 @@ impl PartCache {
                             if let Some(part) = world.get(id)
                                 && part.class().is_base_part()
                             {
-                                self.parts
-                                    .insert(id, (part.revision(), is_unanchored(part)));
+                                let loose = is_unanchored(part);
+                                self.parts.insert(id, (part.revision(), loose));
+                                if loose {
+                                    self.loose.insert(id);
+                                } else {
+                                    self.loose.remove(&id);
+                                }
                             }
                         }
                     }
@@ -126,16 +132,19 @@ impl PartCache {
                                 .then(|| (id, (part.revision(), is_unanchored(part))))
                         })
                         .collect();
+                    self.loose = self
+                        .parts
+                        .iter()
+                        .filter(|(_, (_, loose))| *loose)
+                        .map(|(&id, _)| id)
+                        .collect();
                 }
             }
             self.workspace = Some(version);
         }
-        let revised = if tree_changed {
-            None
-        } else {
-            self.revised(world, read)
-        };
-        match revised {
+        // What was read just now is up to date, so only what was revised
+        // since the last read is read again.
+        match self.revised(world, read) {
             Some(revised) => {
                 for id in revised {
                     let (Some((revision, loose)), Some(part)) =

@@ -234,9 +234,6 @@ struct Sent {
     ///
     /// [`revision_without_motion`]: Instance::revision_without_motion
     revision: u64,
-    /// Its place in the order updates send changes in (services, then
-    /// what's inside, parents first), as of the last time the tree changed.
-    order: u32,
     name: String,
     parent: Option<InstanceId>,
     /// In the Instance's own order (by name), which never changes: its
@@ -256,10 +253,9 @@ fn sent_properties(instance: &Instance) -> impl Iterator<Item = (&'static str, &
 }
 
 impl Sent {
-    fn of(instance: &Instance, order: u32) -> Sent {
+    fn of(instance: &Instance) -> Sent {
         Sent {
             revision: instance.revision_without_motion(),
-            order,
             name: instance.name().to_owned(),
             parent: instance.parent(),
             properties: sent_properties(instance)
@@ -473,6 +469,9 @@ pub struct Replicator {
     /// cost in a big world).
     services: Vec<InstanceId>,
     inside: Vec<InstanceId>,
+    /// Each of `services` and `inside` by its place among them: the order
+    /// an update's changes go in.
+    places: FxHashMap<InstanceId, u32>,
     animator_ids: Vec<InstanceId>,
     face_ids: Vec<InstanceId>,
     faces: SentFaces,
@@ -491,8 +490,8 @@ pub struct Replicator {
 }
 
 /// A frame looks at every Instance instead of the revised ones when more
-/// than one in this many were revised.
-const REVISED_SHARE: usize = 2;
+/// than one in this many were revised (as `motion.rs`).
+const REVISED_SHARE: usize = 8;
 
 /// The Animators players get that have live state.
 fn animators(world: &World, inside: &[InstanceId]) -> Vec<(InstanceId, SentAnimator)> {
@@ -573,6 +572,8 @@ impl Replicator {
         profiling::scope!("Replicator::frame");
         let structure = Some(world.structure_version());
         let tree_changed = self.structure != structure;
+        // What was sent before the tree changed.
+        let mut before: Option<(Vec<InstanceId>, Vec<InstanceId>)> = None;
         if tree_changed {
             self.structure = structure;
             let (services, inside) = replicated(world);
@@ -586,8 +587,16 @@ impl Replicator {
                 })
                 .collect();
             self.face_ids = face_sync::face_ids(world, &inside);
-            self.services = services;
-            self.inside = inside;
+            self.places = services
+                .iter()
+                .chain(&inside)
+                .enumerate()
+                .map(|(place, &id)| (id, u32::try_from(place).unwrap_or(u32::MAX)))
+                .collect();
+            before = Some((
+                std::mem::replace(&mut self.services, services),
+                std::mem::replace(&mut self.inside, inside),
+            ));
         }
         let mut wire_animators = Vec::new();
         let now_animators: Vec<(InstanceId, SentAnimator)> = self
@@ -606,61 +615,37 @@ impl Replicator {
             .read
             .replace((world.identity(), world.revision_version()));
         let mut ops = Vec::new();
-        let mut seen = FxHashSet::default();
-        if !tree_changed && let Some(revised) = self.revised(world, read) {
-            #[cfg(test)]
-            {
-                self.revised_frames += 1;
-            }
-            self.changes_of(world, revised, &mut ops);
-        } else {
-            if tree_changed {
-                seen.reserve(self.services.len() + self.inside.len());
-            }
-            for (order, &id) in self.services.iter().chain(&self.inside).enumerate() {
-                if tree_changed {
-                    seen.insert(id);
+        match (self.revised(world, read), before) {
+            (Some(revised), None) => {
+                #[cfg(test)]
+                {
+                    self.revised_frames += 1;
                 }
-                let Some(instance) = world.get(id) else {
-                    continue;
-                };
-                let order = u32::try_from(order).unwrap_or(u32::MAX);
-                match self.sent.get_mut(&id) {
-                    Some(before) => {
-                        before.order = order;
-                        // Nothing but its motion changed: comparing would
-                        // find nothing.
-                        if before.revision != instance.revision_without_motion() {
-                            let change = before.update(id, instance);
-                            if !change.is_empty() {
-                                ops.push(Op::Change(change));
-                            }
-                        }
-                    }
-                    None => {
-                        // A service is always there: only its properties.
-                        if !instance.class().is_service()
-                            && let Some(op) = create(world, id)
-                        {
-                            ops.push(op);
-                        }
-                        self.sent.insert(id, Sent::of(instance, order));
-                    }
+                self.changes_of(world, revised, &[], &mut ops);
+            }
+            (Some(revised), Some((services, inside))) => {
+                #[cfg(test)]
+                {
+                    self.revised_frames += 1;
                 }
+                // What came: what's sent now that wasn't before.
+                let had: FxHashSet<InstanceId> = services.iter().chain(&inside).copied().collect();
+                let came: Vec<InstanceId> = self
+                    .services
+                    .iter()
+                    .chain(&self.inside)
+                    .copied()
+                    .filter(|id| !had.contains(id))
+                    .collect();
+                self.changes_of(world, revised, &came, &mut ops);
+                // What went: what was sent that isn't now.
+                let mut gone: Vec<InstanceId> = had
+                    .into_iter()
+                    .filter(|id| !self.places.contains_key(id))
+                    .collect();
+                self.destroy(gone.as_mut_slice(), &mut ops);
             }
-        }
-        if tree_changed {
-            let mut gone: Vec<InstanceId> = self
-                .sent
-                .keys()
-                .copied()
-                .filter(|id| !seen.contains(id))
-                .collect();
-            gone.sort_unstable();
-            for id in gone {
-                self.sent.remove(&id);
-                ops.push(Op::Destroy { id: id.to_bits() });
-            }
+            (None, before) => self.compare_everything(world, before.is_some(), &mut ops),
         }
         Update {
             ops,
@@ -689,31 +674,110 @@ impl Replicator {
         Some(revised.collect())
     }
 
-    /// The changes of the `revised` Instances, in the order a look at
-    /// every Instance would find them, so an update is the same either
-    /// way. While the tree is the same, what's sent is exactly what's in
-    /// `sent`: an ID not there isn't sent (a server-only Instance) or is
-    /// gone.
-    fn changes_of(&mut self, world: &World, revised: Vec<InstanceId>, ops: &mut Vec<Op>) {
-        let mut changed: Vec<(u32, InstanceId)> = revised
+    /// The changes of the `revised` Instances and the creates of those
+    /// that `came` since the last frame, in the order a look at every
+    /// Instance would find them, so an update is the same either way. An
+    /// ID neither sent before nor sent now isn't sent (a server-only
+    /// Instance) or is gone.
+    fn changes_of(
+        &mut self,
+        world: &World,
+        revised: Vec<InstanceId>,
+        came: &[InstanceId],
+        ops: &mut Vec<Op>,
+    ) {
+        // Each by its place, a create before a change.
+        let mut todo: Vec<(u32, bool, InstanceId)> = revised
             .into_iter()
             .filter_map(|id| {
+                let place = *self.places.get(&id)?;
                 let before = self.sent.get(&id)?;
                 let instance = world.get(id)?;
-                (before.revision != instance.revision_without_motion())
-                    .then_some((before.order, id))
+                (before.revision != instance.revision_without_motion()).then_some((place, true, id))
             })
             .collect();
-        changed.sort_unstable();
-        changed.dedup();
-        for (_, id) in changed {
-            let (Some(before), Some(instance)) = (self.sent.get_mut(&id), world.get(id)) else {
+        todo.extend(
+            came.iter()
+                .filter_map(|&id| Some((*self.places.get(&id)?, false, id))),
+        );
+        todo.sort_unstable();
+        todo.dedup();
+        for (_, changed, id) in todo {
+            let Some(instance) = world.get(id) else {
                 continue;
             };
-            let change = before.update(id, instance);
-            if !change.is_empty() {
-                ops.push(Op::Change(change));
+            if changed {
+                if let Some(before) = self.sent.get_mut(&id) {
+                    let change = before.update(id, instance);
+                    if !change.is_empty() {
+                        ops.push(Op::Change(change));
+                    }
+                }
+            } else {
+                self.came(world, id, instance, ops);
             }
+        }
+    }
+
+    /// Sends `id`, which is new to players: what's sent of it from now on.
+    fn came(&mut self, world: &World, id: InstanceId, instance: &Instance, ops: &mut Vec<Op>) {
+        // A service is always there: only its properties.
+        if !instance.class().is_service()
+            && let Some(op) = create(world, id)
+        {
+            ops.push(op);
+        }
+        self.sent.insert(id, Sent::of(instance));
+    }
+
+    /// Destroys `gone` on players' devices, in ID order.
+    fn destroy(&mut self, gone: &mut [InstanceId], ops: &mut Vec<Op>) {
+        gone.sort_unstable();
+        for &id in gone.iter() {
+            self.sent.remove(&id);
+            ops.push(Op::Destroy { id: id.to_bits() });
+        }
+    }
+
+    /// Compares every Instance sent with what was sent of it, and after
+    /// the tree changed (`tree_changed`) destroys what's gone.
+    fn compare_everything(&mut self, world: &World, tree_changed: bool, ops: &mut Vec<Op>) {
+        let mut seen = FxHashSet::default();
+        if tree_changed {
+            seen.reserve(self.services.len() + self.inside.len());
+        }
+        let ids = std::mem::take(&mut self.services);
+        let inside = std::mem::take(&mut self.inside);
+        for &id in ids.iter().chain(&inside) {
+            if tree_changed {
+                seen.insert(id);
+            }
+            let Some(instance) = world.get(id) else {
+                continue;
+            };
+            match self.sent.get_mut(&id) {
+                // Nothing but its motion changed: comparing would find
+                // nothing.
+                Some(before) if before.revision == instance.revision_without_motion() => {}
+                Some(before) => {
+                    let change = before.update(id, instance);
+                    if !change.is_empty() {
+                        ops.push(Op::Change(change));
+                    }
+                }
+                None => self.came(world, id, instance, ops),
+            }
+        }
+        self.services = ids;
+        self.inside = inside;
+        if tree_changed {
+            let mut gone: Vec<InstanceId> = self
+                .sent
+                .keys()
+                .copied()
+                .filter(|id| !seen.contains(id))
+                .collect();
+            self.destroy(&mut gone, ops);
         }
     }
 }
