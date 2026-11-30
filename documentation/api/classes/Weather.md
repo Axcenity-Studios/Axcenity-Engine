@@ -30,6 +30,13 @@ Weather.Precipitation: EnumPrecipitation | "None" | "Rain" | "Snow"
 
 What falls around the camera (`Enum.Precipitation`): None, Rain (the default) or Snow. Rain wets surfaces as it falls, up to its Intensity; snow covers the ones facing up.
 
+```lua
+local weather = game.Lighting.Weather
+weather.Precipitation = Enum.Precipitation.Snow
+weather.Intensity = 0.6
+weather.SnowCover = 0.8
+```
+
 #### Intensity
 
 ```luau
@@ -120,6 +127,13 @@ Weather:ApplyPreset(name: string, seconds: number?): ()
 
 Sets this Weather to one of the Weather inspector's one-click presets (see GetPresetNames), easing in over the preset's own time or `seconds`, and the Workspace's GlobalWind to its wind. For the sky and weather together, use Lighting:TransitionToPreset; while one runs it keeps setting the Weather.
 
+```lua
+local weather = game.Lighting.Weather
+weather:ApplyPreset("Storm", 20)
+task.wait(120)
+weather:ApplyPreset("Wet After Rain")
+```
+
 #### GetPresetNames
 
 ```luau
@@ -135,4 +149,12 @@ Weather:GetWeatherAt(position: Vector3): { Wetness: number, Snow: number, SnowTh
 ```
 
 How wet and snowy it is at `position`, where this Weather is heading, with the WeatherVolumes there blended in as surfaces show them: Wetness and Snow (0 to 1), SnowThickness (studs), Rain and Snowfall (0 to 1, none where a WeatherVolume keeps them off) and Sheltered. Roofs and painted Interior cells aren't counted (they're found from what's drawn): mark a shelter with a WeatherVolume to know it here.
+
+```lua
+local weather = game.Lighting.Weather
+local here = weather:GetWeatherAt(workspace.Campfire.Position)
+if here.Rain > 0.5 and not here.Sheltered then
+	workspace.Campfire.Fire.Enabled = false
+end
+```
 
