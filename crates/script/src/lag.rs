@@ -53,7 +53,7 @@ pub struct LagHistory {
 
 /// A frame looks at every part instead of the revised ones when more than
 /// one in this many were revised.
-const REVISED_SHARE: usize = 2;
+const REVISED_SHARE: usize = 8;
 
 struct Seen {
     motion: u64,

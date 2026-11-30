@@ -742,14 +742,30 @@ fn looking_at_only_the_revised_instances_sends_the_same_updates() {
                 )
                 .unwrap(),
             _ => {
-                // A tree change now and then: one made, one destroyed.
-                if frame % 12 == 5 {
-                    let made = world.create(ClassName::Part).unwrap();
-                    world.set_parent(made, Some(world.workspace())).unwrap();
-                    parts.push(made);
-                } else {
-                    let gone = parts.remove(0);
-                    world.destroy(gone).unwrap();
+                // A tree change now and then, with edits in the same
+                // frame: made (under a new Model), destroyed, hidden in
+                // ServerStorage and brought back, moved under another.
+                world.set_name(other, format!("Also{frame}")).unwrap();
+                match frame % 24 {
+                    5 => {
+                        let model = world.create(ClassName::Model).unwrap();
+                        world.set_parent(model, Some(world.workspace())).unwrap();
+                        let made = world.create(ClassName::Part).unwrap();
+                        world.set_parent(made, Some(model)).unwrap();
+                        world.set_parent(part, Some(model)).unwrap();
+                        parts.push(made);
+                    }
+                    11 => {
+                        let gone = parts.remove(0);
+                        world.destroy(gone).unwrap();
+                    }
+                    17 => world
+                        .set_parent(part, Some(world.server_storage()))
+                        .unwrap(),
+                    _ => {
+                        world.set_parent(hidden, Some(world.workspace())).unwrap();
+                        world.set_parent(part, Some(world.workspace())).unwrap();
+                    }
                 }
             }
         }
