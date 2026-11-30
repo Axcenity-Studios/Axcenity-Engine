@@ -32,6 +32,12 @@ DataLayerService:SetLayerActive(name: string, active: boolean): ()
 
 Scripts only (roadmap R16.4): switches the layer `name` on or off. Off, each topmost Instance tagged with it moves inside the layer, out of the game; on, each goes back under its old parent at its old place (one whose parent was destroyed meanwhile goes with it). An Instance in two layers stays out while either is off. Errors if there's no such layer.
 
+```lua
+local layers = game:GetService("DataLayerService")
+layers:SetLayerActive("Night", true)
+layers:SetLayerActive("Day", false)
+```
+
 #### IsLayerActive
 
 ```luau
