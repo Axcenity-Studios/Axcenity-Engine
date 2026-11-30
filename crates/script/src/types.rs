@@ -555,6 +555,7 @@ pub enum EnumType {
     RayTracedAmbientOcclusion,
     RayTracedGlobalIllumination,
     RayTracedReflections,
+    RayTracedShadowResolution,
 }
 
 impl EnumType {
@@ -626,6 +627,7 @@ impl EnumType {
         EnumType::RayTracedAmbientOcclusion,
         EnumType::RayTracedGlobalIllumination,
         EnumType::RayTracedReflections,
+        EnumType::RayTracedShadowResolution,
     ];
 
     pub fn name(self) -> &'static str {
@@ -658,6 +660,7 @@ impl EnumType {
             EnumType::RayTracedAmbientOcclusion => "RayTracedAmbientOcclusion",
             EnumType::RayTracedGlobalIllumination => "RayTracedGlobalIllumination",
             EnumType::RayTracedReflections => "RayTracedReflections",
+            EnumType::RayTracedShadowResolution => "RayTracedShadowResolution",
             EnumType::UserInputType => "UserInputType",
             EnumType::UserInputState => "UserInputState",
             EnumType::AssetFetchStatus => "AssetFetchStatus",
@@ -715,6 +718,9 @@ impl EnumType {
                 user_settings::ray_traced_global_illumination_names()
             }
             EnumType::RayTracedReflections => user_settings::ray_traced_reflections_names(),
+            EnumType::RayTracedShadowResolution => {
+                user_settings::ray_traced_shadow_resolution_names()
+            }
             EnumType::UserInputType => UserInputType::ALL.iter().map(|t| t.as_str()).collect(),
             EnumType::UserInputState => UserInputState::ALL.iter().map(|s| s.as_str()).collect(),
             // How a file went, for `ContentProvider:PreloadAsync`'s callback.
@@ -887,6 +893,7 @@ impl LuaEnumItem {
             | EnumType::RayTracedAmbientOcclusion
             | EnumType::RayTracedGlobalIllumination
             | EnumType::RayTracedReflections
+            | EnumType::RayTracedShadowResolution
             | EnumType::UserInputType
             | EnumType::UserInputState
             | EnumType::AssetFetchStatus
