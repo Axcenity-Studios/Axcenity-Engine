@@ -4,6 +4,7 @@
 
 use super::*;
 use crate::responsive;
+use crate::widgets::Tip;
 
 /// What a setting costs a frame, as its tag beside the control says.
 /// Measured on an RX 9070 XT (the hover note says where); the tags inform
@@ -182,7 +183,7 @@ pub(super) fn graphics_page(
                                     .speed(1.0)
                                     .suffix(" fps"),
                             )
-                            .on_hover_text("The frame rate to hold.")
+                            .tip("The frame rate to hold.")
                             .changed()
                         {
                             dynamic.target_fps = fps;
@@ -197,7 +198,7 @@ pub(super) fn graphics_page(
                                         .speed(5.0)
                                         .suffix("%"),
                                 )
-                                .on_hover_text(tip)
+                                .tip(tip)
                                 .changed()
                             {
                                 *scale = value / 100.0;
@@ -299,7 +300,7 @@ pub(super) fn graphics_page(
                             &RayTracedGlobalIllumination::ALL,
                             label,
                         )
-                        .on_hover_text(format!(
+                        .tip(format!(
                             "Bounced light from light probes around the camera and in \
                              LightProbeVolumes. Baked keeps each volume's bake; ray traced \
                              traces them again as the light changes. {how}"
@@ -328,7 +329,7 @@ pub(super) fn graphics_page(
                     &ReflectionQuality::ALL,
                     named(ReflectionQuality::label),
                 )
-                .on_hover_text(
+                .tip(
                     "The sky's environment maps and reflection probes. Low reflects the sky's \
                      gradient only.",
                 );
@@ -350,7 +351,7 @@ pub(super) fn graphics_page(
                         &[true, false],
                         on_off,
                     )
-                    .on_hover_text("Smooth and wet surfaces reflect what's on the screen.");
+                    .tip("Smooth and wet surfaces reflect what's on the screen.");
                 });
                 if replaced {
                     note(ui, "Replaced by ray traced reflections");
@@ -376,9 +377,7 @@ pub(super) fn graphics_page(
                     &CloudQuality::ALL,
                     named(CloudQuality::label),
                 )
-                .on_hover_text(
-                    "How detailed a world's volumetric clouds are. Low is a flat sheet.",
-                );
+                .tip("How detailed a world's volumetric clouds are. Low is a flat sheet.");
             },
         );
         row(
@@ -395,7 +394,7 @@ pub(super) fn graphics_page(
                     &[true, false],
                     on_off,
                 )
-                .on_hover_text("Sun shafts and lamp light in an Atmosphere's fog.");
+                .tip("Sun shafts and lamp light in an Atmosphere's fog.");
             },
         );
     });
@@ -425,9 +424,7 @@ pub(super) fn graphics_page(
                     &[true, false],
                     on_off,
                 )
-                .on_hover_text(
-                    "Off draws no bloom or tone mapping, whatever the world's Lighting asks for.",
-                );
+                .tip("Off draws no bloom or tone mapping, whatever the world's Lighting asks for.");
             },
         );
         row(
@@ -512,7 +509,7 @@ fn cost_tag(ui: &mut egui::Ui, name: &str, cost: Cost, note: &str) {
         &theme::with_icon(icons::GAUGE, cost.label()),
         cost.color(&palette),
     )
-    .on_hover_text(format!("{}. RX 9070 XT: {note}", cost.meaning()));
+    .tip(format!("{}. RX 9070 XT: {note}", cost.meaning()));
 }
 
 /// Where the tests read which rows the page drew, and which had a tag.
@@ -624,11 +621,7 @@ fn custom_value<T: Copy>(
 ) {
     let palette = theme::palette(ui.ctx());
     let mut custom = value.is_some();
-    if ui
-        .checkbox(&mut custom, "")
-        .on_hover_text(off_tip)
-        .changed()
-    {
+    if ui.checkbox(&mut custom, "").tip(off_tip).changed() {
         *value = custom.then_some(preset);
     }
     match value {
@@ -637,7 +630,7 @@ fn custom_value<T: Copy>(
             let (text, why) = shown;
             let label = ui.label(egui::RichText::new(text).color(palette.text_secondary));
             if let Some(why) = why {
-                label.on_hover_text(why);
+                label.tip(why);
             }
         }
     }
@@ -688,7 +681,7 @@ fn lens_effects(ui: &mut egui::Ui, settings: &mut GraphicsSettings, preset: &Gra
             }
         })
         .response
-        .on_hover_text(
+        .tip(
             "Vignette, film grain, chromatic aberration, sharpen and sun rays at once. Each \
              is set apart under Advanced.",
         );
@@ -791,8 +784,10 @@ fn advanced_rows(
     row(
         ui,
         "Texture quality",
-        Cost::None,
-        "No frame time measured; lower qualities take less video memory.",
+        Cost::Low,
+        "Full filters textures at glancing angles: up to about 0.1 ms at 2560 × 1373 \
+         (Desert Homestead, Overgrown Street, RX 9070 XT). Lower qualities take less video \
+         memory.",
         |ui| {
             choice(
                 ui,
@@ -876,7 +871,7 @@ fn advanced_rows(
                         &RayShadowResolution::ALL,
                         named(RayShadowResolution::label),
                     )
-                    .on_hover_text(
+                    .tip(
                         "Full traces the sun's rays from every pixel. Half traces one pixel of \
                          each 2 × 2 (a different one each frame under TAA) and fills the rest \
                          from those on the same surface. Half at every preset.",
@@ -900,7 +895,7 @@ fn advanced_rows(
                 &[true, false],
                 on_off,
             )
-            .on_hover_text(
+            .tip(
                 "Light probe volumes drawn again while the world's light changes, instead of \
                  keeping their bakes, without ray tracing. Off at every preset. On, the preset \
                  sets how much: Low one probe a frame at 8² a face, Medium two at 8², High two \
@@ -980,7 +975,7 @@ fn in_use_section(ui: &mut egui::Ui, settings: &GraphicsSettings, capabilities: 
                     ),
                     neutral,
                 )
-                .on_hover_text("The memory budgets for textures and meshes.");
+                .tip("The memory budgets for textures and meshes.");
                 let rt_any = effective.ray_traced_shadows != RayTracedShadows::Off
                     || effective.ray_traced_ambient_occlusion != RayTracedAmbientOcclusion::Off
                     || effective.ray_traced_global_illumination != RayTracedGlobalIllumination::Off
@@ -994,7 +989,7 @@ fn in_use_section(ui: &mut egui::Ui, settings: &GraphicsSettings, capabilities: 
                 } else {
                     ("Raster only", palette.text_weak)
                 };
-                pill(ui, text, color).on_hover_text(ray_tracing_in_use(&effective));
+                pill(ui, text, color).tip(ray_tracing_in_use(&effective));
             });
             for note in &effective.notes {
                 ui.add_space(space::XXS);
@@ -1064,7 +1059,7 @@ fn ray_tracing_section(
                 let mut on = settings.ray_tracing();
                 if ui
                     .checkbox(&mut on, "At the next start")
-                    .on_hover_text(
+                    .tip(
                         "Opens the GPU with hardware ray tracing the next time the editor \
                          starts, for ray traced shadows, ambient occlusion, reflections, \
                          hardware GI and View Mode > Ray Hits.",
@@ -1106,7 +1101,7 @@ fn ray_tracing_section(
                     "Restart now",
                     &palette,
                 ))
-                .on_hover_text(
+                .tip(
                     "Saves these settings and starts the editor again with this project, \
                      carrying unsaved world and script edits.",
                 )
@@ -1141,7 +1136,7 @@ fn ray_tracing_section(
                         &RayTracedShadows::ALL,
                         named(RayTracedShadows::label),
                     )
-                    .on_hover_text(
+                    .tip(
                         "The sun's and lamps' shadows traced as rays: exact up close, with soft \
                          edges by blocker distance.",
                     );
@@ -1163,7 +1158,7 @@ fn ray_tracing_section(
                         &RayTracedAmbientOcclusion::ALL,
                         named(RayTracedAmbientOcclusion::label),
                     )
-                    .on_hover_text(
+                    .tip(
                         "Corners and creases darkened by short rays, including off-screen \
                          occluders. Low traces 2 rays a pixel, Medium and High 4.",
                     );
@@ -1186,7 +1181,7 @@ fn ray_tracing_section(
                         &RayTracedReflections::ALL,
                         named(RayTracedReflections::label),
                     )
-                    .on_hover_text(
+                    .tip(
                         "Glossy surfaces mirror off-screen geometry with a ray a pixel, in \
                          place of screen-space reflections. Low traces roughness under 0.15 at \
                          half size; Medium under 0.3 and High under 0.5 at full size.",
@@ -1202,7 +1197,7 @@ fn ray_tracing_section(
         || settings.ray_traced_reflections() != RayTracedReflections::Off;
     if ui
         .add_enabled(any_effect_on, egui::Button::new("Turn all off"))
-        .on_hover_text(
+        .tip(
             "Turns every ray traced effect off, global illumination too, without changing \
              Hardware ray tracing.",
         )
@@ -1249,9 +1244,12 @@ pub(super) fn ray_tracing_in_use(effective: &EffectiveGraphics) -> String {
         // GI's rays are then traced in software (RL3).
         if effective.ray_traced_gi_in_software {
             return format!(
-                "{off}; GI {} traced in software ({} probes a frame, {} rays each)",
+                "{off}; GI {} traced in software ({} probes a frame, {} traced, {} rays each)",
                 effective.ray_traced_global_illumination.label(),
                 effective.ray_traced_global_illumination.probes_per_frame(),
+                effective
+                    .ray_traced_global_illumination
+                    .probes_traced_per_frame(),
                 effective.ray_traced_global_illumination.rays()
             );
         }
@@ -1274,9 +1272,12 @@ pub(super) fn ray_tracing_in_use(effective: &EffectiveGraphics) -> String {
     }
     if effective.ray_traced_global_illumination != RayTracedGlobalIllumination::Off {
         effects.push(format!(
-            "GI {} ({} probes a frame, {} rays each)",
+            "GI {} ({} probes a frame, {} traced, {} rays each)",
             effective.ray_traced_global_illumination.label(),
             effective.ray_traced_global_illumination.probes_per_frame(),
+            effective
+                .ray_traced_global_illumination
+                .probes_traced_per_frame(),
             effective.ray_traced_global_illumination.rays()
         ));
     }

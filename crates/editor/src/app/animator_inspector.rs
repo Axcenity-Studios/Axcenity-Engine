@@ -2,12 +2,14 @@
 //! animated thing is doing, live: its state machine's state and how far
 //! through it is, the state it's blending from, its layers, the
 //! AnimationTracks and Animations playing over it, its parameters, the
-//! events it fired lately and its root motion. The selected MeshPart, its
+//! events it fired lately and its root motion; for a Motion Matching state
+//! (MM5), the clip and frame playing and the last search's cost broken
+//! down by feature. The selected MeshPart, its
 //! Animator or a Model holding one all show it; with nothing animated
 //! selected, it lists what is animated to pick from. Looking changes
 //! nothing.
 
-use axcenity_anim::AnimatorView;
+use axcenity_anim::{AnimatorView, MatchView};
 use axcenity_core::Parameter;
 
 use super::*;
@@ -155,6 +157,9 @@ fn animator_view(ui: &mut egui::Ui, view: &AnimatorView, name: &str) {
                 ));
                 ui.end_row();
             });
+        if let Some(matching) = &machine.matching {
+            matching_view(ui, matching);
+        }
         if !machine.layers.is_empty() {
             ui.add_space(4.0);
             ui.label(egui::RichText::new("Layers").strong());
@@ -246,6 +251,87 @@ fn animator_view(ui: &mut egui::Ui, view: &AnimatorView, name: &str) {
             ui.label(&fired.what);
         });
     }
+}
+
+/// A Motion Matching state's frame and last search (MM5): the clip and
+/// frame playing, how fast, and what each feature group added to the best
+/// frame's cost, as bars against the largest.
+pub(super) fn matching_view(ui: &mut egui::Ui, matching: &MatchView) {
+    ui.add_space(4.0);
+    ui.label(egui::RichText::new("Motion matching").strong());
+    let clip = matching
+        .clip
+        .rsplit('/')
+        .next()
+        .unwrap_or(&matching.clip)
+        .trim_end_matches(axcenity_anim::CLIP_EXTENSION)
+        .to_owned();
+    egui::Grid::new("animator inspector matching")
+        .num_columns(2)
+        .striped(true)
+        .show(ui, |ui| {
+            ui.label("Motion Set");
+            ui.label(matching.set.rsplit('/').next().unwrap_or(&matching.set))
+                .on_hover_text(&matching.set);
+            ui.end_row();
+            // The clip on its own row and its time and rate on the next, so
+            // a long name is cut short (whole on hover) rather than pushing
+            // the numbers off the panel.
+            ui.label("Playing");
+            let mirrored = if matching.mirrored { " (mirrored)" } else { "" };
+            ui.add(egui::Label::new(format!("{clip}{mirrored}")).truncate())
+                .on_hover_text(&matching.clip);
+            ui.end_row();
+            ui.label("");
+            ui.label(format!("{:.2} s, ×{:.2}", matching.time, matching.rate));
+            ui.end_row();
+            ui.label("Frame");
+            ui.label(format!("{} of {}", matching.frame, matching.frames));
+            ui.end_row();
+            ui.label("Searches");
+            ui.label(format!(
+                "{}, jumped {} times",
+                matching.searches, matching.jumps
+            ));
+            ui.end_row();
+            if let Some(settling) = matching.settling {
+                ui.label("Settling");
+                ui.add(
+                    egui::ProgressBar::new(settling as f32)
+                        .desired_width(bar_width(ui))
+                        .text(format!("{:.0}%", settling * 100.0)),
+                )
+                .on_hover_text("A jump's offsets dying away");
+                ui.end_row();
+            }
+        });
+    let Some((frame, cost, costs, stayed)) = matching.best else {
+        return;
+    };
+    ui.label(format!(
+        "Best frame {frame}, cost {cost:.3}{}",
+        if stayed { ", so it played on" } else { "" }
+    ))
+    .on_hover_text("The last search's best frame; a lower cost fits better");
+    // Each group's share: its name, its value beside the bar (a small cost's
+    // bar is too short to hold its number), and the bar against the largest.
+    let largest = costs.iter().copied().fold(f32::EPSILON, f32::max);
+    egui::Grid::new("animator inspector matching costs")
+        .num_columns(3)
+        .show(ui, |ui| {
+            for ((_, _, name), part) in axcenity_anim::motion_db::GROUPS.iter().zip(costs) {
+                ui.label(*name);
+                ui.monospace(format!("{part:.3}"));
+                ui.add(egui::ProgressBar::new(part / largest).desired_width(bar_width(ui)));
+                ui.end_row();
+            }
+        });
+}
+
+/// A bar's width in a grid cell: what's left of the row, less a margin so
+/// the bar's rounded end stays inside the panel.
+fn bar_width(ui: &egui::Ui) -> f32 {
+    (ui.available_width() - 8.0).max(24.0)
 }
 
 /// A parameter's value as the inspector shows it.

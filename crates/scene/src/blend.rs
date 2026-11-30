@@ -77,6 +77,11 @@ impl Blends {
         self.parts.is_empty()
     }
 
+    /// The parts blended this frame.
+    pub(crate) fn parts(&self) -> impl Iterator<Item = InstanceId> + '_ {
+        self.parts.keys().copied()
+    }
+
     /// How what `instance` draws moves from where the world has it to
     /// where it's drawn this frame: `None` for anything not blended. A
     /// Decal and a light move with the part they're on.

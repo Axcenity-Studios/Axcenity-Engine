@@ -62,7 +62,7 @@ Dynamic resolution: a frame rate (20 to 360) the render scale moves to hold, bet
 UserGameSettings.TextureQuality: EnumTextureQuality
 ```
 
-How sharp surface textures are: Full, Half or Quarter of their width and height.
+How sharp surface textures are: Full, Half or Quarter of their width and height. Full also keeps them sharp where a surface is seen at a glancing angle (4× anisotropic filtering).
 
 #### AntiAliasing
 
@@ -230,7 +230,7 @@ Hardware ray traced ambient occlusion: Off, Low (2 rays per pixel), Medium (4) o
 UserGameSettings.RayTracedGlobalIllumination: EnumRayTracedGlobalIllumination
 ```
 
-Ray traced global illumination: Off, Low (128 light probes a frame, 64 rays each), Medium (256, 128 rays) or High (512, 256 rays). Off at every preset. On, light probes are traced with rays each frame, so bounced light follows the sun, lamps and moving parts: a grid that follows the camera (so no LightProbeVolume is needed) and the world's LightProbeVolumes. With Hardware ray tracing off (the player's setting) or on a GPU that can't ray trace, the rays are traced in software instead: slower (Low suits it), with leaves' holes guessed. Only a GPU without compute shaders keeps the bakes (or real-time GI, as set).
+Ray traced global illumination: Off, Low (128 light probes a frame, 64 rays each), Medium (256, 128 rays) or High (512, 256 rays); a quarter of them traced, the rest relit from what their rays last found. Off at every preset. On, light probes are traced with rays each frame, so bounced light follows the sun, lamps and moving parts: a grid that follows the camera (so no LightProbeVolume is needed) and the world's LightProbeVolumes. With Hardware ray tracing off (the player's setting) or on a GPU that can't ray trace, the rays are traced in software instead: slower (Low suits it), with leaves' holes guessed. Only a GPU without compute shaders keeps the bakes (or real-time GI, as set).
 
 #### RayTracedReflections
 

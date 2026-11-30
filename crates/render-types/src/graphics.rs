@@ -180,6 +180,17 @@ impl TextureQuality {
             TextureQuality::Full => 0,
         }
     }
+
+    /// How many texels items' textures are filtered across where a surface
+    /// is seen at a glancing angle (RP10): 4 at Full, the High and Ultra
+    /// presets' (most of 16's sharpness for about two thirds of its cost on
+    /// an RX 9070 XT), 1 (none) below. Terrain keeps its own 8.
+    pub fn anisotropy(self) -> u16 {
+        match self {
+            TextureQuality::Quarter | TextureQuality::Half => 1,
+            TextureQuality::Full => 4,
+        }
+    }
 }
 
 /// How the scene's edges are smoothed. Ordered from cheapest to dearest,
@@ -236,9 +247,10 @@ impl AntiAliasing {
 pub enum AmbientOcclusion {
     /// No darkening, and no prepass or ambient occlusion targets.
     Off,
-    /// 8 samples per pixel.
+    /// Horizons along 2 lines across the screen per pixel, 3 steps each
+    /// way (12 depth reads).
     Low,
-    /// 16 samples per pixel.
+    /// Horizons along 3 lines, 4 steps each way (24 depth reads).
     High,
 }
 
@@ -257,8 +269,9 @@ impl AmbientOcclusion {
         }
     }
 
-    /// How many points around each pixel are tested for what hides it: 0
-    /// when it's off.
+    /// How many points around each pixel the classic occlusion (before
+    /// RP1, `AXCENITY_NO_GROUNDING`) tests for what hides it: 0 when it's
+    /// off.
     pub fn samples(self) -> u32 {
         match self {
             AmbientOcclusion::Off => 0,
@@ -574,17 +587,19 @@ impl RayTracedReflections {
 /// probes traced with rays each frame, in place of real-time GI's drawn
 /// faces, so bounced light follows the sun, lamps, sky and moving things
 /// within a second. Traced with the GPU's ray queries, or in software on a
-/// GPU without them (RL3; slower). Ordered from cheapest to dearest.
+/// GPU without them (RL3; slower). A quarter of the probes updated each
+/// frame are traced; the rest are relit from what their rays found when
+/// last traced, with no rays (RP2). Ordered from cheapest to dearest.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub enum RayTracedGlobalIllumination {
     /// Light probes keep their bakes, or real-time GI's drawn faces (as its
     /// own setting says).
     Off,
-    /// 128 probes a frame, 64 rays each.
+    /// 128 probes a frame (32 traced), 64 rays each.
     Low,
-    /// 256 probes a frame, 128 rays each.
+    /// 256 probes a frame (64 traced), 128 rays each.
     Medium,
-    /// 512 probes a frame, 256 rays each.
+    /// 512 probes a frame (128 traced), 256 rays each.
     High,
 }
 
@@ -605,7 +620,7 @@ impl RayTracedGlobalIllumination {
         }
     }
 
-    /// Probes traced each frame: 0 when off.
+    /// Probes updated each frame, traced or relit: 0 when off.
     pub fn probes_per_frame(self) -> u32 {
         match self {
             RayTracedGlobalIllumination::Off => 0,
@@ -613,6 +628,13 @@ impl RayTracedGlobalIllumination {
             RayTracedGlobalIllumination::Medium => 256,
             RayTracedGlobalIllumination::High => 512,
         }
+    }
+
+    /// Of those, the most traced with rays each frame (those that have
+    /// moved or never been traced first): a quarter. The rest are relit
+    /// from what their rays last found.
+    pub fn probes_traced_per_frame(self) -> u32 {
+        self.probes_per_frame() / 4
     }
 
     /// Rays traced from each probe: 0 when off.
@@ -2559,6 +2581,11 @@ mod tests {
         assert_eq!(
             RayTracedGlobalIllumination::ALL.map(RayTracedGlobalIllumination::probes_per_frame),
             [0, 128, 256, 512]
+        );
+        assert_eq!(
+            RayTracedGlobalIllumination::ALL
+                .map(RayTracedGlobalIllumination::probes_traced_per_frame),
+            [0, 32, 64, 128]
         );
     }
 

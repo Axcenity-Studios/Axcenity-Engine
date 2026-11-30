@@ -40,7 +40,9 @@ struct Frame {
     // Turns world space to the camera's view space.
     view: mat4x4<f32>,
     // x: how strongly screen-space ambient occlusion darkens ambient light
-    // (0 while it's off), zw: 1 over the scene's width and height in pixels.
+    // (0 while it's off), y: 1 to shade with its bent normal and coloured
+    // bounce, 0.75 the bent normal only, 0 neither, zw: 1 over the scene's
+    // width and height in pixels.
     ambient_occlusion: vec4<f32>,
     // x: 1 when the environment maps light and are reflected (otherwise
     // the gradient is worked out per pixel), y: the reflection cubemap's
@@ -61,7 +63,9 @@ struct Frame {
     // `point_shadow_map`.
     point_shadows: array<mat4x4<f32>, 24>,
     // x: 1 while contact shadows are drawn, y: how far toward a light they
-    // look in studs, z: how thick what's on screen is taken to be.
+    // look in studs, z: how thick what's on screen is taken to be at the
+    // surface, w: 1 for steps packed near the surface and a thickness that
+    // grows along the search (0: even steps, one thickness).
     contact: vec4<f32>,
     // x: how many of `volumes` are drawn, y: 1 to leave the sun's disc out
     // of the sky (while baking light probes: the sun lights surfaces
@@ -569,15 +573,25 @@ fn lamp_visibility(
     return lamp_shadow(point_shadow_map, frame.point_shadows[layer], layer, shifted, rotation);
 }
 
-// How many steps contact shadows take toward a light.
-const CONTACT_STEPS: u32 = 12u;
+// How many steps contact shadows take toward a light: before RP1, evenly
+// spaced; since, packed toward the surface.
+const CONTACT_STEPS_CLASSIC: u32 = 12u;
+const CONTACT_STEPS: u32 = 16u;
+// How much thicker than `frame.contact.z` something on screen is taken to
+// be per stud along the search: what a step a long way out passes behind is
+// mostly something big (a truck's body, a porch roof), deeper than half a
+// stud. Kept small, since a thin post is taken to be as thick: at 0.5 one
+// threw a fan of streaks.
+const CONTACT_THICKENING: f32 = 0.15;
 
 // How much light from the way `toward` (normalized) reaches the solid
-// surface at `world_position`, by contact shadows: a short march toward
-// the light through the prepass's depth, for the small gaps the shadow
-// maps are too coarse to see. A step that's behind what's on screen there
-// (by less than its thickness) is blocked. Darkest where the blocker is
-// nearest, fading to 1 at `reach` studs. 1 while they're off.
+// surface at `world_position`, by contact shadows: a march toward the light
+// through the prepass's depth, for the gaps the shadow maps are too coarse
+// to see. A step that's behind what's on screen there (by less than its
+// thickness) is blocked. The steps are packed close to the surface, where
+// the shadow maps miss the most, and reach `reach` studs, far enough to
+// find the underside of a truck. Darkest where the blocker is nearest,
+// fading to 1 at `reach`. 1 while they're off.
 fn contact_visibility(
     world_position: vec3<f32>,
     normal: vec3<f32>,
@@ -593,11 +607,15 @@ fn contact_visibility(
     // Off the surface, by more the further away it is as depth gets coarser.
     let bias = 0.01 + distance(camera, world_position) * 0.002;
     let start = world_position + normal * bias;
-    let step = toward * (reach / f32(CONTACT_STEPS));
+    let packed = frame.contact.w > 0.5;
+    let steps = select(CONTACT_STEPS_CLASSIC, CONTACT_STEPS, packed);
     let jitter = shading_noise(pixel);
-    for (var i = 0u; i < CONTACT_STEPS; i++) {
-        let along = f32(i) + jitter;
-        let p = start + step * along;
+    for (var i = 0u; i < steps; i++) {
+        // How far along the search, 0 to 1: squared, so most steps are
+        // near the surface.
+        let k = (f32(i) + jitter) / f32(steps);
+        let share = select(k, k * k, packed);
+        let p = start + toward * (reach * share);
         let clip = frame.view_proj * vec4<f32>(p, 1.0);
         if clip.w <= 0.0 {
             break;
@@ -615,8 +633,10 @@ fn contact_visibility(
         // What's on screen there, back in world space.
         let seen = frame.inv_view_proj * vec4<f32>(ndc.xy, depth, 1.0);
         let behind = distance(camera, p) - distance(camera, seen.xyz / seen.w);
-        if behind > bias && behind < frame.contact.z {
-            return along / f32(CONTACT_STEPS);
+        let thickness = frame.contact.z
+            + select(0.0, CONTACT_THICKENING * reach * share, packed);
+        if behind > bias && behind < thickness {
+            return k;
         }
     }
     return 1.0;
@@ -630,6 +650,53 @@ fn screen_occlusion(pixel: vec2<f32>) -> f32 {
     let uv = pixel * frame.ambient_occlusion.zw;
     let open = textureSampleLevel(screen_occlusion_map, screen_occlusion_sampler, uv, 0.0).r;
     return exp2(frame.ambient_occlusion.x * log2(max(open, 0.001)));
+}
+
+// A direction folded onto an octahedron (0 to 1, ssao.wgsl's
+// `octahedral`), unfolded.
+fn unfold_octahedral(folded: vec2<f32>) -> vec3<f32> {
+    let p = folded * 2.0 - 1.0;
+    var n = vec3<f32>(p, 1.0 - abs(p.x) - abs(p.y));
+    let t = max(-n.z, 0.0);
+    n.x += select(t, -t, n.x >= 0.0);
+    n.y += select(t, -t, n.y >= 0.0);
+    return normalize(n);
+}
+
+// The way to take sky light from on the solid surface drawn at `pixel`,
+// facing `n` with `geometric` its face's normal (world space): `n` turned
+// as screen-space ambient occlusion's bent normal turns from the face, so
+// a wall's foot takes its light from the open sky above and away from the
+// wall, not from the wall. `n` while it's off, and on cut-outs.
+fn screen_bent_normal(pixel: vec2<f32>, n: vec3<f32>, geometric: vec3<f32>) -> vec3<f32> {
+    if frame.ambient_occlusion.y < 0.5 || frame.ambient_occlusion.x <= 0.0 {
+        return n;
+    }
+    let uv = pixel * frame.ambient_occlusion.zw;
+    let texel = textureSampleLevel(screen_occlusion_map, screen_occlusion_sampler, uv, 0.0);
+    let weight = 1.0 - texel.a;
+    if weight <= 0.01 {
+        return n;
+    }
+    // View space to world: the view's turn, undone (its transpose).
+    let turn = mat3x3<f32>(frame.view[0].xyz, frame.view[1].xyz, frame.view[2].xyz);
+    let bent = transpose(turn) * unfold_octahedral(texel.gb);
+    let turned = n + (bent - geometric) * min(weight * frame.ambient_occlusion.x, 1.0);
+    return select(n, normalize(turned), dot(turned, turned) > 1e-4);
+}
+
+// What reaches a surface of `albedo` (its diffuse color) that sees
+// `visibility` of the sky, once light that bounces about in the corner it
+// sits in is counted (Jimenez et al. 2016's fit): a dark surface keeps
+// almost all of its occlusion; a light one, which sends much of what it
+// gets back into the corner, brightens and takes on its own color, so a
+// sand-colored corner doesn't go grey. 1 stays 1.
+fn multi_bounce(visibility: f32, albedo: vec3<f32>) -> vec3<f32> {
+    let a = 2.0404 * albedo - 0.3324;
+    let b = -4.7951 * albedo + 0.6417;
+    let c = 2.7552 * albedo + 0.6903;
+    let x = vec3<f32>(visibility);
+    return max(x, ((x * a + b) * x + c) * x);
 }
 
 // What the depth and normal prepass writes for a surface facing `normal`
@@ -2530,15 +2597,22 @@ fn shade_surface(
             + lightning_fill(world_position, n, base_color * (1.0 - metalness), flash);
     }
 
-    // Light from the sky, and a little flat ambient light on top.
+    // Light from the sky, and a little flat ambient light on top. A solid
+    // surface takes the sky's diffuse light the way the open sky lies
+    // (`screen_bent_normal`), and its occlusion brightens by the light
+    // bouncing about the corner it's in (`multi_bounce`).
     let reflection = reflect(-v, n);
     let environment = frame.sky_top.w;
     let reflectance = ambient_specular_whole(f0, roughness, n_dot_v);
     let diffuse_color = base_color * (1.0 - metalness);
-    let ambient = occlusion * (
-        frame.ambient.rgb * (diffuse_color + reflectance)
-        + surrounding_diffuse(world_position, n, environment) * diffuse_color
-        + traced_reflected(world_position, reflection, roughness, environment, pixel, solid)
-            * reflectance);
+    let grounding = frame.ambient_occlusion.y > 0.5;
+    let sky_n = select(n, screen_bent_normal(pixel, n, geometric), solid && grounding);
+    let bounce = frame.ambient_occlusion.y > 0.9;
+    let diffuse_open = select(vec3<f32>(occlusion), multi_bounce(occlusion, diffuse_color),
+        bounce);
+    let ambient = diffuse_open * diffuse_color * (frame.ambient.rgb
+        + surrounding_diffuse(world_position, sky_n, environment))
+        + occlusion * reflectance * (frame.ambient.rgb
+        + traced_reflected(world_position, reflection, roughness, environment, pixel, solid));
     return sun + lit + ambient;
 }

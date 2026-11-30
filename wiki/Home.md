@@ -89,10 +89,10 @@ The engine's persistent engineering memory: what exists, why it exists, how it w
 
 | Date | Page | Change |
 |---|---|---|
-| 2026-11-29 | Engine-Systems/Animation, Reference/File-Formats | Motion Sets and their database (MM3), with the bench |
-| 2026-11-29 | Engine-Systems/Animation | Predicted paths (MM2): trajectory.rs, Animator intent and trajectory |
-| 2026-11-29 | Animation, File formats | Inertial transitions (MM1): a transition's offsets die away on a spring instead of crossfading two states |
-| 2026-11-29 | Profiling | The Performance Advisor: measured problems apart from rules of thumb, each with its evidence, and fixes to preview and undo |
-| 2026-11-29 | Rendering | Dynamic resolution: an opt-in frame rate the render scale moves to hold while the GPU is the limit |
+| 2026-11-30 | Engine-Systems/Networking, Reference/Dependencies | Games hosted and joined over Steam (SH2/SH3) |
+| 2026-11-30 | ADR-0054, Engine-Systems/Networking | Player-hosted multiplayer and Steam plan (SH0) |
+| 2026-11-29 | Engine-Systems/Animation | MM6: tag filters, box search (47 µs vs 153 µs brute force on 18k frames), tuning presets |
+| 2026-11-29 | Engine-Systems/Animation | MM5: motion matching tools (Motion Set section, preview, inspector, matched path overlay) |
+| 2026-11-29 | Engine-Systems/Animation | Motion Matching state (MM4), measured foot slide on the Quaternius takes |
 
 Keep the five newest rows here; the full list is [Documentation history](Changelog/Documentation-History.md).

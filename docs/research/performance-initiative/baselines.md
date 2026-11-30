@@ -189,6 +189,28 @@ The brief's 128 and 256 clients, on the server after PI-12 (`axcenity-server /ho
 
 Every player stays in at both. Network send grows a little faster than the players from 128 to 256 (0.15 → 0.19 ms a player in the median); with PI-12's 64 (10.7 ms) the line is 0.17 ms a player. In the median, a 60 Hz frame (16.7 ms) fits 64 players of this world in the container (14.3 ms, PI-12) and not 128. How many fit on the owner's desktop isn't measured.
 
+**The GPU side on the desktop (R6, 2026-11-29).** Fedora desktop (RX 9070 XT, RADV), `62075b43`, `axcenity-player --bench 600 --size 2560x1440 --graphics benchmarks/features/owner-ultra.json <scene>`, pinned to CPUs 0-7 and 16-23, each run in its own headless mutter (a 2560 × 1475 virtual monitor, so the window is exactly 2560 × 1440; every run drew at that size). One run each; none under 30 fps. Frame thread is the frame step's median less its present wait; video memory is the player's own (`drm-memory-vram` in fdinfo, the median of the run's second half, from a second pass whose frame rates matched within 1%, parts mainstream 9%).
+
+| Scene | Average | 1% low | GPU frame | Largest GPU passes | Frame thread | Draw calls | Video memory | Bound |
+|---|---|---|---|---|---|---|---|---|
+| parts low | 552 fps | 364 | 1.61 ms | Scene 0.63, Shadows 0.39, Post 0.24 | 1.63 | 96 | 1,106 MB | GPU |
+| parts mainstream | 77.4 | 55.0 | 3.48 | Scene 1.74, Prepass 0.69, Post 0.44 | 11.7 | 102 | 1,087 | CPU |
+| parts high | 33.0 | 25.0 | 5.26 | Scene 2.71, Prepass 1.42, Post 0.51 | 27.1 | 110 | 1,087 | CPU |
+| lights low | 562 | 383 | 1.45 | Scene 0.70, Post 0.25, Shadows 0.22 | 0.56 | 18 | 1,106 | GPU |
+| lights mainstream | 524 | 348 | 1.56 | Scene 0.81, Post 0.25, Shadows 0.23 | 0.75 | 20 | 1,106 | GPU |
+| lights high | 548 | 370 | 1.49 | Scene 0.74, Post 0.25, Shadows 0.23 | 0.97 | 22 | 1,106 | GPU |
+| bodies low | 510 | 388 | 1.53 | Scene 0.56, Shadows 0.34, Post 0.26 | 1.83 | 14 | 1,106 | CPU |
+| bodies mainstream | 183 | 137 | 2.63 | Scene 0.90, Shadows 0.73, Post 0.44 | 5.85 | 16 | 1,106 | CPU |
+| bodies high | 53.8 | 37.0 | 2.95 | Shadows 0.98, Scene 0.97, Post 0.45 | 17.9 | 18 | 1,087 | CPU |
+| particles low | 375 | 254 | 2.35 | GPU particles 1.07, Scene 0.56, Post 0.24 | 0.70 | 10 | 1,106 | GPU |
+| particles mainstream | 275 | 202 | 3.38 | GPU particles 1.90, Scene 0.75, Post 0.24 | 0.87 | 10 | 1,133 | GPU |
+| particles high | 155 | 143 | 6.34 | GPU particles 4.36, Scene 1.25, Post 0.25 | 0.99 | 10 | 1,133 | GPU |
+| characters low | 624 | 442 | 1.33 | Scene 0.49, Post 0.27, Shadows 0.25 | 0.69 | 42 | 1,106 | GPU |
+| characters mainstream | 526 | 438 | 1.48 | Scene 0.55, Post 0.29, Shadows 0.28 | 1.78 | 50 | 1,106 | CPU |
+| characters high | 234 | 206 | 2.14 | Scene 0.83, Post 0.44, Shadows 0.34 | 4.19 | 50 | 1,087 | CPU |
+
+What it shows: the GPU is never the limit past the light scenes. Still parts are the frame thread's (parts high 27.1 ms against a 5.3 ms GPU frame, of it Draw list 17.4 and Render 9.3: PI-13's draw list and renderer limit, now PI-16 in the frame-thread thread), bodies are physics (17.9 ms at high), and a thousand characters still run at 234 fps. A thousand lamps barely move the GPU frame (1.45 → 1.56 ms) and a million GPU particles are its heaviest load (4.36 of 6.34 ms). Video memory stays about 1.1 GB in every scene. Each run's report and log: the desktop's `axc-pi-new/target/stress-reports/`. The reports' Machine line said "16 cores, 16 threads" of the 32-thread processor because it read the pinned process's threads: it now names the computer's threads and the run's apart ("16 cores, 32 threads (16 for this run)", `Machine::cpu_logical`).
+
 ### PI-17: the World's revision log and the query ball tree
 
 Container, release build of `perf/change-journal` on top of `b7eeaa7` (PI-8), against `b7eeaa7` itself, 2026-11-29. `axcenity-test <stress scene> --bench 300`, the two builds run one after the other per scene (order swapped every other round in the last four bodies rounds). Medians of each run's frame-step median, ms; the number of runs is in brackets.
@@ -205,6 +227,17 @@ Container, release build of `perf/change-journal` on top of `b7eeaa7` (PI-8), ag
 | bodies high (10,000) [7] | 18.55 → 19.53 (+5.3%) | 1.55 → 1.60 | 15.15 → 15.55 (+2.7%) | 28.0 → 26.7 |
 
 With nothing moving, a frame no longer grows with the parts: the physics sync looks at what the log names and one character's two rays search the ball tree (100,000 parts: 4.8 → 0.10 ms). With thousands of bodies falling, both fall back to walking every part, so what's left is the log's note on every revision. Callgrind counts that exactly: bodies mainstream (20 frames) 6.634 → 6.661 billion instructions (+0.4%), bodies high (15 frames) 15.588 → 15.679 billion (+0.6%), all of it in `set_known_property` under physics' write-back (+2.7% of `Physics::step`). The container's wall clock moved more than that and from session to session: an earlier pair of rounds of the same note path measured bodies high 17.95 → 17.91 (−0.2%) and mainstream +0.4%, so its ±5% isn't this change's to claim. A pinned A/B on the desktop decides it (request R7) before the PR merges; above the 3% median threshold there, it goes to Paul as a trade-off.
+
+**On the desktop (R7, 2026-11-29).** Fedora desktop, `axcenity-test <scene> --bench 600` pinned to CPUs 0-7 and 16-23, base `b7eeaa70` (PI-8) against `62075b43` (PI-17's `74e4111c` and the PI-9 report commit, which doesn't touch the test runner), four rounds a scene with the order swapped each round. Medians of the four rounds, ms:
+
+| Scene | Frame before → after | Physics | Characters | p99 | 1% low |
+|---|---|---|---|---|---|
+| bodies low (1,000 falling) | 0.690 → 0.701 (+1.7%) | 0.515 → 0.528 (+2.5%) | 0.054 → 0.054 | 0.998 → 1.008 | 982 → 975 fps |
+| bodies mainstream (4,000) | 2.625 → 2.590 (−1.3%) | 1.989 → 1.953 (−1.8%) | 0.207 → 0.203 | 3.79 → 3.75 | 255 → 259 |
+| bodies high (10,000) | 7.689 → 7.664 (−0.3%) | 6.190 → 6.218 (+0.4%) | 0.645 → 0.637 | 14.34 → 14.14 | 68.0 → 68.7 |
+| parts high (100,000 still) | 1.309 → 0.028 (−98%) | 0.446 → 0.0046 | 0.822 → 0.0084 | 1.44 → 0.070 | 209 → 195 |
+
+Falling bodies are within ±1.7%, under the 3% threshold and inside each scene's own spread (the base's four rounds span about ±3% at low; the builds' ranges overlap in every bodies scene), as callgrind's +0.4 to +0.6% said. Still parts: 1.31 → 0.03 ms a frame. Parts high's 1% low is the six slowest of 600 frames, and both builds have one or two frames of about 20 ms in Characters (19.3 and 21.1 ms at most; 0.1% low 47 fps in both), so it says nothing about the change; its p99 fell 1.44 → 0.07 ms. Every run's first frame took about 267 ms in both. Per-run tables: the desktop's `axc-pi-new/target/r7/tables.md`.
 
 ### PI-12's rest: the server's work per player
 
@@ -232,3 +265,75 @@ Fedora desktop (Ryzen 9 9950X3D, RX 9070 XT, Mesa 26.2.7 RADV), `origin/main` at
 | both off | about 5.7 s | 11.96 / 11.99 s launch to first frame | 11.22 / 11.19 s |
 
 Ours is one 3.8 MB file per adapter, loaded in 3 to 4 ms. It matters only when the driver's own shader cache is cold or off (a driver update, a cleared cache): then it saves about 10 seconds of the first start. Warm, the first frame waits on assets, not pipelines.
+
+### R5: dynamic resolution at 4K on the desktop (PI-4)
+
+Fedora desktop, `62075b43`, a cooked copy of Desert Homestead frozen from the owner's project (2026-11-29 17:00) flying its tour, `axcenity-player --bench 1800 --bench-report <folder> --size 3840x2160 --graphics <file>`, pinned to CPUs 0-7 and 16-23, in a headless mutter (3840 × 2195 virtual monitor; every run drew at exactly 3840 × 2160). Three settings: `benchmarks/features/owner-ultra.json` as is (native), with `"render_scale": 0.75` (fixed), and with `"dynamic_resolution": {"target_fps": 90, "min_scale": 0.5, "max_scale": 1.0}` (dynamic). Round 1 native, fixed, dynamic; round 2 the other way. Every run GPU-bound. Upscaled results, so apart from native:
+
+| Run | Average | 1% low | GPU frame median | GPU frame p95 | Render scale (report) |
+|---|---|---|---|---|---|
+| native 1 / 2 | 95.4 / 94.7 fps | 75.3 / 74.8 | 9.66 / 9.75 ms | 12.84 / 12.93 | 1.00, native |
+| fixed 0.75, 1 / 2 | 128.6 / 128.2 | 103.9 / 103.4 | 7.32 / 7.34 | 9.10 / 9.11 | 0.75, fixed |
+| dynamic, 1 / 2 | 108.4 / 108.6 | 92.3 / 91.7 | 8.90 / 8.87 | 10.18 / 10.22 | 0.897 average, dynamic |
+
+`axcenity-bench-check --compare` of native against dynamic (it flags the pair "not measured alike", by scaling and settings, as it should): average +13.6% and +14.7%, 1% low 75.3 → 92.3 (+22.6%), 0.1% low 74.4 → 87.9, frame p95 13.05 → 10.39 ms, p99 13.20 → 10.69, spread 1.89 → 0.83 ms; GPU frame mean −12.2% and −13.0% (Scene −17%, screen-space reflections −23%, ambient occlusion −15%, clouds −16%, prepass −11%, post −7%; shadows and volumetric fog, which don't follow the screen's size, unchanged). CPU, draw calls and counts the same; memory 2,914 → 2,890 MB.
+
+It holds the target: the 1% low stays above 90 fps where native drops to 75. The scale (worked out from ambient occlusion's time against native's at the same camera, which reads the fixed run as 0.742 and the dynamic runs' mean as 0.898 against the report's 0.897) took the same path in both dynamic runs, about eight steps in 1,800 frames: up to 0.90 by frame 40, 0.85 from about 470, 0.80 from 750, then back up to 1.00 in 5% steps 12 to 17 frames apart around 1,150 to 1,190 (the controller's twelve-reading window), with no back-and-forth. A 10 fps screen recording of a third run showed no pumping at normal viewing; at 2× zoom, one captured frame at the 0.90 → 0.85 step is crisper than those around it (TAA's history starting again at the new size), then a little softer for about a second: a one-frame flicker of detail, not a change of size or blur. The recording sees one frame in ten, so other one-frame events can't be ruled out. The timeline had no render scale then; its counts file now has one (`render scale`, `docs/benchmarks.md`). Reports, timelines, comparisons and stills: the desktop's `axc-pi-new/target/r5/`.
+
+### R8: the frame's thread at 1280 × 720 on the desktop
+
+Fedora desktop, base `f61a220` against the 720p cuts at `7bd536e` (the "Cut frame thread cost at 720p" thread's PR), the same cooked frozen copy of Desert Homestead, `python3 benchmarks/cross-engine/homestead/run.py --engine axcenity --what stills --size 1280x720` (pinned by `run.py` to CPUs 0-7 and 16-23, 1,800 frames a view) in a headless mutter (1280 × 755 monitor; every run drew at 1280 × 720), three alternating rounds. Medians of the three, base → new:
+
+| View | fps | 1% low | Frame thread | Render step | Draw list | GPU frame | Bound |
+|---|---|---|---|---|---|---|---|
+| hero | 232.7 → 237.4 | 176.1 → 179.8 | 4.115 → 3.509 ms (−14.7%) | 3.363 → 3.132 | 0.641 → 0.266 | 4.050 → 4.049 | GPU → GPU |
+| mailbox | 240.8 → 241.7 | 179.8 → 180.9 | 3.787 → 3.289 (−13.2%) | 3.042 → 2.918 | 0.636 → 0.262 | 3.978 → 3.978 | GPU → GPU |
+| porch | 244.9 → 268.6 | 182.6 → 182.7 | 3.943 → 3.308 (−16.1%) | 3.177 → 2.933 | 0.647 → 0.267 | 3.554 → 3.564 | GPU → GPU |
+| truck | 233.4 → 249.8 | 179.5 → 183.1 | 4.146 → 3.550 (−14.4%) | 3.380 → 3.171 | 0.645 → 0.268 | 3.809 → 3.832 | GPU → GPU |
+| windmill | 246.2 → 283.5 | 189.3 → 191.1 | 3.911 → 3.361 (−14.1%) | 3.151 → 2.990 | 0.649 → 0.260 | 3.305 → 3.293 | CPU → GPU |
+| crane | 208.0 → 235.8 | 173.9 → 176.1 | 4.683 → 4.097 (−12.5%) | 3.902 → 3.705 | 0.663 → 0.272 | 3.922 → 3.909 | CPU → GPU |
+
+The frame's thread is 0.5 to 0.6 ms shorter in every view, most of it the Draw list stage (−58 to −60%), then Posing (−48 to −63%), levels of detail (−9 to −21%), uploads (−7 to −15%) and submit (−4 to −29%) inside Render. The GPU frame, draw calls, triangles and video memory are the same. Every view is now held by the GPU (load 96 to 100%), so the frame rate rose most where the CPU had held it (windmill +15%, crane +13%). Every section's table: the desktop's `axc-ft-new/target/r8-tables.md`.
+
+### R9: the ray traced scene's build, step by step (PI-18)
+
+Fedora desktop, `954f627` (PI-18's split, #497), `axcenity-player --bench <frames> --bench-report <folder> --size 2560x1373 --graphics <file>`, pinned to CPUs 0-7 and 16-23, each run in its own headless mutter (every run drew at exactly 2560 × 1373). Settings: RP2's `gi-high-hw.json` (owner-ultra with `ray_tracing` and `ray_traced_global_illumination: High`) and the same with GI Off. Scenes as RP2: Overgrown Street at the spawn (900 frames), Desert Homestead's tour (3,600) and its hero view (900). Each scene with `AXCENITY_RAY_STEP_TIMES=1`, without, without, with, then GI Off once. Means of each run's pass, ms:
+
+| | Overgrown spawn | Homestead tour | Homestead hero |
+|---|---|---|---|
+| Acceleration structures, without the switch | 1.694, 1.692 | 1.928, 1.929 | 0.464, 0.464 |
+| with it | 1.703, 1.710 | 2.143, 2.146 | 0.488, 0.485 |
+| bending | 0.11 | 0.04 | 0.03 |
+| new meshes | 0.003 | 0.02 | 0.003 |
+| posed and bent | **1.34** | 0.32 | **0.25** |
+| still groups | 0.003 | **1.55** | 0.003 |
+| TLAS | 0.25 | 0.21 | 0.19 |
+| traced instances, bent, posed | 113,893, 1,386, 9 | 15,947, 76, 0 | 15,378, 87, 0 |
+| moving triangles a frame | 446,680 | 21,790 | 8,782 |
+| traced groups, groups built a frame | 212, 0 | 125, **12** | 119, 0 |
+| TLAS rebuilt | every frame | every frame | every frame |
+| GPU frame, GI On against Off | 25.7 against 23.0 (+2.69) | 8.39 against 5.93 (+2.45) | 7.44 against 6.56 (+0.87) |
+| Ray traced GI pass | 1.27 | 0.44 | 0.31 |
+
+The steps add up to the pass within 0.01 ms. The switch itself costs 0.01 to 0.02 ms in the still views and 0.21 ms in the tour (the groups' builds no longer overlap the copies'), so totals come from the runs without it. Each scene's cost is mostly one step: in Overgrown Street the swaying plants' bent copies (1,386 a frame, 447,000 triangles), in the tour the still groups built again as the camera flies (12 a frame; none in a still view), and at hero the bent copies and the TLAS, which is built again every frame because the bent copies change. GI On's cost over GI Off is close to RP2's (+2.25, +2.35, +0.78 there, its windows not quite the same size). Logs and reports: the desktop's `axc-rt-steps/target/r9/`.
+
+
+### R10: still groups chosen by their own square (PI-18, #501)
+
+Fedora desktop, `3e5c200` (#501), R9's three scenes, commands, window and pinning, `gi-high-hw.json`. Before is the same build with `AXCENITY_RAY_GROUPS_BY_ITEM=1` (each item's own distance, as before #501). Four runs each way with `AXCENITY_RAY_STEP_TIMES=1`, alternating, then two each way without it for totals. Medians, before → after, ms:
+
+| | Overgrown spawn | Homestead tour | Homestead hero |
+|---|---|---|---|
+| Acceleration structures, without the switch | 1.697 → 1.667 | 1.935 → 1.883 | 0.465 → 0.469 |
+| with it | 1.695 → 1.689 | 2.149 → 2.099 | 0.486 → 0.491 |
+| still groups (mean, p95 in the tour) | 0.003 both | 1.549 / 3.10 → 1.506 / 3.12 | 0.003 both |
+| posed and bent | 1.337 both | 0.320 both | 0.247 → 0.250 |
+| TLAS | 0.238 → 0.230 | 0.209 → 0.202 | 0.196 → 0.198 |
+| groups built a frame | 0 both | 12 → 8 | 0 both |
+| traced groups | 212 → 146 | 125 → 92 | 119 → 96 |
+| traced instances | 113,893 both | 15,947 both | 15,378 both |
+| Ray traced GI pass | 0.916 → 0.883 | 0.312 → 0.307 | 0.250 → 0.236 |
+| GPU frame | 25.99 → 25.79 | 8.55 → 8.49 | 7.70 → 7.69 |
+| fps, 1% low | 33.6, 31.5 → 33.2, 30.4 | 114.2, 76.7 → 115.0, 77.3 | 126.5, 115.8 → 126.6, 110.8 |
+
+On the tour, groups built drop only 12 → 8 a frame and the still-groups step 1.55 → 1.51 ms (its p95 stays about 3.1 ms): the container's 40-frame flight (404 → 14) doesn't carry over, because the tour's camera is faster and covers more ground, so squares still split and merge often. The fewer, bigger groups cost the rays nothing measurable (GI 0 to −0.03 ms). The 1% lows of the still views moved −3.5% and −4.3%, inside the 5% threshold, with their GPU frames unchanged, so they are read as noise. `gi-high-hw.json` traces only GI, so no other ray pass is compared. Tables and reports: the desktop's `axc-rt-groups/target/r10/`.
