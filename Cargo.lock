@@ -1280,6 +1280,7 @@ dependencies = [
  "axcenity-procedural",
  "axcenity-render-types",
  "axcenity-save",
+ "axcenity-terrain",
  "axcenity-workspace-hack",
  "glam 0.34.3",
  "luau0-src",
