@@ -32,6 +32,14 @@ NetworkService.ConnectionFailed: Signal
 
 Fires with why when hosting or joining fails, a join is refused (such as a version mismatch, a wrong password or a full game) or the connection is lost: `function(reason) ... end`.
 
+#### JoinInfoChanged
+
+```luau
+NetworkService.JoinInfoChanged: Signal
+```
+
+Fires when what GetJoinInfo returns changed: hosting started or stopped, the router forwarded the port, or the relay gave a join code (these arrive a moment after Host).
+
 ### Functions
 
 #### Host
@@ -57,6 +65,14 @@ NetworkService:FindLanGames(): { { Name: string, Version: string, Address: strin
 ```
 
 Asks the local network for hosts of this game, waits about a second (it pauses the script), and returns what answered: `{ Name, Version, Address, Players, MaxPlayers, HasPassword }` each, `Address` ready for Join.
+
+#### GetJoinInfo
+
+```luau
+NetworkService:GetJoinInfo(): { Address: string?, PublicAddress: string?, Link: string?, Code: string? }
+```
+
+While hosting, what other players join with, for a menu to show or copy: `Address` (this computer's network address and port, for players on the same network), `PublicAddress` (the address the router forwards to the game, once it has), `Link` (the join link of a secured game: through the relay when there's a code, else the public address, else the network address) and `Code` (the relay's join code, such as "K7Q-M2P"). Each is nil when it doesn't apply, and all are while not hosting. Any of them goes to Join.
 
 #### Disconnect
 
