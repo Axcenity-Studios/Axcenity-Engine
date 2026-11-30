@@ -13,6 +13,7 @@ Architecture-level changes, newest first. Not every commit: the ones that change
 
 ## 2026-11-30
 
+- **Right-drag no longer grabs parts; Escape cancels a viewport drag**: egui keeps a mouse button "down" when its let-go is lost (the window losing focus mid-press), and `drag_started_by(Primary)` then fired for a right-drag too, so looking around carried the part under the mouse until the next click. A part is now grabbed only from a left press the viewport saw with no other button held (`Viewport::track_left_press`); losing the focus lets a drag go; Escape takes a drag's open undo step back (`History::cancel_open`) (`docs/editor/transforms.md`).
 - **Terrain queries from scripts** (SC2): `Terrain:GetHeightAt`, `GetNormalAt`, `GetSlopeAt`, `IsHoleAt`, `GetMaterialAt`, `GetMaterialWeightsAt`, `GetBiomeAt`, `GetWaterLevelAt` and `IsUnderwater`, over the `terrain` crate's placement and material rules (`docs/terrain.md`).
 - **Scripting coverage** (SC1, `docs/research/scripting-coverage.md`): an audit of what the editor controls against what scripts can reach (every Instance property already was; the gaps are actions such as terrain edits and weather presets); `UserGameSettings` gains every remaining `graphics.json` override (texture budget, ray tracing distance and shadow resolution, shadow LOD, screen-space reflections, camera reflection probe, dynamic resolution's scales).
 - **Terrain macro variation** (realism pass RP4): TerrainLayer `MacroVariation` drifts each layer's colour and roughness in large patches (`docs/terrain.md`).
