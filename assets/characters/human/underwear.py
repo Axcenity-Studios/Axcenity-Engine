@@ -180,31 +180,129 @@ def bandeau(points, faces, weights, joints):
     return cut_garment(points, faces, weights, np.minimum(f, allowed))
 
 
-def cut_garment(points, faces, weights, f):
-    """The garment where the number `f` on each body corner is above zero,
-    on a body whose corners are `points` (the engine's pose), with faces
-    `faces` and weights `weights` ({bone: (corners, weights)}). Returns a
-    dict: `faces`, `points`, `mix` (i, j, t arrays) and `offset` (each
-    corner's own stand-off from the mixed skin), `uvs` per face, `groups`
-    and `hidden` (the body corners it covers inside its hems)."""
+def mixed(mix, values):
+    """Per-body-corner `values` carried to the corners a mix (`(index,
+    weight)` arrays, a row per corner) makes."""
+    index, weight = mix
+    return np.einsum("nk,nk...->n...", weight, values[index])
+
+
+#: How near a garment's hem (metres along its number) a skin face must be
+#: to be divided when the garment asks for finer skin (halved each time).
+DIVIDE_MARGIN = 0.025
+
+
+def subdivide(points, faces, f, levels):
+    """The skin's faces near the garment's hems split into four, `levels`
+    times, so a strap narrower than the skin's own faces is still cut
+    along its lines; a face beside a split one is split to meet it (no
+    cracks), and the rest are left whole. `f` is the garment's number as
+    a function of (corners, mixer). Returns (corners, faces, mix): the
+    body's corners first, then the new ones, each a mix of body corners
+    (`mixed`), and every face the garment can be cut from."""
     count = len(points)
-    garment_faces, mixes = cut(faces, f)
+    index = np.arange(count)[:, None]
+    weight = np.ones((count, 1))
+    corners = points
+    values = f(points, lambda v: v)
+    margin = DIVIDE_MARGIN
+    for _ in range(levels):
+        values_of = np.asarray(values)
+        near = lambda face: max(values_of[c] for c in face) > -margin and min(values_of[c] for c in face) < margin
+        split = [near(face) for face in faces]
+        edges = set()
+        for face, red in zip(faces, split):
+            if red:
+                edges.update((min(a, b), max(a, b)) for a, b in zip(face, face[1:] + face[:1]))
+        # A face with all three edges split is split into four too.
+        for k, face in enumerate(faces):
+            if not split[k] and all((min(a, b), max(a, b)) in edges for a, b in zip(face, face[1:] + face[:1])):
+                split[k] = True
+        middle, rows = {}, []
+        for key in sorted(edges):
+            middle[key] = len(index) + len(rows)
+            rows.append(key)
+
+        def mid(a, b):
+            return middle.get((min(a, b), max(a, b)))
+
+        new_faces = []
+        for face, red in zip(faces, split):
+            a, b, c = face
+            ab, bc, ca = mid(a, b), mid(b, c), mid(c, a)
+            if red:
+                new_faces += [[a, ab, ca], [ab, b, bc], [ca, bc, c], [ab, bc, ca]]
+                continue
+            cuts = [m is not None for m in (ab, bc, ca)]
+            if not any(cuts):
+                new_faces.append(face)
+                continue
+            # Turned so its unsplit edges come last: (a, b) is split.
+            while not cuts[0] or (sum(cuts) == 2 and not cuts[1]):
+                a, b, c = b, c, a
+                ab, bc, ca = bc, ca, ab
+                cuts = cuts[1:] + cuts[:1]
+            if sum(cuts) == 1:
+                new_faces += [[a, ab, c], [ab, b, c]]
+            else:
+                new_faces += [[ab, b, bc], [a, ab, bc], [a, bc, c]]
+        k = index.shape[1]
+        a = np.array([r[0] for r in rows], dtype=np.int64)
+        b = np.array([r[1] for r in rows], dtype=np.int64)
+        index = np.vstack([np.hstack([index, np.zeros_like(index)]), np.hstack([index[a], index[b]])])
+        weight = np.vstack([np.hstack([weight, np.zeros((len(weight), k))]),
+                            np.hstack([weight[a], weight[b]]) * 0.5])
+        faces = new_faces
+        corners = mixed((index, weight), points)
+        values = f(corners, lambda v, mix=(index, weight): mixed(mix, v))
+        margin /= 2
+    return corners, faces, (index, weight)
+
+
+def cut_garment(points, faces, weights, f, levels=0):
+    """The garment where the number `f` is above zero, on a body whose
+    corners are `points` (the engine's pose), with faces `faces` and
+    weights `weights` ({bone: (corners, weights)}). `f` is a number per
+    body corner, or a function of (corners, mixer) that gives it for the
+    finer skin `levels` divisions make (`subdivide`; the mixer carries a
+    per-body-corner number to those corners). Returns a dict: `faces`,
+    `points`, `mix` (each corner's body corners and their shares:
+    `mixed`) and `offset` (each corner's own stand-off from the mixed
+    skin), `uvs` per face, `groups` and `hidden` (the body corners it
+    covers inside its hems)."""
+    count = len(points)
+    if callable(f):
+        coarse = f(points, lambda values: values)
+        if levels:
+            fine, fine_faces, fine_mix = subdivide(points, faces, f, levels)
+            fine_f = f(fine, lambda values: mixed(fine_mix, values))
+        else:
+            fine, fine_faces, fine_mix = points, faces, (np.arange(count)[:, None], np.ones((count, 1)))
+            fine_f = coarse
+        f = coarse
+    else:
+        fine, fine_faces, fine_f = points, faces, f
+        fine_mix = (np.arange(count)[:, None], np.ones((count, 1)))
+    garment_faces, mixes = cut(fine_faces, fine_f)
     i = np.array([m[0] for m in mixes])
     j = np.array([m[1] for m in mixes])
     t = np.array([m[2] for m in mixes])[:, None]
-    skin = points[i] * (1 - t) + points[j] * t
+    # Each garment corner as a mix of body corners.
+    gi = np.hstack([fine_mix[0][i], fine_mix[0][j]])
+    gw = np.hstack([fine_mix[1][i] * (1 - t), fine_mix[1][j] * t])
+    skin = mixed((gi, gw), points)
+    inside_f = fine_f[i] * (1 - t[:, 0]) + fine_f[j] * t[:, 0]
 
     tree = BVHTree.FromPolygons([Vector(p) for p in points], [tuple(face) for face in faces])
     # A little more room at the hems, where the skin under the cloth is
     # still drawn (the faces a hem crosses).
-    inside = f[i] * (1 - t[:, 0]) + f[j] * t[:, 0]
-    ease = np.clip(inside / HEM_BAND, 0.0, 1.0)
+    ease = np.clip(inside_f / HEM_BAND, 0.0, 1.0)
     gap = GAP + HEM_LIFT * (1 - ease * ease * (3 - 2 * ease))
     # Out of the skin at each corner: the body's own normal there, which
     # is the same on both sides of a hem (the garment's own faces stop at
     # it, and their normal at a hem leans along the skin).
     body_normals = normals_of(points, faces)
-    out_of_skin = body_normals[i] * (1 - t) + body_normals[j] * t
+    out_of_skin = mixed((gi, gw), body_normals)
     out_of_skin /= np.maximum(np.linalg.norm(out_of_skin, axis=1, keepdims=True), 1e-12)
     on_edge, along, open_edges = boundary_of(garment_faces, len(skin))
     neighbours = [set() for _ in skin]
@@ -262,8 +360,8 @@ def cut_garment(points, faces, weights, f):
         # Wound against the cloth's own edge, so the rim faces outward.
         all_faces.append([b, a, rim_of[a], rim_of[b]])
     source = np.concatenate([np.arange(len(cloth)), np.array(extra_mix, dtype=np.int64)])
-    mi, mj, mt = i[source], j[source], t[source]
-    offset = all_points - (points[mi] * (1 - mt) + points[mj] * mt)
+    mix = (gi[source], gw[source])
+    offset = all_points - mixed(mix, points)
     # Pressed: each cloth corner down its own line to `PRESSED` off its
     # skin; the rim, already under the skin, stays.
     shrink = np.zeros_like(all_points)
@@ -275,25 +373,177 @@ def cut_garment(points, faces, weights, f):
     for k, bone in enumerate(bones):
         idx, w = weights[bone]
         dense[idx, k] = w
-    mixed = dense[mi] * (1 - mt) + dense[mj] * mt
-    if mixed.shape[1] > 4:
-        keep = np.partition(mixed, -4, axis=1)[:, -4][:, None]
-        mixed = np.where(mixed >= keep, mixed, 0.0)
-    mixed /= np.maximum(mixed.sum(axis=1, keepdims=True), 1e-9)
+    by_bone = mixed(mix, dense)
+    if by_bone.shape[1] > 4:
+        keep = np.partition(by_bone, -4, axis=1)[:, -4][:, None]
+        by_bone = np.where(by_bone >= keep, by_bone, 0.0)
+    by_bone /= np.maximum(by_bone.sum(axis=1, keepdims=True), 1e-9)
     groups = {}
     for k, bone in enumerate(bones):
-        idx = np.nonzero(mixed[:, k] > 0)[0]
+        idx = np.nonzero(by_bone[:, k] > 0)[0]
         if len(idx):
-            groups[bone] = (idx, mixed[idx, k])
+            groups[bone] = (idx, by_bone[idx, k])
     # Flat texture coordinates round the body: the cloth is one colour.
     angle = np.arctan2(all_points[:, 0], -all_points[:, 1]) / (2 * np.pi) + 0.5
     height = (all_points[:, 2] - all_points[:, 2].min()) / max(np.ptp(all_points[:, 2]), 1e-6)
     uvs = [[(float(angle[c]), float(height[c])) for c in face] for face in all_faces]
-    return {"faces": all_faces, "points": all_points, "mix": (mi, mj, mt), "offset": offset, "uvs": uvs,
+    return {"faces": all_faces, "points": all_points, "mix": mix, "offset": offset, "uvs": uvs,
             "groups": groups, "hidden": f > SETBACK, "shrink": shrink}
 
 
 def shape_moves(garment, body_moves):
     """A body shape's moves, carried to the garment's corners."""
-    mi, mj, mt = garment["mix"]
-    return body_moves[mi] * (1 - mt) + body_moves[mj] * mt
+    return mixed(garment["mix"], body_moves)
+
+
+# -- the feminine frame's underwear (Paul, 2026-11-30: the bandeau and the
+# boxer briefs on her looked strange; "remodeled to look more natural") ---
+
+#: Briefs: the leg opening is a plane per side, low at the gusset and high
+#: at the hip (a brief's diagonal leg line), lower behind than in front so
+#: the seat is covered. Where it meets the gusset and the hip, as shares of
+#: the hip joint's distance from the middle; how far above the hip joint it
+#: is at the side; how much lower it is behind (metres down per metre back).
+BRIEF_GUSSET_X = 0.35
+BRIEF_SIDE_X = 1.75
+BRIEF_SIDE_ABOVE = 0.03
+BRIEF_BACK_SLOPE = 0.5
+#: The gusset's floor below the crotch, and the waistband above the hip
+#: joints (a little higher behind: metres up per metre back).
+GUSSET_BELOW = 0.012
+#: How round the corner where the gusset meets a leg line is (metres).
+GUSSET_ROUND = 0.012
+BRIEF_WAIST_ABOVE = 0.072
+BRIEF_WAIST_TILT = 0.0
+
+
+def crotch_height(points, hip, knee):
+    """The lowest skin in the body's middle between hip and knee height."""
+    middle = (np.abs(points[:, 0]) < 0.01) & (points[:, 2] < hip[2]) & (points[:, 2] > knee[2])
+    return float(points[middle, 2].min())
+
+
+def briefs(points, faces, weights, joints):
+    """Women's briefs on a body whose corners are `points` (laid out on
+    the feminine frame, which they are for)."""
+    allowed = on_bones(weights, BONES, len(points))
+    hip_l, hip_r = (np.array(joints[n][0]) for n in ("LeftUpperLeg", "RightUpperLeg"))
+    crotch = crotch_height(points, hip_l, np.array(joints["LeftLowerLeg"][0]))
+
+    def f(p, mix):
+        hip = np.where((p[:, 0] >= 0)[:, None], hip_l, hip_r)
+        x, hx = np.abs(p[:, 0]), np.abs(hip[:, 0])
+        x0, z0 = BRIEF_GUSSET_X * hx, crotch
+        x1, z1 = BRIEF_SIDE_X * hx, hip[:, 2] + BRIEF_SIDE_ABOVE
+        rise = (z1 - z0) / (x1 - x0)
+        back = p[:, 1] - hip[:, 1]
+        leg = (p[:, 2] - (z0 + rise * (x - x0) - BRIEF_BACK_SLOPE * back)) / np.sqrt(
+            1 + rise * rise + BRIEF_BACK_SLOPE ** 2)
+        # The gusset: a strip down the middle, front to back, that the leg
+        # line never cuts into (in front the leg line rises from the
+        # gusset, and without it the skin below the strip's edge showed),
+        # joined to the leg lines by a smooth corner.
+        gusset = x0 - x
+        leg = (leg + gusset + np.sqrt((leg - gusset) ** 2 + GUSSET_ROUND ** 2)) / 2
+        floor = p[:, 2] - (crotch - GUSSET_BELOW)
+        waist = hip[:, 2] + BRIEF_WAIST_ABOVE + BRIEF_WAIST_TILT * back - p[:, 2]
+        return np.minimum.reduce([leg, floor, waist, mix(allowed)])
+
+    return cut_garment(points, faces, weights, f)
+
+
+#: The bralette: a band under the bust (its height, and how far below the
+#: bust's most forward point its lower edge is), a triangle cup over each
+#: breast (how far out past the bust point its outer corner reaches, how
+#: far above it its top is, and how near the middle its inner corner is),
+#: and a strap from each cup's top over the shoulder to the band behind.
+BRA_BAND = 0.024
+BRA_BELOW = 0.085
+CUP_OUT = 0.072
+CUP_UP = 0.072
+CUP_INNER = 0.012
+#: How far back of the bust point a cup reaches (beyond, it is the band's).
+CUP_DEPTH = 0.09
+STRAP = 0.013
+#: Where a strap crosses the shoulder, as a share of the way from the
+#: neck's middle out to the upper arm's joint.
+STRAP_ACROSS = 0.62
+BRA_BONES = BAND_BONES + ("Neck",)
+
+
+def _skin_from(tree, origin, direction):
+    """The first skin a ray from outside the body meets."""
+    hit = tree.ray_cast(Vector(origin), Vector(direction))[0]
+    return None if hit is None else np.array(hit)
+
+
+def _polyline_distance(points, line):
+    best = np.full(len(points), np.inf)
+    for a, b in zip(line[:-1], line[1:]):
+        ab = b - a
+        t = np.clip((points - a) @ ab / max(ab @ ab, 1e-12), 0.0, 1.0)
+        best = np.minimum(best, np.linalg.norm(points - (a + t[:, None] * ab), axis=1))
+    return best
+
+
+def strap_line(tree, start_x, start_z, across_x, back_x, end_z, centre_y, steps=40):
+    """A strap's line on the left side's skin: up the front from
+    (`start_x`, `start_z`), over the shoulder at `across_x`, and down the
+    back to `end_z` at `back_x`. Each point is where a ray from outside,
+    aimed at the shoulder's middle, meets the skin."""
+    line = []
+    # Over the shoulder: a half turn from the front (-Y) through up to the back.
+    for a in np.linspace(0.0, np.pi, steps):
+        x = np.interp(a, [0.0, np.pi / 2, np.pi], [start_x, across_x, back_x])
+        aim = np.array([0.0, -np.cos(a), np.sin(a)])
+        hit = _skin_from(tree, np.array([x, centre_y, start_z]) + aim * 0.5, -aim)
+        if hit is not None:
+            line.append(hit)
+    # Down the back to the band.
+    for z in np.linspace(start_z, end_z, steps // 2)[1:]:
+        hit = _skin_from(tree, np.array([back_x, 0.5, z]), np.array([0.0, -1.0, 0.0]))
+        if hit is not None:
+            line.append(hit)
+    return np.array(line)
+
+
+def bralette(points, faces, weights, joints):
+    """A soft triangle bralette on a body whose corners are `points` (laid
+    out on the feminine frame, which it is for). Its straps are narrower
+    than the skin's faces, so it is cut from skin divided twice."""
+    allowed = on_bones(weights, BRA_BONES, len(points))
+    chest = np.array(joints["Chest"][0])
+    neck = np.array(joints["Neck"][0])
+    arm = np.array(joints["LeftUpperArm"][0])
+    front = (allowed > 0) & (points[:, 2] > chest[2]) & (points[:, 2] < neck[2] - 0.08) & (np.abs(points[:, 0]) < 0.15)
+    left = front & (points[:, 0] > 0)
+    apex = points[left][points[left][:, 1].argmin()]
+    bottom = apex[2] - BRA_BELOW
+    top = bottom + BRA_BAND
+    tree = BVHTree.FromPolygons([Vector(p) for p in points], [tuple(face) for face in faces])
+    peak = apex[0] - 0.004
+    strap = strap_line(tree, peak, apex[2] + CUP_UP, neck[0] + STRAP_ACROSS * (arm[0] - neck[0]),
+                       peak - 0.006, top - 0.004, neck[1])
+    # The triangle's corners (|x|, z): inner and outer at the band's top, and its top.
+    corners = np.array([[CUP_INNER, top], [apex[0] + CUP_OUT, top], [peak, apex[2] + CUP_UP]])
+
+    def triangle(q):
+        out = np.full(len(q), np.inf)
+        for k in range(3):
+            a, b, c = corners[k], corners[(k + 1) % 3], corners[(k + 2) % 3]
+            edge = b - a
+            normal = np.array([-edge[1], edge[0]]) / np.linalg.norm(edge)
+            if (c - a) @ normal < 0:
+                normal = -normal
+            out = np.minimum(out, (q - a) @ normal)
+        return out
+
+    def f(p, mix):
+        band = BRA_BAND / 2 - np.abs(p[:, 2] - (bottom + top) / 2)
+        q = np.stack([np.abs(p[:, 0]), p[:, 2]], axis=1)
+        cup = np.minimum(triangle(q), apex[1] + CUP_DEPTH - p[:, 1])
+        mirrored = np.stack([np.abs(p[:, 0]), p[:, 1], p[:, 2]], axis=1)
+        straps = STRAP / 2 - _polyline_distance(mirrored, strap)
+        return np.minimum(np.maximum.reduce([band, cup, straps]), mix(allowed))
+
+    return cut_garment(points, faces, weights, f, levels=2)
