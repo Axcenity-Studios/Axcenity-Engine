@@ -13,6 +13,7 @@ Architecture-level changes, newest first. Not every commit: the ones that change
 
 ## 2026-11-30
 
+- **Union takes MeshParts** (solid modeling): Union, Intersect, Negate cuts and scripts' `UnionAsync` combine any mix of Parts (Capsules too), MeshParts and unions. Meshes that aren't clean closed solids (holes, open sheets, crossing or nested shells) are classified by generalized winding numbers (`mesh_edit` `csg/open.rs`, `csg/winding.rs`); clean solids keep the exact BSP path. Part looks are read with Group as Mesh's code, so a MeshPart's textures (linked anywhere, embedded, normal maps, SurfaceAppearances) carry into the union (`docs/architecture/solid-modeling.md`).
 - **Terrain macro variation** (realism pass RP4): TerrainLayer `MacroVariation` drifts each layer's colour and roughness in large patches (`docs/terrain.md`).
 - **The camera's reflection probe** (realism pass RP5): a reflection probe that follows the camera, one 128² face of its cube drawn a frame inside the main renderer with the frame's own meshes, textures and pipelines (no second scene), reflected wherever no baked probe's box is; on at Ultra (`camera_reflection_probe`, `docs/rendering/sky.md`).
 
