@@ -575,6 +575,10 @@ declare extern type GuiService with
 	HighContrast: boolean
 	--- If true, UI motion that's only for looks happens at once: CSS transitions, tweens of UI elements, and the Animations and AnimationTracks playing on them jump to where they end (a looping one holds its first frame). Events such as Completed and Stopped still fire.
 	ReducedMotion: boolean
+	--- Set by a game menu's LocalScript while it's open (the templates' GameMenu does): the cursor is free and shown, the character stands still, ProximityPrompts, the hotbar, chat and leaderboard hide, and input reaches the game's scripts with gameProcessedEvent true. This device only; LocalScripts only. LocalScripts only.
+	MenuIsOpen: boolean
+	--- Ends the game on this device, as a menu's Leave or Quit button does: the player closes (a joined player leaves the server), and the editor stops Play. LocalScripts only. LocalScripts only.
+	function LeaveGame(self): ()
 end
 
 --- This computer's graphics settings, from `game:GetService("UserGameSettings")`, for a settings menu. `GraphicsQuality` picks a preset, and each other field overrides one of its values; reading a field gives the value chosen (its override, or the preset's), and setting it to nil goes back to the preset's. Changing the preset keeps the overrides. Saved on this computer by the player (never in the game); in the editor's Play they start from the editor's Graphics settings and are put back at Stop. The GPU may draw less than was chosen: the player's log and the editor's Settings say why. LocalScripts only.
@@ -763,6 +767,7 @@ declare extern type EnumMaterialItems with
 	Neon: EnumMaterial
 	Ice: EnumMaterial
 	Rubber: EnumMaterial
+	function GetEnumItems(self): { EnumMaterial }
 end
 
 --- One choice of `Enum.PartType`.
@@ -777,6 +782,7 @@ declare extern type EnumPartTypeItems with
 	Wedge: EnumPartType
 	Capsule: EnumPartType
 	CornerWedge: EnumPartType
+	function GetEnumItems(self): { EnumPartType }
 end
 
 --- One choice of `Enum.KeyCode`.
@@ -855,6 +861,7 @@ declare extern type EnumKeyCodeItems with
 	Thumbstick1: EnumKeyCode
 	Thumbstick2: EnumKeyCode
 	Unknown: EnumKeyCode
+	function GetEnumItems(self): { EnumKeyCode }
 end
 
 --- One choice of `Enum.TextureChannel`.
@@ -867,6 +874,7 @@ declare extern type EnumTextureChannelItems with
 	Green: EnumTextureChannel
 	Blue: EnumTextureChannel
 	Alpha: EnumTextureChannel
+	function GetEnumItems(self): { EnumTextureChannel }
 end
 
 --- One choice of `Enum.ParticleType`.
@@ -881,6 +889,7 @@ declare extern type EnumParticleTypeItems with
 	Fire: EnumParticleType
 	Star: EnumParticleType
 	Magic: EnumParticleType
+	function GetEnumItems(self): { EnumParticleType }
 end
 
 --- One choice of `Enum.ToneMapping`.
@@ -892,6 +901,7 @@ declare extern type EnumToneMappingItems with
 	Classic: EnumToneMapping
 	Neutral: EnumToneMapping
 	Filmic: EnumToneMapping
+	function GetEnumItems(self): { EnumToneMapping }
 end
 
 --- One choice of `Enum.EasingStyle`.
@@ -907,6 +917,7 @@ declare extern type EnumEasingStyleItems with
 	Back: EnumEasingStyle
 	Bounce: EnumEasingStyle
 	Elastic: EnumEasingStyle
+	function GetEnumItems(self): { EnumEasingStyle }
 end
 
 --- One choice of `Enum.EasingDirection`.
@@ -918,6 +929,7 @@ declare extern type EnumEasingDirectionItems with
 	In: EnumEasingDirection
 	Out: EnumEasingDirection
 	InOut: EnumEasingDirection
+	function GetEnumItems(self): { EnumEasingDirection }
 end
 
 --- One choice of `Enum.PlaybackState`.
@@ -932,6 +944,7 @@ declare extern type EnumPlaybackStateItems with
 	Paused: EnumPlaybackState
 	Completed: EnumPlaybackState
 	Cancelled: EnumPlaybackState
+	function GetEnumItems(self): { EnumPlaybackState }
 end
 
 --- One choice of `Enum.GraphicsQuality`.
@@ -945,6 +958,7 @@ declare extern type EnumGraphicsQualityItems with
 	Medium: EnumGraphicsQuality
 	High: EnumGraphicsQuality
 	Ultra: EnumGraphicsQuality
+	function GetEnumItems(self): { EnumGraphicsQuality }
 end
 
 --- One choice of `Enum.ShadowQuality`.
@@ -958,6 +972,7 @@ declare extern type EnumShadowQualityItems with
 	Medium: EnumShadowQuality
 	High: EnumShadowQuality
 	Ultra: EnumShadowQuality
+	function GetEnumItems(self): { EnumShadowQuality }
 end
 
 --- One choice of `Enum.TextureQuality`.
@@ -969,6 +984,7 @@ declare extern type EnumTextureQualityItems with
 	Quarter: EnumTextureQuality
 	Half: EnumTextureQuality
 	Full: EnumTextureQuality
+	function GetEnumItems(self): { EnumTextureQuality }
 end
 
 --- One choice of `Enum.AntiAliasing`.
@@ -982,6 +998,7 @@ declare extern type EnumAntiAliasingItems with
 	MSAA2: EnumAntiAliasing
 	MSAA4: EnumAntiAliasing
 	TAA: EnumAntiAliasing
+	function GetEnumItems(self): { EnumAntiAliasing }
 end
 
 --- One choice of `Enum.AmbientOcclusion`.
@@ -993,6 +1010,7 @@ declare extern type EnumAmbientOcclusionItems with
 	Off: EnumAmbientOcclusion
 	Low: EnumAmbientOcclusion
 	High: EnumAmbientOcclusion
+	function GetEnumItems(self): { EnumAmbientOcclusion }
 end
 
 --- One choice of `Enum.ReflectionQuality`.
@@ -1005,6 +1023,7 @@ declare extern type EnumReflectionQualityItems with
 	Medium: EnumReflectionQuality
 	High: EnumReflectionQuality
 	Ultra: EnumReflectionQuality
+	function GetEnumItems(self): { EnumReflectionQuality }
 end
 
 --- One choice of `Enum.CloudQuality`.
@@ -1017,6 +1036,7 @@ declare extern type EnumCloudQualityItems with
 	Medium: EnumCloudQuality
 	High: EnumCloudQuality
 	Ultra: EnumCloudQuality
+	function GetEnumItems(self): { EnumCloudQuality }
 end
 
 --- One choice of `Enum.DepthOfField`.
@@ -1028,6 +1048,7 @@ declare extern type EnumDepthOfFieldItems with
 	Off: EnumDepthOfField
 	Low: EnumDepthOfField
 	High: EnumDepthOfField
+	function GetEnumItems(self): { EnumDepthOfField }
 end
 
 --- One choice of `Enum.MotionBlur`.
@@ -1039,6 +1060,7 @@ declare extern type EnumMotionBlurItems with
 	Off: EnumMotionBlur
 	Low: EnumMotionBlur
 	High: EnumMotionBlur
+	function GetEnumItems(self): { EnumMotionBlur }
 end
 
 --- One choice of `Enum.UserInputType`.
@@ -1059,6 +1081,7 @@ declare extern type EnumUserInputTypeItems with
 	Gamepad3: EnumUserInputType
 	Gamepad4: EnumUserInputType
 	None: EnumUserInputType
+	function GetEnumItems(self): { EnumUserInputType }
 end
 
 --- One choice of `Enum.UserInputState`.
@@ -1072,6 +1095,7 @@ declare extern type EnumUserInputStateItems with
 	End: EnumUserInputState
 	Cancel: EnumUserInputState
 	None: EnumUserInputState
+	function GetEnumItems(self): { EnumUserInputState }
 end
 
 --- One choice of `Enum.AssetFetchStatus`.
@@ -1082,6 +1106,7 @@ end
 declare extern type EnumAssetFetchStatusItems with
 	Success: EnumAssetFetchStatus
 	Failure: EnumAssetFetchStatus
+	function GetEnumItems(self): { EnumAssetFetchStatus }
 end
 
 --- One choice of `Enum.MouseBehavior`.
@@ -1093,6 +1118,7 @@ declare extern type EnumMouseBehaviorItems with
 	Default: EnumMouseBehavior
 	LockCenter: EnumMouseBehavior
 	LockCurrentPosition: EnumMouseBehavior
+	function GetEnumItems(self): { EnumMouseBehavior }
 end
 
 --- One choice of `Enum.CameraType`.
@@ -1106,6 +1132,7 @@ declare extern type EnumCameraTypeItems with
 	Follow: EnumCameraType
 	Fixed: EnumCameraType
 	Track: EnumCameraType
+	function GetEnumItems(self): { EnumCameraType }
 end
 
 --- One choice of `Enum.RenderPriority`.
@@ -1119,6 +1146,7 @@ declare extern type EnumRenderPriorityItems with
 	Camera: EnumRenderPriority
 	Character: EnumRenderPriority
 	Last: EnumRenderPriority
+	function GetEnumItems(self): { EnumRenderPriority }
 end
 
 --- One choice of `Enum.ActuatorType`.
@@ -1130,6 +1158,7 @@ declare extern type EnumActuatorTypeItems with
 	None: EnumActuatorType
 	Motor: EnumActuatorType
 	Servo: EnumActuatorType
+	function GetEnumItems(self): { EnumActuatorType }
 end
 
 --- One choice of `Enum.ActuatorRelativeTo`.
@@ -1141,6 +1170,7 @@ declare extern type EnumActuatorRelativeToItems with
 	Attachment0: EnumActuatorRelativeTo
 	Attachment1: EnumActuatorRelativeTo
 	World: EnumActuatorRelativeTo
+	function GetEnumItems(self): { EnumActuatorRelativeTo }
 end
 
 --- One choice of `Enum.PositionAlignmentMode`.
@@ -1151,6 +1181,7 @@ end
 declare extern type EnumPositionAlignmentModeItems with
 	OneAttachment: EnumPositionAlignmentMode
 	TwoAttachment: EnumPositionAlignmentMode
+	function GetEnumItems(self): { EnumPositionAlignmentMode }
 end
 
 --- One choice of `Enum.OrientationAlignmentMode`.
@@ -1161,6 +1192,7 @@ end
 declare extern type EnumOrientationAlignmentModeItems with
 	OneAttachment: EnumOrientationAlignmentMode
 	TwoAttachment: EnumOrientationAlignmentMode
+	function GetEnumItems(self): { EnumOrientationAlignmentMode }
 end
 
 --- One choice of `Enum.RaycastFilterType`.
@@ -1171,6 +1203,7 @@ end
 declare extern type EnumRaycastFilterTypeItems with
 	Exclude: EnumRaycastFilterType
 	Include: EnumRaycastFilterType
+	function GetEnumItems(self): { EnumRaycastFilterType }
 end
 
 --- One choice of `Enum.FracturePattern`.
@@ -1181,6 +1214,7 @@ end
 declare extern type EnumFracturePatternItems with
 	Uniform: EnumFracturePattern
 	Impact: EnumFracturePattern
+	function GetEnumItems(self): { EnumFracturePattern }
 end
 
 --- One choice of `Enum.CollisionFidelity`.
@@ -1193,6 +1227,7 @@ declare extern type EnumCollisionFidelityItems with
 	Box: EnumCollisionFidelity
 	Hull: EnumCollisionFidelity
 	PreciseConvexDecomposition: EnumCollisionFidelity
+	function GetEnumItems(self): { EnumCollisionFidelity }
 end
 
 --- One choice of `Enum.ProximityPromptExclusivity`.
@@ -1204,6 +1239,7 @@ declare extern type EnumProximityPromptExclusivityItems with
 	OnePerButton: EnumProximityPromptExclusivity
 	OneGlobally: EnumProximityPromptExclusivity
 	AlwaysShow: EnumProximityPromptExclusivity
+	function GetEnumItems(self): { EnumProximityPromptExclusivity }
 end
 
 --- One choice of `Enum.HumanoidStateType`.
@@ -1220,6 +1256,7 @@ declare extern type EnumHumanoidStateTypeItems with
 	Swimming: EnumHumanoidStateType
 	Ragdoll: EnumHumanoidStateType
 	Dead: EnumHumanoidStateType
+	function GetEnumItems(self): { EnumHumanoidStateType }
 end
 
 --- One choice of `Enum.ReverbType`.
@@ -1235,6 +1272,7 @@ declare extern type EnumReverbTypeItems with
 	ConcertHall: EnumReverbType
 	Arena: EnumReverbType
 	SewerPipe: EnumReverbType
+	function GetEnumItems(self): { EnumReverbType }
 end
 
 --- One choice of `Enum.RollOffMode`.
@@ -1247,6 +1285,7 @@ declare extern type EnumRollOffModeItems with
 	Linear: EnumRollOffMode
 	LinearSquare: EnumRollOffMode
 	InverseTapered: EnumRollOffMode
+	function GetEnumItems(self): { EnumRollOffMode }
 end
 
 --- One choice of `Enum.Precipitation`.
@@ -1258,6 +1297,7 @@ declare extern type EnumPrecipitationItems with
 	None: EnumPrecipitation
 	Rain: EnumPrecipitation
 	Snow: EnumPrecipitation
+	function GetEnumItems(self): { EnumPrecipitation }
 end
 
 --- One choice of `Enum.SplineTangentMode`.
@@ -1269,6 +1309,7 @@ declare extern type EnumSplineTangentModeItems with
 	Auto: EnumSplineTangentMode
 	Linear: EnumSplineTangentMode
 	Free: EnumSplineTangentMode
+	function GetEnumItems(self): { EnumSplineTangentMode }
 end
 
 --- One choice of `Enum.SplineFollowMode`.
@@ -1280,6 +1321,7 @@ declare extern type EnumSplineFollowModeItems with
 	Loop: EnumSplineFollowMode
 	PingPong: EnumSplineFollowMode
 	Once: EnumSplineFollowMode
+	function GetEnumItems(self): { EnumSplineFollowMode }
 end
 
 --- One choice of `Enum.BuildingRoofStyle`.
@@ -1290,6 +1332,7 @@ end
 declare extern type EnumBuildingRoofStyleItems with
 	Flat: EnumBuildingRoofStyle
 	Gable: EnumBuildingRoofStyle
+	function GetEnumItems(self): { EnumBuildingRoofStyle }
 end
 
 --- One choice of `Enum.EffectOperation`.
@@ -1300,6 +1343,7 @@ end
 declare extern type EnumEffectOperationItems with
 	Add: EnumEffectOperation
 	Multiply: EnumEffectOperation
+	function GetEnumItems(self): { EnumEffectOperation }
 end
 
 --- One choice of `Enum.NormalId`.
@@ -1314,6 +1358,7 @@ declare extern type EnumNormalIdItems with
 	Left: EnumNormalId
 	Bottom: EnumNormalId
 	Front: EnumNormalId
+	function GetEnumItems(self): { EnumNormalId }
 end
 
 --- One choice of `Enum.ModelStreamingMode`.
@@ -1325,6 +1370,7 @@ declare extern type EnumModelStreamingModeItems with
 	Default: EnumModelStreamingMode
 	Atomic: EnumModelStreamingMode
 	Persistent: EnumModelStreamingMode
+	function GetEnumItems(self): { EnumModelStreamingMode }
 end
 
 --- One choice of `Enum.StreamingState`.
@@ -1335,6 +1381,7 @@ end
 declare extern type EnumStreamingStateItems with
 	StreamedIn: EnumStreamingState
 	StreamedOut: EnumStreamingState
+	function GetEnumItems(self): { EnumStreamingState }
 end
 
 --- One choice of `Enum.RayTracedShadows`.
@@ -1347,6 +1394,7 @@ declare extern type EnumRayTracedShadowsItems with
 	Low: EnumRayTracedShadows
 	Medium: EnumRayTracedShadows
 	High: EnumRayTracedShadows
+	function GetEnumItems(self): { EnumRayTracedShadows }
 end
 
 --- One choice of `Enum.ParticleEmitterShape`.
@@ -1359,6 +1407,7 @@ declare extern type EnumParticleEmitterShapeItems with
 	Sphere: EnumParticleEmitterShape
 	Cylinder: EnumParticleEmitterShape
 	Disc: EnumParticleEmitterShape
+	function GetEnumItems(self): { EnumParticleEmitterShape }
 end
 
 --- One choice of `Enum.ParticleEmitterShapeStyle`.
@@ -1369,6 +1418,7 @@ end
 declare extern type EnumParticleEmitterShapeStyleItems with
 	Volume: EnumParticleEmitterShapeStyle
 	Surface: EnumParticleEmitterShapeStyle
+	function GetEnumItems(self): { EnumParticleEmitterShapeStyle }
 end
 
 --- One choice of `Enum.ParticleEmitterShapeInOut`.
@@ -1380,6 +1430,7 @@ declare extern type EnumParticleEmitterShapeInOutItems with
 	Outward: EnumParticleEmitterShapeInOut
 	Inward: EnumParticleEmitterShapeInOut
 	InAndOut: EnumParticleEmitterShapeInOut
+	function GetEnumItems(self): { EnumParticleEmitterShapeInOut }
 end
 
 --- One choice of `Enum.ParticleEmitterEmitOn`.
@@ -1392,6 +1443,7 @@ declare extern type EnumParticleEmitterEmitOnItems with
 	Birth: EnumParticleEmitterEmitOn
 	Death: EnumParticleEmitterEmitOn
 	Collision: EnumParticleEmitterEmitOn
+	function GetEnumItems(self): { EnumParticleEmitterEmitOn }
 end
 
 --- One choice of `Enum.ParticleFlipbookLayout`.
@@ -1404,6 +1456,7 @@ declare extern type EnumParticleFlipbookLayoutItems with
 	Grid2x2: EnumParticleFlipbookLayout
 	Grid4x4: EnumParticleFlipbookLayout
 	Grid8x8: EnumParticleFlipbookLayout
+	function GetEnumItems(self): { EnumParticleFlipbookLayout }
 end
 
 --- One choice of `Enum.ParticleFlipbookMode`.
@@ -1416,6 +1469,7 @@ declare extern type EnumParticleFlipbookModeItems with
 	OneShot: EnumParticleFlipbookMode
 	PingPong: EnumParticleFlipbookMode
 	Random: EnumParticleFlipbookMode
+	function GetEnumItems(self): { EnumParticleFlipbookMode }
 end
 
 --- One choice of `Enum.RayTracedAmbientOcclusion`.
@@ -1428,6 +1482,7 @@ declare extern type EnumRayTracedAmbientOcclusionItems with
 	Low: EnumRayTracedAmbientOcclusion
 	Medium: EnumRayTracedAmbientOcclusion
 	High: EnumRayTracedAmbientOcclusion
+	function GetEnumItems(self): { EnumRayTracedAmbientOcclusion }
 end
 
 --- One choice of `Enum.RayTracedGlobalIllumination`.
@@ -1440,6 +1495,7 @@ declare extern type EnumRayTracedGlobalIlluminationItems with
 	Low: EnumRayTracedGlobalIllumination
 	Medium: EnumRayTracedGlobalIllumination
 	High: EnumRayTracedGlobalIllumination
+	function GetEnumItems(self): { EnumRayTracedGlobalIllumination }
 end
 
 --- One choice of `Enum.RayTracedReflections`.
@@ -1452,6 +1508,7 @@ declare extern type EnumRayTracedReflectionsItems with
 	Low: EnumRayTracedReflections
 	Medium: EnumRayTracedReflections
 	High: EnumRayTracedReflections
+	function GetEnumItems(self): { EnumRayTracedReflections }
 end
 
 --- One choice of `Enum.RayTracedShadowResolution`.
@@ -1462,6 +1519,7 @@ end
 declare extern type EnumRayTracedShadowResolutionItems with
 	Full: EnumRayTracedShadowResolution
 	Half: EnumRayTracedShadowResolution
+	function GetEnumItems(self): { EnumRayTracedShadowResolution }
 end
 
 --- Every enum, such as `Enum.Material`, `Enum.PartType` and `Enum.KeyCode`.
