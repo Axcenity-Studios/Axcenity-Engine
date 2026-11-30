@@ -337,3 +337,23 @@ Fedora desktop, `3e5c200` (#501), R9's three scenes, commands, window and pinnin
 | fps, 1% low | 33.6, 31.5 → 33.2, 30.4 | 114.2, 76.7 → 115.0, 77.3 | 126.5, 115.8 → 126.6, 110.8 |
 
 On the tour, groups built drop only 12 → 8 a frame and the still-groups step 1.55 → 1.51 ms (its p95 stays about 3.1 ms): the container's 40-frame flight (404 → 14) doesn't carry over, because the tour's camera is faster and covers more ground, so squares still split and merge often. The fewer, bigger groups cost the rays nothing measurable (GI 0 to −0.03 ms). The 1% lows of the still views moved −3.5% and −4.3%, inside the 5% threshold, with their GPU frames unchanged, so they are read as noise. `gi-high-hw.json` traces only GI, so no other ray pass is compared. Tables and reports: the desktop's `axc-rt-groups/target/r10/`.
+
+### R12: half the bent plants' bundles built each frame (PI-18, #505)
+
+Fedora desktop, `87ed64a` (#505's `4f6535f` with main merged), R9's commands, window and pinning, `gi-high-hw.json`. Before is the same build with `AXCENITY_BEND_EVERY_FRAME=1`. Four runs each way with `AXCENITY_RAY_STEP_TIMES=1`, alternating, then two each way without it. Medians, before → after, ms:
+
+| | Overgrown spawn | Homestead hero |
+|---|---|---|
+| Acceleration structures, without the switch | 1.662 → **1.147** | 0.463 → 0.426 |
+| with it | 1.686 → 1.170 | 0.490 → 0.460 |
+| posed and bent (mean, p95) | 1.334, 1.35 → **0.818, 0.98** | 0.244 → 0.210 |
+| bending, new meshes, still groups, TLAS | 0.107, 0.003, 0.003, 0.232 both | unchanged |
+| traced bundles, built a frame | 74, 74 → 74, 38 | 26, 26 → 26, 15 |
+| traced bent | 1,386 both | |
+| moving triangles a frame | 446,680 → 334,145 | 8,782 → 5,808 |
+| Ray traced GI pass | 0.882 → 0.877 | 0.232 → 0.233 |
+| frame thread's Ray scene section | 9.26 → 9.24 | |
+| GPU frame | 25.77 → 25.15 | 7.66 → 7.63 |
+| fps, 1% low | 32.7, 30.6 → 32.7, 30.7 | 127.0, 116.2 → 127.6, 116.3 |
+
+In Overgrown Street the pass drops 0.52 ms (−31%) and the GPU frame 0.62 ms, but fps doesn't move: the frame's thread is the limit there, and its Ray scene section alone is 9.2 ms. Posed characters (9) are still built every frame, so posed and bent doesn't halve. Leaves' shadows in motion (Overgrown spawn and canopy at 2560 × 1440, ray traced shadows Medium added, wind on, frames 100 to 119, before against after): the pictures differ by 0.017 and 0.003 levels on average, no pixel by more than 16, and the change from frame to frame is the same each way (0.362 and 0.264), so no trail shows. Tables: the desktop's `axc-bent/target/r12/tables.md`.
