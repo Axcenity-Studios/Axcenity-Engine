@@ -265,3 +265,18 @@ Fedora desktop (Ryzen 9 9950X3D, RX 9070 XT, Mesa 26.2.7 RADV), `origin/main` at
 | both off | about 5.7 s | 11.96 / 11.99 s launch to first frame | 11.22 / 11.19 s |
 
 Ours is one 3.8 MB file per adapter, loaded in 3 to 4 ms. It matters only when the driver's own shader cache is cold or off (a driver update, a cleared cache): then it saves about 10 seconds of the first start. Warm, the first frame waits on assets, not pipelines.
+
+### R5: dynamic resolution at 4K on the desktop (PI-4)
+
+Fedora desktop, `62075b43`, a cooked copy of Desert Homestead frozen from the owner's project (2026-11-29 17:00) flying its tour, `axcenity-player --bench 1800 --bench-report <folder> --size 3840x2160 --graphics <file>`, pinned to CPUs 0-7 and 16-23, in a headless mutter (3840 × 2195 virtual monitor; every run drew at exactly 3840 × 2160). Three settings: `benchmarks/features/owner-ultra.json` as is (native), with `"render_scale": 0.75` (fixed), and with `"dynamic_resolution": {"target_fps": 90, "min_scale": 0.5, "max_scale": 1.0}` (dynamic). Round 1 native, fixed, dynamic; round 2 the other way. Every run GPU-bound. Upscaled results, so apart from native:
+
+| Run | Average | 1% low | GPU frame median | GPU frame p95 | Render scale (report) |
+|---|---|---|---|---|---|
+| native 1 / 2 | 95.4 / 94.7 fps | 75.3 / 74.8 | 9.66 / 9.75 ms | 12.84 / 12.93 | 1.00, native |
+| fixed 0.75, 1 / 2 | 128.6 / 128.2 | 103.9 / 103.4 | 7.32 / 7.34 | 9.10 / 9.11 | 0.75, fixed |
+| dynamic, 1 / 2 | 108.4 / 108.6 | 92.3 / 91.7 | 8.90 / 8.87 | 10.18 / 10.22 | 0.897 average, dynamic |
+
+`axcenity-bench-check --compare` of native against dynamic (it flags the pair "not measured alike", by scaling and settings, as it should): average +13.6% and +14.7%, 1% low 75.3 → 92.3 (+22.6%), 0.1% low 74.4 → 87.9, frame p95 13.05 → 10.39 ms, p99 13.20 → 10.69, spread 1.89 → 0.83 ms; GPU frame mean −12.2% and −13.0% (Scene −17%, screen-space reflections −23%, ambient occlusion −15%, clouds −16%, prepass −11%, post −7%; shadows and volumetric fog, which don't follow the screen's size, unchanged). CPU, draw calls and counts the same; memory 2,914 → 2,890 MB.
+
+It holds the target: the 1% low stays above 90 fps where native drops to 75. The scale (worked out from ambient occlusion's time against native's at the same camera, which reads the fixed run as 0.742 and the dynamic runs' mean as 0.898 against the report's 0.897) took the same path in both dynamic runs, about eight steps in 1,800 frames: up to 0.90 by frame 40, 0.85 from about 470, 0.80 from 750, then back up to 1.00 in 5% steps 12 to 17 frames apart around 1,150 to 1,190 (the controller's twelve-reading window), with no back-and-forth. A 10 fps screen recording of a third run showed no pumping at normal viewing; at 2× zoom, one captured frame at the 0.90 → 0.85 step is crisper than those around it (TAA's history starting again at the new size), then a little softer for about a second: a one-frame flicker of detail, not a change of size or blur. The recording sees one frame in ten, so other one-frame events can't be ruled out. The timeline had no render scale then; its counts file now has one (`render scale`, `docs/benchmarks.md`). Reports, timelines, comparisons and stills: the desktop's `axc-pi-new/target/r5/`.
+
