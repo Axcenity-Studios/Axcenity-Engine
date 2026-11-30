@@ -13,7 +13,6 @@ Architecture-level changes, newest first. Not every commit: the ones that change
 
 ## 2026-11-30
 
-- **Editor start screens**: Animation, Material, Sequencer, Model Studio, Behavior Tree, Dialogue, Data Table, Effect and Character Studio show what they can open (found in the place and project), what was edited there lately and New buttons while nothing is open; the UI Designer reopens the ScreenGui designed last (kit `opener.rs`, `app/openers.rs`; `docs/editor/shell.md`).
 - **Play in a window** (Paul's request): the Play menu (a caret after Play) plays the game in the Scene View, a Window, Fullscreen or Windowed fullscreen, remembered between runs. Still the in-process Play of [ADR-0017](../Architecture/Architecture-Decisions/ADR-0017-Editor-Play-In-Process-On-A-Cloned-World.md): the viewport draws into an immediate egui viewport of its own, which the game hears keys and mouse from (`play/window.rs`, `app/game_window.rs`, `docs/architecture/play-mode.md`).
 - **API examples for the newer systems** (SC5): 22 more API Reference examples (`script/src/definitions/examples.rs`): weather, clouds, atmosphere, terrain queries and edits, biomes, scatter rules, buildings, splines, faces, sequences, hosting, graphics settings, data layers and motion matching.
 - **Weather from scripts** (SC4): `Weather:ApplyPreset(name, seconds?)`, `GetPresetNames` and `GetWeatherAt(position)`. The inspector's presets, what a Weather asks for (`WeatherTarget`) and the WeatherVolumes' reading (with `inside`, lighting.wgsl's blend) moved into `core::weather`, read by `scene`, `script` and the editor (`docs/rendering/weather.md`).
@@ -29,6 +28,7 @@ Architecture-level changes, newest first. Not every commit: the ones that change
 
 - **Snow among plants and winter ground**: snow drifts against tree trunks (the plant's foot from `RayHit::plant` stands in the drift field), settles between grass blades and round stems up to the snow's surface (`snow_among_blades`, ground height from the weather field), lies in patches of real depth where only a share reaches (`snow_patch_depth`, `snow_ground_lift`), and the bare ground between them on terrain is dark mud and dead leaves (`docs/rendering/weather.md`).
 - **Right-drag no longer grabs parts; Escape cancels a viewport drag**: egui keeps a mouse button "down" when its let-go is lost (the window losing focus mid-press), and `drag_started_by(Primary)` then fired for a right-drag too, so looking around carried the part under the mouse until the next click. A part is now grabbed only from a left press the viewport saw with no other button held (`Viewport::track_left_press`); losing the focus lets a drag go; Escape takes a drag's open undo step back (`History::cancel_open`) (`docs/editor/transforms.md`).
+- **Editor start screens**: Animation, Material, Sequencer, Model Studio, Behavior Tree, Dialogue, Data Table, Effect and Character Studio show what they can open (found in the place and project), what was edited there lately and New buttons while nothing is open; the UI Designer reopens the ScreenGui designed last (kit `opener.rs`, `app/openers.rs`; `docs/editor/shell.md`).
 
 ## 2026-11-29
 

@@ -235,6 +235,9 @@ impl Subject {
 pub enum StudioAction {
     /// Import…, as in the File menu.
     Import,
+    /// Select the object with this start screen key (`object:` and its
+    /// path), so the tab follows it.
+    SelectObject(String),
     /// Animate this object: an Animator if it has none, a new clip and an
     /// Animation playing it, as one undo step, then open it with Record on.
     Animate(InstanceId),
@@ -271,9 +274,6 @@ pub enum StudioAction {
         files: Vec<store::FileDiff>,
         rebind_controller: Option<(String, String)>,
     },
-    /// Select the object with this start screen key (`object:` and its
-    /// path), so the tab follows it.
-    SelectObject(String),
 }
 
 /// The clip open in the Animation tab.
@@ -450,6 +450,9 @@ pub struct AnimationStudio {
     /// ([`AnimationStudio::take_written`]), so the history and "Don't Save"
     /// know about them.
     written: Vec<StudioAction>,
+    /// What the start screen lists while nothing is open, given by the
+    /// app each frame (`app/openers.rs`).
+    pub start: StartItems,
     files: AnimationFiles,
     scanned: Option<Instant>,
     clip: ClipView,
@@ -481,17 +484,6 @@ pub struct AnimationStudio {
     outline_folds: OutlineFolds,
     /// Search filter at the top of the Left Outliner.
     outline_search: String,
-    /// What the start screen lists while nothing is open, given by the
-    /// app each frame (`app/openers.rs`).
-    pub start: StartItems,
-}
-
-/// What the Animation tab's start screen lists: what was open lately, and
-/// the place's animated objects and the project's clips and state machines.
-#[derive(Default)]
-pub struct StartItems {
-    pub recent: Vec<opener::Item>,
-    pub found: Vec<opener::Item>,
 }
 
 /// Which of the outline's sections are folded.
@@ -1175,6 +1167,14 @@ fn motion_clips(motion: &axcenity_anim::Motion) -> Vec<String> {
 /// The last part of `path`: `noodle.fbx` for `assets/models/noodle.fbx`.
 fn file_name(path: &str) -> &str {
     path.rsplit('/').next().unwrap_or(path)
+}
+
+/// What the Animation tab's start screen lists: what was open lately, and
+/// the place's animated objects and the project's clips and state machines.
+#[derive(Default)]
+pub struct StartItems {
+    pub recent: Vec<opener::Item>,
+    pub found: Vec<opener::Item>,
 }
 
 /// What the start screen asked for.
