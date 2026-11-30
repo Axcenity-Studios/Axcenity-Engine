@@ -402,6 +402,21 @@ fn vs_shadow_cut_out(
     return out;
 }
 
+// `texture` at `uv` from the mip level its footprint asks for, with no
+// anisotropic filtering (an explicit level takes none): the shadow maps'
+// cut-outs keep the coverage and cost they had before items' textures were
+// filtered anisotropically (RP10). Filtering leaf cards seen edge-on from
+// the sun cost 1.3 ms in Overgrown Street's shadow pass and changed how
+// much of each card casts; the camera's own passes keep it, as the prepass
+// and the scene pass must test cut-outs alike.
+fn isotropic_sample(texture: texture_2d<f32>, uv: vec2<f32>) -> vec4<f32> {
+    let size = vec2<f32>(textureDimensions(texture));
+    let across = dpdx(uv * size);
+    let down = dpdy(uv * size);
+    let level = 0.5 * log2(max(max(dot(across, across), dot(down, down)), 1e-8));
+    return textureSampleLevel(texture, material_sampler, uv, level);
+}
+
 // A cut-out caster's pixel of a shadow map: left out where its texture is
 // cut out, so leaves and strands cast their own shapes, not their cards'.
 // A hair card's opacity is hashed against a fixed per-texel pattern over
@@ -410,8 +425,8 @@ fn vs_shadow_cut_out(
 // fringe into a partial shadow, not a hard slab edge.
 @fragment
 fn fs_shadow_cut_out(in: ShadowCutOut) {
-    let texel = textureSample(base_color_texture, material_sampler, in.uv);
-    let opacity_texel = textureSample(opacity_texture, material_sampler, in.uv);
+    let texel = isotropic_sample(base_color_texture, in.uv);
+    let opacity_texel = isotropic_sample(opacity_texture, in.uv);
     let opacity = in.cut.x * mix(texel.a, map_value(opacity_texel, maps.opacity, maps.invert.w),
         maps.settings.w);
     var threshold = in.cut.y;
