@@ -62,6 +62,12 @@ Atmosphere.Haze: number
 
 Adds dust and haze to the air, from 0 to 10: a paler horizon, a wider glow around the sun, a dimmer, redder sun, and thicker fog (1 + Haze times as thick).
 
+```lua
+local atmosphere = game.Lighting.Atmosphere
+atmosphere.Haze = 2
+atmosphere.Density = 0.4
+```
+
 #### AerialPerspective
 
 ```luau

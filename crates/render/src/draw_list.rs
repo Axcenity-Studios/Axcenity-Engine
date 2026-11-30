@@ -70,6 +70,9 @@ pub struct DrawList {
     /// like sprites just before [`DrawList::sprites`]. Only drawn where
     /// [`crate::Capabilities::compute_shaders`] holds.
     pub particle_emitters: Vec<ParticleEmitter>,
+    /// Grass layers, placed and drawn on the GPU after the solid items.
+    /// Only drawn where [`crate::Capabilities::compute_shaders`] holds.
+    pub grass: Vec<GrassField>,
     /// Boxes that project pictures onto the solid surfaces inside them
     /// (`ProjectedDecal`s), drawn over solid items before see-through ones.
     /// The graphics settings' quality limits how many and how far
@@ -2831,6 +2834,108 @@ pub struct TerrainSurface {
     /// The weights of layers 1 to 4 (red, green, blue, alpha) and 5 to 8,
     /// as plain values adding up to 1 at each texel.
     pub weights: [Arc<dyn TextureSource>; 2],
+}
+
+/// A grass layer (`GrassLayer` in a Terrain, foliage plan G1–G2): ground
+/// cover the GPU places around the camera and draws each frame, grass
+/// tufts mixed with broadleaf weeds, flowers, seed heads and dead brush.
+/// Its ground is the terrain's own, sample for sample.
+#[derive(Clone, Debug)]
+pub struct GrassField {
+    /// The same for the same layer from frame to frame.
+    pub id: u64,
+    pub ground: Arc<GrassGround>,
+    pub look: GrassLook,
+}
+
+/// Where a grass layer grows: a grid of samples over the ground.
+#[derive(Clone, Debug, Default)]
+pub struct GrassGround {
+    /// Changes whenever `samples` (or anything else here) does, so the GPU
+    /// copy is sent again only then.
+    pub key: u64,
+    pub samples_x: u32,
+    pub samples_z: u32,
+    /// The world X and Z of sample (0, 0), and studs between samples.
+    pub origin: [f32; 2],
+    pub cell: [f32; 2],
+    /// The lowest and highest ground, world Y.
+    pub height_range: [f32; 2],
+    /// Row by row (X fastest): the ground's world Y, then how much grows
+    /// there from 0 to 1. Written as -1 minus that when the cell from the
+    /// sample to +X and +Z is a hole, so nothing grows in it.
+    pub samples: Vec<[f32; 2]>,
+}
+
+/// How a grass layer looks. Lengths in studs; colors sRGB.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct GrassLook {
+    /// A tuft's height, and a blade's width at its foot.
+    pub blade_height: f32,
+    pub blade_width: f32,
+    /// Tufts a square stud where it grows fully.
+    pub density: f32,
+    /// 0 to 1: gathers it into thick patches with bare ground between,
+    /// `clump_size` studs across.
+    pub clumping: f32,
+    pub clump_size: f32,
+    /// 0 to 1: how far blades lean out, and how much they bend over.
+    pub lean: f32,
+    pub curvature: f32,
+    /// How far it gives in the wind: 1 is grass (as `Sway::strength`).
+    pub wind_response: f32,
+    pub root_color: [f32; 3],
+    pub tip_color: [f32; 3],
+    /// Dead and dry blades' color.
+    pub dry_color: [f32; 3],
+    /// 0 to 1: how much each patch's tone and hue drift.
+    pub color_variation: f32,
+    /// 0 to 1: how much of it has dried (dead blades, browned tips),
+    /// varying in patches.
+    pub dryness: f32,
+    /// 0 to 1: how much light comes through a blade.
+    pub translucency: f32,
+    /// 0 to 1 each: shares of the tufts that are broadleaf weeds, flowers,
+    /// seed heads and dead brush, each gathered in its own patches.
+    pub weeds: f32,
+    pub flowers: f32,
+    pub seed_heads: f32,
+    pub dead_brush: f32,
+    /// The color of the flowers that aren't white or yellow.
+    pub flower_color: [f32; 3],
+    /// The farthest it's drawn, in studs.
+    pub max_distance: f32,
+    /// The same seed and ground give the same layout.
+    pub seed: u32,
+}
+
+impl Default for GrassLook {
+    /// A wild meadow.
+    fn default() -> Self {
+        Self {
+            blade_height: 1.4,
+            blade_width: 0.045,
+            density: 12.0,
+            clumping: 0.45,
+            clump_size: 6.0,
+            lean: 0.45,
+            curvature: 0.5,
+            wind_response: 1.0,
+            root_color: [0.16, 0.22, 0.08],
+            tip_color: [0.42, 0.52, 0.2],
+            dry_color: [0.66, 0.58, 0.4],
+            color_variation: 0.5,
+            dryness: 0.15,
+            translucency: 0.35,
+            weeds: 0.08,
+            flowers: 0.04,
+            seed_heads: 0.04,
+            dead_brush: 0.04,
+            flower_color: [0.55, 0.38, 0.72],
+            max_distance: 150.0,
+            seed: 1,
+        }
+    }
 }
 
 /// What a terrain is drawn with, besides each chunk's weights.
