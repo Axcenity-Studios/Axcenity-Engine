@@ -440,7 +440,7 @@ fn chapter_card(
         rect.min + vec2(16.0, 24.0),
         egui::Align2::LEFT_CENTER,
         markdown::icon(&page.icon),
-        FontId::proportional(16.0),
+        FontId::proportional(crate::theme::size::ICON_MEDIUM),
         palette.accent,
     );
     // The title stops short of the chapter number at the right.
@@ -522,7 +522,7 @@ fn tutorial_card(
         badge,
         egui::Align2::CENTER_CENTER,
         tutorial.icon,
-        FontId::proportional(15.0),
+        FontId::proportional(crate::theme::size::ICON_MEDIUM),
         palette.accent_text,
     );
     painter.text(
@@ -747,7 +747,7 @@ fn sample_box(
             ui.horizontal(|ui| {
                 ui.label(
                     RichText::new(icons::FOLDER_OPEN)
-                        .size(18.0)
+                        .size(crate::theme::size::ICON_LARGE)
                         .color(palette.accent_text),
                 );
                 ui.vertical(|ui| {

@@ -275,6 +275,12 @@ fn map(port: u16, gateways: &Gateways) -> Result<Mapping, String> {
     Err(tried.join("; "))
 }
 
+/// This computer's address on its network: the one it would use towards
+/// the internet (sends nothing). `None` without a network.
+pub(crate) fn this_computers_address() -> Option<Ipv4Addr> {
+    local_address(SocketAddr::from((Ipv4Addr::new(192, 0, 2, 1), 9)))
+}
+
 /// The address this computer uses towards `to` (sends nothing).
 fn local_address(to: SocketAddr) -> Option<Ipv4Addr> {
     let socket = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).ok()?;

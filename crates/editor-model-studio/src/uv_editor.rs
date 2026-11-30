@@ -1099,7 +1099,7 @@ impl ModelStudio {
             screen.rect.left_bottom() + egui::vec2(8.0, -8.0),
             egui::Align2::LEFT_BOTTOM,
             hint,
-            egui::FontId::proportional(12.0),
+            egui::FontId::proportional(theme::type_scale::SMALL),
             palette.text_secondary,
         );
     }

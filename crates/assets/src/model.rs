@@ -2364,10 +2364,11 @@ impl Reader<'_> {
             return Ok(shared);
         }
         if let Some(cooked) = self.cooked_image(image) {
+            let cooked = match embedded {
+                Some(key) => share_embedded(key, cooked),
+                None => cooked,
+            };
             self.images.insert(image.index(), cooked.clone());
-            if let Some(key) = embedded {
-                share_embedded(key, &cooked);
-            }
             return Ok(cooked);
         }
         let data = gltf::image::Data::from_source(image.source(), Some(self.folder), self.buffers)?;
@@ -2399,10 +2400,11 @@ impl Reader<'_> {
             origin,
             ..Image::new(data.width, data.height, rgba)
         });
+        let decoded = match embedded {
+            Some(key) => share_embedded(key, decoded),
+            None => decoded,
+        };
         self.images.insert(image.index(), decoded.clone());
-        if let Some(key) = embedded {
-            share_embedded(key, &decoded);
-        }
         Ok(decoded)
     }
 }
@@ -2428,11 +2430,21 @@ fn shared_embedded(key: EmbeddedKey) -> Option<Arc<Image>> {
     EMBEDDED_IMAGES.lock().ok()?.get(&key)?.upgrade()
 }
 
-fn share_embedded(key: EmbeddedKey, image: &Arc<Image>) {
-    if let Ok(mut images) = EMBEDDED_IMAGES.lock() {
-        images.retain(|_, image| image.strong_count() > 0);
-        images.insert(key, Arc::downgrade(image));
+/// Keeps `image` for the next model embedding the same bytes, and returns
+/// the image to use: one kept already, if another model loading at the
+/// same time decoded those bytes first (packs' models load together on the
+/// asset threads, and each copy kept would be uploaded again), else
+/// `image`.
+fn share_embedded(key: EmbeddedKey, image: Arc<Image>) -> Arc<Image> {
+    let Ok(mut images) = EMBEDDED_IMAGES.lock() else {
+        return image;
+    };
+    if let Some(first) = images.get(&key).and_then(Weak::upgrade) {
+        return first;
     }
+    images.retain(|_, image| image.strong_count() > 0);
+    images.insert(key, Arc::downgrade(&image));
+    image
 }
 
 /// The pixels as 8-bit RGBA, whatever the image's format, or `None` if

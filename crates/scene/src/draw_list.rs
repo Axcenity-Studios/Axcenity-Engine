@@ -90,6 +90,7 @@ pub fn build_draw_list_posed(
         blends: &terrain.blends,
     };
     let mut items = Vec::new();
+    let mut chunks = Vec::new();
     let mut other = OtherDrawn::default();
     if terrain.draw_cache.enabled() {
         let (cache, streaming) = (&mut terrain.draw_cache, &terrain.streaming);
@@ -98,6 +99,7 @@ pub fn build_draw_list_posed(
             streaming,
             &mut terrain.meshes,
             &mut items,
+            &mut chunks,
             &mut other,
         );
     } else {
@@ -136,7 +138,6 @@ pub fn build_draw_list_posed(
         decals,
     } = other;
 
-    let mut chunks = Vec::new();
     terrain.draw_all(world, assets, &camera, &mut items, &mut chunks);
 
     DrawList {

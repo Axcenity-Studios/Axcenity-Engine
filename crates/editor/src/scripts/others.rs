@@ -4,6 +4,8 @@
 
 use eframe::egui;
 
+use crate::theme;
+
 /// Where another collaborator's cursor is in a tab's text.
 #[derive(Clone, Debug, PartialEq)]
 pub struct OtherCursor {
@@ -35,7 +37,7 @@ pub(super) fn paint(
             .translate(offset)
     };
     let painter = ui.painter_at(output.response.rect.expand(2.0));
-    let font = egui::FontId::proportional(10.0);
+    let font = egui::FontId::proportional(theme::type_scale::CAPTION);
     for other in others {
         let (start, end) = if other.anchor <= other.head {
             (other.anchor, other.head)
