@@ -383,6 +383,18 @@
    "faces": 1410,
    "shapes": 19,
    "hidden_faces": 484
+  },
+  "Briefs": {
+   "corners": 643,
+   "faces": 760,
+   "shapes": 23,
+   "hidden_faces": 162
+  },
+  "Bralette": {
+   "corners": 6696,
+   "faces": 8612,
+   "shapes": 29,
+   "hidden_faces": 222
   }
  },
  "joints": {
