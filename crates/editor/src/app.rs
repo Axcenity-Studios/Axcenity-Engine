@@ -569,6 +569,10 @@ pub struct EditorApp {
     /// Settings > External tools > Blender: the Blender program Edit in
     /// Blender starts, or empty to look for it (`blender.rs`, R15.4).
     blender_path: String,
+    /// The Steamworks SDK folder Build Game copies Valve's library from
+    /// (Settings > External tools; player-hosted SH5). Yours, never a
+    /// project's.
+    steam_sdk: String,
     /// Where Save as Template… writes and New Project lists the user's
     /// templates (`app/save_template.rs`).
     templates_folder: Option<PathBuf>,
@@ -909,6 +913,7 @@ const THEME_KEY: &str = "theme";
 const APPEARANCE_KEY: &str = "appearance";
 const RECENT_KEY: &str = "recent projects";
 const BLENDER_KEY: &str = "blender path";
+const STEAM_SDK_KEY: &str = "steamworks sdk";
 const LAYOUT_KEY: &str = "panel layout";
 const RIBBON_TABS_KEY: &str = "ribbon tabs";
 const LIGHT_CONES_KEY: &str = "light cones";
@@ -1017,6 +1022,8 @@ struct OpenProject {
     branding: axcenity_project::branding::Branding,
     /// The actions and their bindings (`input.json`, the Input window).
     input_map: axcenity_core::input::InputMap,
+    /// The relay and Steam settings as typed (Settings > This project).
+    multiplayer: settings::MultiplayerDraft,
     folder: PathBuf,
     stylesheets: Vec<axcenity_ui::Stylesheet>,
     /// Each stylesheet's text as last read or written, by path, to tell the
@@ -1216,6 +1223,7 @@ impl EditorApp {
             ribbon_tabs: RibbonTabs::default(),
             autorecover: Default::default(),
             blender_path: String::new(),
+            steam_sdk: String::new(),
             templates_folder: None,
             template_draft: None,
             world_presets: Default::default(),
@@ -1330,6 +1338,9 @@ impl EditorApp {
             }
             if let Some(text) = storage.get_string(BLENDER_KEY) {
                 self.blender_path = text;
+            }
+            if let Some(text) = storage.get_string(STEAM_SDK_KEY) {
+                self.steam_sdk = text;
             }
             self.view_cube = storage.get_string(VIEW_CUBE_KEY).as_deref() != Some("off");
             self.viewport_bar = storage.get_string(VIEWPORT_BAR_KEY).as_deref() != Some("off");
@@ -1486,6 +1497,7 @@ impl eframe::App for EditorApp {
         storage.set_string(LIGHT_CONES_KEY, cones.to_owned());
         storage.set_string(autorecover::AUTORECOVER_KEY, self.autorecover.to_text());
         storage.set_string(BLENDER_KEY, self.blender_path.clone());
+        storage.set_string(STEAM_SDK_KEY, self.steam_sdk.clone());
         let cube = if self.view_cube { "on" } else { "off" };
         storage.set_string(VIEW_CUBE_KEY, cube.to_owned());
         let bar = if self.viewport_bar { "on" } else { "off" };
