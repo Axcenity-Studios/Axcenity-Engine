@@ -53,7 +53,7 @@ Since 2026-11-27 a landscape can be **tiles**: several Terrains of the same size
 
 Since PW3, world presets (`.axworld`, `project/src/world_presets.rs`) save and restore a whole setup: generator settings, the layers, biomes and rules (as prefab JSON, heights scaled to the target terrain) and the water. Six are built in (the editor makes them from its presets); a project's own live in `presets/`.
 
-Since 2026-11-29 (realism pass RP4) each TerrainLayer has `MacroVariation` (0 to 1, default 0.3): `terrain.wgsl`'s `macro_drift` shifts the layer's brightness, saturation and roughness in world-space noise patches about 90 and 25 studs across, so a large field of one layer isn't one flat tone at a distance. `AntiTiling`'s larger turned copy now brings its height, roughness and occlusion along with its colour, so height blending follows the copy that shows. `AXCENITY_NO_TERRAIN_COLOUR` turns both off for A/B checks. Old worlds get the default 0.3, so their ground changes a little.
+Since 2026-11-29 (realism pass RP4) each TerrainLayer has `MacroVariation` (0 to 1, default 0.3): `terrain.wgsl`'s `macro_drift` shifts the layer's brightness, saturation and roughness in world-space noise patches about 90 and 25 studs across, so a large field of one layer isn't one flat tone at a distance. `AXCENITY_NO_TERRAIN_COLOUR` turns it off for A/B checks. (Its first build also had `AntiTiling`'s turned copy bring its height, roughness and occlusion along; that tap was most of its 0.26 ms in Desert Homestead's crane view and was dropped.) Old worlds get the default 0.3, so their ground changes a little.
 
 ```mermaid
 flowchart LR

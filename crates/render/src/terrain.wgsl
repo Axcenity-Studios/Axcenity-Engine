@@ -18,8 +18,7 @@ struct TerrainLayer {
     options: vec4<f32>,
     // The layer's color in the Weights view.
     debug: vec4<f32>,
-    // x: macro variation (0 to 1), y: 1 to blend the far copy's surface
-    // (its height too) as its colour is (RP4).
+    // x: macro variation (0 to 1, RP4); yzw unused.
     variation: vec4<f32>,
 }
 
@@ -170,30 +169,22 @@ fn taps(index: u32, uv: vec2<f32>, ddx: vec2<f32>, ddy: vec2<f32>, anti_tiling: 
     let slice = i32(index);
     var out: Taps;
     var albedo = textureSampleGrad(albedo_layers, layer_sampler, uv, slice, ddx, ddy).rgb;
-    var surface = textureSampleGrad(surface_layers, layer_sampler, uv, slice, ddx, ddy);
     if anti_tiling > 0.0 {
         // A second, larger and turned copy mixed in patches, so the
-        // repeats don't line up.
+        // repeats don't line up. Only its colour: also tapping its height,
+        // roughness and occlusion (RP4's first build) cost 0.26 ms in
+        // Desert Homestead's crane view, a field of sand, on an RX 9070 XT.
         let far_uv = turn(uv, 1.7) * 0.31 + vec2<f32>(0.37, 0.71);
-        let far_ddx = turn(ddx, 1.7) * 0.31;
-        let far_ddy = turn(ddy, 1.7) * 0.31;
         let far = textureSampleGrad(albedo_layers, layer_sampler, far_uv, slice,
-            far_ddx, far_ddy).rgb;
+            turn(ddx, 1.7) * 0.31, turn(ddy, 1.7) * 0.31).rgb;
         albedo = mix(albedo, far, anti_tiling);
-        if layer.variation.y > 0.5 {
-            // Its height, roughness and occlusion too, so where layers
-            // meet the height blend follows the copy that shows (RP4).
-            let far_surface = textureSampleGrad(surface_layers, layer_sampler, far_uv, slice,
-                far_ddx, far_ddy);
-            surface = mix(surface, far_surface, anti_tiling);
-        }
     }
     out.albedo = albedo;
     let packed = textureSampleGrad(normal_layers, layer_sampler, uv, slice, ddx, ddy).xyz * 2.0 - 1.0;
     let strength = layer.surface.z;
     out.normal = normalize(vec3<f32>(
         packed.x * strength, packed.y * layer.surface.w * strength, max(packed.z, 0.001)));
-    out.surface = surface;
+    out.surface = textureSampleGrad(surface_layers, layer_sampler, uv, slice, ddx, ddy);
     return out;
 }
 

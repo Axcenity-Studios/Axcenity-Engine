@@ -50,8 +50,7 @@ struct TerrainLayerRaw {
     options: [f32; 4],
     /// Linear color in the Weights view.
     debug: [f32; 4],
-    /// Macro variation (0 to 1), 1 to blend the far copy's surface (height
-    /// included) as its colour is (RP4), then nothing.
+    /// Macro variation (0 to 1, RP4), then nothing.
     variation: [f32; 4],
 }
 
@@ -471,7 +470,7 @@ fn uniform(layers: &TerrainLayers) -> TerrainUniform {
             variation: if super::terrain_colour_off() {
                 [0.0; 4]
             } else {
-                [layer.macro_variation.clamp(0.0, 1.0), 1.0, 0.0, 0.0]
+                [layer.macro_variation.clamp(0.0, 1.0), 0.0, 0.0, 0.0]
             },
         };
     }
