@@ -2892,6 +2892,9 @@ pub struct TerrainLayer {
     pub triplanar: bool,
     /// 0 to 1: how much a larger, turned copy is mixed in to hide repeats.
     pub anti_tiling: f32,
+    /// 0 to 1: how much its colour, saturation and roughness drift in
+    /// patches tens of studs across, so a field isn't one flat tone (RP4).
+    pub macro_variation: f32,
     /// 0 to 1: how sharply its height map decides where it meets others.
     pub height_blend: f32,
     /// Its sRGB color in the Weights view.

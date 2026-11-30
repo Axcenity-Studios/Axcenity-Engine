@@ -11,6 +11,10 @@ tags: [history]
 
 Architecture-level changes, newest first. Not every commit: the ones that changed how the engine is built, how it performs, or a decision. Git history (`git log --first-parent origin/main`) and PR descriptions have the rest.
 
+## 2026-11-30
+
+- **Terrain macro variation** (realism pass RP4): TerrainLayer `MacroVariation` drifts each layer's colour and roughness in large patches (`docs/terrain.md`).
+
 ## 2026-11-29
 
 - **Specular occlusion and specular anti-aliasing** (realism pass RP3): Lagarde's specular occlusion in place of multiplying reflections by AO; roughness widened by the normals' spread (Kaplanyan, Toksvig) (`docs/rendering/reflections.md`).

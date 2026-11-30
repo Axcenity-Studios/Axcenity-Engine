@@ -2683,6 +2683,9 @@ impl ClassName {
                 ("Triplanar", Value::Bool(false)),
                 // 0 to 1: mixes in a larger, turned copy so repeats show less.
                 ("AntiTiling", Value::Number(0.3)),
+                // 0 to 1: its colour and roughness drift in large patches,
+                // so a field isn't one flat tone.
+                ("MacroVariation", Value::Number(0.3)),
                 // 0 to 1: how sharply layers meet where it has a HeightMap.
                 ("HeightBlend", Value::Number(0.5)),
                 // The automatic rule: where this layer covers the layers

@@ -759,6 +759,7 @@ fn terrain_layer(layer: &Instance, assets: &Assets, index: usize) -> TerrainLaye
         rotation_degrees: number("TextureRotation", 0.0),
         triplanar: flag("Triplanar"),
         anti_tiling: number("AntiTiling", 0.3).clamp(0.0, 1.0),
+        macro_variation: number("MacroVariation", 0.3).clamp(0.0, 1.0),
         height_blend: number("HeightBlend", 0.5).clamp(0.0, 1.0),
         debug_color: DEBUG_COLORS[index % MAX_TERRAIN_LAYERS],
     }

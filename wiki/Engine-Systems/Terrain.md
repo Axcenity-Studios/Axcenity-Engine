@@ -53,6 +53,8 @@ Since 2026-11-27 a landscape can be **tiles**: several Terrains of the same size
 
 Since PW3, world presets (`.axworld`, `project/src/world_presets.rs`) save and restore a whole setup: generator settings, the layers, biomes and rules (as prefab JSON, heights scaled to the target terrain) and the water. Six are built in (the editor makes them from its presets); a project's own live in `presets/`.
 
+Since 2026-11-29 (realism pass RP4) each TerrainLayer has `MacroVariation` (0 to 1, default 0.3): `terrain.wgsl`'s `macro_drift` shifts the layer's brightness, saturation and roughness in world-space noise patches about 90 and 25 studs across, so a large field of one layer isn't one flat tone at a distance. `AXCENITY_NO_TERRAIN_COLOUR` turns it off for A/B checks. (Its first build also had `AntiTiling`'s turned copy bring its height, roughness and occlusion along; that tap was most of its 0.26 ms in Desert Homestead's crane view and was dropped.) Old worlds get the default 0.3, so their ground changes a little.
+
 ```mermaid
 flowchart LR
   SR[ScatterRule children] --> TS[procedural::terrain_scatter<br/>per chunk, hash grid]
@@ -64,7 +66,7 @@ flowchart LR
 
 ## Performance
 
-**Measured** (scatter rules, cloud container, release): a 2,048-stud forest of 348,428 plants in 1,024 chunks places in 122 ms, costs 0.06 ms a frame idle, and a sculpt stroke remakes 16 chunks in 2.4 ms (`bench_forest_on_a_2048_stud_terrain`). **Measured** (rendering baseline, RX 9070 XT): a 2,048-stud terrain with 20,000 plants was CPU-bound (5,135 draw calls, `ScenePipeline::draw` 12 ms) before culling and foliage cull distances; foliage cull distances by kind (grass 120 studs, flowers 150, bushes 300, trees 800) and shadow reach (35%) followed. **Measured** (owner's biome patches): two scanned oaks are about half the triangles (project memory).
+**Measured** (scatter rules, cloud container, release): a 2,048-stud forest of 348,428 plants in 1,024 chunks places in 122 ms, costs 0.06 ms a frame idle, and a sculpt stroke remakes 16 chunks in 2.4 ms (`bench_forest_on_a_2048_stud_terrain`). **Measured** (rendering baseline, RX 9070 XT): a 2,048-stud terrain with 20,000 plants was CPU-bound (5,135 draw calls, `ScenePipeline::draw` 12 ms) before culling and foliage cull distances; foliage cull distances by kind (grass 120 studs, flowers 150, bushes 300, trees 800) and shadow reach (35%) followed. **Expected** (RP4): macro variation is arithmetic on noise in the terrain shader plus one more surface-map sample per layer where `AntiTiling` is on, well under 0.1 ms at 1440p; PC numbers pending. **Measured** (owner's biome patches): two scanned oaks are about half the triangles (project memory).
 
 ## Testing
 
