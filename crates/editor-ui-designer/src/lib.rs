@@ -35,6 +35,8 @@ mod anchor_handles;
 mod anchors;
 pub mod arrange;
 mod artboard;
+mod component_palette;
+pub mod components;
 pub use artboard::sketch;
 pub mod bevel;
 mod event_graph;
@@ -64,6 +66,7 @@ pub mod ui_handles;
 
 pub use anchors::Pin;
 pub use arrange::UiClipboard;
+pub use component_palette::ComponentItem;
 pub use event_graph::{DesignerTab, GraphPane, LivePreview};
 #[cfg(any(test, feature = "test-support"))]
 pub use fold::Section;
@@ -332,6 +335,16 @@ pub enum DesignerAction {
     },
     /// Opens the script at `path` with the cursor on `line`.
     OpenScript { path: String, line: usize },
+    /// Puts a UI kit component (`components.rs`, named `name`) in
+    /// `parent`, pasted from `clipboard`, as one undo step. With `theme`,
+    /// that ScreenGui gets that Theme in the same step, because nothing
+    /// above `parent` had one and the component would show unstyled.
+    InsertComponent {
+        parent: InstanceId,
+        name: String,
+        clipboard: UiClipboard,
+        theme: Option<(InstanceId, String)>,
+    },
 }
 
 /// The action that sets `property` for `id` in `state`: in its own `#Id`
@@ -528,6 +541,10 @@ pub struct UiDesigner {
     /// The rule sets of the `.css` file last imported in Styles, with its
     /// file name, until put away.
     imported_styles: Option<(String, Vec<axcenity_ui::RuleSet>)>,
+    /// The tone and size picked in Components for the next one put in.
+    look: components::Look,
+    /// The left panel shows Components instead of the Elements palette.
+    show_components: bool,
 }
 
 impl Default for UiDesigner {
@@ -591,6 +608,8 @@ impl Default for UiDesigner {
             new_language: String::new(),
             new_key: String::new(),
             imported_styles: None,
+            look: components::Look::default(),
+            show_components: false,
         }
     }
 }
@@ -1057,7 +1076,7 @@ impl UiDesigner {
                 .id_salt("ui designer panels")
                 .auto_shrink([false, false])
                 .show(ui, |ui| {
-                    self.palette(ui, scene, gui, &mut actions);
+                    self.elements_or_components(ui, scene, gui, &mut actions);
                     ui.separator();
                     self.hierarchy(ui, scene, gui, &mut actions);
                     ui.separator();
@@ -1076,7 +1095,7 @@ impl UiDesigner {
                     .id_salt("ui designer left")
                     .auto_shrink([false, false])
                     .show(ui, |ui| {
-                        self.palette(ui, scene, gui, &mut actions);
+                        self.elements_or_components(ui, scene, gui, &mut actions);
                         ui.separator();
                         self.hierarchy(ui, scene, gui, &mut actions);
                     });

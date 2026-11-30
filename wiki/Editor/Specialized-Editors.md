@@ -4,7 +4,7 @@ type: system
 status: current
 implementation: implemented
 crates: [editor, mesh_edit, anim, blocks, ui]
-source: [crates/editor-model-studio/src/lib.rs, crates/editor/src/animation.rs, crates/editor/src/sequencer.rs, crates/editor/src/movie.rs, crates/editor/src/movie/job.rs, crates/editor/src/movie/encode.rs, crates/editor/src/app/movie.rs, crates/editor-ui-designer/src/lib.rs, crates/editor/src/material_editor.rs, crates/editor/src/material_graph.rs, crates/editor/src/block_editor.rs, crates/editor-node-graph/src/lib.rs, crates/editor/src/behavior_tree.rs, crates/editor/src/dialogue_editor.rs, crates/editor/src/data_table.rs, crates/editor/src/terrain_studio.rs, crates/editor/src/scatter_pane.rs, crates/editor/src/app/scatter_pane.rs, crates/editor/src/effect_editor.rs, crates/editor/src/tree_studio.rs, crates/editor/src/app/trees.rs, crates/procedural/src/tree/looks.rs]
+source: [crates/editor-model-studio/src/lib.rs, crates/editor-ui-designer/src/components.rs, crates/editor/src/animation.rs, crates/editor/src/sequencer.rs, crates/editor/src/movie.rs, crates/editor/src/movie/job.rs, crates/editor/src/movie/encode.rs, crates/editor/src/app/movie.rs, crates/editor-ui-designer/src/lib.rs, crates/editor/src/material_editor.rs, crates/editor/src/material_graph.rs, crates/editor/src/block_editor.rs, crates/editor-node-graph/src/lib.rs, crates/editor/src/behavior_tree.rs, crates/editor/src/dialogue_editor.rs, crates/editor/src/data_table.rs, crates/editor/src/terrain_studio.rs, crates/editor/src/scatter_pane.rs, crates/editor/src/app/scatter_pane.rs, crates/editor/src/effect_editor.rs, crates/editor/src/tree_studio.rs, crates/editor/src/app/trees.rs, crates/procedural/src/tree/looks.rs]
 docs: [docs/editor/model-studio.md, docs/editor/import.md, docs/project/sequences.md, docs/editor/movie.md, docs/ui.md, docs/editor/assets.md, docs/scripting/blocks.md, docs/scripting/graphs.md, docs/terrain.md, docs/editor/scatter.md, docs/editor/building.md, docs/research/usability/usability-audit.md]
 verified: 2026-11-23
 verified_commit: 428a3e9f
@@ -71,7 +71,7 @@ Foliage T5b (2026-11-30), after Paul found Insert > Tree gave only an oak he cou
 
 ## UI Designer
 
-Lays one ScreenGui out on an artboard (`ui::layout_artboard`), with several selected, drag-to-reparent in the Hierarchy, X/Y/W/H boxes and a beginner-first inspector (usability PRs #44, #48, #52). Its Event Graph tab compiles to the ScreenGui's `EventGraph` LocalScript ([Blocks and graphs](../Engine-Systems/Blocks-and-Graphs.md)).
+Lays one ScreenGui out on an artboard (`ui::layout_artboard`), with several selected, drag-to-reparent in the Hierarchy, X/Y/W/H boxes and a beginner-first inspector (usability PRs #44, #48, #52). Its Components list (`components.rs`, `component_palette.rs`) picks the ScreenGui's UI kit Theme and inserts the kit's ready-made components, each built in a world of its own and pasted as a `UiClipboard` (one undo step that also themes an unthemed ScreenGui). Its Event Graph tab compiles to the ScreenGui's `EventGraph` LocalScript ([Blocks and graphs](../Engine-Systems/Blocks-and-Graphs.md)).
 
 ## Terrain Studio
 
