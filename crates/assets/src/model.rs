@@ -150,6 +150,14 @@ pub struct Model {
 }
 
 impl Model {
+    /// Whether it's a plant with leaves ([`ModelMaterial::is_leaf`]): a
+    /// tree's or a bush's crown, which rain and snow fall partly through.
+    pub fn has_leaves(&self) -> bool {
+        self.primitives
+            .iter()
+            .any(|primitive| primitive.material.is_leaf())
+    }
+
     /// A model of `primitives` (see [`Primitive::new`]), fitted into the
     /// 1×1×1 cube as a loaded one is, without simpler copies: one being
     /// edited changes too often to simplify.
@@ -855,6 +863,22 @@ impl Default for ModelMaterial {
 }
 
 impl ModelMaterial {
+    /// Whether it's a plant's leaves: it flutters, lets light through or
+    /// carries a plant's packed data, as a generated tree's and a marked
+    /// file's leaves do, or it's a cut-out named for leaves (`leaf`,
+    /// `leaves`, `foliage`, `needle`), as most plant files' are. Rain and
+    /// snow fall partly through what's made of them.
+    pub fn is_leaf(&self) -> bool {
+        if self.flutter > 0.0 || self.translucency > 0.0 || self.foliage_data {
+            return true;
+        }
+        let name = self.name.to_ascii_lowercase();
+        matches!(self.alpha_mode, AlphaMode::Mask { .. })
+            && ["leaf", "leaves", "foliage", "needle"]
+                .iter()
+                .any(|word| name.contains(word))
+    }
+
     /// True if it has any texture, so it needs texture coordinates.
     pub fn has_textures(&self) -> bool {
         self.base_color_texture.is_some()

@@ -13,8 +13,11 @@ Architecture-level changes, newest first. Not every commit: the ones that change
 
 ## 2026-11-30
 
+- **Scripting coverage** (SC1, `docs/research/scripting-coverage.md`): an audit of what the editor controls against what scripts can reach (every Instance property already was; the gaps are actions such as terrain edits and weather presets); `UserGameSettings` gains every remaining `graphics.json` override (texture budget, ray tracing distance and shadow resolution, shadow LOD, screen-space reflections, camera reflection probe, dynamic resolution's scales).
 - **Terrain macro variation** (realism pass RP4): TerrainLayer `MacroVariation` drifts each layer's colour and roughness in large patches (`docs/terrain.md`).
 - **The camera's reflection probe** (realism pass RP5): a reflection probe that follows the camera, one 128² face of its cube drawn a frame inside the main renderer with the frame's own meshes, textures and pipelines (no second scene), reflected wherever no baked probe's box is; on at Ultra (`camera_reflection_probe`, `docs/rendering/sky.md`).
+
+- **Rain, snow and footprints under trees and at edges**: the weather's sky rays pass through plants' crowns (`RayHit::leaves`), so the ground under trees gets some rain, thin patchy snow, fewer drops and drips from the leaves; partial snow and wetness lie in ragged patches instead of an even grey coat; rain thins across a WeatherVolume's `BlendDistance`; a foot prints only while it bears weight, where it was planted, and terrain corners sink only where the ground is trodden (`docs/rendering/weather.md`).
 
 ## 2026-11-29
 
