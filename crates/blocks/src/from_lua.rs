@@ -17,8 +17,9 @@ use crate::{
     ATMOSPHERE_NUMBERS, Block, BlockKind, BlockScript, BlockShape, CAMERA_TYPES, Comparison,
     EASING_DIRECTIONS, EASING_STYLES, Expression, GRAPHICS_NUMBERS, GRAPHICS_OPTIONS,
     GRAPHICS_QUALITIES, GRAPHICS_SWITCHES, LIGHTING_PROPERTIES, LogicOp, MATERIALS, MathFunction,
-    MathOp, ObjectRef, PRESET, SIGNAL_METHODS, TONE_MAPPINGS, TableField, binary_priority,
-    block_lua, expression_lua, graphics_choices, needs_brackets, translate,
+    MathOp, ObjectRef, PRESET, SIGNAL_METHODS, TERRAIN_AREA_EDITS, TERRAIN_SHAPES, TONE_MAPPINGS,
+    TableField, WEATHER_PRESETS, binary_priority, block_lua, expression_lua, graphics_choices,
+    needs_brackets, translate,
 };
 
 /// The services blocks get with `game:GetService`, which the translation
@@ -1508,6 +1509,9 @@ impl<'a> Converter<'a> {
         if let Some(layer) = self.layer_call(call, scope) {
             return Some(layer);
         }
+        if let Some(world) = self.world_call(call, scope) {
+            return Some(world);
+        }
         match &call.kind {
             ExprKind::Call(function, args) => {
                 if self.is_field(function, "task", "wait")
@@ -1878,6 +1882,77 @@ impl<'a> Converter<'a> {
             data_layer: data_layer.clone(),
             active: self.expression(active, scope),
         })
+    }
+
+    /// `Lighting.Weather:ApplyPreset("Storm", 20)`,
+    /// `Lighting:TransitionToPreset(name, 5)` and
+    /// `workspace:FindFirstChildOfClass("Terrain"):Raise(position, radius, amount)`.
+    fn world_call(&self, call: &Expr, scope: Scope) -> Option<BlockKind> {
+        let ExprKind::Method(object, method, args) = &call.kind else {
+            return None;
+        };
+        // Lighting.Weather:ApplyPreset("Storm"[, seconds])
+        if method == "ApplyPreset"
+            && let ExprKind::Field(lighting, child) = &object.kind
+            && child == "Weather"
+            && self.is_service(lighting, "Lighting")
+        {
+            let (preset, duration) = match args.as_slice() {
+                [preset] => (preset, None),
+                [preset, seconds] => (preset, Some(seconds)),
+                _ => return None,
+            };
+            let ExprKind::Str(preset) = &preset.kind else {
+                return None;
+            };
+            if !WEATHER_PRESETS.contains(&preset.as_str()) {
+                return None;
+            }
+            return Some(BlockKind::ApplyWeatherPreset {
+                preset: preset.clone(),
+                duration: duration.map(|seconds| self.expression(seconds, scope)),
+            });
+        }
+        // Lighting:TransitionToPreset(name[, seconds])
+        if method == "TransitionToPreset" && self.is_service(object, "Lighting") {
+            let (preset, duration) = match args.as_slice() {
+                [preset] => (preset, None),
+                [preset, seconds] => (preset, Some(seconds)),
+                _ => return None,
+            };
+            return Some(BlockKind::TransitionEnvironment {
+                preset: self.expression(preset, scope),
+                duration: duration.map(|seconds| self.expression(seconds, scope)),
+            });
+        }
+        // workspace:FindFirstChildOfClass("Terrain"):<edit>(...)
+        let ExprKind::Method(workspace, find, class) = &object.kind else {
+            return None;
+        };
+        if find != "FindFirstChildOfClass"
+            || !matches!(&workspace.kind, ExprKind::Name(name) if name == "workspace")
+            || !matches!(class.as_slice(), [Expr { kind: ExprKind::Str(class), .. }] if class == "Terrain")
+        {
+            return None;
+        }
+        match args.as_slice() {
+            [position, radius, amount] if TERRAIN_SHAPES.contains(&method.as_str()) => {
+                Some(BlockKind::ShapeTerrain {
+                    operation: method.clone(),
+                    position: self.expression(position, scope),
+                    radius: self.expression(radius, scope),
+                    amount: self.expression(amount, scope),
+                })
+            }
+            [position, radius] if TERRAIN_AREA_EDITS.contains(&method.as_str()) => {
+                Some(BlockKind::EditTerrainArea {
+                    operation: method.clone(),
+                    position: self.expression(position, scope),
+                    radius: self.expression(radius, scope),
+                })
+            }
+            _ => None,
+        }
     }
 
     /// `TextChatService:SendMessage(text)` and `DisplaySystemMessage(text)`.
