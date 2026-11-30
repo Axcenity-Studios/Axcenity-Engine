@@ -1333,6 +1333,8 @@ pub(crate) enum Opens {
     StateMachine,
     /// Something in the scene: selected and framed in the viewport.
     View,
+    /// A Camera: selected, and the Scene view looks through it.
+    Camera,
     /// Nothing of its own, such as a Folder or a service.
     Nothing,
 }
@@ -1340,7 +1342,7 @@ pub(crate) enum Opens {
 impl Opens {
     /// Whether it opens a tab of its own (rather than showing in the scene).
     pub(crate) fn is_editor(&self) -> bool {
-        !matches!(self, Opens::View | Opens::Nothing)
+        !matches!(self, Opens::View | Opens::Camera | Opens::Nothing)
     }
 }
 
@@ -1370,6 +1372,7 @@ pub(crate) fn opens_with(world: &World, id: InstanceId) -> Opens {
     match class {
         ClassName::Animation => return text("Clip").map_or(Opens::Nothing, Opens::Clip),
         ClassName::Animator if text("StateMachine").is_some() => return Opens::StateMachine,
+        ClassName::Camera => return Opens::Camera,
         _ => {}
     }
     if scene_bounds(world, id).is_some() {
