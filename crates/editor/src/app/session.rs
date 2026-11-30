@@ -1121,6 +1121,7 @@ impl EditorApp {
         self.mixer.record(&levels, seconds);
         session.set_audio_monitor(self.mixer.monitor.clone());
         let kicked = session.server_mut().take_kicked();
+        let leaves = session.server_mut().take_leave_request();
         match frame {
             Ok(Some(moved)) => self
                 .viewport
@@ -1132,6 +1133,13 @@ impl EditorApp {
         if let Some(reason) = kicked {
             self.output
                 .warning(format!("The game kicked the player: {reason}"));
+            self.stop();
+            return;
+        }
+        // `GuiService:LeaveGame()` (the game menu's Leave) ends Play, as
+        // the game would close.
+        if leaves {
+            self.output.info("The game menu's Leave ended Play.");
             self.stop();
             return;
         }
@@ -1153,6 +1161,7 @@ impl EditorApp {
         let Some(line) = &mut self.chat_typing else {
             let opens = !editing
                 && self.focused_text.is_none()
+                && !session.menu_open()
                 && events.iter().any(|event| {
                     matches!(
                         event,
