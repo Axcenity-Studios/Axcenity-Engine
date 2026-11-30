@@ -66,7 +66,7 @@ const ROUND: f32 = 0.24;
 const ROUND_STEPS: usize = 3;
 /// The faces' names, in points across at [`HALF`] from the eye, before
 /// perspective; a long name is made smaller to fit its face.
-const LABEL_SIZE: f32 = 11.0;
+const LABEL_SIZE: f32 = theme::type_scale::SMALL;
 /// A face is named while it faces the camera at least this much.
 const LABEL_FACING: f32 = 0.12;
 /// How long a click on the cube takes to swing the camera round, in seconds.
@@ -551,7 +551,7 @@ pub(super) fn paint(ui: &egui::Ui, rect: egui::Rect, forward: Vec3, hovered: Opt
             at,
             egui::Align2::CENTER_CENTER,
             name,
-            egui::FontId::new(9.0, theme::medium_family()),
+            egui::FontId::new(theme::type_scale::MICRO, theme::medium_family()),
             egui::Color32::WHITE,
         );
     }
@@ -587,7 +587,7 @@ pub(super) fn paint(ui: &egui::Ui, rect: egui::Rect, forward: Vec3, hovered: Opt
         home,
         egui::Align2::CENTER_CENTER,
         icons::HOUSE,
-        egui::FontId::proportional(12.0),
+        egui::FontId::proportional(theme::size::ICON_SMALL),
         if lit {
             palette.accent_text
         } else {

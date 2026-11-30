@@ -152,7 +152,7 @@ pub use input::{KeyEvent, PromptInput};
 pub use instance::LuaInstance;
 pub use lent::{WorldMut, WorldRef, world as lent_world, world_mut as lent_world_mut};
 pub use levels::Levels;
-pub use network::{LanGame, NetworkRequest};
+pub use network::{JoinInfo, LanGame, NetworkRequest};
 pub use profile::{FunctionCost, ScriptProfile, WorkCost, WorkKind};
 pub use prompt::ShownPrompt;
 pub use remote::{Loopback, MAX_TABLE_DEPTH, Message, MessageKind, RemoteValue, Transport};
@@ -530,6 +530,21 @@ impl ScriptRuntime {
     /// Bytes the Lua heaps of both sides hold now, for the editor's profiler.
     pub fn used_memory(&self) -> usize {
         self.server.lua.used_memory() + self.client.lua.used_memory()
+    }
+
+    /// Game seconds until the soonest timed `task.wait(n)` or
+    /// `task.delay(n)` on either side is due, or `None` while none waits
+    /// (`Scheduler::seconds_to_next`: waits for the next frame are left
+    /// out). A dedicated server resting at its idle rate wakes for it, so
+    /// a timed task is no later than at the tick rate (performance
+    /// initiative PI-1b).
+    pub fn seconds_to_next_task(&self) -> Option<f64> {
+        let server = scheduler::seconds_to_next(&self.server.lua);
+        let client = scheduler::seconds_to_next(&self.client.lua);
+        match (server, client) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (a, b) => a.or(b),
+        }
     }
 
     /// MeshParts `workspace:Raycast` collides as, matching physics, and the

@@ -4,7 +4,7 @@ type: system
 status: current
 implementation: implemented
 crates: [scene]
-source: [crates/scene/src/lib.rs, crates/scene/src/draw_list.rs, crates/scene/src/draw_list/lights.rs, crates/scene/src/draw_list/materials.rs, crates/scene/src/retained.rs, crates/scene/src/mesh_cache.rs, crates/scene/src/terrain.rs, crates/scene/src/streaming.rs, crates/scene/src/pick.rs, crates/scene/src/particles/collisions.rs, crates/scene/src/particles.rs, crates/scene/src/preload.rs, crates/scene/src/surfaces.rs]
+source: [crates/scene/src/lib.rs, crates/scene/src/draw_list.rs, crates/scene/src/draw_list/lights.rs, crates/scene/src/draw_list/materials.rs, crates/scene/src/retained.rs, crates/scene/src/still_groups.rs, crates/scene/src/mesh_cache.rs, crates/scene/src/terrain.rs, crates/scene/src/streaming.rs, crates/scene/src/pick.rs, crates/scene/src/particles/collisions.rs, crates/scene/src/particles.rs, crates/scene/src/preload.rs, crates/scene/src/surfaces.rs]
 docs: [docs/rendering/pipeline.md, docs/rendering/performance.md, docs/architecture/streaming.md, crates/scene/CLAUDE.md]
 verified: 2026-11-12
 verified_commit: e1eea07
@@ -62,7 +62,7 @@ flowchart LR
 | M4 retained items | `bench_build_10000_parts` all still 6.4–8.0 → 1.2–1.5 ms; S10k player Draw list 12.9 → 4.3–4.4 ms (cloud container) |
 | What's left | Copying every kept item each frame (~1.2 ms per 10,000 parts) |
 
-Next step (report section 5.2, **not done**): spatial `ItemChunk`s for still, anchored parts so whole cells skip the copy, then remove the from-scratch path.
+Still parts in shared groups (PI-16, player only): a part unchanged for 30 frames joins its 32-stud square's `ItemChunk` (`still_groups.rs`), shared between frames so a frame copies none of its items, and leaves when the revision log, the tree, streaming, a blend or a pose says it may have changed (`docs/rendering/performance.md`). Left: removing the from-scratch path.
 
 ## Development guidance
 

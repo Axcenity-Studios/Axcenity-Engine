@@ -441,7 +441,7 @@ impl LipSyncEditor {
                 } else {
                     "The sound can't be read"
                 },
-                egui::FontId::proportional(12.0),
+                egui::FontId::proportional(theme::type_scale::SMALL),
                 palette.text_weak,
             );
         }
@@ -475,7 +475,7 @@ impl LipSyncEditor {
                     block.left_center() + egui::vec2(3.0, 0.0),
                     egui::Align2::LEFT_CENTER,
                     &key.viseme,
-                    egui::FontId::proportional(11.0),
+                    egui::FontId::proportional(theme::type_scale::SMALL),
                     color,
                 );
             }

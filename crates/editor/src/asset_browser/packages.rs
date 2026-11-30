@@ -458,6 +458,7 @@ impl AssetBrowser {
             tile
         };
         let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click_and_drag());
+        crate::widgets::describe(&response, egui::WidgetType::Button, None, &package.name);
         let id = response.id;
         let global = !package.character && self.is_global(&package.model.path);
         let response = response.on_hover_text(if package.character {
@@ -650,7 +651,7 @@ impl AssetBrowser {
                 ghost.center(),
                 egui::Align2::CENTER_CENTER,
                 AssetKind::Model.icon(),
-                egui::FontId::proportional(28.0),
+                egui::FontId::proportional(theme::size::ICON_XL),
                 color,
             );
             ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);

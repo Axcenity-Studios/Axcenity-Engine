@@ -780,6 +780,7 @@ dependencies = [
  "axcenity-convert",
  "axcenity-cook",
  "axcenity-core",
+ "axcenity-editor-advisor",
  "axcenity-editor-benchmark",
  "axcenity-editor-kit",
  "axcenity-editor-model-studio",
@@ -838,6 +839,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "axcenity-editor-advisor"
+version = "0.3.0-alpha.1"
+dependencies = [
+ "axcenity-assets",
+ "axcenity-core",
+ "axcenity-editor-kit",
+ "axcenity-physics",
+ "axcenity-render",
+ "axcenity-workspace-hack",
+ "eframe",
+]
+
+[[package]]
 name = "axcenity-editor-benchmark"
 version = "0.3.0-alpha.1"
 dependencies = [
@@ -845,6 +859,7 @@ dependencies = [
  "axcenity-assets",
  "axcenity-core",
  "axcenity-editor-kit",
+ "axcenity-perf-report",
  "axcenity-render",
  "axcenity-scene",
  "axcenity-workspace-hack",
@@ -1024,6 +1039,7 @@ dependencies = [
  "axcenity-physics",
  "axcenity-relay",
  "axcenity-script",
+ "axcenity-steam",
  "axcenity-workspace-hack",
  "log",
  "postcard",
@@ -1091,6 +1107,7 @@ dependencies = [
  "axcenity-scene",
  "axcenity-script",
  "axcenity-sim",
+ "axcenity-steam",
  "axcenity-ui",
  "axcenity-workspace-hack",
  "env_logger",
@@ -1100,6 +1117,7 @@ dependencies = [
  "pollster 0.4.0",
  "profiling",
  "serde_json",
+ "wgpu",
  "winit",
 ]
 
@@ -1308,6 +1326,15 @@ dependencies = [
  "axcenity-script",
  "axcenity-workspace-hack",
  "profiling",
+]
+
+[[package]]
+name = "axcenity-steam"
+version = "0.3.0-alpha.1"
+dependencies = [
+ "axcenity-workspace-hack",
+ "libloading",
+ "log",
 ]
 
 [[package]]

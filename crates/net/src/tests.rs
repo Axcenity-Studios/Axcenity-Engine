@@ -8,6 +8,7 @@ use axcenity_script::{OutputKind, ScriptRuntime};
 
 use super::*;
 use crate::handshake::unique_name;
+use axcenity_script::JoinInfo;
 
 /// One running copy of a game: its world, scripts and network.
 struct Game {
@@ -714,4 +715,96 @@ fn a_wrong_code_or_fingerprint_is_refused_with_why() {
         .join(&mut lost.world, &mut lost.scripts, &code, None)
         .unwrap_err();
     assert!(err.contains("which relay"), "{err}");
+}
+
+/// A LocalScript that prints what `GetJoinInfo` returns each time
+/// `JoinInfoChanged` fires.
+const JOIN_INFO_SCRIPT: &str = r#"local network = game:GetService("NetworkService")
+network.JoinInfoChanged:Connect(function()
+    local info = network:GetJoinInfo()
+    print("join info: " .. tostring(info.Address) .. " " .. tostring(info.Link)
+        .. " " .. tostring(info.Code) .. " " .. tostring(info.PublicAddress))
+end)"#;
+
+#[test]
+fn a_host_tells_its_scripts_what_players_join_with() {
+    let mut host = Game::new("1.0", 47938);
+    host.start("scripts/menu.client.lua", JOIN_INFO_SCRIPT);
+    let port = host.host_udp();
+    host.frame();
+    let info = host.network.join_info();
+    let address = info.address.clone().expect("an address");
+    assert!(address.ends_with(&format!(":{port}")), "{address}");
+    let fingerprint = host.network.fingerprint().unwrap();
+    assert_eq!(
+        info.link.as_deref(),
+        Some(crate::join_link(&address, &fingerprint).as_str())
+    );
+    assert_eq!(info.code, None);
+    assert!(
+        host.said(&format!(
+            "join info: {address} axcenity://join/{address}#{fingerprint} nil nil"
+        )),
+        "{:?}",
+        host.output
+    );
+
+    // The link joins.
+    let mut joiner = Game::new("1.0", 47939);
+    joiner
+        .network
+        .join(
+            &mut joiner.world,
+            &mut joiner.scripts,
+            info.link.as_deref().unwrap(),
+            None,
+        )
+        .unwrap();
+    run_until(&mut host, &mut joiner, "the join by link", |a, b| {
+        a.players().len() == 2 && b.players().len() == 2
+    });
+    // A joined device hosts nothing, so it has nothing to show.
+    assert_eq!(joiner.network.join_info(), JoinInfo::default());
+
+    // Stopping empties it, and the script hears so.
+    host.network.disconnect(&mut host.world, &mut host.scripts);
+    host.frame();
+    assert!(host.said("join info: nil nil nil nil"), "{:?}", host.output);
+}
+
+#[test]
+fn a_lan_host_has_an_address_but_no_link() {
+    let mut host = Game::new("1.0", 47940);
+    host.network.set_secure(false);
+    let port = host.host_udp();
+    host.frame();
+    let info = host.network.join_info();
+    assert!(info.address.unwrap().ends_with(&format!(":{port}")));
+    assert_eq!(info.link, None);
+}
+
+#[test]
+fn a_relayed_host_shows_its_code_and_a_link_through_the_relay() {
+    let (_relay, address, host) = relayed_host(47942);
+    let code = host.network.join_code().unwrap().to_owned();
+    let fingerprint = host.network.fingerprint().unwrap();
+    let info = host.network.join_info();
+    assert_eq!(
+        info.code.as_deref(),
+        Some(format!("{}-{}", &code[..3], &code[3..]).as_str())
+    );
+    assert_eq!(
+        info.link,
+        Some(crate::join_link(&format!("{address}/{code}"), &fingerprint))
+    );
+}
+
+#[test]
+fn hosting_in_memory_has_nothing_to_join_with() {
+    let mut host = Game::new("1.0", 47943);
+    let _own = host
+        .network
+        .host_in_memory(&mut host.world, &mut host.scripts, true);
+    host.frame();
+    assert_eq!(host.network.join_info(), JoinInfo::default());
 }

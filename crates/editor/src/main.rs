@@ -20,6 +20,7 @@ use axcenity_editor_kit::{
     color_palette, css_syntax, lua_syntax, responsive, screen, wheel, widgets,
 };
 // Panel families in crates of their own, under their old module names.
+use axcenity_editor_advisor as advisor;
 use axcenity_editor_benchmark as graphics_benchmark;
 use axcenity_editor_model_studio as model_studio;
 use axcenity_editor_node_graph as node_graph;

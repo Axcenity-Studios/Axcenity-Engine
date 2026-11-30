@@ -59,6 +59,13 @@ const CAMERA_BLEND_SPACINGS: f32 = 2.0;
 /// Stands for the camera's grids among the bakes' keys (minus each grid's
 /// place).
 const CAMERA_KEY: u64 = u64::MAX;
+/// Places kept for what the camera's grids' rays find (`cache_slot`):
+/// every probe of all four.
+const CAMERA_SLOTS: u32 =
+    CAMERA_SPACINGS.len() as u32 * CAMERA_PROBES[0] * CAMERA_PROBES[1] * CAMERA_PROBES[2];
+/// Places for what probes' rays find, the camera's and then a bake's
+/// (`cache_slot`); a bake's probes past these are traced each time.
+pub(super) const CACHED_PROBES: u32 = CAMERA_SLOTS + 2048;
 /// A probe with nothing in it yet: unusable until it's traced.
 const UNTRACED: ProbeTexels = [[0.0, 0.0, 0.0, 2.0], [0.0; 4], [0.0; 4], [0.0; 4]];
 
@@ -503,6 +510,71 @@ impl LightProbes {
         None
     }
 
+    /// Calls `each` with the index, place in the world and cache slot
+    /// (`cache_slot`) of every probe that has a slot, in the buffer's order.
+    pub(super) fn cached_probes(&self, mut each: impl FnMut(u32, Vec3, u32)) {
+        let mut first = 0;
+        for grid in &self.grids {
+            let count: u32 = grid.counts.iter().product();
+            for index in first..first + count {
+                let Some(slot) = self.cache_slot(index) else {
+                    // A bake past the cache's room: so are the rest of it.
+                    break;
+                };
+                if let Some(point) = self.point(index) {
+                    each(index, point, slot);
+                }
+            }
+            first += count;
+        }
+    }
+
+    /// Where probe `index` of the buffer keeps what its rays found, for ray
+    /// traced GI to relight it from (`ray_gi.rs`), if it has a place: one of
+    /// [`CACHED_PROBES`]. A camera grid's probe has the place of the world
+    /// cell it stands in, wrapped round the grid's size, so a probe keeps
+    /// its place as the grid moves past it, and the one moving in takes the
+    /// place of the one left behind. A bake's probes follow, by their order,
+    /// as many as there's room for.
+    pub(super) fn cache_slot(&self, mut index: u32) -> Option<u32> {
+        let cascades: &[Cascade] = self.camera.as_ref().map_or(&[], |probes| &probes.cascades);
+        let per_grid = camera_probe_count();
+        let coarser_from = self.grids.len().saturating_sub(cascades.len());
+        let mut baked_before = 0;
+        for (place, grid) in self.grids.iter().enumerate() {
+            let [x, y, z] = grid.counts;
+            let count = x * y * z;
+            if index >= count {
+                index -= count;
+                if place > 0 || cascades.is_empty() {
+                    baked_before += count;
+                }
+                continue;
+            }
+            let cascade = match (place, cascades.is_empty()) {
+                (_, true) => None,
+                (0, false) => Some(0),
+                (place, false) if place > coarser_from => Some(place - coarser_from),
+                _ => None,
+            };
+            let Some(cascade) = cascade else {
+                let slot = CAMERA_SLOTS + baked_before + index;
+                return (slot < CACHED_PROBES).then_some(slot);
+            };
+            let counts = IVec3::from_array(CAMERA_PROBES.map(|count| count as i32));
+            let at = IVec3::new(
+                (index % x) as i32,
+                (index / x % y) as i32,
+                (index / (x * y)) as i32,
+            );
+            let world = cascades[cascade].cell + at - counts / 2;
+            let wrapped = world.rem_euclid(counts);
+            let flat = wrapped.x + counts.x * (wrapped.y + counts.y * wrapped.z);
+            return Some(cascade as u32 * per_grid + flat as u32);
+        }
+        None
+    }
+
     /// Where the first drawn bake's probes start in the buffer, for tests.
     #[cfg(test)]
     pub(super) fn first_bake(&self) -> Option<u32> {
@@ -787,6 +859,48 @@ mod tests {
         probes.prepare((&device, &queue), &many, Vec3::ZERO, Some(5000.0));
         assert_eq!(probes.uniform(Vec3::ONE).1 as usize, MAX_VOLUMES);
         assert_eq!(probes.count(), 4 * 2048 + 4);
+    }
+
+    #[test]
+    fn a_camera_probe_keeps_its_cache_slot_as_its_grid_moves_past_it() {
+        let Some((device, queue)) = crate::renderer::tests::test_device() else {
+            eprintln!("skipped: no graphics adapter on this machine");
+            return;
+        };
+        let mut small = volume([2, 1, 3], 6);
+        small.center = Vec3::new(100.0, 0.0, 0.0);
+        let mut probes = LightProbes::new(&device);
+        probes.prepare((&device, &queue), &[small.clone()], Vec3::ZERO, Some(50.0));
+        assert_eq!(probes.count(), 2 * 2048 + 6);
+        let slots: Vec<u32> = (0..probes.count())
+            .map(|index| probes.cache_slot(index).unwrap())
+            .collect();
+        // Each grid's probes take each of its places once, and the bake's
+        // come after all the camera's.
+        let mut finest = slots[..2048].to_vec();
+        finest.sort_unstable();
+        assert_eq!(finest, (0..2048).collect::<Vec<_>>());
+        assert_eq!(&slots[2048..2054], &[8192, 8193, 8194, 8195, 8196, 8197]);
+        let mut coarser = slots[2054..].to_vec();
+        coarser.sort_unstable();
+        assert_eq!(coarser, (2048..4096).collect::<Vec<_>>());
+        assert_eq!(probes.cache_slot(probes.count()), None);
+
+        // One spacing along +X: each probe still in the box has its place.
+        let before: Vec<(Vec3, u32)> = (0..2048)
+            .map(|index| (probes.point(index).unwrap(), slots[index as usize]))
+            .collect();
+        probes.prepare((&device, &queue), &[small], Vec3::X * 3.0, Some(50.0));
+        let mut kept = 0;
+        for index in 0..2048 {
+            let point = probes.point(index).unwrap();
+            let slot = probes.cache_slot(index).unwrap();
+            if let Some(&(_, was)) = before.iter().find(|(at, _)| at.abs_diff_eq(point, 1e-3)) {
+                assert_eq!(slot, was, "the probe at {point} keeps its place");
+                kept += 1;
+            }
+        }
+        assert_eq!(kept, 2048 - 128, "all but the row moved into");
     }
 
     #[test]

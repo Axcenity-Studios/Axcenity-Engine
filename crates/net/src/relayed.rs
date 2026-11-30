@@ -254,6 +254,9 @@ pub enum Route {
     Punched(SocketAddr),
     /// Through the relay at this address.
     Relayed(SocketAddr),
+    /// Over Steam (player-hosted SH3): Steam picks direct or its relay
+    /// network.
+    Steam,
 }
 
 /// A token, the socket to use it from, and the way to the host.
