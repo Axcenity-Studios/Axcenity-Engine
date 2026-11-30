@@ -785,8 +785,9 @@ fn advanced_rows(
         ui,
         "Texture quality",
         Cost::Low,
-        "Full filters textures at glancing angles: 0.2 to 0.5 ms at 2560 × 1373 (Desert \
-         Homestead, RX 9070 XT). Lower qualities take less video memory.",
+        "Full filters textures at glancing angles: up to about 0.1 ms at 2560 × 1373 \
+         (Desert Homestead, Overgrown Street, RX 9070 XT). Lower qualities take less video \
+         memory.",
         |ui| {
             choice(
                 ui,
