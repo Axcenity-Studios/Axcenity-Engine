@@ -916,7 +916,7 @@ impl Writer {
                 let char_close = self
                     .open_connect("player.CharacterAdded:Connect(function(character)".to_owned());
                 self.indent += 1;
-                self.line("local _hum = character:FindFirstChildOfClass(\"Humanoid\") or character:FindFirstChildOfClass(\"Health\")");
+                self.line("local _hum = character:FindFirstChildOfClass(\"Avatar\") or character:FindFirstChildOfClass(\"Health\")");
                 self.line("if _hum then");
                 self.indent += 1;
                 let died_close = self.open_connect("_hum.Died:Connect(function()".to_owned());
@@ -3861,7 +3861,7 @@ impl Writer {
             }
             Expression::PlayerIsAlive { player } => {
                 format!(
-                    "(function() local _c = {}.Character local _h = _c and (_c:FindFirstChildOfClass(\"Humanoid\") or _c:FindFirstChildOfClass(\"Health\")) return _h ~= nil and _h.Health > 0 end)()",
+                    "(function() local _c = {}.Character local _h = _c and (_c:FindFirstChildOfClass(\"Avatar\") or _c:FindFirstChildOfClass(\"Health\")) return _h ~= nil and _h.Health > 0 end)()",
                     self.target(player)?
                 )
             }

@@ -143,7 +143,7 @@ impl Game {
         // sockets and sliders). A new project's players wear the human
         // base's description: taking it out gives the default humanoid
         // underneath.
-        let humanoid = world.find_first_child(starter, "Humanoid").unwrap();
+        let humanoid = world.find_first_child(starter, "Avatar").unwrap();
         let kept: Vec<InstanceId> = world.get(humanoid).unwrap().children().to_vec();
         for id in kept {
             if world.get(id).map(|i| i.class())
