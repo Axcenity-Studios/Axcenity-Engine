@@ -330,3 +330,11 @@ fn hash(bytes: &[u8]) -> String {
     }
     format!("{hash:016x}")
 }
+
+#[cfg(test)]
+mod format_pin {
+    #[test]
+    fn the_release_files_list_this_format() {
+        assert_eq!(crate::format_pins::released("mesh_edits"), super::VERSION);
+    }
+}
