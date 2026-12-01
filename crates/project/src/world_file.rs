@@ -525,19 +525,19 @@ fn add_instance(
 /// Reads an attribute's value (see the module docs).
 pub fn json_to_attribute(json: &Json) -> Result<Value, String> {
     const EXPECTED: &str = "expected true or false, a number, a string, or an object with one \
-         field: Vector3, Vector2, Color3, UDim2, CFrame or EnumItem";
+         field: Vector3, Vector2, Color, Span2, Transform or EnumItem";
     match json {
         Json::Bool(b) => Ok(Value::Bool(*b)),
         Json::Number(n) => n.as_f64().map(Value::Number).ok_or(EXPECTED.to_owned()),
         Json::String(s) => Ok(Value::String(s.clone())),
         Json::Object(fields) if fields.len() == 1 => {
             let (kind, inner) = fields.iter().next().expect("one field");
-            let kind = match kind.as_str() {
+            let kind = match axcenity_core::renames::value_type(kind).unwrap_or(kind) {
                 "Vector3" => ValueKind::Vector3,
                 "Vector2" => ValueKind::Vector2,
-                "Color3" => ValueKind::Color3,
-                "UDim2" => ValueKind::UDim2,
-                "CFrame" => ValueKind::CFrame,
+                "Color" => ValueKind::Color3,
+                "Span2" => ValueKind::UDim2,
+                "Transform" => ValueKind::CFrame,
                 "EnumItem" => ValueKind::EnumItem,
                 _ => return Err(EXPECTED.to_owned()),
             };
