@@ -962,7 +962,7 @@ impl SequenceRun {
             set(
                 world,
                 fade,
-                "BackgroundColor3",
+                "BackgroundColor",
                 Value::Color3(Color3::new(r, g, b)),
             );
             let shown = 1.0 - f64::from(cover.clamp(0.0, 1.0));
@@ -1045,7 +1045,7 @@ fn make_overlay(world: &mut World) -> InstanceId {
         set(
             world,
             id,
-            "BackgroundColor3",
+            "BackgroundColor",
             Value::Color3(Color3::new(0.0, 0.0, 0.0)),
         );
         if class == ClassName::TextLabel {

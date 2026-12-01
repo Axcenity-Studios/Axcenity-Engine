@@ -31,6 +31,13 @@ pub fn scratch(name: &str) -> PathBuf {
     folder
 }
 
+/// An empty save folder of its own for a server this test process starts.
+pub fn fresh_saves() -> PathBuf {
+    static COUNT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let n = COUNT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    scratch(&format!("saves-{n}"))
+}
+
 /// Copies the folder `from` to `to`, files and folders inside.
 pub fn copy_folder(from: &Path, to: &Path) {
     std::fs::create_dir_all(to).unwrap();
@@ -97,6 +104,12 @@ pub fn server_with(game: &str, port: u16, arguments: &[&str], envs: &[(&str, &Pa
         .stderr(Stdio::piped());
     for (name, value) in envs {
         command.env(name, value);
+    }
+    // Each server its own saves unless the test shares them on purpose:
+    // one server at a time may use a save folder (EA07-3), and tests never
+    // write to the real data folder.
+    if !envs.iter().any(|(name, _)| *name == "AXCENITY_SAVE_DIR") {
+        command.env("AXCENITY_SAVE_DIR", fresh_saves());
     }
     let mut child = Running(command.spawn().expect("the server starts"));
     let (sender, lines) = mpsc::channel();
