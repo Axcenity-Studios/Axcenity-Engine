@@ -353,9 +353,10 @@ pub(crate) fn write_whole(path: &Path, bytes: &[u8]) -> io::Result<()> {
 /// the file as it is now. Anything else (none, damaged, or from an older
 /// version of the file) is `None`, and the file is decoded instead.
 pub fn read_cooked(project: &Path, relative: &str) -> Option<CookedTexture> {
-    let bytes = fs::read(cooked_path(project, relative)).ok()?;
+    let path = cooked_path(project, relative);
+    let bytes = fs::read(&path).ok()?;
     let (stamp, texture) = decode_cooked(&bytes).ok()?;
-    is_current(project, relative, stamp).then_some(texture)
+    is_current_at(project, relative, stamp, &path).then_some(texture)
 }
 
 /// Whether `relative` has a current cooked copy. Only the cooked file's
@@ -376,8 +377,8 @@ pub fn cooked_format(project: &Path, relative: &str) -> Option<CookedFormat> {
 pub fn cooked_header(project: &Path, relative: &str) -> Option<(CookedFormat, u32, u32)> {
     use std::io::Read;
     let mut start = [0u8; MAGIC.len() + 24 + 12];
-    let read = fs::File::open(cooked_path(project, relative))
-        .and_then(|mut file| file.read_exact(&mut start));
+    let path = cooked_path(project, relative);
+    let read = fs::File::open(&path).and_then(|mut file| file.read_exact(&mut start));
     if read.is_err() || &start[..MAGIC.len()] != MAGIC {
         return None;
     }
@@ -395,7 +396,7 @@ pub fn cooked_header(project: &Path, relative: &str) -> Option<(CookedFormat, u3
         u32::from_le_bytes(start[at..at + 4].try_into().expect("4 bytes"))
     };
     let format = CookedFormat::from_code(int(0))?;
-    is_current(project, relative, stamp).then_some((format, int(1), int(2)))
+    is_current_at(project, relative, stamp, &path).then_some((format, int(1), int(2)))
 }
 
 /// The width and height of the texture file `relative`, read from its
@@ -414,20 +415,88 @@ pub fn remove_cooked(project: &Path, relative: &str) -> bool {
 /// Whether the project file `relative` is still what `stamp` was made from:
 /// the same file, or one a built game left out for its cooked copy.
 pub(crate) fn is_current(project: &Path, relative: &str, stamp: SourceStamp) -> bool {
+    freshness(project, relative, stamp) != Freshness::Stale
+}
+
+/// [`is_current`] for the cooked file at `cooked`, which `stamp` was read
+/// from. When only the source's modified time changed (a branch switched
+/// and back, a sync tool, an unpacked zip), its bytes are read and hashed
+/// once, and the cooked file's stamp takes the new time, so the next check
+/// doesn't read the source again (EA04-08).
+pub(crate) fn is_current_at(
+    project: &Path,
+    relative: &str,
+    stamp: SourceStamp,
+    cooked: &Path,
+) -> bool {
+    match freshness(project, relative, stamp) {
+        Freshness::Stale => false,
+        Freshness::Current => true,
+        Freshness::Rehashed(modified) => {
+            // Failing (a read-only folder) only means hashing again next time.
+            let _ = restamp(cooked, modified);
+            true
+        }
+    }
+}
+
+/// What [`freshness`] found.
+#[derive(Debug, PartialEq, Eq)]
+enum Freshness {
+    Stale,
+    Current,
+    /// The same bytes under a new modified time, which the stamp should take.
+    Rehashed(u64),
+}
+
+fn freshness(project: &Path, relative: &str, stamp: SourceStamp) -> Freshness {
     let Some(source) = safe_path(relative).map(|path| project.join(path)) else {
-        return false;
+        return Freshness::Stale;
     };
     let Ok(meta) = fs::metadata(&source) else {
-        return false;
+        return Freshness::Stale;
     };
     // An emptied file that isn't on the list (or a list that's there but
     // a file put back) is judged as any other.
     if meta.len() == 0 && left_out(project, relative) {
-        return true;
+        return Freshness::Current;
     }
-    stamp.len == meta.len()
-        && (stamp.modified == modified_nanos(&meta)
-            || fs::read(&source).is_ok_and(|bytes| content_hash(&bytes) == stamp.hash))
+    if stamp.len != meta.len() {
+        return Freshness::Stale;
+    }
+    let modified = modified_nanos(&meta);
+    if stamp.modified == modified {
+        return Freshness::Current;
+    }
+    #[cfg(test)]
+    SOURCE_READS.with(|reads| reads.set(reads.get() + 1));
+    if fs::read(&source).is_ok_and(|bytes| content_hash(&bytes) == stamp.hash) {
+        Freshness::Rehashed(modified)
+    } else {
+        Freshness::Stale
+    }
+}
+
+/// Where the stamp's `modified` word is in every cooked file: each starts
+/// with an 8-byte magic, then the stamp's length, modified time and hash
+/// (textures, [`encode_cooked`]; embedded-image notes; and the model
+/// caches, `model::stamped::Cache::header`).
+const MODIFIED_AT: u64 = 8 + 8;
+
+/// Writes `modified` over the stamp's modified time in the cooked file at
+/// `path`, in place: 8 bytes. A reader that meets it half written finds
+/// the time different and hashes the source, as before.
+fn restamp(path: &Path, modified: u64) -> io::Result<()> {
+    use std::io::{Seek, SeekFrom, Write};
+    let mut file = fs::OpenOptions::new().write(true).open(path)?;
+    file.seek(SeekFrom::Start(MODIFIED_AT))?;
+    file.write_all(&modified.to_le_bytes())
+}
+
+// How often this thread read a source to hash it, for tests.
+#[cfg(test)]
+thread_local! {
+    pub(crate) static SOURCE_READS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 /// Whether the built game in `project` left out `relative`'s source for its
@@ -665,7 +734,7 @@ fn shared_cooked(path: &Path, load: impl FnOnce() -> Option<Image>) -> Option<Ar
 /// that its note lists (see [`mark_embedded_cooked`]) and that are there,
 /// as project paths with `/` between folders, then the note itself.
 pub fn embedded_cooked_files(project: &Path, model: &str) -> Vec<String> {
-    let Some(note) = read_embedded_note(project, model) else {
+    let Some(note) = read_note_at(&embedded_note_path(project, model)) else {
         return Vec::new();
     };
     let mut found: Vec<String> = note
@@ -725,8 +794,8 @@ pub(crate) fn read_note_at(path: &Path) -> Option<EmbeddedNote> {
     })
 }
 
-fn read_embedded_note(project: &Path, model: &str) -> Option<EmbeddedNote> {
-    read_note_at(&project.join(COOKED_FOLDER).join(embedded_note_name(model)))
+fn embedded_note_path(project: &Path, model: &str) -> PathBuf {
+    project.join(COOKED_FOLDER).join(embedded_note_name(model))
 }
 
 /// Notes which cooked copies the images embedded in the project model file
@@ -749,18 +818,16 @@ pub fn mark_embedded_cooked(
     for hash in hashes {
         out.extend_from_slice(&hash.to_le_bytes());
     }
-    write_whole(
-        &project.join(COOKED_FOLDER).join(embedded_note_name(model)),
-        &out,
-    )
+    write_whole(&embedded_note_path(project, model), &out)
 }
 
 /// Whether [`mark_embedded_cooked`] noted `model` as it is now and
 /// complete, and each copy it named is still there.
 pub fn embedded_cooked_done(project: &Path, model: &str) -> bool {
-    read_embedded_note(project, model).is_some_and(|note| {
+    let path = embedded_note_path(project, model);
+    read_note_at(&path).is_some_and(|note| {
         note.complete
-            && is_current(project, model, note.stamp)
+            && is_current_at(project, model, note.stamp, &path)
             && note
                 .hashes
                 .iter()
@@ -790,7 +857,7 @@ pub fn has_alpha(rgba: &[u8]) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     fn checker(width: u32, height: u32) -> CookedTexture {
@@ -887,6 +954,64 @@ mod tests {
 
         fs::remove_file(&source).unwrap();
         assert!(!is_cooked(&project, relative), "no source, no cooked copy");
+        let _ = fs::remove_dir_all(project);
+    }
+
+    /// The modified time in the stamp of the cooked file at `path`.
+    pub(crate) fn stamped_time(path: &Path) -> u64 {
+        let bytes = fs::read(path).unwrap();
+        let at = MODIFIED_AT as usize;
+        u64::from_le_bytes(bytes[at..at + 8].try_into().unwrap())
+    }
+
+    /// Gives the file at `path` a modified time `seconds` later, bytes kept.
+    pub(crate) fn touch_later(path: &Path, seconds: u64) {
+        let file = fs::File::options().write(true).open(path).unwrap();
+        let then = file.metadata().unwrap().modified().unwrap();
+        file.set_modified(then + std::time::Duration::from_secs(seconds))
+            .unwrap();
+    }
+
+    pub(crate) fn source_reads() -> usize {
+        SOURCE_READS.with(std::cell::Cell::get)
+    }
+
+    #[test]
+    fn a_source_touched_but_unchanged_is_hashed_once_and_restamped() {
+        // EA04-08: a branch switched and back, or a sync tool, gives the
+        // source a new time. The first check hashes it; later ones don't.
+        let project = folder("restamp");
+        let relative = "assets/textures/wood.png";
+        let source = project.join(relative);
+        fs::write(&source, b"same bytes").unwrap();
+        let stamp = SourceStamp::of(&source, b"same bytes");
+        write_cooked(&project, relative, stamp, &checker(8, 8)).unwrap();
+        touch_later(&source, 60);
+        let now = modified_nanos(&fs::metadata(&source).unwrap());
+        assert_ne!(now, stamp.modified);
+
+        let before = source_reads();
+        assert!(read_cooked(&project, relative).is_some());
+        assert_eq!(
+            source_reads(),
+            before + 1,
+            "the first read hashes the source"
+        );
+        let cooked = cooked_path(&project, relative);
+        assert_eq!(stamped_time(&cooked), now);
+        assert!(read_cooked(&project, relative).is_some());
+        assert!(is_cooked(&project, relative));
+        assert_eq!(source_reads(), before + 1, "later reads trust the new time");
+        // The rest of the file is as it was.
+        let (stamp_now, texture) = decode_cooked(&fs::read(&cooked).unwrap()).unwrap();
+        assert_eq!((stamp_now.len, stamp_now.hash), (stamp.len, stamp.hash));
+        assert_eq!(texture.levels, checker(8, 8).levels);
+
+        // An edit of the same length is still caught, and not restamped.
+        fs::write(&source, b"new  bytes").unwrap();
+        touch_later(&source, 120);
+        assert!(read_cooked(&project, relative).is_none());
+        assert_eq!(stamped_time(&cooked), now);
         let _ = fs::remove_dir_all(project);
     }
 
