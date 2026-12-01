@@ -2,10 +2,10 @@
 title: Platform support
 type: architecture
 status: current
-verified: 2026-11-11
-verified_commit: 19c7179d
-source: [Cargo.toml, crates/assets/src/lib.rs, crates/save/src/lib.rs, scripts/check-platform.sh, scripts/check-platform.ps1]
-docs: [docs/architecture/portability.md, docs/development-policy.md, docs/rendering/pipeline.md, docs/project/releases.md]
+verified: 2026-11-30
+verified_commit: e6460e1d
+source: [Cargo.toml, crates/assets/src/lib.rs, crates/save/src/lib.rs, scripts/check-platform.sh, scripts/check-platform.ps1, scripts/check-targets.sh, .config/hakari.toml]
+docs: [docs/research/cross-platform-expansion/README.md, docs/architecture/portability.md, docs/development-policy.md, docs/rendering/pipeline.md, docs/project/releases.md]
 tags: [architecture, platforms]
 ---
 
@@ -16,7 +16,8 @@ tags: [architecture, platforms]
 | Windows (x86-64) | **Primary** | Yes: `scripts\check-platform.ps1` |
 | Linux (x86-64) | **Primary** | Yes: `scripts/check-platform.sh`, including the server with no display |
 | macOS | Secondary: builds and ships in releases | Not required |
-| Android, iOS | **Deferred** (Milestone 20, Phases 82–88) | — |
+| Android, iOS / iPadOS | **Deferred**; assessed 2026-11-30 as AXP0 (cross-platform expansion), AXP1 proposed | — |
+| PC VR (OpenXR), standalone VR | **Not supported**; assessed in AXP0, planned as AXP4 and AXP5 | — |
 | Web | **Deferred**; Luau native code has no wasm path | — |
 
 Minimum and recommended hardware for users (processor, memory, GPU, network, storage, ray tracing) is the user page `documentation/reference/system-requirements.md`; update it when a platform, a GPU requirement or a port changes.
@@ -39,8 +40,18 @@ There is no platform abstraction layer of the engine's own. Each concern goes th
 | Audio | `kira` 0.12 over `cpal` | ALSA on Linux |
 | Game file access | `assets` only (`safe_path`) | Never `std::fs` in gameplay code, so other platforms stay possible |
 | Save files | `save::game_folder` | The player's data folder per OS; the one exception to "files through `assets`" |
-| Script native code | `mlua` `luau-jit` | x86-64 and AArch64; elsewhere scripts stay interpreted |
+| Script native code | `mlua` `luau-jit`, turned on by `script` for every target but iOS | x86-64 and AArch64; elsewhere, and always on iOS (App Store rules), scripts stay interpreted |
+| App folders (data, cache, temp) | `platform` | `%APPDATA%`/`%LOCALAPPDATA%`, `~/Library`, XDG on desktop; an Android or iOS host sets them (`set_host_folders`). Saves, logs, the pipeline cache and the unpacked game read them |
 | Texture cooking | `intel_tex_2` prebuilt ISPC kernels | Windows, Linux, macOS on x86-64 and arm64; editor only |
+
+## Cross-platform expansion (AXP)
+
+Paul's initiative of 2026-11-30 takes the engine to Android, iOS and iPadOS, PC VR and standalone VR with one codebase. The assessment and plan are `docs/research/cross-platform-expansion/` (README, assessment, phases). What it measured on `e6460e1d`, with no device:
+
+- The test runner, server and bots build for **ARM64 Linux** and run there under emulation: game tests pass, S10k runs, x86-64 bots play on an ARM64 server with no losses or corrections.
+- The player **type-checks for iOS** with no change, and the player and server **for Android** once winit's `android-native-activity` feature is on (without it `android-activity` refuses to build).
+- Runtime OS-specific code is in seven places (save and pipeline-cache folders, the game file's location and unpack folder, video memory, the DirectX 12 preference, the gateway lookup, Unix file modes). Android has no save folder today (no `HOME`/`XDG_DATA_HOME`), and the player has no `suspended` handling.
+- Every runtime dependency (winit, wgpu, cpal/kira, mlua, rapier, renet) has Android and iOS code paths; gilrs compiles to a do-nothing backend. The scene shader uses exactly wgpu's default 8 storage buffers per stage, and skinning runs only in compute, so GLES is not a practical target.
 
 ## Known platform issues
 
@@ -50,4 +61,4 @@ There is no platform abstraction layer of the engine's own. Each concern goes th
 
 ## Checking a platform
 
-`scripts/check-platform.sh` / `check-platform.ps1` run build, the "player has no editor code" check, clippy, every test, doc tests, `axcenity-test crates/samples/projects/character` and the dedicated server with no display, and save a summary to `target/platform-check-<os>.txt`. Packages and Build Game per OS: `python3 scripts/check-packages.py`. See [Build and run](../Getting-Started/Build-and-Run.md).
+`scripts/check-platform.sh` / `check-platform.ps1` run build, the "player has no editor code" check, clippy, every test, doc tests, `axcenity-test crates/samples/projects/character` and the dedicated server with no display, and save a summary to `target/platform-check-<os>.txt`. Packages and Build Game per OS: `python3 scripts/check-packages.py`. Android (NativeActivity), iOS (no Luau code generator) and ARM64 Linux: `scripts/check-targets.sh` / `check-targets.ps1` type-check the player and server for each target whose toolchain is installed and skip the rest (`docs/architecture/portability.md`, "Other targets"). See [Build and run](../Getting-Started/Build-and-Run.md).

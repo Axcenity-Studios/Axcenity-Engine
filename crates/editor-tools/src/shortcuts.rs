@@ -287,6 +287,9 @@ pub enum Action {
     Bold,
     Italic,
     Underline,
+    /// Shows the selected element's CSS, or goes back from it to the UI
+    /// Designer.
+    ShowCss,
     PreviousSlide,
     NextSlide,
 
@@ -446,6 +449,7 @@ impl Action {
             Bold,
             Italic,
             Underline,
+            ShowCss,
             PreviousSlide,
             NextSlide,
             StudioMode,
@@ -661,6 +665,8 @@ impl Action {
             Bold => keys![CMD B],
             Italic => keys![CMD I],
             Underline => keys![CMD U],
+            // As a browser's Inspect.
+            ShowCss => keys![CMD_SHIFT C],
             PreviousSlide => keys![NONE ArrowLeft],
             NextSlide => keys![NONE ArrowRight],
 
@@ -755,7 +761,7 @@ impl Action {
             DeleteNodes | DuplicateNodes | SelectAllNodes | ClearNodeSelection | FrameNodes
             | SearchNodes => Context::Graphs,
             AddToSelection | BoxSelect | Nudge | NudgeTen | CopyElements | PasteElements | Bold
-            | Italic | Underline => Context::UiDesigner,
+            | Italic | Underline | ShowCss => Context::UiDesigner,
             PreviousSlide | NextSlide => Context::UiPages,
             StudioMode | SelectMode | Grab | Turn | Resize | SelectLinked | SelectAll
             | GrowSelection | ShrinkSelection | Proportional | CursorHome | UvMenu | Extrude
@@ -855,6 +861,7 @@ impl Action {
             Bold => "Bold text",
             Italic => "Italic text",
             Underline => "Underlined text",
+            ShowCss => "Show the CSS, or back to the design",
             PreviousSlide => "Previous page",
             NextSlide => "Next page",
             StudioMode => "Object or Edit mode (and back from the other modes)",

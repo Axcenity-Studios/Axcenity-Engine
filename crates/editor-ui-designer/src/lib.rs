@@ -35,6 +35,8 @@ mod anchor_handles;
 mod anchors;
 pub mod arrange;
 mod artboard;
+mod component_palette;
+pub mod components;
 pub use artboard::sketch;
 pub mod bevel;
 mod event_graph;
@@ -64,6 +66,7 @@ pub mod ui_handles;
 
 pub use anchors::Pin;
 pub use arrange::UiClipboard;
+pub use component_palette::ComponentItem;
 pub use event_graph::{DesignerTab, GraphPane, LivePreview};
 #[cfg(any(test, feature = "test-support"))]
 pub use fold::Section;
@@ -332,6 +335,30 @@ pub enum DesignerAction {
     },
     /// Opens the script at `path` with the cursor on `line`.
     OpenScript { path: String, line: usize },
+    /// Writes `code` (`what` it is, for Output) at the end of the
+    /// LocalScript of the element's ScreenGui, as [`AddHandler`](Self::AddHandler)
+    /// does, and opens it with the cursor on its line `line` (from 1): a
+    /// ProgressBar's tracking code (`links::progress_snippets`).
+    AddCode {
+        id: InstanceId,
+        what: String,
+        code: String,
+        line: usize,
+    },
+    /// Puts a UI kit component (`components.rs`, named `name`) in
+    /// `parent`, pasted from `clipboard`, as one undo step. With `theme`,
+    /// that ScreenGui gets that Theme in the same step, because nothing
+    /// above `parent` had one and the component would show unstyled.
+    InsertComponent {
+        parent: InstanceId,
+        name: String,
+        clipboard: UiClipboard,
+        theme: Option<(InstanceId, String)>,
+    },
+    /// Shows the stylesheet at this element's own rule (else the project's
+    /// first stylesheet): the toolbar's **CSS** button. Edits never open
+    /// it; they change the stylesheet behind the designer.
+    ShowCss(Option<InstanceId>),
 }
 
 /// The action that sets `property` for `id` in `state`: in its own `#Id`
@@ -410,6 +437,10 @@ pub struct UiDesigner {
     gui: Option<InstanceId>,
     /// The selection last followed, so a change is followed once.
     followed: Option<InstanceId>,
+    /// The ScreenGuis designed lately, newest first, given by the editor
+    /// ([`UiDesigner::set_recent`]): shown when nothing else is, and at
+    /// the top of the ScreenGui picker.
+    recent: Vec<InstanceId>,
     /// The screen previewed, or `None` for the design size.
     preview: Option<(u32, u32)>,
     /// Points per screen pixel.
@@ -528,6 +559,10 @@ pub struct UiDesigner {
     /// The rule sets of the `.css` file last imported in Styles, with its
     /// file name, until put away.
     imported_styles: Option<(String, Vec<axcenity_ui::RuleSet>)>,
+    /// The tone and size picked in Components for the next one put in.
+    look: components::Look,
+    /// The left panel shows Components instead of the Elements palette.
+    show_components: bool,
 }
 
 impl Default for UiDesigner {
@@ -535,6 +570,7 @@ impl Default for UiDesigner {
         Self {
             gui: None,
             followed: None,
+            recent: Vec::new(),
             preview: None,
             zoom: 0.5,
             pan: egui::vec2(FIT_MARGIN, FIT_MARGIN),
@@ -591,6 +627,8 @@ impl Default for UiDesigner {
             new_language: String::new(),
             new_key: String::new(),
             imported_styles: None,
+            look: components::Look::default(),
+            show_components: false,
         }
     }
 }
@@ -832,6 +870,30 @@ pub fn reset_anchor_action(
     anchor_action(world, stylesheets, gui, id, Pin::Start, Pin::Start)
 }
 
+/// The toolbar's **CSS** button: shows the stylesheet at the selected
+/// element's own rule. Ctrl+Shift+C does the same, and goes back.
+fn css_button(ui: &mut egui::Ui, scene: &DesignerScene, actions: &mut Vec<DesignerAction>) {
+    responsive::room_for(ui, 70.0);
+    let keys = shortcuts::Action::ShowCss.menu_text(ui.ctx());
+    let hover = if scene.stylesheets.is_empty() {
+        "Show the CSS. This project has no stylesheet yet: picking a style or changing \
+         one makes ui.css"
+            .to_owned()
+    } else {
+        format!(
+            "Show the CSS behind this design, at the selected element's rule ({keys} \
+             shows it and comes back). Edits here change it without opening it"
+        )
+    };
+    if ui
+        .add(egui::Button::new(theme::with_icon(icons::CODE, "CSS")))
+        .on_hover_text(hover)
+        .clicked()
+    {
+        actions.push(DesignerAction::ShowCss(scene.selected));
+    }
+}
+
 /// The ScreenGui's `ScaleMode`, as one of [`SCALE_MODES`].
 fn scale_mode(world: &World, gui: InstanceId) -> &'static str {
     let mode = world
@@ -934,8 +996,21 @@ impl UiDesigner {
             }
         }
         if screen_gui_of(world, self.gui) != self.gui || self.gui.is_none() {
-            self.gui = screen_guis(world).first().copied();
+            // The one designed last, if it's still there, else the first.
+            self.gui = self
+                .recent
+                .iter()
+                .copied()
+                .find(|&gui| screen_gui_of(world, Some(gui)) == Some(gui))
+                .or_else(|| screen_guis(world).first().copied());
         }
+    }
+
+    /// The ScreenGuis designed lately, newest first: with nothing selected
+    /// in one, the designer opens the newest still there, and the picker
+    /// lists them first, so a menu worked on lately is a click away.
+    pub fn set_recent(&mut self, recent: Vec<InstanceId>) {
+        self.recent = recent;
     }
 
     /// Offers the rule sets read from the `.css` file `file` in Styles.
@@ -1057,7 +1132,7 @@ impl UiDesigner {
                 .id_salt("ui designer panels")
                 .auto_shrink([false, false])
                 .show(ui, |ui| {
-                    self.palette(ui, scene, gui, &mut actions);
+                    self.elements_or_components(ui, scene, gui, &mut actions);
                     ui.separator();
                     self.hierarchy(ui, scene, gui, &mut actions);
                     ui.separator();
@@ -1076,7 +1151,7 @@ impl UiDesigner {
                     .id_salt("ui designer left")
                     .auto_shrink([false, false])
                     .show(ui, |ui| {
-                        self.palette(ui, scene, gui, &mut actions);
+                        self.elements_or_components(ui, scene, gui, &mut actions);
                         ui.separator();
                         self.hierarchy(ui, scene, gui, &mut actions);
                     });
@@ -1148,20 +1223,40 @@ impl UiDesigner {
             if guis.len() > 1 {
                 responsive::room_for(ui, 130.0);
                 let name = |id| world.get(id).map_or("", |instance| instance.name());
+                // Recent first (when there's more than one), then all.
+                let recent: Vec<InstanceId> = self
+                    .recent
+                    .iter()
+                    .copied()
+                    .filter(|id| guis.contains(id))
+                    .take(5)
+                    .collect();
                 egui::ComboBox::from_id_salt("ui designer screen gui")
                     .width(110.0)
                     .selected_text(name(gui))
                     .show_ui(ui, |ui| {
-                        for id in guis {
+                        let mut pick = |ui: &mut egui::Ui, id: InstanceId| {
                             if ui.selectable_label(id == gui, name(id)).clicked() {
                                 self.gui = Some(id);
                                 actions.push(DesignerAction::Select(Some(id)));
                             }
+                        };
+                        if recent.len() > 1 && guis.len() > recent.len() {
+                            widgets::section_label(ui, "Recent");
+                            for &id in &recent {
+                                pick(ui, id);
+                            }
+                            ui.separator();
+                            widgets::section_label(ui, "All");
+                        }
+                        for id in guis {
+                            pick(ui, id);
                         }
                     });
             }
             if self.tab != DesignerTab::EventGraph {
                 strings::language_picker(ui, scene, actions);
+                css_button(ui, scene, actions);
             }
             // The rest is about the artboard.
             if self.tab != DesignerTab::Design {

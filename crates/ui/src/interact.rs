@@ -137,6 +137,8 @@ pub struct UiInteraction {
     only: Option<InstanceId>,
     /// This frame's [`UiInteraction::hit_layout`], for [`UiInteraction::layout`].
     hit: Option<HitLayout>,
+    /// Seconds of frames laid out so far, for animated widgets.
+    clock: f64,
 }
 
 /// A [`UiInteraction::hit_layout`], kept with the styles it matched.
@@ -304,6 +306,9 @@ impl UiInteraction {
         self.transitions
             .borrow_mut()
             .advance(world, f64::from(seconds.max(0.0)));
+        // Kept to a minute's loop so it stays precise as an `f32`; every
+        // animation repeats within it.
+        self.clock = (self.clock + f64::from(seconds.max(0.0))) % 60.0;
         // The pass without pointer states: the one `hit_layout` made this
         // frame, or a new one. Every pass this frame shares the styles it
         // has matched (M14).
@@ -351,6 +356,7 @@ impl UiInteraction {
             forced: None,
             transitions: Some(&self.transitions),
             styles: Some(&styles),
+            time: self.clock as f32,
             ..PseudoClasses::default()
         };
         let mut layout = layout_ui_with_pseudo(

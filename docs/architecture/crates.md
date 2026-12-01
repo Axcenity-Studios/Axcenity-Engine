@@ -87,7 +87,7 @@ A large module is a parent file plus a folder of the same name. The parent keeps
 | `editor/src/start.rs` | `dialogs`, `cards`, `pages`, `global` |
 | `editor/src/viewport.rs` | `input` (camera, picking, dragging), `overlays` (selection, lights, brush, debug), `game_input` (Play's mouse and touch input), `view_mode` (Viewport > View Mode) |
 | `render/src/renderer.rs` | `types` (GPU structs and constants), `scene` (`ScenePipeline`, the frame), `gpu`, `lighting`, `post`, `sprites`, `terrain`, `ui_pass`, `gpu_timer` (per-pass GPU time, `FramePass`), plus one child per drawing feature (`fog`, `water`, `temporal`, `gpu_particles`, `debug_views` and the rest; `crates/render/CLAUDE.md` names each); its tests are `tests/` by feature |
-| `player/src/main.rs` | `host_io` (the player's `HostIo` for the frame schedule), `window` (the window's events), plus `input`, `graphics`, `splash`, `preload`, `watch`, `dev_console` |
+| `player/src/lib.rs` | `host_io` (the player's `HostIo` for the frame schedule), `window` (the window's events), plus `input`, `graphics`, `splash`, `preload`, `watch`, `dev_console` |
 | `scene/src/draw_list.rs` | `lights` (Lighting's settings, lights, reflection probes, light markers), `materials` (Part and model materials, textures) |
 | `script/src/lib.rs` | `runtime/` holds more `impl ScriptRuntime` blocks: `chat`, `players` (joining, network requests, messages between devices), `console`, `frame` (the frame steps and the events hosts fire), `debugging` |
 | `project/src/lib.rs` | `templates`, `scripts`, `stylesheets`, `ui_graphs` (plus `world_file`, `migrate`, `packed`, `versions`, `validate`, `terrain_files`) |

@@ -108,9 +108,9 @@ pub(super) fn light_color(marker: &LightMarker) -> egui::Color32 {
     egui::Color32::from_rgb(r, g, b)
 }
 
-/// Draws each free-standing light's or emitter's icon (a bulb for a
-/// PointLight, a flashlight for a SpotLight, a frame for a RectLight,
-/// sparkles for a ParticleEmitter) in its color.
+/// Draws each free-standing light's, emitter's or Camera's icon (a bulb
+/// for a PointLight, a flashlight for a SpotLight, a frame for a RectLight,
+/// sparkles for a ParticleEmitter, a film camera for a Camera) in its color.
 pub(super) fn paint_lights(
     ui: &egui::Ui,
     rect: egui::Rect,
@@ -149,6 +149,7 @@ pub(super) fn paint_lights(
             MarkerKind::Spot => icons::FLASHLIGHT,
             MarkerKind::Rect => icons::FRAME_CORNERS,
             MarkerKind::Emitter => icons::SPARKLE,
+            MarkerKind::Camera => icons::VIDEO_CAMERA,
         };
         painter.text(
             *at,
@@ -157,6 +158,129 @@ pub(super) fn paint_lights(
             egui::FontId::new(radius * 1.15, theme::filled()),
             tint,
         );
+    }
+}
+
+/// How far out a selected Camera's frustum is drawn, in studs, and an
+/// unselected one's (a stub that shows which way it looks).
+const CAMERA_FRUSTUM_STUDS: f32 = 10.0;
+const CAMERA_STUB_STUDS: f32 = 1.5;
+
+/// The way a Camera with `rotation` looks, and its right and up, as the
+/// game draws it: turning and tilting, never rolled (the renderer's camera
+/// has no roll), and stopping just short of straight up or down.
+pub(super) fn camera_axes(rotation: Quat) -> (Vec3, Vec3, Vec3) {
+    let forward = rotation * Vec3::NEG_Z;
+    let level = Vec3::new(forward.x, 0.0, forward.z);
+    // Looking straight up or down: its own up says which way is "ahead".
+    let level = if level.length_squared() < 1e-6 {
+        let up = rotation * Vec3::Y;
+        Vec3::new(up.x, 0.0, up.z) * -forward.y.signum()
+    } else {
+        level
+    }
+    .normalize_or(Vec3::NEG_Z);
+    let pitch = forward
+        .y
+        .clamp(-1.0, 1.0)
+        .asin()
+        .clamp(-89f32.to_radians(), 89f32.to_radians());
+    let forward = level * pitch.cos() + Vec3::Y * pitch.sin();
+    let right = forward.cross(Vec3::Y).normalize_or(Vec3::X);
+    let up = right.cross(forward);
+    (forward, right, up)
+}
+
+/// The four corners of a Camera's view `distance` in front of it, for a
+/// view `aspect` wide for each high: top left, top right, bottom right,
+/// bottom left.
+pub(super) fn camera_corners(
+    position: Vec3,
+    rotation: Quat,
+    field_of_view: f32,
+    aspect: f32,
+    distance: f32,
+) -> [Vec3; 4] {
+    let (forward, right, up) = camera_axes(rotation);
+    let half_height = (field_of_view.clamp(1.0, 120.0).to_radians() * 0.5).tan() * distance;
+    let half_width = half_height * aspect.max(0.01);
+    let center = position + forward * distance;
+    let (x, y) = (right * half_width, up * half_height);
+    [
+        center - x + y,
+        center + x + y,
+        center + x - y,
+        center - x - y,
+    ]
+}
+
+/// A Camera's view: its frustum out to [`CAMERA_FRUSTUM_STUDS`] with a
+/// see-through face and a triangle over the top edge saying which way is
+/// up, shaped like the game's view (`aspect`). An unselected one draws a
+/// faint stub, so its direction shows.
+pub(super) fn paint_camera_view(
+    painter: &egui::Painter,
+    screen: &Screen,
+    marker: &LightMarker,
+    chosen: bool,
+    aspect: f32,
+) {
+    let Some((rotation, field_of_view)) = marker.view else {
+        return;
+    };
+    let color = if chosen {
+        SELECTION_COLOR
+    } else {
+        egui::Color32::from_gray(220)
+    };
+    let distance = if chosen {
+        CAMERA_FRUSTUM_STUDS
+    } else {
+        CAMERA_STUB_STUDS
+    };
+    let stroke = egui::Stroke::new(
+        if chosen { 1.5_f32 } else { 1.0 },
+        color.gamma_multiply(if chosen { 0.9 } else { 0.5 }),
+    );
+    let corners = camera_corners(marker.position, rotation, field_of_view, aspect, distance);
+    let line = |a: Vec3, b: Vec3, stroke: egui::Stroke| {
+        if let Some(line) = screen.line(a, b) {
+            painter.line_segment(line, stroke);
+        }
+    };
+    for (k, &corner) in corners.iter().enumerate() {
+        line(marker.position, corner, stroke);
+        line(corner, corners[(k + 1) % 4], stroke);
+    }
+    if !chosen {
+        return;
+    }
+    if let Some(points) = corners
+        .iter()
+        .map(|&p| screen.point(p))
+        .collect::<Option<Vec<_>>>()
+    {
+        painter.add(egui::Shape::convex_polygon(
+            points,
+            color.gamma_multiply(0.08),
+            egui::Stroke::NONE,
+        ));
+    }
+    // Which way is up: a triangle standing on the top edge.
+    let (_, _, up) = camera_axes(rotation);
+    let top = corners[0].distance(corners[3]);
+    let tip = (corners[0] + corners[1]) * 0.5 + up * top * 0.25;
+    let inset = |corner: Vec3| corner.lerp((corners[0] + corners[1]) * 0.5, 0.6);
+    if let (Some(a), Some(b), Some(c)) = (
+        screen.point(inset(corners[0])),
+        screen.point(inset(corners[1])),
+        screen.point(tip),
+    ) {
+        painter.add(egui::Shape::convex_polygon(
+            vec![a, b, c],
+            color.gamma_multiply(0.5),
+            egui::Stroke::NONE,
+        ));
     }
 }
 

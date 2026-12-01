@@ -53,6 +53,8 @@ It runs what CI runs (build, the player having no editor code, clippy, every tes
 
 Packages (installers, `.dmg`, `.deb` and the rest) and File > Build Game for each OS have their own check, `python3 scripts/check-packages.py` ([project/releases.md](project/releases.md#checking-packages)).
 
+Android, iOS and ARM64 Linux have a compile gate, `scripts/check-targets.sh` (Windows: `scripts\check-targets.ps1`): `cargo check` of the player and server for each target whose toolchain is installed ([architecture/portability.md](architecture/portability.md#other-targets)). Run it after changing dependencies, features or OS-specific code.
+
 LAN discovery between two computers is checked by hand: host `crates/samples/projects/part` on one (`cargo run -p axcenity-player -- --host crates/samples/projects/part`), then on another on the same network run `cargo test -p axcenity-net -- --ignored --nocapture a_game_hosted_on_another_computer`. A firewall must let the player take UDP on ports 47800 and 47801.
 
 ## The workspace-hack crate

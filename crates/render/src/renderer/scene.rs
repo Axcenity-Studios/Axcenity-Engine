@@ -2294,7 +2294,8 @@ impl ScenePipeline {
                     pass.draw_indexed(0..mesh.drawn_indices(snow_caps), 0, batch.instances.clone());
                 }
                 if let Some(grass) = &self.grass {
-                    prepass_draws += grass.draw(&mut pass, true);
+                    stamp_part(&mut pass, PartPass::Prepass, Some(DrawnPart::Grass));
+                    prepass_draws += grass.draw(&mut pass, grass::Drawn::Prepass, false);
                 }
                 stamp_part(&mut pass, PartPass::Prepass, None);
             }
@@ -2576,7 +2577,8 @@ impl ScenePipeline {
             draw_batches(&mut pass, solid, true);
             // Grass layers, after the solid items (renderer/grass.rs).
             if let Some(grass) = &self.grass {
-                grass_draws = grass.draw(&mut pass, false);
+                stamp_part(&mut pass, PartPass::Scene, Some(DrawnPart::Grass));
+                grass_draws = grass.draw(&mut pass, grass::Drawn::Scene, !depth_started);
             }
             stamp_part(&mut pass, PartPass::Scene, Some(DrawnPart::Sky));
             pass.set_pipeline(&self.sky_pipeline);

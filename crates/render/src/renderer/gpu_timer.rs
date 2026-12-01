@@ -166,6 +166,9 @@ pub enum DrawnPart {
     Scattered,
     /// Terrain.
     Terrain,
+    /// Terrain grass layers (`renderer/grass.rs`), drawn on the GPU's own
+    /// count.
+    Grass,
     /// The cut-out surfaces' depth, drawn before the scene is lit (scene
     /// pass only).
     CutOutDepth,
@@ -181,11 +184,12 @@ pub enum DrawnPart {
 }
 
 impl DrawnPart {
-    pub const COUNT: usize = 8;
+    pub const COUNT: usize = 9;
     pub const ALL: [DrawnPart; Self::COUNT] = [
         DrawnPart::Items,
         DrawnPart::Scattered,
         DrawnPart::Terrain,
+        DrawnPart::Grass,
         DrawnPart::CutOutDepth,
         DrawnPart::Sky,
         DrawnPart::Decals,
@@ -198,6 +202,7 @@ impl DrawnPart {
             DrawnPart::Items => "items",
             DrawnPart::Scattered => "scattered items",
             DrawnPart::Terrain => "terrain",
+            DrawnPart::Grass => "grass",
             DrawnPart::CutOutDepth => "cut-outs' depth",
             DrawnPart::Sky => "sky",
             DrawnPart::Decals => "decals, grid and outlines",
@@ -232,6 +237,7 @@ pub fn part_label(pass: PartPass, part: DrawnPart) -> &'static str {
         (PartPass::Prepass, DrawnPart::Items) => "Depth prepass: items",
         (PartPass::Prepass, DrawnPart::Scattered) => "Depth prepass: scattered items",
         (PartPass::Prepass, DrawnPart::Terrain) => "Depth prepass: terrain",
+        (PartPass::Prepass, DrawnPart::Grass) => "Depth prepass: grass",
         (PartPass::Prepass, DrawnPart::CutOutDepth) => "Depth prepass: cut-outs' depth",
         (PartPass::Prepass, DrawnPart::Sky) => "Depth prepass: sky",
         (PartPass::Prepass, DrawnPart::Decals) => "Depth prepass: decals, grid and outlines",
@@ -240,6 +246,7 @@ pub fn part_label(pass: PartPass, part: DrawnPart) -> &'static str {
         (PartPass::Scene, DrawnPart::Items) => "Scene: items",
         (PartPass::Scene, DrawnPart::Scattered) => "Scene: scattered items",
         (PartPass::Scene, DrawnPart::Terrain) => "Scene: terrain",
+        (PartPass::Scene, DrawnPart::Grass) => "Scene: grass",
         (PartPass::Scene, DrawnPart::CutOutDepth) => "Scene: cut-outs' depth",
         (PartPass::Scene, DrawnPart::Sky) => "Scene: sky",
         (PartPass::Scene, DrawnPart::Decals) => "Scene: decals, grid and outlines",
