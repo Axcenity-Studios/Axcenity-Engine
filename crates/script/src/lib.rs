@@ -515,6 +515,15 @@ impl ScriptRuntime {
         self.levels.0.borrow_mut().follow(current, added, loaded);
     }
 
+    /// Kicks `player` with `reason`, as `player:Kick(reason)` in a Script
+    /// does (the dedicated server's console `kick`, EA07-12): hosts take it
+    /// with [`take_kicks`](Self::take_kicks).
+    pub fn kick(&mut self, player: InstanceId, reason: &str) {
+        if let Some(mut kicks) = self.server.lua.app_data_mut::<players::Kicks>() {
+            kicks.0.push((player, reason.to_owned()));
+        }
+    }
+
     /// `Player:Kick` calls since the last call (Phase 67), each Player with
     /// the reason: hosts close a remote player's connection with it, and
     /// end the game for the player on this device.

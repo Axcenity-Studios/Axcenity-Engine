@@ -570,7 +570,7 @@ fn main() -> Result<()> {
         }
         if let Some(console) = &console {
             for command in console.commands() {
-                obey(&command, console, &server, up.elapsed().as_secs(), rate);
+                obey(&command, console, &mut server, up.elapsed().as_secs(), rate);
             }
             if console.stopping() {
                 shut_down(&mut server);
@@ -807,7 +807,7 @@ fn bytes_sent(network: &Network) -> u64 {
 fn obey(
     command: &console::Command,
     console: &console::Console,
-    server: &Server,
+    server: &mut Server,
     seconds_up: u64,
     rate: u32,
 ) {
@@ -829,6 +829,22 @@ fn obey(
                 println!("{}", names.join(", "));
             }
         }
+        Command::Kick { name, reason } => match player_named(&server.sim.world, name) {
+            Some(player) => {
+                let reason = reason
+                    .clone()
+                    .unwrap_or_else(|| "You were kicked from the game.".to_owned());
+                // The network kicks them at the end of this frame, as it
+                // does for `player:Kick`.
+                server.sim.scripts.kick(player, &reason);
+                println!("Kicking {name}: {reason}");
+            }
+            None => println!("Nobody called `{name}` is connected."),
+        },
+        Command::Say(text) => {
+            server.sim.scripts.show_system_message(text);
+            println!("Said: {text}");
+        }
         Command::Quit => console.ask_to_stop(),
         Command::Help => println!("{}", console::HELP),
         Command::Unknown(text) => {
@@ -849,6 +865,16 @@ fn player_count(world: &World) -> usize {
                     .is_some_and(|p| p.class() == ClassName::Player)
             })
             .count()
+    })
+}
+
+/// The connected player called `name`; case doesn't matter.
+fn player_named(world: &World, name: &str) -> Option<axcenity_core::InstanceId> {
+    let players = world.get(world.players())?;
+    players.children().iter().copied().find(|&id| {
+        world.get(id).is_some_and(|player| {
+            player.class() == ClassName::Player && player.name().eq_ignore_ascii_case(name)
+        })
     })
 }
 
@@ -957,6 +983,7 @@ mod tests {
         assert!(parse(&["castle", "--log-format", "JSON"]).unwrap().json_log);
         assert!(!parse(&["castle", "--log-format", "text"]).unwrap().json_log);
         assert!(parse(&["castle", "--log-format", "xml"]).is_err());
+
         assert_eq!(
             parse(&["castle", "--character-authority", "SERVER"])
                 .unwrap()
@@ -967,6 +994,41 @@ mod tests {
         assert!(parse(&["castle", "--character-authority", "both"]).is_err());
         assert_eq!(insecure.data, Some(PathBuf::from("keys")));
         assert!(parse(&["castle", "--data"]).is_err());
+    }
+
+    /// `packaging/server`'s systemd unit and Dockerfile (EA07-12) pass
+    /// only flags the server takes, so a rename can't break them unseen.
+    #[test]
+    fn the_service_samples_use_only_flags_the_server_takes() {
+        let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../../packaging/server/");
+        for file in ["axcenity-server.service", "Dockerfile"] {
+            let text = std::fs::read_to_string(format!("{folder}{file}")).unwrap();
+            let line = text
+                .lines()
+                .find(|line| line.starts_with("ExecStart=") || line.starts_with("ENTRYPOINT"))
+                .unwrap_or_else(|| panic!("{file} starts no server"));
+            let words: Vec<String> = line
+                .split(|c: char| c.is_whitespace() || c == '"' || c == ',' || c == '[' || c == ']')
+                .filter(|word| !word.is_empty())
+                .map(str::to_owned)
+                .collect();
+            let flags: Vec<&String> = words.iter().filter(|w| w.starts_with("--")).collect();
+            assert!(flags.len() >= 4, "{file}: {flags:?}");
+            for flag in &flags {
+                assert!(
+                    USAGE.contains(flag.as_str()),
+                    "{file}: `{flag}` isn't in the usage"
+                );
+            }
+            // The arguments after the program parse as the server's.
+            let program = words
+                .iter()
+                .position(|w| w.ends_with("axcenity-server"))
+                .unwrap();
+            let parsed = Arguments::parse(words[program + 1..].iter().map(OsString::from))
+                .unwrap_or_else(|err| panic!("{file}: {err}"));
+            assert!(parsed.json_log && parsed.health.is_some(), "{file}");
+        }
     }
 
     #[test]

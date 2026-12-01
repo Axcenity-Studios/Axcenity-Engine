@@ -1830,3 +1830,20 @@ fn union_async_explains_itself_without_the_csg_feature() {
         "{output:?}"
     );
 }
+
+#[test]
+fn a_host_can_kick_a_player_and_show_a_system_message() {
+    // EA07-12: the dedicated server's console `kick` and `say`.
+    let mut world = World::new();
+    let player = world.create(ClassName::Player).unwrap();
+    world.set_parent(player, Some(world.players())).unwrap();
+    let mut runtime = ScriptRuntime::new();
+    runtime.kick(player, "testing the console");
+    runtime.show_system_message("  Restarting in 5 minutes ");
+    runtime.show_system_message("   ");
+    assert_eq!(
+        runtime.take_kicks(),
+        [(player, "testing the console".to_owned())]
+    );
+    assert_eq!(runtime.take_system_messages(), ["Restarting in 5 minutes"]);
+}
