@@ -505,10 +505,8 @@ pub(super) fn typography_page(ui: &mut egui::Ui, appearance: &mut Appearance) {
                     .color(palette.text_strong),
             );
             ui.label(
-                egui::RichText::new(
-                    "The quick brown fox jumps over 123 glowing parts in Workspace.",
-                )
-                .color(palette.text),
+                egui::RichText::new("The quick brown fox jumps over 123 glowing parts in World.")
+                    .color(palette.text),
             );
             ui.label(
                 egui::RichText::new("Secondary metadata · Position (0.00, 4.50, -12.00) · 60 FPS")
