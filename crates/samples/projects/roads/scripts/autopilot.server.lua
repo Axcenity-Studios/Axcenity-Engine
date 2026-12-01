@@ -2,15 +2,15 @@
 -- by the SplineMesh and SplineScatters inside them. Nobody sits in the
 -- car: this drives it down the road, steering toward a point a little
 -- further along the road's spline, and stops it at the end.
-local road = workspace.Road
-local seat = workspace.AutoCar.DriverSeat
-local chassis = workspace.AutoCar.Chassis
+local road = world.Road
+local seat = world.AutoCar.DriverSeat
+local chassis = world.AutoCar.Chassis
 local RunService = game:GetService("RunService")
 
 local LOOK_AHEAD = 12
 local stopped = false
 
-RunService.Heartbeat:Connect(function()
+RunService.Update:Connect(function()
 	if stopped then
 		return
 	end
@@ -24,8 +24,8 @@ RunService.Heartbeat:Connect(function()
 		print("The car reached the end of the road")
 		return
 	end
-	local ahead = road:GetCFrameAt(along + LOOK_AHEAD).Position
-	local side = (ahead - here).Unit:Dot(chassis.CFrame.RightVector)
+	local ahead = road:GetTransformAt(along + LOOK_AHEAD).Position
+	local side = (ahead - here).Unit:Dot(chassis.Transform.RightVector)
 	seat.Steer = math.clamp(side * 3, -1, 1)
 	seat.Throttle = 0.6
 end)
