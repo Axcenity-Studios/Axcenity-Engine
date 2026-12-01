@@ -574,3 +574,62 @@ fn a_screen_gui_outside_the_tree_works_alone() {
     let _ = ui.release(&world, Some([230.0, 12.0])).apply(&mut world);
     assert_eq!(number(&world, slider), 100.0);
 }
+
+/// REM-P2-01: the HUD widgets read `%` padding and margins as a share of
+/// the screen's width (as CSS takes them from the containing box's width),
+/// where they were 0 before.
+#[test]
+fn hud_widgets_take_percent_padding_and_margins_from_the_screen_width() {
+    use axcenity_core::{ClassName, World};
+
+    let mut world = World::new();
+    let inventory = world.create(ClassName::Inventory).unwrap();
+    world
+        .set_parent(inventory, Some(world.workspace()))
+        .unwrap();
+    let tool = world.create(ClassName::Tool).unwrap();
+    world.set_name(tool, "Sword").unwrap();
+    world.set_parent(tool, Some(inventory)).unwrap();
+    let draw = |css: &str| {
+        let (sheet, warnings) = crate::style::parse_stylesheet("hud.css", css);
+        assert!(warnings.is_empty(), "{warnings:?}");
+        crate::hotbar::hotbar_items(&world, inventory, &[sheet], 1280, 720)
+    };
+    // 5% of 1280 is 64 pixels; 2.5% is 32.
+    let percent = draw("Inventory { padding: 5% 2.5%; margin-bottom: 5% }");
+    let pixels = draw("Inventory { padding: 64px 32px; margin-bottom: 64px }");
+    assert_eq!(format!("{percent:?}"), format!("{pixels:?}"));
+    let none = draw("Inventory { padding: 0; margin-bottom: 0 }");
+    assert_ne!(
+        format!("{percent:?}"),
+        format!("{none:?}"),
+        "not 0 any more"
+    );
+}
+
+#[test]
+fn percent_padding_and_margins_resolve_against_the_width_given() {
+    use crate::css::{margin_pixels, padding_pixels};
+    use crate::style::{PseudoClasses, resolve_styles};
+    use axcenity_core::{ClassName, World};
+
+    let mut world = World::new();
+    let frame = world.create(ClassName::Frame).unwrap();
+    world.set_parent(frame, Some(world.workspace())).unwrap();
+    let styles = |css: &str| {
+        let (sheet, _) = crate::style::parse_stylesheet("hud.css", css);
+        resolve_styles(&world, frame, &[sheet], PseudoClasses::default())
+    };
+    let styled = styles("Frame { padding: 10% 4px -5% 1%; margin-left: 25%; margin-top: 12px }");
+    assert_eq!(
+        padding_pixels(&styled, [7.0; 4], 1000.0),
+        [100.0, 4.0, 0.0, 10.0]
+    );
+    assert_eq!(margin_pixels(&styled, "margin-left", 16.0, 1000), 250.0);
+    assert_eq!(margin_pixels(&styled, "margin-top", 16.0, 1000), 12.0);
+    assert_eq!(margin_pixels(&styled, "margin-right", 16.0, 1000), 16.0);
+    assert_eq!(
+        padding_pixels(&styles("Frame { }"), [7.0; 4], 1000.0),
+        [7.0; 4]
+    );
+}
