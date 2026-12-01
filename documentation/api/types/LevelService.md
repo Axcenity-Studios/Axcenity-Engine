@@ -32,7 +32,7 @@ Fires with the level's name once LoadLevel (or LoadSlot, for a slot saved in ano
 LevelService:LoadLevel(name: string, spawnName: string?): ()
 ```
 
-Puts the level `name` in place of the World, such as `LevelService:LoadLevel("Castle", "Gate")`. The World's ScreenGuis and the players' characters stay; everything else in it is replaced, and the levels added with AddLevel go. Characters stand on the Instance called `spawnName` in the new level, or on one of their SpawnLocations. The loading screen shows, and LevelLoaded fires once it's in.
+Puts the level `name` in place of the World, such as `LevelService:LoadLevel("Castle", "Gate")`. The World's ScreenGuis and the players' characters stay; everything else in it is replaced, and the levels added with AddLevel go. Characters stand on the Instance called `spawnName` in the new level, or on one of their SpawnPoints. The loading screen shows, and LevelLoaded fires once it's in.
 
 ```lua
 local LevelService = game:GetService("LevelService")
