@@ -8,14 +8,17 @@ use std::time::Duration;
 
 use crate::PROTOCOL_VERSION;
 use crate::handshake::{
-    Admission, GameInfo, Message, Peer, admit, check_bounds, clean_name, unique_name,
+    Admission, GameInfo, Message, Peer, Refusal, admit, check_bounds, clean_name, unique_name,
 };
 use crate::identity::{KeyStore, identify};
 use crate::limits::{Kind, Limits};
 use crate::replicate::Update;
 use crate::transport::{Channel, Client, ConnectionId, LinkStats, Server, ServerEvent};
 use crate::wire::WireMessage;
-use axcenity_shield::{Identity, JoinFacts, JoinRefusal, Link, NetworkPolicy, Requirements};
+use axcenity_shield::{
+    AddressGuard, Category, CoolOff, CoolOffPolicy, Identity, JoinFacts, JoinRefusal, Link,
+    NetworkPolicy, Requirements,
+};
 
 /// The most an [`Message::Update`] holds on the wire before it's sent in
 /// parts: a fifth of a channel, so parts flow as acknowledgements come.
@@ -61,8 +64,18 @@ pub enum SessionEvent {
     /// stopped or the network failed), with why: the device may rejoin
     /// (multiplayer readiness MP2).
     Lost(String),
-    /// The host turned a player away (logged on the host).
-    Refused(String),
+    /// The host turned a join request away (logged on the host and kept
+    /// as Shield evidence, Phase 4): why, worded for the host with where
+    /// it came from, under which rule, and from which address.
+    Refused {
+        why: String,
+        rule: &'static str,
+        category: Category,
+        address: Option<std::net::IpAddr>,
+    },
+    /// An address refused too often is turned away for a while (Shield
+    /// Phase 4).
+    CooledOff(CoolOff),
     /// The game's Shield requirements turned a player away (Phase 3): who
     /// they said they were, how they came, and why.
     JoinRefused {
@@ -144,6 +157,9 @@ pub struct Host {
     budgets: NetworkPolicy,
     /// Who may join (Axcenity Shield's requirements, Phase 3).
     requirements: Requirements,
+    /// Addresses refused too often, turned away (Shield Phase 4).
+    guard: AddressGuard,
+    cool_off: CoolOffPolicy,
 }
 
 /// A secret no one can guess: a player's rejoin key. Never 0, which
@@ -194,7 +210,31 @@ impl Host {
             verified: BTreeSet::new(),
             budgets: NetworkPolicy::STANDARD,
             requirements: Requirements::default(),
+            guard: AddressGuard::default(),
+            cool_off: CoolOffPolicy::OFF,
         }
+    }
+
+    /// When an address refused too often is turned away (the game's
+    /// Shield policy; never until set).
+    pub fn set_cool_off(&mut self, cool_off: CoolOffPolicy) {
+        self.cool_off = cool_off;
+    }
+
+    /// Whether this computer's own addresses are never turned away: true
+    /// but in tests that need them to be.
+    pub fn spare_this_computer(&mut self, spare: bool) {
+        self.guard.spare_this_computer(spare);
+    }
+
+    /// Counts a refusal of connection `id` towards cooling its address
+    /// off: the event that says so, if it's the one too many.
+    fn note_refusal(&mut self, id: ConnectionId) -> Option<SessionEvent> {
+        let address = self.server.address_of(id)?.ip();
+        let now = self.clock.as_secs_f64();
+        self.guard
+            .refused(&self.cool_off, address, now)
+            .map(SessionEvent::CooledOff)
     }
 
     /// Who may join from now on (the game's Shield requirements; none
@@ -295,6 +335,27 @@ impl Host {
         for event in self.server.update(elapsed) {
             match event {
                 ServerEvent::Connected(id) => {
+                    // From an address cooling off: told so, not heard.
+                    let now = self.clock.as_secs_f64();
+                    let cooling = self
+                        .server
+                        .address_of(id)
+                        .and_then(|address| self.guard.cooling(address.ip(), now));
+                    if let Some(seconds) = cooling {
+                        let minutes = (seconds / 60.0).ceil().max(1.0);
+                        self.send(
+                            id,
+                            &Message::Refused {
+                                reason: format!(
+                                    "Too many join requests from your address were refused: \
+                                     try again in {minutes} minute{}.",
+                                    if minutes == 1.0 { "" } else { "s" }
+                                ),
+                            },
+                        );
+                        self.refused.insert(id, self.clock);
+                        continue;
+                    }
                     self.arrivals += 1;
                     self.waiting.insert(id, (self.arrivals, self.clock));
                 }
@@ -328,6 +389,9 @@ impl Host {
                 }
                 None if self.clock - since > HANDSHAKE_TIMEOUT => {
                     self.waiting.remove(&id);
+                    let refusal = Refusal::silent();
+                    events.push(self.refused_event(id, &refusal));
+                    events.extend(self.note_refusal(id));
                     self.server.disconnect(id);
                 }
                 None => {}
@@ -433,6 +497,21 @@ impl Host {
         events
     }
 
+    /// A refusal of connection `id`, for the host's log and evidence.
+    fn refused_event(&self, id: ConnectionId, refusal: &Refusal) -> SessionEvent {
+        let from = self
+            .server
+            .describe(id)
+            .map(|address| format!(" from {address}"))
+            .unwrap_or_default();
+        SessionEvent::Refused {
+            why: format!("{}{from}", refusal.for_host),
+            rule: refusal.rule,
+            category: refusal.category(),
+            address: self.server.address_of(id).map(|address| address.ip()),
+        }
+    }
+
     /// Answers a connection's first message: a Welcome, or a refusal.
     fn greet(
         &mut self,
@@ -468,11 +547,15 @@ impl Host {
             self.send(
                 id,
                 &Message::Refused {
-                    reason: refusal.to_player,
+                    reason: refusal.to_player.clone(),
                 },
             );
             self.refused.insert(id, self.clock);
-            return vec![SessionEvent::Refused(format!("{}{from}", refusal.for_host))];
+            let mut events = vec![self.refused_event(id, &refusal)];
+            if refusal.counts_against_address() {
+                events.extend(self.note_refusal(id));
+            }
+            return events;
         }
         let Some(Message::Hello { name, user_id, .. }) = hello else {
             unreachable!("admit only takes a Hello")
@@ -512,13 +595,15 @@ impl Host {
                 _ if verified => Identity::Key,
                 _ => Identity::Unverified,
             };
-            return vec![SessionEvent::JoinRefused {
+            let mut events = vec![SessionEvent::JoinRefused {
                 name: clean_name(&name),
                 user_id,
                 identity,
                 refusal,
                 from,
             }];
+            events.extend(self.note_refusal(id));
+            return events;
         }
         let mut events = Vec::new();
         if let Some(old) = stale {

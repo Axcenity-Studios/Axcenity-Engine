@@ -28,6 +28,7 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
+use crate::abuse::CoolOffPolicy;
 use crate::authority::{CurrencyLimits, EventSchema};
 use crate::event::check_rule_name;
 
@@ -409,6 +410,9 @@ pub struct Policy {
     pub events: BTreeMap<String, EventSchema>,
     /// Currencies and items (Phase 2c).
     pub ledger: LedgerPolicy,
+    /// When an address refused too often is turned away (Phase 4;
+    /// `network.cool_off` in the file).
+    pub cool_off: CoolOffPolicy,
 }
 
 impl Default for Policy {
@@ -467,6 +471,7 @@ impl Policy {
             rules: BTreeMap::new(),
             events: BTreeMap::new(),
             ledger: LedgerPolicy::default(),
+            cool_off: CoolOffPolicy::OFF,
         };
         match profile {
             Profile::Standard | Profile::Custom => {}
@@ -474,9 +479,11 @@ impl Policy {
             Profile::Enhanced => {
                 policy.requirements.secure_connections = true;
                 policy.movement.owned_part_walls = true;
+                policy.cool_off = CoolOffPolicy::GUARDED;
             }
             Profile::Strict => {
                 policy.movement.owned_part_walls = true;
+                policy.cool_off = CoolOffPolicy::GUARDED;
                 policy.requirements = Requirements {
                     secure_connections: true,
                     verified_identity: true,
@@ -524,6 +531,11 @@ impl Policy {
             revision: Some(self.revision),
             network: Some(NetworkFile {
                 budgets: Some(budgets),
+                cool_off: Some(CoolOffFile {
+                    refusals: Some(self.cool_off.refusals),
+                    window_seconds: Some(self.cool_off.window_seconds),
+                    seconds: Some(self.cool_off.seconds),
+                }),
             }),
             movement: Some(MovementFile {
                 speed_tolerance: Some(self.movement.speed_tolerance),
@@ -616,6 +628,9 @@ impl Policy {
             }
         }
         self.validate_movement()?;
+        if let Some((field, message)) = self.cool_off.invalid() {
+            return Err(invalid(format!("network.cool_off.{field}"), message));
+        }
         let rewind = self.hits.max_rewind_seconds;
         if !(rewind.is_finite() && rewind > 0.0 && rewind <= 2.0) {
             return Err(invalid(
@@ -797,6 +812,19 @@ struct PolicyFile {
 struct NetworkFile {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     budgets: Option<BTreeMap<String, Budget>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    cool_off: Option<CoolOffFile>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CoolOffFile {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    refusals: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    window_seconds: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    seconds: Option<f64>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -873,7 +901,17 @@ impl PolicyFile {
         if let Some(revision) = self.revision {
             policy.revision = revision;
         }
-        if let Some(budgets) = self.network.and_then(|network| network.budgets) {
+        let (budgets, cool_off) = match self.network {
+            Some(network) => (network.budgets, network.cool_off),
+            None => (None, None),
+        };
+        if let Some(file) = cool_off {
+            let c = &mut policy.cool_off;
+            c.refusals = file.refusals.unwrap_or(c.refusals);
+            c.window_seconds = file.window_seconds.unwrap_or(c.window_seconds);
+            c.seconds = file.seconds.unwrap_or(c.seconds);
+        }
+        if let Some(budgets) = budgets {
             for (key, budget) in budgets {
                 let kind = Traffic::ALL
                     .into_iter()

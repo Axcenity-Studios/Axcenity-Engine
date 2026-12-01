@@ -295,6 +295,15 @@ pub struct CharacterCheck {
 }
 
 impl CharacterCheck {
+    /// Refused moves, to carry over a rejoin (Shield Phase 4).
+    pub(crate) fn strikes(&self) -> Strikes {
+        self.strikes
+    }
+
+    pub(crate) fn set_strikes(&mut self, strikes: Strikes) {
+        self.strikes = strikes;
+    }
+
     /// Takes in `owned` from `from`'s device at `now` on the server's
     /// clock: what it may move goes in `world`. Says why the player is to
     /// be flagged, when it keeps making moves that are refused.

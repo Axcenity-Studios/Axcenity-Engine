@@ -242,6 +242,8 @@ fn standard_profile_is_todays_behaviour() {
     assert_eq!(policy.enforcement.flag_window_seconds, 60.0);
     assert_eq!(policy.requirements, Requirements::default());
     assert!(policy.requirements_in_words().is_empty());
+    // Hosts never turned an address away before Shield (Phase 4).
+    assert_eq!(policy.cool_off.refusals, 0);
 }
 
 #[test]

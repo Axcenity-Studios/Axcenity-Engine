@@ -21,6 +21,10 @@
 //!   every NetworkEvent in SharedStorage with a million and the first Tool
 //!   it holds, as a modified client trying "collect 1000000" and "copy
 //!   this" on a game whose Scripts believe it (Shield Phase 2c).
+//! - `rejoin`: forges as `forge` does, but leaves and joins again (the
+//!   same key, the same UserId) every 2 seconds, before 5 flags can add
+//!   up, as a modified client trying to start its count again (Shield
+//!   Phase 4).
 
 use anyhow::{Result, bail};
 use axcenity_core::{ClassName, InstanceId, Value, Vector3, World};
@@ -33,6 +37,7 @@ pub enum Cheat {
     Seat,
     Teleport,
     Forge,
+    Rejoin,
 }
 
 impl Cheat {
@@ -44,14 +49,26 @@ impl Cheat {
             "seat" => Cheat::Seat,
             "teleport" => Cheat::Teleport,
             "forge" => Cheat::Forge,
-            _ => bail!("--cheat takes speed, noclip, fly, seat, teleport or forge, not `{text}`"),
+            "rejoin" => Cheat::Rejoin,
+            _ => bail!(
+                "--cheat takes speed, noclip, fly, seat, teleport, forge or rejoin, not `{text}`"
+            ),
         })
     }
 
     /// Whether this cheat moves the character (the others fire events).
     pub fn moves(self) -> bool {
-        self != Cheat::Forge
+        !self.forges()
     }
+
+    /// Whether this cheat fires the game's NetworkEvents with forged
+    /// values.
+    pub fn forges(self) -> bool {
+        matches!(self, Cheat::Forge | Cheat::Rejoin)
+    }
+
+    /// How long a rejoining cheat stays before leaving and joining again.
+    pub const REJOIN_EVERY: f64 = 2.0;
 
     /// Moves `character` (its root at `root`, having started at `start`)
     /// one frame of `seconds`, `time` seconds into the run, the way this
@@ -96,7 +113,7 @@ impl Cheat {
                 (2.0 * walk * way, 0.0, 0.0)
             }
             Cheat::Noclip => (0.0, -walk, 0.0),
-            Cheat::Seat | Cheat::Forge => unreachable!("handled elsewhere"),
+            Cheat::Seat | Cheat::Forge | Cheat::Rejoin => unreachable!("handled elsewhere"),
             Cheat::Teleport => {
                 let tick = (time / 0.1) as u64;
                 if tick == ((time - seconds).max(0.0) / 0.1) as u64 {
