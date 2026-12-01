@@ -35,6 +35,16 @@ use crate::draw_list::{DrawItem, Material};
 pub(super) const ALPHA_SIZE: u32 = 512;
 const ALPHA_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::R8Unorm;
 
+/// How many layers the alpha array starts with (8 MB at [`ALPHA_SIZE`]),
+/// so most scenes never grow it. Grown while frames are shown (textures
+/// read away from the frame come in over the first few hundred), an array
+/// made bigger was sampled slower for the rest of the run: on the
+/// desktop's Homestead tour (R18d, 12 layers) ray traced shadows took
+/// 1.78 ms against 1.62 and AO 1.74 against 1.63 with it grown from 4,
+/// and the same as when read in the frame with it made 16 deep at the
+/// start. Grown in the first frame, it wasn't.
+const ALPHA_LAYERS_AT_START: u32 = 32;
+
 /// One TLAS slot's cut-out, as the shaders read it (`CutOut` in
 /// ray_shadows.wgsl). All zeros for a slot without holes.
 #[repr(C)]
@@ -110,7 +120,13 @@ impl CutOuts {
     pub(super) fn new(device: &wgpu::Device) -> Self {
         let info_capacity = 256;
         let uv_capacity = 4096;
-        let alpha_capacity = 4;
+        // `AXCENITY_RAY_ALPHA_LAYERS` starts the alpha array that many
+        // layers deep, to compare.
+        let alpha_capacity = std::env::var("AXCENITY_RAY_ALPHA_LAYERS")
+            .ok()
+            .and_then(|layers| layers.parse::<u32>().ok())
+            .filter(|&layers| (1..=256).contains(&layers))
+            .unwrap_or(ALPHA_LAYERS_AT_START);
         let alpha = alpha_array(device, alpha_capacity);
         let storage = |binding, read_only| wgpu::BindGroupLayoutEntry {
             binding,
