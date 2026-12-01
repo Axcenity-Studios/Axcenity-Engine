@@ -20,8 +20,12 @@ sample: touched-blocks
 <h2>Open the sample</h2>
 <ol class="guide-steps">
   <li>Open the <strong>touched-blocks</strong> sample (start screen ▸ <strong>Learn</strong> ▸ <strong>Blocks: visual programming</strong> ▸ <strong>Open sample</strong>).</li>
-  <li>In the Explorer, open <strong>ServerScriptService</strong> and double-click <strong>pad</strong>. It opens in the Blocks view.</li>
-  <li>Press <strong>Play</strong>. After three seconds the blue ball drops onto the pad, the pad reacts, and the Output prints what happened. Press <strong>Stop</strong>.</li>
+  <li>In the Explorer, open <strong>ServerScriptService</strong> and double-click <strong>pad</strong>. It opens in the Blocks view.
+    [[step visual-scripting/steps/open-pad | ServerScriptService open in the Explorer, with the pad script circled.]]
+  </li>
+  <li>Press <strong>Play</strong>. After three seconds the blue ball drops onto the pad, the pad reacts, and the Output prints what happened. Press <strong>Stop</strong>.
+    [[step visual-scripting/steps/play | The Play button circled.]]
+  </li>
 </ol>
 
 <h2>How to read a block script</h2>
@@ -36,13 +40,33 @@ sample: touched-blocks
 
 <h2>Build your first block script</h2>
 <p>Let's make a pad that turns green when something touches it.</p>
+[[video visual-scripting/build | Inserting a part named Pad, making a Blocks script, dragging a touched event, a set color and a wait onto the canvas, and opening View as Lua. | Building the pad script with blocks, from an empty script to the Lua it becomes.]]
+
 <ol class="guide-steps">
-  <li>Insert a Part in the world and name it <strong>Pad</strong> (select it, press <kbd>F2</kbd>).</li>
-  <li>On the ribbon's <strong>Script</strong> tab, press <strong>Script</strong>. In the new tab's bar, choose <strong>Blocks</strong>.</li>
-  <li>In the palette, open <strong>Events</strong> and drag <strong>When touched</strong> onto the canvas. In its object slot, pick <strong>Pad</strong>.</li>
-  <li>Open <strong>Looks</strong> and drag <strong>set color</strong> under the hat until it snaps. Pick <strong>Pad</strong> and a green.</li>
-  <li>Open <strong>Control</strong>, drag <strong>wait</strong> under it and type <strong>1</strong>. Then another <strong>set color</strong> back to grey.</li>
-  <li>Press <strong>View as Lua</strong> to see the code your blocks became. Press <strong>Play</strong> and walk onto the pad.</li>
+  <li>On the <strong>Home</strong> tab press <strong>Block</strong> to insert a part, and name it <strong>Pad</strong> (with it selected, press <kbd>F2</kbd>).
+    [[step visual-scripting/steps/name-pad | The Home tab's Block button and the new part being renamed Pad in the Explorer, circled and numbered.]]
+  </li>
+  <li>On the ribbon's <strong>Script</strong> tab, press <strong>Script</strong>. In the new tab's bar, choose <strong>Blocks</strong>.
+    [[step visual-scripting/steps/new-script | The ribbon's Script tab and its Script button, circled and numbered.]]
+  
+    [[step visual-scripting/steps/choose-blocks | The new script's tab with Blocks circled.]]
+  </li>
+  <li>In the palette, open <strong>Events</strong> and drag <strong>when … is touched</strong> onto the canvas. In its object slot, pick <strong>Pad</strong>.
+    [[step visual-scripting/steps/events | The Events category and the "when Block is touched" block in the palette, circled and numbered.]]
+  
+    [[step visual-scripting/steps/dropped | The touched block dropped on the canvas.]]
+  </li>
+  <li>Open <strong>Looks</strong> and drag <strong>set color</strong> under the hat until it snaps. Pick <strong>Pad</strong> and a green.
+    [[step visual-scripting/steps/looks | The Looks category and its set color block, circled and numbered.]]
+  </li>
+  <li>Open <strong>Control</strong>, drag <strong>wait</strong> under it and type <strong>1</strong>. Then another <strong>set color</strong> back to grey.
+    [[step visual-scripting/steps/control | The Control category and its wait block, circled and numbered.]]
+  </li>
+  <li>Press <strong>View as Lua</strong> to see the code your blocks became. Press <strong>Play</strong> and walk onto the pad.
+    [[step visual-scripting/steps/view-as-lua | The View as Lua button circled.]]
+  
+    [[step visual-scripting/steps/lua | The Lua the blocks became, beside the canvas.]]
+  </li>
 </ol>
 <p>The Lua you'll see is close to this. Recognising it is the first step towards typing it yourself:</p>
 <pre class="luau">
