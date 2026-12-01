@@ -27,6 +27,7 @@
 #include "RHIStats.h"
 #include "DynamicRHI.h"
 #include "UnrealClient.h"
+#include "UObject/UnrealType.h"
 #include "Kismet/GameplayStatics.h"
 #include "GameFramework/PlayerController.h"
 
@@ -66,6 +67,56 @@ namespace
 		{
 			UE_LOG(LogTemp, Warning, TEXT("HOMESTEAD no console variable %s"), Name);
 		}
+	}
+
+	/// Sets a console variable from text (an int, a float or a word), as
+	/// `-hs-cvars` gives it. Returns whether the variable exists.
+	bool ConsoleText(const FString& Name, const FString& Value)
+	{
+		if (IConsoleVariable* Variable = IConsoleManager::Get().FindConsoleVariable(*Name))
+		{
+			Variable->Set(*Value, ECVF_SetByCode);
+			return true;
+		}
+		UE_LOG(LogTemp, Warning, TEXT("HOMESTEAD no console variable %s"), *Name);
+		return false;
+	}
+
+	/// The console variables every result reports, so a run says which ray
+	/// traced effects were live and not only which were asked for
+	/// (results.md, "Ray tracing against Unreal Engine 5.9").
+	const TCHAR* Reported[] = {
+		TEXT("r.RayTracing"), TEXT("r.RayTracing.Enable"), TEXT("r.RayTracing.Shadows"),
+		TEXT("r.RayTracing.Shadows.SamplesPerPixel"), TEXT("r.RayTracing.AmbientOcclusion"),
+		TEXT("r.RayTracing.AmbientOcclusion.SamplesPerPixel"), TEXT("r.RayTracing.Culling"),
+		TEXT("r.RayTracing.Culling.Radius"), TEXT("r.Lumen.HardwareRayTracing"),
+		TEXT("r.Lumen.HardwareRayTracing.LightingMode"), TEXT("r.Lumen.Reflections.HardwareRayTracing"),
+		TEXT("r.Lumen.ScreenProbeGather.HardwareRayTracing"), TEXT("r.Lumen.TraceMeshSDFs"),
+		TEXT("r.Lumen.Reflections.MaxRoughnessToTrace"), TEXT("r.DynamicGlobalIlluminationMethod"),
+		TEXT("r.ReflectionMethod"), TEXT("r.GenerateMeshDistanceFields"), TEXT("r.Shadow.Denoiser"),
+		TEXT("r.AmbientOcclusion.Denoiser"), TEXT("r.ScreenPercentage"), TEXT("r.AntiAliasingMethod"),
+	};
+
+	/// Sets a light's number property by name (`SamplesPerPixel`,
+	/// `LightSourceAngle`), so a property this engine version lacks is
+	/// reported rather than failing the build.
+	void LightProperty(ULightComponent* Light, const TCHAR* Name, float Value)
+	{
+		if (!Light) return;
+		if (FIntProperty* Int = FindFProperty<FIntProperty>(Light->GetClass(), Name))
+		{
+			Int->SetPropertyValue_InContainer(Light, FMath::RoundToInt(Value));
+		}
+		else if (FFloatProperty* Float = FindFProperty<FFloatProperty>(Light->GetClass(), Name))
+		{
+			Float->SetPropertyValue_InContainer(Light, Value);
+		}
+		else
+		{
+			UE_LOG(LogTemp, Warning, TEXT("HOMESTEAD no light property %s"), Name);
+			return;
+		}
+		Light->MarkRenderStateDirty();
 	}
 
 	/// The engine's (x, y, z) in Unreal's space: (-z, x, y).
@@ -138,6 +189,19 @@ void AHomesteadBench::BeginPlay()
 		SetText = Text;
 		Set(Text);
 	}
+	// Any console variables, as `name=value;name=value`: the ray traced
+	// configurations (run.py's UNREAL_CONFIGS) are made of these.
+	if (Arg(TEXT("-hs-cvars="), Text))
+	{
+		CvarText = Text;
+		TArray<FString> Pairs;
+		Text.ParseIntoArray(Pairs, TEXT(";"));
+		for (const FString& Pair : Pairs)
+		{
+			FString Name, Value;
+			if (Pair.Split(TEXT("="), &Name, &Value)) ConsoleText(Name.TrimStartAndEnd(), Value.TrimStartAndEnd());
+		}
+	}
 	Place(bTour && Track.Num() > 0 ? Track[0] : Still);
 	BeginFrameHandle = FCoreDelegates::OnBeginFrame.AddUObject(this, &AHomesteadBench::BeginFrame);
 }
@@ -196,8 +260,11 @@ void AHomesteadBench::Focus(float Seconds)
 /// exposure, as EV100), sun (lux), sky (the sky light's intensity), fog
 /// (density), volfog, clouds, shadows, contact, ssr (each 0 or 1),
 /// shadowdistance (studs), ao (intensity, 0 off), bloom, aa (0 none, 1
-/// temporal, 2 TSR), and sx, sy, sz (the direction to the sun, in the
-/// engine's space).
+/// temporal, 2 TSR), sx, sy, sz (the direction to the sun, in the
+/// engine's space), gi (0 none, 1 Lumen) and refl (0 none, 1 Lumen, 2
+/// screen space): the look volume sets both methods, so a console variable
+/// alone doesn't change them, rtspp (the sun's ray traced shadow rays a
+/// pixel) and sunangle (the sun's width in degrees, its soft shadows').
 void AHomesteadBench::Set(const FString& Settings)
 {
 	TArray<FString> Pairs;
@@ -230,6 +297,17 @@ void AHomesteadBench::Set(const FString& Settings)
 		else if (Name == TEXT("ssr")) { Console(TEXT("r.SSR.Quality"), V > 0.f ? 3.f : 0.f); }
 		else if (Name == TEXT("ao") && Look) { Look->Settings.AmbientOcclusionIntensity = V; }
 		else if (Name == TEXT("bloom") && Look) { Look->Settings.BloomIntensity = V; }
+		else if (Name == TEXT("gi") && Look)
+		{
+			Look->Settings.DynamicGlobalIlluminationMethod = V >= 1.f ? EDynamicGlobalIlluminationMethod::Lumen : EDynamicGlobalIlluminationMethod::None;
+		}
+		else if (Name == TEXT("refl") && Look)
+		{
+			Look->Settings.ReflectionMethod = V >= 2.f ? EReflectionMethod::ScreenSpace
+				: V >= 1.f ? EReflectionMethod::Lumen : EReflectionMethod::None;
+		}
+		else if (Name == TEXT("rtspp") && Sun) { LightProperty(Sun->GetLightComponent(), TEXT("SamplesPerPixel"), V); }
+		else if (Name == TEXT("sunangle") && Sun) { LightProperty(Sun->GetLightComponent(), TEXT("LightSourceAngle"), V); }
 		else if (Name == TEXT("aa")) { Console(TEXT("r.AntiAliasingMethod"), V == 2.f ? 4.f : V == 1.f ? 2.f : 0.f); }
 		else { UE_LOG(LogTemp, Warning, TEXT("HOMESTEAD -hs-set: no setting %s"), *Name); }
 	}
@@ -309,10 +387,35 @@ void AHomesteadBench::Finish()
 	Json += FString::Printf(TEXT(" \"drawn_at\": [%d, %d], \"fullscreen\": false,\n"), Drawn.X, Drawn.Y);
 	if (Sun)
 	{
-		const FVector Light = Sun->GetLightComponent()->GetDirection();
+		ULightComponent* SunLight = Sun->GetLightComponent();
+		if (FIntProperty* Spp = FindFProperty<FIntProperty>(SunLight->GetClass(), TEXT("SamplesPerPixel")))
+		{
+			Json += FString::Printf(TEXT(" \"sun_rays_per_pixel\": %d,\n"), Spp->GetPropertyValue_InContainer(SunLight));
+		}
+		if (FFloatProperty* Angle = FindFProperty<FFloatProperty>(SunLight->GetClass(), TEXT("LightSourceAngle")))
+		{
+			Json += FString::Printf(TEXT(" \"sun_angle_degrees\": %.4f,\n"), Angle->GetPropertyValue_InContainer(SunLight));
+		}
+		const FVector Light = SunLight->GetDirection();
 		Json += FString::Printf(TEXT(" \"sun_forward\": [%.3f, %.3f, %.3f],\n"), Light.X, Light.Y, Light.Z);
 	}
-	Json += FString::Printf(TEXT(" \"instances\": %d, \"load_ms\": %.0f, \"set\": \"%s\",\n"), World ? World->Instances : 0, LoadMs, *SetText);
+	Json += FString::Printf(TEXT(" \"instances\": %d, \"load_ms\": %.0f, \"set\": \"%s\", \"cvars_asked\": \"%s\",\n"),
+		World ? World->Instances : 0, LoadMs, *SetText, *CvarText);
+	if (Look)
+	{
+		Json += FString::Printf(TEXT(" \"gi_method\": %d, \"reflection_method\": %d,\n"),
+			(int32)Look->Settings.DynamicGlobalIlluminationMethod, (int32)Look->Settings.ReflectionMethod);
+	}
+	// What each reported console variable was while frames were measured
+	// (null: this build has no such variable).
+	Json += TEXT(" \"cvars\": {");
+	for (int32 I = 0; I < UE_ARRAY_COUNT(Reported); ++I)
+	{
+		IConsoleVariable* Variable = IConsoleManager::Get().FindConsoleVariable(Reported[I]);
+		Json += FString::Printf(TEXT("%s\"%s\": %s"), I > 0 ? TEXT(", ") : TEXT(""), Reported[I],
+			Variable ? *FString::Printf(TEXT("\"%s\""), *Variable->GetString()) : TEXT("null"));
+	}
+	Json += TEXT("},\n");
 	Json += FString::Printf(TEXT(" \"frames\": %d, \"seconds\": %.3f, \"measure_start_unix\": %.3f,\n"), N, Total / 1000.0, StartedUnix);
 	Json += FString::Printf(TEXT(" \"fps_average\": %.2f, \"mean_ms\": %.3f, \"median_ms\": %.3f, \"p95_ms\": %.3f, \"p99_ms\": %.3f, \"worst_ms\": %.3f,\n"),
 		1000.0 * N / Total, Total / N, Sorted[N / 2], Sorted[(int32)(N * 0.95)], Sorted[(int32)(N * 0.99)], Sorted[N - 1]);
