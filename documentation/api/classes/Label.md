@@ -1,14 +1,14 @@
 ---
-description: "A box the player can type in."
+description: "A UI element that displays text."
 ---
 
-# TextBox
+# Label
 
 ```luau
-Instance.new("TextBox")
+Instance.new("Label")
 ```
 
-A box the player can type in. MultiLine off (the default): Enter finishes. MultiLine on: Enter is a new line and clicking away finishes. Fires FocusLost.
+A UI element that displays text.
 
 It also has every member of [Instance](Instance.md).
 
@@ -17,7 +17,7 @@ It also has every member of [Instance](Instance.md).
 #### Class
 
 ```luau
-TextBox.Class: string
+Label.Class: string
 ```
 
 Space-separated CSS class names used to style this UI Instance.
@@ -25,7 +25,7 @@ Space-separated CSS class names used to style this UI Instance.
 #### Id
 
 ```luau
-TextBox.Id: string
+Label.Id: string
 ```
 
 The CSS identifier used to style this UI Instance.
@@ -33,7 +33,7 @@ The CSS identifier used to style this UI Instance.
 #### Position
 
 ```luau
-TextBox.Position: Span2
+Label.Position: Span2
 ```
 
 The top-left position relative to the parent, in scale and pixel offsets.
@@ -41,23 +41,23 @@ The top-left position relative to the parent, in scale and pixel offsets.
 #### Size
 
 ```luau
-TextBox.Size: Span2
+Label.Size: Span2
 ```
 
 The size relative to the parent, in scale and pixel offsets.
 
-#### BackgroundColor3
+#### BackgroundColor
 
 ```luau
-TextBox.BackgroundColor3: Color
+Label.BackgroundColor: Color
 ```
 
-The box's background color.
+The label's background color.
 
 #### BackgroundTransparency
 
 ```luau
-TextBox.BackgroundTransparency: number
+Label.BackgroundTransparency: number
 ```
 
 The background opacity: 0 is opaque and 1 is transparent.
@@ -65,23 +65,31 @@ The background opacity: 0 is opaque and 1 is transparent.
 #### Text
 
 ```luau
-TextBox.Text: string
+Label.Text: string
 ```
 
-The text the player has typed.
+The text to display. With a TextKey, this is the source text, shown when the string table has no value for it.
 
-#### Placeholder
-
-```luau
-TextBox.Placeholder: string
+```lua
+local label = script.Parent
+for seconds = 10, 0, -1 do
+	label.Text = "Starting in " .. seconds
+	task.wait(1)
+end
 ```
 
-Grey text shown while Text is empty.
-
-#### TextColor3
+#### TextKey
 
 ```luau
-TextBox.TextColor3: Color
+Label.TextKey: string
+```
+
+A key in the project's string table, such as "menu.play": shows its value in LocalizationService.Language instead of Text. Empty, or a key or language with no value, shows Text.
+
+#### TextColor
+
+```luau
+Label.TextColor: Color
 ```
 
 The text color.
@@ -89,7 +97,7 @@ The text color.
 #### TextSize
 
 ```luau
-TextBox.TextSize: number
+Label.TextSize: number
 ```
 
 The text size in pixels.
@@ -97,7 +105,7 @@ The text size in pixels.
 #### TextTransparency
 
 ```luau
-TextBox.TextTransparency: number
+Label.TextTransparency: number
 ```
 
 How see-through its text is, from 0 (solid) to 1 (invisible); its outline and shadows fade with it. The background and picture keep their own transparency, and CSS opacity still fades the whole element.
@@ -105,7 +113,7 @@ How see-through its text is, from 0 (solid) to 1 (invisible); its outline and sh
 #### TextScaled
 
 ```luau
-TextBox.TextScaled: boolean
+Label.TextScaled: boolean
 ```
 
 If true, the text is drawn at the largest size up to TextSize (or CSS font-size) that fits its box.
@@ -113,31 +121,23 @@ If true, the text is drawn at the largest size up to TextSize (or CSS font-size)
 #### RichText
 
 ```luau
-TextBox.RichText: boolean
+Label.RichText: boolean
 ```
 
 If true, tags in Text style parts of it: <b>, <i>, <u>, <s>, <font color size face weight>, <stroke color thickness>, <uc> and <br/>. Write &lt; and &amp; for < and &.
 
-#### MultiLine
-
-```luau
-TextBox.MultiLine: boolean
-```
-
-If false, Enter finishes typing. If true, Enter starts a new line and clicking away finishes typing.
-
 #### Visible
 
 ```luau
-TextBox.Visible: boolean
+Label.Visible: boolean
 ```
 
-If false, this text box is hidden.
+If false, this label is hidden.
 
 #### Interactable
 
 ```luau
-TextBox.Interactable: boolean
+Label.Interactable: boolean
 ```
 
 If false, it takes no hover or clicks (a button doesn't fire Activated, a text box can't be typed in) and CSS :disabled styles it.
@@ -145,7 +145,7 @@ If false, it takes no hover or clicks (a button doesn't fire Activated, a text b
 #### Tooltip
 
 ```luau
-TextBox.Tooltip: string
+Label.Tooltip: string
 ```
 
 Text shown in a small box near the pointer after a short hover. Empty shows none. Style the box with a CSS Tooltip rule, such as #play Tooltip.
@@ -153,7 +153,7 @@ Text shown in a small box near the pointer after a short hover. Empty shows none
 #### ZIndex
 
 ```luau
-TextBox.ZIndex: number
+Label.ZIndex: number
 ```
 
 Its place among its siblings: higher is drawn over lower and takes the pointer first, and equal ones keep their order in the tree. CSS `z-index` wins over it. Whole numbers; 1 by default.
@@ -161,7 +161,7 @@ Its place among its siblings: higher is drawn over lower and takes the pointer f
 #### Rotation
 
 ```luau
-TextBox.Rotation: number
+Label.Rotation: number
 ```
 
 Degrees clockwise: it and everything in it are drawn turned around its middle, and clicks hit the turned shape. Layout doesn't change, so its Position and Size are those of the upright box. 0 by default.
@@ -169,7 +169,7 @@ Degrees clockwise: it and everything in it are drawn turned around its middle, a
 #### Selectable
 
 ```luau
-TextBox.Selectable: boolean
+Label.Selectable: boolean
 ```
 
 If true, keyboard and controller navigation can focus it (CSS :focus). On by default for buttons, text boxes, sliders, toggles and dropdowns.
@@ -177,7 +177,7 @@ If true, keyboard and controller navigation can focus it (CSS :focus). On by def
 #### NextSelectionUp
 
 ```luau
-TextBox.NextSelectionUp: string
+Label.NextSelectionUp: string
 ```
 
 The Id of the element focus moves to when up is pressed while this is focused. Empty picks the nearest selectable element that way.
@@ -185,7 +185,7 @@ The Id of the element focus moves to when up is pressed while this is focused. E
 #### NextSelectionDown
 
 ```luau
-TextBox.NextSelectionDown: string
+Label.NextSelectionDown: string
 ```
 
 The Id of the element focus moves to when down is pressed while this is focused. Empty picks the nearest selectable element that way.
@@ -193,7 +193,7 @@ The Id of the element focus moves to when down is pressed while this is focused.
 #### NextSelectionLeft
 
 ```luau
-TextBox.NextSelectionLeft: string
+Label.NextSelectionLeft: string
 ```
 
 The Id of the element focus moves to when left is pressed while this is focused. Empty picks the nearest selectable element that way.
@@ -201,7 +201,7 @@ The Id of the element focus moves to when left is pressed while this is focused.
 #### NextSelectionRight
 
 ```luau
-TextBox.NextSelectionRight: string
+Label.NextSelectionRight: string
 ```
 
 The Id of the element focus moves to when right is pressed while this is focused. Empty picks the nearest selectable element that way.
@@ -209,34 +209,17 @@ The Id of the element focus moves to when right is pressed while this is focused
 #### AccessibleName
 
 ```luau
-TextBox.AccessibleName: string
+Label.AccessibleName: string
 ```
 
 The name navigation and scripts use for it, such as one a screen reader would say. Empty uses its Name; reading it from a script gives the name in use.
 
 ### Events
 
-#### FocusLost
-
-```luau
-TextBox.FocusLost: Signal
-```
-
-Fires when the player finishes typing: Enter on a one-line box, or clicking away (or Escape) on any box. The handler gets no arguments; LocalScripts only.
-
-```lua
-local box = script.Parent
-box.FocusLost:Connect(function(enterPressed)
-	if enterPressed then
-		print("You typed:", box.Text)
-	end
-end)
-```
-
 #### MouseEnter
 
 ```luau
-TextBox.MouseEnter: Signal
+Label.MouseEnter: Signal
 ```
 
 Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; LocalScripts only.
@@ -244,7 +227,7 @@ Fires when the pointer comes onto this element: the topmost visible, interactabl
 #### MouseLeave
 
 ```luau
-TextBox.MouseLeave: Signal
+Label.MouseLeave: Signal
 ```
 
 Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; LocalScripts only.

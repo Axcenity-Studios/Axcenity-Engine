@@ -14,7 +14,7 @@ The player's keyboard, mouse, touch screen and game controllers, and the input m
 InputService.InputBegan: Signal
 ```
 
-Fires when a key, mouse button, controller button or finger goes down. The handler gets an InputObject and `gameProcessedEvent`, true when the game's UI took it (a click on a button, typing in a TextBox, a key that moved focus): `function(input, gameProcessedEvent) ... end`.
+Fires when a key, mouse button, controller button or finger goes down. The handler gets an InputObject and `gameProcessedEvent`, true when the game's UI took it (a click on a button, typing in a TextInput, a key that moved focus): `function(input, gameProcessedEvent) ... end`.
 
 ```lua
 -- In a LocalScript

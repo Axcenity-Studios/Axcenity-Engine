@@ -128,7 +128,7 @@ impl AssetKind {
             }
             AssetKind::Model => "Drag into the viewport to place it as a MeshPart.",
             AssetKind::Image => {
-                "Drag onto an ImageLabel to show it there, or anywhere else to add an ImageLabel."
+                "Drag onto an Image to show it there, or anywhere else to add an Image."
             }
             AssetKind::Texture => {
                 "Drag onto a MeshPart to use it as the color map of its SurfaceAppearances."
