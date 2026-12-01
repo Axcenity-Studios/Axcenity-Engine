@@ -8,7 +8,7 @@ description: "Holds Part0 and Part1 together where they were when it was made (o
 Instance.new("WeldConstraint")
 ```
 
-Holds `Part0` and `Part1` together where they were when it was made (or enabled). Parts welded together move as one body, an assembly: they fall and tumble together, and an anchored part anchors the whole assembly. `part:GetConnectedParts()` and `part:GetRootPart()` follow welds. Setting a welded part's Position or CFrame moves that part alone, and the weld holds it where it lands.
+Holds `Part0` and `Part1` together where they were when it was made (or enabled). Parts welded together move as one body, an assembly: they fall and tumble together, and an anchored part anchors the whole assembly. `part:GetConnectedParts()` and `part:GetRootPart()` follow welds. Setting a welded part's Position or Transform moves that part alone, and the weld holds it where it lands.
 
 It also has every member of [Instance](Instance.md).
 

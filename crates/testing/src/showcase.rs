@@ -82,7 +82,7 @@ camera.CameraType = Enum.CameraType.Scriptable
 
 local function show(from, to, fov)
     camera.FieldOfView = fov
-    camera.CFrame = CFrame.lookAt(from, to)
+    camera.Transform = Transform.lookAt(from, to)
 end
 
 local function smooth(t)

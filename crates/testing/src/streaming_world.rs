@@ -63,7 +63,7 @@ local function tour(player)
 		player:RequestStreamAroundAsync(there)
 		local character = player.Character
 		if character then
-			character:PivotTo(CFrame.new(there))
+			character:PivotTo(Transform.new(there))
 		end
 	end
 end
