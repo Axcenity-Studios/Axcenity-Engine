@@ -6,7 +6,7 @@ samples: [part, touched]
 
 # Getting started
 
-Axcenity is a free, open-source 3D game engine and editor. You build worlds out of parts and models, script them in **Luau** (a fast, typed dialect of Lua) or with **blocks**, press **Play** to test, and build a standalone game for Windows, macOS or Linux. In the scripting API, objects are Instances in one tree, `workspace` holds the 3D world, and scripts react to events such as `Part.Touched`.
+Axcenity is a free, open-source 3D game engine and editor. You build worlds out of parts and models, script them in **Luau** (a fast, typed dialect of Lua) or with **blocks**, press **Play** to test, and build a standalone game for Windows, macOS or Linux. In the scripting API, objects are Instances in one tree, `world` holds the 3D world, and scripts react to events such as `Part.Touched`.
 
 > Axcenity is in **alpha** (`0.3.0-alpha.1`). Everything described in Learn exists and is tested, but file formats and some APIs can still change between releases. Pages mark anything that is only partly built or experimental.
 

@@ -867,7 +867,7 @@ impl EditorApp {
                 .checkbox(&mut wait, "Wait for a script")
                 .tip(
                     "Stays up until a ClientScript calls \
-                     game:GetService(\"ReplicatedFirst\"):RemoveDefaultLoadingScreen()",
+                     game:GetService(\"LoadFirst\"):RemoveDefaultLoadingScreen()",
                 )
                 .changed()
             {

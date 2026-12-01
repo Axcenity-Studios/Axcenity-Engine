@@ -181,7 +181,7 @@ pub const DIALOGUE_NODES: &[NodeSpec] = &[
         title: "Give Item",
         category: "Actions",
         help: "Puts a copy of the Tool called Item (from ServerStorage, else \
-               ReplicatedStorage) in the player character's Inventory.",
+               SharedStorage) in the player character's Inventory.",
         fields: &[text("Item", "")],
         inputs: &[IN],
         outputs: NEXT,
