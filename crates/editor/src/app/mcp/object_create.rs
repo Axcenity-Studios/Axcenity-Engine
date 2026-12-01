@@ -129,7 +129,7 @@ pub(super) fn class_of_kind(name: &str) -> Option<axcenity_core::ClassName> {
 /// Scripts are files the scene points at, made with `script_write`: small
 /// models try object_create first, so the error says where to go.
 pub(super) fn is_script_class(name: &str) -> bool {
-    ["Script", "LocalScript", "ModuleScript"]
+    ["Script", "ClientScript", "ModuleScript"]
         .iter()
         .any(|class| class.eq_ignore_ascii_case(name))
 }
