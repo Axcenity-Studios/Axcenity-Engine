@@ -336,7 +336,7 @@ fn a_material_value_is_checked_against_its_slots_shading_model() {
     let why = refused("Skin", "melanin", tint);
     assert!(why.contains("number"), "{why}");
     let why = refused("Skin", "tint", MaterialValue::Number(0.5));
-    assert!(why.contains("Color3"), "{why}");
+    assert!(why.contains("Color"), "{why}");
     // A number outside the value's range (it isn't clamped), or not one.
     let why = refused("Skin", "melanin", MaterialValue::Number(3.0));
     assert!(why.contains("-1") && why.contains("to 1"), "{why}");
@@ -378,7 +378,7 @@ description:RemoveItem("headwear")
 description:SetItem("gloves", "makehuman/armsleeve-white-m")
 print(worn())
 description:SetMaterialValue("Skin", "melanin", 0.4)
-description:SetMaterialValue("Brows", "tint", Color3.fromRGB(90, 122, 154))
+description:SetMaterialValue("Brows", "tint", Color.fromRGB(90, 122, 154))
 -- Its Data is the character file's text, so another one given it is the
 -- same character.
 local copy = Instance.new("HumanoidDescription")
@@ -426,10 +426,10 @@ try("SetItem", "hair", "makehuman/hair-bob02", "neon")
 try("SetItem", "hair")
 try("RemoveItem", "hat")
 try("SetMaterialValue", "Skin", "shine", 1)
-try("SetMaterialValue", "Skin", "melanin", Color3.new(1, 1, 1))
+try("SetMaterialValue", "Skin", "melanin", Color.new(1, 1, 1))
 try("SetMaterialValue", "Skin", "tint", 0.5)
 try("SetMaterialValue", "Skin", "melanin", 3)
-try("SetMaterialValue", "Shirt", "tint", Color3.new(1, 1, 1))
+try("SetMaterialValue", "Shirt", "tint", Color.new(1, 1, 1))
 try("SetMaterialValue", "Skin", "tint", "red")
 -- Nothing was changed by any of them.
 print(description.Data == "")
@@ -457,10 +457,10 @@ print(pcall(description.GetItems, world))
         ("RemoveItem false", "no slot `hat`"),
         ("SetMaterialValue false", "`shine`"),
         ("SetMaterialValue false", "takes a number"),
-        ("SetMaterialValue false", "takes a Color3"),
+        ("SetMaterialValue false", "takes a Color"),
         ("SetMaterialValue false", "from -1 to 1"),
         ("SetMaterialValue false", "no material `Shirt`"),
-        ("SetMaterialValue false", "a number or a Color3, not string"),
+        ("SetMaterialValue false", "a number or a Color, not string"),
         ("true", ""),
         ("GetItems false", "Data"),
         ("SetParameter false", "Data"),
