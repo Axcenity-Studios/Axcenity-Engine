@@ -465,7 +465,7 @@ print(pcall(description.GetItems, world))
         ("GetItems false", "Data"),
         ("SetParameter false", "Data"),
         ("{ not json", ""),
-        ("false", "HumanoidDescription"),
+        ("false", "AvatarLook"),
     ];
     assert_eq!(lines.len(), expected.len(), "{lines:#?}");
     for (line, (start, inside)) in lines.iter().zip(expected) {
@@ -495,8 +495,8 @@ print(pcall(humanoid.ApplyDescription, humanoid, description))
 print(pcall(humanoid.ApplyDescription, humanoid, model))
 print(pcall(humanoid.ApplyDescription, humanoid))
 -- And there is no character to copy.
-print(pcall(game.Players.CreateHumanoidModelFromDescription, game.Players, description))
-print(pcall(game.Players.CreateHumanoidModelFromDescription, game.Players, "Ada"))
+print(pcall(game.Players.CreateAvatarFromLook, game.Players, description))
+print(pcall(game.Players.CreateAvatarFromLook, game.Players, "Ada"))
 "#,
         Assets::default(),
     );
@@ -512,12 +512,12 @@ print(pcall(game.Players.CreateHumanoidModelFromDescription, game.Players, "Ada"
             "no character library (`assets/characters/catalogue.json`)",
         ),
         ("nil", ""),
-        ("false", "needs the Humanoid to be in a character's Model"),
+        ("false", "needs the Avatar to be in a character's Model"),
         ("false", "no skinned body"),
-        ("false", "needs a HumanoidDescription, not a Model"),
-        ("false", "needs a HumanoidDescription, not nil"),
+        ("false", "needs an AvatarLook, not a Model"),
+        ("false", "needs an AvatarLook, not nil"),
         ("false", "StarterCharacter"),
-        ("false", "needs a HumanoidDescription, not string"),
+        ("false", "needs an AvatarLook, not string"),
     ];
     assert_eq!(lines.len(), expected.len(), "{lines:#?}");
     for (line, (start, inside)) in lines.iter().zip(expected) {
