@@ -34,7 +34,7 @@ Physics uses **rapier**, a Rust physics engine, on its own pool of threads. Lear
 
 ## Materials and physical properties
 
-Each **Material** sets a density, friction and elasticity. `Part.CustomPhysicalProperties` overrides them with `PhysicalProperties.new()`; `Part.CurrentPhysicalProperties` is what's in effect. `Workspace.Gravity` is 196.2 studs/s² to start, and `Workspace.GlobalWind` pushes parts with `Part.WindAffected` on.
+Each **Material** sets a density, friction and elasticity. `Part.CustomPhysicalProperties` overrides them with `PhysicalProperties.new()`; `Part.CurrentPhysicalProperties` is what's in effect. `Workspace.Gravity` is 196.2 units/s² to start, and `Workspace.GlobalWind` pushes parts with `Part.WindAffected` on.
 
 ## Collisions and touches
 

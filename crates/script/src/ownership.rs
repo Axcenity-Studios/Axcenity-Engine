@@ -23,7 +23,7 @@ use crate::instance::{LuaInstance, destroyed, world};
 use crate::types::type_name;
 
 /// Auto ownership goes to the nearest player whose character is this
-/// close, in studs.
+/// close, in units.
 pub const AUTO_DISTANCE: f32 = 40.0;
 
 /// What a script set an assembly's owner to.

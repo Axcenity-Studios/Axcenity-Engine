@@ -856,9 +856,9 @@ end
 
 function helpers.give(character, name)
     local item = find(game:GetService("ServerStorage"), name)
-        or find(game:GetService("ReplicatedStorage"), name)
+        or find(game:GetService("SharedStorage"), name)
     if not item then
-        error("there's no Tool called " .. name .. " in ServerStorage or ReplicatedStorage", 0)
+        error("there's no Tool called " .. name .. " in ServerStorage or SharedStorage", 0)
     end
     local inventory = character and character:FindFirstChildWhichIsA("Inventory")
     if not inventory then
@@ -875,11 +875,11 @@ function helpers.line(speaker, audio, animation)
         voice = nil
     end
     if audio ~= "" then
-        local holder = workspace
+        local holder = world
         if speaker then
             holder = speaker:IsA("BasePart") and speaker
                 or speaker:FindFirstChildWhichIsA("BasePart", true)
-                or workspace
+                or world
         end
         voice = Instance.new("Sound")
         voice.Name = "DialogueVoice"
@@ -1155,7 +1155,7 @@ fn start_function(lua: &Lua) -> mlua::Result<Function> {
             let mlua::Value::String(path) = path else {
                 return Err(mlua::Error::runtime(
                     "DialogueService:Start needs a dialogue file, such as \
-                     DialogueService:Start(\"assets/dialogue/Farmer.dialogue.json\", workspace.Farmer)",
+                     DialogueService:Start(\"assets/dialogue/Farmer.dialogue.json\", world.Farmer)",
                 ));
             };
             let path = path.to_string_lossy();

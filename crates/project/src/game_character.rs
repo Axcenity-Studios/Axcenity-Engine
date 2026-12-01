@@ -214,7 +214,7 @@ mod tests {
     #[test]
     fn a_new_project_gets_the_human_base_and_the_default_characters_clothes() {
         let parent = temp("new-project");
-        let folder = create_project_from(&parent, "Human Game", Template::Baseplate).unwrap();
+        let folder = create_project_from(&parent, "Human Game", Template::Ground).unwrap();
         let (library, _, problems) = Library::read(&folder.join(LIBRARY_FOLDER));
         assert!(problems.is_empty(), "{problems:?}");
         assert_eq!(library.bases.len(), 1);

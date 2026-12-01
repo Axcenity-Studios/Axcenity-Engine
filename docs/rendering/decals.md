@@ -4,12 +4,12 @@ Pictures laid on surfaces (Phase 75): a Part's `Decal` on one face, and a `Proje
 
 ## Decal (a Part's face)
 
-A `Decal` inside a part puts its `Texture` on the face its `Face` names (`Enum.NormalId`: Front is -Z, then Back, Left, Right, Top, Bottom), tinted by `Color3` and faded by `Transparency`. With `StudsPerTileU` and `StudsPerTileV` at 0 the picture is stretched once across the face; above 0, one copy covers that many studs and it repeats (`Material::uv_scale`). Seen from outside, the picture is upright and unmirrored: on the side faces its top is +Y; on Top its top is toward -Z (Front), on Bottom toward +Z.
+A `Decal` inside a part puts its `Texture` on the face its `Face` names (`Enum.NormalId`: Front is -Z, then Back, Left, Right, Top, Bottom), tinted by `Color3` and faded by `Transparency`. With `StudsPerTileU` and `StudsPerTileV` at 0 the picture is stretched once across the face; above 0, one copy covers that many units and it repeats (`Material::uv_scale`). Seen from outside, the picture is upright and unmirrored: on the side faces its top is +Y; on Top its top is toward -Z (Front), on Bottom toward +Z.
 
-`scene/src/decals.rs` draws it as a `DrawItem` on `render::decal_quad()` (a 1×1 square facing +Z) laid over the face of the part's box (`Size`, whatever its `Shape`), 0.002 studs off it, with `DecalRole::Decal`. The renderer then:
+`scene/src/decals.rs` draws it as a `DrawItem` on `render::decal_quad()` (a 1×1 square facing +Z) laid over the face of the part's box (`Size`, whatever its `Shape`), 0.002 units off it, with `DecalRole::Decal`. The renderer then:
 
 - draws it with the see-through items, so the texture's alpha blends even at `Transparency` 0, and it casts no shadow;
-- moves its depth toward the camera by `DECAL_DEPTH_BIAS` (shader.wgsl, `vs_main`; 1e-6 of clip-space depth), so it never fights the face beneath for depth, near or 600 studs away;
+- moves its depth toward the camera by `DECAL_DEPTH_BIAS` (shader.wgsl, `vs_main`; 1e-6 of clip-space depth), so it never fights the face beneath for depth, near or 600 units away;
 - leaves it out of the prepass, so projected decals don't land on it.
 
 Face decals are drawn at every graphics quality.
@@ -36,13 +36,13 @@ Projected decals follow the graphics quality preset (`Quality::decal_limits`, `E
 | | Low | Medium | High | Ultra |
 |---|---|---|---|---|
 | Projected decals drawn, nearest first | none | 128 | 512 | 1024 |
-| Within | | 150 studs | 300 | 600 |
+| Within | | 150 units | 300 | 600 |
 
 The nearest within the distance (to the box's surface) that touch the view are kept, then drawn in the list's order, so a newer decal paints over an older one. The farthest fade out over the last tenth of the distance. `RenderStats` counts `decals_drawn` and `decals_left_out`. At Low the prepass isn't kept for them.
 
 ## Spawned decals
 
-`workspace:SpawnDecal(texture, cframe, size, lifetime)` (`script/src/decals.rs`) makes a ProjectedDecal named `SpawnedDecal` in the Workspace at `cframe`, facing its LookVector, `size` studs (a Vector3, or a number for a cube), and returns it. It fades out over the last second of `lifetime` (10 seconds if left out; over the last quarter of a shorter one) by raising its `Transparency`, then is destroyed. The Workspace's `MaxSpawnedDecals` (200) caps how many each side keeps: past it, the oldest is destroyed first. Spawned decals belong to the side, not to a script. A server's replicate like any Instance; a LocalScript's stay on its device.
+`workspace:SpawnDecal(texture, cframe, size, lifetime)` (`script/src/decals.rs`) makes a ProjectedDecal named `SpawnedDecal` in the Workspace at `cframe`, facing its LookVector, `size` units (a Vector3, or a number for a cube), and returns it. It fades out over the last second of `lifetime` (10 seconds if left out; over the last quarter of a shorter one) by raising its `Transparency`, then is destroyed. The Workspace's `MaxSpawnedDecals` (200) caps how many each side keeps: past it, the oldest is destroyed first. Spawned decals belong to the side, not to a script. A server's replicate like any Instance; a LocalScript's stay on its device.
 
 For bullet holes, raycast and face the hit's normal:
 
@@ -60,13 +60,13 @@ The **spawn decal** block (Looks) is `workspace:SpawnDecal(texture, CFrame.lookA
 
 Insert ▸ Effects has **Decal** (into the selected part) and **Projected Decal** (at the camera's focus point, lying on the ground). Both save in `world.json` like any Instance.
 
-The Scatter pane's **Paint decals** brushes ProjectedDecals onto the ground from a palette's pictures, with a random turn, size and opacity each (stains, tire tracks, grit round a wall's foot): [../editor/scatter.md](../editor/scatter.md). What the limits above mean for it: projected decals suit dressing a place (a yard, a road junction, under a vehicle), not covering a map. At Low none is drawn, so nothing a player must see should be a projected decal. At Medium the nearest 128 within 150 studs of the camera are drawn, so the brush stops by default where 128 already lie within 150 studs of a new one: a camera standing at any of them then draws every one near it, at Medium and above. It's a rule of thumb, not a guarantee: the renderer counts from the camera, so a camera between two full groups more than 150 studs apart can still have more than 128 in reach, and the farthest are left out. 128 is about one 4-stud stain for every 550 square studs of a 150-stud circle, or all of them round one house. Unticking the limit allows 1,024 within 600 studs (Ultra's), where Medium and High players see only the nearest 128 or 512. For dirt that has to cover ground at every quality, paint a terrain layer instead (the Terrain Studio's Paint tool, or a TerrainPath's shoulder).
+The Scatter pane's **Paint decals** brushes ProjectedDecals onto the ground from a palette's pictures, with a random turn, size and opacity each (stains, tire tracks, grit round a wall's foot): [../editor/scatter.md](../editor/scatter.md). What the limits above mean for it: projected decals suit dressing a place (a yard, a road junction, under a vehicle), not covering a map. At Low none is drawn, so nothing a player must see should be a projected decal. At Medium the nearest 128 within 150 units of the camera are drawn, so the brush stops by default where 128 already lie within 150 units of a new one: a camera standing at any of them then draws every one near it, at Medium and above. It's a rule of thumb, not a guarantee: the renderer counts from the camera, so a camera between two full groups more than 150 units apart can still have more than 128 in reach, and the farthest are left out. 128 is about one 4-unit stain for every 550 square units of a 150-unit circle, or all of them round one house. Unticking the limit allows 1,024 within 600 units (Ultra's), where Medium and High players see only the nearest 128 or 512. For dirt that has to cover ground at every quality, paint a terrain layer instead (the Terrain Studio's Paint tool, or a TerrainPath's shoulder).
 
 `crates/samples/projects/decals` is the example: a dashed road marking over a hill of terrain, a puddle, an arrow Decal on a sign, a tiled Decal on a crate's top, and a Blaster Tool (press 1, click) that leaves bullet holes on the target.
 
 ## Tests
 
-- `render/src/renderer/tests/decals.rs`: a road marking on a ball's curved top covers every pixel of its strip and nothing clearly outside, from a camera moving between frames, at Medium and High; a picture faces its LookVector unmirrored with its alpha; `IgnoreCharacters`; none at Low (and no prepass kept); a face decal shows over its face at 6, 60 and 600 studs at every quality; a decal with the camera inside its box.
+- `render/src/renderer/tests/decals.rs`: a road marking on a ball's curved top covers every pixel of its strip and nothing clearly outside, from a camera moving between frames, at Medium and High; a picture faces its LookVector unmirrored with its alpha; `IgnoreCharacters`; none at Low (and no prepass kept); a face decal shows over its face at 6, 60 and 600 units at every quality; a decal with the camera inside its box.
 - `scene/src/decals.rs`: a Decal covers each face facing out; color, transparency and tiling; a ProjectedDecal's box; which parts are a character's.
 - `script/src/decal_tests.rs`: SpawnDecal's placement, fade and end, the cap, and its errors. `blocks/src/tests.rs`: the block's Lua, its round trip and a run.
 - `procedural/src/decal_scatter_tests.rs` and `editor/src/app/scatter_pane_tests.rs`: the Scatter pane's decal brush (layout, spacing, the limit, one undo step a stroke).

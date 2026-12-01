@@ -2,7 +2,7 @@
 
 Which platforms the engine targets, and how file access stays portable.
 
-Desktop comes first, with Windows and Linux as the primary platforms. macOS still builds and ships in releases, but it's secondary: a change doesn't have to be verified there. Mobile and web aren't immediate priorities ([development policy](../development-policy.md#platforms)), so don't give up a desktop capability for them, but avoid platform-specific dependencies where practical. All runtime file access goes through the asset system (the `assets` crate, since Phase 17), never direct `std::fs` calls in gameplay code, so web and mobile stay possible later. The one exception is save slots, which the `save` crate reads and writes in the player's data folder (`save::game_folder`, per OS; see `docs/architecture/saves.md`).
+Desktop comes first, with Windows and Linux as the primary platforms. macOS still builds and ships in releases, but it's secondary: a change doesn't have to be verified there. Mobile and web aren't immediate priorities ([development policy](../development-policy.md#platforms)); the cross-platform expansion (below) prepares the player for them without changing a desktop frame, so don't give up a desktop capability for them, but avoid platform-specific dependencies where practical. All runtime file access goes through the asset system (the `assets` crate, since Phase 17), never direct `std::fs` calls in gameplay code, so web and mobile stay possible later. The one exception is save slots, which the `save` crate reads and writes in the player's data folder (`save::game_folder`, per OS; see `docs/architecture/saves.md`).
 
 ## Other targets
 
@@ -25,3 +25,21 @@ Android and iOS apps have no `HOME`, `APPDATA` or `XDG_*` to go by, so their hos
 ## The player as a library
 
 `crates/player` is a library with one entry point, `axcenity_player::run(Launch)`, and a thin desktop program (`main.rs`) that calls it with the process's command line (AXP1-C). `Launch` holds the command line, the game when the host knows it (`Game::Folder`, `Game::File`, or `Game::Bytes`, a packed game's bytes, for Android and iOS hosts reading it from the app's package) and the event loop to run on (Android's host builds it from its activity). Flags, logs and exit codes are the same as the program's always were. A packed game, from a file or from bytes, is unpacked into the temp folder and removed when the player exits.
+
+## Suspend and resume
+
+Android and iOS take a window's surface away when the app goes to the background, and give one back when it returns. `Renderer::release_surface` waits for the GPU and drops the surface, keeping the device, pipelines and everything uploaded; `Renderer::attach_surface` makes a surface for the window (the same or a new one) from the same GPU, and fails if the new surface can't show the picture format the pipelines were built for. In between, `Renderer::render` draws nothing and returns, as while minimized. The player does this in winit's `suspended` and `resumed` (`crates/player/src/window.rs`); the game's simulation goes on as for a hidden window.
+
+Desktop windows never get `suspended`, so the path is tested there by `surface_tests.rs` (100 times around drawn frames, no memory change; needs an X display, `xvfb-run` in a container) and by a soak switch: `AXCENITY_TEST_SUSPEND_EVERY=<frames>` suspends and resumes the player every so many frames shown.
+
+## Headset views
+
+A headset eye's camera can tilt with the head and its picture is off-centre. `DrawList::view` (`render_types::View`, AXP1-E) holds both: `up` rolls the picture around the line of sight (`None` keeps the world's +Y), and `projection` is `Projection::Symmetric` (the desktop camera: `Camera::fov_y_degrees` tall, as wide as the target) or `Projection::Angles { left, right, up, down }`, each edge's angle in radians as OpenXR reports an eye's field of view (`XrFovf`: left and down negative). The default view is the desktop's, and `scene::build_draw_list` always sets it; a headset host sets it per eye.
+
+The renderer builds the camera's matrices from it in one place (`renderer/lighting.rs`, `view_matrices`), and every pass reads them there. What was sized from the field of view (shadow cascades, the sun's reach for ray traced shadows, the level of detail, ray traced shadows' pixel size) uses `View::half_extent`, which for an off-centre picture is the smallest centred one holding it. Reflection and light probe bakes always use the default view.
+
+## Smaller GPUs
+
+`axcenity_render::adapters::small_gpu()` is the smallest GPU the engine is checked against (AXP1-F): WebGPU's default `wgpu::Limits`, compute shaders, and none of a desktop GPU's optional features, so no BC-compressed textures (cooked textures are decoded), no timestamps (no GPU timing) and no ray queries. Android's floor (Vulkan 1.1, API 29) and iOS's (Metal) have at least this. The render tests and the player's `every_example_renders` open their devices with it, so the fallbacks a phone takes run in every test, and wgpu checks every bind group layout against these limits.
+
+`renderer/tests/gpu_limits.rs` parses every shader module the player builds and counts what each entry point binds (storage and uniform buffers, sampled and storage textures, samplers, acceleration structures, bind groups, vertex attributes); each must fit `small_gpu`'s limits, and a new `.wgsl` file must be in a checked module. Run it with `AXCENITY_GPU_REPORT=<file>` to write the table, which marks counts over wgpu's downlevel limits (4 storage buffers a stage, which some older Android drivers report). The table at AXP1-F is `docs/research/cross-platform-expansion/gpu-resources.md`: the scene's vertex shader uses all 16 vertex attributes, its fragment shader 15 of 16 sampled textures, and the lit fragment shaders 6 to 7 storage buffers (ray traced GI's probe trace 8, the limit).

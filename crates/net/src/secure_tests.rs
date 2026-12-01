@@ -291,3 +291,104 @@ fn any_port_gives_the_game_and_its_token_port_one_number_and_a_taken_one_is_refu
         crate::transport::bind_game_and_token_ports(0, &secured, rules(None)).unwrap();
     assert_eq!(socket.local_addr().unwrap().port(), tokens.port());
 }
+
+#[test]
+fn a_password_never_goes_unsecured_to_an_internet_address() {
+    use crate::transport::{is_local_network, may_join_unsecured};
+    let public: IpAddr = [203, 0, 113, 9].into();
+    assert!(!may_join_unsecured(public, Some("swordfish")));
+    assert!(
+        may_join_unsecured(public, None),
+        "no password, nothing to leak"
+    );
+    assert!(may_join_unsecured(public, Some("")));
+    for local in [
+        "127.0.0.1",
+        "10.1.2.3",
+        "172.16.0.5",
+        "172.31.255.1",
+        "192.168.1.20",
+        "169.254.10.1",
+        "100.64.0.1",
+        "100.127.255.254",
+        "::1",
+        "fd12:3456::1",
+        "fe80::1",
+        "::ffff:192.168.0.2",
+    ] {
+        let ip: IpAddr = local.parse().unwrap();
+        assert!(is_local_network(ip), "{local}");
+        assert!(may_join_unsecured(ip, Some("swordfish")), "{local}");
+    }
+    for internet in [
+        "8.8.8.8",
+        "172.32.0.1",
+        "100.128.0.1",
+        "2001:db8::1",
+        "::ffff:8.8.8.8",
+    ] {
+        let ip: IpAddr = internet.parse().unwrap();
+        assert!(!is_local_network(ip), "{internet}");
+    }
+}
+
+#[test]
+fn a_password_still_joins_an_unsecured_server_on_this_computer() {
+    let mut host = udp_host(None, Some("swordfish"));
+    let mut join = joining(&host, Some("swordfish"), Trust::Any);
+    let seen = run(&mut host, &mut join);
+    assert!(join.you().is_some(), "not in: {seen:?}");
+    assert!(!join.is_secured());
+}
+
+#[test]
+fn five_wrong_passwords_a_minute_and_the_next_is_refused_before_the_password_is_checked() {
+    let port = token_port(ServerCert::generate(), Some("swordfish"));
+    let p = port.port();
+    for guess in 0..5 {
+        let wrong = refused(fetch_token(
+            local(p),
+            &request(Some(&format!("guess{guess}")), p),
+            &Trust::Any,
+        ));
+        assert!(wrong.contains("Wrong password"), "{wrong}");
+    }
+    // Even the right one waits now: the limit comes first.
+    let held = refused(fetch_token(
+        local(p),
+        &request(Some("swordfish"), p),
+        &Trust::Any,
+    ));
+    assert!(held.contains("Too many wrong passwords"), "{held}");
+    assert_eq!(port.issued(), 0);
+}
+
+#[test]
+fn one_address_holding_requests_open_doesnt_hold_up_another() {
+    use crate::secure::Busy;
+    let busy = Busy::default();
+    let stranger: IpAddr = [203, 0, 113, 7].into();
+    assert!((0..4).all(|_| busy.enter(stranger)));
+    assert!(!busy.enter(stranger), "a fifth at once is refused");
+    assert!(
+        busy.enter([203, 0, 113, 8].into()),
+        "another address still may"
+    );
+    busy.leave(stranger);
+    assert!(busy.enter(stranger), "and one more once one is done");
+    // This computer's own (bots, scale tests) aren't held to it.
+    assert!((0..100).all(|_| busy.enter([127, 0, 0, 1].into())));
+}
+
+#[test]
+fn passwords_are_compared_whole() {
+    use crate::handshake::password_matches;
+    assert!(password_matches(None, None));
+    assert!(password_matches(None, Some("anything")));
+    assert!(password_matches(Some("swordfish"), Some("swordfish")));
+    assert!(!password_matches(Some("swordfish"), Some("swordfis")));
+    assert!(!password_matches(Some("swordfish"), Some("swordfish!")));
+    assert!(!password_matches(Some("swordfish"), Some("Swordfish")));
+    assert!(!password_matches(Some("swordfish"), None));
+    assert!(!password_matches(Some(""), None));
+}

@@ -334,7 +334,7 @@ impl ToneMapping {
 
 /// A key on the keyboard, for `UserInputService` in LocalScripts. Keys are
 /// named by their place on a US keyboard, so `W` is the key above `S` on
-/// every layout. Names follow Roblox's (`Return`, `LeftShift`, `Zero`).
+/// every layout, with names like `Return`, `LeftShift` and `Zero`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum KeyCode {
     A,
@@ -579,7 +579,7 @@ impl KeyCode {
 }
 
 /// What kind of device an input came from, for `InputObject.UserInputType`.
-/// The mouse's buttons are kinds of their own, as in Roblox; game
+/// The mouse's buttons are kinds of their own; game
 /// controllers are numbered in the order they were plugged in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum UserInputType {

@@ -157,7 +157,7 @@ pub fn find_syntax_error(source: &str) -> Option<SyntaxError> {
 
 const SAFE_OS_FUNCTIONS: &[&str] = &["clock", "date", "difftime", "time"];
 
-/// What `getmetatable` gives for a string, as in Roblox.
+/// What `getmetatable` gives for a string.
 const LOCKED: &str = "The metatable is locked";
 
 /// Luau never runs `__gc` on tables, so a script that sets one gets an error
@@ -286,6 +286,7 @@ pub struct ScriptIds {
 const ENGINE_GLOBALS: &[&str] = &[
     "print",
     "game",
+    "world",
     "workspace",
     "script",
     "Instance",

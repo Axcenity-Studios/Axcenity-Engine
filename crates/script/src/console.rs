@@ -1,8 +1,8 @@
 //! Lua typed into the editor's Console, run with the same sandbox as scripts.
 //!
 //! A command is first tried as an expression (`return <command>`), so
-//! `workspace.Baseplate.Size` prints its value; if that isn't valid Lua, it
-//! runs as statements (`workspace.Baseplate.Transparency = 0.5`). Errors
+//! `workspace.Ground.Size` prints its value; if that isn't valid Lua, it
+//! runs as statements (`workspace.Ground.Transparency = 0.5`). Errors
 //! read `console:1: ...`, so they never look like a link to a script file.
 //!
 //! During Play, commands run on the server side and share one environment,
@@ -93,7 +93,7 @@ mod tests {
     fn world_with_baseplate() -> (World, InstanceId) {
         let mut world = World::new();
         let part = world.create(ClassName::Part).unwrap();
-        world.set_name(part, "Baseplate").unwrap();
+        world.set_name(part, "Ground").unwrap();
         world.set_parent(part, Some(world.workspace())).unwrap();
         (world, part)
     }
@@ -112,11 +112,11 @@ mod tests {
     #[test]
     fn an_expression_prints_its_value_and_a_statement_changes_the_world() {
         let (mut world, part) = world_with_baseplate();
-        let size = run_edit_command(&mut world, "workspace.Baseplate.Name").unwrap();
-        assert_eq!(texts(&size.output), ["Baseplate"]);
+        let size = run_edit_command(&mut world, "world.Ground.Name").unwrap();
+        assert_eq!(texts(&size.output), ["Ground"]);
         assert!(!size.changed);
 
-        let set = run_edit_command(&mut world, "workspace.Baseplate.Transparency = 0.5").unwrap();
+        let set = run_edit_command(&mut world, "world.Ground.Transparency = 0.5").unwrap();
         assert!(set.output.is_empty());
         assert!(set.changed);
         assert_eq!(
@@ -133,7 +133,7 @@ mod tests {
         let printed = run_edit_command(&mut world, "print(1 + 1)").unwrap();
         assert_eq!(texts(&printed.output), ["2"]);
 
-        let failed = run_edit_command(&mut world, "workspace.Nope.Size = 1").unwrap();
+        let failed = run_edit_command(&mut world, "world.Nope.Size = 1").unwrap();
         assert_eq!(failed.output.len(), 1);
         assert_eq!(failed.output[0].kind, OutputKind::Error);
         assert!(
@@ -141,7 +141,7 @@ mod tests {
             "{failed:?}"
         );
 
-        let bad = run_edit_command(&mut world, "teleport Baseplate").unwrap_err();
+        let bad = run_edit_command(&mut world, "teleport Ground").unwrap_err();
         assert!(bad.starts_with("console:1:"), "{bad}");
     }
 

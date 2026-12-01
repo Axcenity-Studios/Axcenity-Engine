@@ -321,7 +321,7 @@ mod tests {
         assert_eq!(drawn(&world, &mut cache), 2, "both are in range now");
     }
 
-    /// A Terrain 1000 studs square centered on the origin, with one chunk
+    /// A Terrain 1000 units square centered on the origin, with one chunk
     /// every `CHUNK_CELLS` cells, under `world_with_parts`' settings.
     fn terrain_world() -> (World, InstanceId) {
         let mut world = world_with_parts(&[]);

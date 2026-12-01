@@ -111,7 +111,7 @@ pub(super) struct FrameUniform {
     pub(super) cascades: [[[f32; 4]; 4]; SHADOW_CASCADES],
     /// The world size of a shadow texel in each cascade.
     pub(super) cascade_texels: [f32; 4],
-    /// How many studs each cascade's depth range covers.
+    /// How many units each cascade's depth range covers.
     pub(super) cascade_depths: [f32; 4],
     /// 1 if shadows are on, how wide the sun looks (for soft edges), how
     /// many cascades there are, and how far from the camera shadows reach.
@@ -156,7 +156,7 @@ pub(super) struct FrameUniform {
     /// point shadow map (see [`LightRaw::shadow`]).
     pub(super) point_shadows: [[[f32; 4]; 4]; MAX_POINT_SHADOW_VIEWS],
     /// 1 while contact shadows are drawn, how far toward a light they look
-    /// in studs, how thick what's on screen is taken to be, and 1 for the
+    /// in units, how thick what's on screen is taken to be, and 1 for the
     /// search packed near the surface with a thickness that grows (0 with
     /// `AXCENITY_NO_GROUNDING`: even steps, one thickness).
     pub(super) contact: [f32; 4],
@@ -177,10 +177,10 @@ pub(super) struct FrameUniform {
     /// The layer of cloud in the sky (clouds.wgsl's `Clouds`).
     pub(super) clouds: clouds::CloudsRaw,
     /// x: how wet surfaces are, y: how much snow covers them, each from 0
-    /// to 1, z: snow layer thickness in studs, w: 1 while `weather_field` is
+    /// to 1, z: snow layer thickness in units, w: 1 while `weather_field` is
     /// populated for this frame (lighting.wgsl's `weathered`).
     pub(super) weather: [f32; 4],
-    /// xy: world X and Z of `weather_field` cell (0, 0), z: cell size in studs,
+    /// xy: world X and Z of `weather_field` cell (0, 0), z: cell size in units,
     /// w: grid side length in cells.
     pub(super) weather_bounds: [f32; 4],
     /// x: how hard rain falls now, y: how hard snow falls now, each from 0
@@ -189,7 +189,7 @@ pub(super) struct FrameUniform {
     /// in (`WeatherPrints::fill`).
     pub(super) precipitation: [f32; 4],
     /// x: 1 while ray traced sun shadows are drawn, y: the scene's width in
-    /// pixels (to find a pixel in the mask), z: how far they reach in studs
+    /// pixels (to find a pixel in the mask), z: how far they reach in units
     /// (lighting.wgsl's `ray_traced_sun`).
     pub(super) ray_shadows: [f32; 4],
     /// x: the roughness from which ray traced reflections aren't traced (0
@@ -212,7 +212,7 @@ pub(super) struct FrameUniform {
     pub(super) weather_boxes: [WeatherBoxRaw; crate::MAX_WEATHER_BOXES],
     /// The snow's print map (`WeatherField::prints`), kept in `weather_field`
     /// after the field's cells: xy: world X and Z of its cell (0, 0), z: its
-    /// cells to a stud (0 while there is none), w: its side in cells. How far
+    /// cells to a unit (0 while there is none), w: its side in cells. How far
     /// its prints have filled in is `precipitation.w` (lighting.wgsl's
     /// `weather_print`).
     pub(super) weather_prints: [f32; 4],
@@ -224,7 +224,7 @@ pub(super) struct FrameUniform {
 pub(super) struct WeatherBoxRaw {
     /// The rows of the world to the box's space.
     pub(super) rows: [[f32; 4]; 3],
-    /// xyz: half its size, w: the studs over which it fades across its
+    /// xyz: half its size, w: the units over which it fades across its
     /// faces.
     pub(super) extent: [f32; 4],
     /// x: the share of the world's wetness inside it, y: of its snow, each
@@ -294,10 +294,10 @@ pub(super) const NORMAL_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba1
 /// that counts.
 pub(super) const OCCLUSION_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 /// How far around a point ray traced (and classic screen-space) ambient
-/// occlusion looks for what hides it, in studs.
+/// occlusion looks for what hides it, in units.
 pub(super) const OCCLUSION_RADIUS: f32 = 1.5;
 /// How far around a point horizon-based ambient occlusion looks for what
-/// stands over it, in studs: far enough that a building or a truck darkens
+/// stands over it, in units: far enough that a building or a truck darkens
 /// the ground beside it. Near the camera it covers less (ssao.wgsl's
 /// `MAX_SCREEN_RADIUS`).
 pub(super) const HORIZON_RADIUS: f32 = 4.0;
@@ -322,7 +322,7 @@ pub(super) struct LightRaw {
     /// A spot light's layer of the spot shadow map, or a point light's
     /// place in the point shadow map (its six layers start at six times
     /// it), or -1 for no shadows. Then the width of one of its shadow
-    /// texels per stud from the light.
+    /// texels per unit from the light.
     pub(super) shadow: [f32; 4],
     /// A rect light's half width along its right (the first three, that
     /// long), and its half height in the fourth.
@@ -346,17 +346,17 @@ pub(super) const MAX_POINT_SHADOW_VIEWS: usize = MAX_POINT_SHADOWS * POINT_SHADO
 /// its angle: a little over 90° wide, so filtering at a face's edge stays
 /// inside it.
 pub(super) const POINT_SHADOW_SPREAD: f32 = 1.05;
-/// How far contact shadows look toward a light, in studs: far enough to
+/// How far contact shadows look toward a light, in units: far enough to
 /// reach the underside of a truck or a porch, with their steps packed
 /// close to the surface (lighting.wgsl's `contact_visibility`).
 pub(super) const CONTACT_SHADOW_LENGTH: f32 = 4.0;
 /// How thick contact shadows take what's on screen to be at the surface, in
-/// studs: a step of the search behind a surface by more than this has
+/// units: a step of the search behind a surface by more than this has
 /// passed behind it, not into it. It grows along the search
 /// (lighting.wgsl's `CONTACT_THICKENING`), as what's far out is mostly
 /// something big.
 pub(super) const CONTACT_SHADOW_THICKNESS: f32 = 0.5;
-/// Contact shadows before RP1 (`AXCENITY_NO_GROUNDING`): 1 stud, 12 even
+/// Contact shadows before RP1 (`AXCENITY_NO_GROUNDING`): 1 unit, 12 even
 /// steps, the same thickness all along.
 pub(super) const CLASSIC_CONTACT_SHADOW_LENGTH: f32 = 1.0;
 
@@ -394,7 +394,7 @@ pub(super) const CASCADE_SPLIT_BLEND: f32 = 0.75;
 /// How far behind the visible area (toward the sun) things still cast shadows into it.
 pub(super) const SHADOW_CASTER_RANGE: f32 = 500.0;
 /// How wide the sun looks at `ShadowSoftness` 1: the width of a soft edge
-/// per stud between the caster and the surface it shades.
+/// per unit between the caster and the surface it shades.
 pub(super) const MAX_SUN_SIZE: f32 = 0.1;
 /// Uniform buffer offsets must be multiples of this (wgpu's default limit).
 pub(super) const CASCADE_UNIFORM_STRIDE: u64 = 256;
@@ -458,7 +458,7 @@ pub(super) struct OcclusionUniform {
     pub(super) projection: [[f32; 4]; 4],
     pub(super) inv_projection: [[f32; 4]; 4],
     /// Lines across the screen per pixel (classic occlusion: samples), the
-    /// ray traced and classic radius, the horizons' radius (both in studs),
+    /// ray traced and classic radius, the horizons' radius (both in units),
     /// and steps along each half line.
     pub(super) settings: [f32; 4],
 }
@@ -490,7 +490,7 @@ pub(super) struct InstanceRaw {
     /// fade in below 1 and a fade out above it (see [`super::lod`] and
     /// `dithered_out` in shader.wgsl).
     pub(super) emissive_fade: [f32; 4],
-    /// Metalness, roughness, alpha cutoff, and studs per texture repeat
+    /// Metalness, roughness, alpha cutoff, and units per texture repeat
     /// (0 keeps the mesh's own coordinates).
     pub(super) surface: [f32; 4],
     /// Where the item's posed corners start in the frame's posed buffer,
@@ -858,8 +858,8 @@ pub(super) fn material_samplers(
 }
 
 /// `AXCENITY_NO_GROUNDING` set: ambient occlusion and contact shadows as
-/// they were before RP1 (point-sampled occlusion over 1.5 studs, no bent
-/// normals or coloured bounce, 1-stud contact shadows), to compare the two.
+/// they were before RP1 (point-sampled occlusion over 1.5 units, no bent
+/// normals or coloured bounce, 1-unit contact shadows), to compare the two.
 pub(super) fn grounding_off() -> bool {
     static OFF: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *OFF.get_or_init(|| std::env::var_os("AXCENITY_NO_GROUNDING").is_some())

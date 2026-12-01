@@ -108,7 +108,7 @@ fn the_default_humanoid_head_has_the_facial_profile_shapes_at_rest() {
     assert!(!names.iter().any(|name| name.starts_with("Mask_")));
 }
 
-/// A new Baseplate project in a temporary folder, its player spawned as
+/// A new Ground project in a temporary folder, its player spawned as
 /// the default humanoid, stepped frame by frame as the player steps it.
 struct Game {
     parent: std::path::PathBuf,
@@ -132,7 +132,7 @@ impl Game {
         let folder = axcenity_project::create_project_from(
             &parent,
             "Humanoid Test",
-            axcenity_project::Template::Baseplate,
+            axcenity_project::Template::Ground,
         )
         .unwrap();
         let mut world = axcenity_project::load(&folder).unwrap().world;
@@ -225,7 +225,7 @@ fn walk() -> MoveInput {
     }
 }
 
-/// A new Baseplate project's player spawns as the default humanoid, which
+/// A new Ground project's player spawns as the default humanoid, which
 /// walks on its root part and animates through the Humanoid's states.
 #[test]
 fn a_new_baseplate_projects_player_is_the_default_humanoid_and_walks_animated() {
@@ -238,7 +238,7 @@ fn a_new_baseplate_projects_player_is_the_default_humanoid_and_walks_animated() 
         .unwrap();
     let body = game.world.find_first_child(character, "Body").unwrap();
     let start = game.vector(root, "Position");
-    // On the template's spawn pad, one stud above the baseplate.
+    // On the template's spawn pad, one unit above the ground plate.
     assert!(
         start.y > 3.0 && start.y < 4.0,
         "standing on the spawn pad: {start:?}"
@@ -338,7 +338,7 @@ fn a_part_inside_the_body_follows_its_pose_and_place() {
     let hair_size = game.vector(hair, "Size");
     assert!(
         hair_size.y > 0.2 && hair_size.y < 2.5,
-        "hair is a small part of a 5-stud body: {hair_size:?}"
+        "hair is a small part of a 5-unit body: {hair_size:?}"
     );
     // The head bone is in the same place in the world in both, posed.
     let bone_at = |game: &Game, part: InstanceId, mesh: &str| {
@@ -433,7 +433,7 @@ fn the_default_characters_sockets_follow_their_bones_and_carry_accessories() {
     game.frames(10, MoveInput::default());
     let character = game.character();
     let body = game.world.find_first_child(character, "Body").unwrap();
-    // A hat: a Part whose Attachment named HeadSocket is 0.4 studs below
+    // A hat: a Part whose Attachment named HeadSocket is 0.4 units below
     // its middle.
     let hat = game.world.create(ClassName::Part).unwrap();
     game.world.set_name(hat, "Hat").unwrap();

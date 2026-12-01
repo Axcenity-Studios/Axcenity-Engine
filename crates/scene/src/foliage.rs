@@ -381,7 +381,7 @@ fn shape_of(part: PartType) -> Shape {
     }
 }
 
-/// How far from the camera a plant of scale 1 is drawn, in studs: small
+/// How far from the camera a plant of scale 1 is drawn, in units: small
 /// plants vanish nearer than big ones. Each fades out before it's culled
 /// ([`DrawItem::cull_distance`]). Props are drawn at any distance; a
 /// painted model's distance comes from its size ([`model_cull_distance`]).
@@ -395,17 +395,17 @@ fn cull_distance(source: &FoliageSource) -> f32 {
     }
 }
 
-/// Studs of drawing distance per stud of a painted model's size: the
-/// built-in plants' rate (grass 1.1 studs tall at 120, a bush of 2.2 at
+/// Units of drawing distance per unit of a painted model's size: the
+/// built-in plants' rate (grass 1.1 units tall at 120, a bush of 2.2 at
 /// 300, a tree of about 7 at 800).
 const MODEL_CULL_PER_STUD: f32 = 120.0;
 /// The nearest a painted model is culled, however small (a pebble, a
 /// mushroom), and the farthest, however big.
 const MODEL_CULL_RANGE: (f32, f32) = (60.0, 1500.0);
 
-/// How far from the camera a painted model `size` studs across (as placed,
+/// How far from the camera a painted model `size` units across (as placed,
 /// its scale included) is drawn: by its largest extent, so a fern of half
-/// a stud goes at 60 studs and a 10-stud clump of trees at 1,200. Grass
+/// a unit goes at 60 units and a 10-unit clump of trees at 1,200. Grass
 /// and pebbles painted from a model pack would otherwise be drawn across
 /// the whole terrain, thousands of them smaller than a pixel.
 fn model_cull_distance(size: Vec3) -> f32 {
@@ -466,7 +466,7 @@ fn corners() -> impl Iterator<Item = Vec3> {
 /// A model painted on a terrain, with what its copies share this frame.
 type PaintedModel = (Arc<Model>, Vec<ModelPiece>);
 
-/// The side, in studs, of the squares a terrain's foliage is grouped into.
+/// The side, in units, of the squares a terrain's foliage is grouped into.
 const GROUP_SIZE: f32 = 48.0;
 
 /// Plants and models drawn no farther than this are grouped apart from
@@ -822,7 +822,7 @@ mod tests {
         assert!(items.len() >= 3, "{} items", items.len());
         let xz = placement.to_world_xz(data, Vec2::ZERO);
         let top = placement.ground_y(data, xz.x, xz.y).unwrap();
-        // The crate's bottom is at the ground; its center is 1.5 studs up.
+        // The crate's bottom is at the ground; its center is 1.5 units up.
         let crate_item = items
             .iter()
             .find(|item| matches!(item.shape, Shape::Block))
@@ -872,13 +872,13 @@ mod tests {
         };
 
         // The tree's trunk and crown share one sway, from its ground to the
-        // top of its crown (7.5 + 3 studs, twice over).
+        // top of its crown (7.5 + 3 units, twice over).
         let (trunk, crown) = (&items[0], &items[1]);
         let tree = trunk.sway.expect("trees sway");
         assert_eq!(crown.sway, Some(tree));
         assert!((tree.base - ground(2.0)).abs() < 1e-4, "{tree:?}");
         assert!((tree.height - 21.0).abs() < 1e-3, "{tree:?}");
-        // Grass is 1.1 studs tall and gives more than a tree.
+        // Grass is 1.1 units tall and gives more than a tree.
         let grass = items[2].sway.expect("grass sways");
         assert!((grass.height - 1.1).abs() < 1e-3, "{grass:?}");
         assert!(grass.strength > tree.strength);
@@ -1164,8 +1164,8 @@ mod tests {
 
     #[test]
     fn a_painted_model_is_culled_by_its_size() {
-        // A pebble goes at the least, a clump of trees at 120 studs per
-        // stud, and nothing is drawn past 1,500 studs however big.
+        // A pebble goes at the least, a clump of trees at 120 units per
+        // unit, and nothing is drawn past 1,500 units however big.
         assert_eq!(model_cull_distance(Vec3::new(0.4, 0.1, 0.4)), 60.0);
         assert_eq!(model_cull_distance(Vec3::new(1.0, 1.0, 1.0)), 120.0);
         assert_eq!(model_cull_distance(Vec3::new(10.0, 8.0, 9.0)), 1200.0);

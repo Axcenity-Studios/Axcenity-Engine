@@ -238,7 +238,7 @@ fn an_instance_stands_for_the_files_it_and_its_descendants_use() {
         "scripts/preload.server.lua",
         r#"
         local count = 0
-        game.ContentProvider:PreloadAsync({ workspace.Target }, function(_, status)
+        game.ContentProvider:PreloadAsync({ world.Target }, function(_, status)
             if status == Enum.AssetFetchStatus.Success then
                 count += 1
             end

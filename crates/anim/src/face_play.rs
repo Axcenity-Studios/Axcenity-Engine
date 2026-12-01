@@ -417,7 +417,7 @@ impl FaceLod {
         FaceLod::Off,
     ];
 
-    /// The level for a face `distance` studs from the camera (`None`
+    /// The level for a face `distance` units from the camera (`None`
     /// without one) with LodDistance `lod_distance` (0 or less: always
     /// whole), `in_view` or not.
     pub fn of(distance: Option<f32>, lod_distance: f32, in_view: bool) -> Self {

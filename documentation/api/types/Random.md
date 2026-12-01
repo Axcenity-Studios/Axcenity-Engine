@@ -30,7 +30,7 @@ A whole number from `min` to `max`, both included.
 Random:NextUnitVector(): Vector3
 ```
 
-A direction one stud long, every direction equally likely.
+A direction one unit long, every direction equally likely.
 
 #### Shuffle
 

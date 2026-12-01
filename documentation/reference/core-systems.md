@@ -24,7 +24,7 @@ Every major system, what it covers and how finished it is. "Partly built" means 
 | Splines | Paths for roads, rails and patrols, meshes and scatter along them | Stable | [Common classes](classes.md) |
 | Modeling | Unions and negates (CSG), the Model Studio for editing meshes, fracture | Stable | [Building and moving objects](../learn/building.md) |
 | Saves and levels | Save slots, checkpoints, per-player data; several levels per game | Stable | [Services and globals](services.md) |
-| Assets | Importing, cooking textures for the GPU, asset IDs, the Toolbox | Stable | [Assets and importing](assets.md) |
+| Assets | Importing, cooking textures for the GPU, asset IDs, the Depot | Stable | [Assets and importing](assets.md) |
 | Multiplayer | Hosting, joining, LAN discovery, replication, ownership | Partly built: LAN and trusted direct play only | [Multiplayer and networking](networking.md) |
 | World streaming | Loading only what's near each player | Partly built: off unless `Workspace.StreamingEnabled` is on | [Multiplayer and networking](networking.md) |
 | Build Game | Windows, macOS and Linux builds | Stable; macOS builds aren't notarized | [Publishing your game](../learn/publishing.md) |

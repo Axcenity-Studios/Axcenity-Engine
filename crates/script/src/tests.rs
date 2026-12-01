@@ -60,9 +60,9 @@ fn a_script_creates_a_new_part_and_moves_an_existing_one() {
         ball.Name = "Ball"
         ball.Shape = Enum.PartType.Ball
         ball.Position = Vector3.new(0, 10, 0)
-        ball.Parent = workspace
+        ball.Parent = world
 
-        workspace.Block.Position = workspace.Block.Position + Vector3.new(5, 0, 0)
+        world.Block.Position = world.Block.Position + Vector3.new(5, 0, 0)
         "#,
     );
     assert!(output.is_empty(), "{output:?}");
@@ -108,7 +108,7 @@ fn sound_play_and_stop_queue_host_actions() {
         &mut runtime,
         &mut world,
         "scripts/audio.server.lua",
-        "workspace.Chime:Play(); workspace.Chime:Stop()",
+        "world.Chime:Play(); world.Chime:Stop()",
     );
     assert!(lines(&mut runtime).is_empty());
     assert_eq!(
@@ -140,7 +140,7 @@ fn sound_methods_keep_playing_in_step_and_ended_fires() {
         &mut runtime,
         &mut world,
         "scripts/audio.server.lua",
-        "local music = workspace.Music
+        "local music = world.Music
          music.Ended:Connect(function() print('ended', music.Playing) end)
          music:Play()
          print(music.Playing)
@@ -178,7 +178,7 @@ fn sound_play_rejects_invalid_volume_without_queueing_audio() {
         &mut runtime,
         &mut world,
         "scripts/audio.server.lua",
-        "workspace.Chime:Play()",
+        "world.Chime:Play()",
     );
     assert_eq!(
         lines(&mut runtime),
@@ -226,9 +226,9 @@ fn touched_events_play_effects_while_startup_music_loops() {
         &mut world,
         "scripts/audio.server.lua",
         r#"
-        workspace.Music:Play()
-        workspace.Pad.Touched:Connect(function()
-            workspace.Chime:Play()
+        world.Music:Play()
+        world.Pad.Touched:Connect(function()
+            world.Chime:Play()
         end)
         "#,
     );
@@ -262,7 +262,7 @@ fn a_script_creates_and_updates_ui_instances_with_udim2() {
         r#"
         local gui = Instance.new("ScreenGui")
         gui.Name = "Hud"
-        gui.Parent = workspace
+        gui.Parent = world
 
         local frame = Instance.new("Frame")
         frame.Position = UDim2.new(0.5, 12, 0.25, -4)
@@ -297,7 +297,7 @@ fn a_script_reads_and_sets_a_scrolling_frames_canvas_position() {
         &mut world,
         r#"
         local gui = Instance.new("ScreenGui")
-        gui.Parent = workspace
+        gui.Parent = world
         local list = Instance.new("ScrollingFrame")
         list.Name = "List"
         list.Parent = gui
@@ -333,7 +333,7 @@ fn a_script_turns_a_frame_fades_its_text_and_keeps_a_gui_in_the_safe_area() {
         &mut world,
         r#"
         local gui = Instance.new("ScreenGui")
-        gui.Parent = workspace
+        gui.Parent = world
         print(gui.ScreenInsets)
         gui.ScreenInsets = "DeviceSafeInsets"
         local panel = Instance.new("Frame")
@@ -422,7 +422,7 @@ fn a_runtime_error_reports_the_path_and_line_and_other_scripts_keep_running() {
 #[test]
 fn engine_errors_report_the_path_and_line() {
     let (mut world, _) = world_with_block();
-    let output = output_of(&mut world, "\n\nworkspace.Block.Size = 5");
+    let output = output_of(&mut world, "\n\nworld.Block.Size = 5");
     assert_eq!(
         output,
         ["error: scripts/test.server.lua:3: Part.Size must be a Vector3, not a number"]
@@ -493,7 +493,7 @@ fn an_engine_error_has_a_stack_trace_without_engine_code() {
         &mut runtime,
         &mut world,
         "scripts/test.server.lua",
-        "local function grow()\n  workspace.Block.Size = 5\nend\ngrow()",
+        "local function grow()\n  world.Block.Size = 5\nend\ngrow()",
     );
     let (text, trace) = only_error(&mut runtime);
     assert_eq!(
@@ -525,7 +525,7 @@ fn an_error_in_another_script_names_the_failing_line_and_the_caller() {
         &mut runtime,
         &mut world,
         "scripts/test.server.lua",
-        "local Fuse = require(game.ReplicatedStorage.Fuse)\nFuse.light()",
+        "local Fuse = require(game.SharedStorage.Fuse)\nFuse.light()",
     );
     let (text, trace) = only_error(&mut runtime);
     assert_eq!(text, "scripts/Fuse.module.lua:3: boom");
@@ -583,7 +583,7 @@ fn print_shows_engine_values_readably() {
     let (mut world, _) = world_with_block();
     let output = output_of(
         &mut world,
-        r#"print("a", 1, 2.5, true, Vector3.new(1, 2, 3), workspace.Block,
+        r#"print("a", 1, 2.5, true, Vector3.new(1, 2, 3), world.Block,
                  Enum.Material.Neon, Color3.new(1, 0, 0))"#,
     );
     assert_eq!(
@@ -620,7 +620,7 @@ fn color3_takes_0_to_1_or_from_rgb_0_to_255() {
     let output = output_of(
         &mut world,
         r#"
-        workspace.Block.Color = Color3.fromRGB(255, 0, 51)
+        world.Block.Color = Color3.fromRGB(255, 0, 51)
         print(Color3.new(0.5, 1, 0).G)
         Color3.new(255, 0, 0)
         "#,
@@ -640,7 +640,7 @@ fn enum_properties_accept_enum_items_and_names() {
     let output = output_of(
         &mut world,
         r#"
-        local block = workspace.Block
+        local block = world.Block
         block.Material = Enum.Material.Metal
         print(block.Material, block.Material == Enum.Material.Metal, block.Metalness)
         block.Material = "Neon"
@@ -665,7 +665,7 @@ fn enum_properties_accept_enum_items_and_names() {
 #[test]
 fn a_misspelled_enum_item_lists_the_choices() {
     let (mut world, _) = world_with_block();
-    let output = output_of(&mut world, r#"workspace.Block.Material = "Cardboard""#);
+    let output = output_of(&mut world, r#"world.Block.Material = "Cardboard""#);
     assert_eq!(output.len(), 1);
     assert!(
         output[0].contains("choose from Plastic, SmoothPlastic, Wood,")
@@ -673,7 +673,7 @@ fn a_misspelled_enum_item_lists_the_choices() {
         "{output:?}"
     );
 
-    let output = output_of(&mut world, "workspace.Block.Shape = Enum.Material.Neon");
+    let output = output_of(&mut world, "world.Block.Shape = Enum.Material.Neon");
     assert!(
         output[0].ends_with("Part.Shape must be a PartType, not a Material"),
         "{output:?}"
@@ -686,17 +686,17 @@ fn children_are_found_by_name() {
     let output = output_of(
         &mut world,
         r#"
-        print(workspace:FindFirstChild("Block"), workspace:FindFirstChild("Missing"))
-        print(game.Workspace == workspace, workspace.Block.Parent == workspace)
-        print(game:FindFirstChild("Block", true), workspace.Block.ClassName)
-        local missing = workspace.Missing
+        print(world:FindFirstChild("Block"), world:FindFirstChild("Missing"))
+        print(game.World == world, world.Block.Parent == world)
+        print(game:FindFirstChild("Block", true), world.Block.ClassName)
+        local missing = world.Missing
         "#,
     );
     assert_eq!(output.len(), 4, "{output:?}");
     assert_eq!(output[0..3], ["Block\tnil", "true\ttrue", "Block\tPart"]);
     assert_eq!(
         output[3],
-        "error: scripts/test.server.lua:5: Missing is not a valid member of Workspace \"Workspace\""
+        "error: scripts/test.server.lua:5: Missing is not a valid member of World \"World\""
     );
 }
 
@@ -710,7 +710,56 @@ fn the_script_global_is_the_scripts_own_instance() {
         "scripts/build.server.lua",
         "print(script.Name, script.ClassName, script.Parent.Name)",
     );
-    assert_eq!(lines(&mut runtime), ["build\tScript\tServerScriptService"]);
+    assert_eq!(lines(&mut runtime), ["build\tScript\tServerScripts"]);
+}
+
+#[test]
+fn old_service_and_global_names_find_the_same_things() {
+    let (mut world, _) = world_with_block();
+    let output = output_of(
+        &mut world,
+        r#"print(workspace == world, game.Workspace == world, game:GetService("Workspace") == world)
+print(game:FindFirstChild("Workspace") == world, workspace.Block.Parent == world)
+print(game.ReplicatedStorage == game.SharedStorage, game:GetService("ServerScriptService") == game.ServerScripts)
+print(game.StarterPlayer.StarterPlayerScripts == game.PlayerSetup.PlayerScripts)
+print(world.ClassName, world:IsA("Workspace"), game.ClassName, game:IsA("DataModel"))
+print(game:GetService("CollectionService"), game.ReplicatedFirst)
+local run = game:GetService("RunService")
+print(run.Heartbeat ~= nil, run.Stepped ~= nil, run:IsStudio() == run:IsEditor())"#,
+    );
+    assert_eq!(
+        output,
+        [
+            "true\ttrue\ttrue",
+            "true\ttrue",
+            "true\ttrue",
+            "true",
+            "World\ttrue\tGame\ttrue",
+            "TagService\tLoadFirst",
+            "true\ttrue\ttrue",
+        ]
+    );
+}
+
+#[test]
+fn old_run_service_event_names_are_the_same_events() {
+    let mut world = World::new();
+    let mut runtime = ScriptRuntime::new();
+    run(
+        &mut runtime,
+        &mut world,
+        "scripts/frames.server.lua",
+        r#"local run = game:GetService("RunService")
+run.Heartbeat:Connect(function() print("Heartbeat") end)
+run.Update:Connect(function() print("Update") end)
+run.Stepped:Connect(function() print("Stepped") end)
+run.BeforePhysics:Connect(function() print("BeforePhysics") end)"#,
+    );
+    runtime.stepped(&mut world, 1.0 / 60.0);
+    runtime.heartbeat(&mut world, 1.0 / 60.0);
+    let mut output = lines(&mut runtime);
+    output.sort();
+    assert_eq!(output, ["BeforePhysics", "Heartbeat", "Stepped", "Update"]);
 }
 
 #[test]
@@ -719,21 +768,21 @@ fn bad_assignments_explain_what_was_expected() {
     let output = output_of(
         &mut world,
         r#"
-        local ok, message = pcall(function() workspace.Block.Parent = "Workspace" end)
+        local ok, message = pcall(function() world.Block.Parent = "World" end)
         print(message)
-        ok, message = pcall(function() workspace.Parent = nil end)
+        ok, message = pcall(function() world.Parent = nil end)
         print(message)
         ok, message = pcall(function() Instance.new("Prat") end)
         print(message)
-        ok, message = pcall(function() workspace.Block.Shininess = 1 end)
+        ok, message = pcall(function() world.Block.Shininess = 1 end)
         print(message)
         "#,
     );
     let expected = [
         "Parent must be an Instance or nil, not a string",
-        "can't set Parent: Workspace is a service, so it can't be created, moved or destroyed",
+        "can't set Parent: World is a service, so it can't be created, moved or destroyed",
         "there is no class named \"Prat\"",
-        "Shininess is not a valid member of Part \"Workspace.Block\"",
+        "Shininess is not a valid member of Part \"World.Block\"",
     ];
     assert_eq!(output.len(), expected.len(), "{output:?}");
     for (line, expected) in output.iter().zip(expected) {
@@ -749,7 +798,7 @@ fn pcall_and_xpcall_give_scripts_clean_messages() {
     let (mut world, _) = world_with_block();
     let output = output_of(
         &mut world,
-        r#"print(pcall(function() workspace.Block.Size = 1 end))
+        r#"print(pcall(function() world.Block.Size = 1 end))
 print(xpcall(function() error("boom") end, function(m) return "handled: " .. m end))
 local ok, value = pcall(error, { code = 7 })
 print(ok, value.code, pcall(function() return 1, 2 end))
@@ -761,7 +810,7 @@ print(pcall(function() return game.Nope end))"#,
             "false	scripts/test.server.lua:1: Part.Size must be a Vector3, not a number",
             "false	handled: scripts/test.server.lua:2: boom",
             "false	7	true	1	2",
-            "false	scripts/test.server.lua:5: Nope is not a valid member of DataModel \"Game\"",
+            "false	scripts/test.server.lua:5: Nope is not a valid member of Game \"Game\"",
         ]
     );
 }
@@ -791,7 +840,7 @@ fn a_forever_loop_with_task_wait_toggles_a_color_once_per_second() {
         &mut world,
         "scripts/blink.server.lua",
         r#"
-        local block = workspace.Block
+        local block = world.Block
         local red, blue = Color3.new(1, 0, 0), Color3.new(0, 0, 1)
         block.Color = red
         while true do
@@ -938,7 +987,7 @@ fn an_error_in_a_spawned_task_is_reported_and_the_parent_keeps_running() {
         r#"task.spawn(function()
     error("spawned problem")
 end)
-task.spawn(function() workspace.Block.Size = 5 end)
+task.spawn(function() world.Block.Size = 5 end)
 print("parent continues")
 task.delay(0.1, function()
     local missing = nil
@@ -1063,11 +1112,11 @@ fn touched_fires_on_both_parts_with_the_other_part() {
         &mut world,
         "scripts/touch.server.lua",
         r#"
-        workspace.Pad.Touched:Connect(function(other)
+        world.Pad.Touched:Connect(function(other)
             print("Pad touched by " .. other.Name)
-            workspace.Pad.Color = Color3.new(0, 1, 0)
+            world.Pad.Color = Color3.new(0, 1, 0)
         end)
-        workspace.Ball.Touched:Connect(function(other)
+        world.Ball.Touched:Connect(function(other)
             print("Ball touched by " .. other.Name)
         end)
         "#,
@@ -1095,7 +1144,7 @@ fn touched_fires_once_per_reported_touch() {
         "scripts/touch.server.lua",
         r#"
         local count = 0
-        workspace.Pad.Touched:Connect(function()
+        world.Pad.Touched:Connect(function()
             count = count + 1
             print(count)
         end)
@@ -1122,7 +1171,7 @@ fn disconnect_stops_further_calls_to_the_handler() {
         "scripts/touch.server.lua",
         r#"
         local connection
-        connection = workspace.Pad.Touched:Connect(function(other)
+        connection = world.Pad.Touched:Connect(function(other)
             print("touched, connected: " .. tostring(connection.Connected))
             connection:Disconnect()
             connection:Disconnect() -- twice is harmless
@@ -1149,12 +1198,12 @@ fn a_handler_can_disconnect_others_that_have_not_run_yet() {
         "scripts/touch.server.lua",
         r#"
         local second
-        workspace.Pad.Touched:Connect(function()
+        world.Pad.Touched:Connect(function()
             print("first")
             second:Disconnect()
         end)
-        second = workspace.Pad.Touched:Connect(function() print("second") end)
-        workspace.Pad.Touched:Connect(function() print("third") end)
+        second = world.Pad.Touched:Connect(function() print("second") end)
+        world.Pad.Touched:Connect(function() print("third") end)
         "#,
     );
     runtime.fire_touched(&mut world, &[(pad, ball)]);
@@ -1170,12 +1219,12 @@ fn a_handler_that_waits_does_not_block_other_handlers_or_the_frame() {
         &mut world,
         "scripts/touch.server.lua",
         r#"
-        workspace.Pad.Touched:Connect(function(other)
+        world.Pad.Touched:Connect(function(other)
             print("slow handler starts")
             task.wait(1)
             print("slow handler done, touched by " .. other.Name)
         end)
-        workspace.Pad.Touched:Connect(function()
+        world.Pad.Touched:Connect(function()
             print("fast handler")
         end)
         "#,
@@ -1207,15 +1256,15 @@ fn an_error_in_a_handler_is_reported_and_other_handlers_still_run() {
         &mut runtime,
         &mut world,
         "scripts/touch.server.lua",
-        r#"workspace.Pad.Touched:Connect(function()
+        r#"world.Pad.Touched:Connect(function()
     error("oops")
 end)
-workspace.Pad.Touched:Connect(function() print("still runs") end)"#,
+world.Pad.Touched:Connect(function() print("still runs") end)"#,
     );
     let expected = ["error: scripts/touch.server.lua:2: oops", "still runs"];
     runtime.fire_touched(&mut world, &[(pad, ball)]);
     assert_eq!(lines(&mut runtime), expected);
-    // The handler stays connected, as in Roblox.
+    // The handler stays connected.
     runtime.fire_touched(&mut world, &[(pad, ball)]);
     assert_eq!(lines(&mut runtime), expected);
 }
@@ -1229,8 +1278,8 @@ fn touches_with_a_destroyed_part_are_skipped_and_its_handlers_dropped() {
         &mut world,
         "scripts/touch.server.lua",
         r#"
-        local connection = workspace.Ball.Touched:Connect(function() print("ball touched") end)
-        workspace.Pad.Touched:Connect(function() print("pad touched") end)
+        local connection = world.Ball.Touched:Connect(function() print("ball touched") end)
+        world.Pad.Touched:Connect(function() print("pad touched") end)
         task.delay(0.1, function() print(connection.Connected) end)
         "#,
     );
@@ -1246,12 +1295,12 @@ fn events_explain_mistakes() {
     let output = output_of(
         &mut world,
         r#"
-        print(workspace.Block.Touched)
-        print(workspace.Block.Touched == workspace.Block.Touched)
-        print(workspace.Block.Touched:Connect(print))
-        print(pcall(function() workspace.Block.Touched = 5 end))
-        print(pcall(function() workspace.Block.Touched:Connect("print") end))
-        print(pcall(function() return workspace.Touched end))
+        print(world.Block.Touched)
+        print(world.Block.Touched == world.Block.Touched)
+        print(world.Block.Touched:Connect(print))
+        print(pcall(function() world.Block.Touched = 5 end))
+        print(pcall(function() world.Block.Touched:Connect("print") end))
+        print(pcall(function() return world.Touched end))
         "#,
     );
     let expected = [
@@ -1260,7 +1309,7 @@ fn events_explain_mistakes() {
         "Connection",
         "Part.Touched is an event and can't be set; use Touched:Connect(function) to react to it",
         "Connect takes a function, not a string",
-        "Touched is not a valid member of Workspace \"Workspace\"",
+        "Touched is not a valid member of World \"World\"",
     ];
     assert_eq!(output.len(), expected.len(), "{output:?}");
     for (line, expected) in output.iter().zip(expected) {
@@ -1278,7 +1327,7 @@ fn a_script_can_retexture_a_mesh_part_with_a_surface_appearance() {
         &mut world,
         r#"
         local part = Instance.new("MeshPart")
-        part.Parent = workspace
+        part.Parent = world
         local look = Instance.new("SurfaceAppearance")
         look.MaterialName = "Wood"
         look.RoughnessMap = "assets/textures/wood_orm.png"
@@ -1305,7 +1354,7 @@ fn emitters_emit_bursts_and_take_particle_types() {
         &mut runtime,
         &mut world,
         "scripts/burst.server.lua",
-        "local sparks = workspace.Sparks
+        "local sparks = world.Sparks
          sparks:Emit(12)
          sparks:Emit(5000)
          sparks.ParticleType = Enum.ParticleType.Fire
@@ -1401,7 +1450,7 @@ fn animator_parameters_are_set_and_read_by_kind() {
         &mut runtime,
         &mut world,
         "scripts/params.server.lua",
-        "local animator = workspace.Animator
+        "local animator = world.Animator
          animator:SetNumber('Speed', 4.5)
          print(animator:GetNumber('Speed'))
          animator:SetBool('IsGrounded', true)
@@ -1443,7 +1492,7 @@ fn animator_layer_weights_are_set_faded_and_read() {
         &mut runtime,
         &mut world,
         "scripts/layers.server.lua",
-        "local animator = workspace.Animator
+        "local animator = world.Animator
          print(animator:GetLayerWeight('UpperBody'))
          animator:SetLayerWeight('UpperBody', 0, 0.5)
          print(animator:GetLayerWeight('UpperBody'))
@@ -1483,7 +1532,7 @@ fn face_controls_methods_set_expressions_overrides_and_layers() {
         &mut runtime,
         &mut world,
         "scripts/face.server.lua",
-        "local face = workspace.FaceControls
+        "local face = world.FaceControls
          face:SetExpression('Happy', 0.5, 0.2, { Priority = 2, Asymmetry = -1 })
          face:SetExpression('sad')
          face:SetExpression('Happy', 1)
@@ -1567,13 +1616,13 @@ fn face_controls_play_and_stop_lip_syncs() {
         &mut runtime,
         &mut world,
         "scripts/lip.server.lua",
-        "local face = workspace.FaceControls
+        "local face = world.FaceControls
          print(face:GetLipSync())
-         face:PlayLipSync('hi.lipsync.json', workspace.Sound, { Speed = 2, FadeTime = 0.2 })
+         face:PlayLipSync('hi.lipsync.json', world.Sound, { Speed = 2, FadeTime = 0.2 })
          local playing = face:GetLipSync()
-         print(playing.Path, playing.Speed, playing.Weight, playing.Sound == workspace.Sound)
+         print(playing.Path, playing.Speed, playing.Weight, playing.Sound == world.Sound)
          print(pcall(face.PlayLipSync, face, 'nope.lipsync.json'))
-         print(pcall(face.PlayLipSync, face, 'hi.lipsync.json', workspace))
+         print(pcall(face.PlayLipSync, face, 'hi.lipsync.json', world))
          face:StopLipSync(0.5)
          print(face:GetLipSync())",
     );
@@ -1606,7 +1655,7 @@ fn animators_take_play_requests_and_report_their_state() {
         &mut runtime,
         &mut world,
         "scripts/anim.server.lua",
-        "local animator = workspace.Animator
+        "local animator = world.Animator
          print(animator.CurrentState)
          animator.StateChanged:Connect(function(state, previous)
              print(previous .. ' -> ' .. state)
@@ -1650,7 +1699,7 @@ fn load_animation_gives_a_track_to_play_stop_and_hear() {
         &mut runtime,
         &mut world,
         "scripts/door.server.lua",
-        "local door = workspace.Door
+        "local door = world.Door
          local track = door.Animator:LoadAnimation(door.Open)
          print(track.ClassName, track.Animation == door.Open, track.IsPlaying)
          track:GetMarkerReachedSignal('Opened'):Connect(function(name) print('marker', name) end)
@@ -1693,7 +1742,7 @@ fn animation_play_and_the_rest_are_errors_that_name_load_animation() {
         .unwrap();
     let output = output_of(
         &mut world,
-        "local a = workspace.Animation
+        "local a = world.Animation
          for _, method in { 'Play', 'Stop', 'Pause', 'Resume' } do
              local ok, err = pcall(function() a[method](a) end)
              print(ok, err)
@@ -1725,12 +1774,12 @@ fn workspace_raycast_hits_a_part_including_a_sensor_and_does_not_move_it() {
     let output = output_of(
         &mut world,
         r#"
-        local hit = workspace:Raycast(Vector3.new(0, 10, 0), Vector3.new(0, -20, 0))
+        local hit = world:Raycast(Vector3.new(0, 10, 0), Vector3.new(0, -20, 0))
         print(hit.Instance.Name, hit.Distance, hit.Position.Y, hit.Normal.Y)
-        local miss = workspace:Raycast(Vector3.new(100, 10, 0), Vector3.new(0, -20, 0))
+        local miss = world:Raycast(Vector3.new(100, 10, 0), Vector3.new(0, -20, 0))
         print(miss)
-        workspace.Block.CanCollide = false
-        local sensor = workspace:Raycast(Vector3.new(0, 10, 0), Vector3.new(0, -20, 0))
+        world.Block.CanCollide = false
+        local sensor = world:Raycast(Vector3.new(0, 10, 0), Vector3.new(0, -20, 0))
         print(sensor.Instance.Name)
         "#,
     );
@@ -1749,8 +1798,8 @@ fn workspace_raycast_keeps_the_last_casts_for_the_editor_overlay() {
         &mut runtime,
         &mut world,
         "scripts/test.server.lua",
-        "workspace:Raycast(Vector3.new(0, 10, 0), Vector3.new(0, -20, 0))
-         workspace:Raycast(Vector3.new(100, 10, 0), Vector3.new(0, -20, 0))",
+        "world:Raycast(Vector3.new(0, 10, 0), Vector3.new(0, -20, 0))
+         world:Raycast(Vector3.new(100, 10, 0), Vector3.new(0, -20, 0))",
     );
     let rays = runtime.debug_rays();
     assert_eq!(rays.len(), 2);
@@ -1767,7 +1816,7 @@ fn union_async_explains_itself_without_the_csg_feature() {
     let output = output_of(
         &mut world,
         r#"
-        local block = workspace.Block
+        local block = world.Block
         local ok, err = pcall(function()
             return block:UnionAsync({ block:Clone() })
         end)

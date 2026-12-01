@@ -2,7 +2,7 @@
 //! else Lighting's distance fog (`FogStart`, `FogEnd`, `FogColor`).
 //!
 //! An Atmosphere's fog is densest at and below its `FogHeight` and thins by
-//! `e` every `FogFalloff` studs above it (exponential height fog); its
+//! `e` every `FogFalloff` units above it (exponential height fog); its
 //! `Offset` lifts the world above that bottom, so the higher it is, the
 //! thinner the fog. `FogDensity` scales it without changing the sky, and
 //! `FogStart` keeps the way nearer the camera clear of it. Far things fade
@@ -15,18 +15,18 @@ use axcenity_render::Fog;
 /// Lighting's `FogEnd` default: further than anything is seen, so no fog.
 const NO_FOG_END: f64 = 100_000.0;
 /// How much light an Atmosphere of Earth's density (0.395) takes away per
-/// stud at the bottom of its air: half of it over 500 studs.
+/// unit at the bottom of its air: half of it over 500 units.
 const EARTH_FOG_DENSITY: f64 = std::f64::consts::LN_2 / 500.0;
 const EARTH_DENSITY: f64 = 0.395;
-/// An Atmosphere's fog thins by `e` every this many studs up, unless its
+/// An Atmosphere's fog thins by `e` every this many units up, unless its
 /// `FogFalloff` says otherwise.
 const FOG_FALLOFF: f64 = 50.0;
-/// The thinnest and thickest layer `FogFalloff` gives, in studs: under a
-/// tenth of a stud the layer is a flat sheet anyway.
+/// The thinnest and thickest layer `FogFalloff` gives, in units: under a
+/// tenth of a unit the layer is a flat sheet anyway.
 const LEAST_FALLOFF: f64 = 0.1;
 const MOST_FALLOFF: f64 = 10_000.0;
 /// How far below the world an Offset of 1 puts the bottom of the air, in
-/// studs: five falloffs, so almost no fog is left.
+/// units: five falloffs, so almost no fog is left.
 const OFFSET_DEPTH: f64 = 250.0;
 /// How much of the sun's light an Atmosphere's fog scatters, and how much
 /// of it goes forward without Glare, and with each step of Glare.

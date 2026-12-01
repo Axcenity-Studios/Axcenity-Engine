@@ -1,7 +1,7 @@
 //! The editor window: a menu bar, the ribbon with its tabs, and dockable
 //! panels (`layout.rs`): by default the Explorer and Properties on the
 //! right, the Console and Assets along the bottom, and the Scene (the 3D
-//! viewport) filling the rest, like Roblox Studio.
+//! viewport) filling the rest.
 //!
 //! Play runs the game on a copy of the world (see `play.rs`). While it
 //! plays, every panel shows that copy. Only the Properties panel can change
@@ -250,7 +250,7 @@ pub struct EditorApp {
     version_history: version_history::VersionHistory,
     /// File ▸ Input…: the project's input map.
     input_settings: input_settings::InputWindow,
-    /// Model ▸ Build ▸ Collision Groups.
+    /// Shape ▸ Build ▸ Collision Groups.
     collision_groups: collision_groups::CollisionGroupsWindow,
     /// Debug › Animator Inspector… (AP6).
     animator_inspector: animator_inspector::AnimatorInspector,
@@ -380,7 +380,7 @@ pub struct EditorApp {
     focused_text: Option<InstanceId>,
     /// The line being typed in the game's chat during Play (`/`, Phase 67).
     chat_typing: Option<String>,
-    /// The F9 Developer Console during Play (Phase 71).
+    /// The F9 Game Console during Play (Phase 71).
     dev: dev_console::DevPlay,
     pending_focus_lost: Option<InstanceId>,
     /// UI layout warnings already shown, so a PageLayout problem is not
@@ -450,6 +450,11 @@ pub struct EditorApp {
     /// The probe bake in progress, a little each frame
     /// (`app/probe_bake.rs`).
     probe_bake: Option<Box<probe_bake::ProbeBake>>,
+    /// File > Build Game running in the background (`app/files/export.rs`).
+    build_job: Option<Box<crate::build_game::job::BuildJob>>,
+    /// File > Build Game's window (closing it leaves a build going, in the
+    /// status bar).
+    build_window: files::BuildWindow,
     /// The baked LightProbeVolumes out of date, as of a history revision
     /// (`app/probes.rs`).
     stale_light_probes: Option<((u64, bool), Vec<InstanceId>)>,
@@ -606,7 +611,7 @@ pub struct EditorApp {
     /// built-in, then the project's, read for the project folder named.
     world_presets: terrain::WorldPresets,
     light_cones: bool,
-    /// Whether the viewport shows the view cube (Test > View, View > View
+    /// Whether the viewport shows the view cube (Playtest > View, View > View
     /// Cube). On unless turned off; saved between runs.
     view_cube: bool,
     /// Whether the viewport bar shows over the Scene View's top left
@@ -673,16 +678,16 @@ pub struct EditorApp {
 struct RibbonClicks {
     insert: Option<Insertable>,
     insert_script: Option<ClassName>,
-    /// UI ▸ Controls: the ready-made controls menu.
+    /// Interface ▸ Controls: the ready-made controls menu.
     insert_controls: bool,
-    /// UI ▸ Game Menu: the templates' game menu kit.
+    /// Interface ▸ Game Menu: the templates' game menu kit.
     insert_game_menu: bool,
     import: bool,
-    /// Model ▸ Constraints ▸ Weld.
+    /// Shape ▸ Constraints ▸ Weld.
     weld: bool,
-    /// Model ▸ Solid Modeling: Union, Negate, Intersect or Separate.
+    /// Shape ▸ Combine: Union, Negate, Intersect or Separate.
     solid: Option<crate::app::solid::SolidAction>,
-    /// Model ▸ Constraints ▸ Constraint: the joint picked, or `Some(None)`
+    /// Shape ▸ Constraints ▸ Constraint: the joint picked, or `Some(None)`
     /// to stop the tool.
     constraint: Option<Option<ClassName>>,
     /// Bake Probes, beside Reflection Probe.
@@ -1042,7 +1047,7 @@ struct OpenProject {
     /// (Phase 48). Saving writes its Workspace there.
     level: Option<String>,
     show_splash: bool,
-    /// Whether built games have the F9 Developer Console (File > Build
+    /// Whether built games have the F9 Game Console (File > Build
     /// Game, Phase 71).
     developer_console: bool,
     /// Whether built games start with the ray traced look on GPUs that can
@@ -1199,6 +1204,8 @@ impl EditorApp {
             bake_probes_asked: false,
             bake_and_close: probe_bake::BakeAndClose::Off,
             probe_bake: None,
+            build_job: None,
+            build_window: files::BuildWindow::default(),
             constraint_tool: None,
             importing: None,
             import_queue: VecDeque::new(),
@@ -2033,7 +2040,7 @@ impl EditorApp {
                         (events, modifiers, focused, ctx.egui_wants_keyboard_input())
                     }
                 };
-            // F9 opens the Developer Console, which then has the keys.
+            // F9 opens the Game Console, which then has the keys.
             let console = self.type_dev_console(&events, widget_keyboard);
             self.type_chat(&events, widget_keyboard || console);
             let typing = self.focused_text.is_some()
@@ -2455,7 +2462,8 @@ impl EditorApp {
                 fraction: progress.done as f32 / progress.total.max(1) as f32,
             }
         });
-        let busy = self.engine_busy().or(textures);
+        let building = self.build_game_frame(ctx);
+        let busy = building.or_else(|| self.engine_busy()).or(textures);
         self.place_busy(busy);
         let offer = self.toasts.show(ctx);
         self.follow_offer(offer);
@@ -2582,6 +2590,8 @@ mod terrain_path_tests;
 mod tool_window_tests;
 #[cfg(test)]
 mod tour_snapshots;
+#[cfg(test)]
+mod guide_snapshots;
 #[cfg(test)]
 mod welcome_tests;
 

@@ -8,7 +8,7 @@ description: "A view of the world."
 Instance.new("Camera")
 ```
 
-A view of the world. `workspace.CurrentCamera` (LocalScripts only) is the one the player sees through: its `CameraType` says who moves it, and it turns screen points into rays and back. Camera objects placed in the world are named viewpoints (shown as icons in the editor, not drawn in the game): `workspace.CurrentCamera = workspace.Overlook` looks through one, following it as it moves or tweens, and `workspace.CurrentCamera = nil` comes back. Sequences cut between them.
+A view of the world. `world.CurrentCamera` (LocalScripts only) is the one the player sees through: its `CameraType` says who moves it, and it turns screen points into rays and back. Camera objects placed in the world are named viewpoints (shown as icons in the editor, not drawn in the game): `world.CurrentCamera = world.Overlook` looks through one, following it as it moves or tweens, and `world.CurrentCamera = nil` comes back. Sequences cut between them.
 
 It also has every member of [Instance](Instance.md).
 
@@ -20,7 +20,7 @@ It also has every member of [Instance](Instance.md).
 Camera.Position: Vector3
 ```
 
-Where the camera is, in studs.
+Where the camera is, in units.
 
 #### Orientation
 
@@ -52,7 +52,7 @@ If true, the editor's viewport can't select or change it, and the building tools
 Camera.CFrame: CFrame
 ```
 
-Its Position and Orientation as one CFrame. `workspace.CurrentCamera.CFrame = viewpoint.CFrame` cuts to a viewpoint once; `workspace.CurrentCamera = viewpoint` keeps looking through it. TweenService moves either smoothly.
+Its Position and Orientation as one CFrame. `world.CurrentCamera.CFrame = viewpoint.CFrame` cuts to a viewpoint once; `world.CurrentCamera = viewpoint` keeps looking through it. TweenService moves either smoothly.
 
 #### LookVector
 
@@ -60,7 +60,7 @@ Its Position and Orientation as one CFrame. `workspace.CurrentCamera.CFrame = vi
 Camera.LookVector: Vector3
 ```
 
-`CurrentCamera` only: the direction it looks in, one stud long. Read-only.
+`CurrentCamera` only: the direction it looks in, one unit long. Read-only.
 
 #### CameraType
 
@@ -84,7 +84,7 @@ Camera.CameraSubject: Instance?
 Camera.Focus: CFrame
 ```
 
-`CurrentCamera` only: what it's looking at: what a script set, otherwise CameraSubject, otherwise 10 studs in front of it.
+`CurrentCamera` only: what it's looking at: what a script set, otherwise CameraSubject, otherwise 10 units in front of it.
 
 #### ViewportSize
 
@@ -100,7 +100,7 @@ Camera.ViewportSize: Vector2
 Camera.Viewpoint: Camera?
 ```
 
-`CurrentCamera` only: the Camera object it looks through, or nil. Set it (or `workspace.CurrentCamera = viewpoint`) to switch to a placed Camera: the view takes its CFrame and FieldOfView every frame, so tweening or keying the Camera moves the view. Nil, or setting CameraType, gives the camera back.
+`CurrentCamera` only: the Camera object it looks through, or nil. Set it (or `world.CurrentCamera = viewpoint`) to switch to a placed Camera: the view takes its CFrame and FieldOfView every frame, so tweening or keying the Camera moves the view. Nil, or setting CameraType, gives the camera back.
 
 ### Functions
 
@@ -110,7 +110,7 @@ Camera.Viewpoint: Camera?
 Camera:ScreenPointToRay(x: number, y: number, depth: number?): Ray
 ```
 
-`CurrentCamera` only: the ray from the camera through pixel `x`, `y` (from the view's top left, like `GetMouseLocation`), starting `depth` studs (0 if left out) in front.
+`CurrentCamera` only: the ray from the camera through pixel `x`, `y` (from the view's top left, like `GetMouseLocation`), starting `depth` units (0 if left out) in front.
 
 #### ViewportPointToRay
 
@@ -126,12 +126,12 @@ Camera:ViewportPointToRay(x: number, y: number, depth: number?): Ray
 Camera:WorldToScreenPoint(point: Vector3): (Vector3, boolean)
 ```
 
-`CurrentCamera` only: where `point` shows, in pixels from the view's top left (Z: studs in front of the camera, negative behind it), and whether it's on screen. Put a UI element there with `UDim2.fromOffset(at.X, at.Y)`.
+`CurrentCamera` only: where `point` shows, in pixels from the view's top left (Z: units in front of the camera, negative behind it), and whether it's on screen. Put a UI element there with `UDim2.fromOffset(at.X, at.Y)`.
 
 ```lua
 -- In a LocalScript: where the treasure is on screen.
-local camera = workspace.CurrentCamera
-local point, visible = camera:WorldToScreenPoint(workspace.Treasure.Position)
+local camera = world.CurrentCamera
+local point, visible = camera:WorldToScreenPoint(world.Treasure.Position)
 if visible then
 	print("The treasure is at", point.X, point.Y)
 end
@@ -151,5 +151,5 @@ Camera:WorldToViewportPoint(point: Vector3): (Vector3, boolean)
 Camera:Shake(intensity: number, duration: number): ()
 ```
 
-`CurrentCamera` only: shakes the view for `duration` seconds, fading out, on top of any CameraType. An `intensity` of 1 moves it about a quarter of a stud and turns it a degree; shakes add up.
+`CurrentCamera` only: shakes the view for `duration` seconds, fading out, on top of any CameraType. An `intensity` of 1 moves it about a quarter of a unit and turns it a degree; shakes add up.
 

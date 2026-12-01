@@ -131,7 +131,7 @@ mod tests {
         assert!(
             warnings[0]
                 .message
-                .starts_with("UserInputService only works in a LocalScript")
+                .starts_with("InputService only works in a LocalScript")
         );
 
         let warnings = side_warnings(source, ClassName::LocalScript);

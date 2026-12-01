@@ -31,7 +31,7 @@ fn shipped() -> std::path::PathBuf {
     std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/characters")
 }
 
-/// A new Baseplate project whose library has the human base and what
+/// A new Ground project whose library has the human base and what
 /// these tests wear, its player spawned.
 fn game(name: &str) -> Game {
     let mut game = Game::new(name);

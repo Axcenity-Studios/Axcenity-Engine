@@ -77,7 +77,7 @@ These were decided in the developer's interview of 2026-10-27.
 - Phase 63, headless server: `the_server_runs_headless_and_a_player_joins_it` passes in the cloud container, which is Linux with no display.
 - Phase 72, backup on another computer: `a_backup_zip_opens_as_the_project_somewhere_else` unzips a backup into another folder and opens it. `back_up_project` writes every entry with `/` between folders whatever the OS, so a zip made on Windows unpacks the same on macOS and Linux.
 
-**Not done, on purpose.** Milestone 20 (mobile) is **Deferred** by the development policy, and its criteria are marked so. Phase 26's two criteria stay **Removed** (Phase 89).
+**Not done, on purpose.** Milestone 20 (mobile) was **Deferred** by the development policy and is now superseded by the cross-platform expansion (`docs/research/cross-platform-expansion/`). Phase 26's two criteria stay **Removed** (Phase 89).
 
 ---
 
@@ -477,7 +477,9 @@ Replays work in single-player too, because it runs over the same replication.
 
 # Milestone 20: Android and iOS
 
-> **Deferred** (2026-11-10, [development policy](../docs/development-policy.md#platforms)). Mobile isn't an immediate priority: desktop comes first, with Windows and Linux as the primary platforms. Don't start these phases, and don't shape desktop code around them beyond keeping it reasonably portable. Revisit once the desktop engine is reliable. The CI criteria below (for example Phase 84's mobile builds) would also need CI, which is off on purpose.
+> **Superseded** (2026-11-30) by the cross-platform expansion, `docs/research/cross-platform-expansion/` (decision D9, [ADR-0056](../wiki/Architecture/Architecture-Decisions/ADR-0056-The-Player-Is-A-Library-Each-Platform-Hosts.md)): its choices (only the player goes to mobile, one player library with NativeActivity on Android and a static library on iOS) carry over, and its criteria are folded into AXP's phases. Don't work from the phases below.
+>
+> Before that: **Deferred** (2026-11-10, [development policy](../docs/development-policy.md#platforms)). Mobile isn't an immediate priority: desktop comes first, with Windows and Linux as the primary platforms. Don't start these phases, and don't shape desktop code around them beyond keeping it reasonably portable. Revisit once the desktop engine is reliable. The CI criteria below (for example Phase 84's mobile builds) would also need CI, which is off on purpose.
 
 **From**: the developer's request of 2026-10-30. **Changed**: Milestones 9 to 14 and the review of 2026-10-30 left mobile export out. Phase 68 comes first. Phases 82 and 83 need no device, so they can start at once. Phases 84 to 88 run in order.
 

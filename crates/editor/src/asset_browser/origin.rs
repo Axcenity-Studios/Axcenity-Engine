@@ -50,7 +50,7 @@ impl Origin {
             Origin::Made => "Made in Axcenity".to_owned(),
             Origin::Imported => "Imported".to_owned(),
             Origin::Toolbox(key) => match provenance::source_name(key) {
-                name if name.is_empty() => "Toolbox".to_owned(),
+                name if name.is_empty() => "Depot".to_owned(),
                 name => name,
             },
             Origin::Global => "Global assets".to_owned(),
@@ -80,7 +80,7 @@ impl Origin {
                 "Copied in from this computer: with Import, or into the assets folder.".to_owned()
             }
             Origin::Toolbox(_) => format!(
-                "Got from {} through the Toolbox. Each one's licence is in its tooltip.",
+                "Got from {} through the Depot. Each one's licence is in its tooltip.",
                 self.label()
             ),
             Origin::Global => {

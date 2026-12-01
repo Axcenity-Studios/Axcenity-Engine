@@ -12,7 +12,7 @@ Written 2026-11-26, end of the seventh session of that day, on branch `homestead
 ## Waiting for the owner
 
 1. **Water: which fixes he wants** (design discussion first; each needs its own failing measurement, and his rule stands: never trade picture quality for frame rate, memory note `renderer-performance-targets`).
-2. **`ShadowStart` on his project**: set `Workspace/Lights/PorchLight` to 0.35 (not done; the project is outside the repo). `LampTable` and `LampBedroom` sit 0.05 studs from their oil lamps' brass and weren't looked at.
+2. **`ShadowStart` on his project**: set `Workspace/Lights/PorchLight` to 0.35 (not done; the project is outside the repo). `LampTable` and `LampBedroom` sit 0.05 units from their oil lamps' brass and weren't looked at.
 3. **The lamps' faces** save 0.8–1.1 ms, not the 1.5 ms he expected: swaying plants in every lamp's range are drawn each frame. The kept copy costs 100 MB at Ultra. He may want to know.
 4. The fifth session's commit (above), and the earlier open items in its notes (results.md fifth-session section).
 

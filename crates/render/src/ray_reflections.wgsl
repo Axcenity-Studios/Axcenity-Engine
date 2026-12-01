@@ -24,7 +24,7 @@ struct RayReflections {
     // for each way (1 or 2), w: unused.
     size: vec4<u32>,
     // x: the roughness from which surfaces aren't traced, y: how far the
-    // rays reach in studs, z: how far a hit's shadow rays start off it,
+    // rays reach in units, z: how far a hit's shadow rays start off it,
     // w: unused.
     settings: vec4<f32>,
 }

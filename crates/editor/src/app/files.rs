@@ -46,7 +46,7 @@ mod pickers;
 mod script_files;
 mod watch;
 
-pub(super) use export::{ExportTarget, picked_profile};
+pub(super) use export::{BuildWindow, ExportTarget, picked_profile};
 pub(super) use import::is_package;
 pub(in crate::app) use import::{asset_files, files_made_since};
 
@@ -339,7 +339,7 @@ impl EditorApp {
         }
     }
 
-    /// Stores whether built games have the F9 Developer Console, and says so.
+    /// Stores whether built games have the F9 Game Console, and says so.
     pub(super) fn set_developer_console(&mut self, on: bool) {
         let Some(folder) = self.project.as_ref().map(|project| project.folder.clone()) else {
             return;
@@ -350,14 +350,14 @@ impl EditorApp {
                     project.developer_console = on;
                 }
                 self.output.info(if on {
-                    "Built games will open the Developer Console with F9."
+                    "Built games will open the Game Console with F9."
                 } else {
-                    "Built games will not have the Developer Console (start one with --dev to use it)."
+                    "Built games will not have the Game Console (start one with --dev to use it)."
                 });
             }
-            Err(err) => self.output.error(format!(
-                "Could not update the Developer Console setting: {err}"
-            )),
+            Err(err) => self
+                .output
+                .error(format!("Could not update the Game Console setting: {err}")),
         }
     }
 

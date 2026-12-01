@@ -870,7 +870,7 @@ mod tests {
         };
         let list = build_draw_list(&world, &assets, camera);
         assert_eq!(list.wind, Vec3::new(12.0, 0.0, -3.0));
-        // Rooted at the bottom of its box, 6 studs tall.
+        // Rooted at the bottom of its box, 6 units tall.
         let sway = list.items[0].sway.expect("the reeds sway");
         assert!((sway.base - 2.0).abs() < 1e-4, "{sway:?}");
         assert!((sway.height - 6.0).abs() < 1e-4, "{sway:?}");

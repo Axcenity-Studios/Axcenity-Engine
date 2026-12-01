@@ -565,7 +565,7 @@ pub(crate) fn body_places(
 
 /// Moves a body to `position` and `orientation`, giving it the speed it
 /// moved at over `dt` seconds (none after a jump of more than `MAX_FOLLOW`
-/// studs a second, such as a teleport), so a ragdoll turned on carries on
+/// units a second, such as a teleport), so a ragdoll turned on carries on
 /// as its animation was moving.
 pub(crate) fn move_body(
     world: &mut World,

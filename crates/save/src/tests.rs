@@ -253,7 +253,7 @@ fn restoring_a_checkpoint_puts_the_character_there_with_the_state_captured_for_i
     let at = saves.restore_checkpoint(&mut world).unwrap();
     assert_eq!(at, Vector3::new(20.0, 0.0, 10.0));
     place_character(&mut world, &[body], at);
-    // Feet on the checkpoint: the 5-stud body's middle is 2.5 above it.
+    // Feet on the checkpoint: the 5-unit body's middle is 2.5 above it.
     assert_eq!(position(&world, body), Vector3::new(20.0, 2.5, 10.0));
     assert_eq!(position(&world, crate_part), Vector3::new(5.0, 1.0, 0.0));
     assert_eq!(saves.player_data["Coins"], Value::Number(1.0));

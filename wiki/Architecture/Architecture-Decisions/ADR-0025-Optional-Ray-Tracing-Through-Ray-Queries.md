@@ -50,6 +50,7 @@ Ray tracing is an optional tier built on wgpu's ray queries: devices are opened 
 - Skinned items aren't traced until they're posed into a buffer of their own.
 - Amendment (2026-11-12): RT0 first opened every capable device with ray queries. On an RX 9070 XT under DirectX 12 that made a white square flash in the editor's viewport even with every effect off, and opening without them stopped it, so opening with them is now its own setting (`GraphicsSettings::ray_tracing`, off at every preset, taking effect at the next start). Turning an effect on means turning that on first.
 - Revisit if wgpu gains refit or a stable ray tracing API, or if path tracing becomes affordable on mid-range GPUs.
+- Revisited (2026-12-01, `docs/research/native-rt-virtual-geometry-gi.md`): wgpu 30.0.2 still has no refit and ray tracing pipelines only on Vulkan. A native Vulkan subsystem through `ash` was weighed and rejected (one backend of three, not Windows' DX12 default, a second ray renderer with hand-made synchronisation, and no measured limit it removes). The decision stands.
 
 ## Implementation references
 

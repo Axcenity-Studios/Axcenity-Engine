@@ -1,4 +1,4 @@
-//! The ribbon's UI ▸ Game Menu: the templates' game menu kit in any
+//! The ribbon's Interface ▸ Game Menu: the templates' game menu kit in any
 //! project. It writes the kit's files (the `GameMenu` prefab and its mark,
 //! `menu.css`, the menu's scripts, its settings module and the save slot;
 //! `axcenity_project::add_game_menu`, which keeps any the project has) and

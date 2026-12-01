@@ -50,7 +50,7 @@ use crate::streaming::Streaming;
 /// then doesn't make its group again each time.
 pub(crate) const SETTLE_FRAMES: u32 = 30;
 
-/// The side of a group's square of space, in studs. Smaller groups are
+/// The side of a group's square of space, in units. Smaller groups are
 /// made again more cheaply when a member leaves, and culled more closely;
 /// larger ones cost the renderer less each.
 const CELL: f32 = 32.0;

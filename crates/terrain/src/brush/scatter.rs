@@ -4,7 +4,7 @@
 //!
 //! Placement is deterministic: each stamp's random numbers come from the
 //! stroke's seed and the stamp's middle, so the same seed and path give the
-//! same items. A minimum spacing keeps a new item that many studs from any
+//! same items. A minimum spacing keeps a new item that many units from any
 //! painted foliage already there (and from the others the stamp adds), so
 //! going over the same ground again fills gaps instead of piling items up.
 //!
@@ -51,7 +51,7 @@ pub struct ScatterItem {
     pub rotation: f32,
     /// 0 (upright) to 1 (square to the ground): [`FoliageInstance::lean`].
     pub align_to_slope: f32,
-    /// Studs it's lowered into the ground, whatever its scale:
+    /// Units it's lowered into the ground, whatever its scale:
     /// [`FoliageInstance::sink`].
     pub sink: f32,
     /// Where it's placed more or less densely: noise patches, slope,
@@ -131,9 +131,9 @@ pub enum ScatterErase {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Scatter {
     pub items: Vec<ScatterItem>,
-    /// Items per square stud at full strength.
+    /// Items per square unit at full strength.
     pub density: f32,
-    /// Studs kept between a new item and any painted foliage (0: none).
+    /// Units kept between a new item and any painted foliage (0: none).
     pub spacing: f32,
     /// Erase instead of placing.
     pub erase: Option<ScatterErase>,
@@ -150,7 +150,7 @@ impl Scatter {
     }
 }
 
-/// Positions (world X, Z) bucketed by `cell` studs, to find neighbours
+/// Positions (world X, Z) bucketed by `cell` units, to find neighbours
 /// closer than the spacing quickly.
 struct Neighbours {
     cell: f32,

@@ -147,7 +147,7 @@ fn shattered_pieces_fly_away_from_the_point() {
         let away = vector(&world, id, "Position") - to_vec3(point);
         let velocity = vector(&world, id, "AssemblyLinearVelocity");
         assert!(velocity.dot(away) > 0.0);
-        // The slab weighs 4 × 0.4 × 6 = 9.6: up to 200 ÷ 9.6 studs a second.
+        // The slab weighs 4 × 0.4 × 6 = 9.6: up to 200 ÷ 9.6 units a second.
         assert!(velocity.length() <= 200.0 / 9.6 + 1e-3);
         assert!(velocity.length() >= 100.0 / 9.6 - 1e-3);
     }

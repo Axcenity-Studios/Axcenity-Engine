@@ -1318,11 +1318,11 @@ pub fn type_name(lua: &Lua, value: &mlua::Value) -> String {
             (data.is::<crate::input::LuaInputObject>(), "InputObject"),
             (
                 data.is::<crate::input::LuaUserInputService>(),
-                "UserInputService",
+                "InputService",
             ),
             (
                 data.is::<crate::input::LuaContextActionService>(),
-                "ContextActionService",
+                "ActionService",
             ),
             (data.is::<crate::events::LuaSignal>(), "Signal"),
             (data.is::<crate::events::LuaConnection>(), "Connection"),
@@ -1330,7 +1330,7 @@ pub fn type_name(lua: &Lua, value: &mlua::Value) -> String {
             (data.is::<crate::tween::LuaTweenService>(), "TweenService"),
             (
                 data.is::<crate::collection::LuaCollectionService>(),
-                "CollectionService",
+                "TagService",
             ),
             (data.is::<crate::save::LuaSaveService>(), "SaveService"),
             (data.is::<crate::data::LuaDataService>(), "DataService"),
@@ -1367,7 +1367,7 @@ pub fn type_name(lua: &Lua, value: &mlua::Value) -> String {
 
 /// What `typeof` gives: [`type_name`], except that every Instance is
 /// `"Instance"` (even a destroyed one) and enums are `"EnumItem"`, `"Enum"`
-/// (`Enum.Material`) and `"Enums"` (`Enum` itself), as in Roblox. Luau's own
+/// (`Enum.Material`) and `"Enums"` (`Enum` itself). Luau's own
 /// `typeof` would call them all `userdata`.
 pub fn typeof_name(lua: &Lua, value: &mlua::Value) -> String {
     if let mlua::Value::UserData(data) = value {

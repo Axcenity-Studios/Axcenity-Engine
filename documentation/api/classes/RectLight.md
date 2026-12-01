@@ -1,5 +1,5 @@
 ---
-description: "A light that shines from a rectangle Width by Height studs, out of its front only, like a window or a softbox: on the side of its parent part its Direction points out of, or anywhere else from its own Position, turned by its Orientation (the editor shows it as an icon you can drag)."
+description: "A light that shines from a rectangle Width by Height units, out of its front only, like a window or a softbox: on the side of its parent part its Direction points out of, or anywhere else from its own Position, turned by its Orientation (the editor shows it as an icon you can drag)."
 ---
 
 # RectLight
@@ -8,7 +8,7 @@ description: "A light that shines from a rectangle Width by Height studs, out of
 Instance.new("RectLight")
 ```
 
-A light that shines from a rectangle Width by Height studs, out of its front only, like a window or a softbox: on the side of its parent part its Direction points out of, or anywhere else from its own Position, turned by its Orientation (the editor shows it as an icon you can drag).
+A light that shines from a rectangle Width by Height units, out of its front only, like a window or a softbox: on the side of its parent part its Direction points out of, or anywhere else from its own Position, turned by its Orientation (the editor shows it as an icon you can drag).
 
 It also has every member of [Instance](Instance.md).
 
@@ -44,7 +44,7 @@ How bright the light is.
 RectLight.Range: number
 ```
 
-How far the light reaches, in studs.
+How far the light reaches, in units.
 
 #### Width
 
@@ -52,7 +52,7 @@ How far the light reaches, in studs.
 RectLight.Width: number
 ```
 
-How wide the rectangle the light shines from is, in studs.
+How wide the rectangle the light shines from is, in units.
 
 #### Height
 
@@ -60,7 +60,7 @@ How wide the rectangle the light shines from is, in studs.
 RectLight.Height: number
 ```
 
-How tall the rectangle the light shines from is, in studs.
+How tall the rectangle the light shines from is, in units.
 
 #### Direction
 
@@ -84,7 +84,7 @@ If true, parts in front of it cast shadows. Only the few lights nearest the came
 RectLight.ShadowStart: number
 ```
 
-Studs from the light before anything casts its shadows, every way, in both shadow maps and ray traced shadows. Set it to the size of a fixture the light sits inside, such as a lantern's frame, so the fixture doesn't throw its own shadow across the room. 0 (the default) keeps nothing out but the light's own part, if it's in one.
+Units from the light before anything casts its shadows, every way, in both shadow maps and ray traced shadows. Set it to the size of a fixture the light sits inside, such as a lantern's frame, so the fixture doesn't throw its own shadow across the room. 0 (the default) keeps nothing out but the light's own part, if it's in one.
 
 #### Position
 
@@ -92,7 +92,7 @@ Studs from the light before anything casts its shadows, every way, in both shado
 RectLight.Position: Vector3
 ```
 
-Where it is in the world when it isn't inside a part, in studs. Inside a part it works from the part and this isn't used.
+Where it is in the world when it isn't inside a part, in units. Inside a part it works from the part and this isn't used.
 
 #### Orientation
 

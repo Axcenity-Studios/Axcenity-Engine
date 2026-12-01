@@ -105,7 +105,7 @@ fn an_unreachable_destination_is_reported_in_output_and_the_agent_stays() {
     assert_eq!(
         reported,
         vec![
-            "Workspace.Agent.NavigationAgent can't reach (0, 0, 50): no walkable route leads \
+            "World.Agent.NavigationAgent can't reach (0, 0, 50): no walkable route leads \
              there."
         ]
     );
@@ -227,7 +227,7 @@ fn sight_range_set_in_properties_changes_what_the_guard_sees_in_play_and_saves()
         .unwrap();
     let character = app.world.find_first_child(workspace, "Character").unwrap();
     let body = app.world.find_first_child(character, "Body").unwrap();
-    // Out in the open, 15 studs to the side of the wall and 25 away.
+    // Out in the open, 15 units to the side of the wall and 25 away.
     app.apply(body, Edit::Property("Position", vector(-15.0, 2.5, 20.0)));
     let seen = |app: &EditorApp| {
         printed(app)

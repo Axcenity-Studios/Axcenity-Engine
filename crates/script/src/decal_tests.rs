@@ -46,9 +46,9 @@ fn a_spawned_decal_faces_its_cframe_then_fades_out_and_is_destroyed() {
         r#"
 local hit = Vector3.new(0, 3, -5)
 local normal = Vector3.new(0, 0, 1)
-local decal = workspace:SpawnDecal("assets/textures/hole.png",
+local decal = world:SpawnDecal("assets/textures/hole.png",
     CFrame.lookAt(hit, hit + normal), 0.5, 4)
-print(decal.ClassName, decal.Name, decal.Parent == workspace, decal.Texture)
+print(decal.ClassName, decal.Name, decal.Parent == world, decal.Texture)
 local look = decal.CFrame.LookVector
 print(decal.Size, math.round(look.X) + 0, math.round(look.Y) + 0, math.round(look.Z) + 0)
 "#,
@@ -99,7 +99,7 @@ fn past_max_spawned_decals_the_oldest_go_first() {
         &mut world,
         r#"
 for i = 1, 8 do
-    workspace:SpawnDecal("", CFrame.new(i, 0, 0), Vector3.new(1, 1, 1), 60)
+    world:SpawnDecal("", CFrame.new(i, 0, 0), Vector3.new(1, 1, 1), 60)
 end
 "#,
     );
@@ -116,8 +116,8 @@ end
         &mut runtime,
         &mut world,
         r#"
-workspace:FindFirstChild("SpawnedDecal"):Destroy()
-workspace:SpawnDecal("", CFrame.new(9, 0, 0), 1, 60)
+world:FindFirstChild("SpawnedDecal"):Destroy()
+world:SpawnDecal("", CFrame.new(9, 0, 0), 1, 60)
 "#,
     );
     assert_eq!(spawned(&world).len(), 5);
@@ -135,9 +135,9 @@ fn spawn_decal_explains_wrong_arguments() {
         &mut runtime,
         &mut world,
         r#"
-print(pcall(function() workspace:SpawnDecal(5, CFrame.new(), 1) end))
-print(pcall(function() workspace:SpawnDecal("a.png", Vector3.new(), 1) end))
-print(pcall(function() workspace:SpawnDecal("a.png", CFrame.new(), "big") end))
+print(pcall(function() world:SpawnDecal(5, CFrame.new(), 1) end))
+print(pcall(function() world:SpawnDecal("a.png", Vector3.new(), 1) end))
+print(pcall(function() world:SpawnDecal("a.png", CFrame.new(), "big") end))
 "#,
     );
     let output: Vec<String> = runtime.take_output().into_iter().map(|l| l.text).collect();

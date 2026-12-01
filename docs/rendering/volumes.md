@@ -1,17 +1,17 @@
 # Graphics volumes
 
-A `GraphicsVolume` (graphics Phase 33) is a Part that gives a place its own look: while the camera is inside its box, the effects inside it replace that part of the world's look, and over `BlendDistance` studs outside it the look fades in and out. Walking into a cave can raise the exposure, bring in cold fog and cool the colors, then hand them back on the way out. These are look settings, saved with the world; the machine's graphics settings ([settings.md](settings.md)) are separate and untouched.
+A `GraphicsVolume` (graphics Phase 33) is a Part that gives a place its own look: while the camera is inside its box, the effects inside it replace that part of the world's look, and over `BlendDistance` units outside it the look fades in and out. Walking into a cave can raise the exposure, bring in cold fog and cool the colors, then hand them back on the way out. These are look settings, saved with the world; the machine's graphics settings ([settings.md](settings.md)) are separate and untouched.
 
 A `WeatherVolume` is not a GraphicsVolume: it sets the rain, snow and wetness in its box in the world, wherever the camera is, not a look the camera takes on ([weather.md](weather.md#weather-volumes)).
 
 ## The volume
 
-Everything a Part has, with its own defaults: anchored, `CanCollide` and `CanQuery` off, `Transparency` 1 (invisible, so nothing of it is drawn), no shadow, 20 × 12 × 20 studs. Its box is its `Position`, `Orientation` and `Size`, turned with it.
+Everything a Part has, with its own defaults: anchored, `CanCollide` and `CanQuery` off, `Transparency` 1 (invisible, so nothing of it is drawn), no shadow, 20 × 12 × 20 units. Its box is its `Position`, `Orientation` and `Size`, turned with it.
 
 | Property | Default | What it does |
 |---|---|---|
 | `Enabled` | true | Off, it changes nothing. |
-| `BlendDistance` | 5 | Studs outside its faces over which its look fades in, evenly, as the camera comes closer. Inside the box the look is whole. 0 switches it on at the faces. |
+| `BlendDistance` | 5 | Units outside its faces over which its look fades in, evenly, as the camera comes closer. Inside the box the look is whole. 0 switches it on at the faces. |
 | `Priority` | 0 | Where volumes overlap, the higher one wins. Equal ones follow Explorer order, the later winning. |
 
 ## The effects inside it

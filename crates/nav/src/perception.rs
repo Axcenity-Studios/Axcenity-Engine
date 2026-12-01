@@ -1,9 +1,9 @@
 //! What a navigation agent notices: the player character coming into its
 //! sight or its hearing.
 //!
-//! Sight reaches `SightRange` studs from the agent's eyes, `SightAngle`
+//! Sight reaches `SightRange` units from the agent's eyes, `SightAngle`
 //! degrees across, centred on the way it faces, and colliders block it.
-//! Hearing reaches `HearingRange` studs, through walls, and hears a `Sound`
+//! Hearing reaches `HearingRange` units, through walls, and hears a `Sound`
 //! playing anywhere in the player character. The player character is the
 //! one whose controller owns the camera. Ranges of zero sense nothing.
 

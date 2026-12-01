@@ -1,7 +1,7 @@
 //! The editor's dockable panels, like Unity's: every panel is a tab that can
 //! be dragged by its title onto another panel's tabs, to any side of one to
 //! split it, or out into a floating window. Panels other than the Scene can
-//! be closed and opened again from View > Panels or the Home tab's Panels group.
+//! be closed and opened again from View > Panels or the Create tab's Panels group.
 //!
 //! Each open script is a tab too ([`Pane::Script`]), opened beside the Scene
 //! or the script used last, so code can sit next to the viewport. Script
@@ -154,7 +154,7 @@ pub struct PaneGroup {
 }
 
 impl Pane {
-    /// The core workspace panels shown directly on the Home tab's Panels group.
+    /// The core workspace panels shown directly on the Create tab's Panels group.
     pub const CORE: [Pane; 4] = [
         Pane::Explorer,
         Pane::Properties,
@@ -296,7 +296,7 @@ impl Pane {
             Pane::ObjectViewer => "Object Viewer",
             Pane::Effect => "Effect",
             Pane::CharacterStudio => "Character Studio",
-            Pane::Toolbox => "Toolbox",
+            Pane::Toolbox => "Depot",
             Pane::Inventory => "Downloaded / Imported Assets",
             Pane::VersionExplorer => "Version Explorer",
             Pane::TeamCreate => "Collaborate",
@@ -757,7 +757,7 @@ impl Layout {
         self.homes.clear();
     }
 
-    /// The layout as text, for eframe's storage. Script tabs are left out:
+    /// The layout as text, for eframe's storage. Code tabs are left out:
     /// scripts aren't reopened between runs.
     pub fn to_text(&self) -> String {
         let keep = |pane: &Pane| !matches!(pane, Pane::Script(_) | Pane::Plugin(_));
@@ -856,7 +856,7 @@ fn zero_nulls(json: &mut serde_json::Value) {
     }
 }
 
-/// Like Roblox Studio: the Scene in the middle (with the Animation tab and
+/// The Scene in the middle (with the Animation tab and
 /// the UI Designer beside it, like Unity's), the Explorer with
 /// Properties (and the Terrain Studio as a tab beside it) under it down the
 /// right, and the Console, Assets and Profiler as tabs under the Scene,

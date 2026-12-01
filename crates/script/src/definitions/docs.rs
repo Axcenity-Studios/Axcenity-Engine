@@ -846,12 +846,12 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::BillboardGui,
         "StudsOffset",
-        "World studs added to the parent part's position. The offset is not rotated with the part.",
+        "World units added to the parent part's position. The offset is not rotated with the part.",
     ),
     (
         ClassName::BillboardGui,
         "MaxDistance",
-        "The billboard hides past this many studs from the camera. 0 shows it at any distance.",
+        "The billboard hides past this many units from the camera. 0 shows it at any distance.",
     ),
     (
         ClassName::ImageLabel,
@@ -941,17 +941,17 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::Sound,
         "Position",
-        "Where a spatial sound plays from, in studs, when it is not inside a Part, MeshPart or Terrain. Inside one of those, that ancestor's Position is used instead.",
+        "Where a spatial sound plays from, in units, when it is not inside a Part, MeshPart or Terrain. Inside one of those, that ancestor's Position is used instead.",
     ),
     (
         ClassName::Sound,
         "RollOffMinDistance",
-        "A spatial sound stays at full volume within this many studs of the camera. 10 by default. Not used while Spatial is false.",
+        "A spatial sound stays at full volume within this many units of the camera. 10 by default. Not used while Spatial is false.",
     ),
     (
         ClassName::Sound,
         "RollOffMaxDistance",
-        "A spatial sound is silent from this many studs out. 150 by default. Kept at least as large as RollOffMinDistance.",
+        "A spatial sound is silent from this many units out. 150 by default. Kept at least as large as RollOffMinDistance.",
     ),
     (
         ClassName::Sound,
@@ -996,7 +996,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::GraphicsVolume,
         "BlendDistance",
-        "Studs outside its faces over which its look fades in as the camera comes closer, and out as it leaves (5 by default). Inside it, the look is whole. 0 switches it on at the faces.",
+        "Units outside its faces over which its look fades in as the camera comes closer, and out as it leaves (5 by default). Inside it, the look is whole. 0 switches it on at the faces.",
     ),
     (
         ClassName::GraphicsVolume,
@@ -1026,7 +1026,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::WeatherVolume,
         "BlendDistance",
-        "Studs over which its snow and wetness fade across its faces, half outside them and half inside (1 by default). 0 switches at the faces. Rain and snow stop at the faces whatever it is.",
+        "Units over which its snow and wetness fade across its faces, half outside them and half inside (1 by default). 0 switches at the faces. Rain and snow stop at the faces whatever it is.",
     ),
     (
         ClassName::WeatherVolume,
@@ -1056,17 +1056,17 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::FogEffect,
         "Start",
-        "Studs from the camera where the fog begins (0 by default).",
+        "Units from the camera where the fog begins (0 by default).",
     ),
     (
         ClassName::FogEffect,
         "End",
-        "Studs from the camera where everything is the fog's color (200 by default).",
+        "Units from the camera where everything is the fog's color (200 by default).",
     ),
     (
         ClassName::FogEffect,
         "Density",
-        "Above 0, the fog is dust or mist filling the volume's box, seen from anywhere, instead of distance fog: it takes away this much of the light per stud (0.02 hides about half of what's 35 studs away), and Color is how much of the light it takes it scatters back. It's lit by the sun and its shadows (shafts of light, with volumetric fog on), by lamps and by the light around it (light probes), and it thins to nothing over BlendDistance at the box's faces. 0 by default.",
+        "Above 0, the fog is dust or mist filling the volume's box, seen from anywhere, instead of distance fog: it takes away this much of the light per unit (0.02 hides about half of what's 35 units away), and Color is how much of the light it takes it scatters back. It's lit by the sun and its shadows (shafts of light, with volumetric fog on), by lamps and by the light around it (light probes), and it thins to nothing over BlendDistance at the box's faces. 0 by default.",
     ),
     (
         ClassName::FogEffect,
@@ -1076,7 +1076,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::FogEffect,
         "HeightFalloff",
-        "Studs above the volume's bottom over which its dust thins by e, for haze lying low in a valley; 0 (the default) keeps it even all the way up.",
+        "Units above the volume's bottom over which its dust thins by e, for haze lying low in a valley; 0 (the default) keeps it even all the way up.",
     ),
     (
         ClassName::FogEffect,
@@ -1296,12 +1296,12 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::Workspace,
         "Gravity",
-        "How hard unanchored parts and the characters are pulled down, in studs a second squared: 196.2 by default. Halve it and things fall slower and characters jump higher.",
+        "How hard unanchored parts and the characters are pulled down, in units a second squared: 196.2 by default. Halve it and things fall slower and characters jump higher.",
     ),
     (
         ClassName::Workspace,
         "MaxSpawnedDecals",
-        "The most decals `workspace:SpawnDecal` keeps at once on each side: 200 by default. Past it, the oldest goes first.",
+        "The most decals `world:SpawnDecal` keeps at once on each side: 200 by default. Past it, the oldest goes first.",
     ),
     (
         ClassName::Workspace,
@@ -1316,12 +1316,12 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::Workspace,
         "StreamingMinRadius",
-        "Everything nearer than this many studs is always loaded: 64 by default.",
+        "Everything nearer than this many units is always loaded: 64 by default.",
     ),
     (
         ClassName::Workspace,
         "StreamingTargetRadius",
-        "Things load out to this many studs, as the network and the machine allow, and unload a bit past it: 1024 by default. Never less than StreamingMinRadius.",
+        "Things load out to this many units, as the network and the machine allow, and unload a bit past it: 1024 by default. Never less than StreamingMinRadius.",
     ),
     (
         ClassName::Model,
@@ -1351,12 +1351,12 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::Decal,
         "StudsPerTileU",
-        "Studs one copy of the picture covers across the face; it repeats to fill it. 0 (the default) stretches one copy across.",
+        "Units one copy of the picture covers across the face; it repeats to fill it. 0 (the default) stretches one copy across.",
     ),
     (
         ClassName::Decal,
         "StudsPerTileV",
-        "Studs one copy of the picture covers down the face; it repeats to fill it. 0 (the default) stretches one copy down.",
+        "Units one copy of the picture covers down the face; it repeats to fill it. 0 (the default) stretches one copy down.",
     ),
     (
         ClassName::ProjectedDecal,
@@ -1376,7 +1376,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::ProjectedDecal,
         "Position",
-        "The middle of its box, in studs.",
+        "The middle of its box, in units.",
     ),
     (
         ClassName::ProjectedDecal,
@@ -1401,7 +1401,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::Workspace,
         "GlobalWind",
-        "The wind everywhere, in studs a second. It carries particles from emitters with WindAffectsDrag, pushes unanchored parts with WindAffected, carries Lighting's Clouds along (its level part), and blows the Weather's rain and snow.",
+        "The wind everywhere, in units a second. It carries particles from emitters with WindAffectsDrag, pushes unanchored parts with WindAffected, carries Lighting's Clouds along (its level part), and blows the Weather's rain and snow.",
     ),
     (
         ClassName::Lighting,
@@ -1411,7 +1411,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::Lighting,
         "ShadowDistance",
-        "How far from the camera sun shadows reach, in studs. Shorter distances give sharper shadows.",
+        "How far from the camera sun shadows reach, in units. Shorter distances give sharper shadows.",
     ),
     (
         ClassName::Lighting,
@@ -1456,12 +1456,12 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::Lighting,
         "FogStart",
-        "How many studs from the camera distance fog starts. Nearer is clear.",
+        "How many units from the camera distance fog starts. Nearer is clear.",
     ),
     (
         ClassName::Lighting,
         "FogEnd",
-        "How many studs from the camera everything is FogColor, including the sky. The default, 100000, is further than anything is seen, so there's no fog. An Atmosphere's fog takes its place.",
+        "How many units from the camera everything is FogColor, including the sky. The default, 100000, is further than anything is seen, so there's no fog. An Atmosphere's fog takes its place.",
     ),
     (
         ClassName::Lighting,
@@ -1542,7 +1542,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::PointLight,
         "Range",
-        "How far the light reaches, in studs.",
+        "How far the light reaches, in units.",
     ),
     (
         ClassName::PointLight,
@@ -1552,7 +1552,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::PointLight,
         "ShadowStart",
-        "Studs from the light before anything casts its shadows, every way, in both shadow maps and ray traced shadows. Set it to the size of a fixture the light sits inside, such as a lantern's frame, so the fixture doesn't throw its own shadow across the room. 0 (the default) keeps nothing out but the light's own part, if it's in one.",
+        "Units from the light before anything casts its shadows, every way, in both shadow maps and ray traced shadows. Set it to the size of a fixture the light sits inside, such as a lantern's frame, so the fixture doesn't throw its own shadow across the room. 0 (the default) keeps nothing out but the light's own part, if it's in one.",
     ),
     (
         ClassName::SpotLight,
@@ -1568,7 +1568,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::SpotLight,
         "Range",
-        "How far the light reaches, in studs.",
+        "How far the light reaches, in units.",
     ),
     (
         ClassName::SpotLight,
@@ -1588,12 +1588,12 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::SpotLight,
         "ShadowStart",
-        "Studs from the light before anything casts its shadows, every way, in both shadow maps and ray traced shadows. Set it to the size of a fixture the light sits inside, such as a lantern's frame, so the fixture doesn't throw its own shadow across the room. 0 (the default) keeps nothing out but the light's own part, if it's in one.",
+        "Units from the light before anything casts its shadows, every way, in both shadow maps and ray traced shadows. Set it to the size of a fixture the light sits inside, such as a lantern's frame, so the fixture doesn't throw its own shadow across the room. 0 (the default) keeps nothing out but the light's own part, if it's in one.",
     ),
     (
         ClassName::PointLight,
         "Position",
-        "Where it is in the world when it isn't inside a part, in studs. Inside a part it works from the part and this isn't used.",
+        "Where it is in the world when it isn't inside a part, in units. Inside a part it works from the part and this isn't used.",
     ),
     (
         ClassName::PointLight,
@@ -1603,7 +1603,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::SpotLight,
         "Position",
-        "Where it is in the world when it isn't inside a part, in studs. Inside a part it works from the part and this isn't used.",
+        "Where it is in the world when it isn't inside a part, in units. Inside a part it works from the part and this isn't used.",
     ),
     (
         ClassName::SpotLight,
@@ -1613,7 +1613,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::RectLight,
         "Position",
-        "Where it is in the world when it isn't inside a part, in studs. Inside a part it works from the part and this isn't used.",
+        "Where it is in the world when it isn't inside a part, in units. Inside a part it works from the part and this isn't used.",
     ),
     (
         ClassName::RectLight,
@@ -1623,7 +1623,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::ParticleEmitter,
         "Position",
-        "Where it is in the world when it isn't inside a part, in studs. Inside a part it works from the part and this isn't used.",
+        "Where it is in the world when it isn't inside a part, in units. Inside a part it works from the part and this isn't used.",
     ),
     (
         ClassName::ParticleEmitter,
@@ -1644,17 +1644,17 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::RectLight,
         "Range",
-        "How far the light reaches, in studs.",
+        "How far the light reaches, in units.",
     ),
     (
         ClassName::RectLight,
         "Width",
-        "How wide the rectangle the light shines from is, in studs.",
+        "How wide the rectangle the light shines from is, in units.",
     ),
     (
         ClassName::RectLight,
         "Height",
-        "How tall the rectangle the light shines from is, in studs.",
+        "How tall the rectangle the light shines from is, in units.",
     ),
     (
         ClassName::RectLight,
@@ -1669,7 +1669,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::RectLight,
         "ShadowStart",
-        "Studs from the light before anything casts its shadows, every way, in both shadow maps and ray traced shadows. Set it to the size of a fixture the light sits inside, such as a lantern's frame, so the fixture doesn't throw its own shadow across the room. 0 (the default) keeps nothing out but the light's own part, if it's in one.",
+        "Units from the light before anything casts its shadows, every way, in both shadow maps and ray traced shadows. Set it to the size of a fixture the light sits inside, such as a lantern's frame, so the fixture doesn't throw its own shadow across the room. 0 (the default) keeps nothing out but the light's own part, if it's in one.",
     ),
     (
         ClassName::ReflectionProbe,
@@ -1679,7 +1679,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::ReflectionProbe,
         "BlendDistance",
-        "How far inside the part's faces, in studs, its reflection fades in from what's around it.",
+        "How far inside the part's faces, in units, its reflection fades in from what's around it.",
     ),
     (
         ClassName::LightProbeVolume,
@@ -1689,22 +1689,22 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::LightProbeVolume,
         "Spacing",
-        "About how many studs apart its probes stand along each side of the part (at most 16 probes a side). Bake again after changing it.",
+        "About how many units apart its probes stand along each side of the part (at most 16 probes a side). Bake again after changing it.",
     ),
     (
         ClassName::LightProbeVolume,
         "BlendDistance",
-        "How far inside the part's faces, in studs, its light fades in from what's around it.",
+        "How far inside the part's faces, in units, its light fades in from what's around it.",
     ),
     (
         ClassName::Atmosphere,
         "Density",
-        "How thick the air is, from 0 (none: a black sky and a white sun, and no fog) to 1. 0.395 is Earth's: its fog hides half of what's 500 studs away at ground level.",
+        "How thick the air is, from 0 (none: a black sky and a white sun, and no fog) to 1. 0.395 is Earth's: its fog hides half of what's 500 units away at ground level.",
     ),
     (
         ClassName::Atmosphere,
         "Offset",
-        "How high above the ground the sky is seen from, from 0 to 1 (one height of the air up, where the sky above darkens). The fog is thickest at the bottom of the air and thins with height, every 50 studs by about a third; Offset lifts the world above that bottom (by 250 studs at 1), so the fog thins.",
+        "How high above the ground the sky is seen from, from 0 to 1 (one height of the air up, where the sky above darkens). The fog is thickest at the bottom of the air and thins with height, every 50 units by about a third; Offset lifts the world above that bottom (by 250 units at 1), so the fog thins.",
     ),
     (
         ClassName::Atmosphere,
@@ -1739,17 +1739,17 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::Atmosphere,
         "FogHeight",
-        "The height in studs (world Y) at and below which the fog is thickest; above it, it thins by FogFalloff. Offset lowers it further, by up to 250 studs. 0 by default.",
+        "The height in units (world Y) at and below which the fog is thickest; above it, it thins by FogFalloff. Offset lowers it further, by up to 250 units. 0 by default.",
     ),
     (
         ClassName::Atmosphere,
         "FogFalloff",
-        "How many studs above FogHeight the fog thins by about two thirds (e): small values keep it low to the ground as a mist, large ones spread it up the sky. 50 by default, at least 0.1.",
+        "How many units above FogHeight the fog thins by about two thirds (e): small values keep it low to the ground as a mist, large ones spread it up the sky. 50 by default, at least 0.1.",
     ),
     (
         ClassName::Atmosphere,
         "FogStart",
-        "How many studs from the camera the fog starts: nearer is clear of it, so the foreground keeps its contrast. 0 by default.",
+        "How many units from the camera the fog starts: nearer is clear of it, so the foreground keeps its contrast. 0 by default.",
     ),
     (
         ClassName::Clouds,
@@ -1769,7 +1769,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::Clouds,
         "Speed",
-        "How fast the clouds drift on their own, in studs a second (20 by default; 0 to hold them still). workspace.GlobalWind adds to it. Their shadows move with them.",
+        "How fast the clouds drift on their own, in units a second (20 by default; 0 to hold them still). world.GlobalWind adds to it. Their shadows move with them.",
     ),
     (
         ClassName::Clouds,
@@ -1864,12 +1864,12 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::DepthOfFieldEffect,
         "FocusDistance",
-        "How far from the camera, in studs, the middle of what's sharp is (20 by default).",
+        "How far from the camera, in units, the middle of what's sharp is (20 by default).",
     ),
     (
         ClassName::DepthOfFieldEffect,
         "InFocusRadius",
-        "How far either side of FocusDistance stays sharp, in studs (10 by default).",
+        "How far either side of FocusDistance stays sharp, in units (10 by default).",
     ),
     (
         ClassName::DepthOfFieldEffect,
@@ -1989,7 +1989,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::Weather,
         "SnowThickness",
-        "How deep the snow lies, in studs, from 0 to 2 (0.35 by default): snow on terrain rises that far (in drifts a little deeper and shallower), burying the foot of whatever stands on the ground, and footprints press that deep into it.",
+        "How deep the snow lies, in units, from 0 to 2 (0.35 by default): snow on terrain rises that far (in drifts a little deeper and shallower), burying the foot of whatever stands on the ground, and footprints press that deep into it.",
     ),
     (
         ClassName::Weather,
@@ -2109,7 +2109,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::ParticleEmitter,
         "Speed",
-        "How fast particles leave, in studs a second, along Direction.",
+        "How fast particles leave, in units a second, along Direction.",
     ),
     (
         ClassName::ParticleEmitter,
@@ -2124,7 +2124,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::ParticleEmitter,
         "Acceleration",
-        "Added to every particle's speed each second, in world studs (gravity is Vector3.new(0, -196.2, 0)).",
+        "Added to every particle's speed each second, in world units (gravity is Vector3.new(0, -196.2, 0)).",
     ),
     (
         ClassName::ParticleEmitter,
@@ -2134,17 +2134,17 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::ParticleEmitter,
         "WindAffectsDrag",
-        "If true, Drag slows particles toward workspace.GlobalWind instead of to a stop, so the wind carries them. Needs a Drag above 0.",
+        "If true, Drag slows particles toward world.GlobalWind instead of to a stop, so the wind carries them. Needs a Drag above 0.",
     ),
     (
         ClassName::ParticleEmitter,
         "Size",
-        "How many studs across a particle is when it's born.",
+        "How many units across a particle is when it's born.",
     ),
     (
         ClassName::ParticleEmitter,
         "SizeEnd",
-        "How many studs across a particle is when it dies; it grows or shrinks smoothly.",
+        "How many units across a particle is when it dies; it grows or shrinks smoothly.",
     ),
     (
         ClassName::ParticleEmitter,
@@ -2169,7 +2169,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::ParticleEmitter,
         "SizeOverLife",
-        "A NumberSequence of studs across over each particle's life, from birth (0) to death (1), in place of Size and SizeEnd. nil (the default) uses them.",
+        "A NumberSequence of units across over each particle's life, from birth (0) to death (1), in place of Size and SizeEnd. nil (the default) uses them.",
     ),
     (
         ClassName::ParticleEmitter,
@@ -2299,7 +2299,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::Part,
         "Position",
-        "Where the part's center is, in studs. Setting it on an unanchored part teleports it and stops it moving.",
+        "Where the part's center is, in units. Setting it on an unanchored part teleports it and stops it moving.",
     ),
     (
         ClassName::Part,
@@ -2309,7 +2309,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::Part,
         "Size",
-        "The part's size in studs along X, Y and Z.",
+        "The part's size in units along X, Y and Z.",
     ),
     (ClassName::Part, "Color", "The part's color."),
     (
@@ -2350,7 +2350,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::Part,
         "WindAffected",
-        "If true and the part isn't anchored, workspace.GlobalWind pushes it, harder for parts with bigger faces.",
+        "If true and the part isn't anchored, world.GlobalWind pushes it, harder for parts with bigger faces.",
     ),
     (
         ClassName::Part,
@@ -2360,7 +2360,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::Part,
         "CanQuery",
-        "If false, scripts' raycasts, shape casts and overlap queries (`workspace:Raycast`, `GetPartsInPart`, ...) pass it by. It still collides.",
+        "If false, scripts' raycasts, shape casts and overlap queries (`world:Raycast`, `GetPartsInPart`, ...) pass it by. It still collides.",
     ),
     (
         ClassName::Part,
@@ -2410,7 +2410,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::Part,
         "AssemblyLinearVelocity",
-        "How fast the part moves, in studs a second. Physics updates it as the part moves; setting it throws the part. Anchored parts don't move.",
+        "How fast the part moves, in units a second. Physics updates it as the part moves; setting it throws the part. Anchored parts don't move.",
     ),
     (
         ClassName::Part,
@@ -2430,7 +2430,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::Part,
         "TileSize",
-        "Studs one copy of a SurfaceAppearance's textures covers. 0 leaves the shape's own coordinates unscaled.",
+        "Units one copy of a SurfaceAppearance's textures covers. 0 leaves the shape's own coordinates unscaled.",
     ),
     (
         ClassName::GroupedParts,
@@ -2475,7 +2475,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::MeshPart,
         "WindAffected",
-        "If true and the part isn't anchored, workspace.GlobalWind pushes it, harder for parts with bigger faces.",
+        "If true and the part isn't anchored, world.GlobalWind pushes it, harder for parts with bigger faces.",
     ),
     (
         ClassName::MeshPart,
@@ -2485,7 +2485,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::MeshPart,
         "CanQuery",
-        "If false, scripts' raycasts, shape casts and overlap queries (`workspace:Raycast`, `GetPartsInPart`, ...) pass it by. It still collides.",
+        "If false, scripts' raycasts, shape casts and overlap queries (`world:Raycast`, `GetPartsInPart`, ...) pass it by. It still collides.",
     ),
     (
         ClassName::MeshPart,
@@ -2520,7 +2520,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::MeshPart,
         "AssemblyLinearVelocity",
-        "How fast the part moves, in studs a second. Physics updates it as the part moves; setting it throws the part. Anchored parts don't move.",
+        "How fast the part moves, in units a second. Physics updates it as the part moves; setting it throws the part. Anchored parts don't move.",
     ),
     (
         ClassName::MeshPart,
@@ -2545,7 +2545,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::MeshPart,
         "Position",
-        "Where the center of the model's box is, in studs. Setting it on an unanchored part teleports it and stops it moving.",
+        "Where the center of the model's box is, in units. Setting it on an unanchored part teleports it and stops it moving.",
     ),
     (
         ClassName::MeshPart,
@@ -2555,7 +2555,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::MeshPart,
         "Size",
-        "The size of the model's box in studs along X, Y and Z. The model stretches to fill it.",
+        "The size of the model's box in units along X, Y and Z. The model stretches to fill it.",
     ),
     (
         ClassName::SurfaceAppearance,
@@ -2675,7 +2675,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::Terrain,
         "Size",
-        "Width (X), height range (Y) and length (Z) in studs. Heights are stored as parts of the height range, so changing Y stretches the hills.",
+        "Width (X), height range (Y) and length (Z) in units. Heights are stored as parts of the height range, so changing Y stretches the hills.",
     ),
     (
         ClassName::Terrain,
@@ -2710,17 +2710,17 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::Terrain,
         "WaterClarity",
-        "How many studs of water light crosses before only about a third of what's under it still shows. Bigger is clearer.",
+        "How many units of water light crosses before only about a third of what's under it still shows. Bigger is clearer.",
     ),
     (
         ClassName::Terrain,
         "WaveHeight",
-        "How high the biggest wave rises above the water's surface at rest, in studs. With more WaveVariation the waves share it more evenly, and they calm where the water is shallow.",
+        "How high the biggest wave rises above the water's surface at rest, in units. With more WaveVariation the waves share it more evenly, and they calm where the water is shallow.",
     ),
     (
         ClassName::Terrain,
         "WaveLength",
-        "How long the biggest wave is from crest to crest, in studs.",
+        "How long the biggest wave is from crest to crest, in units.",
     ),
     (
         ClassName::Terrain,
@@ -2815,7 +2815,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::TerrainLayer,
         "TileSize",
-        "Studs one copy of the textures covers.",
+        "Units one copy of the textures covers.",
     ),
     (
         ClassName::TerrainLayer,
@@ -2835,7 +2835,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::TerrainLayer,
         "MacroVariation",
-        "0 to 1: lets the layer's colour, saturation and roughness drift in patches tens of studs across, so a field isn't one flat tone.",
+        "0 to 1: lets the layer's colour, saturation and roughness drift in patches tens of units across, so a field isn't one flat tone.",
     ),
     (
         ClassName::TerrainLayer,
@@ -2850,17 +2850,17 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::TerrainLayer,
         "MinHeight",
-        "The rule's lowest height, in studs above the terrain's bottom.",
+        "The rule's lowest height, in units above the terrain's bottom.",
     ),
     (
         ClassName::TerrainLayer,
         "MaxHeight",
-        "The rule's highest height, in studs above the terrain's bottom.",
+        "The rule's highest height, in units above the terrain's bottom.",
     ),
     (
         ClassName::TerrainLayer,
         "HeightFade",
-        "Studs over which the rule fades at its heights.",
+        "Units over which the rule fades at its heights.",
     ),
     (
         ClassName::TerrainLayer,
@@ -2890,7 +2890,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::TerrainLayer,
         "NoiseScale",
-        "Studs across the rule's noise patches.",
+        "Units across the rule's noise patches.",
     ),
     (
         ClassName::ScatterRule,
@@ -2910,27 +2910,27 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::ScatterRule,
         "Spacing",
-        "About how far apart two of its spots are, in studs (at least 1): the terrain is cut into squares this wide, each with one spot that's used or not. 8 by default.",
+        "About how far apart two of its spots are, in units (at least 1): the terrain is cut into squares this wide, each with one spot that's used or not. 8 by default.",
     ),
     (
         ClassName::ScatterRule,
         "Density",
-        "How many it places per 100 square studs where the ground suits it, at most one per Spacing square. 1 by default.",
+        "How many it places per 100 square units where the ground suits it, at most one per Spacing square. 1 by default.",
     ),
     (
         ClassName::ScatterRule,
         "MinHeight",
-        "Nothing lower than this, in studs above the terrain's bottom. 0 by default.",
+        "Nothing lower than this, in units above the terrain's bottom. 0 by default.",
     ),
     (
         ClassName::ScatterRule,
         "MaxHeight",
-        "Nothing higher than this, in studs above the terrain's bottom (a tree line). 10000 by default.",
+        "Nothing higher than this, in units above the terrain's bottom (a tree line). 10000 by default.",
     ),
     (
         ClassName::ScatterRule,
         "HeightFade",
-        "Studs over which it thins out at MinHeight and MaxHeight. 4 by default.",
+        "Units over which it thins out at MinHeight and MaxHeight. 4 by default.",
     ),
     (
         ClassName::ScatterRule,
@@ -2960,17 +2960,17 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::ScatterRule,
         "Clumping",
-        "0 to 1: 0 spreads it evenly, 1 gathers it into clumps ClumpSize studs across with gaps between. 0 by default.",
+        "0 to 1: 0 spreads it evenly, 1 gathers it into clumps ClumpSize units across with gaps between. 0 by default.",
     ),
     (
         ClassName::ScatterRule,
         "ClumpSize",
-        "Studs across its clumps. 48 by default.",
+        "Units across its clumps. 48 by default.",
     ),
     (
         ClassName::ScatterRule,
         "AvoidRadius",
-        "Studs it keeps from anything the ScatterRules before it (above it in the terrain) placed, such as bushes keeping clear of trees. 0 by default.",
+        "Units it keeps from anything the ScatterRules before it (above it in the terrain) placed, such as bushes keeping clear of trees. 0 by default.",
     ),
     (
         ClassName::ScatterRule,
@@ -3005,17 +3005,17 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::ScatterRule,
         "SinkDepth",
-        "Studs what it places sinks into the ground (at scale 1; a bigger one sinks more), so a trunk or rock on a slope doesn't show its base. 0 by default.",
+        "Units what it places sinks into the ground (at scale 1; a bigger one sinks more), so a trunk or rock on a slope doesn't show its base. 0 by default.",
     ),
     (
         ClassName::ScatterRule,
         "AvoidParts",
-        "If true (the default), it places nothing under or into anchored, colliding parts standing on or near the ground (lower than 12 studs above it), such as a house's walls and floor or a placed rock. Moving such a part remakes only the ground near it.",
+        "If true (the default), it places nothing under or into anchored, colliding parts standing on or near the ground (lower than 12 units above it), such as a house's walls and floor or a placed rock. Moving such a part remakes only the ground near it.",
     ),
     (
         ClassName::ScatterRule,
         "PartMargin",
-        "Studs past those parts' sides it keeps clear, with AvoidParts. 1 by default.",
+        "Units past those parts' sides it keeps clear, with AvoidParts. 1 by default.",
     ),
     (
         ClassName::Biome,
@@ -3035,17 +3035,17 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::Biome,
         "MinHeight",
-        "Studs above the terrain's bottom where the biome starts. 0 by default.",
+        "Units above the terrain's bottom where the biome starts. 0 by default.",
     ),
     (
         ClassName::Biome,
         "MaxHeight",
-        "Studs above the terrain's bottom where the biome ends. 10000 by default.",
+        "Units above the terrain's bottom where the biome ends. 10000 by default.",
     ),
     (
         ClassName::Biome,
         "HeightFade",
-        "Studs over which each height edge fades. 8 by default.",
+        "Units over which each height edge fades. 8 by default.",
     ),
     (
         ClassName::Biome,
@@ -3080,7 +3080,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::Biome,
         "MoistureScale",
-        "Studs across one dry or wet patch. 400 by default.",
+        "Units across one dry or wet patch. 400 by default.",
     ),
     (
         ClassName::Biome,
@@ -3090,7 +3090,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::Biome,
         "NoiseScale",
-        "Studs across the edge noise's patches. 48 by default.",
+        "Units across the edge noise's patches. 48 by default.",
     ),
     (
         ClassName::TerrainPath,
@@ -3100,12 +3100,12 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::TerrainPath,
         "Width",
-        "Studs across the road or path. Apply flattens and paints this strip fully. 8 by default.",
+        "Units across the road or path. Apply flattens and paints this strip fully. 8 by default.",
     ),
     (
         ClassName::TerrainPath,
         "Falloff",
-        "Studs past each edge over which Apply's flattening and paint blend into the ground around. With a ShoulderLayer, the shoulder is this wide. 4 by default.",
+        "Units past each edge over which Apply's flattening and paint blend into the ground around. With a ShoulderLayer, the shoulder is this wide. 4 by default.",
     ),
     (
         ClassName::TerrainPath,
@@ -3125,27 +3125,27 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::TerrainPath,
         "EdgeNoise",
-        "0 to 1: how much noise breaks up the outer edge of what Apply paints, so the road doesn't end in a clean line. The paint reaches Falloff times 1 - EdgeNoise to 1 + EdgeNoise studs past the road's edge, from place to place. The flattening is never ragged. 0.5 by default; 0 is an even edge.",
+        "0 to 1: how much noise breaks up the outer edge of what Apply paints, so the road doesn't end in a clean line. The paint reaches Falloff times 1 - EdgeNoise to 1 + EdgeNoise units past the road's edge, from place to place. The flattening is never ragged. 0.5 by default; 0 is an even edge.",
     ),
     (
         ClassName::TerrainPath,
         "NoiseScale",
-        "Studs across the edge noise's patches: how long each bulge and bite of the ragged edge is. 10 by default.",
+        "Units across the edge noise's patches: how long each bulge and bite of the ragged edge is. 10 by default.",
     ),
     (
         ClassName::TerrainPath,
         "ClearScatter",
-        "If true (the default), the terrain's ScatterRules place nothing within Width / 2 + ClearMargin studs of the curve, seen from above, and fewer over ClearFalloff past that. They keep off it as soon as it's there and wherever its points move, on every device. The editor's Apply also takes the painted foliage (the Scatter pane's) off the same strip.",
+        "If true (the default), the terrain's ScatterRules place nothing within Width / 2 + ClearMargin units of the curve, seen from above, and fewer over ClearFalloff past that. They keep off it as soon as it's there and wherever its points move, on every device. The editor's Apply also takes the painted foliage (the Scatter pane's) off the same strip.",
     ),
     (
         ClassName::TerrainPath,
         "ClearMargin",
-        "Studs past each edge that scatter rules keep clear, so trees don't stand on the verge. 1 by default.",
+        "Units past each edge that scatter rules keep clear, so trees don't stand on the verge. 1 by default.",
     ),
     (
         ClassName::TerrainPath,
         "ClearFalloff",
-        "Studs past the cleared strip over which scatter thins out: nearly none beside the strip, all of it this far away, so plants close in on the road gradually. 4 by default; 0 is a clean edge.",
+        "Units past the cleared strip over which scatter thins out: nearly none beside the strip, all of it this far away, so plants close in on the road gradually. 4 by default; 0 is a clean edge.",
     ),
     (
         ClassName::TerrainPath,
@@ -3160,27 +3160,27 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::GrassLayer,
         "BladeHeight",
-        "How tall a tuft of grass stands, in studs. Tussocks vary around it, and weeds, flower stalks and dead brush are sized from it. 1.4 by default.",
+        "How tall a tuft of grass stands, in units. Tussocks vary around it, and weeds, flower stalks and dead brush are sized from it. 1.4 by default.",
     ),
     (
         ClassName::GrassLayer,
         "BladeWidth",
-        "How wide a blade is at its foot, in studs. 0.045 by default.",
+        "How wide a blade is at its foot, in units. 0.045 by default.",
     ),
     (
         ClassName::GrassLayer,
         "Density",
-        "Tufts a square stud where it grows fully (a tuft is several blades). Fewer are drawn far away, each one wider, so it costs about the same seen from anywhere. 12 by default.",
+        "Tufts a square unit where it grows fully (a tuft is several blades). Fewer are drawn far away, each one wider, so it costs about the same seen from anywhere. 12 by default.",
     ),
     (
         ClassName::GrassLayer,
         "Clumping",
-        "0 to 1: how much it gathers into thick patches with bare or thin ground between, ClumpSize studs across. 0 is even all over. 0.45 by default.",
+        "0 to 1: how much it gathers into thick patches with bare or thin ground between, ClumpSize units across. 0 is even all over. 0.45 by default.",
     ),
     (
         ClassName::GrassLayer,
         "ClumpSize",
-        "Studs across its patches. 6 by default.",
+        "Units across its patches. 6 by default.",
     ),
     (
         ClassName::GrassLayer,
@@ -3195,7 +3195,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::GrassLayer,
         "WindResponse",
-        "How far it gives in the Workspace's GlobalWind: 1 is grass, 0 stands still. 1 by default.",
+        "How far it gives in the World's GlobalWind: 1 is grass, 0 stands still. 1 by default.",
     ),
     (
         ClassName::GrassLayer,
@@ -3280,7 +3280,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::GrassLayer,
         "MaxDistance",
-        "How far from the camera it's drawn, in studs. 150 by default.",
+        "How far from the camera it's drawn, in units. 150 by default.",
     ),
     (
         ClassName::GrassLayer,
@@ -3295,7 +3295,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::BuildingGenerator,
         "Position",
-        "Standing free: the middle of its foundation, in studs. Ignored inside a Spline.",
+        "Standing free: the middle of its foundation, in units. Ignored inside a Spline.",
     ),
     (
         ClassName::BuildingGenerator,
@@ -3305,7 +3305,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::BuildingGenerator,
         "Size",
-        "The foundation: width (X), thickness (Y) and depth (Z) in studs. Inside a Spline only the thickness counts, under the lowest point. 24, 1, 16 by default.",
+        "The foundation: width (X), thickness (Y) and depth (Z) in units. Inside a Spline only the thickness counts, under the lowest point. 24, 1, 16 by default.",
     ),
     (
         ClassName::BuildingGenerator,
@@ -3315,7 +3315,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::BuildingGenerator,
         "FloorHeight",
-        "Studs from one floor to the next. 10 by default.",
+        "Units from one floor to the next. 10 by default.",
     ),
     (
         ClassName::BuildingGenerator,
@@ -3325,12 +3325,12 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::BuildingGenerator,
         "RoofHeight",
-        "Studs from the eaves to a gable roof's ridge. 6 by default.",
+        "Units from the eaves to a gable roof's ridge. 6 by default.",
     ),
     (
         ClassName::BuildingGenerator,
         "BayWidth",
-        "About how many studs of wall each window, door or plain bay takes: each side is cut into a whole number of equal bays. 8 by default.",
+        "About how many units of wall each window, door or plain bay takes: each side is cut into a whole number of equal bays. 8 by default.",
     ),
     (
         ClassName::BuildingGenerator,
@@ -3340,7 +3340,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::BuildingGenerator,
         "WallThickness",
-        "Studs. 1 by default.",
+        "Units. 1 by default.",
     ),
     (
         ClassName::BuildingGenerator,
@@ -3395,17 +3395,17 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::ThirdPersonController,
         "WalkSpeed",
-        "How fast Movement \"Walk\" moves, in studs a second, on flat ground.",
+        "How fast Movement \"Walk\" moves, in units a second, on flat ground.",
     ),
     (
         ClassName::ThirdPersonController,
         "RunSpeed",
-        "How fast Movement \"Run\" moves, in studs a second, on flat ground.",
+        "How fast Movement \"Run\" moves, in units a second, on flat ground.",
     ),
     (
         ClassName::ThirdPersonController,
         "JumpHeight",
-        "How high a jump rises, in studs. Space jumps during Play.",
+        "How high a jump rises, in units. Space jumps during Play.",
     ),
     (
         ClassName::ThirdPersonController,
@@ -3425,7 +3425,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::ThirdPersonController,
         "MaxStepHeight",
-        "The tallest ledge the character steps onto without jumping, in studs. A taller one stops it.",
+        "The tallest ledge the character steps onto without jumping, in units. A taller one stops it.",
     ),
     (
         ClassName::ThirdPersonController,
@@ -3435,7 +3435,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::ThirdPersonController,
         "CrouchHeight",
-        "How tall the character is while crouched, in studs. Its parts squash toward its feet, and the camera drops as far as its top.",
+        "How tall the character is while crouched, in units. Its parts squash toward its feet, and the camera drops as far as its top.",
     ),
     (
         ClassName::ThirdPersonController,
@@ -3445,22 +3445,22 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::ThirdPersonController,
         "CameraDistance",
-        "How far behind the character the camera sits during Play, in studs. The mouse wheel zooms it between CameraMinZoomDistance and CameraMaxZoomDistance and keeps the zoom here.",
+        "How far behind the character the camera sits during Play, in units. The mouse wheel zooms it between CameraMinZoomDistance and CameraMaxZoomDistance and keeps the zoom here.",
     ),
     (
         ClassName::ThirdPersonController,
         "CameraMinZoomDistance",
-        "The closest the mouse wheel zooms the camera, in studs (at least 0.5). At 0.5, zooming all the way in puts the camera at the character's eyes (first person: the eye bones of a skinned body, and the mouse looks round without a button); set it higher to keep the camera behind the character. Set it to CameraMaxZoomDistance to lock the distance.",
+        "The closest the mouse wheel zooms the camera, in units (at least 0.5). At 0.5, zooming all the way in puts the camera at the character's eyes (first person: the eye bones of a skinned body, and the mouse looks round without a button); set it higher to keep the camera behind the character. Set it to CameraMaxZoomDistance to lock the distance.",
     ),
     (
         ClassName::ThirdPersonController,
         "CameraMaxZoomDistance",
-        "The farthest the mouse wheel zooms the camera out, in studs.",
+        "The farthest the mouse wheel zooms the camera out, in units.",
     ),
     (
         ClassName::ThirdPersonController,
         "CameraHeight",
-        "How far above the character's feet the camera looks, in studs.",
+        "How far above the character's feet the camera looks, in units.",
     ),
     (
         ClassName::FirstPersonController,
@@ -3470,17 +3470,17 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::FirstPersonController,
         "WalkSpeed",
-        "How fast Movement \"Walk\" moves, in studs a second, on flat ground.",
+        "How fast Movement \"Walk\" moves, in units a second, on flat ground.",
     ),
     (
         ClassName::FirstPersonController,
         "RunSpeed",
-        "How fast Movement \"Run\" moves, in studs a second, on flat ground.",
+        "How fast Movement \"Run\" moves, in units a second, on flat ground.",
     ),
     (
         ClassName::FirstPersonController,
         "JumpHeight",
-        "How high a jump rises, in studs. Space jumps during Play.",
+        "How high a jump rises, in units. Space jumps during Play.",
     ),
     (
         ClassName::FirstPersonController,
@@ -3500,7 +3500,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::FirstPersonController,
         "MaxStepHeight",
-        "The tallest ledge the character steps onto without jumping, in studs. A taller one stops it.",
+        "The tallest ledge the character steps onto without jumping, in units. A taller one stops it.",
     ),
     (
         ClassName::FirstPersonController,
@@ -3510,7 +3510,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::FirstPersonController,
         "CrouchHeight",
-        "How tall the character is while crouched, in studs. Its parts squash toward its feet, and the eyes drop as far as its top.",
+        "How tall the character is while crouched, in units. Its parts squash toward its feet, and the eyes drop as far as its top.",
     ),
     (
         ClassName::FirstPersonController,
@@ -3585,12 +3585,12 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::VehicleSeat,
         "MaxSpeed",
-        "Studs a second the driven wheels stop pushing at. They push less the closer the car gets.",
+        "Units a second the driven wheels stop pushing at. They push less the closer the car gets.",
     ),
     (
         ClassName::VehicleSeat,
         "Torque",
-        "How hard the driven wheels push at full Throttle: studs a second squared on flat ground, whatever the car weighs. At the default 80 a car climbs slopes up to about 24°.",
+        "How hard the driven wheels push at full Throttle: units a second squared on flat ground, whatever the car weighs. At the default 80 a car climbs slopes up to about 24°.",
     ),
     (
         ClassName::VehicleSeat,
@@ -3620,7 +3620,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::VehicleWheel,
         "Position",
-        "The wheel's middle with its spring at rest length, in studs from the middle of its part, along the part's own axes.",
+        "The wheel's middle with its spring at rest length, in units from the middle of its part, along the part's own axes.",
     ),
     (
         ClassName::VehicleWheel,
@@ -3630,17 +3630,17 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::VehicleWheel,
         "Radius",
-        "The wheel's radius in studs. Its bottom is this far below its middle.",
+        "The wheel's radius in units. Its bottom is this far below its middle.",
     ),
     (
         ClassName::VehicleWheel,
         "SuspensionRestLength",
-        "Studs of spring above the wheel's middle. The car's weight squashes it; a wheel off the ground hangs at this length.",
+        "Units of spring above the wheel's middle. The car's weight squashes it; a wheel off the ground hangs at this length.",
     ),
     (
         ClassName::VehicleWheel,
         "SuspensionStiffness",
-        "How hard the spring pushes back for each stud it's squashed, whatever the car weighs. With four wheels, the default 100 squashes each half a stud at rest.",
+        "How hard the spring pushes back for each unit it's squashed, whatever the car weighs. With four wheels, the default 100 squashes each half a unit at rest.",
     ),
     (
         ClassName::VehicleWheel,
@@ -3785,7 +3785,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::FaceControls,
         "LodDistance",
-        "Studs from the camera where the face starts costing less: beyond it the face updates 15 times a second without idle motion, beyond twice it only its expressions 4 times a second, and beyond four times it (or out of view) it rests. 0 keeps it whole at any distance.",
+        "Units from the camera where the face starts costing less: beyond it the face updates 15 times a second without idle motion, beyond twice it only its expressions 4 times a second, and beyond four times it (or out of view) it rests. 0 keeps it whole at any distance.",
     ),
     (
         ClassName::FaceControls,
@@ -3925,7 +3925,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::Fracture,
         "Threshold",
-        "How fast, in studs a second, something must hit the part (the two closing at the point they touch) to shatter it. 0 or less: only `Shatter` breaks it.",
+        "How fast, in units a second, something must hit the part (the two closing at the point they touch) to shatter it. 0 or less: only `Shatter` breaks it.",
     ),
     (
         ClassName::Fracture,
@@ -3965,17 +3965,17 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::Health,
         "FallDamage",
-        "If true, the character controller in its Model loses health when it lands faster than FallDamageThreshold: FallDamageScale for each stud a second over it. Off by default.",
+        "If true, the character controller in its Model loses health when it lands faster than FallDamageThreshold: FallDamageScale for each unit a second over it. Off by default.",
     ),
     (
         ClassName::Health,
         "FallDamageThreshold",
-        "Studs a second a character can land at without damage. At the default Gravity, 60 is a fall of about 9 studs; a jump lands at about 53.",
+        "Units a second a character can land at without damage. At the default Gravity, 60 is a fall of about 9 units; a jump lands at about 53.",
     ),
     (
         ClassName::Health,
         "FallDamageScale",
-        "Health lost for each stud a second a landing is over FallDamageThreshold.",
+        "Health lost for each unit a second a landing is over FallDamageThreshold.",
     ),
     (
         ClassName::Health,
@@ -3985,7 +3985,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::Health,
         "HealthDisplayDistance",
-        "How far away, in studs, a game shows the character's health over it; 0 never. A Humanoid's HealthDisplayDistance is this.",
+        "How far away, in units, a game shows the character's health over it; 0 never. A Humanoid's HealthDisplayDistance is this.",
     ),
     (
         ClassName::ProximityPrompt,
@@ -4010,7 +4010,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::ProximityPrompt,
         "MaxActivationDistance",
-        "Studs from the middle of the player character (or the camera, with no character) it shows within.",
+        "Units from the middle of the player character (or the camera, with no character) it shows within.",
     ),
     (
         ClassName::ProximityPrompt,
@@ -4035,7 +4035,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::ClickDetector,
         "MaxActivationDistance",
-        "Studs from the middle of the player character (or the camera, with no character) to the point clicked. Farther clicks, and pointing from farther, do nothing.",
+        "Units from the middle of the player character (or the camera, with no character) to the point clicked. Farther clicks, and pointing from farther, do nothing.",
     ),
     (
         ClassName::ClickDetector,
@@ -4060,7 +4060,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::Tool,
         "LagCompensated",
-        "If true, the server's `workspace:Raycast` calls in handlers of a RemoteEvent inside this Tool are lag compensated for the Player who fired it, until the handler first waits (see RaycastParams.CompensateFor).",
+        "If true, the server's `world:Raycast` calls in handlers of a RemoteEvent inside this Tool are lag compensated for the Player who fired it, until the handler first waits (see RaycastParams.CompensateFor).",
     ),
     (
         ClassName::Tool,
@@ -4120,7 +4120,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::Players,
         "CharacterAutoLoads",
-        "If true, each player gets a character as they join (unless one is already in the Workspace, which becomes theirs) and a new one RespawnTime seconds after their character's Humanoid dies. If false, characters come only from `LoadCharacter`.",
+        "If true, each player gets a character as they join (unless one is already in the World, which becomes theirs) and a new one RespawnTime seconds after their character's Humanoid dies. If false, characters come only from `LoadCharacter`.",
     ),
     (
         ClassName::Players,
@@ -4185,7 +4185,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::Player,
         "Character",
-        "The character Model the player plays as, or nil. Set by spawning and `LoadCharacter`; a character placed in the Workspace before Play becomes the player's.",
+        "The character Model the player plays as, or nil. Set by spawning and `LoadCharacter`; a character placed in the World before Play becomes the player's.",
     ),
     (
         ClassName::Player,
@@ -4245,7 +4245,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::FirstPersonController,
         "EyeHeight",
-        "How far above the character's feet its eyes are, in studs. The camera sits there during Play.",
+        "How far above the character's feet its eyes are, in units. The camera sits there during Play.",
     ),
     (
         ClassName::NavigationAgent,
@@ -4255,12 +4255,12 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::NavigationAgent,
         "WalkSpeed",
-        "How fast the agent walks its path, in studs a second. It steers round anything that moves into its path, and rejoins the path past it.",
+        "How fast the agent walks its path, in units a second. It steers round anything that moves into its path, and rejoins the path past it.",
     ),
     (
         ClassName::NavigationAgent,
         "Velocity",
-        "Studs a second. Not zero, the agent moves straight that way along the ground, with no path, and stops at the edge of walkable ground. Destination follows it, so setting Velocity back to zero leaves it where it is. Y is ignored. Set it from a script or the \"set velocity\" block.",
+        "Units a second. Not zero, the agent moves straight that way along the ground, with no path, and stops at the edge of walkable ground. Destination follows it, so setting Velocity back to zero leaves it where it is. Y is ignored. Set it from a script or the \"set velocity\" block.",
     ),
     (
         ClassName::NavigationAgent,
@@ -4270,7 +4270,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::NavigationAgent,
         "SightRange",
-        "How far the agent sees the player character, in studs, from its eyes near the top of its body. Parts that collide block its sight. 0 sees nothing.",
+        "How far the agent sees the player character, in units, from its eyes near the top of its body. Parts that collide block its sight. 0 sees nothing.",
     ),
     (
         ClassName::NavigationAgent,
@@ -4280,7 +4280,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::NavigationAgent,
         "HearingRange",
-        "How far the agent hears the player character, in studs, through walls. It hears a Sound playing anywhere inside the player character's model. 0 hears nothing.",
+        "How far the agent hears the player character, in units, through walls. It hears a Sound playing anywhere inside the player character's model. 0 hears nothing.",
     ),
     (
         ClassName::NavigationAgent,
@@ -4320,12 +4320,12 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::SplinePoint,
         "InTangent",
-        "With TangentMode Free: from the point to the handle the curve arrives along, in studs.",
+        "With TangentMode Free: from the point to the handle the curve arrives along, in units.",
     ),
     (
         ClassName::SplinePoint,
         "OutTangent",
-        "With TangentMode Free: from the point to the handle the curve leaves along, in studs. Longer handles bend the curve further their way.",
+        "With TangentMode Free: from the point to the handle the curve leaves along, in units. Longer handles bend the curve further their way.",
     ),
     (
         ClassName::Ability,
@@ -4430,7 +4430,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::SplineFollower,
         "Speed",
-        "Studs a second along the curve, the same speed however its points are spaced.",
+        "Units a second along the curve, the same speed however its points are spaced.",
     ),
     (
         ClassName::SplineFollower,
@@ -4465,7 +4465,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::SplineMesh,
         "Size",
-        "One piece in studs: its width (X), height (Y, up from the curve) and length (Z, along it). A whole number of pieces fills the curve, each stretched a little to fit. (8, 1, 8) by default.",
+        "One piece in units: its width (X), height (Y, up from the curve) and length (Z, along it). A whole number of pieces fills the curve, each stretched a little to fit. (8, 1, 8) by default.",
     ),
     (
         ClassName::SplineMesh,
@@ -4490,7 +4490,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::SplineScatter,
         "Spacing",
-        "Studs between models along the curve (at least 0.5). 8 by default.",
+        "Units between models along the curve (at least 0.5). 8 by default.",
     ),
     (
         ClassName::SplineScatter,
@@ -4500,7 +4500,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::SplineScatter,
         "Density",
-        "Models per 100 square studs inside a Closed spline, with FillInside. 1 by default.",
+        "Models per 100 square units inside a Closed spline, with FillInside. 1 by default.",
     ),
     (
         ClassName::SplineScatter,
@@ -4515,7 +4515,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::SplineScatter,
         "Offset",
-        "Each model along the curve is moved up to this many studs to one side or the other at random. 0 by default.",
+        "Each model along the curve is moved up to this many units to one side or the other at random. 0 by default.",
     ),
     (
         ClassName::SplineScatter,
@@ -4580,7 +4580,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::Attachment,
         "Position",
-        "Where it is, in studs from the middle of its part, along the part's own axes.",
+        "Where it is, in units from the middle of its part, along the part's own axes.",
     ),
     (
         ClassName::Attachment,
@@ -4755,12 +4755,12 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::PrismaticConstraint,
         "LowerLimit",
-        "While LimitsEnabled is on, the closest Attachment1 can be to Attachment0 along the axis, in studs (negative is behind it).",
+        "While LimitsEnabled is on, the closest Attachment1 can be to Attachment0 along the axis, in units (negative is behind it).",
     ),
     (
         ClassName::PrismaticConstraint,
         "UpperLimit",
-        "While LimitsEnabled is on, the farthest Attachment1 can slide along the axis, in studs.",
+        "While LimitsEnabled is on, the farthest Attachment1 can slide along the axis, in units.",
     ),
     (
         ClassName::PrismaticConstraint,
@@ -4770,7 +4770,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::PrismaticConstraint,
         "Velocity",
-        "With a Motor ActuatorType, how fast it slides Attachment1 along the axis, in studs a second.",
+        "With a Motor ActuatorType, how fast it slides Attachment1 along the axis, in units a second.",
     ),
     (
         ClassName::PrismaticConstraint,
@@ -4780,12 +4780,12 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::PrismaticConstraint,
         "TargetPosition",
-        "With a Servo ActuatorType, how far along the axis it slides Attachment1 to and holds, in studs.",
+        "With a Servo ActuatorType, how far along the axis it slides Attachment1 to and holds, in units.",
     ),
     (
         ClassName::PrismaticConstraint,
         "Speed",
-        "With a Servo ActuatorType, the fastest it slides toward TargetPosition, in studs a second.",
+        "With a Servo ActuatorType, the fastest it slides toward TargetPosition, in units a second.",
     ),
     (
         ClassName::PrismaticConstraint,
@@ -4825,12 +4825,12 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::CylindricalConstraint,
         "LowerLimit",
-        "While LimitsEnabled is on, the closest Attachment1 can be to Attachment0 along the axis, in studs (negative is behind it).",
+        "While LimitsEnabled is on, the closest Attachment1 can be to Attachment0 along the axis, in units (negative is behind it).",
     ),
     (
         ClassName::CylindricalConstraint,
         "UpperLimit",
-        "While LimitsEnabled is on, the farthest Attachment1 can slide along the axis, in studs.",
+        "While LimitsEnabled is on, the farthest Attachment1 can slide along the axis, in units.",
     ),
     (
         ClassName::CylindricalConstraint,
@@ -4840,7 +4840,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::CylindricalConstraint,
         "Velocity",
-        "With a Motor ActuatorType, how fast it slides Attachment1 along the axis, in studs a second.",
+        "With a Motor ActuatorType, how fast it slides Attachment1 along the axis, in units a second.",
     ),
     (
         ClassName::CylindricalConstraint,
@@ -4850,12 +4850,12 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::CylindricalConstraint,
         "TargetPosition",
-        "With a Servo ActuatorType, how far along the axis it slides Attachment1 to and holds, in studs.",
+        "With a Servo ActuatorType, how far along the axis it slides Attachment1 to and holds, in units.",
     ),
     (
         ClassName::CylindricalConstraint,
         "Speed",
-        "With a Servo ActuatorType, the fastest it slides toward TargetPosition, in studs a second.",
+        "With a Servo ActuatorType, the fastest it slides toward TargetPosition, in units a second.",
     ),
     (
         ClassName::CylindricalConstraint,
@@ -4935,27 +4935,27 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::SpringConstraint,
         "Stiffness",
-        "How hard it pulls or pushes toward FreeLength: force per stud it's stretched or squashed.",
+        "How hard it pulls or pushes toward FreeLength: force per unit it's stretched or squashed.",
     ),
     (
         ClassName::SpringConstraint,
         "Damping",
-        "How much it resists moving, so it stops bouncing: force per stud a second of stretching.",
+        "How much it resists moving, so it stops bouncing: force per unit a second of stretching.",
     ),
     (
         ClassName::SpringConstraint,
         "FreeLength",
-        "The length it settles at with nothing pulling on it, in studs.",
+        "The length it settles at with nothing pulling on it, in units.",
     ),
     (
         ClassName::SpringConstraint,
         "MinLength",
-        "The shortest it can be squashed, in studs.",
+        "The shortest it can be squashed, in units.",
     ),
     (
         ClassName::SpringConstraint,
         "MaxLength",
-        "The longest it can be stretched, in studs.",
+        "The longest it can be stretched, in units.",
     ),
     (
         ClassName::SpringConstraint,
@@ -4965,12 +4965,12 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::SpringConstraint,
         "Radius",
-        "The drawn coil's radius, in studs.",
+        "The drawn coil's radius, in units.",
     ),
     (
         ClassName::SpringConstraint,
         "Thickness",
-        "How thick it's drawn while Visible, in studs.",
+        "How thick it's drawn while Visible, in units.",
     ),
     (
         ClassName::RopeConstraint,
@@ -5000,7 +5000,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::RopeConstraint,
         "Length",
-        "The farthest apart the attachments can be, in studs. Closer, the rope is slack.",
+        "The farthest apart the attachments can be, in units. Closer, the rope is slack.",
     ),
     (
         ClassName::RopeConstraint,
@@ -5010,12 +5010,12 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::RopeConstraint,
         "WinchTarget",
-        "The length the winch reels the rope to, in studs.",
+        "The length the winch reels the rope to, in units.",
     ),
     (
         ClassName::RopeConstraint,
         "WinchSpeed",
-        "How fast the winch reels, in studs a second.",
+        "How fast the winch reels, in units a second.",
     ),
     (
         ClassName::RopeConstraint,
@@ -5025,7 +5025,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::RopeConstraint,
         "Thickness",
-        "How thick it's drawn while Visible, in studs.",
+        "How thick it's drawn while Visible, in units.",
     ),
     (
         ClassName::RodConstraint,
@@ -5055,17 +5055,17 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::RodConstraint,
         "Length",
-        "How far apart the attachments are held, in studs.",
+        "How far apart the attachments are held, in units.",
     ),
     (
         ClassName::RodConstraint,
         "Thickness",
-        "How thick it's drawn while Visible, in studs.",
+        "How thick it's drawn while Visible, in units.",
     ),
     (
         ClassName::Camera,
         "Position",
-        "Where the camera is, in studs.",
+        "Where the camera is, in units.",
     ),
     (
         ClassName::Camera,
@@ -5564,7 +5564,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::LinearVelocity,
         "VectorVelocity",
-        "The velocity it keeps Attachment0's part at, in studs a second, in RelativeTo's axes. Zero holds the part still in the air.",
+        "The velocity it keeps Attachment0's part at, in units a second, in RelativeTo's axes. Zero holds the part still in the air.",
     ),
     (
         ClassName::LinearVelocity,
@@ -5624,7 +5624,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::VectorForce,
         "Force",
-        "The force it pushes with every step. Its part's mass times `workspace.Gravity` upward makes the part hover.",
+        "The force it pushes with every step. Its part's mass times `world.Gravity` upward makes the part hover.",
     ),
     (
         ClassName::VectorForce,
@@ -5694,7 +5694,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::AlignPosition,
         "MaxVelocity",
-        "The fastest it moves Attachment0 toward its target, in studs a second.",
+        "The fastest it moves Attachment0 toward its target, in units a second.",
     ),
     (
         ClassName::AlignPosition,
@@ -5773,7 +5773,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
 ];
 
-const BREAK_FORCE_DOC: &str = "How much force (mass times studs a second squared: a 1×1×1 plastic block weighs 196.2) holds it together before it breaks, turns off and fires Broken. 0 (the default) never breaks. A weld with a BreakForce or BreakTorque holds its parts as two bodies joined by a joint, so its parts aren't one assembly.";
+const BREAK_FORCE_DOC: &str = "How much force (mass times units a second squared: a 1×1×1 plastic block weighs 196.2) holds it together before it breaks, turns off and fires Broken. 0 (the default) never breaks. A weld with a BreakForce or BreakTorque holds its parts as two bodies joined by a joint, so its parts aren't one assembly.";
 const BREAK_TORQUE_DOC: &str = "How much torque holds it together before it breaks, turns off and fires Broken; a weld's is measured halfway between its parts. 0 (the default) never breaks.";
 const BROKEN_DOC: &str = "Fires once when the force or torque holding it together goes past its BreakForce or BreakTorque. It's already off (Enabled is false). The handler gets no arguments.";
 
@@ -5936,12 +5936,12 @@ pub(super) const EVENT_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::ThirdPersonController,
         "Landed",
-        "Fires when the character lands, with how fast it was falling in studs a second. A Health in its Model with FallDamage on takes its damage first.",
+        "Fires when the character lands, with how fast it was falling in units a second. A Health in its Model with FallDamage on takes its damage first.",
     ),
     (
         ClassName::FirstPersonController,
         "Landed",
-        "Fires when the character lands, with how fast it was falling in studs a second. A Health in its Model with FallDamage on takes its damage first.",
+        "Fires when the character lands, with how fast it was falling in units a second. A Health in its Model with FallDamage on takes its damage first.",
     ),
     (
         ClassName::Health,
@@ -6001,12 +6001,12 @@ pub(super) const EVENT_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::Player,
         "CharacterAdded",
-        "Fires with the character Model once it's in the Workspace: when the player first gets one, after each respawn and after `LoadCharacter`.",
+        "Fires with the character Model once it's in the World: when the player first gets one, after each respawn and after `LoadCharacter`.",
     ),
     (
         ClassName::Player,
         "CharacterRemoving",
-        "Fires with the old character Model just before it's destroyed to make way for a new one. It's already out of the Workspace (its Parent is nil).",
+        "Fires with the old character Model just before it's destroyed to make way for a new one. It's already out of the World (its Parent is nil).",
     ),
     (
         ClassName::ProximityPrompt,
@@ -6232,38 +6232,38 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
             "The service that holds server scripts (`scripts/*.server.lua`). Players' devices never get what's inside."
         }
         ClassName::ServerStorage => {
-            "The service for things only the server uses, such as Models a Script clones into the Workspace. It's saved with the world, and players' devices never get what's inside: to them it's empty."
+            "The service for things only the server uses, such as Models a Script clones into the World. It's saved with the world, and players' devices never get what's inside: to them it's empty."
         }
         ClassName::StarterPlayer => {
-            "The service with what each player starts with: StarterPlayerScripts, and the StarterCharacter each character is a copy of."
+            "The service with what each player starts with: PlayerScripts, and the StarterCharacter each character is a copy of."
         }
         ClassName::Teams => "The service that holds the Teams players can be on.",
         ClassName::SoundService => {
-            "The service that holds the SoundGroups, the game's audio buses. Its groups' volumes are saved with the world in save slots. When a group is UserAdjustable, the game has an AudioSettings ScreenGui in the Workspace (made when it starts, hidden until a script sets its Enabled) with a slider for UserGameSettings.MasterVolume and one for each of those groups."
+            "The service that holds the SoundGroups, the game's audio buses. Its groups' volumes are saved with the world in save slots. When a group is UserAdjustable, the game has an AudioSettings ScreenGui in the World (made when it starts, hidden until a script sets its Enabled) with a slider for UserGameSettings.MasterVolume and one for each of those groups."
         }
         ClassName::DataLayerService => {
             "The service that holds the project's DataLayers (roadmap R16). Every level shares them. In a game, a switched-off layer's Instances are set aside inside the layer: not simulated, drawn or sent to players. SetLayerActive (Scripts only) switches a layer, IsLayerActive reads it and LayerChanged reports it on every device. A loaded level's own members of a switched-off layer are set aside too, and save slots keep each layer's state."
         }
         ClassName::ScatterRule => {
-            "Inside a Terrain: places plants, props or models (Models) over the ground by itself, where its height, slope, layer and water settings allow, about Spacing studs apart at Density, gathered into clumps by Clumping and keeping AvoidRadius from what the rules before it placed. Rules work in order, like TerrainLayers. What they place is made again on every device whenever the ground or the rules change (only the parts of the terrain that changed), and is never saved; Bake in the Terrain Studio keeps it as painted foliage."
+            "Inside a Terrain: places plants, props or models (Models) over the ground by itself, where its height, slope, layer and water settings allow, about Spacing units apart at Density, gathered into clumps by Clumping and keeping AvoidRadius from what the rules before it placed. Rules work in order, like TerrainLayers. What they place is made again on every device whenever the ground or the rules change (only the parts of the terrain that changed), and is never saved; Bake in the Terrain Studio keeps it as painted foliage."
         }
         ClassName::Biome => {
             "Inside a Terrain: an area of the ground, such as a forest or an alpine meadow (procedural worlds PW2). It covers ground where its height, slope and moisture settings hold, with soft edges (later biomes cover earlier ones), and wherever its GroundLayer is painted. Its GroundLayer is laid under the other layers' own rules there, and the ScatterRules inside it place only where it covers, thinning out at its edges. ScatterRules outside every Biome place anywhere."
         }
         ClassName::TerrainPath => {
-            "Inside a Spline: a road or path on the terrain (procedural worlds PW4), Width studs across along the Spline's curve. ScatterRules keep off it (ClearScatter) wherever it goes, on every device, without changing the terrain. In the editor, Apply to Terrain flattens the ground under it to the curve, paints its Layer and its ShoulderLayer out over Falloff with an edge EdgeNoise breaks up, and takes painted foliage off it, thinning it over ClearFalloff (one undo step), and Route lays the Spline's points over the terrain from its first point to its last, no stretch climbing more than MaxGrade degrees, so a road winds round or up a hill (one undo step). Put a SplineMesh in the same Spline for the road's surface."
+            "Inside a Spline: a road or path on the terrain (procedural worlds PW4), Width units across along the Spline's curve. ScatterRules keep off it (ClearScatter) wherever it goes, on every device, without changing the terrain. In the editor, Apply to Terrain flattens the ground under it to the curve, paints its Layer and its ShoulderLayer out over Falloff with an edge EdgeNoise breaks up, and takes painted foliage off it, thinning it over ClearFalloff (one undo step), and Route lays the Spline's points over the terrain from its first point to its last, no stretch climbing more than MaxGrade degrees, so a road winds round or up a hill (one undo step). Put a SplineMesh in the same Spline for the road's surface."
         }
         ClassName::GrassLayer => {
             "Inside a Terrain: wild grass drawn over the ground on the graphics card, with weeds, flowers, seed heads and dead brush among it. Each tuft stands where the ground's Layer, slope and water let it grow, gathered into patches by Clumping, and nothing grows over holes. It sways in the GlobalWind, takes snow and rain from the Weather like leaves, and thins out with distance up to MaxDistance. It's never saved as parts and nothing collides with it."
         }
         ClassName::BuildingGenerator => {
-            "A building made from a footprint (procedural worlds PW6). Standing free, its footprint is its own box (Position, Size, and its turn round Y from Orientation, front facing -Z), which the editor's Move, Rotate and Scale handles change; inside a Spline, the Spline's points are its corners. On a foundation Size.Y studs thick, it stacks Floors storeys FloorHeight studs tall of wall bays about BayWidth studs wide, each a window (WindowChance of them) or plain wall, with a doorway in the middle of the front, under a Flat or Gable roof. Bays, the door and corners are built-in parts unless WallModel, WindowModel, DoorModel or CornerModel name a model to stretch into place. The same Seed gives the same building. Its parts are made again on every device whenever its settings change and are never saved; Bake in the editor keeps them as a Model."
+            "A building made from a footprint (procedural worlds PW6). Standing free, its footprint is its own box (Position, Size, and its turn round Y from Orientation, front facing -Z), which the editor's Move, Rotate and Scale handles change; inside a Spline, the Spline's points are its corners. On a foundation Size.Y units thick, it stacks Floors storeys FloorHeight units tall of wall bays about BayWidth units wide, each a window (WindowChance of them) or plain wall, with a doorway in the middle of the front, under a Flat or Gable roof. Bays, the door and corners are built-in parts unless WallModel, WindowModel, DoorModel or CornerModel name a model to stretch into place. The same Seed gives the same building. Its parts are made again on every device whenever its settings change and are never saved; Bake in the editor keeps them as a Model."
         }
         ClassName::DataLayer => {
-            "A data layer (roadmap R16): the Instances tagged with its Name (CollectionService), wherever they are in the tree. The editor's Layers panel shows, hides and locks them together; renaming the layer renames the tag."
+            "A data layer (roadmap R16): the Instances tagged with its Name (TagService), wherever they are in the tree. The editor's Layers panel shows, hides and locks them together; renaming the layer renames the tag."
         }
         ClassName::TextChatService => {
-            "The default chat (Phase 67): a chat window at the bottom left that `/` opens, styled with `TextChatService` rules (`TextChatService::key` styles the names). SendMessage sends from a LocalScript; on the server, OnIncomingMessage sees every message and returns its text, changed or not, or nil to drop it; DisplaySystemMessage shows a message from the game. MessageReceived fires on each device as a message arrives. ChatEnabled off hides the window."
+            "The default chat (Phase 67): a chat window at the bottom left that `/` opens, styled with `ChatService` rules (`ChatService::key` styles the names). SendMessage sends from a LocalScript; on the server, OnIncomingMessage sees every message and returns its text, changed or not, or nil to drop it; DisplaySystemMessage shows a message from the game. MessageReceived fires on each device as a message arrives. ChatEnabled off hides the window."
         }
         ClassName::SoundGroup => {
             "An audio bus: the Sounds whose SoundGroup is it, and the SoundGroups inside it, are mixed together at its Volume, through the sound effects inside it. Put them in SoundService, such as Master with Music and SFX inside."
@@ -6293,7 +6293,7 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
             "Inside a Sound or SoundGroup: lets through only what's above Cutoff, so it sounds thin, as through a radio."
         }
         ClassName::GraphicsVolume => {
-            "A Part that changes the look while the camera is inside it, fading in over BlendDistance studs outside it and out again on leaving. The effects inside it replace that part of the world's look: a ColorCorrectionEffect, an ExposureEffect, a FogEffect, an Atmosphere (the sky, the sun's color and height fog) or a BloomEffect; what it doesn't hold stays as it is. Where volumes overlap, the higher Priority wins. Invisible, anchored and walked through (CanCollide off) by default. Everything a Part has, and Enabled, BlendDistance and Priority."
+            "A Part that changes the look while the camera is inside it, fading in over BlendDistance units outside it and out again on leaving. The effects inside it replace that part of the world's look: a ColorCorrectionEffect, an ExposureEffect, a FogEffect, an Atmosphere (the sky, the sun's color and height fog) or a BloomEffect; what it doesn't hold stays as it is. Where volumes overlap, the higher Priority wins. Invisible, anchored and walked through (CanCollide off) by default. Everything a Part has, and Enabled, BlendDistance and Priority."
         }
         ClassName::WeatherVolume => {
             "A Part that sets the weather inside its box by hand, wherever the camera is: whether rain and snow fall there (Precipitation), how much of the world's snow lies (Snow) and how wet surfaces are (Wetness), in place of the shelter the engine finds from roofs. As made it's a shelter, for an interior or under an overhang: no drops, dry and bare. Turn the three up to let the weather into an open shed or deepen a snowdrift. It does nothing without a Weather in Lighting. Where volumes overlap, the higher Priority wins; the 8 nearest the camera are drawn. Invisible, anchored and walked through (CanCollide off) by default. Everything a Part has, and Enabled, Precipitation, Snow, Wetness, BlendDistance and Priority."
@@ -6302,7 +6302,7 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
             "Inside a GraphicsVolume: the exposure while the camera is in the volume, in place of Lighting's Exposure."
         }
         ClassName::FogEffect => {
-            "Inside a GraphicsVolume: distance fog from Start to End studs in Color while the camera is in the volume, in place of the world's fog. With a Density above 0, dust or mist filling the volume's box instead, seen from anywhere and lit by the sun (shafts of light through windows and gaps); with Interior on, the volume clears the outdoor fog inside it."
+            "Inside a GraphicsVolume: distance fog from Start to End units in Color while the camera is in the volume, in place of the world's fog. With a Density above 0, dust or mist filling the volume's box instead, seen from anywhere and lit by the sun (shafts of light through windows and gaps); with Interior on, the volume clears the outdoor fog inside it."
         }
         ClassName::BloomEffect => {
             "Inside a GraphicsVolume: how bright light blooms while the camera is in the volume, in place of Lighting's BloomIntensity and BloomThreshold."
@@ -6354,7 +6354,7 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
             "The Tools a character carries, put in the character's Model: up to Capacity Tools as its children, in hotbar order, and Equipped, the one in hand. The default hotbar shows them; number keys, the mouse wheel (while one is in hand) and the controller bumpers pick one. Styled in CSS as `Inventory` (the bar), `Tool` (each slot, `Tool:checked` in hand) and `Tool::key` (its number). Save slots keep it with the world."
         }
         ClassName::Humanoid => {
-            "A Roblox-familiar front for a character, in its Model. It finds the Model's character controller, Health, Inventory and Animator, making each one that's missing during Play, and its WalkSpeed, RunSpeed, JumpHeight, Sit, PlatformStand, AutoRotate and MoveDirection are the controller's, and Health, MaxHealth, DisplayName and HealthDisplayDistance the Health's: there's one value, so the pieces work the same with or without it. It stores only BreakJointsOnDeath and RagdollOnDeath. Its Animator plays its Idle, Walk, Run, Jump and Fall states, if it has them."
+            "One front for a character, in its Model. It finds the Model's character controller, Health, Inventory and Animator, making each one that's missing during Play, and its WalkSpeed, RunSpeed, JumpHeight, Sit, PlatformStand, AutoRotate and MoveDirection are the controller's, and Health, MaxHealth, DisplayName and HealthDisplayDistance the Health's: there's one value, so the pieces work the same with or without it. It stores only BreakJointsOnDeath and RagdollOnDeath. Its Animator plays its Idle, Walk, Run, Jump and Fall states, if it has them."
         }
         ClassName::HumanoidDescription => {
             "A character's look as data: its base model, body and face values, what it wears and its material values. Data is the text of a character file (`*.character.json`, as Character Studio saves it) and Base its base model's ID. Humanoid:ApplyDescription makes a character look like it. The one inside a Humanoid is what that character has applied; it's applied again when the world is loaded or replicated, so every device builds the character's meshes itself."
@@ -6363,13 +6363,13 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
             "A Part that hurts: every Health whose Model has a part inside it loses DamagePerSecond a second, with the zone as the source. Anchored, half see-through and walked through (CanCollide off) by default. Everything a Part has, and DamagePerSecond."
         }
         ClassName::UnionOperation => {
-            "Parts combined into one solid by Union or Intersect (Model ▸ Solid Modeling), or by `UnionAsync`, `SubtractAsync` or `IntersectAsync`. Drawn and collided as its model, which the editor saves as `<name>.union.glb` in `assets/models`; each face keeps the color and material of the part it came from unless UsePartColor is on. The editor keeps the parts it was made of inside it, hidden, so Separate can give them back."
+            "Parts combined into one solid by Union or Intersect (Shape ▸ Combine), or by `UnionAsync`, `SubtractAsync` or `IntersectAsync`. Drawn and collided as its model, which the editor saves as `<name>.union.glb` in `assets/models`; each face keeps the color and material of the part it came from unless UsePartColor is on. The editor keeps the parts it was made of inside it, hidden, so Separate can give them back."
         }
         ClassName::GroupedParts => {
-            "The parts a MeshPart made by Group as Mesh (Model ▸ Solid Modeling) was made of, kept inside it for Ungroup Mesh. Like a UnionOperation's parts, everything inside it is out of the world: not drawn, colliding or hit by raycasts. The Explorer lists them, dimmed, so they can be looked at."
+            "The parts a MeshPart made by Group as Mesh (Shape ▸ Combine) was made of, kept inside it for Ungroup Mesh. Like a UnionOperation's parts, everything inside it is out of the world: not drawn, colliding or hit by raycasts. The Explorer lists them, dimmed, so they can be looked at."
         }
         ClassName::NegateOperation => {
-            "A part made negative by Negate (Model ▸ Solid Modeling): shown pink and see-through, and when it's unioned with other parts it cuts itself out of them, as a doorway out of a wall. A Part, a MeshPart or a union can be negated (a MeshPart or union is cut as its model, MeshId, and kept inside it); negate it again to turn it back into what it was. Everything a Part has."
+            "A part made negative by Negate (Shape ▸ Combine): shown pink and see-through, and when it's unioned with other parts it cuts itself out of them, as a doorway out of a wall. A Part, a MeshPart or a union can be negated (a MeshPart or union is cut as its model, MeshId, and kept inside it); negate it again to turn it back into what it was. Everything a Part has."
         }
         ClassName::Fracture => {
             "Breaks the Part or MeshPart it's in into pieces. Generate (in its Properties) cuts the part into Pieces convex pieces by Seed and Pattern and saves them as `<name>.fracture.glb`. During Play, something hitting the part faster than Threshold, or `Shatter`, replaces the part with its pieces, which fly from the point and fade out after DebrisLifetime."
@@ -6388,10 +6388,10 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
             "Lua code that scripts load with `require`, from a `.module.lua` file. It runs once per side and returns one value."
         }
         ClassName::RemoteEvent => {
-            "Carries messages between Scripts and LocalScripts. Keep it in ReplicatedStorage."
+            "Carries messages between Scripts and LocalScripts. Keep it in SharedStorage."
         }
         ClassName::RemoteFunction => {
-            "Asks the server and waits for the answer: a LocalScript's `InvokeServer(...)` pauses until the server's `OnServerInvoke` returns, and returns what it returned. An error there is raised in the LocalScript. Keep it in ReplicatedStorage."
+            "Asks the server and waits for the answer: a LocalScript's `InvokeServer(...)` pauses until the server's `OnServerInvoke` returns, and returns what it returned. An error there is raised in the LocalScript. Keep it in SharedStorage."
         }
         ClassName::BindableEvent => {
             "An event scripts on the same side fire for each other: `Fire(...)` fires `Event` with the same values. It doesn't cross between Scripts and LocalScripts."
@@ -6405,7 +6405,7 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         ClassName::SurfaceAppearance => {
             "Texture maps for a Part, or for one material of a MeshPart (named by MaterialName, in place of the file's own). Delete it to go back to the part's Color and Material, or the file's maps."
         }
-        ClassName::ScreenGui => "The on-screen UI root, usually inside Workspace.",
+        ClassName::ScreenGui => "The on-screen UI root, usually inside the World.",
         ClassName::Frame => "A rectangular UI element that can contain other UI elements.",
         ClassName::TextLabel => "A UI element that displays text.",
         ClassName::TextButton => {
@@ -6439,19 +6439,19 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
             "A bar filled as far as Value is from MinValue to MaxValue, for health, loading and the like. Display only; style the filled part with ::fill."
         }
         ClassName::BillboardGui => {
-            "UI that floats in the world, parented to a Part or MeshPart and drawn on the screen UI overlay. Size is on-screen; StudsOffset moves it in world studs."
+            "UI that floats in the world, parented to a Part or MeshPart and drawn on the screen UI overlay. Size is on-screen; StudsOffset moves it in world units."
         }
         ClassName::Sound => {
             "A sound effect or music track that scripts can play. Spatial sounds sit on a part and get quieter with distance from the camera."
         }
         ClassName::PointLight => {
-            "A light that shines in all directions from just above its parent part. Anywhere else (in the Workspace, a Model or a Folder) it needs no part: it shines from its own Position, as in Unreal, and the editor shows it as an icon you can drag."
+            "A light that shines in all directions from just above its parent part. Anywhere else (in the World, a Model or a Folder) it needs no part: it shines from its own Position, as in Unreal, and the editor shows it as an icon you can drag."
         }
         ClassName::SpotLight => {
             "A light that shines in a cone from just above its parent part. Anywhere else it needs no part: it shines from its own Position, its Direction turned by its Orientation, and the editor shows it as an icon you can drag."
         }
         ClassName::RectLight => {
-            "A light that shines from a rectangle Width by Height studs, out of its front only, like a window or a softbox: on the side of its parent part its Direction points out of, or anywhere else from its own Position, turned by its Orientation (the editor shows it as an icon you can drag)."
+            "A light that shines from a rectangle Width by Height units, out of its front only, like a window or a softbox: on the side of its parent part its Direction points out of, or anywhere else from its own Position, turned by its Orientation (the editor shows it as an icon you can drag)."
         }
         ClassName::ReflectionProbe => {
             "Inside a Part: shiny surfaces in the part's box reflect the world as the editor baked it from the part's middle (Lighting > Bake Probes), lined up with the box's walls, in place of the sky. Overlapping probes blend, the smaller one winning, and each fades into what's around it over its BlendDistance. Changing the world doesn't change a bake until it's baked again. Drawn at Medium reflection quality and above."
@@ -6463,16 +6463,16 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
             "Inside Lighting: the sky is drawn as sunlight scattered by air in place of the sky colors: blue by day, red and orange toward sunset, dark and starry at night as ClockTime goes round. The air also colors the sun's light and lights and is reflected by parts. Far parts fade into its fog, the sky's color around the horizon, thickest low down; at Ultra graphics the fog shows the sun's shadows (sun shafts) and lamps' light. Lighting's own FogStart and FogEnd aren't used while it's there. A SkyImage is still drawn in its place, but the sun's light is colored by the air."
         }
         ClassName::Clouds => {
-            "Inside Lighting: a layer of cloud high in the sky (800 to 1200 studs up), lit by the sun and sky, whose shadows fall on the world beneath. They drift at their own Speed toward their Direction, and workspace.GlobalWind carries them too; their shadows move with them. The player's graphics settings choose how finely it's drawn (UserGameSettings.CloudQuality); at Low it's a flat sheet."
+            "Inside Lighting: a layer of cloud high in the sky (800 to 1200 units up), lit by the sun and sky, whose shadows fall on the world beneath. They drift at their own Speed toward their Direction, and world.GlobalWind carries them too; their shadows move with them. The player's graphics settings choose how finely it's drawn (UserGameSettings.CloudQuality); at Low it's a flat sheet."
         }
         ClassName::Weather => {
-            "Inside Lighting: rain or snow falling around the camera, and how wet and snow-covered surfaces are (parts, models and terrain). Wet surfaces are darker and glossier; snow covers the tops of things but not walls. workspace.GlobalWind blows the rain and snow. Every change eases in over TransitionTime. With Precipitation None and no Wetness or SnowCover it costs nothing."
+            "Inside Lighting: rain or snow falling around the camera, and how wet and snow-covered surfaces are (parts, models and terrain). Wet surfaces are darker and glossier; snow covers the tops of things but not walls. world.GlobalWind blows the rain and snow. Every change eases in over TransitionTime. With Precipitation None and no Wetness or SnowCover it costs nothing."
         }
         ClassName::ColorCorrectionEffect => {
             "Inside Lighting: changes the colors of the finished picture, after tone mapping. Brightness, Contrast, Saturation and TintColor come first, then the LookupTable, Posterize and the Palette. Several in Lighting add up (their tints multiply). Inside a GraphicsVolume, those in the volume replace Lighting's while the camera is there."
         }
         ClassName::DepthOfFieldEffect => {
-            "Inside Lighting: blurs what's nearer or farther than the distance in focus, as a camera's lens does: sharp from FocusDistance - InFocusRadius to FocusDistance + InFocusRadius studs away, blurring toward the camera by NearIntensity and away from it by FarIntensity. The first enabled one in Lighting is used. The player's graphics settings choose how finely it's drawn (UserGameSettings.DepthOfField); it's off at Low."
+            "Inside Lighting: blurs what's nearer or farther than the distance in focus, as a camera's lens does: sharp from FocusDistance - InFocusRadius to FocusDistance + InFocusRadius units away, blurring toward the camera by NearIntensity and away from it by FarIntensity. The first enabled one in Lighting is used. The player's graphics settings choose how finely it's drawn (UserGameSettings.DepthOfField); it's off at Low."
         }
         ClassName::VignetteEffect => {
             "Inside Lighting: darkens the picture toward its corners, or tints them with its Color. The first enabled one in Lighting is used; off at Low graphics (UserGameSettings.Vignette)."
@@ -6520,7 +6520,7 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
             "Something a character can do, in its Model or its Player: a Fireball, a dash, a heal. Activating it (its ActivationKey, or Activate) spends CostAmount of its holder's CostAttribute and starts its Cooldown, unless its holder has one of BlockedByTags; while active it gives GrantsTags. It only activates on the server, which checks again whatever a player's device says. The ability bar shows the player's abilities with their cooldowns."
         }
         ClassName::Effect => {
-            "A change to the Model it's in: to an attribute, or a Health or Humanoid property. It's instant, lasts Duration seconds, or repeats every Period (poison, a heal over time); it adds or multiplies, stacks to MaxStacks, and gives GrantsTags while active. Removing it undoes a lasting change. Keep templates out of Models (in ReplicatedStorage, ServerStorage or an Ability) and put copies on with `model:ApplyEffect(effect)`."
+            "A change to the Model it's in: to an attribute, or a Health or Humanoid property. It's instant, lasts Duration seconds, or repeats every Period (poison, a heal over time); it adds or multiplies, stacks to MaxStacks, and gives GrantsTags while active. Removing it undoes a lasting change. Keep templates out of Models (in SharedStorage, ServerStorage or an Ability) and put copies on with `model:ApplyEffect(effect)`."
         }
         ClassName::SplineFollower => {
             "Moves the Part (with the parts welded to it) or the Model it's parented to along its Spline at Speed during Play: moving platforms, trains and gondolas. It starts at the point of the curve nearest where its parent is, and Loops, PingPongs or stops Once at the end, firing Reached. Characters standing on what it moves ride along."
@@ -6529,13 +6529,13 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
             "Inside a Spline: bends the model MeshId names along the curve, repeated to fill it with no gaps, for roads, pipes, fences and rails. Its pieces are anchored MeshParts that collide as their bent shapes, made again whenever the spline or its settings change and when the game starts; they're its children, but never saved (Bake in the editor keeps them)."
         }
         ClassName::SplineScatter => {
-            "Inside a Spline: places the models Models names along the curve every Spacing studs, or inside a Closed spline at Density, each turned, scaled and moved at random from Seed and stood on the surface below (none where it's steeper than MaxSlope). What it places is made again whenever the spline or its settings change and when the game starts; it's its children, but never saved (Bake in the editor keeps it)."
+            "Inside a Spline: places the models Models names along the curve every Spacing units, or inside a Closed spline at Density, each turned, scaled and moved at random from Seed and stood on the surface below (none where it's steeper than MaxSlope). What it places is made again whenever the spline or its settings change and when the game starts; it's its children, but never saved (Bake in the editor keeps it)."
         }
         ClassName::Decal => {
-            "Inside a part: a picture (Texture) on one of its faces (Face), tinted by Color3 and faded by Transparency. It's stretched across the face, or repeated every StudsPerTileU by StudsPerTileV studs. It shows at every graphics quality."
+            "Inside a part: a picture (Texture) on one of its faces (Face), tinted by Color3 and faded by Transparency. It's stretched across the face, or repeated every StudsPerTileU by StudsPerTileV units. It shows at every graphics quality."
         }
         ClassName::ProjectedDecal => {
-            "A box that lays its picture (Texture) onto whatever solid surfaces are inside it, following their shape: bullet holes, puddles, road markings and dirt. The picture faces the box's front (its CFrame's LookVector, -Z), and fades from surfaces turned away from it past half of FadeAngle. With IgnoreCharacters on, characters walking through it stay bare. It isn't drawn at the Low graphics quality, and higher qualities draw more of them, further away. workspace:SpawnDecal places ones that fade out."
+            "A box that lays its picture (Texture) onto whatever solid surfaces are inside it, following their shape: bullet holes, puddles, road markings and dirt. The picture faces the box's front (its CFrame's LookVector, -Z), and fades from surfaces turned away from it past half of FadeAngle. With IgnoreCharacters on, characters walking through it stay bare. It isn't drawn at the Low graphics quality, and higher qualities draw more of them, further away. world:SpawnDecal places ones that fade out."
         }
         ClassName::Terrain => {
             "A landscape: a heightfield shaped in the editor's Terrain Studio, drawn with its TerrainLayers and colliding as its ground. Position is the middle of its footprint at the bottom of its height range; Size is its width, height range and length."
@@ -6577,7 +6577,7 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
             "Points at another Instance in Value, or nil. Its `Changed` fires with the new value. `Clone` points a copy at the same place inside the copy; saving keeps the path of names to it."
         }
         ClassName::Camera => {
-            "A view of the world. `workspace.CurrentCamera` (LocalScripts only) is the one the player sees through: its `CameraType` says who moves it, and it turns screen points into rays and back. Camera objects placed in the world are named viewpoints (shown as icons in the editor, not drawn in the game): `workspace.CurrentCamera = workspace.Overlook` looks through one, following it as it moves or tweens, and `workspace.CurrentCamera = nil` comes back. Sequences cut between them."
+            "A view of the world. `world.CurrentCamera` (LocalScripts only) is the one the player sees through: its `CameraType` says who moves it, and it turns screen points into rays and back. Camera objects placed in the world are named viewpoints (shown as icons in the editor, not drawn in the game): `world.CurrentCamera = world.Overlook` looks through one, following it as it moves or tweens, and `world.CurrentCamera = nil` comes back. Sequences cut between them."
         }
         ClassName::Attachment => {
             "A point and a direction on the part it's parented to, for things that need a spot on a part. `Position` and `Orientation` (and `CFrame`) are relative to the part, so it moves with it; `WorldCFrame`, `WorldPosition` and `WorldOrientation` are where it is in the world. `Axis` and `SecondaryAxis` are the ways its X and Y point on the part (`WorldAxis` and `WorldSecondaryAxis` in the world). Not drawn in the game; the editor shows it as a small gizmo."
@@ -6592,7 +6592,7 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
             "Holds two attachments together and lets them turn any way, like a shoulder or a pendulum. LimitsEnabled keeps Attachment1's axis within UpperAngle of Attachment0's; TwistLimitsEnabled limits twisting around it."
         }
         ClassName::PrismaticConstraint => {
-            "Lets Attachment1's part slide along Attachment0's X axis only, like a drawer or a piston. LimitsEnabled keeps it between LowerLimit and UpperLimit; ActuatorType Motor slides it at Velocity, Servo to TargetPosition. `CurrentPosition` (read-only) is how far along it is, in studs."
+            "Lets Attachment1's part slide along Attachment0's X axis only, like a drawer or a piston. LimitsEnabled keeps it between LowerLimit and UpperLimit; ActuatorType Motor slides it at Velocity, Servo to TargetPosition. `CurrentPosition` (read-only) is how far along it is, in units."
         }
         ClassName::CylindricalConstraint => {
             "Lets Attachment1's part slide along and turn around Attachment0's X axis, like a drill or a screw. It has a prismatic constraint's limits and actuator for sliding and a hinge's (AngularLimitsEnabled, AngularActuatorType) for turning. `CurrentPosition` and `CurrentAngle` are read-only."
@@ -6613,7 +6613,7 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
             "Keeps Attachment0's part spinning at AngularVelocity (radians a second), turning it with at most MaxTorque."
         }
         ClassName::VectorForce => {
-            "Pushes Attachment0's part with a constant Force every physics step, at Attachment0 or (ApplyAtCenterOfMass) its center of mass. A force of its mass times `workspace.Gravity` upward makes it hover."
+            "Pushes Attachment0's part with a constant Force every physics step, at Attachment0 or (ApplyAtCenterOfMass) its center of mass. A force of its mass times `world.Gravity` upward makes it hover."
         }
         ClassName::Torque => "Turns Attachment0's part with a constant Torque every physics step.",
         ClassName::AlignPosition => {

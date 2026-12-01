@@ -1,4 +1,4 @@
-//! `solid_op`: the ribbon's Solid Modeling group (`app/solid.rs`) on
+//! `solid_op`: the ribbon's Combine group (`app/solid.rs`) on
 //! `id`/`ids`: Union and Intersect (two or more parts into a
 //! UnionOperation, its mesh saved under `assets/models/`), Negate (a part
 //! that cuts, or back), Separate (a UnionOperation back into its parts),
@@ -17,7 +17,7 @@ use crate::app::solid::SolidAction;
 pub const SPEC: ToolSpec = ToolSpec {
     name: "solid_op",
     title: "Solid modeling",
-    summary: "Union, intersect, negate, separate, group as one optimized mesh or ungroup parts, or turn them into terrain, as Solid Modeling does.",
+    summary: "Union, intersect, negate, separate, group as one optimized mesh or ungroup parts, or turn them into terrain, as Combine does.",
     profile: Profile::Full,
     class: Class::Modify,
     idempotent: false,

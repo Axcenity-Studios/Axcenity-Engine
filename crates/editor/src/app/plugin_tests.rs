@@ -71,7 +71,7 @@ fn align_to_grid_snaps_the_selection_to_one_stud_as_one_undo_step() {
     let (crate_part, pillar, base) = (
         part(&app, "Crate"),
         part(&app, "Pillar"),
-        part(&app, "Baseplate"),
+        part(&app, "Ground"),
     );
     let before = [position(&app, crate_part), position(&app, pillar)];
     app.select_many(vec![crate_part, pillar]);

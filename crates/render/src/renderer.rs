@@ -98,6 +98,7 @@ mod ray_groups;
 mod ray_reflections;
 mod ray_shadows;
 mod ray_soft;
+mod ray_still_cache;
 mod ray_sway;
 mod ray_tracing;
 mod realtime_gi;
@@ -132,10 +133,10 @@ use gpu::{
 use lighting::{
     DrawPlan, FarCascadeLods, FrameUses, camera_view_projection, casters_in_views, frame_uniform,
     linear_color, maps_uniform_of, material_textures, plan_draws, plan_lights, post_drawn,
-    post_uniform, shadows_drawn, sun_reach,
+    post_uniform, shadows_drawn, sun_reach, view_projection,
 };
 #[cfg(test)]
-use lighting::{cascade_ends, light_raw, material_key, uv_matrix, view_projection};
+use lighting::{cascade_ends, light_raw, material_key, uv_matrix};
 use lod::{Draw, LodStates, Resolved};
 use occlusion::{create_edge_pipeline, edge_uniform, occlusion_uniform};
 use parallel::write_pieces;
@@ -156,7 +157,12 @@ use ui_pass::{
 
 /// Draws a scene into a window. The player uses this.
 pub struct Renderer {
-    surface: wgpu::Surface<'static>,
+    /// The window's surface, `None` between [`Renderer::release_surface`]
+    /// and [`Renderer::attach_surface`] (a mobile app in the background).
+    surface: Option<wgpu::Surface<'static>>,
+    /// Kept to make a surface for a new window ([`Renderer::attach_surface`]).
+    instance: wgpu::Instance,
+    adapter: wgpu::Adapter,
     config: wgpu::SurfaceConfiguration,
     /// True while the window is minimized (zero-sized), when there's nothing to draw.
     minimized: bool,
@@ -544,7 +550,9 @@ impl Renderer {
         log::info!("graphics pipelines ready in {pipelines_ms:.0} ms");
 
         Ok(Self {
-            surface,
+            surface: Some(surface),
+            instance,
+            adapter,
             minimized: false,
             hidden: false,
             scene,
@@ -652,8 +660,10 @@ impl Renderer {
         };
         if self.config.present_mode != mode {
             self.config.present_mode = mode;
-            if !self.minimized {
-                self.surface.configure(&self.scene.device, &self.config);
+            if !self.minimized
+                && let Some(surface) = &self.surface
+            {
+                surface.configure(&self.scene.device, &self.config);
             }
         }
     }
@@ -730,8 +740,67 @@ impl Renderer {
         self.minimized = false;
         self.config.width = width;
         self.config.height = height;
-        self.surface.configure(&self.scene.device, &self.config);
+        if let Some(surface) = &self.surface {
+            surface.configure(&self.scene.device, &self.config);
+        }
         self.scene.resize(width, height);
+    }
+
+    /// Lets go of the window's surface, keeping the device, pipelines and
+    /// everything uploaded: what a mobile app does when it goes to the
+    /// background, where the OS takes the window's surface away. Waits for
+    /// the GPU first, so nothing drawn is still using it. Frames aren't
+    /// drawn ([`Renderer::render`] returns at once, as when minimized)
+    /// until [`Renderer::attach_surface`].
+    pub fn release_surface(&mut self) {
+        if self.surface.is_none() {
+            return;
+        }
+        // A lost device shows up on the next submit.
+        let _ = self.scene.device.poll(wgpu::PollType::wait_indefinitely());
+        self.surface = None;
+    }
+
+    /// Draws into `target` from now on: a new surface for the same GPU
+    /// (the window back from the background, or a new one), at `width` ×
+    /// `height` physical pixels. Fails, keeping no surface, if the GPU
+    /// can't show this renderer's picture format there.
+    pub fn attach_surface(
+        &mut self,
+        target: impl Into<wgpu::SurfaceTarget<'static>>,
+        width: u32,
+        height: u32,
+    ) -> Result<()> {
+        self.release_surface();
+        let surface = self
+            .instance
+            .create_surface(target)
+            .context("could not create a drawing surface for the window")?;
+        if !self.adapter.is_surface_supported(&surface) {
+            anyhow::bail!("this graphics card can't draw to the new window");
+        }
+        // The pipelines were built for the first surface's format.
+        let formats = surface.get_capabilities(&self.adapter).formats;
+        if !formats.contains(&self.config.format) {
+            anyhow::bail!(
+                "the new window can't show {:?} (it offers {formats:?})",
+                self.config.format
+            );
+        }
+        self.surface = Some(surface);
+        self.resize(width, height);
+        Ok(())
+    }
+
+    /// Whether there's a surface to draw into (see
+    /// [`Renderer::release_surface`]).
+    pub fn has_surface(&self) -> bool {
+        self.surface.is_some()
+    }
+
+    /// How many frames have been shown since the renderer was made.
+    pub fn frames_drawn(&self) -> u32 {
+        self.frames_drawn
     }
 
     /// What the GPU can do, which the graphics settings are lowered to fit.
@@ -809,20 +878,20 @@ impl Renderer {
     /// `winit`'s `Window::pre_present_notify`).
     pub fn render(&mut self, list: &DrawList, before_present: impl FnOnce()) -> Result<()> {
         self.hidden = true;
-        if self.minimized {
+        let Some(surface) = self.surface.as_ref().filter(|_| !self.minimized) else {
             self.present_wait = Duration::ZERO;
             return Ok(());
-        }
+        };
 
         let acquiring = std::time::Instant::now();
-        let acquired = self.surface.get_current_texture();
+        let acquired = surface.get_current_texture();
         self.present_wait = acquiring.elapsed();
         let frame = match acquired {
             wgpu::CurrentSurfaceTexture::Success(frame) => frame,
             // The surface no longer matches the window (for example, it moved
             // to another monitor). Reconfigure and draw on the next frame.
             wgpu::CurrentSurfaceTexture::Lost | wgpu::CurrentSurfaceTexture::Outdated => {
-                self.surface.configure(&self.scene.device, &self.config);
+                surface.configure(&self.scene.device, &self.config);
                 // Not hidden: the next frame draws.
                 self.hidden = false;
                 return Ok(());

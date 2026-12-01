@@ -1,0 +1,5 @@
+category = "improvement"
+subsystem = "build"
+title = "Built games go in one tidy folder per system, named after the game, with its icon"
+details = "Build Game used to drop the player, game.axgame, notices and reports loose in the folder you picked. It now makes <Your Game>/Windows (or Linux, macOS) there: the program named after your game (Your Game.exe, with your icon on it on Windows), a data folder with everything else, and on macOS one Your Game.app. Build reports go in <Your Game>/Build reports. Building again replaces that system's earlier build, and never empties a folder that isn't one."
+features = ["project.build-game"]

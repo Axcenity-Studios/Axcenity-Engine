@@ -131,7 +131,7 @@ impl Sources {
 /// Where a texture got for a purpose goes once it's in the project.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Target {
-    /// Terrain Studio's "From Toolbox…" for this layer.
+    /// Terrain Studio's "From Depot…" for this layer.
     TerrainLayer(InstanceId),
     /// A card was dragged out of the Toolbox and let go over the viewport
     /// (roadmap G1): what it brings is placed there, as a tile dropped from

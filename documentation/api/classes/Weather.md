@@ -8,7 +8,7 @@ description: "Inside Lighting: rain or snow falling around the camera, and how w
 Instance.new("Weather")
 ```
 
-Inside Lighting: rain or snow falling around the camera, and how wet and snow-covered surfaces are (parts, models and terrain). Wet surfaces are darker and glossier; snow covers the tops of things but not walls. workspace.GlobalWind blows the rain and snow. Every change eases in over TransitionTime. With Precipitation None and no Wetness or SnowCover it costs nothing.
+Inside Lighting: rain or snow falling around the camera, and how wet and snow-covered surfaces are (parts, models and terrain). Wet surfaces are darker and glossier; snow covers the tops of things but not walls. world.GlobalWind blows the rain and snow. Every change eases in over TransitionTime. With Precipitation None and no Wetness or SnowCover it costs nothing.
 
 It also has every member of [Instance](Instance.md).
 
@@ -67,7 +67,7 @@ How much snow lies on surfaces facing up whatever is falling, from 0 (none, the 
 Weather.SnowThickness: number
 ```
 
-How deep the snow lies, in studs, from 0 to 2 (0.35 by default): snow on terrain rises that far (in drifts a little deeper and shallower), burying the foot of whatever stands on the ground, and footprints press that deep into it.
+How deep the snow lies, in units, from 0 to 2 (0.35 by default): snow on terrain rises that far (in drifts a little deeper and shallower), burying the foot of whatever stands on the ground, and footprints press that deep into it.
 
 #### Lightning
 
@@ -125,7 +125,7 @@ Manual interior/exterior surface mask cells painted in the editor (format: "x,z:
 Weather:ApplyPreset(name: string, seconds: number?): ()
 ```
 
-Sets this Weather to one of the Weather inspector's one-click presets (see GetPresetNames), easing in over the preset's own time or `seconds`, and the Workspace's GlobalWind to its wind. For the sky and weather together, use Lighting:TransitionToPreset; while one runs it keeps setting the Weather.
+Sets this Weather to one of the Weather inspector's one-click presets (see GetPresetNames), easing in over the preset's own time or `seconds`, and the World's GlobalWind to its wind. For the sky and weather together, use Lighting:TransitionToPreset; while one runs it keeps setting the Weather.
 
 ```lua
 local weather = game.Lighting.Weather
@@ -148,13 +148,13 @@ The names ApplyPreset takes: Clear, Drizzle, Rain, Storm, Light Snow, Heavy Snow
 Weather:GetWeatherAt(position: Vector3): { Wetness: number, Snow: number, SnowThickness: number, Rain: number, Snowfall: number, Sheltered: boolean }
 ```
 
-How wet and snowy it is at `position`, where this Weather is heading, with the WeatherVolumes there blended in as surfaces show them: Wetness and Snow (0 to 1), SnowThickness (studs), Rain and Snowfall (0 to 1, none where a WeatherVolume keeps them off) and Sheltered. Roofs and painted Interior cells aren't counted (they're found from what's drawn): mark a shelter with a WeatherVolume to know it here.
+How wet and snowy it is at `position`, where this Weather is heading, with the WeatherVolumes there blended in as surfaces show them: Wetness and Snow (0 to 1), SnowThickness (units), Rain and Snowfall (0 to 1, none where a WeatherVolume keeps them off) and Sheltered. Roofs and painted Interior cells aren't counted (they're found from what's drawn): mark a shelter with a WeatherVolume to know it here.
 
 ```lua
 local weather = game.Lighting.Weather
-local here = weather:GetWeatherAt(workspace.Campfire.Position)
+local here = weather:GetWeatherAt(world.Campfire.Position)
 if here.Rain > 0.5 and not here.Sheltered then
-	workspace.Campfire.Fire.Enabled = false
+	world.Campfire.Fire.Enabled = false
 end
 ```
 

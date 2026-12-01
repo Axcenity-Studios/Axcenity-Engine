@@ -1,4 +1,4 @@
-//! Phase 69: a project made from each genre template (and Baseplate, for
+//! Phase 69: a project made from each genre template (and Ground, for
 //! its game menu kit) loads without
 //! problems and passes its own game tests (`tests/*.spec.lua`), through
 //! `Runner` (which the editor's Tests panel uses too) and the
@@ -14,7 +14,7 @@ use axcenity_testing::{Runner, Selection};
 fn new_project(template: Template) -> PathBuf {
     let parent = std::env::temp_dir().join(format!(
         "axcenity-template-tests-{}-{}",
-        template.folder().unwrap_or("baseplate"),
+        template.folder().unwrap_or("ground plate"),
         std::process::id()
     ));
     let _ = std::fs::remove_dir_all(&parent);
@@ -104,8 +104,8 @@ fn the_arena_template_passes_its_game_tests() {
     passes_its_game_tests(Template::Arena);
 }
 
-/// Baseplate has the game menu kit too, with its game test.
+/// Ground has the game menu kit too, with its game test.
 #[test]
 fn the_baseplate_template_passes_its_game_tests() {
-    passes_its_game_tests(Template::Baseplate);
+    passes_its_game_tests(Template::Ground);
 }

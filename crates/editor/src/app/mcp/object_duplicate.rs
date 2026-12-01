@@ -2,7 +2,7 @@
 //! everything inside it, right after the original, with a name no sibling
 //! has), as one undo step. `count` and `offset` make a row: copy `n` moves
 //! by `n × offset`, so `{"count":4,"offset":[0,0,6]}` lays out four more
-//! fence posts 6 studs apart.
+//! fence posts 6 units apart.
 
 use axcenity_core::{InstanceId, Value, Vector3, World};
 use axcenity_mcp::{Args, Class, Code, Kind, Outcome, Param, Profile, ToolError, ToolSpec};

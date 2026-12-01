@@ -8,7 +8,7 @@ description: "A building made from a footprint (procedural worlds PW6)."
 Instance.new("BuildingGenerator")
 ```
 
-A building made from a footprint (procedural worlds PW6). Standing free, its footprint is its own box (Position, Size, and its turn round Y from Orientation, front facing -Z), which the editor's Move, Rotate and Scale handles change; inside a Spline, the Spline's points are its corners. On a foundation Size.Y studs thick, it stacks Floors storeys FloorHeight studs tall of wall bays about BayWidth studs wide, each a window (WindowChance of them) or plain wall, with a doorway in the middle of the front, under a Flat or Gable roof. Bays, the door and corners are built-in parts unless WallModel, WindowModel, DoorModel or CornerModel name a model to stretch into place. The same Seed gives the same building. Its parts are made again on every device whenever its settings change and are never saved; Bake in the editor keeps them as a Model.
+A building made from a footprint (procedural worlds PW6). Standing free, its footprint is its own box (Position, Size, and its turn round Y from Orientation, front facing -Z), which the editor's Move, Rotate and Scale handles change; inside a Spline, the Spline's points are its corners. On a foundation Size.Y units thick, it stacks Floors storeys FloorHeight units tall of wall bays about BayWidth units wide, each a window (WindowChance of them) or plain wall, with a doorway in the middle of the front, under a Flat or Gable roof. Bays, the door and corners are built-in parts unless WallModel, WindowModel, DoorModel or CornerModel name a model to stretch into place. The same Seed gives the same building. Its parts are made again on every device whenever its settings change and are never saved; Bake in the editor keeps them as a Model.
 
 It also has every member of [Instance](Instance.md).
 
@@ -28,7 +28,7 @@ Changes which bays get windows. The same Seed and settings give the same buildin
 BuildingGenerator.Position: Vector3
 ```
 
-Standing free: the middle of its foundation, in studs. Ignored inside a Spline.
+Standing free: the middle of its foundation, in units. Ignored inside a Spline.
 
 #### Orientation
 
@@ -44,7 +44,7 @@ Standing free: only its turn round Y (degrees) counts, so the building stays upr
 BuildingGenerator.Size: Vector3
 ```
 
-The foundation: width (X), thickness (Y) and depth (Z) in studs. Inside a Spline only the thickness counts, under the lowest point. 24, 1, 16 by default.
+The foundation: width (X), thickness (Y) and depth (Z) in units. Inside a Spline only the thickness counts, under the lowest point. 24, 1, 16 by default.
 
 #### Floors
 
@@ -55,7 +55,7 @@ BuildingGenerator.Floors: number
 How many storeys, 1 to 50. 2 by default.
 
 ```lua
-local tower = workspace.Tower
+local tower = world.Tower
 tower.Floors = 6
 tower.Seed = math.random(1, 1000)
 ```
@@ -66,7 +66,7 @@ tower.Seed = math.random(1, 1000)
 BuildingGenerator.FloorHeight: number
 ```
 
-Studs from one floor to the next. 10 by default.
+Units from one floor to the next. 10 by default.
 
 #### RoofStyle
 
@@ -82,7 +82,7 @@ BuildingGenerator.RoofStyle: EnumBuildingRoofStyle | "Flat" | "Gable"
 BuildingGenerator.RoofHeight: number
 ```
 
-Studs from the eaves to a gable roof's ridge. 6 by default.
+Units from the eaves to a gable roof's ridge. 6 by default.
 
 #### BayWidth
 
@@ -90,7 +90,7 @@ Studs from the eaves to a gable roof's ridge. 6 by default.
 BuildingGenerator.BayWidth: number
 ```
 
-About how many studs of wall each window, door or plain bay takes: each side is cut into a whole number of equal bays. 8 by default.
+About how many units of wall each window, door or plain bay takes: each side is cut into a whole number of equal bays. 8 by default.
 
 #### WindowChance
 
@@ -106,7 +106,7 @@ The share of bays (0 to 1) that get a window rather than plain wall, picked by S
 BuildingGenerator.WallThickness: number
 ```
 
-Studs. 1 by default.
+Units. 1 by default.
 
 #### WallModel
 

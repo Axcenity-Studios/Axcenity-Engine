@@ -190,7 +190,16 @@ fn api_names_link_to_their_entries() {
     assert_eq!(markdown::api_name("F5"), None);
     assert_eq!(
         markdown::api_name("workspace:Raycast(origin, direction)").as_deref(),
-        Some("Workspace.Raycast")
+        Some("World.Raycast")
+    );
+    // Old names link to the entry by its name now.
+    assert_eq!(
+        markdown::api_name("RunService.Heartbeat").as_deref(),
+        Some("RunService.Update")
+    );
+    assert_eq!(
+        markdown::api_name("UserInputService.InputBegan").as_deref(),
+        Some("InputService.InputBegan")
     );
     assert!(named_member("Part.NoSuchThing").is_some());
     assert!(named_member("world.json").is_none());

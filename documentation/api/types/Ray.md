@@ -22,7 +22,7 @@ Where it starts.
 Ray.Direction: Vector3
 ```
 
-Which way it goes, one stud long. Multiply it for `workspace:Raycast`: `workspace:Raycast(ray.Origin, ray.Direction * 500)`.
+Which way it goes, one unit long. Multiply it for `world:Raycast`: `world:Raycast(ray.Origin, ray.Direction * 500)`.
 
 #### Unit
 
@@ -30,5 +30,5 @@ Which way it goes, one stud long. Multiply it for `workspace:Raycast`: `workspac
 Ray.Unit: Ray
 ```
 
-The same ray: its Direction is already one stud long.
+The same ray: its Direction is already one unit long.
 
