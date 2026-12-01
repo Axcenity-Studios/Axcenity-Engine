@@ -34,9 +34,9 @@ Machine-specific observations, kept apart from general engine performance. A num
 
 | Project | What it stresses | Notes |
 |---|---|---|
-| General Store Roadside | 960×1260-stud terrain, ~8,300 painted foliage models, ~600 MeshParts, embedded 2K/4K textures | Owner runs debug editor at Ultra with real-time GI; measure in release with `bench_project` |
-| Abandoned Farmhouse | 600-stud forest, 30,296 painted plants and trees, 4K maps embedded in 29 `.glb` files (1.7 GB) | Ultra at 1440p ~40 ms (GPU fill and CPU); its startup regression was closed on 2026-11-11 ([Known bottlenecks](Known-Bottlenecks.md#abandoned-farmhouse-startup-regression)) |
-| Nine biome patches (`Temperate/Tropical/Arid × Dry/Wet/Snow`) | 72×72-stud terrains, ~35,000 painted models, two 0.7–1 M-triangle oaks | No SpawnLocation: use `shoot_project` with cameras near the `Walker`; the oaks are half the triangles |
+| General Store Roadside | 960×1260-unit terrain, ~8,300 painted foliage models, ~600 MeshParts, embedded 2K/4K textures | Owner runs debug editor at Ultra with real-time GI; measure in release with `bench_project` |
+| Abandoned Farmhouse | 600-unit forest, 30,296 painted plants and trees, 4K maps embedded in 29 `.glb` files (1.7 GB) | Ultra at 1440p ~40 ms (GPU fill and CPU); its startup regression was closed on 2026-11-11 ([Known bottlenecks](Known-Bottlenecks.md#abandoned-farmhouse-startup-regression)) |
+| Nine biome patches (`Temperate/Tropical/Arid × Dry/Wet/Snow`) | 72×72-unit terrains, ~35,000 painted models, two 0.7–1 M-triangle oaks | No SpawnLocation: use `shoot_project` with cameras near the `Walker`; the oaks are half the triangles |
 | The Dimming | Used in M2 small-world checks | — |
 
 The engine never edits these projects; benchmarks copy them into `target/bench-projects` without their `.axcenity` folder.

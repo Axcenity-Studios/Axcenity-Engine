@@ -15,12 +15,12 @@
 
 use crate::{ClassName, EnumItem, Instance, InstanceId, Value, Vector3, World};
 
-/// Snow's thickness in studs when the Weather doesn't say (the Weather's
+/// Snow's thickness in units when the Weather doesn't say (the Weather's
 /// own default). `render::DEFAULT_SNOW_THICKNESS` must match it.
 pub const DEFAULT_SNOW_THICKNESS: f32 = 0.35;
 
 /// What a world's Weather asks for, each from 0 to 1 but the thickness
-/// (studs, 0 to 2) and the transition (seconds). Without a Weather, or
+/// (units, 0 to 2) and the transition (seconds). Without a Weather, or
 /// with it switched off, it's dry and bare.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct WeatherTarget {
@@ -125,7 +125,7 @@ pub struct WeatherPreset {
     pub snow_cover: f64,
     pub snow_thickness: f64,
     pub transition_time: f64,
-    /// The Workspace's `GlobalWind`, studs a second.
+    /// The Workspace's `GlobalWind`, units a second.
     pub wind: [f32; 3],
 }
 
@@ -282,9 +282,9 @@ pub struct WeatherVolumeBox {
     /// Its middle, and its turn (`Orientation`, degrees, Y then X then Z).
     pub center: Vector3,
     pub orientation: Vector3,
-    /// Half its `Size`, in studs (whatever its Shape).
+    /// Half its `Size`, in units (whatever its Shape).
     pub half_size: Vector3,
-    /// `BlendDistance`: studs over which it fades across its faces, half
+    /// `BlendDistance`: units over which it fades across its faces, half
     /// outside them and half inside. 0 switches at the faces.
     pub blend: f32,
     /// Its shares of the world's wetness and snow, from 0 to 2.
@@ -296,7 +296,7 @@ pub struct WeatherVolumeBox {
 }
 
 impl WeatherVolumeBox {
-    /// `point` in the box's own space: studs from its middle, along its
+    /// `point` in the box's own space: units from its middle, along its
     /// sides.
     pub fn local(&self, point: Vector3) -> Vector3 {
         let (x, y, z) = (
@@ -317,7 +317,7 @@ impl WeatherVolumeBox {
         Vector3::new(x, y, z)
     }
 
-    /// How far inside the box `point` is from its nearest face, in studs
+    /// How far inside the box `point` is from its nearest face, in units
     /// (negative outside).
     fn depth(&self, point: Vector3) -> f32 {
         let local = self.local(point);
@@ -389,7 +389,7 @@ pub struct WeatherAt {
     /// How wet surfaces are there, from 0 to 1.
     pub wetness: f32,
     /// How much snow covers surfaces facing up there, from 0 to 1, and how
-    /// thick it lies, in studs.
+    /// thick it lies, in units.
     pub snow: f32,
     pub snow_thickness: f32,
     /// How hard rain and snow fall there, from 0 to 1: none in a
@@ -508,7 +508,7 @@ mod tests {
             .unwrap()
             .apply(&mut world, weather, None)
             .unwrap();
-        // A dry porch 10 studs across, fading over 4 studs at its faces.
+        // A dry porch 10 units across, fading over 4 units at its faces.
         let porch = world.create(ClassName::WeatherVolume).unwrap();
         for (name, value) in [
             ("Size", Value::Vector3(Vector3::new(10.0, 10.0, 10.0))),

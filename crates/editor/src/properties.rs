@@ -281,7 +281,7 @@ pub fn show(
                 && ui
                     .button(theme::with_icon(icons::MOUNTAINS, "Flatten Terrain Along"))
                     .tip(
-                        "Flatten a strip of the Terrain under the spline to the curve's height, as wide as its Spline Mesh's road and a stud more each side (8 studs without one). One undo step.",
+                        "Flatten a strip of the Terrain under the spline to the curve's height, as wide as its Spline Mesh's road and a unit more each side (8 units without one). One undo step.",
                     )
                     .clicked()
             {

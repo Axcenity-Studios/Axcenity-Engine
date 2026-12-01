@@ -44,7 +44,7 @@ impl EditorApp {
             let mut data = match (combine, current) {
                 (Combine::Add, Some(current)) => {
                     let mut data = current.resampled(size_x, size_z).ok()?;
-                    // The new hills and dips, on top of the old ground in studs.
+                    // The new hills and dips, on top of the old ground in units.
                     let base = settings.base_height;
                     let all = data.bounds();
                     for (old, new) in data.heights_mut_in(all).iter_mut().zip(&heights) {
@@ -112,14 +112,14 @@ impl EditorApp {
                 (data, None, format!("Apply {what}"), true)
             }
         };
-        let studs = size.map_or(placement.size, |s| Vec3::new(s.x, s.y, s.z));
+        let units = size.map_or(placement.size, |s| Vec3::new(s.x, s.y, s.z));
         let samples = source.size();
         let scale = Scale {
             cell: Vec2::new(
-                studs.x / (samples.0 - 1) as f32,
-                studs.z / (samples.1 - 1) as f32,
+                units.x / (samples.0 - 1) as f32,
+                units.z / (samples.1 - 1) as f32,
             ),
-            height: studs.y,
+            height: units.y,
         };
         let mut hydraulic = self.terrain.hydraulic.clone();
         hydraulic.droplets = HydraulicSettings::droplets_for(
@@ -296,7 +296,7 @@ impl EditorApp {
         }
     }
 
-    /// Makes `settings`' landscape now, on this thread, `size` studs
+    /// Makes `settings`' landscape now, on this thread, `size` units
     /// across: on `terrain` (keeping its samples across, its layers and
     /// where it is) or, with none, on a new Terrain with the preset's
     /// layers. One undo step, `label`. For callers that wait (MCP).
@@ -362,13 +362,13 @@ impl EditorApp {
             .cloned()
             .ok_or("it has no landscape")?;
         let samples = source.size();
-        let studs = placement.size;
+        let units = placement.size;
         let scale = Scale {
             cell: Vec2::new(
-                studs.x / (samples.0 - 1) as f32,
-                studs.z / (samples.1 - 1) as f32,
+                units.x / (samples.0 - 1) as f32,
+                units.z / (samples.1 - 1) as f32,
             ),
-            height: studs.y,
+            height: units.y,
         };
         let control = axcenity_terrain::job::JobControl::new();
         let heights = match kind {

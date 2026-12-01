@@ -517,7 +517,7 @@ impl EditorApp {
                 &mut self.grid,
                 theme::with_icon(icons::GRID_NINE, "Show the measuring grid"),
             )
-            .tip("Lines and distances in studs on the baseplate, while editing.");
+            .tip("Lines and distances in units on the baseplate, while editing.");
         found(ui, &row, "Show the measuring grid");
         let row = ui
             .add_enabled(

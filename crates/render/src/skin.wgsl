@@ -32,7 +32,7 @@ const SKIN_F0: f32 = 0.028;
 const SKIN_SHARP: f32 = 0.75;
 const SKIN_BROAD: f32 = 1.3;
 const SKIN_SHARP_SHARE: f32 = 0.15;
-// The engine's scale for the diffusion profile: a stud is 0.35 m.
+// The engine's scale for the diffusion profile: a unit is 0.35 m.
 const SKIN_MM_PER_UNIT: f32 = 350.0;
 // How blurred the normal map is for diffuse light at scatter 1: the mip
 // level of a 6-texel footprint (a texel of the realistic body is about
@@ -513,7 +513,7 @@ const SKIN_SCAR: vec3<f32> = vec3<f32>(1.28, 1.12, 1.12);
 // A scar is smoother than the skin round it.
 const SKIN_SCAR_ROUGHNESS: f32 = 0.32;
 
-// How high a scar stands at full opacity, in world units (a stud is
+// How high a scar stands at full opacity, in world units (a unit is
 // 0.35 m): a healed scar is a little raised, about a fifth of a millimetre.
 const SKIN_SCAR_HEIGHT: f32 = 0.0006;
 

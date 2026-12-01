@@ -37,7 +37,7 @@ pub struct ChunkMesh {
     pub indices: Vec<u32>,
 }
 
-/// The level of detail for a chunk whose middle is `distance` studs from
+/// The level of detail for a chunk whose middle is `distance` units from
 /// the camera: full detail nearby, halving every time the distance
 /// doubles past `detail_distance`.
 pub fn lod_for_distance(distance: f32, detail_distance: f32) -> u32 {

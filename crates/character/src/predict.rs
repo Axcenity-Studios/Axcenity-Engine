@@ -27,7 +27,7 @@ pub struct Drive {
 
 /// Where a character is and how it moves, as prediction compares and puts
 /// it back: the middle of its feet, which way its first part faces
-/// (`Orientation.Y`, degrees), how fast it rises (studs a second, up
+/// (`Orientation.Y`, degrees), how fast it rises (units a second, up
 /// positive), and whether it stands, has been in the air, and crouches.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct CharacterState {

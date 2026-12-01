@@ -20,7 +20,7 @@ tags: [adr, scripting, editor, naming]
 
 ## Context and problem
 
-Since 2026-11-10 the script API used Roblox-familiar names (`workspace`, `ReplicatedStorage`, `CFrame`, `ScreenGui`, `Humanoid`, `LocalScript`…) and the editor Roblox Studio's words (Baseplate, studs, Toolbox, the Home, Model and Test tabs), with the rule "never Roblox branding". Paul asked for Axcenity to have names of its own that are memorable and approachable. Projects store class names in their world files, and scripts, Blocks, samples, templates and guides use the API names, so a rename breaks them unless something carries the old names.
+Since 2026-11-10 the script API used Roblox-familiar names (`workspace`, `ReplicatedStorage`, `CFrame`, `ScreenGui`, `Humanoid`, `LocalScript`…) and the editor Roblox Studio's words (Baseplate, units, Toolbox, the Home, Model and Test tabs), with the rule "never Roblox branding". Paul asked for Axcenity to have names of its own that are memorable and approachable. Projects store class names in their world files, and scripts, Blocks, samples, templates and guides use the API names, so a rename breaks them unless something carries the old names.
 
 ## Considered alternatives
 

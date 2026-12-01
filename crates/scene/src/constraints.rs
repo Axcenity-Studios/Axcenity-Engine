@@ -13,7 +13,7 @@ use crate::orientation::rotation_from_orientation;
 const PIECES_PER_COIL: usize = 12;
 /// The most coils drawn, so a typo can't make millions of pieces.
 const MAX_COILS: f32 = 100.0;
-/// How long a drawn axle is, in studs.
+/// How long a drawn axle is, in units.
 const AXLE_LENGTH: f32 = 1.0;
 
 /// The pieces that draw the joint `constraint`, if it's Visible and both its

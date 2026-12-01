@@ -758,13 +758,13 @@ fn advanced_rows(
                 &mut settings.shadow_distance,
                 preset.shadow_distance(),
                 "Off, the preset's distance is used.",
-                (format!("Preset ({} studs)", preset.shadow_distance()), None),
+                (format!("Preset ({} units)", preset.shadow_distance()), None),
                 |ui, distance| {
                     ui.add(
                         egui::DragValue::new(distance)
                             .range(0.0..=5000.0)
                             .speed(1.0)
-                            .suffix(" studs"),
+                            .suffix(" units"),
                     );
                 },
             );
@@ -866,7 +866,7 @@ fn advanced_rows(
                 preset.ray_tracing_distance(),
                 "Off, the preset's distance is used.",
                 (
-                    format!("Preset ({} studs)", preset.ray_tracing_distance()),
+                    format!("Preset ({} units)", preset.ray_tracing_distance()),
                     None,
                 ),
                 |ui, distance| {
@@ -874,7 +874,7 @@ fn advanced_rows(
                         egui::DragValue::new(distance)
                             .range(RAY_TRACING_DISTANCE_RANGE)
                             .speed(5.0)
-                            .suffix(" studs"),
+                            .suffix(" units"),
                     );
                 },
             );
@@ -1322,9 +1322,9 @@ pub(super) fn ray_tracing_in_use(effective: &EffectiveGraphics) -> String {
     }
     let reach = effective.ray_tracing_distance.round();
     if effects.is_empty() {
-        format!("Ray tracing: available, up to {reach} studs (no ray traced effects on)")
+        format!("Ray tracing: available, up to {reach} units (no ray traced effects on)")
     } else {
-        format!("Ray tracing up to {reach} studs: {}", effects.join(", "))
+        format!("Ray tracing up to {reach} units: {}", effects.join(", "))
     }
 }
 

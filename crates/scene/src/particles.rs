@@ -987,7 +987,7 @@ impl Look {
     }
 }
 
-/// The Workspace's `GlobalWind`, in studs a second.
+/// The Workspace's `GlobalWind`, in units a second.
 pub(crate) fn global_wind(world: &World) -> Vec3 {
     world
         .get(world.workspace())
@@ -1104,7 +1104,7 @@ fn cpu_only(world: &World, instance: &Instance, subs: &[Sub]) -> bool {
 }
 
 /// How far across the box a free-standing emitter gives off particles
-/// from, in studs: nearly a point.
+/// from, in units: nearly a point.
 const FREE_EMITTER_SIZE: f32 = 0.1;
 
 /// Where the emitter gives off particles from, as the transform that
@@ -1290,8 +1290,8 @@ pub fn built_in(kind: ParticleType) -> Arc<dyn TextureSource> {
 /// built-in pictures, so its streak can be a few millimetres wide on a
 /// sprite as long as the streak.
 const RAIN_PICTURE: u32 = 256;
-/// Half the streak's width, as a share of its length: 0.03 studs wide in
-/// all on a 1.4 stud streak. Three times that (as it was) drew each drop
+/// Half the streak's width, as a share of its length: 0.03 units wide in
+/// all on a 1.4 unit streak. Three times that (as it was) drew each drop
 /// near the camera as a bar.
 const RAIN_HALF_WIDTH: f32 = 0.0105;
 
@@ -1671,7 +1671,7 @@ mod tests {
         }
         particles.update(&world, 0.1);
         let later = particles.sprites(&world, &Assets::default());
-        // Out from the middle (R17.2b) at half of 10 studs a second.
+        // Out from the middle (R17.2b) at half of 10 units a second.
         for (from, to) in start.iter().zip(&later) {
             let moved = from.position.distance(to.position);
             assert!((moved - 0.5).abs() < 1e-3, "{moved}");
@@ -1808,7 +1808,7 @@ mod tests {
                 .all(|p| p.velocity == Vec3::ZERO),
             "standing still"
         );
-        // Moved 2 studs along X in 0.1 s: 20 studs a second, half kept.
+        // Moved 2 units along X in 0.1 s: 20 units a second, half kept.
         world
             .set_property(
                 part,
@@ -1962,7 +1962,7 @@ mod tests {
         world
             .set_property(emitter, "WindAffectsDrag", Value::Bool(true))
             .unwrap();
-        // Close to the wind's 20 studs/s by the end of the second.
+        // Close to the wind's 20 units/s by the end of the second.
         assert!(drift(&world) > 10.0, "{}", drift(&world));
     }
 

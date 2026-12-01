@@ -3,7 +3,7 @@
 // of swaying items (ray_sway.wgsl). Needs clouds.wgsl's `cloud_noise2`.
 
 // Plants sway in the wind (`DrawItem::sway`). The most a plant of strength
-// 1 leans, as a share of its height, and the wind speed in studs a second
+// 1 leans, as a share of its height, and the wind speed in units a second
 // at which it leans about two thirds of that.
 const SWAY_LEAN: f32 = 0.25;
 const SWAY_WIND: f32 = 20.0;
@@ -16,7 +16,7 @@ const SWAY_WIND: f32 = 20.0;
 // ground with the wind, and a flutter shakes it. Both vary smoothly over
 // the world, so a plant drawn as several items bends as one. The farthest
 // a corner goes is `Sway::reach` in draw_list.rs: keep them matching.
-// The fraction of `sway.w` is its flutter: how many studs each corner
+// The fraction of `sway.w` is its flutter: how many units each corner
 // shivers, in waves that differ from one leaf to the next. `clock` is
 // as `Frame::clock` (the time, then the wind), so the motion pass can bend
 // a plant as it was last frame too.

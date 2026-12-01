@@ -3,7 +3,7 @@
 //! materials as glTF.
 //!
 //! `ufbx` converts the file to glTF's space as it loads: Y up, right-handed,
-//! 1 unit = 1 meter (= 1 stud), whatever axes and units the file was saved
+//! 1 unit = 1 meter (= 1 unit), whatever axes and units the file was saved
 //! with. It reads only the bytes it's given; textures that aren't embedded
 //! are looked for here, inside the model's folder.
 //!
@@ -584,7 +584,7 @@ fn parse(bytes: &[u8], source: Source<'_>) -> Result<ufbx::SceneRoot, ModelError
         file_format,
         obj_mtl_data: library.map_or(ufbx::BlobOpt::Unset, ufbx::BlobOpt::Ref),
         // An OBJ file doesn't say its axes or units: take them as glTF's
-        // (Y up, 1 unit = 1 meter = 1 stud), as Blender and most tools
+        // (Y up, 1 unit = 1 meter = 1 unit), as Blender and most tools
         // export it. A Z-up export is turned when it's imported.
         obj_axes: gltf_axes,
         obj_unit_meters: 1.0,

@@ -11,7 +11,7 @@ use axcenity_render::{LightProbeGrid, LightProbeVolume, ProbeSky};
 
 use crate::draw_list::part_placement;
 
-/// Studs between probes when a volume's `Spacing` isn't a usable number.
+/// Units between probes when a volume's `Spacing` isn't a usable number.
 const DEFAULT_SPACING: f32 = 4.0;
 
 /// Where a volume's probes stand, to bake them.
@@ -24,7 +24,7 @@ pub struct LightProbePoints {
 }
 
 /// Where the probes of the LightProbeVolume `volume` stand: a grid filling
-/// its parent part's box, about `Spacing` studs apart (at least one and at
+/// its parent part's box, about `Spacing` units apart (at least one and at
 /// most [`MAX_LIGHT_PROBES_PER_SIDE`] along each side), each in the middle
 /// of its cell. `None` if it isn't a LightProbeVolume inside a part.
 pub fn light_probe_points(world: &World, volume: InstanceId) -> Option<LightProbePoints> {
@@ -210,10 +210,10 @@ mod tests {
         let mut world = World::new();
         let (_, volume) = room(&mut world);
         let grid = light_probe_points(&world, volume).unwrap();
-        // 12, 6 and 8 studs at 4 apart.
+        // 12, 6 and 8 units at 4 apart.
         assert_eq!(grid.counts, [3, 2, 2]);
         assert_eq!(grid.points.len(), 12);
-        // The first is in the corner cell, 2 studs in from each end: 4 from
+        // The first is in the corner cell, 2 units in from each end: 4 from
         // the middle toward the box's own -X end (which the 90° turn puts
         // toward +Z), 1.5 below it, and 2 toward its -Z end (toward -X).
         let first = grid.points[0];

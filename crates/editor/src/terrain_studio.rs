@@ -127,7 +127,7 @@ impl Quality {
 /// What the app should do, from the panel.
 #[derive(Clone, Debug, PartialEq)]
 pub enum TerrainAction {
-    /// A new flat terrain this many studs across, tall and long, with
+    /// A new flat terrain this many units across, tall and long, with
     /// `samples` samples along X.
     Create {
         width: f32,
@@ -293,7 +293,7 @@ pub struct TerrainStudio {
     /// The layer Paint paints (an index into the terrain's layers).
     pub paint_layer: usize,
     pub paint_mode: PaintMode,
-    /// Where the Water brush's surface rests: `water_depth` studs above
+    /// Where the Water brush's surface rests: `water_depth` units above
     /// where the stroke starts, or at `water_level` (world Y).
     pub water_from_stroke: bool,
     pub water_depth: f32,
@@ -637,7 +637,7 @@ impl TerrainStudio {
             let (x, z) = data.size();
             ui.label(
                 egui::RichText::new(format!(
-                    "{} × {} studs, {} tall · {x} × {z} samples · {:.2} studs apart",
+                    "{} × {} units, {} tall · {x} × {z} samples · {:.2} units apart",
                     size.x,
                     size.z,
                     size.y,
@@ -694,13 +694,13 @@ impl TerrainStudio {
         let size = &mut self.new_terrain;
         responsive::form(ui, "terrain size", |ui| {
             field(ui, "Width");
-            ui.add(studs(&mut size.width, 16.0..=16384.0));
+            ui.add(units(&mut size.width, 16.0..=16384.0));
             ui.end_row();
             field(ui, "Length");
-            ui.add(studs(&mut size.length, 16.0..=16384.0));
+            ui.add(units(&mut size.length, 16.0..=16384.0));
             ui.end_row();
             field(ui, "Height range");
-            ui.add(studs(&mut size.height, 4.0..=4096.0));
+            ui.add(units(&mut size.height, 4.0..=4096.0));
             ui.end_row();
             field(ui, "Resolution");
             egui::ComboBox::from_id_salt("terrain resolution")
@@ -721,7 +721,7 @@ impl TerrainStudio {
         let megabytes = (samples * 12) as f32 / (1024.0 * 1024.0);
         let spacing = size.width / (size.samples - 1) as f32;
         let palette = theme::palette(ui.ctx());
-        let mut note = format!("{spacing:.2} studs between samples, about {megabytes:.1} MB.");
+        let mut note = format!("{spacing:.2} units between samples, about {megabytes:.1} MB.");
         if size.samples > 1025 {
             note.push_str(" Large: generating and eroding take a while.");
         }
@@ -900,13 +900,13 @@ pub(crate) fn field(ui: &mut egui::Ui, name: &str) -> egui::Response {
     ui.add(egui::Label::new(egui::RichText::new(name).color(palette.text_secondary)).extend())
 }
 
-/// A number of studs, dragged or typed.
-fn studs(value: &mut f32, range: std::ops::RangeInclusive<f32>) -> egui::DragValue<'_> {
+/// A number of units, dragged or typed.
+fn units(value: &mut f32, range: std::ops::RangeInclusive<f32>) -> egui::DragValue<'_> {
     egui::DragValue::new(value)
         .range(range)
         .speed(0.5)
         .max_decimals(2)
-        .suffix(" studs")
+        .suffix(" units")
 }
 
 /// A seed from the clock: different each time, any number allowed.

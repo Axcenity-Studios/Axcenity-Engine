@@ -43,24 +43,24 @@ pub const SPEC: ToolSpec = ToolSpec {
         Param::optional(
             "size",
             Kind::Vector3,
-            "generate: [width,height,length] studs",
+            "generate: [width,height,length] units",
         ),
         Param::optional("tool", Kind::Enum(TOOLS), "sculpt; default raise"),
         Param::optional("at", Kind::Vector3, "brush centre; flatten goes to its y"),
         Param::optional("to", Kind::Vector3, "stroke from at to here"),
-        Param::optional("radius", Kind::Number, "studs, default 12"),
+        Param::optional("radius", Kind::Number, "units, default 12"),
         Param::optional("strength", Kind::Number, "0-1, default 0.5"),
         Param::optional(
             "amount",
             Kind::Number,
-            "studs: raise/lower height, noise bumps, terrace step",
+            "units: raise/lower height, noise bumps, terrace step",
         ),
         Param::optional("layer", Kind::String, "paint: layer name"),
         Param::optional("item", Kind::String, "foliage: prop name or model path"),
         Param::optional(
             "density",
             Kind::Number,
-            "foliage per square stud, default 0.08",
+            "foliage per square unit, default 0.08",
         ),
         Param::optional("erase", Kind::Bool, "paint or foliage: take away"),
         Param::optional(
@@ -91,7 +91,7 @@ const TOOLS: &[&str] = &[
 
 /// The most stamps one call makes.
 const MAX_STAMPS: usize = 2_000;
-/// Studs a Raise stamp lifts per stud of radius at full strength
+/// Units a Raise stamp lifts per unit of radius at full strength
 /// (`brush::RAISE_PER_STAMP`).
 const RAISE_PER_STAMP: f32 = 0.05;
 
@@ -229,7 +229,7 @@ fn generate(
             {
                 return Err(ToolError::new(
                     Code::BadValue,
-                    "size is [width,height,length] in studs, each at least 1",
+                    "size is [width,height,length] in units, each at least 1",
                 ));
             }
             Vector3::new(x as f32, y as f32, z as f32)
@@ -240,7 +240,7 @@ fn generate(
     };
     if let Some(id) = terrain {
         let preview = format!(
-            "replaces the whole landscape of {} with {} (seed {}), {}×{}×{} studs; its paint and foliage go too",
+            "replaces the whole landscape of {} with {} (seed {}), {}×{}×{} units; its paint and foliage go too",
             label(world, id),
             preset.label(),
             settings.seed,
@@ -261,7 +261,7 @@ fn generate(
     let world = &host.app.world;
     let layers = materials::layers(world, id).len();
     let out = format!(
-        "{} {} as {} · {}×{}×{} studs · {} layer{}{}",
+        "{} {} as {} · {}×{}×{} units · {} layer{}{}",
         if terrain.is_some() {
             "regenerated"
         } else {
@@ -344,7 +344,7 @@ fn stroke(
     if !(0.5..=10_000.0).contains(&radius) {
         return Err(ToolError::new(
             Code::BadValue,
-            "radius is 0.5 to 10,000 studs",
+            "radius is 0.5 to 10,000 units",
         ));
     }
     if !(0.0..=1.0).contains(&strength) {
@@ -365,12 +365,12 @@ fn stroke(
             if amount.is_some_and(|amount| !(0.0..=10_000.0).contains(&amount)) {
                 return Err(ToolError::new(
                     Code::BadValue,
-                    "amount is 0 to 10,000 studs",
+                    "amount is 0 to 10,000 units",
                 ));
             }
             let operation = match tool {
                 "raise" | "lower" => {
-                    // Strength and stamps that lift the middle `amount` studs
+                    // Strength and stamps that lift the middle `amount` units
                     // (`amount` over the overlap of a line's stamps).
                     let wanted = amount.unwrap_or(4.0) / overlap(&brush, to.is_some());
                     let per_full = radius * RAISE_PER_STAMP;
@@ -443,7 +443,7 @@ fn stroke(
             if !(0.0..=10.0).contains(&density) {
                 return Err(ToolError::new(
                     Code::BadValue,
-                    "density is 0 to 10 per square stud",
+                    "density is 0 to 10 per square unit",
                 ));
             }
             let what = format!(

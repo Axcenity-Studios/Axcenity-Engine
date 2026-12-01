@@ -28,7 +28,7 @@ If true, the curve goes on from the last SplinePoint back to the first, as a loo
 Spline.Length: number
 ```
 
-How long its curve is, in studs (read-only; 0 with fewer than two points).
+How long its curve is, in units (read-only; 0 with fewer than two points).
 
 ### Functions
 
@@ -55,7 +55,7 @@ end
 Spline:GetCFrameAt(distance: number): CFrame
 ```
 
-Where the curve is `distance` studs along it, facing the way it goes (upright, never rolled). A distance past an end is wrapped round a Closed spline and held at the end of an open one. Errors if it has no SplinePoint.
+Where the curve is `distance` units along it, facing the way it goes (upright, never rolled). A distance past an end is wrapped round a Closed spline and held at the end of an open one. Errors if it has no SplinePoint.
 
 #### GetClosestDistance
 
@@ -63,5 +63,5 @@ Where the curve is `distance` studs along it, facing the way it goes (upright, n
 Spline:GetClosestDistance(position: Vector3): number
 ```
 
-How far along the curve its point nearest `position` is, in studs: pass it to GetCFrameAt. Errors if it has no SplinePoint.
+How far along the curve its point nearest `position` is, in units: pass it to GetCFrameAt. Errors if it has no SplinePoint.
 

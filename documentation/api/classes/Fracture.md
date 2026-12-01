@@ -52,7 +52,7 @@ What the faces the cuts make inside the part look like, in the part's color.
 Fracture.Threshold: number
 ```
 
-How fast, in studs a second, something must hit the part (the two closing at the point they touch) to shatter it. 0 or less: only `Shatter` breaks it.
+How fast, in units a second, something must hit the part (the two closing at the point they touch) to shatter it. 0 or less: only `Shatter` breaks it.
 
 #### DebrisLifetime
 
@@ -88,5 +88,5 @@ Fires once when the part is replaced by its pieces, hit hard enough or by `Shatt
 Fracture:Shatter(point: Vector3?, force: number?): ()
 ```
 
-Replaces the part with its pieces before the next physics step, flying away from `point` (the part's middle if nil) at up to `force` ÷ the part's mass studs a second: that much for the nearest pieces, half for the farthest. Fires Shattered. Does nothing until Generate has made the pieces.
+Replaces the part with its pieces before the next physics step, flying away from `point` (the part's middle if nil) at up to `force` ÷ the part's mass units a second: that much for the nearest pieces, half for the farthest. Fires Shattered. Does nothing until Generate has made the pieces.
 

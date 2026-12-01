@@ -1,4 +1,4 @@
--- Raises the Block 4 studs and turns it blue over one second, slowing
+-- Raises the Block 4 units and turns it blue over one second, slowing
 -- down at the end (Quad, Out).
 local TweenService = game:GetService("TweenService")
 local block = workspace.Block

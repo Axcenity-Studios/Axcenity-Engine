@@ -62,7 +62,7 @@ flowchart LR
 | M4 retained items | `bench_build_10000_parts` all still 6.4–8.0 → 1.2–1.5 ms; S10k player Draw list 12.9 → 4.3–4.4 ms (cloud container) |
 | What's left | Copying every kept item each frame (~1.2 ms per 10,000 parts) |
 
-Still parts in shared groups (PI-16, player only): a part unchanged for 30 frames joins its 32-stud square's `ItemChunk` (`still_groups.rs`), shared between frames so a frame copies none of its items, and leaves when the revision log, the tree, streaming, a blend or a pose says it may have changed (`docs/rendering/performance.md`). Left: removing the from-scratch path.
+Still parts in shared groups (PI-16, player only): a part unchanged for 30 frames joins its 32-unit square's `ItemChunk` (`still_groups.rs`), shared between frames so a frame copies none of its items, and leaves when the revision log, the tree, streaming, a blend or a pose says it may have changed (`docs/rendering/performance.md`). Left: removing the from-scratch path.
 
 ## Development guidance
 

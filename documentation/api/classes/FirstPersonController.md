@@ -36,7 +36,7 @@ FirstPersonController.Movement: string
 FirstPersonController.WalkSpeed: number
 ```
 
-How fast Movement "Walk" moves, in studs a second, on flat ground.
+How fast Movement "Walk" moves, in units a second, on flat ground.
 
 #### RunSpeed
 
@@ -44,7 +44,7 @@ How fast Movement "Walk" moves, in studs a second, on flat ground.
 FirstPersonController.RunSpeed: number
 ```
 
-How fast Movement "Run" moves, in studs a second, on flat ground.
+How fast Movement "Run" moves, in units a second, on flat ground.
 
 #### JumpHeight
 
@@ -52,7 +52,7 @@ How fast Movement "Run" moves, in studs a second, on flat ground.
 FirstPersonController.JumpHeight: number
 ```
 
-How high a jump rises, in studs. Space jumps during Play.
+How high a jump rises, in units. Space jumps during Play.
 
 #### Jump
 
@@ -76,7 +76,7 @@ The steepest slope the character walks up, in degrees from flat. A steeper slope
 FirstPersonController.MaxStepHeight: number
 ```
 
-The tallest ledge the character steps onto without jumping, in studs. A taller one stops it.
+The tallest ledge the character steps onto without jumping, in units. A taller one stops it.
 
 #### Crouch
 
@@ -92,7 +92,7 @@ Set true to crouch and false to stand. Holding C crouches too. The character sta
 FirstPersonController.CrouchHeight: number
 ```
 
-How tall the character is while crouched, in studs. Its parts squash toward its feet, and the eyes drop as far as its top.
+How tall the character is while crouched, in units. Its parts squash toward its feet, and the eyes drop as far as its top.
 
 #### CrouchSpeedScale
 
@@ -148,7 +148,7 @@ The fastest the character turns to face the way it walks, in degrees a second (7
 FirstPersonController.EyeHeight: number
 ```
 
-How far above the character's feet its eyes are, in studs. The camera sits there during Play.
+How far above the character's feet its eyes are, in units. The camera sits there during Play.
 
 ### Events
 
@@ -166,5 +166,5 @@ Fires when the character sits down (true and the Seat) or stands up (false and t
 FirstPersonController.Landed: Signal
 ```
 
-Fires when the character lands, with how fast it was falling in studs a second. A Health in its Model with FallDamage on takes its damage first.
+Fires when the character lands, with how fast it was falling in units a second. A Health in its Model with FallDamage on takes its damage first.
 

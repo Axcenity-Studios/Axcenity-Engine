@@ -6,7 +6,7 @@ How the whole engine frame is measured on every host, and the baseline later wor
 
 S10k is the standard measurement scene. `axcenity-test --make-s10k <folder>` writes it as an ordinary project (`testing/src/s10k.rs`), so every host loads it through its usual path. It is built the same way every time:
 
-- **10,000 parts**: 9,000 anchored (a 440-stud floor, 8,899 grid blocks of three shapes and five heights, and 100 spinners) and 1,000 unanchored drops (balls and blocks) falling onto the middle of the grid. A script lifts 100 drops back up every second, so about the same number are always moving.
+- **10,000 parts**: 9,000 anchored (a 440-unit floor, 8,899 grid blocks of three shapes and five heights, and 100 spinners) and 1,000 unanchored drops (balls and blocks) falling onto the middle of the grid. A script lifts 100 drops back up every second, so about the same number are always moving.
 - **200 Scripts**: 100 turn a spinner every `Heartbeat`; 97 loop on `task.wait` (0.1 to 0.5 s), read a block's position and recolor it; `drops`, `sounds` and `agents` drive the rest.
 - **50 looping Sounds** (the `audio` sample's chime), **20 animated characters** (the `animation` sample's Noodle, each with an Animator) along one edge, and **10 navigation agents** walking across the grid and back every 8 seconds.
 - A SpawnLocation in a corner, so the player's and test runner's character stands clear of the grid.
@@ -17,7 +17,7 @@ The crowd scene measures the multithreaded frame (unified Phase 93). `axcenity-t
 
 ## The streaming world
 
-The streaming world measures Phase 80's frame budget: a 4 × 4 km map with world streaming on. `axcenity-test --make-streaming <folder>` writes it (`testing/src/streaming_world.rs`): **50,000 anchored parts** in Models of 8 (each Model a group in its own place, as in the player's `bench_50000_parts_streaming`), **64 ground tiles** of 500 studs, **1,000 loose crates** across the map (far physics puts them to sleep), `StreamingTargetRadius` 512 and a SpawnLocation in the middle. `tour.server.lua` moves every player's character to the next stop of a lap of the map every 5 seconds, asking for the region first with `RequestStreamAroundAsync`, so what each device has keeps changing. Run it like S10k; `--bench-clients <n>` on the server counts what streaming to `n` joined players costs, and the player's `--bench` is the host's own screen (meshes, chunks and far physics around the camera). Phase 80's criterion is the player, and the server with one joined player, inside 16.7 ms on the reference machine:
+The streaming world measures Phase 80's frame budget: a 4 × 4 km map with world streaming on. `axcenity-test --make-streaming <folder>` writes it (`testing/src/streaming_world.rs`): **50,000 anchored parts** in Models of 8 (each Model a group in its own place, as in the player's `bench_50000_parts_streaming`), **64 ground tiles** of 500 units, **1,000 loose crates** across the map (far physics puts them to sleep), `StreamingTargetRadius` 512 and a SpawnLocation in the middle. `tour.server.lua` moves every player's character to the next stop of a lap of the map every 5 seconds, asking for the region first with `RequestStreamAroundAsync`, so what each device has keeps changing. Run it like S10k; `--bench-clients <n>` on the server counts what streaming to `n` joined players costs, and the player's `--bench` is the host's own screen (meshes, chunks and far physics around the camera). Phase 80's criterion is the player, and the server with one joined player, inside 16.7 ms on the reference machine:
 
 ```text
 cargo run --release -p axcenity-testing -- --make-streaming target/streaming
@@ -32,18 +32,18 @@ The stress scenes load one workload of the performance initiative's table at thr
 | Workload | Low | Mainstream | High |
 |---|---|---|---|
 | `parts`: anchored parts in Models of 10 on a grid | 10,000 | 50,000 | 100,000 |
-| `lights`: PointLights without shadows, 16-stud range, over a floor | 100 | 400 | 1,000 |
+| `lights`: PointLights without shadows, 16-unit range, over a floor | 100 | 400 | 1,000 |
 | `bodies`: unanchored blocks in columns of ten, 1% lifted again every second | 1,000 | 4,000 | 10,000 |
 | `particles`: eight emitters' particles out at once | 100,000 | 400,000 | 1,000,000 |
 | `characters`: animation's Noodle with an Animator | 100 | 400 | 1,000 |
-| `grass`: a Wild Meadow GrassLayer over 1,024 studs of rolling terrain, drawn this many studs (`MaxDistance`) | 80 | 150 | 300 |
-| `terrain`: the same terrain bare, the grass scenes' baseline (studs across) | 1,024 | 1,024 | 1,024 |
+| `grass`: a Wild Meadow GrassLayer over 1,024 units of rolling terrain, drawn this many units (`MaxDistance`) | 80 | 150 | 300 |
+| `terrain`: the same terrain bare, the grass scenes' baseline (units across) | 1,024 | 1,024 | 1,024 |
 
 Grass's cost is its run's GPU frame minus the `terrain` run's at the same size and preset (`docs/rendering/grass.md`). High is the initiative brief's number. Particles reach their count only where they move on the GPU: on the CPU an emitter keeps at most 4,000. The server and the test runner don't draw, so lights, particles and characters cost them little; measure those in the player. Container results are in `docs/research/performance-initiative/baselines.md` (PI-8).
 
 ## The showcase (feature benchmark)
 
-The showcase measures the newer rendering features on real assets: the owner's **Overgrown Carriage** project (an overgrown train carriage with its seats, racks, ferns, ivy and leaf carpet, in a forest of the Abandoned Farmhouse's oaks, ash, saplings and bushes; a FogEffect volume of dust inside, dust motes and moths as particles, a light probe volume and wind), with what that project doesn't use yet added: six shadow-casting PointLights under the ceiling lamps (LE1's ray traced lamp shadows), a 128-stud Terrain with a pond and `Water` on (LE4, and LE5's ray traced reflections at reflection quality High or Ultra) ringed by 24 copies of the forest's own trees, and Clouds and a SunRaysEffect in Lighting. Everything added is in the Workspace's `Benchmark` Model and in Lighting; the carriage is untouched. Its assets are the owner's and aren't in this repository, so it's made on the machine that has the project:
+The showcase measures the newer rendering features on real assets: the owner's **Overgrown Carriage** project (an overgrown train carriage with its seats, racks, ferns, ivy and leaf carpet, in a forest of the Abandoned Farmhouse's oaks, ash, saplings and bushes; a FogEffect volume of dust inside, dust motes and moths as particles, a light probe volume and wind), with what that project doesn't use yet added: six shadow-casting PointLights under the ceiling lamps (LE1's ray traced lamp shadows), a 128-unit Terrain with a pond and `Water` on (LE4, and LE5's ray traced reflections at reflection quality High or Ultra) ringed by 24 copies of the forest's own trees, and Clouds and a SunRaysEffect in Lighting. Everything added is in the Workspace's `Benchmark` Model and in Lighting; the carriage is untouched. Its assets are the owner's and aren't in this repository, so it's made on the machine that has the project:
 
 ```text
 cargo run --release -p axcenity-testing -- --make-showcase target/showcase --from "<projects>/Overgrown Carriage" --view interior
@@ -149,7 +149,7 @@ Each kind of load has a scene that isolates it, measured the same way every time
 | High shadow complexity | the patches at Ultra (four 4096² cascades, 40,000–64,000 casters); `no-shadows`, `no-foliage-shadows` | `profile_project` |
 | High object count | S10k (check), `bench_10000_parts` | every host's `--bench` |
 | High-poly realistic assets | `bench_2000_mesh_parts` (2,000 × 15,500-triangle helmets), General Store Roadside (check) | render bench, player `--bench` |
-| Large terrain | General Store Roadside (960 × 1,260 studs, check), `bench_terrain_with_foliage` (2,048 studs) | player `--bench`, render bench |
+| Large terrain | General Store Roadside (960 × 1,260 units, check), `bench_terrain_with_foliage` (2,048 units) | player `--bench`, render bench |
 | Particle-heavy | `bench_particles` (up to 100,000 GPU particles) | render bench |
 | Animation-heavy | `bench_20_walking_characters`, S10k's 20 animated characters | render bench, `--bench` |
 | Crowd (multithreaded frame) | `crowd-test`, `crowd-player` (check): 200 animated characters, 2,000 bodies | every host's `--bench` |

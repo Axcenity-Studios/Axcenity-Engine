@@ -72,25 +72,25 @@ pub(super) const BLAS_TRIANGLES_PER_FRAME: u64 = 2_000_000;
 /// A mesh's BLAS unused for this many frames is freed, as meshes are.
 const FORGET_AFTER: u64 = 600;
 
-/// Swaying items further than this from the camera (studs, to the nearest
+/// Swaying items further than this from the camera (units, to the nearest
 /// point of their bounds) are traced at rest. In Overgrown Street's dense
-/// views the bending budget ran out at about 26 studs anyway, and deciding
+/// views the bending budget ran out at about 26 units anyway, and deciding
 /// each further plant's sway read 48,000 items a frame.
 pub(super) const SWAY_DISTANCE: f32 = 32.0;
 
-/// A cut-out no bigger than this (the radius of its bounds, studs) is a
+/// A cut-out no bigger than this (the radius of its bounds, units) is a
 /// small plant: ground cover, a fern, a bush.
 pub(super) const SMALL_PLANT_RADIUS: f32 = 4.0;
 
-/// How far from the camera (studs) a small plant casts a ray traced
+/// How far from the camera (units) a small plant casts a ray traced
 /// shadow, thinning out over the last [`SMALL_PLANT_SHADOW_FADE`].
 pub(super) const SMALL_PLANT_SHADOW_REACH: f32 = 55.0;
 pub(super) const SMALL_PLANT_SHADOW_FADE: f32 = 5.0;
 
-/// How far from the camera (studs) rays pass through a cut-out's holes.
+/// How far from the camera (units) rays pass through a cut-out's holes.
 pub(super) const HOLES_REACH: f32 = 60.0;
 
-/// How much of its ray traced shadow a small plant `distance` studs away
+/// How much of its ray traced shadow a small plant `distance` units away
 /// casts: all of it, then thinning to none at [`SMALL_PLANT_SHADOW_REACH`].
 pub(super) fn small_plant_shadow(distance: f32) -> f32 {
     if !reach_on("AXCENITY_NO_SMALL_PLANT_REACH", &SMALL_PLANT_OFF) {
@@ -265,7 +265,7 @@ pub struct RayTracingStats {
     /// Swaying items whose sway shows that were traced at rest this frame,
     /// for the per-frame budget: their shadows stand still while they move.
     pub bent_left_out: u32,
-    /// How far ray traced sun shadows reach this frame, in studs (0 while
+    /// How far ray traced sun shadows reach this frame, in units (0 while
     /// they're off): the ray tracing distance or the world's
     /// `ShadowDistance`, whichever is nearer.
     pub shadow_reach: u32,

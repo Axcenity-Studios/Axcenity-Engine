@@ -177,9 +177,9 @@ pub(super) fn badge(
     let capped = stats.shadow_reach > 0 && (stats.shadow_reach as f32) < reach;
     let (cap, cap_detail) = if capped {
         (
-            format!(" · shadows end at {} studs", stats.shadow_reach),
+            format!(" · shadows end at {} units", stats.shadow_reach),
             format!(
-                " Shadows (traced or not) end at {} studs: the world's Lighting \
+                " Shadows (traced or not) end at {} units: the world's Lighting \
                  ShadowDistance, which caps them whatever the ray tracing distance. Raise \
                  ShadowDistance in Lighting's properties to shadow farther.",
                 stats.shadow_reach
@@ -191,7 +191,7 @@ pub(super) fn badge(
     Some(Badge {
         text: format!("Ray tracing: {} · {seen}{cap}", effects.join(", ")),
         detail: format!(
-            "Drawing with ray tracing up to {reach} studs from the camera ({} meshes, {} \
+            "Drawing with ray tracing up to {reach} units from the camera ({} meshes, {} \
              triangles); past that the usual shadow maps and screen-space effects take \
              over.{cap_detail}{waiting} Change it in {settings}; the Profiler times each ray \
              traced pass.",
@@ -332,7 +332,7 @@ mod tests {
         assert!(reach > 150.0, "{reach}");
         let shown = badge(&on, true, true, None, false, &stats).unwrap();
         assert!(
-            shown.text.ends_with(" · shadows end at 150 studs"),
+            shown.text.ends_with(" · shadows end at 150 units"),
             "{}",
             shown.text
         );

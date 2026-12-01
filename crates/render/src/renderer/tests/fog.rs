@@ -32,7 +32,7 @@ fn pixel_at(pixels: &[u8], (x, y): (usize, usize)) -> [u8; 4] {
         .unwrap()
 }
 
-/// Green fog from 10 studs out, whole from 60.
+/// Green fog from 10 units out, whole from 60.
 fn green_distance_fog() -> Fog {
     Fog {
         color: Some([0.0, 1.0, 0.0]),
@@ -75,7 +75,7 @@ fn far_parts_fade_into_the_distance_fog_and_so_do_sprites_and_the_sky() {
     let fogged = renderer.read_pixels();
     let [r, g, ..] = pixel_at(&fogged, screen_of(&list, near));
     assert!(r > 200 && g < 10, "nearer than the start is clear: {r} {g}");
-    // Halfway from 10 to 60 studs: half the fog, in linear light.
+    // Halfway from 10 to 60 units: half the fog, in linear light.
     let [r, g, ..] = pixel_at(&fogged, screen_of(&list, middle));
     assert!(
         (150..=215).contains(&r) && (150..=215).contains(&g),
@@ -102,7 +102,7 @@ fn height_fog_hides_far_parts_and_thins_above_its_height() {
         eprintln!("skipped: no graphics adapter on this machine");
         return;
     };
-    // Two blocks as far away: one at the fog's height, one 30 studs up.
+    // Two blocks as far away: one at the fog's height, one 30 units up.
     let low = Vec3::new(-12.0, 0.0, -60.0);
     let high = Vec3::new(12.0, 30.0, -60.0);
     let mut list = list_of(vec![
@@ -124,7 +124,7 @@ fn height_fog_hides_far_parts_and_thins_above_its_height() {
     let [high_red, high_green, ..] = pixel_at(&pixels, screen_of(&list, high)).map(u16::from);
     assert!(
         low_green > 200,
-        "60 studs of thick fog: {low_red} {low_green}"
+        "60 units of thick fog: {low_red} {low_green}"
     );
     assert!(
         high_red > low_red + 60 && high_green < low_green,
@@ -178,14 +178,14 @@ fn height_fog_starts_at_its_start_distance_and_keeps_low_by_its_falloff() {
     let [fogged_red, fogged_green, ..] = pixel_at(&from_camera, screen_of(&list, near));
     assert!(
         fogged_green > 80,
-        "from the camera, 18 studs of it shows: {fogged_red} {fogged_green}"
+        "from the camera, 18 units of it shows: {fogged_red} {fogged_green}"
     );
     assert_eq!(
         pixel_at(&started, screen_of(&list, near)),
         clear_near,
         "nearer than the start is exactly as without fog"
     );
-    // 80 studs away the fog takes 50 studs' worth with the start (78% lost)
+    // 80 units away the fog takes 50 units' worth with the start (78% lost)
     // in place of 80 (91%).
     let [r0, g0, ..] = pixel_at(&from_camera, screen_of(&list, far)).map(u16::from);
     let [r1, g1, ..] = pixel_at(&started, screen_of(&list, far)).map(u16::from);
@@ -195,7 +195,7 @@ fn height_fog_starts_at_its_start_distance_and_keeps_low_by_its_falloff() {
         "less of it with the start: {r1} {g1} vs {r0} {g0}"
     );
 
-    // As far away, a block at the fog's height and one 24 studs up: a short
+    // As far away, a block at the fog's height and one 24 units up: a short
     // falloff leaves the low one as fogged and clears the high one.
     let low = Vec3::new(-12.0, 0.0, -60.0);
     let high = Vec3::new(12.0, 24.0, -60.0);
@@ -505,8 +505,8 @@ fn height_fogs_own_light_looks_the_same_in_the_open_with_volumetric_fog() {
     }
 }
 
-/// Dust filling a box from `x0` to `x1` across, 60 studs high and from 2
-/// to 60 studs in front of the camera, white and fairly thick.
+/// Dust filling a box from `x0` to `x1` across, 60 units high and from 2
+/// to 60 units in front of the camera, white and fairly thick.
 fn dust_box(x0: f32, x1: f32) -> crate::Dust {
     let middle = Vec3::new((x0 + x1) * 0.5, 0.0, -31.0);
     crate::Dust {
@@ -806,7 +806,7 @@ fn far_parts_turn_bluer_and_paler_in_the_atmospheres_air_with_no_fog() {
         level(clear_near, clear_far) <= 1,
         "{clear_near:?} {clear_far:?}"
     );
-    // 20 studs of air change nothing you'd see...
+    // 20 units of air change nothing you'd see...
     assert!(level(near, clear_near) <= 2, "{near:?} {clear_near:?}");
     // ...4000 take away more blue than red and give back the sky's light,
     // which is bluer still, so the far block turns blue.

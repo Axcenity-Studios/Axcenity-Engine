@@ -28,7 +28,7 @@ If false, it isn't drawn. True by default.
 GrassLayer.BladeHeight: number
 ```
 
-How tall a tuft of grass stands, in studs. Tussocks vary around it, and weeds, flower stalks and dead brush are sized from it. 1.4 by default.
+How tall a tuft of grass stands, in units. Tussocks vary around it, and weeds, flower stalks and dead brush are sized from it. 1.4 by default.
 
 #### BladeWidth
 
@@ -36,7 +36,7 @@ How tall a tuft of grass stands, in studs. Tussocks vary around it, and weeds, f
 GrassLayer.BladeWidth: number
 ```
 
-How wide a blade is at its foot, in studs. 0.045 by default.
+How wide a blade is at its foot, in units. 0.045 by default.
 
 #### Density
 
@@ -44,7 +44,7 @@ How wide a blade is at its foot, in studs. 0.045 by default.
 GrassLayer.Density: number
 ```
 
-Tufts a square stud where it grows fully (a tuft is several blades). Fewer are drawn far away, each one wider, so it costs about the same seen from anywhere. 12 by default.
+Tufts a square unit where it grows fully (a tuft is several blades). Fewer are drawn far away, each one wider, so it costs about the same seen from anywhere. 12 by default.
 
 #### Clumping
 
@@ -52,7 +52,7 @@ Tufts a square stud where it grows fully (a tuft is several blades). Fewer are d
 GrassLayer.Clumping: number
 ```
 
-0 to 1: how much it gathers into thick patches with bare or thin ground between, ClumpSize studs across. 0 is even all over. 0.45 by default.
+0 to 1: how much it gathers into thick patches with bare or thin ground between, ClumpSize units across. 0 is even all over. 0.45 by default.
 
 #### ClumpSize
 
@@ -60,7 +60,7 @@ GrassLayer.Clumping: number
 GrassLayer.ClumpSize: number
 ```
 
-Studs across its patches. 6 by default.
+Units across its patches. 6 by default.
 
 #### Lean
 
@@ -220,7 +220,7 @@ If true, it grows under the Terrain's water too. False by default.
 GrassLayer.MaxDistance: number
 ```
 
-How far from the camera it's drawn, in studs. 150 by default.
+How far from the camera it's drawn, in units. 150 by default.
 
 #### Seed
 

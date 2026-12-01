@@ -576,7 +576,7 @@ mod tests {
     fn the_panel_draws_a_failure_with_its_location_in_a_narrow_column() {
         let ctx = theme::test_context();
         let mut tests = GameTests::default();
-        let (walks, stands) = (case(1, "walks more than 5 studs"), case(2, "stands still"));
+        let (walks, stands) = (case(1, "walks more than 5 units"), case(2, "stands still"));
         tests.follow(RunEvent::Found {
             file: walks.file.clone(),
             tests: vec![walks.clone(), stands.clone()],

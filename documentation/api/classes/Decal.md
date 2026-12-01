@@ -8,7 +8,7 @@ description: "Inside a part: a picture (Texture) on one of its faces (Face), tin
 Instance.new("Decal")
 ```
 
-Inside a part: a picture (Texture) on one of its faces (Face), tinted by Color3 and faded by Transparency. It's stretched across the face, or repeated every StudsPerTileU by StudsPerTileV studs. It shows at every graphics quality.
+Inside a part: a picture (Texture) on one of its faces (Face), tinted by Color3 and faded by Transparency. It's stretched across the face, or repeated every StudsPerTileU by StudsPerTileV units. It shows at every graphics quality.
 
 It also has every member of [Instance](Instance.md).
 
@@ -52,7 +52,7 @@ Decal.Transparency: number
 Decal.StudsPerTileU: number
 ```
 
-Studs one copy of the picture covers across the face; it repeats to fill it. 0 (the default) stretches one copy across.
+Units one copy of the picture covers across the face; it repeats to fill it. 0 (the default) stretches one copy across.
 
 #### StudsPerTileV
 
@@ -60,5 +60,5 @@ Studs one copy of the picture covers across the face; it repeats to fill it. 0 (
 Decal.StudsPerTileV: number
 ```
 
-Studs one copy of the picture covers down the face; it repeats to fill it. 0 (the default) stretches one copy down.
+Units one copy of the picture covers down the face; it repeats to fill it. 0 (the default) stretches one copy down.
 

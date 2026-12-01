@@ -34,7 +34,7 @@ end)
 
 Tick **Spatial** on a Sound and it plays from a place in the world: it gets quieter with distance from the camera and pans left and right as you turn. The place is the part (or model part, or terrain) the Sound is inside, or its **Position** when it isn't in one. **Viewport > Overlays > Emitters** marks where sounds are in the editor.
 
-- **RollOffMinDistance** (10 studs to start) is how far it stays at full volume, and **RollOffMaxDistance** (150) where it can no longer be heard.
+- **RollOffMinDistance** (10 units to start) is how far it stays at full volume, and **RollOffMaxDistance** (150) where it can no longer be heard.
 - **RollOffMode** picks the curve: **Inverse** (natural, the default), **Linear**, **LinearSquare** (quieter sooner) or **InverseTapered** (natural, fading out smoothly at the end).
 - **SoundService.Occlusion** (on to start) muffles sounds behind walls: each anchored solid part or terrain between the sound and the camera, up to three, halves it and makes it duller. Characters and loose parts don't count.
 - A **ReverbZone** is a see-through part whose inside echoes like a room, a hall or a cave (**ReverbType**), fading in over **FadeTime** as the camera enters. It changes spatial sounds only, not music.

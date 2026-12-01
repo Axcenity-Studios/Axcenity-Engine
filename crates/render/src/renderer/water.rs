@@ -152,7 +152,7 @@ struct TracedWaterUniform {
     settings: [f32; 4],
 }
 
-/// How far a hit's shadow rays start off it, in studs.
+/// How far a hit's shadow rays start off it, in units.
 const SHADOW_LIFT: f32 = 0.05;
 
 /// Water's pipeline with ray traced reflections, and its bindings to the

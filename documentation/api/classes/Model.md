@@ -59,7 +59,7 @@ Where it turns and moves from: a part's own CFrame, or for a Model the centre of
 ```lua
 local house = workspace.House
 local where = house:GetPivot()
-house:PivotTo(where * CFrame.new(0, 0, -10)) -- move it 10 studs forward
+house:PivotTo(where * CFrame.new(0, 0, -10)) -- move it 10 units forward
 ```
 
 #### PivotTo

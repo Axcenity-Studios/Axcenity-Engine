@@ -222,7 +222,7 @@ fn a_tree_built_in_the_tab_saves_and_its_agent_chases_the_player_it_sees_in_play
         Some(&Value::Bool(true))
     );
     let gap = across(feet(game, body), feet(game, player));
-    assert!(gap <= 2.6, "the Guard is {gap} studs away");
+    assert!(gap <= 2.6, "the Guard is {gap} units away");
     assert!(
         !printed(&app)
             .iter()
