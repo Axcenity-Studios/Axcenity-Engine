@@ -3810,7 +3810,7 @@ fn show_toolbar(
             icons::USER,
             "Client blocks",
             palette.success,
-            "Runs on each player's side, like a LocalScript: it can use the keyboard and UI clicks.",
+            "Runs on each player's side, like a ClientScript: it can use the keyboard and UI clicks.",
         )
     } else {
         (
