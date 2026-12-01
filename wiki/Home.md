@@ -89,7 +89,7 @@ The engine's persistent engineering memory: what exists, why it exists, how it w
 
 | Date | Page | Change |
 |---|---|---|
-| 2026-12-01 | Architecture-Decisions/ADR-0057 | The repository ships only content it may redistribute; samples and the Humanoid template move to the default humanoid |
+| 2026-12-01 | Architecture-Decisions/ADR-0058 | The repository ships only content it may redistribute; samples and the Humanoid template move to the default humanoid |
 | 2026-12-01 | Architecture-Decisions/ADR-0055 | Axcenity's own API names landed, with Update Scripts and the content moved to them |
 | 2026-12-01 | Architecture-Decisions/ADR-0056, Architecture/Platform-Support | The player is a library each platform hosts; suspend and resume, headset views, small-GPU check (AXP1) |
 | 2026-12-01 | Architecture/Execution-Lifecycle | The player is a library (`run(Launch)`), game from a folder, a file or bytes (AXP1-C) |
