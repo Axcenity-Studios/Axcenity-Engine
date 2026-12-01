@@ -188,6 +188,8 @@ fn encode(file: &ImportFile) -> Vec<u8> {
 }
 
 fn read_import_file(project: &Path, relative: &str) -> Option<ImportFile> {
+    #[cfg(test)]
+    SIDECAR_READS.with(|reads| reads.set(reads.get() + 1));
     let bytes = fs::read(project.join(import_path(relative))).ok()?;
     serde_json::from_slice(&bytes).ok()
 }
@@ -259,6 +261,25 @@ pub fn give_asset_id(project: &Path, relative: &str) -> io::Result<Option<AssetI
         &encode_import_file(id),
     )?;
     Ok(Some(id))
+}
+
+// How many sidecars this thread read, for tests.
+#[cfg(test)]
+thread_local! {
+    pub(crate) static SIDECAR_READS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// Whether the project file `relative` is one [`id_files`] would list, if
+/// it's there: under `assets/`, outside hidden and mesh-edit folders, and
+/// of a kind that takes an ID.
+pub(crate) fn is_id_file(relative: &str) -> bool {
+    let Some(inside) = relative.strip_prefix("assets/") else {
+        return false;
+    };
+    let mut folders = inside.split('/').rev().skip(1);
+    takes_asset_id(relative)
+        && !inside.split('/').any(|name| name.starts_with('.'))
+        && !folders.any(|name| name.ends_with(MESH_EDIT_FOLDER_SUFFIX))
 }
 
 /// Every file under the project's `assets/` that takes an ID, as project
