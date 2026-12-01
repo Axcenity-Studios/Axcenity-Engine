@@ -288,7 +288,7 @@ mod tests {
                 .frame(egui::Frame::NONE)
                 .show(ui, |ui| {
                     let response = ui.allocate_rect(rect, egui::Sense::click_and_drag());
-                    let screen = viewport.screen(viewport.camera.to_render_camera(), rect);
+                    let screen = viewport.screen(viewport.render_camera(), rect);
                     result =
                         viewport.plugin_handle_input(ui, &response, &screen, handles, Some(1.0));
                 });
@@ -301,7 +301,7 @@ mod tests {
         let ctx = egui::Context::default();
         let mut viewport = Viewport::new();
         let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 720.0));
-        let screen = viewport.screen(viewport.camera.to_render_camera(), rect);
+        let screen = viewport.screen(viewport.render_camera(), rect);
         let handle = Handle {
             id: 4,
             position: axcenity_core::Vector3::new(0.0, 0.0, 0.0),

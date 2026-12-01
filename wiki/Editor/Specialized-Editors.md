@@ -71,7 +71,7 @@ Foliage T5b (2026-11-30), after Paul found Insert > Tree gave only an oak he cou
 
 ## UI Designer
 
-Lays one ScreenGui out on an artboard (`ui::layout_artboard`), with several selected, drag-to-reparent in the Hierarchy, X/Y/W/H boxes and a beginner-first inspector (usability PRs #44, #48, #52). Its Components list (`components.rs`, `component_palette.rs`) picks the ScreenGui's UI kit Theme and inserts the kit's ready-made components, each built in a world of its own and pasted as a `UiClipboard` (one undo step that also themes an unthemed ScreenGui). Its Event Graph tab compiles to the ScreenGui's `EventGraph` LocalScript ([Blocks and graphs](../Engine-Systems/Blocks-and-Graphs.md)).
+Lays one ScreenGui out on an artboard (`ui::layout_artboard`), with several selected, drag-to-reparent in the Hierarchy, X/Y/W/H boxes and a beginner-first inspector (usability PRs #44, #48, #52). Its edits change stylesheets behind it, never bringing their tab to the front; the toolbar's **CSS** button (Ctrl+Shift+C) shows the selected element's rule and goes back. Its Components list (`components.rs`, `component_palette.rs`) picks the ScreenGui's UI kit Theme and inserts the kit's ready-made components, each built in a world of its own and pasted as a `UiClipboard` (one undo step that also themes an unthemed ScreenGui). Its Event Graph tab compiles to the ScreenGui's `EventGraph` LocalScript ([Blocks and graphs](../Engine-Systems/Blocks-and-Graphs.md)).
 
 ## Terrain Studio
 

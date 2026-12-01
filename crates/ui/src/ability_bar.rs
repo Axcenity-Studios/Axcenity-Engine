@@ -10,6 +10,7 @@
 //! key's text. What the CSS leaves out comes from defaults written as CSS.
 
 use super::*;
+use crate::hud_look as look;
 use crate::prompt::{text_item, text_width};
 use crate::style::{PseudoElement, resolve_part_styles};
 use crate::widget::{paint_part, px, with_defaults};
@@ -46,9 +47,11 @@ pub fn ability_bar_items(
             let styles = with_defaults(
                 resolve_styles(world, slot.ability, stylesheets, pseudo),
                 &[
-                    ("background-color", "rgba(17, 17, 20, 0.75)".to_owned()),
-                    ("color", "#ffffff".to_owned()),
-                    ("border-radius", px(8.0)),
+                    ("background-color", look::SURFACE.to_owned()),
+                    ("color", look::TEXT.to_owned()),
+                    ("border", look::EDGE.to_owned()),
+                    ("border-radius", px(look::RADIUS)),
+                    ("font-family", look::FONT.to_owned()),
                     ("font-weight", "600".to_owned()),
                 ],
             );
@@ -175,9 +178,10 @@ fn paint_slot(
         ),
         &[
             ("font-weight", "700".to_owned()),
+            ("font-family", look::FONT.to_owned()),
             (
                 "color",
-                css_property(styles, "color").unwrap_or_else(|| "#ffffff".to_owned()),
+                css_property(styles, "color").unwrap_or_else(|| look::TEXT.to_owned()),
             ),
         ],
     );
