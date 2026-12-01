@@ -7,7 +7,7 @@
 //! Enter runs the line and Shift+Enter starts a new one. Up and Down walk
 //! the history (saved between runs) while the input is one line. Tab
 //! completes built-ins, global names, and Instance paths, children and
-//! properties (`workspace.Base` → `workspace.Ground`).
+//! properties (`workspace.Gro` → `workspace.Ground`).
 
 use axcenity_core::{InstanceId, World};
 use eframe::egui;
@@ -607,13 +607,10 @@ mod tests {
         assert_eq!(find_instance(&world, "Ground"), Some(part));
         assert_eq!(find_instance(&world, "Workspace.Ground"), Some(part));
         assert_eq!(find_instance(&world, "workspace.Ground"), Some(part));
-        assert_eq!(
-            find_instance(&world, "game.Workspace.Ground"),
-            Some(part)
-        );
+        assert_eq!(find_instance(&world, "game.Workspace.Ground"), Some(part));
         assert_eq!(find_instance(&world, "Workspace"), Some(world.workspace()));
         assert_eq!(find_instance(&world, "Nope"), None);
-        assert_eq!(find_all(&world, "base"), vec![part]);
+        assert_eq!(find_all(&world, "grou"), vec![part]);
     }
 
     #[test]
@@ -621,17 +618,17 @@ mod tests {
         let (world, _) = world();
         let globals = ["print", "pairs", "workspace", "game"];
         let names = |before: &str| complete(before, &world, &globals).candidates;
-        assert_eq!(names("workspace.Bas"), ["Ground"]);
+        assert_eq!(names("workspace.Gro"), ["Ground"]);
         assert!(names("workspace.Ground.Transp").contains(&"Transparency".to_string()));
         assert_eq!(names("print(wor"), ["workspace"]);
         assert_eq!(names("pr"), ["print", "projects"]);
         assert_eq!(names("pri"), ["print"]);
         assert_eq!(names("he"), ["help"]);
         assert_eq!(names("select Work"), ["Workspace"]);
-        assert_eq!(complete("x = workspace.Bas", &world, &globals).start, 14);
+        assert_eq!(complete("x = workspace.Gro", &world, &globals).start, 14);
 
         let mut console = Console {
-            input: "workspace.bas".into(),
+            input: "workspace.gro".into(),
             ..Console::default()
         };
         let cursor = console.complete_at(13, &world);
