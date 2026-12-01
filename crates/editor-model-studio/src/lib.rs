@@ -1069,15 +1069,9 @@ impl ModelStudio {
         self.disk_bar(ui, editable, &mut actions);
         self.toolbar(ui, models, editable, &mut actions);
         ui.separator();
+        // With none open, the editor draws its start screen below (the
+        // kit's `opener`).
         if self.doc.is_none() {
-            crate::widgets::empty_state(
-                ui,
-                icons::POLYGON,
-                "No model open",
-                "Open a model, or make a New shape, to edit it here. Edit in Model Studio on a \
-                 MeshPart or a model in Assets opens it too.",
-                None,
-            );
             return actions;
         };
 

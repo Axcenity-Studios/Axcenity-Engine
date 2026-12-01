@@ -165,6 +165,68 @@ impl Mesh {
         mesh
     }
 
+    /// A capsule along X, as long as `size.x` and as wide as the smaller of
+    /// `size.y` and `size.z`, centered on the origin: a cylinder with a half
+    /// ball on each end (a ball when it's no longer than it is wide), as
+    /// physics shapes it.
+    pub fn capsule(size: Vec3) -> Mesh {
+        let radius = size.y.min(size.z) / 2.0;
+        let reach = (size.x / 2.0 - radius).max(0.0);
+        let mut mesh = Mesh::default();
+        // Rings from the +X pole to the -X pole; the middle ring twice, once
+        // at each end of the straight part. The last column repeats the
+        // first's positions (with other uvs), and every corner of the first
+        // and last rings is exactly the pole.
+        let half = BALL_RINGS / 2;
+        let rings: Vec<(u32, f32)> = (0..=half)
+            .map(|ring| (ring, reach))
+            .chain((half..=BALL_RINGS).map(|ring| (ring, -reach)))
+            .collect();
+        let count = rings.len() as u32;
+        for (k, &(ring, shift)) in rings.iter().enumerate() {
+            let from_pole = PI * ring as f32 / BALL_RINGS as f32;
+            for segment in 0..=BALL_SEGMENTS {
+                let around = TAU * (segment % BALL_SEGMENTS) as f32 / BALL_SEGMENTS as f32;
+                let normal = match ring {
+                    0 => Vec3::X,
+                    BALL_RINGS => Vec3::NEG_X,
+                    _ => Vec3::new(
+                        from_pole.cos(),
+                        from_pole.sin() * around.cos(),
+                        from_pole.sin() * around.sin(),
+                    ),
+                };
+                let uv = Vec2::new(
+                    segment as f32 / BALL_SEGMENTS as f32,
+                    k as f32 / (count - 1) as f32,
+                );
+                mesh.push_vertex(normal * radius + Vec3::X * shift, normal, uv);
+            }
+        }
+        let row = BALL_SEGMENTS + 1;
+        for k in 0..count - 1 {
+            for segment in 0..BALL_SEGMENTS {
+                let top = k * row + segment;
+                let bottom = top + row;
+                // At the poles one triangle of each square has no area.
+                if k > 0 {
+                    mesh.push_triangle([top, bottom + 1, top + 1]);
+                }
+                if k < count - 2 {
+                    mesh.push_triangle([top, bottom, bottom + 1]);
+                }
+            }
+        }
+        if reach == 0.0 {
+            // No straight part: the doubled middle ring's strip is flat.
+            mesh.triangles.retain(|t| {
+                let [a, b, c] = t.corners.map(|k| mesh.positions[k as usize]);
+                (b - a).cross(c - a).length_squared() > 0.0
+            });
+        }
+        mesh
+    }
+
     /// A cylinder along X, as long as `size.x` and as wide as the smaller of
     /// `size.y` and `size.z`, centered on the origin. Smooth sides, flat ends.
     pub fn cylinder(size: Vec3) -> Mesh {

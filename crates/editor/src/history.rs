@@ -339,6 +339,19 @@ pub struct Changed {
     pub after: Snapshot,
 }
 
+/// Drops a step that can't be redone any more. An undone insert left its
+/// Instance out of the tree, and with the step gone nothing can bring it
+/// back, so it's destroyed.
+fn forget(world: &mut World, step: Step) {
+    if let StepKind::Tree(moves) | StepKind::Files { moves, .. } | StepKind::Blobs { moves, .. } =
+        step.kind
+    {
+        for made in moves.iter().filter(|step| step.before.is_none()) {
+            let _ = world.destroy(made.id);
+        }
+    }
+}
+
 #[derive(Debug, Default)]
 pub struct History {
     undo: Vec<Step>,
@@ -620,6 +633,19 @@ impl History {
         texts: Vec<TextChange>,
         moves: Vec<Move>,
     ) {
+        self.record_files_tree_and_properties(world, label, texts, moves, Vec::new());
+    }
+
+    /// [`Self::record_files_and_tree`], with property changes made in the
+    /// same action (already done) in the same step.
+    pub fn record_files_tree_and_properties(
+        &mut self,
+        world: &mut World,
+        label: String,
+        texts: Vec<TextChange>,
+        moves: Vec<Move>,
+        properties: Vec<PropertyEdit>,
+    ) {
         let texts: Vec<_> = texts
             .into_iter()
             .filter(|text| text.before != text.after)
@@ -628,7 +654,11 @@ impl History {
             .into_iter()
             .filter(|step| step.before != step.after)
             .collect();
-        if texts.is_empty() && moves.is_empty() {
+        let properties: Vec<_> = properties
+            .into_iter()
+            .filter(|edit| edit.before != edit.after)
+            .collect();
+        if texts.is_empty() && moves.is_empty() && properties.is_empty() {
             return;
         }
         self.seal();
@@ -637,7 +667,7 @@ impl History {
             label,
             StepKind::Files {
                 texts,
-                properties: Vec::new(),
+                properties,
                 moves,
             },
         );
@@ -910,14 +940,7 @@ impl History {
         // An undone insert left its Instance out of the tree. With the step
         // gone, nothing can bring it back, so destroy it.
         for step in self.redo.drain(..) {
-            if let StepKind::Tree(moves)
-            | StepKind::Files { moves, .. }
-            | StepKind::Blobs { moves, .. } = step.kind
-            {
-                for made in moves.iter().filter(|step| step.before.is_none()) {
-                    let _ = world.destroy(made.id);
-                }
-            }
+            forget(world, step);
         }
         let number = self.next_number();
         self.undo.push(Step {
@@ -931,6 +954,23 @@ impl History {
     /// Ends the current gesture, so the next change starts a new step.
     pub fn seal(&mut self) {
         self.open = None;
+    }
+
+    /// Takes back the step the open gesture (a drag) has been adding to, as
+    /// if it had never been made: its "before" values go back, and it can't
+    /// be redone. Returns what [`History::undo`] does, or `None` if no
+    /// gesture was open.
+    pub fn cancel_open(&mut self, world: &mut World) -> Option<Restored> {
+        let open = self.open?;
+        if self.top_number() != open {
+            self.seal();
+            return None;
+        }
+        let restored = self.undo(world)?;
+        if let Some(step) = self.redo.pop() {
+            forget(world, step);
+        }
+        Some(restored)
     }
 
     /// True while a gesture (a drag, typing a name) is still adding to the

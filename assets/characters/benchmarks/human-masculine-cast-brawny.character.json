@@ -1,0 +1,26 @@
+{
+  "format_version": 2,
+  "name": "human-masculine-cast-brawny",
+  "base": "axcenity/human",
+  "parameters": {
+    "back_muscle": 0.6,
+    "calf_muscle_left": 0.6,
+    "calf_muscle_right": 0.6,
+    "chest_muscle": 0.8,
+    "forearm_muscle_left": 0.6,
+    "forearm_muscle_right": 0.6,
+    "frame": 0,
+    "shoulder_muscle_left": 0.6,
+    "shoulder_muscle_right": 0.6,
+    "thigh_muscle_left": 0.6,
+    "thigh_muscle_right": 0.6,
+    "torso_taper": 0.5,
+    "upper_arm_muscle_left": 0.7,
+    "upper_arm_muscle_right": 0.7
+  },
+  "items": [
+    {
+      "id": "axcenity/human-boxer-briefs"
+    }
+  ]
+}

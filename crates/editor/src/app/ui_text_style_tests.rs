@@ -361,14 +361,25 @@ fn selected_text_in_the_typing_box_is_wrapped_in_rich_text_tags() {
     let _ = std::fs::remove_dir_all(&folder);
 }
 
-/// The text of the rule written exactly as `selector` in `css`, between its braces.
+/// The text of the rule written as `selector` in `css`, between its braces:
+/// a flat rule, or a state or part nested in its element's rule as
+/// `&:hover`. A rule's own declarations stop at its first nested rule.
 fn rule_text<'a>(css: &'a str, selector: &str) -> &'a str {
-    let start = css
-        .find(&format!("{selector} {{"))
-        .unwrap_or_else(|| panic!("{selector} in:\n{css}"));
+    let start = css.find(&format!("{selector} {{")).or_else(|| {
+        let colon = selector.find(':')?;
+        let parent = css.find(&format!("{} {{", &selector[..colon]))?;
+        let nested = css[parent..].find(&format!("&{} {{", &selector[colon..]))?;
+        Some(parent + nested)
+    });
+    let start = start.unwrap_or_else(|| panic!("{selector} in:\n{css}"));
     let open = start + css[start..].find('{').unwrap() + 1;
-    let close = open + css[open..].find('}').unwrap();
-    &css[open..close]
+    let close = open + css[open..].find(['{', '}']).unwrap();
+    let own = &css[open..close];
+    // Up to the nested rule's selector, if one starts here.
+    match css[close..].starts_with('{') {
+        true => &own[..own.trim_end().rfind('\n').unwrap_or(0)],
+        false => own,
+    }
 }
 
 #[test]

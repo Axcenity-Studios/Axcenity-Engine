@@ -24,6 +24,7 @@
 //! - `advisor.rs` — the Performance Advisor's analysis, its fixes and the Play test it watches
 
 mod advisor;
+mod animation_list;
 mod animator_inspector;
 mod asset_fixes;
 mod asset_refs;
@@ -32,6 +33,7 @@ mod autorecover;
 mod behavior_trees;
 mod block_undo;
 mod branding;
+mod cameras;
 mod character_round_trip;
 mod character_studio;
 mod character_workspace;
@@ -55,7 +57,9 @@ mod environment;
 mod files;
 mod find_in_scripts;
 mod floating;
+mod game_menu_kit;
 mod game_tests;
+mod game_window;
 mod graphics_benchmark;
 pub(crate) mod import_presets;
 mod input_settings;
@@ -73,6 +77,7 @@ mod movie;
 mod native_menu;
 mod nav_overlay;
 mod open;
+mod openers;
 mod people_history;
 mod plugins;
 mod prefabs;
@@ -159,6 +164,7 @@ use crate::import_dialog::ImportDialog;
 use crate::layout::{self, Layout, Pane};
 use crate::loading::{self, Loading};
 use crate::output::Output;
+use crate::play::window::{GameWindow, PlayWindow};
 use crate::play::{self, Crash, GameKeys, Play, PlaySettings};
 use crate::profiler::Profiler;
 use crate::properties::{self, Edit};
@@ -342,6 +348,17 @@ pub struct EditorApp {
     /// Play's clients and emulated network (Phase 64 and 67), kept until
     /// the editor closes.
     play_settings: PlaySettings,
+    /// Where Play shows the game (the ribbon's Play menu), remembered
+    /// between runs (`play/window.rs`).
+    play_window: PlayWindow,
+    /// The game's own window while this Play shows in one.
+    game_window: Option<GameWindow>,
+    /// The game window's keyboard from its last frame, for the next game
+    /// frame.
+    game_window_keys: Option<play::window::WindowKeys>,
+    /// The Scene View is being drawn into the game's own window, which
+    /// shows only the game (`scene_pane`).
+    drawing_game_window: bool,
     /// The debugger's watch expressions (roadmap G6).
     watches: crate::watches::Watches,
     /// A button clicked in the viewport, delivered on the next Play frame.
@@ -473,6 +490,9 @@ pub struct EditorApp {
     recent: Vec<ProjectLink>,
     /// The script tabs closed last in each project, for the welcome page.
     recent_tabs: welcome::RecentTabs,
+    /// The editor tabs' start screens: what each edited lately, per
+    /// project, and the objects found for them (`app/openers.rs`).
+    openers: openers::Openers,
     /// The start screen's thumbnails, search and dialogs.
     start: StartScreen,
     /// The project's picture being drawn on its thread, if one was asked for.
@@ -523,6 +543,8 @@ pub struct EditorApp {
     /// Boxed: two worlds of its own would make every `EditorApp` on the
     /// stack much bigger.
     object_viewer: Box<axcenity_editor_tools::object_viewer::ObjectViewer>,
+    /// The Tree Studio tab (`tree_studio.rs`).
+    tree_studio: Box<crate::tree_studio::TreeStudio>,
     /// The Effect tab (roadmap R17.3).
     effect_editor: Box<crate::effect_editor::EffectEditor>,
     /// The Character Studio tab (facial animation F6).
@@ -547,6 +569,8 @@ pub struct EditorApp {
     terrain: TerrainStudio,
     /// Environment Weather Inspector state (custom profiles & surface mask brush).
     weather_ui: crate::weather_inspector::WeatherInspectorState,
+    /// The Camera the Scene view looks through (`cameras.rs`).
+    look_through: Option<cameras::LookThrough>,
     /// The environment presets' names and the Properties panel's
     /// Environment presets section (`environment_presets.rs`).
     environment_presets: crate::environment_presets::EnvironmentPresets,
@@ -651,6 +675,8 @@ struct RibbonClicks {
     insert_script: Option<ClassName>,
     /// UI ▸ Controls: the ready-made controls menu.
     insert_controls: bool,
+    /// UI ▸ Game Menu: the templates' game menu kit.
+    insert_game_menu: bool,
     import: bool,
     /// Model ▸ Constraints ▸ Weld.
     weld: bool,
@@ -665,6 +691,8 @@ struct RibbonClicks {
     fill_probes: bool,
     check_assets: bool,
     play: bool,
+    /// The Play menu's pick: where Play shows the game.
+    play_in: Option<crate::play::window::PlayWindow>,
     /// Run without a player (roadmap G14).
     run: bool,
     stop: bool,
@@ -689,6 +717,8 @@ struct DockViewer<'a> {
 impl DockViewer<'_> {
     fn draw_pane(&mut self, ui: &mut egui::Ui, pane: Pane) {
         match pane {
+            // While the game plays in its own window, the Scene View says so.
+            Pane::Scene if self.app.game_window_shown() => self.app.game_window_placeholder(ui),
             Pane::Scene => *self.viewport = self.app.scene_pane(ui, self.render_state),
             Pane::Welcome => self.app.welcome_pane(ui),
             Pane::Explorer => self.app.explorer_pane(ui),
@@ -720,6 +750,7 @@ impl DockViewer<'_> {
             Pane::Tests => self.app.tests_pane(ui),
             Pane::Plugins => self.app.plugins_pane(ui),
             Pane::ModelStudio => self.app.model_studio_pane(ui, self.render_state),
+            Pane::TreeStudio => self.app.tree_studio_pane(ui, self.render_state),
             Pane::ObjectViewer => {
                 self.app
                     .object_viewer
@@ -918,6 +949,7 @@ const LAYOUT_KEY: &str = "panel layout";
 const RIBBON_TABS_KEY: &str = "ribbon tabs";
 const LIGHT_CONES_KEY: &str = "light cones";
 const VIEW_CUBE_KEY: &str = "view cube";
+const PLAY_WINDOW_KEY: &str = "play window";
 const RAY_BADGE_KEY: &str = "ray tracing badge";
 const AI_CONNECTIONS_KEY: &str = "ai connections";
 const GRID_KEY: &str = "grid";
@@ -1124,6 +1156,10 @@ impl EditorApp {
             dragged_parts: Vec::new(),
             play: None,
             play_settings: PlaySettings::default(),
+            play_window: PlayWindow::default(),
+            game_window: None,
+            game_window_keys: None,
+            drawing_game_window: false,
             watches: crate::watches::Watches::default(),
             pending_ui_activation: None,
             pending_ui_events: Vec::new(),
@@ -1181,6 +1217,7 @@ impl EditorApp {
             cover_settling: loading::Settling::default(),
             recent: Vec::new(),
             recent_tabs: welcome::RecentTabs::default(),
+            openers: openers::Openers::default(),
             start: StartScreen::default(),
             thumbnail: None,
             thumbnail_wanted: None,
@@ -1203,6 +1240,7 @@ impl EditorApp {
             sequencer: Default::default(),
             model_studio: Default::default(),
             object_viewer: Default::default(),
+            tree_studio: Default::default(),
             effect_editor: Default::default(),
             character_studio: Default::default(),
             character_workspace: None,
@@ -1214,6 +1252,7 @@ impl EditorApp {
             ui_designer: UiDesigner::default(),
             terrain: TerrainStudio::default(),
             weather_ui: crate::weather_inspector::WeatherInspectorState::default(),
+            look_through: None,
             environment_presets: Default::default(),
             scatter: Default::default(),
             layout: Layout::default(),
@@ -1343,6 +1382,9 @@ impl EditorApp {
                 self.steam_sdk = text;
             }
             self.view_cube = storage.get_string(VIEW_CUBE_KEY).as_deref() != Some("off");
+            if let Some(text) = storage.get_string(PLAY_WINDOW_KEY) {
+                self.play_window = PlayWindow::from_text(&text);
+            }
             self.viewport_bar = storage.get_string(VIEWPORT_BAR_KEY).as_deref() != Some("off");
             self.ray_badge = storage.get_string(RAY_BADGE_KEY).as_deref() != Some("off");
             self.ai.allowed = storage.get_string(AI_CONNECTIONS_KEY).as_deref() == Some("on");
@@ -1386,6 +1428,9 @@ impl EditorApp {
                 storage.get_string(OVERLAY_SKELETONS_KEY).as_deref() == Some("on");
             if let Some(text) = storage.get_string(welcome::RecentTabs::KEY) {
                 self.recent_tabs = welcome::RecentTabs::from_text(&text);
+            }
+            if let Some(text) = storage.get_string(openers::RecentEdits::KEY) {
+                self.openers.recent = openers::RecentEdits::from_text(&text);
             }
             if let Some(text) = storage.get_string(CONSOLE_HISTORY_KEY) {
                 self.console.load_history(&text);
@@ -1500,6 +1545,7 @@ impl eframe::App for EditorApp {
         storage.set_string(STEAM_SDK_KEY, self.steam_sdk.clone());
         let cube = if self.view_cube { "on" } else { "off" };
         storage.set_string(VIEW_CUBE_KEY, cube.to_owned());
+        storage.set_string(PLAY_WINDOW_KEY, self.play_window.to_text().to_owned());
         let bar = if self.viewport_bar { "on" } else { "off" };
         storage.set_string(VIEWPORT_BAR_KEY, bar.to_owned());
         let badge = if self.ray_badge { "on" } else { "off" };
@@ -1562,6 +1608,7 @@ impl eframe::App for EditorApp {
         );
         storage.set_string(CONSOLE_HISTORY_KEY, self.console.history_text());
         storage.set_string(welcome::RecentTabs::KEY, self.recent_tabs.to_text());
+        storage.set_string(openers::RecentEdits::KEY, self.openers.recent.to_text());
         storage.set_string(
             command_palette::RECENT_COMMANDS_KEY,
             self.palette.recent_text(),
@@ -1937,6 +1984,7 @@ impl EditorApp {
         }
         self.generate_frame();
         self.palette_frame(ctx);
+        self.css_shortcut(ctx);
         if !studio {
             self.shortcuts(ctx);
         }
@@ -1957,6 +2005,9 @@ impl EditorApp {
             // Outside Play the console starts over.
             self.type_dev_console(&[], false);
         }
+        // The game window's keys from its last frame (dropped while paused,
+        // as the editor window's are).
+        let window_keys = self.game_window_keys.take();
         if self.playing() && !self.paused() {
             let now = Instant::now();
             let seconds = self
@@ -1967,15 +2018,28 @@ impl EditorApp {
             // Keys go to LocalScripts, unless a text box is being typed in.
             // (Read inside `input`, then used outside it: see the deadlock
             // trap in the crate's CLAUDE.md.)
-            let (events, modifiers, focused) =
-                ctx.input(|input| (input.events.clone(), input.modifiers, input.focused));
+            // With the game in its own window, the keys are that window's.
+            let (events, modifiers, focused, widget_keyboard) =
+                match window_keys.filter(|_| self.game_window_shown()) {
+                    Some(keys) => (
+                        keys.events,
+                        keys.modifiers,
+                        keys.focused,
+                        keys.widget_has_keyboard,
+                    ),
+                    None => {
+                        let (events, modifiers, focused) = ctx
+                            .input(|input| (input.events.clone(), input.modifiers, input.focused));
+                        (events, modifiers, focused, ctx.egui_wants_keyboard_input())
+                    }
+                };
             // F9 opens the Developer Console, which then has the keys.
-            let console = self.type_dev_console(&events, ctx.egui_wants_keyboard_input());
-            self.type_chat(&events, ctx.egui_wants_keyboard_input() || console);
+            let console = self.type_dev_console(&events, widget_keyboard);
+            self.type_chat(&events, widget_keyboard || console);
             let typing = self.focused_text.is_some()
                 || self.chat_typing.is_some()
                 || console
-                || ctx.egui_wants_keyboard_input();
+                || widget_keyboard;
             if let Some(id) = self.focused_text
                 && let Some(session) = &mut self.play
             {
@@ -2044,7 +2108,13 @@ impl EditorApp {
             .map_or((axcenity_core::MouseBehavior::Default, true), |play| {
                 play.mouse()
             });
-        self.viewport.hold_cursor(ctx, mouse);
+        // In the window the game shows in.
+        let cursor_window = self
+            .game_window
+            .as_ref()
+            .filter(|_| self.game_window_shown())
+            .map_or(egui::ViewportId::ROOT, GameWindow::viewport_id);
+        self.viewport.hold_cursor(ctx, mouse, cursor_window);
         // The LOD Inspector's preview lasts while it's open on the part.
         if let Some((id, _)) = self.lod_preview
             && (self.selected != Some(id) || !self.layout.is_open(Pane::LodInspector))
@@ -2160,6 +2230,10 @@ impl EditorApp {
             }
             self.after_main_dock(ctx);
             self.floating_windows(ctx, render_state, &palette);
+            // Play in its own window: the game's viewport is drawn there.
+            if let Some(game) = self.game_window_frame(ctx, render_state) {
+                output = game;
+            }
             if let Some(command) = self.pending_command.take() {
                 self.run_console_command(&command);
                 // The panels were drawn before it ran.
@@ -2277,6 +2351,10 @@ impl EditorApp {
         }
         if let Some(edit) = output.ui_drag {
             self.apply_ui_drag(edit);
+            ctx.request_repaint();
+        }
+        if output.drag_cancelled {
+            self.cancel_drag();
             ctx.request_repaint();
         }
         if let Some(rect) = self.viewport_rect {
@@ -2415,6 +2493,8 @@ mod building_tests;
 #[cfg(test)]
 mod camera_tests;
 #[cfg(test)]
+mod character_posing_tests;
+#[cfg(test)]
 mod constraint_tests;
 #[cfg(test)]
 mod data_table_tests;
@@ -2447,6 +2527,8 @@ mod import_preset_tests;
 #[cfg(test)]
 mod imported_clip_tests;
 #[cfg(test)]
+mod insert_place_tests;
+#[cfg(test)]
 mod joint_tests;
 #[cfg(test)]
 mod layers_tests;
@@ -2464,6 +2546,8 @@ mod navigation_tests;
 mod object_script_tests;
 #[cfg(test)]
 mod open_tests;
+#[cfg(test)]
+mod opener_tests;
 #[cfg(test)]
 mod palette_tests;
 #[cfg(test)]
@@ -2549,6 +2633,8 @@ mod team_board_tests;
 mod team_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod ui_components_tests;
 #[cfg(test)]
 mod ui_designer_menu_tests;
 #[cfg(test)]

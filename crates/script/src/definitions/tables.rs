@@ -1510,9 +1510,19 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
                 ty: "boolean",
                 doc: "If true, UI motion that's only for looks happens at once: CSS transitions, tweens of UI elements, and the Animations and AnimationTracks playing on them jump to where they end (a looping one holds its first frame). Events such as Completed and Stopped still fire.",
             },
+            Field {
+                name: "MenuIsOpen",
+                ty: "boolean",
+                doc: "Set by a game menu's LocalScript while it's open (the templates' GameMenu does): the cursor is free and shown, the character stands still, ProximityPrompts, the hotbar, chat and leaderboard hide, and input reaches the game's scripts with gameProcessedEvent true. This device only; LocalScripts only.",
+            },
         ],
         operators: &[],
-        methods: &[],
+        methods: &[Function {
+            name: "LeaveGame",
+            doc: "Ends the game on this device, as a menu's Leave or Quit button does: the player closes (a joined player leaves the server), and the editor stops Play. LocalScripts only.",
+            params: &[],
+            returns: "()",
+        }],
     },
     ValueType {
         class: "UserGameSettings",
@@ -1549,9 +1559,24 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
                 doc: "Dynamic resolution: a frame rate (20 to 360) the render scale moves to hold, between 50% and 100% unless the player's settings say otherwise, while the GPU is what holds frames back. nil turns it off (the default). Needs a GPU that can time its frames.",
             },
             Field {
+                name: "DynamicResolutionMinScale",
+                ty: "number",
+                doc: "The lowest render scale dynamic resolution may drop to, from 0.5 to 2 in steps of 0.05 (0.5 unless set). Can only be set while dynamic resolution is on (DynamicResolutionFrameRate isn't nil); nil goes back to 0.5. It's never above DynamicResolutionMaxScale.",
+            },
+            Field {
+                name: "DynamicResolutionMaxScale",
+                ty: "number",
+                doc: "The highest render scale dynamic resolution may rise to, from 0.5 to 2 in steps of 0.05 (1 unless set). Can only be set while dynamic resolution is on (DynamicResolutionFrameRate isn't nil); nil goes back to 1.",
+            },
+            Field {
                 name: "TextureQuality",
                 ty: "EnumTextureQuality",
                 doc: "How sharp surface textures are: Full, Half or Quarter of their width and height. Full also keeps them sharp where a surface is seen at a glancing angle (4× anisotropic filtering).",
+            },
+            Field {
+                name: "TextureBudget",
+                ty: "number",
+                doc: "The most GPU memory textures may take, in megabytes (16 to 65536): over it, the least recently drawn surface textures lose their largest mips. Reads as the override or the preset's (256 at Low, 512 at Medium, 1024 at High, 2048 at Ultra); without an override a card with more memory may keep more. nil goes back to the preset's.",
             },
             Field {
                 name: "AntiAliasing",
@@ -1572,6 +1597,21 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
                 name: "ContactShadows",
                 ty: "boolean",
                 doc: "Short shadows found on screen for the small gaps the shadow maps miss, such as under a part resting on the floor. On at High and Ultra.",
+            },
+            Field {
+                name: "ShadowLOD",
+                ty: "boolean",
+                doc: "Whether the farthest shadow cascade draws each caster at the level of detail its size in that map calls for, not the camera's, which saves time with many trees. On at every preset.",
+            },
+            Field {
+                name: "ScreenSpaceReflections",
+                ty: "boolean",
+                doc: "Whether smooth and wet surfaces reflect what's on the screen. On at High and Ultra.",
+            },
+            Field {
+                name: "CameraReflectionProbe",
+                ty: "boolean",
+                doc: "Whether a reflection probe follows the camera, one face a frame, so a canopy or an eave darkens reflections where no ReflectionProbe's box is. Needs ReflectionQuality Medium or more. On at Ultra.",
             },
             Field {
                 name: "RealtimeGI",
@@ -1629,6 +1669,16 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
                 doc: "How a MotionBlurEffect streaks what moves: Off, Low (8 samples per pixel) or High (16). Off at Low, Low at Medium, High above.",
             },
             Field {
+                name: "DisplayMode",
+                ty: "EnumDisplayMode",
+                doc: "How the game's window shows: Windowed (a window with a title bar), Fullscreen (the whole screen, in the display's own mode where the system allows it) or Borderless (a borderless window filling the screen, so switching away is instant). The player applies a change at once and keeps it for this computer. Nil goes back to Windowed. Only where DisplayModeSupported.",
+            },
+            Field {
+                name: "DisplayModeSupported",
+                ty: "boolean",
+                doc: "Read only. Whether DisplayMode does anything here: true in a built game's player, false in the editor's Play, whose window the editor's Play button chooses.",
+            },
+            Field {
                 name: "HardwareRayTracing",
                 ty: "boolean",
                 doc: "Whether the GPU is opened with hardware ray tracing, which every RayTraced setting needs. Off unless the player or the game turned it on (a project can make it the default on GPUs that can, in Settings > This project). A change is saved at once but takes effect at the game's next start: compare with RayTracingActive to tell the player to restart. Nil goes back to the default.",
@@ -1647,6 +1697,16 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
                 name: "RayTracedShadows",
                 ty: "EnumRayTracedShadows",
                 doc: "Hardware ray traced sun shadows: Off, Low (1 ray per pixel), Medium (2) or High (4). Off at every preset. With Hardware ray tracing off (the player's setting) or on a GPU that can't ray trace, it reads as chosen but the shadow maps are drawn. Lighting's ShadowSoftness still sets how soft they are.",
+            },
+            Field {
+                name: "RayTracedShadowResolution",
+                ty: "EnumRayTracedShadowResolution",
+                doc: "How many pixels ray traced sun shadows trace from: Half (one of each 2 × 2, about a quarter of the rays; every preset) or Full (sharper edges, much slower).",
+            },
+            Field {
+                name: "RayTracingDistance",
+                ty: "number",
+                doc: "How far from the camera ray traced effects see, in studs (50 to 5000): farther items are left out of the ray traced scene. 150 at Low, 250 at Medium, 400 at High, 800 at Ultra. nil goes back to the preset's.",
             },
             Field {
                 name: "RayTracedAmbientOcclusion",
@@ -1711,6 +1771,96 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
                 doc: "Stops it where it is, and fires Completed with `Enum.PlaybackState.Cancelled`. Playing it again starts over from there.",
                 params: &[],
                 returns: "()",
+            },
+        ],
+    },
+    ValueType {
+        class: "ProgressTracker",
+        doc: "Work being done, counted out of a total or as named steps, from a ProgressBar's `Track` or `Watch`. Every bar following it shows how far it's got by itself, and a TextLabel given to `Track` says the step: `local loading = bar:Track({\"Map\", \"Sounds\"}, status)`. Pass it to another bar's `Track` for both to follow it.",
+        fields: &[
+            Field {
+                name: "Done",
+                ty: "number",
+                doc: "How much is done (read-only: use Set, Advance or Begin).",
+            },
+            Field {
+                name: "Total",
+                ty: "number",
+                doc: "How much there is to do; 0 while it isn't known, and the bars following it show an indeterminate animation (read-only).",
+            },
+            Field {
+                name: "Fraction",
+                ty: "number",
+                doc: "Done over Total, from 0 to 1 (read-only).",
+            },
+            Field {
+                name: "Step",
+                ty: "string",
+                doc: "The name of the step under way, or \"\" (read-only).",
+            },
+            Field {
+                name: "Finished",
+                ty: "boolean",
+                doc: "True once it's completed or failed; after that, Set, Advance and Begin do nothing (read-only).",
+            },
+            Field {
+                name: "Error",
+                ty: "string",
+                doc: "Why it failed, or \"\" (read-only).",
+            },
+            Field {
+                name: "Changed",
+                ty: "Signal",
+                doc: "Fires each time it moves, with how far and the step: `function(fraction, step) ... end`.",
+            },
+            Field {
+                name: "Completed",
+                ty: "Signal",
+                doc: "Fires once, when Done reaches Total or Complete is called.",
+            },
+            Field {
+                name: "Failed",
+                ty: "Signal",
+                doc: "Fires once, when Fail is called or a step of Run errors, with why: `function(message) ... end`.",
+            },
+        ],
+        operators: &[],
+        methods: &[
+            Function {
+                name: "Set",
+                doc: "Sets how much is done, and the total if given. Reaching the total completes it.",
+                params: &[("done", "number"), ("total?", "number")],
+                returns: "()",
+            },
+            Function {
+                name: "Advance",
+                doc: "Counts `amount` more done (1 if left out). Reaching the total completes it.",
+                params: &[("amount?", "number")],
+                returns: "()",
+            },
+            Function {
+                name: "Begin",
+                doc: "Starts the step named `step`: it's shown on the label, and when it's one of the names given to Track, the steps before it count as done.",
+                params: &[("step", "string")],
+                returns: "()",
+            },
+            Function {
+                name: "Complete",
+                doc: "Finishes it: the bars fill, the label says Done and Completed fires. Does nothing once finished.",
+                params: &[],
+                returns: "()",
+            },
+            Function {
+                name: "Fail",
+                doc: "Stops it where it is: the label shows `message` and Failed fires. Does nothing once finished.",
+                params: &[("message?", "string")],
+                returns: "()",
+            },
+            Function {
+                name: "Run",
+                doc: "Runs `work` in order, each function given the tracker, counting one step done after each: a function, a list of functions, or a list of `{name, function}` pairs whose names are shown as each starts. A step that errors fails the tracker and stops there. Returns true when every step ran, else false and why: `local ok, why = loading:Run({{\"Map\", loadMap}, {\"Sounds\", loadSounds}})`.",
+                params: &[("work", "((ProgressTracker) -> ()) | {any}")],
+                returns: "(boolean, string?)",
             },
         ],
     },
@@ -2187,7 +2337,7 @@ const CENTER_OF_MASS_DOC: &str =
 const CURRENT_PHYSICAL_DOC: &str = "The physical properties in use: `CustomPhysicalProperties`, or its Material's when that's nil. Read-only.";
 const PIVOT_TO_DOC: &str = "Moves and turns it so its pivot is at `target`. A Model's parts all move together and keep their places relative to each other.";
 
-const UNION_ASYNC_DOC: &str = "Joins the part and `parts` into one solid and returns it as a new UnionOperation (its Parent is nil), with this part's look and physics. NegateOperations among `parts` are cut out. The work runs in the background and the script waits for it. Errors, saying why, if a part isn't a closed solid (a Capsule, or a model with holes). `options.CollisionFidelity` sets the union's.";
+const UNION_ASYNC_DOC: &str = "Joins the part and `parts` into one solid and returns it as a new UnionOperation (its Parent is nil), with this part's look and physics. NegateOperations among `parts` are cut out. The work runs in the background and the script waits for it. Parts, MeshParts and unions can be mixed, imported models with holes included; each face keeps its part's look. Errors, saying why, if a part's model can't be loaded. `options.CollisionFidelity` sets the union's.";
 const SUBTRACT_ASYNC_DOC: &str = "Cuts every one of `parts` out of the part and returns what's left as a new UnionOperation (its Parent is nil), with this part's look and physics: a crater where a ball was. The work runs in the background and the script waits for it. Errors, saying why, if a part isn't a closed solid or nothing is left. `options.CollisionFidelity` sets the union's.";
 const INTERSECT_ASYNC_DOC: &str = "Keeps only where the part and all of `parts` overlap, as a new UnionOperation (its Parent is nil), with this part's look and physics. The work runs in the background and the script waits for it. Errors, saying why, if a part isn't a closed solid or they don't overlap. `options.CollisionFidelity` sets the union's.";
 
@@ -3150,6 +3300,53 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         },
     ),
     (
+        ClassName::ProgressBar,
+        Function {
+            name: "Track",
+            doc: "Makes the bar follow work and returns its ProgressTracker: `steps` is a total (`bar:Track(10)`), a list of step names (`bar:Track({\"Map\", \"Sounds\", \"Players\"})`), nothing while the total isn't known (the bar is Indeterminate until it is), or another tracker, to follow that one too. `label`, a TextLabel or TextButton, shows the step and how far (\"Sounds… 50%\"), then Done, or why it failed. The bar's Value goes from its MinValue to its MaxValue. It stops following whatever it followed before.",
+            params: &[
+                ("steps?", "number | {string} | ProgressTracker"),
+                ("label?", "Instance"),
+            ],
+            returns: "ProgressTracker",
+        },
+    ),
+    (
+        ClassName::ProgressBar,
+        Function {
+            name: "Bind",
+            doc: "Makes the bar show a number property of `instance` and keep showing it as it changes, and with `maxProperty` take its MaxValue from another: `bar:Bind(humanoid, \"Health\", \"MaxHealth\")`, `bar:Bind(player.leaderstats.XP, \"Value\")`. It stops following whatever it followed before.",
+            params: &[
+                ("instance", "Instance"),
+                ("property", "string"),
+                ("maxProperty?", "string"),
+            ],
+            returns: "()",
+        },
+    ),
+    (
+        ClassName::ProgressBar,
+        Function {
+            name: "Watch",
+            doc: "Makes the bar fill a step each time `event` fires, full after `count` times, and returns the ProgressTracker counting them: `bar:Watch(remote.OnClientEvent, 5)`. `label` shows how far, as with Track. It stops listening once full.",
+            params: &[
+                ("event", "Signal"),
+                ("count", "number"),
+                ("label?", "Instance"),
+            ],
+            returns: "ProgressTracker",
+        },
+    ),
+    (
+        ClassName::ProgressBar,
+        Function {
+            name: "Unbind",
+            doc: "Stops the bar following what Track, Bind or Watch gave it; it stays where it is.",
+            params: &[],
+            returns: "()",
+        },
+    ),
+    (
         ClassName::Lighting,
         Function {
             name: "StopPresetTransition",
@@ -3480,6 +3677,264 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         },
     ),
     (
+        ClassName::Terrain,
+        Function {
+            name: "GetHeightAt",
+            doc: "The ground's height (world Y) under `position`'s X and Z, blended between samples as it's drawn and collided with. nil off the terrain or over a hole.",
+            params: &[("position", "Vector3")],
+            returns: "number?",
+        },
+    ),
+    (
+        ClassName::Terrain,
+        Function {
+            name: "GetNormalAt",
+            doc: "The way the ground faces under `position`'s X and Z: one stud long, pointing up out of it. nil off the terrain or over a hole.",
+            params: &[("position", "Vector3")],
+            returns: "Vector3?",
+        },
+    ),
+    (
+        ClassName::Terrain,
+        Function {
+            name: "GetSlopeAt",
+            doc: "How steep the ground is under `position`'s X and Z, in degrees: 0 is flat, 90 a wall. The same slope TerrainLayer, Biome and ScatterRule conditions read. nil off the terrain or over a hole.",
+            params: &[("position", "Vector3")],
+            returns: "number?",
+        },
+    ),
+    (
+        ClassName::Terrain,
+        Function {
+            name: "IsHoleAt",
+            doc: "Whether the ground under `position`'s X and Z is cut out (the Terrain Studio's Holes tool). False off the terrain.",
+            params: &[("position", "Vector3")],
+            returns: "boolean",
+        },
+    ),
+    (
+        ClassName::Terrain,
+        Function {
+            name: "GetMaterialAt",
+            doc: "The TerrainLayer covering the most of the ground at the sample nearest `position`'s X and Z, painted or placed by its automatic rule: such as a footstep sound's material. nil off the terrain or with no TerrainLayer.",
+            params: &[("position", "Vector3")],
+            returns: "TerrainLayer?",
+        },
+    ),
+    (
+        ClassName::Terrain,
+        Function {
+            name: "GetMaterialWeightsAt",
+            doc: "How much of each TerrainLayer covers the ground at the sample nearest `position`'s X and Z, from 0 to 1 and adding up to 1, keyed by the layer. Layers with none there are left out; empty off the terrain.",
+            params: &[("position", "Vector3")],
+            returns: "{ [TerrainLayer]: number }",
+        },
+    ),
+    (
+        ClassName::Terrain,
+        Function {
+            name: "GetBiomeAt",
+            doc: "The Biome covering the most of the ground at the sample nearest `position`'s X and Z. nil off the terrain, or where no Biome is.",
+            params: &[("position", "Vector3")],
+            returns: "Biome?",
+        },
+    ),
+    (
+        ClassName::Terrain,
+        Function {
+            name: "GetWaterLevelAt",
+            doc: "The world Y of the water's surface at rest over the ground under `position`'s X and Z: water painted there, or the Terrain's own Water where the ground is below WaterLevel, whichever is higher. nil where there's no water (or off the terrain). Waves rise and fall up to WaveHeight about it.",
+            params: &[("position", "Vector3")],
+            returns: "number?",
+        },
+    ),
+    (
+        ClassName::Terrain,
+        Function {
+            name: "IsUnderwater",
+            doc: "Whether `position` is below the water's surface at rest there (GetWaterLevelAt), such as for a swimming check.",
+            params: &[("position", "Vector3")],
+            returns: "boolean",
+        },
+    ),
+    (
+        ClassName::Weather,
+        Function {
+            name: "ApplyPreset",
+            doc: "Sets this Weather to one of the Weather inspector's one-click presets (see GetPresetNames), easing in over the preset's own time or `seconds`, and the Workspace's GlobalWind to its wind. For the sky and weather together, use Lighting:TransitionToPreset; while one runs it keeps setting the Weather.",
+            params: &[("name", "string"), ("seconds", "number?")],
+            returns: "()",
+        },
+    ),
+    (
+        ClassName::Weather,
+        Function {
+            name: "GetPresetNames",
+            doc: "The names ApplyPreset takes: Clear, Drizzle, Rain, Storm, Light Snow, Heavy Snow, Blizzard and Wet After Rain.",
+            params: &[],
+            returns: "{ string }",
+        },
+    ),
+    (
+        ClassName::Weather,
+        Function {
+            name: "GetWeatherAt",
+            doc: "How wet and snowy it is at `position`, where this Weather is heading, with the WeatherVolumes there blended in as surfaces show them: Wetness and Snow (0 to 1), SnowThickness (studs), Rain and Snowfall (0 to 1, none where a WeatherVolume keeps them off) and Sheltered. Roofs and painted Interior cells aren't counted (they're found from what's drawn): mark a shelter with a WeatherVolume to know it here.",
+            params: &[("position", "Vector3")],
+            returns: "{ Wetness: number, Snow: number, SnowThickness: number, Rain: number, Snowfall: number, Sheltered: boolean }",
+        },
+    ),
+    (
+        ClassName::Terrain,
+        Function {
+            name: "Raise",
+            doc: "Raises the ground round `position` (its X and Z) by `studs` at the middle, fading out to `radius` studs away: one stamp of the Terrain Studio's Raise brush. A negative `studs` lowers it. Edits from server Scripts reach every player; a LocalScript's stay on its device.",
+            params: &[
+                ("position", "Vector3"),
+                ("radius", "number"),
+                ("studs", "number"),
+            ],
+            returns: "()",
+        },
+    ),
+    (
+        ClassName::Terrain,
+        Function {
+            name: "Lower",
+            doc: "Lowers the ground round `position` by `studs` at the middle, fading out to `radius` studs away (the Terrain Studio's Lower brush).",
+            params: &[
+                ("position", "Vector3"),
+                ("radius", "number"),
+                ("studs", "number"),
+            ],
+            returns: "()",
+        },
+    ),
+    (
+        ClassName::Terrain,
+        Function {
+            name: "Smooth",
+            doc: "Evens out bumps within `radius` studs of `position`; `amount` from 0 to 1 (default 0.5) is how far, as the Terrain Studio's Smooth brush.",
+            params: &[
+                ("position", "Vector3"),
+                ("radius", "number"),
+                ("amount", "number?"),
+            ],
+            returns: "()",
+        },
+    ),
+    (
+        ClassName::Terrain,
+        Function {
+            name: "Flatten",
+            doc: "Moves the ground within `radius` studs of `position` toward world Y `height` (default `position`'s Y), all the way at the middle with `amount` 1 (the default), fading out to the edge.",
+            params: &[
+                ("position", "Vector3"),
+                ("radius", "number"),
+                ("height", "number?"),
+                ("amount", "number?"),
+            ],
+            returns: "()",
+        },
+    ),
+    (
+        ClassName::Terrain,
+        Function {
+            name: "PaintMaterial",
+            doc: "Paints TerrainLayer `layer` (the Instance or its name, one of the Terrain's first eight) within `radius` studs of `position`; `amount` from 0 to 1 (default 1) is how much at the middle.",
+            params: &[
+                ("position", "Vector3"),
+                ("radius", "number"),
+                ("layer", "TerrainLayer | string"),
+                ("amount", "number?"),
+            ],
+            returns: "()",
+        },
+    ),
+    (
+        ClassName::Terrain,
+        Function {
+            name: "ErasePaint",
+            doc: "Takes paint away within `radius` studs of `position`, back to the TerrainLayers' and Biomes' automatic rules.",
+            params: &[("position", "Vector3"), ("radius", "number")],
+            returns: "()",
+        },
+    ),
+    (
+        ClassName::Terrain,
+        Function {
+            name: "CutHole",
+            doc: "Cuts the ground out within `radius` studs of `position`, for a cave mouth or a pit: nothing is drawn or collided with there.",
+            params: &[("position", "Vector3"), ("radius", "number")],
+            returns: "()",
+        },
+    ),
+    (
+        ClassName::Terrain,
+        Function {
+            name: "FillHole",
+            doc: "Fills holes back in within `radius` studs of `position`.",
+            params: &[("position", "Vector3"), ("radius", "number")],
+            returns: "()",
+        },
+    ),
+    (
+        ClassName::Terrain,
+        Function {
+            name: "SetWater",
+            doc: "Fills water to world Y `level` (default `position`'s Y) within `radius` studs of `position`, as the Terrain Studio's Water brush paints it.",
+            params: &[
+                ("position", "Vector3"),
+                ("radius", "number"),
+                ("level", "number?"),
+            ],
+            returns: "()",
+        },
+    ),
+    (
+        ClassName::Terrain,
+        Function {
+            name: "RemoveWater",
+            doc: "Takes painted water away within `radius` studs of `position`. The Terrain's own Water (below WaterLevel) is a property.",
+            params: &[("position", "Vector3"), ("radius", "number")],
+            returns: "()",
+        },
+    ),
+    (
+        ClassName::Terrain,
+        Function {
+            name: "AddFoliage",
+            doc: "Places one plant, prop or model on the ground under `position`: `source` is \"plant:<name>\", \"prop:<name>\" or a model's path, as in a ScatterRule's Models. `options` may set Yaw (degrees), Scale, CanCollide, Lean (0 to 1, toward the slope), Sink (studs) and CastShadow.",
+            params: &[
+                ("source", "string"),
+                ("position", "Vector3"),
+                (
+                    "options",
+                    "{ Yaw: number?, Scale: number?, CanCollide: boolean?, Lean: number?, Sink: number?, CastShadow: boolean? }?",
+                ),
+            ],
+            returns: "()",
+        },
+    ),
+    (
+        ClassName::Terrain,
+        Function {
+            name: "RemoveFoliage",
+            doc: "Removes the painted plants, props and models within `radius` studs of `position` (not what ScatterRules place) and returns how many.",
+            params: &[("position", "Vector3"), ("radius", "number")],
+            returns: "number",
+        },
+    ),
+    (
+        ClassName::TerrainPath,
+        Function {
+            name: "Apply",
+            doc: "Applies this TerrainPath to every Terrain in the Workspace, as its Apply to Terrain button does: flattens the ground along its Spline, paints its Layer and ShoulderLayer and clears scatter. Returns whether anything changed. Edits from server Scripts reach every player.",
+            params: &[],
+            returns: "boolean",
+        },
+    ),
+    (
         ClassName::AnimationTrack,
         Function {
             name: "Play",
@@ -3655,7 +4110,7 @@ pub(super) const CLASS_FIELDS: &[(ClassName, Field)] = &[
         Field {
             name: "CFrame",
             ty: "CFrame",
-            doc: "Its Position and Orientation as one CFrame. `workspace.CurrentCamera.CFrame = viewpoint.CFrame` cuts to a viewpoint; TweenService moves it smoothly.",
+            doc: "Its Position and Orientation as one CFrame. `workspace.CurrentCamera.CFrame = viewpoint.CFrame` cuts to a viewpoint once; `workspace.CurrentCamera = viewpoint` keeps looking through it. TweenService moves either smoothly.",
         },
     ),
     (
@@ -3696,6 +4151,14 @@ pub(super) const CLASS_FIELDS: &[(ClassName, Field)] = &[
             name: "ViewportSize",
             ty: "Vector2",
             doc: "`CurrentCamera` only: the view's size in pixels (the window, or the editor's viewport). Read-only.",
+        },
+    ),
+    (
+        ClassName::Camera,
+        Field {
+            name: "Viewpoint",
+            ty: "Camera?",
+            doc: "`CurrentCamera` only: the Camera object it looks through, or nil. Set it (or `workspace.CurrentCamera = viewpoint`) to switch to a placed Camera: the view takes its CFrame and FieldOfView every frame, so tweening or keying the Camera moves the view. Nil, or setting CameraType, gives the camera back.",
         },
     ),
     (
@@ -3959,7 +4422,7 @@ pub(super) const CLASS_FIELDS: &[(ClassName, Field)] = &[
         Field {
             name: "CurrentCamera",
             ty: "Camera",
-            doc: "The camera the player sees through.",
+            doc: "The camera the player sees through. Set it to a Camera object to look through that Camera (its `Viewpoint`), and to nil to go back to the player's own camera.",
         },
     ),
     (

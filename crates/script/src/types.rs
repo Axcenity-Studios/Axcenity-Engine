@@ -520,6 +520,7 @@ pub enum EnumType {
     CloudQuality,
     DepthOfField,
     MotionBlur,
+    DisplayMode,
     UserInputType,
     UserInputState,
     AssetFetchStatus,
@@ -555,6 +556,7 @@ pub enum EnumType {
     RayTracedAmbientOcclusion,
     RayTracedGlobalIllumination,
     RayTracedReflections,
+    RayTracedShadowResolution,
 }
 
 impl EnumType {
@@ -591,6 +593,7 @@ impl EnumType {
         EnumType::CloudQuality,
         EnumType::DepthOfField,
         EnumType::MotionBlur,
+        EnumType::DisplayMode,
         EnumType::UserInputType,
         EnumType::UserInputState,
         EnumType::AssetFetchStatus,
@@ -626,6 +629,7 @@ impl EnumType {
         EnumType::RayTracedAmbientOcclusion,
         EnumType::RayTracedGlobalIllumination,
         EnumType::RayTracedReflections,
+        EnumType::RayTracedShadowResolution,
     ];
 
     pub fn name(self) -> &'static str {
@@ -648,6 +652,7 @@ impl EnumType {
             EnumType::CloudQuality => "CloudQuality",
             EnumType::DepthOfField => "DepthOfField",
             EnumType::MotionBlur => "MotionBlur",
+            EnumType::DisplayMode => "DisplayMode",
             EnumType::RayTracedShadows => "RayTracedShadows",
             EnumType::ParticleEmitterShape => "ParticleEmitterShape",
             EnumType::ParticleEmitterShapeStyle => "ParticleEmitterShapeStyle",
@@ -658,6 +663,7 @@ impl EnumType {
             EnumType::RayTracedAmbientOcclusion => "RayTracedAmbientOcclusion",
             EnumType::RayTracedGlobalIllumination => "RayTracedGlobalIllumination",
             EnumType::RayTracedReflections => "RayTracedReflections",
+            EnumType::RayTracedShadowResolution => "RayTracedShadowResolution",
             EnumType::UserInputType => "UserInputType",
             EnumType::UserInputState => "UserInputState",
             EnumType::AssetFetchStatus => "AssetFetchStatus",
@@ -707,6 +713,7 @@ impl EnumType {
             EnumType::CloudQuality => user_settings::cloud_quality_names(),
             EnumType::DepthOfField => user_settings::depth_of_field_quality_names(),
             EnumType::MotionBlur => user_settings::motion_blur_quality_names(),
+            EnumType::DisplayMode => user_settings::display_mode_names(),
             EnumType::RayTracedShadows => user_settings::ray_traced_shadows_names(),
             EnumType::RayTracedAmbientOcclusion => {
                 user_settings::ray_traced_ambient_occlusion_names()
@@ -715,6 +722,9 @@ impl EnumType {
                 user_settings::ray_traced_global_illumination_names()
             }
             EnumType::RayTracedReflections => user_settings::ray_traced_reflections_names(),
+            EnumType::RayTracedShadowResolution => {
+                user_settings::ray_traced_shadow_resolution_names()
+            }
             EnumType::UserInputType => UserInputType::ALL.iter().map(|t| t.as_str()).collect(),
             EnumType::UserInputState => UserInputState::ALL.iter().map(|s| s.as_str()).collect(),
             // How a file went, for `ContentProvider:PreloadAsync`'s callback.
@@ -883,10 +893,12 @@ impl LuaEnumItem {
             | EnumType::CloudQuality
             | EnumType::DepthOfField
             | EnumType::MotionBlur
+            | EnumType::DisplayMode
             | EnumType::RayTracedShadows
             | EnumType::RayTracedAmbientOcclusion
             | EnumType::RayTracedGlobalIllumination
             | EnumType::RayTracedReflections
+            | EnumType::RayTracedShadowResolution
             | EnumType::UserInputType
             | EnumType::UserInputState
             | EnumType::AssetFetchStatus
@@ -952,6 +964,15 @@ pub struct LuaEnumType(EnumType);
 
 impl UserData for LuaEnumType {
     fn add_methods<M: UserDataMethods<Self>>(methods: &mut M) {
+        // Every choice, in order, such as for a settings menu's Dropdown.
+        methods.add_method("GetEnumItems", |_, this, ()| {
+            Ok(this
+                .0
+                .item_names()
+                .into_iter()
+                .filter_map(|name| LuaEnumItem::find(this.0, name))
+                .collect::<Vec<_>>())
+        });
         methods.add_meta_method(MetaMethod::Index, |_, this, name: String| {
             LuaEnumItem::find(this.0, &name)
                 .ok_or_else(|| mlua::Error::runtime(not_an_item(this.0, &name)))

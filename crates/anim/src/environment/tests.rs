@@ -118,7 +118,7 @@ fn numbers_colors_and_vectors_blend_straight_and_the_ends_are_exact() {
     let Some(PresetValue::Triple(color)) = half.get(Clouds, "Color") else {
         panic!("the clouds' color is three numbers");
     };
-    for (got, want) in color.iter().zip([0.75, 0.76, 0.79]) {
+    for (got, want) in color.iter().zip([0.68, 0.69, 0.715]) {
         assert!((got - want).abs() < 1e-5);
     }
     // A vector.
@@ -347,13 +347,13 @@ fn applying_sets_every_kind_of_value_and_capture_reads_them_back() {
     let storm = preset("Storm");
     assert!(apply_preset(&mut world, &storm, |_, _| false).is_empty());
     assert_eq!(number(&world, Lighting, "ClockTime"), 15.0);
-    assert_eq!(number(&world, Lighting, "Exposure"), 1.0);
+    assert_eq!(number(&world, Lighting, "Exposure"), 0.8);
     assert_eq!(number(&world, Clouds, "Density"), 0.55);
     assert_eq!(number(&world, Atmosphere, "Haze"), 1.0);
     assert_eq!(number(&world, Clouds, "Cover"), 0.85);
     assert_eq!(
         value(&world, Clouds, "Color"),
-        Value::Color3(Color3::new(0.5, 0.52, 0.58))
+        Value::Color3(Color3::new(0.36, 0.38, 0.43))
     );
     assert_eq!(
         value(&world, Weather, "Precipitation"),
@@ -737,8 +737,8 @@ fn a_property_track_wins_over_the_environment_track_for_its_property() {
     world.record_changes();
     for (time, cover, wind, density, exposure) in [
         (0.0, 0.05, 0.0, 0.7, 1.0),
-        (2.0, 0.07, 10.0, 0.625, 1.0),
-        (4.0, 0.09, 20.0, 0.55, 1.0),
+        (2.0, 0.07, 10.0, 0.625, 0.9),
+        (4.0, 0.09, 20.0, 0.55, 0.8),
         (10.0, 0.15, 50.0, 0.5, 1.0),
     ] {
         // Count what's written: the Environment track must not set the

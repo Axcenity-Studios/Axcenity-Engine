@@ -341,6 +341,10 @@ fn described_fields_and_methods_exist() {
         (ClassName::Animation, "Instance.new('Animation')"),
         (ClassName::Sequence, "Instance.new('Sequence')"),
         (ClassName::Spline, "Instance.new('Spline')"),
+        (ClassName::Terrain, "Instance.new('Terrain')"),
+        (ClassName::ProgressBar, "Instance.new('ProgressBar')"),
+        (ClassName::TerrainPath, "Instance.new('TerrainPath')"),
+        (ClassName::Weather, "Instance.new('Weather')"),
         (ClassName::FaceControls, "Instance.new('FaceControls')"),
         (
             ClassName::NavigationAgent,
@@ -475,6 +479,7 @@ fn described_fields_and_methods_exist() {
             "game:GetService('TweenService'):Create(part, TweenInfo.new(), {})",
         ),
         ("TweenInfo", "TweenInfo.new()"),
+        ("ProgressTracker", "Instance.new('ProgressBar'):Track(2)"),
         ("InputObject", "input"),
         ("Ray", "workspace.CurrentCamera:ScreenPointToRay(1, 1)"),
         ("Mouse", "game.Players.LocalPlayer:GetMouse()"),

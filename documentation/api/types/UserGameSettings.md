@@ -16,6 +16,13 @@ UserGameSettings.GraphicsQuality: EnumGraphicsQuality
 
 The preset: Low, Medium, High or Ultra, or Automatic (High, or Low on a computer without a graphics card).
 
+```lua
+-- In a LocalScript: this player's own graphics.
+local settings = game:GetService("UserGameSettings")
+settings.GraphicsQuality = Enum.GraphicsQuality.High
+settings.ShadowLOD = true
+```
+
 #### ShadowQuality
 
 ```luau
@@ -56,6 +63,22 @@ UserGameSettings.DynamicResolutionFrameRate: number?
 
 Dynamic resolution: a frame rate (20 to 360) the render scale moves to hold, between 50% and 100% unless the player's settings say otherwise, while the GPU is what holds frames back. nil turns it off (the default). Needs a GPU that can time its frames.
 
+#### DynamicResolutionMinScale
+
+```luau
+UserGameSettings.DynamicResolutionMinScale: number
+```
+
+The lowest render scale dynamic resolution may drop to, from 0.5 to 2 in steps of 0.05 (0.5 unless set). Can only be set while dynamic resolution is on (DynamicResolutionFrameRate isn't nil); nil goes back to 0.5. It's never above DynamicResolutionMaxScale.
+
+#### DynamicResolutionMaxScale
+
+```luau
+UserGameSettings.DynamicResolutionMaxScale: number
+```
+
+The highest render scale dynamic resolution may rise to, from 0.5 to 2 in steps of 0.05 (1 unless set). Can only be set while dynamic resolution is on (DynamicResolutionFrameRate isn't nil); nil goes back to 1.
+
 #### TextureQuality
 
 ```luau
@@ -63,6 +86,14 @@ UserGameSettings.TextureQuality: EnumTextureQuality
 ```
 
 How sharp surface textures are: Full, Half or Quarter of their width and height. Full also keeps them sharp where a surface is seen at a glancing angle (4× anisotropic filtering).
+
+#### TextureBudget
+
+```luau
+UserGameSettings.TextureBudget: number
+```
+
+The most GPU memory textures may take, in megabytes (16 to 65536): over it, the least recently drawn surface textures lose their largest mips. Reads as the override or the preset's (256 at Low, 512 at Medium, 1024 at High, 2048 at Ultra); without an override a card with more memory may keep more. nil goes back to the preset's.
 
 #### AntiAliasing
 
@@ -95,6 +126,30 @@ UserGameSettings.ContactShadows: boolean
 ```
 
 Short shadows found on screen for the small gaps the shadow maps miss, such as under a part resting on the floor. On at High and Ultra.
+
+#### ShadowLOD
+
+```luau
+UserGameSettings.ShadowLOD: boolean
+```
+
+Whether the farthest shadow cascade draws each caster at the level of detail its size in that map calls for, not the camera's, which saves time with many trees. On at every preset.
+
+#### ScreenSpaceReflections
+
+```luau
+UserGameSettings.ScreenSpaceReflections: boolean
+```
+
+Whether smooth and wet surfaces reflect what's on the screen. On at High and Ultra.
+
+#### CameraReflectionProbe
+
+```luau
+UserGameSettings.CameraReflectionProbe: boolean
+```
+
+Whether a reflection probe follows the camera, one face a frame, so a canopy or an eave darkens reflections where no ReflectionProbe's box is. Needs ReflectionQuality Medium or more. On at Ultra.
 
 #### RealtimeGI
 
@@ -184,6 +239,22 @@ UserGameSettings.MotionBlur: EnumMotionBlur
 
 How a MotionBlurEffect streaks what moves: Off, Low (8 samples per pixel) or High (16). Off at Low, Low at Medium, High above.
 
+#### DisplayMode
+
+```luau
+UserGameSettings.DisplayMode: EnumDisplayMode
+```
+
+How the game's window shows: Windowed (a window with a title bar), Fullscreen (the whole screen, in the display's own mode where the system allows it) or Borderless (a borderless window filling the screen, so switching away is instant). The player applies a change at once and keeps it for this computer. Nil goes back to Windowed. Only where DisplayModeSupported.
+
+#### DisplayModeSupported
+
+```luau
+UserGameSettings.DisplayModeSupported: boolean
+```
+
+Read only. Whether DisplayMode does anything here: true in a built game's player, false in the editor's Play, whose window the editor's Play button chooses.
+
 #### HardwareRayTracing
 
 ```luau
@@ -215,6 +286,22 @@ UserGameSettings.RayTracedShadows: EnumRayTracedShadows
 ```
 
 Hardware ray traced sun shadows: Off, Low (1 ray per pixel), Medium (2) or High (4). Off at every preset. With Hardware ray tracing off (the player's setting) or on a GPU that can't ray trace, it reads as chosen but the shadow maps are drawn. Lighting's ShadowSoftness still sets how soft they are.
+
+#### RayTracedShadowResolution
+
+```luau
+UserGameSettings.RayTracedShadowResolution: EnumRayTracedShadowResolution
+```
+
+How many pixels ray traced sun shadows trace from: Half (one of each 2 × 2, about a quarter of the rays; every preset) or Full (sharper edges, much slower).
+
+#### RayTracingDistance
+
+```luau
+UserGameSettings.RayTracingDistance: number
+```
+
+How far from the camera ray traced effects see, in studs (50 to 5000): farther items are left out of the ray traced scene. 150 at Low, 250 at Medium, 400 at High, 800 at Ultra. nil goes back to the preset's.
 
 #### RayTracedAmbientOcclusion
 

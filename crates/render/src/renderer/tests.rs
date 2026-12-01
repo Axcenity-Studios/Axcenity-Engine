@@ -34,6 +34,7 @@ mod frame_planning;
 mod frames_ahead;
 mod frustum_culling;
 mod gpu_particles;
+mod grass;
 mod grid;
 mod grouped_items;
 mod hair;
@@ -169,6 +170,7 @@ pub(super) fn list_of(items: Vec<DrawItem>) -> DrawList {
         chunks: Vec::new(),
         sprites: Vec::new(),
         particle_emitters: Vec::new(),
+        grass: Vec::new(),
         shadows: Shadows::default(),
         lights: Vec::new(),
         post: PostProcessing {
@@ -1144,6 +1146,7 @@ fn stats_time_the_prepass_and_the_scene_by_what_is_drawn() {
         (PartPass::Prepass, DrawnPart::Items, true),
         (PartPass::Prepass, DrawnPart::Scattered, false),
         (PartPass::Prepass, DrawnPart::Terrain, false),
+        (PartPass::Prepass, DrawnPart::Grass, false),
         (PartPass::Prepass, DrawnPart::Sky, false),
         (PartPass::Scene, DrawnPart::Items, true),
         (PartPass::Scene, DrawnPart::Scattered, false),

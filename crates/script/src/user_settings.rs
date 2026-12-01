@@ -15,9 +15,10 @@
 
 use axcenity_render_types::{
     AmbientOcclusion, AntiAliasing, Capabilities, CloudQuality, DepthOfFieldQuality,
-    DynamicResolution, GraphicsSettings, MotionBlurQuality, Quality, RENDER_SCALE_RANGE,
-    RayTracedAmbientOcclusion, RayTracedGlobalIllumination, RayTracedReflections, RayTracedShadows,
-    ReflectionQuality, ShadowQuality, TextureQuality,
+    DynamicResolution, GraphicsSettings, MotionBlurQuality, Quality, RAY_TRACING_DISTANCE_RANGE,
+    RENDER_SCALE_RANGE, RayShadowResolution, RayTracedAmbientOcclusion,
+    RayTracedGlobalIllumination, RayTracedReflections, RayTracedShadows, ReflectionQuality,
+    ShadowQuality, TEXTURE_BUDGET_RANGE, TextureQuality,
 };
 use mlua::{FromLua, Lua, MetaMethod, UserData, UserDataFields, UserDataMethods};
 
@@ -34,6 +35,60 @@ pub struct UserGraphics {
     /// True once a script has changed the settings since the host last
     /// took them.
     pub changed: bool,
+}
+
+/// How the game's window shows (`UserGameSettings.DisplayMode`): the
+/// player's choice for its machine, which hosts with a window of their own
+/// apply and keep (the player saves it in `display.json`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum DisplayMode {
+    /// A window with a title bar.
+    #[default]
+    Windowed,
+    /// The whole screen, the display's own mode where the system allows it.
+    Fullscreen,
+    /// A borderless window that fills the screen, so switching away is
+    /// instant.
+    Borderless,
+}
+
+impl DisplayMode {
+    pub const ALL: [DisplayMode; 3] = [
+        DisplayMode::Windowed,
+        DisplayMode::Fullscreen,
+        DisplayMode::Borderless,
+    ];
+
+    /// Its item name in `Enum.DisplayMode`.
+    pub fn name(self) -> &'static str {
+        match self {
+            DisplayMode::Windowed => "Windowed",
+            DisplayMode::Fullscreen => "Fullscreen",
+            DisplayMode::Borderless => "Borderless",
+        }
+    }
+
+    /// The mode named `name` (as [`DisplayMode::name`] writes it).
+    pub fn from_name(name: &str) -> Option<DisplayMode> {
+        DisplayMode::ALL
+            .into_iter()
+            .find(|mode| mode.name() == name)
+    }
+}
+
+/// The display mode LocalScripts see and change, kept in the client
+/// interpreter's app data. `supported` is false where the host has no
+/// window of its own to change (the editor's Play in the Scene View).
+#[derive(Default)]
+pub struct UserDisplay {
+    pub mode: DisplayMode,
+    pub supported: bool,
+    /// True once a script has changed the mode since the host last took it.
+    pub changed: bool,
+}
+
+pub(crate) fn display_mode_names() -> Vec<&'static str> {
+    DisplayMode::ALL.map(DisplayMode::name).to_vec()
 }
 
 /// `Enum.GraphicsQuality`'s first item: the quality that suits the machine.
@@ -97,6 +152,12 @@ pub(crate) fn ray_traced_ambient_occlusion_names() -> Vec<&'static str> {
 pub(crate) fn ray_traced_global_illumination_names() -> Vec<&'static str> {
     RayTracedGlobalIllumination::ALL
         .map(RayTracedGlobalIllumination::label)
+        .to_vec()
+}
+
+pub(crate) fn ray_traced_shadow_resolution_names() -> Vec<&'static str> {
+    RayShadowResolution::ALL
+        .map(RayShadowResolution::label)
         .to_vec()
 }
 
@@ -319,6 +380,45 @@ impl UserData for LuaUserGameSettings {
             },
         );
 
+        // Its lowest and highest render scale. They belong to dynamic
+        // resolution, so they can only be set while it's on.
+        for (property, is_min) in [
+            ("DynamicResolutionMinScale", true),
+            ("DynamicResolutionMaxScale", false),
+        ] {
+            fields.add_field_method_get(property, move |lua, _| {
+                let dynamic = settings(lua)
+                    .dynamic_resolution
+                    .unwrap_or_default()
+                    .checked();
+                Ok(f64::from(if is_min {
+                    dynamic.min_scale
+                } else {
+                    dynamic.max_scale
+                }))
+            });
+            fields.add_field_method_set(property, move |lua, _, value: mlua::Value| {
+                let chosen = number_choice(lua, property, value)?;
+                let Some(dynamic) = settings(lua).dynamic_resolution else {
+                    return Err(mlua::Error::runtime(format!(
+                        "UserGameSettings.{property} can only be set while dynamic resolution \
+                         is on: set DynamicResolutionFrameRate first"
+                    )));
+                };
+                let defaults = DynamicResolution::default();
+                let mut next = dynamic;
+                if is_min {
+                    next.min_scale = chosen.unwrap_or(defaults.min_scale);
+                } else {
+                    next.max_scale = chosen.unwrap_or(defaults.max_scale);
+                }
+                change(lua, |settings, _| {
+                    settings.dynamic_resolution = Some(next.checked());
+                });
+                Ok(())
+            });
+        }
+
         fields.add_field_method_get("TextureQuality", |lua, _| {
             let name = settings(lua).texture_quality().label();
             Ok(item(EnumType::TextureQuality, name))
@@ -333,6 +433,22 @@ impl UserData for LuaUserGameSettings {
                 value,
             )?;
             change(lua, |settings, _| settings.texture_quality = chosen);
+            Ok(())
+        });
+
+        // Megabytes (MiB) of GPU memory textures may take: the override,
+        // or the preset's (what the card allows isn't counted here).
+        fields.add_field_method_get("TextureBudget", |lua, _| {
+            Ok(f64::from(settings(lua).texture_budget()))
+        });
+        fields.add_field_method_set("TextureBudget", |lua, _, value: mlua::Value| {
+            let chosen = number_choice(lua, "TextureBudget", value)?;
+            change(lua, |settings, _| {
+                settings.texture_budget = chosen.map(|budget| {
+                    (budget.round() as u32)
+                        .clamp(*TEXTURE_BUDGET_RANGE.start(), *TEXTURE_BUDGET_RANGE.end())
+                });
+            });
             Ok(())
         });
 
@@ -410,6 +526,33 @@ impl UserData for LuaUserGameSettings {
         fields.add_field_method_set("ContactShadows", |lua, _, value: mlua::Value| {
             let chosen = bool_choice(lua, "ContactShadows", value)?;
             change(lua, |settings, _| settings.contact_shadows = chosen);
+            Ok(())
+        });
+
+        fields.add_field_method_get("ShadowLOD", |lua, _| Ok(settings(lua).shadow_lod()));
+        fields.add_field_method_set("ShadowLOD", |lua, _, value: mlua::Value| {
+            let chosen = bool_choice(lua, "ShadowLOD", value)?;
+            change(lua, |settings, _| settings.shadow_lod = chosen);
+            Ok(())
+        });
+
+        fields.add_field_method_get("ScreenSpaceReflections", |lua, _| {
+            Ok(settings(lua).screen_space_reflections())
+        });
+        fields.add_field_method_set("ScreenSpaceReflections", |lua, _, value: mlua::Value| {
+            let chosen = bool_choice(lua, "ScreenSpaceReflections", value)?;
+            change(lua, |settings, _| {
+                settings.screen_space_reflections = chosen
+            });
+            Ok(())
+        });
+
+        fields.add_field_method_get("CameraReflectionProbe", |lua, _| {
+            Ok(settings(lua).camera_reflection_probe())
+        });
+        fields.add_field_method_set("CameraReflectionProbe", |lua, _, value: mlua::Value| {
+            let chosen = bool_choice(lua, "CameraReflectionProbe", value)?;
+            change(lua, |settings, _| settings.camera_reflection_probe = chosen);
             Ok(())
         });
 
@@ -515,6 +658,41 @@ impl UserData for LuaUserGameSettings {
             Ok(())
         });
 
+        fields.add_field_method_get("RayTracedShadowResolution", |lua, _| {
+            let name = settings(lua).ray_traced_shadow_resolution().label();
+            Ok(item(EnumType::RayTracedShadowResolution, name))
+        });
+        fields.add_field_method_set("RayTracedShadowResolution", |lua, _, value: mlua::Value| {
+            let chosen = enum_choice(
+                lua,
+                "RayTracedShadowResolution",
+                EnumType::RayTracedShadowResolution,
+                &RayShadowResolution::ALL,
+                RayShadowResolution::label,
+                value,
+            )?;
+            change(lua, |settings, _| {
+                settings.ray_traced_shadow_resolution = chosen
+            });
+            Ok(())
+        });
+
+        fields.add_field_method_get("RayTracingDistance", |lua, _| {
+            Ok(f64::from(settings(lua).ray_tracing_distance()))
+        });
+        fields.add_field_method_set("RayTracingDistance", |lua, _, value: mlua::Value| {
+            let chosen = number_choice(lua, "RayTracingDistance", value)?;
+            change(lua, |settings, _| {
+                settings.ray_tracing_distance = chosen.map(|distance| {
+                    distance.clamp(
+                        *RAY_TRACING_DISTANCE_RANGE.start(),
+                        *RAY_TRACING_DISTANCE_RANGE.end(),
+                    )
+                });
+            });
+            Ok(())
+        });
+
         fields.add_field_method_get("RayTracedAmbientOcclusion", |lua, _| {
             let name = settings(lua).ray_traced_ambient_occlusion().label();
             Ok(item(EnumType::RayTracedAmbientOcclusion, name))
@@ -588,6 +766,39 @@ impl UserData for LuaUserGameSettings {
         });
         fields.add_field_method_get("RayTracingActive", |lua, _| {
             Ok(capabilities(lua).ray_queries)
+        });
+
+        // The window's mode, for the host to apply (hosts without a window
+        // of their own say it isn't supported).
+        fields.add_field_method_get("DisplayMode", |lua, _| {
+            let mode = lua
+                .app_data_ref::<UserDisplay>()
+                .map(|display| display.mode)
+                .unwrap_or_default();
+            Ok(item(EnumType::DisplayMode, mode.name()))
+        });
+        fields.add_field_method_set("DisplayMode", |lua, _, value: mlua::Value| {
+            let chosen = enum_choice(
+                lua,
+                "DisplayMode",
+                EnumType::DisplayMode,
+                &DisplayMode::ALL,
+                DisplayMode::name,
+                value,
+            )?
+            .unwrap_or_default();
+            if let Some(mut display) = lua.app_data_mut::<UserDisplay>()
+                && display.mode != chosen
+            {
+                display.mode = chosen;
+                display.changed = true;
+            }
+            Ok(())
+        });
+        fields.add_field_method_get("DisplayModeSupported", |lua, _| {
+            Ok(lua
+                .app_data_ref::<UserDisplay>()
+                .is_some_and(|display| display.supported))
         });
 
         fields.add_field_method_get("MasterVolume", |lua, _| Ok(world(lua)?.master_volume()));

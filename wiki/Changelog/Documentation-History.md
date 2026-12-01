@@ -12,6 +12,16 @@ Every change to this wiki, newest first: one line each. Keep the five newest als
 
 | Date | Pages | Change | By |
 |---|---|---|---|
+| 2026-12-01 | Architecture/Execution-Lifecycle, Engine-Systems/Frame-Schedule, ADR-0052 | The player is a library, `run(Launch)`, with a thin desktop `main.rs`; a game from a folder, a file or bytes (AXP1-C) | Claude |
+| 2026-12-01 | Architecture/Platform-Support, Architecture/System-Inventory | The `platform` crate: data, cache and temp folders per OS, or as an Android or iOS host sets them (AXP1-B) | Claude |
+| 2026-12-01 | Architecture/Platform-Support, Getting-Started/Build-and-Run | `scripts/check-targets.sh`/`.ps1`: the player and server type-checked for Android, iOS and ARM64 Linux; NativeActivity on Android; no Luau code generator on iOS (AXP1-A) | Claude |
+| 2026-11-30 | Architecture/Platform-Support | Cross-platform expansion (AXP0): ARM64, Android and iOS checks on `e6460e1d`, OS-specific code sites, the VR rows | Claude |
+| 2026-11-30 | Engine-Systems/UI | ProgressBars that follow work: `Track`, `Bind`, `Watch` and `ProgressTracker`; the Designer writes tracking code | Claude |
+| 2026-11-30 | Editor/Specialized-Editors | The UI Designer's Components list: theme picker with swatches, tone and size, 32 ready-made kit components | Claude |
+| 2026-11-30 | Engine-Systems/UI | Ring and indeterminate ProgressBars (`Shape`, `Indeterminate`) on the UI's running clock | Claude |
+| 2026-11-30 | Engine-Systems/UI | The UI kit: `Theme` presets and component classes as a built-in stylesheet that applies only inside themed UI, indexed by class (no cost on the inventory bench) | Claude |
+| 2026-11-30 | Editor/Editor-Architecture | Explorer Insert ▸ offers only what goes in the row (`tree::FITS`), with All Objects ▸ for the rest | Claude |
+| 2026-11-30 | Editor/Specialized-Editors, Roadmap/Current-Roadmap | The Tree Studio tab (foliage T5b): every tree recipe setting with a live preview, nine species, bark and leaf looks | Claude |
 | 2026-11-30 | Engine-Systems/Networking, Reference/File-Formats, Reference/Configuration-Reference | Shipping on Steam: Project Settings' Multiplayer and Steam, the editor's Steamworks SDK setting, Build Game copying the library and `steam_appid.txt` in Development builds (SH5) | Claude |
 | 2026-11-30 | Engine-Systems/Networking | Steam lobbies, invites, Join Game from the friends list and `+connect_lobby` (SH4) | Claude |
 | 2026-11-30 | Engine-Systems/Networking, Architecture/System-Inventory, Reference/Dependencies, Reference/Configuration-Reference | Games hosted and joined over Steam (SH2/SH3): the `steam` crate loaded at run time, `steam:<id>`, Steam accounts as UserId, `libloading` | Claude |

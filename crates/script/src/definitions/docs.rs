@@ -23,6 +23,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "If true, the editor's viewport can't select or change it, and the building tools leave it alone. It has no effect in a running game.",
     ),
     (
+        ClassName::Camera,
+        "Locked",
+        "If true, the editor's viewport can't select or change it, and the building tools leave it alone. It has no effect in a running game.",
+    ),
+    (
         ClassName::PointLight,
         "Locked",
         "If true, the editor's viewport can't select or change it, and the building tools leave it alone. It has no effect in a running game.",
@@ -3148,6 +3153,141 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "The steepest the editor's Route lets the road climb, in degrees. 8 by default.",
     ),
     (
+        ClassName::GrassLayer,
+        "Enabled",
+        "If false, it isn't drawn. True by default.",
+    ),
+    (
+        ClassName::GrassLayer,
+        "BladeHeight",
+        "How tall a tuft of grass stands, in studs. Tussocks vary around it, and weeds, flower stalks and dead brush are sized from it. 1.4 by default.",
+    ),
+    (
+        ClassName::GrassLayer,
+        "BladeWidth",
+        "How wide a blade is at its foot, in studs. 0.045 by default.",
+    ),
+    (
+        ClassName::GrassLayer,
+        "Density",
+        "Tufts a square stud where it grows fully (a tuft is several blades). Fewer are drawn far away, each one wider, so it costs about the same seen from anywhere. 12 by default.",
+    ),
+    (
+        ClassName::GrassLayer,
+        "Clumping",
+        "0 to 1: how much it gathers into thick patches with bare or thin ground between, ClumpSize studs across. 0 is even all over. 0.45 by default.",
+    ),
+    (
+        ClassName::GrassLayer,
+        "ClumpSize",
+        "Studs across its patches. 6 by default.",
+    ),
+    (
+        ClassName::GrassLayer,
+        "Lean",
+        "0 to 1: how far blades lean out from the middle of their tuft. 0.45 by default.",
+    ),
+    (
+        ClassName::GrassLayer,
+        "Curvature",
+        "0 to 1: how much blades bend over along their length. 0.5 by default.",
+    ),
+    (
+        ClassName::GrassLayer,
+        "WindResponse",
+        "How far it gives in the Workspace's GlobalWind: 1 is grass, 0 stands still. 1 by default.",
+    ),
+    (
+        ClassName::GrassLayer,
+        "RootColor",
+        "The colour of blades at their foot.",
+    ),
+    (
+        ClassName::GrassLayer,
+        "TipColor",
+        "The colour of blades at their tips.",
+    ),
+    (
+        ClassName::GrassLayer,
+        "DryColor",
+        "The colour of dry and dead blades, and of dead brush.",
+    ),
+    (
+        ClassName::GrassLayer,
+        "ColorVariation",
+        "0 to 1: how much tufts' colour differs from one to the next. 0.5 by default.",
+    ),
+    (
+        ClassName::GrassLayer,
+        "Dryness",
+        "0 to 1: how much of it has dried out, in patches. 0 is green all over, 1 straw. 0.15 by default.",
+    ),
+    (
+        ClassName::GrassLayer,
+        "Translucency",
+        "0 to 1: how much light comes through blades from behind. 0.35 by default.",
+    ),
+    (
+        ClassName::GrassLayer,
+        "Weeds",
+        "0 to 1: the share of tufts that are broad-leaved weeds (rosettes, docks and clover), gathered in loose patches. 0.08 by default.",
+    ),
+    (
+        ClassName::GrassLayer,
+        "Flowers",
+        "0 to 1: the share of tufts that are flowers on stalks, in drifts. 0.04 by default.",
+    ),
+    (
+        ClassName::GrassLayer,
+        "SeedHeads",
+        "0 to 1: the share of tufts that are grasses gone to seed, with nodding heads. 0.04 by default.",
+    ),
+    (
+        ClassName::GrassLayer,
+        "DeadBrush",
+        "0 to 1: the share of tufts that are dead twigs and stems, more where it's dry. 0.04 by default.",
+    ),
+    (
+        ClassName::GrassLayer,
+        "FlowerColor",
+        "The colour of some of its flowers; others are white or yellow.",
+    ),
+    (
+        ClassName::GrassLayer,
+        "Layer",
+        "The name of the Terrain's TerrainLayer it grows on, thinning out where that layer is painted less than LayerThreshold. Empty (the default) grows on the whole terrain.",
+    ),
+    (
+        ClassName::GrassLayer,
+        "LayerThreshold",
+        "0 to 1: how much of Layer the ground needs for it to grow fully; it thins out over the 0.2 below. 0.3 by default.",
+    ),
+    (
+        ClassName::GrassLayer,
+        "MaxSlope",
+        "The steepest ground it grows on, in degrees. 40 by default.",
+    ),
+    (
+        ClassName::GrassLayer,
+        "SlopeFade",
+        "Degrees past MaxSlope over which it thins out. 8 by default.",
+    ),
+    (
+        ClassName::GrassLayer,
+        "Underwater",
+        "If true, it grows under the Terrain's water too. False by default.",
+    ),
+    (
+        ClassName::GrassLayer,
+        "MaxDistance",
+        "How far from the camera it's drawn, in studs. 150 by default.",
+    ),
+    (
+        ClassName::GrassLayer,
+        "Seed",
+        "Changes where each tuft stands. The same Seed gives the same grass. 1 by default.",
+    ),
+    (
         ClassName::BuildingGenerator,
         "Seed",
         "Changes which bays get windows. The same Seed and settings give the same building. 1 by default.",
@@ -4308,6 +4448,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "If false, it stops where it is; true carries on from there.",
     ),
     (
+        ClassName::NegateOperation,
+        "MeshId",
+        "For a MeshPart or union that was negated: its model, which the negated part is drawn and cut as in place of its Shape. Empty for a negated Part.",
+    ),
+    (
         ClassName::SplineMesh,
         "MeshId",
         "The model bent along the Spline it's in, such as \"assets/models/road.glb\": a straight piece whose length runs along its Z. Empty makes nothing.",
@@ -5392,6 +5537,16 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "\"Horizontal\" (fills from the left) or \"Vertical\" (fills from the bottom). Style the filled part with CSS ProgressBar::fill, which can be a linear-gradient.",
     ),
     (
+        ClassName::ProgressBar,
+        "Shape",
+        "\"Bar\" (a filled track) or \"Ring\" (a circle that fills clockwise from the top). A ring's track is the ProgressBar's background colour and its thickness is the width of CSS ProgressBar::fill.",
+    ),
+    (
+        ClassName::ProgressBar,
+        "Indeterminate",
+        "On, it shows work going on without saying how far: a piece of fill slides along the bar or spins round the ring, whatever Value is. Turn it off and set Value once you know how far along the work is.",
+    ),
+    (
         ClassName::LinearVelocity,
         "Attachment0",
         "The Attachment it pushes or turns, on the part it moves (with everything welded to it).",
@@ -5595,6 +5750,26 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::AlignOrientation,
         "RigidityEnabled",
         "On, it turns there as fast as MaxTorque and MaxAngularVelocity allow, ignoring Responsiveness.",
+    ),
+    (
+        ClassName::ScreenGui,
+        "Theme",
+        "The UI kit theme it and everything inside it are drawn in: a built-in preset (Axcenity, Daylight, Midnight, Ember, Forest, Ocean, Candy, Arcade, Parchment, Terminal, Frost, Royal) or the name of a project's own `.theme-name` rule (`\"Night Sky\"` is `.theme-night-sky`). Inside it, the kit's component classes (`btn primary`, `card`, `progress`…) style elements. Empty uses the theme of the nearest ancestor that has one, and with none the kit doesn't apply. Set it from a script to switch the look at once.",
+    ),
+    (
+        ClassName::Frame,
+        "Theme",
+        "The UI kit theme it and everything inside it are drawn in: a built-in preset (Axcenity, Daylight, Midnight, Ember, Forest, Ocean, Candy, Arcade, Parchment, Terminal, Frost, Royal) or the name of a project's own `.theme-name` rule (`\"Night Sky\"` is `.theme-night-sky`). Inside it, the kit's component classes (`btn primary`, `card`, `progress`…) style elements. Empty uses the theme of the nearest ancestor that has one, and with none the kit doesn't apply. Set it from a script to switch the look at once.",
+    ),
+    (
+        ClassName::ScrollingFrame,
+        "Theme",
+        "The UI kit theme it and everything inside it are drawn in: a built-in preset (Axcenity, Daylight, Midnight, Ember, Forest, Ocean, Candy, Arcade, Parchment, Terminal, Frost, Royal) or the name of a project's own `.theme-name` rule (`\"Night Sky\"` is `.theme-night-sky`). Inside it, the kit's component classes (`btn primary`, `card`, `progress`…) style elements. Empty uses the theme of the nearest ancestor that has one, and with none the kit doesn't apply. Set it from a script to switch the look at once.",
+    ),
+    (
+        ClassName::BillboardGui,
+        "Theme",
+        "The UI kit theme it and everything inside it are drawn in: a built-in preset (Axcenity, Daylight, Midnight, Ember, Forest, Ocean, Candy, Arcade, Parchment, Terminal, Frost, Royal) or the name of a project's own `.theme-name` rule (`\"Night Sky\"` is `.theme-night-sky`). Inside it, the kit's component classes (`btn primary`, `card`, `progress`…) style elements. Empty uses the theme of the nearest ancestor that has one, and with none the kit doesn't apply. Set it from a script to switch the look at once.",
     ),
 ];
 
@@ -6078,6 +6253,9 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         ClassName::TerrainPath => {
             "Inside a Spline: a road or path on the terrain (procedural worlds PW4), Width studs across along the Spline's curve. ScatterRules keep off it (ClearScatter) wherever it goes, on every device, without changing the terrain. In the editor, Apply to Terrain flattens the ground under it to the curve, paints its Layer and its ShoulderLayer out over Falloff with an edge EdgeNoise breaks up, and takes painted foliage off it, thinning it over ClearFalloff (one undo step), and Route lays the Spline's points over the terrain from its first point to its last, no stretch climbing more than MaxGrade degrees, so a road winds round or up a hill (one undo step). Put a SplineMesh in the same Spline for the road's surface."
         }
+        ClassName::GrassLayer => {
+            "Inside a Terrain: wild grass drawn over the ground on the graphics card, with weeds, flowers, seed heads and dead brush among it. Each tuft stands where the ground's Layer, slope and water let it grow, gathered into patches by Clumping, and nothing grows over holes. It sways in the GlobalWind, takes snow and rain from the Weather like leaves, and thins out with distance up to MaxDistance. It's never saved as parts and nothing collides with it."
+        }
         ClassName::BuildingGenerator => {
             "A building made from a footprint (procedural worlds PW6). Standing free, its footprint is its own box (Position, Size, and its turn round Y from Orientation, front facing -Z), which the editor's Move, Rotate and Scale handles change; inside a Spline, the Spline's points are its corners. On a foundation Size.Y studs thick, it stacks Floors storeys FloorHeight studs tall of wall bays about BayWidth studs wide, each a window (WindowChance of them) or plain wall, with a doorway in the middle of the front, under a Flat or Gable roof. Bays, the door and corners are built-in parts unless WallModel, WindowModel, DoorModel or CornerModel name a model to stretch into place. The same Seed gives the same building. Its parts are made again on every device whenever its settings change and are never saved; Bake in the editor keeps them as a Model."
         }
@@ -6191,7 +6369,7 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
             "The parts a MeshPart made by Group as Mesh (Model ▸ Solid Modeling) was made of, kept inside it for Ungroup Mesh. Like a UnionOperation's parts, everything inside it is out of the world: not drawn, colliding or hit by raycasts. The Explorer lists them, dimmed, so they can be looked at."
         }
         ClassName::NegateOperation => {
-            "A Part made negative by Negate (Model ▸ Solid Modeling): shown pink and see-through, and when it's unioned with other parts it cuts itself out of them, as a doorway out of a wall. Negate it again to turn it back into a Part. Everything a Part has."
+            "A part made negative by Negate (Model ▸ Solid Modeling): shown pink and see-through, and when it's unioned with other parts it cuts itself out of them, as a doorway out of a wall. A Part, a MeshPart or a union can be negated (a MeshPart or union is cut as its model, MeshId, and kept inside it); negate it again to turn it back into what it was. Everything a Part has."
         }
         ClassName::Fracture => {
             "Breaks the Part or MeshPart it's in into pieces. Generate (in its Properties) cuts the part into Pieces convex pieces by Seed and Pattern and saves them as `<name>.fracture.glb`. During Play, something hitting the part faster than Threshold, or `Shatter`, replaces the part with its pieces, which fly from the point and fade out after DebrisLifetime."
@@ -6399,7 +6577,7 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
             "Points at another Instance in Value, or nil. Its `Changed` fires with the new value. `Clone` points a copy at the same place inside the copy; saving keeps the path of names to it."
         }
         ClassName::Camera => {
-            "A view of the world. `workspace.CurrentCamera` (LocalScripts only) is the one the player sees through: its `CameraType` says who moves it, and it turns screen points into rays and back. Camera objects placed in the world are named viewpoints, not drawn: `workspace.CurrentCamera.CFrame = workspace.Overlook.CFrame` cuts to one."
+            "A view of the world. `workspace.CurrentCamera` (LocalScripts only) is the one the player sees through: its `CameraType` says who moves it, and it turns screen points into rays and back. Camera objects placed in the world are named viewpoints (shown as icons in the editor, not drawn in the game): `workspace.CurrentCamera = workspace.Overlook` looks through one, following it as it moves or tweens, and `workspace.CurrentCamera = nil` comes back. Sequences cut between them."
         }
         ClassName::Attachment => {
             "A point and a direction on the part it's parented to, for things that need a spot on a part. `Position` and `Orientation` (and `CFrame`) are relative to the part, so it moves with it; `WorldCFrame`, `WorldPosition` and `WorldOrientation` are where it is in the world. `Axis` and `SecondaryAxis` are the ways its X and Y point on the part (`WorldAxis` and `WorldSecondaryAxis` in the world). Not drawn in the game; the editor shows it as a small gizmo."

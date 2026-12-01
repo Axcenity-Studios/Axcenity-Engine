@@ -1,0 +1,100 @@
+{
+  "format_version": 1,
+  "id": "axcenity/human-briefs",
+  "label": "Briefs",
+  "kind": "garment",
+  "slot": "underwear_bottom",
+  "layer": 0,
+  "tier": "built_in",
+  "bases": [
+    "axcenity/human"
+  ],
+  "model": {
+    "file": "Briefs.glb",
+    "object": "AxcenityHuman/Briefs"
+  },
+  "cover_map": "Briefs.cover.png",
+  "materials": [
+    {
+      "name": "Underwear",
+      "shading": "cloth",
+      "label": "Cloth",
+      "role": "primary"
+    }
+  ],
+  "fit": {
+    "method": "shapes",
+    "follows": [
+      "Body_Buttocks_Volume_Decr",
+      "Body_Buttocks_Volume_Incr",
+      "Body_Hip_Scale_Depth_Decr",
+      "Body_Hip_Scale_Depth_Incr",
+      "Body_Hip_Scale_Horiz_Decr",
+      "Body_Hip_Scale_Horiz_Incr",
+      "Body_Hip_Waist_Down",
+      "Body_Hip_Waist_Up",
+      "Body_Measure_Hips_Circ_Decr",
+      "Body_Measure_Hips_Circ_Incr",
+      "Body_Measure_Thigh_Circ_Decr",
+      "Body_Measure_Thigh_Circ_Incr",
+      "Body_Measure_Waist_Circ_Decr",
+      "Body_Measure_Waist_Circ_Incr",
+      "Body_Stomach_Navel_Down",
+      "Body_Stomach_Navel_Up",
+      "Body_Stomach_Pregnant_Decr",
+      "Body_Stomach_Pregnant_Incr",
+      "Body_Stomach_Tone_Decr",
+      "Body_Stomach_Tone_Incr",
+      "Body_Torso_Scale_Depth_Decr",
+      "Body_Torso_Scale_Horiz_Decr",
+      "Body_Upperleg_Fat_Decr_Left",
+      "Body_Upperleg_Fat_Decr_Right",
+      "Body_Upperleg_Fat_Incr_Left",
+      "Body_Upperleg_Fat_Incr_Right",
+      "Body_Upperleg_Muscle_Decr_Left",
+      "Body_Upperleg_Muscle_Decr_Right",
+      "Body_Upperleg_Muscle_Incr_Left",
+      "Body_Upperleg_Muscle_Incr_Right",
+      "Body_Upperleg_Scale_Depth_Decr_Left",
+      "Body_Upperleg_Scale_Depth_Decr_Right",
+      "Body_Upperleg_Scale_Depth_Incr_Left",
+      "Body_Upperleg_Scale_Depth_Incr_Right",
+      "Body_Upperleg_Scale_Horiz_Decr_Left",
+      "Body_Upperleg_Scale_Horiz_Decr_Right",
+      "Body_Upperleg_Scale_Horiz_Incr_Left",
+      "Body_Upperleg_Scale_Horiz_Incr_Right",
+      "Face_Chin_Width_Decr",
+      "Face_Mouth_Cupidsbow_Decr",
+      "Face_Mouth_Upperlip_Middle_Down",
+      "Face_Mouth_Upperlip_Middle_Up",
+      "Feminine_Age_Old",
+      "Feminine_Fat_Down",
+      "Feminine_Fat_Up",
+      "Feminine_Muscle_Down",
+      "Feminine_Muscle_Down_Fat_Down",
+      "Feminine_Muscle_Down_Fat_Up",
+      "Feminine_Muscle_Up",
+      "Feminine_Muscle_Up_Fat_Down",
+      "Feminine_Muscle_Up_Fat_Up",
+      "Frame_Feminine",
+      "Masculine_Age_Old",
+      "Masculine_Fat_Down",
+      "Masculine_Fat_Up",
+      "Masculine_Muscle_Down",
+      "Masculine_Muscle_Down_Fat_Down",
+      "Masculine_Muscle_Down_Fat_Up",
+      "Masculine_Muscle_Up",
+      "Masculine_Muscle_Up_Fat_Down",
+      "Masculine_Muscle_Up_Fat_Up"
+    ]
+  },
+  "tags": [
+    "underwear"
+  ],
+  "about": "Cut from the body's own surface, so it follows every body slider.",
+  "source": {
+    "author": "Axcenity Engine contributors, from MakeHuman's base mesh (CC0)",
+    "licence": "CC0-1.0"
+  },
+  "quality": "draft"
+}

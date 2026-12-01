@@ -240,8 +240,8 @@ fn browser_costs() {
             let mut worst = (Duration::ZERO, String::new());
             for pick in &picks {
                 // As the page does it: the tile's models are read on the
-                // loader's thread while the pointer rests on it, and the
-                // preview starts once they are in. What is timed is the
+                // loader's thread while the pointer is on it, and the
+                // click wears it once they are in. What is timed is the
                 // interface's thread alone.
                 let started = Instant::now();
                 workspace.apply(Intent::Browse(Browse::Over(Some(pick.clone()))));
@@ -253,7 +253,10 @@ fn browser_costs() {
                 }
                 loading += waiting.elapsed();
                 let started = Instant::now() - asked;
-                workspace.apply(Intent::Browse(Browse::Hover(Some(pick.clone()))));
+                workspace.apply(Intent::Wear {
+                    slot: pick.slot.clone(),
+                    item: pick.item.clone(),
+                });
                 let applied = started.elapsed();
                 workspace.step();
                 let stepped = started.elapsed();
@@ -279,19 +282,17 @@ fn browser_costs() {
                 }
                 hover.push(took);
             }
-            workspace.apply(Intent::Browse(Browse::Hover(None)));
-            workspace.step();
             let total: Duration = hover.iter().sum();
             let ms = |d: Duration| d.as_secs_f64() * 1000.0;
             println!(
-                "  a tile hovered, {pass} time ({} tiles, {:.0} ms in all, worst {}): {}",
+                "  a tile clicked, {pass} time ({} tiles, {:.0} ms in all, worst {}): {}",
                 hover.len(),
                 ms(total),
                 worst.1,
                 summary(&mut hover)
             );
             println!(
-                "    (read on the loader's thread meanwhile: {:.0} ms) of it: the hover's apply {:.0} ms, the step {:.0} ms, the draw list {:.0} ms, drawn and read back {:.0} ms",
+                "    (read on the loader's thread meanwhile: {:.0} ms) of it: the click's apply {:.0} ms, the step {:.0} ms, the draw list {:.0} ms, drawn and read back {:.0} ms",
                 ms(loading),
                 ms(parts[0]),
                 ms(parts[1]),
