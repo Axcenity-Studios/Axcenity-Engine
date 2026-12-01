@@ -104,6 +104,9 @@ pub enum ShieldError {
     /// A hit claim that names no shooter or target the host knows.
     #[error("{0}")]
     InvalidHit(String),
+    /// A ban, restriction or lifting Shield won't make (Phase 6).
+    #[error("{0}")]
+    Enforcement(String),
 }
 
 /// The registered rules, in the order they were registered (the order

@@ -16,10 +16,10 @@ use std::sync::mpsc;
 /// What players see when the server stops.
 pub const SHUTTING_DOWN: &str = "The server is shutting down.";
 
-pub const HELP: &str = "Commands: status (players, time up, frame rate), players (their names), kick <name> [reason], say <text> (a system message to everyone), shield (flags, evidence and each flagged player's risk score), quit (tell everyone, save and stop), help.";
+pub const HELP: &str = "Commands: status (players, time up, frame rate), players (their names), kick <name> [reason], say <text> (a system message to everyone), shield (flags, evidence and each flagged player's risk score), ban <name|UserId|address[/bits]> <30m|12h|7d|forever> <reason>, unban <ban> <reason>, bans (those in force), history <name|UserId> (a player's Shield record across sessions), quit (tell everyone, save and stop), help.";
 
 /// A command typed on the console.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq)]
 pub enum Command {
     Status,
     Players,
@@ -32,6 +32,24 @@ pub enum Command {
     Say(String),
     /// Shield's flags, evidence and risk scores (Phase 5).
     Shield,
+    /// Ban a player or an address range (Shield Phase 6).
+    Ban {
+        who: String,
+        /// `None` for good.
+        days: Option<f64>,
+        reason: String,
+    },
+    /// Lift a ban, with why.
+    Unban {
+        ban: u64,
+        reason: String,
+    },
+    /// The bans in force.
+    Bans,
+    /// A player's Shield history across sessions.
+    History(String),
+    /// A command missing what it needs, and how it goes.
+    Usage(&'static str),
     Quit,
     Help,
     Unknown(String),
@@ -58,11 +76,64 @@ impl Command {
                 }
             }
             "say" if !rest.is_empty() => Self::Say(rest.to_owned()),
+            "ban" => {
+                let mut words = rest.splitn(3, char::is_whitespace);
+                let who = words.next().unwrap_or_default();
+                let length = words.next().and_then(length_in_days);
+                let reason = words.next().unwrap_or_default().trim();
+                match length {
+                    Some(days) if !who.is_empty() && !reason.is_empty() => Self::Ban {
+                        who: who.to_owned(),
+                        days,
+                        reason: reason.to_owned(),
+                    },
+                    _ => Self::Usage(BAN_USAGE),
+                }
+            }
+            "unban" => {
+                let (ban, reason) = rest.split_once(char::is_whitespace).unwrap_or((rest, ""));
+                match ban.trim_start_matches('#').parse() {
+                    Ok(ban) => Self::Unban {
+                        ban,
+                        reason: reason.trim().to_owned(),
+                    },
+                    Err(_) => Self::Usage(UNBAN_USAGE),
+                }
+            }
+            "bans" if rest.is_empty() => Self::Bans,
+            "history" if !rest.is_empty() => Self::History(rest.to_owned()),
+            "history" => {
+                Self::Usage("history <name|UserId>: a player's Shield record across sessions")
+            }
             "quit" | "stop" | "exit" if rest.is_empty() => Self::Quit,
             "help" | "?" => Self::Help,
             _ => Self::Unknown(line.to_owned()),
         })
     }
+}
+
+const BAN_USAGE: &str = "ban <name|UserId|address[/bits]> <30m|12h|7d|forever> <reason>: a connected player is banned by the UserId their key or Steam proved";
+const UNBAN_USAGE: &str = "unban <ban> <reason>: `bans` lists them by number";
+
+/// A ban's length, `30m`, `12h`, `7d` or `forever`, in days (`Some(None)`
+/// for good); `None` for something else.
+fn length_in_days(text: &str) -> Option<Option<f64>> {
+    let text = text.trim().to_ascii_lowercase();
+    if matches!(text.as_str(), "forever" | "permanent" | "perm") {
+        return Some(None);
+    }
+    let (number, unit) = text.split_at(text.len().checked_sub(1)?);
+    let number: f64 = number
+        .parse()
+        .ok()
+        .filter(|n: &f64| n.is_finite() && *n > 0.0)?;
+    let days = match unit {
+        "m" => number / (24.0 * 60.0),
+        "h" => number / 24.0,
+        "d" => number,
+        _ => return None,
+    };
+    Some(Some(days))
 }
 
 /// Whether the server has been asked to stop, and the console's commands.
@@ -174,6 +245,68 @@ mod tests {
         assert_eq!(
             Command::parse(" dance "),
             Some(Command::Unknown("dance".to_owned()))
+        );
+    }
+
+    #[test]
+    fn ban_commands_read_who_how_long_and_why() {
+        assert_eq!(
+            Command::parse("ban Mallory 7d  aimbot, two reports"),
+            Some(Command::Ban {
+                who: "Mallory".to_owned(),
+                days: Some(7.0),
+                reason: "aimbot, two reports".to_owned()
+            })
+        );
+        assert_eq!(
+            Command::parse("BAN 203.0.113.0/24 forever bot farm"),
+            Some(Command::Ban {
+                who: "203.0.113.0/24".to_owned(),
+                days: None,
+                reason: "bot farm".to_owned()
+            })
+        );
+        assert_eq!(
+            Command::parse("ban 9800 12h spam"),
+            Some(Command::Ban {
+                who: "9800".to_owned(),
+                days: Some(0.5),
+                reason: "spam".to_owned()
+            })
+        );
+        // Who, how long and why are all needed.
+        for missing in [
+            "ban",
+            "ban Mallory",
+            "ban Mallory 7d",
+            "ban Mallory soon why",
+            "ban Mallory -1d why",
+        ] {
+            assert_eq!(
+                Command::parse(missing),
+                Some(Command::Usage(BAN_USAGE)),
+                "{missing}"
+            );
+        }
+        assert_eq!(
+            Command::parse("unban 3 appealed"),
+            Some(Command::Unban {
+                ban: 3,
+                reason: "appealed".to_owned()
+            })
+        );
+        assert_eq!(
+            Command::parse("unban 3"),
+            Some(Command::Unban {
+                ban: 3,
+                reason: String::new()
+            })
+        );
+        assert_eq!(Command::parse("unban x"), Some(Command::Usage(UNBAN_USAGE)));
+        assert_eq!(Command::parse("Bans"), Some(Command::Bans));
+        assert_eq!(
+            Command::parse("history 9800"),
+            Some(Command::History("9800".to_owned()))
         );
     }
 

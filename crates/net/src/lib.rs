@@ -45,6 +45,7 @@ mod shield_rules;
 pub mod streaming;
 mod terrain_sync;
 mod transport;
+mod turn_away;
 mod wire;
 
 /// Axcenity Shield (ADR-0057), for hosts: the policy they load and the
@@ -83,6 +84,8 @@ pub use wire::{WireArg, WireKind, WireMessage, WireValue};
 // MP6a, kept apart from the list above so pull requests that add to it
 // don't conflict with this one.
 pub use game::server_moves_characters;
+// Shield Phase 6: cool-offs and bans a host shares with its token port.
+pub use turn_away::TurnAway;
 // Scripting coverage SC3: Terrain edits from server Scripts.
 pub use terrain_sync::{CHUNKS_PER_FRAME, TerrainSync, WireFoliage, WireTerrainChunk};
 
@@ -146,6 +149,8 @@ mod replication_tests;
 mod secure_tests;
 #[cfg(test)]
 mod shield_detection_tests;
+#[cfg(test)]
+mod shield_enforcement_tests;
 #[cfg(test)]
 mod shield_fuzz_tests;
 #[cfg(test)]

@@ -21,6 +21,7 @@ fn rules(password: Option<&str>) -> TokenRules {
     TokenRules {
         game: game(),
         password: password.map(str::to_owned),
+        turn_away: crate::TurnAway::default(),
     }
 }
 
@@ -459,4 +460,47 @@ fn a_proof_that_doesnt_hold_gets_no_token() {
     // is known, and gets a token.
     let signed = request(None, p).signed_by(1, Some(Arc::new(key)));
     assert!(fetch_token(local(p), &signed, &Trust::Any).is_ok());
+}
+
+/// Shield Phase 6: the token port turns away what the host turned away,
+/// an address cooling off and a banned range, before it reads anything
+/// else, and lets it back once it's over.
+#[test]
+fn the_token_port_turns_away_an_address_the_host_cooled_off_or_banned() {
+    let mut with_turn_away = rules(None);
+    let turn_away = crate::TurnAway::default();
+    with_turn_away.turn_away = turn_away.clone();
+    let port = TokenPort::start(0, &Secured::new(ServerCert::generate()), with_turn_away).unwrap();
+    let p = port.port();
+    let loopback: std::net::IpAddr = [127, 0, 0, 1].into();
+    turn_away.cool_off(loopback, 0.3);
+    let cooling = refused(fetch_token(local(p), &request(None, p), &Trust::Any));
+    assert!(cooling.contains("try again in 1 minute"), "{cooling}");
+    std::thread::sleep(std::time::Duration::from_millis(350));
+    assert!(fetch_token(local(p), &request(None, p), &Trust::Any).is_ok());
+    let mut bans = axcenity_shield::BanList::default();
+    bans.add(axcenity_shield::NewBan {
+        target: axcenity_shield::BanTarget::Addresses {
+            range: "127.0.0.0/24".parse().unwrap(),
+        },
+        reason: "a test range".to_owned(),
+        decided_by: "console".to_owned(),
+        at: axcenity_shield::Moment {
+            game_seconds: 0.0,
+            unix_ms: crate::turn_away::unix_ms(),
+        },
+        days: Some(1.0),
+        session: "s".to_owned(),
+        evidence: Vec::new(),
+    })
+    .unwrap();
+    turn_away.set_bans(&bans);
+    let banned = refused(fetch_token(local(p), &request(None, p), &Trust::Any));
+    assert!(
+        banned.contains("banned") && banned.contains("a test range"),
+        "{banned}"
+    );
+    turn_away.set_bans(&axcenity_shield::BanList::default());
+    assert!(fetch_token(local(p), &request(None, p), &Trust::Any).is_ok());
+    assert_eq!(port.issued(), 2);
 }
