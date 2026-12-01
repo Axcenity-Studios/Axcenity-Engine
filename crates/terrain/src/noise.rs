@@ -34,6 +34,32 @@ impl Rng {
     }
 }
 
+/// The 16 directions around the circle a [`Noise`] gradient points in:
+/// `(cos, sin)` of `n × τ/16`, as exact bits (engineering audit EA05-18).
+/// They were worked out with `f32::cos` and `sin`, whose last bit depends
+/// on the platform's maths library, so a Windows server and a Linux player
+/// could put a plant on a rule's threshold on one side only. These are
+/// the bits glibc gave, which every terrain and foliage made so far used
+/// on Linux, so nothing generated there changes.
+const GRADIENTS: [(f32, f32); 16] = [
+    (f32::from_bits(0x3f800000), f32::from_bits(0x00000000)), // 1.000000, 0.000000
+    (f32::from_bits(0x3f6c835e), f32::from_bits(0x3ec3ef16)), // 0.923880, 0.382683
+    (f32::from_bits(0x3f3504f3), f32::from_bits(0x3f3504f3)), // 0.707107, 0.707107
+    (f32::from_bits(0x3ec3ef15), f32::from_bits(0x3f6c835e)), // 0.382683, 0.923880
+    (f32::from_bits(0xb33bbd2e), f32::from_bits(0x3f800000)), // -0.000000, 1.000000
+    (f32::from_bits(0xbec3ef18), f32::from_bits(0x3f6c835e)), // -0.382684, 0.923880
+    (f32::from_bits(0xbf3504f3), f32::from_bits(0x3f3504f3)), // -0.707107, 0.707107
+    (f32::from_bits(0xbf6c8360), f32::from_bits(0x3ec3ef10)), // -0.923880, 0.382683
+    (f32::from_bits(0xbf800000), f32::from_bits(0xb3bbbd2e)), // -1.000000, -0.000000
+    (f32::from_bits(0xbf6c835e), f32::from_bits(0xbec3ef15)), // -0.923880, -0.382683
+    (f32::from_bits(0xbf3504f1), f32::from_bits(0xbf3504f5)), // -0.707107, -0.707107
+    (f32::from_bits(0xbec3ef0b), f32::from_bits(0xbf6c8361)), // -0.382683, -0.923880
+    (f32::from_bits(0x324cde2e), f32::from_bits(0xbf800000)), // 0.000000, -1.000000
+    (f32::from_bits(0x3ec3ef1b), f32::from_bits(0xbf6c835d)), // 0.382684, -0.923879
+    (f32::from_bits(0x3f3504f7), f32::from_bits(0xbf3504ef)), // 0.707107, -0.707107
+    (f32::from_bits(0x3f6c835f), f32::from_bits(0xbec3ef15)), // 0.923880, -0.382683
+];
+
 /// Gradient (Perlin-style) noise in 2D, between about -1 and 1, smooth
 /// everywhere and 0 at whole-number points.
 #[derive(Clone, Copy, Debug)]
@@ -55,9 +81,7 @@ impl Noise {
 
     fn gradient(&self, ix: i32, iz: i32) -> (f32, f32) {
         let hash = mix(self.seed ^ ((ix as u32 as u64) << 32 | iz as u32 as u64));
-        // 16 directions around the circle.
-        let angle = (hash >> 60) as f32 * (std::f32::consts::TAU / 16.0);
-        (angle.cos(), angle.sin())
+        GRADIENTS[(hash >> 60) as usize]
     }
 
     pub fn get(&self, x: f32, z: f32) -> f32 {
@@ -131,6 +155,10 @@ pub fn smoothstep(edge0: f32, edge1: f32, x: f32) -> f32 {
 mod tests {
     use super::*;
 
+    /// [`fingerprint`] with the gradients `f32::cos` and `sin` gave on Linux
+    /// (glibc) before EA05-18, and with the table since.
+    const PINNED: u64 = 0x3056_7baf_ce69_e6e2;
+
     #[test]
     fn the_same_seed_gives_the_same_noise_and_another_seed_doesnt() {
         let a = Noise::new(7);
@@ -160,6 +188,45 @@ mod tests {
             assert!((-1.05..=1.05).contains(&value), "{value}");
             let ridge = noise.ridged(x, z, 6, 0.5, 2.0);
             assert!((0.0..=1.0).contains(&ridge), "{ridge}");
+        }
+    }
+
+    /// Every bit of 3 × 4,096 samples of plain, fractal and ridged noise,
+    /// folded into one number.
+    fn fingerprint() -> u64 {
+        let noise = Noise::new(20261201);
+        let mut rng = Rng::new(5);
+        let mut hash = 0u64;
+        for _ in 0..4096 {
+            let (x, z) = (
+                rng.next_f32() * 512.0 - 256.0,
+                rng.next_f32() * 512.0 - 256.0,
+            );
+            for value in [
+                noise.get(x, z),
+                noise.fbm(x, z, 6, 0.5, 2.0),
+                noise.ridged(x, z, 5, 0.5, 2.0),
+            ] {
+                hash = mix(hash ^ u64::from(value.to_bits()));
+            }
+        }
+        hash
+    }
+
+    /// Engineering audit EA05-18: the same bits on every platform (no
+    /// maths-library call is left in the noise), and the same bits as
+    /// before the gradients were a table, so nothing generated changes.
+    #[test]
+    fn noise_is_the_same_bit_for_bit_everywhere() {
+        assert_eq!(fingerprint(), PINNED, "{:#x}", fingerprint());
+    }
+
+    #[test]
+    fn the_gradients_are_the_sixteen_directions_round_the_circle() {
+        for (n, &(x, z)) in GRADIENTS.iter().enumerate() {
+            let angle = n as f64 * std::f64::consts::TAU / 16.0;
+            assert!((f64::from(x) - angle.cos()).abs() < 1e-6, "{n}");
+            assert!((f64::from(z) - angle.sin()).abs() < 1e-6, "{n}");
         }
     }
 
