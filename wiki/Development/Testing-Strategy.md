@@ -25,7 +25,7 @@ Testing is **local**: GitHub Actions runs only for release tags and CI only by h
 | Game tests | `tests/**/*.spec.lua` in projects, each `it` in a fresh headless `TestGame` | `axcenity-test <project>` (JUnit with `--junit`), editor Tests panel |
 | Headless server | `crates/server/tests/headless.rs` runs the real binary | nextest; `check-platform` with no display |
 | Benchmarks and micro-benchmarks | `#[ignore]` tests and `--bench` | [Benchmarking](../Performance/Benchmarking.md) |
-| Platform check | Everything above plus clippy, doc tests, `axcenity-test crates/samples/projects/character`, headless server | `scripts/check-platform.sh` / `.ps1` |
+| Platform check | Everything above plus format, the workspace-hack check, clippy, doc tests (the same steps as `ci.yml`; the player's forbidden crates in `scripts/player-forbidden-deps.txt`), `axcenity-test crates/samples/projects/character`, headless server | `scripts/check-platform.sh` / `.ps1` |
 | Packages | Installers, Build Game per OS | `python3 scripts/check-packages.py` |
 | By hand | LAN between two computers; feel and visuals | Documented per phase in the plans' "Open checks" |
 
