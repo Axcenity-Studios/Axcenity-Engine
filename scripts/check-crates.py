@@ -8,7 +8,10 @@
 2. `docs/architecture/crates.md`'s "May depend on" column against each
    crate's manifest: an engine crate a manifest uses but the table doesn't
    name fails; one the table names that the manifest doesn't use is a
-   warning (the table may name test-only crates in parentheses).
+   warning. Names after "never", and in a parenthesis about tests, are
+   left out.
+3. The player against `scripts/player-forbidden-deps.txt`, the list the
+   platform checks and ci.yml grep `cargo tree` for, followed transitively.
 
     python3 scripts/check-crates.py
 
@@ -46,7 +49,7 @@ RULES = [
     ("blocks-runtime", ("only", set()), "must stay safe for the player"),
     ("platform", ("only", set()), "render reads it and must not reach core"),
     ("save", ("only", {"bench", "core", "platform"}), "saves live in the data folder"),
-    ("avatar", ("only", {"assets", "core"}), "ADR-0033"),
+    ("avatar", ("only", {"assets", "bench", "core"}), "ADR-0033"),
 ]
 
 
@@ -94,6 +97,12 @@ def reachable(start: str, edges: dict[str, set[str]]) -> set[str]:
     return seen
 
 
+def may_use(cell: str) -> str:
+    """The part of a "May depend on" cell that lists normal dependencies."""
+    cell = re.split(r"\bnever\b", cell)[0]
+    return re.sub(r"\([^)]*\btests?\b[^)]*\)", "", cell)
+
+
 def doc_table() -> dict[str, tuple[int, set[str]]]:
     """crates.md's rows: crate to (line, the crates its last column names)."""
     rows = {}
@@ -103,7 +112,9 @@ def doc_table() -> dict[str, tuple[int, set[str]]]:
             continue
         rows[normalize(cells[0].strip("`"))] = (
             number,
-            {normalize(n) for n in re.findall(r"`([a-z_-]+)`", cells[-1])},
+            # Names after "never" are what the crate must not use, and a
+            # parenthesis about tests names dev-dependencies.
+            {normalize(n) for n in re.findall(r"`([a-z_-]+)`", may_use(cells[-1]))},
         )
     return rows
 
