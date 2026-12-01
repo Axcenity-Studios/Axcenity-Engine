@@ -10,7 +10,8 @@
 //!
 //! A skinned MeshPart also shows its bones as joints (see `posing.rs`):
 //! click one to select it, and its gizmo turns it (or moves the root),
-//! as a `Bone` edit.
+//! as a `Bone` edit. It's drawn posed as Play poses it, with the parts
+//! inside it following (`stage.rs`).
 
 use std::sync::Arc;
 
@@ -34,6 +35,10 @@ use crate::gizmo::{
 use crate::screen::Screen;
 use crate::theme::{self, icons};
 use crate::ui_handles::{Grip, Handles, UiDrag};
+
+mod stage;
+
+use stage::Stage;
 
 /// What happened in the preview this frame.
 #[derive(Clone, Debug, PartialEq)]
@@ -102,6 +107,8 @@ pub struct ObjectPreview {
     /// The root's model and its bones' pose at the playhead, when it's a
     /// skinned MeshPart.
     skeleton: Option<(Arc<Model>, Vec<BoneTransform>)>,
+    /// The skinned root posed as Play poses it, with what follows it.
+    stage: Option<Stage>,
 }
 
 impl Default for ObjectPreview {
@@ -127,6 +134,7 @@ impl Default for ObjectPreview {
             height: 1.0,
             bones: Poser::default(),
             skeleton: None,
+            stage: None,
         }
     }
 }
@@ -222,6 +230,7 @@ impl ObjectPreview {
         self.drag = None;
         self.bones.selected = None;
         self.skeleton = None;
+        self.stage = None;
         self.pristine = World::new();
         self.posed = World::new();
     }
@@ -291,6 +300,7 @@ impl ObjectPreview {
         self.posed = copy.clone();
         self.pristine = copy;
         self.applied = Applied::default();
+        self.stage = None;
     }
 
     /// What `edit`'s property was in the copy as it was taken, before the
@@ -327,6 +337,27 @@ impl ObjectPreview {
             self.bones.selected = None;
         }
         self.skeleton = skeleton;
+    }
+
+    /// The skinned root and the parts inside it posed as Play would pose
+    /// them at the playhead ([`Stage`]), placing those parts in the posed
+    /// copy. Until the stage has posed the root (a model still loading),
+    /// the root's own model is posed alone.
+    pub fn staged(&mut self, assets: &Assets) -> axcenity_scene::Poses {
+        let (Some(root), Some((model, pose))) = (self.root, &self.skeleton) else {
+            return axcenity_scene::Poses::new();
+        };
+        if self.stage.as_ref().is_none_or(|stage| stage.root != root) {
+            self.stage = Some(Stage::new(&self.pristine, root));
+        }
+        let stage = self.stage.as_mut().expect("just made");
+        let mut poses = stage.pose(&mut self.posed, assets, pose);
+        if !poses.contains_key(&root)
+            && let Some(posed) = model.pose(pose)
+        {
+            poses.insert(root, Arc::new(posed));
+        }
+        poses
     }
 
     /// The root's bones as posed, for tests.
@@ -800,12 +831,7 @@ impl ObjectPreview {
             ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
         }
 
-        let mut poses = axcenity_scene::Poses::new();
-        if let (Some(root), Some((model, pose))) = (self.root, &self.skeleton)
-            && let Some(posed) = model.pose(pose)
-        {
-            poses.insert(root, Arc::new(posed));
-        }
+        let poses = self.staged(assets);
         let list = axcenity_scene::build_draw_list_posed(
             &self.posed,
             assets,

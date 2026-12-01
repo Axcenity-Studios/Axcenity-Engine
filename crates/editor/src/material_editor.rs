@@ -519,8 +519,8 @@ impl MaterialStudio {
         );
         self.view = view;
         ui.add_space(4.0);
+        // With none open, the app draws the start screen below (`app/openers.rs`).
         let Some(path) = self.current.clone() else {
-            ui.weak("Open a material from the list above, or make a new one.");
             return actions;
         };
         let Some(file) = self.document(&path).map(|doc| doc.file.clone()) else {

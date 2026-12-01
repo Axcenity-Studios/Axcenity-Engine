@@ -1,0 +1,5 @@
+category = "feature"
+subsystem = "editor"
+title = "Character Studio: shape every part of the body, and click a body part to edit it"
+details = "The Body page has eight new sections past Frame, Build and Proportions: Torso, Bust, Stomach, Hips and seat, Arms, Hands, Legs and Feet, with 75 sliders from MakeHuman (chest and back muscle, waist, bust size and firmness, belly, seat, upper arm and forearm muscle and fat, finger length, thigh and calf muscle and fat, foot width and more), each arm, hand, leg and foot on its own side. Clicking a body part on the character opens its section. Every shipped garment follows the new sliders."
+features = ["gameplay.humanoid"]
