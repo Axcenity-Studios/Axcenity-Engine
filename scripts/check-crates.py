@@ -42,10 +42,10 @@ RULES = [
     ("server", ("never", {"render", "wgpu", "egui", "winit", "kira", "cpal"}),
      "the server has no GPU, audio or window (M8)"),
     ("mesh_edit", ("never", {"render", "physics"}), "pure CPU geometry"),
-    ("terrain", ("only", {"core"}), "algorithms only"),
+    ("terrain", ("only", {"bench", "core"}), "algorithms only"),
     ("blocks-runtime", ("only", set()), "must stay safe for the player"),
     ("platform", ("only", set()), "render reads it and must not reach core"),
-    ("save", ("only", {"core", "platform"}), "saves live in the data folder"),
+    ("save", ("only", {"bench", "core", "platform"}), "saves live in the data folder"),
     ("avatar", ("only", {"assets", "core"}), "ADR-0033"),
 ]
 
