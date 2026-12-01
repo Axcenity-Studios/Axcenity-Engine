@@ -4,10 +4,11 @@
 //! a [`LanSearch`] broadcasts a question there (and asks this computer
 //! too), and each [`LanAnswerer`] replies with its game, version, port and
 //! players. Only one host on a computer can answer, the first to take the
-//! port; others still take joins by address.
+//! port; others still take joins by address. Questions from outside the
+//! local networks get no answer ([`is_local`]).
 
 use std::io;
-use std::net::{Ipv4Addr, SocketAddr, UdpSocket};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
 use std::time::Duration;
 
 use axcenity_script::LanGame;
@@ -48,6 +49,9 @@ pub struct HostInfo {
 pub struct LanAnswerer {
     socket: UdpSocket,
     host: u64,
+    /// This computer's network address, which is answered whatever range
+    /// it's in: a search on this computer can ask there.
+    own: Option<IpAddr>,
 }
 
 impl LanAnswerer {
@@ -61,14 +65,16 @@ impl LanAnswerer {
             .unwrap_or_default()
             .as_nanos() as u64
             ^ u64::from(std::process::id());
-        Ok(LanAnswerer { socket, host })
+        let own = crate::port_map::this_computers_address().map(IpAddr::V4);
+        Ok(LanAnswerer { socket, host, own })
     }
 
     /// Answers every question that arrived.
     pub fn answer(&self, info: &HostInfo) {
         let mut buffer = [0u8; 64];
         while let Ok((length, from)) = self.socket.recv_from(&mut buffer) {
-            if &buffer[..length] != QUESTION {
+            let asker = from.ip();
+            if &buffer[..length] != QUESTION || !(is_local(asker) || Some(asker) == self.own) {
                 continue;
             }
             let answer = Answer {
@@ -85,6 +91,33 @@ impl LanAnswerer {
                 log::debug!("LAN answer to {from}: {err}");
             }
         }
+    }
+}
+
+/// Whether a question from `address` gets an answer (besides this
+/// computer's own network address): only from this computer and local
+/// networks (private, link-local, and the shared
+/// 100.64.0.0/10 range Tailscale and carrier NAT use), never from the
+/// internet. A server on a public address would otherwise answer anyone's
+/// 14-byte question with a ten times bigger packet (a reflection
+/// amplifier) and tell scanners about its game (EA07-9).
+pub(crate) fn is_local(address: IpAddr) -> bool {
+    match address {
+        IpAddr::V4(v4) => {
+            let [a, b, ..] = v4.octets();
+            v4.is_loopback()
+                || v4.is_private()
+                || v4.is_link_local()
+                || (a == 100 && (64..128).contains(&b))
+        }
+        IpAddr::V6(v6) => match v6.to_ipv4_mapped() {
+            Some(v4) => is_local(IpAddr::V4(v4)),
+            // Loopback, unique local (fc00::/7) and link-local (fe80::/10).
+            None => {
+                let first = v6.segments()[0];
+                v6.is_loopback() || (first & 0xfe00) == 0xfc00 || (first & 0xffc0) == 0xfe80
+            }
+        },
     }
 }
 
@@ -180,6 +213,40 @@ impl LanSearch {
                 }
             }
             None => self.found.push((answer.host, game)),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_local;
+
+    #[test]
+    fn only_local_networks_get_answers() {
+        for address in [
+            "127.0.0.1",
+            "192.168.1.5",
+            "10.0.0.7",
+            "172.16.4.1",
+            "169.254.3.3",
+            "100.64.0.1",
+            "100.127.255.254",
+            "::1",
+            "fe80::1",
+            "fd12::1",
+            "::ffff:192.168.1.5",
+        ] {
+            assert!(is_local(address.parse().unwrap()), "{address}");
+        }
+        for address in [
+            "203.0.113.5",
+            "8.8.8.8",
+            "100.128.0.1",
+            "172.32.0.1",
+            "2001:db8::1",
+            "::ffff:203.0.113.5",
+        ] {
+            assert!(!is_local(address.parse().unwrap()), "{address}");
         }
     }
 }
