@@ -292,3 +292,25 @@ fn an_ikcontrol_naming_a_bone_the_skeleton_lacks_is_reported_once_and_leaves_the
     assert!(errors[0].contains("EndEffector `Tail`"), "{errors:?}");
     assert!(animators.poses().contains_key(&part));
 }
+
+#[test]
+fn an_ikcontrol_waits_quietly_while_its_model_is_still_loading() {
+    // A built game's first frames run before its models are in; the
+    // control isn't on a model without a skeleton, it just has none yet.
+    let assets = assets();
+    // As in the player: models are read by worker threads, so the first
+    // frame finds this one still loading.
+    assets.load_textures_in_background(|| {});
+    let mut world = World::new();
+    let part = character(&mut world);
+    let target = marker(&mut world, Vector3::new(1.0, 1.0, 1.0));
+    control(&mut world, part, "LookAt", "Head", "Neck", target);
+    let mut animators = Animators::new();
+    step(&mut animators, &mut world, &assets, 1);
+    assert!(!animators.poses().contains_key(&part), "not loaded yet");
+    assert_eq!(animators.take_errors(), Vec::<String>::new());
+    rig_of(&assets);
+    step(&mut animators, &mut world, &assets, 3);
+    assert_eq!(animators.take_errors(), Vec::<String>::new());
+    assert!(animators.poses().contains_key(&part));
+}
