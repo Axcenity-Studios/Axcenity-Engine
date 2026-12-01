@@ -310,6 +310,13 @@ impl Host {
                             line,
                         },
                     ),
+                    // NaN or infinity: no place to stream around (BUG-005).
+                    Some(Message::StreamAround { position, .. })
+                        if !position.iter().all(|n| n.is_finite()) =>
+                    {
+                        flag(UNREADABLE);
+                        continue;
+                    }
                     Some(Message::StreamAround { request, position }) => (
                         Kind::Stream,
                         SessionEvent::StreamAround {
