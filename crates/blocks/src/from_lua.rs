@@ -25,21 +25,21 @@ use crate::{
 /// The services blocks get with `game:GetService`, which the translation
 /// declares at the top itself when blocks need them.
 const SERVICES: [&str; 16] = [
-    "UserInputService",
+    "InputService",
     "RunService",
-    "Debris",
+    "Cleanup",
     "TweenService",
     "SaveService",
     "LevelService",
     "NetworkService",
-    "TextChatService",
+    "ChatService",
     "LocalizationService",
     "Lighting",
     "UserGameSettings",
     "DataService",
     "ConsoleService",
     "DataLayerService",
-    "CollectionService",
+    "TagService",
     "Players",
 ];
 
@@ -223,7 +223,7 @@ fn used_by(script: &BlockScript) -> (BTreeSet<String>, BTreeSet<String>) {
                 variables.insert(name.clone());
             }
             Expression::KeyDown { .. } => {
-                services.insert("UserInputService".to_owned());
+                services.insert("InputService".to_owned());
             }
             Expression::DataRow { .. } | Expression::DataTableRowCount { .. } => {
                 services.insert("DataService".to_owned());
@@ -249,7 +249,7 @@ fn used_by(script: &BlockScript) -> (BTreeSet<String>, BTreeSet<String>) {
                 variables.insert(name.clone());
             }
             BlockKind::WhenKeyPressed { .. } | BlockKind::WhenKeyReleased { .. } => {
-                services.insert("UserInputService".to_owned());
+                services.insert("InputService".to_owned());
             }
             BlockKind::WhenPlayerJoins { .. }
             | BlockKind::WhenPlayerLeaves { .. }
@@ -260,7 +260,7 @@ fn used_by(script: &BlockScript) -> (BTreeSet<String>, BTreeSet<String>) {
             BlockKind::WhenTagAdded { .. }
             | BlockKind::WhenTagRemoved { .. }
             | BlockKind::ForEachTagged { .. } => {
-                services.insert("CollectionService".to_owned());
+                services.insert("TagService".to_owned());
             }
             BlockKind::DestroyScript => {
                 variables.insert("_connections".to_owned());
@@ -271,7 +271,7 @@ fn used_by(script: &BlockScript) -> (BTreeSet<String>, BTreeSet<String>) {
                 services.insert("RunService".to_owned());
             }
             BlockKind::DestroyAfter { .. } => {
-                services.insert("Debris".to_owned());
+                services.insert("Cleanup".to_owned());
             }
             kind if kind.tweens() => {
                 services.insert("TweenService".to_owned());
@@ -288,7 +288,7 @@ fn used_by(script: &BlockScript) -> (BTreeSet<String>, BTreeSet<String>) {
             BlockKind::SendChatMessage { .. }
             | BlockKind::ShowSystemMessage { .. }
             | BlockKind::WhenChatMessageReceived { .. } => {
-                services.insert("TextChatService".to_owned());
+                services.insert("ChatService".to_owned());
             }
             BlockKind::ForEachRow { .. } => {
                 services.insert("DataService".to_owned());
@@ -723,7 +723,7 @@ impl<'a> Converter<'a> {
                 }
                 Some(Block::new(BlockKind::WhenConnectionFails { body }))
             }
-            "MessageReceived" if self.is_service(object, "TextChatService") => {
+            "MessageReceived" if self.is_service(object, "ChatService") => {
                 let function = self.handler(handler, 1)?;
                 let body = self.body(&function.body, Scope::default());
                 if function
@@ -870,7 +870,7 @@ impl<'a> Converter<'a> {
                     }))
                 }
             }
-            "Heartbeat" if self.is_service(object, "RunService") => {
+            "Update" if self.is_service(object, "RunService") => {
                 let function = self.handler(handler, 1)?;
                 let body = self.body(&function.body, Scope::default());
                 if let Some(param) = function.params.first()
@@ -881,7 +881,7 @@ impl<'a> Converter<'a> {
                 }
                 Some(Block::new(BlockKind::EveryFrame { body }))
             }
-            "Stepped" if self.is_service(object, "RunService") => {
+            "BeforePhysics" if self.is_service(object, "RunService") => {
                 let function = self.handler(handler, 2)?;
                 let body = self.body(&function.body, Scope::default());
                 let named = ["time", "deltaTime"];
@@ -895,7 +895,7 @@ impl<'a> Converter<'a> {
                 }
                 Some(Block::new(BlockKind::BeforePhysics { body }))
             }
-            "RenderStepped" if self.is_service(object, "RunService") => {
+            "BeforeRender" if self.is_service(object, "RunService") => {
                 let function = self.handler(handler, 1)?;
                 let body = self.body(&function.body, Scope::default());
                 if let Some(param) = function.params.first()
@@ -912,7 +912,7 @@ impl<'a> Converter<'a> {
                 let body = self.body(&function.body, Scope::default());
                 Some(Block::new(BlockKind::WhenEventFired { event, body }))
             }
-            "InputBegan" if self.is_service(object, "UserInputService") => {
+            "InputBegan" if self.is_service(object, "InputService") => {
                 let function = self.handler(handler, 1)?;
                 let param = function.params.first()?;
                 let [
@@ -1081,7 +1081,7 @@ impl<'a> Converter<'a> {
         fn parts(expr: &Expr, out: &mut Vec<String>) -> Option<()> {
             match &expr.kind {
                 ExprKind::Field(game, name)
-                    if name == "ReplicatedStorage"
+                    if name == "SharedStorage"
                         && matches!(&game.kind, ExprKind::Name(g) if g == "game") =>
                 {
                     Some(())
@@ -1147,7 +1147,7 @@ impl<'a> Converter<'a> {
     /// Like [`Self::target`], with `workspace` itself as the empty path.
     fn container(&self, expr: &Expr) -> Option<ObjectRef> {
         match &expr.kind {
-            ExprKind::Name(name) if name == "workspace" => Some(ObjectRef::default()),
+            ExprKind::Name(name) if name == "world" => Some(ObjectRef::default()),
             _ => self.target(expr),
         }
     }
@@ -1163,7 +1163,7 @@ impl<'a> Converter<'a> {
     fn target_path(&self, expr: &Expr) -> Option<String> {
         fn parts(expr: &Expr, out: &mut Vec<String>) -> Option<()> {
             match &expr.kind {
-                ExprKind::Name(name) if name == "workspace" => Some(()),
+                ExprKind::Name(name) if name == "world" => Some(()),
                 ExprKind::Field(inner, name) => {
                     parts(inner, out)?;
                     out.push(name.clone());
@@ -1433,8 +1433,7 @@ impl<'a> Converter<'a> {
                     child: Some(variable.as_str()),
                     ..scope
                 };
-                let in_workspace =
-                    matches!(&object.kind, ExprKind::Name(name) if name == "workspace");
+                let in_workspace = matches!(&object.kind, ExprKind::Name(name) if name == "world");
                 match (method.as_str(), args.as_slice()) {
                     ("GetChildren", []) => Some(BlockKind::ForEachChild {
                         target: self.container(object)?,
@@ -1461,8 +1460,7 @@ impl<'a> Converter<'a> {
                         })
                     }
                     ("GetTagged", [tag])
-                        if self.is_service(object, "CollectionService")
-                            && variable == "instance" =>
+                        if self.is_service(object, "TagService") && variable == "instance" =>
                     {
                         Some(BlockKind::ForEachTagged {
                             tag: self.expression(tag, scope),
@@ -1537,11 +1535,11 @@ impl<'a> Converter<'a> {
             //     CFrame.lookAt(Vector3.new(), facing) + position, size, seconds)
             ExprKind::Method(object, method, args)
                 if method == "SpawnDecal"
-                    && matches!(&object.kind, ExprKind::Name(name) if name == "workspace")
+                    && matches!(&object.kind, ExprKind::Name(name) if name == "world")
                     && let [texture, placed, size, seconds] = args.as_slice()
                     && let ExprKind::Binary("+", turn, position) = &placed.kind
                     && let ExprKind::Call(look_at, look_args) = &turn.kind
-                    && self.is_field(look_at, "CFrame", "lookAt")
+                    && self.is_field(look_at, "Transform", "lookAt")
                     && let [origin, facing] = look_args.as_slice()
                     && let ExprKind::Call(new, no_args) = &origin.kind
                     && self.is_field(new, "Vector3", "new")
@@ -1681,7 +1679,7 @@ impl<'a> Converter<'a> {
             }
             // Debris:AddItem(workspace.Spark, 2)
             ExprKind::Method(object, method, args)
-                if method == "AddItem" && self.is_service(object, "Debris") =>
+                if method == "AddItem" && self.is_service(object, "Cleanup") =>
             {
                 let [item, seconds] = args.as_slice() else {
                     return None;
@@ -1700,7 +1698,7 @@ impl<'a> Converter<'a> {
                             ..
                         },
                     ] = args.as_slice()
-                    && at == "GetCFrameAt"
+                    && at == "GetTransformAt"
                     && distance.len() == 1 =>
             {
                 Some(BlockKind::PlaceOnSpline {
@@ -1933,7 +1931,7 @@ impl<'a> Converter<'a> {
             return None;
         };
         if find != "FindFirstChildOfClass"
-            || !matches!(&workspace.kind, ExprKind::Name(name) if name == "workspace")
+            || !matches!(&workspace.kind, ExprKind::Name(name) if name == "world")
             || !matches!(class.as_slice(), [Expr { kind: ExprKind::Str(class), .. }] if class == "Terrain")
         {
             return None;
@@ -1958,12 +1956,12 @@ impl<'a> Converter<'a> {
         }
     }
 
-    /// `TextChatService:SendMessage(text)` and `DisplaySystemMessage(text)`.
+    /// `ChatService:SendMessage(text)` and `DisplaySystemMessage(text)`.
     fn chat_call(&self, call: &Expr, scope: Scope) -> Option<BlockKind> {
         let ExprKind::Method(object, method, args) = &call.kind else {
             return None;
         };
-        if !self.is_service(object, "TextChatService") {
+        if !self.is_service(object, "ChatService") {
             return None;
         }
         Some(match (method.as_str(), args.as_slice()) {
@@ -2117,7 +2115,7 @@ impl<'a> Converter<'a> {
         let ExprKind::Call(from_scale, scale) = &by.kind else {
             return None;
         };
-        if !is_name(from, "goal") || !self.is_field(from_scale, "UDim2", "fromScale") {
+        if !is_name(from, "goal") || !self.is_field(from_scale, "Span2", "fromScale") {
             return None;
         }
         let scale: Vec<Option<f64>> = scale
@@ -2420,9 +2418,9 @@ impl<'a> Converter<'a> {
                 if name == property && self.target(inner).as_ref() == Some(&path))
         };
         // object.CFrame = CFrame.lookAt(object.Position, v)
-        if property == "CFrame"
+        if property == "Transform"
             && let ExprKind::Call(function, args) = &value.kind
-            && self.is_field(function, "CFrame", "lookAt")
+            && self.is_field(function, "Transform", "lookAt")
             && let [from, position] = args.as_slice()
             && matches!(&from.kind, ExprKind::Field(inner, name)
                 if name == "Position" && self.target(inner).as_ref() == Some(&path))
@@ -2593,7 +2591,7 @@ impl<'a> Converter<'a> {
             return None;
         };
         (name == "LookVector"
-            && cframe_name == "CFrame"
+            && cframe_name == "Transform"
             && self.target(object).as_ref() == Some(path))
         .then_some(distance.as_ref())
     }
@@ -2651,7 +2649,7 @@ impl<'a> Converter<'a> {
             let ExprKind::Field(lib, name) = &func.kind else {
                 return None;
             };
-            if name != "Angles" || !matches!(&lib.kind, ExprKind::Name(n) if n == "CFrame") {
+            if name != "Angles" || !matches!(&lib.kind, ExprKind::Name(n) if n == "Transform") {
                 return None;
             }
             let [rx, ry, rz] = args.as_slice() else {
@@ -2696,7 +2694,7 @@ impl<'a> Converter<'a> {
                     if let ExprKind::Call(func, args) = &left.kind
                         && args.len() == 1
                         && matches!(&func.kind, ExprKind::Field(lib, new)
-                            if new == "new" && matches!(&lib.kind, ExprKind::Name(n) if n == "CFrame"))
+                            if new == "new" && matches!(&lib.kind, ExprKind::Name(n) if n == "Transform"))
                     {
                         return Some(BlockKind::MoveTo {
                             target,
@@ -2709,7 +2707,7 @@ impl<'a> Converter<'a> {
                         && args.len() == 1
                         && is_pivot_position(&args[0])
                         && matches!(&func.kind, ExprKind::Field(lib, new)
-                            if new == "new" && matches!(&lib.kind, ExprKind::Name(n) if n == "CFrame"))
+                            if new == "new" && matches!(&lib.kind, ExprKind::Name(n) if n == "Transform"))
                         && let Some(rotation) = cframe_angles_deg(lr)
                     {
                         return Some(BlockKind::TurnBy {
@@ -3106,7 +3104,7 @@ impl<'a> Converter<'a> {
             ExprKind::Call(function, args) => return self.call_expression(function, args, scope),
             ExprKind::Method(object, method, args) => {
                 if method == "Raycast"
-                    && matches!(&object.kind, ExprKind::Name(name) if name == "workspace")
+                    && matches!(&object.kind, ExprKind::Name(name) if name == "world")
                 {
                     match args.as_slice() {
                         [origin, direction] => {
@@ -3213,7 +3211,7 @@ impl<'a> Converter<'a> {
                     });
                 }
                 if method == "IsKeyDown"
-                    && self.is_service(object, "UserInputService")
+                    && self.is_service(object, "InputService")
                     && let [key] = args.as_slice()
                 {
                     return Some(Expression::KeyDown {
@@ -3303,11 +3301,11 @@ impl<'a> Converter<'a> {
             let [x, y, z] = numbers()?;
             return Some(Expression::Vector3 { x, y, z });
         }
-        if self.is_field(function, "Color3", "new") {
+        if self.is_field(function, "Color", "new") {
             let [r, g, b] = numbers()?;
             return Some(Expression::Color3 { r, g, b });
         }
-        if self.is_field(function, "Color3", "fromRGB") {
+        if self.is_field(function, "Color", "fromRGB") {
             let [r, g, b] = args else {
                 return None;
             };
@@ -3317,7 +3315,7 @@ impl<'a> Converter<'a> {
                 b: Box::new(self.expression(b, scope)),
             });
         }
-        if self.is_field(function, "Color3", "fromHSV") {
+        if self.is_field(function, "Color", "fromHSV") {
             let [h, s, v] = args else {
                 return None;
             };
