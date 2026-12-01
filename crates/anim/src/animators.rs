@@ -1245,7 +1245,12 @@ impl Animators {
             }
             self.poses.insert(owner, Arc::new(made));
             posed = true;
-        } else if let Some(&control) = parts.ik.first() {
+        } else if mesh.is_some()
+            && let Some(&control) = parts.ik.first()
+        {
+            // Only a model that has loaded can be said to lack a skeleton:
+            // one still loading (a built game's first frames) is posed once
+            // it's in.
             let name = world.full_name(control).unwrap_or_default();
             self.report(format!(
                 "The IKControl `{name}` only works in a MeshPart with a skeleton."
