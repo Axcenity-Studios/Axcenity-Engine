@@ -142,7 +142,7 @@ impl AssetKind {
                  or double-click to use it on the selection."
             }
             AssetKind::Audio => {
-                "Drag onto a part to put a Sound in it, or anywhere else for one in the Workspace."
+                "Drag onto a part to put a Sound in it, or anywhere else for one in the World."
             }
             AssetKind::Particle => {
                 "Drag onto a part to give it a ParticleEmitter with this texture."

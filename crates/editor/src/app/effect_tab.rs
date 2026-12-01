@@ -85,7 +85,7 @@ impl EditorApp {
     pub(super) fn save_effect(&mut self, root: InstanceId) -> Option<String> {
         if !tree::can_be_prefab(&self.world, root) {
             self.output.error(
-                "Only an effect in the Workspace can be saved: a part, model or free \
+                "Only an effect in the World can be saved: a part, model or free \
                  ParticleEmitter.",
             );
             return None;

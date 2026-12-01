@@ -27,14 +27,14 @@ Physics uses **rapier**, a Rust physics engine, on its own pool of threads. Lear
 |---|---|
 | Part | Its exact shape: block, ball, cylinder, wedge or capsule. |
 | MeshPart | Set by `MeshPart.CollisionFidelity`. `Default`: the model's own collision pieces (its `_COL` objects) when it has any, otherwise the convex hull of its mesh (hollows are filled), or its own triangles when it's small and already convex. Or a box, a hull, or `PreciseConvexDecomposition` (several hulls, keeps hollows). |
-| UnionOperation | Set by `UnionOperation.CollisionFidelity`: a box, a hull (the default), or `PreciseConvexDecomposition` (several hulls, keeps hollows). |
+| UnionPart | Set by `UnionPart.CollisionFidelity`: a box, a hull (the default), or `PreciseConvexDecomposition` (several hulls, keeps hollows). |
 | Terrain | A heightfield. |
 
 **Viewport > Overlays > Colliders** draws the shapes.
 
 ## Materials and physical properties
 
-Each **Material** sets a density, friction and elasticity. `Part.CustomPhysicalProperties` overrides them with `PhysicalProperties.new()`; `Part.CurrentPhysicalProperties` is what's in effect. `Workspace.Gravity` is 196.2 units/s² to start, and `Workspace.GlobalWind` pushes parts with `Part.WindAffected` on.
+Each **Material** sets a density, friction and elasticity. `Part.CustomPhysicalProperties` overrides them with `PhysicalProperties.new()`; `Part.CurrentPhysicalProperties` is what's in effect. `World.Gravity` is 196.2 units/s² to start, and `World.GlobalWind` pushes parts with `Part.WindAffected` on.
 
 ## Collisions and touches
 
@@ -49,7 +49,7 @@ Each **Material** sets a density, friction and elasticity. `Part.CustomPhysicalP
 | Push once | `Part:ApplyImpulse()`, `Part:ApplyImpulseAtPosition()`, `Part:ApplyAngularImpulse()` |
 | Set a speed | `Part.AssemblyLinearVelocity`, `Part.AssemblyAngularVelocity` |
 | Push or turn steadily | Movers: `LinearVelocity`, `AngularVelocity`, `VectorForce`, `Torque`, `AlignPosition`, `AlignOrientation` |
-| Teleport | Set `Part.Position` or `Part.CFrame` (this also stops it) |
+| Teleport | Set `Part.Position` or `Part.Transform` (this also stops it) |
 
 ## Joints
 
@@ -57,12 +57,12 @@ Joints connect two **Attachments**: `HingeConstraint` (with a motor or a servo),
 
 ## Spatial queries
 
-`Workspace:Raycast()`, `Workspace:Spherecast()`, `Workspace:Blockcast()` and `Workspace:Shapecast()` sweep along a direction and return a **RaycastResult**; `Workspace:GetPartBoundsInBox()`, `Workspace:GetPartBoundsInRadius()` and `Workspace:GetPartsInPart()` find parts in an area. Filter both with **RaycastParams** or **OverlapParams**.
+`World:Raycast()`, `World:Spherecast()`, `World:Blockcast()` and `World:Shapecast()` sweep along a direction and return a **RaycastResult**; `World:GetPartBoundsInBox()`, `World:GetPartBoundsInRadius()` and `World:GetPartsInPart()` find parts in an area. Filter both with **RaycastParams** or **OverlapParams**.
 
 ```lua
 local params = RaycastParams.new()
-params.FilterDescendantsInstances = { workspace.Player1 }
-local hit = workspace:Raycast(Vector3.new(0, 50, 0), Vector3.new(0, -100, 0), params)
+params.FilterDescendantsInstances = { world.Player1 }
+local hit = world:Raycast(Vector3.new(0, 50, 0), Vector3.new(0, -100, 0), params)
 if hit then
 	print(hit.Instance.Name, hit.Position, hit.Distance)
 end

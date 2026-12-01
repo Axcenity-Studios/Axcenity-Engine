@@ -1164,7 +1164,7 @@ fn a_broken_world_file_is_reported_with_its_line_and_the_rest_still_opens() {
     );
     // The project opened anyway, with an empty Workspace.
     assert_eq!(app.title(), "Broken - Axcenity Editor");
-    assert!(last_line(&app).text.contains("The Workspace is empty"));
+    assert!(last_line(&app).text.contains("The World is empty"));
     let workspace = app.world.get(app.world.workspace()).unwrap();
     assert!(workspace.children().is_empty());
     let _ = std::fs::remove_dir_all(&folder);

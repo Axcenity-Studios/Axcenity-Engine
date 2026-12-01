@@ -41,7 +41,7 @@ What it **costs** belongs to each computer: the **graphics quality** preset (Low
 
 Below 100% render scale the finished picture is upscaled to the window with an edge-adaptive filter and a contrast-adaptive sharpen, after AMD's FSR 1.0 (EASU and RCAS). It's automatic, the UI is still drawn at full size, and grain and vignette are applied before the upscale. A **SharpenEffect** adds to that sharpening.
 
-TAA (temporal anti-aliasing) and **real-time global illumination** are overrides only: they're off in every preset. Games can change these settings from a LocalScript through **UserGameSettings**, such as `UserGameSettings.GraphicsQuality`.
+TAA (temporal anti-aliasing) and **real-time global illumination** are overrides only: they're off in every preset. Games can change these settings from a ClientScript through **UserGameSettings**, such as `UserGameSettings.GraphicsQuality`.
 
 ## Materials and shaders
 

@@ -13,7 +13,7 @@ A project is a folder of readable text files plus your assets, so it works well 
 | Path | Holds |
 |---|---|
 | `axcenity.json` | The manifest: name, description, format version, the engine version it was made and saved with, the start level, loading screen and splash settings, and the game's icon and banner (`branding`). |
-| `world.json` | The world: every Instance in the Workspace and the saved services, with only the properties that differ from their defaults. |
+| `world.json` | The world: every Instance in the World and the saved services, with only the properties that differ from their defaults. |
 | `levels/<name>.world.json` | Other levels, for games with several. |
 | `scripts/` | Scripts: `.server.lua`, `.client.lua`, `.module.lua`, and block scripts `.server.blocks.json` and `.client.blocks.json`. |
 | `objects/` | The code of scripts that live inside objects, shared by every copy. |
@@ -39,7 +39,7 @@ Each engine version knows the newest project format it reads. Opening a project 
 
 ## Version history and backups
 
-- Each save records a version (up to the newest 40, plus every pinned one). **File > Version History** lists them, shows what changed in words ("Moved Part "Block" in Workspace"), and restores the whole project or one file. A restore first keeps the current files as a pinned version, so it can be undone.
+- Each save records a version (up to the newest 40, plus every pinned one). **File > Version History** lists them, shows what changed in words ("Moved Part "Block" in World"), and restores the whole project or one file. A restore first keeps the current files as a pinned version, so it can be undone.
 - **File > Save Checkpoint…** saves a pinned version with a message.
 - **File > Back Up Project** writes a dated `.zip` of the project (without `.axcenity/`) to a folder you choose, optionally on every checkpoint.
 
