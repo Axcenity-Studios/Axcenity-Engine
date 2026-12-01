@@ -222,7 +222,7 @@ fn the_built_in_commands_change_the_game_and_bad_ones_say_why() {
     );
     assert!(
         items.len() > texts.len() + 20,
-        "the baseplate's collider outline is drawn"
+        "the ground plate's collider outline is drawn"
     );
     app.type_line("clear");
     assert_eq!(app.console.lines().count(), 0);
