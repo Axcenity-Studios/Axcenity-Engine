@@ -296,7 +296,7 @@ pub(super) fn links_section(
                         egui::Button::new(theme::with_icon(icons::CODE, event)).small(),
                     )
                     .on_hover_text(format!(
-                        "Write `{}:Connect(…)` into this ScreenGui's LocalScript and open it there",
+                        "Write `{}:Connect(…)` into this Screen's LocalScript and open it there",
                         event
                     ))
                     .clicked()
@@ -323,7 +323,7 @@ pub(super) fn links_section(
                         scene.editing,
                         egui::Button::new(theme::with_icon(icons::CODE, button)).small(),
                     )
-                    .on_hover_text(format!("{hover}, in this ScreenGui's LocalScript"))
+                    .on_hover_text(format!("{hover}, in this Screen's LocalScript"))
                     .clicked()
                 {
                     actions.push(DesignerAction::AddCode {
@@ -369,7 +369,7 @@ pub(super) fn links_section(
                 },
             )
             .response
-            .on_hover_text("Play one of this ScreenGui's animations when the button is clicked");
+            .on_hover_text("Play one of this Screen's animations when the button is clicked");
         });
     }
 
