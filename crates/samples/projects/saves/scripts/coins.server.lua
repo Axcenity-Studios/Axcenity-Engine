@@ -7,7 +7,7 @@
 
 local SaveService = game:GetService("SaveService")
 local RunService = game:GetService("RunService")
-local hero = workspace.Hero.Body
+local hero = world.Hero.Body
 
 if SaveService:HasSlot(1) then
     SaveService:LoadSlot(1)
@@ -22,9 +22,9 @@ local function near(part, distance)
     return (hero.Position - part.Position).Magnitude < distance
 end
 
-RunService.Heartbeat:Connect(function()
+RunService.Update:Connect(function()
     for i = 1, 3 do
-        local coin = workspace.Coins:FindFirstChild("Coin" .. i)
+        local coin = world.Coins:FindFirstChild("Coin" .. i)
         -- A collected coin is see-through; the save keeps that.
         if coin and coin.Transparency < 1 and near(coin, 2.5) then
             coin.Transparency = 1
@@ -33,8 +33,8 @@ RunService.Heartbeat:Connect(function()
             print("Coins: " .. coins)
         end
     end
-    if SaveService:GetCheckpoint() ~= workspace.Checkpoint and near(workspace.Pad, 4) then
-        SaveService:SetCheckpoint(workspace.Checkpoint)
+    if SaveService:GetCheckpoint() ~= world.Checkpoint and near(world.Pad, 4) then
+        SaveService:SetCheckpoint(world.Checkpoint)
         print("Checkpoint!")
     end
     if hero.Position.Y < -30 then
