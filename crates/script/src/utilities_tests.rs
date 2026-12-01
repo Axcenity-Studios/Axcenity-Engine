@@ -48,7 +48,7 @@ fn lines(runtime: &mut ScriptRuntime) -> Vec<String> {
 const FRAME: f64 = 1.0 / 60.0;
 
 const SHOP_SERVER: &str = r#"
-local buy = game.ReplicatedStorage.Buy
+local buy = game.SharedStorage.Buy
 buy.OnServerInvoke = function(player, item, count)
     if item == "sword" then
         error("no swords left")
@@ -73,7 +73,7 @@ fn invoke_server_returns_the_servers_values_and_waits_while_the_server_waits() {
         &mut world,
         "scripts/buy.client.lua",
         r#"
-local message, stock = game.ReplicatedStorage.Buy:InvokeServer("apple", 3)
+local message, stock = game.SharedStorage.Buy:InvokeServer("apple", 3)
 print(message, stock.left)
 "#,
     );
@@ -102,7 +102,7 @@ fn an_error_in_on_server_invoke_is_raised_in_the_caller_with_the_servers_line() 
         "scripts/caught.client.lua",
         r#"
 local ok, err = pcall(function()
-    return game.ReplicatedStorage.Buy:InvokeServer("sword", 1)
+    return game.SharedStorage.Buy:InvokeServer("sword", 1)
 end)
 print(ok, err)
 "#,
@@ -111,7 +111,7 @@ print(ok, err)
         &mut runtime,
         &mut world,
         "scripts/uncaught.client.lua",
-        r#"game.ReplicatedStorage.Buy:InvokeServer("sword", 1)
+        r#"game.SharedStorage.Buy:InvokeServer("sword", 1)
 print("never")
 "#,
     );
@@ -135,7 +135,7 @@ fn a_question_before_on_server_invoke_is_set_waits_for_it() {
         "scripts/late.server.lua",
         r#"
 task.wait(0.5)
-game.ReplicatedStorage.Ask.OnServerInvoke = function(player, n)
+game.SharedStorage.Ask.OnServerInvoke = function(player, n)
     return n * 2
 end
 "#,
@@ -144,7 +144,7 @@ end
         &mut runtime,
         &mut world,
         "scripts/ask.client.lua",
-        "print(game.ReplicatedStorage.Ask:InvokeServer(21))",
+        "print(game.SharedStorage.Ask:InvokeServer(21))",
     );
     for _ in 0..20 {
         runtime.step(&mut world, FRAME);
@@ -164,13 +164,13 @@ fn remote_function_members_only_work_on_their_side() {
         &mut runtime,
         &mut world,
         "scripts/wrong.server.lua",
-        "game.ReplicatedStorage.Ask:InvokeServer()",
+        "game.SharedStorage.Ask:InvokeServer()",
     );
     start(
         &mut runtime,
         &mut world,
         "scripts/wrong.client.lua",
-        "game.ReplicatedStorage.Ask.OnServerInvoke = function() end",
+        "game.SharedStorage.Ask.OnServerInvoke = function() end",
     );
     let output = lines(&mut runtime);
     assert!(
@@ -196,7 +196,7 @@ fn a_bindable_event_reaches_scripts_on_its_own_side_only() {
         &mut world,
         "scripts/listen.server.lua",
         r#"
-game.ReplicatedStorage.Scored.Event:Connect(function(points, info)
+game.SharedStorage.Scored.Event:Connect(function(points, info)
     print("scored", points, info.by)
     info.seen = true
 end)
@@ -206,7 +206,7 @@ end)
         &mut runtime,
         &mut world,
         "scripts/listen.client.lua",
-        r#"game.ReplicatedStorage.Scored.Event:Connect(function() print("client heard") end)"#,
+        r#"game.SharedStorage.Scored.Event:Connect(function() print("client heard") end)"#,
     );
     start(
         &mut runtime,
@@ -214,9 +214,9 @@ end)
         "scripts/fire.server.lua",
         r#"
 local info = { by = "Ann" }
-game.ReplicatedStorage.Scored:Fire(5, info)
+game.SharedStorage.Scored:Fire(5, info)
 print("same table", info.seen)
-game.ReplicatedStorage.Scored.Fire(5)
+game.SharedStorage.Scored.Fire(5)
 "#,
     );
     let output = lines(&mut runtime);
@@ -236,9 +236,9 @@ fn a_bindable_function_returns_what_on_invoke_returns_even_after_waiting() {
         &mut world,
         "scripts/early.server.lua",
         r#"
-local ok, err = pcall(function() return game.ReplicatedStorage.Double:Invoke(1) end)
+local ok, err = pcall(function() return game.SharedStorage.Double:Invoke(1) end)
 print(err)
-print(pcall(function() return game.ReplicatedStorage.Double.OnInvoke end))
+print(pcall(function() return game.SharedStorage.Double.OnInvoke end))
 "#,
     );
     start(
@@ -246,7 +246,7 @@ print(pcall(function() return game.ReplicatedStorage.Double.OnInvoke end))
         &mut world,
         "scripts/double.server.lua",
         r#"
-game.ReplicatedStorage.Double.OnInvoke = function(n)
+game.SharedStorage.Double.OnInvoke = function(n)
     task.wait(0.05)
     return n * 2, "done"
 end
@@ -256,7 +256,7 @@ end
         &mut runtime,
         &mut world,
         "scripts/ask.server.lua",
-        "print(game.ReplicatedStorage.Double:Invoke(4))",
+        "print(game.SharedStorage.Double:Invoke(4))",
     );
     let output = lines(&mut runtime);
     assert!(
@@ -284,7 +284,7 @@ fn bind_to_render_step_runs_in_priority_order_every_frame_then_render_stepped() 
         r#"
 local RunService = game:GetService("RunService")
 RunService:BindToRenderStep("late", 300, function(dt) print("late") end)
-RunService.RenderStepped:Connect(function(dt) print("rendered", dt) end)
+RunService.BeforeRender:Connect(function(dt) print("rendered", dt) end)
 RunService:BindToRenderStep("early", Enum.RenderPriority.First.Value, function(dt) print("early", dt) end)
 RunService:BindToRenderStep("camera", Enum.RenderPriority.Camera, function() print("camera") end)
 RunService:BindToRenderStep("tie", 300, function() print("tie") end)
@@ -321,9 +321,9 @@ fn stepped_fires_before_physics_with_the_game_time_and_render_step_is_client_onl
         "scripts/stepped.server.lua",
         r#"
 local RunService = game:GetService("RunService")
-RunService.Stepped:Connect(function(time, dt) print("stepped", time, dt) end)
-print(RunService:IsServer(), RunService:IsClient(), RunService:IsStudio(), RunService:IsRunning())
-print(pcall(function() return RunService.RenderStepped end))
+RunService.BeforePhysics:Connect(function(time, dt) print("stepped", time, dt) end)
+print(RunService:IsServer(), RunService:IsClient(), RunService:IsEditor(), RunService:IsRunning())
+print(pcall(function() return RunService.BeforeRender end))
 "#,
     );
     start(
@@ -339,7 +339,7 @@ print(RunService:IsServer(), RunService:IsClient())
     assert_eq!(output[0], "true false false true");
     assert!(
         output[1].starts_with(
-            "false scripts/stepped.server.lua:5: RenderStepped only works in a LocalScript"
+            "false scripts/stepped.server.lua:5: BeforeRender only works in a LocalScript"
         ),
         "{output:?}"
     );
@@ -357,13 +357,13 @@ print(RunService:IsServer(), RunService:IsClient())
     runtime
         .run_command(
             &mut world,
-            "print(game:GetService('RunService'):IsStudio())",
+            "print(game:GetService('RunService'):IsEditor())",
         )
         .unwrap();
     assert_eq!(lines(&mut runtime), ["true"]);
     let edit = run_edit_command(
         &mut world,
-        "local r = game:GetService('RunService') print(r:IsStudio(), r:IsRunning())",
+        "local r = game:GetService('RunService') print(r:IsEditor(), r:IsRunning())",
     )
     .unwrap();
     assert_eq!(edit.output[0].text, "true\tfalse");

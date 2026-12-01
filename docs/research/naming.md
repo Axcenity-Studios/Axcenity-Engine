@@ -40,7 +40,7 @@ Kept: Explorer, Properties, Output and Console (VS Code, Visual Studio and other
 | Humanoid, HumanoidDescription | Avatar, AvatarLook |
 | SpawnLocation | SpawnPoint |
 | UnionOperation, NegateOperation | UnionPart, CutterPart |
-| `RunService.Heartbeat`, `Stepped`, `RenderStepped` | `Update`, `BeforePhysics`, `BeforeRender` |
+| `RunService.Heartbeat`, `Stepped`, `RenderStepped`, `IsStudio` | `Update`, `BeforePhysics`, `BeforeRender`, `IsEditor` |
 | UserInputService, ContextActionService, CollectionService, Debris, TextChatService | InputService, ActionService, TagService, Cleanup, ChatService |
 | ProximityPrompt, ClickDetector | InteractPrompt, Clickable |
 | `leaderstats` folder | `scoreboard` |

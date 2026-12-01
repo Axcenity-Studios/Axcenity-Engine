@@ -312,9 +312,9 @@ fn a_string_argument_offers_the_names_its_method_takes() {
     };
     let (start, services) = at("local Players = game:GetService(\"Pl");
     assert_eq!(start, "local Players = game:GetService(\"".len());
-    assert_eq!(services, ["Players"]);
+    assert_eq!(services, ["Players", "PlayerSetup"]);
     assert!(at("game:GetService('").1.contains(&"RunService".to_owned()));
-    assert!(at("game:FindService(\"").1.contains(&"Debris".to_owned()));
+    assert!(at("game:FindService(\"").1.contains(&"Cleanup".to_owned()));
     assert!(
         at("game:GetService(\"")
             .1

@@ -58,14 +58,14 @@ fn sit_writes_the_occupant_on_a_disabled_seat_and_leaves_the_other_seat() {
         &mut world,
         &mut runtime,
         r#"
-local controller = workspace.Character.ThirdPersonController
-print(workspace.Chair:IsA("Part"), workspace.Chair:IsA("BasePart"), workspace.Chair.Disabled)
-workspace.Chair:Sit(controller)
-print(workspace.Chair.Occupant == controller, controller.Sit)
-workspace.Bench:Sit(controller)
-print(workspace.Chair.Occupant, workspace.Bench.Occupant == controller)
-print(pcall(function() workspace.Bench.Occupant = nil end))
-print(pcall(function() workspace.Bench:Sit(workspace.Chair) end))
+local controller = world.Character.ThirdPersonController
+print(world.Chair:IsA("Part"), world.Chair:IsA("BasePart"), world.Chair.Disabled)
+world.Chair:Sit(controller)
+print(world.Chair.Occupant == controller, controller.Sit)
+world.Bench:Sit(controller)
+print(world.Chair.Occupant, world.Bench.Occupant == controller)
+print(pcall(function() world.Bench.Occupant = nil end))
+print(pcall(function() world.Bench:Sit(world.Chair) end))
 controller.Sit = false
 "#,
     );
@@ -103,7 +103,7 @@ fn seated_fires_on_the_controller_with_whether_it_sat_and_the_seat() {
         &mut world,
         &mut runtime,
         r#"
-workspace.Character.ThirdPersonController.Seated:Connect(function(active, seat)
+world.Character.ThirdPersonController.Seated:Connect(function(active, seat)
     print("seated", active, seat.Name)
 end)
 "#,

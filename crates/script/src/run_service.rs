@@ -1,12 +1,15 @@
 //! `game:GetService("RunService")`: the frame loop as scripts see it.
 //!
-//! - `Stepped` fires every frame before physics, with the game time and
-//!   the frame's length; `Heartbeat` after physics, with the frame's length.
-//! - `RenderStepped` (LocalScripts only) fires every frame just before it's
+//! - `BeforePhysics` fires every frame before physics, with the game time
+//!   and the frame's length; `Update` after physics, with the frame's length.
+//! - `BeforeRender` (LocalScripts only) fires every frame just before it's
 //!   drawn, after the functions bound with `BindToRenderStep`, which run
 //!   in priority order, lowest first.
-//! - `IsServer`, `IsClient`, `IsStudio` and `IsRunning` say where the code
+//! - `IsServer`, `IsClient`, `IsEditor` and `IsRunning` say where the code
 //!   runs.
+//!
+//! The old names `Stepped`, `Heartbeat`, `RenderStepped` and `IsStudio`
+//! still work (`axcenity_core::renames::RUN_SERVICE`).
 //!
 //! The host fires them with
 //! [`ScriptRuntime::stepped`](crate::ScriptRuntime::stepped),
@@ -25,7 +28,7 @@ use crate::types::{EnumType, LuaEnumItem, type_name};
 #[derive(Clone, Copy)]
 pub struct LuaRunService;
 
-/// Where the game runs, for `IsStudio` and `IsRunning`. Lives in Lua's app data.
+/// Where the game runs, for `IsEditor` and `IsRunning`. Lives in Lua's app data.
 #[derive(Clone, Copy)]
 pub struct RunFlags {
     /// The editor's Play, rather than the player.
@@ -69,16 +72,24 @@ impl RenderSteps {
 
 impl UserData for LuaRunService {
     fn add_fields<F: UserDataFields<Self>>(fields: &mut F) {
-        fields.add_field_method_get("Heartbeat", |_, _| {
-            Ok(LuaSignal::named(Owner::RunService, "Heartbeat"))
-        });
-        fields.add_field_method_get("Stepped", |_, _| {
-            Ok(LuaSignal::named(Owner::RunService, "Stepped"))
-        });
-        fields.add_field_method_get("RenderStepped", |lua, _| {
-            sides::check(lua, "RenderStepped")?;
-            Ok(LuaSignal::named(Owner::RunService, "RenderStepped"))
-        });
+        // Each event also answers to its old name (`renames::RUN_SERVICE`):
+        // `Heartbeat`, `Stepped` and `RenderStepped` are the same signals.
+        for name in ["Update", "Heartbeat"] {
+            fields.add_field_method_get(name, |_, _| {
+                Ok(LuaSignal::named(Owner::RunService, "Update"))
+            });
+        }
+        for name in ["BeforePhysics", "Stepped"] {
+            fields.add_field_method_get(name, |_, _| {
+                Ok(LuaSignal::named(Owner::RunService, "BeforePhysics"))
+            });
+        }
+        for name in ["BeforeRender", "RenderStepped"] {
+            fields.add_field_method_get(name, |lua, _| {
+                sides::check(lua, "BeforeRender")?;
+                Ok(LuaSignal::named(Owner::RunService, "BeforeRender"))
+            });
+        }
     }
 
     fn add_methods<M: UserDataMethods<Self>>(methods: &mut M) {
@@ -118,7 +129,9 @@ impl UserData for LuaRunService {
         });
         methods.add_method("IsServer", |lua, _, ()| Ok(side(lua) == Some(Side::Server)));
         methods.add_method("IsClient", |lua, _, ()| Ok(side(lua) == Some(Side::Client)));
-        methods.add_method("IsStudio", |lua, _, ()| Ok(flags(lua).studio));
+        for name in ["IsEditor", "IsStudio"] {
+            methods.add_method(name, |lua, _, ()| Ok(flags(lua).studio));
+        }
         methods.add_method("IsRunning", |lua, _, ()| Ok(flags(lua).running));
         methods.add_meta_method(MetaMethod::ToString, |_, _, ()| Ok("RunService"));
     }
@@ -162,15 +175,15 @@ fn priority_arg(lua: &Lua, value: Value) -> mlua::Result<f64> {
     )))
 }
 
-/// Fires `RunService.Stepped` with the game time and the frame's length.
+/// Fires `RunService.BeforePhysics` with the game time and the frame's length.
 pub fn fire_stepped(lua: &Lua, seconds: f64) {
     let time = scheduler::now(lua);
-    events::fire(lua, Owner::RunService, "Stepped", (time, seconds));
+    events::fire(lua, Owner::RunService, "BeforePhysics", (time, seconds));
 }
 
 /// Runs the bound functions in priority order (lowest first; the same
 /// priority in the order bound), each as its own coroutine, then fires
-/// `RenderStepped`. All get the frame's length in seconds.
+/// `BeforeRender`. All get the frame's length in seconds.
 pub fn render_step(lua: &Lua, seconds: f64) {
     let mut bound: Vec<(f64, u64, Function, Option<InstanceId>, String)> = lua
         .app_data_ref::<RenderSteps>()
@@ -197,5 +210,5 @@ pub fn render_step(lua: &Lua, seconds: f64) {
         let event = || format!("BindToRenderStep \"{name}\"");
         crate::handler_threads::run(lua, callback, seconds, script, event);
     }
-    events::fire(lua, Owner::RunService, "RenderStepped", seconds);
+    events::fire(lua, Owner::RunService, "BeforeRender", seconds);
 }

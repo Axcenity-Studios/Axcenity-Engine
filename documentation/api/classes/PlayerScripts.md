@@ -2,10 +2,10 @@
 description: "Holds the LocalScripts (scripts/*.client.lua), which run on the player's side."
 ---
 
-# StarterPlayerScripts
+# PlayerScripts
 
 ```luau
-game.StarterPlayerScripts
+game.PlayerScripts
 ```
 
 Holds the LocalScripts (`scripts/*.client.lua`), which run on the player's side.

@@ -427,7 +427,7 @@ fn a_script_waits_in_start_for_the_ending_and_can_choose() {
         r#"
         local DialogueService = game:GetService("DialogueService")
         task.spawn(function()
-            print("ended", DialogueService:Start("assets/dialogue/Farmer.dialogue.json", workspace.Farmer))
+            print("ended", DialogueService:Start("assets/dialogue/Farmer.dialogue.json", world.Farmer))
         end)
         print("active", DialogueService.Active)
         DialogueService:Choose(2)

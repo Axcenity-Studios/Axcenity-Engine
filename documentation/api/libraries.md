@@ -53,7 +53,7 @@ Runs `callback` with the given arguments after `seconds`, without pausing this c
 
 ```lua
 task.delay(5, function()
-	workspace.Door.CanCollide = false
+	world.Door.CanCollide = false
 end)
 ```
 
@@ -84,7 +84,7 @@ Stops `thread` (from `task.spawn`, `task.delay` or `task.defer`) for good: it do
 local countdown = task.delay(10, function()
 	print("Boom")
 end)
-workspace.DefuseButton.Touched:Once(function()
+world.DefuseButton.Touched:Once(function()
 	task.cancel(countdown)
 	print("Defused!")
 end)

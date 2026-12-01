@@ -210,7 +210,7 @@ pub(super) fn targets(world: &World, args: &Args) -> Result<Vec<InstanceId>, Too
     }
     if names.is_empty() {
         return Err(ToolError::bad_args("give id or ids")
-            .with_fix("an ID (\"17\") or path (\"Workspace/Door\")"));
+            .with_fix("an ID (\"17\") or path (\"World/Door\")"));
     }
     if names.len() > MAX_OBJECTS {
         return Err(ToolError::new(

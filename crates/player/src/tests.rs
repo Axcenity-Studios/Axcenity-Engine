@@ -295,7 +295,7 @@ fn hello_agent_walks_to_destinations_from_properties_lua_and_blocks() {
     assert_eq!(
         game.warnings,
         vec![
-            "Workspace.Guard.NavigationAgent can't reach (0, 0, 50): no walkable route \
+            "World.Guard.NavigationAgent can't reach (0, 0, 50): no walkable route \
              leads there."
                 .to_owned()
         ]

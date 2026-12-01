@@ -69,6 +69,6 @@ How a tween plays. Left out: 1 second, `Enum.EasingStyle.Quad`, `Enum.EasingDire
 ```lua
 local TweenService = game:GetService("TweenService")
 local info = TweenInfo.new(2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, -1, true)
-TweenService:Create(workspace.Platform, info, { Position = Vector3.new(0, 20, 0) }):Play()
+TweenService:Create(world.Platform, info, { Position = Vector3.new(0, 20, 0) }):Play()
 ```
 

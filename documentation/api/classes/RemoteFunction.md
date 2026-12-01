@@ -8,7 +8,7 @@ description: "Asks the server and waits for the answer: a LocalScript's InvokeSe
 Instance.new("RemoteFunction")
 ```
 
-Asks the server and waits for the answer: a LocalScript's `InvokeServer(...)` pauses until the server's `OnServerInvoke` returns, and returns what it returned. An error there is raised in the LocalScript. Keep it in ReplicatedStorage.
+Asks the server and waits for the answer: a LocalScript's `InvokeServer(...)` pauses until the server's `OnServerInvoke` returns, and returns what it returned. An error there is raised in the LocalScript. Keep it in SharedStorage.
 
 It also has every member of [Instance](Instance.md).
 
@@ -23,7 +23,7 @@ RemoteFunction.OnServerInvoke: (Player, ...any) -> ...any
 The function that answers `InvokeServer`: `remote.OnServerInvoke = function(player, ...) return ... end`. Setting it replaces the one before; it can be set, not read. Questions asked before it's set wait for it. Scripts only.
 
 ```lua
-game.ReplicatedStorage.GetCoins.OnServerInvoke = function(player)
+game.SharedStorage.GetCoins.OnServerInvoke = function(player)
 	return player:GetAttribute("Coins") or 0
 end
 ```
@@ -48,7 +48,7 @@ Asks the server: pauses until its `OnServerInvoke` returns (it gets this player 
 
 ```lua
 -- In a LocalScript: ask the server and wait for its answer.
-local coins = game.ReplicatedStorage.GetCoins:InvokeServer()
+local coins = game.SharedStorage.GetCoins:InvokeServer()
 print("I have", coins, "coins")
 ```
 

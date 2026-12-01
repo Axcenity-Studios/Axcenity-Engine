@@ -218,8 +218,8 @@ declare extern type EnumItem with
 	Value: number
 end
 
---- The player's keyboard, mouse, touch screen and game controllers, and the input map's actions, from `game:GetService("UserInputService")`. LocalScripts only.
-declare extern type UserInputService with
+--- The player's keyboard, mouse, touch screen and game controllers, and the input map's actions, from `game:GetService("InputService")`. LocalScripts only.
+declare extern type InputService with
 	--- Fires when a key, mouse button, controller button or finger goes down. The handler gets an InputObject and `gameProcessedEvent`, true when the game's UI took it (a click on a button, typing in a TextBox, a key that moved focus): `function(input, gameProcessedEvent) ... end`.
 	InputBegan: Signal
 	--- Fires when the mouse moves, the wheel turns, a finger moves or a controller's stick moves, with the same arguments as InputBegan. `input.Delta` is how far it moved; for the wheel, `input.Position.Z` is the notches.
@@ -264,8 +264,8 @@ declare extern type UserInputService with
 	function RebindAction(self, name: string, inputs: {any}): ()
 end
 
---- Functions bound to inputs, from `game:GetService("ContextActionService")`. When a bound input goes down, changes or comes up, only the highest-priority action bound to it is called (the latest bound, of equal ones), so a menu can take a key from the game until it's unbound. Input the UI took doesn't reach actions. LocalScripts only.
-declare extern type ContextActionService with
+--- Functions bound to inputs, from `game:GetService("ActionService")`. When a bound input goes down, changes or comes up, only the highest-priority action bound to it is called (the latest bound, of equal ones), so a menu can take a key from the game until it's unbound. Input the UI took doesn't reach actions. LocalScripts only.
+declare extern type ActionService with
 	--- Calls `handler(actionName, inputState, inputObject)` for `inputs` (`Enum.KeyCode` or `Enum.UserInputType` items), at the default priority (2000). Binding a name again replaces it. `createTouchButton` is kept, but no touch button is drawn yet.
 	function BindAction(self, name: string, handler: (string, EnumUserInputState, InputObject) -> (), createTouchButton: boolean, ...: EnumItem): ()
 	--- BindAction at `priority`: a higher number hides the same inputs from lower ones.
@@ -281,11 +281,11 @@ end
 --- The game's frame loop, from `game:GetService("RunService")`.
 declare extern type RunService with
 	--- Fires once every frame, after physics. The handler gets the frame's length in seconds: `function(deltaTime) ... end`.
-	Heartbeat: Signal
+	Update: Signal
 	--- Fires once every frame, before physics. The handler gets the game time and the frame's length, in seconds: `function(time, deltaTime) ... end`.
-	Stepped: Signal
+	BeforePhysics: Signal
 	--- Fires once every frame just before it's drawn, after the functions bound with `BindToRenderStep`. The handler gets the frame's length in seconds. LocalScripts only. LocalScripts only.
-	RenderStepped: Signal
+	BeforeRender: Signal
 	--- Runs `callback` with the frame's length every frame just before it's drawn, in `priority` order with the others bound (lowest first; `Enum.RenderPriority.Camera.Value` is 200). Binding a name again replaces it. LocalScripts only. LocalScripts only.
 	function BindToRenderStep(self, name: string, priority: number, callback: (number) -> ()): ()
 	--- Stops what was bound as `name`. LocalScripts only. LocalScripts only.
@@ -295,13 +295,21 @@ declare extern type RunService with
 	--- Whether this is a LocalScript, on the player's side.
 	function IsClient(self): boolean
 	--- Whether the game runs in the editor (Play, or the Console), not the player.
-	function IsStudio(self): boolean
+	function IsEditor(self): boolean
 	--- Whether the game runs: false only in the editor's Console outside Play.
 	function IsRunning(self): boolean
+	--- @deprecated Use `Update`.
+	Heartbeat: Signal
+	--- @deprecated Use `BeforePhysics`.
+	Stepped: Signal
+	--- @deprecated Use `BeforeRender`.
+	RenderStepped: Signal
+	--- @deprecated Use `IsEditor`.
+	function IsStudio(self): boolean
 end
 
---- Destroys Instances later without waiting, from `game:GetService("Debris")`.
-declare extern type Debris with
+--- Destroys Instances later without waiting, from `game:GetService("Cleanup")`.
+declare extern type Cleanup with
 	--- Destroys `instance` once `seconds` (left out: 10) have passed. Nothing happens if it's destroyed before then. The script carries on at once.
 	function AddItem(self, instance: Instance, seconds: number?): ()
 end
@@ -326,7 +334,7 @@ declare extern type PhysicsService with
 	function CollisionGroupsAreCollidable(self, group1: string, group2: string): boolean
 end
 
---- Which parts `workspace:Raycast`, `Spherecast`, `Blockcast` and `Shapecast` find, from `RaycastParams.new()`.
+--- Which parts `world:Raycast`, `Spherecast`, `Blockcast` and `Shapecast` find, from `RaycastParams.new()`.
 declare extern type RaycastParams with
 	--- These Instances and everything inside them are passed by (Exclude) or the only parts found (Include). Empty at first.
 	FilterDescendantsInstances: {Instance}
@@ -338,13 +346,13 @@ declare extern type RaycastParams with
 	RespectCanCollide: boolean
 	--- Kept for familiarity; there's no water yet, so it changes nothing.
 	IgnoreWater: boolean
-	--- Lag compensation: on a server, `workspace:Raycast` for this Player's shot tests moving parts where that Player saw them when they fired (their round trip plus the smoothing delay, at most 1 second back); their own character is tested where it is. nil at first.
+	--- Lag compensation: on a server, `world:Raycast` for this Player's shot tests moving parts where that Player saw them when they fired (their round trip plus the smoothing delay, at most 1 second back); their own character is tested where it is. nil at first.
 	CompensateFor: Player?
 	--- Adds an Instance, or a list of them, to `FilterDescendantsInstances`.
 	function AddToFilter(self, instances: Instance | {Instance}): ()
 end
 
---- Which parts `workspace:GetPartBoundsInBox`, `GetPartBoundsInRadius` and `GetPartsInPart` list, from `OverlapParams.new()`.
+--- Which parts `world:GetPartBoundsInBox`, `GetPartBoundsInRadius` and `GetPartsInPart` list, from `OverlapParams.new()`.
 declare extern type OverlapParams with
 	--- These Instances and everything inside them are passed by (Exclude) or the only parts listed (Include). Empty at first.
 	FilterDescendantsInstances: {Instance}
@@ -445,8 +453,8 @@ declare extern type DataRow with
 	[string]: any
 end
 
---- What loads first on the player's side, from `game:GetService("ReplicatedFirst")`.
-declare extern type ReplicatedFirst with
+--- What loads first on the player's side, from `game:GetService("LoadFirst")`.
+declare extern type LoadFirst with
 	--- Says the game is ready: the loading screen goes once it has been up for its minimum time. Only waited for when the project's loading screen is set to wait for a script. LocalScripts only. LocalScripts only.
 	function RemoveDefaultLoadingScreen(self): ()
 end
@@ -457,8 +465,8 @@ declare extern type TweenService with
 	function Create(self, instance: Instance, tweenInfo: TweenInfo, goals: { [string]: any }): Tween
 end
 
---- Tags on Instances, from `game:GetService("CollectionService")`. An Instance counts as tagged while it is in the game. Tags are saved with the world, in prefabs and in save slots, and copied by `Clone`; the editor's Tags panel lists them.
-declare extern type CollectionService with
+--- Tags on Instances, from `game:GetService("TagService")`. An Instance counts as tagged while it is in the game. Tags are saved with the world, in prefabs and in save slots, and copied by `Clone`; the editor's Tags panel lists them.
+declare extern type TagService with
 	--- Gives `instance` the tag `tag`. Adding a tag it has does nothing.
 	function AddTag(self, instance: Instance, tag: string): ()
 	--- Takes the tag `tag` off `instance`.
@@ -471,7 +479,7 @@ declare extern type CollectionService with
 	function GetTagged(self, tag: string): {Instance}
 	--- Every tag an Instance in the game has, sorted.
 	function GetAllTags(self): {string}
-	--- An event that fires with an Instance when it gets the tag `tag` while in the game, or joins the game with it (such as a tagged clone put in the Workspace).
+	--- An event that fires with an Instance when it gets the tag `tag` while in the game, or joins the game with it (such as a tagged clone put in the World).
 	function GetInstanceAddedSignal(self, tag: string): Signal
 	--- An event that fires with an Instance when it loses the tag `tag`, or leaves the game with it (taken out, or destroyed).
 	function GetInstanceRemovedSignal(self, tag: string): Signal
@@ -479,7 +487,7 @@ end
 
 --- Save slots, player data, settings and checkpoints, from `game:GetService("SaveService")`. Slots are files in the player's data for this game, never in the project, so saving during Play doesn't change the project. Both sides share the same data.
 declare extern type SaveService with
-	--- Writes save slot `slot` (1 to 999): the player data, the world state (every part and model in the Workspace, and Lighting; not scripts or ScreenGuis), the active checkpoint and the settings. Replaces what the slot held.
+	--- Writes save slot `slot` (1 to 999): the player data, the world state (every part and model in the World, and Lighting; not scripts or ScreenGuis), the active checkpoint and the settings. Replaces what the slot held.
 	function SaveSlot(self, slot: number): ()
 	--- Puts the game back as slot `slot` was saved: player data, world state, the active checkpoint and settings. Parts and models still in the world keep being the same Instances. A slot that doesn't exist, or can't be read, is an error and changes nothing.
 	function LoadSlot(self, slot: number): ()
@@ -503,17 +511,17 @@ declare extern type SaveService with
 	function RestoreCheckpoint(self): ()
 end
 
---- The game's levels, from `game:GetService("LevelService")`: `world.json` is the start level, and each other level is `levels/<name>.world.json`. A level is its Workspace; ReplicatedStorage, Players, Lighting, StarterPlayer and Teams stay the same from level to level. Both sides share it.
+--- The game's levels, from `game:GetService("LevelService")`: `world.json` is the start level, and each other level is `levels/<name>.world.json`. A level is its World; SharedStorage, Players, Lighting, PlayerSetup and Teams stay the same from level to level. Both sides share it.
 declare extern type LevelService with
-	--- The name of the level in the Workspace now: the start level until LoadLevel loads another (in the editor's Play, the open level).
+	--- The name of the level in the World now: the start level until LoadLevel loads another (in the editor's Play, the open level).
 	CurrentLevel: string
-	--- Fires with the level's name once LoadLevel (or LoadSlot, for a slot saved in another level) has put it in the Workspace: `function(name) ... end`. Connect again to things in the new level here.
+	--- Fires with the level's name once LoadLevel (or LoadSlot, for a slot saved in another level) has put it in the World: `function(name) ... end`. Connect again to things in the new level here.
 	LevelLoaded: Signal
-	--- Puts the level `name` in place of the Workspace, such as `LevelService:LoadLevel("Castle", "Gate")`. The Workspace's ScreenGuis and the players' characters stay; everything else in it is replaced, and the levels added with AddLevel go. Characters stand on the Instance called `spawnName` in the new level, or on one of their SpawnLocations. The loading screen shows, and LevelLoaded fires once it's in.
+	--- Puts the level `name` in place of the World, such as `LevelService:LoadLevel("Castle", "Gate")`. The World's ScreenGuis and the players' characters stay; everything else in it is replaced, and the levels added with AddLevel go. Characters stand on the Instance called `spawnName` in the new level, or on one of their SpawnLocations. The loading screen shows, and LevelLoaded fires once it's in.
 	function LoadLevel(self, name: string, spawnName: string?): ()
-	--- Copies the level `name` into a new Model of that name in the Workspace, beside the current level, and returns the Model. An error if it's added already.
+	--- Copies the level `name` into a new Model of that name in the World, beside the current level, and returns the Model. An error if it's added already.
 	function AddLevel(self, name: string): Model
-	--- Takes the level `name`, added with AddLevel, out of the Workspace. An error if it isn't added.
+	--- Takes the level `name`, added with AddLevel, out of the World. An error if it isn't added.
 	function RemoveLevel(self, name: string): ()
 end
 
@@ -731,7 +739,7 @@ declare extern type TweenInfo with
 	DelayTime: number
 end
 
---- One input, as `UserInputService`'s events and `ContextActionService`'s actions get it.
+--- One input, as `InputService`'s events and `ActionService`'s actions get it.
 declare extern type InputObject with
 	--- Which key or controller button, such as `Enum.KeyCode.W` or `Enum.KeyCode.ButtonA` (`Thumbstick1` for the left stick), or `Unknown` for the mouse and touches.
 	KeyCode: EnumKeyCode
@@ -745,7 +753,7 @@ declare extern type InputObject with
 	Delta: Vector3
 end
 
---- Where `workspace:Raycast` (or a shape cast) first met a collider, or nil when it missed.
+--- Where `world:Raycast` (or a shape cast) first met a collider, or nil when it missed.
 declare extern type RaycastResult with
 	--- The Part, MeshPart or Terrain the ray hit.
 	Instance: Instance
@@ -761,7 +769,7 @@ end
 declare extern type Ray with
 	--- Where it starts.
 	Origin: Vector3
-	--- Which way it goes, one unit long. Multiply it for `workspace:Raycast`: `workspace:Raycast(ray.Origin, ray.Direction * 500)`.
+	--- Which way it goes, one unit long. Multiply it for `world:Raycast`: `world:Raycast(ray.Origin, ray.Direction * 500)`.
 	Direction: Vector3
 	--- The same ray: its Direction is already one unit long.
 	Unit: Ray
@@ -1653,7 +1661,7 @@ end
 
 --- Anything in the game tree. Every class below is a kind of Instance.
 declare extern type Instance with
-	--- The Instance's name. Children can be found by name: `workspace.Block`.
+	--- The Instance's name. Children can be found by name: `world.Block`.
 	Name: string
 	--- The Instance's class, such as `"Part"`. Read-only.
 	ClassName: string
@@ -1708,9 +1716,9 @@ declare extern type Instance with
 	function IsDescendantOf(self, ancestor: Instance): boolean
 	--- Whether `descendant` is somewhere inside this Instance.
 	function IsAncestorOf(self, descendant: Instance): boolean
-	--- The names from the service down to this Instance, joined by dots, such as `"Workspace.Model.Part"`.
+	--- The names from the service down to this Instance, joined by dots, such as `"World.Model.Part"`.
 	function GetFullName(self): string
-	--- A copy of this Instance and everything inside it, with no Parent. A copied Script starts once it's put where scripts run (the Workspace or ServerScriptService; a LocalScript also in StarterPlayerScripts or Players). Services can't be cloned.
+	--- A copy of this Instance and everything inside it, with no Parent. A copied Script starts once it's put where scripts run (the World or ServerScripts; a LocalScript also in PlayerScripts or Players). Services can't be cloned.
 	function Clone(self): Instance
 	--- Removes this Instance and everything inside it for good, firing `Destroying` first. Its Parent can't be set again, and a script inside it stops. Services can't be destroyed; destroying twice is harmless.
 	function Destroy(self): ()
@@ -1724,9 +1732,9 @@ declare extern type Instance with
 	function GetAttributes(self): { [string]: any }
 	--- An event that fires when the attribute `name` gets a different value or is removed. The handler gets nothing: read it with `GetAttribute`.
 	function GetAttributeChangedSignal(self, name: string): Signal
-	--- Gives this Instance the tag `tag` (same as `CollectionService:AddTag`). Adding a tag it has does nothing.
+	--- Gives this Instance the tag `tag` (same as `TagService:AddTag`). Adding a tag it has does nothing.
 	function AddTag(self, tag: string): ()
-	--- Takes the tag `tag` off this Instance (same as `CollectionService:RemoveTag`).
+	--- Takes the tag `tag` off this Instance (same as `TagService:RemoveTag`).
 	function RemoveTag(self, tag: string): ()
 	--- Whether this Instance has the tag `tag`.
 	function HasTag(self, tag: string): boolean
@@ -1735,51 +1743,73 @@ declare extern type Instance with
 end
 
 --- The root of the game, called `game` in scripts.
-declare extern type DataModel extends Instance with
+declare extern type Game extends Instance with
 	--- The service that holds the 3D world. Parts inside it are drawn.
-	Workspace: Workspace
+	World: World
 	--- The service with a Player for everyone in the game.
 	Players: Players
 	--- The service for the world's lighting. It sets sun shadows, the sky colors that metal parts reflect, and post-processing (exposure, tone mapping and bloom).
 	Lighting: Lighting
 	--- The service for things Scripts and LocalScripts share, such as RemoteEvents and ModuleScripts.
-	ReplicatedStorage: ReplicatedStorage
+	SharedStorage: SharedStorage
 	--- The service that holds server scripts (`scripts/*.server.lua`). Players' devices never get what's inside.
-	ServerScriptService: ServerScriptService
-	--- The service for things only the server uses, such as Models a Script clones into the Workspace. It's saved with the world, and players' devices never get what's inside: to them it's empty.
+	ServerScripts: ServerScripts
+	--- The service for things only the server uses, such as Models a Script clones into the World. It's saved with the world, and players' devices never get what's inside: to them it's empty.
 	ServerStorage: ServerStorage
-	--- The service with what each player starts with: StarterPlayerScripts, and the StarterCharacter each character is a copy of.
-	StarterPlayer: StarterPlayer
+	--- The service with what each player starts with: PlayerScripts, and the StarterCharacter each character is a copy of.
+	PlayerSetup: PlayerSetup
 	--- The service that holds the Teams players can be on.
 	Teams: Teams
-	--- The service that holds the SoundGroups, the game's audio buses. Its groups' volumes are saved with the world in save slots. When a group is UserAdjustable, the game has an AudioSettings ScreenGui in the Workspace (made when it starts, hidden until a script sets its Enabled) with a slider for UserGameSettings.MasterVolume and one for each of those groups.
+	--- The service that holds the SoundGroups, the game's audio buses. Its groups' volumes are saved with the world in save slots. When a group is UserAdjustable, the game has an AudioSettings ScreenGui in the World (made when it starts, hidden until a script sets its Enabled) with a slider for UserGameSettings.MasterVolume and one for each of those groups.
 	SoundService: SoundService
-	--- The default chat (Phase 67): a chat window at the bottom left that `/` opens, styled with `TextChatService` rules (`TextChatService::key` styles the names). SendMessage sends from a LocalScript; on the server, OnIncomingMessage sees every message and returns its text, changed or not, or nil to drop it; DisplaySystemMessage shows a message from the game. MessageReceived fires on each device as a message arrives. ChatEnabled off hides the window.
-	TextChatService: TextChatService
+	--- The default chat (Phase 67): a chat window at the bottom left that `/` opens, styled with `ChatService` rules (`ChatService::key` styles the names). SendMessage sends from a LocalScript; on the server, OnIncomingMessage sees every message and returns its text, changed or not, or nil to drop it; DisplaySystemMessage shows a message from the game. MessageReceived fires on each device as a message arrives. ChatEnabled off hides the window.
+	ChatService: ChatService
 	--- The service that holds the project's DataLayers (roadmap R16). Every level shares them. In a game, a switched-off layer's Instances are set aside inside the layer: not simulated, drawn or sent to players. SetLayerActive (Scripts only) switches a layer, IsLayerActive reads it and LayerChanged reports it on every device. A loaded level's own members of a switched-off layer are set aside too, and save slots keep each layer's state.
 	DataLayerService: DataLayerService
-	--- Destroys Instances later (same as `game:GetService("Debris")`).
-	Debris: Debris
+	--- @deprecated Use `game.World`.
+	Workspace: World
+	--- @deprecated Use `game.SharedStorage`.
+	ReplicatedStorage: SharedStorage
+	--- @deprecated Use `game.ServerScripts`.
+	ServerScriptService: ServerScripts
+	--- @deprecated Use `game.PlayerSetup`.
+	StarterPlayer: PlayerSetup
+	--- @deprecated Use `game.ChatService`.
+	TextChatService: ChatService
+	--- @deprecated Use `game.LoadFirst`.
+	ReplicatedFirst: LoadFirst
+	--- @deprecated Use `game.InputService`.
+	UserInputService: InputService
+	--- @deprecated Use `game.ActionService`.
+	ContextActionService: ActionService
+	--- @deprecated Use `game.TagService`.
+	CollectionService: TagService
+	--- @deprecated Use `game.Cleanup`.
+	Debris: Cleanup
+	--- Destroys Instances later (same as `game:GetService("Cleanup")`).
+	Cleanup: Cleanup
 	--- JSON and GUIDs (same as `game:GetService("HttpService")`).
 	HttpService: HttpService
 	--- Loads files ahead of time (same as `game:GetService("ContentProvider")`).
 	ContentProvider: ContentProvider
 	--- The project's data tables (same as `game:GetService("DataService")`).
 	DataService: DataService
-	--- The player's keyboard, mouse and controllers (same as `game:GetService("UserInputService")`). LocalScripts only.
-	UserInputService: UserInputService
-	--- Functions bound to inputs by priority (same as `game:GetService("ContextActionService")`). LocalScripts only.
-	ContextActionService: ContextActionService
-	--- The game's frame loop, with `Stepped`, `Heartbeat` and `RenderStepped` (same as `game:GetService("RunService")`).
+	--- The player's keyboard, mouse and controllers (same as `game:GetService("InputService")`). LocalScripts only.
+	InputService: InputService
+	--- Functions bound to inputs by priority (same as `game:GetService("ActionService")`). LocalScripts only.
+	ActionService: ActionService
+	--- The game's frame loop, with `BeforePhysics`, `Update` and `BeforeRender` (same as `game:GetService("RunService")`).
 	RunService: RunService
 	--- Moves properties smoothly to goals (same as `game:GetService("TweenService")`).
 	TweenService: TweenService
-	--- Tags on Instances (same as `game:GetService("CollectionService")`).
-	CollectionService: CollectionService
+	--- Tags on Instances (same as `game:GetService("TagService")`).
+	TagService: TagService
 	--- Save slots, player data, settings and checkpoints (same as `game:GetService("SaveService")`).
 	SaveService: SaveService
 	--- The game's levels (same as `game:GetService("LevelService")`).
 	LevelService: LevelService
+	--- Collision groups (same as `game:GetService("PhysicsService")`).
+	PhysicsService: PhysicsService
 	--- The game's Game Console commands (same as `game:GetService("ConsoleService")`).
 	ConsoleService: ConsoleService
 	--- Hosting and joining games (same as `game:GetService("NetworkService")`).
@@ -1792,22 +1822,22 @@ declare extern type DataModel extends Instance with
 	GuiService: GuiService
 	--- This computer's graphics settings (same as `game:GetService("UserGameSettings")`). LocalScripts only.
 	UserGameSettings: UserGameSettings
-	--- What loads first on the player's side, with `RemoveDefaultLoadingScreen` (same as `game:GetService("ReplicatedFirst")`).
-	ReplicatedFirst: ReplicatedFirst
+	--- What loads first on the player's side, with `RemoveDefaultLoadingScreen` (same as `game:GetService("LoadFirst")`).
+	LoadFirst: LoadFirst
 	[string]: any
-	--- The service with this class name, such as `"Players"`, `"ReplicatedFirst"`, `"RunService"`, `"SaveService"`, `"LevelService"`, `"NetworkService"`, `"ReplayService"`, `"LocalizationService"`, `"GuiService"`, `"Debris"`, `"HttpService"`, `"ContentProvider"`, `"DataService"`, `"DialogueService"`, `"QuestService"`, `"ConsoleService"`, `"PhysicsService"`, `"TweenService"`, `"CollectionService"`, `"UserGameSettings"`, `"UserInputService"` or `"ContextActionService"`.
+	--- The service with this class name, such as `"Players"`, `"LoadFirst"`, `"RunService"`, `"SaveService"`, `"LevelService"`, `"NetworkService"`, `"ReplayService"`, `"LocalizationService"`, `"GuiService"`, `"Cleanup"`, `"HttpService"`, `"ContentProvider"`, `"DataService"`, `"DialogueService"`, `"QuestService"`, `"ConsoleService"`, `"PhysicsService"`, `"TweenService"`, `"TagService"`, `"UserGameSettings"`, `"InputService"` or `"ActionService"`.
 	function GetService(self, className: string): Instance
 	--- Like GetService, but nil when there's no service with this name, instead of an error: `if game:FindService("QuestService") then ... end`.
 	function FindService(self, className: string): Instance?
 end
 
 --- The service that holds the 3D world. Parts inside it are drawn.
-declare extern type Workspace extends Instance with
+declare extern type World extends Instance with
 	--- The wind everywhere, in units a second. It carries particles from emitters with WindAffectsDrag, pushes unanchored parts with WindAffected, carries Lighting's Clouds along (its level part), and blows the Weather's rain and snow.
 	GlobalWind: Vector3
 	--- How hard unanchored parts and the characters are pulled down, in units a second squared: 196.2 by default. Halve it and things fall slower and characters jump higher.
 	Gravity: number
-	--- The most decals `workspace:SpawnDecal` keeps at once on each side: 200 by default. Past it, the oldest goes first.
+	--- The most decals `world:SpawnDecal` keeps at once on each side: 200 by default. Past it, the oldest goes first.
 	MaxSpawnedDecals: number
 	--- On (the default), moving parts are drawn smoothly between physics steps, which run 60 times a second, so they don't move in steps on faster screens. What's drawn trails the simulation by under a step; scripts, touches and the network still see the stepped values. Off, parts are drawn where the last step left them.
 	PhysicsInterpolation: boolean
@@ -1836,13 +1866,13 @@ declare extern type Workspace extends Instance with
 	function GetPartBoundsInRadius(self, position: Vector3, radius: number, params: OverlapParams?): {Instance}
 	--- The parts whose shapes overlap `part`'s, not counting it, in Explorer order: what's inside a trigger zone. Terrain isn't listed.
 	function GetPartsInPart(self, part: Instance, params: OverlapParams?): {Instance}
-	--- Places a ProjectedDecal of the picture `texture` (a project path, such as "assets/textures/hole.png") at `cframe`, facing its LookVector, `size` units (a Vector3: width, height, depth; or a number for a cube), and returns it. It fades out over the last second of `lifetime` seconds (10 if left out) and is then destroyed. Past the Workspace's MaxSpawnedDecals, the oldest goes first. For bullet holes: `workspace:SpawnDecal("assets/textures/hole.png", CFrame.lookAt(hit.Position, hit.Position + hit.Normal), 0.5, 20)`.
+	--- Places a ProjectedDecal of the picture `texture` (a project path, such as "assets/textures/hole.png") at `cframe`, facing its LookVector, `size` units (a Vector3: width, height, depth; or a number for a cube), and returns it. It fades out over the last second of `lifetime` seconds (10 if left out) and is then destroyed. Past the World's MaxSpawnedDecals, the oldest goes first. For bullet holes: `world:SpawnDecal("assets/textures/hole.png", CFrame.lookAt(hit.Position, hit.Position + hit.Normal), 0.5, 20)`.
 	function SpawnDecal(self, texture: string, cframe: CFrame, size: Vector3 | number, lifetime: number?): Instance
 end
 
 --- The service with a Player for everyone in the game.
 declare extern type Players extends Instance with
-	--- If true, each player gets a character as they join (unless one is already in the Workspace, which becomes theirs) and a new one RespawnTime seconds after their character's Humanoid dies. If false, characters come only from `LoadCharacter`.
+	--- If true, each player gets a character as they join (unless one is already in the World, which becomes theirs) and a new one RespawnTime seconds after their character's Humanoid dies. If false, characters come only from `LoadCharacter`.
 	CharacterAutoLoads: boolean
 	--- Seconds between a character's Humanoid dying and its player getting a new character, while CharacterAutoLoads is on.
 	RespawnTime: number
@@ -1865,7 +1895,7 @@ declare extern type Players extends Instance with
 	function GetPlayers(self): {Player}
 	--- The Player whose Character is `character`, or nil if none matches.
 	function GetPlayerFromCharacter(self, character: Instance?): Player?
-	--- A new character that looks like `description`, for an NPC or a preview: a copy of the game's StarterCharacter with the description applied. Its Parent is nil: name it, place it and put it in the Workspace. An error if the game has no StarterCharacter (StarterPlayer's StarterCharacter names no prefab) or the description can't be applied.
+	--- A new character that looks like `description`, for an NPC or a preview: a copy of the game's StarterCharacter with the description applied. Its Parent is nil: name it, place it and put it in the World. An error if the game has no StarterCharacter (PlayerSetup's StarterCharacter names no prefab) or the description can't be applied.
 	function CreateHumanoidModelFromDescription(self, description: HumanoidDescription): Model
 end
 
@@ -1922,29 +1952,29 @@ declare extern type Lighting extends Instance with
 	--- How far north of the equator the world is, in degrees (negative is south). The noon sun stands this far from straight up, toward +Z north of the equator.
 	GeographicLatitude: number
 	[string]: any
-	--- Eases the sky and the weather from how they are now to the environment preset `name` over `seconds` (0 if left out: at once, before the call returns), slowly at both ends. A preset is a built-in ("Clear", "Evening", "Overcast", "Storm", "SnowDay" or "SnowNight") or one of the project's own, `assets/environments/<name>.environment.json`, saved from the editor's Properties panel. It sets what the preset holds of Lighting (ClockTime, Exposure), its Atmosphere, Clouds, Weather and ColorCorrectionEffect, and the Workspace's GlobalWind, and leaves everything else alone; values for something Lighting hasn't got (no Clouds, say) are skipped with a warning. Numbers, colors and the wind go straight there; rain turning to snow stops falling half way and starts again as snow. `clock` says which way ClockTime turns: "Shortest" (the default; 22 to 2 goes through midnight), "Forward" (as time passes) or "Backward". One transition runs at a time: calling it again takes over from where the world is at that moment, and StopPresetTransition leaves it there. A playing Sequence's keys win over it. The Weather still eases toward its own properties by its TransitionTime, so set that to 0 for rain and snow to follow the transition exactly. Call it from a Script for every player to see it. An unknown preset is an error.
+	--- Eases the sky and the weather from how they are now to the environment preset `name` over `seconds` (0 if left out: at once, before the call returns), slowly at both ends. A preset is a built-in ("Clear", "Evening", "Overcast", "Storm", "SnowDay" or "SnowNight") or one of the project's own, `assets/environments/<name>.environment.json`, saved from the editor's Properties panel. It sets what the preset holds of Lighting (ClockTime, Exposure), its Atmosphere, Clouds, Weather and ColorCorrectionEffect, and the World's GlobalWind, and leaves everything else alone; values for something Lighting hasn't got (no Clouds, say) are skipped with a warning. Numbers, colors and the wind go straight there; rain turning to snow stops falling half way and starts again as snow. `clock` says which way ClockTime turns: "Shortest" (the default; 22 to 2 goes through midnight), "Forward" (as time passes) or "Backward". One transition runs at a time: calling it again takes over from where the world is at that moment, and StopPresetTransition leaves it there. A playing Sequence's keys win over it. The Weather still eases toward its own properties by its TransitionTime, so set that to 0 for rain and snow to follow the transition exactly. Call it from a Script for every player to see it. An unknown preset is an error.
 	function TransitionToPreset(self, name: string, seconds: number?, clock: string?): ()
 	--- Stops the transition TransitionToPreset started, leaving the sky and the weather where they've got to. Does nothing when none is under way.
 	function StopPresetTransition(self): ()
 end
 
 --- The service for things Scripts and LocalScripts share, such as RemoteEvents and ModuleScripts.
-declare extern type ReplicatedStorage extends Instance with
+declare extern type SharedStorage extends Instance with
 	[string]: any
 end
 
 --- The service that holds server scripts (`scripts/*.server.lua`). Players' devices never get what's inside.
-declare extern type ServerScriptService extends Instance with
+declare extern type ServerScripts extends Instance with
 	[string]: any
 end
 
---- The service for things only the server uses, such as Models a Script clones into the Workspace. It's saved with the world, and players' devices never get what's inside: to them it's empty.
+--- The service for things only the server uses, such as Models a Script clones into the World. It's saved with the world, and players' devices never get what's inside: to them it's empty.
 declare extern type ServerStorage extends Instance with
 	[string]: any
 end
 
---- The service with what each player starts with: StarterPlayerScripts, and the StarterCharacter each character is a copy of.
-declare extern type StarterPlayer extends Instance with
+--- The service with what each player starts with: PlayerScripts, and the StarterCharacter each character is a copy of.
+declare extern type PlayerSetup extends Instance with
 	--- The prefab (`assets/prefabs/*.prefab.json`) each player's character is a copy of. Empty uses the character Insert > Character makes: six welded parts with a Humanoid, a ThirdPersonController, a Health, an Inventory and an Animator.
 	StarterCharacter: string
 	--- If true, each player's character spawns with its controller's FootPlacement on. If false, a StarterCharacter prefab keeps its own setting.
@@ -1953,7 +1983,7 @@ declare extern type StarterPlayer extends Instance with
 end
 
 --- Holds the LocalScripts (`scripts/*.client.lua`), which run on the player's side.
-declare extern type StarterPlayerScripts extends Instance with
+declare extern type PlayerScripts extends Instance with
 	[string]: any
 end
 
@@ -1989,7 +2019,7 @@ declare extern type Part extends Instance with
 	Transparency: number
 	--- If false, other parts pass through it. It still fires Touched. An unanchored part that can't collide falls through the floor.
 	CanCollide: boolean
-	--- If true and the part isn't anchored, workspace.GlobalWind pushes it, harder for parts with bigger faces.
+	--- If true and the part isn't anchored, world.GlobalWind pushes it, harder for parts with bigger faces.
 	WindAffected: boolean
 	--- The color the part glows in when Emission is above 0.
 	EmissiveColor: Color3
@@ -1999,7 +2029,7 @@ declare extern type Part extends Instance with
 	TileSize: number
 	--- The collision group it's in, `"Default"` at first. Parts in two groups set not to collide (the Collision Groups window, or `PhysicsService:CollisionGroupSetCollidable`) pass through each other and don't touch. A name that isn't registered counts as Default.
 	CollisionGroup: string
-	--- If false, scripts' raycasts, shape casts and overlap queries (`workspace:Raycast`, `GetPartsInPart`, ...) pass it by. It still collides.
+	--- If false, scripts' raycasts, shape casts and overlap queries (`world:Raycast`, `GetPartsInPart`, ...) pass it by. It still collides.
 	CanQuery: boolean
 	--- If false, it fires no Touched or TouchEnded, and touching it fires neither on other parts. It still collides.
 	CanTouch: boolean
@@ -2062,9 +2092,9 @@ declare extern type Part extends Instance with
 	function ApplyImpulseAtPosition(self, impulse: Vector3, position: Vector3): ()
 	--- Spins the part: its `AssemblyAngularVelocity` changes by `impulse` (radians a second times inertia) through its inertia.
 	function ApplyAngularImpulse(self, impulse: Vector3): ()
-	--- Pushes the part's assembly with `force` for `seconds` (one physics step, 1/60 s, if left out): its `AssemblyLinearVelocity` changes by force times time over its mass. To push steadily, call it every Heartbeat with that frame's time, or use a VectorForce.
+	--- Pushes the part's assembly with `force` for `seconds` (one physics step, 1/60 s, if left out): its `AssemblyLinearVelocity` changes by force times time over its mass. To push steadily, call it every Update with that frame's time, or use a VectorForce.
 	function ApplyForce(self, force: Vector3, seconds: number?): ()
-	--- Turns the part's assembly with `torque` for `seconds` (one physics step if left out): its `AssemblyAngularVelocity` changes by torque times time through its inertia. To turn steadily, call it every Heartbeat with that frame's time, or use a Torque.
+	--- Turns the part's assembly with `torque` for `seconds` (one physics step if left out): its `AssemblyAngularVelocity` changes by torque times time through its inertia. To turn steadily, call it every Update with that frame's time, or use a Torque.
 	function ApplyTorque(self, torque: Vector3, seconds: number?): ()
 	--- Its density times its volume: a 1×1×1 Plastic block weighs 1. MeshParts weigh their collision shape.
 	function GetMass(self): number
@@ -2092,13 +2122,13 @@ declare extern type MeshPart extends Instance with
 	Transparency: number
 	--- If false, other parts pass through it. It still fires Touched.
 	CanCollide: boolean
-	--- If true and the part isn't anchored, workspace.GlobalWind pushes it, harder for parts with bigger faces.
+	--- If true and the part isn't anchored, world.GlobalWind pushes it, harder for parts with bigger faces.
 	WindAffected: boolean
 	--- What it collides as: `Enum.CollisionFidelity.Default` (a MeshPart's default: the model's own collision pieces, its objects named `<name>_COL`, when it has any, else its hull), `Box` (its box), `Hull` (a UnionOperation's default: the convex hull of its corners, hollows filled in) or `PreciseConvexDecomposition` (convex pieces that follow its hollows, so a character walks through a doorway and a ball rolls into a crater). Precise takes longer to build, which is slow for a big model. A union has no pieces, so Default is its hull.
 	CollisionFidelity: EnumCollisionFidelity | "Default" | "Box" | "Hull" | "PreciseConvexDecomposition"
 	--- The collision group it's in, `"Default"` at first. Parts in two groups set not to collide (the Collision Groups window, or `PhysicsService:CollisionGroupSetCollidable`) pass through each other and don't touch. A name that isn't registered counts as Default.
 	CollisionGroup: string
-	--- If false, scripts' raycasts, shape casts and overlap queries (`workspace:Raycast`, `GetPartsInPart`, ...) pass it by. It still collides.
+	--- If false, scripts' raycasts, shape casts and overlap queries (`world:Raycast`, `GetPartsInPart`, ...) pass it by. It still collides.
 	CanQuery: boolean
 	--- If false, it fires no Touched or TouchEnded, and touching it fires neither on other parts. It still collides.
 	CanTouch: boolean
@@ -2161,9 +2191,9 @@ declare extern type MeshPart extends Instance with
 	function ApplyImpulseAtPosition(self, impulse: Vector3, position: Vector3): ()
 	--- Spins the part: its `AssemblyAngularVelocity` changes by `impulse` (radians a second times inertia) through its inertia.
 	function ApplyAngularImpulse(self, impulse: Vector3): ()
-	--- Pushes the part's assembly with `force` for `seconds` (one physics step, 1/60 s, if left out): its `AssemblyLinearVelocity` changes by force times time over its mass. To push steadily, call it every Heartbeat with that frame's time, or use a VectorForce.
+	--- Pushes the part's assembly with `force` for `seconds` (one physics step, 1/60 s, if left out): its `AssemblyLinearVelocity` changes by force times time over its mass. To push steadily, call it every Update with that frame's time, or use a VectorForce.
 	function ApplyForce(self, force: Vector3, seconds: number?): ()
-	--- Turns the part's assembly with `torque` for `seconds` (one physics step if left out): its `AssemblyAngularVelocity` changes by torque times time through its inertia. To turn steadily, call it every Heartbeat with that frame's time, or use a Torque.
+	--- Turns the part's assembly with `torque` for `seconds` (one physics step if left out): its `AssemblyAngularVelocity` changes by torque times time through its inertia. To turn steadily, call it every Update with that frame's time, or use a Torque.
 	function ApplyTorque(self, torque: Vector3, seconds: number?): ()
 	--- Its density times its volume: a 1×1×1 Plastic block weighs 1. MeshParts weigh their collision shape.
 	function GetMass(self): number
@@ -2195,11 +2225,11 @@ declare extern type UnionOperation extends Instance with
 	Transparency: number
 	--- If false, other parts pass through it. It still fires Touched.
 	CanCollide: boolean
-	--- If true and the part isn't anchored, workspace.GlobalWind pushes it, harder for parts with bigger faces.
+	--- If true and the part isn't anchored, world.GlobalWind pushes it, harder for parts with bigger faces.
 	WindAffected: boolean
 	--- The collision group it's in, `"Default"` at first. Parts in two groups set not to collide (the Collision Groups window, or `PhysicsService:CollisionGroupSetCollidable`) pass through each other and don't touch. A name that isn't registered counts as Default.
 	CollisionGroup: string
-	--- If false, scripts' raycasts, shape casts and overlap queries (`workspace:Raycast`, `GetPartsInPart`, ...) pass it by. It still collides.
+	--- If false, scripts' raycasts, shape casts and overlap queries (`world:Raycast`, `GetPartsInPart`, ...) pass it by. It still collides.
 	CanQuery: boolean
 	--- If false, it fires no Touched or TouchEnded, and touching it fires neither on other parts. It still collides.
 	CanTouch: boolean
@@ -2262,9 +2292,9 @@ declare extern type UnionOperation extends Instance with
 	function ApplyImpulseAtPosition(self, impulse: Vector3, position: Vector3): ()
 	--- Spins the part: its `AssemblyAngularVelocity` changes by `impulse` (radians a second times inertia) through its inertia.
 	function ApplyAngularImpulse(self, impulse: Vector3): ()
-	--- Pushes the part's assembly with `force` for `seconds` (one physics step, 1/60 s, if left out): its `AssemblyLinearVelocity` changes by force times time over its mass. To push steadily, call it every Heartbeat with that frame's time, or use a VectorForce.
+	--- Pushes the part's assembly with `force` for `seconds` (one physics step, 1/60 s, if left out): its `AssemblyLinearVelocity` changes by force times time over its mass. To push steadily, call it every Update with that frame's time, or use a VectorForce.
 	function ApplyForce(self, force: Vector3, seconds: number?): ()
-	--- Turns the part's assembly with `torque` for `seconds` (one physics step if left out): its `AssemblyAngularVelocity` changes by torque times time through its inertia. To turn steadily, call it every Heartbeat with that frame's time, or use a Torque.
+	--- Turns the part's assembly with `torque` for `seconds` (one physics step if left out): its `AssemblyAngularVelocity` changes by torque times time through its inertia. To turn steadily, call it every Update with that frame's time, or use a Torque.
 	function ApplyTorque(self, torque: Vector3, seconds: number?): ()
 	--- Its density times its volume: a 1×1×1 Plastic block weighs 1. MeshParts weigh their collision shape.
 	function GetMass(self): number
@@ -2302,7 +2332,7 @@ declare extern type NegateOperation extends Instance with
 	Transparency: number
 	--- If false, other parts pass through it. It still fires Touched. An unanchored part that can't collide falls through the floor.
 	CanCollide: boolean
-	--- If true and the part isn't anchored, workspace.GlobalWind pushes it, harder for parts with bigger faces.
+	--- If true and the part isn't anchored, world.GlobalWind pushes it, harder for parts with bigger faces.
 	WindAffected: boolean
 	--- The color the part glows in when Emission is above 0.
 	EmissiveColor: Color3
@@ -2312,7 +2342,7 @@ declare extern type NegateOperation extends Instance with
 	TileSize: number
 	--- The collision group it's in, `"Default"` at first. Parts in two groups set not to collide (the Collision Groups window, or `PhysicsService:CollisionGroupSetCollidable`) pass through each other and don't touch. A name that isn't registered counts as Default.
 	CollisionGroup: string
-	--- If false, scripts' raycasts, shape casts and overlap queries (`workspace:Raycast`, `GetPartsInPart`, ...) pass it by. It still collides.
+	--- If false, scripts' raycasts, shape casts and overlap queries (`world:Raycast`, `GetPartsInPart`, ...) pass it by. It still collides.
 	CanQuery: boolean
 	--- If false, it fires no Touched or TouchEnded, and touching it fires neither on other parts. It still collides.
 	CanTouch: boolean
@@ -2377,9 +2407,9 @@ declare extern type NegateOperation extends Instance with
 	function ApplyImpulseAtPosition(self, impulse: Vector3, position: Vector3): ()
 	--- Spins the part: its `AssemblyAngularVelocity` changes by `impulse` (radians a second times inertia) through its inertia.
 	function ApplyAngularImpulse(self, impulse: Vector3): ()
-	--- Pushes the part's assembly with `force` for `seconds` (one physics step, 1/60 s, if left out): its `AssemblyLinearVelocity` changes by force times time over its mass. To push steadily, call it every Heartbeat with that frame's time, or use a VectorForce.
+	--- Pushes the part's assembly with `force` for `seconds` (one physics step, 1/60 s, if left out): its `AssemblyLinearVelocity` changes by force times time over its mass. To push steadily, call it every Update with that frame's time, or use a VectorForce.
 	function ApplyForce(self, force: Vector3, seconds: number?): ()
-	--- Turns the part's assembly with `torque` for `seconds` (one physics step if left out): its `AssemblyAngularVelocity` changes by torque times time through its inertia. To turn steadily, call it every Heartbeat with that frame's time, or use a Torque.
+	--- Turns the part's assembly with `torque` for `seconds` (one physics step if left out): its `AssemblyAngularVelocity` changes by torque times time through its inertia. To turn steadily, call it every Update with that frame's time, or use a Torque.
 	function ApplyTorque(self, torque: Vector3, seconds: number?): ()
 	--- Its density times its volume: a 1×1×1 Plastic block weighs 1. MeshParts weigh their collision shape.
 	function GetMass(self): number
@@ -2426,7 +2456,7 @@ declare extern type Seat extends Instance with
 	Transparency: number
 	--- If false, other parts pass through it. It still fires Touched. An unanchored part that can't collide falls through the floor.
 	CanCollide: boolean
-	--- If true and the part isn't anchored, workspace.GlobalWind pushes it, harder for parts with bigger faces.
+	--- If true and the part isn't anchored, world.GlobalWind pushes it, harder for parts with bigger faces.
 	WindAffected: boolean
 	--- The color the part glows in when Emission is above 0.
 	EmissiveColor: Color3
@@ -2436,7 +2466,7 @@ declare extern type Seat extends Instance with
 	TileSize: number
 	--- The collision group it's in, `"Default"` at first. Parts in two groups set not to collide (the Collision Groups window, or `PhysicsService:CollisionGroupSetCollidable`) pass through each other and don't touch. A name that isn't registered counts as Default.
 	CollisionGroup: string
-	--- If false, scripts' raycasts, shape casts and overlap queries (`workspace:Raycast`, `GetPartsInPart`, ...) pass it by. It still collides.
+	--- If false, scripts' raycasts, shape casts and overlap queries (`world:Raycast`, `GetPartsInPart`, ...) pass it by. It still collides.
 	CanQuery: boolean
 	--- If false, it fires no Touched or TouchEnded, and touching it fires neither on other parts. It still collides.
 	CanTouch: boolean
@@ -2507,9 +2537,9 @@ declare extern type Seat extends Instance with
 	function ApplyImpulseAtPosition(self, impulse: Vector3, position: Vector3): ()
 	--- Spins the part: its `AssemblyAngularVelocity` changes by `impulse` (radians a second times inertia) through its inertia.
 	function ApplyAngularImpulse(self, impulse: Vector3): ()
-	--- Pushes the part's assembly with `force` for `seconds` (one physics step, 1/60 s, if left out): its `AssemblyLinearVelocity` changes by force times time over its mass. To push steadily, call it every Heartbeat with that frame's time, or use a VectorForce.
+	--- Pushes the part's assembly with `force` for `seconds` (one physics step, 1/60 s, if left out): its `AssemblyLinearVelocity` changes by force times time over its mass. To push steadily, call it every Update with that frame's time, or use a VectorForce.
 	function ApplyForce(self, force: Vector3, seconds: number?): ()
-	--- Turns the part's assembly with `torque` for `seconds` (one physics step if left out): its `AssemblyAngularVelocity` changes by torque times time through its inertia. To turn steadily, call it every Heartbeat with that frame's time, or use a Torque.
+	--- Turns the part's assembly with `torque` for `seconds` (one physics step if left out): its `AssemblyAngularVelocity` changes by torque times time through its inertia. To turn steadily, call it every Update with that frame's time, or use a Torque.
 	function ApplyTorque(self, torque: Vector3, seconds: number?): ()
 	--- Its density times its volume: a 1×1×1 Plastic block weighs 1. MeshParts weigh their collision shape.
 	function GetMass(self): number
@@ -2547,7 +2577,7 @@ declare extern type VehicleSeat extends Instance with
 	Transparency: number
 	--- If false, other parts pass through it. It still fires Touched. An unanchored part that can't collide falls through the floor.
 	CanCollide: boolean
-	--- If true and the part isn't anchored, workspace.GlobalWind pushes it, harder for parts with bigger faces.
+	--- If true and the part isn't anchored, world.GlobalWind pushes it, harder for parts with bigger faces.
 	WindAffected: boolean
 	--- The color the part glows in when Emission is above 0.
 	EmissiveColor: Color3
@@ -2557,7 +2587,7 @@ declare extern type VehicleSeat extends Instance with
 	TileSize: number
 	--- The collision group it's in, `"Default"` at first. Parts in two groups set not to collide (the Collision Groups window, or `PhysicsService:CollisionGroupSetCollidable`) pass through each other and don't touch. A name that isn't registered counts as Default.
 	CollisionGroup: string
-	--- If false, scripts' raycasts, shape casts and overlap queries (`workspace:Raycast`, `GetPartsInPart`, ...) pass it by. It still collides.
+	--- If false, scripts' raycasts, shape casts and overlap queries (`world:Raycast`, `GetPartsInPart`, ...) pass it by. It still collides.
 	CanQuery: boolean
 	--- If false, it fires no Touched or TouchEnded, and touching it fires neither on other parts. It still collides.
 	CanTouch: boolean
@@ -2642,9 +2672,9 @@ declare extern type VehicleSeat extends Instance with
 	function ApplyImpulseAtPosition(self, impulse: Vector3, position: Vector3): ()
 	--- Spins the part: its `AssemblyAngularVelocity` changes by `impulse` (radians a second times inertia) through its inertia.
 	function ApplyAngularImpulse(self, impulse: Vector3): ()
-	--- Pushes the part's assembly with `force` for `seconds` (one physics step, 1/60 s, if left out): its `AssemblyLinearVelocity` changes by force times time over its mass. To push steadily, call it every Heartbeat with that frame's time, or use a VectorForce.
+	--- Pushes the part's assembly with `force` for `seconds` (one physics step, 1/60 s, if left out): its `AssemblyLinearVelocity` changes by force times time over its mass. To push steadily, call it every Update with that frame's time, or use a VectorForce.
 	function ApplyForce(self, force: Vector3, seconds: number?): ()
-	--- Turns the part's assembly with `torque` for `seconds` (one physics step if left out): its `AssemblyAngularVelocity` changes by torque times time through its inertia. To turn steadily, call it every Heartbeat with that frame's time, or use a Torque.
+	--- Turns the part's assembly with `torque` for `seconds` (one physics step if left out): its `AssemblyAngularVelocity` changes by torque times time through its inertia. To turn steadily, call it every Update with that frame's time, or use a Torque.
 	function ApplyTorque(self, torque: Vector3, seconds: number?): ()
 	--- Its density times its volume: a 1×1×1 Plastic block weighs 1. MeshParts weigh their collision shape.
 	function GetMass(self): number
@@ -2682,7 +2712,7 @@ declare extern type DamageZone extends Instance with
 	Transparency: number
 	--- If false, other parts pass through it. It still fires Touched. An unanchored part that can't collide falls through the floor.
 	CanCollide: boolean
-	--- If true and the part isn't anchored, workspace.GlobalWind pushes it, harder for parts with bigger faces.
+	--- If true and the part isn't anchored, world.GlobalWind pushes it, harder for parts with bigger faces.
 	WindAffected: boolean
 	--- The color the part glows in when Emission is above 0.
 	EmissiveColor: Color3
@@ -2692,7 +2722,7 @@ declare extern type DamageZone extends Instance with
 	TileSize: number
 	--- The collision group it's in, `"Default"` at first. Parts in two groups set not to collide (the Collision Groups window, or `PhysicsService:CollisionGroupSetCollidable`) pass through each other and don't touch. A name that isn't registered counts as Default.
 	CollisionGroup: string
-	--- If false, scripts' raycasts, shape casts and overlap queries (`workspace:Raycast`, `GetPartsInPart`, ...) pass it by. It still collides.
+	--- If false, scripts' raycasts, shape casts and overlap queries (`world:Raycast`, `GetPartsInPart`, ...) pass it by. It still collides.
 	CanQuery: boolean
 	--- If false, it fires no Touched or TouchEnded, and touching it fires neither on other parts. It still collides.
 	CanTouch: boolean
@@ -2757,9 +2787,9 @@ declare extern type DamageZone extends Instance with
 	function ApplyImpulseAtPosition(self, impulse: Vector3, position: Vector3): ()
 	--- Spins the part: its `AssemblyAngularVelocity` changes by `impulse` (radians a second times inertia) through its inertia.
 	function ApplyAngularImpulse(self, impulse: Vector3): ()
-	--- Pushes the part's assembly with `force` for `seconds` (one physics step, 1/60 s, if left out): its `AssemblyLinearVelocity` changes by force times time over its mass. To push steadily, call it every Heartbeat with that frame's time, or use a VectorForce.
+	--- Pushes the part's assembly with `force` for `seconds` (one physics step, 1/60 s, if left out): its `AssemblyLinearVelocity` changes by force times time over its mass. To push steadily, call it every Update with that frame's time, or use a VectorForce.
 	function ApplyForce(self, force: Vector3, seconds: number?): ()
-	--- Turns the part's assembly with `torque` for `seconds` (one physics step if left out): its `AssemblyAngularVelocity` changes by torque times time through its inertia. To turn steadily, call it every Heartbeat with that frame's time, or use a Torque.
+	--- Turns the part's assembly with `torque` for `seconds` (one physics step if left out): its `AssemblyAngularVelocity` changes by torque times time through its inertia. To turn steadily, call it every Update with that frame's time, or use a Torque.
 	function ApplyTorque(self, torque: Vector3, seconds: number?): ()
 	--- Its density times its volume: a 1×1×1 Plastic block weighs 1. MeshParts weigh their collision shape.
 	function GetMass(self): number
@@ -2797,7 +2827,7 @@ declare extern type ReverbZone extends Instance with
 	Transparency: number
 	--- If false, other parts pass through it. It still fires Touched. An unanchored part that can't collide falls through the floor.
 	CanCollide: boolean
-	--- If true and the part isn't anchored, workspace.GlobalWind pushes it, harder for parts with bigger faces.
+	--- If true and the part isn't anchored, world.GlobalWind pushes it, harder for parts with bigger faces.
 	WindAffected: boolean
 	--- The color the part glows in when Emission is above 0.
 	EmissiveColor: Color3
@@ -2807,7 +2837,7 @@ declare extern type ReverbZone extends Instance with
 	TileSize: number
 	--- The collision group it's in, `"Default"` at first. Parts in two groups set not to collide (the Collision Groups window, or `PhysicsService:CollisionGroupSetCollidable`) pass through each other and don't touch. A name that isn't registered counts as Default.
 	CollisionGroup: string
-	--- If false, scripts' raycasts, shape casts and overlap queries (`workspace:Raycast`, `GetPartsInPart`, ...) pass it by. It still collides.
+	--- If false, scripts' raycasts, shape casts and overlap queries (`world:Raycast`, `GetPartsInPart`, ...) pass it by. It still collides.
 	CanQuery: boolean
 	--- If false, it fires no Touched or TouchEnded, and touching it fires neither on other parts. It still collides.
 	CanTouch: boolean
@@ -2874,9 +2904,9 @@ declare extern type ReverbZone extends Instance with
 	function ApplyImpulseAtPosition(self, impulse: Vector3, position: Vector3): ()
 	--- Spins the part: its `AssemblyAngularVelocity` changes by `impulse` (radians a second times inertia) through its inertia.
 	function ApplyAngularImpulse(self, impulse: Vector3): ()
-	--- Pushes the part's assembly with `force` for `seconds` (one physics step, 1/60 s, if left out): its `AssemblyLinearVelocity` changes by force times time over its mass. To push steadily, call it every Heartbeat with that frame's time, or use a VectorForce.
+	--- Pushes the part's assembly with `force` for `seconds` (one physics step, 1/60 s, if left out): its `AssemblyLinearVelocity` changes by force times time over its mass. To push steadily, call it every Update with that frame's time, or use a VectorForce.
 	function ApplyForce(self, force: Vector3, seconds: number?): ()
-	--- Turns the part's assembly with `torque` for `seconds` (one physics step if left out): its `AssemblyAngularVelocity` changes by torque times time through its inertia. To turn steadily, call it every Heartbeat with that frame's time, or use a Torque.
+	--- Turns the part's assembly with `torque` for `seconds` (one physics step if left out): its `AssemblyAngularVelocity` changes by torque times time through its inertia. To turn steadily, call it every Update with that frame's time, or use a Torque.
 	function ApplyTorque(self, torque: Vector3, seconds: number?): ()
 	--- Its density times its volume: a 1×1×1 Plastic block weighs 1. MeshParts weigh their collision shape.
 	function GetMass(self): number
@@ -2914,7 +2944,7 @@ declare extern type SpawnLocation extends Instance with
 	Transparency: number
 	--- If false, other parts pass through it. It still fires Touched. An unanchored part that can't collide falls through the floor.
 	CanCollide: boolean
-	--- If true and the part isn't anchored, workspace.GlobalWind pushes it, harder for parts with bigger faces.
+	--- If true and the part isn't anchored, world.GlobalWind pushes it, harder for parts with bigger faces.
 	WindAffected: boolean
 	--- The color the part glows in when Emission is above 0.
 	EmissiveColor: Color3
@@ -2924,7 +2954,7 @@ declare extern type SpawnLocation extends Instance with
 	TileSize: number
 	--- The collision group it's in, `"Default"` at first. Parts in two groups set not to collide (the Collision Groups window, or `PhysicsService:CollisionGroupSetCollidable`) pass through each other and don't touch. A name that isn't registered counts as Default.
 	CollisionGroup: string
-	--- If false, scripts' raycasts, shape casts and overlap queries (`workspace:Raycast`, `GetPartsInPart`, ...) pass it by. It still collides.
+	--- If false, scripts' raycasts, shape casts and overlap queries (`world:Raycast`, `GetPartsInPart`, ...) pass it by. It still collides.
 	CanQuery: boolean
 	--- If false, it fires no Touched or TouchEnded, and touching it fires neither on other parts. It still collides.
 	CanTouch: boolean
@@ -2995,9 +3025,9 @@ declare extern type SpawnLocation extends Instance with
 	function ApplyImpulseAtPosition(self, impulse: Vector3, position: Vector3): ()
 	--- Spins the part: its `AssemblyAngularVelocity` changes by `impulse` (radians a second times inertia) through its inertia.
 	function ApplyAngularImpulse(self, impulse: Vector3): ()
-	--- Pushes the part's assembly with `force` for `seconds` (one physics step, 1/60 s, if left out): its `AssemblyLinearVelocity` changes by force times time over its mass. To push steadily, call it every Heartbeat with that frame's time, or use a VectorForce.
+	--- Pushes the part's assembly with `force` for `seconds` (one physics step, 1/60 s, if left out): its `AssemblyLinearVelocity` changes by force times time over its mass. To push steadily, call it every Update with that frame's time, or use a VectorForce.
 	function ApplyForce(self, force: Vector3, seconds: number?): ()
-	--- Turns the part's assembly with `torque` for `seconds` (one physics step if left out): its `AssemblyAngularVelocity` changes by torque times time through its inertia. To turn steadily, call it every Heartbeat with that frame's time, or use a Torque.
+	--- Turns the part's assembly with `torque` for `seconds` (one physics step if left out): its `AssemblyAngularVelocity` changes by torque times time through its inertia. To turn steadily, call it every Update with that frame's time, or use a Torque.
 	function ApplyTorque(self, torque: Vector3, seconds: number?): ()
 	--- Its density times its volume: a 1×1×1 Plastic block weighs 1. MeshParts weigh their collision shape.
 	function GetMass(self): number
@@ -3024,7 +3054,7 @@ declare extern type ModuleScript extends Instance with
 	[string]: any
 end
 
---- Carries messages between Scripts and LocalScripts. Keep it in ReplicatedStorage.
+--- Carries messages between Scripts and LocalScripts. Keep it in SharedStorage.
 declare extern type RemoteEvent extends Instance with
 	--- Fires when a LocalScript calls `FireServer`. The handler gets the Player who sent it, then the arguments: `function(player, ...) ... end`. Scripts only.
 	OnServerEvent: Signal
@@ -3039,7 +3069,7 @@ declare extern type RemoteEvent extends Instance with
 	function FireAllClients(self, ...: any): ()
 end
 
---- Asks the server and waits for the answer: a LocalScript's `InvokeServer(...)` pauses until the server's `OnServerInvoke` returns, and returns what it returned. An error there is raised in the LocalScript. Keep it in ReplicatedStorage.
+--- Asks the server and waits for the answer: a LocalScript's `InvokeServer(...)` pauses until the server's `OnServerInvoke` returns, and returns what it returned. An error there is raised in the LocalScript. Keep it in SharedStorage.
 declare extern type RemoteFunction extends Instance with
 	--- The function that answers `InvokeServer`: `remote.OnServerInvoke = function(player, ...) return ... end`. Setting it replaces the one before; it can be set, not read. Questions asked before it's set wait for it. Scripts only.
 	OnServerInvoke: (Player, ...any) -> ...any
@@ -3072,7 +3102,7 @@ end
 
 --- Someone playing the game, in Players. Made when they join.
 declare extern type Player extends Instance with
-	--- The character Model the player plays as, or nil. Set by spawning and `LoadCharacter`; a character placed in the Workspace before Play becomes the player's.
+	--- The character Model the player plays as, or nil. Set by spawning and `LoadCharacter`; a character placed in the World before Play becomes the player's.
 	Character: Instance?
 	--- The Team the player is on, or nil. Setting it also sets Neutral (false on a team, true on nil). Players join the AutoAssignable Team with the fewest players.
 	Team: Instance?
@@ -3082,9 +3112,9 @@ declare extern type Player extends Instance with
 	UserId: number
 	--- The name the player joined with. `Name` is the same, but numbered when someone in the game already has it (`Player2`). Read-only.
 	DisplayName: string
-	--- Fires with the character Model once it's in the Workspace: when the player first gets one, after each respawn and after `LoadCharacter`.
+	--- Fires with the character Model once it's in the World: when the player first gets one, after each respawn and after `LoadCharacter`.
 	CharacterAdded: Signal
-	--- Fires with the old character Model just before it's destroyed to make way for a new one. It's already out of the Workspace (its Parent is nil).
+	--- Fires with the old character Model just before it's destroyed to make way for a new one. It's already out of the World (its Parent is nil).
 	CharacterRemoving: Signal
 	[string]: any
 	--- LocalScripts only: the mouse in the world, with the part under it (`Target`). LocalScripts only.
@@ -3093,7 +3123,7 @@ declare extern type Player extends Instance with
 	function Kick(self, reason: string?): ()
 	--- Loads what's around `position` for this player and waits until it's there, before a teleport (world streaming, Phase 80). With streaming off it carries on at once. What's loaded stays for 10 seconds, so teleport soon after: `player:RequestStreamAroundAsync(spot) character:PivotTo(CFrame.new(spot))`.
 	function RequestStreamAroundAsync(self, position: Vector3): ()
-	--- Scripts only: gives the player a new character. The old one (if any) leaves the Workspace, fires CharacterRemoving and is destroyed; a copy of the StarterCharacter stands on one of the player's team's SpawnLocations (or a Neutral one), chosen at random, with a ForceField for its Duration, and CharacterAdded fires. With no SpawnLocation it stands at the origin and Output warns. Scripts only.
+	--- Scripts only: gives the player a new character. The old one (if any) leaves the World, fires CharacterRemoving and is destroyed; a copy of the StarterCharacter stands on one of the player's team's SpawnLocations (or a Neutral one), chosen at random, with a ForceField for its Duration, and CharacterAdded fires. With no SpawnLocation it stands at the origin and Output warns. Scripts only.
 	function LoadCharacter(self): ()
 end
 
@@ -3170,7 +3200,7 @@ declare extern type SurfaceAppearance extends Instance with
 	[string]: any
 end
 
---- The on-screen UI root, usually inside Workspace.
+--- The on-screen UI root, usually inside the World.
 declare extern type ScreenGui extends Instance with
 	--- Space-separated CSS class names used to style this UI Instance.
 	Class: string
@@ -4026,7 +4056,7 @@ declare extern type HighPassSoundEffect extends Instance with
 	[string]: any
 end
 
---- A light that shines in all directions from just above its parent part. Anywhere else (in the Workspace, a Model or a Folder) it needs no part: it shines from its own Position, as in Unreal, and the editor shows it as an icon you can drag.
+--- A light that shines in all directions from just above its parent part. Anywhere else (in the World, a Model or a Folder) it needs no part: it shines from its own Position, as in Unreal, and the editor shows it as an icon you can drag.
 declare extern type PointLight extends Instance with
 	--- If false, the light is off.
 	Enabled: boolean
@@ -4152,7 +4182,7 @@ declare extern type Atmosphere extends Instance with
 	[string]: any
 end
 
---- Inside Lighting: a layer of cloud high in the sky (800 to 1200 units up), lit by the sun and sky, whose shadows fall on the world beneath. They drift at their own Speed toward their Direction, and workspace.GlobalWind carries them too; their shadows move with them. The player's graphics settings choose how finely it's drawn (UserGameSettings.CloudQuality); at Low it's a flat sheet.
+--- Inside Lighting: a layer of cloud high in the sky (800 to 1200 units up), lit by the sun and sky, whose shadows fall on the world beneath. They drift at their own Speed toward their Direction, and world.GlobalWind carries them too; their shadows move with them. The player's graphics settings choose how finely it's drawn (UserGameSettings.CloudQuality); at Low it's a flat sheet.
 declare extern type Clouds extends Instance with
 	--- How much of the sky is cloud, from 0 (a clear sky) to 1 (overcast).
 	Cover: number
@@ -4160,14 +4190,14 @@ declare extern type Clouds extends Instance with
 	Density: number
 	--- The clouds' own color, which the sun and sky light. White by default.
 	Color: Color3
-	--- How fast the clouds drift on their own, in units a second (20 by default; 0 to hold them still). workspace.GlobalWind adds to it. Their shadows move with them.
+	--- How fast the clouds drift on their own, in units a second (20 by default; 0 to hold them still). world.GlobalWind adds to it. Their shadows move with them.
 	Speed: number
 	--- Which way the clouds drift on their own, in degrees turned from +X (east, 0) toward +Z (south, 90).
 	Direction: number
 	[string]: any
 end
 
---- Inside Lighting: rain or snow falling around the camera, and how wet and snow-covered surfaces are (parts, models and terrain). Wet surfaces are darker and glossier; snow covers the tops of things but not walls. workspace.GlobalWind blows the rain and snow. Every change eases in over TransitionTime. With Precipitation None and no Wetness or SnowCover it costs nothing.
+--- Inside Lighting: rain or snow falling around the camera, and how wet and snow-covered surfaces are (parts, models and terrain). Wet surfaces are darker and glossier; snow covers the tops of things but not walls. world.GlobalWind blows the rain and snow. Every change eases in over TransitionTime. With Precipitation None and no Wetness or SnowCover it costs nothing.
 declare extern type Weather extends Instance with
 	--- Turns the weather system on or off (true by default). When false, precipitation stops and surfaces dry and clear over TransitionTime.
 	Enabled: boolean
@@ -4194,7 +4224,7 @@ declare extern type Weather extends Instance with
 	--- Manual interior/exterior surface mask cells painted in the editor (format: "x,z:I;x,z:E"). Overrides automatic sky-visibility detection.
 	SurfaceMask: string
 	[string]: any
-	--- Sets this Weather to one of the Weather inspector's one-click presets (see GetPresetNames), easing in over the preset's own time or `seconds`, and the Workspace's GlobalWind to its wind. For the sky and weather together, use Lighting:TransitionToPreset; while one runs it keeps setting the Weather.
+	--- Sets this Weather to one of the Weather inspector's one-click presets (see GetPresetNames), easing in over the preset's own time or `seconds`, and the World's GlobalWind to its wind. For the sky and weather together, use Lighting:TransitionToPreset; while one runs it keeps setting the Weather.
 	function ApplyPreset(self, name: string, seconds: number?): ()
 	--- The names ApplyPreset takes: Clear, Drizzle, Rain, Storm, Light Snow, Heavy Snow, Blizzard and Wet After Rain.
 	function GetPresetNames(self): { string }
@@ -4353,7 +4383,7 @@ declare extern type GraphicsVolume extends Instance with
 	Transparency: number
 	--- If false, other parts pass through it. It still fires Touched. An unanchored part that can't collide falls through the floor.
 	CanCollide: boolean
-	--- If true and the part isn't anchored, workspace.GlobalWind pushes it, harder for parts with bigger faces.
+	--- If true and the part isn't anchored, world.GlobalWind pushes it, harder for parts with bigger faces.
 	WindAffected: boolean
 	--- The color the part glows in when Emission is above 0.
 	EmissiveColor: Color3
@@ -4363,7 +4393,7 @@ declare extern type GraphicsVolume extends Instance with
 	TileSize: number
 	--- The collision group it's in, `"Default"` at first. Parts in two groups set not to collide (the Collision Groups window, or `PhysicsService:CollisionGroupSetCollidable`) pass through each other and don't touch. A name that isn't registered counts as Default.
 	CollisionGroup: string
-	--- If false, scripts' raycasts, shape casts and overlap queries (`workspace:Raycast`, `GetPartsInPart`, ...) pass it by. It still collides.
+	--- If false, scripts' raycasts, shape casts and overlap queries (`world:Raycast`, `GetPartsInPart`, ...) pass it by. It still collides.
 	CanQuery: boolean
 	--- If false, it fires no Touched or TouchEnded, and touching it fires neither on other parts. It still collides.
 	CanTouch: boolean
@@ -4432,9 +4462,9 @@ declare extern type GraphicsVolume extends Instance with
 	function ApplyImpulseAtPosition(self, impulse: Vector3, position: Vector3): ()
 	--- Spins the part: its `AssemblyAngularVelocity` changes by `impulse` (radians a second times inertia) through its inertia.
 	function ApplyAngularImpulse(self, impulse: Vector3): ()
-	--- Pushes the part's assembly with `force` for `seconds` (one physics step, 1/60 s, if left out): its `AssemblyLinearVelocity` changes by force times time over its mass. To push steadily, call it every Heartbeat with that frame's time, or use a VectorForce.
+	--- Pushes the part's assembly with `force` for `seconds` (one physics step, 1/60 s, if left out): its `AssemblyLinearVelocity` changes by force times time over its mass. To push steadily, call it every Update with that frame's time, or use a VectorForce.
 	function ApplyForce(self, force: Vector3, seconds: number?): ()
-	--- Turns the part's assembly with `torque` for `seconds` (one physics step if left out): its `AssemblyAngularVelocity` changes by torque times time through its inertia. To turn steadily, call it every Heartbeat with that frame's time, or use a Torque.
+	--- Turns the part's assembly with `torque` for `seconds` (one physics step if left out): its `AssemblyAngularVelocity` changes by torque times time through its inertia. To turn steadily, call it every Update with that frame's time, or use a Torque.
 	function ApplyTorque(self, torque: Vector3, seconds: number?): ()
 	--- Its density times its volume: a 1×1×1 Plastic block weighs 1. MeshParts weigh their collision shape.
 	function GetMass(self): number
@@ -4472,7 +4502,7 @@ declare extern type WeatherVolume extends Instance with
 	Transparency: number
 	--- If false, other parts pass through it. It still fires Touched. An unanchored part that can't collide falls through the floor.
 	CanCollide: boolean
-	--- If true and the part isn't anchored, workspace.GlobalWind pushes it, harder for parts with bigger faces.
+	--- If true and the part isn't anchored, world.GlobalWind pushes it, harder for parts with bigger faces.
 	WindAffected: boolean
 	--- The color the part glows in when Emission is above 0.
 	EmissiveColor: Color3
@@ -4482,7 +4512,7 @@ declare extern type WeatherVolume extends Instance with
 	TileSize: number
 	--- The collision group it's in, `"Default"` at first. Parts in two groups set not to collide (the Collision Groups window, or `PhysicsService:CollisionGroupSetCollidable`) pass through each other and don't touch. A name that isn't registered counts as Default.
 	CollisionGroup: string
-	--- If false, scripts' raycasts, shape casts and overlap queries (`workspace:Raycast`, `GetPartsInPart`, ...) pass it by. It still collides.
+	--- If false, scripts' raycasts, shape casts and overlap queries (`world:Raycast`, `GetPartsInPart`, ...) pass it by. It still collides.
 	CanQuery: boolean
 	--- If false, it fires no Touched or TouchEnded, and touching it fires neither on other parts. It still collides.
 	CanTouch: boolean
@@ -4557,9 +4587,9 @@ declare extern type WeatherVolume extends Instance with
 	function ApplyImpulseAtPosition(self, impulse: Vector3, position: Vector3): ()
 	--- Spins the part: its `AssemblyAngularVelocity` changes by `impulse` (radians a second times inertia) through its inertia.
 	function ApplyAngularImpulse(self, impulse: Vector3): ()
-	--- Pushes the part's assembly with `force` for `seconds` (one physics step, 1/60 s, if left out): its `AssemblyLinearVelocity` changes by force times time over its mass. To push steadily, call it every Heartbeat with that frame's time, or use a VectorForce.
+	--- Pushes the part's assembly with `force` for `seconds` (one physics step, 1/60 s, if left out): its `AssemblyLinearVelocity` changes by force times time over its mass. To push steadily, call it every Update with that frame's time, or use a VectorForce.
 	function ApplyForce(self, force: Vector3, seconds: number?): ()
-	--- Turns the part's assembly with `torque` for `seconds` (one physics step if left out): its `AssemblyAngularVelocity` changes by torque times time through its inertia. To turn steadily, call it every Heartbeat with that frame's time, or use a Torque.
+	--- Turns the part's assembly with `torque` for `seconds` (one physics step if left out): its `AssemblyAngularVelocity` changes by torque times time through its inertia. To turn steadily, call it every Update with that frame's time, or use a Torque.
 	function ApplyTorque(self, torque: Vector3, seconds: number?): ()
 	--- Its density times its volume: a 1×1×1 Plastic block weighs 1. MeshParts weigh their collision shape.
 	function GetMass(self): number
@@ -4628,7 +4658,7 @@ declare extern type ParticleEmitter extends Instance with
 	Acceleration: Vector3
 	--- How quickly particles slow down: 0 never, higher sooner.
 	Drag: number
-	--- If true, Drag slows particles toward workspace.GlobalWind instead of to a stop, so the wind carries them. Needs a Drag above 0.
+	--- If true, Drag slows particles toward world.GlobalWind instead of to a stop, so the wind carries them. Needs a Drag above 0.
 	WindAffectsDrag: boolean
 	--- How many units across a particle is when it's born.
 	Size: number
@@ -4941,7 +4971,7 @@ declare extern type Decal extends Instance with
 	[string]: any
 end
 
---- A box that lays its picture (Texture) onto whatever solid surfaces are inside it, following their shape: bullet holes, puddles, road markings and dirt. The picture faces the box's front (its CFrame's LookVector, -Z), and fades from surfaces turned away from it past half of FadeAngle. With IgnoreCharacters on, characters walking through it stay bare. It isn't drawn at the Low graphics quality, and higher qualities draw more of them, further away. workspace:SpawnDecal places ones that fade out.
+--- A box that lays its picture (Texture) onto whatever solid surfaces are inside it, following their shape: bullet holes, puddles, road markings and dirt. The picture faces the box's front (its CFrame's LookVector, -Z), and fades from surfaces turned away from it past half of FadeAngle. With IgnoreCharacters on, characters walking through it stay bare. It isn't drawn at the Low graphics quality, and higher qualities draw more of them, further away. world:SpawnDecal places ones that fade out.
 declare extern type ProjectedDecal extends Instance with
 	--- The picture, a project path such as "assets/textures/hole.png". Its alpha is its shape. Empty shows a plain square.
 	Texture: string
@@ -5238,7 +5268,7 @@ declare extern type Checkpoint extends Instance with
 	[string]: any
 end
 
---- A view of the world. `workspace.CurrentCamera` (LocalScripts only) is the one the player sees through: its `CameraType` says who moves it, and it turns screen points into rays and back. Camera objects placed in the world are named viewpoints (shown as icons in the editor, not drawn in the game): `workspace.CurrentCamera = workspace.Overlook` looks through one, following it as it moves or tweens, and `workspace.CurrentCamera = nil` comes back. Sequences cut between them.
+--- A view of the world. `world.CurrentCamera` (LocalScripts only) is the one the player sees through: its `CameraType` says who moves it, and it turns screen points into rays and back. Camera objects placed in the world are named viewpoints (shown as icons in the editor, not drawn in the game): `world.CurrentCamera = world.Overlook` looks through one, following it as it moves or tweens, and `world.CurrentCamera = nil` comes back. Sequences cut between them.
 declare extern type Camera extends Instance with
 	--- Where the camera is, in units.
 	Position: Vector3
@@ -5248,7 +5278,7 @@ declare extern type Camera extends Instance with
 	FieldOfView: number
 	--- If true, the editor's viewport can't select or change it, and the building tools leave it alone. It has no effect in a running game.
 	Locked: boolean
-	--- Its Position and Orientation as one CFrame. `workspace.CurrentCamera.CFrame = viewpoint.CFrame` cuts to a viewpoint once; `workspace.CurrentCamera = viewpoint` keeps looking through it. TweenService moves either smoothly.
+	--- Its Position and Orientation as one CFrame. `world.CurrentCamera.CFrame = viewpoint.CFrame` cuts to a viewpoint once; `world.CurrentCamera = viewpoint` keeps looking through it. TweenService moves either smoothly.
 	CFrame: CFrame
 	--- `CurrentCamera` only: the direction it looks in, one unit long. Read-only.
 	LookVector: Vector3
@@ -5260,7 +5290,7 @@ declare extern type Camera extends Instance with
 	Focus: CFrame
 	--- `CurrentCamera` only: the view's size in pixels (the window, or the editor's viewport). Read-only.
 	ViewportSize: Vector2
-	--- `CurrentCamera` only: the Camera object it looks through, or nil. Set it (or `workspace.CurrentCamera = viewpoint`) to switch to a placed Camera: the view takes its CFrame and FieldOfView every frame, so tweening or keying the Camera moves the view. Nil, or setting CameraType, gives the camera back.
+	--- `CurrentCamera` only: the Camera object it looks through, or nil. Set it (or `world.CurrentCamera = viewpoint`) to switch to a placed Camera: the view takes its CFrame and FieldOfView every frame, so tweening or keying the Camera moves the view. Nil, or setting CameraType, gives the camera back.
 	Viewpoint: Camera?
 	[string]: any
 	--- `CurrentCamera` only: the ray from the camera through pixel `x`, `y` (from the view's top left, like `GetMouseLocation`), starting `depth` units (0 if left out) in front.
@@ -5658,7 +5688,7 @@ declare extern type Tool extends Instance with
 	TextureId: string
 	--- The data-table row it is, as "table:key" (such as "weapons:sword"), for scripts to read with DataService. Save slots keep it. Empty for none.
 	Item: string
-	--- If true, the server's `workspace:Raycast` calls in handlers of a RemoteEvent inside this Tool are lag compensated for the Player who fired it, until the handler first waits (see RaycastParams.CompensateFor).
+	--- If true, the server's `world:Raycast` calls in handlers of a RemoteEvent inside this Tool are lag compensated for the Player who fired it, until the handler first waits (see RaycastParams.CompensateFor).
 	LagCompensated: boolean
 	--- Fires when it goes into the hand: Equip, the hotbar, or a save slot loading with it in hand.
 	Equipped: Signal
@@ -5671,7 +5701,7 @@ declare extern type Tool extends Instance with
 	[string]: any
 	--- Scripts only: puts a copy of the Effect `effect` on this Model and returns it, or adds a stack to the copy already here (up to its MaxStacks) and starts its Duration over. An instant Effect changes at once and returns nil.
 	function ApplyEffect(self, effect: Effect): Effect?
-	--- Takes it out of its Inventory (and the hand) and puts its Handle on the ground in front of the character, in the Workspace. The character picks it up again once it has stepped off it and touches it. Returns false if it's not carried or CanBeDropped is off.
+	--- Takes it out of its Inventory (and the hand) and puts its Handle on the ground in front of the character, in the World. The character picks it up again once it has stepped off it and touches it. Returns false if it's not carried or CanBeDropped is off.
 	function Drop(self): boolean
 	--- Where it turns and moves from: a part's own CFrame, or for a Model the centre of the box around its parts, unturned.
 	function GetPivot(self): CFrame
@@ -5815,7 +5845,7 @@ declare extern type Ability extends Instance with
 	function Cancel(self): ()
 end
 
---- A change to the Model it's in: to an attribute, or a Health or Humanoid property. It's instant, lasts Duration seconds, or repeats every Period (poison, a heal over time); it adds or multiplies, stacks to MaxStacks, and gives GrantsTags while active. Removing it undoes a lasting change. Keep templates out of Models (in ReplicatedStorage, ServerStorage or an Ability) and put copies on with `model:ApplyEffect(effect)`.
+--- A change to the Model it's in: to an attribute, or a Health or Humanoid property. It's instant, lasts Duration seconds, or repeats every Period (poison, a heal over time); it adds or multiplies, stacks to MaxStacks, and gives GrantsTags while active. Removing it undoes a lasting change. Keep templates out of Models (in SharedStorage, ServerStorage or an Ability) and put copies on with `model:ApplyEffect(effect)`.
 declare extern type Effect extends Instance with
 	--- What it changes on the Model it's in: a property of its Health (`Health`, `MaxHealth`, `RegenRate`), of its character controller, as the Humanoid's (`WalkSpeed`, `JumpHeight`), or else the Model's number attribute of this name.
 	Attribute: string
@@ -5859,18 +5889,18 @@ declare extern type Team extends Instance with
 	function GetPlayers(self): {Player}
 end
 
---- The service that holds the SoundGroups, the game's audio buses. Its groups' volumes are saved with the world in save slots. When a group is UserAdjustable, the game has an AudioSettings ScreenGui in the Workspace (made when it starts, hidden until a script sets its Enabled) with a slider for UserGameSettings.MasterVolume and one for each of those groups.
+--- The service that holds the SoundGroups, the game's audio buses. Its groups' volumes are saved with the world in save slots. When a group is UserAdjustable, the game has an AudioSettings ScreenGui in the World (made when it starts, hidden until a script sets its Enabled) with a slider for UserGameSettings.MasterVolume and one for each of those groups.
 declare extern type SoundService extends Instance with
 	--- If true (the default), solid parts between a spatial sound and the camera muffle it: each wall, up to three, halves it and takes off more of the highs.
 	Occlusion: boolean
 	[string]: any
 end
 
---- The default chat (Phase 67): a chat window at the bottom left that `/` opens, styled with `TextChatService` rules (`TextChatService::key` styles the names). SendMessage sends from a LocalScript; on the server, OnIncomingMessage sees every message and returns its text, changed or not, or nil to drop it; DisplaySystemMessage shows a message from the game. MessageReceived fires on each device as a message arrives. ChatEnabled off hides the window.
-declare extern type TextChatService extends Instance with
+--- The default chat (Phase 67): a chat window at the bottom left that `/` opens, styled with `ChatService` rules (`ChatService::key` styles the names). SendMessage sends from a LocalScript; on the server, OnIncomingMessage sees every message and returns its text, changed or not, or nil to drop it; DisplaySystemMessage shows a message from the game. MessageReceived fires on each device as a message arrives. ChatEnabled off hides the window.
+declare extern type ChatService extends Instance with
 	--- If false, the default chat window isn't drawn and `/` doesn't open it, for a game with its own chat or none. Scripts can still send and hear messages.
 	ChatEnabled: boolean
-	--- Scripts only (Phase 67): sees each message a player sends before anyone else does, and returns the text to send (changed or not), or nil to drop it: `TextChatService.OnIncomingMessage = function(message) return message.Text end`. It must return at once; an error keeps the message as it was. Scripts only.
+	--- Scripts only (Phase 67): sees each message a player sends before anyone else does, and returns the text to send (changed or not), or nil to drop it: `ChatService.OnIncomingMessage = function(message) return message.Text end`. It must return at once; an error keeps the message as it was. Scripts only.
 	OnIncomingMessage: (message: { Text: string, Player: Player? }) -> string?
 	--- Fires on each device as a chat message arrives there, with the message: `message.Text`, and `message.Player` (nil for a system message). On both sides, after the server's OnIncomingMessage.
 	MessageReceived: Signal
@@ -6207,7 +6237,7 @@ declare extern type AngularVelocity extends Instance with
 	[string]: any
 end
 
---- Pushes Attachment0's part with a constant Force every physics step, at Attachment0 or (ApplyAtCenterOfMass) its center of mass. A force of its mass times `workspace.Gravity` upward makes it hover.
+--- Pushes Attachment0's part with a constant Force every physics step, at Attachment0 or (ApplyAtCenterOfMass) its center of mass. A force of its mass times `world.Gravity` upward makes it hover.
 declare extern type VectorForce extends Instance with
 	--- The Attachment it pushes or turns, on the part it moves (with everything welded to it).
 	Attachment0: Instance?
@@ -6215,7 +6245,7 @@ declare extern type VectorForce extends Instance with
 	Attachment1: Instance?
 	--- On (the default), it acts. Off, it does nothing.
 	Enabled: boolean
-	--- The force it pushes with every step. Its part's mass times `workspace.Gravity` upward makes the part hover.
+	--- The force it pushes with every step. Its part's mass times `world.Gravity` upward makes the part hover.
 	Force: Vector3
 	--- Which axes its vector is in: `Enum.ActuatorRelativeTo.World`, `Attachment0` (turning with the part) or `Attachment1`. Attachment0 by default.
 	RelativeTo: EnumActuatorRelativeTo | "Attachment0" | "Attachment1" | "World"
@@ -6352,7 +6382,7 @@ declare extern type DataLayerService extends Instance with
 	function IsLayerActive(self, name: string): boolean
 end
 
---- A data layer (roadmap R16): the Instances tagged with its Name (CollectionService), wherever they are in the tree. The editor's Layers panel shows, hides and locks them together; renaming the layer renames the tag.
+--- A data layer (roadmap R16): the Instances tagged with its Name (TagService), wherever they are in the tree. The editor's Layers panel shows, hides and locks them together; renaming the layer renames the tag.
 declare extern type DataLayer extends Instance with
 	--- The colour the editor's Layers panel marks the layer with (roadmap R16).
 	Color: Color3
@@ -6480,7 +6510,7 @@ declare extern type TerrainPath extends Instance with
 	--- The steepest the editor's Route lets the road climb, in degrees. 8 by default.
 	MaxGrade: number
 	[string]: any
-	--- Applies this TerrainPath to every Terrain in the Workspace, as its Apply to Terrain button does: flattens the ground along its Spline, paints its Layer and ShoulderLayer and clears scatter. Returns whether anything changed. Edits from server Scripts reach every player.
+	--- Applies this TerrainPath to every Terrain in the World, as its Apply to Terrain button does: flattens the ground along its Spline, paints its Layer and ShoulderLayer and clears scatter. Returns whether anything changed. Edits from server Scripts reach every player.
 	function Apply(self): boolean
 end
 
@@ -6502,7 +6532,7 @@ declare extern type GrassLayer extends Instance with
 	Lean: number
 	--- 0 to 1: how much blades bend over along their length. 0.5 by default.
 	Curvature: number
-	--- How far it gives in the Workspace's GlobalWind: 1 is grass, 0 stands still. 1 by default.
+	--- How far it gives in the World's GlobalWind: 1 is grass, 0 stands still. 1 by default.
 	WindResponse: number
 	--- The colour of blades at their foot.
 	RootColor: Color3
@@ -6591,18 +6621,21 @@ end
 -- Globals -------------------------------------------------------------------
 
 --- The root of the game. Every service is inside it.
-declare game: DataModel
+declare game: Game
 
---- The service that holds the 3D world (same as `game.Workspace`).
-declare workspace: Workspace
+--- The service that holds the 3D world (same as `game.World`).
+declare world: World
 
 --- The Script, LocalScript or ModuleScript that is running this code.
 declare script: Script | LocalScript | ModuleScript
 
+--- @deprecated Use `world`.
+declare workspace: World
+
 --- Every enum, such as `Enum.Material`, `Enum.PartType` and `Enum.KeyCode`.
 declare Enum: EnumLibrary
 
---- Runs a ModuleScript (a `.module.lua` file, such as `require(game.ReplicatedStorage.Utils)`) the first time, and returns what it returned. Later calls on the same side return the same value.
+--- Runs a ModuleScript (a `.module.lua` file, such as `require(game.SharedStorage.Utils)`) the first time, and returns what it returned. Later calls on the same side return the same value.
 declare function require(module: Instance): any
 
 --- Creates Instances.
@@ -6928,3 +6961,30 @@ end
 
 --- Pauses scripts and runs functions later, without stopping the game.
 declare task: taskLibrary
+
+-- Old names -----------------------------------------------------------------
+
+--- @deprecated Use `Game`.
+export type DataModel = Game
+--- @deprecated Use `World`.
+export type Workspace = World
+--- @deprecated Use `SharedStorage`.
+export type ReplicatedStorage = SharedStorage
+--- @deprecated Use `ServerScripts`.
+export type ServerScriptService = ServerScripts
+--- @deprecated Use `PlayerSetup`.
+export type StarterPlayer = PlayerSetup
+--- @deprecated Use `PlayerScripts`.
+export type StarterPlayerScripts = PlayerScripts
+--- @deprecated Use `ChatService`.
+export type TextChatService = ChatService
+--- @deprecated Use `LoadFirst`.
+export type ReplicatedFirst = LoadFirst
+--- @deprecated Use `InputService`.
+export type UserInputService = InputService
+--- @deprecated Use `ActionService`.
+export type ContextActionService = ActionService
+--- @deprecated Use `TagService`.
+export type CollectionService = TagService
+--- @deprecated Use `Cleanup`.
+export type Debris = Cleanup
