@@ -1,14 +1,14 @@
 ---
-description: "A UI element that displays text."
+description: "A UI element that displays an image from the project."
 ---
 
-# TextLabel
+# Image
 
 ```luau
-Instance.new("TextLabel")
+Instance.new("Image")
 ```
 
-A UI element that displays text.
+A UI element that displays an image from the project. It is not clickable.
 
 It also has every member of [Instance](Instance.md).
 
@@ -17,7 +17,7 @@ It also has every member of [Instance](Instance.md).
 #### Class
 
 ```luau
-TextLabel.Class: string
+Image.Class: string
 ```
 
 Space-separated CSS class names used to style this UI Instance.
@@ -25,7 +25,7 @@ Space-separated CSS class names used to style this UI Instance.
 #### Id
 
 ```luau
-TextLabel.Id: string
+Image.Id: string
 ```
 
 The CSS identifier used to style this UI Instance.
@@ -33,7 +33,7 @@ The CSS identifier used to style this UI Instance.
 #### Position
 
 ```luau
-TextLabel.Position: Span2
+Image.Position: Span2
 ```
 
 The top-left position relative to the parent, in scale and pixel offsets.
@@ -41,103 +41,55 @@ The top-left position relative to the parent, in scale and pixel offsets.
 #### Size
 
 ```luau
-TextLabel.Size: Span2
+Image.Size: Span2
 ```
 
 The size relative to the parent, in scale and pixel offsets.
 
-#### BackgroundColor3
+#### BackgroundColor
 
 ```luau
-TextLabel.BackgroundColor3: Color
+Image.BackgroundColor: Color
 ```
 
-The label's background color.
+The image label's background color.
 
 #### BackgroundTransparency
 
 ```luau
-TextLabel.BackgroundTransparency: number
+Image.BackgroundTransparency: number
 ```
 
 The background opacity: 0 is opaque and 1 is transparent.
 
-#### Text
+#### Image
 
 ```luau
-TextLabel.Text: string
+Image.Image: string
 ```
 
-The text to display. With a TextKey, this is the source text, shown when the string table has no value for it.
+The project-relative path of the image to display.
 
-```lua
-local label = script.Parent
-for seconds = 10, 0, -1 do
-	label.Text = "Starting in " .. seconds
-	task.wait(1)
-end
-```
-
-#### TextKey
+#### ImageTransparency
 
 ```luau
-TextLabel.TextKey: string
+Image.ImageTransparency: number
 ```
 
-A key in the project's string table, such as "menu.play": shows its value in LocalizationService.Language instead of Text. Empty, or a key or language with no value, shows Text.
-
-#### TextColor3
-
-```luau
-TextLabel.TextColor3: Color
-```
-
-The text color.
-
-#### TextSize
-
-```luau
-TextLabel.TextSize: number
-```
-
-The text size in pixels.
-
-#### TextTransparency
-
-```luau
-TextLabel.TextTransparency: number
-```
-
-How see-through its text is, from 0 (solid) to 1 (invisible); its outline and shadows fade with it. The background and picture keep their own transparency, and CSS opacity still fades the whole element.
-
-#### TextScaled
-
-```luau
-TextLabel.TextScaled: boolean
-```
-
-If true, the text is drawn at the largest size up to TextSize (or CSS font-size) that fits its box.
-
-#### RichText
-
-```luau
-TextLabel.RichText: boolean
-```
-
-If true, tags in Text style parts of it: <b>, <i>, <u>, <s>, <font color size face weight>, <stroke color thickness>, <uc> and <br/>. Write &lt; and &amp; for < and &.
+The image opacity: 0 is opaque and 1 is transparent.
 
 #### Visible
 
 ```luau
-TextLabel.Visible: boolean
+Image.Visible: boolean
 ```
 
-If false, this label is hidden.
+If false, this image is hidden.
 
 #### Interactable
 
 ```luau
-TextLabel.Interactable: boolean
+Image.Interactable: boolean
 ```
 
 If false, it takes no hover or clicks (a button doesn't fire Activated, a text box can't be typed in) and CSS :disabled styles it.
@@ -145,7 +97,7 @@ If false, it takes no hover or clicks (a button doesn't fire Activated, a text b
 #### Tooltip
 
 ```luau
-TextLabel.Tooltip: string
+Image.Tooltip: string
 ```
 
 Text shown in a small box near the pointer after a short hover. Empty shows none. Style the box with a CSS Tooltip rule, such as #play Tooltip.
@@ -153,7 +105,7 @@ Text shown in a small box near the pointer after a short hover. Empty shows none
 #### ZIndex
 
 ```luau
-TextLabel.ZIndex: number
+Image.ZIndex: number
 ```
 
 Its place among its siblings: higher is drawn over lower and takes the pointer first, and equal ones keep their order in the tree. CSS `z-index` wins over it. Whole numbers; 1 by default.
@@ -161,7 +113,7 @@ Its place among its siblings: higher is drawn over lower and takes the pointer f
 #### Rotation
 
 ```luau
-TextLabel.Rotation: number
+Image.Rotation: number
 ```
 
 Degrees clockwise: it and everything in it are drawn turned around its middle, and clicks hit the turned shape. Layout doesn't change, so its Position and Size are those of the upright box. 0 by default.
@@ -169,7 +121,7 @@ Degrees clockwise: it and everything in it are drawn turned around its middle, a
 #### Selectable
 
 ```luau
-TextLabel.Selectable: boolean
+Image.Selectable: boolean
 ```
 
 If true, keyboard and controller navigation can focus it (CSS :focus). On by default for buttons, text boxes, sliders, toggles and dropdowns.
@@ -177,7 +129,7 @@ If true, keyboard and controller navigation can focus it (CSS :focus). On by def
 #### NextSelectionUp
 
 ```luau
-TextLabel.NextSelectionUp: string
+Image.NextSelectionUp: string
 ```
 
 The Id of the element focus moves to when up is pressed while this is focused. Empty picks the nearest selectable element that way.
@@ -185,7 +137,7 @@ The Id of the element focus moves to when up is pressed while this is focused. E
 #### NextSelectionDown
 
 ```luau
-TextLabel.NextSelectionDown: string
+Image.NextSelectionDown: string
 ```
 
 The Id of the element focus moves to when down is pressed while this is focused. Empty picks the nearest selectable element that way.
@@ -193,7 +145,7 @@ The Id of the element focus moves to when down is pressed while this is focused.
 #### NextSelectionLeft
 
 ```luau
-TextLabel.NextSelectionLeft: string
+Image.NextSelectionLeft: string
 ```
 
 The Id of the element focus moves to when left is pressed while this is focused. Empty picks the nearest selectable element that way.
@@ -201,7 +153,7 @@ The Id of the element focus moves to when left is pressed while this is focused.
 #### NextSelectionRight
 
 ```luau
-TextLabel.NextSelectionRight: string
+Image.NextSelectionRight: string
 ```
 
 The Id of the element focus moves to when right is pressed while this is focused. Empty picks the nearest selectable element that way.
@@ -209,7 +161,7 @@ The Id of the element focus moves to when right is pressed while this is focused
 #### AccessibleName
 
 ```luau
-TextLabel.AccessibleName: string
+Image.AccessibleName: string
 ```
 
 The name navigation and scripts use for it, such as one a screen reader would say. Empty uses its Name; reading it from a script gives the name in use.
@@ -219,7 +171,7 @@ The name navigation and scripts use for it, such as one a screen reader would sa
 #### MouseEnter
 
 ```luau
-TextLabel.MouseEnter: Signal
+Image.MouseEnter: Signal
 ```
 
 Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; LocalScripts only.
@@ -227,7 +179,7 @@ Fires when the pointer comes onto this element: the topmost visible, interactabl
 #### MouseLeave
 
 ```luau
-TextLabel.MouseLeave: Signal
+Image.MouseLeave: Signal
 ```
 
 Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; LocalScripts only.
