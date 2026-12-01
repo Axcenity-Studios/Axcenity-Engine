@@ -18,7 +18,9 @@ one run at a time.
                                          --graphics file and the Unreal RT build's settings,
                                          RT_CONFIGS; results.md "Ray tracing against Unreal")
 
-`both` is Axcenity and Unity, as before the Unreal port; `all` is the three.
+`both` is Axcenity and Unity, as before the Unreal port; `all` is the three;
+`pair` is Axcenity and Unreal (the ray traced comparison: Unity traces no
+rays under Linux).
 
 Each still view is the tour's camera at one moment of a shot (VIEWS). The
 tour is the sequence's first 61 seconds, the daytime shots, at a sixtieth
@@ -450,7 +452,7 @@ def still_project(name, row):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--engine", default="both", choices=["axcenity", "unity", "unreal", "both", "all"])
+    parser.add_argument("--engine", default="both", choices=["axcenity", "unity", "unreal", "both", "all", "pair"])
     parser.add_argument("--what", default="all", choices=["stills", "tour", "all"])
     parser.add_argument("--size", default="1920x1080")
     parser.add_argument("--runs", type=int, default=3)
@@ -482,7 +484,7 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     rows = track()
     only = set(filter(None, args.only.split(",")))
-    engines = {"both": ["axcenity", "unity"], "all": ["axcenity", "unity", "unreal"]}.get(args.engine, [args.engine])
+    engines = {"both": ["axcenity", "unity"], "all": ["axcenity", "unity", "unreal"], "pair": ["axcenity", "unreal"]}.get(args.engine, [args.engine])
     jobs = []
     if args.what in ("stills", "all"):
         jobs += [(name, rows[round(seconds * 60)]) for name, seconds in VIEWS if not only or name in only]
