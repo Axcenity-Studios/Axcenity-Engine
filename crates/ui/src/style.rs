@@ -292,8 +292,8 @@ impl StyleCache {
 /// pseudo-element: a ScrollingFrame's bar (`::scrollbar`) and the thumb
 /// dragged along it (`::thumb`, also a Slider's and a switch's knob), and
 /// the widgets' parts (`::track`, `::fill`, `::check`, and a Dropdown's
-/// `::list` and each `::option` in it), and a ProximityPrompt's `::key`
-/// cap and hold `::ring`.
+/// `::list` and each `::option` in it), a ProximityPrompt's `::key`
+/// cap and hold `::ring`, and the chat window's `::input` bar.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum PseudoElement {
     Scrollbar,
@@ -305,6 +305,8 @@ pub(crate) enum PseudoElement {
     Option,
     Key,
     Ring,
+    /// The chat window's input bar (`TextChatService::input`).
+    Input,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -327,6 +329,40 @@ impl Stylesheet {
             .rev()
             .find(|rule| rule.selector_text == selector)
             .map(|rule| rule.block.end)
+    }
+
+    /// Where a rule for `selector`, a state or part of a rule this
+    /// stylesheet has (`#play:hover`, `#play:checked::track`), can be
+    /// written nested in that rule, SCSS-style: the byte offset of that
+    /// rule's closing `}` and what to nest (`&:hover`). The longest such
+    /// rule wins (`#play:checked` before `#play`).
+    pub fn nest_point(&self, selector: &str) -> Option<(usize, String)> {
+        let bytes = selector.as_bytes();
+        let starts = (1..bytes.len()).filter(|&i| bytes[i] == b':' && bytes[i - 1] != b':');
+        starts.collect::<Vec<_>>().into_iter().rev().find_map(|i| {
+            let end = self.rule_end(&selector[..i])?;
+            Some((end, format!("&{}", &selector[i..])))
+        })
+    }
+
+    /// Where a declaration added to the last rule with exactly `selector`
+    /// goes: before the first rule nested in it (its own declarations come
+    /// first, SCSS-style), else at its closing `}` (see `rule_end`).
+    pub fn declarations_end(&self, selector: &str) -> Option<usize> {
+        self.rules
+            .iter()
+            .rev()
+            .find(|rule| rule.selector_text == selector)
+            .map(|rule| rule.own_end)
+    }
+
+    /// The line (from 1) of the first rule with exactly `selector`, to show
+    /// it in its stylesheet.
+    pub fn rule_line(&self, selector: &str) -> Option<usize> {
+        self.rules
+            .iter()
+            .find(|rule| rule.selector_text == selector)
+            .map(|rule| rule.line)
     }
 }
 /// A declaration that applies to a UI element, and where it's written, so
@@ -377,6 +413,11 @@ struct Rule {
     declarations: Vec<Declaration>,
     /// Where the text between the braces is in the source, in bytes.
     block: Range<usize>,
+    /// The line (from 1) its selector starts on.
+    line: usize,
+    /// Where its own declarations end: the start of the first rule nested
+    /// in it, else `block.end`.
+    own_end: usize,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -437,6 +478,12 @@ impl Widget {
 
 /// Parses the supported stylesheet subset. Unsupported declarations are
 /// warned about and skipped without discarding other declarations in a rule.
+///
+/// Rules can nest, as in SCSS (and s&box) and CSS Nesting: inside a rule,
+/// `&:hover { ... }` is the rule for the parent's selector in that state,
+/// `&::thumb { ... }` for its part, and a nested selector without `&`
+/// (`.title { ... }`) is a descendant of the parent. Each nested rule is
+/// read as the flat rule it stands for (`#play:hover`), after its parent.
 pub fn parse_stylesheet(path: &str, source: &str) -> (Stylesheet, Vec<StyleWarning>) {
     // Comments become spaces of the same length, so byte offsets into the
     // stripped text are offsets into `source` too.
@@ -446,55 +493,177 @@ pub fn parse_stylesheet(path: &str, source: &str) -> (Stylesheet, Vec<StyleWarni
         rules: Vec::new(),
     };
     let mut warnings = Vec::new();
-    let mut rest = source.as_str();
+    let mut at = 0;
 
-    while !rest.trim().is_empty() {
+    while !source[at..].trim().is_empty() {
+        let rest = &source[at..];
         let Some(open) = find_delimiter(rest, '{') else {
             warnings.push(warning(path, "ignored CSS text without a rule block"));
             break;
         };
-        let selector_text = rest[..open].trim();
-        let after_open = &rest[open + 1..];
-        let Some(close) = find_delimiter(after_open, '}') else {
+        let Some(close) = find_block_end(&rest[open + 1..]) else {
             warnings.push(warning(path, "ignored a rule with no closing `}`"));
             break;
         };
-        rest = &after_open[close + 1..];
-
-        let mut selectors = Vec::new();
-        for part in split_top_level(selector_text, ',') {
-            match parse_selector(part.trim()) {
-                Some(selector) => selectors.push(selector),
-                None => warnings.push(warning(
-                    path,
-                    format!("ignored unsupported selector `{}`", part.trim()),
-                )),
-            }
-        }
-        if selectors.is_empty() {
-            continue;
-        }
-
-        let block = &after_open[..close];
-        let mut declarations = parse_declarations(block, path, &mut warnings);
-        let block_start = offset_in(&source, block);
-        for declaration in &mut declarations {
-            declaration.span.start += block_start;
-            declaration.span.end += block_start;
-            declaration.line = source[..declaration.span.start].matches('\n').count() + 1;
-        }
-        stylesheet.rules.push(Rule {
-            selector_text: selector_text
-                .split_whitespace()
-                .collect::<Vec<_>>()
-                .join(" "),
-            selectors,
-            declarations,
-            block: block_start..block_start + block.len(),
-        });
+        let selector = at + offset_in(rest, rest[..open].trim_start())..at + open;
+        let block = at + open + 1..at + open + 1 + close;
+        at = block.end + 1;
+        parse_rule(
+            &source,
+            selector,
+            block,
+            None,
+            path,
+            &mut stylesheet.rules,
+            &mut warnings,
+        );
     }
 
     (stylesheet, warnings)
+}
+
+/// Reads the rule whose selector is `source[selector]` and whose block is
+/// `source[block]`, and then the rules nested in that block. `parent` is
+/// the selector of the rule it's nested in.
+fn parse_rule(
+    source: &str,
+    selector: Range<usize>,
+    block: Range<usize>,
+    parent: Option<&str>,
+    path: &str,
+    rules: &mut Vec<Rule>,
+    warnings: &mut Vec<StyleWarning>,
+) {
+    let written = source[selector.clone()].trim();
+    let selector_text = match parent {
+        Some(parent) => nested_selector(parent, written),
+        None => written.split_whitespace().collect::<Vec<_>>().join(" "),
+    };
+
+    // The nested rules, blanked out so only this rule's own declarations
+    // are read (at the same byte offsets).
+    let text = &source[block.clone()];
+    let mut own = text.as_bytes().to_vec();
+    let mut nested = Vec::new();
+    let mut at = 0;
+    loop {
+        let rest = &text[at..];
+        let open = find_delimiter(rest, '{');
+        let semicolon = find_delimiter(rest, ';');
+        match (open, semicolon) {
+            (Some(open), semicolon) if semicolon.is_none_or(|semicolon| open < semicolon) => {
+                let Some(close) = find_block_end(&rest[open + 1..]) else {
+                    warnings.push(warning(path, "ignored a nested rule with no closing `}`"));
+                    own[at..].fill(b' ');
+                    break;
+                };
+                let head = &rest[..open];
+                let start = at + offset_in(rest, head.trim_start());
+                let end = at + open + 1 + close + 1;
+                own[start..end].fill(b' ');
+                nested.push((
+                    block.start + start..block.start + at + open,
+                    block.start + at + open + 1..block.start + at + open + 1 + close,
+                ));
+                at = end;
+            }
+            (_, Some(semicolon)) => at += semicolon + 1,
+            (_, None) => break,
+        }
+    }
+
+    let mut selectors = Vec::new();
+    for part in split_top_level(&selector_text, ',') {
+        match parse_selector(part.trim()) {
+            Some(selector) => selectors.push(selector),
+            None => warnings.push(warning(
+                path,
+                format!("ignored unsupported selector `{}`", part.trim()),
+            )),
+        }
+    }
+    if !selectors.is_empty() {
+        // Blanking out only ASCII-delimited spans of whole characters
+        // leaves valid UTF-8.
+        let own = String::from_utf8(own).unwrap_or_default();
+        let mut declarations = parse_declarations(&own, path, warnings);
+        for declaration in &mut declarations {
+            declaration.span.start += block.start;
+            declaration.span.end += block.start;
+            declaration.line = source[..declaration.span.start].matches('\n').count() + 1;
+        }
+        rules.push(Rule {
+            selector_text: selector_text.clone(),
+            selectors,
+            declarations,
+            block: block.clone(),
+            line: source[..selector.start].matches('\n').count() + 1,
+            own_end: nested
+                .first()
+                .map_or(block.end, |(selector, _)| selector.start),
+        });
+    }
+    for (selector, block) in nested {
+        parse_rule(
+            source,
+            selector,
+            block,
+            Some(&selector_text),
+            path,
+            rules,
+            warnings,
+        );
+    }
+}
+
+/// The flat selector a rule nested in `parent` stands for: each `&` in
+/// `nested` is the parent's selector, and a nested selector without one is
+/// a descendant of it. Comma lists pair every parent with every nested one.
+fn nested_selector(parent: &str, nested: &str) -> String {
+    let mut out = Vec::new();
+    for part in split_top_level(nested, ',') {
+        let part = part.split_whitespace().collect::<Vec<_>>().join(" ");
+        if part.is_empty() {
+            continue;
+        }
+        for outer in split_top_level(parent, ',') {
+            let outer = outer.trim();
+            if part.contains('&') {
+                out.push(part.replace('&', outer));
+            } else {
+                out.push(format!("{outer} {part}"));
+            }
+        }
+    }
+    out.join(", ")
+}
+
+/// Where the `}` that closes a block is, in `source` (the text after its
+/// `{`): blocks nested in it are skipped, and braces in strings ignored.
+fn find_block_end(source: &str) -> Option<usize> {
+    let mut quote = None;
+    let mut depth = 0_u32;
+    let mut escaped = false;
+    for (index, ch) in source.char_indices() {
+        if escaped {
+            escaped = false;
+        } else if ch == '\\' && quote.is_some() {
+            escaped = true;
+        } else if let Some(end_quote) = quote {
+            if ch == end_quote {
+                quote = None;
+            }
+        } else {
+            match ch {
+                '\'' | '"' => quote = Some(ch),
+                '{' => depth += 1,
+                '}' if depth == 0 => return Some(index),
+                '}' => depth -= 1,
+                _ => {}
+            }
+        }
+    }
+    None
 }
 
 /// Resolves the cascade for an Instance, including custom properties inherited
@@ -1259,6 +1428,7 @@ fn parse_selector(selector: &str) -> Option<Selector> {
                         "option" => PseudoElement::Option,
                         "key" => PseudoElement::Key,
                         "ring" => PseudoElement::Ring,
+                        "input" => PseudoElement::Input,
                         _ => return None,
                     });
                     specificity.2 += 1;
@@ -1781,6 +1951,75 @@ mod tests {
             &source[..stylesheet.rule_end(".hud").unwrap()],
             "#score { color: red; }\n.hud { gap: 4px; "
         );
+    }
+
+    #[test]
+    fn nested_rules_read_as_scss_does() {
+        let source = "#play {\n  color: #fff;\n  &:hover {\n    color: #eee;\n  }\n  \
+                      &:checked::track { background-color: red; }\n  .label, &.big { \
+                      font-size: 20px }\n  width: 10px;\n}\n.after { gap: 1px; }\n";
+        let (sheet, warnings) = parse_stylesheet("ui.css", source);
+        assert!(warnings.is_empty(), "{warnings:?}");
+        let selectors: Vec<&str> = sheet
+            .rules
+            .iter()
+            .map(|r| r.selector_text.as_str())
+            .collect();
+        assert_eq!(
+            selectors,
+            [
+                "#play",
+                "#play:hover",
+                "#play:checked::track",
+                "#play .label, #play.big",
+                ".after"
+            ]
+        );
+        // The parent keeps its own declarations, on both sides of the
+        // nested rules, and none of theirs.
+        let own: Vec<_> = sheet.rules[0]
+            .declarations
+            .iter()
+            .map(|d| (d.name.as_str(), &source[d.span.clone()]))
+            .collect();
+        assert_eq!(own, [("color", "#fff"), ("width", "10px")]);
+        let hover = rule_declaration(std::slice::from_ref(&sheet), "#play:hover", "color").unwrap();
+        assert_eq!(&source[hover.span.clone()], "#eee");
+        assert_eq!((hover.line, sheet.rule_line("#play:hover")), (4, Some(3)));
+        assert_eq!(&source[sheet.rule_end("#play").unwrap()..][..2], "}\n");
+        assert_eq!(
+            own_rules(&[sheet], "play")
+                .into_iter()
+                .map(|(suffix, _)| suffix)
+                .collect::<Vec<_>>(),
+            ["", ":hover", ":checked::track"]
+        );
+    }
+
+    #[test]
+    fn a_state_nests_in_the_longest_rule_it_belongs_to() {
+        let source = "#play { color: red; }\n#play:checked { color: blue; }\n";
+        let (sheet, _) = parse_stylesheet("ui.css", source);
+        let (end, nested) = sheet.nest_point("#play:hover").unwrap();
+        assert_eq!(
+            (end, nested.as_str()),
+            (sheet.rule_end("#play").unwrap(), "&:hover")
+        );
+        let (end, nested) = sheet.nest_point("#play:checked::track").unwrap();
+        assert_eq!(end, sheet.rule_end("#play:checked").unwrap());
+        assert_eq!(nested, "&::track");
+        assert_eq!(sheet.nest_point("#other:hover"), None);
+        assert_eq!(sheet.nest_point("#play"), None);
+    }
+
+    #[test]
+    fn a_nested_block_with_braces_in_strings_and_at_rules_is_skipped_whole() {
+        let source = "@media (max-width: 10px) { .a { color: red; } }\n\
+                      .b { font-family: \"a}b\"; }\n";
+        let (sheet, warnings) = parse_stylesheet("ui.css", source);
+        assert!(!warnings.is_empty(), "the at-rule is warned about");
+        let b = rule_declaration(&[sheet], ".b", "font-family").unwrap();
+        assert_eq!(b.value, "\"a}b\"");
     }
 
     #[test]

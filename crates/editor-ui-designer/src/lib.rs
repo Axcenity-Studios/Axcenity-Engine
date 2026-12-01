@@ -355,6 +355,10 @@ pub enum DesignerAction {
         clipboard: UiClipboard,
         theme: Option<(InstanceId, String)>,
     },
+    /// Shows the stylesheet at this element's own rule (else the project's
+    /// first stylesheet): the toolbar's **CSS** button. Edits never open
+    /// it; they change the stylesheet behind the designer.
+    ShowCss(Option<InstanceId>),
 }
 
 /// The action that sets `property` for `id` in `state`: in its own `#Id`
@@ -861,6 +865,30 @@ pub fn reset_anchor_action(
     anchor_action(world, stylesheets, gui, id, Pin::Start, Pin::Start)
 }
 
+/// The toolbar's **CSS** button: shows the stylesheet at the selected
+/// element's own rule. Ctrl+Shift+C does the same, and goes back.
+fn css_button(ui: &mut egui::Ui, scene: &DesignerScene, actions: &mut Vec<DesignerAction>) {
+    responsive::room_for(ui, 70.0);
+    let keys = shortcuts::Action::ShowCss.menu_text(ui.ctx());
+    let hover = if scene.stylesheets.is_empty() {
+        "Show the CSS. This project has no stylesheet yet: picking a style or changing \
+         one makes ui.css"
+            .to_owned()
+    } else {
+        format!(
+            "Show the CSS behind this design, at the selected element's rule ({keys} \
+             shows it and comes back). Edits here change it without opening it"
+        )
+    };
+    if ui
+        .add(egui::Button::new(theme::with_icon(icons::CODE, "CSS")))
+        .on_hover_text(hover)
+        .clicked()
+    {
+        actions.push(DesignerAction::ShowCss(scene.selected));
+    }
+}
+
 /// The ScreenGui's `ScaleMode`, as one of [`SCALE_MODES`].
 fn scale_mode(world: &World, gui: InstanceId) -> &'static str {
     let mode = world
@@ -1191,6 +1219,7 @@ impl UiDesigner {
             }
             if self.tab != DesignerTab::EventGraph {
                 strings::language_picker(ui, scene, actions);
+                css_button(ui, scene, actions);
             }
             // The rest is about the artboard.
             if self.tab != DesignerTab::Design {
