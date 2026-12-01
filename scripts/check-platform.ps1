@@ -17,8 +17,11 @@ function Step($name, [scriptblock]$run) {
     Write-Host ""
     Write-Host "==> $name"
     $global:LASTEXITCODE = 0
+    $script:skip = $false
     & $run
-    if ($LASTEXITCODE -eq 0) {
+    if ($script:skip) {
+        $script:results += "SKIP  $name"
+    } elseif ($LASTEXITCODE -eq 0) {
         $script:results += "PASS  $name"
     } else {
         $script:results += "FAIL  $name"
@@ -26,10 +29,26 @@ function Step($name, [scriptblock]$run) {
     }
 }
 
+Step "Format" { cargo fmt --all --check }
+Step "Workspace hack" {
+    cargo hakari --version *> $null
+    if ($LASTEXITCODE -eq 0) {
+        cargo hakari generate --diff
+        if ($LASTEXITCODE -eq 0) { cargo hakari manage-deps --dry-run }
+    } else {
+        Write-Host "(cargo-hakari isn't installed: skipped; cargo install cargo-hakari --locked)"
+        $script:skip = $true
+        $global:LASTEXITCODE = 0
+    }
+}
 Step "Build" { cargo build --workspace --all-targets --locked }
+# The crates the player must not link: scripts\player-forbidden-deps.txt,
+# shared with check-platform.sh and ci.yml.
 Step "The player has no editor code" {
+    $names = Get-Content scripts\player-forbidden-deps.txt | Where-Object { $_ -and -not $_.StartsWith('#') }
+    $pattern = '^(' + ($names -join '|') + ') '
     $tree = cargo tree -p axcenity-player -e normal --prefix none --locked
-    $editor = $tree | Select-String -Pattern '^(axcenity-editor|axcenity-blocks|axcenity-plugins|axcenity-cook|axcenity-convert|openusd|axcenity-toolbox|axcenity-mcp|rmcp|intel_tex_2|eframe|egui|subsecond) '
+    $editor = $tree | Select-String -CaseSensitive -Pattern $pattern
     if ($editor) { $editor; $global:LASTEXITCODE = 1 }
 }
 Step "Clippy" { cargo clippy --workspace --all-targets --locked -- -D warnings }
