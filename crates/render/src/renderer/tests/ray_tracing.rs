@@ -1033,6 +1033,45 @@ mod sun_shadows {
         );
     }
 
+    /// A renderer whose frames are shown shrinks a new texture's alpha
+    /// away from the frame (`texture_jobs.rs`): its cut-out is traced
+    /// solid until the alpha is in, then rays pass through its holes.
+    #[test]
+    fn a_shown_renderer_traces_a_cut_out_solid_until_its_alpha_is_in() {
+        let Some((device, queue)) = ray_test_device() else {
+            return skipped();
+        };
+        let mut list = shadowed_wall();
+        let material = &mut list.items[1].material;
+        material.alpha_cutoff = 0.5;
+        material.base_color_texture = Some(std::sync::Arc::new(AlphaTexture::new(3, 0)));
+        let mut renderer = TextureRenderer::new(&device, &queue, 64, 64);
+        renderer.set_graphics(&traced(RayTracedShadows::Low));
+        renderer.set_one_frame_ahead(true);
+        let waiting = middle_of(&mut renderer, &list);
+        assert_eq!(renderer.stats().ray_tracing.textures_waiting, 1);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+        while renderer.stats().ray_tracing.textures_waiting > 0
+            && std::time::Instant::now() < deadline
+        {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+            renderer.render(&list).unwrap();
+        }
+        assert_eq!(renderer.stats().ray_tracing.textures_waiting, 0);
+        let holes = middle_of(&mut renderer, &list);
+        let mut open = shadowed_wall();
+        open.items.truncate(1);
+        let lit = middle_of(&mut renderer, &open);
+        assert!(
+            waiting[0] + 40 < lit[0],
+            "traced solid while it waits: {waiting:?} vs {lit:?}"
+        );
+        assert!(
+            holes[0].abs_diff(lit[0]) <= 6,
+            "then rays pass where it's cut out: {holes:?} vs {lit:?}"
+        );
+    }
+
     /// Up close, a cut-out shades the ground right at its foot: a card
     /// standing out from the wall a third of a unit beside the pixel
     /// (nearer than the old fixed 0.35 units skipped), between it and the
