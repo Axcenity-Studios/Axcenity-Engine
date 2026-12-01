@@ -34,13 +34,13 @@ fn a_vector_force_of_its_weight_set_from_lua_makes_a_part_hover() {
         local block = Instance.new("Part")
         block.Size = Vector3.new(2, 2, 2)
         block.Position = Vector3.new(0, 10, 0)
-        block.Parent = workspace
+        block.Parent = world
         local middle = Instance.new("Attachment")
         middle.Parent = block
         local lift = Instance.new("VectorForce")
         lift.Attachment0 = middle
         lift.RelativeTo = Enum.ActuatorRelativeTo.World
-        lift.Force = Vector3.new(0, block:GetMass() * workspace.Gravity, 0)
+        lift.Force = Vector3.new(0, block:GetMass() * world.Gravity, 0)
         lift.Parent = block
         print(lift:IsA("Constraint"), lift.RelativeTo, lift.ApplyAtCenterOfMass)
         "#,
@@ -53,7 +53,7 @@ fn a_vector_force_of_its_weight_set_from_lua_makes_a_part_hover() {
     let output = run(
         &mut runtime,
         &mut world,
-        "print(string.format('%.2f', workspace.Part.Position.Y))",
+        "print(string.format('%.2f', world.Part.Position.Y))",
     );
     assert_eq!(output, ["10.00"]);
 }

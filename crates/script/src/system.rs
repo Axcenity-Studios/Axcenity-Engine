@@ -31,7 +31,7 @@ use crate::{ScriptRuntime, Side};
 /// sides. Every method has a default that does nothing, so a system names
 /// only what it uses.
 pub trait GameSystem: Any {
-    /// The names of the services it adds, such as `"Debris"`.
+    /// The names of the services it adds, such as `"Cleanup"`.
     fn services(&self) -> &'static [&'static str] {
         &[]
     }
@@ -159,7 +159,7 @@ pub trait GameSystem: Any {
 /// `ScriptRuntime::new` lacks them, so `script`'s definition tests skip
 /// them and the `gameplay` crate's tests check them instead.
 #[doc(hidden)]
-pub const DESCRIBED_SYSTEM_SERVICES: &[&str] = &["Debris", "DialogueService", "QuestService"];
+pub const DESCRIBED_SYSTEM_SERVICES: &[&str] = &["Cleanup", "DialogueService", "QuestService"];
 
 /// Instance methods the API definitions describe that game systems add
 /// ([`GameSystem::methods`]), skipped and checked as

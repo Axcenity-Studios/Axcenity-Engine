@@ -40,7 +40,7 @@ fn a_handler_that_finishes_leaves_its_coroutine_for_the_next_call() {
         &mut runtime,
         &mut world,
         "local n = 0
-        game:GetService('RunService').Heartbeat:Connect(function(dt)
+        game:GetService('RunService').Update:Connect(function(dt)
             n += 1
             local mine = n
             print('beat', mine, dt)
@@ -61,7 +61,7 @@ fn a_handler_that_waits_keeps_its_coroutine_and_resumes() {
         &mut runtime,
         &mut world,
         "local n = 0
-        game:GetService('RunService').Heartbeat:Connect(function()
+        game:GetService('RunService').Update:Connect(function()
             n += 1
             local mine = n
             if mine <= 2 then
@@ -88,7 +88,7 @@ fn a_coroutine_a_script_asked_for_is_never_given_to_another_handler() {
         &mut runtime,
         &mut world,
         "local first
-        game:GetService('RunService').Heartbeat:Connect(function()
+        game:GetService('RunService').Update:Connect(function()
             if first == nil then
                 first = coroutine.running()
             else
@@ -110,7 +110,7 @@ fn a_handler_that_fails_is_reported_and_the_next_call_runs() {
         &mut runtime,
         &mut world,
         "local n = 0
-        game:GetService('RunService').Heartbeat:Connect(function()
+        game:GetService('RunService').Update:Connect(function()
             n += 1
             if n == 1 then error('first call fails') end
             print('call', n)
@@ -134,7 +134,7 @@ fn a_handler_that_fires_another_event_runs_both_in_order() {
         &mut world,
         "local inner = Instance.new('BindableEvent')
         inner.Event:Connect(function(x) print('inner', x) end)
-        game:GetService('RunService').Heartbeat:Connect(function()
+        game:GetService('RunService').Update:Connect(function()
             print('outer start')
             inner:Fire(1)
             inner:Fire(2)
@@ -166,7 +166,7 @@ fn a_reused_coroutine_starts_clean() {
     start(
         &mut runtime,
         &mut world,
-        "game:GetService('RunService').Heartbeat:Connect(function(...)
+        "game:GetService('RunService').Update:Connect(function(...)
             print(select('#', ...), coroutine.isyieldable())
         end)",
     );
@@ -184,7 +184,7 @@ fn the_watchdog_still_stops_a_handler_that_never_pauses() {
         &mut runtime,
         &mut world,
         "local n = 0
-        game:GetService('RunService').Heartbeat:Connect(function()
+        game:GetService('RunService').Update:Connect(function()
             n += 1
             if n == 2 then while true do end end
             print('call', n)
@@ -213,7 +213,7 @@ fn bench_handler_fire() {
         &mut world,
         "local total = 0
         for i = 1, 1000 do
-            game:GetService('RunService').Heartbeat:Connect(function(dt)
+            game:GetService('RunService').Update:Connect(function(dt)
                 total += dt
             end)
         end",
@@ -225,7 +225,7 @@ fn bench_handler_fire() {
     }
     let elapsed = start_time.elapsed();
     println!(
-        "Heartbeat with 1,000 handlers: {:.0} ns per handler call ({frames} frames in {elapsed:?})",
+        "Update with 1,000 handlers: {:.0} ns per handler call ({frames} frames in {elapsed:?})",
         elapsed.as_nanos() as f64 / f64::from(frames * 1000)
     );
 }

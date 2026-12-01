@@ -39,7 +39,7 @@ Humanoid.WalkSpeed: number
 Its controller's WalkSpeed.
 
 ```lua
-workspace.SpeedPad.Touched:Connect(function(hit)
+world.SpeedPad.Touched:Connect(function(hit)
 	local humanoid = hit.Parent:FindFirstChildOfClass("Humanoid")
 	if humanoid then
 		humanoid.WalkSpeed = 32
@@ -104,7 +104,7 @@ Humanoid.Health: number
 Its Health's Health; setting it fires HealthChanged (and Died at 0).
 
 ```lua
-local humanoid = workspace.Hero.Humanoid
+local humanoid = world.Hero.Humanoid
 humanoid:GetPropertyChangedSignal("Health"):Connect(function()
 	print("Health is now", humanoid.Health, "of", humanoid.MaxHealth)
 end)
@@ -161,7 +161,7 @@ Humanoid.Died: Signal
 Fires once when the character's Health reaches 0, after the Health's own Died and StateChanged to Dead. By then the controller has stopped and RagdollOnDeath and BreakJointsOnDeath are done.
 
 ```lua
-local humanoid = workspace.Hero:WaitForChild("Humanoid")
+local humanoid = world.Hero:WaitForChild("Humanoid")
 humanoid.Died:Connect(function()
 	print("Game over")
 end)
@@ -178,8 +178,8 @@ Humanoid:MoveTo(position: Vector3, part: (Part | MeshPart)?): ()
 Walks the character to `position` along a path on the navigation mesh, by its controller's MoveDirection, and fires MoveToFinished(true) when it's there (within half a unit across the ground), or MoveToFinished(false) if there's no path, 8 seconds pass or it dies. With `part`, it walks to the place `position` was relative to the part, as the part moves. A new MoveTo, or Move, replaces it.
 
 ```lua
-local guard = workspace.Guard.Humanoid
-guard:MoveTo(workspace.Gate.Position)
+local guard = world.Guard.Humanoid
+guard:MoveTo(world.Gate.Position)
 guard.MoveToFinished:Wait()
 print("The guard reached the gate")
 ```
@@ -209,7 +209,7 @@ Humanoid:TakeDamage(amount: number, source: Instance?): ()
 Its Health's TakeDamage(amount, source).
 
 ```lua
-local lava = workspace.Lava
+local lava = world.Lava
 lava.Touched:Connect(function(other)
 	local humanoid = other.Parent:FindFirstChildOfClass("Humanoid")
 	if humanoid then

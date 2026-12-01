@@ -38,7 +38,7 @@ fn scripts_make_sequences_and_set_them_on_an_emitter() {
     let lines = run(
         &mut world,
         r#"
-        local smoke = workspace.Smoke
+        local smoke = world.Smoke
         print(smoke.SizeOverLife == nil, smoke.ColorOverLife == nil)
         smoke.SizeOverLife = NumberSequence.new({
             NumberSequenceKeypoint.new(0, 1),
@@ -90,7 +90,7 @@ fn scripts_make_sequences_and_set_them_on_an_emitter() {
     // nil unsets them again.
     let lines = run(
         &mut world,
-        "workspace.Smoke.SizeOverLife = nil\nprint(workspace.Smoke.SizeOverLife)",
+        "world.Smoke.SizeOverLife = nil\nprint(world.Smoke.SizeOverLife)",
     );
     assert_eq!(lines, ["nil"]);
 }
@@ -114,7 +114,7 @@ fn a_sequence_out_of_order_or_not_from_0_to_1_is_an_error() {
         })
         print(ok, message)
         ok, message = pcall(function()
-            workspace.Smoke.SizeOverLife = 3
+            world.Smoke.SizeOverLife = 3
         end)
         print(ok)
         "#,

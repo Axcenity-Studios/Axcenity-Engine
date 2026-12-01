@@ -125,7 +125,7 @@ fn add_level_puts_a_level_in_a_model_and_remove_level_takes_it_out() {
         .run_command(
             &mut world,
             "game.LevelService:RemoveLevel('Dungeon')\n\
-             print(workspace:FindFirstChild('Dungeon'))\n\
+             print(world:FindFirstChild('Dungeon'))\n\
              print(pcall(function() game.LevelService:RemoveLevel('Dungeon') end))",
         )
         .unwrap();
@@ -192,7 +192,7 @@ fn a_slot_saved_in_another_level_with_one_added_goes_back_to_them() {
             "local LevelService = game.LevelService\n\
              LevelService:LoadLevel('Castle')\n\
              LevelService:AddLevel('Dungeon')\n\
-             workspace.Tower.Transparency = 0.5\n\
+             world.Tower.Transparency = 0.5\n\
              game.SaveService:SaveSlot(1)",
         )
         .unwrap();
@@ -207,8 +207,8 @@ fn a_slot_saved_in_another_level_with_one_added_goes_back_to_them() {
             &mut world,
             "game.LevelService.LevelLoaded:Connect(function(name) print('loaded', name) end)\n\
              game.SaveService:LoadSlot(1)\n\
-             print(game.LevelService.CurrentLevel, workspace.Tower.Transparency, workspace.Dungeon.Cell.ClassName)\n\
-             print(workspace:FindFirstChild('Grass'))",
+             print(game.LevelService.CurrentLevel, world.Tower.Transparency, world.Dungeon.Cell.ClassName)\n\
+             print(world:FindFirstChild('Grass'))",
         )
         .unwrap();
     runtime.fire_changes(&mut world);
@@ -248,7 +248,7 @@ fn a_loaded_levels_scripts_inside_objects_start_with_their_files_code() {
         )
         .unwrap();
     runtime.fire_changes(&mut world);
-    assert_eq!(printed(&mut runtime), ["flicker\tWorkspace.Torch"]);
+    assert_eq!(printed(&mut runtime), ["flicker\tWorld.Torch"]);
     // Loading it again makes new Instances, which start again; the old
     // ones are gone with their level.
     runtime
@@ -258,7 +258,7 @@ fn a_loaded_levels_scripts_inside_objects_start_with_their_files_code() {
         )
         .unwrap();
     runtime.fire_changes(&mut world);
-    assert_eq!(printed(&mut runtime), ["flicker\tWorkspace.Torch"]);
+    assert_eq!(printed(&mut runtime), ["flicker\tWorld.Torch"]);
 }
 
 /// Roadmap R16.4: a level brings its own members of a switched-off layer
@@ -288,7 +288,7 @@ fn a_switched_off_layer_sets_aside_what_a_level_brings_in() {
              layers.LayerChanged:Connect(function(name, active) print('changed', name, active) end)\n\
              layers:SetLayerActive('Night', false)\n\
              print(layers:IsLayerActive('Night'))\n\
-             print(pcall(function() workspace.Parent.DataLayerService.Night.Active = true end))\n\
+             print(pcall(function() world.Parent.DataLayerService.Night.Active = true end))\n\
              game:GetService('LevelService'):LoadLevel('Castle')",
         )
         .unwrap();

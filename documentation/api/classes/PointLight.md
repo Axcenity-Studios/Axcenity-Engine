@@ -8,7 +8,7 @@ description: "A light that shines in all directions from just above its parent p
 Instance.new("PointLight")
 ```
 
-A light that shines in all directions from just above its parent part. Anywhere else (in the Workspace, a Model or a Folder) it needs no part: it shines from its own Position, as in Unreal, and the editor shows it as an icon you can drag.
+A light that shines in all directions from just above its parent part. Anywhere else (in the World, a Model or a Folder) it needs no part: it shines from its own Position, as in Unreal, and the editor shows it as an icon you can drag.
 
 It also has every member of [Instance](Instance.md).
 

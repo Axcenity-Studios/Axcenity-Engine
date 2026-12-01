@@ -49,7 +49,7 @@ UDim2.fromScale(x: number?, y: number?): UDim2
 A UI value made from scale components, with no pixel offsets.
 
 ```lua
-local panel = workspace.HUD.Panel
+local panel = world.HUD.Panel
 panel.Size = UDim2.fromScale(0.5, 0.25)
 panel.Position = UDim2.new(0.5, -100, 0, 20)
 ```

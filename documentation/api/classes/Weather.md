@@ -8,7 +8,7 @@ description: "Inside Lighting: rain or snow falling around the camera, and how w
 Instance.new("Weather")
 ```
 
-Inside Lighting: rain or snow falling around the camera, and how wet and snow-covered surfaces are (parts, models and terrain). Wet surfaces are darker and glossier; snow covers the tops of things but not walls. workspace.GlobalWind blows the rain and snow. Every change eases in over TransitionTime. With Precipitation None and no Wetness or SnowCover it costs nothing.
+Inside Lighting: rain or snow falling around the camera, and how wet and snow-covered surfaces are (parts, models and terrain). Wet surfaces are darker and glossier; snow covers the tops of things but not walls. world.GlobalWind blows the rain and snow. Every change eases in over TransitionTime. With Precipitation None and no Wetness or SnowCover it costs nothing.
 
 It also has every member of [Instance](Instance.md).
 
@@ -125,7 +125,7 @@ Manual interior/exterior surface mask cells painted in the editor (format: "x,z:
 Weather:ApplyPreset(name: string, seconds: number?): ()
 ```
 
-Sets this Weather to one of the Weather inspector's one-click presets (see GetPresetNames), easing in over the preset's own time or `seconds`, and the Workspace's GlobalWind to its wind. For the sky and weather together, use Lighting:TransitionToPreset; while one runs it keeps setting the Weather.
+Sets this Weather to one of the Weather inspector's one-click presets (see GetPresetNames), easing in over the preset's own time or `seconds`, and the World's GlobalWind to its wind. For the sky and weather together, use Lighting:TransitionToPreset; while one runs it keeps setting the Weather.
 
 ```lua
 local weather = game.Lighting.Weather
@@ -152,9 +152,9 @@ How wet and snowy it is at `position`, where this Weather is heading, with the W
 
 ```lua
 local weather = game.Lighting.Weather
-local here = weather:GetWeatherAt(workspace.Campfire.Position)
+local here = weather:GetWeatherAt(world.Campfire.Position)
 if here.Rain > 0.5 and not here.Sheltered then
-	workspace.Campfire.Fire.Enabled = false
+	world.Campfire.Fire.Enabled = false
 end
 ```
 

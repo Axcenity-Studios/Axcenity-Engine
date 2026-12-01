@@ -81,7 +81,7 @@ fn scene_inspect_shows_the_workspace_tree_one_line_per_object() {
         lines
             .next()
             .unwrap()
-            .contains("Workspace \"Workspace\" · Workspace · 2 children"),
+            .contains("World \"World\" · World · 2 children"),
         "{text}"
     );
     assert!(
@@ -111,7 +111,7 @@ fn scene_inspect_folds_repeats_and_pages_long_answers() {
     for i in 0..30 {
         add(app, ClassName::Part, &format!("Rock{i}"), fence);
     }
-    let text = ok(app, "scene_inspect", json!({"root": "Workspace/Fence"}));
+    let text = ok(app, "scene_inspect", json!({"root": "World/Fence"}));
     assert!(text.contains("Part \"Post\" ×40"), "{text}");
     assert_eq!(
         text.lines()
@@ -123,7 +123,7 @@ fn scene_inspect_folds_repeats_and_pages_long_answers() {
     let first = ok(
         app,
         "scene_inspect",
-        json!({"root": "Workspace/Fence", "limit": 10}),
+        json!({"root": "World/Fence", "limit": 10}),
     );
     assert_eq!(first.lines().count(), 1 + 10 + 1, "{first}");
     assert!(
@@ -133,7 +133,7 @@ fn scene_inspect_folds_repeats_and_pages_long_answers() {
     let second = ok(
         app,
         "scene_inspect",
-        json!({"root": "Workspace/Fence", "limit": 10, "cursor": "10"}),
+        json!({"root": "World/Fence", "limit": 10, "cursor": "10"}),
     );
     assert!(second.contains("\"Rock9\""), "{second}");
     assert!(!second.contains("\"Post\""), "{second}");
@@ -157,15 +157,12 @@ fn scene_inspect_searches_by_class_name_tag_and_distance() {
     let light = add(app, ClassName::PointLight, "Lamp", far);
 
     let parts = ok(app, "scene_inspect", json!({"class": "BasePart"}));
-    assert!(parts.contains("Part \"Block\"  Workspace/Block"), "{parts}");
-    assert!(
-        parts.contains("Part \"FarRock\"  Workspace/FarRock"),
-        "{parts}"
-    );
+    assert!(parts.contains("Part \"Block\"  World/Block"), "{parts}");
+    assert!(parts.contains("Part \"FarRock\"  World/FarRock"), "{parts}");
     assert!(!parts.contains("Lamp"), "{parts}");
 
     let lights = ok(app, "scene_inspect", json!({"class": "Light"}));
-    assert!(lights.starts_with("1 match under Workspace"), "{lights}");
+    assert!(lights.starts_with("1 match under World"), "{lights}");
     assert!(lights.contains(&id_text(light)), "{lights}");
 
     // Names match in any case: the Terrain's "Rock" layer and FarRock.
@@ -196,36 +193,36 @@ fn scene_inspect_searches_by_class_name_tag_and_distance() {
         error.to_string(),
         "error not_found: no class \"PointLite\"\nfix: did you mean PointLight?"
     );
-    let error = call(app, "scene_inspect", json!({"root": "Workspace/Blok"})).unwrap_err();
-    assert_eq!(
-        error.fix.as_deref(),
-        Some("did you mean \"Workspace/Block\"?")
-    );
+    let error = call(app, "scene_inspect", json!({"root": "World/Blok"})).unwrap_err();
+    assert_eq!(error.fix.as_deref(), Some("did you mean \"World/Block\"?"));
 }
 
 #[test]
 fn object_get_shows_only_what_differs_from_the_defaults() {
     let mut opened = open("part", "mcp-get");
-    let text = ok(
-        &mut opened.app,
-        "object_get",
-        json!({"id": "Workspace/Block"}),
-    );
+    let text = ok(&mut opened.app, "object_get", json!({"id": "World/Block"}));
     let mut lines = text.lines();
     let header = lines.next().unwrap();
     assert!(
-        header.contains("Part \"Block\" in ") && header.ends_with("· Workspace/Block"),
+        header.contains("Part \"Block\" in ") && header.ends_with("· World/Block"),
         "{text}"
     );
     assert!(text.contains("\n  Color [0.85,0.25,0.2]"), "{text}");
     assert!(text.contains("\n  Anchored true"), "{text}");
+    // A path with a service's old name finds the same object.
+    let old = ok(
+        &mut opened.app,
+        "object_get",
+        json!({"id": "Workspace/Block"}),
+    );
+    assert_eq!(old, text);
     // A default value isn't repeated.
     assert!(!text.contains("Transparency"), "{text}");
 
     let full = ok(
         &mut opened.app,
         "object_get",
-        json!({"id": "Workspace/Block", "detail": "full"}),
+        json!({"id": "World/Block", "detail": "full"}),
     );
     assert!(full.contains("\n  Transparency 0"), "{full}");
     assert!(full.lines().count() > text.lines().count());
@@ -233,14 +230,14 @@ fn object_get_shows_only_what_differs_from_the_defaults() {
     let min = ok(
         &mut opened.app,
         "object_get",
-        json!({"ids": ["Workspace/Block", "Workspace/Terrain"], "detail": "min"}),
+        json!({"ids": ["World/Block", "World/Terrain"], "detail": "min"}),
     );
     assert_eq!(min.lines().count(), 2, "{min}");
 
     let some = ok(
         &mut opened.app,
         "object_get",
-        json!({"id": "Workspace/Block", "props": ["Size", "Transparency"]}),
+        json!({"id": "World/Block", "props": ["Size", "Transparency"]}),
     );
     assert_eq!(
         some.lines().skip(1).collect::<Vec<_>>(),
@@ -250,7 +247,7 @@ fn object_get_shows_only_what_differs_from_the_defaults() {
     let error = call(
         &mut opened.app,
         "object_get",
-        json!({"id": "Workspace/Block", "props": ["Colour"]}),
+        json!({"id": "World/Block", "props": ["Colour"]}),
     )
     .unwrap_err();
     assert_eq!(error.code, Code::UnknownProperty);
@@ -288,7 +285,7 @@ fn docs_describe_classes_properties_and_search_the_api() {
     // Services and types only scripts see come from the API reference.
     let run_service = ok(app, "docs", json!({"class": "RunService"}));
     assert!(
-        run_service.starts_with("RunService") && run_service.contains("Heartbeat"),
+        run_service.starts_with("RunService") && run_service.contains("Update"),
         "{run_service}"
     );
     let search = ok(app, "docs", json!({"query": "tween"}));
@@ -395,7 +392,7 @@ fn object_create_inserts_one_undoable_object() {
         json!({"kind": "Block", "name": "Wall", "size": [20, 10, 1], "material": "Brick", "props": {"Anchored": true}}),
     );
     assert!(
-        text.starts_with("created ") && text.contains(" Part \"Wall\" in Workspace"),
+        text.starts_with("created ") && text.contains(" Part \"Wall\" in World"),
         "{text}"
     );
     assert!(
@@ -405,7 +402,7 @@ fn object_create_inserts_one_undoable_object() {
     let wall = ok(
         host,
         "object_get",
-        json!({"id": "Workspace/Wall", "props": ["Size", "Material", "Position", "Anchored"]}),
+        json!({"id": "World/Wall", "props": ["Size", "Material", "Position", "Anchored"]}),
     );
     // Without a position, it rests on the ground at the origin.
     assert!(
@@ -425,10 +422,10 @@ fn object_create_inserts_one_undoable_object() {
     let text = ok(
         host,
         "object_create",
-        json!({"kind": "PointLight", "parent": "Workspace/Wall"}),
+        json!({"kind": "PointLight", "parent": "World/Wall"}),
     );
     assert!(
-        text.contains("PointLight \"PointLight\" in Workspace/Wall"),
+        text.contains("PointLight \"PointLight\" in World/Wall"),
         "{text}"
     );
 
@@ -438,11 +435,11 @@ fn object_create_inserts_one_undoable_object() {
         "{list}"
     );
     ok(host, "history", json!({"action": "undo", "steps": 2}));
-    assert!(call(host, "object_get", json!({"id": "Workspace/Wall2"})).is_err());
-    assert!(call(host, "object_get", json!({"id": "Workspace/Wall"})).is_ok());
+    assert!(call(host, "object_get", json!({"id": "World/Wall2"})).is_err());
+    assert!(call(host, "object_get", json!({"id": "World/Wall"})).is_ok());
     let redo = ok(host, "history", json!({"action": "redo"}));
     assert_eq!(redo, "redid \"AI (test): Create Wall\"");
-    assert!(call(host, "object_get", json!({"id": "Workspace/Wall2"})).is_ok());
+    assert!(call(host, "object_get", json!({"id": "World/Wall2"})).is_ok());
 
     // The session's first write kept a version of the files first.
     let versions = axcenity_project::list_versions(&opened.folder);
@@ -515,7 +512,7 @@ fn object_set_changes_properties_names_parents_attributes_and_tags() {
     let text = ok(
         host,
         "object_set",
-        json!({"id": "Workspace/Block", "props": {"Color": [0, 0, 1], "Transparency": 0.5}, "name": "Door"}),
+        json!({"id": "World/Block", "props": {"Color": [0, 0, 1], "Transparency": 0.5}, "name": "Door"}),
     );
     assert!(
         text.starts_with("changed ") && text.contains("Part \"Door\": Color, Transparency, Name"),
@@ -525,13 +522,13 @@ fn object_set_changes_properties_names_parents_attributes_and_tags() {
     let text = ok(
         host,
         "object_set",
-        json!({"id": "Workspace/Door", "parent": "Workspace/House", "attrs": {"Open": false}, "tags_add": ["Doors"]}),
+        json!({"id": "World/Door", "parent": "World/House", "attrs": {"Open": false}, "tags_add": ["Doors"]}),
     );
     assert!(text.contains("Parent, attribute \"Open\", tags"), "{text}");
     let door = ok(
         host,
         "object_get",
-        json!({"id": "Workspace/House/Door", "detail": "full"}),
+        json!({"id": "World/House/Door", "detail": "full"}),
     );
     assert!(
         door.contains("attribute \"Open\" false") && door.contains("tags \"Doors\""),
@@ -542,27 +539,22 @@ fn object_set_changes_properties_names_parents_attributes_and_tags() {
     ok(
         host,
         "object_set",
-        json!({"id": "Workspace/House", "props": {"Locked": true}}),
+        json!({"id": "World/House", "props": {"Locked": true}}),
     );
     let error = call(
         host,
         "object_set",
-        json!({"id": "Workspace/House/Door", "props": {"Transparency": 0}}),
+        json!({"id": "World/House/Door", "props": {"Transparency": 0}}),
     )
     .unwrap_err();
     assert_eq!(error.code, Code::Locked, "{error}");
     ok(
         host,
         "object_set",
-        json!({"id": "Workspace/House", "props": {"Locked": false}}),
+        json!({"id": "World/House", "props": {"Locked": false}}),
     );
 
-    let error = call(
-        host,
-        "object_set",
-        json!({"id": "Workspace", "name": "World"}),
-    )
-    .unwrap_err();
+    let error = call(host, "object_set", json!({"id": "World", "name": "World"})).unwrap_err();
     assert_eq!(error.code, Code::NotAllowed);
     let error = call(host, "object_set", json!({"id": id_text(model)})).unwrap_err();
     assert_eq!(error.code, Code::BadArgs);
@@ -574,7 +566,7 @@ fn deleting_much_or_a_script_asks_first_with_a_token_for_that_call() {
     let host = &mut opened.app;
     let workspace = host.app.world.workspace();
     // One part goes at once.
-    let text = ok(host, "object_delete", json!({"id": "Workspace/Block"}));
+    let text = ok(host, "object_delete", json!({"id": "World/Block"}));
     assert_eq!(text, "deleted 1 object · undo \"AI (test): Delete Block\"");
 
     let fence = add(host, ClassName::Model, "Fence", workspace);
@@ -587,7 +579,7 @@ fn deleting_much_or_a_script_asks_first_with_a_token_for_that_call() {
         .set_property(gate, "Value", axcenity_core::Value::Instance(Some(fence)))
         .unwrap();
     let before = objects(host);
-    let error = call(host, "object_delete", json!({"id": "Workspace/Fence"})).unwrap_err();
+    let error = call(host, "object_delete", json!({"id": "World/Fence"})).unwrap_err();
     assert!(
         error.message.starts_with("preview: deletes ")
             && error.message.contains("with 6 inside (7 objects in all)"),
@@ -596,7 +588,7 @@ fn deleting_much_or_a_script_asks_first_with_a_token_for_that_call() {
     assert!(
         error
             .message
-            .contains("1 reference will point at nothing: Workspace/Gate.Value"),
+            .contains("1 reference will point at nothing: World/Gate.Value"),
         "{error}"
     );
     assert_eq!(objects(host), before, "a preview changes nothing");
@@ -606,29 +598,29 @@ fn deleting_much_or_a_script_asks_first_with_a_token_for_that_call() {
     let error = call(
         host,
         "object_delete",
-        json!({"ids": ["Workspace/Fence", "Workspace/Gate"], "confirm": first}),
+        json!({"ids": ["World/Fence", "World/Gate"], "confirm": first}),
     )
     .unwrap_err();
     assert_eq!(error.code, Code::NeedsConfirm);
-    let second = token(&call(host, "object_delete", json!({"id": "Workspace/Fence"})).unwrap_err());
+    let second = token(&call(host, "object_delete", json!({"id": "World/Fence"})).unwrap_err());
     let text = ok(
         host,
         "object_delete",
-        json!({"id": "Workspace/Fence", "confirm": second}),
+        json!({"id": "World/Fence", "confirm": second}),
     );
     assert_eq!(text, "deleted 7 objects · undo \"AI (test): Delete Fence\"");
     assert!(
         call(
             host,
             "object_delete",
-            json!({"id": "Workspace/Fence", "confirm": second})
+            json!({"id": "World/Fence", "confirm": second})
         )
         .is_err()
     );
 
     ok(host, "history", json!({"action": "undo"}));
     assert_eq!(objects(host), before);
-    let error = call(host, "object_delete", json!({"id": "Workspace"})).unwrap_err();
+    let error = call(host, "object_delete", json!({"id": "World"})).unwrap_err();
     assert_eq!(error.code, Code::NotAllowed);
 }
 
@@ -652,7 +644,7 @@ fn modes_decide_what_a_session_may_do() {
     for _ in 0..6 {
         add(host, ClassName::Part, "Post", fence);
     }
-    let text = ok(host, "object_delete", json!({"id": "Workspace/Fence"}));
+    let text = ok(host, "object_delete", json!({"id": "World/Fence"}));
     assert!(text.starts_with("deleted 7 objects"), "{text}");
 }
 
@@ -734,7 +726,7 @@ fn script_read_lists_scripts_and_shows_numbered_lines() {
     let by_object = ok(
         host,
         "script_read",
-        json!({"path": "ServerScriptService/pad", "to": 1}),
+        json!({"path": "ServerScripts/pad", "to": 1}),
     );
     assert!(
         by_object.contains("\n1| -- The Milestone 1 demo"),
@@ -767,11 +759,7 @@ fn script_write_makes_and_edits_scripts_as_undoable_file_changes() {
         "created scripts/Spinner.server.lua (2 lines) · syntax ok · undo \"AI (test): Create Spinner.server.lua\""
     );
     assert!(file.is_file());
-    let service = ok(
-        host,
-        "scene_inspect",
-        json!({"root": "ServerScriptService"}),
-    );
+    let service = ok(host, "scene_inspect", json!({"root": "ServerScripts"}));
     assert!(service.contains("Script \"Spinner\""), "{service}");
 
     let text = ok(
@@ -823,7 +811,7 @@ fn script_write_makes_and_edits_scripts_as_undoable_file_changes() {
     let text = ok(
         host,
         "script_write",
-        json!({"path": "scripts/Spinner.server.lua", "text": "local uis = game:GetService(\"UserInputService\")\n"}),
+        json!({"path": "scripts/Spinner.server.lua", "text": "local uis = game:GetService(\"InputService\")\n"}),
     );
     assert!(
         text.contains("\nwarning scripts/Spinner.server.lua:1: "),
@@ -854,14 +842,7 @@ fn script_write_makes_and_edits_scripts_as_undoable_file_changes() {
         .is_err()
     );
     ok(host, "history", json!({"action": "redo"}));
-    assert!(
-        ok(
-            host,
-            "scene_inspect",
-            json!({"root": "ServerScriptService"})
-        )
-        .contains("\"Spinner\"")
-    );
+    assert!(ok(host, "scene_inspect", json!({"root": "ServerScripts"})).contains("\"Spinner\""));
 
     let error = call(
         host,
@@ -888,7 +869,7 @@ fn project_check_lists_script_problems_worst_first() {
     ok(
         host,
         "script_write",
-        json!({"name": "Input", "side": "server", "text": "local uis = game:GetService(\"UserInputService\")\n"}),
+        json!({"name": "Input", "side": "server", "text": "local uis = game:GetService(\"InputService\")\n"}),
     );
     let report = ok(host, "project_check", json!({"scope": "scripts"}));
     let lines: Vec<&str> = report.lines().collect();
@@ -915,19 +896,19 @@ fn object_duplicate_copies_in_place_or_as_a_row() {
     ok(
         host,
         "object_create",
-        json!({"kind": "Block", "name": "Pole", "parent": "Workspace/Post", "position": [0, 2, 0]}),
+        json!({"kind": "Block", "name": "Pole", "parent": "World/Post", "position": [0, 2, 0]}),
     );
     // Something placed on its part doesn't move by itself.
     ok(
         host,
         "object_create",
-        json!({"kind": "Attachment", "parent": "Workspace/Post/Pole", "props": {"Position": [0, 1, 0]}}),
+        json!({"kind": "Attachment", "parent": "World/Post/Pole", "props": {"Position": [0, 1, 0]}}),
     );
     let before = objects(host);
     let text = ok(
         host,
         "object_duplicate",
-        json!({"id": "Workspace/Post", "count": 3, "offset": [0, 0, 6]}),
+        json!({"id": "World/Post", "count": 3, "offset": [0, 0, 6]}),
     );
     assert!(
         text.starts_with("made ")
@@ -941,13 +922,13 @@ fn object_duplicate_copies_in_place_or_as_a_row() {
         let pole = ok(
             host,
             "object_get",
-            json!({"id": format!("Workspace/{name}/Pole"), "props": ["Position"]}),
+            json!({"id": format!("World/{name}/Pole"), "props": ["Position"]}),
         );
         assert!(pole.contains(&format!("Position [0,2,{z}]")), "{pole}");
         let attachment = ok(
             host,
             "object_get",
-            json!({"id": format!("Workspace/{name}/Pole/Attachment"), "props": ["Position"]}),
+            json!({"id": format!("World/{name}/Pole/Attachment"), "props": ["Position"]}),
         );
         assert!(attachment.contains("Position [0,1,0]"), "{attachment}");
     }
@@ -967,12 +948,12 @@ fn object_duplicate_copies_in_place_or_as_a_row() {
     assert_eq!(objects(host), before);
 
     // Scripts and services can't be copied, as in the editor.
-    let error = call(host, "object_duplicate", json!({"id": "Workspace"})).unwrap_err();
+    let error = call(host, "object_duplicate", json!({"id": "World"})).unwrap_err();
     assert_eq!(error.code, Code::NotAllowed, "{error}");
     let error = call(
         host,
         "object_duplicate",
-        json!({"id": "Workspace/Post", "count": 500}),
+        json!({"id": "World/Post", "count": 500}),
     )
     .unwrap_err();
     assert_eq!(error.code, Code::BadValue, "{error}");
@@ -993,7 +974,7 @@ fn batch_runs_steps_as_one_undo_step_with_names_for_results() {
             {"op": "duplicate", "id": "$wall", "offset": [0, 0, 10]},
             {"op": "set", "ids": ["$floor", "$wall"], "props": {"Anchored": true}},
             {"op": "create", "kind": "ObjectValue", "name": "Door", "parent": "$hut", "props": {"Value": "$wall"}},
-            {"op": "delete", "id": "Workspace/Block"}
+            {"op": "delete", "id": "World/Block"}
         ]}),
     );
     assert!(
@@ -1010,13 +991,13 @@ fn batch_runs_steps_as_one_undo_step_with_names_for_results() {
     let wall2 = ok(
         host,
         "object_get",
-        json!({"id": "Workspace/Hut/Wall2", "props": ["Position"]}),
+        json!({"id": "World/Hut/Wall2", "props": ["Position"]}),
     );
     assert!(wall2.contains("Position [0,3,5]"), "{wall2}");
     let door = ok(
         host,
         "object_get",
-        json!({"id": "Workspace/Hut/Door", "props": ["Value"]}),
+        json!({"id": "World/Hut/Door", "props": ["Value"]}),
     );
     assert!(door.contains("Wall"), "{door}");
 
@@ -1037,7 +1018,7 @@ fn a_failing_batch_step_changes_nothing_and_says_which() {
         "batch",
         json!({"ops": [
             {"op": "create", "kind": "Block", "name": "A"},
-            {"op": "set", "id": "Workspace/A", "props": {"Colour": [1, 0, 0]}}
+            {"op": "set", "id": "World/A", "props": {"Colour": [1, 0, 0]}}
         ]}),
     )
     .unwrap_err();
@@ -1061,7 +1042,7 @@ fn a_failing_batch_step_changes_nothing_and_says_which() {
             "no earlier step is \"as\":\"nope\"",
         ),
         (
-            json!([{"op": "delete", "id": "Workspace/Block", "confirm": "abcdef"}]),
+            json!([{"op": "delete", "id": "World/Block", "confirm": "abcdef"}]),
             "confirm goes on the batch",
         ),
     ] {
@@ -1104,7 +1085,7 @@ fn material_edit_makes_changes_and_assigns_material_files_undoably() {
     let text = ok(
         host,
         "material_edit",
-        json!({"action": "create", "name": "Rust", "values": {"color": [0.5, 0.2, 0.1], "roughness": 0.8}, "id": "Workspace/Block"}),
+        json!({"action": "create", "name": "Rust", "values": {"color": [0.5, 0.2, 0.1], "roughness": 0.8}, "id": "World/Block"}),
     );
     let path = "assets/materials/Rust.material.json";
     assert!(
@@ -1118,7 +1099,7 @@ fn material_edit_makes_changes_and_assigns_material_files_undoably() {
     let block = ok(
         host,
         "object_get",
-        json!({"id": "Workspace/Block", "props": ["MaterialVariant", "Color"]}),
+        json!({"id": "World/Block", "props": ["MaterialVariant", "Color"]}),
     );
     assert!(
         block.contains(&format!("MaterialVariant \"{path}\"")) && block.contains("Color [1,1,1]"),
@@ -1152,7 +1133,7 @@ fn material_edit_makes_changes_and_assigns_material_files_undoably() {
     let block = ok(
         host,
         "object_get",
-        json!({"id": "Workspace/Block", "props": ["MaterialVariant"]}),
+        json!({"id": "World/Block", "props": ["MaterialVariant"]}),
     );
     assert!(!block.contains("Rust"), "{block}");
 
@@ -1174,17 +1155,17 @@ fn material_edit_makes_changes_and_assigns_material_files_undoably() {
             "isn't a path in the project",
         ),
         (
-            json!({"action": "assign", "path": path, "id": "Workspace/Block"}),
+            json!({"action": "assign", "path": path, "id": "World/Block"}),
             Code::NotFound,
             "",
         ),
         (
-            json!({"action": "assign", "path": "world.json", "id": "Workspace/Block"}),
+            json!({"action": "assign", "path": "world.json", "id": "World/Block"}),
             Code::BadValue,
             "isn't a material file",
         ),
         (
-            json!({"action": "create", "name": "X", "id": "Workspace"}),
+            json!({"action": "create", "name": "X", "id": "World"}),
             Code::BadValue,
             "isn't a part",
         ),
@@ -1289,7 +1270,7 @@ fn game_run_plays_for_a_while_and_reports_errors_and_output() {
     // What the game did is gone after.
     assert!(!host.app.playing());
     assert_eq!(objects(host), before);
-    assert!(call(host, "object_get", json!({"id": "Workspace/Block"})).is_ok());
+    assert!(call(host, "object_get", json!({"id": "World/Block"})).is_ok());
 
     let error = call(host, "game_run", json!({"seconds": 600})).unwrap_err();
     assert_eq!(error.code, Code::BadValue);
@@ -2079,13 +2060,13 @@ fn history_changes_says_what_changed_since_last_asked_and_by_whom() {
         .unwrap();
     assert!(mine < theirs, "{text}");
     assert!(
-        lines[mine + 1].starts_with(&format!("added {wall_id} Part \"Wall\" in Workspace")),
+        lines[mine + 1].starts_with(&format!("added {wall_id} Part \"Wall\" in World")),
         "{text}"
     );
     assert!(
         lines.contains(
             &format!(
-                "added 2× Part \"Crate\" in Workspace ({}, {})",
+                "added 2× Part \"Crate\" in World ({}, {})",
                 id_text(a),
                 id_text(b)
             )
@@ -2182,19 +2163,14 @@ fn a_resource_reads_the_same_as_its_tool() {
         .iter()
         .find(|resource| resource.name == "object")
         .unwrap();
-    let args = object
-        .args_for("axcenity://object/Workspace%2FBlock")
-        .unwrap();
+    let args = object.args_for("axcenity://object/World%2FBlock").unwrap();
     let spec = TOOLS
         .iter()
         .find(|tool| tool.spec.name == "object_get")
         .unwrap()
         .spec;
     let read = run(&mut host.host(), spec, &Args::new(args), Some("test")).unwrap();
-    assert_eq!(
-        read,
-        ok(host, "object_get", json!({"id": "Workspace/Block"}))
-    );
+    assert_eq!(read, ok(host, "object_get", json!({"id": "World/Block"})));
     assert!(read.contains("\"Block\""), "{read}");
 }
 
@@ -2500,7 +2476,7 @@ fn errors_a_small_model_tripped_on_point_to_the_right_tool() {
     let error = call(
         host,
         "object_create",
-        json!({"kind": "script", "parent": "Workspace/Block"}),
+        json!({"kind": "script", "parent": "World/Block"}),
     )
     .unwrap_err();
     assert!(error.to_string().contains("use script_write"), "{error}");
@@ -2510,11 +2486,7 @@ fn errors_a_small_model_tripped_on_point_to_the_right_tool() {
     );
     assert!(ok(host, "docs", json!({})).contains("scripts: script_write"));
     // An empty filter is no filter: the tree, not "0 matches".
-    let tree = ok(
-        host,
-        "scene_inspect",
-        json!({"root": "Workspace", "tag": ""}),
-    );
+    let tree = ok(host, "scene_inspect", json!({"root": "World", "tag": ""}));
     assert!(tree.contains("\"Block\""), "{tree}");
     // A kind given as a class says which class it makes.
     let error = call(host, "scene_inspect", json!({"class": "Block"})).unwrap_err();
@@ -2523,12 +2495,12 @@ fn errors_a_small_model_tripped_on_point_to_the_right_tool() {
     let text = ok(
         host,
         "object_set",
-        json!({"id": "Workspace/Block", "props": {"Anchored": true}}),
+        json!({"id": "World/Block", "props": {"Anchored": true}}),
     );
     let again = ok(
         host,
         "object_set",
-        json!({"id": "Workspace/Block", "props": {"Anchored": true}}),
+        json!({"id": "World/Block", "props": {"Anchored": true}}),
     );
     assert!(!again.starts_with("changed"), "{text}\n{again}");
     assert!(again.contains("already had those values"), "{again}");
@@ -2540,7 +2512,7 @@ fn errors_a_small_model_tripped_on_point_to_the_right_tool() {
     assert!(
         error
             .to_string()
-            .contains("did you mean \"Workspace/Block\" (ID "),
+            .contains("did you mean \"World/Block\" (ID "),
         "{error}"
     );
     // A name searched as a tag says to search by name.
@@ -2553,7 +2525,7 @@ fn errors_a_small_model_tripped_on_point_to_the_right_tool() {
     let error = call(
         host,
         "script_write",
-        json!({"path": "Workspace/Block/TouchScript", "text": "print(1)"}),
+        json!({"path": "World/Block/TouchScript", "text": "print(1)"}),
     )
     .unwrap_err();
     assert!(error.to_string().contains("give name and side"), "{error}");
@@ -2564,12 +2536,12 @@ fn errors_a_small_model_tripped_on_point_to_the_right_tool() {
         json!({"name": "TouchScript", "side": "server", "text": "script.Parent.Touched:Connect(function() print(\"touched\") end)\n"}),
     );
     assert!(
-        text.contains("script.Parent is ServerScriptService") && text.contains("workspace.Block"),
+        text.contains("script.Parent is ServerScripts") && text.contains("world.Block"),
         "{text}"
     );
     // Its fix is the exact call, and that call works.
     assert!(
-        text.contains(r#"fix: script_write {"path":"scripts/TouchScript.server.lua","edits":[{"find":"script.Parent","replace":"workspace.Block"}]}"#),
+        text.contains(r#"fix: script_write {"path":"scripts/TouchScript.server.lua","edits":[{"find":"script.Parent","replace":"world.Block"}]}"#),
         "{text}"
     );
     let fixed = ok(
@@ -2601,7 +2573,7 @@ fn errors_a_small_model_tripped_on_point_to_the_right_tool() {
     assert!(
         error
             .to_string()
-            .contains("its object is \"ServerScriptService/TouchScript\" (ID "),
+            .contains("its object is \"ServerScripts/TouchScript\" (ID "),
         "{error}"
     );
     // Numbers and lists sent as text are taken as meant.
@@ -2621,7 +2593,7 @@ fn view_capture_draws_the_scene_as_a_png_from_the_camera_an_object_or_a_point() 
     let error = call(
         host,
         "view_capture",
-        json!({"id": "Workspace/Block", "from": [0, 10, 10]}),
+        json!({"id": "World/Block", "from": [0, 10, 10]}),
     )
     .unwrap_err();
     assert!(error.message.contains("not both"), "{error}");
@@ -2660,7 +2632,7 @@ fn view_capture_draws_the_scene_as_a_png_from_the_camera_an_object_or_a_point() 
         .collect();
     assert!(colors.len() > 8, "the scene, not one color");
     // Framing an object looks at its middle; a point looks where it's told.
-    let framed = ok(host, "view_capture", json!({"id": "Workspace/Block"}));
+    let framed = ok(host, "view_capture", json!({"id": "World/Block"}));
     assert!(framed.starts_with("640x360 picture framing "), "{framed}");
     assert!(framed.contains("Part \"Block\""), "{framed}");
     if let Some(folder) = std::env::var_os("AXCENITY_SNAPSHOTS") {
@@ -2743,7 +2715,7 @@ fn toolbox_search_and_get_bring_an_asset_in_as_one_undo_step() {
     ok(
         host,
         "material_edit",
-        json!({"action": "assign", "path": material, "id": "Workspace/Block"}),
+        json!({"action": "assign", "path": material, "id": "World/Block"}),
     );
     ok(host, "history", json!({"action": "undo"}));
     // One undo takes the texture set and the material away; redo brings them back.
