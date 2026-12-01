@@ -172,7 +172,7 @@ impl SurfaceProperties {
             && self.sound_set_override.is_none()
     }
 
-    /// Mass in kg computed from bounding-box volume (in cubic meters / studs³)
+    /// Mass in kg computed from bounding-box volume (in cubic meters / units³)
     /// times the preset's density.
     pub fn computed_mass(&self, bbox_volume: f32) -> f32 {
         (bbox_volume.max(1e-4) * self.preset.density()).max(0.01)

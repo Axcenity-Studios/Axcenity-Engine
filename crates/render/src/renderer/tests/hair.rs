@@ -104,7 +104,7 @@ fn brightest_row(
     peak as f32 + 0.5 + fraction
 }
 
-/// A ball of hair of `colour` seen from 6 studs in front, lit from the
+/// A ball of hair of `colour` seen from 6 units in front, lit from the
 /// camera's side and a little above it.
 fn hair_ball(colour: [f32; 3], change: impl FnOnce(&mut HairShading)) -> DrawList {
     let item = ball(1.0, Vec3::ZERO, hair(colour, 0.25, change));

@@ -45,7 +45,7 @@ fn vector(world: &World, id: InstanceId, name: &str) -> Vector3 {
         .unwrap()
 }
 
-/// A 120-stud floor.
+/// A 120-unit floor.
 fn floor(world: &mut World) {
     let workspace = world.workspace();
     make(

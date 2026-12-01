@@ -1,5 +1,5 @@
 //! What the game holds in memory, by kind (roadmap G7), for the editor's
-//! Profiler and the player's Developer Console. Each crate counts its own
+//! Profiler and the player's Game Console. Each crate counts its own
 //! part ([`World::memory`], `Assets::memory`, `Physics::memory`,
 //! `GameAudio::memory`); the numbers are estimates of the heap each
 //! holds, not what the allocator handed out, so they add up to less than

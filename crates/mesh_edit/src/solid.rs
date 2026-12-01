@@ -66,7 +66,7 @@ impl Combined {
         model_folder(&self.looks)
     }
 
-    /// The result as a `.glb` with one object, at its size in studs, to be
+    /// The result as a `.glb` with one object, at its size in units, to be
     /// written into the project folder `folder` (its textures are linked
     /// relative to it).
     pub fn glb(&self, folder: &str) -> Vec<u8> {
@@ -290,7 +290,7 @@ pub fn save_union(
 
 /// Writes `models` (each fitted as a loaded model is) as one `.glb` in
 /// `assets/models/<name>.<kind>.glb` (numbered if that's taken), one
-/// object each named `Piece1`, `Piece2`, … at its own size in studs, so
+/// object each named `Piece1`, `Piece2`, … at its own size in units, so
 /// `<path>#PieceN` loads model N again as it was. Returns the path. Bake
 /// (Phase 74) keeps a SplineMesh's bent pieces this way.
 pub fn save_pieces(

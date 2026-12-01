@@ -60,7 +60,7 @@ fn a_usd_file_is_converted_and_imported_as_a_glb_that_remembers_it() {
         axcenity_assets::read_converted_from(&folder, copy).as_deref(),
         Some("import-usd-Crate.usda")
     );
-    // Centimetres made metres: a 2 stud box.
+    // Centimetres made metres: a 2 unit box.
     let id = app.selected.expect("the new MeshPart is selected");
     assert_eq!(
         app.world.get(id).unwrap().property("Size"),

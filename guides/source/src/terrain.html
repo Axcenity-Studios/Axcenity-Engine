@@ -1,0 +1,132 @@
+title: Terrain Studio
+group: Making worlds
+description: Make landscapes in Axcenity: generating a world from a preset, sculpting brushes, painting material layers, biomes and scatter rules that plant forests for you, painting foliage and clutter by hand, water, roads and caves.
+lede: A whole forest valley in five minutes, then hours of hand-polish if you want them. This guide shows the order that works: generate, sculpt, paint, then let rules plant the trees, and finally dress the details by hand.
+time: 35 minutes
+level: Beginner
+sample: caves, part
+---
+<h2>How a terrain works</h2>
+<dl class="guide-terms">
+  <dt>Terrain</dt><dd>A <strong>heightmap</strong> landscape: a grid of heights, smooth hills and valleys. Parts and characters stand and roll on it like any ground. One surface, so it can't overhang (see <a href="#caves-and-cliffs">Caves and cliffs</a>).</dd>
+  <dt>Layer</dt><dd>A material painted on the ground (grass, rock, sand), with its own textures and a rule for where it shows.</dd>
+  <dt>Biome</dt><dd>An area such as a forest or a meadow, with its own ground layer and its own planting rules.</dd>
+  <dt>Scatter rule</dt><dd>A rule that plants things for you everywhere its conditions hold: "pines on slopes under 25°, between heights 10 and 80, at least 6 studs apart".</dd>
+  <dt>Foliage</dt><dd>Plants, props and models painted onto the terrain by hand with the Scatter pane.</dd>
+</dl>
+
+<h2>Open the Terrain Studio</h2>
+<ol class="guide-steps">
+  <li>On the ribbon's <strong>World</strong> tab, open the <strong>Terrain</strong> group. The Terrain Studio panel opens. With no terrain yet, press <strong>Create terrain</strong>.</li>
+  <li>The panel has three tabs: <strong>Sculpt</strong> (shaping brushes), <strong>Materials</strong> (painting, layers, biomes, scatter rules) and <strong>Terrain</strong> (generate, erode, masks, water, resolution).</li>
+  <li>Pick a tool by its key, the ribbon's <strong>Brush ▾</strong> menu, or the panel. With a brush picked, the left mouse button paints in the Scene, <kbd>[</kbd> and <kbd>]</kbd> change its size, and <kbd>Esc</kbd> puts it down.</li>
+</ol>
+
+[[shot terrain/sculpt | The caves sample with the Terrain selected: the Scene shows grassy ground and the rock-framed cave entrance, and the Terrain Studio panel on the right is open on its Sculpt tab with Raise / Lower picked and the brush's Size, Strength and Falloff. | The Sculpt tab: pick a brush, set its size and strength, and paint on the ground.]]
+
+<h2>Step 1: start from a world preset</h2>
+<p>Don't start from a flat plane: generate a believable landscape first and shape it after.</p>
+<ol class="guide-steps">
+  <li>On the <strong>Terrain</strong> tab, pick <strong>Generate</strong> (<kbd>9</kbd>).</li>
+  <li>Under <strong>World Presets</strong>, choose one: Temperate Forest, Alpine, Desert, Tropical Island, Tundra or Meadow. Press <strong>Generate with it</strong>. It runs in the background with a progress bar.</li>
+  <li>Not right? Change the <strong>Seed</strong> and generate again: each seed is a different landscape, and the same seed always gives the same one.</li>
+  <li>Press <strong>Apply</strong> to keep it. Shape, materials, biomes, scatter rules and water arrive in one undo step.</li>
+</ol>
+
+[[shot terrain/generate | The Terrain Studio's Terrain tab with the Generate tool picked, showing the world presets, the generator settings and the seed. | The Terrain tab's Generate tool: world presets, settings and the seed.]]
+
+<p>Then run <strong>Erosion</strong> (<kbd>0</kbd>) to weather it with water and gravity: valleys get gullies, slopes get scree. It's the cheapest way to make generated land look real.</p>
+
+<h2>Step 2: sculpt</h2>
+<div class="doc-table" role="region" tabindex="0" aria-label="Sculpting tools">
+<table>
+  <thead><tr><th>Key</th><th>Tool</th><th>Does</th></tr></thead>
+  <tbody>
+    <tr><td><kbd>1</kbd></td><td>Raise / Lower</td><td>Raise ground; hold <kbd>Shift</kbd> to lower</td></tr>
+    <tr><td><kbd>2</kbd></td><td>Smooth</td><td>Even out bumps</td></tr>
+    <tr><td><kbd>3</kbd></td><td>Flatten</td><td>Level to a height: building plots, roads</td></tr>
+    <tr><td><kbd>4</kbd></td><td>Sculpt</td><td>Push and pull freely</td></tr>
+    <tr><td><kbd>5</kbd></td><td>Stamp</td><td>Press a shape into the ground: a crater, a mesa</td></tr>
+    <tr><td><kbd>6</kbd></td><td>Noise</td><td>Add natural roughness</td></tr>
+    <tr><td></td><td>Holes</td><td>Cut holes for cave mouths; <kbd>Shift</kbd> fills them</td></tr>
+  </tbody>
+</table>
+</div>
+<aside class="guide-note" data-kind="tip">
+  <p class="guide-note-title">Tip: big brush first, small brush last</p>
+  <p>Shape the big forms (a ridge, a valley, a plateau) with a large, soft brush. Only then go in with small brushes. <strong>Masks</strong> limit any tool to a height or slope range, so you can roughen only the cliffs or flatten only the valley floor.</p>
+</aside>
+
+<h2>Step 3: paint the ground</h2>
+<p>On the <strong>Materials</strong> tab:</p>
+<ul>
+  <li><strong>Paint</strong> (<kbd>7</kbd>) paints the picked layer by hand: a path, a patch of dirt.</li>
+  <li><strong>Auto Materials</strong> (<kbd>8</kbd>) paints by rules: grass on flat ground, rock on cliffs, snow up high. Faster and more natural than painting a mountain by hand.</li>
+  <li>Open a layer to change its look. <strong>Use texture set</strong> fills every map from a texture in your project; <strong>From Toolbox…</strong> downloads one. See <a href="materials.html#texture-maps-explained-simply">texture maps</a>.</li>
+  <li>The <strong>Water</strong> brush paints ponds, lakes and rivers at a level of their own. For a sea, turn on the terrain's <strong>Water</strong> and set <strong>WaterLevel</strong>: everything below floods.</li>
+</ul>
+
+[[shot terrain/materials | The Terrain Studio's Materials tab with the Paint tool picked: the brush's Size, Strength, Falloff and Blend or Replace, the terrain's layers (1. Grass, 2. Rock) with Add layer, and the Biomes section with Add biome below. | The Materials tab: layers, the paint brush, and below them biomes and scatter rules.]]
+
+<h2>Step 4: let rules plant the world</h2>
+<h3>Scatter rules</h3>
+<p>On the Materials tab, open <strong>Scatter Rules</strong> and choose <strong>Add rule</strong>. The <strong>Forest set</strong> adds trees, undergrowth and grass tufts at once, or add a single preset (Boulders, Cliff Rocks...). Select a rule to set:</p>
+<ul>
+  <li>how far apart things stand (<strong>Spacing</strong>) and how many (<strong>Density</strong>),</li>
+  <li>the heights and slopes they grow on, and the layer they need (trees only on grass),</li>
+  <li>how much they gather into patches, and how far they keep from what rules above them placed (no trees inside boulders).</li>
+</ul>
+<p>With a rule selected, click plants, props or models in the Assets panel to add or remove them. The layout follows the ground as you sculpt and paint, and keeps off anchored parts such as houses and fences (<strong>Avoid Parts</strong>). Rules aren't saved as objects: they're grown again when the world opens, so the file stays small. <strong>Bake</strong> turns what a rule placed into painted foliage when you want to edit it by hand.</p>
+<h3>Biomes</h3>
+<p>Open <strong>Biomes</strong> ▸ <strong>Add biome</strong> for a forest, meadow or alpine turf, each with its ground layer and rules. A biome covers ground by itself between its heights, slopes and dampness, with soft ragged edges. Select one and <strong>Paint this biome</strong> to spread it by hand. With a biome selected, <strong>Add rule</strong> puts the rule inside it, so it plants only there.</p>
+
+<h2>Step 5: dress it by hand with the Scatter pane</h2>
+<p>Rules make a believable spread; hand-painting makes a place feel designed. On the ribbon's <strong>Models</strong> group, choose <strong>Scatter</strong>.</p>
+
+[[shot terrain/scatter | The Scatter pane open beside the caves terrain: the palette menu and its buttons, the Paint button, the brush's Size, Density, Spacing and Erase settings, and the Items section with Add from Assets, ready for the first item. | The Scatter pane: build a palette of items, set the brush, press Paint and drag on the ground.]]
+
+<ol class="guide-steps">
+  <li>Turn on <strong>Add from Assets</strong> and click the plants, props or models you want. Each becomes an item in the palette.</li>
+  <li>Give each a <strong>Weight</strong> (its share of the mix), <strong>Size</strong> range, <strong>Rotation</strong>, <strong>Align to slope</strong> and <strong>Sink</strong>. Untick <strong>Casts shadow</strong> for small grass and weeds (it saves drawing time). Tick <strong>Collide</strong> only for things players should bump into.</li>
+  <li>Set the brush's <strong>Size</strong>, <strong>Density</strong> and <strong>Spacing</strong>, press <strong>Paint</strong> and drag. <kbd>Shift</kbd>-drag erases. Each stroke is one undo step.</li>
+  <li>Open <strong>Masks</strong> on an item to break up the even spread: <strong>Noise</strong> gathers it into patches, <strong>Slope</strong> and <strong>Height</strong> limit where it goes, <strong>Moisture</strong> sends it into hollows or onto ridges.</li>
+</ol>
+<p>Two finishing touches: the polygon button beside <strong>New</strong> makes a <strong>Ground Clutter</strong> palette (gravel and pebbles) for building feet and road edges, and <strong>Paint decals</strong> lays stains, tracks and dirt.</p>
+
+<h2>Roads and paths</h2>
+<ul>
+  <li>Draw a spline, then <strong>Insert ▸ Terrain Path</strong> into it. Set its <strong>Width</strong>, the <strong>Layer</strong> to paint and the <strong>Falloff</strong>, then <strong>Apply to Terrain</strong>: the ground under it is flattened and painted, foliage is cleared, and rules keep off it.</li>
+  <li>A <strong>Shoulder Layer</strong> (gravel, dust) with some <strong>Edge Noise</strong> stops the road ending in a clean line.</li>
+  <li><strong>Route</strong> winds the road over hills without climbing steeper than <strong>Max Grade</strong>.</li>
+</ul>
+
+<h2>Caves and cliffs</h2>
+<p>A terrain is one surface, so it can't bend back over itself. For a cave, cut a hole with <strong>Holes</strong> and build the cave below from parts or models; rocks around the opening hide its edges. For cliffs, <strong>Add rule ▸ Cliff Rocks</strong> stands rock faces on every steep slope. The <strong>caves</strong> sample does both: walk into the hill.</p>
+
+<h2>Performance, briefly</h2>
+<ul>
+  <li>Grass draws to about 120 studs from the camera and trees to 800, so big painted forests stay fast.</li>
+  <li>Untick shadows on small ground cover, both on painted items and on rules (<strong>Cast Shadow</strong>).</li>
+  <li>Use <strong>Collide</strong> only where it matters.</li>
+</ul>
+
+<h2>Common problems</h2>
+<div class="doc-table" role="region" tabindex="0" aria-label="Terrain problems">
+<table>
+  <thead><tr><th>What you see</th><th>Try this</th></tr></thead>
+  <tbody>
+    <tr><td>Trees grow inside my house</td><td>Anchor the house's parts: rules avoid anchored parts on the ground. Check <strong>Avoid Parts</strong> is on.</td></tr>
+    <tr><td>Painting does nothing</td><td>A mask may exclude that spot, or the wrong layer is picked. Check the brush's tab and Masks.</td></tr>
+    <tr><td>It looks like wallpaper</td><td>Add Noise masks to scatter items and use two or three mixed items instead of one.</td></tr>
+    <tr><td>Generated land looks fake</td><td>Run Erosion, then Auto Materials.</td></tr>
+    <tr><td>I need a tunnel or an overhang</td><td>Holes, plus parts or models below. A terrain can't overhang.</td></tr>
+  </tbody>
+</table>
+</div>
+
+<h2>Where to go next</h2>
+<ul>
+  <li><a href="materials.html">Textures and materials</a>: better-looking terrain layers.</li>
+  <li><a href="sequencer-and-film.html">Filmmaking</a>: a flyover of your new valley, rendered to 4K.</li>
+  <li>Samples: <strong>caves</strong>, <strong>roads</strong>, <strong>buildings</strong>.</li>
+</ul>

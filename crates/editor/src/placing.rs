@@ -13,7 +13,7 @@
 //!
 //! With Surfaces on, a part near the edge of a face lines up with it: its
 //! own faces snap flush with (or in line with) those of the parts around
-//! it, along the surface, from up to `reach` studs away. With Collisions
+//! it, along the surface, from up to `reach` units away. With Collisions
 //! on, it won't go where it would be inside a solid part; it waits at the
 //! last place it fit (see `snapping.rs`).
 
@@ -43,7 +43,7 @@ pub struct PlaceDrag {
     pub skip: Vec<InstanceId>,
     /// The parts it can line up with or bump into (see `snapping::obstacles`).
     pub obstacles: Vec<Obstacle>,
-    /// How far (studs) it's pulled to line up with a face.
+    /// How far (units) it's pulled to line up with a face.
     pub reach: f32,
     /// Where it last fit, with Collisions on.
     last_free: Option<Vec3>,
@@ -194,7 +194,7 @@ mod tests {
         id
     }
 
-    /// A 40×1×40 floor with its top at y = 0, a 2-stud-thick wall standing
+    /// A 40×1×40 floor with its top at y = 0, a 2-unit-thick wall standing
     /// on it at x = 10, and a 4×1×2 block on the floor at the origin.
     fn scene() -> (World, InstanceId) {
         let mut world = World::new();
@@ -297,7 +297,7 @@ mod tests {
     #[test]
     fn the_point_grabbed_stays_under_the_mouse() {
         let (world, block) = scene();
-        // Grabbed near its right end, 1.5 studs right of its center.
+        // Grabbed near its right end, 1.5 units right of its center.
         let mut drag = PlaceDrag::start(&world, block, Vec3::new(1.5, 1.0, 0.0)).unwrap();
         let position = drag.update(&world, straight_down(5.0, 0.0), &NO_SNAP);
         assert_at(position, Vec3::new(3.5, 0.5, 0.0));
@@ -307,13 +307,13 @@ mod tests {
     fn dragging_onto_another_part_stacks_it_and_against_a_wall_puts_it_beside() {
         let (world, block) = scene();
         let mut drag = PlaceDrag::start(&world, block, Vec3::new(0.0, 1.0, 0.0)).unwrap();
-        // On top of the 10-stud wall.
+        // On top of the 10-unit wall.
         let position = drag.update(&world, straight_down(10.0, 3.0), &NO_SNAP);
         assert_at(position, Vec3::new(10.0, 10.5, 3.0));
         // Pointing at the wall's side from the left: the block's right end
-        // touches the wall (at x = 9), 2 studs from its center. It was
-        // grabbed half a stud above its center, which now runs along the
-        // wall, so the center is half a stud below the mouse.
+        // touches the wall (at x = 9), 2 units from its center. It was
+        // grabbed half a unit above its center, which now runs along the
+        // wall, so the center is half a unit below the mouse.
         let at_wall = Ray {
             origin: Vec3::new(-20.0, 4.0, 1.0),
             direction: Vec3::X,
@@ -358,7 +358,7 @@ mod tests {
     #[test]
     fn a_turned_part_rests_by_its_turned_size() {
         let (mut world, block) = scene();
-        // Stood on its end: 4 studs tall.
+        // Stood on its end: 4 units tall.
         world
             .set_property(block, "Orientation", vector(Vec3::new(0.0, 0.0, 90.0)))
             .unwrap();

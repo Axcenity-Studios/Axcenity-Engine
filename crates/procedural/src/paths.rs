@@ -25,7 +25,7 @@ use crate::flatten::nearest;
 use crate::terrain_scatter::fnv;
 use crate::v3;
 
-/// Studs between the points a keep-off strip is followed by.
+/// Units between the points a keep-off strip is followed by.
 const KEEP_OFF_SPACING: f32 = 2.0;
 /// With a shoulder layer, the road's own layer blends into it over this
 /// share of the falloff, so the shoulder shows beside the road.
@@ -49,11 +49,11 @@ pub struct PathSettings {
     /// distance the paint reaches past the road's edge is `falloff` times
     /// 1 - `edge_noise` to 1 + `edge_noise`, from place to place.
     pub edge_noise: f32,
-    /// Studs across the edge noise's patches.
+    /// Units across the edge noise's patches.
     pub noise_scale: f32,
     pub clear_scatter: bool,
     pub clear_margin: f32,
-    /// Studs past the cleared strip over which scatter thins out, from
+    /// Units past the cleared strip over which scatter thins out, from
     /// none at the strip to all of it.
     pub clear_falloff: f32,
     /// Route's steepest climb, in degrees.
@@ -103,7 +103,7 @@ impl PathSettings {
 }
 
 impl PathSettings {
-    /// The most studs from the curve its paint reaches: half the width,
+    /// The most units from the curve its paint reaches: half the width,
     /// then the falloff at its widest (where the edge noise is strongest).
     pub fn paint_reach(&self) -> f32 {
         self.width / 2.0 + self.falloff * (1.0 + self.edge_noise)
@@ -124,7 +124,7 @@ impl PathSettings {
         1.0 + n * self.edge_noise
     }
 
-    /// How much of each layer Apply paints `away` studs from the curve at
+    /// How much of each layer Apply paints `away` units from the curve at
     /// world `at` (X, Z), each 0 to 1: the path's own `Layer`, then its
     /// `ShoulderLayer`. Both are full on the road (within half its width).
     /// Past its edge the shoulder fades out over the falloff (times
@@ -146,7 +146,7 @@ impl PathSettings {
         }
     }
 
-    /// 0 to 1: how much of the scatter `away` studs from the curve is
+    /// 0 to 1: how much of the scatter `away` units from the curve is
     /// kept: none within half the width and the clear margin, then more
     /// and more over the clear falloff, and all of it past that.
     pub fn scatter_kept(&self, away: f32) -> f32 {
@@ -169,13 +169,13 @@ pub(crate) fn spot_roll(at: Vec2) -> f32 {
     (hash >> 40) as f32 / (1u64 << 24) as f32
 }
 
-/// A strip scatter rules keep off: within `reach` studs of `line`, seen
-/// from above (world X and Z), thinning out over `fade` studs past that.
+/// A strip scatter rules keep off: within `reach` units of `line`, seen
+/// from above (world X and Z), thinning out over `fade` units past that.
 #[derive(Clone, Debug, PartialEq)]
 pub struct KeepOff {
     pub line: Vec<Vec2>,
     pub reach: f32,
-    /// Studs past `reach` over which rules place fewer and fewer.
+    /// Units past `reach` over which rules place fewer and fewer.
     pub fade: f32,
     /// The strip's box.
     pub min: Vec2,
@@ -185,12 +185,12 @@ pub struct KeepOff {
 }
 
 impl KeepOff {
-    /// The strip within `reach` studs of `line`, or `None` without points.
+    /// The strip within `reach` units of `line`, or `None` without points.
     pub fn new(line: Vec<Vec2>, reach: f32) -> Option<KeepOff> {
         Self::with_fade(line, reach, 0.0)
     }
 
-    /// [`new`](Self::new), thinning out over `fade` studs past `reach`.
+    /// [`new`](Self::new), thinning out over `fade` units past `reach`.
     pub fn with_fade(line: Vec<Vec2>, reach: f32, fade: f32) -> Option<KeepOff> {
         if line.is_empty() {
             return None;
@@ -289,7 +289,7 @@ pub fn spline_of(world: &World, path: InstanceId) -> Option<InstanceId> {
 
 /// The strips scatter rules keep off: every TerrainPath in a Spline that's
 /// on and has `ClearScatter`, in tree order, `Width / 2 + ClearMargin`
-/// studs either side of its curve, thinning out over `ClearFalloff` past
+/// units either side of its curve, thinning out over `ClearFalloff` past
 /// that.
 pub fn keep_offs(world: &World) -> Vec<KeepOff> {
     world
@@ -492,7 +492,7 @@ fn clear_foliage(
     taken
 }
 
-/// The samples of `data` within `reach` studs of `line`'s box, or `None`
+/// The samples of `data` within `reach` units of `line`'s box, or `None`
 /// when that's off the terrain.
 pub(crate) fn rect_around(
     data: &TerrainData,

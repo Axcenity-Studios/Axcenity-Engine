@@ -1608,7 +1608,7 @@ impl ModelStudio {
                         egui::DragValue::new(&mut settings.size)
                             .speed(0.05)
                             .range(0.01..=1000.0)
-                            .suffix(" studs"),
+                            .suffix(" units"),
                     );
                 });
                 if height {
@@ -1617,7 +1617,7 @@ impl ModelStudio {
                             egui::DragValue::new(&mut settings.height)
                                 .speed(0.05)
                                 .range(0.01..=1000.0)
-                                .suffix(" studs"),
+                                .suffix(" units"),
                         );
                     });
                 }
@@ -1627,7 +1627,7 @@ impl ModelStudio {
                             egui::DragValue::new(&mut settings.thickness)
                                 .speed(0.02)
                                 .range(0.01..=1000.0)
-                                .suffix(" studs"),
+                                .suffix(" units"),
                         );
                     });
                 }

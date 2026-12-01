@@ -268,7 +268,7 @@ impl WaterCache {
 }
 
 /// How far over a flood's level a painted cell may be and still count as
-/// flooded (studs): it isn't drawn.
+/// flooded (units): it isn't drawn.
 const FLOODED_OVER: f32 = 0.01;
 
 /// Adds the terrain's water to `items`: the flood over each chunk whose
@@ -321,7 +321,7 @@ pub(crate) fn draw(
 }
 
 /// Chunk (`cx`, `cz`)'s first sample (world) and its width and depth in
-/// studs: its rect ends one past its last sample, which it shares with the
+/// units: its rect ends one past its last sample, which it shares with the
 /// next chunk.
 fn chunk_footprint(
     data: &TerrainData,

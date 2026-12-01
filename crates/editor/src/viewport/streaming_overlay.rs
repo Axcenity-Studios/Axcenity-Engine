@@ -156,19 +156,19 @@ pub(super) fn legend_lines(
     let mut lines = vec![
         (
             Some(NEAR_COLOR),
-            format!("Within {:.0} studs: there at once", settings.min_radius),
+            format!("Within {:.0} units: there at once", settings.min_radius),
         ),
         (
             Some(LOADS_COLOR),
             format!(
-                "Within {:.0} studs: loads, nearest first",
+                "Within {:.0} units: loads, nearest first",
                 settings.target_radius
             ),
         ),
         (
             Some(KEPT_COLOR),
             format!(
-                "Within {:.0} studs: kept if loaded ({} units)",
+                "Within {:.0} units: kept if loaded ({} units)",
                 settings.unload_radius(),
                 count(summary.kept_units)
             ),
@@ -263,7 +263,7 @@ mod tests {
         let summary = partition.summary(&settings, Vector3::default());
         assert_eq!((summary.units, summary.loaded_units), (2, 1));
         let lines = legend_lines(&summary, &settings, &world);
-        assert!(lines[0].1.contains("64 studs"), "{lines:?}");
+        assert!(lines[0].1.contains("64 units"), "{lines:?}");
         assert!(
             lines
                 .iter()

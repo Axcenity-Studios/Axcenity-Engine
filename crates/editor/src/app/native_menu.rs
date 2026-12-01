@@ -411,7 +411,7 @@ impl EditorApp {
     }
 
     /// File > Build Game: for this OS or another, the loading screen, and
-    /// the Developer Console switch.
+    /// the Game Console switch.
     fn build_game_items(&self, enabled: bool, screen_guis: Vec<String>) -> Items {
         let mut items = Items::default();
         items
@@ -508,7 +508,7 @@ impl EditorApp {
             );
         }
         items.separator().check(
-            "Developer Console (F9)",
+            "Game Console (F9)",
             MenuAction::Command(Command::DeveloperConsole),
             ready,
             project.developer_console,

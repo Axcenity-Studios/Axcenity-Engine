@@ -626,14 +626,14 @@ impl EditorApp {
                                 &mut snap.move_on,
                                 theme::menu_item(ui.ctx(), icons::GRID_FOUR, "Move"),
                             )
-                            .tip("Move and scale in steps of this many studs.");
+                            .tip("Move and scale in steps of this many units.");
                             ui.add_enabled(
                                 snap.move_on,
                                 egui::DragValue::new(&mut snap.move_step)
                                     .range(Snap::MIN_MOVE_STEP..=1000.0)
                                     .speed(0.05)
                                     .max_decimals(3)
-                                    .suffix(" studs"),
+                                    .suffix(" units"),
                             );
                             ui.checkbox(
                                 &mut snap.surfaces,
@@ -903,28 +903,26 @@ impl EditorApp {
                         });
                 })
             }
-            RibbonGroup::Solid => {
-                ribbon::group_tinted(ui, "Solid Modeling", Some(group.hue()), |ui| {
-                    use crate::app::solid::SolidAction;
-                    let parts = self.solid_parts();
-                    for action in SolidAction::ALL {
-                        let usable = action.usable(&self.world, &parts);
-                        let button = RibbonButton::new(action.icon(), action.label());
-                        if ui
-                            .add_enabled(!playing && usable, button)
-                            .tip(action.hover())
-                            .on_disabled_hover_text(if playing {
-                                "Press Stop to edit."
-                            } else {
-                                action.needs()
-                            })
-                            .clicked()
-                        {
-                            clicks.solid = Some(action);
-                        }
+            RibbonGroup::Solid => ribbon::group_tinted(ui, "Combine", Some(group.hue()), |ui| {
+                use crate::app::solid::SolidAction;
+                let parts = self.solid_parts();
+                for action in SolidAction::ALL {
+                    let usable = action.usable(&self.world, &parts);
+                    let button = RibbonButton::new(action.icon(), action.label());
+                    if ui
+                        .add_enabled(!playing && usable, button)
+                        .tip(action.hover())
+                        .on_disabled_hover_text(if playing {
+                            "Press Stop to edit."
+                        } else {
+                            action.needs()
+                        })
+                        .clicked()
+                    {
+                        clicks.solid = Some(action);
                     }
-                })
-            }
+                }
+            }),
             RibbonGroup::Constraints => {
                 ribbon::group_tinted(ui, "Constraints", Some(group.hue()), |ui| {
                     let can_weld =
@@ -1028,7 +1026,7 @@ impl EditorApp {
                     ),
                     (
                         Pane::Toolbox,
-                        "Show or hide the Toolbox panel: browse online assets and the asset library.",
+                        "Show or hide the Depot panel: browse online assets and the asset library.",
                     ),
                 ] {
                     let btn = RibbonButton::new(pane.icon(), pane.label())
@@ -1241,8 +1239,8 @@ impl EditorApp {
                 if ui
                     .add(grid)
                     .tip(
-                        "Show or hide the measuring grid on the baseplate, with its distances \
-                         in studs.",
+                        "Show or hide the measuring grid on the ground plate, with its distances \
+                         in units.",
                     )
                     .clicked()
                 {

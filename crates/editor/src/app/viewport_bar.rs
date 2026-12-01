@@ -455,10 +455,10 @@ impl EditorApp {
                     .range(1.0..=500.0)
                     .speed(0.5)
                     .max_decimals(1)
-                    .suffix(" studs/s"),
+                    .suffix(" units/s"),
             )
             .on_hover_text(
-                "How fast the camera flies, in studs a second. Drag or type; Shift+wheel in \
+                "How fast the camera flies, in units a second. Drag or type; Shift+wheel in \
                  the viewport changes it too.",
             );
         if drag.changed() {
@@ -469,7 +469,7 @@ impl EditorApp {
         // Move snapping, the Snapping group's Move.
         let step = self.snap.move_step;
         let tip = format!(
-            "Grid snap: move and scale in steps of {step} studs (the Home tab's Snapping \
+            "Grid snap: move and scale in steps of {step} units (the Create tab's Snapping \
              sets the step)."
         );
         if crate::widgets::icon_button(ui, icons::GRID_FOUR, &tip, self.snap.move_on).clicked() {

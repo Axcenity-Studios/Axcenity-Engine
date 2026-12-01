@@ -120,7 +120,7 @@ pub fn set_callback(
     Ok(())
 }
 
-/// The error for reading a callback member, as in Roblox.
+/// The error for reading a callback member.
 pub fn read_callback_error(class: ClassName, member: &str) -> mlua::Error {
     mlua::Error::runtime(format!(
         "{member} is a callback member of {class}; you can only set it, such as \

@@ -13,7 +13,7 @@ use axcenity_terrain::Placement;
 
 use super::*;
 
-/// Studs of shoulder Flatten Terrain Along adds on each side of a road,
+/// Units of shoulder Flatten Terrain Along adds on each side of a road,
 /// and the width it flattens under a spline with no SplineMesh.
 const SHOULDER: f32 = 1.0;
 const PLAIN_WIDTH: f32 = 8.0;
@@ -301,7 +301,7 @@ impl EditorApp {
             before,
         );
         self.output.info(format!(
-            "Flattened {set} terrain samples along {name}, {width} studs wide."
+            "Flattened {set} terrain samples along {name}, {width} units wide."
         ));
     }
 }

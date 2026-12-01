@@ -110,7 +110,7 @@ source = "commit 07fbbd96 (Rebuilding and Relaunching the Engine), after v0.1.0-
 
 [[feature]]
 id = "editor.developer-console"
-name = "Developer Console"
+name = "Game Console"
 subsystem = "editor"
 description = "The F9 console and logs."
 status = "active"

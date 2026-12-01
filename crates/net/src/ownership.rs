@@ -30,7 +30,7 @@ use crate::replicate::{Op, Update};
 
 /// The first byte of an owned-parts packet on the unreliable channel.
 pub const OWNED_TAG: u8 = b'O';
-/// A character never moves further than this in one update, in studs.
+/// A character never moves further than this in one update, in units.
 pub const TELEPORT_DISTANCE: f64 = 30.0;
 /// How much faster than its speed a character may seem to go, for
 /// packets that arrive bunched together.
@@ -39,7 +39,7 @@ pub(crate) const TOLERANCE: f64 = 1.15;
 const BURST: f64 = 0.25;
 const SLACK: f64 = 2.0;
 /// Movement smaller than this is the wire's rounding (positions go to
-/// 1/128 stud), not the character's: it costs nothing, so a character
+/// 1/128 unit), not the character's: it costs nothing, so a character
 /// standing still is never moved back, even on its first update.
 const ROUNDING: f64 = 1.0 / 64.0;
 /// The Workspace's default gravity, at which `JumpHeight` is measured.
@@ -137,7 +137,7 @@ fn horizontal(a: Vector3, b: Vector3) -> f64 {
     f64::from((a.x - b.x).hypot(a.z - b.z))
 }
 
-/// How fast an owned part may go across or up, in studs a second: faster
+/// How fast an owned part may go across or up, in units a second: faster
 /// than any car or thrown part a game makes, slower than a teleport.
 pub const ASSEMBLY_SPEED: f64 = 400.0;
 
@@ -166,9 +166,9 @@ struct Move<'a> {
 /// The server's check of one player's character.
 #[derive(Default)]
 pub struct CharacterCheck {
-    /// Studs it may still go across the ground.
+    /// Units it may still go across the ground.
     across: f64,
-    /// Studs it may still rise.
+    /// Units it may still rise.
     rise: f64,
     /// The server's clock at the last update.
     last: Option<f64>,

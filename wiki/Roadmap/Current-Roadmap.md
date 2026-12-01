@@ -63,7 +63,7 @@ Built after comparing Axcenity with Unity, Unreal, Roblox Studio, Godot and s&bo
 
 | Item | What | Status |
 |---|---|---|
-| G1 | Toolbox: one provider layer for asset discovery | **Done** ([Toolbox](../Editor/Toolbox.md); #90, #92, #96, #107; card drag into the scene #238, onto the Assets panel, listening to sounds). Left: Freesound |
+| G1 | Toolbox: one provider layer for asset discovery | **Done** ([Depot](../Editor/Toolbox.md); #90, #92, #96, #107; card drag into the scene #238, onto the Assets panel, listening to sounds). Left: Freesound |
 | G2 | Scripts inside objects (`SourceFile` references, `objects/` folder) | **Done** (#91 design, #111, #114, #115, #117 on players' devices, in levels and characters, #120) |
 | G3 | Physics render interpolation | **Done** (#110) |
 | G4 | Script completion and diagnostics in the editor | **Done**: completion and signature hints (#145, merged with #153) and luau-lsp errors and lints in code tabs (#153); Go to Definition (#239); luau-lsp shipped in packages and downloaded by source builds (scripting priority 2) |
@@ -73,7 +73,7 @@ Built after comparing Axcenity with Unity, Unreal, Roblox Studio, Godot and s&bo
 | G8 | `RollOffMode` curves and audio occlusion | **Done** (#128) |
 | G9 | Upscaling (FSR 1-class) | Stage 1 done (#155; EASU + RCAS below 100% render scale, about 0.13 to 0.25 ms on an RX 9070 XT); stage 2 (upscale inside TAA: output-sized history, more jitter places, then RCAS) done (#277); a 9070 XT bench is still to run |
 | G10 | Plugin API additions | Implemented: viewport drawing #265, handles #267, Properties rows #270, importers and Assets panel items #274, `plugin.ApiVersion` 2 |
-| G11 | Split the editor (L6) | In progress: `editor-kit` (#162), the Toolbox tab in `editor-toolbox` (#164), Graphics Benchmark in `editor-benchmark` (#166), the viewport tools in `editor-tools` and the Model Studio in `editor-model-studio` (#189; editor rebuild after an edit 35.5 → 32.5 s in the cloud), the node-graph editor in `editor-node-graph` and the UI Designer in `editor-ui-designer` (editor rebuild after an edit 30.7 s) |
+| G11 | Split the editor (L6) | In progress: `editor-kit` (#162), the Depot tab in `editor-toolbox` (#164), Graphics Benchmark in `editor-benchmark` (#166), the viewport tools in `editor-tools` and the Model Studio in `editor-model-studio` (#189; editor rebuild after an edit 35.5 → 32.5 s in the cloud), the node-graph editor in `editor-node-graph` and the UI Designer in `editor-ui-designer` (editor rebuild after an edit 30.7 s) |
 | G12 | Cooked-only games, read the pack in place | **Cooked-only done** (#243); read in place not planned (unpacking is 30–170 ms) |
 | G13 | 16–32 client LAN test | Planned, when the PC is free |
 | G14 | Run without a player (Run, F8: Scripts and physics, no character, fly camera) | **Done** (#245) |

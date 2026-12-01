@@ -1,10 +1,10 @@
 ---
-description: "A position, size or direction in studs."
+description: "A position, size or direction in units."
 ---
 
 # Vector3
 
-A position, size or direction in studs. Y is up.
+A position, size or direction in units. Y is up.
 
 ### Properties
 

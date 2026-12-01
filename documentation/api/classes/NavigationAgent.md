@@ -28,7 +28,7 @@ Where the agent walks to, along the navigation mesh, during Play. Setting a new 
 NavigationAgent.WalkSpeed: number
 ```
 
-How fast the agent walks its path, in studs a second. It steers round anything that moves into its path, and rejoins the path past it.
+How fast the agent walks its path, in units a second. It steers round anything that moves into its path, and rejoins the path past it.
 
 #### Velocity
 
@@ -36,7 +36,7 @@ How fast the agent walks its path, in studs a second. It steers round anything t
 NavigationAgent.Velocity: Vector3
 ```
 
-Studs a second. Not zero, the agent moves straight that way along the ground, with no path, and stops at the edge of walkable ground. Destination follows it, so setting Velocity back to zero leaves it where it is. Y is ignored. Set it from a script or the "set velocity" block.
+Units a second. Not zero, the agent moves straight that way along the ground, with no path, and stops at the edge of walkable ground. Destination follows it, so setting Velocity back to zero leaves it where it is. Y is ignored. Set it from a script or the "set velocity" block.
 
 #### Status
 
@@ -52,7 +52,7 @@ NavigationAgent.Status: string
 NavigationAgent.SightRange: number
 ```
 
-How far the agent sees the player character, in studs, from its eyes near the top of its body. Parts that collide block its sight. 0 sees nothing.
+How far the agent sees the player character, in units, from its eyes near the top of its body. Parts that collide block its sight. 0 sees nothing.
 
 #### SightAngle
 
@@ -68,7 +68,7 @@ How wide the agent sees, in degrees across, centred on the way it faces: the way
 NavigationAgent.HearingRange: number
 ```
 
-How far the agent hears the player character, in studs, through walls. It hears a Sound playing anywhere inside the player character's model. 0 hears nothing.
+How far the agent hears the player character, in units, through walls. It hears a Sound playing anywhere inside the player character's model. 0 hears nothing.
 
 #### SeesPlayer
 

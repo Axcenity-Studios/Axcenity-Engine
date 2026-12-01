@@ -11,7 +11,7 @@ const SIZE: u32 = 128;
 /// together, at the ground.
 const CLOUDY: Vec3 = Vec3::new(-1750.0, 0.0, 1150.0);
 
-/// Half the sky cloudy, drifting `wind` studs a second.
+/// Half the sky cloudy, drifting `wind` units a second.
 fn cloudy(wind: Vec3) -> Clouds {
     Clouds {
         cover: 0.5,
@@ -21,7 +21,7 @@ fn cloudy(wind: Vec3) -> Clouds {
 }
 
 /// A wide white floor under a sun straight overhead, seen from `height`
-/// studs up, looking down and a little ahead. The sky is the default
+/// units up, looking down and a little ahead. The sky is the default
 /// gradient.
 fn floor_from(height: f32) -> DrawList {
     let mut floor = item(Shape::Block, Vec3::new(0.0, -0.5, 0.0), 1.0);
@@ -81,7 +81,7 @@ fn best_shift(before: &[f32], after: &[f32], most: i32) -> i32 {
         .unwrap()
 }
 
-/// How many pixels along the middle row `studs` along X are at the
+/// How many pixels along the middle row `units` along X are at the
 /// floor, in `list`'s view.
 fn pixels_per_stud(list: &DrawList, at: Vec3) -> f32 {
     let screen_x = |point: Vec3| {
@@ -122,7 +122,7 @@ fn clouds_and_their_shadows_move_with_the_wind() {
         renderer.render(&list).unwrap();
         let before = middle_row(&renderer.read_pixels());
         assert!(spread(&before) > 40.0, "{what} show: {before:?}");
-        // Five seconds on, the wind has carried them 100 studs along X.
+        // Five seconds on, the wind has carried them 100 units along X.
         list.time = 5.0;
         renderer.render(&list).unwrap();
         let after = middle_row(&renderer.read_pixels());
@@ -452,7 +452,7 @@ fn traced_clouds_keep_their_brightness_everywhere() {
 fn traced_clouds_dont_change_when_their_shapes_are_drawn_again() {
     // The shapes' texture follows the camera in whole texels, so the same
     // view is the same picture wherever the texture's middle was left: by
-    // a camera that came from 1,000 studs away (the old texture is kept) or
+    // a camera that came from 1,000 units away (the old texture is kept) or
     // from 3,000 (it's drawn again).
     let Some((device, queue)) = test_device() else {
         eprintln!("skipped: no graphics adapter on this machine");
@@ -479,7 +479,7 @@ fn traced_clouds_dont_change_when_their_shapes_are_drawn_again() {
         let (mean, far) = apart(&here, &picture(from), 2);
         assert!(
             mean < 0.05 && far < 0.001,
-            "from {from} studs away: {mean} apart, {far} of the pixels"
+            "from {from} units away: {mean} apart, {far} of the pixels"
         );
     }
 }

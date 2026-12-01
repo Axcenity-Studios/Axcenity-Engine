@@ -80,7 +80,7 @@ fn horizontal(a: Vector3, b: Vector3) -> f32 {
     (a.x - b.x).hypot(a.z - b.z)
 }
 
-/// True when every point a quarter of a stud apart along the path is on
+/// True when every point a quarter of a unit apart along the path is on
 /// walkable ground no more than a step from the path's height there.
 fn walkable_all_along(mesh: &NavMesh, path: &[Vector3]) -> bool {
     path.windows(2).all(|pair| {
@@ -111,7 +111,7 @@ fn a_path_goes_round_a_wall_and_every_stretch_of_it_is_walkable() {
     // It goes round the wall's end, past Z = 10, and no further than it needs.
     assert!(path.iter().any(|p| p.z > 10.0), "{path:?}");
     let length: f32 = path.windows(2).map(|w| horizontal(w[0], w[1])).sum();
-    assert!(length < 70.0, "a roundabout path, {length} studs: {path:?}");
+    assert!(length < 70.0, "a roundabout path, {length} units: {path:?}");
     // Straightened: a few corners, not one per cell.
     assert!(path.len() <= 8, "{path:?}");
 }
@@ -132,7 +132,7 @@ fn across_open_ground_a_path_is_one_straight_line() {
 fn a_path_climbs_a_step_and_follows_the_ground_up_it() {
     let mut world = World::new();
     part(&mut world, at(0.0, -0.5, 0.0), at(60.0, 1.0, 60.0));
-    // A platform 1 stud high, as tall as a step, from X = 0 to 20.
+    // A platform 1 unit high, as tall as a step, from X = 0 to 20.
     part(&mut world, at(10.0, 0.5, 0.0), at(20.0, 1.0, 20.0));
     let mesh = build(&world);
     let path = mesh
@@ -385,7 +385,7 @@ fn an_agent_steers_round_a_part_pushed_into_its_path_and_rejoins_it() {
     let path = agents.path(agent).unwrap();
     assert_eq!(path.len(), 2, "straight across: {path:?}");
 
-    // Pushed into the path, 10 studs ahead of the agent.
+    // Pushed into the path, 10 units ahead of the agent.
     set(
         &mut world,
         crate_,
@@ -430,7 +430,7 @@ fn an_agent_steers_round_a_part_pushed_into_its_path_and_rejoins_it() {
 #[test]
 fn an_agent_stops_and_reports_a_blockage_it_cant_go_round_until_it_clears() {
     let mut world = World::new();
-    // A walkway 6 studs wide, with drops either side.
+    // A walkway 6 units wide, with drops either side.
     part(&mut world, at(0.0, -0.5, 0.0), at(60.0, 1.0, 6.0));
     let (agent, body, mut agents) = walking_east(&mut world);
 
@@ -654,7 +654,7 @@ fn an_agent_patrols_a_closed_spline_round_and_round_with_no_script() {
         Value::Instance(Some(route)),
     );
     let mut agents = Agents::default();
-    // Each side is 10 studs at 16 a second: it visits every corner in
+    // Each side is 10 units at 16 a second: it visits every corner in
     // order, nearest first, and comes round to the first again.
     let mut visited = Vec::new();
     for _ in 0..(6.0 * 60.0) as usize {

@@ -24,10 +24,10 @@ use super::Particle;
 /// The most particle paths cast against surfaces in a frame, over every
 /// colliding emitter. Particles past it move without colliding that frame.
 pub const MAX_SURFACE_RAYS: usize = 8000;
-/// How far above a surface a landed particle rests, in studs, so its next
+/// How far above a surface a landed particle rests, in units, so its next
 /// path starts outside it.
 const SKIN: f32 = 0.02;
-/// Bounced back slower than this (studs a second), a particle comes to
+/// Bounced back slower than this (units a second), a particle comes to
 /// rest on the surface instead of hopping on it forever.
 const REST_SPEED: f32 = 1.0;
 /// How long a particle must be off surfaces, in seconds, before meeting

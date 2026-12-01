@@ -6,14 +6,14 @@
 
 // Must match `FieldUniform` in renderer/grass.rs.
 struct GrassField {
-    // xy: the world X and Z of sample (0, 0); zw: studs between samples.
+    // xy: the world X and Z of sample (0, 0); zw: units between samples.
     grid: vec4<f32>,
     // xy: samples along X and Z; zw: the lowest and highest ground (world Y).
     samples: vec4<f32>,
-    // Tuft height and blade width (studs), tufts a square stud, the
-    // farthest a tuft is drawn (studs).
+    // Tuft height and blade width (units), tufts a square unit, the
+    // farthest a tuft is drawn (units).
     shape: vec4<f32>,
-    // Clumping (0 to 1), clump size (studs), lean (0 to 1), curvature (0 to 1).
+    // Clumping (0 to 1), clump size (units), lean (0 to 1), curvature (0 to 1).
     form: vec4<f32>,
     // Wind response, colour variation, dryness (each 0 to 1), how much
     // light comes through a blade.
@@ -21,14 +21,14 @@ struct GrassField {
     // Shares of broadleaf weeds, flowers, seed heads and dead brush (0 to 1).
     species: vec4<f32>,
     // Linear colours; root's w is the seed (a whole number), tip's the
-    // distance every tuft is drawn to (`GRASS_FULL`), dry's the studs
+    // distance every tuft is drawn to (`GRASS_FULL`), dry's the units
     // between the tufts' grid lines, flower's the distance the near shapes
     // are drawn to.
     root_color: vec4<f32>,
     tip_color: vec4<f32>,
     dry_color: vec4<f32>,
     flower_color: vec4<f32>,
-    // The camera, and w: studs a side of a tile (one workgroup).
+    // The camera, and w: units a side of a tile (one workgroup).
     eye: vec4<f32>,
     // The first tile (world tile numbers along X and Z) and how many along each.
     tiles: vec4<f32>,
@@ -132,7 +132,7 @@ fn grass_seed() -> u32 {
 }
 
 // How dry the ground's grass is at `place`: the layer's dryness, drifting
-// in patches about 14 studs across (sunny, thin-soiled spots dry first).
+// in patches about 14 units across (sunny, thin-soiled spots dry first).
 fn grass_dryness_at(place: vec2<f32>) -> f32 {
     let dryness = grass_field.look.z;
     let drift = grass_noise2(place / 14.0, grass_seed() + 11u) - 0.5;

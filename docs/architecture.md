@@ -20,7 +20,7 @@ Map only. Open the one file that matches the change.
 - Move, scale, rotate, undo: [editor/transforms.md](editor/transforms.md)
 - Explorer tree: [editor/tree.md](editor/tree.md)
 - Data layers and the Layers panel (R16.2): [editor/layers.md](editor/layers.md)
-- Script tabs and file watching: [editor/scripts.md](editor/scripts.md)
+- Code tabs and file watching: [editor/scripts.md](editor/scripts.md)
 - Import and the Animation panel: [editor/import.md](editor/import.md)
 - Build tools: [editor/building.md](editor/building.md)
 - Assets panel: [editor/assets.md](editor/assets.md)

@@ -4,7 +4,7 @@
 //
 // The ground is cut into square tiles, one workgroup each. A tile outside
 // the view or past the layer's reach stops at once. The tufts stand on a
-// grid anchored to the world (`dry_color.w` studs between lines), one at a
+// grid anchored to the world (`dry_color.w` units between lines), one at a
 // jittered spot in each cell, so they never crawl as the camera moves.
 // With distance they thin out by whole levels: a cell whose numbers are
 // both multiples of 2^l is of level l, and level l is drawn to twice the

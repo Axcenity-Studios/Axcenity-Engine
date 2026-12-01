@@ -696,7 +696,7 @@ impl AssetBrowser {
                     .on_hover_text("Organize assets by where they came from (tabs or sections).");
             })
             .response
-            .on_hover_text("Show the assets from one place: built-in, made here, imported, a Toolbox source or global.");
+            .on_hover_text("Show the assets from one place: built-in, made here, imported, a Depot source or global.");
         self.flat = !grouped;
         if next_layout != self.source_layout {
             self.source_layout = next_layout;
@@ -796,7 +796,7 @@ impl AssetBrowser {
                     widgets::button(
                         widgets::Role::Secondary,
                         Some(icons::TOOLBOX),
-                        "Toolbox",
+                        "Depot",
                         &palette,
                     )
                     .min_size(egui::vec2(0.0, 24.0)),

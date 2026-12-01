@@ -1,0 +1,144 @@
+title: State machines, blend trees and motion matching
+group: Animation
+description: How an Animator chooses which animation plays: parameters, states, transitions and conditions, blend trees and blend spaces, layers, driving it all from scripts or blocks, and motion matching.
+lede: A character that idles, walks, runs, jumps and waves doesn't need a script juggling five animations. An Animator's state machine picks the right clip by itself from a few values your game sets. This guide builds one from scratch and then goes further with blends and motion matching.
+time: 40 minutes
+level: Intermediate: read The Animation tab first
+sample: animation, character
+---
+<h2>How it works, in one picture</h2>
+<p>Think of a state machine as a board game for animations. The character is always standing on one square (a <strong>state</strong>, which plays a clip). Arrows (<strong>transitions</strong>) lead to other squares, and each arrow has a rule (<strong>conditions</strong>) like "Speed is more than 0.1". Your scripts never say "play the walk"; they only set values (<strong>parameters</strong>) like Speed, and the arrows do the rest.</p>
+<dl class="guide-terms">
+  <dt>Parameter</dt><dd>A value the state machine watches. <strong>Number</strong> (Speed = 7.5), <strong>Bool</strong> (Grounded = true) or <strong>Trigger</strong> (Jump: a one-shot that resets itself once used).</dd>
+  <dt>State</dt><dd>A box that plays a clip, a blend of clips, or picks frames by motion matching.</dd>
+  <dt>Default state</dt><dd>Where the Animator starts. The <strong>Entry</strong> node is wired to it.</dd>
+  <dt>Transition</dt><dd>A wire from one state to another, followed when all its conditions hold.</dd>
+  <dt>Any State</dt><dd>A special node: transitions from it can fire from whatever state is playing. Perfect for "jump from anywhere" or "die from anywhere".</dd>
+</dl>
+
+<h2>Open the sample's state machine</h2>
+<ol class="guide-steps">
+  <li>Open the <strong>animation</strong> sample and select <strong>Noodle</strong> in the Explorer.</li>
+  <li>Open the <strong>Animation</strong> tab and switch to <strong>Logic</strong> at the top left. You'll see three states: <strong>Locomotion</strong> (the default), <strong>Wave</strong> and <strong>Hop</strong>, reached from <strong>Any State</strong>.</li>
+  <li>To keep the graph calm, it draws only the wires of the state under the mouse or selected; a badge such as <strong>→ 1 | ← 1</strong> counts the rest. The eye button above the graph shows every wire.</li>
+  <li>Press <strong>Play</strong> and use the keys: <kbd>W</kbd> walks (hold <kbd>Shift</kbd> too to run), <kbd>E</kbd> waves, <kbd>Space</kbd> hops. A small block script, <em>Keys</em>, sets the parameters; the state machine picks the clips.</li>
+</ol>
+
+[[shot state-machines/graph | The animation sample's noodle state machine open in the Animation tab: Entry wired to Locomotion, Any State wired to Wave and Hop (labelled Wave and Hop, the triggers that fire them), dashed wires from Wave and Hop back to Locomotion labelled "when Wave finishes" and "when Hop finishes", the Speed, Wave and Hop parameters on the right, and a small live preview of the Noodle character in the corner. | The noodle state machine. Each box is a state, each arrow a transition. Parameters are listed in the state machine's settings; the corner preview plays it live.]]
+
+<h2>Build one from scratch: idle and walk</h2>
+<ol class="guide-steps">
+  <li>Select your character and, on the empty Animation tab, choose <strong>State machine…</strong>. It's made, saved as <code>assets/animations/…/&lt;name&gt;.statemachine.json</code>, and named in the Animator's <strong>StateMachine</strong> property.</li>
+  <li><strong>Add parameters.</strong> Click the graph's empty background to see the state machine's settings, then add a <strong>Number</strong> parameter called <strong>Speed</strong> (default 0).</li>
+  <li><strong>Add states.</strong> Right-click the graph and add two states. Rename them <strong>Idle</strong> and <strong>Walk</strong>, and pick each one's <strong>Clip</strong> in its settings. Right-click Idle ▸ <strong>Set as default state</strong>.</li>
+  <li><strong>Wire them.</strong> Drag from Idle's right-hand pin to Walk. A transition appears. Drag the <strong>Speed</strong> badge onto the wire, then click the wire's label and set it to <strong>Speed &gt; 0.1</strong>.</li>
+  <li>Drag a second wire from Walk back to Idle with <strong>Speed &lt; 0.1</strong>.</li>
+  <li><strong>Test it live.</strong> The corner preview plays the machine. Drag the <strong>Speed</strong> slider in the live preview: under 0.1 it idles, above it walks. No Play needed.</li>
+</ol>
+<aside class="guide-note" data-kind="careful">
+  <p class="guide-note-title">Careful: a transition with no conditions</p>
+  <p>A wire with no conditions and no exit time never fires, and the editor says so: <em>This never happens: add a condition, or turn on Exit time to go on by itself.</em></p>
+</aside>
+
+<h2>Transition settings</h2>
+<p>Click a wire to set how the change happens:</p>
+<dl class="guide-terms">
+  <dt>Conditions</dt><dd>All must be true for it to fire: a Bool <em>is true</em> or <em>is false</em>, a Number <em>greater</em> or <em>less</em> than a value, a Trigger <em>triggered</em>.</dd>
+  <dt>Blend</dt><dd>How long the old pose takes to turn into the new one, in seconds. 0.15 to 0.3 feels natural.</dd>
+  <dt>Crossfade or Inertial</dt><dd><strong>Crossfade</strong> plays both clips over the blend, the new one counting more and more. <strong>Inertial</strong> carries the old motion's momentum into the new clip, which looks snappier for fast changes.</dd>
+  <dt>Exit time</dt><dd>Only fire once the state has played this much of its clip (1 is once through). Use it so an attack finishes before going back to idle.</dd>
+  <dt>Interruptible</dt><dd>On: another transition can take over while this one is still blending.</dd>
+  <dt>Priority</dt><dd>When several transitions could fire at once, the highest goes.</dd>
+</dl>
+<h3>Return setting: one-shots made easy</h3>
+<p>For a clip that plays once and goes back (a wave, a hop, an attack), select the state and turn on <strong>Auto-Return to Default (on finish)</strong>. It goes back to the default state when its clip ends, with no wire to draw. <strong>Custom return options</strong> return to another state, when a Bool turns false, when a Trigger fires, or after some seconds.</p>
+
+<h2>Driving it from a script or blocks</h2>
+<p>Scripts talk to the <strong>Animator</strong>:</p>
+<pre class="luau">
+local animator = workspace.Hero.Animator
+
+animator:SetNumber("Speed", 12)      -- walk or run, depending on the wires
+animator:SetBool("Grounded", true)
+animator:SetTrigger("Jump")          -- fires once, then resets
+
+animator.StateChanged:Connect(function(state, previous)
+	print("From", previous, "to", state)
+end)
+</pre>
+<p>In <a href="visual-scripting.html">Blocks</a>, the <strong>Animation</strong> category has the same: set a trigger, bool or number of an Animator, and <em>when it changes state</em>. A Humanoid character that has an Animator sets its own movement for it, so a walking character mostly needs no script at all.</p>
+<p>Clip <strong>events</strong> reach scripts too, through <code>Animator.AnimationEvent</code>. See <a href="animation.html#events-telling-scripts-now">Events</a>.</p>
+
+<h2>Blend trees: smooth idle, walk and run</h2>
+<p>Switching between Idle, Walk and Run with wires gives visible steps. A <strong>blend tree</strong> mixes them by a Number instead: at Speed 0 it's all idle, at 2 all walk, at 4 half walk and half run, at 6 all run.</p>
+<ol class="guide-steps">
+  <li>Select a state and change what it plays from a clip to <strong>A blend tree</strong>.</li>
+  <li>Pick the Number parameter it follows (Speed), then add clips with a <strong>Threshold</strong> each. <strong>Add Locomotion</strong> fills in Idle at 0, Walk at 2 and Run at 6 from the project's clips of those names.</li>
+  <li>Turn on <strong>Keep up</strong> so a clip plays a little faster or slower to match the character's speed, which stops feet sliding.</li>
+  <li>Use <strong>Preview the blend</strong> to scrub the parameter and watch the mix.</li>
+</ol>
+<p>A <strong>blend space</strong> is the same with two Numbers, for strafing: forward speed and sideways speed. <strong>Add 8 directions</strong> lays out Walk Forward, Walk Back, Strafe Left, Strafe Right and the four diagonals.</p>
+
+<h2>Layers: wave while walking</h2>
+<p>A state machine can have <strong>layers</strong>. The <strong>Base Layer</strong> moves the whole body; a layer over it can play only on some bones. Add a layer called <strong>Upper Body</strong> with a mask of <em>Hips/Spine</em> and up, and the character can wave with its arms while its legs keep walking.</p>
+<ul>
+  <li><strong>Override</strong>: the layer's pose replaces the one under it (for its bones).</li>
+  <li><strong>Additive</strong>: the layer's change from its rest pose is added on top (for aim offsets and breathing).</li>
+  <li>A layer's weight is how much it counts; scripts fade it with <code>animator:SetLayerWeight("Upper Body", 1)</code>.</li>
+</ul>
+
+<h2>Motion matching</h2>
+<p>Motion matching is how many modern games get very natural movement. Instead of you drawing states and wires for every start, stop and turn, the Animator searches a library of long motion-capture clips several times a second for the frame that best matches <em>where the character is about to go</em> and <em>how it is moving right now</em>, then blends smoothly into it.</p>
+<h3>What you need</h3>
+<ul>
+  <li>A humanoid skeleton with hips and feet (found by humanoid role, as in <a href="rigging-and-ik.html#retargeting-one-animation-many-characters">retargeting</a>).</li>
+  <li>Long, varied locomotion clips: walking, running, starting, stopping and turning. More variety means better matches.</li>
+</ul>
+<h3>Set it up</h3>
+<ol class="guide-steps">
+  <li>Select a state and change what it plays to <strong>Motion matching</strong>.</li>
+  <li>Under <strong>Motion Set</strong>, pick a set or press <strong>New from this state machine's clips</strong>: a set of every clip the other states play, each mirrored and tagged with its name.</li>
+  <li>For each clip, choose whether to add a <strong>Mirrored copy</strong> (left and right swapped, which doubles the turns you have), add <strong>Tags</strong> (Walk, Stop, Run) and mark stretches to <strong>Never pick</strong> (a stumble, the T-pose at the start).</li>
+  <li>Under <strong>How much each feature counts</strong>, start with a preset: <strong>Balanced</strong>, <strong>Responsive</strong> (follows input sooner) or <strong>Smooth</strong> (settles over longer). Custom weights trade off the path ahead, facing, the feet and the hips.</li>
+  <li>Press <strong>Build</strong>. The set's database is built on the preview model's skeleton and the panel shows each clip's frames, how many can be picked, and the time and memory it took. It's cached on disk and rebuilt only when something changes.</li>
+  <li>Test with <strong>Preview moving</strong>: drag <strong>Speed</strong> and <strong>Turn</strong> and watch the character pick frames.</li>
+</ol>
+<p>A Humanoid character feeds its own movement into motion matching. To steer one from a script, say where it means to go:</p>
+<pre class="luau">
+-- A script inside the character.
+local animator = script.Parent.Humanoid.Animator
+local root = script.Parent.HumanoidRootPart
+
+-- Each frame: the velocity it wants, and the way to face.
+game:GetService("RunService").Heartbeat:Connect(function()
+	animator:SetTrajectory(root.AssemblyLinearVelocity, root.CFrame.LookVector)
+end)
+
+-- To hand control back to the Humanoid later: animator:ClearTrajectory()
+</pre>
+<p>Turn on <strong>Viewport ▸ Overlays ▸ Skeletons</strong> during Play to see the predicted path drawn ahead of the character.</p>
+<aside class="guide-note">
+  <p class="guide-note-title">Good to know</p>
+  <p>Motion matching shines with lots of motion-capture data and is overkill for a stylised character with four clips. A blend tree is simpler and often enough. You can mix both: a motion-matching locomotion state, with ordinary states for jumps and attacks wired from it.</p>
+</aside>
+
+<h2>Common problems</h2>
+<div class="doc-table" role="region" tabindex="0" aria-label="State machine problems">
+<table>
+  <thead><tr><th>What you see</th><th>Try this</th></tr></thead>
+  <tbody>
+    <tr><td>It never leaves Idle</td><td>Open <strong>Debug ▸ Animator Inspector…</strong> during Play and watch the parameter. Is the script setting the exact same name (case matters)?</td></tr>
+    <tr><td>It flickers between two states</td><td>The two wires' conditions overlap (Speed &gt; 0.1 and Speed &lt; 0.2). Make them exclusive, or raise one's priority.</td></tr>
+    <tr><td>A one-shot gets stuck</td><td>Give it <strong>Auto-Return</strong>, or a wire back with Exit time on.</td></tr>
+    <tr><td>The states change but nothing moves</td><td>A state has no clip yet: <em>This state plays no clip</em>. Pick one in its settings.</td></tr>
+    <tr><td>Feet slide in a blend tree</td><td>Turn on <strong>Keep up</strong>, and set thresholds to the clips' real speeds.</td></tr>
+  </tbody>
+</table>
+</div>
+
+<h2>Where to go next</h2>
+<ul>
+  <li><a href="sequencer-and-film.html">The Sequencer</a>: when an animation should play at a set time in a cutscene instead.</li>
+  <li><a href="rigging-and-ik.html">Bones, IK and retargeting</a>: making clips from other skeletons fit.</li>
+  <li>Samples: <strong>animation</strong> (keys drive an Animator), <strong>character</strong> (a walking, running controller), <strong>humanoid</strong>.</li>
+</ul>

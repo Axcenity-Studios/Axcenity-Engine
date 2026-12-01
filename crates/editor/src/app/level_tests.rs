@@ -97,7 +97,7 @@ fn new_duplicate_rename_and_delete_change_level_files_and_undo() {
     act(&mut app, LevelAction::New);
     assert_eq!(names(&app), ["Castle", "Dungeon", "Level"]);
     let new = axcenity_project::read_level(&folder, "Level").unwrap();
-    assert!(new.find_first_child(new.workspace(), "Baseplate").is_some());
+    assert!(new.find_first_child(new.workspace(), "Ground").is_some());
     app.undo();
     assert_eq!(names(&app), ["Castle", "Dungeon"]);
     app.redo();

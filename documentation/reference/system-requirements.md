@@ -18,7 +18,7 @@ What a computer needs to run the Axcenity editor, and the games you build with i
 | **Processor** | 64-bit, 4 cores, with AVX (Intel Core or AMD Ryzen from the last decade) | 6 to 8 cores (AMD Ryzen 5 5600 or Intel Core i5-12400 class) | 8 or more fast cores (AMD Ryzen 7 7800X3D or Intel Core i7-13700K class) |
 | **Memory** | 8 GB | 16 GB | 32 GB or more |
 | **Graphics** | A DirectX 12, Vulkan or Metal GPU with 2 GB of video memory; integrated graphics works | A dedicated GPU with 8 GB (AMD Radeon RX 6600, NVIDIA GeForce RTX 3060 or Intel Arc A750 class) | 12 to 16 GB (AMD Radeon RX 9070 XT, NVIDIA GeForce RTX 4070 Ti Super or better) |
-| **Network** | None to make and play single-player games | Broadband for the Toolbox, updates and Collaborate | Broadband, plus Tailscale for Collaborate across networks |
+| **Network** | None to make and play single-player games | Broadband for the Depot, updates and Collaborate | Broadband, plus Tailscale for Collaborate across networks |
 | **Storage** | 1 GB free for the editor plus your projects | An SSD with 20 GB free | An NVMe SSD with 50 GB free |
 | **Display** | 1280 × 720 | 1920 × 1080 | 2560 × 1440 or above |
 
@@ -108,7 +108,7 @@ Nothing in Axcenity needs an internet connection to make or play a single-player
 
 | Feature | What it needs |
 |---|---|
-| **Toolbox** (free textures, skies, models and sounds from ambientCG, Poly Haven and Openverse) | Internet. A high-resolution texture set is often tens of megabytes, so broadband helps. What you've downloaded works offline. |
+| **Depot** (free textures, skies, models and sounds from ambientCG, Poly Haven and Openverse) | Internet. A high-resolution texture set is often tens of megabytes, so broadband helps. What you've downloaded works offline. |
 | **Updates** | Internet, to check GitHub once a day and download new versions. You can turn this off in **Settings > Updates**. |
 | **Multiplayer games** on a local network | UDP port **47800** for the game (any port can be chosen with `--host`) and UDP **47801** for finding games on the network. Each player gets up to about 24 KB/s of movement updates (about 0.2 Mbit/s), so a host with 8 players sends about 1.6 Mbit/s plus events. |
 | **Collaborate** (editing a project together) | TCP port **47810** on the host. Across different networks, [Tailscale](https://tailscale.com) (free), which the editor sets up for you. A 10,000-part project is about 82 KB to join, and four busy members send about 19 KB/s. |
@@ -123,7 +123,7 @@ Internet-hosted dedicated servers aren't supported yet: multiplayer is for local
 - **A built game** is the player (about 50 to 75 MB) plus one `game.axgame` file holding the game's files.
 - **Projects** are folders of text files plus your assets. Small projects are a few megabytes; projects with many imported 4K textures run to gigabytes (one test project's models are 1.7 GB).
 - **Cooked assets**: the editor keeps the GPU-ready copies of textures and models it has prepared in each project's `.axcenity` folder, which takes extra space beside your assets.
-- **Toolbox downloads** are kept in a shared asset library, which grows with what you download.
+- **Depot downloads** are kept in a shared asset library, which grows with what you download.
 - **An SSD is recommended.** Projects open, and big worlds stream in, faster from an SSD. A hard drive works.
 
 ## Building the engine from source

@@ -368,7 +368,7 @@ pub(super) fn visit_expressions(expression: &Expression, visit: &mut impl FnMut(
     }
 }
 
-/// Base identifier for a cloned object (e.g. `"Workspace.Baseplate"` -> `"Baseplate"`).
+/// Base identifier for a cloned object (e.g. `"Workspace.Ground"` -> `"Ground"`).
 pub fn clone_base_name(target: &ObjectRef) -> String {
     let raw = match target.as_expr() {
         Expression::ObjectPath { path } => path.rsplit('.').next().unwrap_or(""),
@@ -1433,10 +1433,11 @@ impl Writer {
             }
             if let BlockKind::Comment { text } = &block.kind
                 && block.chained
+                && !text.contains('\n')
                 && let Some(last) = self.lines.last_mut()
             {
                 last.push(' ');
-                last.push_str(text);
+                last.push_str(&luau::comment_lua(text));
                 continue;
             }
             if block.spaced && index > 0 {

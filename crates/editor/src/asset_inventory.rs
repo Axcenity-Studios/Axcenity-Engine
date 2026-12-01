@@ -481,7 +481,7 @@ impl AssetInventory {
                 (
                     "Nothing downloaded or imported yet",
                     if has_project {
-                        "Get assets from the Toolbox, or Import files from this computer. \
+                        "Get assets from the Depot, or Import files from this computer. \
                          They're listed here."
                     } else {
                         "Open a project to see what it imported. Downloads in the asset \
@@ -569,7 +569,7 @@ impl AssetInventory {
                     "Everything downloaded or imported.",
                     "In the asset library on this computer, which every project can use \
                      without downloading again.",
-                    "Brought into this project: got from the Toolbox, or imported from this \
+                    "Brought into this project: got from the Depot, or imported from this \
                      computer.",
                 ],
             );
@@ -862,7 +862,7 @@ impl AssetInventory {
                 egui::RichText::new(if item.imported {
                     "Its files were removed from the project."
                 } else {
-                    "Not in this project. Get it from the Toolbox to use it."
+                    "Not in this project. Get it from the Depot to use it."
                 })
                 .weak(),
             );
@@ -891,7 +891,7 @@ impl AssetInventory {
                 && ui
                     .add_enabled(
                         has_project || item.downloaded(),
-                        egui::Button::new(theme::with_icon(icons::TOOLBOX, "Open in Toolbox")),
+                        egui::Button::new(theme::with_icon(icons::TOOLBOX, "Open in Depot")),
                     )
                     .clicked()
             {
@@ -936,7 +936,7 @@ impl AssetInventory {
                 .button(theme::with_icon(icons::TRASH, &label))
                 .on_hover_text(
                     "Delete the library's copies to free space. Projects keep their own copies; \
-                     the Toolbox can download it again.",
+                     the Depot can download it again.",
                 )
                 .clicked()
             {

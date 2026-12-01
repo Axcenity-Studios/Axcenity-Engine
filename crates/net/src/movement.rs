@@ -19,7 +19,7 @@ pub const PART_TOO_FAST: &str = "moved a part faster than physics does";
 /// room for a path that cuts a corner between two updates.
 pub const WALL_DEPTH: f64 = 0.3;
 /// How close to a part's side a character's middle may be inside it: a
-/// character falling past an edge brushes it (MP1's bots, 0.06 studs in).
+/// character falling past an edge brushes it (MP1's bots, 0.06 units in).
 /// Walls thinner than twice this aren't checked.
 const SHALLOW: f32 = 0.25;
 
@@ -28,7 +28,7 @@ const SUPPORT_REACH: f64 = 1.5;
 /// Seconds a character may seem in the air before the check starts, for
 /// packets that arrive late.
 const AIR_GRACE: f64 = 0.3;
-/// Studs over the highest a jump reaches.
+/// Units over the highest a jump reaches.
 const AIR_SLACK: f64 = 2.0;
 /// Parts an unanchored part on a path is passed by, at most.
 const SKIPS: usize = 4;
@@ -277,8 +277,8 @@ mod tests {
         assert!((3..=5).contains(&flags), "{flags}");
     }
 
-    /// A floor 60 studs deep (its top at y = 0, its edge at z = -30), a
-    /// wall a stud thick on it, and a slab a stud thick at x = 20.
+    /// A floor 60 units deep (its top at y = 0, its edge at z = -30), a
+    /// wall a unit thick on it, and a slab a unit thick at x = 20.
     fn floor_and_wall() -> World {
         let mut world = World::new();
         for (position, size) in [
@@ -315,7 +315,7 @@ mod tests {
         // Up to it, and along it.
         assert!(!wall((0.0, 3.0, 9.0), (0.0, 3.0, 9.4)));
         assert!(!wall((-2.0, 3.0, 9.3), (2.0, 3.0, 9.3)));
-        // Falling past the floor's edge, a twentieth of a stud inside it
+        // Falling past the floor's edge, a twentieth of a unit inside it
         // (MP1's bots).
         assert!(!wall((5.0, 0.24, -29.95), (5.0, -0.7, -29.95)));
         assert!(!wall((5.0, -0.7, -29.95), (5.0, -3.0, -29.95)));

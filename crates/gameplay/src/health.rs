@@ -332,7 +332,7 @@ impl Healths {
 }
 
 /// Fall damage for the character controller `controller` landing at
-/// `speed` studs a second: from the Health of its Model, if FallDamage is
+/// `speed` units a second: from the Health of its Model, if FallDamage is
 /// on and `speed` is over FallDamageThreshold.
 pub fn fall_damage(world: &mut World, controller: InstanceId, speed: f64) -> Vec<HealthEvent> {
     let Some(health) = health_of(world, controller) else {

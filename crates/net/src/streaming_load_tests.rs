@@ -286,7 +286,7 @@ fn going_over_only_what_comes_and_goes_matches_going_over_everything() {
         let mut random = Random(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15));
         let mut world = world_with_parts(0, Vector3::default());
         let workspace = world.workspace();
-        // Models of a few parts and loose parts, over a square 1,200 studs
+        // Models of a few parts and loose parts, over a square 1,200 units
         // across, so a walk brings them in and out of range.
         let mut models = Vec::new();
         for _ in 0..60 {

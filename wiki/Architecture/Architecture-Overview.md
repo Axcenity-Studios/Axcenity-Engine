@@ -79,7 +79,7 @@ These come from the root `CLAUDE.md` and `docs/architecture/crates.md`, and each
 | No dependency cycles; shared types go to `core` | Keeps the graph a DAG | Cargo | [ADR-0001](Architecture-Decisions/ADR-0001-Layered-Crate-Workspace.md) |
 | Runtime file access goes through `assets` (saves excepted) | Portability; a game can't read outside its folder (`safe_path`) | `assets::safe_path` | [Platform support](Platform-Support.md) |
 | Dependencies pinned in the workspace, Apache-2.0-compatible | Deliberate upgrades, clean licensing | Root `Cargo.toml`, `cargo hakari` | [Add a dependency](../Guides/Recipes/Add-a-Dependency.md) |
-| Roblox-familiar names, never Roblox branding | Familiar to creators, legally clean | Review | [Scripting](../Engine-Systems/Scripting.md) |
+| Axcenity's own names, old Roblox-style names as aliases (ADR-0055) | Distinct and legally clean; old projects keep working | Review | [Scripting](../Engine-Systems/Scripting.md) |
 
 ## The main data flows
 
@@ -126,7 +126,7 @@ Project files load through `project` (deterministic JSON, migrations); assets th
 
 ## What makes it different from a generic engine
 
-- **Roblox-style object model** rather than ECS or scene graph plus components. Behavior lives in scripts and in services inside `script`, not in components on objects.
+- **Instance-tree object model** rather than ECS or scene graph plus components. Behavior lives in scripts and in services inside `script`, not in components on objects.
 - **Two Lua VMs per game** (server and client sides) even in single-player, which is a listen server; RemoteEvents cross between them the same way as over the network.
 - **Text-first project format** with versioned migrations that keep a copy of the previous files.
 - **The editor is a host**: every gameplay feature must work in Play exactly as in the player, which is why the frame order is data.

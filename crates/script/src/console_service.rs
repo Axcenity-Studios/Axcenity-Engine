@@ -1,5 +1,5 @@
 //! `game:GetService("ConsoleService")` (Phase 71): a game's own commands
-//! for the Developer Console (F9).
+//! for the Game Console (F9).
 //!
 //! - `RegisterCommand(name, help, callback)` adds the command `name`, and
 //!   `help` says what it does in the console's `help` list. Typed as

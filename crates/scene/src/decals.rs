@@ -13,7 +13,7 @@ use axcenity_render::{Decal, DecalRole, DrawItem, Material, Shape, decal_quad};
 use crate::draw_list::{draw_id, image_texture};
 use crate::orientation::rotation_from_orientation;
 
-/// How far a Decal's square sits off its face, in studs: a hair, so it
+/// How far a Decal's square sits off its face, in units: a hair, so it
 /// stays on the face's side close up (the renderer's depth nudge covers it
 /// far away).
 const FACE_OFFSET: f32 = 0.002;
@@ -117,11 +117,11 @@ pub(crate) fn face_decal_item(
         out.extend(0.0),
         center.extend(1.0),
     );
-    // Repeated every so many studs, or stretched once across.
+    // Repeated every so many units, or stretched once across.
     let tile = |name, across: f32| {
-        let studs = number(decal, name, 0.0);
-        if studs.is_finite() && studs > 0.0 {
-            across / studs
+        let units = number(decal, name, 0.0);
+        if units.is_finite() && units > 0.0 {
+            across / units
         } else {
             1.0
         }
@@ -311,7 +311,7 @@ mod tests {
         let item = item(&world, decal);
         assert_eq!(item.material.base_color, [1.0, 0.5, 0.0]);
         assert_eq!(item.material.opacity, 0.75);
-        // 8 studs across at 2 studs a copy; stretched once down.
+        // 8 units across at 2 units a copy; stretched once down.
         assert_eq!(item.material.uv_scale, [4.0, 1.0]);
 
         world

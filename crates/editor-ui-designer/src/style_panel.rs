@@ -1,9 +1,8 @@
 //! The Style section of the Properties panel: the CSS that styles the
 //! selected UI element, editable in place.
 //!
-//! Roblox styles UI with properties only. Here the element's properties
-//! (Position, Size, colours) work the same, and its handles in the viewport
-//! drag and resize it, but the CSS rules that apply to it are listed under
+//! The element's properties (Position, Size, colours) work as usual, and
+//! its handles in the viewport drag and resize it, but the CSS rules that apply to it are listed under
 //! them too, like a browser's style inspector: change a value and the
 //! stylesheet is rewritten and the viewport restyled at once, follow a rule
 //! to its line in the stylesheet, or add a style. A style added goes in the

@@ -20,7 +20,7 @@
 
 // The deepest a BVH walk goes: renderer/ray_soft.rs builds none deeper.
 const SOFT_STACK: u32 = 32u;
-// Nothing is hit nearer than this along a ray (studs), so a ray started
+// Nothing is hit nearer than this along a ray (units), so a ray started
 // on a surface doesn't find it.
 const SOFT_NEAREST: f32 = 0.0001;
 

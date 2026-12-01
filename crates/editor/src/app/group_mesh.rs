@@ -1,4 +1,4 @@
-//! Group as Mesh and Ungroup Mesh (Model ▸ Solid Modeling): the selected
+//! Group as Mesh and Ungroup Mesh (Shape ▸ Combine): the selected
 //! parts (MeshParts, Parts, UnionOperations, and those in selected Models)
 //! made into one MeshPart whose model is one optimized `.glb`
 //! (`mesh_edit::group`), and back.

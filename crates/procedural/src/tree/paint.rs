@@ -17,7 +17,7 @@ use super::skeleton::{Skeleton, Stem};
 const LIMB_SWAY: f32 = 0.45;
 const TRUNK_SWAY: f32 = 0.35;
 
-/// Wood thinner than this (studs) flutters, more the thinner it is.
+/// Wood thinner than this (units) flutters, more the thinner it is.
 const FLUTTER_RADIUS: f32 = 0.1;
 
 /// Each limb's sway weight where it starts: its parent's where it grows.

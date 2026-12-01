@@ -182,7 +182,7 @@ pub(super) fn settings(dialog: &mut ImportDialog, ui: &mut egui::Ui) {
                 }
                 if ui
                     .small_button("0.01")
-                    .on_hover_text("Centimetres to studs")
+                    .on_hover_text("Centimetres to units")
                     .clicked()
                 {
                     settings.scale = 0.01;

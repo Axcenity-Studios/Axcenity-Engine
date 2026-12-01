@@ -1,4 +1,4 @@
-//! The toolbar's look, a quieter take on Roblox Studio's ribbon: icon
+//! The toolbar's look, a quiet ribbon: icon
 //! buttons with their name underneath, in groups with a small caption
 //! ("Tools", "Parts"). When the density is compact, buttons are icons only
 //! (their name is in the tooltip) and groups have no caption.

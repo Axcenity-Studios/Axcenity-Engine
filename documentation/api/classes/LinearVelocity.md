@@ -44,7 +44,7 @@ On (the default), it acts. Off, it does nothing.
 LinearVelocity.VectorVelocity: Vector3
 ```
 
-The velocity it keeps Attachment0's part at, in studs a second, in RelativeTo's axes. Zero holds the part still in the air.
+The velocity it keeps Attachment0's part at, in units a second, in RelativeTo's axes. Zero holds the part still in the air.
 
 #### MaxForce
 

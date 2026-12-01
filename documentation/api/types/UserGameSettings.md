@@ -37,7 +37,7 @@ The sun's shadow map: Off, Low (1024² × 2 cascades), Medium (2048² × 2), Hig
 UserGameSettings.ShadowDistance: number
 ```
 
-The farthest shadows reach, in studs: a ceiling on `Lighting.ShadowDistance`.
+The farthest shadows reach, in units: a ceiling on `Lighting.ShadowDistance`.
 
 #### PostProcessing
 
@@ -301,7 +301,7 @@ How many pixels ray traced sun shadows trace from: Half (one of each 2 × 2, abo
 UserGameSettings.RayTracingDistance: number
 ```
 
-How far from the camera ray traced effects see, in studs (50 to 5000): farther items are left out of the ray traced scene. 150 at Low, 250 at Medium, 400 at High, 800 at Ultra. nil goes back to the preset's.
+How far from the camera ray traced effects see, in units (50 to 5000): farther items are left out of the ray traced scene. 150 at Low, 250 at Medium, 400 at High, 800 at Ultra. nil goes back to the preset's.
 
 #### RayTracedAmbientOcclusion
 

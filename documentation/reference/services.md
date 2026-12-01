@@ -47,7 +47,7 @@ Get one with `game:GetService("Name")`. Some are only for one side: input and th
 | UserGameSettings | The player's graphics and volume settings | `UserGameSettings.GraphicsQuality`, `UserGameSettings.MasterVolume` |
 | TextChatService | In-game chat | `TextChatService:SendMessage()` |
 | NetworkService | Hosting and joining multiplayer games | `NetworkService:Host()`, `NetworkService:Join()`, `NetworkService:FindLanGames()` |
-| ConsoleService | Commands for the Developer Console (F9) | `ConsoleService:RegisterCommand()` |
+| ConsoleService | Commands for the Game Console (F9) | `ConsoleService:RegisterCommand()` |
 | ContentProvider | Loading assets before they're needed | `ContentProvider:PreloadAsync()` |
 | ReplicatedFirst | Ending the loading screen | `ReplicatedFirst:RemoveDefaultLoadingScreen()` |
 | HttpService | JSON and GUIDs (it doesn't reach the network) | `HttpService:JSONEncode()`, `HttpService:JSONDecode()` |
