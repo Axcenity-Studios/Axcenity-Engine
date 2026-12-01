@@ -1280,7 +1280,7 @@ pub fn check_editable(world: &World, id: InstanceId) -> Result<(), &'static str>
     // What's in Lighting (an Atmosphere, effects) is saved with it.
     if !is_saved(world, id) && !world.is_descendant_of(id, world.lighting()) {
         return Err(
-            "Only things in the Workspace and ReplicatedStorage are saved, so only those can be changed.",
+            "Only things in the World and SharedStorage are saved, so only those can be changed.",
         );
     }
     if world.is_locked(id) {
@@ -1322,7 +1322,7 @@ pub fn check_move(world: &World, id: InstanceId, parent: InstanceId) -> Result<(
     if !saved_service && !is_saved(world, parent) {
         // The world file only holds those two, so it would be lost on saving.
         return Err(
-            "Only things in the Workspace and ReplicatedStorage are saved, so it has to stay in one of them.",
+            "Only things in the World and SharedStorage are saved, so it has to stay in one of them.",
         );
     }
     Ok(())
@@ -1352,7 +1352,7 @@ pub fn check_attach(world: &World, id: InstanceId, object: InstanceId) -> Result
     }
     if !is_saved(world, object) {
         return Err(
-            "Only things in the Workspace and ReplicatedStorage are saved, so it has to go in one of them.",
+            "Only things in the World and SharedStorage are saved, so it has to go in one of them.",
         );
     }
     if world.is_locked(object) {
