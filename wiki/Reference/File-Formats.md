@@ -83,6 +83,8 @@ Every file the engine reads or writes, with its owner and where the full format 
 |---|---|---|
 | `slot-<n>.json`, `players/<UserId>.json`, `players/<UserId>/` | Save slots and per-player data | `save` (`SAVE_VERSION` 2) |
 | `user-id.txt` | The install's random `UserId` | `save` |
+| `player-key.p8` | The install's Ed25519 key (PKCS#8) that proves its `UserId` to secured servers | `net` (`identity.rs`) |
+| `player-keys/<UserId>.key` | A server's record of the first key that proved each `UserId` (hex) | `net` (`identity.rs`) |
 | `graphics.json` | The player's graphics settings | `player` |
 | `logs/latest.log` | Player log and crash message | `player::logs` |
 
