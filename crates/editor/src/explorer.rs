@@ -51,16 +51,16 @@ pub fn script_hover(class: ClassName) -> &'static str {
     match class {
         ClassName::ModuleScript => {
             "Make a new ModuleScript, code that other scripts load with \
-             require(game.ReplicatedStorage.Name), in ReplicatedStorage, with its .module.lua \
+             require(game.SharedStorage.Name), in SharedStorage, with its .module.lua \
              file in the project's scripts folder, and open it."
         }
         ClassName::LocalScript => {
             "Make a new ClientScript, which runs on the player's side (keyboard, camera), in \
-             StarterPlayerScripts, with its .client.lua file in the project's scripts folder, \
+             PlayerScripts, with its .client.lua file in the project's scripts folder, \
              and open it. Switch it between Code, Blocks and Graph at the top of its tab."
         }
         _ => {
-            "Make a new Script, which runs on the server, in ServerScriptService, with its \
+            "Make a new Script, which runs on the server, in ServerScripts, with its \
              .server.lua file in the project's scripts folder, and open it. Switch it between \
              Code, Blocks and Graph at the top of its tab."
         }
@@ -68,17 +68,17 @@ pub fn script_hover(class: ClassName) -> &'static str {
 }
 /// The hover text of Insert ▸ All Objects.
 const ALL_OBJECTS_HOVER: &str = "Everything that can be inserted. What doesn't belong in this row \
-     goes where it works instead, such as the Workspace, Lighting or ReplicatedStorage.";
+     goes where it works instead, such as the World, Lighting or SharedStorage.";
 /// The hover text of Insert ▸ RemoteEvent.
 const REMOTE_EVENT_HOVER: &str = "Make a NetworkEvent, for sending messages between Scripts and \
-     ClientScripts. It goes in ReplicatedStorage, where both can find it, unless a Model or \
+     ClientScripts. It goes in SharedStorage, where both can find it, unless a Model or \
      Folder is selected.";
 /// The hover text of Insert ▸ RemoteFunction, BindableEvent and BindableFunction.
 fn messenger_hover(class: ClassName) -> &'static str {
     match class {
         ClassName::RemoteFunction => {
             "Make a NetworkFunction: a ClientScript's InvokeServer waits for what the server's \
-             OnServerInvoke returns. It goes in ReplicatedStorage, unless a Model or Folder is \
+             OnServerInvoke returns. It goes in SharedStorage, unless a Model or Folder is \
              selected."
         }
         ClassName::BindableEvent => {
@@ -1493,9 +1493,7 @@ fn row_menu(
             "Save it as a prefab, with every model, texture, sound and clip it uses, in one \
              .axpkg file to import into another project.",
         )
-        .on_disabled_hover_text(
-            "Only parts, Models, Folders and UI in the Workspace can be exported.",
-        )
+        .on_disabled_hover_text("Only parts, Models, Folders and UI in the World can be exported.")
         .clicked()
     {
         chosen = Some(RowCommand::ExportPackage);
@@ -1683,7 +1681,7 @@ pub fn insert_hint(what: Insertable) -> String {
                 what.label().to_lowercase()
             );
         }
-        Insertable::Sound => "Insert a Sound into the selected part or the Workspace.",
+        Insertable::Sound => "Insert a Sound into the selected part or the World.",
         Insertable::SoundGroup => {
             "Insert a SoundGroup (an audio bus) into the selected SoundGroup or SoundService. \
              Set a Sound's SoundGroup to play it through one."
@@ -1791,7 +1789,7 @@ pub fn insert_hint(what: Insertable) -> String {
         }
         Insertable::Clouds => {
             "Insert Clouds into Lighting: a layer of cloud high in the sky, lit by the sun, \
-             whose shadows fall on the world. Workspace's GlobalWind carries them along."
+             whose shadows fall on the world. World's GlobalWind carries them along."
         }
         Insertable::OutlineEffect => {
             "Insert an OutlineEffect into Lighting: lines along the edges of everything solid, \
@@ -1807,7 +1805,7 @@ pub fn insert_hint(what: Insertable) -> String {
         Insertable::Weather => {
             "Insert Weather into Lighting: rain or snow falling around the camera, wetting \
              surfaces or covering their tops in snow. Changes ease in over its TransitionTime, \
-             and Workspace's GlobalWind blows the rain and snow."
+             and World's GlobalWind blows the rain and snow."
         }
         Insertable::Atmosphere => {
             "Insert an Atmosphere into Lighting: the sky is drawn as sunlight scattered by air, \
@@ -1835,7 +1833,7 @@ pub fn insert_hint(what: Insertable) -> String {
         Insertable::Effect => {
             "Insert an Effect: a change to an attribute, Health or Avatar property of the \
              Model it's in, at once, for a Duration or every Period. Keep it in \
-             ReplicatedStorage or ServerStorage as a template and put copies on with \
+             SharedStorage or ServerStorage as a template and put copies on with \
              model:ApplyEffect(effect)."
         }
         Insertable::DamageZone => {
@@ -1943,7 +1941,7 @@ pub fn insert_hint(what: Insertable) -> String {
         }
         Insertable::Camera => {
             "Insert a Camera where you're looking from: a named viewpoint a ClientScript cuts to \
-             with workspace.CurrentCamera.CFrame = viewpoint.CFrame. It isn't drawn in the game."
+             with workspace.CurrentCamera.Transform = viewpoint.Transform. It isn't drawn in the game."
         }
         Insertable::Attachment => {
             "Insert an Attachment in the selected part, at its middle: a point and direction on \
