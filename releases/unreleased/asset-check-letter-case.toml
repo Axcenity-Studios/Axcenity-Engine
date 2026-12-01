@@ -1,0 +1,5 @@
+category = "fix"
+subsystem = "editor"
+title = "Asset Check finds paths in the wrong letter case"
+details = "A reference like `assets/Models/Box.glb` for the file `assets/models/box.glb` loads on Windows and macOS but not on Linux, so a game made on one could miss the file on a Linux player or server. Asset Check now lists it as Wrong letter case on every system, its Use button writes the file's exact spelling, and Build Game reports it with the other asset problems."
+features = ["editor.asset-browser", "project.build-game"]

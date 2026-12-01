@@ -282,6 +282,7 @@ impl Row<'_> {
             FindingKind::BrokenDependency => (icons::LINK, palette.warning),
             FindingKind::UnusedFile => (icons::FILE_CODE, palette.text_weak),
             FindingKind::DuplicateFile => (icons::COPY, palette.text_weak),
+            FindingKind::WrongCase => (icons::WARNING, palette.warning),
         };
         let mut action = CheckAction::None;
         let mut tick = None;
