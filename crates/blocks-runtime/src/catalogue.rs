@@ -132,8 +132,8 @@ pub fn field_help(name: &str) -> Option<&'static str> {
         "follower" => "the SplineFollower, picked from the tree",
         "which" => "which end of the spline",
         "seat" => "the Seat, picked from the tree",
-        "prompt" => "the ProximityPrompt, picked from the tree",
-        "detector" => "the ClickDetector, picked from the tree",
+        "prompt" => "the InteractPrompt, picked from the tree",
+        "detector" => "the Clickable, picked from the tree",
         "command" => "the word typed in the Game Console",
         "help" => "the line the console's help shows for it",
         "code" => "Lua kept word for word",
@@ -166,7 +166,7 @@ pub fn field_help(name: &str) -> Option<&'static str> {
         "slot" => "the save slot's number or name",
         "checkpoint" => "the Checkpoint, picked from the tree",
         "level" => "the level's name",
-        "spawn" => "where characters appear (empty: a SpawnLocation)",
+        "spawn" => "where characters appear (empty: a SpawnPoint)",
         "port" => "the UDP port others join on",
         "address" => "the host's address and port, such as 192.168.1.20:47800",
         "owner" => "a Player, or nil for the server",
@@ -348,7 +348,7 @@ fn block_words(kind: &BlockKind) -> Words {
         ),
         B::WhenPlayerDies { .. } => (
             "When player dies",
-            "Runs whenever any player's character dies (Humanoid.Died). Outputs Player and Character.",
+            "Runs whenever any player's character dies (Avatar.Died). Outputs Player and Character.",
             "Increment the death counter and play a sound.",
         ),
         B::WhenChildAdded { .. } => (
@@ -498,12 +498,12 @@ fn block_words(kind: &BlockKind) -> Words {
         ),
         B::WhenPromptTriggered { .. } => (
             "When prompt triggered",
-            "Runs when the player uses the ProximityPrompt: presses its key, or holds it long enough.",
+            "Runs when the player uses the InteractPrompt: presses its key, or holds it long enough.",
             "Open a chest with \"Press E to open\".",
         ),
         B::WhenPartClicked { .. } => (
             "When part clicked",
-            "Runs when the ClickDetector's part is clicked.",
+            "Runs when the Clickable's part is clicked.",
             "Ring a doorbell when it's clicked.",
         ),
         B::WhenCommandRun { .. } => (
@@ -635,7 +635,7 @@ fn block_words(kind: &BlockKind) -> Words {
         B::WaitForChild { .. } => (
             "Wait for child",
             "Pauses until the object has a child with that name.",
-            "Wait for the character's Humanoid.",
+            "Wait for the character's Avatar.",
         ),
         B::DestroyAfter { .. } => (
             "Destroy after",
@@ -1532,7 +1532,7 @@ fn expression_words(
         E::ChildOf { .. } => (
             "Child of",
             "Finds a direct child with the given name (`FindFirstChild`), or nil.",
-            "Find \"Humanoid\" inside a character.",
+            "Find \"Avatar\" inside a character.",
             "an Instance, or nil",
         ),
         E::HasTag { .. } => (

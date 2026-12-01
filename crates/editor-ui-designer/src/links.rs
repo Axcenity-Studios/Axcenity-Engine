@@ -195,7 +195,7 @@ pub fn progress_snippets(
             format!(
                 "\n-- Keeps the bar showing the player's health as it changes.\n\
                  local character = game.Players.LocalPlayer.Character or game.Players.LocalPlayer.CharacterAdded:Wait()\n\
-                 {path}:Bind(character:WaitForChild(\"Humanoid\"), \"Health\", \"MaxHealth\")\n"
+                 {path}:Bind(character:WaitForChild(\"Avatar\"), \"Health\", \"MaxHealth\")\n"
             ),
             4,
         ),

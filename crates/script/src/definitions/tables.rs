@@ -995,7 +995,7 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
     },
     ValueType {
         class: "DialogueService",
-        doc: "Dialogues (`assets/dialogue/*.dialogue.json`, made in the Dialogue tab), from `game:GetService(\"DialogueService\")`. One runs at a time, for the local player: the dialogue box shows its lines and choices, and the character stands still. A ProximityPrompt with a `Dialogue` starts one with no script. Both sides share it.",
+        doc: "Dialogues (`assets/dialogue/*.dialogue.json`, made in the Dialogue tab), from `game:GetService(\"DialogueService\")`. One runs at a time, for the local player: the dialogue box shows its lines and choices, and the character stands still. An InteractPrompt with a `Dialogue` starts one with no script. Both sides share it.",
         fields: &[Field {
             name: "Active",
             ty: "boolean",
@@ -1343,7 +1343,7 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
         methods: &[
             Function {
                 name: "LoadLevel",
-                doc: "Puts the level `name` in place of the World, such as `LevelService:LoadLevel(\"Castle\", \"Gate\")`. The World's ScreenGuis and the players' characters stay; everything else in it is replaced, and the levels added with AddLevel go. Characters stand on the Instance called `spawnName` in the new level, or on one of their SpawnLocations. The loading screen shows, and LevelLoaded fires once it's in.",
+                doc: "Puts the level `name` in place of the World, such as `LevelService:LoadLevel(\"Castle\", \"Gate\")`. The World's ScreenGuis and the players' characters stay; everything else in it is replaced, and the levels added with AddLevel go. Characters stand on the Instance called `spawnName` in the new level, or on one of their SpawnPoints. The loading screen shows, and LevelLoaded fires once it's in.",
                 params: &[("name", "string"), ("spawnName", "string?")],
                 returns: "()",
             },
@@ -1513,7 +1513,7 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
             Field {
                 name: "MenuIsOpen",
                 ty: "boolean",
-                doc: "Set by a game menu's ClientScript while it's open (the templates' GameMenu does): the cursor is free and shown, the character stands still, ProximityPrompts, the hotbar, chat and leaderboard hide, and input reaches the game's scripts with gameProcessedEvent true. This device only; ClientScripts only.",
+                doc: "Set by a game menu's ClientScript while it's open (the templates' GameMenu does): the cursor is free and shown, the character stands still, InteractPrompts, the hotbar, chat and leaderboard hide, and input reaches the game's scripts with gameProcessedEvent true. This device only; ClientScripts only.",
             },
         ],
         operators: &[],
@@ -2337,9 +2337,9 @@ const CENTER_OF_MASS_DOC: &str =
 const CURRENT_PHYSICAL_DOC: &str = "The physical properties in use: `CustomPhysicalProperties`, or its Material's when that's nil. Read-only.";
 const PIVOT_TO_DOC: &str = "Moves and turns it so its pivot is at `target`. A Model's parts all move together and keep their places relative to each other.";
 
-const UNION_ASYNC_DOC: &str = "Joins the part and `parts` into one solid and returns it as a new UnionOperation (its Parent is nil), with this part's look and physics. NegateOperations among `parts` are cut out. The work runs in the background and the script waits for it. Parts, MeshParts and unions can be mixed, imported models with holes included; each face keeps its part's look. Errors, saying why, if a part's model can't be loaded. `options.CollisionFidelity` sets the union's.";
-const SUBTRACT_ASYNC_DOC: &str = "Cuts every one of `parts` out of the part and returns what's left as a new UnionOperation (its Parent is nil), with this part's look and physics: a crater where a ball was. The work runs in the background and the script waits for it. Errors, saying why, if a part isn't a closed solid or nothing is left. `options.CollisionFidelity` sets the union's.";
-const INTERSECT_ASYNC_DOC: &str = "Keeps only where the part and all of `parts` overlap, as a new UnionOperation (its Parent is nil), with this part's look and physics. The work runs in the background and the script waits for it. Errors, saying why, if a part isn't a closed solid or they don't overlap. `options.CollisionFidelity` sets the union's.";
+const UNION_ASYNC_DOC: &str = "Joins the part and `parts` into one solid and returns it as a new UnionPart (its Parent is nil), with this part's look and physics. CutterParts among `parts` are cut out. The work runs in the background and the script waits for it. Parts, MeshParts and unions can be mixed, imported models with holes included; each face keeps its part's look. Errors, saying why, if a part's model can't be loaded. `options.CollisionFidelity` sets the union's.";
+const SUBTRACT_ASYNC_DOC: &str = "Cuts every one of `parts` out of the part and returns what's left as a new UnionPart (its Parent is nil), with this part's look and physics: a crater where a ball was. The work runs in the background and the script waits for it. Errors, saying why, if a part isn't a closed solid or nothing is left. `options.CollisionFidelity` sets the union's.";
+const INTERSECT_ASYNC_DOC: &str = "Keeps only where the part and all of `parts` overlap, as a new UnionPart (its Parent is nil), with this part's look and physics. The work runs in the background and the script waits for it. Errors, saying why, if a part isn't a closed solid or they don't overlap. `options.CollisionFidelity` sets the union's.";
 
 pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
     (
@@ -2384,7 +2384,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
             name: "UnionAsync",
             doc: UNION_ASYNC_DOC,
             params: &[("parts", "{Instance}"), ("options", "{[string]: any}?")],
-            returns: "UnionOperation",
+            returns: "UnionPart",
         },
     ),
     (
@@ -2393,7 +2393,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
             name: "SubtractAsync",
             doc: SUBTRACT_ASYNC_DOC,
             params: &[("parts", "{Instance}"), ("options", "{[string]: any}?")],
-            returns: "UnionOperation",
+            returns: "UnionPart",
         },
     ),
     (
@@ -2402,7 +2402,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
             name: "IntersectAsync",
             doc: INTERSECT_ASYNC_DOC,
             params: &[("parts", "{Instance}"), ("options", "{[string]: any}?")],
-            returns: "UnionOperation",
+            returns: "UnionPart",
         },
     ),
     (
@@ -2411,7 +2411,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
             name: "UnionAsync",
             doc: UNION_ASYNC_DOC,
             params: &[("parts", "{Instance}"), ("options", "{[string]: any}?")],
-            returns: "UnionOperation",
+            returns: "UnionPart",
         },
     ),
     (
@@ -2420,7 +2420,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
             name: "SubtractAsync",
             doc: SUBTRACT_ASYNC_DOC,
             params: &[("parts", "{Instance}"), ("options", "{[string]: any}?")],
-            returns: "UnionOperation",
+            returns: "UnionPart",
         },
     ),
     (
@@ -2429,7 +2429,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
             name: "IntersectAsync",
             doc: INTERSECT_ASYNC_DOC,
             params: &[("parts", "{Instance}"), ("options", "{[string]: any}?")],
-            returns: "UnionOperation",
+            returns: "UnionPart",
         },
     ),
     (
@@ -2769,7 +2769,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         ClassName::Player,
         Function {
             name: "LoadCharacter",
-            doc: "Scripts only: gives the player a new character. The old one (if any) leaves the World, fires CharacterRemoving and is destroyed; a copy of the StarterCharacter stands on one of the player's team's SpawnLocations (or a Neutral one), chosen at random, with a ForceField for its Duration, and CharacterAdded fires. With no SpawnLocation it stands at the origin and Output warns.",
+            doc: "Scripts only: gives the player a new character. The old one (if any) leaves the World, fires CharacterRemoving and is destroyed; a copy of the StarterCharacter stands on one of the player's team's SpawnPoints (or a Neutral one), chosen at random, with a ForceField for its Duration, and CharacterAdded fires. With no SpawnPoint it stands at the origin and Output warns.",
             params: &[],
             returns: "()",
         },
@@ -2936,7 +2936,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         Function {
             name: "ApplyDescription",
             doc: "Makes the character look like `description`: its body takes the description's shape, the parts it wears are put on inside its `Body` (and those it no longer wears taken off), and its body sliders and material values are set. The character keeps a copy inside the Humanoid, which is applied again wherever the world is loaded or replicated. An item that can't be worn is left out with a warning. An error, changing nothing, if the Humanoid isn't in a character's Model, the character has no skinned `Body`, or the project's character library (`assets/characters/`) hasn't the description's base model.",
-            params: &[("description", "HumanoidDescription")],
+            params: &[("description", "AvatarLook")],
             returns: "()",
         },
     ),
@@ -2946,15 +2946,15 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
             name: "GetAppliedDescription",
             doc: "A new copy of the description the character has applied, with no Parent, or nil if it has none. Change it and call ApplyDescription to change the character.",
             params: &[],
-            returns: "HumanoidDescription?",
+            returns: "AvatarLook?",
         },
     ),
     (
         ClassName::Players,
         Function {
-            name: "CreateHumanoidModelFromDescription",
+            name: "CreateAvatarFromLook",
             doc: "A new character that looks like `description`, for an NPC or a preview: a copy of the game's StarterCharacter with the description applied. Its Parent is nil: name it, place it and put it in the World. An error if the game has no StarterCharacter (PlayerSetup's StarterCharacter names no prefab) or the description can't be applied.",
-            params: &[("description", "HumanoidDescription")],
+            params: &[("description", "AvatarLook")],
             returns: "Model",
         },
     ),
@@ -3315,7 +3315,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         ClassName::ProgressBar,
         Function {
             name: "Bind",
-            doc: "Makes the bar show a number property of `instance` and keep showing it as it changes, and with `maxProperty` take its MaxValue from another: `bar:Bind(humanoid, \"Health\", \"MaxHealth\")`, `bar:Bind(player.leaderstats.XP, \"Value\")`. It stops following whatever it followed before.",
+            doc: "Makes the bar show a number property of `instance` and keep showing it as it changes, and with `maxProperty` take its MaxValue from another: `bar:Bind(humanoid, \"Health\", \"MaxHealth\")`, `bar:Bind(player.scoreboard.XP, \"Value\")`. It stops following whatever it followed before.",
             params: &[
                 ("instance", "Instance"),
                 ("property", "string"),
@@ -3541,7 +3541,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         ClassName::Animator,
         Function {
             name: "SetTrajectory",
-            doc: "Says where the character means to go, for its predicted path (motion matching): `velocity` in units a second across the ground, and the way to face (the way it goes if left out). It stays until `ClearTrajectory`; until then a Humanoid doesn't set it from its controller.",
+            doc: "Says where the character means to go, for its predicted path (motion matching): `velocity` in units a second across the ground, and the way to face (the way it goes if left out). It stays until `ClearTrajectory`; until then an Avatar doesn't set it from its controller.",
             params: &[("velocity", "Vector3"), ("facing?", "Vector3")],
             returns: "()",
         },
@@ -3550,7 +3550,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         ClassName::Animator,
         Function {
             name: "ClearTrajectory",
-            doc: "Forgets the velocity `SetTrajectory` gave; a Humanoid's Animator follows its controller again.",
+            doc: "Forgets the velocity `SetTrajectory` gave; an Avatar's Animator follows its controller again.",
             params: &[],
             returns: "()",
         },

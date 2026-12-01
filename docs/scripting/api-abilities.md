@@ -28,7 +28,7 @@ An `Effect` is active while its Parent is a Model in the Workspace. Keep templat
 
 | Property | Does |
 |---|---|
-| `Attribute` | What it changes on its Model: a number property of its Health (`Health`, `MaxHealth`, `RegenRate`), else of its character controller (`WalkSpeed`, `JumpHeight`: the Humanoid's fields), else the Model's number attribute (a missing one counts as 0). Empty changes nothing (a tag-only effect, such as a stun). |
+| `Attribute` | What it changes on its Model: a number property of its Health (`Health`, `MaxHealth`, `RegenRate`), else of its character controller (`WalkSpeed`, `JumpHeight`: the Avatar's fields), else the Model's number attribute (a missing one counts as 0). Empty changes nothing (a tag-only effect, such as a stun). |
 | `Operation` | `Enum.EffectOperation.Add` or `Multiply`; each stack does it again. Adding below 0 to `Health` is `TakeDamage` (source: the Effect; Invulnerable and ForceFields apply), above 0 is `Heal`. |
 | `Amount` | What it adds or multiplies by. |
 | `Duration` | 0: instant, changes once and is destroyed. Above 0: lasts that long, then is destroyed. Below 0: until removed. |

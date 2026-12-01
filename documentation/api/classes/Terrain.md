@@ -222,7 +222,7 @@ Whether `position` is below the water's surface at rest there (GetWaterLevelAt),
 local ground = world.Terrain
 local head = script.Parent:WaitForChild("Head")
 while true do
-	head.Parent.Humanoid.WalkSpeed = if ground:IsUnderwater(head.Position) then 8 else 16
+	head.Parent.Avatar.WalkSpeed = if ground:IsUnderwater(head.Position) then 8 else 16
 	task.wait(0.25)
 end
 ```
