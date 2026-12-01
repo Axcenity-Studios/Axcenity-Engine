@@ -630,16 +630,19 @@ fn screen_point(lua: &Lua, point: mlua::Value) -> mlua::Result<(LuaVector3, bool
 
 impl UserData for LuaCamera {
     fn add_fields<F: UserDataFields<Self>>(fields: &mut F) {
-        fields.add_field_method_get("CFrame", |lua, _| cframe(lua));
-        fields.add_field_method_set("CFrame", |lua, _, value: mlua::Value| {
-            let cf = LuaCFrame::from_lua(value.clone(), lua).map_err(|_| {
-                mlua::Error::runtime(format!(
-                    "Camera.CFrame must be a CFrame, not a {}",
-                    type_name(lua, &value)
-                ))
-            })?;
-            set_cframe(lua, cf)
-        });
+        // `CFrame` is its old name (`renames::MEMBERS`).
+        for name in ["Transform", "CFrame"] {
+            fields.add_field_method_get(name, |lua, _| cframe(lua));
+            fields.add_field_method_set(name, |lua, _, value: mlua::Value| {
+                let cf = LuaCFrame::from_lua(value.clone(), lua).map_err(|_| {
+                    mlua::Error::runtime(format!(
+                        "Camera.Transform must be a Transform, not a {}",
+                        type_name(lua, &value)
+                    ))
+                })?;
+                set_cframe(lua, cf)
+            });
+        }
         fields.add_field_method_get("Position", |lua, _| Ok(LuaVector3(state(lua)?.position)));
         fields.add_field_method_set("Position", |lua, _, value: mlua::Value| {
             set_vector(lua, "Position", value, |state, v| state.position = v)
@@ -726,7 +729,7 @@ impl UserData for LuaCamera {
         fields.add_field_method_set("Focus", |lua, _, value: mlua::Value| {
             let cf = LuaCFrame::from_lua(value.clone(), lua).map_err(|_| {
                 mlua::Error::runtime(format!(
-                    "Camera.Focus must be a CFrame, not a {}",
+                    "Camera.Focus must be a Transform, not a {}",
                     type_name(lua, &value)
                 ))
             })?;
