@@ -133,7 +133,7 @@ pub(super) fn build_menu(app: &mut EditorApp) -> Menu {
     assert_eq!(
         app.world.get(gui).unwrap().property("ScaleMode"),
         Some(&Value::String("Scale".into())),
-        "a new ScreenGui scales with the screen"
+        "a new Screen scales with the screen"
     );
     let frame = drop_in(app, Insertable::Frame, gui, [440.0, 160.0]);
     act(
