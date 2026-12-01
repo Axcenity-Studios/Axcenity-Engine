@@ -35,7 +35,7 @@ use rustls::{
 };
 use serde::{Deserialize, Serialize};
 
-use crate::handshake::{Admission, GameInfo, Message, admit};
+use crate::handshake::{Admission, GameInfo, Message, admit, password_matches};
 
 /// How long a connect token may wait before it's used.
 pub const TOKEN_SECONDS: u64 = 30;
@@ -52,6 +52,14 @@ const MOST_AT_ONCE: usize = 64;
 /// This computer's own addresses aren't limited (bots and scale tests run
 /// many players from one).
 const TOKENS_PER_MINUTE: u32 = 30;
+/// Wrong passwords one address may try a minute, this computer's too;
+/// the next request in that minute is refused before the password is
+/// looked at (REM-P1-04, EA07-6).
+const WRONG_PASSWORDS_PER_MINUTE: u32 = 5;
+/// Token requests from one address answered at once, so one computer
+/// holding connections open can't use up [`MOST_AT_ONCE`] for everyone.
+/// This computer's own addresses aren't limited.
+const MOST_AT_ONCE_PER_ADDRESS: usize = 4;
 /// The name in the certificate; nobody checks it (the fingerprint is the
 /// identity).
 const CERT_NAME: &str = "axcenity-game-server";
@@ -248,7 +256,9 @@ impl TokenPort {
             port,
             rules,
             busy: AtomicUsize::new(0),
+            busy_from: Busy::default(),
             recent: Recent::default(),
+            wrong: Recent::default(),
             issued: issued.clone(),
             log: log.clone(),
         });
@@ -310,12 +320,11 @@ impl TokenHandle {
     /// thread; false when too many are being answered already.
     pub(crate) fn answer(&self, stream: TcpStream, from: SocketAddr) -> bool {
         let issuer = &self.0;
-        if issuer.busy.fetch_add(1, Ordering::Relaxed) >= MOST_AT_ONCE {
-            issuer.busy.fetch_sub(1, Ordering::Relaxed);
+        if !issuer.enter(from.ip()) {
             return false;
         }
         let _ = answer(stream, from, issuer);
-        issuer.busy.fetch_sub(1, Ordering::Relaxed);
+        issuer.leave(from.ip());
         true
     }
 
@@ -330,7 +339,12 @@ struct Issuer {
     port: u16,
     rules: TokenRules,
     busy: AtomicUsize,
+    /// Requests being answered from each address.
+    busy_from: Busy,
+    /// Tokens asked for by each address this minute, refusals included.
     recent: Recent,
+    /// Wrong passwords from each address this minute.
+    wrong: Recent,
     issued: Arc<AtomicUsize>,
     log: Arc<Mutex<Vec<String>>>,
 }
@@ -339,19 +353,18 @@ fn accept(listener: TcpListener, issuer: Arc<Issuer>, stop: Arc<AtomicBool>) {
     while !stop.load(Ordering::Relaxed) {
         match listener.accept() {
             Ok((stream, from)) => {
-                if issuer.busy.load(Ordering::Relaxed) >= MOST_AT_ONCE {
+                if !issuer.enter(from.ip()) {
                     continue;
                 }
-                issuer.busy.fetch_add(1, Ordering::Relaxed);
                 let mine = issuer.clone();
                 let spawned = std::thread::Builder::new()
                     .name("token request".to_owned())
                     .spawn(move || {
                         let _ = answer(stream, from, &mine);
-                        mine.busy.fetch_sub(1, Ordering::Relaxed);
+                        mine.leave(from.ip());
                     });
                 if spawned.is_err() {
-                    issuer.busy.fetch_sub(1, Ordering::Relaxed);
+                    issuer.leave(from.ip());
                 }
             }
             Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
@@ -410,15 +423,29 @@ impl Issuer {
             players: 0,
             max_players: 1,
         };
-        if let Err(refusal) = admit(Some(&hello), &admission) {
-            self.note(format!("Token port {}", refusal.for_host));
-            return refused(refusal.to_player);
-        }
-        if !self.recent.allow(from, Instant::now()) {
+        // Every request counts, refused ones too, and the limits come
+        // before the password is looked at, so guessing it is slow.
+        let now = Instant::now();
+        if !self.recent.allow(from, now) {
             self.note(format!(
                 "Token port refused {from}: more than {TOKENS_PER_MINUTE} tokens in a minute"
             ));
             return refused("Too many joins from your address: wait a minute.".to_owned());
+        }
+        if self.wrong.count(from, now) >= WRONG_PASSWORDS_PER_MINUTE {
+            self.note(format!(
+                "Token port refused {from}: {WRONG_PASSWORDS_PER_MINUTE} wrong passwords in a minute"
+            ));
+            return refused(
+                "Too many wrong passwords from your address: wait a minute.".to_owned(),
+            );
+        }
+        if let Err(refusal) = admit(Some(&hello), &admission) {
+            if !password_matches(admission.password, request.password.as_deref()) {
+                self.wrong.add(from, now);
+            }
+            self.note(format!("Token port {}", refusal.for_host));
+            return refused(refusal.to_player);
         }
         let mut client_id = [0u8; 8];
         if SystemRandom::new().fill(&mut client_id).is_err() {
@@ -452,6 +479,65 @@ impl Issuer {
             log.push(line);
         }
     }
+
+    /// Starts answering a request from `from`: false when too many are
+    /// being answered, from anywhere or from that address.
+    fn enter(&self, from: IpAddr) -> bool {
+        if self.busy.fetch_add(1, Ordering::Relaxed) >= MOST_AT_ONCE {
+            self.busy.fetch_sub(1, Ordering::Relaxed);
+            return false;
+        }
+        if !self.busy_from.enter(from) {
+            self.busy.fetch_sub(1, Ordering::Relaxed);
+            return false;
+        }
+        true
+    }
+
+    /// Done answering a request from `from`.
+    fn leave(&self, from: IpAddr) {
+        self.busy_from.leave(from);
+        self.busy.fetch_sub(1, Ordering::Relaxed);
+    }
+}
+
+/// Token requests being answered from each address.
+#[derive(Default)]
+pub(crate) struct Busy(Mutex<HashMap<IpAddr, usize>>);
+
+impl Busy {
+    /// Counts one more request from `from`: false (not counted) when it
+    /// has [`MOST_AT_ONCE_PER_ADDRESS`] already. Loopback addresses always
+    /// may (bots and scale tests).
+    pub(crate) fn enter(&self, from: IpAddr) -> bool {
+        if from.is_loopback() {
+            return true;
+        }
+        let Ok(mut busy) = self.0.lock() else {
+            return false;
+        };
+        let count = busy.entry(from).or_insert(0);
+        if *count >= MOST_AT_ONCE_PER_ADDRESS {
+            return false;
+        }
+        *count += 1;
+        true
+    }
+
+    /// One request from `from` is done.
+    pub(crate) fn leave(&self, from: IpAddr) {
+        if from.is_loopback() {
+            return;
+        }
+        if let Ok(mut busy) = self.0.lock()
+            && let Some(count) = busy.get_mut(&from)
+        {
+            *count = count.saturating_sub(1);
+            if *count == 0 {
+                busy.remove(&from);
+            }
+        }
+    }
 }
 
 /// Tokens each address got this minute, and when its minute began.
@@ -462,16 +548,29 @@ impl Recent {
     /// Counts a token for `from` at `now`: false when it has had its
     /// minute's. Loopback addresses always may.
     pub(crate) fn allow(&self, from: IpAddr, now: Instant) -> bool {
-        if from.is_loopback() {
-            return true;
-        }
+        from.is_loopback() || self.add(from, now) <= TOKENS_PER_MINUTE
+    }
+
+    /// Counts one for `from` at `now`, and returns its count this minute.
+    pub(crate) fn add(&self, from: IpAddr, now: Instant) -> u32 {
         let Ok(mut recent) = self.0.lock() else {
-            return false;
+            return u32::MAX;
         };
         recent.retain(|_, (_, since)| now.duration_since(*since) < Duration::from_secs(60));
         let (count, _) = recent.entry(from).or_insert((0, now));
-        *count += 1;
-        *count <= TOKENS_PER_MINUTE
+        *count = count.saturating_add(1);
+        *count
+    }
+
+    /// The count of `from` this minute, at `now`.
+    pub(crate) fn count(&self, from: IpAddr, now: Instant) -> u32 {
+        let Ok(recent) = self.0.lock() else {
+            return u32::MAX;
+        };
+        recent
+            .get(&from)
+            .filter(|(_, since)| now.duration_since(*since) < Duration::from_secs(60))
+            .map_or(0, |(count, _)| *count)
     }
 }
 
