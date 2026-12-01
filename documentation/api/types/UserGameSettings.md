@@ -4,7 +4,7 @@ description: "This computer's graphics settings, from game:GetService(\"UserGame
 
 # UserGameSettings
 
-This computer's graphics settings, from `game:GetService("UserGameSettings")`, for a settings menu. `GraphicsQuality` picks a preset, and each other field overrides one of its values; reading a field gives the value chosen (its override, or the preset's), and setting it to nil goes back to the preset's. Changing the preset keeps the overrides. Saved on this computer by the player (never in the game); in the editor's Play they start from the editor's Graphics settings and are put back at Stop. The GPU may draw less than was chosen: the player's log and the editor's Settings say why. LocalScripts only.
+This computer's graphics settings, from `game:GetService("UserGameSettings")`, for a settings menu. `GraphicsQuality` picks a preset, and each other field overrides one of its values; reading a field gives the value chosen (its override, or the preset's), and setting it to nil goes back to the preset's. Changing the preset keeps the overrides. Saved on this computer by the player (never in the game); in the editor's Play they start from the editor's Graphics settings and are put back at Stop. The GPU may draw less than was chosen: the player's log and the editor's Settings say why. ClientScripts only.
 
 ### Properties
 
@@ -17,7 +17,7 @@ UserGameSettings.GraphicsQuality: EnumGraphicsQuality
 The preset: Low, Medium, High or Ultra, or Automatic (High, or Low on a computer without a graphics card).
 
 ```lua
--- In a LocalScript: this player's own graphics.
+-- In a ClientScript: this player's own graphics.
 local settings = game:GetService("UserGameSettings")
 settings.GraphicsQuality = Enum.GraphicsQuality.High
 settings.ShadowLOD = true
