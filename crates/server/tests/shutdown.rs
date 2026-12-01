@@ -243,3 +243,50 @@ fn log_format_json_prints_one_object_a_line_with_joins_by_player() {
     );
     let _ = std::fs::remove_dir_all(&folder);
 }
+
+#[test]
+fn kick_typed_on_the_console_ends_that_players_game_with_the_reason() {
+    let (folder, game, saves) = visits_game("kick");
+    let mut server = server_with(&game, 0, &[], &[("AXCENITY_SAVE_DIR", saves.as_path())]);
+    let report = folder.join("bots.jsonl");
+    let _bots = bots(
+        &game,
+        server.port,
+        &report,
+        &[
+            "--count",
+            "1",
+            "--seconds",
+            "30",
+            "--idle",
+            "--user-id",
+            "9400",
+        ],
+    );
+    server.wait_for("Bot1 visit 1", 30);
+    let mut input = server.process.0.stdin.take().unwrap();
+    writeln!(input, "kick nobody").unwrap();
+    server.wait_for("Nobody called `nobody` is connected.", 10);
+    writeln!(input, "say Restarting soon").unwrap();
+    server.wait_for("Said: Restarting soon", 10);
+    writeln!(input, "kick bot1 testing the console").unwrap();
+    server.wait_for_all(&["Kicking bot1", "Kicked Bot1: testing the console"], 10);
+    let start = Instant::now();
+    loop {
+        let ended = json_lines(&report)
+            .last()
+            .and_then(|line| line["ended"]["testing the console"].as_u64());
+        if ended == Some(1) {
+            break;
+        }
+        assert!(
+            start.elapsed() < Duration::from_secs(10),
+            "{:?}",
+            json_lines(&report).last()
+        );
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    writeln!(input, "quit").unwrap();
+    assert!(exits(&mut server, 10).success());
+    let _ = std::fs::remove_dir_all(&folder);
+}
