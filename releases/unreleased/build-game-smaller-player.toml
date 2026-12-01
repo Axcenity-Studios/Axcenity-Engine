@@ -1,0 +1,5 @@
+category = "fix"
+subsystem = "build"
+title = "Built games are much smaller, and no longer report a false look-at error while loading"
+details = "Build Game from the engine's source tree now compiles the game's player without debug info, so the program players get is about a quarter of the size it was (83 MB instead of 345 MB on Linux). A character with an IKControl no longer reports that it 'only works in a MeshPart with a skeleton' while its model is still loading in a built game. The editor's --help shows that --target takes a list or all."
+features = ["project.build-game"]
