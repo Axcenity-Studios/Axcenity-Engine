@@ -293,7 +293,7 @@ fn a_dropped_ui_element_prefab_goes_into_the_ui_or_a_new_screengui() {
     assert_eq!(
         app.world.get(workspace).unwrap().children().len(),
         before,
-        "the copy and its ScreenGui go in one step"
+        "the copy and its Screen go in one step"
     );
 
     // Dropped over a Frame in a ScreenGui, it goes into that Frame.
