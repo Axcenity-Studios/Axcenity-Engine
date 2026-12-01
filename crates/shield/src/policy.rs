@@ -369,11 +369,11 @@ impl Default for EvidencePolicy {
     }
 }
 
-/// What a session must have before players may join. Enforced from
-/// Phase 3; until then [`Policy::unenforced`] lists them.
+/// What a session must have before players may join (enforced since
+/// Phase 3: [`Requirements::check_join`](crate::hosting)).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Requirements {
-    /// Refuse unsecured joins (except on a LAN, decided in Phase 3).
+    /// Refuse unsecured joins from outside the local network.
     pub secure_connections: bool,
     /// Refuse players whose identity nothing proved.
     pub verified_identity: bool,
@@ -572,21 +572,10 @@ impl Policy {
         self.rules.get(name).is_none_or(|setting| setting.enabled)
     }
 
-    /// The requirements this policy asks for that this version of Shield
-    /// doesn't enforce yet, in words, for hosts to log: a policy never
-    /// claims more than it does.
-    pub fn unenforced(&self) -> Vec<&'static str> {
-        let mut out = Vec::new();
-        if self.requirements.secure_connections {
-            out.push("refusing unsecured joins (Shield Phase 3)");
-        }
-        if self.requirements.verified_identity {
-            out.push("refusing unverified players (Shield Phase 3)");
-        }
-        if self.requirements.server_moved_characters {
-            out.push("requiring server-moved characters (Shield Phase 3)");
-        }
-        out
+    /// What this policy's requirements make a host do, in words, for
+    /// its log (Phase 3 enforces them all).
+    pub fn requirements_in_words(&self) -> Vec<&'static str> {
+        self.requirements.in_words()
     }
 
     /// Checks every value; [`Policy::parse`] does it for files, and a

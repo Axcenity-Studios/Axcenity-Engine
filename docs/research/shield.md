@@ -340,7 +340,7 @@ Each has my recommendation. Q1 and Q2 change what the brief delivers, so they we
 Phase 1 landed as planned: the `shield` crate, `net` reading its budgets and kick count from the policy and reporting every flag, and `shield.json` packed with a game and read by the dedicated server, the player and the editor's Play. What it does now: `docs/architecture/shield.md`. Differences from section 7:
 
 - `TELEPORT_DISTANCE`, the speed tolerance and strikes stay constants in `net::movement`: Phase 2 moves them into the policy with the movement rules that use them, and with tests that change them.
-- Enhanced and Strict profiles parse and validate, but their `requirements` aren't enforced until Phase 3. A host that loads one logs each requirement it doesn't enforce yet.
+- Enhanced and Strict profiles parse and validate, but their `requirements` aren't enforced until Phase 3 (section 10e). A host that loads one logs each requirement it doesn't enforce yet.
 - The engine's own checks report with `Shield::report` (they need the World and physics); `Shield::check` and registered rules are for game and later Shield rules.
 - Rule names in a policy that no rule has are listed by `Shield::settings_for_unknown_rules`; hosts don't warn about them yet, since no game rules can register before Phase 8.
 
@@ -380,6 +380,19 @@ Item and currency ledger checks. What it does now: `docs/architecture/shield.md`
 - `axcenity-bots --cheat forge` fires every NetworkEvent in SharedStorage with a million and the first Tool it holds. On a game that believes both, it's held back and kicked within seconds, while honest bots are untouched.
 - Cost: with no `ledger`, one emptiness check a frame. With one, a lookup per player and currency, and a walk of each player's and character's descendants for items.
 - Not done: copies outside players' hands; a currency kept somewhere other than the two places above; trades between two players checked as one exchange (each side's balance is checked on its own).
+
+## 10e. Phase 3 as built (2026-12-01)
+
+Hosting requirements: the `requirements` that Enhanced and Strict carried since Phase 1 are enforced. What it does now: `docs/architecture/shield.md` ("Hosting requirements").
+
+- The decision is pure (`Requirements::check_join` on `JoinFacts { link, verified }`), so every case is tested without sockets. `net::transport::Server::link_of` says how a connection came: Steam, the host's own process, secured (directly or relayed, both with a token), or unsecured from the local network or further.
+- The check runs in `Host::greet`, after `identity::identify` and before a stale connection is dropped or the Welcome is sent, so a refused player never touches the game or another player's session.
+- A relayed player's address is private (`fd61:7872::/32`) but stands for anyone, so it's the internet, not the local network.
+- The host's own process always joins, so editor Play and `--host` keep working under Strict.
+- `server_moved_characters` sets `Players.CharacterAuthority` rather than refusing a game that doesn't, since MP6a's server movement already exists and needs nothing else from the game.
+- Refusals are Info evidence with outcome Rejected: kept for the host, never a step towards a kick.
+- The "not enforced" log line from Phase 1 is gone; a host now logs what its profile requires, and an unsecured host warns when its profile will refuse players.
+- Not done here: the two-computer Steam check (PC and Mac). Listen-server limits beyond these requirements (a host can still change its own world) stay a documented limit of player hosting.
 
 ## 11. Limitations Shield will document
 

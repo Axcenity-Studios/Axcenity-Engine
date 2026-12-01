@@ -40,7 +40,7 @@ fn server_running(server: &str, saves: Option<PathBuf>) -> (Device, Client) {
 }
 
 /// A player's device running `client` as its LocalScript.
-fn player_running(link: Client, user_id: f64, client: &str) -> Device {
+pub(crate) fn player_running(link: Client, user_id: f64, client: &str) -> Device {
     let castle = castle();
     let mut world = castle.world;
     let mut scripts = ScriptRuntime::new();
@@ -460,7 +460,7 @@ fn every_flag_is_kept_as_shield_evidence_with_its_rule_and_player() {
 }
 
 #[test]
-fn a_profile_asking_for_more_than_phase_1_does_says_so_in_the_log() {
+fn a_strict_profile_says_what_it_does_and_in_process_players_stay() {
     let (mut server, mut players) = game(COUNTING_SERVER, SPAM_CLIENT, &[1.0], None);
     server
         .network
@@ -469,11 +469,16 @@ fn a_profile_asking_for_more_than_phase_1_does_says_so_in_the_log() {
     assert!(
         saw(
             &server,
-            "Shield's Strict profile asks for refusing unverified players"
+            "Shield's Strict profile: refusing unsecured joins from outside the local network, refusing players whose identity nothing proved"
         ),
         "{:?}",
         server.output
     );
+    // Players in the host's process are the host's word: never refused.
+    let late = server.network.connect_loopback().unwrap();
+    let mut joined = vec![crate::multiplayer_tests::player_running(late, 2.0, "")];
+    frames(&mut server, &mut joined, 10);
+    assert!(joined[0].network.is_joined(), "{:?}", server.output);
 }
 
 // ---- Shield Phase 2b: NetworkEvent and NetworkFunction schemas ----------
