@@ -295,7 +295,7 @@ Rasterized at 2560 × 1440 (`52f3fe0`), frames a second, Axcenity / Unity / Unre
 | windmill | 183 | 178 | 120 |
 | tour | 142 | 152 | 131 |
 
-Axcenity is 12 to 14% slower than on 2026-11-29: the hero's GPU time is 1.00 ms more. Of that, the camera reflection probe is 0.4 ms (resting while still: #579), RP1 grounding 0.20, RP6 aerial 0.17, and about 0.22 is not yet split.
+Axcenity is 12 to 14% slower than on 2026-11-29: the hero's GPU time is 1.00 ms more. Of that, the camera reflection probe is 0.4 ms (resting while still, #579: 0.45 → 0.08 ms, hero 125.3 → 131.0 FPS), RP1 grounding 0.20, RP6 aerial 0.17, and about 0.22 is not yet split.
 
 Ray traced against Unreal 5.9's own ray traced build, with the configs matched feature by feature. GPU ms, the mean of five still views:
 
