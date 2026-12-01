@@ -32,7 +32,7 @@ const SERVICES: [&str; 16] = [
     "SaveService",
     "LevelService",
     "NetworkService",
-    "TextChatService",
+    "ChatService",
     "LocalizationService",
     "Lighting",
     "UserGameSettings",
@@ -288,7 +288,7 @@ fn used_by(script: &BlockScript) -> (BTreeSet<String>, BTreeSet<String>) {
             BlockKind::SendChatMessage { .. }
             | BlockKind::ShowSystemMessage { .. }
             | BlockKind::WhenChatMessageReceived { .. } => {
-                services.insert("TextChatService".to_owned());
+                services.insert("ChatService".to_owned());
             }
             BlockKind::ForEachRow { .. } => {
                 services.insert("DataService".to_owned());
@@ -723,7 +723,7 @@ impl<'a> Converter<'a> {
                 }
                 Some(Block::new(BlockKind::WhenConnectionFails { body }))
             }
-            "MessageReceived" if self.is_service(object, "TextChatService") => {
+            "MessageReceived" if self.is_service(object, "ChatService") => {
                 let function = self.handler(handler, 1)?;
                 let body = self.body(&function.body, Scope::default());
                 if function
@@ -1956,12 +1956,12 @@ impl<'a> Converter<'a> {
         }
     }
 
-    /// `TextChatService:SendMessage(text)` and `DisplaySystemMessage(text)`.
+    /// `ChatService:SendMessage(text)` and `DisplaySystemMessage(text)`.
     fn chat_call(&self, call: &Expr, scope: Scope) -> Option<BlockKind> {
         let ExprKind::Method(object, method, args) = &call.kind else {
             return None;
         };
-        if !self.is_service(object, "TextChatService") {
+        if !self.is_service(object, "ChatService") {
             return None;
         }
         Some(match (method.as_str(), args.as_slice()) {

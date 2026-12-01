@@ -144,7 +144,7 @@ fn a_loading_bars_track_steps_code_goes_in_the_screen_guis_script() {
     let source = std::fs::read_to_string(folder.join(&made)).unwrap();
     assert!(
         source.contains(&format!(
-            "local loading = workspace.{gui_name}.Loading.Bar:Track({{\"Map\", \"Sounds\", \"Players\"}}, workspace.{gui_name}.Loading.Status)"
+            "local loading = world.{gui_name}.Loading.Bar:Track({{\"Map\", \"Sounds\", \"Players\"}}, world.{gui_name}.Loading.Status)"
         )),
         "{source}"
     );
