@@ -64,7 +64,10 @@ pub fn parse_input_map(text: &str) -> Result<InputMap, String> {
             inputs,
         });
     }
-    Ok(InputMap { actions })
+    Ok(InputMap {
+        actions,
+        look: Default::default(),
+    })
 }
 
 /// An input map's text, the same for the same map.
