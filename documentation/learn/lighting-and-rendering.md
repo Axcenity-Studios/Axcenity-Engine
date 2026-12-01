@@ -52,7 +52,7 @@ The second number is how many seconds it takes. Calling it again part way takes 
 
 ## Particles
 
-A **ParticleEmitter** in a part gives off particles (fire, smoke, sparks). The **Emission** tool (**P**) adds emitters set up as common effects and shows a burst. Emitters show while you edit, not only during Play. The wind (Workspace's **GlobalWind**) can blow them.
+A **ParticleEmitter** in a part gives off particles (fire, smoke, sparks). The **Emission** tool (**P**) adds emitters set up as common effects and shows a burst. Emitters show while you edit, not only during Play. The wind (World's **GlobalWind**) can blow them.
 
 ## Graphics quality
 
