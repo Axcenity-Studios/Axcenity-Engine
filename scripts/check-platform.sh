@@ -12,6 +12,11 @@
 set -u
 cd "$(dirname "$0")/.."
 
+# GPU tests fail instead of skipping when they find no graphics adapter
+# (EA08-3). On a machine with no GPU and no Mesa lavapipe, run with
+# AXCENITY_REQUIRE_GPU=0.
+export AXCENITY_REQUIRE_GPU="${AXCENITY_REQUIRE_GPU:-1}"
+
 os="$(uname -s | tr '[:upper:]' '[:lower:]')"
 summary="target/platform-check-$os.txt"
 results=()
@@ -82,6 +87,7 @@ step "axcenity-server with no display" headless_server
 mkdir -p target
 {
     echo "Platform check on $(uname -sm), commit $(git rev-parse --short HEAD 2>/dev/null), $(date)"
+    echo "GPU tests required: AXCENITY_REQUIRE_GPU=$AXCENITY_REQUIRE_GPU"
     printf '%s\n' "${results[@]}"
 } | tee "$summary"
 echo "Saved to $summary"
