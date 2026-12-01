@@ -50,7 +50,7 @@
 //!   and cameras, by name, separated by `,` (from [`LIGHTS`] and
 //!   [`MORE_LIGHTS`]: `studio`, `hard`, `warm`, `cool`, `outdoor`; from
 //!   [`VIEWS`] and [`MORE_VIEWS`]: the six above and `face-three-quarter`,
-//!   `face-side`, `skin-close`, `hand`, `far`, `farther`; from [`HAIR_VIEWS`], R6: `hair-back`,
+//!   `face-side`, `skin-close`, `hand`, `chest`, `hips`, `far`, `farther`; from [`HAIR_VIEWS`], R6: `hair-back`,
 //!   `hair-top`, `hair-hairline`, `hair-temple`, `hair-crown`,
 //!   `hair-nape`). The sheet has a row per light and a column per view,
 //!   as before.
@@ -227,7 +227,7 @@ fn head_lift(world: &World, assets: &Assets, animators: &Animators) -> f32 {
 /// Cameras beside [`VIEWS`] (refinement R1, brief §17.2's face and skin
 /// tests), drawn only when named (`AXCENITY_CAPTURE_VIEWS`) or by a suite,
 /// so the default run and its sheet stay as they were.
-pub(crate) const MORE_VIEWS: [View; 6] = [
+pub(crate) const MORE_VIEWS: [View; 8] = [
     // The whole character from three and from six times `front`'s
     // distance: about a third and a sixth of the picture's height, where
     // a part is small enough on screen to be drawn from a simpler copy if
@@ -275,6 +275,21 @@ pub(crate) const MORE_VIEWS: [View; 6] = [
         name: "hand",
         eye: [-1.6, 2.95, -2.0],
         target: [-0.75, 2.65, 0.0],
+        fov: 30.0,
+    },
+    // The chest and the hips from the front, for underwear and how tops
+    // and bottoms sit (2026-11-30: the bralette showed the nipples
+    // through it, and the briefs stood off the hips).
+    View {
+        name: "chest",
+        eye: [0.0, 3.4, -2.6],
+        target: [0.0, 3.35, 0.0],
+        fov: 30.0,
+    },
+    View {
+        name: "hips",
+        eye: [0.0, 2.4, -2.8],
+        target: [0.0, 2.35, 0.0],
         fov: 30.0,
     },
 ];
