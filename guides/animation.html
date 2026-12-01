@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>The Animation tab: keyframes and curves · Axcenity Guides</title>
+  <meta name="description" content="A beginner&#x27;s guide to animating anything in Axcenity: the pieces (clips, Animations, Animators), the Animation tab, keyframes, the dope sheet, curves, events, playing clips from scripts and cleaning up motion.">
+  <link rel="stylesheet" href="guides.css">
+</head>
+<body>
+<header class="guide-site">
+  <a href="index.html">Axcenity Guides</a>
+  <span>Axcenity Engine is in alpha: things move fast.</span>
+</header>
+<main class="guide-main">
+  <article id="docs-article" class="docs-article" aria-labelledby="docs-title">
+    <nav class="docs-crumbs" aria-label="Breadcrumbs">
+      <ol>
+        <li><a href="index.html">Guides</a></li>
+        <li>Animation</li>
+        <li aria-current="page">The Animation tab: keyframes and curves</li>
+      </ol>
+    </nav>
+    <h1 id="docs-title" class="headline">The Animation tab: keyframes and curves</h1>
+    <p class="guide-lede">Doors that swing, platforms that slide, buttons that pulse and characters that walk are all made the same way: keys on a timeline, saved in a clip. This guide explains the pieces and walks you through your first animation.</p>
+    <ul class="guide-meta">
+      <li>Time: <strong>30 minutes</strong></li>
+      <li>Level: <strong>Beginner</strong></li>
+      <li>Sample to open: <strong>door, animation</strong></li>
+    </ul>
+    <nav class="guide-toc" aria-labelledby="toc-title">
+      <h2 id="toc-title">On this page</h2>
+      <ol>
+        <li><a href="#the-four-pieces">The four pieces</a></li>
+        <li><a href="#open-the-animation-tab">Open the Animation tab</a></li>
+        <li><a href="#your-first-animation-a-door-that-rises">Your first animation: a door that rises</a></li>
+        <li><a href="#a-tour-of-the-tab">A tour of the tab</a></li>
+        <li><a href="#record-key-selected-and-add-track">Record, Key selected and Add track</a></li>
+        <li><a href="#editing-keys-in-the-dope-sheet">Editing keys in the dope sheet</a></li>
+        <li><a href="#curves-shaping-the-motion">Curves: shaping the motion</a></li>
+        <li><a href="#events-telling-scripts-now">Events: telling scripts &quot;now!&quot;</a></li>
+        <li><a href="#playing-clips-from-a-script">Playing clips from a script</a></li>
+        <li><a href="#animating-ui">Animating UI</a></li>
+        <li><a href="#cleaning-up-motion">Cleaning up motion</a></li>
+        <li><a href="#common-problems">Common problems</a></li>
+        <li><a href="#where-to-go-next">Where to go next</a></li>
+      </ol>
+    </nav>
+    <div class="doc-prose">
+<h2 id="the-four-pieces">The four pieces<a class="doc-anchor" href="#the-four-pieces" aria-label="Link to this section">#</a></h2>
+<p>Animation in Axcenity is built from four pieces. Once these click, every animation tool makes sense.</p>
+<dl class="guide-terms">
+  <dt>Key (keyframe)</dt><dd>A value at a moment: "at 0 seconds the door is at height 2; at 1.5 seconds it's at height 8". The engine fills in the frames between keys.</dd>
+  <dt>Clip</dt><dd>A file of keys over time, such as <code>assets/animations/Door/Door.anim.json</code>. A <strong>keyed</strong> clip holds keys you set; a <strong>linked</strong> clip plays a take from an imported model (a walk made in Blender, say).</dd>
+  <dt>Animation</dt><dd>An object that plays one clip on its parent. Properties: <strong>Clip</strong>, <strong>AutoPlay</strong>, <strong>Looped</strong>, <strong>Speed</strong>.</dd>
+  <dt>Animator</dt><dd>An object that runs the animations on its parent. With a <strong>state machine</strong> it also decides which clip plays when (idle, walk, run). See <a href="state-machines.html">State machines</a>.</dd>
+</dl>
+<p>The same tools animate two kinds of things: <strong>any object's properties</strong> (a door's Position, a light's Brightness, a button's colour) and <strong>skeletons</strong> (a character's bones). This guide starts with properties; <a href="rigging-and-ik.html">Bones, IK and retargeting</a> covers skeletons.</p>
+
+<h2 id="open-the-animation-tab">Open the Animation tab<a class="doc-anchor" href="#open-the-animation-tab" aria-label="Link to this section">#</a></h2>
+<p>The <strong>Animation</strong> tab sits beside the Scene (or <strong>View ▸ Panels</strong>). It <strong>follows your selection</strong>: select something in the Explorer and the tab shows what that object can animate. With nothing animated yet, it offers to start.</p>
+
+<figure class="doc-figure guide-wide">
+  <a href="images/animation/empty.webp"><img src="images/animation/empty.webp" alt="The door sample with the Pad part selected and the Animation tab open, offering an Animate button for an object that has no Animator yet." width="1600" height="900" loading="lazy"></a>
+  <figcaption class="doc-caption"><span class="doc-caption-label">Engine capture</span> Select an object with no animation and the tab offers Animate.</figcaption>
+</figure>
+
+<h2 id="your-first-animation-a-door-that-rises">Your first animation: a door that rises<a class="doc-anchor" href="#your-first-animation-a-door-that-rises" aria-label="Link to this section">#</a></h2>
+<p>Open the <strong>door</strong> sample. Its Door is already animated, so you can compare with it. Let's animate the <strong>Pad</strong> ourselves.</p>
+<ol class="guide-steps">
+  <li><strong>Select</strong> the part you want to move, in the Explorer or the Scene.</li>
+  <li>Press <strong>Animate</strong> (on the empty Animation tab, at the top of Properties, or in the Explorer's right-click menu). In one undo step this adds an Animator, a keyed clip named after the object, and an Animation that plays it. The tab opens on the new clip.</li>
+  <li>The <strong>preview</strong> shows a <em>copy</em> of your object. Changes here don't move the real one until you save, so experiment freely.</li>
+  <li>With the playhead at <strong>0</strong>, press <strong>Key selected</strong> (<kbd>K</kbd>). A diamond appears in the dope sheet: the start position is keyed.</li>
+  <li>Click on the timeline at <strong>1.5 s</strong> to move the playhead there. Turn on <strong>Record</strong>, then move the copy up with the Move handle. Record sets a key at the playhead for every change.</li>
+  <li>Press <kbd>Space</kbd> to play. The part rises between your two keys. Save with <kbd>Ctrl</kbd>+<kbd>S</kbd>.</li>
+  <li>Select the <strong>Animation</strong> under the Animator in the Explorer and tick <strong>AutoPlay</strong> (and <strong>Looped</strong> if it should repeat). Press <strong>Play</strong> to see it in the game.</li>
+</ol>
+
+<figure class="doc-figure guide-wide">
+  <a href="images/animation/keyed.webp"><img src="images/animation/keyed.webp" alt="The door sample&#x27;s Door selected, with the Animation tab showing its clip: the outline on the left, the 3D preview, the transport bar, the timeline and the dope sheet with a Position track and key diamonds." width="1600" height="900" loading="lazy"></a>
+  <figcaption class="doc-caption"><span class="doc-caption-label">Engine capture</span> A keyed clip. Left: the outline. Middle: the preview of a copy. Bottom: transport, timeline and the dope sheet, one row per animated property.</figcaption>
+</figure>
+
+<h2 id="a-tour-of-the-tab">A tour of the tab<a class="doc-anchor" href="#a-tour-of-the-tab" aria-label="Link to this section">#</a></h2>
+<dl class="guide-terms">
+  <dt>Outline</dt><dd>On the left: the object's Animator, its state machine's states and its Animations. The breadcrumb on top says where you are (<em>Door ▸ Clips &amp; Animations ▸ Door</em>).</dd>
+  <dt>Preview</dt><dd>A copy of the object. Drag to orbit, scroll to zoom. The buttons above it move, turn and resize the selected copy.</dd>
+  <dt>Transport</dt><dd>Plays the clip like a media player: start, back a frame, play/pause, forward a frame, end, stop; then a seek bar, the clip's length and the frame number. The rate box (0.25× to 4×) changes only how fast the <em>preview</em> plays.</dd>
+  <dt>Timeline</dt><dd>The playhead and the clip's length. Drag the clip's end to make it longer or shorter.</dd>
+  <dt>Dope sheet</dt><dd>One row per animated property (or bone), with a <strong>diamond</strong> for each key.</dd>
+  <dt>Curves</dt><dd>The same keys as lines of value over time (see below).</dd>
+</dl>
+<div class="doc-table" role="region" tabindex="0" aria-label="Animation shortcuts">
+<table>
+  <thead><tr><th>Key</th><th>Does</th></tr></thead>
+  <tbody>
+    <tr><td><kbd>Space</kbd></td><td>Play or pause (mouse over the tab, not typing)</td></tr>
+    <tr><td><kbd>Left</kbd> / <kbd>Right</kbd></td><td>Back or forward one frame (<kbd>Shift</kbd> for ten)</td></tr>
+    <tr><td><kbd>Home</kbd> / <kbd>End</kbd></td><td>Go to the start or the end</td></tr>
+    <tr><td><kbd>K</kbd></td><td>Key the selected object where it is, at the playhead</td></tr>
+    <tr><td><kbd>Ctrl</kbd>+<kbd>C</kbd> / <kbd>X</kbd> / <kbd>V</kbd></td><td>Copy, cut, and paste keys at the playhead</td></tr>
+    <tr><td><kbd>Delete</kbd></td><td>Delete the selected keys</td></tr>
+    <tr><td><kbd>F</kbd></td><td>Fit the clip and its curves in view</td></tr>
+  </tbody>
+</table>
+</div>
+<p>All of these are listed (and can be changed) in <strong>Settings ▸ Shortcuts</strong> under Animation and Sequencer.</p>
+
+<h2 id="record-key-selected-and-add-track">Record, Key selected and Add track<a class="doc-anchor" href="#record-key-selected-and-add-track" aria-label="Link to this section">#</a></h2>
+<p>There are three ways to make keys. Use whichever fits the moment:</p>
+<ul>
+  <li><strong>Record on:</strong> every move, turn or resize of the copy in the preview sets a key at the playhead. Fast for blocking out motion.</li>
+  <li><strong>Record off + Key selected (<kbd>K</kbd>):</strong> pose things freely, then key them when you're happy.</li>
+  <li><strong>Add track:</strong> key any <em>other</em> property: Transparency, Color, a light's Brightness, a UI element's Size. Pick the property, set its value, key it.</li>
+</ul>
+<aside class="guide-note" data-kind="careful">
+  <p class="guide-note-title">Careful: moves without a key are dropped</p>
+  <p>With Record off, moving the copy without pressing <kbd>K</kbd> doesn't change the clip: scrubbing the playhead puts it back where the keys say. If something "snaps back", key it.</p>
+</aside>
+
+<h2 id="editing-keys-in-the-dope-sheet">Editing keys in the dope sheet<a class="doc-anchor" href="#editing-keys-in-the-dope-sheet" aria-label="Link to this section">#</a></h2>
+<ul>
+  <li><strong>Select</strong> keys by clicking them or dragging a box. <strong>Move</strong> them by dragging, earlier or later in time.</li>
+  <li><strong>Snap</strong> keeps keys and the playhead on whole frames.</li>
+  <li>Pick a key to set its <strong>Interpolation</strong> below the rows: <strong>Linear</strong> (steady speed), <strong>Constant</strong> (jump, no in-between), <strong>Bezier</strong> (shaped by handles) or an <strong>Ease</strong> (slow in, slow out, bounce, elastic...).</li>
+</ul>
+
+<h2 id="curves-shaping-the-motion">Curves: shaping the motion<a class="doc-anchor" href="#curves-shaping-the-motion" aria-label="Link to this section">#</a></h2>
+<p>Switch <strong>Dope sheet · Curves</strong> to see each property's value over time: X red, Y green, Z blue. Keys are points; drag them, and drag their handles to shape how the motion speeds up and slows down. A steep curve is fast; a flat curve is still. Most motion looks better easing in and out rather than moving at one steady speed. If the graph is cramped, drag the timeline's top edge up to give it room, and press <kbd>F</kbd> to fit the curves in view.</p>
+
+<figure class="doc-figure guide-wide">
+  <a href="images/animation/curves.webp"><img src="images/animation/curves.webp" alt="The Door clip in the Curves view, with the timeline pulled up tall: the Position track&#x27;s height (green) climbing in a straight line from 2 to 8 between keys at 0 and 1.5 seconds, and Z (blue) flat at 0." width="1600" height="900" loading="lazy"></a>
+  <figcaption class="doc-caption"><span class="doc-caption-label">Engine capture</span> The Curves view: value over time, one colour per axis. Drag points and handles to change the timing.</figcaption>
+</figure>
+
+<h2 id="events-telling-scripts-now">Events: telling scripts "now!"<a class="doc-anchor" href="#events-telling-scripts-now" aria-label="Link to this section">#</a></h2>
+<p>A clip can carry <strong>events</strong>: named marks on its timeline. The door sample's clip has an event called <strong>Opened</strong> at 1.4 s. Add one under <strong>Events</strong> in the clip's settings, then listen for it in a script:</p>
+<div class="doc-code"><pre tabindex="0"><code class="language-luau"><span class="luau-keyword">local</span> door = <span class="luau-builtin">workspace</span>.Door
+<span class="luau-keyword">local</span> track = door.Animator:LoadAnimation(door.Open)
+
+track:GetMarkerReachedSignal(<span class="luau-string">&quot;Opened&quot;</span>):Connect(<span class="luau-keyword">function</span>()
+	<span class="luau-builtin">print</span>(<span class="luau-string">&quot;The door is open: play a creak, let the player through&quot;</span>)
+<span class="luau-keyword">end</span>)
+
+track:Play()</code></pre></div>
+<p>Use events for footstep sounds, hit frames in attacks, or anything that must line up with the motion.</p>
+
+<h2 id="playing-clips-from-a-script">Playing clips from a script<a class="doc-anchor" href="#playing-clips-from-a-script" aria-label="Link to this section">#</a></h2>
+<p>An Animation with <strong>AutoPlay</strong> starts when the game starts. To play one on demand, load it through its Animator. You get an <strong>AnimationTrack</strong> to control:</p>
+<div class="doc-code"><pre tabindex="0"><code class="language-luau"><span class="luau-keyword">local</span> door = <span class="luau-builtin">workspace</span>.Door
+<span class="luau-keyword">local</span> pad = <span class="luau-builtin">workspace</span>.Pad
+<span class="luau-keyword">local</span> track = door.Animator:LoadAnimation(door.Open)
+
+pad.Touched:Connect(<span class="luau-keyword">function</span>(other)
+	<span class="luau-keyword">if</span> track.IsPlaying <span class="luau-keyword">then</span>
+		<span class="luau-keyword">return</span>
+	<span class="luau-keyword">end</span>
+	track:Play()
+<span class="luau-keyword">end</span>)
+
+track.Stopped:Connect(<span class="luau-keyword">function</span>()
+	<span class="luau-builtin">print</span>(<span class="luau-string">&quot;Door opened&quot;</span>)
+<span class="luau-keyword">end</span>)</code></pre></div>
+<p>A track can also <code>Stop()</code>, fade between clips, and pause with <code>track:AdjustSpeed(0)</code>. <code>Animation.Completed</code> fires when a clip that doesn't loop ends. For characters with many clips, a <a href="state-machines.html">state machine</a> is easier than playing tracks by hand.</p>
+
+<h2 id="animating-ui">Animating UI<a class="doc-anchor" href="#animating-ui" aria-label="Link to this section">#</a></h2>
+<p>Select a ScreenGui (or an element inside one) and press <strong>Animate</strong>: the preview shows the UI, and you key its Position, Size, colours and transparency the same way. Good for menus that slide in and buttons that pulse. For one-off moves triggered by code, a <a href="sequencer-and-film.html#tweens-smooth-movement-from-a-script">tween</a> is often simpler.</p>
+
+<h2 id="cleaning-up-motion">Cleaning up motion<a class="doc-anchor" href="#cleaning-up-motion" aria-label="Link to this section">#</a></h2>
+<p>The clip's settings have a <strong>Cleanup</strong> section. Each tool is one undo step:</p>
+<dl class="guide-terms">
+  <dt>Smooth</dt><dd>Moves each key toward its neighbours, softening jitter (common in motion capture).</dd>
+  <dt>Reduce keys</dt><dd>Removes keys the keys around them already make, within a tolerance. Fewer keys are easier to edit.</dd>
+  <dt>Fix loop seam</dt><dd>Bends the end of each track onto its start so a looping clip doesn't jump.</dd>
+  <dt>Re-time</dt><dd>Gives the clip a new length, stretching or squashing its keys.</dd>
+  <dt>Mirror</dt><dd>Swaps a skeleton's left and right (preview it on a skinned model).</dd>
+</dl>
+
+<h2 id="common-problems">Common problems<a class="doc-anchor" href="#common-problems" aria-label="Link to this section">#</a></h2>
+<div class="doc-table" role="region" tabindex="0" aria-label="Animation problems">
+<table>
+  <thead><tr><th>What you see</th><th>Try this</th></tr></thead>
+  <tbody>
+    <tr><td>It plays in the tab but not in the game</td><td>Tick <strong>AutoPlay</strong> on the Animation, or play it from a script. Check the Animation is inside the object that has the Animator.</td></tr>
+    <tr><td>The object snaps back when I scrub</td><td>That change wasn't keyed. Press <kbd>K</kbd>, or turn on Record.</td></tr>
+    <tr><td>It falls or drifts while animating</td><td>Anchor the part (<strong>Anchored</strong> in Properties). Physics and animation pulling at the same part fight.</td></tr>
+    <tr><td>It moves at a robotic, steady speed</td><td>Switch the keys to an Ease, or shape them in Curves.</td></tr>
+    <tr><td>The loop pops at the end</td><td>Use <strong>Fix loop seam</strong>, or make the last key match the first.</td></tr>
+  </tbody>
+</table>
+</div>
+
+<h2 id="where-to-go-next">Where to go next<a class="doc-anchor" href="#where-to-go-next" aria-label="Link to this section">#</a></h2>
+<ul>
+  <li><a href="rigging-and-ik.html">Bones, IK and retargeting</a>: posing characters and using animations made for other skeletons.</li>
+  <li><a href="state-machines.html">State machines and motion matching</a>: idle, walk, run and jump, chosen automatically.</li>
+  <li><a href="sequencer-and-film.html">The Sequencer</a>: many objects, cameras and sounds on one timeline for cutscenes.</li>
+</ul>
+    </div>
+    <nav class="docs-pager" aria-label="Previous and next guide">
+    <a class="docs-pager-link docs-pager-prev" href="visual-scripting.html"><span>Previous</span><strong>Blocks and the Graph view</strong></a>
+    <a class="docs-pager-link docs-pager-next" href="rigging-and-ik.html"><span>Next</span><strong>Bones, IK and retargeting</strong></a>
+    </nav>
+    <p class="guide-footer">Screenshots are real captures of the Axcenity editor, drawn by its own renderer. Menu names and buttons are written as they appear in the editor. Found something out of date? The guide lives in the engine repository at <code>guides/animation.html</code>.</p>
+  </article>
+</main>
+</body>
+</html>

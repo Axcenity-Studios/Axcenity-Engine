@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Blocks and the Graph view · Axcenity Guides</title>
+  <meta name="description" content="Script without typing: how Axcenity&#x27;s snap-together Blocks and Blueprint-style Graph view work, how they turn into Luau, and how to build, read and debug a block script.">
+  <link rel="stylesheet" href="guides.css">
+</head>
+<body>
+<header class="guide-site">
+  <a href="index.html">Axcenity Guides</a>
+  <span>Axcenity Engine is in alpha: things move fast.</span>
+</header>
+<main class="guide-main">
+  <article id="docs-article" class="docs-article" aria-labelledby="docs-title">
+    <nav class="docs-crumbs" aria-label="Breadcrumbs">
+      <ol>
+        <li><a href="index.html">Guides</a></li>
+        <li>Code</li>
+        <li aria-current="page">Blocks and the Graph view</li>
+      </ol>
+    </nav>
+    <h1 id="docs-title" class="headline">Blocks and the Graph view</h1>
+    <p class="guide-lede">Blocks let you make a game's logic by snapping pieces together. The Graph view shows the very same script as nodes and wires. Neither is a toy: every block is a real Luau call, and you can switch to code and back at any time.</p>
+    <ul class="guide-meta">
+      <li>Time: <strong>20 minutes</strong></li>
+      <li>Level: <strong>Beginner</strong></li>
+      <li>Sample to open: <strong>touched-blocks</strong></li>
+    </ul>
+    <nav class="guide-toc" aria-labelledby="toc-title">
+      <h2 id="toc-title">On this page</h2>
+      <ol>
+        <li><a href="#one-script-three-views">One script, three views</a></li>
+        <li><a href="#open-the-sample">Open the sample</a></li>
+        <li><a href="#how-to-read-a-block-script">How to read a block script</a></li>
+        <li><a href="#build-your-first-block-script">Build your first block script</a></li>
+        <li><a href="#the-block-categories">The block categories</a></li>
+        <li><a href="#variables-in-blocks">Variables in blocks</a></li>
+        <li><a href="#the-graph-view">The Graph view</a></li>
+        <li><a href="#code-to-blocks-reading-someone-elses-script">Code to blocks: reading someone else&#x27;s script</a></li>
+        <li><a href="#when-something-goes-wrong">When something goes wrong</a></li>
+        <li><a href="#where-to-go-next">Where to go next</a></li>
+      </ol>
+    </nav>
+    <div class="doc-prose">
+<h2 id="one-script-three-views">One script, three views<a class="doc-anchor" href="#one-script-three-views" aria-label="Link to this section">#</a></h2>
+<p>A Script or LocalScript tab has a bar at the top with three buttons. They are three ways of looking at <strong>the same script</strong>:</p>
+<dl class="guide-terms">
+  <dt>Code</dt><dd>The Luau, typed. See <a href="scripting.html">Scripting with Luau</a>.</dd>
+  <dt>Blocks</dt><dd>Stacks of puzzle-piece blocks under an event block. Best for learning and for short, readable logic.</dd>
+  <dt>Graph</dt><dd>Nodes joined by wires, like Unreal's Blueprints. Best for seeing what feeds what in longer logic.</dd>
+</dl>
+<p>Switching from Code to Blocks turns each line into the friendliest block that writes exactly the same code, and switching back writes the Luau again. Nothing is lost either way. Under the hood, <strong>every block becomes Luau</strong> and the game runs that Luau, so there is only one scripting system to learn.</p>
+
+<figure class="doc-figure guide-wide">
+  <a href="images/visual-scripting/blocks.webp"><img src="images/visual-scripting/blocks.webp" alt="The touched-blocks sample&#x27;s pad script open in the Blocks view: an amber &quot;When script starts&quot; event block with variable, wait and set anchored blocks under it, and the palette of block categories on the left." width="1600" height="900" loading="lazy"></a>
+  <figcaption class="doc-caption"><span class="doc-caption-label">Engine capture</span> The Blocks view. The palette is on the left, sorted by category; each category has its own colour and icon. Stacks start with a rounded event block ("hat").</figcaption>
+</figure>
+
+<h2 id="open-the-sample">Open the sample<a class="doc-anchor" href="#open-the-sample" aria-label="Link to this section">#</a></h2>
+<ol class="guide-steps">
+  <li>Open the <strong>touched-blocks</strong> sample (start screen ▸ <strong>Learn</strong> ▸ <strong>Blocks: visual programming</strong> ▸ <strong>Open sample</strong>).</li>
+  <li>In the Explorer, open <strong>ServerScriptService</strong> and double-click <strong>pad</strong>. It opens in the Blocks view.</li>
+  <li>Press <strong>Play</strong>. After three seconds the blue ball drops onto the pad, the pad reacts, and the Output prints what happened. Press <strong>Stop</strong>.</li>
+</ol>
+
+<h2 id="how-to-read-a-block-script">How to read a block script<a class="doc-anchor" href="#how-to-read-a-block-script" aria-label="Link to this section">#</a></h2>
+<p>Read each stack from the top down, like a recipe.</p>
+<ul>
+  <li><strong>Event blocks</strong> (rounded tops, called hats) start a stack: <em>When script starts</em>, <em>When touched</em>, <em>when key pressed</em>, <em>when button is clicked</em>. The blocks under a hat run each time its event happens.</li>
+  <li><strong>Action blocks</strong> snap under it and run one after another: <em>set color</em>, <em>wait</em>, <em>move to</em>, <em>play sound</em>.</li>
+  <li><strong>C-shaped blocks</strong> (<em>if</em>, <em>repeat</em>, <em>forever</em>) hold a stack in their mouth. <em>if / else</em> has two mouths.</li>
+  <li><strong>Round value blocks</strong> (numbers, text, maths, a variable's value) drop into round slots. <strong>Pointed true/false blocks</strong> (<em>touching part</em>, comparisons) drop into conditions.</li>
+  <li>A stack that isn't under an event block <strong>doesn't run</strong>. It says so above it: <em>Not under an event block, so it doesn't run</em>.</li>
+</ul>
+
+<h2 id="build-your-first-block-script">Build your first block script<a class="doc-anchor" href="#build-your-first-block-script" aria-label="Link to this section">#</a></h2>
+<p>Let's make a pad that turns green when something touches it.</p>
+<ol class="guide-steps">
+  <li>Insert a Part in the world and name it <strong>Pad</strong> (select it, press <kbd>F2</kbd>).</li>
+  <li>On the ribbon's <strong>Script</strong> tab, press <strong>Script</strong>. In the new tab's bar, choose <strong>Blocks</strong>.</li>
+  <li>In the palette, open <strong>Events</strong> and drag <strong>When touched</strong> onto the canvas. In its object slot, pick <strong>Pad</strong>.</li>
+  <li>Open <strong>Looks</strong> and drag <strong>set color</strong> under the hat until it snaps. Pick <strong>Pad</strong> and a green.</li>
+  <li>Open <strong>Control</strong>, drag <strong>wait</strong> under it and type <strong>1</strong>. Then another <strong>set color</strong> back to grey.</li>
+  <li>Press <strong>View as Lua</strong> to see the code your blocks became. Press <strong>Play</strong> and walk onto the pad.</li>
+</ol>
+<p>The Lua you'll see is close to this. Recognising it is the first step towards typing it yourself:</p>
+<div class="doc-code"><pre tabindex="0"><code class="language-luau"><span class="luau-builtin">workspace</span>.Pad.Touched:Connect(<span class="luau-keyword">function</span>(otherPart)
+	<span class="luau-builtin">workspace</span>.Pad.Color = <span class="luau-builtin">Color3</span>.fromRGB(<span class="luau-number">60</span>, <span class="luau-number">200</span>, <span class="luau-number">90</span>)
+	<span class="luau-builtin">task</span>.wait(<span class="luau-number">1</span>)
+	<span class="luau-builtin">workspace</span>.Pad.Color = <span class="luau-builtin">Color3</span>.fromRGB(<span class="luau-number">160</span>, <span class="luau-number">160</span>, <span class="luau-number">160</span>)
+<span class="luau-keyword">end</span>)</code></pre></div>
+<aside class="guide-note" data-kind="tip">
+  <p class="guide-note-title">Tip: finding the right block</p>
+  <p>Type what you want into <strong>Search blocks</strong> above the palette, such as <em>destroy</em>, <em>raycast</em> or <em>sound</em>. It searches the blocks' words, their category and the Lua they become. Hover any block in the palette for a card saying what it does, what each slot takes, an example, and its Lua.</p>
+</aside>
+
+<h2 id="the-block-categories">The block categories<a class="doc-anchor" href="#the-block-categories" aria-label="Link to this section">#</a></h2>
+<div class="doc-table" role="region" tabindex="0" aria-label="Block categories">
+<table>
+  <thead><tr><th>Category</th><th>What's in it</th></tr></thead>
+  <tbody>
+    <tr><td><strong>Events</strong></td><td>When the script starts, when touched, when a key is pressed, when a button is clicked, when a prompt is triggered, every frame, when a property changes</td></tr>
+    <tr><td><strong>Control</strong></td><td>wait, wait until, repeat, forever, repeat until, if / else, for each child, destroy after a time</td></tr>
+    <tr><td><strong>Motion</strong></td><td>move to, move by, turn to look at, set anchored, push with a force, walk an agent, patrol a spline, set the camera</td></tr>
+    <tr><td><strong>Looks</strong></td><td>set colour, set text, show, hide, show a page, set any property, time of day, weather</td></tr>
+    <tr><td><strong>Sound</strong></td><td>play, stop, pause, resume, set volume</td></tr>
+    <tr><td><strong>Variables</strong></td><td>make a variable, set it, change it by an amount, read it</td></tr>
+    <tr><td><strong>Operators</strong></td><td>maths, random numbers, comparisons, and / or / not, joining text, rounding</td></tr>
+    <tr><td><strong>Sensing</strong></td><td>touching part, part under the mouse, key pressed, a property's value, raycast</td></tr>
+    <tr><td><strong>Animation</strong></td><td>set an Animator's trigger, bool or number, when it changes state, play a cutscene</td></tr>
+    <tr><td><strong>Tweens</strong></td><td>tween a property smoothly, slide in, fade in or out</td></tr>
+    <tr><td><strong>Lua blocks</strong></td><td>Luau's own <code>local</code>, <code>while</code>, <code>for</code>, functions, <code>:Connect</code> and any call: for everything else (folded at the bottom of each category)</td></tr>
+  </tbody>
+</table>
+</div>
+
+<h2 id="variables-in-blocks">Variables in blocks<a class="doc-anchor" href="#variables-in-blocks" aria-label="Link to this section">#</a></h2>
+<p>A <strong>variable</strong> is a named box that holds a value, such as a score. In <strong>Variables</strong>, make one, then use <strong>set</strong> to put a value in, <strong>change by</strong> to add to it, and the round reporter to read it. Variables made in the palette belong to the whole block script. In Lua each becomes a <code>local</code> at the top of the script.</p>
+
+<h2 id="the-graph-view">The Graph view<a class="doc-anchor" href="#the-graph-view" aria-label="Link to this section">#</a></h2>
+<p>Press <strong>Graph</strong> in the tab's bar. The same script now shows as <strong>nodes</strong> and <strong>wires</strong>. Switching between Blocks and Graph changes nothing in the file except which view it opens in.</p>
+
+<figure class="doc-figure guide-wide">
+  <a href="images/visual-scripting/graph.webp"><img src="images/visual-scripting/graph.webp" alt="The same pad script in the Graph view: event nodes on the left, white exec wires running left to right through action nodes, and coloured value wires feeding their inputs." width="1600" height="900" loading="lazy"></a>
+  <figcaption class="doc-caption"><span class="doc-caption-label">Engine capture</span> The Graph view of the same script. White wires say what runs next; coloured wires carry values into pins.</figcaption>
+</figure>
+
+<h3 id="two-kinds-of-wire">Two kinds of wire<a class="doc-anchor" href="#two-kinds-of-wire" aria-label="Link to this section">#</a></h3>
+<dl class="guide-terms">
+  <dt>Exec wires (white)</dt><dd>Say <em>what runs next</em>. An event node's exec output is the first block of its stack. An <strong>if</strong> becomes one <strong>Branch</strong> node with <strong>True</strong>, <strong>False</strong> and <strong>Completed</strong> outputs; loops have <strong>Loop Body</strong> and <strong>Completed</strong>.</dd>
+  <dt>Value wires (coloured)</dt><dd>Carry a value into an input pin. The colour is the kind of value: green numbers, pink text, red true/false, gold vectors, blue colours, cyan objects. A wire into a pin that doesn't fit is refused.</dd>
+</dl>
+<p>Event nodes also offer <strong>value outputs</strong>, such as <strong>Other Part</strong> and <strong>Player</strong> on <em>When touched</em>. Wire them into later nodes to use what touched the part.</p>
+
+<h3 id="working-in-the-graph">Working in the graph<a class="doc-anchor" href="#working-in-the-graph" aria-label="Link to this section">#</a></h3>
+<div class="doc-table" role="region" tabindex="0" aria-label="Graph view controls">
+<table>
+  <thead><tr><th>To</th><th>Do this</th></tr></thead>
+  <tbody>
+    <tr><td>Add a node</td><td>Right-click the canvas (or press <kbd>Space</kbd>, or <strong>Add node</strong>) and search. Drop a wire on empty canvas to see only nodes that fit it.</td></tr>
+    <tr><td>Wire two pins</td><td>Drag from one pin to the other, from either end.</td></tr>
+    <tr><td>Break a wire</td><td><kbd>Alt</kbd>-click a pin, or right-click it ▸ <strong>Break link</strong>.</td></tr>
+    <tr><td>Pan and zoom</td><td>Right- or middle-drag to pan; mouse wheel or <kbd>Ctrl</kbd>+wheel to zoom; <kbd>F</kbd> frames the selection.</td></tr>
+    <tr><td>Select and move</td><td>Click a node (<kbd>Shift</kbd> adds), drag a box on the background, <kbd>Ctrl</kbd>+<kbd>A</kbd> for all; drag to move.</td></tr>
+    <tr><td>Copy, duplicate, delete</td><td><kbd>Ctrl</kbd>+<kbd>C</kbd> / <kbd>V</kbd>, <kbd>Ctrl</kbd>+<kbd>D</kbd>, <kbd>Delete</kbd>.</td></tr>
+    <tr><td>Tidy up</td><td><strong>Clean up</strong> lays every node out again.</td></tr>
+    <tr><td>Show hidden options</td><td>Right-click a node with optional pins (a touch cooldown, a tween's repeat, a clone's count) to turn them on.</td></tr>
+  </tbody>
+</table>
+</div>
+
+<h2 id="code-to-blocks-reading-someone-elses-script">Code to blocks: reading someone else's script<a class="doc-anchor" href="#code-to-blocks-reading-someone-elses-script" aria-label="Link to this section">#</a></h2>
+<p>Any Luau script can be shown as blocks: open it and press <strong>Blocks</strong> or <strong>Graph</strong>. This is a great way to understand code you didn't write. Whatever has no friendly block becomes a grey <strong>Lua</strong> block that writes the same code, so nothing changes when you switch back.</p>
+<aside class="guide-note">
+  <p class="guide-note-title">Good to know</p>
+  <p>Long names such as <code>row.Binding.Text</code> are typed into a slot rather than built from blocks. A function tucked deep inside another value is easiest to edit in the Graph view. Switching between Code and Blocks changes the file's name (<code>.server.lua</code> becomes <code>.server.blocks.json</code>), but the script and everything that uses it keep working.</p>
+</aside>
+
+<h2 id="when-something-goes-wrong">When something goes wrong<a class="doc-anchor" href="#when-something-goes-wrong" aria-label="Link to this section">#</a></h2>
+<ul>
+  <li>A runtime error highlights <strong>the block it came from in red</strong> (or outlines the node in the Graph view), and the Output says what happened in plain words.</li>
+  <li><kbd>Ctrl</kbd>+<kbd>Z</kbd> and <kbd>Ctrl</kbd>+<kbd>Y</kbd> undo and redo inside the block script under the mouse. Each block script has its own undo history, separate from the 3D world's.</li>
+  <li>Loops from Control (<em>forever</em>, <em>repeat until</em>, <em>wait until</em>) wait a frame each time round for you, so they never freeze the game. Lua's own <code>while</code> block doesn't: add a <em>wait</em> inside it.</li>
+  <li>A stack that never runs? Check it's under an event block, and that the event's object slot names the right object.</li>
+</ul>
+
+<h2 id="where-to-go-next">Where to go next<a class="doc-anchor" href="#where-to-go-next" aria-label="Link to this section">#</a></h2>
+<ul>
+  <li><a href="scripting.html">Scripting with Luau</a>: when blocks feel slow, press <strong>View as Lua</strong> and start typing.</li>
+  <li><a href="ui-designer.html#event-graphs-buttons-without-code">UI event graphs</a>: the UI Designer has its own node graph for menus.</li>
+  <li><a href="state-machines.html">State machines</a>: the Animation category's blocks drive them.</li>
+  <li>Samples: <strong>tween</strong> (Tweens blocks), <strong>animation</strong> (keys driving an Animator), <strong>character</strong>.</li>
+</ul>
+    </div>
+    <nav class="docs-pager" aria-label="Previous and next guide">
+    <a class="docs-pager-link docs-pager-prev" href="scripting.html"><span>Previous</span><strong>Scripting with Luau</strong></a>
+    <a class="docs-pager-link docs-pager-next" href="animation.html"><span>Next</span><strong>The Animation tab: keyframes and curves</strong></a>
+    </nav>
+    <p class="guide-footer">Screenshots are real captures of the Axcenity editor, drawn by its own renderer. Menu names and buttons are written as they appear in the editor. Found something out of date? The guide lives in the engine repository at <code>guides/visual-scripting.html</code>.</p>
+  </article>
+</main>
+</body>
+</html>
