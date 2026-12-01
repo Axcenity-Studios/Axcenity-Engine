@@ -139,7 +139,7 @@ pub fn compile_graph_for(
 pub fn add_graph_script(world: &mut World, gui: InstanceId) -> InstanceId {
     let script = world
         .create(ClassName::LocalScript)
-        .expect("a LocalScript is not a service");
+        .expect("a ClientScript is not a service");
     world
         .set_name(script, UI_GRAPH_SCRIPT_NAME)
         .expect("just created");
