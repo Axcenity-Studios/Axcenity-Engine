@@ -292,7 +292,7 @@ fn every_template_makes_a_project_that_loads_cleanly() {
                 assert!(
                     project
                         .world
-                        .find_first_child(project.world.workspace(), "SpawnLocation")
+                        .find_first_child(project.world.workspace(), "SpawnPoint")
                         .is_some()
                 );
                 let plate = project
