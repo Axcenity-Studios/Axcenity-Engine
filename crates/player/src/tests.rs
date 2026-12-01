@@ -7,7 +7,7 @@ use super::input::SCRIPT_KEYS;
 use super::*;
 
 #[test]
-fn arrow_and_letter_keys_reach_scripts_by_their_roblox_names() {
+fn arrow_and_letter_keys_reach_scripts_by_their_key_code_names() {
     use axcenity_core::KeyCode as K;
     assert_eq!(script_key(KeyCode::ArrowUp), Some(K::Up));
     assert_eq!(script_key(KeyCode::KeyW), Some(K::W));

@@ -39,7 +39,7 @@ use crate::screen::Screen;
 use crate::snapping::points::{self, DragKind, DragReport, Freedom, Sites, SnapPoint};
 use crate::snapping::{self, Obb, Obstacle};
 
-/// The smallest a part can be on any axis, the same as Roblox. Zero would
+/// The smallest a part can be on any axis. Zero would
 /// leave nothing to see or click. The Scale tool stops here too.
 pub const MIN_SIZE: f32 = 0.001;
 /// How long the Move arrows and how big the Rotate rings are, in points.
@@ -599,7 +599,7 @@ pub fn pivot_shapes(pivot: Pose, screen: &Screen) -> Vec<Shape> {
         .collect()
 }
 
-/// Paints a Roblox Studio-style pivot indicator (a ringed dot with small
+/// Paints the pivot indicator (a ringed dot with small
 /// local X/Y/Z axis ticks) at `pivot`.
 pub fn paint_pivot_indicator(painter: &egui::Painter, screen: &Screen, pivot: Pose, editing: bool) {
     let Some(center) = screen.point(pivot.position) else {

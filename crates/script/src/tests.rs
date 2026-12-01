@@ -1215,7 +1215,7 @@ workspace.Pad.Touched:Connect(function() print("still runs") end)"#,
     let expected = ["error: scripts/touch.server.lua:2: oops", "still runs"];
     runtime.fire_touched(&mut world, &[(pad, ball)]);
     assert_eq!(lines(&mut runtime), expected);
-    // The handler stays connected, as in Roblox.
+    // The handler stays connected.
     runtime.fire_touched(&mut world, &[(pad, ball)]);
     assert_eq!(lines(&mut runtime), expected);
 }
