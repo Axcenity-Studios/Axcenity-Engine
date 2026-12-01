@@ -32,6 +32,7 @@ axcenity-mesh-edit = { path = "crates/mesh_edit" }
 axcenity-nav = { path = "crates/nav" }
 axcenity-net = { path = "crates/net" }
 axcenity-perf-report = { path = "crates/perf-report" }
+axcenity-bench = { path = "crates/bench" }
 axcenity-relay = { path = "crates/relay" }
 axcenity-physics = { path = "crates/physics" }
 axcenity-platform = { path = "crates/platform" }
