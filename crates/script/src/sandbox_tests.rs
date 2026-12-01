@@ -153,7 +153,7 @@ fn engine_object_metatables_cannot_be_changed() {
         &mut world,
         "scripts/a.server.lua",
         r#"
-        for _, value in ipairs({ world, Vector3.new(), Color3.new(), Enum, Enum.Material,
+        for _, value in ipairs({ world, Vector3.new(), Color.new(), Enum, Enum.Material,
                                  Enum.Material.Neon, Instance.new("Part").Touched }) do
             local mt = getmetatable(value)
             if type(mt) == "table" then
@@ -168,7 +168,7 @@ fn engine_object_metatables_cannot_be_changed() {
         &mut runtime,
         &mut world,
         "scripts/b.server.lua",
-        r#"print(world.Name, Vector3.new(1, 2, 3).X, Color3.new(1, 0, 0).R, Enum.Material.Neon.Name)"#,
+        r#"print(world.Name, Vector3.new(1, 2, 3).X, Color.new(1, 0, 0).R, Enum.Material.Neon.Name)"#,
     );
     let output = lines(&mut runtime);
     assert_eq!(output.last().unwrap(), "World\t1\t1\tNeon", "{output:?}");
@@ -321,7 +321,7 @@ fn typeof_names_engine_values() {
         r#"
         local part = Instance.new("Part")
         print(typeof(part), typeof(world), typeof(game))
-        print(typeof(Vector3.new()), typeof(Color3.new()), typeof(UDim2.new()), typeof(UDim2.new().X))
+        print(typeof(Vector3.new()), typeof(Color.new()), typeof(Span2.new()), typeof(Span2.new().X))
         print(typeof(Enum.Material.Neon), typeof(Enum.Material), typeof(Enum))
         print(typeof(part.Touched), typeof(part.Touched:Connect(function() end)))
         print(typeof(game:GetService("RunService")))
@@ -332,7 +332,7 @@ fn typeof_names_engine_values() {
         output,
         [
             "Instance\tInstance\tInstance",
-            "Vector3\tColor3\tUDim2\tUDim",
+            "Vector3\tColor\tSpan2\tSpan",
             "EnumItem\tEnum\tEnums",
             "Signal\tConnection",
             "RunService",

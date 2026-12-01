@@ -32,6 +32,25 @@ pub fn safe_relative_path(path: &str) -> Option<String> {
     Some(parts.join("/"))
 }
 
+/// How much an archive may unpack to: a crafted one can't fill the
+/// memory or the disk (REM-P1-02).
+#[derive(Clone, Copy)]
+struct Limits {
+    /// The most entries.
+    entries: usize,
+    /// The most one file may unpack to.
+    file: u64,
+    /// The most all its files may.
+    total: u64,
+}
+
+/// A downloaded zip's (8K texture sets are a few hundred MB).
+const LIMITS: Limits = Limits {
+    entries: 10_000,
+    file: 2 << 30,
+    total: 8 << 30,
+};
+
 /// Extracts the files of the zip at `zip_path` whose extension (any case)
 /// is in `extensions` straight into `dest`, by file name only, and returns
 /// their names in archive order.
@@ -45,15 +64,28 @@ pub fn extract_files(
     dest: &Path,
     extensions: &[&str],
 ) -> Result<Vec<String>, SourceError> {
+    extract_files_within(zip_path, dest, extensions, LIMITS)
+}
+
+fn extract_files_within(
+    zip_path: &Path,
+    dest: &Path,
+    extensions: &[&str],
+    limits: Limits,
+) -> Result<Vec<String>, SourceError> {
     let file = fs::File::open(zip_path)?;
     let mut archive = zip::ZipArchive::new(file)
         .map_err(|_| SourceError::BadResponse("the package is not a zip archive"))?;
+    if archive.len() > limits.entries {
+        return Err(SourceError::BadResponse("the package has too many files"));
+    }
     let mut names = Vec::new();
+    let mut total = 0;
     for index in 0..archive.len() {
         let mut entry = archive
             .by_index(index)
             .map_err(|_| SourceError::BadResponse("the package is damaged"))?;
-        if entry.is_dir() {
+        if entry.is_dir() || entry.is_symlink() {
             continue;
         }
         let Some(enclosed) = entry.enclosed_name() else {
@@ -76,7 +108,16 @@ pub fn extract_files(
             continue;
         }
         let mut output = fs::File::create(dest.join(file_name))?;
-        io::copy(&mut entry, &mut output)?;
+        // Its stated size isn't trusted (a zip bomb lies): what really
+        // comes out is counted (REM-P1-02).
+        let copied = io::copy(
+            &mut io::Read::take(&mut entry, limits.file + 1),
+            &mut output,
+        )?;
+        total += copied;
+        if copied > limits.file || total > limits.total {
+            return Err(SourceError::BadResponse("the package unpacks too large"));
+        }
         names.push(file_name.to_owned());
     }
     if names.is_empty() {
@@ -188,6 +229,40 @@ mod tests {
             writer.finish().unwrap();
         }
         fs::write(path, cursor.into_inner()).unwrap();
+    }
+
+    /// An image past the limit (a zip bomb) is refused, and a link is
+    /// skipped, never written (REM-P1-02).
+    #[test]
+    fn a_zip_bomb_is_refused_and_a_link_skipped() {
+        let root = temp_dir("bomb");
+        let small = Limits {
+            entries: 10,
+            file: 1 << 20,
+            total: 3 << 20,
+        };
+        let zip_path = root.join("bomb.zip");
+        let zeros = vec![0u8; (1 << 20) + 1];
+        write_zip(&zip_path, &[("big.png", &zeros)]);
+        assert!(extract_files_within(&zip_path, &root, &["png"], small).is_err());
+
+        let linked = root.join("link.zip");
+        {
+            let mut writer = zip::ZipWriter::new(fs::File::create(&linked).unwrap());
+            let options = zip::write::SimpleFileOptions::default();
+            writer
+                .add_symlink("passwd.png", "/etc/passwd", options)
+                .unwrap();
+            writer.start_file("fine.png", options).unwrap();
+            writer.write_all(b"png").unwrap();
+            writer.finish().unwrap();
+        }
+        let dest = root.join("out");
+        fs::create_dir_all(&dest).unwrap();
+        let names = extract_files_within(&linked, &dest, &["png"], small).unwrap();
+        assert_eq!(names, vec!["fine.png".to_owned()]);
+        assert!(!dest.join("passwd.png").exists());
+        let _ = fs::remove_dir_all(&root);
     }
 
     #[test]
