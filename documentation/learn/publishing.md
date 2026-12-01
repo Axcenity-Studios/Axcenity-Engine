@@ -10,9 +10,10 @@ samples: [part, loading]
 
 ## Building
 
-1. Save the project.
-2. Choose **File > Build Game ▸ For this OS** (or **Windows**, **macOS** or **Linux**).
-3. Pick where builds go. The build makes a folder named after your game there, with one folder per system inside.
+1. Choose **File > Build Game ▸ For this OS** (or **Windows**, **macOS** or **Linux**). The Build Game window opens.
+2. Tick every system you want: one build makes them all, packing your game once.
+3. Check where builds go (Choose… to change it; it starts as a `Builds` folder beside your project). The build makes a folder named after your game there, with one folder per system inside.
+4. Press **Build**. Unsaved changes are saved first.
 
 A Windows build is `<Your Game>/Windows/`, holding **`<Your Game>.exe`** (the game's program, with your icon) and a **`data`** folder with `game.axgame`, an archive with your world, levels, scripts, styles and assets. Linux is the same with the program `<Your Game>` and a launcher, `<Your Game>.desktop`; macOS is one app, **`<Your Game>.app`**. Block scripts are translated to Lua, and textures and models go in already compressed. Editor-only files stay behind. Zip the system's folder and share it. Build reports (what went in, sizes, problems) go in `<Your Game>/Build reports/`, not in what players get. Building again replaces that system's earlier build.
 
@@ -34,7 +35,9 @@ Every build also writes `LICENSES.txt` (the engine's notices) and, when you used
 
 Players for other systems are included in release downloads of the editor, so a Windows computer can build for macOS and Linux. Windows can't mark a file as a program for those systems, so the build also writes a `.zip` that keeps the mark: send that zip and unzip it on the Mac or Linux computer.
 
-From a terminal: `axcenity-editor --build-game <project folder> <output folder> --target linux`.
+Running the editor from the engine's source code, the build compiles each system's player first. Linux and Windows computers can compile for each other with the right tools installed (for Windows from Linux: MinGW-w64 and `rustup target add x86_64-pc-windows-gnu`; the build says what's missing). A macOS player can only be compiled on a Mac, because Apple's linker comes with Xcode: build the macOS version on a Mac.
+
+From a terminal: `axcenity-editor --build-game <project folder> <output folder> --target linux` (or `--target windows,linux`, or `--target all`).
 
 ## Multiplayer
 
