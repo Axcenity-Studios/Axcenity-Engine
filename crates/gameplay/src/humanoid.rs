@@ -248,7 +248,7 @@ fn field(lua: &Lua, humanoid: InstanceId, key: &str) -> mlua::Result<(InstanceId
     world.get(humanoid).ok_or_else(destroyed)?;
     let pieces = ensure_pieces(&mut world, humanoid).ok_or_else(|| {
         mlua::Error::runtime(format!(
-            "Humanoid.{key} needs the Humanoid to be in a character's Model"
+            "Avatar.{key} needs the Avatar to be in a character's Model"
         ))
     })?;
     let (piece, name) = if let Some(&name) = CONTROLLER_FIELDS.iter().find(|&&f| f == key) {
@@ -256,13 +256,11 @@ fn field(lua: &Lua, humanoid: InstanceId, key: &str) -> mlua::Result<(InstanceId
     } else if let Some(&name) = HEALTH_FIELDS.iter().find(|&&f| f == key) {
         (pieces.health, name)
     } else {
-        return Err(mlua::Error::runtime(format!(
-            "{key} isn't a Humanoid field"
-        )));
+        return Err(mlua::Error::runtime(format!("{key} isn't an Avatar field")));
     };
     piece
         .map(|piece| (piece, name))
-        .ok_or_else(|| mlua::Error::runtime(format!("Humanoid.{key}'s piece couldn't be made")))
+        .ok_or_else(|| mlua::Error::runtime(format!("Avatar.{key}'s piece couldn't be made")))
 }
 
 /// Whether `key` is a property a Humanoid reads from its pieces.
@@ -287,7 +285,7 @@ fn push_request(lua: &Lua, request: Request) -> mlua::Result<()> {
     let requests = lua
         .app_data_ref::<Requests>()
         .map(|requests| requests.clone())
-        .ok_or_else(|| mlua::Error::runtime("Humanoids aren't set up on this side"))?;
+        .ok_or_else(|| mlua::Error::runtime("Avatars aren't set up on this side"))?;
     requests.0.borrow_mut().push(request);
     Ok(())
 }
@@ -304,7 +302,7 @@ fn pieces_for(lua: &Lua, humanoid: InstanceId, call: &str) -> mlua::Result<Piece
     world.get(humanoid).ok_or_else(destroyed)?;
     ensure_pieces(&mut world, humanoid).ok_or_else(|| {
         mlua::Error::runtime(format!(
-            "{call} needs the Humanoid to be in a character's Model"
+            "{call} needs the Avatar to be in a character's Model"
         ))
     })
 }
@@ -505,7 +503,7 @@ pub fn methods(lua: &Lua) -> mlua::Result<Vec<(ClassName, &'static str, Function
             }
             other => {
                 return Err(mlua::Error::runtime(format!(
-                    "ChangeState can't make a Humanoid {}: that follows the character \
+                    "ChangeState can't make an Avatar {}: that follows the character \
                      (it's Running, Jumping, Ragdoll or Dead that can be asked for)",
                     other.name()
                 )));
