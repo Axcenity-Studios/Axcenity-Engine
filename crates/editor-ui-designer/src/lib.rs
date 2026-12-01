@@ -123,11 +123,11 @@ pub fn safe_insets((width, height): (u32, u32)) -> [f32; 4] {
 
 /// What the palette offers, with its name there.
 pub const PALETTE: [(Insertable, &str); 13] = [
-    (Insertable::Frame, "Frame"),
+    (Insertable::Frame, "Panel"),
     (Insertable::TextLabel, "Text"),
     (Insertable::TextButton, "Button"),
     (Insertable::ImageLabel, "Image"),
-    (Insertable::TextBox, "TextBox"),
+    (Insertable::TextBox, "TextInput"),
     (Insertable::PageLayout, "Pages"),
     (Insertable::Page, "Page"),
     (Insertable::Table, "Table"),
@@ -1068,7 +1068,7 @@ impl UiDesigner {
             ui.heading(theme::with_icon(icons::LAYOUT, "UI Designer"));
             ui.label(
                 "Lay out the game's 2D interface here: menus, buttons, a health bar. It lives \
-                 in a ScreenGui, a layer drawn over the game, and there isn't one yet.",
+                 in a Screen, a layer drawn over the game, and there isn't one yet.",
             );
             ui.add_space(4.0);
             if ui
@@ -1077,7 +1077,7 @@ impl UiDesigner {
                     widgets::button(
                         widgets::Role::Primary,
                         Some(icons::PLUS),
-                        "New ScreenGui",
+                        "New Screen",
                         &theme::palette(ui.ctx()),
                     ),
                 )
@@ -1399,7 +1399,7 @@ impl UiDesigner {
             return;
         };
         if instance.property("Enabled").and_then(Value::as_bool) == Some(false) {
-            ui.weak("Enabled is off: this ScreenGui is hidden in Play.");
+            ui.weak("Enabled is off: this Screen is hidden in Play.");
         }
         let note = match scale_mode(scene.world, gui) {
             "Fixed" => {
@@ -1465,7 +1465,7 @@ mod tests {
         world.set_parent(other, Some(world.workspace())).unwrap();
         let mut designer = UiDesigner::default();
         designer.follow(&world, None);
-        assert_eq!(designer.gui(), Some(gui), "the first ScreenGui");
+        assert_eq!(designer.gui(), Some(gui), "the first Screen");
         designer.follow(&world, Some(other));
         assert_eq!(designer.gui(), Some(other));
         designer.follow(&world, Some(label));
