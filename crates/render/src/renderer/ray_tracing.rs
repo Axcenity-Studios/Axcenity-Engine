@@ -120,7 +120,8 @@ fn switch_off(name: &str, cell: &'static std::sync::OnceLock<bool>) -> bool {
     *cell.get_or_init(|| std::env::var_os(name).is_some())
 }
 
-/// Whether each mesh's BLAS is compacted once built (`Compaction`), unless
+/// Whether each mesh's and still group's BLAS is compacted once built
+/// (`Compaction`), unless
 /// `AXCENITY_NO_BLAS_COMPACTION` is set, to measure without.
 pub(super) fn compaction_on() -> bool {
     static OFF: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
@@ -264,7 +265,8 @@ pub struct RayTracingStats {
     /// Whether the TLAS was rebuilt this frame for a change in what rays
     /// find (an item moved, came or went, a mesh or group was built).
     pub rebuilt: bool,
-    /// Meshes whose BLAS was swapped for its compacted copy this frame.
+    /// Meshes and groups whose BLAS was swapped for its compacted copy
+    /// this frame.
     /// The TLAS is rebuilt for them too, but rays find the same, so it
     /// isn't `rebuilt` (the Path Traced view keeps its sums).
     pub compacted_now: u32,
@@ -298,6 +300,8 @@ pub struct RayTracingStats {
     pub groups: u32,
     pub grouped: u32,
     pub groups_built: u32,
+    /// Of `groups`, those whose BLAS has been compacted (`Compaction`).
+    pub groups_compacted: u32,
     /// Of `groups` and `grouped`, those taken whole from the last frame
     /// (`ray_still_cache.rs`): none of their items worked out again.
     pub groups_reused: u32,
@@ -318,11 +322,12 @@ struct MeshBlas {
 /// A mesh's BLAS, once built, is copied into one just big enough for it
 /// (`Queue::compact_blas`), which takes its place: a build has to allocate
 /// for the worst case, and a compacted copy is often half the size or less
-/// (`docs/research/hardware-ray-tracing.md`, RT0's plan). Only meshes' own
-/// BLASes are: groups, bent bundles and posed copies are built again too
-/// often to be worth a copy each time.
+/// (`docs/research/hardware-ray-tracing.md`, RT0's plan; on an RX 9070 XT
+/// meshes' BLASes came to 41%). Meshes' own BLASes and still groups' are:
+/// bent bundles and posed copies are built again too often to be worth a
+/// copy each time.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Compaction {
+pub(super) enum Compaction {
     /// Not compacted: compaction is off, or the BLAS is waiting to be
     /// built.
     No,
@@ -617,7 +622,7 @@ impl RayScene {
             bend_every_frame: bent_every_frame(),
             times_cpu_steps: times_cpu_steps(),
             cpu_steps: None,
-            groups: StillGroups::default(),
+            groups: StillGroups::new(compaction_on()),
             still: StillCache::default(),
             stats: RayTracingStats::default(),
             changed_besides_bending: true,
@@ -957,12 +962,19 @@ impl RayScene {
             .filter(|(ready, _)| !**ready)
             .map(|(_, &index)| index)
             .collect();
-        // Meshes built in earlier frames are compacted, and their items'
-        // TLAS instances pointed at the compacted copies.
-        let compacted = if self.compacts {
-            compact(&mut self.blases, &mut self.compacting, queue, frame)
+        // Meshes and groups built in earlier frames are compacted, and
+        // their TLAS instances pointed at the compacted copies.
+        let mut budget = COMPACTED_TRIANGLES_PER_FRAME;
+        let (compacted, groups_compacted) = if self.compacts {
+            let meshes = compact(
+                &mut self.blases,
+                &mut self.compacting,
+                (queue, frame),
+                &mut budget,
+            );
+            (meshes, self.groups.compact((queue, frame), &mut budget))
         } else {
-            Vec::new()
+            (Vec::new(), 0)
         };
         for (key, gpu) in &to_build {
             if let Some(entry) = self.blases.get_mut(key) {
@@ -1159,7 +1171,7 @@ impl RayScene {
         // that only swaps in compacted copies rebuilds the TLAS too, but
         // rays find the same.
         let scene_changed = changed_besides_bending || any_moved;
-        let changed = scene_changed || !compacted.is_empty();
+        let changed = scene_changed || !compacted.is_empty() || groups_compacted > 0;
         if changed {
             for (index, instance) in instances.iter().enumerate() {
                 let blas = match (&instance.blas, &self.bent) {
@@ -1290,7 +1302,7 @@ impl RayScene {
             bent.forget_unused(frame);
         }
         self.groups.forget_unused(frame);
-        let (groups, groups_built) = self.groups.counts();
+        let (groups, groups_built, groups_compacted) = self.groups.counts();
         let (bundles, bundles_built) = self.bent.as_ref().map_or((0, 0), BentMeshes::bundle_counts);
         let grouped = laid
             .groups
@@ -1314,7 +1326,7 @@ impl RayScene {
                 .count() as u32,
             meshes_built: to_build.len() as u32,
             rebuilt: scene_changed,
-            compacted_now: compacted.len() as u32,
+            compacted_now: compacted.len() as u32 + groups_compacted,
             path_traced_paths: 0,
             bent: self.bent.as_ref().map_or(0, BentMeshes::bent_count),
             posed: self.bent.as_ref().map_or(0, BentMeshes::posed_count),
@@ -1327,6 +1339,7 @@ impl RayScene {
             groups,
             grouped,
             groups_built,
+            groups_compacted,
             groups_reused: self.still.reused.0,
             grouped_reused: self.still.reused.1,
         };
@@ -1883,51 +1896,75 @@ pub(super) fn size_of_mesh(
     }
 }
 
+impl Compaction {
+    /// Whether `blas` is still to be compacted (built or asked).
+    pub(super) fn pending(self) -> bool {
+        matches!(self, Compaction::Built(_) | Compaction::Asked(_))
+    }
+
+    /// Moves `blas` (of `triangles` triangles) on a step: asks the driver
+    /// for its compacted size once the frame it was built in is submitted,
+    /// and swaps in a compacted copy once it's ready, within `budget`
+    /// (triangles still to compact this frame). Returns whether it was
+    /// swapped: its TLAS instances must be set again.
+    pub(super) fn advance(
+        &mut self,
+        blas: &mut wgpu::Blas,
+        triangles: u64,
+        (queue, frame): (&wgpu::Queue, u64),
+        budget: &mut u64,
+    ) -> bool {
+        match *self {
+            Compaction::Built(built) if built < frame => {
+                // The callback says nothing `ready_for_compaction` doesn't.
+                blas.prepare_compaction_async(|_| {});
+                *self = Compaction::Asked(frame);
+                false
+            }
+            Compaction::Asked(_) if blas.ready_for_compaction() => {
+                if triangles > *budget && *budget < COMPACTED_TRIANGLES_PER_FRAME {
+                    return false;
+                }
+                *budget = budget.saturating_sub(triangles);
+                *blas = queue.compact_blas(blas);
+                *self = Compaction::Done;
+                true
+            }
+            Compaction::Asked(asked) if frame.saturating_sub(asked) > COMPACTION_GIVE_UP => {
+                *self = Compaction::Done;
+                false
+            }
+            _ => false,
+        }
+    }
+}
+
 /// Moves each of `compacting`'s BLASes on (`Compaction`): asks the driver
 /// for the compacted size of those built in an earlier frame (so their
 /// build has been submitted), and swaps in a compacted copy for those it's
-/// ready for, within [`COMPACTED_TRIANGLES_PER_FRAME`]. Returns the meshes
+/// ready for, within `budget` (triangles). Returns the meshes
 /// whose BLAS was swapped this frame: their items' TLAS instances must be
 /// set again. A mesh freed or built again meanwhile is dropped from the
 /// list (a new build adds it again).
 fn compact(
     blases: &mut FxHashMap<BlasKey, MeshBlas>,
     compacting: &mut Vec<BlasKey>,
-    queue: &wgpu::Queue,
-    frame: u64,
+    at: (&wgpu::Queue, u64),
+    budget: &mut u64,
 ) -> Vec<BlasKey> {
     let mut swapped = Vec::new();
-    let mut budget = COMPACTED_TRIANGLES_PER_FRAME;
     compacting.retain(|key| {
         let Some(entry) = blases.get_mut(key) else {
             return false;
         };
-        match entry.compaction {
-            Compaction::Built(built) if built < frame => {
-                // The callback says nothing `ready_for_compaction` doesn't.
-                entry.blas.prepare_compaction_async(|_| {});
-                entry.compaction = Compaction::Asked(frame);
-                true
-            }
-            Compaction::Built(_) => true,
-            Compaction::Asked(_) if entry.blas.ready_for_compaction() => {
-                let triangles = u64::from(entry.size.index_count.unwrap_or(0) / 3);
-                if triangles > budget && budget < COMPACTED_TRIANGLES_PER_FRAME {
-                    return true;
-                }
-                budget = budget.saturating_sub(triangles);
-                entry.blas = queue.compact_blas(&entry.blas);
-                entry.compaction = Compaction::Done;
-                swapped.push(*key);
-                false
-            }
-            Compaction::Asked(asked) if frame.saturating_sub(asked) > COMPACTION_GIVE_UP => {
-                entry.compaction = Compaction::Done;
-                false
-            }
-            Compaction::Asked(_) => true,
-            Compaction::No | Compaction::Done => false,
+        let triangles = u64::from(entry.size.index_count.unwrap_or(0) / 3);
+        if entry
+            .compaction
+            .advance(&mut entry.blas, triangles, at, budget)
+        {
+            swapped.push(*key);
         }
+        entry.compaction.pending()
     });
     swapped
 }
