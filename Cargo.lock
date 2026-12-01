@@ -1144,6 +1144,7 @@ dependencies = [
  "mlua",
  "serde",
  "serde_json",
+ "sha2 0.11.1",
  "zip 2.6.1",
 ]
 
