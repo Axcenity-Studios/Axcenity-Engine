@@ -80,10 +80,10 @@ Things load out to this many units, as the network and the machine allow, and un
 World.CurrentCamera: Camera
 ```
 
-The camera the player sees through. Set it to a Camera object to look through that Camera (its `Viewpoint`), and to nil to go back to the player's own camera. LocalScripts only.
+The camera the player sees through. Set it to a Camera object to look through that Camera (its `Viewpoint`), and to nil to go back to the player's own camera. ClientScripts only.
 
 ```lua
--- In a LocalScript.
+-- In a ClientScript.
 local camera = world.CurrentCamera
 camera.FieldOfView = 90
 ```
