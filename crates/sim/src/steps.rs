@@ -5,6 +5,8 @@
 //! top to bottom here, and `docs/architecture/frame-loop.md` explains why
 //! each step is where it is.
 
+use axcenity_core::InstanceId;
+
 use crate::host::FrameCtx;
 use crate::schedule::{Hosts, Stage, Step};
 
@@ -216,22 +218,30 @@ fn agents_step(ctx: &mut FrameCtx) {
 fn agents_sensed(ctx: &mut FrameCtx) {
     if !ctx.following {
         let sim = ctx.io.sim();
-        for sensed in sim.agents.take_sensed() {
-            let sense = sensed.sense.as_str().to_owned();
-            sim.scripts
-                .fire_instance_event(&mut sim.world, sensed.agent, "PlayerSensed", &[sense]);
-        }
-        for lost in sim.agents.take_lost() {
-            let sense = lost.sense.as_str().to_owned();
-            sim.scripts
-                .fire_instance_event(&mut sim.world, lost.agent, "PlayerLost", &[sense]);
-        }
+        let senses = player_senses(&mut sim.agents);
+        sim.scripts.fire_player_senses(&mut sim.world, &senses);
         for agent in sim.agents.take_arrived() {
             sim.scripts
                 .fire_instance_event(&mut sim.world, agent, "DestinationReached", &[]);
         }
     }
     ctx.io.flush_output();
+}
+
+/// The agents' `PlayerSensed`, then their `PlayerLost`, as
+/// `ScriptRuntime::fire_player_senses` takes them.
+fn player_senses(
+    agents: &mut axcenity_nav::Agents,
+) -> Vec<(InstanceId, &'static str, &'static str, Option<InstanceId>)> {
+    let sensed = agents
+        .take_sensed()
+        .into_iter()
+        .map(|s| (s.agent, "PlayerSensed", s.sense.as_str(), s.player));
+    let lost = agents
+        .take_lost()
+        .into_iter()
+        .map(|s| (s.agent, "PlayerLost", s.sense.as_str(), s.player));
+    sensed.chain(lost).collect()
 }
 
 /// The camera and the input, for LocalScripts.
