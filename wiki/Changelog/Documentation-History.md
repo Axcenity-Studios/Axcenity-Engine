@@ -30,6 +30,7 @@ Every change to this wiki, newest first: one line each. Keep the five newest als
 | 2026-12-01 | Development/Testing-Strategy | Platform checks add format and workspace-hack steps; the player's forbidden crates in one file shared with `ci.yml` (EA08-5) | Claude |
 | 2026-12-01 | Architecture/System-Dependencies | `render` no longer reaches `core`: frame timing is the std-only `bench` crate, re-exported as `axcenity_core::bench` (EA01-5) | Claude |
 | 2026-12-01 | Development/Testing-Strategy | Platform checks add format and workspace-hack steps; the player's forbidden crates in one file shared with `ci.yml` (EA08-5) | Claude |
+| 2026-12-01 | Architecture/System-Dependencies | `render` no longer reaches `core`: frame timing is the std-only `bench` crate, re-exported as `axcenity_core::bench` (EA01-5) | Claude |
 | 2026-12-01 | Engine-Systems/Networking | Randomized-input tests for every `net` decoder (R21.20, EA08-10) | Claude |
 | 2026-12-01 | Reference/File-Formats | World files: references say which of several same-named siblings they mean (`["Part", 2]`), world format 3 (R21.11) | Claude |
 | 2026-12-01 | Engine-Systems/Networking, Reference/File-Formats | Players prove their UserId with a key per install, pinned by each server on first sight; only verified players run console commands (R21.3) | Claude |
