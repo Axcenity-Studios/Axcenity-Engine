@@ -76,7 +76,7 @@ impl StreamingOverlay {
             }
             None => vec![(
                 None,
-                "Streaming is off. Turn on the Workspace's StreamingEnabled to stream a big world."
+                "Streaming is off. Turn on the World's StreamingEnabled to stream a big world."
                     .to_owned(),
             )],
         };

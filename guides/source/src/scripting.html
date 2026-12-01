@@ -9,7 +9,7 @@ sample: script, object-scripts
 <h2>The idea in one minute</h2>
 <p>Everything in an Axcenity game is an <strong>object</strong> (the engine calls them <em>Instances</em>): a part, a light, a sound, a button. Each object has <strong>properties</strong> you can read and change, such as its <code>Color</code> or <code>Position</code>, and <strong>events</strong> that fire when something happens to it, such as <code>Touched</code>. A script does three things over and over:</p>
 <ol>
-  <li><strong>Find</strong> an object (<code>workspace.Door</code>).</li>
+  <li><strong>Find</strong> an object (<code>world.Door</code>).</li>
   <li><strong>Change</strong> its properties (<code>door.Transparency = 0.5</code>).</li>
   <li><strong>React</strong> to its events (<code>door.Touched:Connect(...)</code>).</li>
 </ol>
@@ -22,7 +22,7 @@ sample: script, object-scripts
 
 <h2>Open the sample</h2>
 
-[[video scripting/sample | Opening ServerScriptService in the Explorer, double-clicking the build script, and pressing Play to watch the block move and the balls appear. | Opening the build script and running it.]]
+[[video scripting/sample | Opening ServerScripts in the Explorer, double-clicking the build script, and pressing Play to watch the block move and the balls appear. | Opening the build script and running it.]]
 
 <ol class="guide-steps">
   <li>On the start screen, open <strong>Learn</strong>, then the <strong>Scripting and the API</strong> chapter, and press <strong>Open sample</strong> beside <strong>script</strong> under <em>Try it in a sample</em>. (Samples come with an editor built from source. With an installed editor, follow along in any project of your own.)
@@ -31,8 +31,8 @@ sample: script, object-scripts
   
     [[step scripting/steps/open-sample | The chapter's Try it in a sample list, with Open sample under Hello Script circled.]]
   </li>
-  <li>In the <strong>Explorer</strong> (the tree on the left), open <strong>ServerScriptService</strong> and double-click <strong>build</strong>. The script opens in a tab beside the Scene.
-    [[step scripting/steps/double-click | ServerScriptService open in the Explorer, with the build script circled.]]
+  <li>In the <strong>Explorer</strong> (the tree on the left), open <strong>ServerScripts</strong> and double-click <strong>build</strong>. The script opens in a tab beside the Scene.
+    [[step scripting/steps/double-click | ServerScripts open in the Explorer, with the build script circled.]]
   </li>
   <li>Press <strong>Play</strong> (<kbd>F5</kbd>). The block moves and five glowing balls appear: that's this script running. Press <strong>Stop</strong> to go back to editing. Nothing a script changed during Play is kept.
     [[step scripting/steps/play | The Play button circled.]]
@@ -41,7 +41,7 @@ sample: script, object-scripts
   </li>
 </ol>
 
-[[shot scripting/script-tab | The Axcenity editor with the build script open in a tab beside the Scene View tab: line numbers down the left, the Code, Blocks and Graph view switch above the code, and the Explorer on the right listing Workspace with its Floor and Block. | A script tab: line numbers on the left, Luau coloured by kind so keywords, text, numbers and comments stand apart.]]
+[[shot scripting/script-tab | The Axcenity editor with the build script open in a tab beside the Scene View tab: line numbers down the left, the Code, Blocks and Graph view switch above the code, and the Explorer on the right listing World with its Floor and Block. | A script tab: line numbers on the left, Luau coloured by kind so keywords, text, numbers and comments stand apart.]]
 
 <h2>Where scripts live</h2>
 <p>There are three kinds of script. The kind decides <em>where</em> it runs, which matters once your game has more than one player.</p>
@@ -50,12 +50,12 @@ sample: script, object-scripts
   <thead><tr><th>Kind</th><th>File name ends in</th><th>Runs</th><th>Use it for</th></tr></thead>
   <tbody>
     <tr><td><strong>Script</strong></td><td><code>.server.lua</code></td><td>On the server (in single player, on your computer)</td><td>Game rules: scores, doors, spawning, damage</td></tr>
-    <tr><td><strong>LocalScript</strong></td><td><code>.client.lua</code></td><td>On each player's own computer</td><td>Input, the camera, the player's UI</td></tr>
+    <tr><td><strong>ClientScript</strong></td><td><code>.client.lua</code></td><td>On each player's own computer</td><td>Input, the camera, the player's UI</td></tr>
     <tr><td><strong>ModuleScript</strong></td><td><code>.module.lua</code></td><td>Wherever another script <code>require</code>s it</td><td>Code you share between scripts</td></tr>
   </tbody>
 </table>
 </div>
-<p>Make one with the <strong>Script</strong>, <strong>LocalScript</strong> or <strong>ModuleScript</strong> buttons on the ribbon's <strong>Script</strong> tab, or right-click a row in the Explorer and choose <strong>Insert ▸ Script</strong>. A new Script goes in <strong>ServerScriptService</strong>, a LocalScript in <strong>StarterPlayerScripts</strong> and a ModuleScript in <strong>ReplicatedStorage</strong>.</p>
+<p>Make one with the <strong>Script</strong>, <strong>ClientScript</strong> or <strong>ModuleScript</strong> buttons on the ribbon's <strong>Script</strong> tab, or right-click a row in the Explorer and choose <strong>Insert ▸ Script</strong>. A new Script goes in <strong>ServerScripts</strong>, a ClientScript in <strong>PlayerScripts</strong> and a ModuleScript in <strong>SharedStorage</strong>.</p>
 
 <h3>Scripts inside objects</h3>
 <p>A script can also live <em>inside</em> a part or model. Then it travels with the object: copy the object and its script is copied too, which is handy for things like a coin that spins or a pad that bounces players. Select the object first, then insert the script, or drag a script onto the object in the Explorer. Inside such a script, <code>script.Parent</code> is the object it lives in.</p>
@@ -63,14 +63,14 @@ sample: script, object-scripts
 [[shot scripting/object-scripts | The object-scripts sample open in the editor: two doors in the Scene, and in the Explorer the FrontDoor part opened to show the Open script inside it. | The object-scripts sample: each script sits under the object it controls, so copies of the object bring their script along.]]
 
 <h2>Your first script, line by line</h2>
-<p>Make a Script in ServerScriptService and type this. Each line is explained underneath.</p>
+<p>Make a Script in ServerScripts and type this. Each line is explained underneath.</p>
 <pre class="luau">
 local part = Instance.new("Part")      -- make a new part
 part.Size = Vector3.new(4, 1, 4)       -- 4 studs wide, 1 tall, 4 deep
 part.Position = Vector3.new(0, 10, 0)  -- 10 studs up in the air
-part.Color = Color3.fromRGB(255, 170, 0)
+part.Color = Color.fromRGB(255, 170, 0)
 part.Anchored = true                   -- don't fall
-part.Parent = workspace                -- put it in the world
+part.Parent = world                -- put it in the world
 
 print("Made a part called " .. part.Name)
 </pre>
@@ -78,7 +78,7 @@ print("Made a part called " .. part.Name)
   <li><code>local part = ...</code> makes a <strong>variable</strong>: a name for something so you can use it again. Always write <code>local</code> the first time.</li>
   <li><code>Instance.new("Part")</code> makes a new object of the class Part. It isn't in the world yet.</li>
   <li><code>Vector3.new(x, y, z)</code> is a position or size in 3D. <strong>Y is up.</strong> Distances are in <strong>studs</strong>.</li>
-  <li>Setting <code>Parent</code> to <code>workspace</code> is what makes the part appear. Set the other properties first.</li>
+  <li>Setting <code>Parent</code> to <code>world</code> is what makes the part appear. Set the other properties first.</li>
   <li><code>print</code> writes to the <strong>Output</strong> panel. Use it to check what your script is doing. <code>..</code> joins text together.</li>
 </ul>
 <p>Press Play and look for an orange slab floating above the floor.</p>
@@ -86,30 +86,30 @@ print("Made a part called " .. part.Name)
 <h2>Finding objects that already exist</h2>
 <p>Objects you placed in the editor are found by their <strong>names</strong>, going down the Explorer tree with dots:</p>
 <pre class="luau">
-local door = workspace.House.Door     -- Workspace ▸ House ▸ Door
+local door = world.House.Door     -- World ▸ House ▸ Door
 door.Transparency = 0.5
 door.CanCollide = false               -- players can walk through it
 
 -- If the object might not be there, ask first instead of erroring:
-local button = workspace.House:FindFirstChild("Button")
+local button = world.House:FindFirstChild("Button")
 if button then
 	print("Found the button")
 end
 </pre>
 <aside class="guide-note" data-kind="careful">
   <p class="guide-note-title">Careful: names must match exactly</p>
-  <p><code>workspace.house</code> is not <code>workspace.House</code>. If a name has a space, use <code>workspace["Front Door"]</code>. When the Output says <em>is not a valid member</em>, check the spelling in the Explorer.</p>
+  <p><code>world.house</code> is not <code>world.House</code>. If a name has a space, use <code>world["Front Door"]</code>. When the Output says <em>is not a valid member</em>, check the spelling in the Explorer.</p>
 </aside>
 
 <h2>Reacting to events</h2>
 <p>An <strong>event</strong> is something that happens, such as a part being touched. You <strong>connect</strong> a function to it, and the engine runs that function every time the event fires.</p>
 <pre class="luau">
-local pad = workspace.LaunchPad
+local pad = world.LaunchPad
 
 pad.Touched:Connect(function(otherPart)
 	-- otherPart is whatever touched the pad (a foot, a ball, ...)
 	print(otherPart.Name .. " touched the pad")
-	pad.Color = Color3.fromRGB(0, 200, 120)
+	pad.Color = Color.fromRGB(0, 200, 120)
 end)
 </pre>
 <p>The pattern is always <code>object.EventName:Connect(function(...) ... end)</code>. Note the <strong>colon</strong> before <code>Connect</code>: a colon calls a <em>method</em> (something the object does), a dot reads a <em>property</em> (something the object has).</p>
@@ -118,10 +118,10 @@ end)
   <thead><tr><th>Event</th><th>Fires when</th></tr></thead>
   <tbody>
     <tr><td><code>Part.Touched</code></td><td>Something touches the part.</td></tr>
-    <tr><td><code>TextButton.Activated</code></td><td>A UI button is clicked or tapped.</td></tr>
-    <tr><td><code>ProximityPrompt.Triggered</code></td><td>A player presses the prompt's key near an object.</td></tr>
+    <tr><td><code>Button.Activated</code></td><td>A UI button is clicked or tapped.</td></tr>
+    <tr><td><code>InteractPrompt.Triggered</code></td><td>A player presses the prompt's key near an object.</td></tr>
     <tr><td><code>Players.PlayerAdded</code></td><td>A player joins the game.</td></tr>
-    <tr><td><code>RunService.Heartbeat</code></td><td>Every frame, with the time since the last one.</td></tr>
+    <tr><td><code>RunService.Update</code></td><td>Every frame, with the time since the last one.</td></tr>
   </tbody>
 </table>
 </div>
@@ -129,7 +129,7 @@ end)
 <h2>Waiting and repeating</h2>
 <p>A loop that never waits freezes the game, because the engine never gets a turn to draw the next frame. Always wait inside loops:</p>
 <pre class="luau">
-local light = workspace.Lamp.PointLight
+local light = world.Lamp.PointLight
 
 while true do
 	light.Enabled = not light.Enabled  -- switch it on or off
@@ -148,34 +148,34 @@ end
 <pre class="luau">
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
-local UserInputService = game:GetService("UserInputService")
+local InputService = game:GetService("InputService")
 
 Players.PlayerAdded:Connect(function(player)
 	print(player.Name .. " joined")
 end)
 </pre>
-<p>Others you'll meet early: <code>RunService</code> (frames), <code>SoundService</code>, <code>SaveService</code> (saving progress) and <code>CollectionService</code> (tags). The API Reference lists them all.</p>
+<p>Others you'll meet early: <code>RunService</code> (frames), <code>SoundService</code>, <code>SaveService</code> (saving progress) and <code>TagService</code> (tags). The API Reference lists them all.</p>
 
 <h2>Server and client</h2>
-<p>In a multiplayer game the <strong>server</strong> owns the world and decides what's true (the score, who has the key). Each player's <strong>client</strong> handles their own keyboard, camera and screen. They talk through a <strong>RemoteEvent</strong> placed in ReplicatedStorage:</p>
+<p>In a multiplayer game the <strong>server</strong> owns the world and decides what's true (the score, who has the key). Each player's <strong>client</strong> handles their own keyboard, camera and screen. They talk through a <strong>NetworkEvent</strong> placed in SharedStorage:</p>
 <pre class="luau">
--- In a LocalScript (the player's side): ask the server to open the door.
-local openDoor = game:GetService("ReplicatedStorage").OpenDoor
+-- In a ClientScript (the player's side): ask the server to open the door.
+local openDoor = game:GetService("SharedStorage").OpenDoor
 openDoor:FireServer()
 </pre>
 <pre class="luau">
 -- In a Script (the server): decide, then do it.
-local openDoor = game:GetService("ReplicatedStorage").OpenDoor
+local openDoor = game:GetService("SharedStorage").OpenDoor
 openDoor.OnServerEvent:Connect(function(player)
 	print(player.Name .. " asked to open the door")
-	workspace.Door.CanCollide = false
+	world.Door.CanCollide = false
 end)
 </pre>
-<p>In single player the same code works unchanged, so it's a good habit from day one. If a script uses something from the wrong side (a LocalScript changing scores, say), the Explorer marks it with a ⚠ and hovering says why. The <strong>remote</strong> sample shows both halves.</p>
+<p>In single player the same code works unchanged, so it's a good habit from day one. If a script uses something from the wrong side (a ClientScript changing scores, say), the Explorer marks it with a ⚠ and hovering says why. The <strong>remote</strong> sample shows both halves.</p>
 
 <h2>Help while you type</h2>
 <ul>
-  <li><strong>Completion:</strong> type <kbd>.</kbd> or <kbd>:</kbd> after a name to see what can follow, or press <kbd>Ctrl</kbd>+<kbd>Space</kbd>. <kbd>Up</kbd>/<kbd>Down</kbd> pick, <kbd>Enter</kbd> or <kbd>Tab</kbd> puts it in, <kbd>Esc</kbd> closes the list. It knows that <code>workspace.House.Door</code> is a Part, so it lists a Part's properties.</li>
+  <li><strong>Completion:</strong> type <kbd>.</kbd> or <kbd>:</kbd> after a name to see what can follow, or press <kbd>Ctrl</kbd>+<kbd>Space</kbd>. <kbd>Up</kbd>/<kbd>Down</kbd> pick, <kbd>Enter</kbd> or <kbd>Tab</kbd> puts it in, <kbd>Esc</kbd> closes the list. It knows that <code>world.House.Door</code> is a Part, so it lists a Part's properties.</li>
   <li><strong>Signature hints:</strong> typing <kbd>(</kbd> after an engine function shows what it expects, with the current argument highlighted.</li>
   <li><strong>Squiggles:</strong> a moment after you stop typing, errors get a red underline and warnings (such as a variable you never use) an amber one. Hover for the message. A line above the code counts them.</li>
   <li><strong>Find in scripts:</strong> <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd> searches every script and block script in the project.</li>
