@@ -1,6 +1,6 @@
 -- Touch the Pad to open the door: the Door's Animator plays its Open clip.
-local pad = workspace.Pad
-local door = workspace.Door
+local pad = world.Pad
+local door = world.Door
 local track = door.Animator:LoadAnimation(door.Open)
 
 pad.Touched:Connect(function(other)
