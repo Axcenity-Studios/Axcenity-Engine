@@ -132,7 +132,7 @@ Says where the character means to go, for its predicted path (motion matching): 
 local animator = script.Parent.Humanoid.Animator
 local root = script.Parent.HumanoidRootPart
 game:GetService("RunService").Update:Connect(function()
-	animator:SetTrajectory(root.AssemblyLinearVelocity, root.CFrame.LookVector)
+	animator:SetTrajectory(root.AssemblyLinearVelocity, root.Transform.LookVector)
 end)
 ```
 

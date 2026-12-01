@@ -124,10 +124,12 @@ impl ScriptRuntime {
         self.save_clock += seconds.max(0.0);
         if self.save_clock >= 1.0 {
             self.save_clock = 0.0;
-            if let Err(err) = self.saves.0.borrow_mut().flush_players() {
+            let mut saves = self.saves.0.borrow_mut();
+            let flushed = saves.flush_players().err().map(|err| err.to_string());
+            for text in saves.take_warnings().into_iter().chain(flushed) {
                 self.output.push(OutputLine {
                     kind: OutputKind::Warning,
-                    text: format!("SaveService: {err}"),
+                    text: format!("SaveService: {text}"),
                     trace: Vec::new(),
                     side: None,
                 });
