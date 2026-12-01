@@ -21,7 +21,7 @@ Its keypoints, the first at time 0 and the last at 1.
 #### new
 
 ```luau
-ColorSequence.new(colorOrKeypoints: Color3 | { ColorSequenceKeypoint }, endColor: Color3?): ColorSequence
+ColorSequence.new(colorOrKeypoints: Color | { ColorSequenceKeypoint }, endColor: Color?): ColorSequence
 ```
 
 The same color throughout, a start and an end color, or a list of 2 to 20 ColorSequenceKeypoints in time order from 0 to 1.
