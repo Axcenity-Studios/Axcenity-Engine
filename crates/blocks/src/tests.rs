@@ -173,6 +173,10 @@ fn statement_index(kind: &BlockKind) -> Option<usize> {
         BlockKind::JoinGame { .. } => 75,
         BlockKind::LeaveGame => 76,
         BlockKind::InviteSteamFriends => 157,
+        BlockKind::ApplyWeatherPreset { .. } => 158,
+        BlockKind::TransitionEnvironment { .. } => 159,
+        BlockKind::ShapeTerrain { .. } => 160,
+        BlockKind::EditTerrainArea { .. } => 161,
         BlockKind::SetNetworkOwner { .. } => 77,
         BlockKind::SetNetworkOwnershipAuto { .. } => 78,
         BlockKind::KickPlayer { .. } => 79,
@@ -255,7 +259,7 @@ fn statement_index(kind: &BlockKind) -> Option<usize> {
         BlockKind::ForEachRow { .. } => 156,
     })
 }
-const STATEMENT_COUNT: usize = 158;
+const STATEMENT_COUNT: usize = 162;
 
 /// One of each statement block, with the Lua it must produce.
 fn every_statement() -> Vec<(BlockKind, &'static str)> {
@@ -808,6 +812,45 @@ fn every_statement() -> Vec<(BlockKind, &'static str)> {
                 duration: None,
             },
             "Lighting.Atmosphere.Haze = 2",
+        ),
+        (
+            BlockKind::ApplyWeatherPreset {
+                preset: "Storm".to_owned(),
+                duration: Some(number(20.0)),
+            },
+            "Lighting.Weather:ApplyPreset(\"Storm\", 20)",
+        ),
+        (
+            BlockKind::TransitionEnvironment {
+                preset: text("SnowNight"),
+                duration: None,
+            },
+            "Lighting:TransitionToPreset(\"SnowNight\")",
+        ),
+        (
+            BlockKind::ShapeTerrain {
+                operation: "Lower".to_owned(),
+                position: Expression::Vector3 {
+                    x: 10.0,
+                    y: 0.0,
+                    z: -4.0,
+                },
+                radius: number(12.0),
+                amount: number(4.0),
+            },
+            "workspace:FindFirstChildOfClass(\"Terrain\"):Lower(Vector3.new(10, 0, -4), 12, 4)",
+        ),
+        (
+            BlockKind::EditTerrainArea {
+                operation: "RemoveFoliage".to_owned(),
+                position: Expression::Vector3 {
+                    x: 10.0,
+                    y: 0.0,
+                    z: -4.0,
+                },
+                radius: number(14.0),
+            },
+            "workspace:FindFirstChildOfClass(\"Terrain\"):RemoveFoliage(Vector3.new(10, 0, -4), 14)",
         ),
         (
             BlockKind::SetLanguage {
@@ -2117,6 +2160,143 @@ fn the_time_of_day_and_atmosphere_blocks_set_lighting_and_come_back_from_lua() {
         },
     )]);
     assert!(translate(&wrong).is_err());
+}
+
+#[test]
+fn weather_and_terrain_blocks_change_the_world_and_come_back_from_lua() {
+    assert_eq!(
+        crate::WEATHER_PRESETS.to_vec(),
+        axcenity_core::weather::WEATHER_PRESETS
+            .iter()
+            .map(|preset| preset.name)
+            .collect::<Vec<_>>(),
+        "the block's presets are the Weather inspector's"
+    );
+    let at = Expression::Vector3 {
+        x: 0.0,
+        y: 0.0,
+        z: 0.0,
+    };
+    let blocks = script(vec![block(
+        1,
+        BlockKind::WhenStarted {
+            body: vec![
+                block(
+                    2,
+                    BlockKind::ApplyWeatherPreset {
+                        preset: "Blizzard".to_owned(),
+                        duration: Some(number(0.0)),
+                    },
+                ),
+                block(
+                    3,
+                    BlockKind::ShapeTerrain {
+                        operation: "Raise".to_owned(),
+                        position: at.clone(),
+                        radius: number(16.0),
+                        amount: number(6.0),
+                    },
+                ),
+                block(
+                    4,
+                    BlockKind::EditTerrainArea {
+                        operation: "CutHole".to_owned(),
+                        position: Expression::Vector3 {
+                            x: 24.0,
+                            y: 0.0,
+                            z: 24.0,
+                        },
+                        radius: number(3.0),
+                    },
+                ),
+                block(
+                    5,
+                    BlockKind::TransitionEnvironment {
+                        preset: text("Storm"),
+                        duration: Some(number(2.0)),
+                    },
+                ),
+            ],
+        },
+    )]);
+    let source = translate(&blocks).unwrap().source;
+    assert!(
+        source.starts_with("local Lighting = game:GetService(\"Lighting\")"),
+        "{source}"
+    );
+
+    let mut world = World::new();
+    let weather = world.create(ClassName::Weather).unwrap();
+    world.set_parent(weather, Some(world.lighting())).unwrap();
+    // 64 × 64 studs round the origin, 33 × 33 samples, flat at Y 20.
+    let terrain = world.create(ClassName::Terrain).unwrap();
+    world
+        .set_property(
+            terrain,
+            "Position",
+            Value::Vector3(Vector3::new(0.0, 0.0, 0.0)),
+        )
+        .unwrap();
+    world
+        .set_property(
+            terrain,
+            "Size",
+            Value::Vector3(Vector3::new(64.0, 100.0, 64.0)),
+        )
+        .unwrap();
+    world.set_terrain(
+        terrain,
+        std::sync::Arc::new(axcenity_core::TerrainData::flat(33, 33, 0.2).unwrap()),
+    );
+    world.set_parent(terrain, Some(world.workspace())).unwrap();
+    let height = |world: &World| {
+        let data = world.terrain(terrain).unwrap();
+        data.height(16, 16)
+    };
+    let before = height(&world);
+
+    let lua = world.create(ClassName::Script).unwrap();
+    world
+        .set_parent(lua, Some(world.server_script_service()))
+        .unwrap();
+    let mut runtime = axcenity_gameplay::script_runtime();
+    runtime.start_script(&mut world, lua, "scripts/Storm.server.blocks.json", &source);
+    runtime.step(&mut world, 0.1);
+    let errors: Vec<_> = runtime
+        .take_output()
+        .into_iter()
+        .filter(|line| line.kind == OutputKind::Error)
+        .map(|line| line.text)
+        .collect();
+    assert!(errors.is_empty(), "{errors:?}\n{source}");
+    assert_eq!(
+        world.get(weather).unwrap().property("Precipitation"),
+        Some(&Value::EnumItem(axcenity_core::EnumItem {
+            enum_name: "Precipitation".to_owned(),
+            item: "Snow".to_owned(),
+        }))
+    );
+    assert!(height(&world) > before, "Raise lifted the ground");
+
+    let back = crate::from_lua(&source).unwrap();
+    assert_eq!(translate(&back).unwrap().source, source);
+    let mut kinds = Vec::new();
+    back.for_each_block(&mut |b| kinds.push(b.kind.clone()));
+    assert_eq!(kinds.len(), 5, "{kinds:?}");
+
+    // A preset the inspector doesn't have stays Lua.
+    let unknown = crate::from_lua(
+        "local Lighting = game:GetService(\"Lighting\")\nLighting.Weather:ApplyPreset(\"Fog\")",
+    )
+    .unwrap();
+    let mut kinds = Vec::new();
+    unknown.for_each_block(&mut |b| kinds.push(b.kind.clone()));
+    assert!(
+        !kinds
+            .iter()
+            .any(|kind| matches!(kind, BlockKind::ApplyWeatherPreset { .. })),
+        "{kinds:?}"
+    );
 }
 
 #[test]

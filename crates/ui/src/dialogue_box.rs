@@ -17,6 +17,7 @@
 //! CSS.
 
 use super::*;
+use crate::hud_look as look;
 use crate::prompt::text_item;
 use crate::style::{PseudoElement, Widget, resolve_widget_styles};
 use crate::widget::{paint_part, px, with_defaults};
@@ -63,9 +64,11 @@ pub fn dialogue_box_items(
     let box_styles = with_defaults(
         resolve_widget_styles(stylesheets, Widget::DialogueBox, None, false),
         &[
-            ("background-color", "rgba(17, 17, 20, 0.85)".to_owned()),
-            ("color", "#ffffff".to_owned()),
-            ("border-radius", px(10.0)),
+            ("background-color", look::SURFACE.to_owned()),
+            ("color", look::TEXT.to_owned()),
+            ("border", look::EDGE.to_owned()),
+            ("border-radius", px(look::RADIUS)),
+            ("font-family", look::FONT.to_owned()),
         ],
     );
     let name_styles = with_defaults(
@@ -77,18 +80,24 @@ pub fn dialogue_box_items(
         ),
         &[
             ("font-weight", "700".to_owned()),
-            ("color", "#ffd27a".to_owned()),
+            ("color", look::ACCENT_TEXT.to_owned()),
+            ("font-family", look::FONT.to_owned()),
         ],
     );
     let option_styles = |focus: bool| {
         let defaults = if focus {
             vec![
-                ("background-color", "rgba(255, 210, 122, 0.25)".to_owned()),
+                ("background-color", "rgba(69, 98, 230, 0.3)".to_owned()),
                 ("color", "#ffffff".to_owned()),
                 ("border-radius", px(6.0)),
+                ("font-family", look::FONT.to_owned()),
             ]
         } else {
-            vec![("color", "#d8d8e0".to_owned()), ("border-radius", px(6.0))]
+            vec![
+                ("color", look::TEXT.to_owned()),
+                ("border-radius", px(6.0)),
+                ("font-family", look::FONT.to_owned()),
+            ]
         };
         with_defaults(
             resolve_widget_styles(
@@ -220,9 +229,11 @@ pub fn quest_tracker_items(
     let panel_styles = with_defaults(
         resolve_widget_styles(stylesheets, Widget::QuestTracker, None, false),
         &[
-            ("background-color", "rgba(17, 17, 20, 0.6)".to_owned()),
-            ("color", "#e8e8ee".to_owned()),
-            ("border-radius", px(8.0)),
+            ("background-color", look::SURFACE.to_owned()),
+            ("color", look::TEXT.to_owned()),
+            ("border", look::EDGE.to_owned()),
+            ("border-radius", px(look::RADIUS)),
+            ("font-family", look::FONT.to_owned()),
         ],
     );
     let title_styles = with_defaults(
@@ -234,7 +245,8 @@ pub fn quest_tracker_items(
         ),
         &[
             ("font-weight", "700".to_owned()),
-            ("color", "#ffd27a".to_owned()),
+            ("color", look::ACCENT_TEXT.to_owned()),
+            ("font-family", look::FONT.to_owned()),
         ],
     );
     let done_styles = with_defaults(
@@ -244,7 +256,10 @@ pub fn quest_tracker_items(
             Some(PseudoElement::Check),
             false,
         ),
-        &[("color", "#8fd18f".to_owned())],
+        &[
+            ("color", "#8fd18f".to_owned()),
+            ("font-family", look::FONT.to_owned()),
+        ],
     );
     let opacity = css_number(&panel_styles, "opacity")
         .unwrap_or(1.0)

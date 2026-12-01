@@ -11,6 +11,8 @@
 //! | `bodies`: unanchored blocks stacked in columns, 1% lifted again every second | 1,000 | 4,000 | 10,000 |
 //! | `particles`: eight emitters' particles out at once | 100,000 | 400,000 | 1,000,000 |
 //! | `characters`: animation's Noodle with an Animator | 100 | 400 | 1,000 |
+//! | `grass`: a Wild Meadow GrassLayer over 1,024 studs of rolling terrain, drawn this far (studs) | 80 | 150 | 300 |
+//! | `terrain`: the same terrain bare, the grass scenes' baseline (studs across) | 1,024 | 1,024 | 1,024 |
 //!
 //! High is the brief's number. Particles reach their count only where
 //! they move on the GPU (each emitter keeps at most
@@ -31,15 +33,19 @@ pub enum Workload {
     Bodies,
     Particles,
     Characters,
+    Grass,
+    Terrain,
 }
 
 impl Workload {
-    pub const ALL: [Workload; 5] = [
+    pub const ALL: [Workload; 7] = [
         Workload::Parts,
         Workload::Lights,
         Workload::Bodies,
         Workload::Particles,
         Workload::Characters,
+        Workload::Grass,
+        Workload::Terrain,
     ];
 
     pub fn name(self) -> &'static str {
@@ -49,6 +55,8 @@ impl Workload {
             Workload::Bodies => "bodies",
             Workload::Particles => "particles",
             Workload::Characters => "characters",
+            Workload::Grass => "grass",
+            Workload::Terrain => "terrain",
         }
     }
 
@@ -66,6 +74,8 @@ impl Workload {
             Workload::Bodies => [1_000, 4_000, 10_000],
             Workload::Particles => [100_000, 400_000, 1_000_000],
             Workload::Characters => [100, 400, 1_000],
+            Workload::Grass => [80, 150, 300],
+            Workload::Terrain => [GROUND_SIDE as usize; 3],
         };
         match level {
             Level::Low => low,
@@ -81,6 +91,8 @@ impl Workload {
             Workload::Bodies => "unanchored blocks",
             Workload::Particles => "particles out (on the GPU)",
             Workload::Characters => "animated characters",
+            Workload::Grass => "studs of Wild Meadow grass reach over rolling terrain",
+            Workload::Terrain => "studs square of bare rolling terrain",
         }
     }
 }
@@ -116,6 +128,14 @@ const SPACING: f32 = 4.0;
 /// The `particles` workload's emitters, and how long each particle lives.
 const EMITTERS: usize = 8;
 const PARTICLE_SECONDS: f64 = 2.5;
+
+/// Studs across the `grass` and `terrain` workloads' terrain, its samples
+/// along each side, and where its heights are saved.
+const GROUND_SIDE: f32 = 1024.0;
+const GROUND_SAMPLES: usize = 257;
+const GROUND_FOLDER: &str = "assets/terrain/Meadow";
+/// Studs from its lowest to its highest possible ground.
+const GROUND_RANGE: f32 = 16.0;
 
 /// The scene's project name.
 pub fn name(workload: Workload, level: Level) -> String {
@@ -155,7 +175,15 @@ pub fn write(folder: &Path, workload: Workload, level: Level) -> io::Result<()> 
             fs::write(path, bytes)?;
         }
     }
-    axcenity_project::save_world(folder, &world(workload, level)).map_err(io::Error::other)?;
+    let world = world(workload, level);
+    axcenity_project::save_world(folder, &world).map_err(io::Error::other)?;
+    for id in world.all_below(world.workspace(), |class| class == ClassName::Terrain) {
+        if let (Some(data_folder), Some(data)) =
+            (axcenity_project::data_folder(&world, id), world.terrain(id))
+        {
+            axcenity_project::save_terrain(folder, &data_folder, data).map_err(io::Error::other)?;
+        }
+    }
     if workload == Workload::Bodies {
         fs::write(scripts.join("lift.server.lua"), LIFT_SCRIPT)?;
     }
@@ -198,19 +226,23 @@ pub fn world(workload: Workload, level: Level) -> World {
         Workload::Bodies => side(count / 10) as f32 * 3.0 + 16.0,
         Workload::Particles => 200.0,
         Workload::Characters => side(count) as f32 * 8.0 + 8.0,
+        Workload::Grass | Workload::Terrain => GROUND_SIDE,
     };
-    add(
-        &mut world,
-        ClassName::Part,
-        workspace,
-        "Floor",
-        &[
-            ("Anchored", Value::Bool(true)),
-            ("Position", vector(0.0, -0.5, 0.0)),
-            ("Size", vector(floor_side, 1.0, floor_side)),
-            ("Color", Value::Color3(Color3::new(0.35, 0.37, 0.4))),
-        ],
-    );
+    let on_ground = matches!(workload, Workload::Grass | Workload::Terrain);
+    if !on_ground {
+        add(
+            &mut world,
+            ClassName::Part,
+            workspace,
+            "Floor",
+            &[
+                ("Anchored", Value::Bool(true)),
+                ("Position", vector(0.0, -0.5, 0.0)),
+                ("Size", vector(floor_side, 1.0, floor_side)),
+                ("Color", Value::Color3(Color3::new(0.35, 0.37, 0.4))),
+            ],
+        );
+    }
     add(
         &mut world,
         ClassName::SpawnLocation,
@@ -220,7 +252,12 @@ pub fn world(workload: Workload, level: Level) -> World {
             ("Anchored", Value::Bool(true)),
             (
                 "Position",
-                vector(floor_side / 2.0 - 4.0, 0.5, floor_side / 2.0 - 4.0),
+                if on_ground {
+                    // In the middle, where the ground is at Y 0.
+                    vector(0.0, 0.5, 0.0)
+                } else {
+                    vector(floor_side / 2.0 - 4.0, 0.5, floor_side / 2.0 - 4.0)
+                },
             ),
             ("Size", vector(6.0, 1.0, 6.0)),
         ],
@@ -385,8 +422,59 @@ pub fn world(workload: Workload, level: Level) -> World {
                 );
             }
         }
+        Workload::Grass | Workload::Terrain => {
+            let terrain = add(
+                &mut world,
+                ClassName::Terrain,
+                workspace,
+                "Meadow",
+                &[
+                    ("Position", vector(0.0, -GROUND_RANGE / 2.0, 0.0)),
+                    ("Size", vector(GROUND_SIDE, GROUND_RANGE, GROUND_SIDE)),
+                    ("DataFolder", Value::String(GROUND_FOLDER.into())),
+                ],
+            );
+            world.set_terrain(terrain, std::sync::Arc::new(rolling_ground()));
+            if workload == Workload::Grass {
+                // The editor's Wild Meadow preset.
+                add(
+                    &mut world,
+                    ClassName::GrassLayer,
+                    terrain,
+                    "Wild Meadow",
+                    &[
+                        ("Weeds", Value::Number(0.1)),
+                        ("Flowers", Value::Number(0.06)),
+                        ("SeedHeads", Value::Number(0.06)),
+                        ("MaxDistance", Value::Number(count as f64)),
+                    ],
+                );
+            }
+        }
     }
     world
+}
+
+/// Gentle hills a stud or two high, with the ground at Y 0 (height 0.5)
+/// in the middle. The same every time.
+fn rolling_ground() -> axcenity_core::TerrainData {
+    let mut data = axcenity_core::TerrainData::flat(GROUND_SAMPLES, GROUND_SAMPLES, 0.5)
+        .expect("a valid size");
+    let all = data.bounds();
+    let heights = data.heights_mut_in(all);
+    let cell = GROUND_SIDE / (GROUND_SAMPLES - 1) as f32;
+    for z in 0..GROUND_SAMPLES {
+        for x in 0..GROUND_SAMPLES {
+            let (wx, wz) = (
+                x as f32 * cell - GROUND_SIDE / 2.0,
+                z as f32 * cell - GROUND_SIDE / 2.0,
+            );
+            let lift =
+                1.5 * (wx / 37.0).sin() * (wz / 53.0).cos() + 0.8 * (wx / 19.0 + wz / 23.0).sin();
+            heights[z * GROUND_SAMPLES + x] = 0.5 + lift / GROUND_RANGE;
+        }
+    }
+    data
 }
 
 fn thousands(count: usize) -> String {
@@ -539,6 +627,34 @@ mod tests {
         }
         // Each write replaces the scripts: the bodies' lifter went.
         assert!(!folder.join("scripts/lift.server.lua").exists());
+        let _ = fs::remove_dir_all(&folder);
+    }
+
+    #[test]
+    fn the_grass_scene_opens_with_its_hills_and_layer() {
+        let folder =
+            std::env::temp_dir().join(format!("axcenity-stress-grass-{}", std::process::id()));
+        write(&folder, Workload::Grass, Level::Mainstream).unwrap();
+        let project = axcenity_project::load(&folder).unwrap();
+        let world = &project.world;
+        let terrain = world.find_first_child(world.workspace(), "Meadow").unwrap();
+        let data = world.terrain(terrain).unwrap();
+        assert_eq!(data.size(), (GROUND_SAMPLES, GROUND_SAMPLES));
+        // Hills, not flat ground, and the middle at Y 0 for the spawn.
+        let middle = GROUND_SAMPLES as isize / 2;
+        assert!((data.height(middle, middle) - 0.5).abs() < 1e-3);
+        assert!((data.height(10, 20) - 0.5).abs() > 1e-3);
+        let layer = world.find_first_child(terrain, "Wild Meadow").unwrap();
+        assert_eq!(
+            world.get(layer).unwrap().property("MaxDistance"),
+            Some(&Value::Number(150.0))
+        );
+        // The bare baseline has the same ground and no grass.
+        write(&folder, Workload::Terrain, Level::Mainstream).unwrap();
+        let project = axcenity_project::load(&folder).unwrap();
+        let world = &project.world;
+        let terrain = world.find_first_child(world.workspace(), "Meadow").unwrap();
+        assert!(world.get(terrain).unwrap().children().is_empty());
         let _ = fs::remove_dir_all(&folder);
     }
 }

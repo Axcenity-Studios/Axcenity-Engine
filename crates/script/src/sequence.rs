@@ -381,6 +381,7 @@ fn apply(playback: &mut Playback, world: &mut World, camera: &mut Camera, out: &
                 playback.camera = Some((camera.camera_type, camera.field_of_view));
             }
             camera.camera_type = CameraType::Scriptable;
+            camera.cut = true;
             camera.state = CameraState {
                 position: shot.position,
                 orientation: shot.orientation,
@@ -406,6 +407,7 @@ fn apply(playback: &mut Playback, world: &mut World, camera: &mut Camera, out: &
 }
 
 fn give_back_camera(playback: &mut Playback, camera: &mut Camera) {
+    camera.cut = false;
     if let Some((camera_type, field_of_view)) = playback.camera.take() {
         camera.camera_type = camera_type;
         camera.field_of_view = field_of_view;

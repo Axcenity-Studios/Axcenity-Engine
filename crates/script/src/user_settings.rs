@@ -37,6 +37,60 @@ pub struct UserGraphics {
     pub changed: bool,
 }
 
+/// How the game's window shows (`UserGameSettings.DisplayMode`): the
+/// player's choice for its machine, which hosts with a window of their own
+/// apply and keep (the player saves it in `display.json`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum DisplayMode {
+    /// A window with a title bar.
+    #[default]
+    Windowed,
+    /// The whole screen, the display's own mode where the system allows it.
+    Fullscreen,
+    /// A borderless window that fills the screen, so switching away is
+    /// instant.
+    Borderless,
+}
+
+impl DisplayMode {
+    pub const ALL: [DisplayMode; 3] = [
+        DisplayMode::Windowed,
+        DisplayMode::Fullscreen,
+        DisplayMode::Borderless,
+    ];
+
+    /// Its item name in `Enum.DisplayMode`.
+    pub fn name(self) -> &'static str {
+        match self {
+            DisplayMode::Windowed => "Windowed",
+            DisplayMode::Fullscreen => "Fullscreen",
+            DisplayMode::Borderless => "Borderless",
+        }
+    }
+
+    /// The mode named `name` (as [`DisplayMode::name`] writes it).
+    pub fn from_name(name: &str) -> Option<DisplayMode> {
+        DisplayMode::ALL
+            .into_iter()
+            .find(|mode| mode.name() == name)
+    }
+}
+
+/// The display mode LocalScripts see and change, kept in the client
+/// interpreter's app data. `supported` is false where the host has no
+/// window of its own to change (the editor's Play in the Scene View).
+#[derive(Default)]
+pub struct UserDisplay {
+    pub mode: DisplayMode,
+    pub supported: bool,
+    /// True once a script has changed the mode since the host last took it.
+    pub changed: bool,
+}
+
+pub(crate) fn display_mode_names() -> Vec<&'static str> {
+    DisplayMode::ALL.map(DisplayMode::name).to_vec()
+}
+
 /// `Enum.GraphicsQuality`'s first item: the quality that suits the machine.
 const AUTOMATIC: &str = "Automatic";
 
@@ -712,6 +766,39 @@ impl UserData for LuaUserGameSettings {
         });
         fields.add_field_method_get("RayTracingActive", |lua, _| {
             Ok(capabilities(lua).ray_queries)
+        });
+
+        // The window's mode, for the host to apply (hosts without a window
+        // of their own say it isn't supported).
+        fields.add_field_method_get("DisplayMode", |lua, _| {
+            let mode = lua
+                .app_data_ref::<UserDisplay>()
+                .map(|display| display.mode)
+                .unwrap_or_default();
+            Ok(item(EnumType::DisplayMode, mode.name()))
+        });
+        fields.add_field_method_set("DisplayMode", |lua, _, value: mlua::Value| {
+            let chosen = enum_choice(
+                lua,
+                "DisplayMode",
+                EnumType::DisplayMode,
+                &DisplayMode::ALL,
+                DisplayMode::name,
+                value,
+            )?
+            .unwrap_or_default();
+            if let Some(mut display) = lua.app_data_mut::<UserDisplay>()
+                && display.mode != chosen
+            {
+                display.mode = chosen;
+                display.changed = true;
+            }
+            Ok(())
+        });
+        fields.add_field_method_get("DisplayModeSupported", |lua, _| {
+            Ok(lua
+                .app_data_ref::<UserDisplay>()
+                .is_some_and(|display| display.supported))
         });
 
         fields.add_field_method_get("MasterVolume", |lua, _| Ok(world(lua)?.master_volume()));

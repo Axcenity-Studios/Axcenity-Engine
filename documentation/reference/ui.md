@@ -27,11 +27,15 @@ Widgets draw their own parts and fire **ValueChanged** when their value changes,
 | `Slider` | A number between MinValue and MaxValue, in Steps. |
 | `Toggle` | On or off; a switch or a checkbox. |
 | `Dropdown` | One of its Options (one per line). |
-| `ProgressBar` | A number shown as a fill; display only. |
+| `ProgressBar` | A number shown as a fill along a bar or round a ring (`Shape`); display only. `Indeterminate` turns it into a loading animation for work with no known end. |
 
 ## Events
 
 `TextButton.Activated` (a press and release on the button), `TextBox.FocusLost` (typing finished), and `TextButton.MouseEnter` / `TextButton.MouseLeave` fire in **LocalScripts** only. **Interactable** off disables an element; **Tooltip** shows a hint; **HoverSound** and **ClickSound** play without a script.
+
+## Themes and ready-made components
+
+The [UI kit](ui-kit.md) gives any ScreenGui a theme (`ScreenGui.Theme`) and ready-made component classes for buttons, cards, modals, tabs, menus, badges, alerts, progress bars and more.
 
 ## CSS
 
