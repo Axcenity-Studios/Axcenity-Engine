@@ -17,7 +17,7 @@ It also has every member of [Instance](Instance.md).
 #### TeamColor
 
 ```luau
-Team.TeamColor: Color3
+Team.TeamColor: Color
 ```
 
 The team's color: its players spawn on SpawnLocations of this TeamColor.

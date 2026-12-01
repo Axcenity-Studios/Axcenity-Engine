@@ -51,7 +51,7 @@ fn changed_fires_with_the_property_name_when_a_script_changes_one() {
         block.Changed:Connect(function(property)
             print("changed", property, tostring(block[property]))
         end)
-        block.Color = Color3.new(1, 0, 0)
+        block.Color = Color.new(1, 0, 0)
         block.Anchored = false -- already false: not a change
         block.Name = "Pad"
         print("set")
