@@ -9,8 +9,8 @@
 //!   engine updates.
 //! - [`PLUGIN_DEFINITIONS_FILE`]: the editor plugins' API, for editing a
 //!   plugin's Lua (added to luau-lsp's settings by hand).
-//! - [`SETTINGS_FILE`]: luau-lsp settings (the standard platform rather than
-//!   Roblox, the definitions, `.lua` files as Luau, and no globals that
+//! - [`SETTINGS_FILE`]: luau-lsp settings (its standard platform, the
+//!   definitions, `.lua` files as Luau, and no globals that
 //!   scripts don't have).
 //! - [`EXTENSIONS_FILE`]: makes VS Code suggest installing the Luau extension.
 //!

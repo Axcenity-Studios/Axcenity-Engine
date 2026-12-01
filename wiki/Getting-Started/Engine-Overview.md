@@ -11,7 +11,7 @@ tags: [architecture, overview]
 
 # Engine overview
 
-Axcenity is a 3D game engine and editor written in Rust, with games scripted in Luau through a Roblox-familiar API (Instances, `workspace`, `Touched:Connect`, `task.wait`) under Axcenity's own names. Creators build in the editor and ship a small player program with a packed game file. A headless server and a test runner run the same game code.
+Axcenity is a 3D game engine and editor written in Rust, with games scripted in Luau through Axcenity's own API (Instances, `workspace`, `Touched:Connect`, `task.wait`). Creators build in the editor and ship a small player program with a packed game file. A headless server and a test runner run the same game code.
 
 ## In one picture
 

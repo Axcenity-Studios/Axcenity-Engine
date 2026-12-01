@@ -144,7 +144,7 @@ pub struct Outbox(pub Vec<Message>);
 /// the caller of each answer. Messages for a remote that's gone are
 /// dropped, and so are messages with nothing connected to receive them. A
 /// question for a RemoteFunction without `OnServerInvoke` waits until a
-/// script sets it, as in Roblox.
+/// script sets it.
 pub fn deliver(lua: &Lua, messages: Vec<Message>) {
     let waiting = lua
         .app_data_mut::<RemoteFunctions>()
@@ -169,7 +169,7 @@ fn deliver_one(lua: &Lua, message: &Message) -> mlua::Result<()> {
     }
     let mut args = Vec::new();
     let event = match message.to {
-        // The server's handlers get who sent it first, as in Roblox.
+        // The server's handlers get who sent it first.
         Side::Server => {
             args.push(LuaInstance(message.player).into_lua(lua)?);
             "OnServerEvent"
