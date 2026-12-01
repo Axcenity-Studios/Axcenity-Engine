@@ -1097,6 +1097,8 @@ impl EditorApp {
                     files,
                     rebind_controller,
                 } => self.record_asset_files(label, files, rebind_controller),
+                StudioAction::DeleteAnimation(id) => self.delete_animation(id),
+                StudioAction::DuplicateAnimation(id) => self.duplicate_animation(id),
             }
         }
     }
