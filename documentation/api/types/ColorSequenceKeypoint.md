@@ -19,7 +19,7 @@ When, from 0 to 1.
 #### Value
 
 ```luau
-ColorSequenceKeypoint.Value: Color3
+ColorSequenceKeypoint.Value: Color
 ```
 
 The color then.
@@ -29,7 +29,7 @@ The color then.
 #### new
 
 ```luau
-ColorSequenceKeypoint.new(time: number, color: Color3): ColorSequenceKeypoint
+ColorSequenceKeypoint.new(time: number, color: Color): ColorSequenceKeypoint
 ```
 
 A point at `time` (0 to 1) with `color`.
