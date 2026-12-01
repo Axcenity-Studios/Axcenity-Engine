@@ -45,7 +45,7 @@ fn a_local_script_gets_mouse_button_1_with_the_clicks_position_and_whether_the_u
         &mut runtime,
         &mut world,
         r#"
-        local uis = game:GetService("UserInputService")
+        local uis = game:GetService("InputService")
         uis.InputBegan:Connect(function(input, processed)
             print(input.UserInputType.Name, input.UserInputState.Name, input.Position.X, input.Position.Y, processed, input.KeyCode.Name)
             print(uis:IsMouseButtonPressed(Enum.UserInputType.MouseButton1), uis:GetMouseLocation())
@@ -82,7 +82,7 @@ fn mouse_movement_wheel_touch_and_controllers_fire_their_events() {
         &mut runtime,
         &mut world,
         r#"
-        local uis = game:GetService("UserInputService")
+        local uis = game:GetService("InputService")
         uis.InputChanged:Connect(function(input)
             print("changed", input.UserInputType.Name, input.KeyCode.Name, input.Position, input.Delta)
         end)
@@ -146,7 +146,7 @@ fn mouse_movement_wheel_touch_and_controllers_fire_their_events() {
         &mut runtime,
         &mut world,
         r#"
-        local uis = game:GetService("UserInputService")
+        local uis = game:GetService("InputService")
         print(uis:IsGamepadButtonDown(Enum.UserInputType.Gamepad1, Enum.KeyCode.ButtonA), #uis:GetConnectedGamepads())
         for _, input in uis:GetGamepadState(Enum.UserInputType.Gamepad1) do
             if input.UserInputState == Enum.UserInputState.Begin then
@@ -183,11 +183,11 @@ fn with_the_mouse_locked_in_the_centre_get_mouse_delta_turns_the_camera() {
         &mut runtime,
         &mut world,
         r#"
-        local uis = game:GetService("UserInputService")
+        local uis = game:GetService("InputService")
         uis.MouseBehavior = Enum.MouseBehavior.LockCenter
         uis.MouseIconEnabled = false
-        local camera = workspace.CurrentCamera
-        game:GetService("RunService").Heartbeat:Connect(function()
+        local camera = world.CurrentCamera
+        game:GetService("RunService").Update:Connect(function()
             local delta = uis:GetMouseDelta()
             camera.Orientation = camera.Orientation - Vector3.new(delta.Y, delta.X, 0) * 0.1
         end)
@@ -231,7 +231,7 @@ fn actions_read_the_input_map_and_a_rebind_survives_saving_and_loading_a_slot() 
         &mut runtime,
         &mut world,
         r#"
-        local uis = game:GetService("UserInputService")
+        local uis = game:GetService("InputService")
         local function check()
             print(uis:IsActionPressed("Jump"), uis:GetActionAxis("Move"), table.concat(uis:GetActionInputs("Jump"), " "))
         end
@@ -277,7 +277,7 @@ fn actions_read_the_input_map_and_a_rebind_survives_saving_and_loading_a_slot() 
         &mut runtime,
         &mut world,
         r#"
-        local uis = game:GetService("UserInputService")
+        local uis = game:GetService("InputService")
         local saves = game:GetService("SaveService")
         saves:SaveSlot(1)
         uis:RebindAction("Jump", {Enum.KeyCode.Space})
@@ -317,7 +317,7 @@ fn the_higher_priority_action_hides_the_lower_one_until_it_is_unbound() {
         &mut runtime,
         &mut world,
         r#"
-        local cas = game:GetService("ContextActionService")
+        local cas = game:GetService("ActionService")
         local function report(name, state, input)
             print(name, state.Name, input.KeyCode.Name)
         end
@@ -325,7 +325,7 @@ fn the_higher_priority_action_hides_the_lower_one_until_it_is_unbound() {
         cas:BindAction("Use", report, true, Enum.KeyCode.E, Enum.UserInputType.MouseButton1)
         local info = cas:GetBoundActionInfo("Use")
         print(info.priorityLevel, info.createTouchButton, #info.inputTypes, next(cas:GetBoundActionInfo("Nothing")))
-        game:GetService("UserInputService").InputBegan:Connect(function(input)
+        game:GetService("InputService").InputBegan:Connect(function(input)
             if input.KeyCode == Enum.KeyCode.U then cas:UnbindAction("Menu") end
         end)
         "#,
@@ -372,11 +372,11 @@ fn context_action_service_only_works_in_a_local_script() {
         &mut world,
         script,
         "actions.server.lua",
-        "local cas = game:GetService('ContextActionService')",
+        "local cas = game:GetService('ActionService')",
     );
     let output = lines(&mut runtime);
     assert!(
-        output[0].contains("ContextActionService only works in a LocalScript"),
+        output[0].contains("ActionService only works in a LocalScript"),
         "{output:?}"
     );
 }

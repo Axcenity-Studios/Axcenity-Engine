@@ -147,16 +147,13 @@ fn the_animation_tab_lists_animated_objects_and_clips_and_selects_one() {
     // The object comes first (the place's, then the project's files).
     draw(&mut app, &ctx, click(door[0]), pane);
     let selected = app.selected.expect("a click selects it");
-    assert_eq!(
-        app.world.full_name(selected).as_deref(),
-        Some("Workspace.Door")
-    );
+    assert_eq!(app.world.full_name(selected).as_deref(), Some("World.Door"));
     draw(&mut app, &ctx, Vec::new(), pane);
     assert!(
         app.openers
             .recent
             .of(&folder, Editor::Animation)
-            .contains(&format!("{OBJECT}Workspace.Door")),
+            .contains(&format!("{OBJECT}World.Door")),
         "what it followed is recent"
     );
 

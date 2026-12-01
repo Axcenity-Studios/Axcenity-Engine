@@ -261,10 +261,16 @@ fn resolve(world: &mut World, roots: &[InstanceId], references: Vec<Reference>) 
         let Some((first, rest)) = reference.path.split_first() else {
             continue;
         };
-        let mut target = roots
-            .iter()
-            .copied()
-            .find(|&root| world.get(root).is_some_and(|r| r.name() == first));
+        let named = |name: &str| {
+            roots
+                .iter()
+                .copied()
+                .find(|&root| world.get(root).is_some_and(|r| r.name() == name))
+        };
+        // A service's old name, such as `["Workspace", "Door"]`, from a file
+        // written before 2026-12-01 (`renames`).
+        let mut target =
+            named(first).or_else(|| axcenity_core::renames::service_child(first).and_then(named));
         for name in rest {
             target = target.and_then(|parent| world.find_first_child(parent, name));
         }

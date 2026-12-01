@@ -26,6 +26,7 @@ mod journal;
 mod material_values;
 pub mod memory;
 pub mod prefab;
+pub mod renames;
 mod revisions;
 mod sequence;
 pub mod sound;

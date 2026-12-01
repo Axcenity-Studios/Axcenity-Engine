@@ -8,7 +8,7 @@ description: "Pushes Attachment0's part with a constant Force every physics step
 Instance.new("VectorForce")
 ```
 
-Pushes Attachment0's part with a constant Force every physics step, at Attachment0 or (ApplyAtCenterOfMass) its center of mass. A force of its mass times `workspace.Gravity` upward makes it hover.
+Pushes Attachment0's part with a constant Force every physics step, at Attachment0 or (ApplyAtCenterOfMass) its center of mass. A force of its mass times `world.Gravity` upward makes it hover.
 
 It also has every member of [Instance](Instance.md).
 
@@ -44,7 +44,7 @@ On (the default), it acts. Off, it does nothing.
 VectorForce.Force: Vector3
 ```
 
-The force it pushes with every step. Its part's mass times `workspace.Gravity` upward makes the part hover.
+The force it pushes with every step. Its part's mass times `world.Gravity` upward makes the part hover.
 
 #### RelativeTo
 

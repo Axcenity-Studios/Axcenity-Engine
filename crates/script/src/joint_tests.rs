@@ -30,11 +30,11 @@ const ARM: &str = r#"
     post.Anchored = true
     post.Size = Vector3.new(1, 1, 1)
     post.Position = Vector3.new(0, 10, 0)
-    post.Parent = workspace
+    post.Parent = world
     local arm = Instance.new("Part")
     arm.Size = Vector3.new(1, 1, 5)
     arm.Position = Vector3.new(1, 10, 3)
-    arm.Parent = workspace
+    arm.Parent = world
     local a0 = Instance.new("Attachment")
     a0.Position = Vector3.new(0.5, 0, 0)
     a0.Parent = post
@@ -70,7 +70,7 @@ fn a_servo_hinge_turns_to_a_target_angle_set_from_lua() {
     let output = run(
         &mut runtime,
         &mut world,
-        "print(math.round(workspace.Part.HingeConstraint.CurrentAngle))",
+        "print(math.round(world.Part.HingeConstraint.CurrentAngle))",
     );
     assert_eq!(output, ["45"]);
 }

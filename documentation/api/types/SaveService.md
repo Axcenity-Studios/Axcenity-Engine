@@ -14,7 +14,7 @@ Save slots, player data, settings and checkpoints, from `game:GetService("SaveSe
 SaveService:SaveSlot(slot: number): ()
 ```
 
-Writes save slot `slot` (1 to 999): the player data, the world state (every part and model in the Workspace, and Lighting; not scripts or ScreenGuis), the active checkpoint and the settings. Replaces what the slot held.
+Writes save slot `slot` (1 to 999): the player data, the world state (every part and model in the World, and Lighting; not scripts or ScreenGuis), the active checkpoint and the settings. Replaces what the slot held.
 
 ```lua
 local SaveService = game:GetService("SaveService")

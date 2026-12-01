@@ -637,7 +637,7 @@ impl UserData for LuaUserInputService {
                 Ok(())
             },
         );
-        methods.add_meta_method(MetaMethod::ToString, |_, _, ()| Ok("UserInputService"));
+        methods.add_meta_method(MetaMethod::ToString, |_, _, ()| Ok("InputService"));
     }
 }
 
@@ -824,6 +824,6 @@ impl UserData for LuaContextActionService {
             table.set("inputTypes", action.inputs.clone())?;
             Ok(table)
         });
-        methods.add_meta_method(MetaMethod::ToString, |_, _, ()| Ok("ContextActionService"));
+        methods.add_meta_method(MetaMethod::ToString, |_, _, ()| Ok("ActionService"));
     }
 }

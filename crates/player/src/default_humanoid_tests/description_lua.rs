@@ -243,12 +243,12 @@ description:SetItem("top", "makehuman/crude-male-shirt")
 description:RemoveItem("shoes")
 local Players = game:GetService("Players")
 local guard = Players:CreateHumanoidModelFromDescription(description)
-print(guard.ClassName, guard.Parent, guard ~= game.StarterPlayer:FindFirstChild("StarterCharacter"))
+print(guard.ClassName, guard.Parent, guard ~= game.PlayerSetup:FindFirstChild("StarterCharacter"))
 print(guard.Humanoid:GetAppliedDescription().Data == description.Data)
 guard.Name = "Guard"
 guard.Parent = workspace
 -- Without a StarterCharacter there is nothing to copy.
-game.StarterPlayer:FindFirstChild("StarterCharacter"):Destroy()
+game.PlayerSetup:FindFirstChild("StarterCharacter"):Destroy()
 print(pcall(Players.CreateHumanoidModelFromDescription, Players, description))
 "#,
         10,
@@ -257,13 +257,13 @@ print(pcall(Players.CreateHumanoidModelFromDescription, Players, description))
     assert_eq!(lines[0], "Model nil true");
     assert_eq!(lines[1], "true");
     assert!(
-        lines[2].starts_with("false") && lines[2].contains("StarterPlayer.StarterCharacter"),
+        lines[2].starts_with("false") && lines[2].contains("PlayerSetup.StarterCharacter"),
         "{lines:?}"
     );
     let guard = game
         .world
         .find_first_child(game.world.workspace(), "Guard")
-        .expect("the script put it in the Workspace");
+        .expect("the script put it in the World");
     let body = game.world.find_first_child(guard, "Body").unwrap();
     assert_eq!(
         parts(&game, body),

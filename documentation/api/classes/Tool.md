@@ -76,7 +76,7 @@ The data-table row it is, as "table:key" (such as "weapons:sword"), for scripts 
 Tool.LagCompensated: boolean
 ```
 
-If true, the server's `workspace:Raycast` calls in handlers of a RemoteEvent inside this Tool are lag compensated for the Player who fired it, until the handler first waits (see RaycastParams.CompensateFor).
+If true, the server's `world:Raycast` calls in handlers of a RemoteEvent inside this Tool are lag compensated for the Player who fired it, until the handler first waits (see RaycastParams.CompensateFor).
 
 ### Events
 
@@ -135,7 +135,7 @@ Scripts only: puts a copy of the Effect `effect` on this Model and returns it, o
 Tool:Drop(): boolean
 ```
 
-Takes it out of its Inventory (and the hand) and puts its Handle on the ground in front of the character, in the Workspace. The character picks it up again once it has stepped off it and touches it. Returns false if it's not carried or CanBeDropped is off.
+Takes it out of its Inventory (and the hand) and puts its Handle on the ground in front of the character, in the World. The character picks it up again once it has stepped off it and touches it. Returns false if it's not carried or CanBeDropped is off.
 
 #### GetPivot
 

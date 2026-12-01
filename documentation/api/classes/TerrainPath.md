@@ -118,10 +118,10 @@ The steepest the editor's Route lets the road climb, in degrees. 8 by default.
 TerrainPath:Apply(): boolean
 ```
 
-Applies this TerrainPath to every Terrain in the Workspace, as its Apply to Terrain button does: flattens the ground along its Spline, paints its Layer and ShoulderLayer and clears scatter. Returns whether anything changed. Edits from server Scripts reach every player.
+Applies this TerrainPath to every Terrain in the World, as its Apply to Terrain button does: flattens the ground along its Spline, paints its Layer and ShoulderLayer and clears scatter. Returns whether anything changed. Edits from server Scripts reach every player.
 
 ```lua
 -- A road the player has unlocked.
-workspace.NewRoad.Path:Apply()
+world.NewRoad.Path:Apply()
 ```
 

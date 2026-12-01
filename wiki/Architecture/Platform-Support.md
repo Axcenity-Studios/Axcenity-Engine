@@ -2,8 +2,8 @@
 title: Platform support
 type: architecture
 status: current
-verified: 2026-11-30
-verified_commit: e6460e1d
+verified: 2026-12-01
+verified_commit: 7f39371f
 source: [Cargo.toml, crates/assets/src/lib.rs, crates/save/src/lib.rs, scripts/check-platform.sh, scripts/check-platform.ps1, scripts/check-targets.sh, .config/hakari.toml]
 docs: [docs/research/cross-platform-expansion/README.md, docs/architecture/portability.md, docs/development-policy.md, docs/rendering/pipeline.md, docs/project/releases.md]
 tags: [architecture, platforms]
@@ -16,8 +16,8 @@ tags: [architecture, platforms]
 | Windows (x86-64) | **Primary** | Yes: `scripts\check-platform.ps1` |
 | Linux (x86-64) | **Primary** | Yes: `scripts/check-platform.sh`, including the server with no display |
 | macOS | Secondary: builds and ships in releases | Not required |
-| Android, iOS / iPadOS | **Deferred**; assessed 2026-11-30 as AXP0 (cross-platform expansion), AXP1 proposed | — |
-| PC VR (OpenXR), standalone VR | **Not supported**; assessed in AXP0, planned as AXP4 and AXP5 | — |
+| Android, iOS / iPadOS | **Deferred**: compile gate only. AXP1 (cross-platform expansion) built the player's foundations for them; nothing runs on a phone yet | `scripts/check-targets.sh` (`cargo check`) |
+| PC VR (OpenXR), standalone VR | **Not supported**; the renderer can draw a headset eye's view (AXP1-E); planned as AXP4 and AXP5 | — |
 | Web | **Deferred**; Luau native code has no wasm path | — |
 
 Minimum and recommended hardware for users (processor, memory, GPU, network, storage, ray tracing) is the user page `documentation/reference/system-requirements.md`; update it when a platform, a GPU requirement or a port changes.
@@ -32,7 +32,7 @@ There is no platform abstraction layer of the engine's own. Each concern goes th
 |---|---|---|
 | Window and input | `winit` 0.30 (player), eframe (editor) | Wayland and X11 both on in eframe |
 | GPU | `wgpu` 30 | DirectX 12 or Vulkan on Windows, Vulkan on Linux, Metal on macOS. "Avoid features that aren't available on all three" (`docs/rendering/pipeline.md`); optional features are read as `Capabilities` and lowered with a note ([ADR-0013](Architecture-Decisions/ADR-0013-Look-Versus-Cost-Settings.md)) |
-| Texture compression | BC7/BC5 (`TEXTURE_COMPRESSION_BC`) | Every desktop GPU and lavapipe; falls back to RGBA8 where missing. ASTC/ETC2 not needed while mobile is deferred |
+| Texture compression | BC7/BC5 (`TEXTURE_COMPRESSION_BC`) | Every desktop GPU and lavapipe; falls back to RGBA8 where missing, as on the `small_gpu` test profile. ASTC/ETC2 not needed while mobile is deferred |
 | Game controllers | `gilrs` 0.11 | Windows.Gaming.Input, IOKit, evdev via libudev (`libudev-dev` to build on Linux) |
 | File watching | `notify` 8 | inotify, FSEvents, ReadDirectoryChangesW, with a polling fallback |
 | Dialogs | `rfd` 0.17 | Desktop portal on Linux |
@@ -42,16 +42,20 @@ There is no platform abstraction layer of the engine's own. Each concern goes th
 | Save files | `save::game_folder` | The player's data folder per OS; the one exception to "files through `assets`" |
 | Script native code | `mlua` `luau-jit`, turned on by `script` for every target but iOS | x86-64 and AArch64; elsewhere, and always on iOS (App Store rules), scripts stay interpreted |
 | App folders (data, cache, temp) | `platform` | `%APPDATA%`/`%LOCALAPPDATA%`, `~/Library`, XDG on desktop; an Android or iOS host sets them (`set_host_folders`). Saves, logs, the pipeline cache and the unpacked game read them |
+| Window surface | `Renderer::release_surface`/`attach_surface` | Android and iOS take it away in the background; the player lets go in winit's `suspended` and takes the new one in `resumed` (AXP1-D) |
+| GPU floor | `adapters::small_gpu` (WebGPU's default limits, compute, no optional features) | Vulkan 1.1 on Android, Metal on iOS, no GLES (D4); every shader is checked against it (`renderer/tests/gpu_limits.rs`, AXP1-F) |
 | Texture cooking | `intel_tex_2` prebuilt ISPC kernels | Windows, Linux, macOS on x86-64 and arm64; editor only |
 
 ## Cross-platform expansion (AXP)
 
-Paul's initiative of 2026-11-30 takes the engine to Android, iOS and iPadOS, PC VR and standalone VR with one codebase. The assessment and plan are `docs/research/cross-platform-expansion/` (README, assessment, phases). What it measured on `e6460e1d`, with no device:
+Paul's initiative of 2026-11-30 ([ADR-0056](Architecture-Decisions/ADR-0056-The-Player-Is-A-Library-Each-Platform-Hosts.md)) takes the engine to Android, iOS and iPadOS, PC VR and standalone VR with one codebase. The assessment and plan are `docs/research/cross-platform-expansion/` (README, assessment, phases). What it measured on `e6460e1d`, with no device:
 
 - The test runner, server and bots build for **ARM64 Linux** and run there under emulation: game tests pass, S10k runs, x86-64 bots play on an ARM64 server with no losses or corrections.
 - The player **type-checks for iOS** with no change, and the player and server **for Android** once winit's `android-native-activity` feature is on (without it `android-activity` refuses to build).
 - Runtime OS-specific code is in seven places (save and pipeline-cache folders, the game file's location and unpack folder, video memory, the DirectX 12 preference, the gateway lookup, Unix file modes). Android has no save folder today (no `HOME`/`XDG_DATA_HOME`), and the player has no `suspended` handling.
-- Every runtime dependency (winit, wgpu, cpal/kira, mlua, rapier, renet) has Android and iOS code paths; gilrs compiles to a do-nothing backend. The scene shader uses exactly wgpu's default 8 storage buffers per stage, and skinning runs only in compute, so GLES is not a practical target.
+- Every runtime dependency (winit, wgpu, cpal/kira, mlua, rapier, renet) has Android and iOS code paths; gilrs compiles to a do-nothing backend. The scene's bind group layouts use wgpu's default 8 storage buffers per stage, and skinning runs only in compute, so GLES is not a practical target.
+
+AXP1 (approved 2026-11-30; #560, #561, #562, #563, #578, #580 and this docs change) laid the foundations, each defaulting to what the desktop always did: the target compile gate, the `platform` crate's app folders, the player as a library (`run(Launch)`, a game from bytes), surface release and re-attach for suspend and resume, a headset eye's view (roll and off-centre angles), and the small-GPU profile with a per-shader resource table (`docs/research/cross-platform-expansion/gpu-resources.md`: the lit fragment shaders read 6 to 8 storage buffers, over wgpu's downlevel 4). Behavior: `docs/architecture/portability.md`. Still open: the reference devices (D6), desktop baselines for Windows and the MacBook (B0), and the hand checks listed in each PR.
 
 ## Known platform issues
 

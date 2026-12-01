@@ -123,7 +123,7 @@ impl Context {
         );
         methods.extend(
             crate::query::workspace_methods(&lua)
-                .expect("creating Workspace methods only fails when out of memory"),
+                .expect("creating World methods only fails when out of memory"),
         );
         methods.extend(
             crate::client::player_methods(&lua)
@@ -143,7 +143,7 @@ impl Context {
         );
         methods.extend(
             crate::decals::methods(&lua)
-                .expect("creating Workspace:SpawnDecal only fails when out of memory"),
+                .expect("creating World:SpawnDecal only fails when out of memory"),
         );
         methods.extend(
             crate::seat::methods(&lua)
@@ -151,7 +151,7 @@ impl Context {
         );
         methods.extend(
             crate::chat::methods(&lua)
-                .expect("creating the TextChatService methods only fails when out of memory"),
+                .expect("creating the ChatService methods only fails when out of memory"),
         );
         methods.extend(
             crate::ownership::methods(&lua)
@@ -726,10 +726,10 @@ impl Context {
         with_world(&self.lua, world, || changes::fire(&self.lua, changes));
     }
 
-    /// Fires `RunService.Heartbeat` with the frame's length in seconds.
+    /// Fires `RunService.Update` with the frame's length in seconds.
     pub fn fire_heartbeat(&self, world: &mut World, seconds: f64) {
         with_world(&self.lua, world, || {
-            events::fire(&self.lua, events::Owner::RunService, "Heartbeat", seconds);
+            events::fire(&self.lua, events::Owner::RunService, "Update", seconds);
         });
     }
 
@@ -776,7 +776,7 @@ impl Context {
                 Err(err) => crate::push_output(
                     &self.lua,
                     crate::OutputKind::Error,
-                    format!("TextChatService.OnIncomingMessage: {err}"),
+                    format!("ChatService.OnIncomingMessage: {err}"),
                 ),
             }
         });

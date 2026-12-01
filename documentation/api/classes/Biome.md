@@ -48,7 +48,7 @@ Units above the terrain's bottom where the biome starts. 0 by default.
 
 ```lua
 -- Raise the snow line as the season warms.
-local snow = workspace.Terrain.Snowline
+local snow = world.Terrain.Snowline
 snow.MinHeight = snow.MinHeight + 10
 ```
 
