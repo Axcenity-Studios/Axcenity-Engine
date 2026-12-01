@@ -12,7 +12,7 @@
 struct Occlusion {
     projection: mat4x4<f32>,
     inv_projection: mat4x4<f32>,
-    // x: screen-space samples per pixel, y: the radius in studs.
+    // x: screen-space samples per pixel, y: the radius in units.
     settings: vec4<f32>,
 }
 
@@ -20,7 +20,7 @@ struct Occlusion {
 struct RayAo {
     // The camera's view to world space.
     view_to_world: mat4x4<f32>,
-    // xyz: the camera, w: how far the rays reach from it, in studs.
+    // xyz: the camera, w: how far the rays reach from it, in units.
     camera: vec4<f32>,
     // x: rays per pixel, y: a number that changes each frame under TAA (0
     // without), zw: unused.
