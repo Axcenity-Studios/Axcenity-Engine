@@ -17,6 +17,15 @@ impl ScriptRuntime {
         std::mem::take(&mut self.chat.0.borrow_mut().outgoing)
     }
 
+    /// A system message from the host (the dedicated server's console
+    /// `say`, EA07-12), shown on every device as a Script's
+    /// `TextChatService:DisplaySystemMessage` would be.
+    pub fn show_system_message(&mut self, text: &str) {
+        if let Some(text) = chat::clean(text) {
+            self.chat.0.borrow_mut().system.push(text);
+        }
+    }
+
     /// System messages Scripts showed since the last call, for every device.
     pub fn take_system_messages(&mut self) -> Vec<String> {
         std::mem::take(&mut self.chat.0.borrow_mut().system)
