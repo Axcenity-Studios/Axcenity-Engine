@@ -46,7 +46,8 @@ struct PathTraceUniform {
     /// The traced picture's width and height, which path this is of each
     /// pixel's (0 starts the sums again), the most bounces.
     counts: [u32; 4],
-    /// Output pixels a side per traced pixel, then unused.
+    /// x: output pixels a side per traced pixel, y: the exposure, z: the
+    /// tone mapping curve (0 Classic, 1 Neutral, 2 Filmic; -1 off), w: unused.
     settings: [f32; 4],
 }
 
@@ -90,6 +91,13 @@ pub(super) struct PathTracer {
     /// Paths a pixel so far.
     pub(super) paths: u32,
     traced: Option<Traced>,
+    /// The frame's exposure and tone mapping curve (`PostUniform`'s
+    /// exposure and `flags.z`, or -1 with tone mapping off), which the
+    /// picture is shown through, as the lit picture is. Before 2026-12-01
+    /// it was shown with no exposure through the classic curve, so next to
+    /// a Filmic world's lit picture its shade looked several times
+    /// brighter than the same light drawn lit.
+    pub(super) look: [f32; 2],
     /// The time plants sway by while the view is shown: the frame's when
     /// it was first drawn, held so a forest in the wind stands still and
     /// its paths add up (`hold_time`).
@@ -248,6 +256,7 @@ impl PathTracer {
             paths: 0,
             traced: None,
             held_time: None,
+            look: [1.0, 0.0],
         }
     }
 
@@ -330,7 +339,7 @@ impl PathTracer {
         let uniform = PathTraceUniform {
             inv_view_proj: view_proj.inverse().to_cols_array_2d(),
             counts: [traced_size.0, traced_size.1, self.paths, MOST_BOUNCES],
-            settings: [scale as f32, 0.0, 0.0, 0.0],
+            settings: [scale as f32, self.look[0], self.look[1], 0.0],
         };
         queue.write_buffer(&self.uniform, 0, bytemuck::bytes_of(&uniform));
         if self.paths < MOST_PATHS {
