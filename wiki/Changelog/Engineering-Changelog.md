@@ -14,6 +14,7 @@ Architecture-level changes, newest first. Not every commit: the ones that change
 ## 2026-12-01
 
 - **App folders in one place** (cross-platform expansion AXP1-B): the new `platform` crate (standard library only) answers where the data, cache and temp folders are: the same desktop paths as before (pinned by its tests), or what an Android or iOS host sets with `set_host_folders` before anything asks. `save::saves_folder` (saves, logs, player identity), `render::pipeline_cache::folder` and the player's unpack folder read it; `AXCENITY_SAVE_DIR` and `AXCENITY_PIPELINE_CACHE` still win (`docs/architecture/portability.md`, "Folders").
+- **Compile gate for Android, iOS and ARM64 Linux** (cross-platform expansion AXP1-A): `scripts/check-targets.sh` / `check-targets.ps1` run `cargo check` of the player and server for five triples where a toolchain is installed, and always check two features: winit's `android-native-activity` (Android starts through NativeActivity, decision D3) and no Luau code generator on iOS (`luau-jit` moved from the workspace to `crates/script`, for every target but iOS; `script::chunks::set_native`). The five triples are in `.config/hakari.toml`. Desktop builds are unchanged (`docs/architecture/portability.md`, "Other targets").
 
 ## 2026-11-30
 
@@ -41,6 +42,8 @@ Architecture-level changes, newest first. Not every commit: the ones that change
 - **SCSS-style nesting in stylesheets, and the UI Designer's CSS stays out of the way**: `parse_stylesheet` reads nested rules (`&:hover`, `&::thumb`, descendants) as the flat rules they stand for, and states and parts the designer writes go nested in the element's `#Id` rule, as s&box writes them. A stylesheet tab opened by an edit now stays behind the tab in front (`Layout::sync_scripts`), so picking a look or changing a style no longer pops the CSS over the designer; the toolbar's **CSS** button and Ctrl+Shift+C show it (`docs/ui.md`).
 
 - **Rain that stands in the ground's hollows**: the weather field carries how deep each cell's ground lies below its surroundings (`hollow_depths`, packed with the snow bank), so on terrain puddles fill real hollows from the deepest, murky with silt, rough in patches and strewn with bits of leaf, with mud round them, and soaked ground is no longer one sheet of glass; rain runs down trunks under crowns (`stemflow`); the Storm preset's clouds are darker (`docs/rendering/weather.md`).
+
+- **Tracks and footprints that look trodden**: prints' outlines crumble, their depth varies along a groove, their floors are lumpy with loose clumps, their rims are higher and lumpy, each step sinks its own depth, and a boot's print carries its sole's heading into the weather field's channel 3 so the shaders draw a tread (`docs/rendering/weather.md`).
 
 ## 2026-11-29
 

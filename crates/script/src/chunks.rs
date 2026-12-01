@@ -186,8 +186,9 @@ fn long_bracket_close(text: &str) -> Option<String> {
 /// read `path:line: message`.
 ///
 /// A `--!native` script ([`wants_native`]) is compiled to machine code as
-/// it loads, unless the debugger is installed: the debugger steps through
-/// lines with Luau's hooks, which only the interpreter runs.
+/// it loads, unless the debugger is installed (the debugger steps through
+/// lines with Luau's hooks, which only the interpreter runs) or the build is
+/// for iOS (no code generator there, see [`set_native`]).
 /// [`load`], with `script`'s top-level locals wrapped for hot reload when
 /// it's on (`hot_reload`). Wrapped code that doesn't compile (a wrapper bug;
 /// the source itself was checked) loads as written instead.
@@ -211,10 +212,20 @@ pub fn load(lua: &Lua, path: &str, source: &str, env: Table) -> mlua::Result<Fun
     if !native {
         return load_with(lua, path, source, env);
     }
-    lua.enable_jit(true);
+    set_native(lua, true);
     let function = load_with(lua, path, source, env);
-    lua.enable_jit(false);
+    set_native(lua, false);
     function
+}
+
+/// Turns Luau's native code generation on or off for chunks loaded next.
+/// iOS builds have no code generator (`Cargo.toml`: the App Store forbids
+/// it), so there every script stays in the interpreter and this does nothing.
+pub(crate) fn set_native(lua: &Lua, on: bool) {
+    #[cfg(not(target_os = "ios"))]
+    lua.enable_jit(on);
+    #[cfg(target_os = "ios")]
+    let _ = (lua, on);
 }
 
 fn load_with(lua: &Lua, path: &str, source: &str, env: Table) -> mlua::Result<Function> {
