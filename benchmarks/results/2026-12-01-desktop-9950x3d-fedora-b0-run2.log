@@ -1,0 +1,123 @@
+run                                measure            baseline        now   change  status
+s10k-test                          frame median          1.792      1.818    +1.5%  ok
+s10k-server                        frame median          1.545      1.564    +1.2%  ok
+s10k-player                        frame median          3.516      3.519    +0.1%  ok
+s10k-player                        first frame         100.210    100.428    +0.2%  ok
+s10k-player                        assets in           418.229    425.144    +1.7%  ok
+s10k-player                        GPU frame             0.948      0.954    +0.6%  ok
+s10k-player                        frame as shown        3.539      3.542    +0.1%  ok
+s10k-player                        1% low fps            186.7      187.1
+s10k-player                        CPU-bound
+s10k-editor-play                   frame median          1.728      1.741    +0.8%  ok
+farmhouse-test                     skipped: its project isn't in /home/pauljanota/Projects/Axcenity Projects
+farmhouse-player                   skipped: its project isn't in /home/pauljanota/Projects/Axcenity Projects
+store-test                         skipped: its project isn't in /home/pauljanota/Projects/Axcenity Projects
+store-player                       skipped: its project isn't in /home/pauljanota/Projects/Axcenity Projects
+wet-patch-test                     skipped: its project isn't in /home/pauljanota/Projects/Axcenity Projects
+wet-patch-player                   skipped: its project isn't in /home/pauljanota/Projects/Axcenity Projects
+dry-patch-test                     skipped: its project isn't in /home/pauljanota/Projects/Axcenity Projects
+dry-patch-ultra-1440p              skipped: its project isn't in /home/pauljanota/Projects/Axcenity Projects
+showcase-test                      skipped: its project isn't in /home/pauljanota/Projects/Axcenity Projects
+showcase-interior-low              skipped: its project isn't in /home/pauljanota/Projects/Axcenity Projects
+showcase-interior-medium           skipped: its project isn't in /home/pauljanota/Projects/Axcenity Projects
+showcase-interior-high             skipped: its project isn't in /home/pauljanota/Projects/Axcenity Projects
+showcase-interior-ultra            skipped: its project isn't in /home/pauljanota/Projects/Axcenity Projects
+showcase-interior-rt-device        skipped: its project isn't in /home/pauljanota/Projects/Axcenity Projects
+showcase-interior-rt-shadows       skipped: its project isn't in /home/pauljanota/Projects/Axcenity Projects
+showcase-interior-rt-ao            skipped: its project isn't in /home/pauljanota/Projects/Axcenity Projects
+showcase-interior-rt-gi            skipped: its project isn't in /home/pauljanota/Projects/Axcenity Projects
+showcase-interior-rt-all           skipped: its project isn't in /home/pauljanota/Projects/Axcenity Projects
+showcase-interior-rt-all-upscaled  skipped: its project isn't in /home/pauljanota/Projects/Axcenity Projects
+showcase-exterior-ultra            skipped: its project isn't in /home/pauljanota/Projects/Axcenity Projects
+showcase-exterior-rt-all           skipped: its project isn't in /home/pauljanota/Projects/Axcenity Projects
+showcase-pond-ultra                skipped: its project isn't in /home/pauljanota/Projects/Axcenity Projects
+showcase-pond-rt-all               skipped: its project isn't in /home/pauljanota/Projects/Axcenity Projects
+showcase-tour-ultra                skipped: its project isn't in /home/pauljanota/Projects/Axcenity Projects
+showcase-tour-rt-all               skipped: its project isn't in /home/pauljanota/Projects/Axcenity Projects
+crowd-test                         frame median          1.995      1.996    +0.0%  ok
+crowd-player                       frame median          4.608      4.584    -0.5%  ok
+crowd-player                       first frame          50.028     49.103    -1.8%  ok
+crowd-player                       assets in           284.397    285.125    +0.3%  ok
+crowd-player                       GPU frame             3.745      3.760    +0.4%  ok
+crowd-player                       frame as shown        4.638      4.612    -0.6%  ok
+crowd-player                       1% low fps            167.3      169.3
+crowd-player                       CPU-bound
+crowd-player                       DRAWN AT 2560 x 1373, not the baseline's [2560,1405]: its times don't compare
+crowd-player                       cascade 1 casters         14         16
+crowd-player                       cascade 2 casters        129        140
+crowd-player                       cascade 3 casters       1197       1265
+crowd-player                       cascade 4 casters       2400       2402
+crowd-player                       items drawn             313        316
+crowd-player                       shadow casters         3728       3812
+streaming-player                   frame median          2.240      2.186    -2.4%  ok
+streaming-player                   first frame         137.901    137.229    -0.5%  ok
+streaming-player                   assets in           795.228    796.384    +0.1%  ok
+streaming-player                   GPU frame             2.102      2.061    -1.9%  ok
+streaming-player                   frame as shown        2.272      2.220    -2.3%  ok
+streaming-player                   1% low fps            143.7      137.2
+streaming-player                   GPU-bound
+streaming-player                   DRAWN AT 2560 x 1373, not the baseline's [2560,1405]: its times don't compare
+streaming-player                   cascade 2 casters         16         18
+streaming-player                   cascade 3 casters         40         42
+streaming-player                   cascade 4 casters        358        374
+streaming-player                   items drawn             747        761
+streaming-player                   shadow casters          430        447
+streaming-server-1-player          frame median          0.142      0.141    -0.7%  ok
+s10k-server-8-players              frame median          2.928      2.920    -0.3%  ok
+homestead-tour-ultra               frame median          5.985      5.993    +0.1%  ok
+homestead-tour-ultra               first frame         625.341    634.011    +1.4%  ok
+homestead-tour-ultra               assets in          1052.708   1058.698    +0.6%  ok
+homestead-tour-ultra               GPU frame             5.811      5.809    -0.0%  ok
+homestead-tour-ultra               frame as shown        6.040      6.050    +0.2%  ok
+homestead-tour-ultra               1% low fps            134.9      132.3
+homestead-tour-ultra               GPU-bound
+homestead-tour-ultra-gi            frame median          5.990      6.019    +0.5%  ok
+homestead-tour-ultra-gi            first frame         631.491    621.628    -1.6%  ok
+homestead-tour-ultra-gi            assets in          1061.000   1049.365    -1.1%  ok
+homestead-tour-ultra-gi            GPU frame             5.792      5.831    +0.7%  ok
+homestead-tour-ultra-gi            frame as shown        6.051      6.075    +0.4%  ok
+homestead-tour-ultra-gi            1% low fps            135.2      134.7
+homestead-tour-ultra-gi            GPU-bound
+homestead-tour-rt-shadows-ao       frame median          8.378      8.360    -0.2%  ok
+homestead-tour-rt-shadows-ao       first frame         715.130    720.830    +0.8%  ok
+homestead-tour-rt-shadows-ao       assets in          1145.988   1157.070    +1.0%  ok
+homestead-tour-rt-shadows-ao       GPU frame             8.189      8.186    -0.0%  ok
+homestead-tour-rt-shadows-ao       frame as shown        8.440      8.420    -0.2%  ok
+homestead-tour-rt-shadows-ao       1% low fps             25.5       13.8
+homestead-tour-rt-shadows-ao       GPU-bound
+homestead-tour-rt-all              frame median          8.385      8.382    -0.0%  ok
+homestead-tour-rt-all              first frame        4767.602   4781.632    +0.3%  ok
+homestead-tour-rt-all              assets in          5193.947   5219.693    +0.5%  ok
+homestead-tour-rt-all              GPU frame             8.168      8.179    +0.1%  ok
+homestead-tour-rt-all              frame as shown        8.444      8.445    +0.0%  ok
+homestead-tour-rt-all              1% low fps             87.7       86.7
+homestead-tour-rt-all              GPU-bound
+homestead-still-ultra              frame median          5.402      5.396    -0.1%  ok
+homestead-still-ultra              first frame         621.837    628.535    +1.1%  ok
+homestead-still-ultra              assets in          1050.918   1067.977    +1.6%  ok
+homestead-still-ultra              GPU frame             5.235      5.229    -0.1%  ok
+homestead-still-ultra              frame as shown        5.463      5.456    -0.1%  ok
+homestead-still-ultra              1% low fps            147.0      148.0
+homestead-still-ultra              GPU-bound
+homestead-still-ultra-gi           frame median          5.421      5.424    +0.1%  ok
+homestead-still-ultra-gi           first frame         613.521    616.056    +0.4%  ok
+homestead-still-ultra-gi           assets in          1041.836   1047.539    +0.5%  ok
+homestead-still-ultra-gi           GPU frame             5.225      5.233    +0.2%  ok
+homestead-still-ultra-gi           frame as shown        5.481      5.484    +0.1%  ok
+homestead-still-ultra-gi           1% low fps            147.7      148.7
+homestead-still-ultra-gi           GPU-bound
+homestead-still-rt-shadows-ao      frame median          7.098      7.254    +2.2%  ok
+homestead-still-rt-shadows-ao      first frame         903.213    897.573    -0.6%  ok
+homestead-still-rt-shadows-ao      assets in          1332.400   1339.618    +0.5%  ok
+homestead-still-rt-shadows-ao      GPU frame             6.450      6.427    -0.4%  ok
+homestead-still-rt-shadows-ao      frame as shown        7.161      7.324    +2.3%  ok
+homestead-still-rt-shadows-ao      1% low fps            122.1      120.9
+homestead-still-rt-shadows-ao      GPU-bound
+homestead-still-rt-all             frame median          7.645      7.630    -0.2%  ok
+homestead-still-rt-all             first frame        4875.407   4891.036    +0.3%  ok
+homestead-still-rt-all             assets in          5304.802   5324.916    +0.4%  ok
+homestead-still-rt-all             GPU frame             6.517      6.508    -0.1%  ok
+homestead-still-rt-all             frame as shown        7.712      7.699    -0.2%  ok
+homestead-still-rt-all             1% low fps            118.4      119.0
+homestead-still-rt-all             CPU-bound
+No measure slower than its baseline.
