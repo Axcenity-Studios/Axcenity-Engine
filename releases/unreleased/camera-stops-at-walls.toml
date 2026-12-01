@@ -3,4 +3,4 @@ subsystem = "gameplay"
 title = "The third-person camera no longer goes through walls"
 details = "With a wall behind the character, the third-person camera used to sit inside or behind it and the view was blocked. It now stops just in front of anything solid between it and the character, at once, and eases back out to its distance when the way is clear again. The zoom the player chose is kept."
 features = ["gameplay.humanoid"]
-prs = [0]
+prs = [650]
