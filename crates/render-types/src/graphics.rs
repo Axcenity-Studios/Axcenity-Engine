@@ -1396,6 +1396,21 @@ impl GraphicsSettings {
                     .to_owned(),
             );
         }
+        // Ray traced shadows at Half resolution fill their alternate pixels,
+        // and lamp shadows and the per-pixel noise settle, only through
+        // TAA's history (EA02-16), so say so when a ray traced effect runs
+        // without it.
+        let ray_traced = ray_traced_shadows != RayTracedShadows::Off
+            || ray_traced_ambient_occlusion != RayTracedAmbientOcclusion::Off
+            || ray_traced_global_illumination != RayTracedGlobalIllumination::Off
+            || ray_traced_reflections != RayTracedReflections::Off;
+        if ray_traced && anti_aliasing != AntiAliasing::Taa {
+            notes.push(format!(
+                "Ray traced effects look best with TAA: with {} their noise doesn't settle and \
+                 half-resolution shadows show a pattern.",
+                anti_aliasing.label(),
+            ));
+        }
         let texture_budget = u64::from(self.texture_budget_on(capabilities)) * 1024 * 1024;
         let dynamic_resolution = self.dynamic_resolution.map(|dynamic| dynamic.checked());
         if dynamic_resolution.is_some() && !capabilities.timestamp_queries {
@@ -2465,7 +2480,8 @@ mod tests {
         };
         let effective = asked.effective(&gpu);
         assert_eq!(effective.ray_traced_shadows, RayTracedShadows::Medium);
-        assert!(effective.notes.is_empty(), "{:?}", effective.notes);
+        assert_eq!(effective.notes.len(), 1, "{:?}", effective.notes);
+        assert!(effective.notes[0].starts_with("Ray traced effects look best with TAA"));
         let without = asked.effective(&Capabilities::default());
         assert_eq!(without.ray_traced_shadows, RayTracedShadows::Off);
         assert!(
@@ -2502,7 +2518,8 @@ mod tests {
             effective.ray_traced_ambient_occlusion,
             RayTracedAmbientOcclusion::High
         );
-        assert!(effective.notes.is_empty(), "{:?}", effective.notes);
+        assert_eq!(effective.notes.len(), 1, "{:?}", effective.notes);
+        assert!(effective.notes[0].starts_with("Ray traced effects look best with TAA"));
         let without = asked.effective(&Capabilities::default());
         assert_eq!(
             without.ray_traced_ambient_occlusion,
@@ -2540,7 +2557,8 @@ mod tests {
             effective.ray_traced_reflections,
             RayTracedReflections::Medium
         );
-        assert!(effective.notes.is_empty(), "{:?}", effective.notes);
+        assert_eq!(effective.notes.len(), 1, "{:?}", effective.notes);
+        assert!(effective.notes[0].starts_with("Ray traced effects look best with TAA"));
         let without = asked.effective(&Capabilities::default());
         assert_eq!(without.ray_traced_reflections, RayTracedReflections::Off);
         assert!(
@@ -2595,7 +2613,8 @@ mod tests {
             effective.ray_traced_global_illumination,
             RayTracedGlobalIllumination::Medium
         );
-        assert!(effective.notes.is_empty(), "{:?}", effective.notes);
+        assert_eq!(effective.notes.len(), 1, "{:?}", effective.notes);
+        assert!(effective.notes[0].starts_with("Ray traced effects look best with TAA"));
         assert!(!effective.ray_traced_gi_in_software);
         // Without ray queries its rays are traced in software (RL3).
         let software = asked.effective(&Capabilities::default());
@@ -2841,11 +2860,62 @@ mod tests {
                                     effective.ray_traced_reflections
                                         != settings.ray_traced_reflections(),
                                 );
-                        assert_eq!(effective.notes.len(), lowered);
+                        // One more, a suggestion, for a ray traced effect
+                        // without TAA.
+                        let ray_traced = effective.ray_traced_shadows != RayTracedShadows::Off
+                            || effective.ray_traced_ambient_occlusion
+                                != RayTracedAmbientOcclusion::Off
+                            || effective.ray_traced_global_illumination
+                                != RayTracedGlobalIllumination::Off
+                            || effective.ray_traced_reflections != RayTracedReflections::Off;
+                        let suggested =
+                            usize::from(ray_traced && effective.anti_aliasing != AntiAliasing::Taa);
+                        assert_eq!(effective.notes.len(), lowered + suggested);
                     }
                 }
             }
         }
+    }
+
+    #[test]
+    fn a_ray_traced_effect_without_taa_suggests_taa() {
+        let gpu = Capabilities {
+            ray_queries: true,
+            ..Capabilities::default()
+        };
+        let msaa = GraphicsSettings {
+            ray_traced_shadows: Some(RayTracedShadows::Low),
+            ..GraphicsSettings::preset(Quality::High)
+        };
+        assert_ne!(msaa.anti_aliasing(), AntiAliasing::Taa);
+        let notes = msaa.effective(&gpu).notes;
+        assert_eq!(
+            notes,
+            [format!(
+                "Ray traced effects look best with TAA: with {} their noise doesn't settle and \
+                 half-resolution shadows show a pattern.",
+                msaa.anti_aliasing().label()
+            )]
+        );
+        // With TAA, or with no ray traced effect running, nothing is said.
+        let taa = GraphicsSettings {
+            anti_aliasing: Some(AntiAliasing::Taa),
+            ..msaa.clone()
+        };
+        assert!(taa.effective(&gpu).notes.is_empty());
+        assert!(
+            GraphicsSettings::preset(Quality::High)
+                .effective(&gpu)
+                .notes
+                .is_empty()
+        );
+        // Asked for on a GPU that can't ray trace, only the "off" note.
+        let notes = msaa.effective(&Capabilities::default()).notes;
+        assert!(
+            notes
+                .iter()
+                .all(|note| !note.contains("look best with TAA"))
+        );
     }
 
     #[test]
