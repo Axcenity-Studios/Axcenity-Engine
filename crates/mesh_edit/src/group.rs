@@ -271,7 +271,7 @@ pub(crate) fn part_source(
     let collides = instance.property("CanCollide").and_then(Value::as_bool) != Some(false);
     let mut notes = Vec::new();
 
-    let (mesh, looks, collision) = if instance.class().has_model() {
+    let (mesh, looks, collision) = if axcenity_core::csg::uses_model(instance) {
         let mesh_id = instance
             .property("MeshId")
             .and_then(Value::as_str)

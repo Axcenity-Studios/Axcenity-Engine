@@ -408,6 +408,83 @@ fn a_progress_bar_fills_as_far_as_its_value_and_its_fill_restyles() {
 }
 
 #[test]
+fn a_ring_progress_bar_fills_clockwise_from_the_top_with_no_box() {
+    let mut world = World::new();
+    let gui = screen_gui(&mut world);
+    let ring = element(
+        &mut world,
+        gui,
+        ClassName::ProgressBar,
+        "ring",
+        [0.0, 0.0, 100.0, 100.0],
+    );
+    set(&mut world, ring, "Shape", Value::String("Ring".into()));
+    set(&mut world, ring, "Value", Value::Number(25.0));
+    let sheets = css("#ring { background-color: #00ff00 } #ring::fill { width: 10px }");
+    let layout = layout_ui(&world, 800, 600, &sheets);
+    let track = in_colour(&layout, 0x00ff00);
+    let fill = in_colour(&layout, ACCENT);
+    // No green box: only the ring's pieces, all round it.
+    assert!(track.len() > 20, "{} track pieces", track.len());
+    assert!(track.iter().all(|piece| piece.size[1] == 10.0));
+    // A quarter of the pieces, all in the top right quarter.
+    assert_eq!(fill.len(), track.len() / 4);
+    for piece in &fill {
+        let middle = [
+            piece.position[0] + piece.size[0] * 0.5,
+            piece.position[1] + piece.size[1] * 0.5,
+        ];
+        assert!(middle[0] >= 49.0 && middle[1] <= 51.0, "{middle:?}");
+    }
+}
+
+#[test]
+fn an_indeterminate_progress_bar_moves_with_time_and_keeps_the_host_drawing() {
+    let mut world = World::new();
+    let gui = screen_gui(&mut world);
+    let bar = element(
+        &mut world,
+        gui,
+        ClassName::ProgressBar,
+        "busy",
+        [0.0, 0.0, 200.0, 20.0],
+    );
+    set(&mut world, bar, "Indeterminate", Value::Bool(true));
+    // Its Value doesn't matter.
+    set(&mut world, bar, "Value", Value::Number(0.0));
+    let mut ui = UiInteraction::default();
+    let fill_at = |ui: &mut UiInteraction, world: &World, seconds: f32| {
+        let input = UiInput::default();
+        let layout = ui.layout(world, (800, 600), &[], input, None, seconds);
+        assert!(layout.animating);
+        in_colour(&layout, ACCENT)
+            .first()
+            .map(|fill| fill.position[0])
+    };
+    let early = fill_at(&mut ui, &world, 0.5).expect("a fill");
+    let later = fill_at(&mut ui, &world, 0.3).expect("a fill");
+    assert!(later > early, "{early} then {later}");
+    // It stays inside the bar.
+    let fill = in_colour(
+        &ui.layout(&world, (800, 600), &[], UiInput::default(), None, 0.2),
+        ACCENT,
+    )[0];
+    assert!(fill.position[0] >= 0.0 && fill.position[0] + fill.size[0] <= 200.01);
+
+    // With reduced motion it holds still and lets the host rest.
+    let mut settings = world.ui_settings();
+    settings.reduced_motion = true;
+    world.set_ui_settings(settings);
+    let still = ui.layout(&world, (800, 600), &[], UiInput::default(), None, 0.5);
+    assert!(!still.animating);
+    let again = ui.layout(&world, (800, 600), &[], UiInput::default(), None, 0.5);
+    assert_eq!(
+        in_colour(&still, ACCENT)[0].position,
+        in_colour(&again, ACCENT)[0].position
+    );
+}
+
+#[test]
 fn a_sliders_parts_restyle_through_their_pseudo_elements() {
     let mut world = World::new();
     let gui = screen_gui(&mut world);
