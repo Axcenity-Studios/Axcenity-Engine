@@ -382,7 +382,7 @@ impl EditorApp {
                         loading.screen_gui,
                         loading.min_seconds,
                         if loading.wait_for_script {
-                            ", until a LocalScript calls \
+                            ", until a ClientScript calls \
                              ReplicatedFirst:RemoveDefaultLoadingScreen()"
                         } else {
                             ""
