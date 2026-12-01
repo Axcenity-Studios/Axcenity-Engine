@@ -410,7 +410,7 @@ impl EditorApp {
             && !tree::light_has_part_parent(&self.world, near.or(self.selected))
         {
             self.output
-                .warning("BillboardGui shows when it is inside a part.");
+                .warning("Billboard shows when it is inside a part.");
         }
         if what == Insertable::Ragdoll {
             let parent = tree::insert_parent(&self.world, near.or(self.selected), what);
@@ -492,7 +492,7 @@ impl EditorApp {
             }
         }
         if tree::needs_screen_gui(&self.world, near, what) {
-            self.insert_named(Insertable::ScreenGui, None, "ScreenGui", Vec::new());
+            self.insert_named(Insertable::ScreenGui, None, "Screen", Vec::new());
             let gui = self.selected;
             self.insert_named(what, gui, what.class().as_str(), Vec::new());
             return;
