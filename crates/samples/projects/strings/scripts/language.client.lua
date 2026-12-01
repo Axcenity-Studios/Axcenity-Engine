@@ -1,7 +1,7 @@
 -- The Language button steps through the string table's languages. Every
 -- label and button with a TextKey shows its text in the new one.
 local LocalizationService = game:GetService("LocalizationService")
-local panel = workspace.Menu.Panel
+local panel = world.Menu.Panel
 
 panel.LanguageButton.Activated:Connect(function()
     local languages = LocalizationService.Languages
