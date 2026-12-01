@@ -37,13 +37,13 @@ fn gui(path: &str, class: &str) -> GraphObject {
 /// A menu: a ScreenGui with a Play button and a PageLayout of two pages.
 fn menu_objects() -> Vec<GraphObject> {
     vec![
-        gui("", "ScreenGui"),
-        gui("Play", "TextButton"),
+        gui("", "Screen"),
+        gui("Play", "Button"),
         gui("Pages", "PageLayout"),
-        gui("Pages/Home", "Frame"),
-        gui("Pages/Settings", "Frame"),
-        gui("Name Box", "TextBox"),
-        gui("Score", "TextLabel"),
+        gui("Pages/Home", "Panel"),
+        gui("Pages/Settings", "Panel"),
+        gui("Name Box", "TextInput"),
+        gui("Score", "Label"),
     ]
 }
 
@@ -154,12 +154,12 @@ fn objects_that_arent_there_or_are_the_wrong_class_are_errors_on_their_nodes() {
     assert_eq!(
         messages,
         [
-            (Some(unpicked), "Pick a TextButton for Button."),
+            (Some(unpicked), "Pick a Button for Button."),
             (
                 Some(gone),
-                "There's no `Quit` in this ScreenGui now. Pick another TextButton."
+                "There's no `Quit` in this Screen now. Pick another Button."
             ),
-            (Some(label), "`Score` is a TextLabel, not a TextButton."),
+            (Some(label), "`Score` is a Label, not a Button."),
         ]
     );
 }
