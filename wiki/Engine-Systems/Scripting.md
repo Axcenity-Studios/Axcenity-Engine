@@ -81,7 +81,7 @@ S10k's 200 scripts cost about 0.02 ms in Scripts and ~1.4 ms in Heartbeat; scrip
 
 ## Limitations
 
-- No per-script memory limit; long-running C functions (a huge `string.rep`) aren't interrupted by the watchdog (`docs/scripting/sandbox.md`).
+- Memory is capped per side (1 GiB, `ScriptRuntime::set_memory_limit`), not per script; long-running C functions (a huge `string.rep`) aren't interrupted by the watchdog (`docs/scripting/sandbox.md`).
 - `task.defer` runs at the next step, not later in the same frame; a message with no handler is dropped, not queued; `ContextActionResult.Pass` and touch buttons not implemented.
 - Editor actions that aren't properties are reached only where a method exists. As of 2026-11-30 (audit `docs/research/scripting-coverage.md`): every Instance property is scriptable and documented by construction, Terrain can be read (SC2) and edited (SC3; replays don't record the edits), the Weather inspector's presets and the weather at a point are scriptable (SC4: `Weather:ApplyPreset`, `GetWeatherAt`, which doesn't count roofs or painted Interior cells), and the newer classes lack API Reference examples (SC5).
 - `script` is still large; L7 moved the self-contained gameplay systems out ([Gameplay systems](Gameplay-Systems.md)). Hosts must build runtimes with `axcenity_sim::script_runtime()` to get them.
