@@ -41,7 +41,7 @@ The UI kit theme it and everything inside it are drawn in: a built-in preset (Ax
 #### Position
 
 ```luau
-ScrollingFrame.Position: UDim2
+ScrollingFrame.Position: Span2
 ```
 
 The top-left position relative to the parent, in scale and pixel offsets.
@@ -49,7 +49,7 @@ The top-left position relative to the parent, in scale and pixel offsets.
 #### Size
 
 ```luau
-ScrollingFrame.Size: UDim2
+ScrollingFrame.Size: Span2
 ```
 
 The size of the window onto the canvas, relative to the parent, in scale and pixel offsets.
@@ -57,7 +57,7 @@ The size of the window onto the canvas, relative to the parent, in scale and pix
 #### BackgroundColor3
 
 ```luau
-ScrollingFrame.BackgroundColor3: Color3
+ScrollingFrame.BackgroundColor3: Color
 ```
 
 The frame's background color.
@@ -113,7 +113,7 @@ Degrees clockwise: it and everything in it are drawn turned around its middle, a
 #### CanvasSize
 
 ```luau
-ScrollingFrame.CanvasSize: UDim2
+ScrollingFrame.CanvasSize: Span2
 ```
 
 The area the children are laid out on: scale of the frame's own size plus pixels. It's never smaller than the frame. The default, 2 scale down, is twice as tall as the frame.
