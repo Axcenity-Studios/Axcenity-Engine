@@ -159,6 +159,8 @@ pub use network::{JoinInfo, LanGame, NetworkRequest};
 pub use profile::{FunctionCost, ScriptProfile, WorkCost, WorkKind};
 pub use prompt::ShownPrompt;
 pub use remote::{Loopback, MAX_TABLE_DEPTH, Message, MessageKind, RemoteValue, Transport};
+// EA07-5: RemoteFunction backlog and InvokeClient timeout.
+pub use remote::{BACKLOG_REASON, INVOKE_TIMEOUT, MAX_UNANSWERED};
 pub use replay::{MAX_BUFFER_SECONDS, ReplayRequest};
 pub use sandbox::{SyntaxError, find_syntax_error};
 pub use sequence::sound_actions as sequence_sound_actions;
@@ -1195,6 +1197,8 @@ mod physical_tests;
 mod prompt_tests;
 #[cfg(test)]
 mod query_tests;
+#[cfg(test)]
+mod remote_backlog_tests;
 #[cfg(test)]
 mod seat_tests;
 #[cfg(test)]
