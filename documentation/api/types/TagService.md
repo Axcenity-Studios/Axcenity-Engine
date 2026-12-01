@@ -20,7 +20,7 @@ Gives `instance` the tag `tag`. Adding a tag it has does nothing.
 local TagService = game:GetService("TagService")
 TagService:AddTag(world.Spikes, "Hazard")
 for _, hazard in TagService:GetTagged("Hazard") do
-	hazard.Color = Color3.fromRGB(255, 0, 0)
+	hazard.Color = Color.fromRGB(255, 0, 0)
 end
 ```
 

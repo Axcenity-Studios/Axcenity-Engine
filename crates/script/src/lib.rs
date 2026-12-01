@@ -140,6 +140,7 @@ use crate::lent::with_world;
 pub use camera::{CameraState, CameraType, CameraView, DEFAULT_FIELD_OF_VIEW, GameCamera};
 pub use chat::ChatLine;
 pub use console_service::{ConsoleCommandInfo, ConsoleRun, split_command};
+pub use context::MEMORY_LIMIT;
 pub use debugger::{
     BreakpointRule, BreakpointRules, Breakpoints, CoroutineView, EXPANDED_ENTRIES, Local, Pause,
     PausedFrame, Resume,
@@ -1131,6 +1132,9 @@ mod sandbox_tests;
 
 #[cfg(test)]
 mod watchdog_tests;
+
+#[cfg(test)]
+mod memory_limit_tests;
 
 #[cfg(test)]
 mod debugger_step_tests;
