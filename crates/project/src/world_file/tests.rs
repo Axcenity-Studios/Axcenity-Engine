@@ -371,9 +371,124 @@ fn levels_and_prefabs_hold_scripts_inside_objects_too() {
 }
 
 #[test]
-fn a_newer_world_format_than_2_asks_for_an_update() {
-    let err = parse_err(r#"{ "format_version": 3, "workspace": {} }"#);
+fn a_newer_world_format_than_3_asks_for_an_update() {
+    let err = parse_err(r#"{ "format_version": 4, "workspace": {} }"#);
     assert!(err.contains("update Axcenity"), "{err}");
+}
+
+/// A Model named Car with three Parts named Part, welded first to second
+/// and second to third. Returns the Car and the Parts.
+fn car_with_same_named_parts(world: &mut World) -> (InstanceId, Vec<InstanceId>) {
+    let car = world.create(ClassName::Model).unwrap();
+    world.set_name(car, "Car").unwrap();
+    world.set_parent(car, Some(world.workspace())).unwrap();
+    let parts: Vec<InstanceId> = (0..3)
+        .map(|_| {
+            let part = world.create(ClassName::Part).unwrap();
+            world.set_parent(part, Some(car)).unwrap();
+            part
+        })
+        .collect();
+    for (a, b) in [(0, 1), (1, 2)] {
+        let weld = world.create(ClassName::WeldConstraint).unwrap();
+        world.set_parent(weld, Some(car)).unwrap();
+        world
+            .set_property(weld, "Part0", Value::Instance(Some(parts[a])))
+            .unwrap();
+        world
+            .set_property(weld, "Part1", Value::Instance(Some(parts[b])))
+            .unwrap();
+    }
+    (car, parts)
+}
+
+/// What each weld under `car` points at, as places among its Parts.
+fn weld_targets(world: &World, car: InstanceId) -> Vec<(usize, usize)> {
+    let children = world.get(car).unwrap().children().to_vec();
+    let parts: Vec<InstanceId> = children
+        .iter()
+        .copied()
+        .filter(|&id| world.get(id).unwrap().class() == ClassName::Part)
+        .collect();
+    let place = |value: Option<&Value>| match value {
+        Some(Value::Instance(Some(id))) => parts.iter().position(|p| p == id).unwrap(),
+        other => panic!("not a Part: {other:?}"),
+    };
+    children
+        .iter()
+        .filter_map(|&id| world.get(id))
+        .filter(|weld| weld.class() == ClassName::WeldConstraint)
+        .map(|weld| (place(weld.property("Part0")), place(weld.property("Part1"))))
+        .collect()
+}
+
+#[test]
+fn welds_between_same_named_parts_keep_their_parts_through_saving() {
+    let mut world = World::new();
+    let (_, parts) = car_with_same_named_parts(&mut world);
+    assert_eq!(world.get(parts[2]).unwrap().name(), "Part");
+
+    // The world file.
+    let written = write_world(&world);
+    assert!(
+        written.starts_with("{\n  \"format_version\": 3,"),
+        "{written}"
+    );
+    assert!(
+        written.contains(r#"["World", "Car", ["Part", 2]]"#),
+        "{written}"
+    );
+    let loaded = parse_world(&written).unwrap();
+    let car = loaded.find_first_child(loaded.workspace(), "Car").unwrap();
+    assert_eq!(weld_targets(&loaded, car), [(0, 1), (1, 2)]);
+    assert_eq!(write_world(&loaded), written);
+
+    // A level.
+    let level = write_workspace_only(&world);
+    let loaded = parse_world(&level).unwrap();
+    let car = loaded.find_first_child(loaded.workspace(), "Car").unwrap();
+    assert_eq!(weld_targets(&loaded, car), [(0, 1), (1, 2)]);
+
+    // A prefab, placed in another world.
+    let car = world.find_first_child(world.workspace(), "Car").unwrap();
+    let prefab = write_prefab(&world, &[car]);
+    assert!(prefab.contains(r#"["Car", ["Part", 1]]"#), "{prefab}");
+    let mut other = World::new();
+    let workspace = other.workspace();
+    let placed = parse_prefab(&prefab, &mut other, workspace).unwrap();
+    assert_eq!(weld_targets(&other, placed[0]), [(0, 1), (1, 2)]);
+}
+
+#[test]
+fn files_without_same_named_targets_keep_their_version_and_old_paths_find_the_first() {
+    let mut world = World::new();
+    let (_, parts) = car_with_same_named_parts(&mut world);
+    for (i, &part) in parts.iter().enumerate() {
+        world.set_name(part, format!("Part{i}")).unwrap();
+    }
+    let written = write_world(&world);
+    assert!(
+        written.starts_with("{\n  \"format_version\": 1,"),
+        "{written}"
+    );
+    assert!(
+        written.contains(r#"["World", "Car", "Part2"]"#),
+        "{written}"
+    );
+
+    // A file from before: a plain name is the first of that name.
+    let mut old = World::new();
+    car_with_same_named_parts(&mut old);
+    let text = write_world(&old).replace(r#"["Part", 1]"#, r#""Part""#);
+    let text = text.replace(r#"["Part", 2]"#, r#""Part""#);
+    let text = text.replace("\"format_version\": 3", "\"format_version\": 1");
+    let loaded = parse_world(&text).unwrap();
+    let car = loaded.find_first_child(loaded.workspace(), "Car").unwrap();
+    assert_eq!(weld_targets(&loaded, car), [(0, 0), (0, 0)]);
+
+    // A step that isn't a name or a [name, number] pair is an error.
+    let bad = text.replacen(r#""Part"]"#, r#"["Part", "two"]]"#, 1);
+    assert!(parse_world(&bad).is_err());
 }
 
 #[test]
