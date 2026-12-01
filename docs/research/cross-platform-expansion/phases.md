@@ -45,8 +45,8 @@ Total: **M–L** (about seven PRs, two of them small).
 - [x] C: a test runs a game from bytes in memory (no file on disk), the path Android and iOS will use.
 - [x] D: a test releases and re-attaches the surface 100 times around drawn frames on lavapipe with no validation error, no growth in `RenderStats` resource counts, and the same frame before and after.
 - [ ] D: a 10-minute desktop soak with `AXCENITY_TEST_SUSPEND_EVERY=300` on Linux and Windows keeps playing, sound and picture intact (hand check).
-- [ ] E: every existing snapshot and render test is unchanged; new tests show an `Angles` projection with equal angles matches `Symmetric`, and a rolled `up` turns the picture.
-- [ ] F: the limits test passes for every sample project at the stated profile, and its report lists each pipeline's resource counts.
+- [x] E: every existing snapshot and render test is unchanged; new tests show an `Angles` projection with equal angles matches `Symmetric`, and a rolled `up` turns the picture.
+- [x] F: the limits test passes for every sample project at the stated profile, and its report lists each pipeline's resource counts.
 - [ ] Performance: S10k (test runner, server, player) and the owner's projects in bench-check show no slowdown over 3% median against B0 after C, D and E, on Windows and Fedora.
 - [ ] `scripts/check-platform.sh` passes on Linux after each PR, and `check-platform.ps1` on Windows once after D.
 

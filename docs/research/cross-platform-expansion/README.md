@@ -53,5 +53,6 @@ Paul approved AXP1 as proposed on 2026-11-30, with the recommended options for D
 | AXP1-F small-GPU profile and shader resource table ([gpu-resources.md](gpu-resources.md)) | Merged 2026-12-01 | #580 |
 | AXP1-G ADR-0056 and every AXP1 doc | PR open | this docs PR |
 | AXP1-B0 desktop baselines | Fedora recorded 2026-12-01 by the benchmark thread (branch `claude/project-thread-gco0ax`, not yet merged); Windows (DirectX 12) and the MacBook still to record | — |
-| AXP1 hand checks | Not started: suspend soak on Windows and Fedora, `every_example_renders` on a real GPU (too heavy for the cloud), Windows and Mac start of a built game | — |
+| AXP1 GPU checks on the Fedora PC (RX 9070 XT), 2026-12-01 | On `main` 8cbd88b3, with E and F: `every_example_renders` on the small-GPU profile passed (37 s), and of the whole `axcenity-render` test suite 632 passed and 10 failed, all with a wgpu panic in the pipeline cache (`Cannot get non-existent resource PipelineCacheId`) that `main` had before AXP1 too (a cache handed to another instance's device; fixed by #664, after which two full runs passed). On each PR's own head, F's `gpu_limits` passed and E's failing tests passed run alone. In the cloud, 107 of the 122 tests E could affect passed one at a time, none failed | — |
+| AXP1 hand checks | Not done yet: the suspend soak on Windows and Fedora, and a Windows and Mac start of a built game | — |
 | AXP2–AXP8 | Outlined | — |
