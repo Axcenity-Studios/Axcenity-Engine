@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bones, IK and retargeting · Axcenity Guides</title>
+  <meta name="description" content="How characters move in Axcenity: skeletons and skin weights, rigging a model in Model Studio, posing with inverse kinematics, importing animated FBX files, and retargeting animations between different skeletons.">
+  <link rel="stylesheet" href="guides.css">
+</head>
+<body>
+<header class="guide-site">
+  <a href="index.html">Axcenity Guides</a>
+  <span>Axcenity Engine is in alpha: things move fast.</span>
+</header>
+<main class="guide-main">
+  <article id="docs-article" class="docs-article" aria-labelledby="docs-title">
+    <nav class="docs-crumbs" aria-label="Breadcrumbs">
+      <ol>
+        <li><a href="index.html">Guides</a></li>
+        <li>Animation</li>
+        <li aria-current="page">Bones, IK and retargeting</li>
+      </ol>
+    </nav>
+    <h1 id="docs-title" class="headline">Bones, IK and retargeting</h1>
+    <p class="guide-lede">A character moves because a hidden skeleton moves, and its mesh follows the bones. This guide explains skeletons in plain words, then shows how to rig a model, pose it with IK, bring in animations, and make an animation made for one character play on another.</p>
+    <ul class="guide-meta">
+      <li>Time: <strong>35 minutes</strong></li>
+      <li>Level: <strong>Intermediate: read The Animation tab first</strong></li>
+      <li>Sample to open: <strong>animation, character</strong></li>
+    </ul>
+    <nav class="guide-toc" aria-labelledby="toc-title">
+      <h2 id="toc-title">On this page</h2>
+      <ol>
+        <li><a href="#skeletons-in-plain-words">Skeletons in plain words</a></li>
+        <li><a href="#where-rigged-characters-come-from">Where rigged characters come from</a></li>
+        <li><a href="#rigging-a-model-in-model-studio">Rigging a model in Model Studio</a></li>
+        <li><a href="#importing-animated-models">Importing animated models</a></li>
+        <li><a href="#posing-in-the-animation-tab-with-ik">Posing in the Animation tab, with IK</a></li>
+        <li><a href="#retargeting-one-animation-many-characters">Retargeting: one animation, many characters</a></li>
+        <li><a href="#seeing-what-an-animator-is-doing">Seeing what an Animator is doing</a></li>
+        <li><a href="#common-problems">Common problems</a></li>
+        <li><a href="#where-to-go-next">Where to go next</a></li>
+      </ol>
+    </nav>
+    <div class="doc-prose">
+<h2 id="skeletons-in-plain-words">Skeletons in plain words<a class="doc-anchor" href="#skeletons-in-plain-words" aria-label="Link to this section">#</a></h2>
+<dl class="guide-terms">
+  <dt>Bone (joint)</dt><dd>One piece of the skeleton: an upper arm, a shin, the head. Bones are in a tree: turn the upper arm and the forearm and hand come with it.</dd>
+  <dt>Root and hips</dt><dd>The bone at the top of the tree. For people it's usually the hips; moving it moves the whole body.</dd>
+  <dt>Rest pose (bind pose)</dt><dd>The pose the mesh was attached in, usually a T or A shape. Animations are stored as turns away from it.</dd>
+  <dt>Skin weights</dt><dd>How much each bone pulls each point of the mesh. A point on the elbow might follow the upper arm 50% and the forearm 50%, so it bends smoothly.</dd>
+  <dt>Rig</dt><dd>The skeleton plus the weights. A model with one is <em>rigged</em> or <em>skinned</em>.</dd>
+  <dt>FK and IK</dt><dd><strong>Forward kinematics</strong>: you turn each bone yourself, shoulder, then elbow, then wrist. <strong>Inverse kinematics</strong>: you drag the hand where it should be and the engine works out the shoulder and elbow turns.</dd>
+  <dt>Retargeting</dt><dd>Playing an animation made for one skeleton on another, with different names, sizes or proportions.</dd>
+</dl>
+
+<h2 id="where-rigged-characters-come-from">Where rigged characters come from<a class="doc-anchor" href="#where-rigged-characters-come-from" aria-label="Link to this section">#</a></h2>
+<ul>
+  <li><strong>Character Studio</strong> makes a fully rigged, dressed human with no modelling at all. See <a href="character-studio.html">Character Studio</a>.</li>
+  <li><strong>Import</strong> a rigged <code>.fbx</code> from Blender, Mixamo or another tool (<strong>File ▸ Import…</strong>). The importer reads the skeleton, the weights and any animation takes.</li>
+  <li><strong>Rig it yourself</strong> in Model Studio, below.</li>
+</ul>
+
+<h2 id="rigging-a-model-in-model-studio">Rigging a model in Model Studio<a class="doc-anchor" href="#rigging-a-model-in-model-studio" aria-label="Link to this section">#</a></h2>
+<p>Open your model in the <strong>Model Studio</strong> tab and pick <strong>Rig</strong> on the toolbar's mode switch. Rig has three steps beside it: <strong>Bones</strong>, <strong>Weights</strong> and <strong>Pose</strong>. A step that can't start yet says why (Weights and Pose need bones first). <kbd>Tab</kbd> goes back to Object mode.</p>
+
+<figure class="doc-figure guide-wide">
+  <a href="images/rigging-and-ik/bones.webp"><img src="images/rigging-and-ik/bones.webp" alt="Model Studio in Rig mode, Bones step, showing a humanoid body with its skeleton&#x27;s joints drawn over it as small circles, the turn gizmo&#x27;s coloured rings on the picked left arm bone, and the bone tree (mixamorig:Hips, Spine, Neck, Head...) in the side panel under Add Humanoid, Add Bone and Extrude." width="1600" height="900" loading="lazy"></a>
+  <figcaption class="doc-caption"><span class="doc-caption-label">Engine capture</span> Rig ▸ Bones: the skeleton drawn over the model. The side panel lists the bone tree.</figcaption>
+</figure>
+
+<ol class="guide-steps">
+  <li><strong>Bones.</strong> For a person, press <strong>Add Humanoid</strong>: a ready-made 25-bone skeleton is fitted to your model's box, with standard names so standard animations play on it unchanged. For anything else (a tail, a crane, a door with hinges), press <strong>Add Bone</strong> at the 3D cursor and <kbd>E</kbd> to extrude a child bone from the active one's tip. <kbd>G</kbd> moves a bone's head, tail or the whole bone.</li>
+  <li><strong>Weights.</strong> Pick the mesh in Object mode and press <strong>Automatic Weights</strong>. Each bone pulls the skin nearest to it, spreading smoothly at the joints. Then switch to <strong>Weights</strong> to paint corrections: pick a bone, then brush with <strong>Add</strong>, <strong>Subtract</strong>, <strong>Smooth</strong> or <strong>Blur</strong> (<kbd>[</kbd> and <kbd>]</kbd> change the brush size). <strong>Auto normalize</strong> keeps every point's weights adding up to 100%.</li>
+  <li><strong>Pose.</strong> Click a bone and press <kbd>R</kbd> to turn it, to test how the mesh bends. This pose is only a test: it isn't saved or kept in undo. <strong>Reset Pose</strong> puts it back.</li>
+  <li><strong>Save.</strong> The model is saved as a <code>.glb</code> with its skeleton and weights. Put it in the world as a MeshPart and it animates like any imported character.</li>
+</ol>
+
+<figure class="doc-figure guide-wide">
+  <a href="images/rigging-and-ik/weights.webp"><img src="images/rigging-and-ik/weights.webp" alt="Model Studio in Rig mode, Weights step, with the humanoid&#x27;s skin coloured by how strongly the picked left arm bone pulls it (blue is none, through green to red for full), and the weight brush&#x27;s Add, Subtract, Smooth, Normalize and Blur, Radius, Strength and Auto normalize in the side panel." width="1600" height="900" loading="lazy"></a>
+  <figcaption class="doc-caption"><span class="doc-caption-label">Engine capture</span> Rig ▸ Weights: the colours show how strongly the active bone pulls each part of the skin. Paint to fix places that bend badly.</figcaption>
+</figure>
+
+<aside class="guide-note" data-kind="tip">
+  <p class="guide-note-title">Tip: test bends early</p>
+  <p>After Automatic Weights, go to Pose and bend the elbows, knees and neck before doing anything else. Collapsing elbows or a stretching armpit are fixed with a few strokes of Smooth in Weights. The <strong>Game Ready</strong> bar at the bottom also checks that every point's weights add up.</p>
+</aside>
+
+<h2 id="importing-animated-models">Importing animated models<a class="doc-anchor" href="#importing-animated-models" aria-label="Link to this section">#</a></h2>
+<ol class="guide-steps">
+  <li>Choose <strong>File ▸ Import…</strong> and pick an <code>.fbx</code> with a skeleton or animation takes.</li>
+  <li>The Import dialog shows an <strong>Animation</strong> tab: the bones, each take, and a table of clips to make, with start and end frames and whether each loops. Split one long take into several clips here if you like (idle from frame 0 to 60, wave from 61 to 120...).</li>
+  <li>Press Import. In one step it writes the clips, a state machine and an Animator.</li>
+</ol>
+<p>Clips made this way are <strong>linked</strong>: they read their motion from the model file, so re-exporting the FBX from Blender updates them. To change the motion by hand, use <strong>Convert to keys</strong> in the clip's settings, which turns it into ordinary bone keys you can edit (one undo step).</p>
+<aside class="guide-note">
+  <p class="guide-note-title">Good to know</p>
+  <p>Animation inside glTF files isn't imported yet: use FBX for animated models.</p>
+</aside>
+
+<h2 id="posing-in-the-animation-tab-with-ik">Posing in the Animation tab, with IK<a class="doc-anchor" href="#posing-in-the-animation-tab-with-ik" aria-label="Link to this section">#</a></h2>
+<p>Select a character and open the <strong>Animation</strong> tab. On a skinned model the preview shows the skeleton's joints.</p>
+
+<figure class="doc-figure guide-wide">
+  <a href="images/rigging-and-ik/humanoid.webp"><img src="images/rigging-and-ik/humanoid.webp" alt="The Animation tab in Clips &amp; Rigging with Record on: Axcenity&#x27;s default character in the preview with the rotate gizmo on its raised left upper arm, the clip list on the left, and a LeftUpperArm Bone key at 0.50 s in the dope sheet." width="1600" height="900" loading="lazy"></a>
+  <figcaption class="doc-caption"><span class="doc-caption-label">Engine capture</span> Posing a character: pick a bone (here LeftUpperArm), turn it with the gizmo, and Record keys it at the playhead.</figcaption>
+</figure>
+
+<ul>
+  <li><strong>Turn a bone (FK):</strong> click a joint (or a bone in the list) and turn it with the rotate gizmo.</li>
+  <li><strong>Drag a hand or foot (IK):</strong> pick <strong>Move</strong> and drag a joint that isn't the root. The bones above it turn so it gets there. <strong>Chain</strong> sets how many bones may bend: 2 for an arm (upper arm and forearm), 3 to let the shoulder help.</li>
+  <li><strong>Key the pose</strong> with Record on, or press <kbd>K</kbd>. Everything from <a href="animation.html">the Animation tab guide</a> (dope sheet, curves, events) works on bones too, one row per bone.</li>
+  <li><strong>Show Bone Names</strong> labels the joints in the preview.</li>
+</ul>
+<aside class="guide-note" data-kind="tip">
+  <p class="guide-note-title">Tip: block out with IK, polish with FK</p>
+  <p>Use IK to plant feet and place hands quickly, then switch to turning single bones for the small things: a head tilt, a wrist roll, fingers.</p>
+</aside>
+
+<h2 id="retargeting-one-animation-many-characters">Retargeting: one animation, many characters<a class="doc-anchor" href="#retargeting-one-animation-many-characters" aria-label="Link to this section">#</a></h2>
+<p>An animation stores turns <em>by bone name</em>. If your character's bones are named differently (<code>mixamorig:LeftArm</code> versus <code>upperarm_l</code>), or its proportions differ, the clip won't fit as is. Retargeting fixes that by going through <strong>humanoid roles</strong>: every humanoid skeleton has a "left upper arm", whatever it calls it.</p>
+<ol class="guide-steps">
+  <li>Open the clip in the Animation tab and pick a <strong>Preview on…</strong> model: the character you want it to play on.</li>
+  <li>Open the clip's <strong>Retargeting</strong> section. It says whether the clip plays <em>by bone names</em> (the take was made for this skeleton) or is <em>retargeted through humanoid roles</em>.</li>
+  <li>If a role is wrong or missing, open the <strong>bone map</strong>. It lists which of the model's bones plays each role, found from their names. Fix a row by picking the right bone; <strong>Match by names</strong> starts again from what the names say. The map is saved as a <strong>rig definition</strong> in the project, so every clip on that skeleton uses it.</li>
+  <li>Choose a <strong>Profile</strong> and tune how the motion fits:
+    <ul>
+      <li><strong>Match rest poses</strong> (on by default): makes up for skeletons that stand differently at rest (an A pose versus a T pose).</li>
+      <li><strong>Hips</strong>: scaled to the new character's leg length, unscaled, or kept in place.</li>
+      <li><strong>Plant feet</strong> and <strong>Match hands</strong>: use IK so feet stay on the ground and hands reach the same places on a taller or shorter body.</li>
+      <li><strong>Fingers</strong>: how much of the take's finger motion plays.</li>
+    </ul>
+  </li>
+</ol>
+<p>The fix is saved with the clip, so the game plays it retargeted exactly as the preview shows.</p>
+
+<h2 id="seeing-what-an-animator-is-doing">Seeing what an Animator is doing<a class="doc-anchor" href="#seeing-what-an-animator-is-doing" aria-label="Link to this section">#</a></h2>
+<ul>
+  <li><strong>Viewport ▸ Overlays ▸ Skeletons</strong> draws every animated character's bones in the Scene, during Play too. Motion-matching characters also show their predicted path.</li>
+  <li><strong>Debug ▸ Animator Inspector</strong> lists each Animator during Play: its current state, the clips blending and their weights, and its parameters' live values. Use it when "the walk doesn't start" to see which condition isn't true.</li>
+</ul>
+
+<h2 id="common-problems">Common problems<a class="doc-anchor" href="#common-problems" aria-label="Link to this section">#</a></h2>
+<div class="doc-table" role="region" tabindex="0" aria-label="Rigging problems">
+<table>
+  <thead><tr><th>What you see</th><th>Try this</th></tr></thead>
+  <tbody>
+    <tr><td>Arms twist or point the wrong way after retargeting</td><td>Check the bone map: a role is probably on the wrong bone. Make sure <strong>Match rest poses</strong> is on.</td></tr>
+    <tr><td>Feet slide or sink into the floor</td><td>Turn on <strong>Plant feet</strong> in the retarget profile, and check the Hips setting.</td></tr>
+    <tr><td>The mesh tears or pinches at a joint</td><td>Fix the weights in Model Studio's Weights step with Smooth.</td></tr>
+    <tr><td>The character slides across the floor while walking in place</td><td>The clip has <em>root motion</em> (it moves the hips forward). Either let root motion move the character, or use an in-place clip with a controller. See <a href="state-machines.html">State machines</a>.</td></tr>
+    <tr><td>Nothing moves at all</td><td>Insert ▸ Character's state machine starts with empty clips. Add real clips to its states.</td></tr>
+  </tbody>
+</table>
+</div>
+
+<h2 id="where-to-go-next">Where to go next<a class="doc-anchor" href="#where-to-go-next" aria-label="Link to this section">#</a></h2>
+<ul>
+  <li><a href="state-machines.html">State machines, blend trees and motion matching</a>: decide which clip plays when.</li>
+  <li><a href="character-studio.html">Character Studio</a>: a rigged human, ready to animate.</li>
+  <li>Samples: <strong>humanoid</strong>, <strong>character</strong> (walk and run), <strong>animation</strong>.</li>
+</ul>
+    </div>
+    <nav class="docs-pager" aria-label="Previous and next guide">
+    <a class="docs-pager-link docs-pager-prev" href="animation.html"><span>Previous</span><strong>The Animation tab: keyframes and curves</strong></a>
+    <a class="docs-pager-link docs-pager-next" href="state-machines.html"><span>Next</span><strong>State machines, blend trees and motion matching</strong></a>
+    </nav>
+    <p class="guide-footer">Screenshots are real captures of the Axcenity editor, drawn by its own renderer. Menu names and buttons are written as they appear in the editor. Found something out of date? The guide lives in the engine repository at <code>guides/rigging-and-ik.html</code>.</p>
+  </article>
+</main>
+</body>
+</html>
