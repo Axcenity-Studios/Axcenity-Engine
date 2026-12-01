@@ -58,6 +58,6 @@ fn luau_sources_stay_pinned() {
     assert!(
         pinned.contains("\nversion = \"0.22.0+"),
         "luau0-src moved off 0.22.0; raise it only together with mlua \
-         (see the workspace Cargo.toml):\n{pinned}"
+         (see the world Cargo.toml):\n{pinned}"
     );
 }

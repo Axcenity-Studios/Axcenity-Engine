@@ -1132,7 +1132,8 @@ pub(crate) fn owner_name(world: &World, id: InstanceId, prefab: Option<&str>) ->
     let name = world.full_name(id).unwrap_or_else(|| "?".to_owned());
     match prefab {
         Some(file) => {
-            let local = name.strip_prefix("Workspace.").unwrap_or(&name);
+            let world_prefix = format!("{}.", ClassName::Workspace.as_str());
+            let local = name.strip_prefix(&world_prefix).unwrap_or(&name);
             format!("{file} ({local})")
         }
         None => name,
@@ -1421,7 +1422,7 @@ mod tests {
             .iter()
             .find(|finding| finding.kind == FindingKind::MissingFile)
             .expect("missing file");
-        assert_eq!(missing_file.owner, "Workspace.Missing");
+        assert_eq!(missing_file.owner, "World.Missing");
         assert!(missing_file.path.contains("gone.glb"), "{missing_file:?}");
 
         let invalid_ref = report
@@ -1429,7 +1430,7 @@ mod tests {
             .iter()
             .find(|finding| finding.kind == FindingKind::InvalidReference)
             .expect("invalid reference");
-        assert_eq!(invalid_ref.owner, "Workspace.Invalid");
+        assert_eq!(invalid_ref.owner, "World.Invalid");
 
         let import = report
             .findings
@@ -1536,7 +1537,7 @@ mod tests {
         assert!(base.owner.contains("Red Enemy.prefab.json"), "{base:?}");
         assert!(base.message.contains("base or nested prefab"), "{base:?}");
         let placed = found(FindingKind::MissingFile, "Wheel.prefab.json");
-        assert_eq!(placed.owner, "Workspace.Wheel");
+        assert_eq!(placed.owner, "World.Wheel");
         assert_eq!(placed.site, Site::PrefabLink);
         let cycle = found(FindingKind::BrokenDependency, "Car.prefab.json");
         assert!(cycle.message.contains("copy of itself"), "{cycle:?}");

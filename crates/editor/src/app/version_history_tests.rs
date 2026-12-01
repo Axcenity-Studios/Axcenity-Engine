@@ -173,7 +173,7 @@ fn the_window_names_a_moved_part_and_an_edited_script_and_restores_only_when_ask
         });
     }
     for expected in [
-        "• Moved Part \"Block\" in Workspace",
+        "• Moved Part \"Block\" in World",
         "scripts/Script.server.lua (changed)",
         "- print(\"Hello world!\")",
         "+ print(\"Goodbye world!\")",

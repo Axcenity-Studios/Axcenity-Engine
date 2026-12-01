@@ -303,7 +303,7 @@ fn finish(lua: &Lua, (module, count, value): (Value, i64, Value)) -> mlua::Resul
 fn module_id(lua: &Lua, value: &Value) -> mlua::Result<InstanceId> {
     let wrong = |what: String| {
         mlua::Error::runtime(format!(
-            "require takes a ModuleScript, such as `require(game.ReplicatedStorage.Utils)`, \
+            "require takes a ModuleScript, such as `require(game.SharedStorage.Utils)`, \
              not {what}"
         ))
     };
@@ -323,7 +323,7 @@ fn module_id(lua: &Lua, value: &Value) -> mlua::Result<InstanceId> {
         // Plain Lua finds modules by name or path; here they're in the game tree.
         Value::String(text) => wrong(format!(
             "a string (\"{}\"): modules are found in the game, not by file name. The file \
-             `scripts/Utils.module.lua` is `game.ReplicatedStorage.Utils`",
+             `scripts/Utils.module.lua` is `game.SharedStorage.Utils`",
             text.to_string_lossy()
         )),
         other => wrong(format!("a {}", type_name(lua, other))),
