@@ -502,7 +502,7 @@ impl PackedProjectFolder {
             .as_nanos();
         let unique = format!("axcenity-game-{}-{}", std::process::id(), timestamp);
         Ok(Self {
-            path: std::env::temp_dir().join(unique),
+            path: axcenity_platform::temp_folder().join(unique),
             remove_on_drop: true,
         })
     }
