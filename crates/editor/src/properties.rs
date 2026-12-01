@@ -565,7 +565,7 @@ pub fn show(
                         .is_some_and(|mode| !mode.eq_ignore_ascii_case("Fixed"))
                 {
                     ui.weak(
-                        "Fit and Scale scale this ScreenGui evenly from DesignWidth × \
+                        "Fit and Scale scale this Screen evenly from DesignWidth × \
                          DesignHeight to the screen. Fit keeps the design's shape, with empty \
                          bars on other screens; Scale fills the whole screen, so things placed \
                          against an edge stay there.",

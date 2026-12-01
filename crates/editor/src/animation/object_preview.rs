@@ -640,9 +640,9 @@ impl ObjectPreview {
         let painter = ui.painter_at(rect);
         let message = match (render_state, self.root) {
             (None, _) => Some("The preview needs the wgpu renderer."),
-            (_, None) => Some(
-                "Select a Part, Model or ScreenGui in the Explorer to animate a copy of it here.",
-            ),
+            (_, None) => {
+                Some("Select a Part, Model or Screen in the Explorer to animate a copy of it here.")
+            }
             _ => None,
         };
         let (Some(render_state), None) = (render_state, message) else {

@@ -220,8 +220,8 @@ declare extern type Plugin with
 	Unloading: PluginSignal
 	--- A ribbon group named `name` (the same one when asked again).
 	function CreateToolbar(self, name: string): PluginToolbar
-	--- A dock tab: a ScreenGui outside the game for the plugin's UI (Frame, TextButton, Slider and the rest), laid out and styled by the plugin's `.css` files. Its `Enabled` shows or hides the tab; closing the tab turns it off.
-	function CreateDockWidget(self, id: string, info: DockWidgetInfo?): ScreenGui
+	--- A dock tab: a Screen outside the game for the plugin's UI (Frame, Button, Slider and the rest), laid out and styled by the plugin's `.css` files. Its `Enabled` shows or hides the tab; closing the tab turns it off.
+	function CreateDockWidget(self, id: string, info: DockWidgetInfo?): Screen
 	--- A value kept for this plugin in the editor's data (nil, booleans, numbers, strings and tables of them).
 	function GetSetting(self, key: string): any
 	--- Keeps `value` for this plugin; nil removes it.
