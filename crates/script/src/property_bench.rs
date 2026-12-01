@@ -62,7 +62,7 @@ fn bench_member_access() {
         ("write part.Position", "", "part.Position = v"),
         ("read part.Anchored", "", "local _ = part.Anchored"),
         ("read part.Name", "", "local _ = part.Name"),
-        ("read part.CFrame", "", "local _ = part.CFrame"),
+        ("read part.Transform", "", "local _ = part.Transform"),
         ("read part.Touched (event)", "", "local _ = part.Touched"),
         ("read sound.Play (class method)", "", "local _ = sound.Play"),
         ("read world.P (child)", "", "local _ = world.P"),
