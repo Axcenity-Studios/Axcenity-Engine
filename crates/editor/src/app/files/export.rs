@@ -1,6 +1,7 @@
 use super::*;
 pub(in crate::app) use crate::build_game::ExportTarget;
-use crate::build_game::{Profile, build_game_with, needs_archive};
+use crate::build_game::job::{BuildJob, Finished, Request};
+use crate::{theme, toast, widgets};
 
 /// The build profile picked last in this project, on this computer (R13).
 const PICKED_PROFILE_FILE: &str = ".axcenity/build-profile.txt";
@@ -77,9 +78,14 @@ impl EditorApp {
         let Some(project) = &self.project else {
             return;
         };
+        if self.build_job.is_some() {
+            self.toasts
+                .warning("A game is already being built: wait for it, or cancel it.");
+            return;
+        }
         let folder = project.folder.clone();
-        let player = match std::env::current_exe() {
-            Ok(editor) => target.player_beside(&editor),
+        let editor = match std::env::current_exe() {
+            Ok(editor) => editor,
             Err(err) => {
                 self.output
                     .error(format!("Could not locate the editor executable: {err}"));
@@ -99,22 +105,103 @@ impl EditorApp {
         };
         let steam_sdk = (!self.steam_sdk.trim().is_empty())
             .then(|| std::path::PathBuf::from(self.steam_sdk.trim()));
-        let profile = Profile {
-            name: &profile_name,
-            settings: &settings,
-            world: Some(&self.world),
-            steam_sdk: steam_sdk.as_deref(),
-        };
-        let archive = needs_archive(target);
-        let built = match build_game_with(&folder, destination, target, &player, archive, &profile)
-        {
+        self.build_job = Some(Box::new(BuildJob::start(Request {
+            folder,
+            destination: destination.to_owned(),
+            target,
+            profile_name,
+            settings,
+            world: Some(self.world.clone()),
+            steam_sdk,
+            editor,
+        })));
+        self.build_window_open = true;
+    }
+
+    /// Follows a running build: its window with a progress bar and Cancel,
+    /// the status bar's work, and what it made once it ends.
+    pub(in crate::app) fn build_game_frame(&mut self, ctx: &egui::Context) -> Option<toast::Busy> {
+        let job = self.build_job.as_mut()?;
+        if let Some(finished) = job.poll() {
+            self.build_job = None;
+            self.report_build(finished);
+            return None;
+        }
+        // Keeps frames coming, so the bar moves without input.
+        ctx.request_repaint_after(std::time::Duration::from_millis(100));
+        let palette = theme::palette(ctx);
+        let elapsed = job.started.elapsed().as_secs();
+        let title = format!("Building for {}", target_name(job.target));
+        let mut open = self.build_window_open;
+        widgets::tool_window(icons::FILE_ARROW_UP, &title)
+            .fit(420.0)
+            .show(ctx, &mut open, |ui| {
+                ui.label(&job.progress.text);
+                ui.add(
+                    egui::ProgressBar::new(job.progress.fraction.clamp(0.0, 1.0))
+                        .show_percentage()
+                        .desired_width(ui.available_width()),
+                );
+                ui.label(
+                    egui::RichText::new(format!(
+                        "{} · into {}",
+                        elapsed_text(elapsed),
+                        job.destination.display()
+                    ))
+                    .color(palette.text_weak),
+                );
+                ui.add_space(theme::space::S);
+                let cancel = widgets::button(
+                    widgets::Role::Secondary,
+                    Some(icons::X),
+                    if job.cancelling() {
+                        "Stopping…"
+                    } else {
+                        "Cancel"
+                    },
+                    &palette,
+                );
+                if ui.add_enabled(!job.cancelling(), cancel).clicked() {
+                    job.cancel();
+                }
+            });
+        self.build_window_open = open;
+        Some(toast::Busy {
+            text: format!(
+                "Building for {}: {}",
+                target_name(job.target),
+                job.progress.text
+            ),
+            fraction: job.progress.fraction,
+        })
+    }
+
+    /// Says in Output how a build went.
+    fn report_build(&mut self, finished: Finished) {
+        let Finished {
+            target,
+            destination,
+            profile_name,
+            result,
+            player_note,
+        } = finished;
+        let built = match result {
             Ok(built) => built,
+            Err(err) if err == "stopped" => {
+                self.output.info("Build Game cancelled.".to_owned());
+                self.toasts.warning("Build cancelled.");
+                return;
+            }
             Err(err) => {
                 self.output
                     .error(format!("Could not build the game: {err}"));
+                self.toasts.error("The game didn't build: see the Console.");
                 return;
             }
         };
+        if let Some(note) = player_note {
+            self.output.warning(note);
+        }
         for problem in &built.report.problems {
             self.output
                 .warning(format!("Asset Check before the build: {problem}"));
@@ -160,5 +247,25 @@ impl EditorApp {
                 target.directory()
             ));
         }
+        self.toasts
+            .success(format!("Built the game for {}.", target_name(target)));
+    }
+}
+
+/// The OS's name for people.
+pub(in crate::app) fn target_name(target: ExportTarget) -> &'static str {
+    match target {
+        ExportTarget::Windows => "Windows",
+        ExportTarget::MacOS => "macOS",
+        ExportTarget::Linux => "Linux",
+    }
+}
+
+/// "12 s" or "3 min 4 s" since the build started.
+fn elapsed_text(seconds: u64) -> String {
+    if seconds < 60 {
+        format!("{seconds} s")
+    } else {
+        format!("{} min {} s", seconds / 60, seconds % 60)
     }
 }
