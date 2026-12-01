@@ -1024,11 +1024,11 @@ macro_rules! from_lua_by_clone {
 from_lua_by_clone! {
     LuaVector3 => "Vector3",
     LuaVector2 => "Vector2",
-    LuaColor3 => "Color3",
-    LuaUDim => "UDim",
-    LuaUDim2 => "UDim2",
+    LuaColor3 => "Color",
+    LuaUDim => "Span",
+    LuaUDim2 => "Span2",
     LuaEnumItem => "EnumItem",
-    LuaCFrame => "CFrame",
+    LuaCFrame => "Transform",
 }
 
 /// A property value as a Lua value.
@@ -1107,8 +1107,8 @@ pub fn attribute_from_lua(lua: &Lua, value: &mlua::Value) -> Result<Option<Value
     };
     converted.map(Some).ok_or_else(|| {
         format!(
-            "an attribute can be a boolean, number, string, Vector3, Vector2, Color3, UDim2, \
-             CFrame, EnumItem or nil, not a {}",
+            "an attribute can be a boolean, number, string, Vector3, Vector2, Color, Span2, \
+             Transform, EnumItem or nil, not a {}",
             type_name(lua, value)
         )
     })
@@ -1269,16 +1269,16 @@ pub fn type_name(lua: &Lua, value: &mlua::Value) -> String {
             return "Vector2".to_owned();
         }
         if data.is::<LuaColor3>() {
-            return "Color3".to_owned();
+            return "Color".to_owned();
         }
         if data.is::<LuaUDim>() {
-            return "UDim".to_owned();
+            return "Span".to_owned();
         }
         if data.is::<LuaUDim2>() {
-            return "UDim2".to_owned();
+            return "Span2".to_owned();
         }
         if data.is::<crate::cframe::LuaCFrame>() {
-            return "CFrame".to_owned();
+            return "Transform".to_owned();
         }
         if data.is::<crate::random::LuaRandom>() {
             return "Random".to_owned();

@@ -41,7 +41,7 @@ const WORLD: &str = r#"{ "format_version": 2,
   "workspace": { "children": [
     { "class": "Model", "name": "Door", "prefab": "assets/prefabs/Door.prefab.json" },
     { "class": "Model", "name": "Lamp", "children": [
-        { "class": "LocalScript", "name": "Glow",
+        { "class": "ClientScript", "name": "Glow",
           "properties": { "SourceFile": "objects/Lamp/Glow.client.lua" } },
         { "class": "ModuleScript", "name": "Colors",
           "properties": { "SourceFile": "objects/Lamp/Colors.module.lua" } } ] },

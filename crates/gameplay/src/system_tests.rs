@@ -154,7 +154,7 @@ fn described_system_fields_are_kept_and_read() {
         &story,
     ];
     let mut checks = vec![
-        "local humanoid = Instance.new('Humanoid')\nhumanoid.Parent = Instance.new('Model')"
+        "local humanoid = Instance.new('Avatar')\nhumanoid.Parent = Instance.new('Model')"
             .to_owned(),
     ];
     for &(class, name) in DESCRIBED_SYSTEM_FIELDS {

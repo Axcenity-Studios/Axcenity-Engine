@@ -120,9 +120,16 @@ impl Confirms {
     /// How long a token stays good.
     pub const LIFETIME: Duration = Duration::from_secs(120);
 
+    /// The most tokens kept at once; issuing another forgets the oldest,
+    /// so a client asking for previews in a loop can't grow the list.
+    pub const MOST_KEPT: usize = 64;
+
     /// A new token for the call `key`.
     pub fn issue(&mut self, key: u64) -> String {
         self.forget_old(Instant::now());
+        if self.issued.len() >= Self::MOST_KEPT {
+            self.issued.remove(0);
+        }
         self.count += 1;
         let number = self.random.hash_one((key, self.count));
         // Six letters and digits: short to repeat, hard to guess.
@@ -180,6 +187,20 @@ mod tests {
 
     fn args(value: serde_json::Value) -> Args {
         Args::new(value.as_object().cloned().unwrap())
+    }
+
+    #[test]
+    fn only_the_newest_tokens_are_kept() {
+        let mut confirms = Confirms::default();
+        let first = confirms.issue(1);
+        for key in 2..=(Confirms::MOST_KEPT as u64 + 1) {
+            confirms.issue(key);
+        }
+        assert_eq!(confirms.issued.len(), Confirms::MOST_KEPT);
+        assert!(
+            confirms.redeem(&first, 1).is_err(),
+            "the oldest was forgotten"
+        );
     }
 
     #[test]

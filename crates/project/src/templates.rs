@@ -196,7 +196,7 @@ pub const GAME_MENU_PREFAB: &str = "assets/prefabs/GameMenu.prefab.json";
 /// A linked copy of the game menu prefab, as `world.json` writes it.
 fn game_menu_placement() -> serde_json::Value {
     serde_json::json!({
-        "class": "ScreenGui",
+        "class": "Screen",
         "name": "GameMenu",
         "prefab": GAME_MENU_PREFAB,
     })
@@ -275,8 +275,8 @@ pub(super) const GROUND_WORLD: &str = r#"{
         }
       },
       {
-        "class": "SpawnLocation",
-        "name": "SpawnLocation",
+        "class": "SpawnPoint",
+        "name": "SpawnPoint",
         "properties": {
           "Position": [0, 0.5, 0],
           "Size": [6, 1, 6],

@@ -1027,3 +1027,147 @@ fn released_format(name: &str) -> u32 {
 fn the_release_files_list_this_save_format() {
     assert_eq!(released_format("save"), SAVE_VERSION);
 }
+
+#[test]
+fn a_slot_saved_with_old_class_and_member_names_restores_the_same_objects() {
+    // A character and a spawn made before the rename (ADR-0055).
+    let mut world = World::new();
+    let workspace = world.workspace();
+    let character = world.create(ClassName::Model).unwrap();
+    world.set_name(character, "Hero").unwrap();
+    world.set_parent(character, Some(workspace)).unwrap();
+    let avatar = world.create(ClassName::Humanoid).unwrap();
+    world.set_name(avatar, "Humanoid").unwrap();
+    world.set_parent(avatar, Some(character)).unwrap();
+    let spawn = world.create(ClassName::SpawnLocation).unwrap();
+    world.set_name(spawn, "Start").unwrap();
+    world.set_parent(spawn, Some(workspace)).unwrap();
+    let sign = world.create(ClassName::BillboardGui).unwrap();
+    world.set_name(sign, "Sign").unwrap();
+    world.set_parent(sign, Some(spawn)).unwrap();
+
+    let state: state::WorldState = serde_json::from_value(serde_json::json!({
+        "services": { "Workspace": { "Gravity": 50.0 } },
+        "instances": [
+            { "parent": "Workspace", "class": "Model", "name": "Hero" },
+            { "parent": 0, "class": "Humanoid", "name": "Humanoid",
+              "properties": { "RagdollOnDeath": true } },
+            { "parent": "Workspace", "class": "SpawnLocation", "name": "Start",
+              "properties": { "Position": { "Vector3": [4.0, 5.0, 6.0] } } },
+            { "parent": 2, "class": "BillboardGui", "name": "Sign",
+              "properties": { "StudsOffset": { "Vector3": [0.0, 3.0, 0.0] } } },
+        ],
+    }))
+    .unwrap();
+    let restored = state::restore(&mut world, &state);
+
+    assert_eq!(
+        restored,
+        [Some(character), Some(avatar), Some(spawn), Some(sign)]
+    );
+    assert_eq!(
+        world.get(avatar).unwrap().property("RagdollOnDeath"),
+        Some(&Value::Bool(true))
+    );
+    assert_eq!(
+        world.get(workspace).unwrap().property("Gravity"),
+        Some(&Value::Number(50.0))
+    );
+    assert_eq!(
+        world.get(spawn).unwrap().property("Position"),
+        Some(&Value::Vector3(Vector3::new(4.0, 5.0, 6.0)))
+    );
+    assert_eq!(
+        world.get(sign).unwrap().property("UnitsOffset"),
+        Some(&Value::Vector3(Vector3::new(0.0, 3.0, 0.0)))
+    );
+}
+
+#[test]
+fn a_value_with_nan_or_infinity_is_not_saveable_and_never_written() {
+    let nan = f32::NAN;
+    let bad = [
+        Value::Number(f64::NAN),
+        Value::Number(f64::INFINITY),
+        Value::Vector3(Vector3::new(1.0, nan, 3.0)),
+        Value::Vector2(Vector2::new(f32::NEG_INFINITY, 0.0)),
+        Value::UDim2(UDim2::new(0.0, nan, 0.0, 0.0)),
+        Value::Color3(Color3::new(nan, 0.0, 0.0)),
+        Value::CFrame(axcenity_core::CFrame {
+            position: Vector3::new(0.0, 0.0, 0.0),
+            rotation: [0.0, nan, 0.0, 1.0],
+        }),
+    ];
+    for value in &bad {
+        assert!(!saveable(value), "{value:?}");
+    }
+    assert!(saveable(&Value::Vector3(Vector3::new(1.0, 2.0, 3.0))));
+    assert!(saveable(&Value::PhysicalProperties(None)));
+
+    // A slot leaves them out and stays readable, with the rest kept.
+    let mut saves = Saves::new(Some(folder("nan-slot")));
+    saves.player_data.insert("Coins".into(), Value::Number(7.0));
+    for (i, value) in bad.iter().enumerate() {
+        saves.player_data.insert(format!("Bad{i}"), value.clone());
+    }
+    saves.save(&World::new(), 1).unwrap();
+    let file = saves.read(1).unwrap();
+    assert_eq!(file.player_data.len(), 1);
+    assert_eq!(file.player_data["Coins"].0, Value::Number(7.0));
+
+    // So does a server's player file.
+    let mut server = Saves::new(Some(folder("nan-players")));
+    server.set_player_value(5, "Coins", Some(Value::Number(3.0)));
+    server.set_player_value(5, "Ratio", Some(Value::Number(f64::NAN)));
+    server.flush_players().unwrap();
+    let mut again = Saves::new(server.folder().map(Path::to_path_buf));
+    assert_eq!(again.player_value(5, "Coins"), Some(Value::Number(3.0)));
+    assert_eq!(again.player_value(5, "Ratio"), None);
+    assert!(again.take_warnings().is_empty());
+}
+
+#[test]
+fn a_damaged_player_file_is_set_aside_never_overwritten() {
+    for (test, text) in [
+        ("null", r#"{"version": 2, "player_data": {"Coins": null}}"#),
+        ("cut", r#"{"version": 2, "player_data": {"Coi"#),
+    ] {
+        let root = folder(&format!("damaged-{test}"));
+        let file = root.join("players").join("9.json");
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(&file, text).unwrap();
+
+        let mut saves = Saves::new(Some(root.clone()));
+        assert_eq!(saves.player_value(9, "Coins"), None);
+        let warnings = saves.take_warnings();
+        assert_eq!(warnings.len(), 1, "{warnings:?}");
+        assert!(warnings[0].contains("couldn't be read"), "{}", warnings[0]);
+
+        // The player plays on, but nothing is written for them this run.
+        saves.set_player_value(9, "Coins", Some(Value::Number(1.0)));
+        saves.flush_players().unwrap();
+        saves.forget_player(9).unwrap();
+        drop(saves);
+        assert!(!file.exists(), "the damaged file wasn't written over");
+
+        // The damaged file is kept beside it, byte for byte.
+        let kept: Vec<_> = fs::read_dir(file.parent().unwrap())
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .filter(|path| {
+                path.file_name()
+                    .and_then(|name| name.to_str())
+                    .is_some_and(|name| name.starts_with("9.damaged-"))
+            })
+            .collect();
+        assert_eq!(kept.len(), 1, "{kept:?}");
+        assert_eq!(fs::read_to_string(&kept[0]).unwrap(), text);
+
+        // The next run starts that player afresh, and saves them again.
+        let mut next = Saves::new(Some(root));
+        next.set_player_value(9, "Coins", Some(Value::Number(2.0)));
+        next.flush_players().unwrap();
+        assert!(next.take_warnings().is_empty());
+        assert!(file.exists());
+    }
+}

@@ -1,0 +1,64 @@
+---
+description: "A UI position or size with scale and pixel-offset components."
+---
+
+# Span2
+
+A UI position or size with scale and pixel-offset components.
+
+### Properties
+
+#### X
+
+```luau
+Span2.X: Span
+```
+
+The horizontal component.
+
+#### Y
+
+```luau
+Span2.Y: Span
+```
+
+The vertical component.
+
+### Functions
+
+#### new
+
+```luau
+Span2.new(xScale: number?, xOffset: number?, yScale: number?, yOffset: number?): Span2
+```
+
+A UI value from scale and pixel offset on each axis. Left-out components are 0.
+
+```lua
+local button = script.Parent
+-- Scale and offset: full width less 20 pixels, 40 pixels tall.
+button.Size = Span2.new(1, -20, 0, 40)
+```
+
+#### fromScale
+
+```luau
+Span2.fromScale(x: number?, y: number?): Span2
+```
+
+A UI value made from scale components, with no pixel offsets.
+
+```lua
+local panel = world.HUD.Panel
+panel.Size = Span2.fromScale(0.5, 0.25)
+panel.Position = Span2.new(0.5, -100, 0, 20)
+```
+
+#### fromOffset
+
+```luau
+Span2.fromOffset(x: number?, y: number?): Span2
+```
+
+A UI value made from pixel offsets, with no scale components.
+

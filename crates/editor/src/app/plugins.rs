@@ -88,6 +88,7 @@ impl EditorApp {
                 asset_actions: Vec::new(),
                 actions: Vec::new(),
                 explorer_actions: Vec::new(),
+                untrusted: None,
             });
         }
         let roots = [
@@ -106,17 +107,43 @@ impl EditorApp {
         for index in 0..self.plugins.entries.len() {
             self.start_plugin(index);
         }
+        let waiting = self
+            .plugins
+            .entries
+            .iter()
+            .filter(|entry| entry.untrusted.is_some())
+            .count();
+        if waiting > 0 {
+            self.output.warning(format!(
+                "This project has {waiting} plugin{} that won't run until you trust {} on this computer: Plugins panel ▸ Trust and start.",
+                if waiting == 1 { "" } else { "s" },
+                if waiting == 1 { "it" } else { "them" },
+            ));
+        }
     }
 
-    /// Starts the plugin at `index` if it's on, reading its stylesheets.
+    /// Starts the plugin at `index` if it's on (and, for a project plugin,
+    /// trusted), reading its stylesheets.
     fn start_plugin(&mut self, index: usize) {
+        self.start_plugin_carrying(index, false);
+    }
+
+    /// Like `start_plugin`. With `carry_trust`, a project plugin that was
+    /// running trusted keeps its trust though its files changed: the
+    /// person is editing it here (never in a Collaborate session, where
+    /// someone else's change arrives the same way).
+    fn start_plugin_carrying(&mut self, index: usize, carry_trust: bool) {
         let Some(entry) = self.plugins.entries.get_mut(index) else {
             return;
         };
         entry.errors.clear();
+        entry.untrusted = None;
         entry.stylesheets = read_stylesheets(&entry.found.folder);
         let (found, shown) = (entry.found.clone(), entry.shown());
         if !self.plugins.is_enabled(&found.key) {
+            return;
+        }
+        if found.origin == axcenity_plugins::Origin::Project && !self.trusts(index, carry_trust) {
             return;
         }
         let start = Start {
@@ -178,8 +205,70 @@ impl EditorApp {
         }
     }
 
+    /// Whether the project plugin at `index` may run as its files are now
+    /// (REM-P0-05): trusted on this computer with this fingerprint, or
+    /// carried over (see `start_plugin_carrying`). If not, it's marked
+    /// as waiting for the person.
+    fn trusts(&mut self, index: usize, carry_trust: bool) -> bool {
+        let Some(project) = self.project.as_ref().map(|p| p.folder.clone()) else {
+            return false;
+        };
+        let found = self.plugins.entries[index].found.clone();
+        let hash = match axcenity_plugins::content_hash(&found.folder) {
+            Ok(hash) => hash,
+            Err(err) => {
+                self.plugins.entries[index].error(format!("its files can't be read: {err}"));
+                return false;
+            }
+        };
+        if self.plugins.is_trusted(&project, &found.key, &hash) {
+            return true;
+        }
+        if carry_trust && !self.in_team_session() {
+            self.plugins.trust(&project, &found.key, &hash);
+            return true;
+        }
+        self.plugins.entries[index].untrusted = Some(hash);
+        false
+    }
+
+    /// Trusts the waiting project plugin at `index` as its files were when
+    /// it was found waiting, and starts it. Files changed since then wait
+    /// again.
+    pub(in crate::app) fn trust_plugin(&mut self, index: usize) {
+        let Some(project) = self.project.as_ref().map(|p| p.folder.clone()) else {
+            return;
+        };
+        let Some(entry) = self.plugins.entries.get(index) else {
+            return;
+        };
+        let Some(hash) = entry.untrusted.clone() else {
+            return;
+        };
+        let (key, name) = (entry.found.key.clone(), entry.found.name());
+        self.plugins.trust(&project, &key, &hash);
+        self.output.info(format!(
+            "Trusted the plugin \"{name}\" for this project on this computer."
+        ));
+        self.start_plugin(index);
+    }
+
+    /// Trusts and starts every waiting project plugin (tests, and the
+    /// person's own projects in them).
+    #[cfg(test)]
+    pub(crate) fn trust_project_plugins(&mut self) {
+        for index in 0..self.plugins.entries.len() {
+            self.trust_plugin(index);
+        }
+    }
+
     /// Stops and starts the plugin at `index`, reading its files again.
     pub(in crate::app) fn reload_plugin(&mut self, index: usize) {
+        let was_running = self
+            .plugins
+            .entries
+            .get(index)
+            .is_some_and(|entry| entry.running.is_some());
         self.stop_plugin(index);
         if let Some(entry) = self.plugins.entries.get_mut(index)
             && let Ok(text) =
@@ -187,7 +276,7 @@ impl EditorApp {
         {
             entry.found.manifest = axcenity_plugins::Manifest::parse(&text);
         }
-        self.start_plugin(index);
+        self.start_plugin_carrying(index, was_running);
     }
 
     /// Calls the running plugin at `index` with `f`, then records its edits
@@ -678,6 +767,7 @@ impl EditorApp {
                 }
             }
             Some(PluginAction::Reload(index)) => self.reload_plugin(index),
+            Some(PluginAction::Trust(index)) => self.trust_plugin(index),
             Some(PluginAction::Rescan) => self.load_plugins(),
             Some(PluginAction::Create { name, origin }) => self.create_plugin(&name, origin),
             Some(PluginAction::Install { archive, origin }) => {
@@ -704,6 +794,15 @@ impl EditorApp {
         };
         match axcenity_plugins::scaffold(&parent, name) {
             Ok(folder) => {
+                // Made here, by this person: trusted as made.
+                if origin == axcenity_plugins::Origin::Project
+                    && let Some(project) = self.project.as_ref().map(|p| p.folder.clone())
+                    && let Some(name) = folder.file_name()
+                    && let Ok(hash) = axcenity_plugins::content_hash(&folder)
+                {
+                    let key = format!("project/{}", name.to_string_lossy());
+                    self.plugins.trust(&project, &key, &hash);
+                }
                 self.plugins.notice = Some(format!(
                     "Created {}.",
                     folder.file_name().unwrap_or_default().to_string_lossy()

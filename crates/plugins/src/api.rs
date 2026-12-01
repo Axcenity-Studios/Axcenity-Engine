@@ -267,7 +267,7 @@ impl UserData for LuaPlugin {
                     .is_some_and(|instance| instance.class().is_script());
                 if !is_script {
                     return Err(mlua::Error::runtime(
-                        "OpenScript needs a Script, LocalScript or ModuleScript",
+                        "OpenScript needs a Script, ClientScript or ModuleScript",
                     ));
                 }
                 let line = line.filter(|&line| line > 0).map(|line| line as usize);
@@ -451,7 +451,7 @@ impl UserData for LuaMouse {
                 (state.mouse.hit, state.env.clone())
             };
             let env = env.ok_or_else(|| mlua::Error::runtime("the plugin isn't running"))?;
-            let cframe: Table = env.get("CFrame")?;
+            let cframe: Table = env.get("Transform")?;
             let new: Function = cframe.get("new")?;
             new.call::<Value>((hit.x, hit.y, hit.z))
         });

@@ -320,6 +320,12 @@ impl Grown {
     }
 }
 
+/// Frames after the wind's clock or the bent items last changed that the
+/// bent copies may still change: each bundle is built every other frame
+/// (`AXCENITY_BEND_EVERY_FRAME` aside), so it takes two for all of them to
+/// catch up, and one more to be safe.
+const SETTLE_FRAMES: u8 = 3;
+
 /// The bent copies of swaying items and the BLASes of posed characters,
 /// and the pass that bends swaying items.
 pub(super) struct BentMeshes {
@@ -333,6 +339,11 @@ pub(super) struct BentMeshes {
     items: Grown,
     /// What `items` holds, so a still view writes nothing.
     items_written: Vec<ItemRaw>,
+    /// The clock the last frame bent by, and how many more frames the
+    /// bent copies may still change since it or the items last did
+    /// ([`Self::settling`]).
+    last_clock: [f32; 4],
+    unsettled: u8,
     /// Each run's [`RunRaw`], `run_stride` bytes apart.
     runs: Grown,
     run_stride: u64,
@@ -467,6 +478,8 @@ impl BentMeshes {
             ),
             items: Grown::new(device, "bent items", wgpu::BufferUsages::STORAGE | written),
             items_written: Vec::new(),
+            last_clock: [f32::NAN; 4],
+            unsettled: SETTLE_FRAMES,
             runs: Grown::new(device, "bent runs", wgpu::BufferUsages::UNIFORM | written),
             run_stride,
             buffers: 0,
@@ -495,6 +508,12 @@ impl BentMeshes {
         self.dispatches.clear();
         self.bent = 0;
         self.bundles_built = 0;
+    }
+
+    /// Whether the bent copies may still be changing: the wind's clock or
+    /// the bent items changed within the last [`SETTLE_FRAMES`] frames.
+    pub(super) fn settling(&self) -> bool {
+        self.unsettled > 0
     }
 
     /// Bends this frame's `swaying` items in the wind of `clock`
@@ -564,9 +583,17 @@ impl BentMeshes {
         if positions || grew || runs_grew {
             self.buffers += 1;
         }
-        if items != self.items_written {
+        let items_changed = items != self.items_written;
+        if items_changed {
             queue.write_buffer(&self.items.buffer, 0, bytemuck::cast_slice(&items));
             self.items_written = items;
+        }
+        // NaN never equals itself, so compare the bits.
+        if items_changed || clock.map(f32::to_bits) != self.last_clock.map(f32::to_bits) {
+            self.last_clock = clock;
+            self.unsettled = SETTLE_FRAMES;
+        } else {
+            self.unsettled = self.unsettled.saturating_sub(1);
         }
         // The clock moves every frame.
         queue.write_buffer(&self.runs.buffer, 0, &raw_runs);

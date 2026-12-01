@@ -44,17 +44,20 @@ use axcenity_sim::{FrameCtx, HostIo, Hosts, Schedule, Sim};
 mod rate;
 mod stats;
 
-const USAGE: &str = "usage: axcenity-server <project-folder | game.axgame> [--port <port>] [--password <text>] [--max-players <n>] [--kick-flags <n>] [--insecure] [--data <folder>] [--relay <address:port>] [--no-port-map] [--character-authority client|server] [--tick-rate <hz>] [--idle-tick-rate <hz>] [--stats <seconds> [--stats-file <path>]] [--bench <frames> [--bench-clients <n>] [--bench-report <folder>]]  (or --version [--json])\n\
+const USAGE: &str = "usage: axcenity-server <project-folder | game.axgame> [--port <port>] [--password <text>] [--max-players <n>] [--kick-flags <n>] [--insecure] [--data <folder>] [--relay <address:port>] [--no-port-map] [--lan-discovery] [--character-authority client|server] [--tick-rate <hz>] [--idle-tick-rate <hz>] [--script-memory <MiB>] [--stats <seconds> [--stats-file <path>]] [--bench <frames> [--bench-clients <n>] [--bench-report <folder>]]  (or --version [--json])\n\
                      example: cargo run -p axcenity-server -- crates/samples/projects/part --port 47800\n\
                      The server is secured: players get a connect token from TCP on the same port, \
                      and every packet is encrypted. --insecure turns that off (LAN only); \
-                     --data is where its certificate is kept (the engine's data folder unless given). \
+                     --data is where it keeps its certificate, saves and replays (the engine's data folder unless given); \
+                     one server at a time per folder. \
                      --relay also takes players through an axcenity-relay, which gives the game a join code. \
                      The server asks the router to forward its port (UPnP, PCP or NAT-PMP); --no-port-map doesn't. \
                      --character-authority sets Players.CharacterAuthority for this run: server moves players' characters from their input. \
                      --tick-rate is frames a second (10 to 240, 60 unless given; physics keeps its 1/60 s step); \
                      --idle-tick-rate is a slower rate while nobody is connected or connecting. \
-                     --bench-report also saves a --bench run as a performance report (JSON, CSV, Markdown) in that folder.";
+                     --script-memory is how many MiB each side's scripts may hold (1024 unless given, 0 for no limit). \
+                     --bench-report also saves a --bench run as a performance report (JSON, CSV, Markdown) in that folder. \
+                     --lan-discovery answers LAN searches (FindLanGames) from local networks; off unless given.";
 
 /// What the server was started with.
 #[derive(Debug, Default, PartialEq)]
@@ -79,7 +82,8 @@ struct Arguments {
     stats_file: Option<PathBuf>,
     /// `--insecure`: no connect tokens or encryption (MP4), for a LAN.
     insecure: bool,
-    /// `--data <folder>`: where the server's certificate is kept.
+    /// `--data <folder>`: where the server keeps its certificate, saves
+    /// (`saves/<game>`) and replays.
     data: Option<PathBuf>,
     /// `--relay <address:port>`: an `axcenity-relay` for a join code (MP5).
     relay: Option<String>,
@@ -92,6 +96,11 @@ struct Arguments {
     tick_rate: Option<u32>,
     /// `--idle-tick-rate <hz>`: frames a second while nobody is connected.
     idle_tick_rate: Option<u32>,
+    /// `--lan-discovery`: answer LAN searches (EA07-9: off by default, so
+    /// a server on a public address answers no one).
+    lan_discovery: bool,
+    /// `--script-memory <MiB>`: instead of `script::MEMORY_LIMIT` (0: none).
+    script_memory: Option<usize>,
 }
 
 impl Arguments {
@@ -198,6 +207,7 @@ impl Arguments {
                 }
                 "--insecure" => parsed.insecure = true,
                 "--no-port-map" => parsed.no_port_map = true,
+                "--lan-discovery" => parsed.lan_discovery = true,
                 "--character-authority" => {
                     let authority = arguments
                         .next()
@@ -225,10 +235,22 @@ impl Arguments {
                 "--data" => {
                     let Some(folder) = arguments.next() else {
                         bail!(
-                            "--data takes the folder the server keeps its certificate in\n\n{USAGE}"
+                            "--data takes the folder the server keeps its certificate, saves and replays in\n\n{USAGE}"
                         );
                     };
                     parsed.data = Some(PathBuf::from(folder));
+                }
+                "--script-memory" => {
+                    let mebibytes = arguments
+                        .next()
+                        .and_then(|value| value.to_str()?.parse::<usize>().ok())
+                        .filter(|&mebibytes| mebibytes <= 1 << 24);
+                    let Some(mebibytes) = mebibytes else {
+                        bail!(
+                            "--script-memory takes how many MiB scripts may hold, such as 2048 (0 no limit)\n\n{USAGE}"
+                        );
+                    };
+                    parsed.script_memory = Some(mebibytes);
                 }
                 "--help" | "-h" => bail!("{USAGE}"),
                 _ if text.starts_with("--") => bail!("unknown option `{text}`\n\n{USAGE}"),
@@ -287,6 +309,12 @@ fn main() -> Result<()> {
         env_logger::Env::default().default_filter_or(axcenity_net::LOG_FILTER),
     )
     .init();
+    // A panic writes a crash report with a backtrace (EA08-7).
+    axcenity_release::crash::install(
+        "axcenity-server",
+        axcenity_platform::data_folder()
+            .map(|data| data.join(axcenity_platform::folder_name("Crashes"))),
+    );
     let arguments = Arguments::parse(std::env::args_os().skip(1))?;
     // Checked when parsed.
     let rates = arguments.rates().map_err(anyhow::Error::msg)?;
@@ -323,8 +351,21 @@ fn main() -> Result<()> {
     let assets = Assets::new(&project.folder);
     let mut scripts = axcenity_sim::script_runtime();
     scripts.set_dedicated();
+    if let Some(mebibytes) = arguments.script_memory {
+        scripts.set_memory_limit(mebibytes << 20);
+    }
     scripts.set_assets(assets.clone());
-    scripts.set_save_folder(axcenity_save::game_folder(&project.manifest.name));
+    // Saves and replays live in `--data` when given, else in the user's
+    // data folder; one server at a time per folder (EA07-3).
+    let save_folder = match &arguments.data {
+        Some(data) => Some(axcenity_save::game_folder_in(data, &project.manifest.name)),
+        None => axcenity_save::game_folder(&project.manifest.name),
+    };
+    let _save_lock = match &save_folder {
+        Some(folder) => lock_save_folder(folder, arguments.port)?,
+        None => None,
+    };
+    scripts.set_save_folder(save_folder.clone());
     if let Err(err) = axcenity_project::load_starter_character(&project.folder, &mut world) {
         eprintln!("warning: {err}");
     }
@@ -372,6 +413,7 @@ fn main() -> Result<()> {
     if let Some(flags) = arguments.kick_flags {
         network.set_kick_flags(flags);
     }
+    network.set_lan_discovery(arguments.lan_discovery);
     // Secured unless `--insecure` (MP4); the certificate stays in the
     // engine's data folder (or `--data`), never in the game.
     network.set_secure(!arguments.insecure);
@@ -387,9 +429,7 @@ fn main() -> Result<()> {
     // told not to or only measuring.
     network.set_port_mapping(!arguments.no_port_map && arguments.bench.is_none());
     // `ReplayService:StopRecording` saves beside the server's saves (Phase 81).
-    network.set_replay_folder(
-        axcenity_save::game_folder(&project.manifest.name).map(|data| data.join("replays")),
-    );
+    network.set_replay_folder(save_folder.as_ref().map(|data| data.join("replays")));
     let mut bench_clients = if arguments.bench_clients > 0 {
         let first = network.host_in_memory(&mut world, &mut scripts, false);
         BenchClients::join(
@@ -714,6 +754,40 @@ fn print_log(network: &mut Network) {
 }
 
 /// Scripts' output: prints on stdout, warnings and errors on stderr.
+/// Takes the save folder's lock (`axcenity_save::lock_game_folder`): an
+/// error when another server holds it, a warning and no lock when the
+/// folder can't be locked.
+fn lock_save_folder(
+    folder: &std::path::Path,
+    port: Option<u16>,
+) -> Result<Option<axcenity_save::FolderLock>> {
+    let port = port.map_or_else(
+        || "the default port".to_owned(),
+        |port| format!("port {port}"),
+    );
+    let note = format!("axcenity-server, process {}, {port}", std::process::id());
+    match axcenity_save::lock_game_folder(folder, &note) {
+        Ok(lock) => Ok(Some(lock)),
+        Err(axcenity_save::LockError::Held { note }) => {
+            let other = note.map_or_else(
+                || "another server".to_owned(),
+                |note| format!("another server ({note})"),
+            );
+            bail!(
+                "{other} already keeps this game's saves in `{}`. Two servers sharing one folder would overwrite each other's player data: give this one its own folder with --data <folder>",
+                folder.display()
+            )
+        }
+        Err(axcenity_save::LockError::Unavailable(err)) => {
+            eprintln!(
+                "warning: could not lock `{}` ({err}); don't run a second server of this game with the same saves",
+                folder.display()
+            );
+            Ok(None)
+        }
+    }
+}
+
 fn print_output(scripts: &mut ScriptRuntime) {
     for line in scripts.take_output() {
         match line.kind {
@@ -760,8 +834,18 @@ mod tests {
                 character_authority: None,
                 tick_rate: None,
                 idle_tick_rate: None,
+                lan_discovery: false,
+                script_memory: None,
             }
         );
+        assert_eq!(
+            parse(&["castle", "--script-memory", "2048"])
+                .unwrap()
+                .script_memory,
+            Some(2048)
+        );
+        assert!(parse(&["castle", "--script-memory", "lots"]).is_err());
+        assert!(parse(&["castle", "--lan-discovery"]).unwrap().lan_discovery);
         let insecure = parse(&["castle", "--insecure", "--data", "keys"]).unwrap();
         assert!(insecure.insecure);
         assert!(parse(&["castle", "--no-port-map"]).unwrap().no_port_map);

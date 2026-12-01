@@ -221,7 +221,7 @@ impl Session {
         );
         if !loading.screen_gui.is_empty() && session.loading_gui.is_none() {
             output.warning(format!(
-                "The loading screen \"{}\" is not a ScreenGui in the Workspace, so built games \
+                "The loading screen \"{}\" is not a Screen in the Workspace, so built games \
                  show the Axcenity splash (or nothing) instead. Pick another in File > Build Game.",
                 loading.screen_gui
             ));
@@ -991,6 +991,9 @@ impl Session {
             .update(actions, &self.sim.world, &self.sim.assets, listener);
         for err in update.errors {
             output.error(format!("Audio: {err}"));
+        }
+        for warning in update.warnings {
+            output.warning(format!("Audio: {warning}"));
         }
         if !update.ended.is_empty() {
             self.sim

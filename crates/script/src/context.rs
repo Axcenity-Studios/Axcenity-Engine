@@ -26,6 +26,12 @@ use crate::{
 use axcenity_core::MouseBehavior;
 use axcenity_core::input::{InputEvent, InputMap};
 
+/// How many bytes one side's Lua state may hold, unless a host changes it
+/// with [`ScriptRuntime::set_memory_limit`](crate::ScriptRuntime::set_memory_limit):
+/// 1 GiB, far above any game's scripts, but below what takes the editor or
+/// a player down when a script runs away.
+pub const MEMORY_LIMIT: usize = 1 << 30;
+
 pub struct Context {
     pub lua: Lua,
 }
@@ -92,7 +98,7 @@ impl Context {
         sandbox::lock_string_metatable(&lua)
             .expect("changing the string metatable only fails when out of memory");
         let mut methods = remote::methods(&lua)
-            .expect("creating the RemoteEvent methods only fails when out of memory");
+            .expect("creating the NetworkEvent methods only fails when out of memory");
         methods.extend(
             bindable::methods(&lua)
                 .expect("creating the Bindable methods only fails when out of memory"),
@@ -200,6 +206,11 @@ impl Context {
             instance::find_service(&lua).expect("only fails when out of memory"),
         ));
         lua.set_app_data(ClassMethods::new(methods));
+        // Last, so setting up never meets it. A script that allocates past
+        // it gets Luau's "not enough memory" error instead of the process
+        // growing until the operating system kills it.
+        lua.set_memory_limit(MEMORY_LIMIT)
+            .expect("Lua states made by mlua always track their memory");
         Self { lua }
     }
 
@@ -207,6 +218,14 @@ impl Context {
     /// Its code only runs when a script first requires it.
     pub fn add_module(&self, module: InstanceId, path: &str, source: &str) {
         modules::add(&self.lua, module, path, source);
+    }
+
+    /// How many bytes this side's scripts may hold at once (see
+    /// [`MEMORY_LIMIT`]); 0 means no limit.
+    pub fn set_memory_limit(&self, bytes: usize) {
+        self.lua
+            .set_memory_limit(bytes)
+            .expect("Lua states made by mlua always track their memory");
     }
 
     /// How long a coroutine may run without pausing before the watchdog
@@ -287,6 +306,9 @@ impl Context {
             workspace: world.workspace(),
             script,
         };
+        if let Ok(mut scheduler) = scheduler::scheduler_mut(&self.lua) {
+            scheduler.name_script(script, path);
+        }
         with_world(&self.lua, world, || {
             match self.load_script(ids, path, source) {
                 Ok(thread) => {
@@ -298,6 +320,7 @@ impl Context {
                 Err(err) => push_error(&self.lua, &err),
             }
         });
+        scheduler::collect_after_out_of_memory(&self.lua);
     }
 
     /// Stops `script` without touching the world: disconnects its handlers
@@ -516,6 +539,8 @@ impl Context {
             crate::system::step(&self.lua);
             crate::decals::step(&self.lua);
         });
+        // Handlers fired above hold their coroutines until here.
+        scheduler::collect_after_out_of_memory(&self.lua);
     }
 
     /// Drops the handlers and callbacks of what went away since the last
@@ -681,6 +706,24 @@ impl Context {
                 events::fire(&self.lua, owner, event, instance::LuaInstance(arg));
             }
         });
+    }
+
+    /// Player `player` is leaving: their RemoteFunction questions are
+    /// dropped and each `InvokeClient` waiting for them raises an error
+    /// (EA07-5).
+    pub fn forget_remote_player(&self, world: &mut World, player: InstanceId) {
+        let name = world
+            .get(player)
+            .map(|p| p.name().to_owned())
+            .unwrap_or_default();
+        with_world(&self.lua, world, || {
+            remote::forget_player(&self.lua, player, &name);
+        });
+    }
+
+    /// Players whose RemoteFunction questions piled up since the last call.
+    pub fn take_remote_flags(&self) -> Vec<InstanceId> {
+        remote::take_flags(&self.lua)
     }
 
     /// `Players.PlayerFlagged(player, reason)` (multiplayer readiness MP3).

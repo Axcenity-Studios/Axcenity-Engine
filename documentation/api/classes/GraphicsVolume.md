@@ -57,7 +57,7 @@ The part's size in units along X, Y and Z.
 #### PivotOffset
 
 ```luau
-GraphicsVolume.PivotOffset: CFrame
+GraphicsVolume.PivotOffset: Transform
 ```
 
 Where the part's pivot is, from its center, and how it's turned: the point the editor's Move and Rotate tools hold it by and turn it about (set with the Pivot tool). At the center, unturned, at first.
@@ -65,7 +65,7 @@ Where the part's pivot is, from its center, and how it's turned: the point the e
 #### Color
 
 ```luau
-GraphicsVolume.Color: Color3
+GraphicsVolume.Color: Color
 ```
 
 The part's color.
@@ -145,7 +145,7 @@ If true and the part isn't anchored, world.GlobalWind pushes it, harder for part
 #### EmissiveColor
 
 ```luau
-GraphicsVolume.EmissiveColor: Color3
+GraphicsVolume.EmissiveColor: Color
 ```
 
 The color the part glows in when Emission is above 0.
@@ -278,13 +278,13 @@ GraphicsVolume.Locked: boolean
 
 If true, the editor's viewport can't select or change it, and the building tools leave it alone. It has no effect in a running game.
 
-#### CFrame
+#### Transform
 
 ```luau
-GraphicsVolume.CFrame: CFrame
+GraphicsVolume.Transform: Transform
 ```
 
-Its Position and Orientation as one CFrame. Setting it sets both; it isn't saved itself.
+Its Position and Orientation as one Transform. Setting it sets both; it isn't saved itself.
 
 #### AssemblyMass
 
@@ -341,26 +341,26 @@ Fires when another part stops touching this one: once they've been apart for a f
 #### UnionAsync
 
 ```luau
-GraphicsVolume:UnionAsync(parts: {Instance}, options: {[string]: any}?): UnionOperation
+GraphicsVolume:UnionAsync(parts: {Instance}, options: {[string]: any}?): UnionPart
 ```
 
-Joins the part and `parts` into one solid and returns it as a new UnionOperation (its Parent is nil), with this part's look and physics. NegateOperations among `parts` are cut out. The work runs in the background and the script waits for it. Parts, MeshParts and unions can be mixed, imported models with holes included; each face keeps its part's look. Errors, saying why, if a part's model can't be loaded. `options.CollisionFidelity` sets the union's.
+Joins the part and `parts` into one solid and returns it as a new UnionPart (its Parent is nil), with this part's look and physics. CutterParts among `parts` are cut out. The work runs in the background and the script waits for it. Parts, MeshParts and unions can be mixed, imported models with holes included; each face keeps its part's look. Errors, saying why, if a part's model can't be loaded. `options.CollisionFidelity` sets the union's.
 
 #### SubtractAsync
 
 ```luau
-GraphicsVolume:SubtractAsync(parts: {Instance}, options: {[string]: any}?): UnionOperation
+GraphicsVolume:SubtractAsync(parts: {Instance}, options: {[string]: any}?): UnionPart
 ```
 
-Cuts every one of `parts` out of the part and returns what's left as a new UnionOperation (its Parent is nil), with this part's look and physics: a crater where a ball was. The work runs in the background and the script waits for it. Errors, saying why, if a part isn't a closed solid or nothing is left. `options.CollisionFidelity` sets the union's.
+Cuts every one of `parts` out of the part and returns what's left as a new UnionPart (its Parent is nil), with this part's look and physics: a crater where a ball was. The work runs in the background and the script waits for it. Errors, saying why, if a part isn't a closed solid or nothing is left. `options.CollisionFidelity` sets the union's.
 
 #### IntersectAsync
 
 ```luau
-GraphicsVolume:IntersectAsync(parts: {Instance}, options: {[string]: any}?): UnionOperation
+GraphicsVolume:IntersectAsync(parts: {Instance}, options: {[string]: any}?): UnionPart
 ```
 
-Keeps only where the part and all of `parts` overlap, as a new UnionOperation (its Parent is nil), with this part's look and physics. The work runs in the background and the script waits for it. Errors, saying why, if a part isn't a closed solid or they don't overlap. `options.CollisionFidelity` sets the union's.
+Keeps only where the part and all of `parts` overlap, as a new UnionPart (its Parent is nil), with this part's look and physics. The work runs in the background and the script waits for it. Errors, saying why, if a part isn't a closed solid or they don't overlap. `options.CollisionFidelity` sets the union's.
 
 #### GetConnectedParts
 
@@ -381,15 +381,15 @@ The root of its assembly: an anchored part if there is one, then one that isn't 
 #### GetPivot
 
 ```luau
-GraphicsVolume:GetPivot(): CFrame
+GraphicsVolume:GetPivot(): Transform
 ```
 
-Where it turns and moves from: a part's own CFrame, or for a Model the centre of the box around its parts, unturned.
+Where it turns and moves from: a part's own Transform, or for a Model the centre of the box around its parts, unturned.
 
 #### PivotTo
 
 ```luau
-GraphicsVolume:PivotTo(target: CFrame): ()
+GraphicsVolume:PivotTo(target: Transform): ()
 ```
 
 Moves and turns it so its pivot is at `target`. A Model's parts all move together and keep their places relative to each other.
