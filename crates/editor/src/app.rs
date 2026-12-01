@@ -957,6 +957,10 @@ const VIEW_CUBE_KEY: &str = "view cube";
 const PLAY_WINDOW_KEY: &str = "play window";
 const RAY_BADGE_KEY: &str = "ray tracing badge";
 const AI_CONNECTIONS_KEY: &str = "ai connections";
+/// The most an AI client may do (`read`, `edit` or `full`).
+const AI_MOST_MODE_KEY: &str = "ai connections most mode";
+/// Whether AI clients' `--allow-import` folders are used (`on`/`off`).
+const AI_IMPORTS_KEY: &str = "ai connections imports";
 const GRID_KEY: &str = "grid";
 const VIEWPORT_BAR_KEY: &str = "viewport bar";
 const MOVE_GUIDE_KEY: &str = "movement guide";
@@ -1395,6 +1399,13 @@ impl EditorApp {
             self.viewport_bar = storage.get_string(VIEWPORT_BAR_KEY).as_deref() != Some("off");
             self.ray_badge = storage.get_string(RAY_BADGE_KEY).as_deref() != Some("off");
             self.ai.allowed = storage.get_string(AI_CONNECTIONS_KEY).as_deref() == Some("on");
+            if let Some(mode) = storage
+                .get_string(AI_MOST_MODE_KEY)
+                .and_then(|text| axcenity_mcp::Mode::from_name(&text))
+            {
+                self.ai.most_mode = mode;
+            }
+            self.ai.allow_imports = storage.get_string(AI_IMPORTS_KEY).as_deref() == Some("on");
             if let Some(text) = storage.get_string(team_panel::TEAM_CREATE_KEY) {
                 self.team_panel.read_text(&text);
             }
@@ -1559,6 +1570,9 @@ impl eframe::App for EditorApp {
         storage.set_string(RAY_BADGE_KEY, badge.to_owned());
         let ai = if self.ai.allowed { "on" } else { "off" };
         storage.set_string(AI_CONNECTIONS_KEY, ai.to_owned());
+        storage.set_string(AI_MOST_MODE_KEY, self.ai.most_mode.name().to_owned());
+        let imports = if self.ai.allow_imports { "on" } else { "off" };
+        storage.set_string(AI_IMPORTS_KEY, imports.to_owned());
         storage.set_string(team_panel::TEAM_CREATE_KEY, self.team_panel.to_text());
         let grid = if self.grid { "on" } else { "off" };
         storage.set_string(GRID_KEY, grid.to_owned());
