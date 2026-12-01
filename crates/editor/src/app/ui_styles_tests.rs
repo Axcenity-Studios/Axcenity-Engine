@@ -207,7 +207,7 @@ fn code_and_animation_links_write_handlers_find_mentions_and_animate() {
     let play = app.world.find_first_child(panel, "Play").unwrap();
     assert_eq!(
         lua_path(&app.world, play).as_deref(),
-        Some("workspace.Menu.Panel.Play")
+        Some("world.Menu.Panel.Play")
     );
     let script = "scripts/menu.client.lua";
     let found = |app: &EditorApp, name: &str| {
@@ -221,7 +221,7 @@ fn code_and_animation_links_write_handlers_find_mentions_and_animate() {
     // `for _, name in { "Play", "Options", "Quit" } do` names Play.
     assert_eq!(found(&app, "Play"), [(script.to_owned(), 8)]);
 
-    // A handler goes into the script that already names workspace.Menu,
+    // A handler goes into the script that already names world.Menu,
     // as an unsaved change, with the cursor in it.
     act(
         &mut app,
@@ -235,7 +235,7 @@ fn code_and_animation_links_write_handlers_find_mentions_and_animate() {
     assert!(tab.unsaved());
     assert!(
         tab.text
-            .ends_with("\nworkspace.Menu.Panel.Play.Activated:Connect(function()\n\t\nend)\n")
+            .ends_with("\nworld.Menu.Panel.Play.Activated:Connect(function()\n\t\nend)\n")
     );
     let line = tab.go_to_line().unwrap();
     assert_eq!(tab.text.lines().nth(line - 1), Some("\t"));
@@ -268,7 +268,7 @@ fn code_and_animation_links_write_handlers_find_mentions_and_animate() {
     let made = format!("scripts/{gui_name}.client.lua");
     let source = std::fs::read_to_string(folder.join(&made)).unwrap();
     assert!(source.contains(&format!(
-        "workspace.{gui_name}.Start.MouseEnter:Connect(function()"
+        "world.{gui_name}.Start.MouseEnter:Connect(function()"
     )));
     assert!(app.tabs.get(&made).is_some());
 
@@ -289,7 +289,7 @@ fn code_and_animation_links_write_handlers_find_mentions_and_animate() {
     );
     let text = &app.tabs.get(&made).unwrap().text;
     assert!(text.ends_with(&format!(
-        "workspace.{gui_name}.Start.Activated:Connect(function()\n\t{play}\nend)\n"
+        "world.{gui_name}.Start.Activated:Connect(function()\n\t{play}\nend)\n"
     )));
     let _ = std::fs::remove_dir_all(&folder);
 }

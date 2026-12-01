@@ -398,3 +398,14 @@ impl Knock {
         }
     }
 }
+
+#[cfg(test)]
+mod format_pin {
+    #[test]
+    fn the_release_files_list_this_format() {
+        assert_eq!(
+            crate::format_pins::released("collaborate_protocol"),
+            super::PROTOCOL
+        );
+    }
+}
