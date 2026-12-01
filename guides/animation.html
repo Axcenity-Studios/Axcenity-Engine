@@ -58,7 +58,7 @@
 <p>The same tools animate two kinds of things: <strong>any object's properties</strong> (a door's Position, a light's Brightness, a button's colour) and <strong>skeletons</strong> (a character's bones). This guide starts with properties; <a href="rigging-and-ik.html">Bones, IK and retargeting</a> covers skeletons.</p>
 
 <h2 id="open-the-animation-tab">Open the Animation tab<a class="doc-anchor" href="#open-the-animation-tab" aria-label="Link to this section">#</a></h2>
-<p>The <strong>Animation</strong> tab sits beside the Scene (or <strong>View ▸ Panels</strong>). It <strong>follows your selection</strong>: select something in the Explorer and the tab shows what that object can animate. With nothing animated yet, it offers to start.</p>
+<p>The <strong>Animation</strong> tab sits beside the Scene (or <strong>View ▸ Animation &amp; UI ▸ Animation</strong>). It <strong>follows your selection</strong>: select something in the Explorer and the tab shows what that object can animate. With nothing animated yet, it offers to start.</p>
 
 <figure class="doc-figure guide-wide">
   <a href="images/animation/empty.webp"><img src="images/animation/empty.webp" alt="The door sample with the Pad part selected and the Animation tab open, offering an Animate button for an object that has no Animator yet." width="1600" height="900" loading="lazy"></a>
@@ -67,14 +67,38 @@
 
 <h2 id="your-first-animation-a-door-that-rises">Your first animation: a door that rises<a class="doc-anchor" href="#your-first-animation-a-door-that-rises" aria-label="Link to this section">#</a></h2>
 <p>Open the <strong>door</strong> sample. Its Door is already animated, so you can compare with it. Let's animate the <strong>Pad</strong> ourselves.</p>
+
+<figure class="doc-figure guide-wide guide-video">
+  <video controls muted playsinline preload="none" poster="videos/animation/first.webp" width="1600" height="900" aria-label="Selecting Pad, opening the Animation tab, pressing Animate and Key selected, moving the playhead to 1.5 seconds, raising the copy, and playing the clip."><source src="videos/animation/first.mp4" type="video/mp4"></video>
+  <figcaption class="doc-caption"><span class="doc-caption-label">Video</span> The whole first animation, from selecting the Pad to playing it.</figcaption>
+</figure>
+
 <ol class="guide-steps">
-  <li><strong>Select</strong> the part you want to move, in the Explorer or the Scene.</li>
-  <li>Press <strong>Animate</strong> (on the empty Animation tab, at the top of Properties, or in the Explorer's right-click menu). In one undo step this adds an Animator, a keyed clip named after the object, and an Animation that plays it. The tab opens on the new clip.</li>
-  <li>The <strong>preview</strong> shows a <em>copy</em> of your object. Changes here don't move the real one until you save, so experiment freely.</li>
-  <li>With the playhead at <strong>0</strong>, press <strong>Key selected</strong> (<kbd>K</kbd>). A diamond appears in the dope sheet: the start position is keyed.</li>
-  <li>Click on the timeline at <strong>1.5 s</strong> to move the playhead there. Turn on <strong>Record</strong>, then move the copy up with the Move handle. Record sets a key at the playhead for every change.</li>
-  <li>Press <kbd>Space</kbd> to play. The part rises between your two keys. Save with <kbd>Ctrl</kbd>+<kbd>S</kbd>.</li>
-  <li>Select the <strong>Animation</strong> under the Animator in the Explorer and tick <strong>AutoPlay</strong> (and <strong>Looped</strong> if it should repeat). Press <strong>Play</strong> to see it in the game.</li>
+  <li><strong>Select</strong> the part you want to move, in the Explorer or the Scene.
+    <figure class="doc-figure guide-step"><a href="images/animation/steps/select.webp"><img src="images/animation/steps/select.webp" alt="Pad circled in the Explorer." width="880" height="495" loading="lazy"></a></figure>
+  </li>
+  <li>Press <strong>Animate</strong> (on the empty Animation tab, at the top of Properties, or in the Explorer's right-click menu). In one undo step this adds an Animator, a keyed clip named after the object, and an Animation that plays it. The tab opens on the new clip.
+    <figure class="doc-figure guide-step"><a href="images/animation/steps/animate.webp"><img src="images/animation/steps/animate.webp" alt="The Animation tab and its Animate button, circled and numbered." width="880" height="495" loading="lazy"></a></figure>
+  </li>
+  <li>The <strong>preview</strong> shows a <em>copy</em> of your object. Changes here don't move the real one until you save, so experiment freely.
+    <figure class="doc-figure guide-step"><a href="images/animation/steps/preview.webp"><img src="images/animation/steps/preview.webp" alt="The Preview on note and the Objects list above the copy, circled and numbered." width="880" height="495" loading="lazy"></a></figure>
+  </li>
+  <li>With the playhead at <strong>0</strong>, press <strong>Key selected</strong> (<kbd>K</kbd>). A diamond appears in the dope sheet: the start position is keyed.
+    <figure class="doc-figure guide-step"><a href="images/animation/steps/key.webp"><img src="images/animation/steps/key.webp" alt="The Key selected button circled." width="880" height="495" loading="lazy"></a></figure>
+  
+    <figure class="doc-figure guide-step"><a href="images/animation/steps/keyed.webp"><img src="images/animation/steps/keyed.webp" alt="Key selected and the new Position row in the dope sheet, circled and numbered." width="880" height="495" loading="lazy"></a></figure>
+  </li>
+  <li>Click on the timeline at <strong>1.5 s</strong> to move the playhead there. <strong>Record</strong> is already on (Animate turns it on), so move the copy up with the Move handle: Record sets a key at the playhead for every change.
+    <figure class="doc-figure guide-step"><a href="images/animation/steps/record.webp"><img src="images/animation/steps/record.webp" alt="The 1.5 mark on the timeline and the Record button, which is already on, circled and numbered." width="1390" height="782" loading="lazy"></a></figure>
+  
+    <figure class="doc-figure guide-step"><a href="images/animation/steps/moved.webp"><img src="images/animation/steps/moved.webp" alt="The copy raised in the preview, with a new key at 1.5 seconds." width="1338" height="753" loading="lazy"></a></figure>
+  </li>
+  <li>Press <kbd>Space</kbd> to play. The part rises between your two keys. Save with <kbd>Ctrl</kbd>+<kbd>S</kbd>.
+    <figure class="doc-figure guide-step"><a href="images/animation/steps/play.webp"><img src="images/animation/steps/play.webp" alt="The round play button (Space) circled." width="880" height="495" loading="lazy"></a></figure>
+  </li>
+  <li>Select the <strong>Animation</strong> under the Animator in the Explorer and tick <strong>AutoPlay</strong> (and <strong>Looped</strong> if it should repeat). Press <strong>Play</strong> to see it in the game.
+    <figure class="doc-figure guide-step"><a href="images/animation/steps/autoplay.webp"><img src="images/animation/steps/autoplay.webp" alt="The Animator in the Explorer and the AutoPlay row in Properties, circled and numbered." width="964" height="542" loading="lazy"></a></figure>
+  </li>
 </ol>
 
 <figure class="doc-figure guide-wide">
