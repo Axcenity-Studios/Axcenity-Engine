@@ -1140,11 +1140,13 @@ impl ClassName {
             | ClassName::DataLayerService
             | ClassName::ForceField
             | ClassName::RemoteEvent
-            | ClassName::RemoteFunction
             | ClassName::BindableEvent
             | ClassName::BindableFunction
             | ClassName::Folder
             | ClassName::AnimationTrack => Vec::new(),
+            // Seconds a server's `InvokeClient` waits for the player before
+            // it raises an error; 0 waits for ever (EA07-5).
+            ClassName::RemoteFunction => vec![("InvokeTimeout", Value::Number(30.0))],
             // The project file holding its code, such as
             // "objects/Door/Open.server.lua", for a script inside an object
             // (G2, `docs/project/world.md`). Empty for the scripts made from
