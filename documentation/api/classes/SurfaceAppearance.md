@@ -25,7 +25,7 @@ On a MeshPart, the model's material whose maps this replaces. Unused on a Part. 
 #### Color
 
 ```luau
-SurfaceAppearance.Color: Color3
+SurfaceAppearance.Color: Color
 ```
 
 Multiplies the material's color (and its ColorMap).
