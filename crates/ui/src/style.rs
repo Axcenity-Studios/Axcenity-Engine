@@ -1770,12 +1770,12 @@ mod tests {
             "#root { --c: red; --gap: 4px; padding: var(--gap); }
              .panel .slot { --c: green; background-color: var(--c); }
              .slot:hover { --c: blue; border-color: var(--c); }
-             .slot.rare:hover TextLabel { color: var(--c); }
-             .slot:hover TextLabel.name, #root TextButton:active { font-size: 20px; }
+             .slot.rare:hover Label { color: var(--c); }
+             .slot:hover Label.name, #root Button:active { font-size: 20px; }
              .use:focus { --c: yellow; color: var(--c); }
-             TextButton:disabled { opacity: 0.5; }
+             Button:disabled { opacity: 0.5; }
              Toggle:checked { background-color: var(--c); }
-             Frame, TextLabel { --depth: 1; }",
+             Panel, Label { --depth: 1; }",
         );
         assert!(warnings.is_empty(), "{warnings:?}");
         let sheets = [sheet];
@@ -1847,7 +1847,7 @@ mod tests {
 
         let (sheet, warnings) = parse_stylesheet(
             "hud.css",
-            "Frame { opacity: 0.1 } .panel { opacity: 0.2 } #status { opacity: 0.3 } ScreenGui #status { opacity: 0.4 }",
+            "Frame { opacity: 0.1 } .panel { opacity: 0.2 } #status { opacity: 0.3 } Screen #status { opacity: 0.4 }",
         );
         assert!(warnings.is_empty());
         assert_eq!(
@@ -1868,7 +1868,7 @@ mod tests {
             .unwrap();
         let (sheet, warnings) = parse_stylesheet(
             "ui.css",
-            ".start { opacity: 0.2 } TextButton:hover { opacity: 0.5 } .start:active { opacity: 0.9 }",
+            ".start { opacity: 0.2 } Button:hover { opacity: 0.5 } .start:active { opacity: 0.9 }",
         );
         assert!(warnings.is_empty());
         assert_eq!(

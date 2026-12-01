@@ -105,7 +105,7 @@ pub(super) fn controls_gui(world: &mut World, map: &InputMap) -> InstanceId {
     set(
         world,
         panel,
-        "BackgroundColor3",
+        "BackgroundColor",
         Value::Color3(Color3::new(0.11, 0.12, 0.15)),
     );
     let title = make(world, ClassName::TextLabel, "Title", Some(panel));
@@ -164,7 +164,7 @@ pub(super) fn controls_gui(world: &mut World, map: &InputMap) -> InstanceId {
         set(
             world,
             button,
-            "BackgroundColor3",
+            "BackgroundColor",
             Value::Color3(Color3::new(0.22, 0.25, 0.32)),
         );
         let inputs = map
