@@ -1,0 +1,5 @@
+category = "feature"
+subsystem = "scripting"
+title = "Scripts can be turned off and on with Enabled"
+details = "Script and LocalScript have Enabled (true by default). Setting it false stops the script as Destroy would, after the code it's running; true starts it again from the top. A script that's disabled when the game starts waits until something enables it, and a script inside an object keeps Enabled false in the world file. Scripts in the scripts folder are made from their files each load, so turning one off lasts while the game runs. Changes the network protocol to 20."
+features = ["scripting.scripts"]

@@ -3037,6 +3037,8 @@ end
 declare extern type Script extends Instance with
 	--- For a script inside an object: the project file its code is in, such as `objects/Door/Open.server.lua`, which every copy shares. Empty for a script in the `scripts` folder. Changing it while the game runs doesn't change the code that runs.
 	SourceFile: string
+	--- False stops the script as Destroy would (its handlers disconnected, its waits dropped) after the code running now; true starts it again from the top. A script disabled before the game starts waits until it's enabled. A Script in the `scripts` folder is made again from its file each load, so only a script inside an object keeps Enabled false in the world file.
+	Enabled: boolean
 	[string]: any
 end
 
@@ -3044,6 +3046,8 @@ end
 declare extern type LocalScript extends Instance with
 	--- For a script inside an object: the project file its code is in, such as `objects/Door/Open.client.lua`, which every copy shares. Empty for a script in the `scripts` folder. Changing it while the game runs doesn't change the code that runs.
 	SourceFile: string
+	--- False stops the script as Destroy would (its handlers disconnected, its waits dropped) after the code running now; true starts it again from the top. A script disabled before the game starts waits until it's enabled. A LocalScript in the `scripts` folder is made again from its file each load, so only a script inside an object keeps Enabled false in the world file.
+	Enabled: boolean
 	[string]: any
 end
 

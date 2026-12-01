@@ -1830,3 +1830,81 @@ fn union_async_explains_itself_without_the_csg_feature() {
         "{output:?}"
     );
 }
+
+#[test]
+fn a_disabled_script_stops_and_enabling_it_starts_it_from_the_top() {
+    let mut world = World::new();
+    let mut runtime = ScriptRuntime::new();
+    run(
+        &mut runtime,
+        &mut world,
+        "scripts/Ticker.server.lua",
+        r#"print("start")
+local n = 0
+world:SetAttribute("Ticks", 0)
+while true do
+    task.wait(0.1)
+    n += 1
+    world:SetAttribute("Ticks", n)
+end"#,
+    );
+    let ticker = world
+        .find_first_child(world.server_script_service(), "Ticker")
+        .unwrap();
+    let ticks = |world: &World| {
+        world
+            .get(world.workspace())
+            .unwrap()
+            .attribute("Ticks")
+            .and_then(Value::as_number)
+            .unwrap()
+    };
+    step_frames(&mut runtime, &mut world, 0.1, 5);
+    assert_eq!(ticks(&world), 5.0);
+    assert_eq!(lines(&mut runtime), ["start"]);
+
+    // Disabled from another script: its loop stops.
+    run(
+        &mut runtime,
+        &mut world,
+        "scripts/Switch.server.lua",
+        "game:GetService('ServerScriptService').Ticker.Enabled = false",
+    );
+    step_frames(&mut runtime, &mut world, 0.1, 5);
+    let stopped = ticks(&world);
+    step_frames(&mut runtime, &mut world, 0.1, 5);
+    assert_eq!(ticks(&world), stopped, "it ticked while disabled");
+
+    // Enabled again: it starts from the top.
+    world
+        .set_property(ticker, "Enabled", Value::Bool(true))
+        .unwrap();
+    step_frames(&mut runtime, &mut world, 0.1, 3);
+    assert_eq!(lines(&mut runtime), ["start"]);
+    assert!(ticks(&world) <= 3.0, "{}", ticks(&world));
+}
+
+#[test]
+fn a_script_disabled_before_it_starts_waits() {
+    let mut world = World::new();
+    let mut runtime = ScriptRuntime::new();
+    let script = world.create(ClassName::Script).unwrap();
+    world.set_name(script, "Off").unwrap();
+    world
+        .set_parent(script, Some(world.server_script_service()))
+        .unwrap();
+    world
+        .set_property(script, "Enabled", Value::Bool(false))
+        .unwrap();
+    runtime.start_script(&mut world, script, "scripts/Off.server.lua", "print('ran')");
+    step_frames(&mut runtime, &mut world, 0.1, 3);
+    assert!(lines(&mut runtime).is_empty());
+    world
+        .set_property(script, "Enabled", Value::Bool(true))
+        .unwrap();
+    step_frames(&mut runtime, &mut world, 0.1, 1);
+    assert_eq!(lines(&mut runtime), ["ran"]);
+    // A ModuleScript has no Enabled.
+    let module = world.create(ClassName::ModuleScript).unwrap();
+    assert!(world.get(module).unwrap().property("Enabled").is_none());
+}
