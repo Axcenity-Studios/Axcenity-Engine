@@ -639,6 +639,10 @@ declare extern type UserGameSettings with
 	SunRays: boolean
 	--- How a MotionBlurEffect streaks what moves: Off, Low (8 samples per pixel) or High (16). Off at Low, Low at Medium, High above.
 	MotionBlur: EnumMotionBlur
+	--- How the game's window shows: Windowed (a window with a title bar), Fullscreen (the whole screen, in the display's own mode where the system allows it) or Borderless (a borderless window filling the screen, so switching away is instant). The player applies a change at once and keeps it for this computer. Nil goes back to Windowed. Only where DisplayModeSupported.
+	DisplayMode: EnumDisplayMode
+	--- Read only. Whether DisplayMode does anything here: true in a built game's player, false in the editor's Play, whose window the editor's Play button chooses.
+	DisplayModeSupported: boolean
 	--- Whether the GPU is opened with hardware ray tracing, which every RayTraced setting needs. Off unless the player or the game turned it on (a project can make it the default on GPUs that can, in Settings > This project). A change is saved at once but takes effect at the game's next start: compare with RayTracingActive to tell the player to restart. Nil goes back to the default.
 	HardwareRayTracing: boolean
 	--- Read only. Whether this GPU can trace rays in hardware, whether or not it was opened with them: offer HardwareRayTracing only where this is true.
@@ -1061,6 +1065,18 @@ declare extern type EnumMotionBlurItems with
 	Low: EnumMotionBlur
 	High: EnumMotionBlur
 	function GetEnumItems(self): { EnumMotionBlur }
+end
+
+--- One choice of `Enum.DisplayMode`.
+declare extern type EnumDisplayMode extends EnumItem with
+end
+
+--- The choices of `Enum.DisplayMode`.
+declare extern type EnumDisplayModeItems with
+	Windowed: EnumDisplayMode
+	Fullscreen: EnumDisplayMode
+	Borderless: EnumDisplayMode
+	function GetEnumItems(self): { EnumDisplayMode }
 end
 
 --- One choice of `Enum.UserInputType`.
@@ -1542,6 +1558,7 @@ declare extern type EnumLibrary with
 	CloudQuality: EnumCloudQualityItems
 	DepthOfField: EnumDepthOfFieldItems
 	MotionBlur: EnumMotionBlurItems
+	DisplayMode: EnumDisplayModeItems
 	UserInputType: EnumUserInputTypeItems
 	UserInputState: EnumUserInputStateItems
 	AssetFetchStatus: EnumAssetFetchStatusItems
@@ -1766,7 +1783,7 @@ declare extern type Workspace extends Instance with
 	StreamingMinRadius: number
 	--- Things load out to this many studs, as the network and the machine allow, and unload a bit past it: 1024 by default. Never less than StreamingMinRadius.
 	StreamingTargetRadius: number
-	--- The camera the player sees through. LocalScripts only.
+	--- The camera the player sees through. Set it to a Camera object to look through that Camera (its `Viewpoint`), and to nil to go back to the player's own camera. LocalScripts only.
 	CurrentCamera: Camera
 	--- Seconds of game time elapsed since the session started. Read-only.
 	DistributedGameTime: number
@@ -2219,7 +2236,7 @@ declare extern type UnionOperation extends Instance with
 	function GetMass(self): number
 end
 
---- A Part made negative by Negate (Model ▸ Solid Modeling): shown pink and see-through, and when it's unioned with other parts it cuts itself out of them, as a doorway out of a wall. Negate it again to turn it back into a Part. Everything a Part has.
+--- A part made negative by Negate (Model ▸ Solid Modeling): shown pink and see-through, and when it's unioned with other parts it cuts itself out of them, as a doorway out of a wall. A Part, a MeshPart or a union can be negated (a MeshPart or union is cut as its model, MeshId, and kept inside it); negate it again to turn it back into what it was. Everything a Part has.
 declare extern type NegateOperation extends Instance with
 	--- If true, the part stays where it is. If false, it falls and collides with other parts.
 	Anchored: boolean
@@ -2279,6 +2296,8 @@ declare extern type NegateOperation extends Instance with
 	AngularDrag: number
 	--- Extra spin slowing while its assembly touches anything, so a ball rolls to a stop on the ground but spins on in the air. 0 at first. Welded parts use their root part's.
 	RollingFriction: number
+	--- For a MeshPart or union that was negated: its model, which the negated part is drawn and cut as in place of its Shape. Empty for a negated Part.
+	MeshId: string
 	--- If true, the editor's viewport can't select or change it, and the building tools leave it alone. It has no effect in a running game.
 	Locked: boolean
 	--- Its Position and Orientation as one CFrame. Setting it sets both; it isn't saved itself.
@@ -3123,6 +3142,8 @@ declare extern type ScreenGui extends Instance with
 	Class: string
 	--- The CSS identifier used to style this UI Instance.
 	Id: string
+	--- The UI kit theme it and everything inside it are drawn in: a built-in preset (Axcenity, Daylight, Midnight, Ember, Forest, Ocean, Candy, Arcade, Parchment, Terminal, Frost, Royal) or the name of a project's own `.theme-name` rule (`"Night Sky"` is `.theme-night-sky`). Inside it, the kit's component classes (`btn primary`, `card`, `progress`…) style elements. Empty uses the theme of the nearest ancestor that has one, and with none the kit doesn't apply. Set it from a script to switch the look at once.
+	Theme: string
 	--- If true, the UI in this ScreenGui is drawn.
 	Enabled: boolean
 	--- Fixed keeps positions and sizes as authored. Fit lays this ScreenGui out at DesignWidth by DesignHeight, then scales it uniformly so it stays proportional and inside the screen. Scale scales it the same way but lays it out over the whole screen, so elements anchored to an edge stay there.
@@ -3144,6 +3165,8 @@ declare extern type Frame extends Instance with
 	Class: string
 	--- The CSS identifier used to style this UI Instance.
 	Id: string
+	--- The UI kit theme it and everything inside it are drawn in: a built-in preset (Axcenity, Daylight, Midnight, Ember, Forest, Ocean, Candy, Arcade, Parchment, Terminal, Frost, Royal) or the name of a project's own `.theme-name` rule (`"Night Sky"` is `.theme-night-sky`). Inside it, the kit's component classes (`btn primary`, `card`, `progress`…) style elements. Empty uses the theme of the nearest ancestor that has one, and with none the kit doesn't apply. Set it from a script to switch the look at once.
+	Theme: string
 	--- The top-left position relative to the parent, in scale and pixel offsets.
 	Position: UDim2
 	--- The size relative to the parent, in scale and pixel offsets.
@@ -3509,6 +3532,8 @@ declare extern type ScrollingFrame extends Instance with
 	Class: string
 	--- The CSS identifier used to style this UI Instance.
 	Id: string
+	--- The UI kit theme it and everything inside it are drawn in: a built-in preset (Axcenity, Daylight, Midnight, Ember, Forest, Ocean, Candy, Arcade, Parchment, Terminal, Frost, Royal) or the name of a project's own `.theme-name` rule (`"Night Sky"` is `.theme-night-sky`). Inside it, the kit's component classes (`btn primary`, `card`, `progress`…) style elements. Empty uses the theme of the nearest ancestor that has one, and with none the kit doesn't apply. Set it from a script to switch the look at once.
+	Theme: string
 	--- The top-left position relative to the parent, in scale and pixel offsets.
 	Position: UDim2
 	--- The size of the window onto the canvas, relative to the parent, in scale and pixel offsets.
@@ -3747,6 +3772,10 @@ declare extern type ProgressBar extends Instance with
 	MaxValue: number
 	--- "Horizontal" (fills from the left) or "Vertical" (fills from the bottom). Style the filled part with CSS ProgressBar::fill, which can be a linear-gradient.
 	Orientation: string
+	--- "Bar" (a filled track) or "Ring" (a circle that fills clockwise from the top). A ring's track is the ProgressBar's background colour and its thickness is the width of CSS ProgressBar::fill.
+	Shape: string
+	--- On, it shows work going on without saying how far: a piece of fill slides along the bar or spins round the ring, whatever Value is. Turn it off and set Value once you know how far along the work is.
+	Indeterminate: boolean
 	--- If true, keyboard and controller navigation can focus it (CSS :focus). On by default for buttons, text boxes, sliders, toggles and dropdowns.
 	Selectable: boolean
 	--- The Id of the element focus moves to when up is pressed while this is focused. Empty picks the nearest selectable element that way.
@@ -3774,6 +3803,8 @@ declare extern type BillboardGui extends Instance with
 	Class: string
 	--- The CSS identifier used to style this billboard.
 	Id: string
+	--- The UI kit theme it and everything inside it are drawn in: a built-in preset (Axcenity, Daylight, Midnight, Ember, Forest, Ocean, Candy, Arcade, Parchment, Terminal, Frost, Royal) or the name of a project's own `.theme-name` rule (`"Night Sky"` is `.theme-night-sky`). Inside it, the kit's component classes (`btn primary`, `card`, `progress`…) style elements. Empty uses the theme of the nearest ancestor that has one, and with none the kit doesn't apply. Set it from a script to switch the look at once.
+	Theme: string
 	--- If false, this billboard is not drawn.
 	Enabled: boolean
 	--- The on-screen size, in scale of the viewport plus a pixel offset.
@@ -5165,7 +5196,7 @@ declare extern type Checkpoint extends Instance with
 	[string]: any
 end
 
---- A view of the world. `workspace.CurrentCamera` (LocalScripts only) is the one the player sees through: its `CameraType` says who moves it, and it turns screen points into rays and back. Camera objects placed in the world are named viewpoints, not drawn: `workspace.CurrentCamera.CFrame = workspace.Overlook.CFrame` cuts to one.
+--- A view of the world. `workspace.CurrentCamera` (LocalScripts only) is the one the player sees through: its `CameraType` says who moves it, and it turns screen points into rays and back. Camera objects placed in the world are named viewpoints (shown as icons in the editor, not drawn in the game): `workspace.CurrentCamera = workspace.Overlook` looks through one, following it as it moves or tweens, and `workspace.CurrentCamera = nil` comes back. Sequences cut between them.
 declare extern type Camera extends Instance with
 	--- Where the camera is, in studs.
 	Position: Vector3
@@ -5173,7 +5204,9 @@ declare extern type Camera extends Instance with
 	Orientation: Vector3
 	--- How much it sees from top to bottom, in degrees (1 to 120; 50 to start with). Smaller zooms in.
 	FieldOfView: number
-	--- Its Position and Orientation as one CFrame. `workspace.CurrentCamera.CFrame = viewpoint.CFrame` cuts to a viewpoint; TweenService moves it smoothly.
+	--- If true, the editor's viewport can't select or change it, and the building tools leave it alone. It has no effect in a running game.
+	Locked: boolean
+	--- Its Position and Orientation as one CFrame. `workspace.CurrentCamera.CFrame = viewpoint.CFrame` cuts to a viewpoint once; `workspace.CurrentCamera = viewpoint` keeps looking through it. TweenService moves either smoothly.
 	CFrame: CFrame
 	--- `CurrentCamera` only: the direction it looks in, one stud long. Read-only.
 	LookVector: Vector3
@@ -5185,6 +5218,8 @@ declare extern type Camera extends Instance with
 	Focus: CFrame
 	--- `CurrentCamera` only: the view's size in pixels (the window, or the editor's viewport). Read-only.
 	ViewportSize: Vector2
+	--- `CurrentCamera` only: the Camera object it looks through, or nil. Set it (or `workspace.CurrentCamera = viewpoint`) to switch to a placed Camera: the view takes its CFrame and FieldOfView every frame, so tweening or keying the Camera moves the view. Nil, or setting CameraType, gives the camera back.
+	Viewpoint: Camera?
 	[string]: any
 	--- `CurrentCamera` only: the ray from the camera through pixel `x`, `y` (from the view's top left, like `GetMouseLocation`), starting `depth` studs (0 if left out) in front.
 	function ScreenPointToRay(self, x: number, y: number, depth: number?): Ray
