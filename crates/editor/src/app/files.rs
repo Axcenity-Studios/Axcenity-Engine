@@ -355,9 +355,9 @@ impl EditorApp {
                     "Built games will not have the Game Console (start one with --dev to use it)."
                 });
             }
-            Err(err) => self.output.error(format!(
-                "Could not update the Game Console setting: {err}"
-            )),
+            Err(err) => self
+                .output
+                .error(format!("Could not update the Game Console setting: {err}")),
         }
     }
 
