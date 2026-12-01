@@ -2,10 +2,10 @@
 description: "The on-screen UI root, usually inside the World."
 ---
 
-# ScreenGui
+# Screen
 
 ```luau
-Instance.new("ScreenGui")
+Instance.new("Screen")
 ```
 
 The on-screen UI root, usually inside the World.
@@ -17,7 +17,7 @@ It also has every member of [Instance](Instance.md).
 #### Class
 
 ```luau
-ScreenGui.Class: string
+Screen.Class: string
 ```
 
 Space-separated CSS class names used to style this UI Instance.
@@ -25,7 +25,7 @@ Space-separated CSS class names used to style this UI Instance.
 #### Id
 
 ```luau
-ScreenGui.Id: string
+Screen.Id: string
 ```
 
 The CSS identifier used to style this UI Instance.
@@ -33,7 +33,7 @@ The CSS identifier used to style this UI Instance.
 #### Theme
 
 ```luau
-ScreenGui.Theme: string
+Screen.Theme: string
 ```
 
 The UI kit theme it and everything inside it are drawn in: a built-in preset (Axcenity, Daylight, Midnight, Ember, Forest, Ocean, Candy, Arcade, Parchment, Terminal, Frost, Royal) or the name of a project's own `.theme-name` rule (`"Night Sky"` is `.theme-night-sky`). Inside it, the kit's component classes (`btn primary`, `card`, `progress`…) style elements. Empty uses the theme of the nearest ancestor that has one, and with none the kit doesn't apply. Set it from a script to switch the look at once.
@@ -41,47 +41,47 @@ The UI kit theme it and everything inside it are drawn in: a built-in preset (Ax
 #### Enabled
 
 ```luau
-ScreenGui.Enabled: boolean
+Screen.Enabled: boolean
 ```
 
-If true, the UI in this ScreenGui is drawn.
+If true, the UI in this Screen is drawn.
 
 #### ScaleMode
 
 ```luau
-ScreenGui.ScaleMode: string
+Screen.ScaleMode: string
 ```
 
-Fixed keeps positions and sizes as authored. Fit lays this ScreenGui out at DesignWidth by DesignHeight, then scales it uniformly so it stays proportional and inside the screen. Scale scales it the same way but lays it out over the whole screen, so elements anchored to an edge stay there.
+Fixed keeps positions and sizes as authored. Fit lays this Screen out at DesignWidth by DesignHeight, then scales it uniformly so it stays proportional and inside the screen. Scale scales it the same way but lays it out over the whole screen, so elements anchored to an edge stay there.
 
 #### DesignWidth
 
 ```luau
-ScreenGui.DesignWidth: number
+Screen.DesignWidth: number
 ```
 
-The width, in pixels, this ScreenGui is designed at: Fit and Scale scale it from this size. Ignored when ScaleMode is Fixed.
+The width, in pixels, this Screen is designed at: Fit and Scale scale it from this size. Ignored when ScaleMode is Fixed.
 
 #### DesignHeight
 
 ```luau
-ScreenGui.DesignHeight: number
+Screen.DesignHeight: number
 ```
 
-The height, in pixels, this ScreenGui is designed at: Fit and Scale scale it from this size. Ignored when ScaleMode is Fixed.
+The height, in pixels, this Screen is designed at: Fit and Scale scale it from this size. Ignored when ScaleMode is Fixed.
 
 #### DisplayOrder
 
 ```luau
-ScreenGui.DisplayOrder: number
+Screen.DisplayOrder: number
 ```
 
-Where this ScreenGui is drawn among the others: higher is drawn over lower and takes the pointer first, and equal ones keep their order in the tree.
+Where this Screen is drawn among the others: higher is drawn over lower and takes the pointer first, and equal ones keep their order in the tree.
 
 #### ScreenInsets
 
 ```luau
-ScreenGui.ScreenInsets: string
+Screen.ScreenInsets: string
 ```
 
 "None" lays it out over the whole screen. "DeviceSafeInsets" keeps it inside the device's safe area, clear of a phone's notch and home bar; a desktop screen has none, so it's the whole screen there.
