@@ -1,0 +1,222 @@
+title: Sequencer, cameras and filmmaking
+group: Animation
+description: Make cutscenes and films in Axcenity: placing camera viewpoints, the Sequencer's tracks and sections, camera cuts and transitions, keying the sky and weather, tweens from scripts, and rendering a movie.
+lede: The Sequencer is Axcenity's timeline for cutscenes: cameras, character animations, sounds, subtitles, fades and even the weather, all on one clock. This guide takes you from placing your first camera to rendering a 4K movie.
+time: 40 minutes
+level: Intermediate: read The Animation tab first
+sample: cutscene, camera, tween
+---
+<h2>The pieces of a cutscene</h2>
+<dl class="guide-terms">
+  <dt>Camera (viewpoint)</dt><dd>A camera object you place in the world, like a light. It's drawn in the editor as an icon with its view cone (frustum), and never in the game.</dd>
+  <dt>Sequence file</dt><dd>The timeline itself, saved as <code>assets/sequences/&lt;name&gt;.sequence.json</code>.</dd>
+  <dt>Sequence object</dt><dd>An object in the Workspace that plays a sequence file in the game, with <strong>AutoPlay</strong>, <strong>Skippable</strong> and <strong>LockPlayerInput</strong>.</dd>
+  <dt>Track and section</dt><dd>The Sequencer has a row per kind of thing (camera cuts, animations, sounds...). A <strong>section</strong> is one block on a row: "play the Walk clip from 2 s to 6 s".</dd>
+</dl>
+
+<h2>Step 1: place cameras</h2>
+<p>A film is a series of shots, and each shot needs a camera. Place them first.</p>
+<ol class="guide-steps">
+  <li>Fly the Scene view to where you want a shot to be, looking at what it should see.</li>
+  <li>Choose <strong>Insert ▸ Camera</strong>. A Camera is placed exactly at your view, and shows in the Scene as an icon with its view cone.</li>
+  <li>Name it after the shot (<kbd>F2</kbd>): <em>ShotWide</em>, <em>ShotDoor</em>, <em>CloseUp</em>.</li>
+  <li>Move and turn it with the usual Move and Rotate handles. Its <strong>FieldOfView</strong> in Properties is the lens: smaller is more zoomed in (telephoto), larger is wider.</li>
+</ol>
+
+[[shot sequencer-and-film/camera | The cutscene sample with the ShotWide camera selected: a camera icon in a small frame drawn in the Scene, the blue lines of its view cone reaching out past the edges, and the Properties panel showing its Position, Orientation and FieldOfView. | A selected Camera: the blue lines of its view cone show what it sees. Further down, Properties has a Camera view section with Look through and Move to view.]]
+
+<h3>Look through a camera</h3>
+<p>Select a Camera and press <strong>Look through</strong> in Properties (or double-click the Camera in the Explorer). The Scene view becomes that camera: what you see is exactly the shot. Now flying the view <strong>moves the camera</strong>, which is the easiest way to frame a shot precisely. A banner says you're looking through it; <strong>Stop looking through</strong> gives you your own view back.</p>
+<p>The opposite, <strong>Move to view</strong>, puts the camera where your Scene view is right now. Handy after you've flown to a better angle.</p>
+
+[[shot sequencer-and-film/look-through | The Scene view looking through the ShotDoor camera, framed on the door in the wall, with a "Looking through ShotDoor" banner and a Stop button at the top. | Looking through ShotDoor: fly the view to reframe the shot, and the camera follows.]]
+
+<h2>Step 2: make a sequence</h2>
+<ol class="guide-steps">
+  <li>Open the <strong>Sequencer</strong> tab (<strong>View ▸ Panels</strong>, or double-click a sequence in the Assets panel).</li>
+  <li>Type a name for a new sequence (<em>Intro</em>) and create it. Or open the <strong>cutscene</strong> sample, which has a finished one called <strong>Intro</strong>.</li>
+  <li><strong>Insert</strong> puts a Sequence object that plays it into the Workspace. Tick its <strong>AutoPlay</strong> to play it when the game starts.</li>
+</ol>
+
+[[shot sequencer-and-film/sequencer | The cutscene sample's Intro sequence open in the Sequencer tab, with the playhead at 10 seconds: the transport bar, the In, Out and Render Movie buttons, event diamonds on the timeline, and rows for camera cuts (ShotWide, ShotDoor), environment, animation (Walk), audio (Music), fade, letterbox, subtitles and levels. | The Sequencer: the transport on top, then one row per track kind. Sections are the bars in each row; drag them to move, drag their ends to resize.]]
+
+<h2>Step 3: cut between cameras</h2>
+<ol class="guide-steps">
+  <li>Select a Camera in the Explorer (ShotWide).</li>
+  <li>Move the playhead to where the shot should start (0 s) and press <strong>Add section ▸ Camera cut (the selected Camera)</strong>. From the playhead on, the view is that camera's.</li>
+  <li>Select the next camera, move the playhead to 4 s, and add another cut. From each cut to the next, the view is that camera's.</li>
+  <li>Scrub the playhead. With <strong>Preview</strong> on (it is when a sequence opens), the Scene view shows the sequence at the playhead, through the current cut's camera, without pressing Play.</li>
+</ol>
+<h3>Transitions between shots</h3>
+<p>Pick a camera cut and set its <strong>Transition</strong>, and how long it <strong>Lasts</strong> (half before the cut, half after):</p>
+<div class="doc-table" role="region" tabindex="0" aria-label="Shot transitions">
+<table>
+  <thead><tr><th>Transition</th><th>What you see</th></tr></thead>
+  <tbody>
+    <tr><td><strong>Cut</strong></td><td>The view changes from one frame to the next. The default, and the most common in film.</td></tr>
+    <tr><td><strong>Fade through color</strong></td><td>The screen fades to a colour (black, white, any), the view changes behind it, then clears. Shows time passing.</td></tr>
+    <tr><td><strong>Dissolve</strong></td><td>The old shot melts into the new one. Drawn in rendered movies; in the game and the preview it plays as a cut.</td></tr>
+  </tbody>
+</table>
+</div>
+<aside class="guide-note" data-kind="tip">
+  <p class="guide-note-title">Tip: moving cameras</p>
+  <p>A shot doesn't have to stand still. Key the Camera's Position and Orientation on a property track (select it, <strong>Add track</strong>), or bind a cut to a <strong>Spline</strong> and the camera rides along the spline from that cut to the next: a smooth dolly or crane move.</p>
+</aside>
+
+<h2>Step 4: animate the actors</h2>
+<ul>
+  <li><strong>Character animation:</strong> select a character and choose <strong>Add section ▸ Animation</strong>. Pick a clip; it plays on that character's Animator from the section's start, blending in and out.</li>
+  <li><strong>Anything else:</strong> select an object, press <strong>Add track</strong> and pick a property. Move the playhead, set the value, press <strong>Key selected</strong> (<kbd>K</kbd>). Keys, the dope sheet and Curves work just as in <a href="animation.html">the Animation tab</a>.</li>
+  <li><strong>Key camera</strong> keys the sequence's own camera to where the Scene view is, without a Camera object. Useful for a quick fly-through.</li>
+</ul>
+<aside class="guide-note" data-kind="careful">
+  <p class="guide-note-title">Careful: Preview and moving things</p>
+  <p>While Preview is on, the Scene shows a <em>copy</em> of the world posed by the sequence, and the tools are off. A line above the keys reminds you: turn <strong>Preview</strong> off to move things, then key them with <kbd>K</kbd>.</p>
+</aside>
+
+<h2>Step 5: sound, words and the frame</h2>
+<div class="doc-table" role="region" tabindex="0" aria-label="Other rows">
+<table>
+  <thead><tr><th>Row</th><th>Use it for</th></tr></thead>
+  <tbody>
+    <tr><td><strong>Audio</strong></td><td>Play a Sound object from the section's start to its end: music, a door slam, dialogue.</td></tr>
+    <tr><td><strong>Subtitles</strong></td><td>A line of text at the bottom of the screen. Use a string-table key so it's translated.</td></tr>
+    <tr><td><strong>Fades</strong></td><td>Cover the screen in a colour: fade from black at the start, to black at the end.</td></tr>
+    <tr><td><strong>Letterbox</strong></td><td>Black bars at the top and bottom that slide in: instant "cinema".</td></tr>
+    <tr><td><strong>Events</strong></td><td>A named mark that fires <code>EventReached</code> for scripts: open a door, spawn an enemy.</td></tr>
+    <tr><td><strong>Levels</strong></td><td>Load another level beside this one for the section, such as the next area.</td></tr>
+  </tbody>
+</table>
+</div>
+
+<h2>Step 6: light, weather and the lens</h2>
+<p>A sequence can key the scene itself. Select <strong>Lighting</strong> (or something inside it: Clouds, an Atmosphere, a Weather, a DepthOfFieldEffect), a light, or the Workspace, then <strong>Add track</strong>:</p>
+<ul>
+  <li>Lighting's <strong>ClockTime</strong> for a time-lapse from dawn to dusk.</li>
+  <li>A Weather's <strong>Intensity</strong>, <strong>Wetness</strong> and <strong>SnowCover</strong> for a storm rolling in (set its <strong>TransitionTime</strong> to 0 so it follows the keys exactly).</li>
+  <li>A DepthOfFieldEffect's <strong>FocusDistance</strong> to pull focus from one actor to another.</li>
+</ul>
+<h3>The Environment track: a whole look in one key</h3>
+<p>Instead of a track per property, the <strong>Environment</strong> row blends between whole <strong>environment presets</strong> (time of day, haze, clouds, rain or snow, wet ground, wind).</p>
+<ol class="guide-steps">
+  <li>Move the playhead to where a look should be reached and choose <strong>Add section ▸ Environment key</strong>. Pick a preset: <strong>Clear</strong>, <strong>Evening</strong>, <strong>Overcast</strong>, <strong>Storm</strong>, <strong>SnowDay</strong>, <strong>SnowNight</strong>, or one of your own.</li>
+  <li>Add another key later. Between two keys the sky and weather blend; scrub to watch it.</li>
+  <li>Pick a key to set its <strong>Blend</strong> to the next key (Linear, an Ease, or Hold) and which way the <strong>Clock</strong> turns. For a day to pass from morning to evening, choose <strong>Forward</strong>: the short way from 6 to 20 is back through midnight.</li>
+</ol>
+<p>Make your own preset: set the world up how you like it, select Lighting, and in Properties' <strong>Environment presets</strong> section type a name and press <strong>Save current as</strong>.</p>
+
+<h2>Playback controls and shortcuts</h2>
+<div class="doc-table" role="region" tabindex="0" aria-label="Sequencer shortcuts">
+<table>
+  <thead><tr><th>Key</th><th>Does</th></tr></thead>
+  <tbody>
+    <tr><td><kbd>Space</kbd> / <kbd>Shift</kbd>+<kbd>Space</kbd></td><td>Play or pause / play backwards</td></tr>
+    <tr><td><kbd>Left</kbd> / <kbd>Right</kbd></td><td>Step a frame (<kbd>Shift</kbd> for ten)</td></tr>
+    <tr><td><kbd>Up</kbd> / <kbd>Down</kbd></td><td>Previous / next edit point (a cut, a section's start or end, an event)</td></tr>
+    <tr><td><kbd>I</kbd> / <kbd>O</kbd></td><td>Mark In and Out: play (and render) only that range. <kbd>Alt</kbd>+<kbd>X</kbd> clears it.</td></tr>
+    <tr><td><kbd>L</kbd></td><td>Loop playback</td></tr>
+    <tr><td><kbd>K</kbd></td><td>Key the selected object at the playhead</td></tr>
+  </tbody>
+</table>
+</div>
+
+<h2>Playing it in the game</h2>
+<ul>
+  <li>Tick <strong>AutoPlay</strong> on the Sequence object, or play it from a script.</li>
+  <li><strong>Skippable</strong> (on by default) lets the player press Escape to jump to the end.</li>
+  <li><strong>LockPlayerInput</strong> (on by default) stops the character walking off mid-scene.</li>
+</ul>
+<pre class="luau">
+local intro = workspace.Intro          -- the Sequence object
+
+intro.EventReached:Connect(function(name)
+	if name == "OpenDoor" then
+		workspace.Door.CanCollide = false
+	end
+end)
+
+intro.Completed:Connect(function()
+	print("Cutscene over: hand control back")
+end)
+
+intro:Play()
+</pre>
+
+<h2>Tweens: smooth movement from a script</h2>
+<p>Not everything needs a timeline. A <strong>tween</strong> moves a property smoothly to a goal over time, from code or blocks: a door sliding when a button is pressed, a menu gliding in, a camera easing to a viewpoint.</p>
+<pre class="luau">
+local TweenService = game:GetService("TweenService")
+local block = workspace.Block
+
+-- 1 second, slowing down at the end.
+local info = TweenInfo.new(1, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+local rise = TweenService:Create(block, info, {
+	Position = block.Position + Vector3.new(0, 4, 0),
+	Color = Color3.fromRGB(80, 160, 255),
+})
+
+rise.Completed:Connect(function(state)
+	print("Finished rising:", state)
+end)
+
+rise:Play()
+</pre>
+<ul>
+  <li><code>TweenInfo.new(time, style, direction, repeatCount, reverses, delayTime)</code>: every argument can be left out. Styles: Linear, Sine, Quad, Cubic, Back, Bounce, Elastic. Directions: In, Out, InOut. A repeat count of -1 repeats forever.</li>
+  <li>Numbers, Vector3 (Position, Size, Orientation), Color3, UDim2 (UI), a part's CFrame and transparencies all tween.</li>
+  <li>Playing a new tween on the same property cancels the old one, so the newest always wins.</li>
+  <li>In blocks, the <strong>Tweens</strong> category has <em>tween property</em>, <em>slide in</em> and <em>fade in/out</em>. They start and carry on at once, so add a <em>wait</em> after one to let it finish.</li>
+</ul>
+<h3>Tweening the player's camera to a viewpoint</h3>
+<p>A placed Camera is also a viewpoint for the game. In a LocalScript, <code>workspace.CurrentCamera = workspace.Overlook</code> looks through it (and follows it if you tween or key it); <code>workspace.CurrentCamera = nil</code> gives the camera back. To glide there instead of cutting, tween the current camera's CFrame to the viewpoint's: <code>TweenService:Create(workspace.CurrentCamera, info, {CFrame = workspace.Overlook.CFrame}):Play()</code>. The <strong>camera</strong> and <strong>tween</strong> samples show both.</p>
+
+<h2>Rendering a movie</h2>
+<p><strong>Render Movie</strong> turns a sequence into a video file. It isn't a screen recording: the editor draws every frame in turn, however long each takes, so the movie is perfectly smooth even at settings your computer couldn't play live.</p>
+
+[[shot sequencer-and-film/render-movie | The Render Movie window open over the Sequencer, with Resolution, Shape, Frame rate, Format, Graphics, Ray tracing, Motion blur and Warm-up settings. | The Render Movie window. Pick the size, shape and format, and how good it should look.]]
+
+<ol class="guide-steps">
+  <li>Open the sequence in the Sequencer. To render only part, mark it with <strong>In</strong> and <strong>Out</strong>.</li>
+  <li>Press <strong>Render Movie</strong> at the end of the row under the play buttons.</li>
+  <li>Choose the <strong>Resolution</strong> (up to 3840 × 2160), the <strong>Shape</strong> (16:9, or the cinema's 2.39:1) and the <strong>Frame rate</strong> (24 looks like film).</li>
+  <li>Choose the <strong>Format</strong>: <strong>H.264 video (.mp4)</strong> plays everywhere; <strong>PNG image sequence</strong> writes one picture per frame for a video editor.</li>
+  <li>Set the look: <strong>Graphics</strong> quality, <strong>Ray tracing</strong> (if your graphics card supports it), <strong>Motion blur</strong>, and a few <strong>Warm-up</strong> frames so light and textures settle before the first kept frame.</li>
+  <li>Press <strong>Render</strong>. A bar shows progress and the last frame; keep working or <strong>Cancel</strong>. The file goes in the project's <code>movies</code> folder; <strong>Open folder</strong> shows it.</li>
+</ol>
+<aside class="guide-note">
+  <p class="guide-note-title">Good to know</p>
+  <p>Videos need the free program <strong>ffmpeg</strong> (<code>winget install ffmpeg</code> on Windows, your package manager on Linux). Without it, only the PNG sequence can be chosen; install it and press <strong>Check again</strong>. Movies have no sound yet: add it in a video editor.</p>
+</aside>
+<p>Build scripts can render without opening the window:</p>
+<pre class="text">axcenity-editor --render-movie MyGame --sequence Intro --out Intro.mp4 --size 3840x1608 --fps 24</pre>
+
+<h2>A few filmmaking tips</h2>
+<ul>
+  <li><strong>Plan shots before keys.</strong> Place and name all your cameras, cut between them, and only then animate actors. It's much easier to time action to shots than the other way round.</li>
+  <li><strong>Vary the shot size:</strong> a wide shot to show where we are, medium shots for action, close-ups for reactions.</li>
+  <li><strong>Keep the 180° rule:</strong> between shots of two characters talking, keep all cameras on one side of the line between them, or they seem to swap places.</li>
+  <li><strong>Hold shots a little longer than feels right</strong> in the editor: they always play faster for a viewer.</li>
+  <li><strong>Letterbox and a slow fade-in</strong> tell the player "this is a cutscene" in two seconds.</li>
+</ul>
+
+<h2>Common problems</h2>
+<div class="doc-table" role="region" tabindex="0" aria-label="Sequencer problems">
+<table>
+  <thead><tr><th>What you see</th><th>Try this</th></tr></thead>
+  <tbody>
+    <tr><td>I can't move anything in the Scene</td><td>Preview is on. Turn it off, move, key with <kbd>K</kbd>, turn it back on.</td></tr>
+    <tr><td>A section does nothing</td><td>Its binding found nothing (the object was renamed). The Output warns once; rebind it with the object selected.</td></tr>
+    <tr><td>Rain lags behind the keys</td><td>Set the Weather's <strong>TransitionTime</strong> to 0.</td></tr>
+    <tr><td>The dissolve plays as a cut</td><td>Dissolves are drawn only in rendered movies. Use Fade through color for the game.</td></tr>
+    <tr><td>The first movie frames flicker</td><td>Raise <strong>Warm-up</strong>.</td></tr>
+  </tbody>
+</table>
+</div>
+
+<h2>Where to go next</h2>
+<ul>
+  <li><a href="animation.html">The Animation tab</a> and <a href="state-machines.html">state machines</a>: the animations your actors play.</li>
+  <li><a href="materials.html">Textures and materials</a>: make the world worth filming.</li>
+  <li>Samples: <strong>cutscene</strong> (a finished sequence), <strong>camera</strong>, <strong>tween</strong>, <strong>lens</strong>, <strong>grading</strong>.</li>
+</ul>

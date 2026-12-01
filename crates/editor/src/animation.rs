@@ -38,7 +38,7 @@ pub(crate) use axcenity_editor_tools::preview;
 pub(crate) mod property_editor;
 pub mod store;
 #[cfg(test)]
-mod testing;
+pub(crate) mod testing;
 pub(crate) mod timeline;
 pub(crate) mod transport;
 

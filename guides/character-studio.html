@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Character Studio · Axcenity Guides</title>
+  <meta name="description" content="Make and dress people in Axcenity&#x27;s Character Studio: body and face sliders, editing on the character, hair and clothing browsers, presets, Randomize with locks, comparing versions, and bringing a character into your game and back.">
+  <link rel="stylesheet" href="guides.css">
+</head>
+<body>
+<header class="guide-site">
+  <a href="index.html">Axcenity Guides</a>
+  <span>Axcenity Engine is in alpha: things move fast.</span>
+</header>
+<main class="guide-main">
+  <article id="docs-article" class="docs-article" aria-labelledby="docs-title">
+    <nav class="docs-crumbs" aria-label="Breadcrumbs">
+      <ol>
+        <li><a href="index.html">Guides</a></li>
+        <li>Characters</li>
+        <li aria-current="page">Character Studio</li>
+      </ol>
+    </nav>
+    <h1 id="docs-title" class="headline">Character Studio</h1>
+    <p class="guide-lede">Character Studio is a workspace of its own for making people: shape the body and face, dress them, try versions side by side, and send the result into your game. This guide walks through it from the start screen to a character standing in your world.</p>
+    <ul class="guide-meta">
+      <li>Time: <strong>25 minutes</strong></li>
+      <li>Level: <strong>Beginner</strong></li>
+      <li>Sample to open: <strong>none (opens from the start screen)</strong></li>
+      <li>Where: <strong>The start screen, or right-click a character in the Explorer</strong></li>
+    </ul>
+    <nav class="guide-toc" aria-labelledby="toc-title">
+      <h2 id="toc-title">On this page</h2>
+      <ol>
+        <li><a href="#two-ways-in">Two ways in</a></li>
+        <li><a href="#the-workspace-at-a-glance">The workspace at a glance</a></li>
+        <li><a href="#step-1-start-a-character">Step 1: start a character</a></li>
+        <li><a href="#step-2-pick-a-level-of-detail">Step 2: pick a level of detail</a></li>
+        <li><a href="#step-3-shape-the-body-and-face">Step 3: shape the body and face</a></li>
+        <li><a href="#step-4-dress-them">Step 4: dress them</a></li>
+        <li><a href="#step-5-try-versions-without-losing-one">Step 5: try versions without losing one</a></li>
+        <li><a href="#step-6-see-them-move">Step 6: see them move</a></li>
+        <li><a href="#step-7-save-and-use-it-in-a-game">Step 7: save and use it in a game</a></li>
+        <li><a href="#editing-a-character-thats-already-in-your-game">Editing a character that&#x27;s already in your game</a></li>
+        <li><a href="#the-face-tab-expressions-and-lip-sync">The face tab: expressions and lip sync</a></li>
+        <li><a href="#common-problems">Common problems</a></li>
+        <li><a href="#where-to-go-next">Where to go next</a></li>
+      </ol>
+    </nav>
+    <div class="doc-prose">
+<h2 id="two-ways-in">Two ways in<a class="doc-anchor" href="#two-ways-in" aria-label="Link to this section">#</a></h2>
+<dl class="guide-terms">
+  <dt>The workspace</dt><dd>Opened from the start screen's <strong>Character Studio</strong> button, with no project open. It's for making and dressing characters and saving them to your own library.</dd>
+  <dt>From your game</dt><dd>Right-click a character in the Explorer and choose <strong>Edit in Character Studio</strong>. The same workspace opens on that character; <strong>Done</strong> puts the changes back into your world.</dd>
+  <dt>The face tab</dt><dd>Inside the Game Editor, <strong>View ▸ Character Studio</strong> opens a tab for the selected character's <em>face rig</em>: expressions and lip sync. It's covered at the end.</dd>
+</dl>
+
+<h2 id="the-workspace-at-a-glance">The workspace at a glance<a class="doc-anchor" href="#the-workspace-at-a-glance" aria-label="Link to this section">#</a></h2>
+
+<figure class="doc-figure guide-wide">
+  <a href="images/character-studio/workspace.webp"><img src="images/character-studio/workspace.webp" alt="The Character Studio workspace on a new character: the toolbar along the top with the name, Not saved, Randomize, New, Open, Reset and Save; the categories down the left with Body open on its features (Frame, Build, Proportions, Torso...); the man standing in the middle viewport with Hold as A above him and the views, Idle motion, lighting and backdrop choices under him; and on the right the Body panel with Symmetry, the Detailed level, Start from chips (Average, Slim, Athletic, Muscular...) and sliders with locks." width="1600" height="900" loading="lazy"></a>
+  <figcaption class="doc-caption"><span class="doc-caption-label">Engine capture</span> The workspace: categories on the left, the character in the middle, the open category's controls on the right.</figcaption>
+</figure>
+
+<ul>
+  <li><strong>Toolbar</strong> (top): Home, the character's name (type to rename), "Not saved" when there are changes, the <strong>Edit on character</strong> switch, Undo and Redo, <strong>Randomize</strong>, New and Open, <strong>Reset</strong> and <strong>Save</strong>.</li>
+  <li><strong>Categories</strong> (left): Body, Face, Hair, Clothing, Skin and Makeup, Accessories, Expressions, Presets. The number beside each tells you how many of its values you've changed from the default.</li>
+  <li><strong>Viewport</strong> (middle): drag to turn the camera, right-drag to pan, scroll to zoom. The bar under it switches the view (Full body, Face, Front, Three-quarter, Side, Back), the lighting (Studio, Daylight, Sunset, Night) and the backdrop. None of those are saved with the character.</li>
+  <li><strong>Panel</strong> (right): only the open category, or the feature you picked in it, such as "Face › Nose". Drag its inner edge to make it wider.</li>
+</ul>
+
+<h2 id="step-1-start-a-character">Step 1: start a character<a class="doc-anchor" href="#step-1-start-a-character" aria-label="Link to this section">#</a></h2>
+<ol class="guide-steps">
+  <li>On the start screen, choose <strong>Character Studio</strong> (after Projects). The first time it copies the character library, so give it a moment.</li>
+  <li>Pick <strong>New Character</strong> for the default person, or a card under <strong>Start from a preset</strong> (Male, Female and others) and <strong>Start from this</strong>.</li>
+  <li>Type a name in the toolbar. The window's title follows it.</li>
+</ol>
+
+<h2 id="step-2-pick-a-level-of-detail">Step 2: pick a level of detail<a class="doc-anchor" href="#step-2-pick-a-level-of-detail" aria-label="Link to this section">#</a></h2>
+<p>At the top right of the panel is the <strong>level</strong> menu. It changes how much the panel shows, not what the character can be:</p>
+<div class="doc-table" role="region" tabindex="0" aria-label="Detail levels">
+<table>
+  <thead><tr><th>Level</th><th>Shows</th><th>Use it when</th></tr></thead>
+  <tbody>
+    <tr><td><strong>Quick</strong></td><td>Presets and the body type</td><td>You want a believable person in a minute</td></tr>
+    <tr><td><strong>Detailed</strong></td><td>Every feature's sliders (Eyes, Nose, Jaw...)</td><td>You're shaping a particular face or build</td></tr>
+    <tr><td><strong>Advanced</strong></td><td>Adds the finest controls</td><td>Fine-tuning a hero character</td></tr>
+  </tbody>
+</table>
+</div>
+<p>Beside it, <strong>Symmetry</strong> (on by default) moves left and right together. Turn it off for a crooked smile or one raised brow. For pairs, the <strong>Left and right</strong> menu can mirror one side onto the other or reset one side.</p>
+
+<h2 id="step-3-shape-the-body-and-face">Step 3: shape the body and face<a class="doc-anchor" href="#step-3-shape-the-body-and-face" aria-label="Link to this section">#</a></h2>
+<ol class="guide-steps">
+  <li>Open <strong>Body</strong>. Pick a starting build under <strong>Start from</strong> (Average, Slim, Athletic, Muscular, Heavyset, Elderly), choose the <strong>Body type</strong>, then drag the sliders. Each drag is one undo step (<kbd>Ctrl</kbd>+<kbd>Z</kbd>).</li>
+  <li>Open <strong>Face</strong> and pick a feature: Eyes, Nose, Mouth, Jaw, Brows and so on.</li>
+  <li>Or work on the character itself: with <strong>Edit on character</strong> on, move the mouse over the face. The feature under it lights up and is named at the bottom. Click to pick it: its sliders open and small <strong>handles</strong> appear on the skin.</li>
+  <li>Drag a handle to change the feature. The drag means what the view shows: in Side view the nose handle pulls the nose out, in Front view it widens it. Hover a handle to see which way does what. Hold <kbd>Shift</kbd> for fine moves, <kbd>Ctrl</kbd> for big ones, <kbd>Esc</kbd> to cancel a drag.</li>
+</ol>
+<aside class="guide-note" data-kind="tip">
+  <p class="guide-note-title">Tip: drag on a handle edits, drag anywhere else turns the camera</p>
+  <p>If the camera spins when you meant to edit, you started the drag just off the handle. <kbd>Alt</kbd>-drag always turns the camera. Clicking the backdrop drops the selection.</p>
+</aside>
+
+<h2 id="step-4-dress-them">Step 4: dress them<a class="doc-anchor" href="#step-4-dress-them" aria-label="Link to this section">#</a></h2>
+<ul>
+  <li><strong>Hair</strong> and <strong>Clothing</strong> are browsers of picture tiles. Search, filter, star favourites, and click a tile to wear it. Recently worn items come first.</li>
+  <li>The worn items are listed above the tiles, each with its own controls and a way to take it off.</li>
+  <li><strong>Online wardrobe</strong> on the Clothing page shows what the Axcenity Wardrobe offers for this body and downloads it into your library.</li>
+  <li><strong>Accessories</strong> lists each slot (glasses, hats...) with what fits it.</li>
+  <li><strong>Skin and Makeup</strong>: skin tone as a colour, plus melanin, undertone, redness, roughness and how much light passes through the skin.</li>
+</ul>
+
+<h2 id="step-5-try-versions-without-losing-one">Step 5: try versions without losing one<a class="doc-anchor" href="#step-5-try-versions-without-losing-one" aria-label="Link to this section">#</a></h2>
+<h3 id="randomize-with-locks">Randomize, with locks<a class="doc-anchor" href="#randomize-with-locks" aria-label="Link to this section">#</a></h3>
+<p>The toolbar's <strong>Randomize</strong> menu draws Everything, the open category or the picked feature again. Every slider row has a <strong>lock</strong>: lock what you like (the jaw, the eye colour) and randomize the rest. The body type is locked by default. Each roll is one undo step, so <kbd>Ctrl</kbd>+<kbd>Z</kbd> takes back one you don't like.</p>
+<h3 id="compare-a-b-and-c">Compare A, B and C<a class="doc-anchor" href="#compare-a-b-and-c" aria-label="Link to this section">#</a></h3>
+<p>The strip over the viewport holds up to three versions of the character as <strong>A</strong>, <strong>B</strong> and <strong>C</strong>. Press <strong>Hold as A</strong> to keep the current one, keep editing, then click a held letter to show it in the same light and camera. <strong>Side by side</strong> stands a held version next to the current one. <strong>Keep</strong> makes the shown version the character; the trash throws it away.</p>
+<h3 id="presets">Presets<a class="doc-anchor" href="#presets" aria-label="Link to this section">#</a></h3>
+<p>The <strong>Presets</strong> page has whole characters, bodies, faces, hair, outfits and skins as tiles. A face preset changes only the face, so you can mix a body from one preset with a face from another. <strong>Save as preset</strong> keeps your own.</p>
+
+<h2 id="step-6-see-them-move">Step 6: see them move<a class="doc-anchor" href="#step-6-see-them-move" aria-label="Link to this section">#</a></h2>
+<p>The <strong>Expressions</strong> page is a preview: nothing here is saved with the character.</p>
+<ul>
+  <li><strong>Pose and motion</strong> chips play Still (the A-pose), Idle, Walk, Run, or a gesture such as IdleTalking, Yes, No, Dance or Interact. The same menu is in the bottom bar.</li>
+  <li>The 15 built-in expressions (smile, frown, surprise...) show on top of the motion. <strong>Neutral</strong> puts the face back.</li>
+</ul>
+<p>Check a character walking and talking before you call it done: a heavy brow or wide jaw that looks fine still can look odd in motion.</p>
+
+<h2 id="step-7-save-and-use-it-in-a-game">Step 7: save and use it in a game<a class="doc-anchor" href="#step-7-save-and-use-it-in-a-game" aria-label="Link to this section">#</a></h2>
+<ol class="guide-steps">
+  <li><strong>Save</strong> (<kbd>Ctrl</kbd>+<kbd>S</kbd>) writes the character to your Character Studio library. It never overwrites another character: a clash becomes "Name 2".</li>
+  <li>Back on the start screen (<strong>Home</strong>), your characters have cards with <strong>Edit</strong> and <strong>Delete…</strong>.</li>
+  <li>To use several in a game, make a <strong>Pack</strong> (<strong>New Pack…</strong>, tick the characters), then <strong>Add to Project…</strong> and pick your game's folder. The characters and everything they wear are copied into the project.</li>
+  <li><strong>Export…</strong> writes a pack to a single file you can send to a teammate, who uses <strong>Import Pack…</strong>.</li>
+</ol>
+
+<h2 id="editing-a-character-thats-already-in-your-game">Editing a character that's already in your game<a class="doc-anchor" href="#editing-a-character-thats-already-in-your-game" aria-label="Link to this section">#</a></h2>
+<ol class="guide-steps">
+  <li>In the Game Editor, <strong>Insert ▸ Character</strong> places the default person, dressed.</li>
+  <li>Right-click it (or its body, or one of its parts) in the Explorer and choose <strong>Edit in Character Studio</strong>.</li>
+  <li>Change anything. <strong>Done</strong> puts it back into the world as one undo step; <strong>Cancel</strong> leaves the character as it was.</li>
+  <li>Press <strong>Play</strong>: the character wears your edit.</li>
+</ol>
+<aside class="guide-note" data-kind="careful">
+  <p class="guide-note-title">Careful: imported characters aren't offered</p>
+  <p>A character you imported from another tool (an FBX from Mixamo, say) has its own body, so <strong>Edit in Character Studio</strong> isn't on its menu. Character Studio edits characters built from the engine's character library.</p>
+</aside>
+
+<h2 id="the-face-tab-expressions-and-lip-sync">The face tab: expressions and lip sync<a class="doc-anchor" href="#the-face-tab-expressions-and-lip-sync" aria-label="Link to this section">#</a></h2>
+<p>For a character's talking face in a game, select it and open <strong>View ▸ Character Studio</strong>. The tab has three sections:</p>
+<ul>
+  <li><strong>Rig</strong>: the face's 48 controls as sliders, and which of them move something on this model. <strong>Key in Animation</strong> opens the Animation tab with the controls ready to key (see <a href="animation.html">Animation</a>).</li>
+  <li><strong>Expressions</strong>: preview, blend and save expressions. A script plays one with <code>face:SetExpression("Happy")</code>.</li>
+  <li><strong>Lip sync</strong>: <strong>Make from</strong> a sound file makes mouth shapes (visemes) that follow the speech. Drag the blocks on the timeline to retime them and <strong>Play</strong> to check.</li>
+</ul>
+
+<h2 id="common-problems">Common problems<a class="doc-anchor" href="#common-problems" aria-label="Link to this section">#</a></h2>
+<div class="doc-table" role="region" tabindex="0" aria-label="Character Studio problems">
+<table>
+  <thead><tr><th>What you see</th><th>Try this</th></tr></thead>
+  <tbody>
+    <tr><td>Dragging spins the camera instead of editing</td><td>Start the drag on a handle. Pick a feature first so its handles show, and check <strong>Edit on character</strong> is on.</td></tr>
+    <tr><td>One side moved, the other didn't (or both did)</td><td>Toggle <strong>Symmetry</strong> in the panel's header.</td></tr>
+    <tr><td>Randomize changed something I liked</td><td>Undo, lock that row, and roll again.</td></tr>
+    <tr><td>"The engine's character library wasn't found"</td><td>The editor can't find its <code>assets/characters</code> folder. Reinstall, or start the editor from its own folder.</td></tr>
+    <tr><td>No "Edit in Character Studio" on my character</td><td>It's an imported model. Insert a character with <strong>Insert ▸ Character</strong> instead.</td></tr>
+  </tbody>
+</table>
+</div>
+
+<h2 id="where-to-go-next">Where to go next<a class="doc-anchor" href="#where-to-go-next" aria-label="Link to this section">#</a></h2>
+<ul>
+  <li><a href="rigging-and-ik.html">Rigging and IK</a>: how the skeleton under a character works.</li>
+  <li><a href="state-machines.html">State machines and motion matching</a>: make your character walk, run and jump from the keyboard.</li>
+  <li><a href="sequencer-and-film.html">Filmmaking</a>: put your character in a cutscene.</li>
+</ul>
+    </div>
+    <nav class="docs-pager" aria-label="Previous and next guide">
+    <a class="docs-pager-link docs-pager-prev" href="ui-designer.html"><span>Previous</span><strong>UI Designer, themes and CSS</strong></a>
+    <a class="docs-pager-link docs-pager-next" href="collaborate.html"><span>Next</span><strong>Collaborate</strong></a>
+    </nav>
+    <p class="guide-footer">Screenshots are real captures of the Axcenity editor, drawn by its own renderer. Menu names and buttons are written as they appear in the editor. Found something out of date? The guide lives in the engine repository at <code>guides/character-studio.html</code>.</p>
+  </article>
+</main>
+</body>
+</html>
