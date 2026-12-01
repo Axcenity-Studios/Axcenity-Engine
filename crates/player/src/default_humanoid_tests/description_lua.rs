@@ -9,7 +9,7 @@ use axcenity_script::OutputKind;
 
 use super::*;
 
-/// A new Baseplate project whose library has the human base and what
+/// A new Ground project whose library has the human base and what
 /// these scripts wear, its player spawned.
 fn game(name: &str) -> Game {
     let mut game = Game::new(name);

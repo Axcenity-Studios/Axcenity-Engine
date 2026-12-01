@@ -781,7 +781,7 @@ fn load_level_node_height_contains_all_rows_without_clipping() {
 #[test]
 fn clone_output_pin_wires_into_dynamic_object_socket_and_increments_identifiers() {
     let clone1 = Block::new(BlockKind::CloneInto {
-        target: "Baseplate".into(),
+        target: "Ground".into(),
         parent: ObjectRef::default(),
         count: Some(Expression::Number { value: 1.0 }),
         position: None,
@@ -790,7 +790,7 @@ fn clone_output_pin_wires_into_dynamic_object_socket_and_increments_identifiers(
     });
     let clone1_id = clone1.id;
     let clone2 = Block::new(BlockKind::CloneInto {
-        target: "Baseplate".into(),
+        target: "Ground".into(),
         parent: ObjectRef::default(),
         count: Some(Expression::Number { value: 3.0 }),
         position: Some(Expression::Vector3 {
@@ -807,7 +807,7 @@ fn clone_output_pin_wires_into_dynamic_object_socket_and_increments_identifiers(
     });
     let clone2_id = clone2.id;
     let move_it = Block::new(BlockKind::MoveTo {
-        target: "Baseplate".into(),
+        target: "Ground".into(),
         position: Expression::Vector3 {
             x: 10.0,
             y: 2.0,
@@ -831,19 +831,19 @@ fn clone_output_pin_wires_into_dynamic_object_socket_and_increments_identifiers(
 
     let code = lua(&script);
     assert!(
-        code.contains("local Baseplate_cloned = workspace.Baseplate:Clone()"),
+        code.contains("local Ground_cloned = workspace.Ground:Clone()"),
         "{code}"
     );
-    assert!(code.contains("local Baseplate_clones_2 = {}"), "{code}");
-    assert!(code.contains("local Baseplate_cloned_2 = nil"), "{code}");
+    assert!(code.contains("local Ground_clones_2 = {}"), "{code}");
+    assert!(code.contains("local Ground_cloned_2 = nil"), "{code}");
     assert!(
         code.contains(
-            "Baseplate_cloned:PivotTo(CFrame.new(Vector3.new(10, 2, 0)) * Baseplate_cloned:GetPivot().Rotation)"
+            "Ground_cloned:PivotTo(CFrame.new(Vector3.new(10, 2, 0)) * Ground_cloned:GetPivot().Rotation)"
         ),
         "{code}"
     );
 
-    // Clone 2 is a batch clone so it exposes both Baseplate_cloned_2 and Baseplate_clones_2.
+    // Clone 2 is a batch clone so it exposes both Ground_cloned_2 and Ground_clones_2.
     let ids = clone_identifiers(&script);
     let outs = block_value_outs(
         &find_block(&script, clone2_id).unwrap().kind,
@@ -851,8 +851,8 @@ fn clone_output_pin_wires_into_dynamic_object_socket_and_increments_identifiers(
         &ids,
     );
     assert_eq!(outs.len(), 2);
-    assert_eq!(outs[0].lua_name, "Baseplate_cloned_2");
-    assert_eq!(outs[1].lua_name, "Baseplate_clones_2");
+    assert_eq!(outs[0].lua_name, "Ground_cloned_2");
+    assert_eq!(outs[1].lua_name, "Ground_clones_2");
 }
 
 #[test]
@@ -940,16 +940,16 @@ fn global_variables_initial_values_and_object_ref_serde_backwards_compat() {
     );
 
     // ObjectRef serializes as plain string when static and as Expression object when dynamic.
-    let static_ref = ObjectRef::path("Baseplate");
+    let static_ref = ObjectRef::path("Ground");
     let json = serde_json::to_string(&static_ref).unwrap();
-    assert_eq!(json, "\"Baseplate\"");
+    assert_eq!(json, "\"Ground\"");
     assert_eq!(
         serde_json::from_str::<ObjectRef>(&json).unwrap(),
         static_ref
     );
 
     let dyn_ref = ObjectRef::expr(Expression::Variable {
-        name: "Baseplate_cloned".to_owned(),
+        name: "Ground_cloned".to_owned(),
     });
     let dyn_json = serde_json::to_string(&dyn_ref).unwrap();
     assert!(dyn_json.contains("\"variable\""), "{dyn_json}");

@@ -476,7 +476,7 @@ mod tests {
     #[test]
     fn a_template_saved_inside_its_project_leaves_itself_out() {
         let parent = temp_folder("inside");
-        let source = create_project_from(&parent, "Plate", Template::Baseplate).unwrap();
+        let source = create_project_from(&parent, "Plate", Template::Ground).unwrap();
         let file = source.join("Plate.axtemplate");
         save_template(&source, &file, "Plate", "").unwrap();
         let again = save_template(&source, &file, "Plate", "").unwrap();

@@ -1239,7 +1239,7 @@ impl EditorApp {
                 if ui
                     .add(grid)
                     .tip(
-                        "Show or hide the measuring grid on the baseplate, with its distances \
+                        "Show or hide the measuring grid on the ground plate, with its distances \
                          in units.",
                     )
                     .clicked()
