@@ -332,7 +332,7 @@ fn an_align_orientation_keeps_a_drone_level_while_linear_velocity_flies_it_forwa
     set(
         &mut world,
         keeper,
-        "CFrame",
+        "Transform",
         Value::CFrame(CFrame::IDENTITY),
     );
     let (tipping, _) = drone(&mut world, 20.0);
