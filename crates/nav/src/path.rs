@@ -127,7 +127,7 @@ impl NavMesh {
     /// True when a character can walk straight from `a` to `b`: both are on
     /// the mesh and the line between them crosses only linked cells. It may
     /// pass beside edges, unlike a straightened path.
-    pub(crate) fn walkable_line(&self, a: Vector3, b: Vector3) -> bool {
+    pub fn walkable_line(&self, a: Vector3, b: Vector3) -> bool {
         match (self.cell_at(a), self.cell_at(b)) {
             (Some(from), Some(to)) => self.line((from, a), (to, b), false),
             _ => false,
