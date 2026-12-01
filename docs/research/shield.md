@@ -356,6 +356,18 @@ Movement and owned parts, as planned in section 10. What it does now: `docs/arch
 - Not done here: a bot that owns a part and drives it through a wall needs a game that gives a bot a part (`SetNetworkOwner`). The owned-part wall check is tested on `CharacterCheck` directly instead.
 - Found while building: a device that teleports only now and then (twice a second, say) is corrected every time but never flagged, because Standard forgives 4 strikes a second. It gains nothing, since each teleport is put back. A game that wants such a device flagged lowers `strikes_back_per_second`.
 
+## 10c. Phase 2b as built (2026-12-01)
+
+NetworkEvent schemas, cooldowns and hit validation with lag compensation. What it does now: `docs/architecture/shield.md` ("Network events", "Hits").
+
+- Schemas live in `shield.json` rather than only in a Luau API, so a game is protected without writing code. Phase 8's `ProtectEvent` will add to them at run time.
+- An event is named by its full name, and the engine's own names apply: `SharedStorage.Shop.Buy`, not `ReplicatedStorage`. A schema naming nothing in the game is warned about.
+- A cooldown is a bucket of 2 that refills one per cooldown. Network jitter can bring two fires together, but a stream is held to the cooldown's pace.
+- Hits on a player's character are judged against `Shield`'s per-frame history. The rewind is half the measured round trip plus `motion::DELAY`, capped by `hits.max_rewind_seconds`. Other targets are judged where they are, with room for their speed. There is no line-of-sight check yet.
+- Refused hits and events flag at most once a second. Only flags are kept as evidence, as for budgets.
+- Cost: each hosting frame records one position per player and drops gone targets. With no `events` in the policy, delivering a message costs one emptiness check.
+- Not done: line of sight for hits; checking server-to-client messages. Bots for forged hits and wrong arguments come with Phase 8's Luau API, which games will call.
+
 ## 11. Limitations Shield will document
 
 - A listen server's host can do anything; Shield protects them from clients, not clients from them.
