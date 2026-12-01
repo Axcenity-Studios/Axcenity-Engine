@@ -23,6 +23,10 @@
   "Feminine_Muscle_Down_Fat_Up": 93.61,
   "Feminine_Muscle_Down_Fat_Down": 70.16,
   "Feminine_Age_Old": 57.85,
+  "Bust_Size_Up": 91.66,
+  "Bust_Firmness_Up": 8.12,
+  "Bust_Size_Down": 22.59,
+  "Bust_Firmness_Down": 16.39,
   "Blink_Left": 10.32,
   "Eye_Closed_Left": 10.32,
   "Eye_Squint_Left": 3.74,
@@ -342,7 +346,153 @@
   "Face_Neck_Scale_Vert_Decr": 38.44,
   "Face_Neck_Scale_Vert_Incr": 54.43,
   "Face_Neck_Trans_Down": 7.39,
-  "Face_Neck_Trans_Up": 10.12
+  "Face_Neck_Trans_Up": 10.12,
+  "Body_Torso_Scale_Horiz_Decr": 34.2,
+  "Body_Torso_Scale_Horiz_Incr": 34.6,
+  "Body_Torso_Scale_Depth_Decr": 17.6,
+  "Body_Torso_Scale_Depth_Incr": 33.99,
+  "Body_Torso_Vshape_Decr": 27.01,
+  "Body_Torso_Vshape_Incr": 27.01,
+  "Body_Torso_Muscle_Pectoral_Decr": 6.58,
+  "Body_Torso_Muscle_Pectoral_Incr": 36.28,
+  "Body_Torso_Muscle_Dorsi_Decr": 28.57,
+  "Body_Torso_Muscle_Dorsi_Incr": 28.57,
+  "Body_Measure_Bust_Circ_Decr": 32.73,
+  "Body_Measure_Bust_Circ_Incr": 44.56,
+  "Body_Measure_Underbust_Circ_Decr": 8.78,
+  "Body_Measure_Underbust_Circ_Incr": 26.41,
+  "Body_Measure_Waist_Circ_Decr": 28.44,
+  "Body_Measure_Waist_Circ_Incr": 28.44,
+  "Body_Breast_Trans_Down": 33.39,
+  "Body_Breast_Trans_Up": 18.01,
+  "Body_Breast_Dist_Decr": 33.45,
+  "Body_Breast_Dist_Incr": 24.68,
+  "Body_Breast_Volume_Vert_Down": 14.99,
+  "Body_Breast_Volume_Vert_Up": 18.63,
+  "Body_Breast_Point_Decr": 8.96,
+  "Body_Breast_Point_Incr": 24.03,
+  "Body_Nipple_Size_Decr": 7.91,
+  "Body_Nipple_Size_Incr": 6.78,
+  "Body_Nipple_Point_Decr": 4.15,
+  "Body_Nipple_Point_Incr": 7.16,
+  "Body_Stomach_Pregnant_Decr": 15.76,
+  "Body_Stomach_Pregnant_Incr": 99.18,
+  "Body_Stomach_Tone_Decr": 45.01,
+  "Body_Stomach_Tone_Incr": 8.6,
+  "Body_Stomach_Navel_In": 6.27,
+  "Body_Stomach_Navel_Out": 2.83,
+  "Body_Stomach_Navel_Down": 38.14,
+  "Body_Stomach_Navel_Up": 28.53,
+  "Body_Hip_Scale_Horiz_Decr": 37.74,
+  "Body_Hip_Scale_Horiz_Incr": 37.74,
+  "Body_Hip_Scale_Depth_Decr": 34.2,
+  "Body_Hip_Scale_Depth_Incr": 37.53,
+  "Body_Measure_Hips_Circ_Decr": 18.24,
+  "Body_Measure_Hips_Circ_Incr": 36.57,
+  "Body_Buttocks_Volume_Decr": 20.11,
+  "Body_Buttocks_Volume_Incr": 21.76,
+  "Body_Hip_Waist_Down": 60.51,
+  "Body_Hip_Waist_Up": 34.9,
+  "Body_Upperarm_Muscle_Decr_Left": 12.18,
+  "Body_Upperarm_Muscle_Incr_Left": 20.61,
+  "Body_Upperarm_Muscle_Decr_Right": 12.18,
+  "Body_Upperarm_Muscle_Incr_Right": 20.61,
+  "Body_Upperarm_Shoulder_Muscle_Decr_Left": 14.39,
+  "Body_Upperarm_Shoulder_Muscle_Incr_Left": 16.45,
+  "Body_Upperarm_Shoulder_Muscle_Decr_Right": 14.39,
+  "Body_Upperarm_Shoulder_Muscle_Incr_Right": 16.45,
+  "Body_Upperarm_Fat_Decr_Left": 11.98,
+  "Body_Upperarm_Fat_Incr_Left": 16.25,
+  "Body_Upperarm_Fat_Decr_Right": 11.98,
+  "Body_Upperarm_Fat_Incr_Right": 16.25,
+  "Body_Lowerarm_Muscle_Decr_Left": 6.98,
+  "Body_Lowerarm_Muscle_Incr_Left": 12.67,
+  "Body_Lowerarm_Muscle_Decr_Right": 6.98,
+  "Body_Lowerarm_Muscle_Incr_Right": 12.67,
+  "Body_Lowerarm_Fat_Decr_Left": 11.51,
+  "Body_Lowerarm_Fat_Incr_Left": 17.95,
+  "Body_Lowerarm_Fat_Decr_Right": 11.51,
+  "Body_Lowerarm_Fat_Incr_Right": 17.95,
+  "Body_Measure_Upperarm_Circ_Decr": 17.47,
+  "Body_Measure_Upperarm_Circ_Incr": 17.47,
+  "Body_Upperarm_Scale_Horiz_Decr_Left": 41.54,
+  "Body_Upperarm_Scale_Horiz_Incr_Left": 72.96,
+  "Body_Upperarm_Scale_Horiz_Decr_Right": 41.54,
+  "Body_Upperarm_Scale_Horiz_Incr_Right": 72.96,
+  "Body_Upperarm_Scale_Depth_Decr_Left": 13.46,
+  "Body_Upperarm_Scale_Depth_Incr_Left": 13.46,
+  "Body_Upperarm_Scale_Depth_Decr_Right": 13.46,
+  "Body_Upperarm_Scale_Depth_Incr_Right": 13.46,
+  "Body_Lowerarm_Scale_Horiz_Decr_Left": 52.02,
+  "Body_Lowerarm_Scale_Horiz_Incr_Left": 65.66,
+  "Body_Lowerarm_Scale_Horiz_Decr_Right": 52.02,
+  "Body_Lowerarm_Scale_Horiz_Incr_Right": 65.66,
+  "Body_Lowerarm_Scale_Depth_Decr_Left": 12.72,
+  "Body_Lowerarm_Scale_Depth_Incr_Left": 11.01,
+  "Body_Lowerarm_Scale_Depth_Decr_Right": 12.72,
+  "Body_Lowerarm_Scale_Depth_Incr_Right": 11.01,
+  "Body_Hand_Fingers_Length_Decr_Left": 16.86,
+  "Body_Hand_Fingers_Length_Incr_Left": 42.99,
+  "Body_Hand_Fingers_Length_Decr_Right": 16.86,
+  "Body_Hand_Fingers_Length_Incr_Right": 42.99,
+  "Body_Hand_Fingers_Diameter_Decr_Left": 2.7,
+  "Body_Hand_Fingers_Diameter_Incr_Left": 2.98,
+  "Body_Hand_Fingers_Diameter_Decr_Right": 2.7,
+  "Body_Hand_Fingers_Diameter_Incr_Right": 2.98,
+  "Body_Hand_Fingers_Distance_Decr_Left": 3.23,
+  "Body_Hand_Fingers_Distance_Incr_Left": 3.23,
+  "Body_Hand_Fingers_Distance_Decr_Right": 3.23,
+  "Body_Hand_Fingers_Distance_Incr_Right": 3.23,
+  "Body_Measure_Wrist_Circ_Decr": 4.04,
+  "Body_Measure_Wrist_Circ_Incr": 9.4,
+  "Body_Upperleg_Muscle_Decr_Left": 16.85,
+  "Body_Upperleg_Muscle_Incr_Left": 16.0,
+  "Body_Upperleg_Muscle_Decr_Right": 16.85,
+  "Body_Upperleg_Muscle_Incr_Right": 16.0,
+  "Body_Upperleg_Fat_Decr_Left": 23.49,
+  "Body_Upperleg_Fat_Incr_Left": 33.44,
+  "Body_Upperleg_Fat_Decr_Right": 23.49,
+  "Body_Upperleg_Fat_Incr_Right": 33.44,
+  "Body_Lowerleg_Muscle_Decr_Left": 16.97,
+  "Body_Lowerleg_Muscle_Incr_Left": 37.27,
+  "Body_Lowerleg_Muscle_Decr_Right": 16.97,
+  "Body_Lowerleg_Muscle_Incr_Right": 37.27,
+  "Body_Lowerleg_Fat_Decr_Left": 12.79,
+  "Body_Lowerleg_Fat_Incr_Left": 20.99,
+  "Body_Lowerleg_Fat_Decr_Right": 12.79,
+  "Body_Lowerleg_Fat_Incr_Right": 20.99,
+  "Body_Measure_Thigh_Circ_Decr": 14.05,
+  "Body_Measure_Thigh_Circ_Incr": 21.48,
+  "Body_Measure_Calf_Circ_Decr": 19.75,
+  "Body_Measure_Calf_Circ_Incr": 19.75,
+  "Body_Measure_Knee_Circ_Decr": 12.32,
+  "Body_Measure_Knee_Circ_Incr": 20.6,
+  "Body_Upperleg_Scale_Horiz_Decr_Left": 21.96,
+  "Body_Upperleg_Scale_Horiz_Incr_Left": 28.54,
+  "Body_Upperleg_Scale_Horiz_Decr_Right": 21.96,
+  "Body_Upperleg_Scale_Horiz_Incr_Right": 28.54,
+  "Body_Upperleg_Scale_Depth_Decr_Left": 23.27,
+  "Body_Upperleg_Scale_Depth_Incr_Left": 25.19,
+  "Body_Upperleg_Scale_Depth_Decr_Right": 23.27,
+  "Body_Upperleg_Scale_Depth_Incr_Right": 25.19,
+  "Body_Lowerleg_Scale_Horiz_Decr_Left": 17.1,
+  "Body_Lowerleg_Scale_Horiz_Incr_Left": 12.24,
+  "Body_Lowerleg_Scale_Horiz_Decr_Right": 17.1,
+  "Body_Lowerleg_Scale_Horiz_Incr_Right": 12.24,
+  "Body_Lowerleg_Scale_Depth_Decr_Left": 22.76,
+  "Body_Lowerleg_Scale_Depth_Incr_Left": 21.25,
+  "Body_Lowerleg_Scale_Depth_Decr_Right": 22.76,
+  "Body_Lowerleg_Scale_Depth_Incr_Right": 21.25,
+  "Body_Foot_Scale_Horiz_Decr_Left": 18.51,
+  "Body_Foot_Scale_Horiz_Incr_Left": 24.38,
+  "Body_Foot_Scale_Horiz_Decr_Right": 18.51,
+  "Body_Foot_Scale_Horiz_Incr_Right": 24.38,
+  "Body_Foot_Scale_Vert_Decr_Left": 36.62,
+  "Body_Foot_Scale_Vert_Incr_Left": 29.85,
+  "Body_Foot_Scale_Vert_Decr_Right": 36.62,
+  "Body_Foot_Scale_Vert_Incr_Right": 29.85,
+  "Body_Measure_Ankle_Circ_Decr": 12.94,
+  "Body_Measure_Ankle_Circ_Incr": 12.94
  },
  "parts": {
   "Eyes": {
@@ -375,25 +525,25 @@
   "BoxerBriefs": {
    "corners": 868,
    "faces": 1290,
-   "shapes": 23,
+   "shapes": 64,
    "hidden_faces": 464
   },
   "Bandeau": {
    "corners": 972,
    "faces": 1410,
-   "shapes": 19,
+   "shapes": 79,
    "hidden_faces": 484
   },
   "Briefs": {
    "corners": 643,
    "faces": 760,
-   "shapes": 23,
+   "shapes": 61,
    "hidden_faces": 162
   },
   "Bralette": {
    "corners": 6696,
    "faces": 8612,
-   "shapes": 29,
+   "shapes": 79,
    "hidden_faces": 222
   }
  },
@@ -4256,6 +4406,3350 @@
    }
   ]
  },
+ "body": {
+  "groups": [
+   {
+    "id": "torso",
+    "label": "Torso",
+    "category": "body",
+    "about": "The chest, back and waist."
+   },
+   {
+    "id": "bust",
+    "label": "Bust",
+    "category": "body",
+    "about": "The breasts' size, shape and place."
+   },
+   {
+    "id": "stomach",
+    "label": "Stomach",
+    "category": "body",
+    "about": "The belly and the navel."
+   },
+   {
+    "id": "hips",
+    "label": "Hips and seat",
+    "category": "body",
+    "about": "The hips' curve and the buttocks."
+   },
+   {
+    "id": "arms",
+    "label": "Arms",
+    "category": "body",
+    "about": "Each arm's muscle and fat."
+   },
+   {
+    "id": "hands",
+    "label": "Hands",
+    "category": "body",
+    "about": "The fingers and the wrists."
+   },
+   {
+    "id": "legs",
+    "label": "Legs",
+    "category": "body",
+    "about": "Each leg's muscle and fat."
+   },
+   {
+    "id": "feet",
+    "label": "Feet",
+    "category": "body",
+    "about": "Each foot's width, length and ankle."
+   }
+  ],
+  "parameters": [
+   {
+    "id": "torso_width",
+    "group": "torso",
+    "label": "Torso width",
+    "about": "Torso width: from narrow to wide.",
+    "level": "quick",
+    "stem": "torso_width",
+    "low": "Body_Torso_Scale_Horiz_Decr",
+    "high": "Body_Torso_Scale_Horiz_Incr"
+   },
+   {
+    "id": "torso_depth",
+    "group": "torso",
+    "label": "Torso depth",
+    "about": "Torso depth: from flat to deep.",
+    "level": "detailed",
+    "stem": "torso_depth",
+    "low": "Body_Torso_Scale_Depth_Decr",
+    "high": "Body_Torso_Scale_Depth_Incr"
+   },
+   {
+    "id": "torso_taper",
+    "group": "torso",
+    "label": "Torso taper",
+    "about": "Torso taper: from straight to V-shaped.",
+    "level": "detailed",
+    "stem": "torso_taper",
+    "low": "Body_Torso_Vshape_Decr",
+    "high": "Body_Torso_Vshape_Incr"
+   },
+   {
+    "id": "chest_muscle",
+    "group": "torso",
+    "label": "Chest muscle",
+    "about": "Chest muscle: from slight to strong.",
+    "level": "quick",
+    "stem": "chest_muscle",
+    "low": "Body_Torso_Muscle_Pectoral_Decr",
+    "high": "Body_Torso_Muscle_Pectoral_Incr"
+   },
+   {
+    "id": "back_muscle",
+    "group": "torso",
+    "label": "Back muscle",
+    "about": "Back muscle: from slight to broad.",
+    "level": "detailed",
+    "stem": "back_muscle",
+    "low": "Body_Torso_Muscle_Dorsi_Decr",
+    "high": "Body_Torso_Muscle_Dorsi_Incr"
+   },
+   {
+    "id": "chest_girth",
+    "group": "torso",
+    "label": "Chest girth",
+    "about": "Chest girth: from smaller to larger.",
+    "level": "detailed",
+    "stem": "chest_girth",
+    "low": "Body_Measure_Bust_Circ_Decr",
+    "high": "Body_Measure_Bust_Circ_Incr"
+   },
+   {
+    "id": "ribcage",
+    "group": "torso",
+    "label": "Ribcage",
+    "about": "Ribcage: from narrow to wide.",
+    "level": "advanced",
+    "stem": "ribcage",
+    "low": "Body_Measure_Underbust_Circ_Decr",
+    "high": "Body_Measure_Underbust_Circ_Incr"
+   },
+   {
+    "id": "waist",
+    "group": "torso",
+    "label": "Waist",
+    "about": "Waist: from slim to thick.",
+    "level": "quick",
+    "stem": "waist",
+    "low": "Body_Measure_Waist_Circ_Decr",
+    "high": "Body_Measure_Waist_Circ_Incr"
+   },
+   {
+    "id": "bust_height",
+    "group": "bust",
+    "label": "Bust height",
+    "about": "Bust height: from lower to higher.",
+    "level": "detailed",
+    "stem": "bust_height",
+    "low": "Body_Breast_Trans_Down",
+    "high": "Body_Breast_Trans_Up"
+   },
+   {
+    "id": "bust_spacing",
+    "group": "bust",
+    "label": "Bust spacing",
+    "about": "Bust spacing: from closer to wider apart.",
+    "level": "detailed",
+    "stem": "bust_spacing",
+    "low": "Body_Breast_Dist_Decr",
+    "high": "Body_Breast_Dist_Incr"
+   },
+   {
+    "id": "bust_fullness",
+    "group": "bust",
+    "label": "Bust fullness",
+    "about": "Bust fullness: from fuller below to fuller above.",
+    "level": "detailed",
+    "stem": "bust_fullness",
+    "low": "Body_Breast_Volume_Vert_Down",
+    "high": "Body_Breast_Volume_Vert_Up"
+   },
+   {
+    "id": "bust_projection",
+    "group": "bust",
+    "label": "Bust projection",
+    "about": "Bust projection: from flatter to more pointed.",
+    "level": "advanced",
+    "stem": "bust_projection",
+    "low": "Body_Breast_Point_Decr",
+    "high": "Body_Breast_Point_Incr"
+   },
+   {
+    "id": "nipple_size",
+    "group": "bust",
+    "label": "Nipple size",
+    "about": "Nipple size: from smaller to larger.",
+    "level": "advanced",
+    "stem": "nipple_size",
+    "low": "Body_Nipple_Size_Decr",
+    "high": "Body_Nipple_Size_Incr"
+   },
+   {
+    "id": "nipple_projection",
+    "group": "bust",
+    "label": "Nipple projection",
+    "about": "Nipple projection: from flatter to more raised.",
+    "level": "advanced",
+    "stem": "nipple_projection",
+    "low": "Body_Nipple_Point_Decr",
+    "high": "Body_Nipple_Point_Incr"
+   },
+   {
+    "id": "belly",
+    "group": "stomach",
+    "label": "Belly",
+    "about": "Belly: from flat to round.",
+    "level": "quick",
+    "stem": "belly",
+    "low": "Body_Stomach_Pregnant_Decr",
+    "high": "Body_Stomach_Pregnant_Incr"
+   },
+   {
+    "id": "stomach_tone",
+    "group": "stomach",
+    "label": "Stomach tone",
+    "about": "Stomach tone: from soft to toned.",
+    "level": "detailed",
+    "stem": "stomach_tone",
+    "low": "Body_Stomach_Tone_Decr",
+    "high": "Body_Stomach_Tone_Incr"
+   },
+   {
+    "id": "navel_depth",
+    "group": "stomach",
+    "label": "Navel depth",
+    "about": "Navel depth: from in to out.",
+    "level": "advanced",
+    "stem": "navel_depth",
+    "low": "Body_Stomach_Navel_In",
+    "high": "Body_Stomach_Navel_Out"
+   },
+   {
+    "id": "navel_height",
+    "group": "stomach",
+    "label": "Navel height",
+    "about": "Navel height: from lower to higher.",
+    "level": "advanced",
+    "stem": "navel_height",
+    "low": "Body_Stomach_Navel_Down",
+    "high": "Body_Stomach_Navel_Up"
+   },
+   {
+    "id": "hip_curve",
+    "group": "hips",
+    "label": "Hip curve",
+    "about": "Hip curve: from straight to curvy.",
+    "level": "quick",
+    "stem": "hip_curve",
+    "low": "Body_Hip_Scale_Horiz_Decr",
+    "high": "Body_Hip_Scale_Horiz_Incr"
+   },
+   {
+    "id": "hip_depth",
+    "group": "hips",
+    "label": "Hip depth",
+    "about": "Hip depth: from flat to deep.",
+    "level": "detailed",
+    "stem": "hip_depth",
+    "low": "Body_Hip_Scale_Depth_Decr",
+    "high": "Body_Hip_Scale_Depth_Incr"
+   },
+   {
+    "id": "hip_girth",
+    "group": "hips",
+    "label": "Hip girth",
+    "about": "Hip girth: from smaller to larger.",
+    "level": "detailed",
+    "stem": "hip_girth",
+    "low": "Body_Measure_Hips_Circ_Decr",
+    "high": "Body_Measure_Hips_Circ_Incr"
+   },
+   {
+    "id": "seat",
+    "group": "hips",
+    "label": "Seat",
+    "about": "Seat: from flat to full.",
+    "level": "quick",
+    "stem": "seat",
+    "low": "Body_Buttocks_Volume_Decr",
+    "high": "Body_Buttocks_Volume_Incr"
+   },
+   {
+    "id": "waistline",
+    "group": "hips",
+    "label": "Waistline",
+    "about": "Waistline: from lower to higher.",
+    "level": "advanced",
+    "stem": "waistline",
+    "low": "Body_Hip_Waist_Down",
+    "high": "Body_Hip_Waist_Up"
+   },
+   {
+    "id": "upper_arm_muscle_left",
+    "group": "arms",
+    "label": "Left upper arm muscle",
+    "about": "Left upper arm muscle: from slight to strong.",
+    "level": "quick",
+    "stem": "upper_arm_muscle",
+    "low": "Body_Upperarm_Muscle_Decr_Left",
+    "high": "Body_Upperarm_Muscle_Incr_Left",
+    "mirror": "upper_arm_muscle_right"
+   },
+   {
+    "id": "upper_arm_muscle_right",
+    "group": "arms",
+    "label": "Right upper arm muscle",
+    "about": "Right upper arm muscle: from slight to strong.",
+    "level": "quick",
+    "stem": "upper_arm_muscle",
+    "low": "Body_Upperarm_Muscle_Decr_Right",
+    "high": "Body_Upperarm_Muscle_Incr_Right",
+    "mirror": "upper_arm_muscle_left"
+   },
+   {
+    "id": "shoulder_muscle_left",
+    "group": "arms",
+    "label": "Left shoulder muscle",
+    "about": "Left shoulder muscle: from slight to strong.",
+    "level": "quick",
+    "stem": "shoulder_muscle",
+    "low": "Body_Upperarm_Shoulder_Muscle_Decr_Left",
+    "high": "Body_Upperarm_Shoulder_Muscle_Incr_Left",
+    "mirror": "shoulder_muscle_right"
+   },
+   {
+    "id": "shoulder_muscle_right",
+    "group": "arms",
+    "label": "Right shoulder muscle",
+    "about": "Right shoulder muscle: from slight to strong.",
+    "level": "quick",
+    "stem": "shoulder_muscle",
+    "low": "Body_Upperarm_Shoulder_Muscle_Decr_Right",
+    "high": "Body_Upperarm_Shoulder_Muscle_Incr_Right",
+    "mirror": "shoulder_muscle_left"
+   },
+   {
+    "id": "upper_arm_fat_left",
+    "group": "arms",
+    "label": "Left upper arm fat",
+    "about": "Left upper arm fat: from lean to soft.",
+    "level": "detailed",
+    "stem": "upper_arm_fat",
+    "low": "Body_Upperarm_Fat_Decr_Left",
+    "high": "Body_Upperarm_Fat_Incr_Left",
+    "mirror": "upper_arm_fat_right"
+   },
+   {
+    "id": "upper_arm_fat_right",
+    "group": "arms",
+    "label": "Right upper arm fat",
+    "about": "Right upper arm fat: from lean to soft.",
+    "level": "detailed",
+    "stem": "upper_arm_fat",
+    "low": "Body_Upperarm_Fat_Decr_Right",
+    "high": "Body_Upperarm_Fat_Incr_Right",
+    "mirror": "upper_arm_fat_left"
+   },
+   {
+    "id": "forearm_muscle_left",
+    "group": "arms",
+    "label": "Left forearm muscle",
+    "about": "Left forearm muscle: from slight to strong.",
+    "level": "detailed",
+    "stem": "forearm_muscle",
+    "low": "Body_Lowerarm_Muscle_Decr_Left",
+    "high": "Body_Lowerarm_Muscle_Incr_Left",
+    "mirror": "forearm_muscle_right"
+   },
+   {
+    "id": "forearm_muscle_right",
+    "group": "arms",
+    "label": "Right forearm muscle",
+    "about": "Right forearm muscle: from slight to strong.",
+    "level": "detailed",
+    "stem": "forearm_muscle",
+    "low": "Body_Lowerarm_Muscle_Decr_Right",
+    "high": "Body_Lowerarm_Muscle_Incr_Right",
+    "mirror": "forearm_muscle_left"
+   },
+   {
+    "id": "forearm_fat_left",
+    "group": "arms",
+    "label": "Left forearm fat",
+    "about": "Left forearm fat: from lean to soft.",
+    "level": "detailed",
+    "stem": "forearm_fat",
+    "low": "Body_Lowerarm_Fat_Decr_Left",
+    "high": "Body_Lowerarm_Fat_Incr_Left",
+    "mirror": "forearm_fat_right"
+   },
+   {
+    "id": "forearm_fat_right",
+    "group": "arms",
+    "label": "Right forearm fat",
+    "about": "Right forearm fat: from lean to soft.",
+    "level": "detailed",
+    "stem": "forearm_fat",
+    "low": "Body_Lowerarm_Fat_Decr_Right",
+    "high": "Body_Lowerarm_Fat_Incr_Right",
+    "mirror": "forearm_fat_left"
+   },
+   {
+    "id": "upper_arm_girth",
+    "group": "arms",
+    "label": "Upper arm girth",
+    "about": "Upper arm girth: from thinner to thicker.",
+    "level": "detailed",
+    "stem": "upper_arm_girth",
+    "low": "Body_Measure_Upperarm_Circ_Decr",
+    "high": "Body_Measure_Upperarm_Circ_Incr"
+   },
+   {
+    "id": "upper_arm_width_left",
+    "group": "arms",
+    "label": "Left upper arm width",
+    "about": "Left upper arm width: from narrow to wide.",
+    "level": "advanced",
+    "stem": "upper_arm_width",
+    "low": "Body_Upperarm_Scale_Horiz_Decr_Left",
+    "high": "Body_Upperarm_Scale_Horiz_Incr_Left",
+    "mirror": "upper_arm_width_right"
+   },
+   {
+    "id": "upper_arm_width_right",
+    "group": "arms",
+    "label": "Right upper arm width",
+    "about": "Right upper arm width: from narrow to wide.",
+    "level": "advanced",
+    "stem": "upper_arm_width",
+    "low": "Body_Upperarm_Scale_Horiz_Decr_Right",
+    "high": "Body_Upperarm_Scale_Horiz_Incr_Right",
+    "mirror": "upper_arm_width_left"
+   },
+   {
+    "id": "upper_arm_depth_left",
+    "group": "arms",
+    "label": "Left upper arm depth",
+    "about": "Left upper arm depth: from flat to deep.",
+    "level": "advanced",
+    "stem": "upper_arm_depth",
+    "low": "Body_Upperarm_Scale_Depth_Decr_Left",
+    "high": "Body_Upperarm_Scale_Depth_Incr_Left",
+    "mirror": "upper_arm_depth_right"
+   },
+   {
+    "id": "upper_arm_depth_right",
+    "group": "arms",
+    "label": "Right upper arm depth",
+    "about": "Right upper arm depth: from flat to deep.",
+    "level": "advanced",
+    "stem": "upper_arm_depth",
+    "low": "Body_Upperarm_Scale_Depth_Decr_Right",
+    "high": "Body_Upperarm_Scale_Depth_Incr_Right",
+    "mirror": "upper_arm_depth_left"
+   },
+   {
+    "id": "forearm_width_left",
+    "group": "arms",
+    "label": "Left forearm width",
+    "about": "Left forearm width: from narrow to wide.",
+    "level": "advanced",
+    "stem": "forearm_width",
+    "low": "Body_Lowerarm_Scale_Horiz_Decr_Left",
+    "high": "Body_Lowerarm_Scale_Horiz_Incr_Left",
+    "mirror": "forearm_width_right"
+   },
+   {
+    "id": "forearm_width_right",
+    "group": "arms",
+    "label": "Right forearm width",
+    "about": "Right forearm width: from narrow to wide.",
+    "level": "advanced",
+    "stem": "forearm_width",
+    "low": "Body_Lowerarm_Scale_Horiz_Decr_Right",
+    "high": "Body_Lowerarm_Scale_Horiz_Incr_Right",
+    "mirror": "forearm_width_left"
+   },
+   {
+    "id": "forearm_depth_left",
+    "group": "arms",
+    "label": "Left forearm depth",
+    "about": "Left forearm depth: from flat to deep.",
+    "level": "advanced",
+    "stem": "forearm_depth",
+    "low": "Body_Lowerarm_Scale_Depth_Decr_Left",
+    "high": "Body_Lowerarm_Scale_Depth_Incr_Left",
+    "mirror": "forearm_depth_right"
+   },
+   {
+    "id": "forearm_depth_right",
+    "group": "arms",
+    "label": "Right forearm depth",
+    "about": "Right forearm depth: from flat to deep.",
+    "level": "advanced",
+    "stem": "forearm_depth",
+    "low": "Body_Lowerarm_Scale_Depth_Decr_Right",
+    "high": "Body_Lowerarm_Scale_Depth_Incr_Right",
+    "mirror": "forearm_depth_left"
+   },
+   {
+    "id": "finger_length_left",
+    "group": "hands",
+    "label": "Left finger length",
+    "about": "Left finger length: from shorter to longer.",
+    "level": "detailed",
+    "stem": "finger_length",
+    "low": "Body_Hand_Fingers_Length_Decr_Left",
+    "high": "Body_Hand_Fingers_Length_Incr_Left",
+    "mirror": "finger_length_right"
+   },
+   {
+    "id": "finger_length_right",
+    "group": "hands",
+    "label": "Right finger length",
+    "about": "Right finger length: from shorter to longer.",
+    "level": "detailed",
+    "stem": "finger_length",
+    "low": "Body_Hand_Fingers_Length_Decr_Right",
+    "high": "Body_Hand_Fingers_Length_Incr_Right",
+    "mirror": "finger_length_left"
+   },
+   {
+    "id": "finger_width_left",
+    "group": "hands",
+    "label": "Left finger width",
+    "about": "Left finger width: from slender to thick.",
+    "level": "detailed",
+    "stem": "finger_width",
+    "low": "Body_Hand_Fingers_Diameter_Decr_Left",
+    "high": "Body_Hand_Fingers_Diameter_Incr_Left",
+    "mirror": "finger_width_right"
+   },
+   {
+    "id": "finger_width_right",
+    "group": "hands",
+    "label": "Right finger width",
+    "about": "Right finger width: from slender to thick.",
+    "level": "detailed",
+    "stem": "finger_width",
+    "low": "Body_Hand_Fingers_Diameter_Decr_Right",
+    "high": "Body_Hand_Fingers_Diameter_Incr_Right",
+    "mirror": "finger_width_left"
+   },
+   {
+    "id": "finger_spread_left",
+    "group": "hands",
+    "label": "Left finger spread",
+    "about": "Left finger spread: from closer to apart.",
+    "level": "advanced",
+    "stem": "finger_spread",
+    "low": "Body_Hand_Fingers_Distance_Decr_Left",
+    "high": "Body_Hand_Fingers_Distance_Incr_Left",
+    "mirror": "finger_spread_right"
+   },
+   {
+    "id": "finger_spread_right",
+    "group": "hands",
+    "label": "Right finger spread",
+    "about": "Right finger spread: from closer to apart.",
+    "level": "advanced",
+    "stem": "finger_spread",
+    "low": "Body_Hand_Fingers_Distance_Decr_Right",
+    "high": "Body_Hand_Fingers_Distance_Incr_Right",
+    "mirror": "finger_spread_left"
+   },
+   {
+    "id": "wrist_girth",
+    "group": "hands",
+    "label": "Wrist girth",
+    "about": "Wrist girth: from thinner to thicker.",
+    "level": "detailed",
+    "stem": "wrist_girth",
+    "low": "Body_Measure_Wrist_Circ_Decr",
+    "high": "Body_Measure_Wrist_Circ_Incr"
+   },
+   {
+    "id": "thigh_muscle_left",
+    "group": "legs",
+    "label": "Left thigh muscle",
+    "about": "Left thigh muscle: from slight to strong.",
+    "level": "quick",
+    "stem": "thigh_muscle",
+    "low": "Body_Upperleg_Muscle_Decr_Left",
+    "high": "Body_Upperleg_Muscle_Incr_Left",
+    "mirror": "thigh_muscle_right"
+   },
+   {
+    "id": "thigh_muscle_right",
+    "group": "legs",
+    "label": "Right thigh muscle",
+    "about": "Right thigh muscle: from slight to strong.",
+    "level": "quick",
+    "stem": "thigh_muscle",
+    "low": "Body_Upperleg_Muscle_Decr_Right",
+    "high": "Body_Upperleg_Muscle_Incr_Right",
+    "mirror": "thigh_muscle_left"
+   },
+   {
+    "id": "thigh_fat_left",
+    "group": "legs",
+    "label": "Left thigh fat",
+    "about": "Left thigh fat: from lean to soft.",
+    "level": "detailed",
+    "stem": "thigh_fat",
+    "low": "Body_Upperleg_Fat_Decr_Left",
+    "high": "Body_Upperleg_Fat_Incr_Left",
+    "mirror": "thigh_fat_right"
+   },
+   {
+    "id": "thigh_fat_right",
+    "group": "legs",
+    "label": "Right thigh fat",
+    "about": "Right thigh fat: from lean to soft.",
+    "level": "detailed",
+    "stem": "thigh_fat",
+    "low": "Body_Upperleg_Fat_Decr_Right",
+    "high": "Body_Upperleg_Fat_Incr_Right",
+    "mirror": "thigh_fat_left"
+   },
+   {
+    "id": "calf_muscle_left",
+    "group": "legs",
+    "label": "Left calf muscle",
+    "about": "Left calf muscle: from slight to strong.",
+    "level": "quick",
+    "stem": "calf_muscle",
+    "low": "Body_Lowerleg_Muscle_Decr_Left",
+    "high": "Body_Lowerleg_Muscle_Incr_Left",
+    "mirror": "calf_muscle_right"
+   },
+   {
+    "id": "calf_muscle_right",
+    "group": "legs",
+    "label": "Right calf muscle",
+    "about": "Right calf muscle: from slight to strong.",
+    "level": "quick",
+    "stem": "calf_muscle",
+    "low": "Body_Lowerleg_Muscle_Decr_Right",
+    "high": "Body_Lowerleg_Muscle_Incr_Right",
+    "mirror": "calf_muscle_left"
+   },
+   {
+    "id": "calf_fat_left",
+    "group": "legs",
+    "label": "Left calf fat",
+    "about": "Left calf fat: from lean to soft.",
+    "level": "detailed",
+    "stem": "calf_fat",
+    "low": "Body_Lowerleg_Fat_Decr_Left",
+    "high": "Body_Lowerleg_Fat_Incr_Left",
+    "mirror": "calf_fat_right"
+   },
+   {
+    "id": "calf_fat_right",
+    "group": "legs",
+    "label": "Right calf fat",
+    "about": "Right calf fat: from lean to soft.",
+    "level": "detailed",
+    "stem": "calf_fat",
+    "low": "Body_Lowerleg_Fat_Decr_Right",
+    "high": "Body_Lowerleg_Fat_Incr_Right",
+    "mirror": "calf_fat_left"
+   },
+   {
+    "id": "thigh_girth",
+    "group": "legs",
+    "label": "Thigh girth",
+    "about": "Thigh girth: from thinner to thicker.",
+    "level": "detailed",
+    "stem": "thigh_girth",
+    "low": "Body_Measure_Thigh_Circ_Decr",
+    "high": "Body_Measure_Thigh_Circ_Incr"
+   },
+   {
+    "id": "calf_girth",
+    "group": "legs",
+    "label": "Calf girth",
+    "about": "Calf girth: from thinner to thicker.",
+    "level": "detailed",
+    "stem": "calf_girth",
+    "low": "Body_Measure_Calf_Circ_Decr",
+    "high": "Body_Measure_Calf_Circ_Incr"
+   },
+   {
+    "id": "knee_girth",
+    "group": "legs",
+    "label": "Knee girth",
+    "about": "Knee girth: from thinner to thicker.",
+    "level": "advanced",
+    "stem": "knee_girth",
+    "low": "Body_Measure_Knee_Circ_Decr",
+    "high": "Body_Measure_Knee_Circ_Incr"
+   },
+   {
+    "id": "thigh_width_left",
+    "group": "legs",
+    "label": "Left thigh width",
+    "about": "Left thigh width: from narrow to wide.",
+    "level": "advanced",
+    "stem": "thigh_width",
+    "low": "Body_Upperleg_Scale_Horiz_Decr_Left",
+    "high": "Body_Upperleg_Scale_Horiz_Incr_Left",
+    "mirror": "thigh_width_right"
+   },
+   {
+    "id": "thigh_width_right",
+    "group": "legs",
+    "label": "Right thigh width",
+    "about": "Right thigh width: from narrow to wide.",
+    "level": "advanced",
+    "stem": "thigh_width",
+    "low": "Body_Upperleg_Scale_Horiz_Decr_Right",
+    "high": "Body_Upperleg_Scale_Horiz_Incr_Right",
+    "mirror": "thigh_width_left"
+   },
+   {
+    "id": "thigh_depth_left",
+    "group": "legs",
+    "label": "Left thigh depth",
+    "about": "Left thigh depth: from flat to deep.",
+    "level": "advanced",
+    "stem": "thigh_depth",
+    "low": "Body_Upperleg_Scale_Depth_Decr_Left",
+    "high": "Body_Upperleg_Scale_Depth_Incr_Left",
+    "mirror": "thigh_depth_right"
+   },
+   {
+    "id": "thigh_depth_right",
+    "group": "legs",
+    "label": "Right thigh depth",
+    "about": "Right thigh depth: from flat to deep.",
+    "level": "advanced",
+    "stem": "thigh_depth",
+    "low": "Body_Upperleg_Scale_Depth_Decr_Right",
+    "high": "Body_Upperleg_Scale_Depth_Incr_Right",
+    "mirror": "thigh_depth_left"
+   },
+   {
+    "id": "calf_width_left",
+    "group": "legs",
+    "label": "Left calf width",
+    "about": "Left calf width: from narrow to wide.",
+    "level": "advanced",
+    "stem": "calf_width",
+    "low": "Body_Lowerleg_Scale_Horiz_Decr_Left",
+    "high": "Body_Lowerleg_Scale_Horiz_Incr_Left",
+    "mirror": "calf_width_right"
+   },
+   {
+    "id": "calf_width_right",
+    "group": "legs",
+    "label": "Right calf width",
+    "about": "Right calf width: from narrow to wide.",
+    "level": "advanced",
+    "stem": "calf_width",
+    "low": "Body_Lowerleg_Scale_Horiz_Decr_Right",
+    "high": "Body_Lowerleg_Scale_Horiz_Incr_Right",
+    "mirror": "calf_width_left"
+   },
+   {
+    "id": "calf_depth_left",
+    "group": "legs",
+    "label": "Left calf depth",
+    "about": "Left calf depth: from flat to deep.",
+    "level": "advanced",
+    "stem": "calf_depth",
+    "low": "Body_Lowerleg_Scale_Depth_Decr_Left",
+    "high": "Body_Lowerleg_Scale_Depth_Incr_Left",
+    "mirror": "calf_depth_right"
+   },
+   {
+    "id": "calf_depth_right",
+    "group": "legs",
+    "label": "Right calf depth",
+    "about": "Right calf depth: from flat to deep.",
+    "level": "advanced",
+    "stem": "calf_depth",
+    "low": "Body_Lowerleg_Scale_Depth_Decr_Right",
+    "high": "Body_Lowerleg_Scale_Depth_Incr_Right",
+    "mirror": "calf_depth_left"
+   },
+   {
+    "id": "foot_width_left",
+    "group": "feet",
+    "label": "Left foot width",
+    "about": "Left foot width: from narrow to wide.",
+    "level": "detailed",
+    "stem": "foot_width",
+    "low": "Body_Foot_Scale_Horiz_Decr_Left",
+    "high": "Body_Foot_Scale_Horiz_Incr_Left",
+    "mirror": "foot_width_right"
+   },
+   {
+    "id": "foot_width_right",
+    "group": "feet",
+    "label": "Right foot width",
+    "about": "Right foot width: from narrow to wide.",
+    "level": "detailed",
+    "stem": "foot_width",
+    "low": "Body_Foot_Scale_Horiz_Decr_Right",
+    "high": "Body_Foot_Scale_Horiz_Incr_Right",
+    "mirror": "foot_width_left"
+   },
+   {
+    "id": "instep_left",
+    "group": "feet",
+    "label": "Left instep",
+    "about": "Left instep: from low to high.",
+    "level": "advanced",
+    "stem": "instep",
+    "low": "Body_Foot_Scale_Vert_Decr_Left",
+    "high": "Body_Foot_Scale_Vert_Incr_Left",
+    "mirror": "instep_right"
+   },
+   {
+    "id": "instep_right",
+    "group": "feet",
+    "label": "Right instep",
+    "about": "Right instep: from low to high.",
+    "level": "advanced",
+    "stem": "instep",
+    "low": "Body_Foot_Scale_Vert_Decr_Right",
+    "high": "Body_Foot_Scale_Vert_Incr_Right",
+    "mirror": "instep_left"
+   },
+   {
+    "id": "ankle_girth",
+    "group": "feet",
+    "label": "Ankle girth",
+    "about": "Ankle girth: from thinner to thicker.",
+    "level": "detailed",
+    "stem": "ankle_girth",
+    "low": "Body_Measure_Ankle_Circ_Decr",
+    "high": "Body_Measure_Ankle_Circ_Incr"
+   }
+  ],
+  "bones": {
+   "Body_Torso_Scale_Horiz_Decr": {
+    "LeftShoulder": [
+     -0.00531,
+     0.0,
+     -0.0
+    ],
+    "LeftUpperArm": [
+     -0.0342,
+     0.0,
+     -0.0
+    ],
+    "LeftLowerArm": [
+     -0.03412,
+     -0.00232,
+     -0.0002
+    ],
+    "LeftHand": [
+     -0.02935,
+     -0.005,
+     0.01683
+    ],
+    "LeftThumbProximal": [
+     -0.02935,
+     -0.005,
+     0.01683
+    ],
+    "LeftThumbIntermediate": [
+     -0.02935,
+     -0.005,
+     0.01683
+    ],
+    "LeftThumbDistal": [
+     -0.02935,
+     -0.005,
+     0.01683
+    ],
+    "LeftIndexProximal": [
+     -0.02935,
+     -0.005,
+     0.01683
+    ],
+    "LeftIndexIntermediate": [
+     -0.02935,
+     -0.005,
+     0.01683
+    ],
+    "LeftIndexDistal": [
+     -0.02935,
+     -0.005,
+     0.01683
+    ],
+    "LeftMiddleProximal": [
+     -0.02935,
+     -0.005,
+     0.01683
+    ],
+    "LeftMiddleIntermediate": [
+     -0.02935,
+     -0.005,
+     0.01683
+    ],
+    "LeftMiddleDistal": [
+     -0.02935,
+     -0.005,
+     0.01683
+    ],
+    "LeftRingProximal": [
+     -0.02935,
+     -0.005,
+     0.01683
+    ],
+    "LeftRingIntermediate": [
+     -0.02935,
+     -0.005,
+     0.01683
+    ],
+    "LeftRingDistal": [
+     -0.02935,
+     -0.005,
+     0.01683
+    ],
+    "LeftLittleProximal": [
+     -0.02935,
+     -0.005,
+     0.01683
+    ],
+    "LeftLittleIntermediate": [
+     -0.02935,
+     -0.005,
+     0.01683
+    ],
+    "LeftLittleDistal": [
+     -0.02935,
+     -0.005,
+     0.01683
+    ],
+    "RightShoulder": [
+     0.00531,
+     0.0,
+     -0.0
+    ],
+    "RightUpperArm": [
+     0.0342,
+     0.0,
+     -0.0
+    ],
+    "RightLowerArm": [
+     0.03412,
+     -0.00232,
+     -0.0002
+    ],
+    "RightHand": [
+     0.02935,
+     -0.005,
+     0.01683
+    ],
+    "RightThumbProximal": [
+     0.02935,
+     -0.005,
+     0.01683
+    ],
+    "RightThumbIntermediate": [
+     0.02935,
+     -0.005,
+     0.01683
+    ],
+    "RightThumbDistal": [
+     0.02935,
+     -0.005,
+     0.01683
+    ],
+    "RightIndexProximal": [
+     0.02935,
+     -0.005,
+     0.01683
+    ],
+    "RightIndexIntermediate": [
+     0.02935,
+     -0.005,
+     0.01683
+    ],
+    "RightIndexDistal": [
+     0.02935,
+     -0.005,
+     0.01683
+    ],
+    "RightMiddleProximal": [
+     0.02935,
+     -0.005,
+     0.01683
+    ],
+    "RightMiddleIntermediate": [
+     0.02935,
+     -0.005,
+     0.01683
+    ],
+    "RightMiddleDistal": [
+     0.02935,
+     -0.005,
+     0.01683
+    ],
+    "RightRingProximal": [
+     0.02935,
+     -0.005,
+     0.01683
+    ],
+    "RightRingIntermediate": [
+     0.02935,
+     -0.005,
+     0.01683
+    ],
+    "RightRingDistal": [
+     0.02935,
+     -0.005,
+     0.01683
+    ],
+    "RightLittleProximal": [
+     0.02935,
+     -0.005,
+     0.01683
+    ],
+    "RightLittleIntermediate": [
+     0.02935,
+     -0.005,
+     0.01683
+    ],
+    "RightLittleDistal": [
+     0.02935,
+     -0.005,
+     0.01683
+    ],
+    "LeftUpperArmTwist": [
+     -0.03419,
+     -0.00019,
+     -2e-05
+    ],
+    "LeftLowerArmTwist": [
+     -0.03173,
+     -0.00366,
+     0.00831
+    ],
+    "RightUpperArmTwist": [
+     0.03419,
+     -0.00019,
+     -2e-05
+    ],
+    "RightLowerArmTwist": [
+     0.03173,
+     -0.00366,
+     0.00831
+    ]
+   },
+   "Body_Torso_Scale_Horiz_Incr": {
+    "LeftShoulder": [
+     0.00531,
+     0.0,
+     -0.0
+    ],
+    "LeftUpperArm": [
+     0.03414,
+     0.0,
+     -0.0
+    ],
+    "LeftLowerArm": [
+     0.03452,
+     0.00235,
+     0.00021
+    ],
+    "LeftHand": [
+     0.02969,
+     0.00505,
+     -0.01703
+    ],
+    "LeftThumbProximal": [
+     0.02969,
+     0.00505,
+     -0.01703
+    ],
+    "LeftThumbIntermediate": [
+     0.02969,
+     0.00505,
+     -0.01703
+    ],
+    "LeftThumbDistal": [
+     0.02969,
+     0.00505,
+     -0.01703
+    ],
+    "LeftIndexProximal": [
+     0.02969,
+     0.00505,
+     -0.01703
+    ],
+    "LeftIndexIntermediate": [
+     0.02969,
+     0.00505,
+     -0.01703
+    ],
+    "LeftIndexDistal": [
+     0.02969,
+     0.00505,
+     -0.01703
+    ],
+    "LeftMiddleProximal": [
+     0.02969,
+     0.00505,
+     -0.01703
+    ],
+    "LeftMiddleIntermediate": [
+     0.02969,
+     0.00505,
+     -0.01703
+    ],
+    "LeftMiddleDistal": [
+     0.02969,
+     0.00505,
+     -0.01703
+    ],
+    "LeftRingProximal": [
+     0.02969,
+     0.00505,
+     -0.01703
+    ],
+    "LeftRingIntermediate": [
+     0.02969,
+     0.00505,
+     -0.01703
+    ],
+    "LeftRingDistal": [
+     0.02969,
+     0.00505,
+     -0.01703
+    ],
+    "LeftLittleProximal": [
+     0.02969,
+     0.00505,
+     -0.01703
+    ],
+    "LeftLittleIntermediate": [
+     0.02969,
+     0.00505,
+     -0.01703
+    ],
+    "LeftLittleDistal": [
+     0.02969,
+     0.00505,
+     -0.01703
+    ],
+    "RightShoulder": [
+     -0.00531,
+     0.0,
+     -0.0
+    ],
+    "RightUpperArm": [
+     -0.03414,
+     0.0,
+     -0.0
+    ],
+    "RightLowerArm": [
+     -0.03452,
+     0.00235,
+     0.00021
+    ],
+    "RightHand": [
+     -0.02969,
+     0.00505,
+     -0.01703
+    ],
+    "RightThumbProximal": [
+     -0.02969,
+     0.00505,
+     -0.01703
+    ],
+    "RightThumbIntermediate": [
+     -0.02969,
+     0.00505,
+     -0.01703
+    ],
+    "RightThumbDistal": [
+     -0.02969,
+     0.00505,
+     -0.01703
+    ],
+    "RightIndexProximal": [
+     -0.02969,
+     0.00505,
+     -0.01703
+    ],
+    "RightIndexIntermediate": [
+     -0.02969,
+     0.00505,
+     -0.01703
+    ],
+    "RightIndexDistal": [
+     -0.02969,
+     0.00505,
+     -0.01703
+    ],
+    "RightMiddleProximal": [
+     -0.02969,
+     0.00505,
+     -0.01703
+    ],
+    "RightMiddleIntermediate": [
+     -0.02969,
+     0.00505,
+     -0.01703
+    ],
+    "RightMiddleDistal": [
+     -0.02969,
+     0.00505,
+     -0.01703
+    ],
+    "RightRingProximal": [
+     -0.02969,
+     0.00505,
+     -0.01703
+    ],
+    "RightRingIntermediate": [
+     -0.02969,
+     0.00505,
+     -0.01703
+    ],
+    "RightRingDistal": [
+     -0.02969,
+     0.00505,
+     -0.01703
+    ],
+    "RightLittleProximal": [
+     -0.02969,
+     0.00505,
+     -0.01703
+    ],
+    "RightLittleIntermediate": [
+     -0.02969,
+     0.00505,
+     -0.01703
+    ],
+    "RightLittleDistal": [
+     -0.02969,
+     0.00505,
+     -0.01703
+    ],
+    "LeftUpperArmTwist": [
+     0.03417,
+     0.00019,
+     2e-05
+    ],
+    "LeftLowerArmTwist": [
+     0.03211,
+     0.0037,
+     -0.00841
+    ],
+    "RightUpperArmTwist": [
+     -0.03417,
+     0.00019,
+     2e-05
+    ],
+    "RightLowerArmTwist": [
+     -0.03211,
+     0.0037,
+     -0.00841
+    ]
+   },
+   "Body_Torso_Scale_Depth_Decr": {
+    "UpperChest": [
+     0.0,
+     0.0,
+     0.00814
+    ],
+    "Neck": [
+     0.0,
+     0.0,
+     0.00602
+    ],
+    "LeftShoulder": [
+     0.0,
+     0.0,
+     -0.00344
+    ],
+    "RightShoulder": [
+     0.0,
+     0.0,
+     -0.00344
+    ]
+   },
+   "Body_Torso_Scale_Depth_Incr": {
+    "UpperChest": [
+     0.0,
+     0.0,
+     -0.01887
+    ],
+    "LeftShoulder": [
+     0.0,
+     0.0,
+     0.00258
+    ],
+    "RightShoulder": [
+     0.0,
+     0.0,
+     0.00258
+    ]
+   },
+   "Body_Torso_Vshape_Decr": {
+    "LeftUpperArm": [
+     -0.02694,
+     0.0,
+     -0.0
+    ],
+    "LeftLowerArm": [
+     -0.02695,
+     -0.00184,
+     -0.00016
+    ],
+    "LeftHand": [
+     -0.02318,
+     -0.00395,
+     0.01329
+    ],
+    "LeftThumbProximal": [
+     -0.02318,
+     -0.00395,
+     0.01329
+    ],
+    "LeftThumbIntermediate": [
+     -0.02318,
+     -0.00395,
+     0.01329
+    ],
+    "LeftThumbDistal": [
+     -0.02318,
+     -0.00395,
+     0.01329
+    ],
+    "LeftIndexProximal": [
+     -0.02318,
+     -0.00395,
+     0.01329
+    ],
+    "LeftIndexIntermediate": [
+     -0.02318,
+     -0.00395,
+     0.01329
+    ],
+    "LeftIndexDistal": [
+     -0.02318,
+     -0.00395,
+     0.01329
+    ],
+    "LeftMiddleProximal": [
+     -0.02318,
+     -0.00395,
+     0.01329
+    ],
+    "LeftMiddleIntermediate": [
+     -0.02318,
+     -0.00395,
+     0.01329
+    ],
+    "LeftMiddleDistal": [
+     -0.02318,
+     -0.00395,
+     0.01329
+    ],
+    "LeftRingProximal": [
+     -0.02318,
+     -0.00395,
+     0.01329
+    ],
+    "LeftRingIntermediate": [
+     -0.02318,
+     -0.00395,
+     0.01329
+    ],
+    "LeftRingDistal": [
+     -0.02318,
+     -0.00395,
+     0.01329
+    ],
+    "LeftLittleProximal": [
+     -0.02318,
+     -0.00395,
+     0.01329
+    ],
+    "LeftLittleIntermediate": [
+     -0.02318,
+     -0.00395,
+     0.01329
+    ],
+    "LeftLittleDistal": [
+     -0.02318,
+     -0.00395,
+     0.01329
+    ],
+    "RightUpperArm": [
+     0.02694,
+     0.0,
+     -0.0
+    ],
+    "RightLowerArm": [
+     0.02695,
+     -0.00184,
+     -0.00016
+    ],
+    "RightHand": [
+     0.02318,
+     -0.00395,
+     0.01329
+    ],
+    "RightThumbProximal": [
+     0.02318,
+     -0.00395,
+     0.01329
+    ],
+    "RightThumbIntermediate": [
+     0.02318,
+     -0.00395,
+     0.01329
+    ],
+    "RightThumbDistal": [
+     0.02318,
+     -0.00395,
+     0.01329
+    ],
+    "RightIndexProximal": [
+     0.02318,
+     -0.00395,
+     0.01329
+    ],
+    "RightIndexIntermediate": [
+     0.02318,
+     -0.00395,
+     0.01329
+    ],
+    "RightIndexDistal": [
+     0.02318,
+     -0.00395,
+     0.01329
+    ],
+    "RightMiddleProximal": [
+     0.02318,
+     -0.00395,
+     0.01329
+    ],
+    "RightMiddleIntermediate": [
+     0.02318,
+     -0.00395,
+     0.01329
+    ],
+    "RightMiddleDistal": [
+     0.02318,
+     -0.00395,
+     0.01329
+    ],
+    "RightRingProximal": [
+     0.02318,
+     -0.00395,
+     0.01329
+    ],
+    "RightRingIntermediate": [
+     0.02318,
+     -0.00395,
+     0.01329
+    ],
+    "RightRingDistal": [
+     0.02318,
+     -0.00395,
+     0.01329
+    ],
+    "RightLittleProximal": [
+     0.02318,
+     -0.00395,
+     0.01329
+    ],
+    "RightLittleIntermediate": [
+     0.02318,
+     -0.00395,
+     0.01329
+    ],
+    "RightLittleDistal": [
+     0.02318,
+     -0.00395,
+     0.01329
+    ],
+    "LeftUpperArmTwist": [
+     -0.02694,
+     -0.00015,
+     -1e-05
+    ],
+    "LeftLowerArmTwist": [
+     -0.02507,
+     -0.00289,
+     0.00657
+    ],
+    "RightUpperArmTwist": [
+     0.02694,
+     -0.00015,
+     -1e-05
+    ],
+    "RightLowerArmTwist": [
+     0.02507,
+     -0.00289,
+     0.00657
+    ]
+   },
+   "Body_Torso_Vshape_Incr": {
+    "LeftUpperArm": [
+     0.02694,
+     0.0,
+     -0.0
+    ],
+    "LeftLowerArm": [
+     0.02695,
+     0.00184,
+     0.00016
+    ],
+    "LeftHand": [
+     0.02318,
+     0.00395,
+     -0.01329
+    ],
+    "LeftThumbProximal": [
+     0.02318,
+     0.00395,
+     -0.01329
+    ],
+    "LeftThumbIntermediate": [
+     0.02318,
+     0.00395,
+     -0.01329
+    ],
+    "LeftThumbDistal": [
+     0.02318,
+     0.00395,
+     -0.01329
+    ],
+    "LeftIndexProximal": [
+     0.02318,
+     0.00395,
+     -0.01329
+    ],
+    "LeftIndexIntermediate": [
+     0.02318,
+     0.00395,
+     -0.01329
+    ],
+    "LeftIndexDistal": [
+     0.02318,
+     0.00395,
+     -0.01329
+    ],
+    "LeftMiddleProximal": [
+     0.02318,
+     0.00395,
+     -0.01329
+    ],
+    "LeftMiddleIntermediate": [
+     0.02318,
+     0.00395,
+     -0.01329
+    ],
+    "LeftMiddleDistal": [
+     0.02318,
+     0.00395,
+     -0.01329
+    ],
+    "LeftRingProximal": [
+     0.02318,
+     0.00395,
+     -0.01329
+    ],
+    "LeftRingIntermediate": [
+     0.02318,
+     0.00395,
+     -0.01329
+    ],
+    "LeftRingDistal": [
+     0.02318,
+     0.00395,
+     -0.01329
+    ],
+    "LeftLittleProximal": [
+     0.02318,
+     0.00395,
+     -0.01329
+    ],
+    "LeftLittleIntermediate": [
+     0.02318,
+     0.00395,
+     -0.01329
+    ],
+    "LeftLittleDistal": [
+     0.02318,
+     0.00395,
+     -0.01329
+    ],
+    "RightUpperArm": [
+     -0.02694,
+     0.0,
+     -0.0
+    ],
+    "RightLowerArm": [
+     -0.02695,
+     0.00184,
+     0.00016
+    ],
+    "RightHand": [
+     -0.02318,
+     0.00395,
+     -0.01329
+    ],
+    "RightThumbProximal": [
+     -0.02318,
+     0.00395,
+     -0.01329
+    ],
+    "RightThumbIntermediate": [
+     -0.02318,
+     0.00395,
+     -0.01329
+    ],
+    "RightThumbDistal": [
+     -0.02318,
+     0.00395,
+     -0.01329
+    ],
+    "RightIndexProximal": [
+     -0.02318,
+     0.00395,
+     -0.01329
+    ],
+    "RightIndexIntermediate": [
+     -0.02318,
+     0.00395,
+     -0.01329
+    ],
+    "RightIndexDistal": [
+     -0.02318,
+     0.00395,
+     -0.01329
+    ],
+    "RightMiddleProximal": [
+     -0.02318,
+     0.00395,
+     -0.01329
+    ],
+    "RightMiddleIntermediate": [
+     -0.02318,
+     0.00395,
+     -0.01329
+    ],
+    "RightMiddleDistal": [
+     -0.02318,
+     0.00395,
+     -0.01329
+    ],
+    "RightRingProximal": [
+     -0.02318,
+     0.00395,
+     -0.01329
+    ],
+    "RightRingIntermediate": [
+     -0.02318,
+     0.00395,
+     -0.01329
+    ],
+    "RightRingDistal": [
+     -0.02318,
+     0.00395,
+     -0.01329
+    ],
+    "RightLittleProximal": [
+     -0.02318,
+     0.00395,
+     -0.01329
+    ],
+    "RightLittleIntermediate": [
+     -0.02318,
+     0.00395,
+     -0.01329
+    ],
+    "RightLittleDistal": [
+     -0.02318,
+     0.00395,
+     -0.01329
+    ],
+    "LeftUpperArmTwist": [
+     0.02694,
+     0.00015,
+     1e-05
+    ],
+    "LeftLowerArmTwist": [
+     0.02507,
+     0.00289,
+     -0.00657
+    ],
+    "RightUpperArmTwist": [
+     -0.02694,
+     0.00015,
+     1e-05
+    ],
+    "RightLowerArmTwist": [
+     -0.02507,
+     0.00289,
+     -0.00657
+    ]
+   },
+   "Body_Hip_Scale_Horiz_Decr": {
+    "LeftUpperLeg": [
+     -0.02226,
+     0.0,
+     -0.0
+    ],
+    "RightUpperLeg": [
+     0.02226,
+     0.0,
+     -0.0
+    ],
+    "LeftUpperLegTwist": [
+     -0.02048,
+     0.0,
+     -0.0
+    ],
+    "RightUpperLegTwist": [
+     0.02048,
+     0.0,
+     -0.0
+    ]
+   },
+   "Body_Hip_Scale_Horiz_Incr": {
+    "LeftUpperLeg": [
+     0.02226,
+     0.0,
+     -0.0
+    ],
+    "RightUpperLeg": [
+     -0.02226,
+     0.0,
+     -0.0
+    ],
+    "LeftUpperLegTwist": [
+     0.02048,
+     0.0,
+     -0.0
+    ],
+    "RightUpperLegTwist": [
+     -0.02048,
+     0.0,
+     -0.0
+    ]
+   },
+   "Body_Hip_Waist_Down": {
+    "Hips": [
+     0.0,
+     -0.00101,
+     5e-05
+    ],
+    "Spine": [
+     0.0,
+     -0.00101,
+     5e-05
+    ],
+    "LeftUpperLeg": [
+     -3e-05,
+     -0.01036,
+     0.00082
+    ],
+    "RightUpperLeg": [
+     3e-05,
+     -0.01036,
+     0.00082
+    ],
+    "LeftUpperLegTwist": [
+     -2e-05,
+     -0.00953,
+     0.00076
+    ],
+    "RightUpperLegTwist": [
+     2e-05,
+     -0.00953,
+     0.00076
+    ]
+   },
+   "Body_Upperarm_Scale_Horiz_Decr_Left": {
+    "LeftLowerArm": [
+     -0.02757,
+     0.03108,
+     -0.00036
+    ],
+    "LeftHand": [
+     -0.01662,
+     0.02383,
+     0.0297
+    ],
+    "LeftThumbProximal": [
+     -0.01662,
+     0.02383,
+     0.0297
+    ],
+    "LeftThumbIntermediate": [
+     -0.01662,
+     0.02383,
+     0.0297
+    ],
+    "LeftThumbDistal": [
+     -0.01662,
+     0.02383,
+     0.0297
+    ],
+    "LeftIndexProximal": [
+     -0.01662,
+     0.02383,
+     0.0297
+    ],
+    "LeftIndexIntermediate": [
+     -0.01662,
+     0.02383,
+     0.0297
+    ],
+    "LeftIndexDistal": [
+     -0.01662,
+     0.02383,
+     0.0297
+    ],
+    "LeftMiddleProximal": [
+     -0.01662,
+     0.02383,
+     0.0297
+    ],
+    "LeftMiddleIntermediate": [
+     -0.01662,
+     0.02383,
+     0.0297
+    ],
+    "LeftMiddleDistal": [
+     -0.01662,
+     0.02383,
+     0.0297
+    ],
+    "LeftRingProximal": [
+     -0.01662,
+     0.02383,
+     0.0297
+    ],
+    "LeftRingIntermediate": [
+     -0.01662,
+     0.02383,
+     0.0297
+    ],
+    "LeftRingDistal": [
+     -0.01662,
+     0.02383,
+     0.0297
+    ],
+    "LeftLittleProximal": [
+     -0.01662,
+     0.02383,
+     0.0297
+    ],
+    "LeftLittleIntermediate": [
+     -0.01662,
+     0.02383,
+     0.0297
+    ],
+    "LeftLittleDistal": [
+     -0.01662,
+     0.02383,
+     0.0297
+    ],
+    "LeftUpperArmTwist": [
+     -0.00221,
+     0.00249,
+     -3e-05
+    ],
+    "LeftLowerArmTwist": [
+     -0.02209,
+     0.02745,
+     0.01467
+    ]
+   },
+   "Body_Upperarm_Scale_Horiz_Incr_Left": {
+    "LeftLowerArm": [
+     0.0512,
+     -0.05198,
+     0.00063
+    ],
+    "LeftHand": [
+     0.03209,
+     -0.0394,
+     -0.05235
+    ],
+    "LeftThumbProximal": [
+     0.03209,
+     -0.0394,
+     -0.05235
+    ],
+    "LeftThumbIntermediate": [
+     0.03209,
+     -0.0394,
+     -0.05235
+    ],
+    "LeftThumbDistal": [
+     0.03209,
+     -0.0394,
+     -0.05235
+    ],
+    "LeftIndexProximal": [
+     0.03209,
+     -0.0394,
+     -0.05235
+    ],
+    "LeftIndexIntermediate": [
+     0.03209,
+     -0.0394,
+     -0.05235
+    ],
+    "LeftIndexDistal": [
+     0.03209,
+     -0.0394,
+     -0.05235
+    ],
+    "LeftMiddleProximal": [
+     0.03209,
+     -0.0394,
+     -0.05235
+    ],
+    "LeftMiddleIntermediate": [
+     0.03209,
+     -0.0394,
+     -0.05235
+    ],
+    "LeftMiddleDistal": [
+     0.03209,
+     -0.0394,
+     -0.05235
+    ],
+    "LeftRingProximal": [
+     0.03209,
+     -0.0394,
+     -0.05235
+    ],
+    "LeftRingIntermediate": [
+     0.03209,
+     -0.0394,
+     -0.05235
+    ],
+    "LeftRingDistal": [
+     0.03209,
+     -0.0394,
+     -0.05235
+    ],
+    "LeftLittleProximal": [
+     0.03209,
+     -0.0394,
+     -0.05235
+    ],
+    "LeftLittleIntermediate": [
+     0.03209,
+     -0.0394,
+     -0.05235
+    ],
+    "LeftLittleDistal": [
+     0.03209,
+     -0.0394,
+     -0.05235
+    ],
+    "LeftUpperArmTwist": [
+     0.0041,
+     -0.00416,
+     5e-05
+    ],
+    "LeftLowerArmTwist": [
+     0.04165,
+     -0.04569,
+     -0.02586
+    ]
+   },
+   "Body_Upperarm_Scale_Horiz_Decr_Right": {
+    "RightLowerArm": [
+     0.02757,
+     0.03108,
+     -0.00036
+    ],
+    "RightHand": [
+     0.01662,
+     0.02383,
+     0.0297
+    ],
+    "RightThumbProximal": [
+     0.01662,
+     0.02383,
+     0.0297
+    ],
+    "RightThumbIntermediate": [
+     0.01662,
+     0.02383,
+     0.0297
+    ],
+    "RightThumbDistal": [
+     0.01662,
+     0.02383,
+     0.0297
+    ],
+    "RightIndexProximal": [
+     0.01662,
+     0.02383,
+     0.0297
+    ],
+    "RightIndexIntermediate": [
+     0.01662,
+     0.02383,
+     0.0297
+    ],
+    "RightIndexDistal": [
+     0.01662,
+     0.02383,
+     0.0297
+    ],
+    "RightMiddleProximal": [
+     0.01662,
+     0.02383,
+     0.0297
+    ],
+    "RightMiddleIntermediate": [
+     0.01662,
+     0.02383,
+     0.0297
+    ],
+    "RightMiddleDistal": [
+     0.01662,
+     0.02383,
+     0.0297
+    ],
+    "RightRingProximal": [
+     0.01662,
+     0.02383,
+     0.0297
+    ],
+    "RightRingIntermediate": [
+     0.01662,
+     0.02383,
+     0.0297
+    ],
+    "RightRingDistal": [
+     0.01662,
+     0.02383,
+     0.0297
+    ],
+    "RightLittleProximal": [
+     0.01662,
+     0.02383,
+     0.0297
+    ],
+    "RightLittleIntermediate": [
+     0.01662,
+     0.02383,
+     0.0297
+    ],
+    "RightLittleDistal": [
+     0.01662,
+     0.02383,
+     0.0297
+    ],
+    "RightUpperArmTwist": [
+     0.00221,
+     0.00249,
+     -3e-05
+    ],
+    "RightLowerArmTwist": [
+     0.02209,
+     0.02745,
+     0.01467
+    ]
+   },
+   "Body_Upperarm_Scale_Horiz_Incr_Right": {
+    "RightLowerArm": [
+     -0.0512,
+     -0.05198,
+     0.00063
+    ],
+    "RightHand": [
+     -0.03209,
+     -0.0394,
+     -0.05235
+    ],
+    "RightThumbProximal": [
+     -0.03209,
+     -0.0394,
+     -0.05235
+    ],
+    "RightThumbIntermediate": [
+     -0.03209,
+     -0.0394,
+     -0.05235
+    ],
+    "RightThumbDistal": [
+     -0.03209,
+     -0.0394,
+     -0.05235
+    ],
+    "RightIndexProximal": [
+     -0.03209,
+     -0.0394,
+     -0.05235
+    ],
+    "RightIndexIntermediate": [
+     -0.03209,
+     -0.0394,
+     -0.05235
+    ],
+    "RightIndexDistal": [
+     -0.03209,
+     -0.0394,
+     -0.05235
+    ],
+    "RightMiddleProximal": [
+     -0.03209,
+     -0.0394,
+     -0.05235
+    ],
+    "RightMiddleIntermediate": [
+     -0.03209,
+     -0.0394,
+     -0.05235
+    ],
+    "RightMiddleDistal": [
+     -0.03209,
+     -0.0394,
+     -0.05235
+    ],
+    "RightRingProximal": [
+     -0.03209,
+     -0.0394,
+     -0.05235
+    ],
+    "RightRingIntermediate": [
+     -0.03209,
+     -0.0394,
+     -0.05235
+    ],
+    "RightRingDistal": [
+     -0.03209,
+     -0.0394,
+     -0.05235
+    ],
+    "RightLittleProximal": [
+     -0.03209,
+     -0.0394,
+     -0.05235
+    ],
+    "RightLittleIntermediate": [
+     -0.03209,
+     -0.0394,
+     -0.05235
+    ],
+    "RightLittleDistal": [
+     -0.03209,
+     -0.0394,
+     -0.05235
+    ],
+    "RightUpperArmTwist": [
+     -0.0041,
+     -0.00416,
+     5e-05
+    ],
+    "RightLowerArmTwist": [
+     -0.04165,
+     -0.04569,
+     -0.02586
+    ]
+   },
+   "Body_Lowerarm_Scale_Horiz_Decr_Left": {
+    "LeftHand": [
+     -0.03409,
+     0.03929,
+     0.00074
+    ],
+    "LeftThumbProximal": [
+     -0.03409,
+     0.03929,
+     0.00074
+    ],
+    "LeftThumbIntermediate": [
+     -0.03409,
+     0.03929,
+     0.00074
+    ],
+    "LeftThumbDistal": [
+     -0.03409,
+     0.03929,
+     0.00074
+    ],
+    "LeftIndexProximal": [
+     -0.03409,
+     0.03929,
+     0.00074
+    ],
+    "LeftIndexIntermediate": [
+     -0.03409,
+     0.03929,
+     0.00074
+    ],
+    "LeftIndexDistal": [
+     -0.03409,
+     0.03929,
+     0.00074
+    ],
+    "LeftMiddleProximal": [
+     -0.03409,
+     0.03929,
+     0.00074
+    ],
+    "LeftMiddleIntermediate": [
+     -0.03409,
+     0.03929,
+     0.00074
+    ],
+    "LeftMiddleDistal": [
+     -0.03409,
+     0.03929,
+     0.00074
+    ],
+    "LeftRingProximal": [
+     -0.03409,
+     0.03929,
+     0.00074
+    ],
+    "LeftRingIntermediate": [
+     -0.03409,
+     0.03929,
+     0.00074
+    ],
+    "LeftRingDistal": [
+     -0.03409,
+     0.03929,
+     0.00074
+    ],
+    "LeftLittleProximal": [
+     -0.03409,
+     0.03929,
+     0.00074
+    ],
+    "LeftLittleIntermediate": [
+     -0.03409,
+     0.03929,
+     0.00074
+    ],
+    "LeftLittleDistal": [
+     -0.03409,
+     0.03929,
+     0.00074
+    ],
+    "LeftLowerArmTwist": [
+     -0.01704,
+     0.01964,
+     0.00037
+    ]
+   },
+   "Body_Lowerarm_Scale_Horiz_Incr_Left": {
+    "LeftHand": [
+     0.0432,
+     -0.0494,
+     0.00208
+    ],
+    "LeftThumbProximal": [
+     0.0432,
+     -0.0494,
+     0.00208
+    ],
+    "LeftThumbIntermediate": [
+     0.0432,
+     -0.0494,
+     0.00208
+    ],
+    "LeftThumbDistal": [
+     0.0432,
+     -0.0494,
+     0.00208
+    ],
+    "LeftIndexProximal": [
+     0.0432,
+     -0.0494,
+     0.00208
+    ],
+    "LeftIndexIntermediate": [
+     0.0432,
+     -0.0494,
+     0.00208
+    ],
+    "LeftIndexDistal": [
+     0.0432,
+     -0.0494,
+     0.00208
+    ],
+    "LeftMiddleProximal": [
+     0.0432,
+     -0.0494,
+     0.00208
+    ],
+    "LeftMiddleIntermediate": [
+     0.0432,
+     -0.0494,
+     0.00208
+    ],
+    "LeftMiddleDistal": [
+     0.0432,
+     -0.0494,
+     0.00208
+    ],
+    "LeftRingProximal": [
+     0.0432,
+     -0.0494,
+     0.00208
+    ],
+    "LeftRingIntermediate": [
+     0.0432,
+     -0.0494,
+     0.00208
+    ],
+    "LeftRingDistal": [
+     0.0432,
+     -0.0494,
+     0.00208
+    ],
+    "LeftLittleProximal": [
+     0.0432,
+     -0.0494,
+     0.00208
+    ],
+    "LeftLittleIntermediate": [
+     0.0432,
+     -0.0494,
+     0.00208
+    ],
+    "LeftLittleDistal": [
+     0.0432,
+     -0.0494,
+     0.00208
+    ],
+    "LeftLowerArmTwist": [
+     0.0216,
+     -0.0247,
+     0.00104
+    ]
+   },
+   "Body_Lowerarm_Scale_Horiz_Decr_Right": {
+    "RightHand": [
+     0.03409,
+     0.03929,
+     0.00074
+    ],
+    "RightThumbProximal": [
+     0.03409,
+     0.03929,
+     0.00074
+    ],
+    "RightThumbIntermediate": [
+     0.03409,
+     0.03929,
+     0.00074
+    ],
+    "RightThumbDistal": [
+     0.03409,
+     0.03929,
+     0.00074
+    ],
+    "RightIndexProximal": [
+     0.03409,
+     0.03929,
+     0.00074
+    ],
+    "RightIndexIntermediate": [
+     0.03409,
+     0.03929,
+     0.00074
+    ],
+    "RightIndexDistal": [
+     0.03409,
+     0.03929,
+     0.00074
+    ],
+    "RightMiddleProximal": [
+     0.03409,
+     0.03929,
+     0.00074
+    ],
+    "RightMiddleIntermediate": [
+     0.03409,
+     0.03929,
+     0.00074
+    ],
+    "RightMiddleDistal": [
+     0.03409,
+     0.03929,
+     0.00074
+    ],
+    "RightRingProximal": [
+     0.03409,
+     0.03929,
+     0.00074
+    ],
+    "RightRingIntermediate": [
+     0.03409,
+     0.03929,
+     0.00074
+    ],
+    "RightRingDistal": [
+     0.03409,
+     0.03929,
+     0.00074
+    ],
+    "RightLittleProximal": [
+     0.03409,
+     0.03929,
+     0.00074
+    ],
+    "RightLittleIntermediate": [
+     0.03409,
+     0.03929,
+     0.00074
+    ],
+    "RightLittleDistal": [
+     0.03409,
+     0.03929,
+     0.00074
+    ],
+    "RightLowerArmTwist": [
+     0.01704,
+     0.01964,
+     0.00037
+    ]
+   },
+   "Body_Lowerarm_Scale_Horiz_Incr_Right": {
+    "RightHand": [
+     -0.0432,
+     -0.0494,
+     0.00208
+    ],
+    "RightThumbProximal": [
+     -0.0432,
+     -0.0494,
+     0.00208
+    ],
+    "RightThumbIntermediate": [
+     -0.0432,
+     -0.0494,
+     0.00208
+    ],
+    "RightThumbDistal": [
+     -0.0432,
+     -0.0494,
+     0.00208
+    ],
+    "RightIndexProximal": [
+     -0.0432,
+     -0.0494,
+     0.00208
+    ],
+    "RightIndexIntermediate": [
+     -0.0432,
+     -0.0494,
+     0.00208
+    ],
+    "RightIndexDistal": [
+     -0.0432,
+     -0.0494,
+     0.00208
+    ],
+    "RightMiddleProximal": [
+     -0.0432,
+     -0.0494,
+     0.00208
+    ],
+    "RightMiddleIntermediate": [
+     -0.0432,
+     -0.0494,
+     0.00208
+    ],
+    "RightMiddleDistal": [
+     -0.0432,
+     -0.0494,
+     0.00208
+    ],
+    "RightRingProximal": [
+     -0.0432,
+     -0.0494,
+     0.00208
+    ],
+    "RightRingIntermediate": [
+     -0.0432,
+     -0.0494,
+     0.00208
+    ],
+    "RightRingDistal": [
+     -0.0432,
+     -0.0494,
+     0.00208
+    ],
+    "RightLittleProximal": [
+     -0.0432,
+     -0.0494,
+     0.00208
+    ],
+    "RightLittleIntermediate": [
+     -0.0432,
+     -0.0494,
+     0.00208
+    ],
+    "RightLittleDistal": [
+     -0.0432,
+     -0.0494,
+     0.00208
+    ],
+    "RightLowerArmTwist": [
+     -0.0216,
+     -0.0247,
+     0.00104
+    ]
+   },
+   "Body_Hand_Fingers_Length_Decr_Left": {
+    "LeftThumbDistal": [
+     -0.00116,
+     0.00479,
+     -0.00327
+    ],
+    "LeftIndexIntermediate": [
+     -0.00345,
+     0.00555,
+     -0.00108
+    ],
+    "LeftIndexDistal": [
+     -0.00512,
+     0.0111,
+     -0.00153
+    ],
+    "LeftMiddleIntermediate": [
+     -0.00201,
+     0.00321,
+     -9e-05
+    ],
+    "LeftMiddleDistal": [
+     -0.00442,
+     0.00836,
+     0.00012
+    ],
+    "LeftRingIntermediate": [
+     -0.00283,
+     0.00475,
+     0.00079
+    ],
+    "LeftRingDistal": [
+     -0.00283,
+     0.00475,
+     0.00079
+    ],
+    "LeftLittleIntermediate": [
+     -0.00194,
+     0.0034,
+     0.00132
+    ],
+    "LeftLittleDistal": [
+     -0.00295,
+     0.00617,
+     0.00223
+    ]
+   },
+   "Body_Hand_Fingers_Length_Incr_Left": {
+    "LeftThumbDistal": [
+     0.00289,
+     -0.01241,
+     0.00835
+    ],
+    "LeftIndexIntermediate": [
+     0.00901,
+     -0.01432,
+     0.00262
+    ],
+    "LeftIndexDistal": [
+     0.01305,
+     -0.02831,
+     0.00388
+    ],
+    "LeftMiddleIntermediate": [
+     0.0053,
+     -0.00825,
+     0.00021
+    ],
+    "LeftMiddleDistal": [
+     0.01124,
+     -0.02126,
+     -0.00028
+    ],
+    "LeftRingIntermediate": [
+     0.00725,
+     -0.01215,
+     -0.00207
+    ],
+    "LeftRingDistal": [
+     0.00725,
+     -0.01215,
+     -0.00207
+    ],
+    "LeftLittleIntermediate": [
+     0.00522,
+     -0.00888,
+     -0.0034
+    ],
+    "LeftLittleDistal": [
+     0.00772,
+     -0.01582,
+     -0.00562
+    ]
+   },
+   "Body_Hand_Fingers_Length_Decr_Right": {
+    "RightThumbDistal": [
+     0.00116,
+     0.00479,
+     -0.00327
+    ],
+    "RightIndexIntermediate": [
+     0.00345,
+     0.00555,
+     -0.00108
+    ],
+    "RightIndexDistal": [
+     0.00512,
+     0.0111,
+     -0.00153
+    ],
+    "RightMiddleIntermediate": [
+     0.00201,
+     0.00321,
+     -9e-05
+    ],
+    "RightMiddleDistal": [
+     0.00442,
+     0.00836,
+     0.00012
+    ],
+    "RightRingIntermediate": [
+     0.00283,
+     0.00475,
+     0.00079
+    ],
+    "RightRingDistal": [
+     0.00283,
+     0.00475,
+     0.00079
+    ],
+    "RightLittleIntermediate": [
+     0.00194,
+     0.0034,
+     0.00132
+    ],
+    "RightLittleDistal": [
+     0.00295,
+     0.00617,
+     0.00223
+    ]
+   },
+   "Body_Hand_Fingers_Length_Incr_Right": {
+    "RightThumbDistal": [
+     -0.00289,
+     -0.01241,
+     0.00835
+    ],
+    "RightIndexIntermediate": [
+     -0.00901,
+     -0.01432,
+     0.00262
+    ],
+    "RightIndexDistal": [
+     -0.01305,
+     -0.02831,
+     0.00388
+    ],
+    "RightMiddleIntermediate": [
+     -0.0053,
+     -0.00825,
+     0.00021
+    ],
+    "RightMiddleDistal": [
+     -0.01124,
+     -0.02126,
+     -0.00028
+    ],
+    "RightRingIntermediate": [
+     -0.00725,
+     -0.01215,
+     -0.00207
+    ],
+    "RightRingDistal": [
+     -0.00725,
+     -0.01215,
+     -0.00207
+    ],
+    "RightLittleIntermediate": [
+     -0.00522,
+     -0.00888,
+     -0.0034
+    ],
+    "RightLittleDistal": [
+     -0.00772,
+     -0.01582,
+     -0.00562
+    ]
+   },
+   "Body_Hand_Fingers_Distance_Decr_Left": {
+    "LeftThumbProximal": [
+     -3e-05,
+     0.00031,
+     -0.00098
+    ],
+    "LeftThumbIntermediate": [
+     -5e-05,
+     0.00063,
+     -0.00196
+    ],
+    "LeftThumbDistal": [
+     -5e-05,
+     0.00063,
+     -0.00196
+    ],
+    "LeftIndexProximal": [
+     -5e-05,
+     0.00063,
+     -0.00196
+    ],
+    "LeftIndexIntermediate": [
+     -5e-05,
+     0.00063,
+     -0.00196
+    ],
+    "LeftIndexDistal": [
+     -5e-05,
+     0.00063,
+     -0.00196
+    ],
+    "LeftRingProximal": [
+     0.00019,
+     -0.00044,
+     0.00143
+    ],
+    "LeftRingIntermediate": [
+     0.00019,
+     -0.00044,
+     0.00143
+    ],
+    "LeftRingDistal": [
+     0.00019,
+     -0.00044,
+     0.00143
+    ],
+    "LeftLittleProximal": [
+     0.00069,
+     -0.0014,
+     0.00223
+    ],
+    "LeftLittleIntermediate": [
+     0.00069,
+     -0.0014,
+     0.00223
+    ],
+    "LeftLittleDistal": [
+     0.00069,
+     -0.0014,
+     0.00223
+    ]
+   },
+   "Body_Hand_Fingers_Distance_Incr_Left": {
+    "LeftThumbProximal": [
+     3e-05,
+     -0.00031,
+     0.00098
+    ],
+    "LeftThumbIntermediate": [
+     5e-05,
+     -0.00063,
+     0.00196
+    ],
+    "LeftThumbDistal": [
+     5e-05,
+     -0.00063,
+     0.00196
+    ],
+    "LeftIndexProximal": [
+     5e-05,
+     -0.00063,
+     0.00196
+    ],
+    "LeftIndexIntermediate": [
+     5e-05,
+     -0.00063,
+     0.00196
+    ],
+    "LeftIndexDistal": [
+     5e-05,
+     -0.00063,
+     0.00196
+    ],
+    "LeftRingProximal": [
+     -0.00019,
+     0.00044,
+     -0.00143
+    ],
+    "LeftRingIntermediate": [
+     -0.00019,
+     0.00044,
+     -0.00143
+    ],
+    "LeftRingDistal": [
+     -0.00019,
+     0.00044,
+     -0.00143
+    ],
+    "LeftLittleProximal": [
+     -0.00069,
+     0.0014,
+     -0.00223
+    ],
+    "LeftLittleIntermediate": [
+     -0.00069,
+     0.0014,
+     -0.00223
+    ],
+    "LeftLittleDistal": [
+     -0.00069,
+     0.0014,
+     -0.00223
+    ]
+   },
+   "Body_Hand_Fingers_Distance_Decr_Right": {
+    "RightThumbProximal": [
+     3e-05,
+     0.00031,
+     -0.00098
+    ],
+    "RightThumbIntermediate": [
+     5e-05,
+     0.00063,
+     -0.00196
+    ],
+    "RightThumbDistal": [
+     5e-05,
+     0.00063,
+     -0.00196
+    ],
+    "RightIndexProximal": [
+     5e-05,
+     0.00063,
+     -0.00196
+    ],
+    "RightIndexIntermediate": [
+     5e-05,
+     0.00063,
+     -0.00196
+    ],
+    "RightIndexDistal": [
+     5e-05,
+     0.00063,
+     -0.00196
+    ],
+    "RightRingProximal": [
+     -0.00019,
+     -0.00044,
+     0.00143
+    ],
+    "RightRingIntermediate": [
+     -0.00019,
+     -0.00044,
+     0.00143
+    ],
+    "RightRingDistal": [
+     -0.00019,
+     -0.00044,
+     0.00143
+    ],
+    "RightLittleProximal": [
+     -0.00069,
+     -0.0014,
+     0.00223
+    ],
+    "RightLittleIntermediate": [
+     -0.00069,
+     -0.0014,
+     0.00223
+    ],
+    "RightLittleDistal": [
+     -0.00069,
+     -0.0014,
+     0.00223
+    ]
+   },
+   "Body_Hand_Fingers_Distance_Incr_Right": {
+    "RightThumbProximal": [
+     -3e-05,
+     -0.00031,
+     0.00098
+    ],
+    "RightThumbIntermediate": [
+     -5e-05,
+     -0.00063,
+     0.00196
+    ],
+    "RightThumbDistal": [
+     -5e-05,
+     -0.00063,
+     0.00196
+    ],
+    "RightIndexProximal": [
+     -5e-05,
+     -0.00063,
+     0.00196
+    ],
+    "RightIndexIntermediate": [
+     -5e-05,
+     -0.00063,
+     0.00196
+    ],
+    "RightIndexDistal": [
+     -5e-05,
+     -0.00063,
+     0.00196
+    ],
+    "RightRingProximal": [
+     0.00019,
+     0.00044,
+     -0.00143
+    ],
+    "RightRingIntermediate": [
+     0.00019,
+     0.00044,
+     -0.00143
+    ],
+    "RightRingDistal": [
+     0.00019,
+     0.00044,
+     -0.00143
+    ],
+    "RightLittleProximal": [
+     0.00069,
+     0.0014,
+     -0.00223
+    ],
+    "RightLittleIntermediate": [
+     0.00069,
+     0.0014,
+     -0.00223
+    ],
+    "RightLittleDistal": [
+     0.00069,
+     0.0014,
+     -0.00223
+    ]
+   },
+   "Body_Measure_Calf_Circ_Decr": {
+    "LeftLowerLeg": [
+     0.0009,
+     0.0,
+     -0.00106
+    ],
+    "RightLowerLeg": [
+     -0.0009,
+     0.0,
+     -0.00106
+    ],
+    "LeftLowerLegTwist": [
+     0.00045,
+     0.0,
+     -0.00053
+    ],
+    "RightLowerLegTwist": [
+     -0.00045,
+     0.0,
+     -0.00053
+    ]
+   },
+   "Body_Measure_Calf_Circ_Incr": {
+    "LeftLowerLeg": [
+     -0.0009,
+     0.0,
+     0.00106
+    ],
+    "RightLowerLeg": [
+     0.0009,
+     0.0,
+     0.00106
+    ],
+    "LeftLowerLegTwist": [
+     -0.00045,
+     0.0,
+     0.00053
+    ],
+    "RightLowerLegTwist": [
+     0.00045,
+     0.0,
+     0.00053
+    ]
+   },
+   "Body_Upperleg_Scale_Horiz_Incr_Left": {
+    "LeftLowerLeg": [
+     0.00067,
+     0.0001,
+     -0.0
+    ]
+   },
+   "Body_Upperleg_Scale_Horiz_Incr_Right": {
+    "RightLowerLeg": [
+     -0.00067,
+     0.0001,
+     -0.0
+    ]
+   },
+   "Body_Lowerleg_Scale_Horiz_Incr_Left": {
+    "LeftFoot": [
+     0.00099,
+     0.0,
+     -0.0
+    ]
+   },
+   "Body_Lowerleg_Scale_Horiz_Incr_Right": {
+    "RightFoot": [
+     -0.00099,
+     0.0,
+     -0.0
+    ]
+   },
+   "Body_Lowerleg_Scale_Depth_Incr_Left": {
+    "LeftLowerLeg": [
+     0.0,
+     0.0,
+     0.00229
+    ],
+    "LeftLowerLegTwist": [
+     0.0,
+     0.0,
+     0.00093
+    ]
+   },
+   "Body_Lowerleg_Scale_Depth_Incr_Right": {
+    "RightLowerLeg": [
+     0.0,
+     0.0,
+     0.00229
+    ],
+    "RightLowerLegTwist": [
+     0.0,
+     0.0,
+     0.00093
+    ]
+   },
+   "Body_Foot_Scale_Horiz_Decr_Left": {
+    "LeftFoot": [
+     0.00253,
+     0.0,
+     -0.0
+    ],
+    "LeftToes": [
+     0.00248,
+     0.0,
+     -0.0
+    ],
+    "LeftLowerLegTwist": [
+     0.00126,
+     0.0,
+     -0.0
+    ]
+   },
+   "Body_Foot_Scale_Horiz_Incr_Left": {
+    "LeftFoot": [
+     -0.00336,
+     0.0,
+     -0.0
+    ],
+    "LeftToes": [
+     -0.00326,
+     0.0,
+     -0.0
+    ],
+    "LeftLowerLegTwist": [
+     -0.00168,
+     0.0,
+     -0.0
+    ]
+   },
+   "Body_Foot_Scale_Horiz_Decr_Right": {
+    "RightFoot": [
+     -0.00253,
+     0.0,
+     -0.0
+    ],
+    "RightToes": [
+     -0.00248,
+     0.0,
+     -0.0
+    ],
+    "RightLowerLegTwist": [
+     -0.00126,
+     0.0,
+     -0.0
+    ]
+   },
+   "Body_Foot_Scale_Horiz_Incr_Right": {
+    "RightFoot": [
+     0.00336,
+     0.0,
+     -0.0
+    ],
+    "RightToes": [
+     0.00326,
+     0.0,
+     -0.0
+    ],
+    "RightLowerLegTwist": [
+     0.00168,
+     0.0,
+     -0.0
+    ]
+   },
+   "Body_Foot_Scale_Vert_Decr_Left": {
+    "LeftFoot": [
+     0.0,
+     -0.02494,
+     -0.0
+    ],
+    "LeftLowerLegTwist": [
+     0.0,
+     -0.01247,
+     -0.0
+    ]
+   },
+   "Body_Foot_Scale_Vert_Incr_Left": {
+    "LeftFoot": [
+     0.0,
+     0.01386,
+     -0.0
+    ],
+    "LeftLowerLegTwist": [
+     0.0,
+     0.00693,
+     -0.0
+    ]
+   },
+   "Body_Foot_Scale_Vert_Decr_Right": {
+    "RightFoot": [
+     0.0,
+     -0.02494,
+     -0.0
+    ],
+    "RightLowerLegTwist": [
+     0.0,
+     -0.01247,
+     -0.0
+    ]
+   },
+   "Body_Foot_Scale_Vert_Incr_Right": {
+    "RightFoot": [
+     0.0,
+     0.01386,
+     -0.0
+    ],
+    "RightLowerLegTwist": [
+     0.0,
+     0.00693,
+     -0.0
+    ]
+   }
+  },
+  "features": [
+   {
+    "id": "torso",
+    "label": "Torso",
+    "category": "body",
+    "about": "The chest, back and waist.",
+    "anchors": [
+     {
+      "bone": "Chest",
+      "offset": [
+       -0.0,
+       0.18904,
+       0.07076
+      ]
+     }
+    ],
+    "radius": 0.2022,
+    "regions": [
+     "torso"
+    ]
+   },
+   {
+    "id": "stomach",
+    "label": "Stomach",
+    "category": "body",
+    "about": "The belly and the navel.",
+    "anchors": [
+     {
+      "bone": "Spine",
+      "offset": [
+       -0.0,
+       0.13279,
+       0.1296
+      ]
+     }
+    ],
+    "radius": 0.0496,
+    "regions": [
+     "waist"
+    ]
+   },
+   {
+    "id": "hips",
+    "label": "Hips and seat",
+    "category": "body",
+    "about": "The hips' curve and the buttocks.",
+    "anchors": [
+     {
+      "bone": "Hips",
+      "offset": [
+       0.09798,
+       -0.04554,
+       0.00506
+      ]
+     },
+     {
+      "bone": "Hips",
+      "offset": [
+       -0.09798,
+       -0.04554,
+       0.00506
+      ]
+     }
+    ],
+    "radius": 0.1543,
+    "regions": [
+     "hips",
+     "thighs_top"
+    ]
+   },
+   {
+    "id": "arms",
+    "label": "Arms",
+    "category": "body",
+    "about": "Each arm's muscle and fat.",
+    "anchors": [
+     {
+      "bone": "LeftUpperArm",
+      "offset": [
+       0.18558,
+       -0.18558,
+       -0.0
+      ]
+     },
+     {
+      "bone": "RightUpperArm",
+      "offset": [
+       -0.18558,
+       -0.18558,
+       -0.0
+      ]
+     }
+    ],
+    "radius": 0.3149,
+    "regions": [
+     "upper_arms_top",
+     "upper_arms_low",
+     "forearms"
+    ]
+   },
+   {
+    "id": "hands",
+    "label": "Hands",
+    "category": "body",
+    "about": "The fingers and the wrists.",
+    "anchors": [
+     {
+      "bone": "LeftHand",
+      "offset": [
+       0.03791,
+       -0.04213,
+       0.0043
+      ]
+     },
+     {
+      "bone": "RightHand",
+      "offset": [
+       -0.03791,
+       -0.04213,
+       0.0043
+      ]
+     }
+    ],
+    "radius": 0.0747,
+    "regions": [
+     "hands"
+    ]
+   },
+   {
+    "id": "legs",
+    "label": "Legs",
+    "category": "body",
+    "about": "Each leg's muscle and fat.",
+    "anchors": [
+     {
+      "bone": "LeftUpperLeg",
+      "offset": [
+       0.04525,
+       -0.42845,
+       0.01138
+      ]
+     },
+     {
+      "bone": "RightUpperLeg",
+      "offset": [
+       -0.04525,
+       -0.42845,
+       0.01138
+      ]
+     }
+    ],
+    "radius": 0.5172,
+    "regions": [
+     "thighs_low",
+     "shins_top",
+     "shins_low"
+    ]
+   },
+   {
+    "id": "feet",
+    "label": "Feet",
+    "category": "body",
+    "about": "Each foot's width, length and ankle.",
+    "anchors": [
+     {
+      "bone": "LeftFoot",
+      "offset": [
+       0.00204,
+       -0.02517,
+       0.06347
+      ]
+     },
+     {
+      "bone": "RightFoot",
+      "offset": [
+       -0.00204,
+       -0.02517,
+       0.06347
+      ]
+     }
+    ],
+    "radius": 0.082,
+    "regions": [
+     "feet"
+    ]
+   }
+  ]
+ },
  "frame_bones": {
   "Hips": [
    0.0,
@@ -6324,7 +9818,11 @@
     0.00558,
     -0.00354
    ]
-  }
+  },
+  "Bust_Size_Up": {},
+  "Bust_Firmness_Up": {},
+  "Bust_Size_Down": {},
+  "Bust_Firmness_Down": {}
  },
  "skins": {
   "choices": [

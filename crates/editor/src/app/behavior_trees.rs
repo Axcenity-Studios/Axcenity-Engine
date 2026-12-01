@@ -4,8 +4,10 @@
 
 use axcenity_blocks::behavior_tree::{BEHAVIOR_TREE_SUFFIX, behavior_tree_path, is_behavior_tree};
 
+use super::openers::Editor;
 use super::*;
 use crate::behavior_tree::{SelectedAgent, TreeAction, TreeScene};
+use crate::opener::{Create, Picked};
 
 /// The NavigationAgent `id` is, or the one in it (a Model or part), or
 /// beside it (a part of an agent's Model).
@@ -95,6 +97,20 @@ impl EditorApp {
         let actions = self.behavior.show(ui, &scene);
         for action in actions {
             self.behavior_tree_action(action, agent.as_ref());
+        }
+        let open = self.behavior.current().map(str::to_owned);
+        self.note_opened(Editor::BehaviorTree, 0, open.clone());
+        if open.is_none() {
+            let creates = [Create::new(
+                icons::PLUS,
+                "New tree",
+                "A new behavior tree, run by the selected NavigationAgent if it has none",
+            )];
+            match self.opener(ui, Editor::BehaviorTree, &files, &creates) {
+                Some(Picked::Open(path)) => self.open_behavior_tree(&path),
+                Some(Picked::Create(_)) => self.new_behavior_tree(agent.as_ref()),
+                None => {}
+            }
         }
     }
 

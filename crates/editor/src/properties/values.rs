@@ -177,6 +177,8 @@ pub(super) fn value_edit(ui: &mut egui::Ui, name: &str, value: Value) -> Option<
             })
             .map(|insets| Value::String(insets.to_owned()))
         }
+        // A UI kit theme: typed (a project's own) or picked from the presets.
+        Value::String(text) if name == "Theme" => theme_control(ui, text).map(Value::String),
         Value::String(text) if name == "ScaleMode" => {
             let current = ["Fit", "Scale"]
                 .into_iter()
@@ -212,12 +214,12 @@ pub(super) fn value_edit(ui: &mut egui::Ui, name: &str, value: Value) -> Option<
             choice_control(ui, name, current, choices, |choice| choice)
                 .map(|choice| Value::String(choice.to_owned()))
         }
-        // A Slider's or ProgressBar's way, and a Toggle's look.
-        Value::String(text) if name == "Orientation" || name == "Style" => {
-            let choices: &[&'static str] = if name == "Orientation" {
-                &["Horizontal", "Vertical"]
-            } else {
-                &["Switch", "Checkbox"]
+        // A Slider's or ProgressBar's way, a ProgressBar's shape and a Toggle's look.
+        Value::String(text) if matches!(name, "Orientation" | "Style" | "Shape") => {
+            let choices: &[&'static str] = match name {
+                "Orientation" => &["Horizontal", "Vertical"],
+                "Shape" => &["Bar", "Ring"],
+                _ => &["Switch", "Checkbox"],
             };
             // What the layout makes of anything else: the first.
             let current = choices
@@ -551,6 +553,38 @@ pub(crate) fn color_control(ui: &mut egui::Ui, color: Color3) -> Option<Color3> 
 }
 
 /// A dropdown to pick one item of an enum such as `Material`.
+/// A UI container's `Theme`: a box to type a project's own theme in, and a
+/// menu of the UI kit's presets (each with what it's like).
+fn theme_control(ui: &mut egui::Ui, mut text: String) -> Option<String> {
+    let mut changed = None;
+    ui.horizontal(|ui| {
+        let typed = ui.add(
+            egui::TextEdit::singleline(&mut text)
+                .hint_text("None")
+                .desired_width(110.0),
+        );
+        if typed.changed() {
+            changed = Some(text.clone());
+        }
+        ui.menu_button(crate::theme::icons::CARET_DOWN, |ui| {
+            if ui.button("None").clicked() {
+                changed = Some(String::new());
+                ui.close();
+            }
+            for theme in axcenity_ui::kit::THEMES {
+                let button = ui.selectable_label(text.eq_ignore_ascii_case(theme.name), theme.name);
+                if button.on_hover_text(theme.about).clicked() {
+                    changed = Some(theme.name.to_owned());
+                    ui.close();
+                }
+            }
+        })
+        .response
+        .on_hover_text("UI kit themes");
+    });
+    changed
+}
+
 pub(super) fn choice_control<T: Copy + PartialEq>(
     ui: &mut egui::Ui,
     name: &str,

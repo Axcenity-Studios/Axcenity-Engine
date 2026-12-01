@@ -5,9 +5,11 @@
 
 use axcenity_assets::{DATA_FOLDER, data_table_name, data_table_path, is_data_table};
 
+use super::openers::{Editor, unique_name};
 use super::*;
 use crate::asset_browser::AssetKind;
 use crate::data_table::{TableAction, TableScene};
+use crate::opener::{Create, Picked};
 
 /// Every data table file in the project's `assets/data` folder, sorted.
 pub(super) fn table_files(folder: &Path) -> Vec<String> {
@@ -54,6 +56,28 @@ impl EditorApp {
         self.hand_over_tables();
         for action in actions {
             self.data_table_action(action);
+        }
+        let open = self.data_tables.current().map(str::to_owned);
+        self.note_opened(Editor::DataTable, 0, open.clone());
+        if open.is_none() {
+            let creates = [Create::new(
+                icons::PLUS,
+                "New table",
+                "A new data table in assets/data, opened here",
+            )];
+            match self.opener(ui, Editor::DataTable, &files, &creates) {
+                Some(Picked::Open(path)) => self.open_data_table(&path),
+                Some(Picked::Create(_)) => {
+                    let folder = self.project.as_ref().map(|project| project.folder.clone());
+                    let name = unique_name("Table", |name| {
+                        let path = data_table_path(name);
+                        folder.as_ref().is_some_and(|f| f.join(&path).exists())
+                            || self.data_tables.document(&path).is_some()
+                    });
+                    self.new_data_table(&name);
+                }
+                None => {}
+            }
         }
     }
 

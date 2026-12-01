@@ -114,6 +114,12 @@ The choices of `Enum.MotionBlur`.
 
 Items: `Off`, `Low`, `High`
 
+## Enum.DisplayMode
+
+The choices of `Enum.DisplayMode`.
+
+Items: `Windowed`, `Fullscreen`, `Borderless`
+
 ## Enum.UserInputType
 
 The choices of `Enum.UserInputType`.

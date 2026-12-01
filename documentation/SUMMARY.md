@@ -63,6 +63,7 @@
 * [Animation](reference/animation.md)
 * [Audio](reference/audio.md)
 * [UI](reference/ui.md)
+* [UI kit: themes and components](reference/ui-kit.md)
 * [Multiplayer and networking](reference/networking.md)
 
 ## Assets and projects
@@ -265,6 +266,7 @@
     * [GuiService](api/types/GuiService.md)
     * [UserGameSettings](api/types/UserGameSettings.md)
     * [Tween](api/types/Tween.md)
+    * [ProgressTracker](api/types/ProgressTracker.md)
     * [TweenInfo](api/types/TweenInfo.md)
     * [InputObject](api/types/InputObject.md)
     * [RaycastResult](api/types/RaycastResult.md)

@@ -175,8 +175,21 @@ def base_manifest(data):
         parameters.append({"id": pid, "label": label, "group": "proportions", "range": list(span),
                            "default": 1, "level": level, "about": about,
                            "attributes": [{"attribute": attribute, "from": list(span)}]})
+    # The bust's size and firmness, MakeHuman's macro controls (`build.SHAPES`).
+    for pid, label, stem, level, about in (
+            ("bust_size", "Bust size", "Bust_Size", "quick", "The breasts' size, from small to full."),
+            ("bust_firmness", "Bust firmness", "Bust_Firmness", "detailed", "How the breasts sit, from soft to firm.")):
+        if f"{stem}_Up" in shapes and f"{stem}_Down" in shapes:
+            parameters.append({"id": pid, "label": label, "group": "bust", "range": [-1, 1], "level": level,
+                               "random": [-0.3, 0.3], "about": about,
+                               "shapes": [{"shape": f"{stem}_Down", "from": [0, -1], "to": [0, 1]},
+                                          {"shape": f"{stem}_Up", "from": [0, 1]}]})
     face = data.get("face", {})
-    for spec in face.get("parameters", []):
+    # The body's sliders past its build (`body.py`), then the face's: both
+    # drive MakeHuman's targets as shapes the same way.
+    body = data.get("body", {})
+    for spec, section in ([(spec, body) for spec in body.get("parameters", [])]
+                          + [(spec, face) for spec in face.get("parameters", [])]):
         low, high = spec.get("low"), spec.get("high")
         p = {"id": spec["id"], "label": spec["label"], "group": spec["group"],
              "range": [-1 if low else 0, 1 if high else 0], "level": spec.get("level", "detailed"),
@@ -189,7 +202,7 @@ def base_manifest(data):
             if shape:
                 p["shapes"].append({"shape": shape, **span})
                 bones += [{"bone": bone, **span, "offset": offset}
-                          for bone, offset in sorted(face.get("bones", {}).get(shape, {}).items())]
+                          for bone, offset in sorted(section.get("bones", {}).get(shape, {}).items())]
         if bones:
             p["bones"] = bones
         parameters.append(p)
@@ -221,7 +234,7 @@ def base_manifest(data):
         "model": {"file": PARTS_FILE, "body": f"{ARMATURE}/Body", "parts": parts, "regions_map": REGIONS_MAP},
         "skeleton": {"convention": "humanoid", "height": 1.75, "pose": "a-pose-45",
                      "added_bones": data["added_bones"]},
-        "groups": GROUPS + [g for g in FACE_GROUPS + [SKIN_GROUP]
+        "groups": GROUPS + [g for g in body.get("groups", []) + FACE_GROUPS + [SKIN_GROUP]
                             if any(p["group"] == g["id"] for p in parameters)],
         "parameters": parameters,
         "corners": corners(shapes, data.get("corner_bones")),
@@ -235,7 +248,8 @@ def base_manifest(data):
         "face": {"profile": "axcenity", "eye_bones": ["LeftEye", "RightEye"], "jaw_bone": "Jaw"},
         "defaults": {"items": MALE_WEARS},
         **({"material_maps": skins["maps"]} if skins.get("maps") else {}),
-        **({"features": face["features"]} if face.get("features") else {}),
+        **({"features": body.get("features", []) + face.get("features", [])}
+           if body.get("features") or face.get("features") else {}),
         **({"handles": face["handles"]} if face.get("handles") else {}),
     }
 

@@ -66,10 +66,16 @@ fn udim2(xs: f32, xo: f32, ys: f32, yo: f32) -> Value {
 /// A ScreenGui with a titled inventory of 10 rows of 10 slots, each slot an
 /// icon, a count, a name and a Use button: 513 UI Instances, 499 of them
 /// shown (empty slots hide their button).
-fn inventory() -> (World, Vec<InstanceId>) {
+/// The inventory in a ScreenGui with `theme` (empty for none).
+fn inventory(theme: &str) -> (World, Vec<InstanceId>) {
     let mut world = World::new();
     let workspace = world.workspace();
-    let gui = child(&mut world, workspace, ClassName::ScreenGui, &[]);
+    let gui = child(
+        &mut world,
+        workspace,
+        ClassName::ScreenGui,
+        &[("Theme", text(theme))],
+    );
     let panel = child(
         &mut world,
         gui,
@@ -179,7 +185,19 @@ fn median_ms(mut frame: impl FnMut(usize) -> Duration) -> f64 {
 #[test]
 #[ignore = "benchmark: run with --release -- --ignored --nocapture"]
 fn bench_inventory_500_elements() {
-    let (world, slots) = inventory();
+    bench("bench_inventory_500_elements", "");
+}
+
+/// The same GUI with a UI kit Theme, so every element is matched against
+/// the kit's rules too (none of which it uses): the kit's cost.
+#[test]
+#[ignore = "benchmark: run with --release -- --ignored --nocapture"]
+fn bench_inventory_500_elements_themed() {
+    bench("bench_inventory_500_elements_themed", "Axcenity");
+}
+
+fn bench(name: &str, theme: &str) {
+    let (world, slots) = inventory(theme);
     let (sheet, warnings) = parse_stylesheet("inventory.css", STYLESHEET);
     assert!(warnings.is_empty(), "{warnings:?}");
     let sheets = [sheet];
@@ -244,7 +262,7 @@ fn bench_inventory_500_elements() {
     });
 
     println!(
-        "bench_inventory_500_elements: {} elements, layout_ui {one_pass:.3} ms, \
+        "{name}: {} elements, layout_ui {one_pass:.3} ms, \
          UiInteraction::layout (player frame) {interactive:.3} ms, \
          hit_layout + layout (editor Play frame) {editor:.3} ms",
         layout.elements.len()
