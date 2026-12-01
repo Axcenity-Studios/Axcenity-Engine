@@ -23,7 +23,7 @@ use axcenity_terrain::brush::{
 use axcenity_terrain::erosion::{self, HydraulicSettings, Scale};
 use axcenity_terrain::files;
 use axcenity_terrain::generate::{self, GeneratorSettings, Preset, Target};
-use axcenity_terrain::job::Job;
+use axcenity_terrain::job::{Job, JobPoll};
 use axcenity_terrain::materials::{self, MaterialRules};
 
 use super::*;
