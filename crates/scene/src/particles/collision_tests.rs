@@ -145,7 +145,7 @@ fn a_bouncy_particle_bounces_back_up_and_lifetime_loss_shortens_its_life() {
     let mut particles = Particles::new();
     particles.emit(&world, emitter, 1);
     let life = particles.emitters[&emitter].particles[0].life;
-    // 10 studs down at 20 a second: it lands at about half a second.
+    // 10 units down at 20 a second: it lands at about half a second.
     for _ in 0..40 {
         particles.update_against(&world, 1.0 / 60.0, &mut floor(&mut Vec::new()));
     }

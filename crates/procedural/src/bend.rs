@@ -7,7 +7,7 @@
 //! the curve runs along the middle of the bottom of each piece. A whole
 //! number of pieces fills the curve, each stretched a little to fit, and
 //! where two meet both take the curve's frame at the same distance, so
-//! there's no gap. Each piece is first cut across into slices about a stud
+//! there's no gap. Each piece is first cut across into slices about a unit
 //! long, so a long straight face (a box's side) bends with the curve too.
 
 use axcenity_assets::{Model, Primitive};
@@ -20,7 +20,7 @@ use crate::v3;
 pub const MAX_PIECES: usize = 1000;
 /// Cuts across one piece, at most.
 const MAX_SLICES: usize = 64;
-/// Studs of curve in a slice, at most (fewer when there'd be too many).
+/// Units of curve in a slice, at most (fewer when there'd be too many).
 const SLICE_LENGTH: f32 = 1.0;
 
 /// One bent piece: its model, fitted as a loaded one is, and where the
@@ -41,7 +41,7 @@ pub fn frame(curve: &SplineCurve, distance: f32) -> (Vec3, Vec3, Vec3, Vec3) {
     (point, right, up, forward)
 }
 
-/// How many pieces of `length` studs fill `curve` (at least one).
+/// How many pieces of `length` units fill `curve` (at least one).
 pub fn piece_count(curve: &SplineCurve, length: f32) -> usize {
     let length = if length > 0.01 { length } else { 1.0 };
     ((curve.length() / length).round() as usize).clamp(1, MAX_PIECES)
@@ -67,7 +67,7 @@ impl Corner {
 }
 
 /// `source` bent along `curve` as pieces of `size` (width, height and
-/// length in studs). None with no curve to follow.
+/// length in units). None with no curve to follow.
 pub fn bend(curve: &SplineCurve, source: &Model, size: Vec3) -> Vec<Piece> {
     let total = curve.length();
     if total <= 0.0 {

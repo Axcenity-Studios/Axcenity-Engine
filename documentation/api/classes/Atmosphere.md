@@ -20,7 +20,7 @@ It also has every member of [Instance](Instance.md).
 Atmosphere.Density: number
 ```
 
-How thick the air is, from 0 (none: a black sky and a white sun, and no fog) to 1. 0.395 is Earth's: its fog hides half of what's 500 studs away at ground level.
+How thick the air is, from 0 (none: a black sky and a white sun, and no fog) to 1. 0.395 is Earth's: its fog hides half of what's 500 units away at ground level.
 
 #### Offset
 
@@ -28,7 +28,7 @@ How thick the air is, from 0 (none: a black sky and a white sun, and no fog) to 
 Atmosphere.Offset: number
 ```
 
-How high above the ground the sky is seen from, from 0 to 1 (one height of the air up, where the sky above darkens). The fog is thickest at the bottom of the air and thins with height, every 50 studs by about a third; Offset lifts the world above that bottom (by 250 studs at 1), so the fog thins.
+How high above the ground the sky is seen from, from 0 to 1 (one height of the air up, where the sky above darkens). The fog is thickest at the bottom of the air and thins with height, every 50 units by about a third; Offset lifts the world above that bottom (by 250 units at 1), so the fog thins.
 
 #### Color
 
@@ -90,7 +90,7 @@ How many times thicker the height fog is than Density and Haze make it, from 0 (
 Atmosphere.FogHeight: number
 ```
 
-The height in studs (world Y) at and below which the fog is thickest; above it, it thins by FogFalloff. Offset lowers it further, by up to 250 studs. 0 by default.
+The height in units (world Y) at and below which the fog is thickest; above it, it thins by FogFalloff. Offset lowers it further, by up to 250 units. 0 by default.
 
 #### FogFalloff
 
@@ -98,7 +98,7 @@ The height in studs (world Y) at and below which the fog is thickest; above it, 
 Atmosphere.FogFalloff: number
 ```
 
-How many studs above FogHeight the fog thins by about two thirds (e): small values keep it low to the ground as a mist, large ones spread it up the sky. 50 by default, at least 0.1.
+How many units above FogHeight the fog thins by about two thirds (e): small values keep it low to the ground as a mist, large ones spread it up the sky. 50 by default, at least 0.1.
 
 #### FogStart
 
@@ -106,5 +106,5 @@ How many studs above FogHeight the fog thins by about two thirds (e): small valu
 Atmosphere.FogStart: number
 ```
 
-How many studs from the camera the fog starts: nearer is clear of it, so the foreground keeps its contrast. 0 by default.
+How many units from the camera the fog starts: nearer is clear of it, so the foreground keeps its contrast. 0 by default.
 

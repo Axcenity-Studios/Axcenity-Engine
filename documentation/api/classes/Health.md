@@ -60,7 +60,7 @@ If true, TakeDamage, DamageZones and falls do nothing to it. Heal still heals.
 Health.FallDamage: boolean
 ```
 
-If true, the character controller in its Model loses health when it lands faster than FallDamageThreshold: FallDamageScale for each stud a second over it. Off by default.
+If true, the character controller in its Model loses health when it lands faster than FallDamageThreshold: FallDamageScale for each unit a second over it. Off by default.
 
 #### FallDamageThreshold
 
@@ -68,7 +68,7 @@ If true, the character controller in its Model loses health when it lands faster
 Health.FallDamageThreshold: number
 ```
 
-Studs a second a character can land at without damage. At the default Gravity, 60 is a fall of about 9 studs; a jump lands at about 53.
+Units a second a character can land at without damage. At the default Gravity, 60 is a fall of about 9 units; a jump lands at about 53.
 
 #### FallDamageScale
 
@@ -76,7 +76,7 @@ Studs a second a character can land at without damage. At the default Gravity, 6
 Health.FallDamageScale: number
 ```
 
-Health lost for each stud a second a landing is over FallDamageThreshold.
+Health lost for each unit a second a landing is over FallDamageThreshold.
 
 #### DisplayName
 
@@ -92,7 +92,7 @@ The name a game shows over the character. Empty is the Model's Name. A Humanoid'
 Health.HealthDisplayDistance: number
 ```
 
-How far away, in studs, a game shows the character's health over it; 0 never. A Humanoid's HealthDisplayDistance is this.
+How far away, in units, a game shows the character's health over it; 0 never. A Humanoid's HealthDisplayDistance is this.
 
 ### Events
 

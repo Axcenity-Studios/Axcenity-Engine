@@ -13,7 +13,7 @@ use axcenity_core::Vector3;
 use axcenity_render::Camera;
 use axcenity_render::glam::Vec3;
 
-/// The flying speed a new camera starts with, in studs per second.
+/// The flying speed a new camera starts with, in units per second.
 const DEFAULT_SPEED: f32 = 20.0;
 /// The slowest and fastest flying speeds `change_speed` allows.
 const MIN_SPEED: f32 = 1.0;
@@ -50,9 +50,9 @@ pub struct FlyCamera {
     yaw: f32,
     /// Look up (positive) and down, in radians.
     pitch: f32,
-    /// How far in front of the camera its focus point is, in studs.
+    /// How far in front of the camera its focus point is, in units.
     focus_distance: f32,
-    /// Flying speed in studs per second (before Shift slows it down).
+    /// Flying speed in units per second (before Shift slows it down).
     speed: f32,
 }
 
@@ -69,7 +69,7 @@ impl FlyCamera {
         }
     }
 
-    /// The direction the camera looks in, one stud long.
+    /// The direction the camera looks in, one unit long.
     pub fn forward(&self) -> Vec3 {
         let (sin_yaw, cos_yaw) = self.yaw.sin_cos();
         let (sin_pitch, cos_pitch) = self.pitch.sin_cos();
@@ -110,7 +110,7 @@ impl FlyCamera {
     /// movement in pixels across a view `view_height` pixels tall. Things at
     /// the focus point follow the mouse exactly.
     pub fn pan(&mut self, dx: f32, dy: f32, view_height: f32) {
-        // How many studs one pixel covers at the focus distance.
+        // How many units one pixel covers at the focus distance.
         let visible_height = 2.0 * self.focus_distance * (FOV_Y_DEGREES.to_radians() / 2.0).tan();
         let studs_per_pixel = visible_height / view_height.max(1.0);
         self.position += (self.up() * dy - self.right() * dx) * studs_per_pixel;
@@ -126,7 +126,7 @@ impl FlyCamera {
         self.focus_distance -= travel;
     }
 
-    /// Flying speed in studs per second.
+    /// Flying speed in units per second.
     pub fn speed(&self) -> f32 {
         self.speed
     }
@@ -138,7 +138,7 @@ impl FlyCamera {
         self.set_speed(self.speed * SPEED_STEP.powf(steps));
     }
 
-    /// Sets the flying speed in studs per second, kept between `MIN_SPEED`
+    /// Sets the flying speed in units per second, kept between `MIN_SPEED`
     /// and `MAX_SPEED`.
     pub fn set_speed(&mut self, speed: f32) {
         self.speed = speed.clamp(MIN_SPEED, MAX_SPEED);

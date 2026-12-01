@@ -98,7 +98,7 @@ fn a_table_of_five_welded_parts_falls_and_lands_as_one_piece() {
 
     run(&mut physics, &mut world, 3.0);
     // It stands on its four legs: their bottoms on the floor, the top
-    // 3 studs up.
+    // 3 units up.
     for &leg in &parts[1..] {
         let at = property(&world, leg, "Position");
         assert!((at.y - 1.5).abs() < 0.05, "a leg is at {at:?}");

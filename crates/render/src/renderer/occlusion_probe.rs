@@ -274,7 +274,7 @@ mod tests {
         }
     }
 
-    /// A wall's depth across the whole image, `at` studs from the camera.
+    /// A wall's depth across the whole image, `at` units from the camera.
     fn wall(at: f32) -> DepthImage {
         let view_proj = camera_view_projection(&camera(), 1.0);
         let clip = view_proj * Vec4::new(0.0, 0.0, 10.0 - at, 1.0);

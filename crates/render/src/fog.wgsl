@@ -16,28 +16,28 @@
 // The distance haze's light around the horizon (`air`) is read the same
 // way, through `fog_air(i)`.
 
-// How far away the sky is taken to be, in studs. Must match
+// How far away the sky is taken to be, in units. Must match
 // `Fog::SKY_DISTANCE` in draw_list.rs.
 const FOG_SKY_DISTANCE: f32 = 5000.0;
 
 struct Fog {
     // rgb: the fog's own light, w: 1 while any fog is drawn.
     color: vec4<f32>,
-    // x: where distance fog starts, y: where it's whole, in studs (y is
+    // x: where distance fog starts, y: where it's whole, in units (y is
     // huge without it), z: how much of the lamps' light height fog
     // scatters (the share of the sun's in `sun`), w: 1 while the volumetric
     // fog scatters height fog's own light within its reach, by how open the
     // air is there, in place of this.
     distance: vec4<f32>,
-    // x: how much light height fog takes away per stud at and below its
-    // height (0 without it), y: that height, z: how many studs above it the
+    // x: how much light height fog takes away per unit at and below its
+    // height (0 without it), y: that height, z: how many units above it the
     // fog thins by e, w: how far the volumetric fog reaches (0 while it's
     // off), within which it scatters the sun's light in place of this.
     height: vec4<f32>,
     // rgb: the sun's light the height fog scatters, w: how much of it goes
     // forward (Henyey-Greenstein g).
     sun: vec4<f32>,
-    // xyz: toward the sun, w: how many studs from the camera height fog
+    // xyz: toward the sun, w: how many units from the camera height fog
     // starts (the way nearer is clear of it).
     sun_direction: vec4<f32>,
     // x: how many of `dust` are drawn, y: where the ray traced air (LE3,
@@ -52,7 +52,7 @@ struct Fog {
     // The distance haze (aerial perspective, RP6): the sky just above the
     // horizon each eighth of the way round from +X toward +Z (rgb)...
     air: array<vec4<f32>, AIR_DIRECTIONS>,
-    // ...and how much of each color the air takes away per stud, w: 1 while
+    // ...and how much of each color the air takes away per unit, w: 1 while
     // it's drawn (with an atmosphere, fog or none).
     air_extinction: vec4<f32>,
 }
@@ -67,9 +67,9 @@ const MAX_DUST: u32 = 8u;
 
 // One box of dust. Must match `DustRaw` in renderer/fog.rs.
 struct DustBox {
-    // x: how much light it takes away per stud inside (0 for none), y: how
-    // much of its light goes forward (g), z: the studs over which it thins
-    // to none across the box's faces, w: the studs above its bottom over
+    // x: how much light it takes away per unit inside (0 for none), y: how
+    // much of its light goes forward (g), z: the units over which it thins
+    // to none across the box's faces, w: the units above its bottom over
     // which it thins by e (0: the same all the way up).
     params: vec4<f32>,
     // rgb: how much of the light it takes away it scatters, w: 1 for an
@@ -81,7 +81,7 @@ struct DustBox {
     // rgb: the sky's light it scatters with nothing in the way, where the
     // volumetric fog (which lights it by the light around it) doesn't reach.
     ambient: vec4<f32>,
-    // The rows of the world to the box's own space (studs, its middle at
+    // The rows of the world to the box's own space (units, its middle at
     // 0), and xyz: half its size.
     x: vec4<f32>,
     y: vec4<f32>,
@@ -120,7 +120,7 @@ fn dust_share(b: DustBox, p: vec3<f32>) -> f32 {
 
 // The air of the boxes at a point.
 struct DustAt {
-    // How much light the boxes take away per stud.
+    // How much light the boxes take away per unit.
     density: f32,
     // How much of the world's own fog is left (interiors clear it).
     keep: f32,
@@ -160,7 +160,7 @@ fn dust_at(fog: Fog, p: vec3<f32>, dir: vec3<f32>) -> DustAt {
 }
 
 // Where the way from `eye` along `dir` (normalized) enters and leaves box
-// `b`, in studs along it, up to `distance` (x > y: it misses).
+// `b`, in units along it, up to `distance` (x > y: it misses).
 fn dust_span(b: DustBox, eye: vec3<f32>, dir: vec3<f32>, distance: f32) -> vec2<f32> {
     let start = dust_local(b, eye);
     let way = vec3<f32>(dot(b.x.xyz, dir), dot(b.y.xyz, dir), dot(b.z.xyz, dir));
@@ -197,7 +197,7 @@ fn fog_column(fog: Fog, y: f32) -> f32 {
     return min(y, base) + falloff * (1.0 - exp(-max(y - base, 0.0) / falloff));
 }
 
-// How much of the light from `distance` studs along `dir` (normalized)
+// How much of the light from `distance` units along `dir` (normalized)
 // from `eye` gets through the fog: 1 in clear air, toward 0 in thick fog.
 fn fog_transmittance(fog: Fog, eye: vec3<f32>, dir: vec3<f32>, distance: f32) -> f32 {
     var through = 1.0;
@@ -254,7 +254,7 @@ fn air_light(dir: vec3<f32>) -> vec3<f32> {
     return mix(fog_air(first), fog_air(second), turn - below);
 }
 
-// Aerial perspective (RP6): the light from `distance` studs along `dir`
+// Aerial perspective (RP6): the light from `distance` units along `dir`
 // that the air between takes away, each color by its own amount (blue
 // most), made up by the air's own light, which a long way through it is
 // the sky just above the horizon that way. So far things turn bluer and
@@ -268,7 +268,7 @@ fn air_hazed(fog: Fog, dir: vec3<f32>, distance: f32, color: vec3<f32>) -> vec3<
     return color * through + air_light(dir) * (1.0 - through);
 }
 
-// `fogged` for what's `distance` studs along `dir` (normalized) from `eye`.
+// `fogged` for what's `distance` units along `dir` (normalized) from `eye`.
 fn fogged_along(fog: Fog, eye: vec3<f32>, dir: vec3<f32>, distance: f32, color: vec3<f32>) -> vec3<f32> {
     if fog.color.w == 0.0 {
         return color;

@@ -4,7 +4,7 @@ How a part breaks into pieces (Phase 42): cutting them in the editor (`mesh_edit
 
 ## The Fracture
 
-A `Fracture` inside a Part or MeshPart. Its settings: `Pieces` (12), `Seed` (0), `Pattern` (`FracturePattern.Uniform` or `Impact`), `InteriorMaterial` (Plastic), `Threshold` (60 studs/s), `DebrisLifetime` (5 s; 0 keeps the pieces) and `PiecesId`, the file Generate wrote. It fires `Shattered`; scripts call `fracture:Shatter(point?, force?)`.
+A `Fracture` inside a Part or MeshPart. Its settings: `Pieces` (12), `Seed` (0), `Pattern` (`FracturePattern.Uniform` or `Impact`), `InteriorMaterial` (Plastic), `Threshold` (60 units/s), `DebrisLifetime` (5 s; 0 keeps the pieces) and `PiecesId`, the file Generate wrote. It fires `Shattered`; scripts call `fracture:Shatter(point?, force?)`.
 
 ## Generate (`mesh_edit`)
 

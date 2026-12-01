@@ -36,7 +36,7 @@ The model's glTF or FBX file, inside the project folder, such as "assets/models/
 UnionOperation.Position: Vector3
 ```
 
-Where the center of the model's box is, in studs. Setting it on an unanchored part teleports it and stops it moving.
+Where the center of the model's box is, in units. Setting it on an unanchored part teleports it and stops it moving.
 
 #### Orientation
 
@@ -52,7 +52,7 @@ Rotation in degrees around X, Y and Z, applied Z first, then X, then Y.
 UnionOperation.Size: Vector3
 ```
 
-The size of the model's box in studs along X, Y and Z. The model stretches to fill it.
+The size of the model's box in units along X, Y and Z. The model stretches to fill it.
 
 #### PivotOffset
 
@@ -164,7 +164,7 @@ Its own density, friction, elasticity and their weights (`PhysicalProperties.new
 UnionOperation.AssemblyLinearVelocity: Vector3
 ```
 
-How fast the part moves, in studs a second. Physics updates it as the part moves; setting it throws the part. Anchored parts don't move.
+How fast the part moves, in units a second. Physics updates it as the part moves; setting it throws the part. Anchored parts don't move.
 
 #### AssemblyAngularVelocity
 
@@ -344,7 +344,7 @@ Scripts only: the Player whose device simulates this part's assembly now, or nil
 UnionOperation:SetNetworkOwnershipAuto(): ()
 ```
 
-Scripts only: the engine chooses who simulates this part's assembly: the player driving a VehicleSeat in it, else the nearest player within 40 studs, else the server. Scripts only.
+Scripts only: the engine chooses who simulates this part's assembly: the player driving a VehicleSeat in it, else the nearest player within 40 units, else the server. Scripts only.
 
 #### GetNetworkOwnershipAuto
 

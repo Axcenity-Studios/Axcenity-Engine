@@ -44,7 +44,7 @@ use crate::draw_list::DrawItem;
 /// its hold on its items with it.
 const FORGET_AFTER: u64 = 120;
 
-/// A margin, in studs, kept from each distance a run's ball is tested
+/// A margin, in units, kept from each distance a run's ball is tested
 /// against: the ball's bounds and each item's own distance are worked out
 /// in different orders, so they may round apart.
 const MARGIN: f32 = 1.0 / 64.0;

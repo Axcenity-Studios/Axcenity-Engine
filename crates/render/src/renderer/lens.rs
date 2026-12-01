@@ -30,7 +30,7 @@ pub(super) const MAX_BLUR: f32 = 1.0 / 72.0;
 pub(super) struct DepthOfFieldUniform {
     /// Turns clip space back to view space.
     inv_projection: [[f32; 4]; 4],
-    /// Focus distance and in-focus radius in studs, then near and far
+    /// Focus distance and in-focus radius in units, then near and far
     /// intensity.
     focus: [f32; 4],
     /// The widest blur in the scene's pixels, samples per pixel, then unused.

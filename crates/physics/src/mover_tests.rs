@@ -76,7 +76,7 @@ fn tilt(world: &World, id: InstanceId) -> f32 {
     up.dot(Vec3::Y).clamp(-1.0, 1.0).acos().to_degrees()
 }
 
-/// A loose 2-stud block at `at` with an AlignPosition on its middle going
+/// A loose 2-unit block at `at` with an AlignPosition on its middle going
 /// to `Position` (OneAttachment). Returns the block and the align.
 fn aligned_block(world: &mut World, at: Vector3) -> (InstanceId, InstanceId) {
     let block = part(world, at, v(2.0, 2.0, 2.0), false);
@@ -107,7 +107,7 @@ fn an_align_position_follows_a_moving_target_smoothly() {
     set(&mut world, align, "Attachment1", Value::Instance(Some(a1)));
     let mut physics = Physics::new();
 
-    // It flies 6 studs to the target without falling or overshooting.
+    // It flies 6 units to the target without falling or overshooting.
     let mut closest = f32::MAX;
     for _ in 0..60 {
         physics.step(&mut world, 1.0 / 60.0);
@@ -118,7 +118,7 @@ fn an_align_position_follows_a_moving_target_smoothly() {
     assert!(closest > -0.01, "it overshot to {closest}");
     assert!(vector(&world, block, "Position").z < 0.1);
 
-    // Then the target moves in a circle at 3 studs a second.
+    // Then the target moves in a circle at 3 units a second.
     let mut last = vector(&world, block, "AssemblyLinearVelocity");
     let mut roughest: f32 = 0.0;
     let mut farthest: f32 = 0.0;
@@ -132,10 +132,10 @@ fn an_align_position_follows_a_moving_target_smoothly() {
         last = speed;
         farthest = farthest.max(distance(vector(&world, block, "Position"), goal));
     }
-    // Its speed never jumps (studs a second, from one step to the next)...
+    // Its speed never jumps (units a second, from one step to the next)...
     assert!(roughest < 0.3, "its speed jumped by {roughest}");
     // ...and it stays close behind the target.
-    assert!(farthest < 0.6, "it fell {farthest} studs behind");
+    assert!(farthest < 0.6, "it fell {farthest} units behind");
 
     // When the target stops, it closes the gap and stays there.
     run(&mut physics, &mut world, 1.0);
@@ -165,7 +165,7 @@ fn an_align_position_reaches_its_target_faster_with_higher_responsiveness() {
     // Both hold still in the air where they are.
     assert!((vector(&world, slow, "Position").y - 10.0).abs() < 0.01);
 
-    // Both targets jump 8 studs up.
+    // Both targets jump 8 units up.
     for (align, x) in [(slow_align, 0.0), (fast_align, 20.0)] {
         set(
             &mut world,
@@ -341,7 +341,7 @@ fn an_align_orientation_keeps_a_drone_level_while_linear_velocity_flies_it_forwa
     // It levels out from its tilt within a second.
     run(&mut physics, &mut world, 1.0);
     assert!(tilt(&world, level) < 1.0, "{}", tilt(&world, level));
-    // Then it stays level while flying forward at 10 studs a second at
+    // Then it stays level while flying forward at 10 units a second at
     // the same height.
     let start = vector(&world, level, "Position");
     let mut worst: f32 = 0.0;
@@ -543,7 +543,7 @@ fn a_torque_turns_as_hard_every_step_and_stops_when_disabled() {
     );
     let mut physics = Physics::new();
     run(&mut physics, &mut world, 0.5);
-    // A 2-stud cube of density 1: mass 8, inertia 8 * (4 + 4) / 12 about Y.
+    // A 2-unit cube of density 1: mass 8, inertia 8 * (4 + 4) / 12 about Y.
     let inertia = 8.0 * 8.0 / 12.0;
     let expected = 50.0 / inertia * 0.5;
     let spin = vector(&world, block, "AssemblyAngularVelocity").y;

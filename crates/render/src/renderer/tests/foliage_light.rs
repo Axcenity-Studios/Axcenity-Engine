@@ -230,7 +230,7 @@ fn thing(mesh: Shape, size: Vec3, middle: Vec3, material: Material) -> DrawItem 
     }
 }
 
-/// A 6-stud crown of 900 leaf cards (0.6 studs across) 12 studs off.
+/// A 6-unit crown of 900 leaf cards (0.6 units across) 12 units off.
 fn crown(material: Material) -> DrawItem {
     thing(
         Shape::Mesh(Arc::new(Cards::crown(900, 0.05))),
@@ -304,7 +304,7 @@ fn a_crown_seen_from_below_glows_with_the_overcast_sky_coming_through() {
     assert!(through > barely * 1.3, "{through} against {barely}");
 }
 
-/// An upright card `height` studs tall standing at `foot`, facing the
+/// An upright card `height` units tall standing at `foot`, facing the
 /// camera level with its middle, the sky behind it: one blade of a tuft or
 /// one leaf of a plant, its item's box the plant's. Its linear green at
 /// 5%, 50% and 90% of its height.
@@ -422,7 +422,7 @@ fn a_leaf_gives_back_no_more_light_than_reaches_it() {
     assert!(pale <= white * 1.03, "{pale} against {white}");
 }
 
-/// A wide grey floor and `things` on it, seen from 6 studs off and 4 up.
+/// A wide grey floor and `things` on it, seen from 6 units off and 4 up.
 fn on_the_ground(things: Vec<DrawItem>) -> DrawList {
     let floor = thing(
         Shape::Block,
@@ -441,7 +441,7 @@ fn on_the_ground(things: Vec<DrawItem>) -> DrawList {
 
 const FOOT: Vec3 = Vec3::new(0.0, 0.0, -10.0);
 
-/// The floor's linear green `gaps` studs in front of whatever stands at
+/// The floor's linear green `gaps` units in front of whatever stands at
 /// `FOOT`, with ambient occlusion off and on.
 fn floor_in_front(
     device: &wgpu::Device,
@@ -471,9 +471,9 @@ fn small_things_standing_on_the_ground_darken_it_at_their_foot() {
         roughness: 1.0,
         ..Material::default()
     };
-    // A post a quarter of a stud thick (a barricade's leg, a tyre seen
-    // edge-on): darkest right at its foot, little a stud off. (Since RP1
-    // the occlusion reaches 4 studs, so a stud off is no longer untouched:
+    // A post a quarter of a unit thick (a barricade's leg, a tyre seen
+    // edge-on): darkest right at its foot, little a unit off. (Since RP1
+    // the occlusion reaches 4 units, so a unit off is no longer untouched:
     // the post really does hide a few percent of the sky there.)
     let post = thing(
         Shape::Block,
@@ -490,7 +490,7 @@ fn small_things_standing_on_the_ground_darken_it_at_their_foot() {
     );
     assert!(
         floor[2].1 > floor[2].0 * 0.92 && floor[2].1 > floor[1].1,
-        "a stud off, little: {floor:?}"
+        "a unit off, little: {floor:?}"
     );
 
     // A concrete barrier: the crease along its foot.
@@ -503,9 +503,9 @@ fn small_things_standing_on_the_ground_darken_it_at_their_foot() {
     let floor = floor_in_front(&device, &queue, barrier, &[0.55, 1.2]);
     eprintln!("in front of a barrier: {floor:?}");
     assert!(floor[0].1 < floor[0].0 * 0.6, "at its foot: {floor:?}");
-    // A stud and a bit off, the 1.2-stud barrier still stands 45° over
+    // A unit and a bit off, the 1.2-unit barrier still stands 45° over
     // a third of the sky (about 0.86 of it open, cosine-weighted): less
-    // dark than at its foot, but not untouched since RP1's 4-stud reach.
+    // dark than at its foot, but not untouched since RP1's 4-unit reach.
     assert!(
         floor[1].1 > floor[1].0 * 0.8 && floor[1].1 > floor[0].1 * 1.3,
         "further off, less: {floor:?}"
@@ -530,7 +530,7 @@ fn small_things_standing_on_the_ground_darken_it_at_their_foot() {
     );
 }
 
-/// The 6-stud crown of leaf cards (`crown`) beside the camera, with the sun
+/// The 6-unit crown of leaf cards (`crown`) beside the camera, with the sun
 /// right behind the camera, so some cards of a smooth leaf send its
 /// highlight straight back. `hangs` sways it from its top as a drape or
 /// hanging ivy does (`Sway::hanging`). Its linear green over its middle:

@@ -38,7 +38,7 @@ fn timed_device() -> Option<(wgpu::Device, wgpu::Queue)> {
 }
 
 /// The comparison scenes, each with the Blender reference's camera (6
-/// studs in front of a ball of radius 1, a 30° lens) and sun.
+/// units in front of a ball of radius 1, a 30° lens) and sun.
 pub(super) fn scenes() -> Vec<(&'static str, DrawList)> {
     let brown = [0.45, 0.3, 0.18];
     let blonde = [0.75, 0.6, 0.4];

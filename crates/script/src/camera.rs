@@ -32,7 +32,7 @@ const MAX_PITCH: f32 = 89.0;
 /// How far `Focus` is in front of a camera that has nothing to focus on.
 const FOCUS_DISTANCE: f32 = 10.0;
 /// How far one unit of shake intensity moves the camera at its strongest:
-/// studs, and degrees of turning.
+/// units, and degrees of turning.
 const SHAKE_STUDS: f32 = 0.25;
 const SHAKE_DEGREES: f32 = 1.0;
 
@@ -133,7 +133,7 @@ pub struct GameCamera {
     /// leaves it to the host.
     pub scripted: Option<CameraState>,
     pub field_of_view: f32,
-    /// The shake this frame: studs added to the position, and degrees to
+    /// The shake this frame: units added to the position, and degrees to
     /// the orientation.
     pub shake: CameraState,
 }
@@ -171,7 +171,7 @@ struct Shake {
 }
 
 impl Shake {
-    /// How far it moves the camera now: studs and degrees. Waves at
+    /// How far it moves the camera now: units and degrees. Waves at
     /// unrelated speeds make it look random, and the same on every computer.
     fn offset(&self) -> CameraState {
         let fade = (1.0 - self.elapsed / self.duration).clamp(0.0, 1.0);
@@ -180,13 +180,13 @@ impl Shake {
         let wave = |fast: f64, slow: f64, phase: f64| {
             ((t * fast + phase).sin() * 0.6 + (t * slow + phase * 1.7).sin() * 0.4) as f32
         };
-        let studs = strength * SHAKE_STUDS;
+        let units = strength * SHAKE_STUDS;
         let degrees = strength * SHAKE_DEGREES;
         CameraState {
             position: Vector3::new(
-                wave(23.0, 37.3, 0.0) * studs,
-                wave(29.1, 41.7, 1.3) * studs,
-                wave(19.7, 33.1, 2.9) * studs,
+                wave(23.0, 37.3, 0.0) * units,
+                wave(29.1, 41.7, 1.3) * units,
+                wave(19.7, 33.1, 2.9) * units,
             ),
             orientation: Vector3::new(
                 wave(31.3, 17.9, 4.1) * degrees,
@@ -366,7 +366,7 @@ impl Camera {
     }
 
     /// The ray from the camera through the pixel at `x`, `y` (from the
-    /// view's top left), one stud long.
+    /// view's top left), one unit long.
     pub fn ray(&self, x: f32, y: f32) -> Ray {
         let camera = self.view().render_camera();
         let (tan, aspect) = self.lens();
@@ -452,7 +452,7 @@ fn subject_frame(world: &World, id: InstanceId) -> Option<LuaCFrame> {
     Some(LuaCFrame::new(pivot.position, turned))
 }
 
-/// The direction a camera with this orientation looks in, one stud long.
+/// The direction a camera with this orientation looks in, one unit long.
 /// Turning around Y by `yaw` and then tilting up by `pitch` takes the
 /// starting direction (straight ahead, -Z) here; rolling around Z doesn't
 /// change where it points.
@@ -466,7 +466,7 @@ pub fn look_vector(orientation: Vector3) -> Vector3 {
     )
 }
 
-/// A half-line: `ScreenPointToRay`'s result. `Direction` is one stud long.
+/// A half-line: `ScreenPointToRay`'s result. `Direction` is one unit long.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Ray {
     pub origin: Vector3,
@@ -599,7 +599,7 @@ fn number_arg(lua: &Lua, value: &mlua::Value, what: &str) -> mlua::Result<f32> {
 }
 
 /// `ScreenPointToRay(x, y, depth)`: the ray through a pixel, starting
-/// `depth` studs in front of the camera.
+/// `depth` units in front of the camera.
 fn screen_ray(
     lua: &Lua,
     (x, y, depth): (mlua::Value, mlua::Value, Option<f64>),
@@ -774,7 +774,7 @@ impl UserData for LuaCamera {
     }
 }
 
-/// How far `Mouse.Target` and `Mouse.Hit` look, in studs.
+/// How far `Mouse.Target` and `Mouse.Hit` look, in units.
 const MOUSE_REACH: f32 = 1000.0;
 
 /// `Players.LocalPlayer:GetMouse()`: the mouse in the world, through the

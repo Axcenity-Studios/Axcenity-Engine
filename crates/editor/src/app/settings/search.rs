@@ -198,8 +198,8 @@ pub(in crate::app) const SEARCHABLE: &[SearchableSetting] = {
         setting(
             Viewport,
             "Show the measuring grid",
-            &["Grid", "Ruler", "Studs"],
-            "Lines and distances in studs on the baseplate, while editing.",
+            &["Grid", "Ruler", "Units"],
+            "Lines and distances in units on the baseplate, while editing.",
         ),
         setting(
             Viewport,

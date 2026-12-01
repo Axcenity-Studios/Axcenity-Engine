@@ -53,7 +53,7 @@ Light gets into a room through its windows and doors.
 - **Let the sun in.** A low sun (**Lighting > ClockTime** around 8 or 17) shines through the windows onto the floor. Thick clouds (**Clouds > Cover** near 1) hide the sun, so the room gets only soft sky light.
 - **Turn on Ray traced GI.** The sunny patch on the floor then lights the rest of the room, warm off a wooden floor, and corners away from the windows stay darker. Without it, a room gets the sky's light as if it had no walls, so it looks flat and bluish.
 - **Light shafts.** Beams in the air need something in the air to show in. Give **Lighting** an **Atmosphere** and raise its **Density** and **Haze**. **Volumetric fog** (Settings > Graphics, on at Ultra) draws the beams.
-- **Without a ray tracing card**, put a **Light Probes** part around the room's inside with a small **Spacing** (2 to 3 studs), and click **Bake Probes**.
+- **Without a ray tracing card**, put a **Light Probes** part around the room's inside with a small **Spacing** (2 to 3 units), and click **Bake Probes**.
 
 ## What it costs
 

@@ -28,7 +28,7 @@ The bake the editor saved for it (Lighting > Bake Probes), such as "assets/probe
 LightProbeVolume.Spacing: number
 ```
 
-About how many studs apart its probes stand along each side of the part (at most 16 probes a side). Bake again after changing it.
+About how many units apart its probes stand along each side of the part (at most 16 probes a side). Bake again after changing it.
 
 #### BlendDistance
 
@@ -36,5 +36,5 @@ About how many studs apart its probes stand along each side of the part (at most
 LightProbeVolume.BlendDistance: number
 ```
 
-How far inside the part's faces, in studs, its light fades in from what's around it.
+How far inside the part's faces, in units, its light fades in from what's around it.
 

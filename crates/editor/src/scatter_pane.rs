@@ -36,11 +36,11 @@ use crate::widgets::{self, Role};
 
 /// The name a project's first palette gets.
 pub const FIRST_PALETTE: &str = "Palette";
-/// The brush's smallest and largest radius, in studs.
+/// The brush's smallest and largest radius, in units.
 pub const RADIUS_RANGE: (f32, f32) = (0.5, 256.0);
-/// Density's range: items per 100 square studs.
+/// Density's range: items per 100 square units.
 pub const DENSITY_RANGE: (f32, f32) = (0.1, 200.0);
-/// The decal brush's density range: decals per 100 square studs.
+/// The decal brush's density range: decals per 100 square units.
 pub const DECAL_DENSITY_RANGE: (f32, f32) = (0.05, 50.0);
 
 /// A palette and the file it's saved in (`None` until it first is).
@@ -117,7 +117,7 @@ pub struct ScatterPane {
     pub current: usize,
     /// The project folder the palettes were read for (`Some(None)`: no project).
     pub read_for: Option<Option<PathBuf>>,
-    /// Studs from the brush's middle to its rim.
+    /// Units from the brush's middle to its rim.
     pub radius: f32,
     /// Shift erases any painted foliage, not only the palette's items.
     pub erase_everything: bool,
@@ -461,18 +461,18 @@ impl ScatterPane {
                 ui.add(
                     egui::Slider::new(radius, RADIUS_RANGE.0..=RADIUS_RANGE.1)
                         .logarithmic(true)
-                        .suffix(" studs"),
+                        .suffix(" units"),
                 );
                 ui.end_row();
                 field(ui, "Density").on_hover_text(
-                    "How many items a stroke puts on each 100 square studs (a 10 × 10 stud patch).",
+                    "How many items a stroke puts on each 100 square units (a 10 × 10 unit patch).",
                 );
                 ui.add(
                     egui::DragValue::new(&mut palette.density)
                         .range(DENSITY_RANGE.0..=DENSITY_RANGE.1)
                         .speed(0.1)
                         .max_decimals(1)
-                        .suffix(" per 100 studs²"),
+                        .suffix(" per 100 units²"),
                 );
                 ui.end_row();
                 field(ui, "Spacing").on_hover_text(
@@ -484,7 +484,7 @@ impl ScatterPane {
                         .range(0.0..=64.0)
                         .speed(0.1)
                         .max_decimals(2)
-                        .suffix(" studs"),
+                        .suffix(" units"),
                 );
                 ui.end_row();
                 field(ui, "Erase").on_hover_text(
@@ -661,14 +661,14 @@ impl ScatterPane {
             }
             responsive::form(ui, "scatter decal brush", |ui| {
                 field(ui, "Density").on_hover_text(
-                    "How many decals a stroke lays on each 100 square studs (a 10 × 10 stud patch).",
+                    "How many decals a stroke lays on each 100 square units (a 10 × 10 unit patch).",
                 );
                 ui.add(
                     egui::DragValue::new(&mut palette.decal_density)
                         .range(DECAL_DENSITY_RANGE.0..=DECAL_DENSITY_RANGE.1)
                         .speed(0.05)
                         .max_decimals(2)
-                        .suffix(" per 100 studs²"),
+                        .suffix(" per 100 units²"),
                 );
                 ui.end_row();
                 field(ui, "Spacing").on_hover_text(
@@ -681,20 +681,20 @@ impl ScatterPane {
                         .range(0.0..=64.0)
                         .speed(0.1)
                         .max_decimals(2)
-                        .suffix(" studs"),
+                        .suffix(" units"),
                 );
                 ui.end_row();
                 field(ui, "Surface").on_hover_text(
                     "Off, decals lie on the terrain under the brush, even under a vehicle or a \
-                     porch. On, each drops from 20 studs up onto the first terrain or colliding \
+                     porch. On, each drops from 20 units up onto the first terrain or colliding \
                      part below: porches, rocks, roofs.",
                 );
                 ui.checkbox(on_parts, "Land on parts");
                 ui.end_row();
                 field(ui, "Limit").on_hover_text(
                     "The renderer draws only the nearest projected decals: none at Low quality, \
-                     128 within 150 studs at Medium, 512 within 300 at High, 1,024 within 600 at \
-                     Ultra. On, the brush stops where 128 already lie within 150 studs of a new decal, \
+                     128 within 150 units at Medium, 512 within 300 at High, 1,024 within 600 at \
+                     Ultra. On, the brush stops where 128 already lie within 150 units of a new decal, \
                      so a camera standing there draws them all at Medium and above. Off, it stops \
                      at 1,024 within 600.",
                 );
@@ -795,7 +795,7 @@ fn decal_settings(ui: &mut egui::Ui, decal: &mut ScatterDecal) {
         );
         ui.end_row();
         field(ui, "Size").on_hover_text(
-            "The smallest and largest its longer side is, in studs, picked at random between.",
+            "The smallest and largest its longer side is, in units, picked at random between.",
         );
         ui.horizontal(|ui| {
             for size in [&mut decal.min_size, &mut decal.max_size] {
@@ -806,7 +806,7 @@ fn decal_settings(ui: &mut egui::Ui, decal: &mut ScatterDecal) {
                         .max_decimals(2),
                 );
             }
-            ui.label("studs");
+            ui.label("units");
         });
         ui.end_row();
         field(ui, "Opacity").on_hover_text(
@@ -871,13 +871,13 @@ fn mask_settings(ui: &mut egui::Ui, mask: &mut ScatterMask, heights: Option<(f32
                 ui.add(egui::Slider::new(&mut mask.noise, 0.0..=1.0));
                 ui.end_row();
                 if mask.has_noise() {
-                    field(ui, "Scale").on_hover_text("How far across a patch is, in studs.");
+                    field(ui, "Scale").on_hover_text("How far across a patch is, in units.");
                     ui.add(
                         egui::DragValue::new(&mut mask.noise_scale)
                             .range(NOISE_SCALE.0..=NOISE_SCALE.1)
                             .speed(0.5)
                             .max_decimals(1)
-                            .suffix(" studs"),
+                            .suffix(" units"),
                     );
                     ui.end_row();
                     field(ui, "Threshold").on_hover_text(
@@ -920,7 +920,7 @@ fn mask_settings(ui: &mut egui::Ui, mask: &mut ScatterMask, heights: Option<(f32
                 });
                 ui.end_row();
                 field(ui, "Height")
-                    .on_hover_text("Only between two heights (the ground's world Y, in studs).");
+                    .on_hover_text("Only between two heights (the ground's world Y, in units).");
                 let mut limited = mask.height_range().is_some();
                 ui.horizontal(|ui| {
                     if ui.checkbox(&mut limited, "").changed() {
@@ -964,7 +964,7 @@ fn mask_settings(ui: &mut egui::Ui, mask: &mut ScatterMask, heights: Option<(f32
                 ui.end_row();
                 if mask.has_moisture() {
                     field(ui, "Reach").on_hover_text(
-                        "How far round a spot the ground is compared with, in studs: about half \
+                        "How far round a spot the ground is compared with, in units: about half \
                          the width of the washes or ridges to pick out.",
                     );
                     ui.add(
@@ -972,7 +972,7 @@ fn mask_settings(ui: &mut egui::Ui, mask: &mut ScatterMask, heights: Option<(f32
                             .range(MOISTURE_REACH.0..=MOISTURE_REACH.1)
                             .speed(0.25)
                             .max_decimals(1)
-                            .suffix(" studs"),
+                            .suffix(" units"),
                     );
                     ui.end_row();
                 }
@@ -1101,14 +1101,14 @@ fn item_settings(ui: &mut egui::Ui, item: &mut ScatterItem) {
         ui.add(egui::Slider::new(&mut item.align_to_slope, 0.0..=1.0));
         ui.end_row();
         field(ui, "Sink").on_hover_text(
-            "How far it's lowered into the ground, in studs, so it doesn't float on slopes.",
+            "How far it's lowered into the ground, in units, so it doesn't float on slopes.",
         );
         ui.add(
             egui::DragValue::new(&mut item.sink)
                 .range(-16.0..=16.0)
                 .speed(0.02)
                 .max_decimals(2)
-                .suffix(" studs"),
+                .suffix(" units"),
         );
         ui.end_row();
     });

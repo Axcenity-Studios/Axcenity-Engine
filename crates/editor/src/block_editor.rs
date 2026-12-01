@@ -1897,7 +1897,7 @@ fn sections<'a>(kind: &'a mut BlockKind, objects: &[ObjectInfo]) -> Vec<Section<
                 Variable(variable),
                 label("within"),
                 Slot(radius, SlotKind::Number),
-                label("studs of"),
+                label("units of"),
                 Slot(center, SlotKind::Vector),
             ];
             if let Some(ign) = ignore {
@@ -2212,7 +2212,7 @@ fn sections<'a>(kind: &'a mut BlockKind, objects: &[ObjectInfo]) -> Vec<Section<
             object(spline, Filter::Splines),
             label("at"),
             Slot(distance, SlotKind::Number),
-            label("studs"),
+            label("units"),
         ])],
         BlockKind::WhenPromptTriggered {
             prompt, cooldown, ..

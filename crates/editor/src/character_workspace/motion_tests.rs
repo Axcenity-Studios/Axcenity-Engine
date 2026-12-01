@@ -138,7 +138,7 @@ fn walk_plays_the_walk_take_at_its_own_speed_in_place() {
     let mean = |range: &[Vec3]| range.iter().copied().sum::<Vec3>() / range.len() as f32;
     let (first, last) = (mean(&heads[..32]), mean(&heads[64..]));
     let travel = Vec3::new(last.x - first.x, 0.0, last.z - first.z).length();
-    assert!(travel < 0.1, "the walk stays in place: {travel} studs");
+    assert!(travel < 0.1, "the walk stays in place: {travel} units");
     let _ = std::fs::remove_dir_all(&folder);
 }
 

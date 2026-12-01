@@ -22,7 +22,7 @@ The Part, MeshPart or Terrain the ray hit.
 RaycastResult.Position: Vector3
 ```
 
-The point of contact, in studs.
+The point of contact, in units.
 
 #### Normal
 
@@ -38,5 +38,5 @@ The surface direction at the hit, pointing out.
 RaycastResult.Distance: number
 ```
 
-How far along the ray the hit is, in studs.
+How far along the ray the hit is, in units.
 

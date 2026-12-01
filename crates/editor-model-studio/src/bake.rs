@@ -402,7 +402,7 @@ fn optional_length(ui: &mut egui::Ui, value: &mut Option<f32>, id: &str) {
                 egui::DragValue::new(length)
                     .speed(0.005)
                     .range(0.0001..=1000.0)
-                    .suffix(" studs"),
+                    .suffix(" units"),
             );
         }
     });

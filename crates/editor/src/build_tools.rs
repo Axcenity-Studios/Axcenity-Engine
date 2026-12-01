@@ -713,7 +713,7 @@ fn studs_step(ui: &mut egui::Ui, snap: &mut Snap) {
                 .range(Snap::MIN_MOVE_STEP..=1000.0)
                 .speed(0.05)
                 .max_decimals(3)
-                .suffix(" studs"),
+                .suffix(" units"),
         );
     });
 }

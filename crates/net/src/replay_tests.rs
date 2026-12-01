@@ -318,7 +318,7 @@ fn a_kill_cam_shows_the_last_five_seconds_from_the_killers_eyes() {
         playback.step(replication_tests::SECONDS);
     }
     assert!(checked >= 299, "five seconds of frames: {checked}");
-    // The head walked 2 studs a second: the kill cam's view moves with it.
+    // The head walked 2 units a second: the kill cam's view moves with it.
     playback.seek(play.start);
     let from = eyes_of(playback.world(), killer).unwrap().0;
     playback.seek(end);

@@ -59,7 +59,7 @@ fn lit_list(items: Vec<DrawItem>, eye: Vec3, look_at: Vec3) -> DrawList {
     list
 }
 
-/// A white decal `size` studs across, at `center`, facing up (its picture
+/// A white decal `size` units across, at `center`, facing up (its picture
 /// lies flat, with its top toward +Z).
 fn facing_up(center: Vec3, size: Vec3) -> Decal {
     Decal {
@@ -97,7 +97,7 @@ fn ball_hit(camera: &Camera, x: u32, y: u32) -> Option<Vec3> {
     (discriminant >= 0.0).then(|| camera.position + dir * (-b - discriminant.sqrt()))
 }
 
-/// A road marking 2 studs wide and 16 long down a ball's curved top: every
+/// A road marking 2 units wide and 16 long down a ball's curved top: every
 /// pixel of the ball inside the strip shows the marking and every one
 /// clearly outside shows the ball, from a camera moved a little between
 /// frames, so there are no gaps and nothing fights for depth.
@@ -126,8 +126,8 @@ fn a_road_marking_lies_on_a_curved_surface_with_no_gaps_or_fighting() {
             let pixels = renderer.read_pixels();
             assert_eq!(renderer.stats().decals_drawn, 1);
             let (mut inside, mut outside) = (0, 0);
-            // One pixel at most 0.25 studs across, nearby: keep half a
-            // stud clear of the strip's edges, and of the ball's outline.
+            // One pixel at most 0.25 units across, nearby: keep half a
+            // unit clear of the strip's edges, and of the ball's outline.
             for y in 0..SIZE {
                 for x in 0..SIZE {
                     let Some(hit) = ball_hit(&list.camera, x, y) else {
@@ -375,11 +375,11 @@ fn a_face_decal_shows_over_its_face_near_and_far_at_every_quality() {
             let right = pixel(&pixels, middle + reach, middle);
             assert!(
                 left[0] > 200 && left[1] < 40,
-                "{distance} studs, {quality:?}: the decal's red: {left:?}"
+                "{distance} units, {quality:?}: the decal's red: {left:?}"
             );
             assert!(
                 right.iter().all(|&c| c < 50),
-                "{distance} studs, {quality:?}: the wall through it: {right:?}"
+                "{distance} units, {quality:?}: the wall through it: {right:?}"
             );
         }
     }

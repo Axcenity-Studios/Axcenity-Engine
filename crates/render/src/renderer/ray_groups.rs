@@ -50,9 +50,9 @@ const FORGET_AFTER: u64 = 120;
 pub(super) type GroupKey = (bool, u8, bool, [i32; 3]);
 
 /// The square of ground a still item at `position` is grouped by, seen
-/// from `camera`: `[exponent, x, z]`, a square `2^exponent` studs wide, the
+/// from `camera`: `[exponent, x, z]`, a square `2^exponent` units wide, the
 /// largest whose centre is at least its own width away across the ground
-/// (8 studs at least), so squares grow with their distance as a bundle's
+/// (8 units at least), so squares grow with their distance as a bundle's
 /// do ([`super::ray_sway::bundle_cell`]). The square is chosen by its own
 /// centre, not by each item's distance, so every item in it agrees: as the
 /// camera moves a group changes only when its whole square is split or
@@ -287,7 +287,7 @@ mod tests {
     use super::*;
     use crate::renderer::ray_sway::bundle_cell;
 
-    /// Items a stud and a half apart over a 300-stud square, as a field
+    /// Items a unit and a half apart over a 300-unit square, as a field
     /// of small plants.
     fn field() -> Vec<Vec3> {
         let mut items = Vec::new();
@@ -304,7 +304,7 @@ mod tests {
     }
 
     /// How many squares' items change between frames as the camera flies
-    /// 0.5 studs a frame across the field (every such square's group is
+    /// 0.5 units a frame across the field (every such square's group is
     /// built again), with `cell` choosing each item's square.
     fn squares_changed(cell: impl Fn(Vec3, Vec3) -> [i32; 3]) -> (usize, usize) {
         let items = field();
@@ -340,7 +340,7 @@ mod tests {
                 let other = Vec3::new((x as f32 + dx) * side, 0.0, (z as f32 + dz) * side);
                 assert_eq!(group_cell(other, camera), [exponent, x, z], "{item}");
             }
-            // Squares grow with their distance: at least 8 studs, and never
+            // Squares grow with their distance: at least 8 units, and never
             // wider than their centre is far (but at the smallest).
             let centre = Vec3::new((x as f32 + 0.5) * side, 0.0, (z as f32 + 0.5) * side);
             let far = (centre.x - camera.x).hypot(centre.z - camera.z);

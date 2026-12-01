@@ -615,7 +615,7 @@ pub fn changes(now: &GraphicsSettings, recommended: &GraphicsSettings) -> Vec<Ch
         }),
         ("Shadow quality", |s| s.shadow_quality().label().to_owned()),
         ("Shadow distance", |s| {
-            format!("{:.0} studs", s.shadow_distance())
+            format!("{:.0} units", s.shadow_distance())
         }),
         ("Anti-aliasing", |s| s.anti_aliasing().label().to_owned()),
         ("Ambient occlusion", |s| {
@@ -665,7 +665,7 @@ pub fn changes(now: &GraphicsSettings, recommended: &GraphicsSettings) -> Vec<Ch
         ("Sharpen", |s| on_off(s.sharpen())),
         ("Sun rays", |s| on_off(s.sun_rays())),
         ("Ray tracing distance", |s| {
-            format!("{} studs", s.ray_tracing_distance())
+            format!("{} units", s.ray_tracing_distance())
         }),
         ("Ray traced shadows", |s| {
             s.ray_traced_shadows().label().to_owned()

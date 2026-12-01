@@ -258,7 +258,7 @@ pub(crate) fn top_of(world: &World, spawn: InstanceId) -> Vector3 {
 }
 
 /// How close another player's character may stand to a spawn spot before
-/// the spot counts as taken, in studs across the ground.
+/// the spot counts as taken, in units across the ground.
 const SPAWN_ROOM: f32 = 3.0;
 
 /// Where on `spawn`'s top `player`'s character stands: the middle, unless
@@ -274,10 +274,10 @@ pub(crate) fn free_spot(world: &World, spawn: InstanceId, player: InstanceId) ->
 }
 
 /// How far from the origin characters with no SpawnLocation may stand,
-/// apart from each other: as on a 12-stud SpawnLocation.
+/// apart from each other: as on a 12-unit SpawnLocation.
 const ORIGIN_REACH: f32 = 5.0;
 
-/// [`free_spot`] around `top`, on rings up to `reach` studs from it.
+/// [`free_spot`] around `top`, on rings up to `reach` units from it.
 fn free_spot_around(world: &World, top: Vector3, reach: f32, player: InstanceId) -> Vector3 {
     let others: Vec<Vector3> = players(world)
         .into_iter()

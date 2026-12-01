@@ -2228,7 +2228,7 @@ fn weather_and_terrain_blocks_change_the_world_and_come_back_from_lua() {
     let mut world = World::new();
     let weather = world.create(ClassName::Weather).unwrap();
     world.set_parent(weather, Some(world.lighting())).unwrap();
-    // 64 × 64 studs round the origin, 33 × 33 samples, flat at Y 20.
+    // 64 × 64 units round the origin, 33 × 33 samples, flat at Y 20.
     let terrain = world.create(ClassName::Terrain).unwrap();
     world
         .set_property(
@@ -3629,7 +3629,7 @@ fn look_at_move_forward_lerp_and_random_number_blocks_run_and_come_back_from_lua
         })
         .collect();
     assert_eq!(output, ["5, 0, 0", "true"]);
-    // Facing +X (turned right, -90 around Y), then 5 studs that way.
+    // Facing +X (turned right, -90 around Y), then 5 units that way.
     let pad = world.find_first_child(workspace, "Pad").unwrap();
     let pad = world.get(pad).unwrap();
     assert_eq!(

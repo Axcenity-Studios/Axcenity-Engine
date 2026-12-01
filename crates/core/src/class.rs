@@ -204,7 +204,7 @@ pub enum ClassName {
     /// Light that shines in a cone from just above its parent part, or
     /// from its own `Position` when it isn't in a part.
     SpotLight,
-    /// Light that shines from a rectangle `Width` by `Height` studs, out of
+    /// Light that shines from a rectangle `Width` by `Height` units, out of
     /// its front only, like a window or a softbox: from just above its
     /// parent part, or from its own `Position` when it isn't in a part.
     RectLight,
@@ -305,7 +305,7 @@ pub enum ClassName {
     SplineScatter,
     /// Inside a part: a picture on one of its faces (`Face`), tinted by
     /// `Color3`, stretched across the face or repeated every
-    /// `StudsPerTileU` by `StudsPerTileV` studs (Phase 75).
+    /// `StudsPerTileU` by `StudsPerTileV` units (Phase 75).
     Decal,
     /// A box (`Position`, `Orientation`, `Size`) that lays its picture onto
     /// whatever solid surfaces are inside it, facing its front (-Z, a
@@ -1228,12 +1228,12 @@ impl ClassName {
                 ("Occlusion", Value::Bool(true)),
             ],
             ClassName::Workspace => vec![
-                // The wind everywhere, in studs a second. It pushes particles
+                // The wind everywhere, in units a second. It pushes particles
                 // from emitters with WindAffectsDrag, and parts with
                 // WindAffected.
                 ("GlobalWind", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
                 // Downward pull on unanchored parts and the characters, in
-                // studs a second squared (physics' `GRAVITY`).
+                // units a second squared (physics' `GRAVITY`).
                 ("Gravity", Value::Number(196.2)),
                 // The most decals `SpawnDecal` keeps at once: past it, the
                 // oldest goes first.
@@ -1276,7 +1276,7 @@ impl ClassName {
                 // A project path to an HDR picture of the whole sky, drawn
                 // and reflected in place of the colors above. Empty for none.
                 ("SkyImage", Value::String(String::new())),
-                // Distance fog: none nearer than FogStart studs, all FogColor
+                // Distance fog: none nearer than FogStart units, all FogColor
                 // from FogEnd on. The default end is further than anything is
                 // seen, so there's none. An Atmosphere's fog replaces it.
                 (
@@ -1319,12 +1319,12 @@ impl ClassName {
                     ("Enabled", Value::Bool(true)),
                     ("Color", Value::Color3(Color3::new(1.0, 1.0, 1.0))),
                     ("Brightness", Value::Number(1.0)),
-                    // How far the light reaches, in studs.
+                    // How far the light reaches, in units.
                     ("Range", Value::Number(16.0)),
                     // Whether parts around it cast shadows. Off, so worlds
                     // saved without it look as they did.
                     ("Shadows", Value::Bool(false)),
-                    // Studs from the light before anything casts its
+                    // Units from the light before anything casts its
                     // shadows, every way (and past its own part, if it's in
                     // one): the size of a fixture it sits inside, such as a
                     // lantern's frame, so that doesn't shadow its own light.
@@ -1347,7 +1347,7 @@ impl ClassName {
                     // Whether parts in the beam cast shadows. Off, so worlds
                     // saved without it look as they did.
                     ("Shadows", Value::Bool(false)),
-                    // Studs from the light before anything casts its
+                    // Units from the light before anything casts its
                     // shadows, every way (and past its own part, if it's in
                     // one): the size of a fixture it sits inside, such as a
                     // lantern's frame, so that doesn't shadow its own light.
@@ -1362,14 +1362,14 @@ impl ClassName {
                     ("Color", Value::Color3(Color3::new(1.0, 1.0, 1.0))),
                     ("Brightness", Value::Number(1.0)),
                     ("Range", Value::Number(24.0)),
-                    // The rectangle it shines from, in studs: across (along
+                    // The rectangle it shines from, in units: across (along
                     // its X) and up.
                     ("Width", Value::Number(4.0)),
                     ("Height", Value::Number(4.0)),
                     // The way its front faces, as a SpotLight's Direction.
                     ("Direction", Value::Vector3(Vector3::new(0.0, -1.0, 0.0))),
                     ("Shadows", Value::Bool(false)),
-                    // Studs from the light before anything casts its
+                    // Units from the light before anything casts its
                     // shadows, every way (and past its own part, if it's in
                     // one): the size of a fixture it sits inside, such as a
                     // lantern's frame, so that doesn't shadow its own light.
@@ -1383,7 +1383,7 @@ impl ClassName {
                 // "assets/probes/Hall.probe.hdr". Empty until it's baked,
                 // when the sky is reflected.
                 ("Bake", Value::String(String::new())),
-                // Studs inside the box's faces over which its reflection
+                // Units inside the box's faces over which its reflection
                 // fades in from what's around it.
                 ("BlendDistance", Value::Number(2.0)),
             ],
@@ -1392,9 +1392,9 @@ impl ClassName {
                 // "assets/probes/Hall.lightprobes.json". Empty until it's
                 // baked, when the sky lights what's inside.
                 ("Bake", Value::String(String::new())),
-                // Studs between probes along each side of the box.
+                // Units between probes along each side of the box.
                 ("Spacing", Value::Number(4.0)),
-                // Studs inside the box's faces over which its light fades in
+                // Units inside the box's faces over which its light fades in
                 // from what's around it.
                 ("BlendDistance", Value::Number(2.0)),
             ],
@@ -1429,12 +1429,12 @@ impl ClassName {
                 // Density and Haze make it, leaving the sky as it is (0 is
                 // none, up to 100)...
                 ("FogDensity", Value::Number(1.0)),
-                // ...the height (world Y, in studs) at and below which it's
+                // ...the height (world Y, in units) at and below which it's
                 // thickest...
                 ("FogHeight", Value::Number(0.0)),
-                // ...how many studs above that it thins by e...
+                // ...how many units above that it thins by e...
                 ("FogFalloff", Value::Number(50.0)),
-                // ...and how many studs from the camera it starts.
+                // ...and how many units from the camera it starts.
                 ("FogStart", Value::Number(0.0)),
             ],
             ClassName::Clouds => vec![
@@ -1445,7 +1445,7 @@ impl ClassName {
                 ("Density", Value::Number(0.7)),
                 // The clouds' own color, which the sun and sky light.
                 ("Color", Value::Color3(Color3::new(1.0, 1.0, 1.0))),
-                // How fast the clouds drift on their own, in studs a second,
+                // How fast the clouds drift on their own, in units a second,
                 // and which way, in degrees turned from +X (east) toward +Z
                 // (south). The Workspace's GlobalWind adds to it.
                 ("Speed", Value::Number(20.0)),
@@ -1471,7 +1471,7 @@ impl ClassName {
                 // after the rain, old snow).
                 ("Wetness", Value::Number(0.0)),
                 ("SnowCover", Value::Number(0.0)),
-                // Snow layer thickness in studs (0 to 2): controls visual
+                // Snow layer thickness in units (0 to 2): controls visual
                 // depth, terrain lift, and footprint depression depth.
                 ("SnowThickness", Value::Number(0.35)),
                 // How often lightning flashes, from 0 (never) to 1.
@@ -1533,7 +1533,7 @@ impl ClassName {
             ],
             ClassName::DepthOfFieldEffect => vec![
                 ("Enabled", Value::Bool(true)),
-                // Studs from the camera to the middle of what's sharp, and
+                // Units from the camera to the middle of what's sharp, and
                 // how far either side of it stays sharp.
                 ("FocusDistance", Value::Number(20.0)),
                 ("InFocusRadius", Value::Number(10.0)),
@@ -1590,7 +1590,7 @@ impl ClassName {
             ],
             ClassName::FogEffect => vec![
                 ("Enabled", Value::Bool(true)),
-                // None nearer than Start studs, all Color from End on.
+                // None nearer than Start units, all Color from End on.
                 (
                     "Color",
                     Value::Color3(Color3::new(192.0 / 255.0, 192.0 / 255.0, 192.0 / 255.0)),
@@ -1598,13 +1598,13 @@ impl ClassName {
                 ("Start", Value::Number(0.0)),
                 ("End", Value::Number(200.0)),
                 // Above 0: dust or mist filling the volume's box instead,
-                // taking away this much of the light per stud and lit by
+                // taking away this much of the light per unit and lit by
                 // the sun, its shadows and lamps; Start and End aren't used.
                 ("Density", Value::Number(0.0)),
                 // How much of the dust's light goes forward, away from the
                 // sun, 0 to 10, as an Atmosphere's Glare.
                 ("Glare", Value::Number(0.0)),
-                // Studs above the volume's bottom over which the dust thins
+                // Units above the volume's bottom over which the dust thins
                 // by e (haze lying low); 0 keeps it even.
                 ("HeightFalloff", Value::Number(0.0)),
                 // On: the volume is an interior. Inside it the air outside
@@ -1630,19 +1630,19 @@ impl ClassName {
                     ("Rate", Value::Number(20.0)),
                     // Seconds each particle lives (each a little more or less).
                     ("Lifetime", Value::Number(2.0)),
-                    // Studs a second, out along Direction (relative to the
+                    // Units a second, out along Direction (relative to the
                     // part), spread in a cone SpreadAngle degrees wide.
                     ("Speed", Value::Number(5.0)),
                     ("Direction", Value::Vector3(Vector3::new(0.0, 1.0, 0.0))),
                     ("SpreadAngle", Value::Number(30.0)),
-                    // Added to the speed each second, in world studs (gravity is
+                    // Added to the speed each second, in world units (gravity is
                     // (0, -196.2, 0)), and how quickly particles slow down.
                     ("Acceleration", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
                     ("Drag", Value::Number(0.0)),
                     // On, Drag slows particles toward the Workspace's
                     // GlobalWind instead of to a stop, so the wind carries them.
                     ("WindAffectsDrag", Value::Bool(false)),
-                    // Studs across, color and transparency at birth, each
+                    // Units across, color and transparency at birth, each
                     // blending to its End value by the end of the particle's life.
                     ("Size", Value::Number(1.0)),
                     ("SizeEnd", Value::Number(1.0)),
@@ -2043,10 +2043,10 @@ impl ClassName {
                 ("Theme", Value::String(String::new())),
                 ("Enabled", Value::Bool(true)),
                 ("Size", Value::UDim2(UDim2::new(0.0, 200.0, 0.0, 80.0))),
-                // Added to the parent part's position, in world studs.
+                // Added to the parent part's position, in world units.
                 ("StudsOffset", Value::Vector3(Vector3::new(0.0, 2.0, 0.0))),
                 // 0 shows it at any distance. Otherwise it hides past this
-                // many studs from the camera.
+                // many units from the camera.
                 ("MaxDistance", Value::Number(0.0)),
             ],
             ClassName::ImageLabel => vec![
@@ -2122,7 +2122,7 @@ impl ClassName {
                         item: "Auto".to_owned(),
                     }),
                 ),
-                // From the point to its handles, in studs (Free only).
+                // From the point to its handles, in units (Free only).
                 ("InTangent", Value::Vector3(Vector3::new(-2.0, 0.0, 0.0))),
                 ("OutTangent", Value::Vector3(Vector3::new(2.0, 0.0, 0.0))),
             ],
@@ -2142,7 +2142,7 @@ impl ClassName {
                 ("Color3", Value::Color3(Color3::new(1.0, 1.0, 1.0))),
                 // 0 shows the picture as it is, 1 hides it.
                 ("Transparency", Value::Number(0.0)),
-                // Studs one copy of the picture covers across and down the
+                // Units one copy of the picture covers across and down the
                 // face; 0 stretches one copy across it.
                 ("StudsPerTileU", Value::Number(0.0)),
                 ("StudsPerTileV", Value::Number(0.0)),
@@ -2228,7 +2228,7 @@ impl ClassName {
             ClassName::SplineFollower => vec![
                 // The Spline it follows.
                 ("Spline", Value::Instance(None)),
-                // Studs a second along the curve.
+                // Units a second along the curve.
                 ("Speed", Value::Number(8.0)),
                 // Loop starts again (round a Closed spline), PingPong turns
                 // back at each end, Once stops at the end.
@@ -2250,7 +2250,7 @@ impl ClassName {
                 ("MeshId", Value::String(String::new())),
                 // A material file drawn in place of the model's materials.
                 ("MaterialVariant", Value::String(String::new())),
-                // One piece, in studs: width (X), height (Y) and length (Z).
+                // One piece, in units: width (X), height (Y) and length (Z).
                 // Pieces stretch a little so a whole number fill the curve.
                 ("Size", Value::Vector3(Vector3::new(8.0, 1.0, 8.0))),
                 ("CanCollide", Value::Bool(true)),
@@ -2262,15 +2262,15 @@ impl ClassName {
                 ("Models", Value::String(String::new())),
                 // The same seed gives the same layout.
                 ("Seed", Value::Number(1.0)),
-                // Studs between models along the curve.
+                // Units between models along the curve.
                 ("Spacing", Value::Number(8.0)),
                 // On, it fills the inside of a Closed spline at Density.
                 ("FillInside", Value::Bool(false)),
-                // Models per 100 square studs, inside.
+                // Models per 100 square units, inside.
                 ("Density", Value::Number(1.0)),
                 // Each is turned round its up a random number of degrees
                 // between these, scaled between these, and moved up to
-                // Offset studs to either side of the curve.
+                // Offset units to either side of the curve.
                 ("RotationRange", Value::Vector2(Vector2::new(0.0, 360.0))),
                 ("ScaleRange", Value::Vector2(Vector2::new(1.0, 1.0))),
                 ("Offset", Value::Number(0.0)),
@@ -2297,7 +2297,7 @@ impl ClassName {
                 ("Spatial", Value::Bool(false)),
                 // Used when no ancestor Part, MeshPart or Terrain has a Position.
                 ("Position", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
-                // Full volume this close to the listener, in studs. Silent at
+                // Full volume this close to the listener, in units. Silent at
                 // RollOffMaxDistance. Ignored while Spatial is off.
                 ("RollOffMinDistance", Value::Number(10.0)),
                 ("RollOffMaxDistance", Value::Number(150.0)),
@@ -2424,7 +2424,7 @@ impl ClassName {
                     // brightly as a plain white surface. 0 is no glow.
                     ("EmissiveColor", Value::Color3(Color3::new(1.0, 1.0, 1.0))),
                     ("Emission", Value::Number(0.0)),
-                    // Studs one copy of a SurfaceAppearance's textures covers.
+                    // Units one copy of a SurfaceAppearance's textures covers.
                     // 0 leaves the shape's own texture coordinates unscaled.
                     ("TileSize", Value::Number(8.0)),
                 ];
@@ -2511,7 +2511,7 @@ impl ClassName {
                     properties.extend([
                         // Off, it changes nothing.
                         ("Enabled", Value::Bool(true)),
-                        // Studs outside its faces over which its look fades
+                        // Units outside its faces over which its look fades
                         // in as the camera comes closer. Inside, it's whole.
                         ("BlendDistance", Value::Number(5.0)),
                         // Where volumes overlap, the higher one wins; equal
@@ -2549,7 +2549,7 @@ impl ClassName {
                         // How much of the world's wetness is inside, from 0
                         // (dry) through 1 (as outside) to 2.
                         ("Wetness", Value::Number(0.0)),
-                        // Studs over which its effect fades across its
+                        // Units over which its effect fades across its
                         // faces, half outside and half inside them.
                         ("BlendDistance", Value::Number(1.0)),
                         // Where volumes overlap, the higher one wins; equal
@@ -2583,10 +2583,10 @@ impl ClassName {
                 }
                 if self == ClassName::VehicleSeat {
                     properties.extend([
-                        // Studs a second the wheels stop pushing at.
+                        // Units a second the wheels stop pushing at.
                         ("MaxSpeed", Value::Number(60.0)),
                         // How hard the driven wheels push at full throttle:
-                        // studs a second squared on flat ground, whatever
+                        // units a second squared on flat ground, whatever
                         // the car weighs.
                         ("Torque", Value::Number(80.0)),
                         // Degrees a second the steering wheels turn.
@@ -2670,7 +2670,7 @@ impl ClassName {
                 // The middle of the terrain's footprint, at the bottom of its
                 // height range.
                 ("Position", Value::Vector3(Vector3::new(0.0, -32.0, 0.0))),
-                // Studs along X, the full height range, and studs along Z.
+                // Units along X, the full height range, and units along Z.
                 ("Size", Value::Vector3(Vector3::new(512.0, 128.0, 512.0))),
                 ("CastShadow", Value::Bool(true)),
                 ("CanCollide", Value::Bool(true)),
@@ -2723,7 +2723,7 @@ impl ClassName {
                     "AmbientOcclusionChannel",
                     Value::TextureChannel(TextureChannel::Red),
                 ),
-                // Studs one copy of the textures covers, and its turn in degrees.
+                // Units one copy of the textures covers, and its turn in degrees.
                 ("TileSize", Value::Number(8.0)),
                 ("TextureRotation", Value::Number(0.0)),
                 // Projects the textures from the side too, so cliffs don't stretch them.
@@ -2736,7 +2736,7 @@ impl ClassName {
                 // 0 to 1: how sharply layers meet where it has a HeightMap.
                 ("HeightBlend", Value::Number(0.5)),
                 // The automatic rule: where this layer covers the layers
-                // before it. Heights are studs above the terrain's bottom,
+                // before it. Heights are units above the terrain's bottom,
                 // slopes degrees from flat. The fades soften each edge.
                 ("AutoEnabled", Value::Bool(false)),
                 ("MinHeight", Value::Number(0.0)),
@@ -2747,7 +2747,7 @@ impl ClassName {
                 ("SlopeFade", Value::Number(5.0)),
                 // 0 to 1: how fully it covers where the rule holds.
                 ("RuleStrength", Value::Number(1.0)),
-                // 0 to 1: breaks the rule's edges up with noise NoiseScale studs across.
+                // 0 to 1: breaks the rule's edges up with noise NoiseScale units across.
                 ("RuleNoise", Value::Number(0.3)),
                 ("NoiseScale", Value::Number(24.0)),
             ],
@@ -2759,12 +2759,12 @@ impl ClassName {
                 ("Models", Value::String(String::new())),
                 // The same seed, terrain and settings give the same layout.
                 ("Seed", Value::Number(1.0)),
-                // About how far apart two of its spots are, in studs, and
-                // how many it places per 100 square studs (at most one per
+                // About how far apart two of its spots are, in units, and
+                // how many it places per 100 square units (at most one per
                 // Spacing by Spacing square).
                 ("Spacing", Value::Number(8.0)),
                 ("Density", Value::Number(1.0)),
-                // Where it places: heights are studs above the terrain's
+                // Where it places: heights are units above the terrain's
                 // bottom and slopes degrees from flat, as on a
                 // TerrainLayer. The fades soften each edge.
                 ("MinHeight", Value::Number(0.0)),
@@ -2777,10 +2777,10 @@ impl ClassName {
                 // LayerThreshold of. Empty for any ground.
                 ("Layer", Value::String(String::new())),
                 ("LayerThreshold", Value::Number(0.5)),
-                // 0 to 1: gathers it into clumps ClumpSize studs across.
+                // 0 to 1: gathers it into clumps ClumpSize units across.
                 ("Clumping", Value::Number(0.0)),
                 ("ClumpSize", Value::Number(48.0)),
-                // Studs it keeps from what the rules before it placed.
+                // Units it keeps from what the rules before it placed.
                 ("AvoidRadius", Value::Number(0.0)),
                 // Whether it may stand under the terrain's water.
                 ("Underwater", Value::Bool(false)),
@@ -2795,12 +2795,12 @@ impl ClassName {
                 // shadow to show: contact shadows still ground it.
                 ("CastShadow", Value::Bool(true)),
                 // 0 to 1: how far what it places leans with the slope (0
-                // stands straight up, 1 square to the ground), and studs
+                // stands straight up, 1 square to the ground), and units
                 // it sinks into the ground at scale 1.
                 ("AlignToSlope", Value::Number(0.0)),
                 ("SinkDepth", Value::Number(0.0)),
                 // Whether it keeps off anchored, colliding parts standing
-                // on or near the ground, and how many studs past them.
+                // on or near the ground, and how many units past them.
                 ("AvoidParts", Value::Bool(true)),
                 ("PartMargin", Value::Number(1.0)),
             ],
@@ -2812,7 +2812,7 @@ impl ClassName {
                 // Whether it also covers, by itself, wherever the conditions
                 // below hold; off, it's only where its ground is painted.
                 ("AutoEnabled", Value::Bool(true)),
-                // Heights are studs above the terrain's bottom and slopes
+                // Heights are units above the terrain's bottom and slopes
                 // degrees from flat, as on a TerrainLayer.
                 ("MinHeight", Value::Number(0.0)),
                 ("MaxHeight", Value::Number(10000.0)),
@@ -2821,25 +2821,25 @@ impl ClassName {
                 ("MaxSlope", Value::Number(90.0)),
                 ("SlopeFade", Value::Number(5.0)),
                 // Moisture is noise from 0 (dry) to 1 (wet), one patch
-                // about MoistureScale studs across, the same for every
+                // about MoistureScale units across, the same for every
                 // biome with the same scale.
                 ("MinMoisture", Value::Number(0.0)),
                 ("MaxMoisture", Value::Number(1.0)),
                 ("MoistureFade", Value::Number(0.1)),
                 ("MoistureScale", Value::Number(400.0)),
-                // 0 to 1: breaks its edges up with noise NoiseScale studs across.
+                // 0 to 1: breaks its edges up with noise NoiseScale units across.
                 ("EdgeNoise", Value::Number(0.3)),
                 ("NoiseScale", Value::Number(48.0)),
             ],
             ClassName::GrassLayer => vec![
                 ("Enabled", Value::Bool(true)),
                 // A tuft's height and a blade's width at its foot, in
-                // studs, and tufts a square stud where it grows fully.
+                // units, and tufts a square unit where it grows fully.
                 ("BladeHeight", Value::Number(1.4)),
                 ("BladeWidth", Value::Number(0.045)),
                 ("Density", Value::Number(12.0)),
                 // 0 to 1: gathers it into thick patches with bare ground
-                // between, ClumpSize studs across.
+                // between, ClumpSize units across.
                 ("Clumping", Value::Number(0.45)),
                 ("ClumpSize", Value::Number(6.0)),
                 // 0 to 1: how far blades lean out, and how much they bend over.
@@ -2876,14 +2876,14 @@ impl ClassName {
                 ("SlopeFade", Value::Number(8.0)),
                 // Whether it grows under the terrain's water.
                 ("Underwater", Value::Bool(false)),
-                // The farthest it's drawn, in studs.
+                // The farthest it's drawn, in units.
                 ("MaxDistance", Value::Number(150.0)),
                 // The same seed gives the same layout.
                 ("Seed", Value::Number(1.0)),
             ],
             ClassName::TerrainPath => vec![
                 ("Enabled", Value::Bool(true)),
-                // Studs across its strip, and studs past each edge over
+                // Units across its strip, and units past each edge over
                 // which Apply's flattening and paint blend into the ground.
                 ("Width", Value::Number(8.0)),
                 ("Falloff", Value::Number(4.0)),
@@ -2896,11 +2896,11 @@ impl ClassName {
                 // with, from each edge out over Falloff. Empty paints none.
                 ("ShoulderLayer", Value::String(String::new())),
                 // 0 to 1: breaks the paint's outer edge up with noise
-                // NoiseScale studs across, so it isn't a clean line.
+                // NoiseScale units across, so it isn't a clean line.
                 ("EdgeNoise", Value::Number(0.5)),
                 ("NoiseScale", Value::Number(10.0)),
                 // Whether scatter rules keep off the strip (and Apply
-                // takes painted foliage off it), how many studs past its
+                // takes painted foliage off it), how many units past its
                 // edges they keep, and over how many more they thin out.
                 ("ClearScatter", Value::Bool(true)),
                 ("ClearMargin", Value::Number(1.0)),
@@ -2912,20 +2912,20 @@ impl ClassName {
                 // The same seed gives the same building.
                 ("Seed", Value::Number(1.0)),
                 // Its foundation: a box the building stands on, `Size`
-                // studs (width, thickness, depth), its front facing -Z.
+                // units (width, thickness, depth), its front facing -Z.
                 // Only its turn round Y counts. Inside a Spline, the
                 // points are the corners instead, and the foundation
                 // (Size's thickness) lies under the lowest one.
                 ("Position", Value::Vector3(Vector3::new(0.0, 0.5, 0.0))),
                 ("Orientation", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
                 ("Size", Value::Vector3(Vector3::new(24.0, 1.0, 16.0))),
-                // Storeys, and studs from one floor to the next.
+                // Storeys, and units from one floor to the next.
                 ("Floors", Value::Number(2.0)),
                 ("FloorHeight", Value::Number(10.0)),
                 // Flat or Gable (a rectangular footprint; any other is flat).
                 ("RoofStyle", enum_item("BuildingRoofStyle", "Gable")),
                 ("RoofHeight", Value::Number(6.0)),
-                // Studs of wall each window or door takes, about (a whole
+                // Units of wall each window or door takes, about (a whole
                 // number fill each side), and the share that get windows.
                 ("BayWidth", Value::Number(8.0)),
                 ("WindowChance", Value::Number(0.7)),
@@ -2946,20 +2946,20 @@ impl ClassName {
                 let mut properties = movement_properties();
                 properties.extend([
                     // How far behind the character the camera sits, in
-                    // studs. The mouse wheel zooms it during Play.
+                    // units. The mouse wheel zooms it during Play.
                     ("CameraDistance", Value::Number(12.0)),
-                    // How close and how far the wheel zooms, in studs. The
+                    // How close and how far the wheel zooms, in units. The
                     // same number in both locks the distance.
                     ("CameraMinZoomDistance", Value::Number(0.5)),
                     ("CameraMaxZoomDistance", Value::Number(128.0)),
-                    // How far above the character's feet the camera looks, in studs.
+                    // How far above the character's feet the camera looks, in units.
                     ("CameraHeight", Value::Number(4.0)),
                 ]);
                 properties
             }
             ClassName::FirstPersonController => {
                 let mut properties = movement_properties();
-                // How far above the character's feet its eyes are, in studs.
+                // How far above the character's feet its eyes are, in units.
                 properties.push(("EyeHeight", Value::Number(4.5)));
                 properties
             }
@@ -2967,22 +2967,22 @@ impl ClassName {
                 // Where it walks to along the navigation mesh. A new value
                 // finds a new path. The editor starts it where the agent stands.
                 ("Destination", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
-                // Studs a second along its path.
+                // Units a second along its path.
                 ("WalkSpeed", Value::Number(16.0)),
-                // Studs a second. Not zero, it moves straight that way along
+                // Units a second. Not zero, it moves straight that way along
                 // the ground, with no path, and Destination follows it, so
                 // it stays where it stops.
                 ("Velocity", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
                 // "Idle", "Moving", "Reached", "Unreachable" or "Blocked". Set by the
                 // game during Play, for scripts to read.
                 ("Status", Value::String("Idle".to_owned())),
-                // How far it sees, in studs, and how wide, in degrees across
+                // How far it sees, in units, and how wide, in degrees across
                 // (centred on the way it faces). Colliders block sight. Zero
                 // sees nothing.
                 ("SightRange", Value::Number(60.0)),
                 ("SightAngle", Value::Number(120.0)),
                 // How far it hears a Sound playing in the player character,
-                // in studs, through walls. Zero hears nothing.
+                // in units, through walls. Zero hears nothing.
                 ("HearingRange", Value::Number(30.0)),
                 // True while it sees, or hears, the player character. Set by
                 // the game during Play, for scripts to read.
@@ -3013,11 +3013,11 @@ impl ClassName {
                 ("Position", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
                 ("Orientation", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
                 ("Radius", Value::Number(1.0)),
-                // Studs of spring above the wheel's middle.
+                // Units of spring above the wheel's middle.
                 ("SuspensionRestLength", Value::Number(1.5)),
-                // How hard the spring pushes back per stud it's squashed,
+                // How hard the spring pushes back per unit it's squashed,
                 // and how much it holds back bouncing, whatever the car
-                // weighs. The defaults squash it half a stud at rest.
+                // weighs. The defaults squash it half a unit at rest.
                 ("SuspensionStiffness", Value::Number(100.0)),
                 ("SuspensionDamping", Value::Number(8.0)),
                 // How much grip the tyre has before it slides.
@@ -3122,7 +3122,7 @@ impl ClassName {
                     // Blinking, gaze and idle motion together (F7): off,
                     // the face shows only what's set and played on it.
                     ("ProceduralEnabled", Value::Bool(true)),
-                    // Facial LOD (F7): studs from the camera where the face
+                    // Facial LOD (F7): units from the camera where the face
                     // starts updating less often (twice that: only its
                     // expressions, four times: not at all); 0 keeps it
                     // whole at any distance.
@@ -3152,7 +3152,7 @@ impl ClassName {
                 ("Pattern", fracture_pattern("Uniform")),
                 // What the faces inside the part, which the cuts make, look like.
                 ("InteriorMaterial", Value::Material(Material::Plastic)),
-                // Studs a second something must hit the part at to shatter it.
+                // Units a second something must hit the part at to shatter it.
                 ("Threshold", Value::Number(60.0)),
                 // Seconds the pieces last before they fade out and are
                 // destroyed. 0 keeps them.
@@ -3173,7 +3173,7 @@ impl ClassName {
                 // On, nothing damages it; Heal still heals.
                 ("Invulnerable", Value::Bool(false)),
                 // On, a character landing faster than FallDamageThreshold
-                // studs a second loses FallDamageScale health for each stud
+                // units a second loses FallDamageScale health for each unit
                 // a second over it.
                 ("FallDamage", Value::Bool(false)),
                 ("FallDamageThreshold", Value::Number(60.0)),
@@ -3181,7 +3181,7 @@ impl ClassName {
                 // The name a game shows over the character (Phase 46).
                 // Empty is the Model's Name.
                 ("DisplayName", Value::String(String::new())),
-                // How far away, in studs, a game shows the character's
+                // How far away, in units, a game shows the character's
                 // health over it. 0 never.
                 ("HealthDisplayDistance", Value::Number(100.0)),
             ],
@@ -3194,7 +3194,7 @@ impl ClassName {
                 // Seconds the action is held before it triggers. 0 triggers
                 // on the press.
                 ("HoldDuration", Value::Number(0.0)),
-                // Studs from the player character it shows within.
+                // Units from the player character it shows within.
                 ("MaxActivationDistance", Value::Number(10.0)),
                 // On, it doesn't show while something solid is between it
                 // and the character.
@@ -3215,7 +3215,7 @@ impl ClassName {
                 ("Dialogue", Value::String(String::new())),
             ],
             ClassName::ClickDetector => vec![
-                // Studs from the player character (or the camera, with no
+                // Units from the player character (or the camera, with no
                 // character) a click reaches.
                 ("MaxActivationDistance", Value::Number(32.0)),
                 // The cursor over its part, as a CSS cursor name such as
@@ -3326,11 +3326,11 @@ impl ClassName {
             ClassName::SpringConstraint => {
                 let mut properties = joint_properties();
                 properties.extend([
-                    // Force per stud it's stretched or squashed from
-                    // FreeLength, and force per stud a second of stretching.
+                    // Force per unit it's stretched or squashed from
+                    // FreeLength, and force per unit a second of stretching.
                     ("Stiffness", Value::Number(1000.0)),
                     ("Damping", Value::Number(20.0)),
-                    // The length it pulls or pushes toward, in studs.
+                    // The length it pulls or pushes toward, in units.
                     ("FreeLength", Value::Number(5.0)),
                     // It never gets shorter or longer than these.
                     ("MinLength", Value::Number(0.0)),
@@ -3345,10 +3345,10 @@ impl ClassName {
             ClassName::RopeConstraint => {
                 let mut properties = joint_properties();
                 properties.extend([
-                    // The farthest the attachments can be apart, in studs.
+                    // The farthest the attachments can be apart, in units.
                     ("Length", Value::Number(5.0)),
                     // On, a winch reels the rope toward WinchTarget at
-                    // WinchSpeed studs a second, while lifting needs no
+                    // WinchSpeed units a second, while lifting needs no
                     // more than WinchForce.
                     ("WinchEnabled", Value::Bool(false)),
                     ("WinchTarget", Value::Number(5.0)),
@@ -3361,7 +3361,7 @@ impl ClassName {
             ClassName::RodConstraint => {
                 let mut properties = joint_properties();
                 properties.extend([
-                    // How far apart the attachments are held, in studs.
+                    // How far apart the attachments are held, in units.
                     ("Length", Value::Number(5.0)),
                     ("Thickness", Value::Number(0.1)),
                 ]);
@@ -3370,7 +3370,7 @@ impl ClassName {
             ClassName::LinearVelocity => {
                 let mut properties = mover_properties();
                 properties.extend([
-                    // Studs a second, in the RelativeTo frame's axes.
+                    // Units a second, in the RelativeTo frame's axes.
                     (
                         "VectorVelocity",
                         Value::Vector3(Vector3::new(0.0, 0.0, 0.0)),
@@ -3422,7 +3422,7 @@ impl ClassName {
                     ("Mode", alignment_mode("PositionAlignmentMode")),
                     ("Position", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
                     ("MaxForce", Value::Number(100_000.0)),
-                    // Studs a second.
+                    // Units a second.
                     ("MaxVelocity", Value::Number(100_000.0)),
                     // How quickly it gets there: about 1/Responsiveness
                     // seconds to close most of the gap.
@@ -3594,7 +3594,7 @@ impl ClassName {
             | ClassName::ObjectValue => &[],
             // Fires with true and the Seat when the character sits, and
             // with false and the Seat it left when it stands.
-            // `Landed` fires with how fast it was falling, in studs a
+            // `Landed` fires with how fast it was falling, in units a
             // second, as it lands.
             ClassName::ThirdPersonController | ClassName::FirstPersonController => {
                 &["Seated", "Landed"]
@@ -3775,7 +3775,7 @@ fn joint_properties() -> Vec<(&'static str, Value)> {
 }
 
 /// What makes a joint or weld break (Phase 42): past `BreakForce` (mass
-/// times studs a second squared) or `BreakTorque` it turns itself off and
+/// times units a second squared) or `BreakTorque` it turns itself off and
 /// fires `Broken`. 0 never breaks.
 fn break_properties() -> [(&'static str, Value); 2] {
     [
@@ -3808,7 +3808,7 @@ fn turn_actuator(actuator: &'static str) -> [(&'static str, Value); 6] {
 }
 
 /// What slides a prismatic or cylindrical constraint along its axis: limits
-/// in studs along `Attachment0`'s X axis, and a motor (`Velocity` studs a
+/// in units along `Attachment0`'s X axis, and a motor (`Velocity` units a
 /// second, with at most `MotorMaxForce`) or a servo (to `TargetPosition` at
 /// up to `Speed`, with at most `ServoMaxForce`).
 fn slide_actuator() -> [(&'static str, Value); 9] {
@@ -3907,7 +3907,7 @@ fn body_properties() -> [(&'static str, Value); 7] {
         // material's (`Material::physical`). MeshParts have no Material and
         // use Plastic's.
         ("CustomPhysicalProperties", Value::PhysicalProperties(None)),
-        // How fast the part moves, in studs a second, and spins, in radians
+        // How fast the part moves, in units a second, and spins, in radians
         // a second around each axis. Physics writes them as it moves the
         // part; a script or the editor can set them to throw it.
         (
@@ -3935,7 +3935,7 @@ pub const DEFAULT_ANGULAR_DRAG: f64 = 0.5;
 
 /// Where a light or ParticleEmitter is when it isn't inside a part, as in
 /// Unreal, where a light needs no mesh: its place and turn in the world, in
-/// a Part's terms (studs; degrees, Z then X then Y). Inside a part it
+/// a Part's terms (units; degrees, Z then X then Y). Inside a part it
 /// shines from the part and these aren't used.
 pub fn free_standing_properties() -> Vec<(&'static str, Value)> {
     vec![
@@ -3952,22 +3952,22 @@ fn movement_properties() -> Vec<(&'static str, Value)> {
         // "Walk", "Run" or "Crouch". Any other name is a custom mode that
         // scripts move; "" clears it back to the built-in mode it replaced.
         ("Movement", Value::String("Walk".to_owned())),
-        // Studs a second across flat ground.
+        // Units a second across flat ground.
         ("WalkSpeed", Value::Number(16.0)),
         ("RunSpeed", Value::Number(32.0)),
-        // How high a jump rises, in studs.
+        // How high a jump rises, in units.
         ("JumpHeight", Value::Number(7.2)),
         // Set true to jump once from the ground. The controller sets
         // it back to false on its next step, in the air or not.
         ("Jump", Value::Bool(false)),
         // The steepest ground it walks up, in degrees from flat.
         ("MaxSlopeAngle", Value::Number(45.0)),
-        // The tallest ledge it steps onto without jumping, in studs.
+        // The tallest ledge it steps onto without jumping, in units.
         ("MaxStepHeight", Value::Number(1.0)),
         // Set true to crouch, false to stand. Standing waits until
         // nothing overhead is in the way.
         ("Crouch", Value::Bool(false)),
-        // How tall the character is while crouched, in studs.
+        // How tall the character is while crouched, in units.
         ("CrouchHeight", Value::Number(3.0)),
         // 0 to 1: how much of its walk or run speed it keeps crouched.
         ("CrouchSpeedScale", Value::Number(0.5)),

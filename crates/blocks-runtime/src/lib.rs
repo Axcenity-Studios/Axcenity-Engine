@@ -684,7 +684,7 @@ pub enum BlockKind {
         body: Vec<Block>,
     },
     /// Runs `body` once for each part whose bounding box is within `radius`
-    /// studs of `center` (`workspace:GetPartBoundsInRadius`), with the part
+    /// units of `center` (`workspace:GetPartBoundsInRadius`), with the part
     /// in the variable `variable`.
     ForEachPartInRadius {
         center: Expression,
@@ -789,7 +789,7 @@ pub enum BlockKind {
         target: ObjectRef,
         velocity: Expression,
     },
-    /// Launches or bounces `target` along `direction` at `speed` studs/sec.
+    /// Launches or bounces `target` along `direction` at `speed` units/sec.
     LaunchPart {
         target: ObjectRef,
         direction: Expression,
@@ -887,7 +887,7 @@ pub enum BlockKind {
     LeaveSeat {
         controller: ObjectRef,
     },
-    /// Moves a NavigationAgent straight at `velocity` studs a second, with
+    /// Moves a NavigationAgent straight at `velocity` units a second, with
     /// no path: sets its `Velocity`. Zero stops it where it is.
     SetVelocity {
         agent: ObjectRef,
@@ -898,7 +898,7 @@ pub enum BlockKind {
         follower: ObjectRef,
         action: String,
     },
-    /// Sets a `SplineFollower`'s `Speed` in studs a second.
+    /// Sets a `SplineFollower`'s `Speed` in units a second.
     SetSplineSpeed {
         follower: ObjectRef,
         speed: Expression,
@@ -1017,7 +1017,7 @@ pub enum BlockKind {
     },
     /// Places a decal that fades out after `seconds`
     /// (`workspace:SpawnDecal`): the picture `texture` laid on what's at
-    /// `position`, facing `facing` (a surface's normal), `size` studs.
+    /// `position`, facing `facing` (a surface's normal), `size` units.
     SpawnDecal {
         texture: Expression,
         position: Expression,
@@ -1069,7 +1069,7 @@ pub enum BlockKind {
         duration: Option<Expression>,
     },
     /// The Workspace's Terrain's `operation` (one of [`TERRAIN_SHAPES`])
-    /// at `position` within `radius` studs: `amount` is studs for Raise and
+    /// at `position` within `radius` units: `amount` is units for Raise and
     /// Lower, 0 to 1 for Smooth and the height (world Y) for Flatten.
     ShapeTerrain {
         operation: String,
@@ -1078,7 +1078,7 @@ pub enum BlockKind {
         amount: Expression,
     },
     /// The Workspace's Terrain's `operation` (one of
-    /// [`TERRAIN_AREA_EDITS`]) at `position` within `radius` studs.
+    /// [`TERRAIN_AREA_EDITS`]) at `position` within `radius` units.
     EditTerrainArea {
         operation: String,
         position: Expression,
@@ -1299,7 +1299,7 @@ pub enum BlockKind {
     StopCutscene {
         sequence: ObjectRef,
     },
-    /// Puts an object `distance` studs along a Spline, facing along it
+    /// Puts an object `distance` units along a Spline, facing along it
     /// (`target:PivotTo(spline:GetCFrameAt(distance))`, Phase 73).
     PlaceOnSpline {
         target: ObjectRef,

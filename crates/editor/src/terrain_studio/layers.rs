@@ -176,7 +176,7 @@ pub(super) fn layer_editor(
             }
         }
         slider(ui, "NormalStrength", "Normal strength", 0.0..=3.0, "");
-        slider(ui, "TileSize", "Tile size", 0.25..=256.0, " studs");
+        slider(ui, "TileSize", "Tile size", 0.25..=256.0, " units");
         slider(ui, "TextureRotation", "Turn", -180.0..=180.0, "°");
         slider(ui, "AntiTiling", "Anti-tiling", 0.0..=1.0, "");
         slider(ui, "MacroVariation", "Macro variation", 0.0..=1.0, "").on_hover_text(
@@ -366,9 +366,9 @@ pub(super) fn rule_editor(
         ui.label("where the height is");
         value(ui, "MinHeight", 0.5, -100000.0..=100000.0, "");
         ui.label("to");
-        value(ui, "MaxHeight", 0.5, -100000.0..=100000.0, " studs,");
+        value(ui, "MaxHeight", 0.5, -100000.0..=100000.0, " units,");
         ui.label("fading over");
-        value(ui, "HeightFade", 0.25, 0.0..=10000.0, " studs");
+        value(ui, "HeightFade", 0.25, 0.0..=10000.0, " units");
     });
     ui.horizontal_wrapped(|ui| {
         ui.label("and the slope is");
@@ -384,7 +384,7 @@ pub(super) fn rule_editor(
         ui.label("with noise");
         value(ui, "RuleNoise", 0.01, 0.0..=1.0, "");
         ui.label("in patches");
-        value(ui, "NoiseScale", 0.5, 0.1..=10000.0, " studs across");
+        value(ui, "NoiseScale", 0.5, 0.1..=10000.0, " units across");
     });
 }
 
@@ -392,7 +392,7 @@ pub(super) fn rule_editor(
 pub(super) fn masks_summary(ui: &mut egui::Ui, brush: &Brush) {
     let mut parts = Vec::new();
     if let Some((low, high)) = brush.height_limits {
-        parts.push(format!("heights {low:.0}–{high:.0} studs"));
+        parts.push(format!("heights {low:.0}–{high:.0} units"));
     }
     if let Some((low, high)) = brush.slope_limits {
         parts.push(format!("slopes {low:.0}–{high:.0}°"));

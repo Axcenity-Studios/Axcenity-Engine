@@ -4,7 +4,7 @@ Phase 80. On a world too big to keep whole, each device only has what's near it.
 
 ## Settings
 
-- `Workspace.StreamingEnabled` (off), `StreamingMinRadius` (64 studs), `StreamingTargetRadius` (1024). The target is never less than the minimum, and what's loaded stays until it's 25% past the target (`UNLOAD_MARGIN`), so the edge doesn't flicker.
+- `Workspace.StreamingEnabled` (off), `StreamingMinRadius` (64 units), `StreamingTargetRadius` (1024). The target is never less than the minimum, and what's loaded stays until it's 25% past the target (`UNLOAD_MARGIN`), so the edge doesn't flicker.
 - `Model.ModelStreamingMode`: `Default`, `Atomic` or `Persistent`.
 
 ## What streams
