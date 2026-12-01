@@ -51,7 +51,7 @@ const HOME_PLAY: &[(&str, &str)] = &[
 
 const SCRIPT_BUTTONS: &[(&str, &str)] = &[
     (icons::FILE_CODE, "Script"),
-    (icons::USER, "LocalScript"),
+    (icons::USER, "ClientScript"),
     (icons::PACKAGE, "ModuleScript"),
 ];
 
@@ -165,7 +165,7 @@ pub(in crate::start) const TUTORIALS: &[Tutorial] = &[
                        the tab goes away once it's saved.",
                 picture: Some(Picture::Code {
                     file: "Script.server.lua",
-                    code: "local block = workspace.Block\nblock.Color = Color3.fromRGB(255, 200, 60)\nprint(\"Painted \" .. block.Name)",
+                    code: "local block = workspace.Block\nblock.Color = Color.fromRGB(255, 200, 60)\nprint(\"Painted \" .. block.Name)",
                 }),
             },
             Step {
@@ -181,7 +181,7 @@ pub(in crate::start) const TUTORIALS: &[Tutorial] = &[
                 ])),
             },
         ],
-        look_up: &["Instance.new", "Part.Color", "Color3.fromRGB"],
+        look_up: &["Instance.new", "Part.Color", "Color.fromRGB"],
     },
     Tutorial {
         title: "Press Play and Stop",
@@ -412,7 +412,7 @@ pub(in crate::start) const TUTORIALS: &[Tutorial] = &[
         steps: &[
             Step {
                 title: "Open the sample",
-                text: "UI lives in a ScreenGui. Hello UI has one, MainMenu, with a Menu \
+                text: "UI lives in a Screen. Hello UI has one, MainMenu, with a Menu \
                        frame holding a Title, a StartButton and a Status line.",
                 picture: Some(Picture::Tree {
                     title: "Explorer",
@@ -435,7 +435,7 @@ pub(in crate::start) const TUTORIALS: &[Tutorial] = &[
                     tab: "UI",
                     buttons: &[
                         (icons::DESKTOP, "Screen"),
-                        (icons::SQUARE, "Frame"),
+                        (icons::SQUARE, "Panel"),
                         (icons::TEXT_T, "Text"),
                         (icons::CURSOR_CLICK, "Button"),
                         (icons::IMAGE, "Image"),
@@ -451,7 +451,7 @@ pub(in crate::start) const TUTORIALS: &[Tutorial] = &[
             },
             Step {
                 title: "Make the button work",
-                text: "Clicks are read on the player's side, so the script is a LocalScript: \
+                text: "Clicks are read on the player's side, so the script is a ClientScript: \
                        `menu`, in StarterPlayerScripts. It connects to the button's \
                        `Activated` event.",
                 picture: Some(Picture::Code {
@@ -465,7 +465,7 @@ pub(in crate::start) const TUTORIALS: &[Tutorial] = &[
                 picture: Some(Picture::Menu),
             },
         ],
-        look_up: &["ScreenGui", "TextButton.Activated", "TextLabel.Text"],
+        look_up: &["Screen", "Button.Activated", "Label.Text"],
     },
     Tutorial {
         title: "Light a scene",
@@ -596,18 +596,18 @@ pub(in crate::start) const TUTORIALS: &[Tutorial] = &[
             Step {
                 title: "Two sides",
                 text: "Scripts run on the server, which decides what really happens. \
-                       LocalScripts run on each player's side, where the keyboard and the \
-                       screen are. A RemoteEvent carries a message between them.",
+                       ClientScripts run on each player's side, where the keyboard and the \
+                       screen are. A NetworkEvent carries a message between them.",
                 picture: Some(Picture::Flow(&[
-                    (icons::KEYBOARD, "LocalScript reads the keys"),
+                    (icons::KEYBOARD, "ClientScript reads the keys"),
                     (icons::BROADCAST, "MoveRequest:FireServer"),
                     (icons::HARD_DRIVES, "Script moves the block"),
                 ])),
             },
             Step {
                 title: "Open the sample",
-                text: "MoveRequest is a RemoteEvent in ReplicatedStorage, which both sides \
-                       can see. `keys` is a LocalScript in StarterPlayerScripts and `mover` \
+                text: "MoveRequest is a NetworkEvent in ReplicatedStorage, which both sides \
+                       can see. `keys` is a ClientScript in StarterPlayerScripts and `mover` \
                        is a Script.",
                 picture: Some(Picture::Tree {
                     title: "Explorer",
@@ -636,14 +636,14 @@ pub(in crate::start) const TUTORIALS: &[Tutorial] = &[
             Step {
                 title: "Play it",
                 text: "Press Play (F5), click the viewport and hold the arrow keys. The blue \
-                       block moves. To make a RemoteEvent of your own, right-click \
-                       ReplicatedStorage and choose Insert > RemoteEvent.",
+                       block moves. To make a NetworkEvent of your own, right-click \
+                       ReplicatedStorage and choose Insert > NetworkEvent.",
                 picture: None,
             },
         ],
         look_up: &[
-            "RemoteEvent.FireServer",
-            "RemoteEvent.OnServerEvent",
+            "NetworkEvent.FireServer",
+            "NetworkEvent.OnServerEvent",
             "InputService",
         ],
     },

@@ -260,16 +260,16 @@ fn a_script_creates_and_updates_ui_instances_with_udim2() {
     let output = output_of(
         &mut world,
         r#"
-        local gui = Instance.new("ScreenGui")
+        local gui = Instance.new("Screen")
         gui.Name = "Hud"
         gui.Parent = world
 
-        local frame = Instance.new("Frame")
-        frame.Position = UDim2.new(0.5, 12, 0.25, -4)
-        frame.Size = UDim2.fromScale(0.5, 0.75)
+        local frame = Instance.new("Panel")
+        frame.Position = Span2.new(0.5, 12, 0.25, -4)
+        frame.Size = Span2.fromScale(0.5, 0.75)
         frame.Parent = gui
 
-        local label = Instance.new("TextLabel")
+        local label = Instance.new("Label")
         label.Text = "Ready"
         label.Parent = frame
         print(frame.Position.X.Scale, frame.Position.X.Offset, frame.Size.Y.Scale)
@@ -278,12 +278,12 @@ fn a_script_creates_and_updates_ui_instances_with_udim2() {
     assert_eq!(output, ["0.5\t12\t0.75"]);
 
     let gui = world.find_first_child(world.workspace(), "Hud").unwrap();
-    let frame = world.find_first_child(gui, "Frame").unwrap();
+    let frame = world.find_first_child(gui, "Panel").unwrap();
     assert_eq!(
         property(&world, frame, "Position"),
         Value::UDim2(axcenity_core::UDim2::new(0.5, 12.0, 0.25, -4.0))
     );
-    let label = world.find_first_child(frame, "TextLabel").unwrap();
+    let label = world.find_first_child(frame, "Label").unwrap();
     assert_eq!(
         property(&world, label, "Text"),
         Value::String("Ready".to_owned())
@@ -296,9 +296,9 @@ fn a_script_reads_and_sets_a_scrolling_frames_canvas_position() {
     let output = output_of(
         &mut world,
         r#"
-        local gui = Instance.new("ScreenGui")
+        local gui = Instance.new("Screen")
         gui.Parent = world
-        local list = Instance.new("ScrollingFrame")
+        local list = Instance.new("ScrollPanel")
         list.Name = "List"
         list.Parent = gui
         print(list.CanvasPosition)
@@ -308,7 +308,7 @@ fn a_script_reads_and_sets_a_scrolling_frames_canvas_position() {
         local moved = at + Vector2.new(10, 5) * 2
         print(moved, -moved == Vector2.new(-20, -130))
         local ok, message = pcall(function()
-            list.CanvasPosition = UDim2.new(0, 1, 0, 2)
+            list.CanvasPosition = Span2.new(0, 1, 0, 2)
         end)
         print(ok, message:find("must be a Vector2") ~= nil)
         "#,
@@ -332,14 +332,14 @@ fn a_script_turns_a_frame_fades_its_text_and_keeps_a_gui_in_the_safe_area() {
     let output = output_of(
         &mut world,
         r#"
-        local gui = Instance.new("ScreenGui")
+        local gui = Instance.new("Screen")
         gui.Parent = world
         print(gui.ScreenInsets)
         gui.ScreenInsets = "DeviceSafeInsets"
-        local panel = Instance.new("Frame")
+        local panel = Instance.new("Panel")
         panel.Name = "Panel"
         panel.Parent = gui
-        local title = Instance.new("TextLabel")
+        local title = Instance.new("Label")
         title.Name = "Title"
         title.Parent = panel
         print(panel.Rotation, title.TextTransparency)
@@ -584,7 +584,7 @@ fn print_shows_engine_values_readably() {
     let output = output_of(
         &mut world,
         r#"print("a", 1, 2.5, true, Vector3.new(1, 2, 3), world.Block,
-                 Enum.Material.Neon, Color3.new(1, 0, 0))"#,
+                 Enum.Material.Neon, Color.new(1, 0, 0))"#,
     );
     assert_eq!(
         output,
@@ -620,9 +620,9 @@ fn color3_takes_0_to_1_or_from_rgb_0_to_255() {
     let output = output_of(
         &mut world,
         r#"
-        world.Block.Color = Color3.fromRGB(255, 0, 51)
-        print(Color3.new(0.5, 1, 0).G)
-        Color3.new(255, 0, 0)
+        world.Block.Color = Color.fromRGB(255, 0, 51)
+        print(Color.new(0.5, 1, 0).G)
+        Color.new(255, 0, 0)
         "#,
     );
     assert_eq!(
@@ -631,7 +631,7 @@ fn color3_takes_0_to_1_or_from_rgb_0_to_255() {
     );
     assert_eq!(output.len(), 2);
     assert_eq!(output[0], "1");
-    assert!(output[1].contains("use Color3.fromRGB"), "{output:?}");
+    assert!(output[1].contains("use Color.fromRGB"), "{output:?}");
 }
 
 #[test]
@@ -742,6 +742,38 @@ print(run.Heartbeat ~= nil, run.Stepped ~= nil, run:IsStudio() == run:IsEditor()
 }
 
 #[test]
+fn old_value_type_and_member_names_still_work() {
+    let (mut world, _) = world_with_block();
+    let output = output_of(
+        &mut world,
+        r#"local block = world.Block
+print(CFrame == Transform, Color3 == Color, UDim2 == Span2)
+block.CFrame = CFrame.new(1, 2, 3)
+print(block.Transform.Position == Vector3.new(1, 2, 3), block.CFrame == block.Transform)
+print(typeof(CFrame.new()), typeof(Color3.new(0, 0, 0)), typeof(UDim2.new(0, 1, 0, 2)), typeof(UDim2.new(0, 1, 0, 2).X))
+local decal = Instance.new("Decal")
+decal.Color3 = Color3.new(1, 0, 0)
+print(decal.Color == Color.new(1, 0, 0), decal.Color3 == decal.Color)
+local value = Instance.new("CFrameValue")
+print(value.ClassName, value:IsA("CFrameValue"), Instance.new("Color3Value").ClassName)
+decal:GetPropertyChangedSignal("Color3")
+game:GetService("TweenService"):Create(block, TweenInfo.new(1), { CFrame = CFrame.new(0, 9, 0) })
+print("tweens")"#,
+    );
+    assert_eq!(
+        output,
+        [
+            "true\ttrue\ttrue",
+            "true\ttrue",
+            "Transform\tColor\tSpan2\tSpan",
+            "true\ttrue",
+            "TransformValue\ttrue\tColorValue",
+            "tweens",
+        ]
+    );
+}
+
+#[test]
 fn old_run_service_event_names_are_the_same_events() {
     let mut world = World::new();
     let mut runtime = ScriptRuntime::new();
@@ -841,7 +873,7 @@ fn a_forever_loop_with_task_wait_toggles_a_color_once_per_second() {
         "scripts/blink.server.lua",
         r#"
         local block = world.Block
-        local red, blue = Color3.new(1, 0, 0), Color3.new(0, 0, 1)
+        local red, blue = Color.new(1, 0, 0), Color.new(0, 0, 1)
         block.Color = red
         while true do
             task.wait(1)
@@ -1114,7 +1146,7 @@ fn touched_fires_on_both_parts_with_the_other_part() {
         r#"
         world.Pad.Touched:Connect(function(other)
             print("Pad touched by " .. other.Name)
-            world.Pad.Color = Color3.new(0, 1, 0)
+            world.Pad.Color = Color.new(0, 1, 0)
         end)
         world.Ball.Touched:Connect(function(other)
             print("Ball touched by " .. other.Name)
@@ -1419,7 +1451,7 @@ fn a_script_sets_the_time_of_day_and_makes_an_atmosphere() {
          local air = Instance.new(\"Atmosphere\")
          air.Density = 0.6
          air.Haze = 3
-         air.Color = Color3.new(1, 0.8, 0.6)
+         air.Color = Color.new(1, 0.8, 0.6)
          air.Parent = Lighting
          print(Lighting:FindFirstChildOfClass(\"Atmosphere\") == air, Lighting.Atmosphere.Glare)",
     );
@@ -1829,4 +1861,38 @@ fn union_async_explains_itself_without_the_csg_feature() {
         output[0].contains("UnionAsync isn't available"),
         "{output:?}"
     );
+}
+
+/// `game.<Service>` and `game:GetService("<Service>")` agree for every
+/// service name on the server: the same kind of value, the same Instance,
+/// or the same error (EA06-03). The client-only ones are errors on both.
+#[test]
+fn game_dot_service_and_get_service_agree_for_every_service() {
+    let mut world = World::new();
+    let mut runtime = ScriptRuntime::new();
+    let names = runtime
+        .run_on(Side::Server, &mut world, crate::instance::service_names)
+        .unwrap();
+    assert!(names.iter().any(|name| name == "PhysicsService"));
+    let list = names
+        .iter()
+        .map(|name| format!("{name:?}"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let source = format!(
+        "for _, name in {{ {list} }} do\n\
+         \tlocal okDot, dot = pcall(function() return game[name] end)\n\
+         \tlocal okGet, got = pcall(function() return game:GetService(name) end)\n\
+         \tif okDot ~= okGet then\n\
+         \t\tprint(name .. ': dot ' .. tostring(okDot) .. ', GetService ' .. tostring(okGet))\n\
+         \telseif okDot and typeof(dot) ~= typeof(got) then\n\
+         \t\tprint(name .. ': ' .. typeof(dot) .. ' and ' .. typeof(got))\n\
+         \telseif okDot and typeof(dot) == 'Instance' and dot ~= got then\n\
+         \t\tprint(name .. ': two Instances')\n\
+         \tend\n\
+         end\n\
+         print('checked')"
+    );
+    let output = output_of(&mut world, &source);
+    assert_eq!(output, ["checked"]);
 }

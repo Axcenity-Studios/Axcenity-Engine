@@ -129,6 +129,9 @@ impl LuaInstance {
                 .into_iter()
                 .chain(instance.properties().map(|(name, _)| name))
                 .collect();
+            // An old name (`renames::MEMBERS`) is the same property.
+            let property = axcenity_core::renames::member(instance.class(), &property)
+                .map_or(property, str::to_owned);
             match names.iter().find(|name| **name == property) {
                 Some(&name) => Ok(LuaSignal {
                     owner: Owner::Instance(this.0),
@@ -221,7 +224,7 @@ pub(crate) fn get(lua: &Lua, id: InstanceId, key: &str) -> mlua::Result<mlua::Va
         return value_to_lua(lua, value);
     }
     // Made from Position and Orientation, not stored (see `cframe`).
-    if key == "CFrame"
+    if key == "Transform"
         && let Some(cf) = LuaCFrame::of_instance(instance)
     {
         return cf.into_lua(lua);
@@ -290,6 +293,11 @@ pub(crate) fn get(lua: &Lua, id: InstanceId, key: &str) -> mlua::Result<mlua::Va
         sides::check(lua, key)?;
         return LuaSignal::named(Owner::Instance(id), event).into_lua(lua);
     }
+    // An old member name (`renames::MEMBERS`), such as `part.CFrame`.
+    if let Some(now) = axcenity_core::renames::member(class, key) {
+        drop(world);
+        return get(lua, id, now);
+    }
     if let Some(child) = world.find_first_child(id, key) {
         return LuaInstance(child).into_lua(lua);
     }
@@ -353,7 +361,7 @@ pub(crate) fn set(lua: &Lua, id: InstanceId, key: &str, value: mlua::Value) -> m
             crate::camera::set_viewpoint(lua, value)
         }
         "StreamingState" => Err(mlua::Error::runtime("StreamingState can't be changed")),
-        "CFrame"
+        "Transform"
             if world(lua)?
                 .get(id)
                 .and_then(LuaCFrame::of_instance)
@@ -362,7 +370,7 @@ pub(crate) fn set(lua: &Lua, id: InstanceId, key: &str, value: mlua::Value) -> m
             let class = world(lua)?.get(id).ok_or_else(destroyed)?.class();
             let cf = LuaCFrame::from_lua(value.clone(), lua).map_err(|_| {
                 mlua::Error::runtime(format!(
-                    "{class}.CFrame must be a CFrame, not a {}",
+                    "{class}.Transform must be a Transform, not a {}",
                     type_name(lua, &value)
                 ))
             })?;
@@ -455,7 +463,14 @@ pub(crate) fn set(lua: &Lua, id: InstanceId, key: &str, value: mlua::Value) -> m
                             "{class}.{key} is an event and can't be set; use {key}:Connect(function) to react to it"
                         )));
                     }
-                    None => return Err(not_a_member(&world, id, key)),
+                    None => {
+                        // An old member name (`renames::MEMBERS`).
+                        if let Some(now) = axcenity_core::renames::member(class, key) {
+                            drop(world);
+                            return set(lua, id, now, value);
+                        }
+                        return Err(not_a_member(&world, id, key));
+                    }
                 }
             };
             // An enum item property (`ActuatorType`) takes an item of its
@@ -482,7 +497,7 @@ pub(crate) fn set(lua: &Lua, id: InstanceId, key: &str, value: mlua::Value) -> m
                 };
                 if !found {
                     return Err(mlua::Error::runtime(format!(
-                        "PageLayout has no page Frame named \"{name}\""
+                        "PageLayout has no page Panel named \"{name}\""
                     )));
                 }
             }

@@ -542,6 +542,11 @@ pub(super) struct RayScene {
     /// changes.
     pub(super) still: StillCache,
     pub(super) stats: RayTracingStats,
+    /// Whether this frame's TLAS changed for more than swaying items bent
+    /// again (an item came, went or moved, a mesh or group was built, a
+    /// character posed): with [`BentMeshes::settling`], what the Path
+    /// Traced view starts again for (`changed_for_paths`).
+    changed_besides_bending: bool,
 }
 
 impl RayScene {
@@ -563,6 +568,7 @@ impl RayScene {
             groups: StillGroups::default(),
             still: StillCache::default(),
             stats: RayTracingStats::default(),
+            changed_besides_bending: true,
         }
     }
 
@@ -612,6 +618,17 @@ impl RayScene {
     }
 
     /// The TLAS, built (this frame or before) with the frame's items.
+    /// Whether what rays find changed this frame, for the Path Traced view
+    /// to start its sums again: swaying items bent again count only while
+    /// the wind's clock or the items themselves change (and a couple of
+    /// frames after, while every bundle catches up), so a still forest
+    /// with the wind held (the view holds it) adds up its paths. Before
+    /// 2026-12-01 any bent copy started the sums again, every frame in a
+    /// forest, and its reference stayed a single path of speckles.
+    pub(super) fn changed_for_paths(&self) -> bool {
+        self.changed_besides_bending || self.bent.as_ref().is_some_and(BentMeshes::settling)
+    }
+
     pub(super) fn tlas(&self) -> &wgpu::Tlas {
         &self.tlas
     }
@@ -1067,11 +1084,14 @@ impl RayScene {
                 .filter(|(_, moved)| matches!(moved, Moved::Posed(_)))
                 .map(|(&index, _)| u64::from(wanted[index].1.index_count / 3))
                 .sum::<u64>();
-        let changed = !self.built
+        let changed_besides_bending = !self.built
             || instances != self.instances
             || !to_build.is_empty()
-            || any_moved
+            || moved_of
+                .iter()
+                .any(|(_, moved)| matches!(moved, Moved::Posed(_)))
             || self.groups.any_building();
+        let changed = changed_besides_bending || any_moved;
         if changed {
             for (index, instance) in instances.iter().enumerate() {
                 let blas = match (&instance.blas, &self.bent) {
@@ -1209,6 +1229,7 @@ impl RayScene {
             .map(|(_, range, _)| range.len() as u32)
             .sum();
         let built = self.blases.values().filter(|entry| entry.built);
+        self.changed_besides_bending = changed_besides_bending;
         self.stats = RayTracingStats {
             instances: count,
             tlas_instances: self.instances.len() as u32,

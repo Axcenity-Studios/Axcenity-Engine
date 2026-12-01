@@ -33,7 +33,7 @@ The CSS identifier used to style this UI Instance.
 #### Position
 
 ```luau
-Slider.Position: UDim2
+Slider.Position: Span2
 ```
 
 The top-left position relative to the parent, in scale and pixel offsets.
@@ -41,15 +41,15 @@ The top-left position relative to the parent, in scale and pixel offsets.
 #### Size
 
 ```luau
-Slider.Size: UDim2
+Slider.Size: Span2
 ```
 
 The size relative to the parent, in scale and pixel offsets.
 
-#### BackgroundColor3
+#### BackgroundColor
 
 ```luau
-Slider.BackgroundColor3: Color3
+Slider.BackgroundColor: Color
 ```
 
 The background color behind its parts.
@@ -206,7 +206,7 @@ Fires each time Value changes, from the pointer or a script, with the new Value.
 Slider.MouseEnter: Signal
 ```
 
-Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; LocalScripts only.
+Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; ClientScripts only.
 
 #### MouseLeave
 
@@ -214,5 +214,5 @@ Fires when the pointer comes onto this element: the topmost visible, interactabl
 Slider.MouseLeave: Signal
 ```
 
-Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; LocalScripts only.
+Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; ClientScripts only.
 

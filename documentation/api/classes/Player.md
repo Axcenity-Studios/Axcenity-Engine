@@ -85,7 +85,7 @@ Fires with the old character Model just before it's destroyed to make way for a 
 Player:GetMouse(): Mouse
 ```
 
-LocalScripts only: the mouse in the world, with the part under it (`Target`). LocalScripts only.
+ClientScripts only: the mouse in the world, with the part under it (`Target`). ClientScripts only.
 
 #### Kick
 
@@ -101,7 +101,7 @@ Scripts only (Phase 67): takes the player out of the game. Their device's Networ
 Player:RequestStreamAroundAsync(position: Vector3): ()
 ```
 
-Loads what's around `position` for this player and waits until it's there, before a teleport (world streaming, Phase 80). With streaming off it carries on at once. What's loaded stays for 10 seconds, so teleport soon after: `player:RequestStreamAroundAsync(spot) character:PivotTo(CFrame.new(spot))`.
+Loads what's around `position` for this player and waits until it's there, before a teleport (world streaming, Phase 80). With streaming off it carries on at once. What's loaded stays for 10 seconds, so teleport soon after: `player:RequestStreamAroundAsync(spot) character:PivotTo(Transform.new(spot))`.
 
 #### LoadCharacter
 
