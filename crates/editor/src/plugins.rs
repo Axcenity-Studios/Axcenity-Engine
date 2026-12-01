@@ -508,7 +508,7 @@ pub fn show(
                                 "Export .axcenity-plugin…",
                                 false,
                             )
-                            .on_hover_text("Pack this plugin to share through the Toolbox")
+                            .on_hover_text("Pack this plugin to share through the Depot")
                             .clicked()
                             {
                                 let stem = entry

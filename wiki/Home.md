@@ -52,7 +52,7 @@ The engine's persistent engineering memory: what exists, why it exists, how it w
 - [Editor architecture](Editor/Editor-Architecture.md): `EditorApp`, docking, the viewport, Play, plugins
 - [Specialized editors](Editor/Specialized-Editors.md): Model Studio, Animation, UI Designer, Material, Sequencer, graphs, Terrain Studio
 - [MCP server](Editor/MCP-Server.md): `axcenity-editor --mcp` for AI clients
-- [Toolbox](Editor/Toolbox.md): online asset sources and the central asset directory
+- [Depot](Editor/Toolbox.md): online asset sources and the central asset directory
 
 ## Asset pipeline
 

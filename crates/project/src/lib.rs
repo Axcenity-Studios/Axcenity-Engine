@@ -257,7 +257,7 @@ pub struct Manifest {
     /// only join a host running the same one.
     #[serde(default = "default_game_version")]
     pub version: String,
-    /// The built game's F9 Developer Console (Phase 71). A project folder
+    /// The built game's F9 Game Console (Phase 71). A project folder
     /// run in the player, or a game started with `--dev`, has it anyway.
     #[serde(default)]
     pub developer_console: bool,
@@ -417,7 +417,7 @@ pub fn set_show_splash(folder: &Path, show: bool) -> Result<(), SaveError> {
     update_manifest(folder, "show_splash", serde_json::Value::Bool(show))
 }
 
-/// Stores whether the built game has the F9 Developer Console (Phase 71).
+/// Stores whether the built game has the F9 Game Console (Phase 71).
 pub fn set_developer_console(folder: &Path, on: bool) -> Result<(), SaveError> {
     update_manifest(folder, "developer_console", serde_json::Value::Bool(on))
 }

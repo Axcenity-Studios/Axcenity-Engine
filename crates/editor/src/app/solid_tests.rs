@@ -1,4 +1,4 @@
-//! Phase 50 in the editor: the ribbon's Solid Modeling group.
+//! Phase 50 in the editor: the ribbon's Combine group.
 
 use super::solid::SolidAction;
 use super::tests::copy_of_example;

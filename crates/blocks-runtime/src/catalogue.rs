@@ -134,7 +134,7 @@ pub fn field_help(name: &str) -> Option<&'static str> {
         "seat" => "the Seat, picked from the tree",
         "prompt" => "the ProximityPrompt, picked from the tree",
         "detector" => "the ClickDetector, picked from the tree",
-        "command" => "the word typed in the Developer Console",
+        "command" => "the word typed in the Game Console",
         "help" => "the line the console's help shows for it",
         "code" => "Lua kept word for word",
         "seconds" => "how long, in seconds",
@@ -508,7 +508,7 @@ fn block_words(kind: &BlockKind) -> Words {
         ),
         B::WhenCommandRun { .. } => (
             "When console command",
-            "Adds a command to the Developer Console and runs the blocks inside when it's typed.",
+            "Adds a command to the Game Console and runs the blocks inside when it's typed.",
             "A \"heal\" command for testing.",
         ),
         B::Unattached { .. } => (

@@ -34,13 +34,13 @@ pub(super) fn layer_editor(
                 ui,
                 &sets,
                 search,
-                "No texture sets in the project yet. From Toolbox… below gets one.",
+                "No texture sets in the project yet. From Depot… below gets one.",
             ) {
                 actions.push(TerrainAction::UseTextureSet(layer, entry));
             }
             ui.separator();
             if ui
-                .button(theme::with_icon(icons::TOOLBOX, "From Toolbox…"))
+                .button(theme::with_icon(icons::TOOLBOX, "From Depot…"))
                 .on_hover_text(
                     "Find a texture on ambientCG or Poly Haven; the one you get fills this layer.",
                 )
@@ -52,7 +52,7 @@ pub(super) fn layer_editor(
         })
         .response
         .on_hover_text(
-            "Fill every map from a texture set in the project, or from the Toolbox. You can \
+            "Fill every map from a texture set in the project, or from the Depot. You can \
              also drag a set here from the Assets panel.",
         );
     });

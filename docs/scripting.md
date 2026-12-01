@@ -27,7 +27,7 @@ Map only. Luau and block scripts (shown as blocks or as a graph) share one runti
 - Sequence (cutscenes: `Play`, `Completed`, `EventReached`, skipping, locked input): [project/sequences.md](project/sequences.md)
 - Environment presets (`Lighting:TransitionToPreset`, `StopPresetTransition`): [project/sequences.md](project/sequences.md#environment-presets-and-the-environment-track)
 - DataService and data tables: [project/data-tables.md](project/data-tables.md)
-- ConsoleService (Developer Console commands): [developer-console.md](developer-console.md)
+- ConsoleService (Game Console commands): [developer-console.md](developer-console.md)
 - LocalizationService, the string table and `TextKey`: [ui.md](ui.md)
 - GuiService (text scale, contrast, reduced motion) and `AccessibleName`: [ui.md](ui.md)
 - Error text: [scripting/errors.md](scripting/errors.md)

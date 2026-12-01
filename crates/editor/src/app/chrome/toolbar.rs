@@ -904,7 +904,7 @@ impl EditorApp {
                 })
             }
             RibbonGroup::Solid => {
-                ribbon::group_tinted(ui, "Solid Modeling", Some(group.hue()), |ui| {
+                ribbon::group_tinted(ui, "Combine", Some(group.hue()), |ui| {
                     use crate::app::solid::SolidAction;
                     let parts = self.solid_parts();
                     for action in SolidAction::ALL {
@@ -1028,7 +1028,7 @@ impl EditorApp {
                     ),
                     (
                         Pane::Toolbox,
-                        "Show or hide the Toolbox panel: browse online assets and the asset library.",
+                        "Show or hide the Depot panel: browse online assets and the asset library.",
                     ),
                 ] {
                     let btn = RibbonButton::new(pane.icon(), pane.label())

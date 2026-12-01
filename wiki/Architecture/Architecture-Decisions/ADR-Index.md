@@ -94,4 +94,4 @@ Earlier decisions that later work replaced. They live in the plans' "Architectur
 
 ## Candidates not yet written
 
-Worth an ADR if they come up for change: the RemoteEvent wire and side rules (`sides.rs`), the editor design-system tokens and shortcut table (design-system Phases 1–5), scripts inside objects as file references (G2; `docs/research/scripts-in-objects.md` records Paul's approval), the MCP server's editor-only, job-based shape (`docs/research/mcp/architecture.md`), the Toolbox's central asset directory (G1), and the editor crate split (L6/G11) when it starts.
+Worth an ADR if they come up for change: the RemoteEvent wire and side rules (`sides.rs`), the editor design-system tokens and shortcut table (design-system Phases 1–5), scripts inside objects as file references (G2; `docs/research/scripts-in-objects.md` records Paul's approval), the MCP server's editor-only, job-based shape (`docs/research/mcp/architecture.md`), the Depot's central asset directory (G1), and the editor crate split (L6/G11) when it starts.

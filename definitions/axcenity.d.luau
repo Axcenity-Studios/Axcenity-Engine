@@ -316,7 +316,7 @@ declare extern type HttpService with
 	function GenerateGUID(self, wrapInCurlyBraces: boolean?): string
 end
 
---- Collision groups, from `game:GetService("PhysicsService")`. Changes last until Stop; the Collision Groups window (Model tab) sets the ones a game starts with.
+--- Collision groups, from `game:GetService("PhysicsService")`. Changes last until Stop; the Collision Groups window (Shape tab) sets the ones a game starts with.
 declare extern type PhysicsService with
 	--- Adds a collision group (at most 32, Default included). It collides with every group until set not to. Registering one that's there does nothing.
 	function RegisterCollisionGroup(self, name: string): ()
@@ -418,7 +418,7 @@ declare extern type QuestService with
 	function GetTitle(self, quest: string): string
 end
 
---- The game's own commands for the Developer Console (F9), from `game:GetService("ConsoleService")`. A LocalScript's commands run on that device, a Script's on the server.
+--- The game's own commands for the Game Console (F9), from `game:GetService("ConsoleService")`. A LocalScript's commands run on that device, a Script's on the server.
 declare extern type ConsoleService with
 	--- On the server: the `UserId`s of the players who may run its commands from another device, such as `{123}`. The device that hosts, or plays offline, always may.
 	AllowedUserIds: {number}
@@ -1780,7 +1780,7 @@ declare extern type DataModel extends Instance with
 	SaveService: SaveService
 	--- The game's levels (same as `game:GetService("LevelService")`).
 	LevelService: LevelService
-	--- The game's Developer Console commands (same as `game:GetService("ConsoleService")`).
+	--- The game's Game Console commands (same as `game:GetService("ConsoleService")`).
 	ConsoleService: ConsoleService
 	--- Hosting and joining games (same as `game:GetService("NetworkService")`).
 	NetworkService: NetworkService
@@ -2169,7 +2169,7 @@ declare extern type MeshPart extends Instance with
 	function GetMass(self): number
 end
 
---- Parts combined into one solid by Union or Intersect (Model ▸ Solid Modeling), or by `UnionAsync`, `SubtractAsync` or `IntersectAsync`. Drawn and collided as its model, which the editor saves as `<name>.union.glb` in `assets/models`; each face keeps the color and material of the part it came from unless UsePartColor is on. The editor keeps the parts it was made of inside it, hidden, so Separate can give them back.
+--- Parts combined into one solid by Union or Intersect (Shape ▸ Combine), or by `UnionAsync`, `SubtractAsync` or `IntersectAsync`. Drawn and collided as its model, which the editor saves as `<name>.union.glb` in `assets/models`; each face keeps the color and material of the part it came from unless UsePartColor is on. The editor keeps the parts it was made of inside it, hidden, so Separate can give them back.
 declare extern type UnionOperation extends Instance with
 	--- If true, the part stays where it is. If false, it falls and collides with other parts.
 	Anchored: boolean
@@ -2270,7 +2270,7 @@ declare extern type UnionOperation extends Instance with
 	function GetMass(self): number
 end
 
---- A part made negative by Negate (Model ▸ Solid Modeling): shown pink and see-through, and when it's unioned with other parts it cuts itself out of them, as a doorway out of a wall. A Part, a MeshPart or a union can be negated (a MeshPart or union is cut as its model, MeshId, and kept inside it); negate it again to turn it back into what it was. Everything a Part has.
+--- A part made negative by Negate (Shape ▸ Combine): shown pink and see-through, and when it's unioned with other parts it cuts itself out of them, as a doorway out of a wall. A Part, a MeshPart or a union can be negated (a MeshPart or union is cut as its model, MeshId, and kept inside it); negate it again to turn it back into what it was. Everything a Part has.
 declare extern type NegateOperation extends Instance with
 	--- If true, the part stays where it is. If false, it falls and collides with other parts.
 	Anchored: boolean
@@ -2385,7 +2385,7 @@ declare extern type NegateOperation extends Instance with
 	function GetMass(self): number
 end
 
---- The parts a MeshPart made by Group as Mesh (Model ▸ Solid Modeling) was made of, kept inside it for Ungroup Mesh. Like a UnionOperation's parts, everything inside it is out of the world: not drawn, colliding or hit by raycasts. The Explorer lists them, dimmed, so they can be looked at.
+--- The parts a MeshPart made by Group as Mesh (Shape ▸ Combine) was made of, kept inside it for Ungroup Mesh. Like a UnionOperation's parts, everything inside it is out of the world: not drawn, colliding or hit by raycasts. The Explorer lists them, dimmed, so they can be looked at.
 declare extern type GroupedParts extends Instance with
 	--- Where the grouped MeshPart it's in was when Group as Mesh made it. Ungroup Mesh moves and turns the parts by how the MeshPart has moved and turned since.
 	Origin: CFrame
