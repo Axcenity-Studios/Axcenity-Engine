@@ -1430,6 +1430,19 @@ const WET_WALL_DRY: f32 = 0.5;
 // its wall dry, and so does a room (out from an inside wall is still inside).
 const WET_BLOWN: vec2<f32> = vec2<f32>(3.0, 0.85);
 
+// Rain runs down the trunk and stems of a plant from its crown (stemflow):
+// a steep surface under a canopy is as wet as it would be in the open,
+// though the crown keeps some rain off the level ground under it. `share`
+// is the wetness share with the canopy counted (`canopy`), `up` the
+// surface's normal's height.
+fn stemflow(world_position: vec3<f32>, up: f32, share: f32, ground: bool, canopy: bool) -> f32 {
+    if !canopy || abs(up) > 0.6 || frame.weather.x <= 0.0 || share >= 0.99 {
+        return share;
+    }
+    let open = weather_sample_as(world_position, ground, false).x;
+    return max(share, open * (1.0 - smoothstep(0.35, 0.6, abs(up))));
+}
+
 // The share of the world's wetness at `world_position` on a surface facing
 // `n`, given the `share` straight above decides: a wall takes the rain
 // blown in from in front of it (`WET_BLOWN`).
@@ -1469,6 +1482,30 @@ fn puddle_at(place: vec2<f32>, wetness: f32) -> f32 {
     }
     let lows = 0.65 * cloud_noise2(place * 0.09) + 0.35 * cloud_noise2(place * 0.31 + 17.0);
     return 1.0 - smoothstep(level - 0.05, level, lows);
+}
+
+// How much of a puddle lies at `place` on the ground at `wetness`, where
+// the ground lies in a hollow `hollow` studs deep (`weather_hollow`; below
+// 0 for not known, which takes `puddle_at`'s noise patches): water stands
+// in the deepest hollows first, PUDDLE_HOLLOW.x deep at the first puddle,
+// and in ones down to .y deep when soaked, with ragged edges.
+const PUDDLE_HOLLOW: vec2<f32> = vec2<f32>(0.3, 0.05);
+fn puddle_in(place: vec2<f32>, wetness: f32, hollow: f32) -> f32 {
+    if hollow < 0.0 {
+        return puddle_at(place, wetness);
+    }
+    let rising = smoothstep(PUDDLE_START, 1.0, wetness);
+    if rising <= 0.0 {
+        return 0.0;
+    }
+    let needed = mix(PUDDLE_HOLLOW.x, PUDDLE_HOLLOW.y, rising);
+    return smoothstep(needed - 0.012, needed + 0.012, puddle_depth(place, hollow));
+}
+// A hollow's depth with ragged edges: noise a few studs and a fraction of
+// one across, up to 0.05 studs.
+fn puddle_depth(place: vec2<f32>, hollow: f32) -> f32 {
+    return hollow + 0.07 * (cloud_noise2(place * 1.7 + 5.0) - 0.5)
+        + 0.03 * (cloud_noise2(place * 5.3 + 29.0) - 0.5);
 }
 
 // Two numbers from 0 to 1 for a cell, the same each time.
@@ -1651,6 +1688,39 @@ fn weather_cell_canopy(cell: vec4<f32>) -> f32 {
     return saturate(cell.y / CANOPY_CODE);
 }
 
+// A cell's channel 3 holds two numbers (scene's `pack_ground`): how high
+// the snow banks there, in 64ths of a stud (up to 3 studs), and how deep a
+// hollow in the ground it lies in, in 63rds of `HOLLOW_MOST` studs.
+const HOLLOW_MOST: f32 = 1.0;
+fn weather_cell_bank(cell: vec4<f32>) -> f32 {
+    let w = max(cell.w, 0.0);
+    return (w - 256.0 * floor(w / 256.0)) / 64.0;
+}
+fn weather_cell_hollow(cell: vec4<f32>) -> f32 {
+    return floor(max(cell.w, 0.0) / 256.0) / 63.0 * HOLLOW_MOST;
+}
+
+// How deep a hollow in the ground `world_position` lies in, in studs (the
+// ground around it is that much higher on average): water gathers there
+// first. Below 0 outside `weather_field` or without one.
+fn weather_hollow(world_position: vec3<f32>) -> f32 {
+    if frame.weather.w <= 0.5 || frame.weather_bounds.w <= 0.0 || frame.weather_bounds.z <= 0.0 {
+        return -1.0;
+    }
+    let size = i32(frame.weather_bounds.w);
+    let grid = (world_position.xz - frame.weather_bounds.xy) / frame.weather_bounds.z - 0.5;
+    if grid.x < 0.0 || grid.y < 0.0 || grid.x > f32(size) - 1.0 || grid.y > f32(size) - 1.0 {
+        return -1.0;
+    }
+    let x0 = i32(floor(grid.x));
+    let z0 = i32(floor(grid.y));
+    let f = fract(grid);
+    return mix(mix(weather_cell_hollow(weather_cell(x0, z0, size)),
+        weather_cell_hollow(weather_cell(x0 + 1, z0, size)), f.x),
+        mix(weather_cell_hollow(weather_cell(x0, z0 + 1, size)),
+        weather_cell_hollow(weather_cell(x0 + 1, z0 + 1, size)), f.x), f.y);
+}
+
 // Rain and snow fall partly through a plant's crown: under a whole canopy
 // the ground has this much less of the world's wetness (x) and of its snow
 // (y). Snow is caught on the leaves more than rain is.
@@ -1686,7 +1756,8 @@ fn weather_field_sample(world_position: vec3<f32>, ground: bool) -> vec4<f32> {
         mix(weather_cell_canopy(c01), weather_cell_canopy(c11), f.x), f.y);
     return vec4<f32>(mix(mix(e00, e10, f.x), mix(e01, e11, f.x), f.y),
         clamp(mix(mix(c00.z, c10.z, f.x), mix(c01.z, c11.z, f.x), f.y), 0.0, 1.0),
-        max(mix(mix(c00.w, c10.w, f.x), mix(c01.w, c11.w, f.x), f.y), 0.0) * fade,
+        max(mix(mix(weather_cell_bank(c00), weather_cell_bank(c10), f.x),
+            mix(weather_cell_bank(c01), weather_cell_bank(c11), f.x), f.y), 0.0) * fade,
         canopy * fade);
 }
 
@@ -2042,7 +2113,8 @@ fn weather_print(world_position: vec3<f32>) -> vec4<f32> {
 // exposed to the sky it is, or what a weather box sets, where above 1 it's
 // wetter than the open, up to soaked). Water runs off undersides and down
 // walls in streaks, and stands only on level ground (`pools`), in puddles.
-fn weather_wet(world_position: vec3<f32>, up: f32, share: f32, pools: bool, cavity: f32) -> vec3<f32> {
+fn weather_wet(world_position: vec3<f32>, up: f32, share: f32, pools: bool, ground: bool,
+    cavity: f32) -> vec3<f32> {
     if frame.weather.x <= 0.0 || share <= 0.001 {
         return vec3<f32>(0.0);
     }
@@ -2058,8 +2130,11 @@ fn weather_wet(world_position: vec3<f32>, up: f32, share: f32, pools: bool, cavi
     }
     let away = distance(frame.camera_position.xyz, world_position);
     let near = 1.0 - smoothstep(PUDDLE_REACH.x, PUDDLE_REACH.y, away);
-    let pooled = smoothstep(0.93, 0.995, up) * puddle_at(place, wetness) * exposure * near;
-    let gathered = wet_gathered(place, up, wetness, cavity) * min(exposure, 1.0) * near;
+    // On the ground near the camera, water stands in the hollows the field
+    // knows; elsewhere in noise patches.
+    let hollow = select(-1.0, weather_hollow(world_position), ground);
+    let pooled = smoothstep(0.93, 0.995, up) * puddle_in(place, wetness, hollow) * exposure * near;
+    let gathered = wet_gathered(place, up, wetness, cavity, hollow, ground) * min(exposure, 1.0) * near;
     return vec3<f32>(wet, pooled, gathered);
 }
 
@@ -2076,7 +2151,8 @@ fn weather_wet(world_position: vec3<f32>, up: f32, share: f32, pools: bool, cavi
 const WET_GATHER: vec2<f32> = vec2<f32>(0.12, 1.0);
 const WET_GATHER_CAVITY: f32 = 0.55;
 const WET_GATHER_EDGE: f32 = 0.09;
-fn wet_gathered(place: vec2<f32>, up: f32, wetness: f32, cavity: f32) -> f32 {
+fn wet_gathered(place: vec2<f32>, up: f32, wetness: f32, cavity: f32, hollow: f32,
+    ground: bool) -> f32 {
     let level = smoothstep(0.75, 0.95, up);
     let rising = smoothstep(WET_GATHER.x, WET_GATHER.y, wetness);
     if level <= 0.0 || rising <= 0.0 {
@@ -2084,12 +2160,34 @@ fn wet_gathered(place: vec2<f32>, up: f32, wetness: f32, cavity: f32) -> f32 {
     }
     let lows = 1.0 - (0.6 * cloud_noise2(place * 0.06 + 3.1) + 0.4 * cloud_noise2(place * 0.21 + 47.0));
     var score = lows;
-    if cavity >= 0.0 {
-        score = mix(lows, saturate(cavity), WET_GATHER_CAVITY);
+    // Soaked ground isn't one sheet of water: it gathers in the low half.
+    var spread = select(0.85, 0.55, ground);
+    if hollow >= 0.0 {
+        // The ground's own hollows (`weather_hollow`) decide.
+        score = mix(saturate(hollow / WET_GATHER_HOLLOW), lows, 0.3);
     }
-    let threshold = 0.98 - 0.85 * rising;
+    if cavity >= 0.0 {
+        score = mix(score, saturate(cavity), WET_GATHER_CAVITY);
+    }
+    let threshold = 0.98 - spread * rising;
     return level * smoothstep(threshold - WET_GATHER_EDGE, threshold + WET_GATHER_EDGE, score);
 }
+// Water on the ground (`weathered_lying` with `ground`): the mud round
+// it and how much of the ground's color the mud takes where water has
+// gathered; the murky water of a puddle and how much of its color is the
+// silt's; the roughest a puddle's surface gets in its rougher patches;
+// how much of a puddle floats with bits of leaf and grass (a threshold on
+// noise from 0 to 1: higher, fewer) and how rough they are.
+const WET_MUD: vec3<f32> = vec3<f32>(0.075, 0.058, 0.04);
+const WET_MUD_SHARE: f32 = 0.45;
+const MURKY_WATER: vec3<f32> = vec3<f32>(0.05, 0.042, 0.03);
+const MURKY_SHARE: f32 = 0.55;
+const PUDDLE_ROUGHEST: f32 = 0.2;
+const PUDDLE_DEBRIS: f32 = 0.74;
+const PUDDLE_DEBRIS_ROUGHNESS: f32 = 0.8;
+// How deep a hollow in the ground is (studs) where gathered water is
+// surest (`wet_gathered`).
+const WET_GATHER_HOLLOW: f32 = 0.12;
 
 // How rough gathered water leaves a surface: from WET_GATHERED_ROUGHNESS.y
 // at its thin edge to .x where it's deepest (a film over the grains, then
@@ -2157,7 +2255,8 @@ fn weathered_prepass_on(world_position: vec3<f32>, geometric: vec3<f32>, roughne
     let sample = weather_sample(world_position);
     let up = geometric.y;
     let water = weather_wet(world_position, up, weather_patches(world_position.xz + 41.0,
-        weather_blown(world_position, geometric, sample.x), WET_PATCH_EDGE), true, 1.0);
+        weather_blown(world_position, geometric, stemflow(world_position, geometric.y, sample.x,
+        ground, true)), WET_PATCH_EDGE), true, ground, 1.0);
     if water.x <= 0.0 {
         return out;
     }
@@ -2252,7 +2351,8 @@ fn weathered_lying(
     // sky it is, or what a weather box sets (up to 2), lying in patches
     // where they're partial.
     let wet_share = weather_patches(world_position.xz + 41.0,
-        weather_blown(world_position, lie, sample.x), WET_PATCH_EDGE);
+        weather_blown(world_position, lie, stemflow(world_position, lie.y, sample.x, ground, !crown)),
+        WET_PATCH_EDGE);
     let snow_share = sample.z;
     if wet_share <= 0.001 && snow_share <= 0.001 {
         return out;
@@ -2280,7 +2380,7 @@ fn weathered_lying(
     let snow = clamp(lying * (1.0 - snow_thin), 0.0, 1.0);
 
     // Wet: rain, and meltwater under the thin edge of snow.
-    let water = weather_wet(world_position, up, wet_share, pools, cavity);
+    let water = weather_wet(world_position, up, wet_share, pools, ground, cavity);
     // (None without snow: the ragged edge's noise alone isn't snow melting.)
     let melt = smoothstep(0.0, 0.25, lying) * (1.0 - smoothstep(0.5, 0.95, lying)) * SNOW_EDGE_DAMP
         * step(0.0005, cover);
@@ -2299,12 +2399,29 @@ fn weathered_lying(
     }
     // Gathered water in the low spots, then puddles.
     film = gathered_roughness(roughness, film, water.z);
-    let slick = mix(film, min(roughness, WET_ROUGHNESS), pooled);
-    out.roughness = mix(roughness, slick, water.x);
+    var still = min(roughness, WET_ROUGHNESS);
+    var debris = 0.0;
+    if ground && (pooled > 0.0 || water.z > 0.0) {
+        // The ground round the water is churned to mud, and the water in a
+        // puddle is murky with it: darker and browner than the ground.
+        out.base_color = mix(out.base_color, WET_MUD, water.z * WET_MUD_SHARE * (1.0 - pooled));
+        out.base_color = mix(out.base_color, MURKY_WATER, pooled * MURKY_SHARE);
+        // A puddle is no pane of glass: breaths of wind and silt roughen
+        // it in patches, and bits of leaf and grass float on it.
+        still = mix(WET_ROUGHNESS, PUDDLE_ROUGHEST,
+            smoothstep(0.35, 0.75, cloud_noise2(place * 0.8 + 61.0)));
+        let bits = 0.7 * cloud_noise2(place * 3.1 + 13.0) + 0.3 * cloud_noise2(place * 12.0 + 3.0);
+        debris = smoothstep(PUDDLE_DEBRIS, PUDDLE_DEBRIS + 0.06, bits) * pooled;
+        out.base_color = mix(out.base_color,
+            WINTER_LITTER * (0.6 + 0.8 * cloud_noise2(place * 12.0 + 8.0)), debris);
+    }
+    let slick = mix(film, still, pooled);
+    out.roughness = mix(mix(roughness, slick, water.x), PUDDLE_DEBRIS_ROUGHNESS, debris);
     // A puddle's top is level whatever lies under it, but for the rings
     // falling drops leave on it; water standing in the cracks levels them.
-    let dimples = weather_dimples(world_position, up, water.x, max(pooled, water.z));
-    let level = max(pooled, smoothstep(0.0, WET_GATHERED_LEVEL, water.z));
+    let dimples = weather_dimples(world_position, up, water.x, max(pooled, water.z))
+        * (1.0 - debris);
+    let level = max(pooled, smoothstep(0.0, WET_GATHERED_LEVEL, water.z)) * (1.0 - debris);
     out.filled = level * water.x;
     out.normal = normalize(mix(n, lie, level * water.x) + vec3<f32>(dimples.x, 0.0, dimples.y));
     // Winter ground: where only part of the snow reaches (under a crown,

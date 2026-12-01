@@ -1,4 +1,5 @@
 use super::*;
+use crate::app::openers::{Editor, unique_name};
 
 impl EditorApp {
     /// The Explorer panel, then whatever was clicked or done in it.
@@ -449,10 +450,14 @@ impl EditorApp {
         ui: &mut egui::Ui,
         render_state: Option<&RenderState>,
     ) {
+        // The ScreenGuis designed lately come back first (`app/openers.rs`).
+        let recent = self.recent_screen_guis();
+        self.ui_designer.set_recent(recent);
         // The shown ScreenGui's Event Graph, lent to the designer.
         self.ui_designer
             .follow(shown(&self.world, &self.play), self.selected);
         let gui = self.ui_designer.current_gui();
+        self.note_object(Editor::UiDesigner, 0, gui);
         let document = gui.and_then(|gui| self.graph_document(gui));
         let path = gui
             .and_then(|gui| self.world.get(gui))
@@ -679,7 +684,19 @@ impl EditorApp {
                 DesignerAction::AddHandler { id, event, body } => {
                     self.add_ui_handler(id, &event, body.as_deref())
                 }
+                DesignerAction::AddCode {
+                    id,
+                    what,
+                    code,
+                    line,
+                } => self.add_ui_code(id, &what, &code, line),
                 DesignerAction::OpenScript { path, line } => self.open_script(&path, Some(line)),
+                DesignerAction::InsertComponent {
+                    parent,
+                    name,
+                    clipboard,
+                    theme,
+                } => self.insert_ui_component(parent, &name, clipboard, theme),
                 DesignerAction::ShowCss(id) => self.show_ui_css(id),
                 DesignerAction::Bevel {
                     id,
@@ -983,10 +1000,9 @@ impl EditorApp {
         render_state: Option<&RenderState>,
     ) {
         let folder = self.project.as_ref().map(|project| project.folder.clone());
-        let stylesheets = self
-            .project
-            .as_ref()
-            .map_or(&[][..], |project| &project.stylesheets[..]);
+        // The start screen's items, for when nothing is open.
+        let library = self.animation.library();
+        self.animation.start = self.animation_opener(&library);
         // Prepare sequencer inputs so the unified Animation window's Sequencer
         // tab can render the multi-track timeline without losing the Outliner.
         let entries = self.asset_browser.entries();
@@ -1016,7 +1032,13 @@ impl EditorApp {
         });
         let camera = self.viewport.camera_view();
         let editable = folder.is_some() && !self.playing();
+        let (seq_recent, seq_found) = self.opener_items(Editor::Sequencer, &seq_files);
+        let seq_taken: Vec<String> = seq_files.clone();
         let seq_presets = self.environment_presets.names(&self.assets).to_vec();
+        let stylesheets = self
+            .project
+            .as_ref()
+            .map_or(&[][..], |project| &project.stylesheets[..]);
         let mut seq_actions = Vec::new();
         let sequencer = &mut self.sequencer;
         let world_ref = &mut self.world;
@@ -1033,6 +1055,39 @@ impl EditorApp {
                     editable,
                 };
                 seq_actions.extend(sequencer.show(ui, &scene));
+                if sequencer.doc.is_none() {
+                    // The same start screen as the Sequencer tab's.
+                    let creates = [crate::opener::Create::new(
+                        icons::PLUS,
+                        "New sequence",
+                        "A new cutscene in assets/sequences, opened here",
+                    )];
+                    let screen = crate::opener::Opener {
+                        id: "animation sequencer",
+                        icon: icons::FILM_SLATE,
+                        title: "Sequencer",
+                        sentence: "Pick a sequence to lay out its cutscene, or make a new one.",
+                        creates: &creates,
+                        recent: &seq_recent,
+                        found: &seq_found,
+                        found_title: "In this project",
+                        nothing_found: "The project has no sequences yet.",
+                        editable,
+                    };
+                    match crate::opener::show(ui, &screen) {
+                        Some(crate::opener::Picked::Open(path)) => {
+                            seq_actions.push(crate::sequencer::SequencerAction::Open(path));
+                        }
+                        Some(crate::opener::Picked::Create(_)) => {
+                            let name = unique_name("Sequence", |name| {
+                                let path = crate::sequencer::sequence_path(name);
+                                seq_taken.contains(&path)
+                            });
+                            seq_actions.push(crate::sequencer::SequencerAction::New(name));
+                        }
+                        None => {}
+                    }
+                }
             };
             self.animation.show_with_sequencer(
                 ui,
@@ -1056,6 +1111,11 @@ impl EditorApp {
         }
         self.flush_sequence(ui.ctx());
         self.studio_actions(actions);
+        let open = self.animation.open_file();
+        self.note_opened(Editor::Animation, 0, open);
+        let sequence = self.sequencer.doc.as_ref().map(|doc| doc.path.clone());
+        self.note_opened(Editor::Sequencer, 0, sequence);
+        self.note_object(Editor::Animation, 1, self.animation.followed());
     }
 
     /// Does what the Animation tab asked for.
@@ -1068,6 +1128,7 @@ impl EditorApp {
                     self.import_with_dialog(axcenity_assets::PROJECT_TEXTURES_FOLDER)
                 }
                 StudioAction::Animate(object) => self.animate(object),
+                StudioAction::SelectObject(key) => self.pick_object(&key),
                 StudioAction::Show => self.layout.open(Pane::Animation),
                 StudioAction::ShowScene => self.layout.open(Pane::Scene),
                 StudioAction::SetPivot { id, offset } => self.set_pivot_offset(id, offset),
@@ -1097,6 +1158,8 @@ impl EditorApp {
                     files,
                     rebind_controller,
                 } => self.record_asset_files(label, files, rebind_controller),
+                StudioAction::DeleteAnimation(id) => self.delete_animation(id),
+                StudioAction::DuplicateAnimation(id) => self.duplicate_animation(id),
             }
         }
     }

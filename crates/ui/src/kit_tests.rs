@@ -204,3 +204,24 @@ fn widget_parts_are_themed() {
         "no green track"
     );
 }
+
+#[test]
+fn every_theme_has_a_swatch_of_its_own() {
+    let swatches: Vec<_> = THEMES
+        .iter()
+        .map(|theme| super::swatch(theme.name).unwrap_or_else(|| panic!("{}", theme.name)))
+        .collect();
+    // Axcenity's primary is its blue, #3b82f6.
+    let blue = swatches[0][2];
+    assert!(
+        (blue.r - 0x3b as f32 / 255.0).abs() < 0.01 && (blue.b - 0xf6 as f32 / 255.0).abs() < 0.01
+    );
+    // No two themes look the same.
+    for (i, a) in swatches.iter().enumerate() {
+        for b in &swatches[i + 1..] {
+            assert_ne!(a, b);
+        }
+    }
+    assert_eq!(super::swatch("Not a theme"), None);
+    assert_eq!(super::swatch(""), None);
+}

@@ -151,6 +151,57 @@ pub fn handler(path: &str, event: &str, body: Option<&str>) -> (String, usize) {
     )
 }
 
+/// Ready-made code for a ProgressBar at `path`, as (button, hover, code,
+/// the code's line the cursor goes on): **Track steps**, which fills it
+/// as named steps of loading run (and shows them on `label`, the first
+/// TextLabel beside it, if any), and **Show health**, which binds it to
+/// the player's Humanoid.
+pub fn progress_snippets(
+    world: &World,
+    id: InstanceId,
+    path: &str,
+) -> Vec<(&'static str, &'static str, String, usize)> {
+    let label = world
+        .get(id)
+        .and_then(|bar| bar.parent())
+        .and_then(|parent| world.get(parent))
+        .into_iter()
+        .flat_map(|parent| parent.children())
+        .find(|&&sibling| {
+            world
+                .get(sibling)
+                .is_some_and(|i| i.class() == ClassName::TextLabel)
+        })
+        .and_then(|&label| lua_path(world, label));
+    let shown_on = label.map_or(String::new(), |label| format!(", {label}"));
+    vec![
+        (
+            "Track steps",
+            "Write code that fills this bar as named loading steps finish",
+            format!(
+                "\n-- Fills the bar as each step finishes. Put each step's work in its function.\n\
+                 local loading = {path}:Track({{\"Map\", \"Sounds\", \"Players\"}}{shown_on})\n\
+                 loading:Run({{\n\
+                 \t{{\"Map\", function()\n\t\ttask.wait(1)\n\tend}},\n\
+                 \t{{\"Sounds\", function()\n\t\ttask.wait(1)\n\tend}},\n\
+                 \t{{\"Players\", function()\n\t\ttask.wait(1)\n\tend}},\n\
+                 }})\n"
+            ),
+            6,
+        ),
+        (
+            "Show health",
+            "Write code that keeps this bar showing the player's health",
+            format!(
+                "\n-- Keeps the bar showing the player's health as it changes.\n\
+                 local character = game.Players.LocalPlayer.Character or game.Players.LocalPlayer.CharacterAdded:Wait()\n\
+                 {path}:Bind(character:WaitForChild(\"Humanoid\"), \"Health\", \"MaxHealth\")\n"
+            ),
+            4,
+        ),
+    ]
+}
+
 /// The Animations that animate `id`: its own, and its Animator's.
 pub fn animations_of(world: &World, id: InstanceId) -> Vec<InstanceId> {
     let children = |id| {
@@ -254,6 +305,32 @@ pub(super) fn links_section(
                         id,
                         event: event.to_owned(),
                         body: None,
+                    });
+                }
+            }
+        });
+    }
+
+    // Ready-made code for a ProgressBar.
+    if instance.class() == ClassName::ProgressBar
+        && let Some(path) = lua_path(world, id)
+    {
+        ui.horizontal_wrapped(|ui| {
+            ui.label(egui::RichText::new("Code").color(palette.text_weak));
+            for (button, hover, code, line) in progress_snippets(world, id, &path) {
+                if ui
+                    .add_enabled(
+                        scene.editing,
+                        egui::Button::new(theme::with_icon(icons::CODE, button)).small(),
+                    )
+                    .on_hover_text(format!("{hover}, in this ScreenGui's LocalScript"))
+                    .clicked()
+                {
+                    actions.push(DesignerAction::AddCode {
+                        id,
+                        what: format!("\"{button}\" code"),
+                        code,
+                        line,
                     });
                 }
             }
@@ -390,6 +467,49 @@ mod tests {
                 ("scripts/menu.client.lua".to_owned(), 3),
                 ("scripts/menu.client.lua".to_owned(), 4)
             ]
+        );
+    }
+
+    #[test]
+    fn a_progress_bars_snippets_compile_and_name_it_and_the_label_beside_it() {
+        let mut world = World::new();
+        let gui = world.create(ClassName::ScreenGui).unwrap();
+        world.set_name(gui, "Hud").unwrap();
+        world.set_parent(gui, Some(world.workspace())).unwrap();
+        let panel = world.create(ClassName::Frame).unwrap();
+        world.set_name(panel, "Loading").unwrap();
+        world.set_parent(panel, Some(gui)).unwrap();
+        let label = world.create(ClassName::TextLabel).unwrap();
+        world.set_name(label, "Status").unwrap();
+        world.set_parent(label, Some(panel)).unwrap();
+        let bar = world.create(ClassName::ProgressBar).unwrap();
+        world.set_name(bar, "Bar").unwrap();
+        world.set_parent(bar, Some(panel)).unwrap();
+        let path = lua_path(&world, bar).unwrap();
+        let snippets = progress_snippets(&world, bar, &path);
+        assert_eq!(snippets.len(), 2);
+        for (button, _, code, line) in &snippets {
+            assert!(
+                code.contains("workspace.Hud.Loading.Bar:"),
+                "{button}: {code}"
+            );
+            assert_eq!(
+                axcenity_script::syntax_error("ui.client.lua", code),
+                None,
+                "{button}: {code}"
+            );
+            assert!(*line <= code.lines().count(), "{button}");
+        }
+        let track = &snippets[0];
+        assert!(
+            track.2.contains(
+                ":Track({\"Map\", \"Sounds\", \"Players\"}, workspace.Hud.Loading.Status)"
+            )
+        );
+        // The cursor goes on the first step's work.
+        assert_eq!(
+            track.2.lines().nth(track.3 - 1).map(str::trim),
+            Some("task.wait(1)")
         );
     }
 

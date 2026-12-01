@@ -361,6 +361,13 @@ impl AnimationStudio {
         }
     }
 
+    /// What the property clip's preview draws posed at the playhead, by
+    /// Instance: the skinned root and the parts that follow it.
+    pub fn preview_poses(&mut self, assets: &Assets, world: &World) -> axcenity_scene::Poses {
+        self.ready_preview(assets, world);
+        self.clip.objects.staged(assets)
+    }
+
     /// The open clip's tracks.
     pub fn open_tracks(&self) -> Vec<PropertyTrack> {
         match &self.clip.doc {
