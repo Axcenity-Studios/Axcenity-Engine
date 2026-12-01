@@ -28,7 +28,7 @@ A typed line is, in order:
 `game:GetService("ConsoleService")` (not an Instance; `script/src/console_service.rs`):
 
 - `RegisterCommand(name, help, callback)`: `name` is one word. Typed as `name a b`, it calls `callback(player, "a", "b")` in a task of its own (so it can `task.wait`). A LocalScript's runs on that device; a Script's on the server. A stopped script's commands go with it.
-- `AllowedUserIds` (server): the `UserId`s that may run the server's commands from another device. The host's own device, and single player, always may. Refusals and unknown commands are in the server's log.
+- `AllowedUserIds` (server): the `UserId`s that may run the server's commands from another device, when the player proved that `UserId`: joined a secured server with their key (engineering audit R21.3), or over Steam. On an unsecured (LAN) server nobody else may, since anyone can say any `UserId` there. The host's own device, and single player, always may. Refusals and unknown commands are in the server's log.
 
 Block: **when console command *name* is run, help *text*** (Events), which becomes `ConsoleService:RegisterCommand(name, help, function() … end)` and comes back from Lua.
 
