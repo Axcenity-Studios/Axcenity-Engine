@@ -88,6 +88,25 @@ impl EditorApp {
         }
     }
 
+    /// The project's Save: writes the lip sync open in the tab when it has
+    /// changes and a file (one made in the tab always has one). Adds it to
+    /// `saved`. False when it couldn't be written.
+    pub(super) fn save_open_lip_sync(&mut self, saved: &mut Vec<String>) -> bool {
+        let editor = &self.character_studio.lip_sync;
+        let Some(path) = editor.path.clone().filter(|_| editor.dirty) else {
+            return true;
+        };
+        let lip_sync = editor.lip.clone();
+        if !self.save_face_file(&path, lip_sync.to_json(), |folder| {
+            axcenity_assets::write_lip_sync(folder, &path, &lip_sync)
+        }) {
+            return false;
+        }
+        self.character_studio.lip_sync.dirty = false;
+        saved.push(path);
+        true
+    }
+
     /// Writes `text` to the project file `path` with `write` (given the
     /// project folder), as one undo step. Returns whether it was written.
     pub(super) fn save_face_file(
