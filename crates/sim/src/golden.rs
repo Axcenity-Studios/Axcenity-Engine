@@ -48,14 +48,17 @@ const EDITOR_PLAY: &[&str] = &[
 ];
 
 /// Exceptions the server has: it replaces shattered parts before asking
-/// which parts are held still. It has no characters, agents, audio or
-/// animation of its own: those belong to players' devices.
+/// which parts are held still. It moves NPCs (controllers no player
+/// drives), Humanoids and agents, so they work in a dedicated-server game
+/// (EA05-01); players' characters are their devices'. Input, audio,
+/// animation and drawing belong to players' devices.
 #[rustfmt::skip]
 const SERVER: &[&str] = &[
     "net.receive",
-    "players",
+    "characters.step", "characters.landed", "humanoids", "players",
+    "agents.step", "agents.sensed",
     "scripts.step", "scripts.stepped",
-    "physics.shatters", "physics.hold", "physics.step",
+    "physics.shatters", "physics.hold", "physics.kinematic", "physics.step",
     "touches.began", "touches.ended", "breaks", "health",
     "heartbeat",
     "net.send",
