@@ -198,7 +198,7 @@ pub fn translate(script: &BlockScript) -> Result<Translation, TranslateError> {
             BlockKind::SendChatMessage { .. }
             | BlockKind::ShowSystemMessage { .. }
             | BlockKind::WhenChatMessageReceived { .. } => {
-                services.insert("TextChatService");
+                services.insert("ChatService");
             }
             BlockKind::ForEachRow { .. } => {
                 services.insert("DataService");
@@ -1029,7 +1029,7 @@ impl Writer {
                 body,
             ),
             BlockKind::WhenChatMessageReceived { body } => (
-                "TextChatService.MessageReceived:Connect(function(message)".to_owned(),
+                "ChatService.MessageReceived:Connect(function(message)".to_owned(),
                 body,
             ),
             BlockKind::WhenStreamedIn {
@@ -2213,11 +2213,11 @@ impl Writer {
             }
             BlockKind::SendChatMessage { text } => {
                 let text = self.expression(text)?;
-                self.line(format!("TextChatService:SendMessage({text})"));
+                self.line(format!("ChatService:SendMessage({text})"));
             }
             BlockKind::ShowSystemMessage { text } => {
                 let text = self.expression(text)?;
-                self.line(format!("TextChatService:DisplaySystemMessage({text})"));
+                self.line(format!("ChatService:DisplaySystemMessage({text})"));
             }
             BlockKind::SetLayerActive { data_layer, active } => {
                 let active = self.expression(active)?;
