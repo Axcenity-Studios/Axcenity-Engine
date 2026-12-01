@@ -77,7 +77,7 @@ Total: **M–L** (about seven PRs, two of them small).
 - Cold start to first frame and frame time of `part`, `character` and S10k recorded on the reference phone in `baselines.json` (first Android machine record). Thermal behaviour over 10 minutes recorded (frame time at minute 1 and 10).
 - Desktop: AXP1's performance criterion still holds.
 
-**Testing.** Emulator runs in the cloud are not possible (no NDK, no KVM); runs are on Paul's PC with the NDK and the phone over USB. **Complexity: L.** Hardware: D6.
+**Testing.** Emulator runs in the cloud are not possible (no NDK, no KVM); runs are on Paul's PC with the NDK and the phone over USB. **Complexity: L.** Hardware: the Google Pixel 10 Pro XL (owned), and the Samsung Galaxy A52s 5G as the reference phone (D6).
 
 ## AXP3: mobile rendering and performance (outline)
 
@@ -102,19 +102,19 @@ Total: **M–L** (about seven PRs, two of them small).
 - Controllers move tools and characters through input-map actions with no script changes; teleport and snap turn work in the template.
 - Desktop (flat) play is unchanged and within 3% in bench-check.
 
-**Complexity: L.** Hardware: a PC VR headset (D6).
+**Complexity: L.** Hardware: the Meta Quest 3 over Link (owned), and the Valve Index for SteamVR's runtime (D6).
 
 ## AXP5: standalone virtual reality (outline)
 
 **Scope.** AXP2's Android shell plus AXP4's XR loop on a Quest-class headset: the Android OpenXR loader and manifest, the Mobile preset tuned for 72–90 Hz, fixed foveation if wgpu exposes it (else a measured lower eye resolution), and Quest packaging.
 
-**Acceptance criteria.** The Third Person template at 72 Hz with under 1% missed frames over 10 minutes on the reference headset; suspend/resume through the headset's menu keeps state; desktop and Android unchanged. **Complexity: L.** Hardware: D6.
+**Acceptance criteria.** The Third Person template at 72 Hz with under 1% missed frames over 10 minutes on the reference headset; suspend/resume through the headset's menu keeps state; desktop and Android unchanged. **Complexity: L.** Hardware: the Meta Quest 3 (owned), and the Meta Quest 2 as the reference headset (D6).
 
 ## AXP6: iOS and iPadOS (outline)
 
 **Scope.** Milestone 20 Phase 87: a `staticlib` of the player library, a generated Xcode project (name, icon, launch screen, orientation, capabilities kept across re-exports), Metal, no JIT (AXP1-A), the AXP2 touch and keyboard work through winit's IME, audio session handling, iPad window sizes and pointer support, simulator and device runs from Paul's MacBook.
 
-**Acceptance criteria.** `part`, `character` and the Third Person template run in the iOS simulator and on the reference iPhone; background/foreground and saves as AXP2's criteria; the iPad build respects split view sizes and safe areas; frame time recorded on the device. **Complexity: L.** Hardware: an iPhone (and iPad), an Apple Developer team ID (D6).
+**Acceptance criteria.** `part`, `character` and the Third Person template run in the iOS simulator and on the reference iPhone; background/foreground and saves as AXP2's criteria; the iPad build respects split view sizes and safe areas; frame time recorded on the device. **Complexity: L.** Hardware: the Apple iPhone 15 Pro Max (owned), the iPhone 13 as the reference iPhone and the iPad 10th generation (2022) (D6), and an Apple Developer team ID.
 
 ## AXP7: unified editor build and export (outline)
 
