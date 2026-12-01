@@ -319,7 +319,7 @@ fn a_sequences_environment_track_plays_in_the_game_and_wins_over_a_transition() 
     // sequence's keys are applied after it each frame, so they show.
     game.command(
         "game:GetService('Lighting'):TransitionToPreset('Storm', 4)\n\
-         workspace.Weather:Play()",
+         world.Weather:Play()",
     );
     game.printed();
     game.frames(10);

@@ -57,7 +57,7 @@ Model:GetPivot(): CFrame
 Where it turns and moves from: a part's own CFrame, or for a Model the centre of the box around its parts, unturned.
 
 ```lua
-local house = workspace.House
+local house = world.House
 local where = house:GetPivot()
 house:PivotTo(where * CFrame.new(0, 0, -10)) -- move it 10 units forward
 ```
@@ -71,7 +71,7 @@ Model:PivotTo(target: CFrame): ()
 Moves and turns it so its pivot is at `target`. A Model's parts all move together and keep their places relative to each other.
 
 ```lua
-local house = workspace.House
+local house = world.House
 house:PivotTo(CFrame.new(0, 0, 50) * CFrame.Angles(0, math.rad(90), 0))
 ```
 

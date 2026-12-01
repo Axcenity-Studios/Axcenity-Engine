@@ -140,7 +140,7 @@ If false, other parts pass through it. It still fires Touched. An unanchored par
 WeatherVolume.WindAffected: boolean
 ```
 
-If true and the part isn't anchored, workspace.GlobalWind pushes it, harder for parts with bigger faces.
+If true and the part isn't anchored, world.GlobalWind pushes it, harder for parts with bigger faces.
 
 #### EmissiveColor
 
@@ -180,7 +180,7 @@ The collision group it's in, `"Default"` at first. Parts in two groups set not t
 WeatherVolume.CanQuery: boolean
 ```
 
-If false, scripts' raycasts, shape casts and overlap queries (`workspace:Raycast`, `GetPartsInPart`, ...) pass it by. It still collides.
+If false, scripts' raycasts, shape casts and overlap queries (`world:Raycast`, `GetPartsInPart`, ...) pass it by. It still collides.
 
 #### CanTouch
 
@@ -282,10 +282,10 @@ How much of the world's wetness is inside it, from 0 to 2 (0 by default): 0 dry,
 -- A porch that stays dry and bare whatever the sky does.
 local porch = Instance.new("WeatherVolume")
 porch.Size = Vector3.new(12, 8, 6)
-porch.Position = workspace.House.Porch.Position
+porch.Position = world.House.Porch.Position
 porch.Wetness = 0
 porch.Snow = 0
-porch.Parent = workspace
+porch.Parent = world
 ```
 
 #### BlendDistance
@@ -490,7 +490,7 @@ Spins the part: its `AssemblyAngularVelocity` changes by `impulse` (radians a se
 WeatherVolume:ApplyForce(force: Vector3, seconds: number?): ()
 ```
 
-Pushes the part's assembly with `force` for `seconds` (one physics step, 1/60 s, if left out): its `AssemblyLinearVelocity` changes by force times time over its mass. To push steadily, call it every Heartbeat with that frame's time, or use a VectorForce.
+Pushes the part's assembly with `force` for `seconds` (one physics step, 1/60 s, if left out): its `AssemblyLinearVelocity` changes by force times time over its mass. To push steadily, call it every Update with that frame's time, or use a VectorForce.
 
 #### ApplyTorque
 
@@ -498,7 +498,7 @@ Pushes the part's assembly with `force` for `seconds` (one physics step, 1/60 s,
 WeatherVolume:ApplyTorque(torque: Vector3, seconds: number?): ()
 ```
 
-Turns the part's assembly with `torque` for `seconds` (one physics step if left out): its `AssemblyAngularVelocity` changes by torque times time through its inertia. To turn steadily, call it every Heartbeat with that frame's time, or use a Torque.
+Turns the part's assembly with `torque` for `seconds` (one physics step if left out): its `AssemblyAngularVelocity` changes by torque times time through its inertia. To turn steadily, call it every Update with that frame's time, or use a Torque.
 
 #### GetMass
 

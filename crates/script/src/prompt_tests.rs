@@ -86,7 +86,7 @@ fn door(world: &mut World, hold: f64) -> InstanceId {
 }
 
 const LISTEN: &str = r#"
-local prompt = workspace.Door.ProximityPrompt
+local prompt = world.Door.ProximityPrompt
 for _, name in {"Triggered", "TriggerEnded", "PromptButtonHoldBegan", "PromptButtonHoldEnded"} do
     prompt[name]:Connect(function(player) print(name, player.Name) end)
 end
@@ -306,7 +306,7 @@ fn clickable(world: &mut World, runtime: &mut ScriptRuntime) -> InstanceId {
         world,
         runtime,
         r#"
-local detector = workspace.Button.ClickDetector
+local detector = world.Button.ClickDetector
 for _, name in {"MouseClick", "RightMouseClick", "MouseHoverEnter", "MouseHoverLeave"} do
     detector[name]:Connect(function(player) print(name, player.Name) end)
 end

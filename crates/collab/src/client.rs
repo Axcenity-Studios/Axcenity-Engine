@@ -1128,7 +1128,13 @@ impl Client {
                 session,
                 epoch,
             } => {
-                self.files = files;
+                // The host's list decides what a member's mirror writes and
+                // deletes, so a path that would leave the project (`..`, an
+                // absolute path, a drive) is dropped, whoever sent it.
+                self.files = files
+                    .into_iter()
+                    .filter(|(path, _)| files::check_path(path).is_ok())
+                    .collect();
                 self.session = Some(session);
                 // The old copy is gone, and with it what undoes the pending
                 // edits on it. Blocks of IDs not used yet stay this member's,

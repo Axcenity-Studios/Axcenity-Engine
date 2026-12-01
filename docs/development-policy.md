@@ -51,7 +51,7 @@ Cross-machine deterministic simulation is **not a requirement**. The priority is
 The initial target is **desktop, with Windows and Linux as the primary platforms**.
 
 - macOS is still a desktop platform the code builds for and the release packages ship, but it isn't a primary target, and changes aren't required to be verified on it.
-- Mobile (Android, iOS) and web are **not immediate priorities**. Milestone 20 (Android and iOS) in `plans/axcenity-engine-unified.md` is deferred.
+- Mobile (Android, iOS) and web are **not immediate priorities**. The cross-platform expansion (`docs/research/cross-platform-expansion/`, which supersedes Milestone 20 of `plans/axcenity-engine-unified.md`) prepares the player for Android, iOS and headsets without changing desktop behavior; this section changes for each target when its phase starts, from AXP2 (decision D1).
 - Stay reasonably portable: avoid platform-specific dependencies where practical, and keep runtime file access going through the `assets` crate ([architecture/portability.md](architecture/portability.md)).
 - Graphics formats and the scripting implementation favor desktop performance and capability. Don't give up a capability for hypothetical mobile or browser support.
 - **Revisit** mobile and web once the desktop engine is reliable.

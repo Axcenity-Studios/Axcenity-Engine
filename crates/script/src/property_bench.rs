@@ -24,7 +24,7 @@ fn time_loop(setup: &str, body: &str, count: u32) -> f64 {
             .set_parent(script, Some(world.server_script_service()))
             .unwrap();
         let source = format!(
-            "local part = workspace.P\nlocal sound = workspace:FindFirstChildOfClass(\"Sound\")\n\
+            "local part = world.P\nlocal sound = world:FindFirstChildOfClass(\"Sound\")\n\
              local v = Vector3.new(1, 2, 3)\n{setup}\nfor i = 1, {count} do\n{body}\nend"
         );
         let start = Instant::now();
@@ -65,7 +65,7 @@ fn bench_member_access() {
         ("read part.CFrame", "", "local _ = part.CFrame"),
         ("read part.Touched (event)", "", "local _ = part.Touched"),
         ("read sound.Play (class method)", "", "local _ = sound.Play"),
-        ("read workspace.P (child)", "", "local _ = workspace.P"),
+        ("read world.P (child)", "", "local _ = world.P"),
         (
             "call part:IsA(\"BasePart\")",
             "",

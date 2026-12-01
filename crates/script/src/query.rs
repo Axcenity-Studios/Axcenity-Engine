@@ -353,7 +353,7 @@ fn check_workspace(lua: &Lua, this: &LuaInstance, method: &str) -> mlua::Result<
     let class = world.get(this.0).ok_or_else(destroyed)?.class();
     if class != ClassName::Workspace {
         return Err(mlua::Error::runtime(format!(
-            "{method} is a method of Workspace, not a {class}"
+            "{method} is a method of World, not a {class}"
         )));
     }
     Ok(())

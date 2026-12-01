@@ -197,7 +197,7 @@ fn shift_arrows_extend_the_selection_from_where_the_keys_started() {
     // Above the start, the range turns round.
     panel.press(egui::Key::ArrowUp, true);
     panel.press(egui::Key::ArrowUp, true);
-    assert_eq!(panel.names(), ["Workspace", "Game"]);
+    assert_eq!(panel.names(), ["World", "Game"]);
     // A plain arrow starts again from one row.
     panel.press(egui::Key::ArrowDown, false);
     assert_eq!(panel.selection, [workspace]);
@@ -221,7 +221,7 @@ fn tab_reaches_the_explorer_after_its_filter() {
     panel.press(egui::Key::ArrowDown, false);
     assert_eq!(panel.selection, [panel.world.root()], "Down: the first row");
     panel.press(egui::Key::ArrowDown, false);
-    assert_eq!(panel.names(), ["Workspace"]);
+    assert_eq!(panel.names(), ["World"]);
     assert!(
         panel.explorer.has_focus(&panel.ctx),
         "arrows don't move focus"
