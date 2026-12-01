@@ -46,6 +46,12 @@ SETBACK = 0.0005
 SHRINK_UNDER = "Shrink_Under"
 PRESSED = 0.001
 RELAX_ROUNDS = 30
+#: How often a garment that covers bumps (`cut_garment`'s `cover`) is
+#: smoothed after relaxing.
+COVER_ROUNDS = 40
+#: How far inside its hems (metres along the garment's number) a corner is
+#: smoothed fully; nearer them it is left as it was relaxed.
+COVER_INSIDE = 0.015
 #: The farthest the cloth is let stand off its own skin where it spans a
 #: hollow (between the buttocks, at the groin, under the bust).
 SPAN = 0.03
@@ -259,7 +265,22 @@ def subdivide(points, faces, f, levels):
     return corners, faces, (index, weight)
 
 
-def cut_garment(points, faces, weights, f, levels=0):
+def clear_of_skin(tree, skin, out_of_skin, height, gap):
+    """Lets each cloth corner out along its line (`height`, in place) until
+    it is no nearer any skin than its gap and on the skin's outside."""
+    for v in range(len(skin)):
+        for _ in range(8):
+            at = skin[v] + out_of_skin[v] * height[v]
+            near, normal, _, distance = tree.find_nearest(Vector(at))
+            if near is None:
+                break
+            outside = (at - np.array(near)) @ np.array(normal) >= 0
+            if distance >= gap[v] - 1e-5 and outside:
+                break
+            height[v] += 0.0005
+
+
+def cut_garment(points, faces, weights, f, levels=0, span=None, cover=0.0, lift=HEM_LIFT):
     """The garment where the number `f` is above zero, on a body whose
     corners are `points` (the engine's pose), with faces `faces` and
     weights `weights` ({bone: (corners, weights)}). `f` is a number per
@@ -269,7 +290,13 @@ def cut_garment(points, faces, weights, f, levels=0):
     `points`, `mix` (each corner's body corners and their shares:
     `mixed`) and `offset` (each corner's own stand-off from the mixed
     skin), `uvs` per face, `groups` and `hidden` (the body corners it
-    covers inside its hems)."""
+    covers inside its hems). `span` is how far the cloth may stand off
+    its skin over a hollow, a function of the garment corners' skin
+    (`SPAN` everywhere by default); `cover` (metres), when not zero,
+    smooths it as a moulded cup is, well inside its hems, and lets it out
+    by a smooth swell that wide over any bump the smoothing would sink it
+    into (a nipple under a cup); `lift` is how much farther off it stands
+    at a hem."""
     count = len(points)
     if callable(f):
         coarse = f(points, lambda values: values)
@@ -297,7 +324,7 @@ def cut_garment(points, faces, weights, f, levels=0):
     # A little more room at the hems, where the skin under the cloth is
     # still drawn (the faces a hem crosses).
     ease = np.clip(inside_f / HEM_BAND, 0.0, 1.0)
-    gap = GAP + HEM_LIFT * (1 - ease * ease * (3 - 2 * ease))
+    gap = GAP + lift * (1 - ease * ease * (3 - 2 * ease))
     # Out of the skin at each corner: the body's own normal there, which
     # is the same on both sides of a hem (the garment's own faces stop at
     # it, and their normal at a hem leans along the skin).
@@ -318,6 +345,7 @@ def cut_garment(points, faces, weights, f, levels=0):
     # face's) walked sideways a little each round, up to 2 cm, and its
     # faces then lay across skin they weren't cut from, with the skin
     # through them at the leg hems and the hems themselves ragged.
+    reach = np.full(len(skin), SPAN) if span is None else np.broadcast_to(span(skin), (len(skin),)).astype(float)
     height = gap.copy()
     for _ in range(RELAX_ROUNDS):
         cloth = skin + out_of_skin * height[:, None]
@@ -326,18 +354,44 @@ def cut_garment(points, faces, weights, f, levels=0):
             for v, ring in enumerate(rings)])
         # Out over a hollow as far as its neighbours span it, in over a
         # ridge no nearer its own skin than the gap.
-        height = np.clip(height + pull, gap, gap + SPAN)
+        height = np.clip(height + pull, gap, gap + reach)
         # And no nearer any other skin than the gap (a crease's far wall).
-        for v in range(len(skin)):
-            for _ in range(8):
-                at = skin[v] + out_of_skin[v] * height[v]
-                near, normal, _, distance = tree.find_nearest(Vector(at))
-                if near is None:
-                    break
-                outside = (at - np.array(near)) @ np.array(normal) >= 0
-                if distance >= gap[v] - 1e-5 and outside:
-                    break
-                height[v] += 0.0005
+        clear_of_skin(tree, skin, out_of_skin, height, gap)
+    if cover:
+        # Smooth as a moulded cup: the cloth smoothed (`COVER_ROUNDS`
+        # rounds toward its neighbours' middle), and wherever that took it
+        # nearer the skin than its gap (over a bump the smoothing flattens),
+        # let out again by a smooth swell `cover` wide, so a nipple makes a
+        # gentle rise in the cup and not a point.
+        ring_of = np.concatenate([np.full(len(ring), v) for v, ring in enumerate(rings)]).astype(np.int64)
+        ring_to = np.concatenate(rings).astype(np.int64)
+        size = np.maximum(np.bincount(ring_of, minlength=len(skin)), 1)[:, None]
+        smooth = skin + out_of_skin * height[:, None]
+        for _ in range(COVER_ROUNDS):
+            middle = np.zeros_like(smooth)
+            np.add.at(middle, ring_of, smooth[ring_to])
+            smooth = smooth + 0.5 * (middle / size - smooth)
+        smooth_height = ((smooth - skin) * out_of_skin).sum(axis=1)
+        need = np.maximum(gap - smooth_height, 0.0)
+        swell = np.zeros(len(skin))
+        short = np.nonzero(need > 1e-5)[0]
+        if len(short):
+            from mathutils.kdtree import KDTree
+            tree_short = KDTree(len(short))
+            for k, v in enumerate(short):
+                tree_short.insert(Vector(skin[v]), k)
+            tree_short.balance()
+            for v in range(len(skin)):
+                for _, k, d in tree_short.find_range(Vector(skin[v]), cover):
+                    w = (1.0 - (d / cover) ** 2) ** 2
+                    swell[v] = max(swell[v], need[short[k]] * w)
+        # Never nearer the skin than it was relaxed, and only well inside
+        # the hems (`COVER_INSIDE`): near them (the cleft below the cups'
+        # inner corners) the skin came through the smoothed cloth.
+        inside = np.clip(inside_f / COVER_INSIDE, 0.0, 1.0)
+        inside = inside * inside * (3 - 2 * inside)
+        smoothed = np.clip(np.maximum(height, smooth_height + swell), gap, gap + reach)
+        height = height + inside * (smoothed - height)
     cloth = skin + out_of_skin * height[:, None]
 
     # The rim: each hem's corners again, turned in under the skin's own
@@ -404,17 +458,30 @@ def shape_moves(garment, body_moves):
 #: the seat is covered. Where it meets the gusset and the hip, as shares of
 #: the hip joint's distance from the middle; how far above the hip joint it
 #: is at the side; how much lower it is behind (metres down per metre back).
+#: (2026-11-30: a wider side than at first, which read as a string at the
+#: hip; a narrower gusset left the skin beside the crotch out from under
+#: it on the athletic body, by 3.6 cm.)
 BRIEF_GUSSET_X = 0.35
 BRIEF_SIDE_X = 1.75
-BRIEF_SIDE_ABOVE = 0.03
+BRIEF_SIDE_ABOVE = 0.0
 BRIEF_BACK_SLOPE = 0.5
-#: The gusset's floor below the crotch, and the waistband above the hip
-#: joints (a little higher behind: metres up per metre back).
+#: The gusset's floor below the crotch (the lowest skin in the body's
+#: middle), and the waistband above the hip joints (a little higher behind:
+#: metres up per metre back). Any nearer the crotch and on a body whose
+#: shapes take the skin there lower (the slim and athletic ones) it came
+#: out below the cloth by 2 to 4 cm.
 GUSSET_BELOW = 0.012
 #: How round the corner where the gusset meets a leg line is (metres).
 GUSSET_ROUND = 0.012
 BRIEF_WAIST_ABOVE = 0.072
 BRIEF_WAIST_TILT = 0.0
+#: How far the briefs may stand off the skin over a hollow in front, between
+#: the groins (Paul, 2026-11-30: with `SPAN` the cloth bridged them like a
+#: pouch), and how far out from the middle that is (metres); elsewhere as
+#: far as any garment (closer, the skin came through at the groin's crease
+#: in the walk).
+BRIEF_SPAN = 0.004
+BRIEF_SPAN_WIDTH = 0.04
 
 
 def crotch_height(points, hip, knee):
@@ -449,7 +516,16 @@ def briefs(points, faces, weights, joints):
         waist = hip[:, 2] + BRIEF_WAIST_ABOVE + BRIEF_WAIST_TILT * back - p[:, 2]
         return np.minimum.reduce([leg, floor, waist, mix(allowed)])
 
-    return cut_garment(points, faces, weights, f)
+    hip_y = (hip_l[1] + hip_r[1]) / 2
+
+    def span(q):
+        front = np.clip((hip_y - q[:, 1]) / 0.03, 0.0, 1.0)
+        middle = np.clip((BRIEF_SPAN_WIDTH - np.abs(q[:, 0])) / 0.015, 0.0, 1.0)
+        return SPAN - (SPAN - BRIEF_SPAN) * front * middle
+
+    # (Cut from skin divided once near the hems, for smoother leg lines,
+    # the skin came through at the groin in the walk: whole faces.)
+    return cut_garment(points, faces, weights, f, span=span)
 
 
 #: The bralette: a band under the bust (its height, and how far below the
@@ -468,6 +544,9 @@ STRAP = 0.013
 #: Where a strap crosses the shoulder, as a share of the way from the
 #: neck's middle out to the upper arm's joint.
 STRAP_ACROSS = 0.62
+#: The cups stand over any bump this narrow (metres) at its height, so
+#: the nipples don't show through them (Paul, 2026-11-30).
+CUP_COVER = 0.03
 BRA_BONES = BAND_BONES + ("Neck",)
 
 
@@ -546,4 +625,4 @@ def bralette(points, faces, weights, joints):
         straps = STRAP / 2 - _polyline_distance(mirrored, strap)
         return np.minimum(np.maximum.reduce([band, cup, straps]), mix(allowed))
 
-    return cut_garment(points, faces, weights, f, levels=2)
+    return cut_garment(points, faces, weights, f, levels=2, cover=CUP_COVER)
