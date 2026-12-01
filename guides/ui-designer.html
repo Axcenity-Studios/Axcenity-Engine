@@ -84,21 +84,50 @@
 </dl>
 
 <h2 id="build-a-main-menu">Build a main menu<a class="doc-anchor" href="#build-a-main-menu" aria-label="Link to this section">#</a></h2>
+
+<figure class="doc-figure guide-wide guide-video">
+  <video controls muted playsinline preload="none" poster="videos/ui-designer/menu.webp" width="1600" height="900" aria-label="Pressing New ScreenGui, renaming it MainMenu, then dragging a Frame and a Button from the palette onto the artboard."><source src="videos/ui-designer/menu.mp4" type="video/mp4"></video>
+  <figcaption class="doc-caption"><span class="doc-caption-label">Video</span> Starting a main menu: a ScreenGui, a panel and a button.</figcaption>
+</figure>
+
 <ol class="guide-steps">
-  <li>Open the UI Designer and press <strong>New ScreenGui</strong>. Rename it <strong>MainMenu</strong>.</li>
-  <li>Drag a <strong>Frame</strong> onto the artboard. Anchor it to the centre and give it a Size of about 40% by 60% in Scale. This is the panel.</li>
-  <li>Drag a <strong>Text</strong> label into the panel for the title, and three <strong>Button</strong>s under it: <strong>Play</strong>, <strong>Settings</strong>, <strong>Quit</strong>. Name each one (the name is how scripts find it).</li>
+  <li>Open the UI Designer and press <strong>New ScreenGui</strong>. Rename it <strong>MainMenu</strong> (<kbd>F2</kbd> in the Explorer).
+    <figure class="doc-figure guide-step"><a href="images/ui-designer/steps/new-screengui.webp"><img src="images/ui-designer/steps/new-screengui.webp" alt="The UI Designer&#x27;s empty page with New ScreenGui circled." width="880" height="495" loading="lazy"></a></figure>
+  
+    <figure class="doc-figure guide-step"><a href="images/ui-designer/steps/rename.webp"><img src="images/ui-designer/steps/rename.webp" alt="The new ScreenGui renamed MainMenu in the Explorer, circled." width="880" height="495" loading="lazy"></a></figure>
+  </li>
+  <li>Drag a <strong>Frame</strong> onto the artboard. Anchor it to the centre and give it a Size of about 40% by 60% in Scale. This is the panel. Its <strong>Position &amp; anchor</strong> section in Properties has the anchor grid.
+    <figure class="doc-figure guide-step"><a href="images/ui-designer/steps/frame.webp"><img src="images/ui-designer/steps/frame.webp" alt="Frame circled in the palette&#x27;s Elements." width="880" height="494" loading="lazy"></a></figure>
+  
+    <figure class="doc-figure guide-step"><a href="images/ui-designer/steps/dropped.webp"><img src="images/ui-designer/steps/dropped.webp" alt="The new Frame on the artboard, and its Position &amp; anchor section circled." width="880" height="495" loading="lazy"></a></figure>
+  </li>
+  <li>Drag a <strong>Text</strong> label into the panel for the title, and three <strong>Button</strong>s under it: <strong>Play</strong>, <strong>Settings</strong>, <strong>Quit</strong>. Name each one (the name is how scripts find it).
+    <figure class="doc-figure guide-step"><a href="images/ui-designer/steps/text-and-buttons.webp"><img src="images/ui-designer/steps/text-and-buttons.webp" alt="Text and Button circled and numbered in the palette." width="880" height="495" loading="lazy"></a></figure>
+  </li>
   <li>Select the three buttons and use the align tools to line them up and space them evenly.</li>
-  <li>Open <strong>Preview</strong> and check a phone and an old monitor. Fix anything that falls off with Scale or anchors.</li>
+  <li>Pick other screen sizes in the toolbar's <strong>Preview</strong> menu and check a phone and an old monitor. Fix anything that falls off with Scale or anchors.
+    <figure class="doc-figure guide-step"><a href="images/ui-designer/steps/preview.webp"><img src="images/ui-designer/steps/preview.webp" alt="The toolbar&#x27;s Preview menu, set to Design size, circled and numbered." width="880" height="495" loading="lazy"></a></figure>
+  </li>
   <li>Press Play. The menu shows over the game, but its buttons don't do anything yet. Next: a theme, then logic.</li>
 </ol>
 
 <h2 id="themes-and-ready-made-components">Themes and ready-made components<a class="doc-anchor" href="#themes-and-ready-made-components" aria-label="Link to this section">#</a></h2>
 <p>Styling every button by hand takes a while. Axcenity comes with a <strong>UI kit</strong>: ready-made components in matching <strong>themes</strong>.</p>
+<figure class="doc-figure guide-wide guide-video">
+  <video controls muted playsinline preload="none" poster="videos/ui-designer/components.webp" width="1600" height="900" aria-label="Switching the palette to Components in the menu sample, then the Theme row of the ScreenGui and the tone and size menus."><source src="videos/ui-designer/components.mp4" type="video/mp4"></video>
+  <figcaption class="doc-caption"><span class="doc-caption-label">Video</span> Components, themes and tones.</figcaption>
+</figure>
+
 <ol class="guide-steps">
-  <li>In the palette, switch from <strong>Elements</strong> to <strong>Components</strong>.</li>
-  <li>Pick a <strong>Theme</strong> from its menu: Axcenity, Daylight, Midnight, Ember, Forest, Ocean, Candy, Arcade, Parchment, Terminal, Frost or Royal. It's set on the ScreenGui, and every component inside follows it.</li>
-  <li>Pick a <strong>tone</strong> (such as primary) and a <strong>size</strong> (sm, md, lg) for the next component, then click one to add it: buttons (solid, soft, outline, ghost, round), badges, alerts, toasts, progress bars, rings, spinners, loading bars, text fields, switches, checkboxes, sliders, cards, modals, navbars, tabs, menus, stats, steps and more.</li>
+  <li>In the palette, switch from <strong>Elements</strong> to <strong>Components</strong>.
+    <figure class="doc-figure guide-step"><a href="images/ui-designer/steps/components.webp"><img src="images/ui-designer/steps/components.webp" alt="Components circled beside Elements in the palette." width="880" height="494" loading="lazy"></a></figure>
+  </li>
+  <li>Pick a <strong>Theme</strong> from its menu: Axcenity, Daylight, Midnight, Ember, Forest, Ocean, Candy, Arcade, Parchment, Terminal, Frost or Royal. It's set on the ScreenGui, and every component inside follows it.
+    <figure class="doc-figure guide-step"><a href="images/ui-designer/steps/theme.webp"><img src="images/ui-designer/steps/theme.webp" alt="The ScreenGui&#x27;s Theme row in Properties, circled." width="880" height="495" loading="lazy"></a></figure>
+  </li>
+  <li>Pick a <strong>tone</strong> (such as primary) and a <strong>size</strong> (sm, md, lg) for the next component, then click one to add it: buttons (solid, soft, outline, ghost, round), badges, alerts, toasts, progress bars, rings, spinners, loading bars, text fields, switches, checkboxes, sliders, cards, modals, navbars, tabs, menus, stats, steps and more.
+    <figure class="doc-figure guide-step"><a href="images/ui-designer/steps/tone.webp"><img src="images/ui-designer/steps/tone.webp" alt="The tone menu (primary) and size menu (Medium), circled and numbered." width="880" height="496" loading="lazy"></a></figure>
+  </li>
   <li>Change the ScreenGui's theme later and the whole UI restyles at once.</li>
 </ol>
 
