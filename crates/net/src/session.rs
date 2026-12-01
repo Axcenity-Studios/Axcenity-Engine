@@ -478,6 +478,28 @@ impl Host {
         self.server.flush();
     }
 
+    /// Stops hosting, telling every player and every connection still
+    /// joining why first (`Refused`), so their devices show `reason` and
+    /// don't try to rejoin (EA07-12).
+    pub fn shut_down_saying(&mut self, reason: &str) {
+        let connections: Vec<ConnectionId> = self
+            .players
+            .keys()
+            .chain(self.waiting.keys())
+            .copied()
+            .collect();
+        for connection in connections {
+            self.send(
+                connection,
+                &Message::Refused {
+                    reason: reason.to_owned(),
+                },
+            );
+        }
+        self.flush();
+        self.shut_down();
+    }
+
     /// Stops hosting, telling every player.
     pub fn shut_down(&mut self) {
         self.server.shut_down();
