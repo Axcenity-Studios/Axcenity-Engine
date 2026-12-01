@@ -1,12 +1,12 @@
--- A LocalScript: press G to step through looks made by the ColorCorrectionEffect
+-- A ClientScript: press G to step through looks made by the ColorCorrectionEffect
 -- in Lighting. Each changes the finished picture after tone mapping.
 
-local UserInputService = game:GetService("UserInputService")
+local InputService = game:GetService("InputService")
 local effect = game:GetService("Lighting"):WaitForChild("ColorCorrection")
 
 local looks = {
     { name = "Warm (a .cube lookup table)", LookupTable = "assets/grading/Warm.cube", Contrast = 0.1 },
-    { name = "Cold night", Brightness = -0.05, Saturation = -0.3, TintColor = Color3.new(0.75, 0.85, 1) },
+    { name = "Cold night", Brightness = -0.05, Saturation = -0.3, TintColor = Color.new(0.75, 0.85, 1) },
     { name = "Black and white", Saturation = -1, Contrast = 0.2 },
     { name = "Posterized", Posterize = 4 },
     { name = "Retro palette", Palette = "assets/grading/Retro.bmp" },
@@ -20,14 +20,14 @@ local function show(look)
     effect.Brightness = look.Brightness or 0
     effect.Contrast = look.Contrast or 0
     effect.Saturation = look.Saturation or 0
-    effect.TintColor = look.TintColor or Color3.new(1, 1, 1)
+    effect.TintColor = look.TintColor or Color.new(1, 1, 1)
     effect.LookupTable = look.LookupTable or ""
     effect.Posterize = look.Posterize or 0
     effect.Palette = look.Palette or ""
     print("Look: " .. look.name)
 end
 
-UserInputService.InputBegan:Connect(function(input)
+InputService.InputBegan:Connect(function(input)
     if input.KeyCode ~= Enum.KeyCode.G then
         return
     end

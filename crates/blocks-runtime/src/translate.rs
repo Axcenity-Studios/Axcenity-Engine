@@ -136,7 +136,7 @@ pub fn translate(script: &BlockScript) -> Result<Translation, TranslateError> {
         }
         match &block.kind {
             BlockKind::WhenKeyPressed { .. } | BlockKind::WhenKeyReleased { .. } => {
-                services.insert("UserInputService");
+                services.insert("InputService");
             }
             BlockKind::WhenPlayerJoins { .. }
             | BlockKind::WhenPlayerLeaves { .. }
@@ -161,7 +161,7 @@ pub fn translate(script: &BlockScript) -> Result<Translation, TranslateError> {
                     services.insert("Players");
                 }
                 if filter == "Tagged / Named..." {
-                    services.insert("CollectionService");
+                    services.insert("TagService");
                 }
             }
             BlockKind::ForEachPartInRadius { players_only, .. }
@@ -173,7 +173,7 @@ pub fn translate(script: &BlockScript) -> Result<Translation, TranslateError> {
             BlockKind::WhenTagAdded { .. }
             | BlockKind::WhenTagRemoved { .. }
             | BlockKind::ForEachTagged { .. } => {
-                services.insert("CollectionService");
+                services.insert("TagService");
             }
             BlockKind::EveryFrame { .. }
             | BlockKind::BeforePhysics { .. }
@@ -181,7 +181,7 @@ pub fn translate(script: &BlockScript) -> Result<Translation, TranslateError> {
                 services.insert("RunService");
             }
             BlockKind::DestroyAfter { .. } => {
-                services.insert("Debris");
+                services.insert("Cleanup");
             }
             kind if kind.tweens() => {
                 services.insert("TweenService");
@@ -198,7 +198,7 @@ pub fn translate(script: &BlockScript) -> Result<Translation, TranslateError> {
             BlockKind::SendChatMessage { .. }
             | BlockKind::ShowSystemMessage { .. }
             | BlockKind::WhenChatMessageReceived { .. } => {
-                services.insert("TextChatService");
+                services.insert("ChatService");
             }
             BlockKind::ForEachRow { .. } => {
                 services.insert("DataService");
@@ -223,7 +223,7 @@ pub fn translate(script: &BlockScript) -> Result<Translation, TranslateError> {
         for expression in block.kind.expressions() {
             visit_expressions(expression, &mut |expression| match expression {
                 Expression::KeyDown { .. } => {
-                    services.insert("UserInputService");
+                    services.insert("InputService");
                 }
                 Expression::DataRow { .. } | Expression::DataTableRowCount { .. } => {
                     services.insert("DataService");
@@ -243,7 +243,7 @@ pub fn translate(script: &BlockScript) -> Result<Translation, TranslateError> {
                     services.insert("Players");
                 }
                 Expression::HasTag { .. } => {
-                    services.insert("CollectionService");
+                    services.insert("TagService");
                 }
                 _ => {}
             });
@@ -773,7 +773,7 @@ impl Writer {
                 None => "\"\"".to_owned(),
             };
             self.line(format!(
-                "if otherPart.Name ~= {val} and not CollectionService:HasTag(otherPart, {val}) then return end"
+                "if otherPart.Name ~= {val} and not TagService:HasTag(otherPart, {val}) then return end"
             ));
         }
         self.write_cooldown_guard(block_id, cooldown)?;
@@ -835,7 +835,7 @@ impl Writer {
                     "input"
                 };
                 let close = self.open_connect(format!(
-                    "UserInputService.InputBegan:Connect(function({params})"
+                    "InputService.InputBegan:Connect(function({params})"
                 ));
                 self.indent += 1;
                 if name == "Any" || name.is_empty() {
@@ -866,7 +866,7 @@ impl Writer {
                     "input"
                 };
                 let close = self.open_connect(format!(
-                    "UserInputService.InputEnded:Connect(function({params})"
+                    "InputService.InputEnded:Connect(function({params})"
                 ));
                 self.indent += 1;
                 if name == "Any" || name.is_empty() {
@@ -946,14 +946,14 @@ impl Writer {
             ),
             BlockKind::WhenTagAdded { tag, body } => (
                 format!(
-                    "CollectionService:GetInstanceAddedSignal({}):Connect(function(instance)",
+                    "TagService:GetInstanceAddedSignal({}):Connect(function(instance)",
                     self.expression(tag)?
                 ),
                 body,
             ),
             BlockKind::WhenTagRemoved { tag, body } => (
                 format!(
-                    "CollectionService:GetInstanceRemovedSignal({}):Connect(function(instance)",
+                    "TagService:GetInstanceRemovedSignal({}):Connect(function(instance)",
                     self.expression(tag)?
                 ),
                 body,
@@ -994,15 +994,15 @@ impl Writer {
                 )
             }
             BlockKind::EveryFrame { body } => (
-                "RunService.Heartbeat:Connect(function(deltaTime)".to_owned(),
+                "RunService.Update:Connect(function(deltaTime)".to_owned(),
                 body,
             ),
             BlockKind::BeforePhysics { body } => (
-                "RunService.Stepped:Connect(function(time, deltaTime)".to_owned(),
+                "RunService.BeforePhysics:Connect(function(time, deltaTime)".to_owned(),
                 body,
             ),
             BlockKind::BeforeRender { body } => (
-                "RunService.RenderStepped:Connect(function(deltaTime)".to_owned(),
+                "RunService.BeforeRender:Connect(function(deltaTime)".to_owned(),
                 body,
             ),
             BlockKind::WhenEventFired { event, body } => {
@@ -1029,7 +1029,7 @@ impl Writer {
                 body,
             ),
             BlockKind::WhenChatMessageReceived { body } => (
-                "TextChatService.MessageReceived:Connect(function(message)".to_owned(),
+                "ChatService.MessageReceived:Connect(function(message)".to_owned(),
                 body,
             ),
             BlockKind::WhenStreamedIn {
@@ -1554,7 +1554,7 @@ impl Writer {
                     ("_".to_owned(), "instance".to_owned())
                 };
                 self.line(format!(
-                    "for {idx}, {inst} in CollectionService:GetTagged({tag}) do"
+                    "for {idx}, {inst} in TagService:GetTagged({tag}) do"
                 ));
                 self.nested(body, ids)?;
                 self.line("end");
@@ -1631,7 +1631,7 @@ impl Writer {
                     "_".to_owned()
                 };
                 self.line(format!(
-                    "for {idx}, {variable} in workspace:GetPartBoundsInRadius({}, {}) do",
+                    "for {idx}, {variable} in world:GetPartBoundsInRadius({}, {}) do",
                     self.expression(center)?,
                     self.expression(radius)?
                 ));
@@ -1667,7 +1667,7 @@ impl Writer {
                     "_".to_owned()
                 };
                 self.line(format!(
-                    "for {idx}, {variable} in workspace:GetPartsInPart({}) do",
+                    "for {idx}, {variable} in world:GetPartsInPart({}) do",
                     self.target(t)?
                 ));
                 self.indent += 1;
@@ -1708,7 +1708,7 @@ impl Writer {
             }
             BlockKind::DestroyAfter { target: t, seconds } => {
                 let seconds = self.expression(seconds)?;
-                self.line(format!("Debris:AddItem({}, {seconds})", self.target(t)?));
+                self.line(format!("Cleanup:AddItem({}, {seconds})", self.target(t)?));
             }
             BlockKind::If { condition, body } => {
                 let condition = self.expression(condition)?;
@@ -1756,7 +1756,7 @@ impl Writer {
             } => {
                 let (object, value) = (self.target(t)?, self.expression(position)?);
                 self.line(format!(
-                    "{object}:PivotTo(CFrame.new({value}) * {object}:GetPivot().Rotation)"
+                    "{object}:PivotTo(Transform.new({value}) * {object}:GetPivot().Rotation)"
                 ));
             }
             BlockKind::MoveBy { target: t, offset } => {
@@ -1769,7 +1769,7 @@ impl Writer {
             } => {
                 let (object, value) = (self.target(t)?, self.expression(position)?);
                 self.line(format!(
-                    "{object}.CFrame = CFrame.lookAt({object}.Position, {value})"
+                    "{object}.Transform = Transform.lookAt({object}.Position, {value})"
                 ));
             }
             BlockKind::MoveForward {
@@ -1778,7 +1778,7 @@ impl Writer {
             } => {
                 let (object, value) = (self.target(t)?, self.operand(distance, "*", true)?);
                 self.line(format!(
-                    "{object}.Position = {object}.Position + {object}.CFrame.LookVector * {value}"
+                    "{object}.Position = {object}.Position + {object}.Transform.LookVector * {value}"
                 ));
             }
             BlockKind::TurnTo {
@@ -1801,14 +1801,14 @@ impl Writer {
                     && z.is_finite()
                 {
                     let angles = format!(
-                        "CFrame.Angles(math.rad({}), math.rad({}), math.rad({}))",
+                        "Transform.Angles(math.rad({}), math.rad({}), math.rad({}))",
                         number(*x),
                         number(*y),
                         number(*z)
                     );
                     if world {
                         self.line(format!(
-                            "{object}:PivotTo(CFrame.new({object}:GetPivot().Position) * {angles} * {object}:GetPivot().Rotation)"
+                            "{object}:PivotTo(Transform.new({object}:GetPivot().Position) * {angles} * {object}:GetPivot().Rotation)"
                         ));
                     } else {
                         self.line(format!("{object}:PivotTo({object}:GetPivot() * {angles})"));
@@ -1819,10 +1819,10 @@ impl Writer {
                     self.indent += 1;
                     self.line(format!("local _rot = {value}"));
                     let angles =
-                        "CFrame.Angles(math.rad(_rot.X), math.rad(_rot.Y), math.rad(_rot.Z))";
+                        "Transform.Angles(math.rad(_rot.X), math.rad(_rot.Y), math.rad(_rot.Z))";
                     if world {
                         self.line(format!(
-                            "{object}:PivotTo(CFrame.new({object}:GetPivot().Position) * {angles} * {object}:GetPivot().Rotation)"
+                            "{object}:PivotTo(Transform.new({object}:GetPivot().Position) * {angles} * {object}:GetPivot().Rotation)"
                         ));
                     } else {
                         self.line(format!("{object}:PivotTo({object}:GetPivot() * {angles})"));
@@ -1843,8 +1843,9 @@ impl Writer {
                 let pos = self.expression(position)?;
                 let dur = self.expression(duration)?;
                 let style = choice(easing, &EASING_STYLES, "an easing style")?;
-                let goal =
-                    format!("{{ CFrame = CFrame.new({pos}) * {object}:GetPivot().Rotation }}");
+                let goal = format!(
+                    "{{ Transform = Transform.new({pos}) * {object}:GetPivot().Rotation }}"
+                );
                 let create = format!(
                     "TweenService:Create({object}, TweenInfo.new({dur}, Enum.EasingStyle.{style}), {goal})"
                 );
@@ -1887,7 +1888,7 @@ impl Writer {
                         if x.is_finite() && y.is_finite() && z.is_finite() =>
                     {
                         Some(format!(
-                            "CFrame.Angles(math.rad({}), math.rad({}), math.rad({}))",
+                            "Transform.Angles(math.rad({}), math.rad({}), math.rad({}))",
                             number(*x),
                             number(*y),
                             number(*z)
@@ -1900,7 +1901,7 @@ impl Writer {
                     && completed.is_empty()
                 {
                     let goal = format!(
-                        "{{ CFrame = CFrame.new({object}:GetPivot().Position) * {angles} }}"
+                        "{{ Transform = Transform.new({object}:GetPivot().Position) * {angles} }}"
                     );
                     self.line(format!(
                         "TweenService:Create({object}, TweenInfo.new({dur}, Enum.EasingStyle.{style}), {goal}):Play()"
@@ -1913,11 +1914,11 @@ impl Writer {
                     } else {
                         let rot = self.expression(rotation)?;
                         self.line(format!("local _rot = {rot}"));
-                        "CFrame.Angles(math.rad(_rot.X), math.rad(_rot.Y), math.rad(_rot.Z))"
+                        "Transform.Angles(math.rad(_rot.X), math.rad(_rot.Y), math.rad(_rot.Z))"
                             .to_owned()
                     };
                     let goal = format!(
-                        "{{ CFrame = CFrame.new({object}:GetPivot().Position) * {angles} }}"
+                        "{{ Transform = Transform.new({object}:GetPivot().Position) * {angles} }}"
                     );
                     self.line(format!(
                         "local _tween = TweenService:Create({object}, TweenInfo.new({dur}, Enum.EasingStyle.{style}), {goal})"
@@ -1960,7 +1961,7 @@ impl Writer {
                 self.line("_vf.RelativeTo = Enum.ActuatorRelativeTo.World");
                 self.line("_vf.ApplyAtCenterOfMass = true");
                 self.line(format!(
-                    "_vf.Force = Vector3.new(0, {object}.AssemblyMass * workspace.Gravity * (1 - {mult}), 0)"
+                    "_vf.Force = Vector3.new(0, {object}.AssemblyMass * world.Gravity * (1 - {mult}), 0)"
                 ));
                 self.line(format!("_vf.Parent = {object}"));
                 self.indent -= 1;
@@ -2044,17 +2045,17 @@ impl Writer {
                 self.line("do");
                 self.indent += 1;
                 self.line(format!("local _t, _c = {target}, {value}"));
-                self.line("if _t:IsA(\"TextLabel\") or _t:IsA(\"TextButton\") then");
+                self.line("if _t:IsA(\"Label\") or _t:IsA(\"Button\") then");
                 self.indent += 1;
-                self.line("_t.TextColor3 = _c");
+                self.line("_t.TextColor = _c");
                 self.indent -= 1;
                 self.line("elseif _t:IsA(\"GuiObject\") then");
                 self.indent += 1;
-                self.line("_t.BackgroundColor3 = _c");
+                self.line("_t.BackgroundColor = _c");
                 self.indent -= 1;
                 self.line("elseif _t:IsA(\"Decal\") or _t:IsA(\"ProjectedDecal\") then");
                 self.indent += 1;
-                self.line("_t.Color3 = _c");
+                self.line("_t.Color = _c");
                 self.indent -= 1;
                 self.line("else");
                 self.indent += 1;
@@ -2212,11 +2213,11 @@ impl Writer {
             }
             BlockKind::SendChatMessage { text } => {
                 let text = self.expression(text)?;
-                self.line(format!("TextChatService:SendMessage({text})"));
+                self.line(format!("ChatService:SendMessage({text})"));
             }
             BlockKind::ShowSystemMessage { text } => {
                 let text = self.expression(text)?;
-                self.line(format!("TextChatService:DisplaySystemMessage({text})"));
+                self.line(format!("ChatService:DisplaySystemMessage({text})"));
             }
             BlockKind::SetLayerActive { data_layer, active } => {
                 let active = self.expression(active)?;
@@ -2242,21 +2243,19 @@ impl Writer {
             BlockKind::SetCameraType { camera_type } => {
                 let camera_type = choice(camera_type, &CAMERA_TYPES, "a camera type")?;
                 self.line(format!(
-                    "workspace.CurrentCamera.CameraType = Enum.CameraType.{camera_type}"
+                    "world.CurrentCamera.CameraType = Enum.CameraType.{camera_type}"
                 ));
             }
             BlockKind::PointCameraAt { position } => {
                 let value = self.expression(position)?;
                 self.line(format!(
-                    "workspace.CurrentCamera.CFrame = \
-                     CFrame.lookAt(workspace.CurrentCamera.Position, {value})"
+                    "world.CurrentCamera.Transform = \
+                     Transform.lookAt(world.CurrentCamera.Position, {value})"
                 ));
             }
             BlockKind::ShakeCamera { intensity, seconds } => {
                 let (intensity, seconds) = (self.expression(intensity)?, self.expression(seconds)?);
-                self.line(format!(
-                    "workspace.CurrentCamera:Shake({intensity}, {seconds})"
-                ));
+                self.line(format!("world.CurrentCamera:Shake({intensity}, {seconds})"));
             }
             BlockKind::SpawnDecal {
                 texture,
@@ -2277,7 +2276,7 @@ impl Writer {
                         "local _dup = math.abs(_dfacing.Unit.Y) > 0.99 and Vector3.zAxis or Vector3.yAxis",
                     );
                     self.line(format!(
-                        "local decal = workspace:SpawnDecal({texture}, CFrame.lookAt(_dpos, _dpos + _dfacing, _dup), {size}, {seconds})"
+                        "local decal = world:SpawnDecal({texture}, Transform.lookAt(_dpos, _dpos + _dfacing, _dup), {size}, {seconds})"
                     ));
                 } else {
                     self.line("do");
@@ -2288,7 +2287,7 @@ impl Writer {
                         "local _dup = math.abs(_dfacing.Unit.Y) > 0.99 and Vector3.zAxis or Vector3.yAxis",
                     );
                     self.line(format!(
-                        "workspace:SpawnDecal({texture}, CFrame.lookAt(_dpos, _dpos + _dfacing, _dup), {size}, {seconds})"
+                        "world:SpawnDecal({texture}, Transform.lookAt(_dpos, _dpos + _dfacing, _dup), {size}, {seconds})"
                     ));
                     self.indent -= 1;
                     self.line("end");
@@ -2358,7 +2357,7 @@ impl Writer {
                 let radius = self.expression(radius)?;
                 let amount = self.expression(amount)?;
                 self.line(format!(
-                    "workspace:FindFirstChildOfClass(\"Terrain\"):{operation}({position}, {radius}, {amount})"
+                    "world:FindFirstChildOfClass(\"Terrain\"):{operation}({position}, {radius}, {amount})"
                 ));
             }
             BlockKind::EditTerrainArea {
@@ -2370,7 +2369,7 @@ impl Writer {
                 let position = self.expression(position)?;
                 let radius = self.expression(radius)?;
                 self.line(format!(
-                    "workspace:FindFirstChildOfClass(\"Terrain\"):{operation}({position}, {radius})"
+                    "world:FindFirstChildOfClass(\"Terrain\"):{operation}({position}, {radius})"
                 ));
             }
             BlockKind::ToggleVisibility { target: t } => {
@@ -2399,11 +2398,11 @@ impl Writer {
                 self.line("do");
                 self.indent += 1;
                 self.line(format!("local _t, _v = {target}, {value}"));
-                self.line("if _t:IsA(\"TextLabel\") or _t:IsA(\"TextButton\") then");
+                self.line("if _t:IsA(\"Label\") or _t:IsA(\"Button\") then");
                 self.indent += 1;
                 self.line("_t.TextTransparency = _v");
                 self.indent -= 1;
-                self.line("elseif _t:IsA(\"ImageLabel\") or _t:IsA(\"ImageButton\") then");
+                self.line("elseif _t:IsA(\"Image\") or _t:IsA(\"ImageButton\") then");
                 self.indent += 1;
                 self.line("_t.ImageTransparency = _v");
                 self.indent -= 1;
@@ -2532,7 +2531,7 @@ impl Writer {
                 self.line("do");
                 self.indent += 1;
                 self.line(format!("local _t, _img = {target}, {img}"));
-                self.line("if _t:IsA(\"ImageLabel\") or _t:IsA(\"ImageButton\") then");
+                self.line("if _t:IsA(\"Image\") or _t:IsA(\"ImageButton\") then");
                 self.indent += 1;
                 self.line("_t.Image = _img");
                 self.indent -= 1;
@@ -2639,7 +2638,7 @@ impl Writer {
                 if let Some(p) = spd {
                     self.line(format!("_s.PlaybackSpeed = {p}"));
                 }
-                self.line("_s.Parent = workspace");
+                self.line("_s.Parent = world");
                 self.line("_s:Play()");
                 let close = if self.track_connections {
                     self.line("table.insert(_connections, _s.Ended:Once(function()");
@@ -2674,7 +2673,7 @@ impl Writer {
             } => {
                 let distance = self.expression(distance)?;
                 self.line(format!(
-                    "{}:PivotTo({}:GetCFrameAt({distance}))",
+                    "{}:PivotTo({}:GetTransformAt({distance}))",
                     self.target(t)?,
                     self.target(spline)?
                 ));
@@ -2970,10 +2969,10 @@ impl Writer {
                 completed,
             } => {
                 let offset = match choice(from, &SLIDE_EDGES, "an edge")? {
-                    "Left" => "goal - UDim2.fromScale(1, 0)",
-                    "Right" => "goal + UDim2.fromScale(1, 0)",
-                    "Top" => "goal - UDim2.fromScale(0, 1)",
-                    _ => "goal + UDim2.fromScale(0, 1)",
+                    "Left" => "goal - Span2.fromScale(1, 0)",
+                    "Right" => "goal + Span2.fromScale(1, 0)",
+                    "Top" => "goal - Span2.fromScale(0, 1)",
+                    _ => "goal + Span2.fromScale(0, 1)",
                 };
                 let (object, seconds) = (self.target(t)?, self.expression(seconds)?);
                 let out_ref = self.referenced_outputs.contains(&block_id);
@@ -3020,10 +3019,10 @@ impl Writer {
                 completed,
             } => {
                 let offset = match choice(to, &SLIDE_EDGES, "an edge")? {
-                    "Left" => "rest - UDim2.fromScale(1, 0)",
-                    "Right" => "rest + UDim2.fromScale(1, 0)",
-                    "Top" => "rest - UDim2.fromScale(0, 1)",
-                    _ => "rest + UDim2.fromScale(0, 1)",
+                    "Left" => "rest - Span2.fromScale(1, 0)",
+                    "Right" => "rest + Span2.fromScale(1, 0)",
+                    "Top" => "rest - Span2.fromScale(0, 1)",
+                    _ => "rest + Span2.fromScale(0, 1)",
                 };
                 let (object, seconds) = (self.target(t)?, self.expression(seconds)?);
                 let out_ref = self.referenced_outputs.contains(&block_id);
@@ -3093,11 +3092,11 @@ impl Writer {
                     self.line("_t.Visible = true");
                 }
                 self.line(format!("_goals.BackgroundTransparency = {transparency}"));
-                self.line("if _t:IsA(\"TextLabel\") or _t:IsA(\"TextButton\") then");
+                self.line("if _t:IsA(\"Label\") or _t:IsA(\"Button\") then");
                 self.indent += 1;
                 self.line(format!("_goals.TextTransparency = {transparency}"));
                 self.indent -= 1;
-                self.line("elseif _t:IsA(\"ImageLabel\") or _t:IsA(\"ImageButton\") then");
+                self.line("elseif _t:IsA(\"Image\") or _t:IsA(\"ImageButton\") then");
                 self.indent += 1;
                 self.line(format!("_goals.ImageTransparency = {transparency}"));
                 self.indent -= 1;
@@ -3163,10 +3162,10 @@ impl Writer {
                 self.line(format!(
                     "local _info = TweenInfo.new({dur}, Enum.EasingStyle.{style}, Enum.EasingDirection.{dir})"
                 ));
-                self.line("local _proxy = Instance.new(\"CFrameValue\")");
+                self.line("local _proxy = Instance.new(\"TransformValue\")");
                 self.line("_proxy.Value = _t:GetPivot()");
                 self.line(format!("local _pos = {pos}"));
-                self.line("local _goal = if typeof(_pos) == \"Transform\" then _pos else CFrame.new(_pos) * _proxy.Value.Rotation");
+                self.line("local _goal = if typeof(_pos) == \"Transform\" then _pos else Transform.new(_pos) * _proxy.Value.Rotation");
                 self.line("local _conn = _proxy.Changed:Connect(function(cf)");
                 self.indent += 1;
                 self.line("_t:PivotTo(cf)");
@@ -3218,7 +3217,7 @@ impl Writer {
                 self.line(format!(
                     "local _info = TweenInfo.new(({dur}) / 2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, 0, true)"
                 ));
-                self.line("local _goal = if _t:IsA(\"BasePart\") then _t.Size * _s else UDim2.new(_t.Size.X.Scale * _s, _t.Size.X.Offset * _s, _t.Size.Y.Scale * _s, _t.Size.Y.Offset * _s)");
+                self.line("local _goal = if _t:IsA(\"BasePart\") then _t.Size * _s else Span2.new(_t.Size.X.Scale * _s, _t.Size.X.Offset * _s, _t.Size.Y.Scale * _s, _t.Size.Y.Offset * _s)");
                 let var = if out_ref { "tween" } else { "_tw" };
                 self.line(format!(
                     "local {var} = TweenService:Create(_t, _info, {{ Size = _goal }})"
@@ -3354,7 +3353,7 @@ impl Writer {
                             self.line("local _p = _positions[_i]");
                             self.line("if _p ~= nil then");
                             self.indent += 1;
-                            self.line("_clone:PivotTo(typeof(_p) == \"Transform\" and _p or CFrame.new(_p) * _clone:GetPivot().Rotation)");
+                            self.line("_clone:PivotTo(typeof(_p) == \"Transform\" and _p or Transform.new(_p) * _clone:GetPivot().Rotation)");
                             self.indent -= 1;
                             self.line("end");
                             self.line(format!("_clone.Parent = {dest}"));
@@ -3517,12 +3516,12 @@ impl Writer {
             .unwrap_or_default();
         if matches!(pos, Expression::Vector3 { .. }) {
             self.line(format!(
-                "{var}:PivotTo(CFrame.new({pos_expr}{offset_suffix}) * {var}:GetPivot().Rotation)"
+                "{var}:PivotTo(Transform.new({pos_expr}{offset_suffix}) * {var}:GetPivot().Rotation)"
             ));
         } else {
             self.line(format!("local _pos = {pos_expr}"));
             self.line(format!(
-                "{var}:PivotTo((typeof(_pos) == \"Transform\" and _pos or CFrame.new(_pos) * {var}:GetPivot().Rotation){offset_suffix})"
+                "{var}:PivotTo((typeof(_pos) == \"Transform\" and _pos or Transform.new(_pos) * {var}:GetPivot().Rotation){offset_suffix})"
             ));
         }
         Ok(())
@@ -3604,7 +3603,7 @@ impl Writer {
                 )
             }
             Expression::Color3 { r, g, b } if finite(&[*r, *g, *b]) => {
-                format!("Color3.new({}, {}, {})", number(*r), number(*g), number(*b))
+                format!("Color.new({}, {}, {})", number(*r), number(*g), number(*b))
             }
             Expression::Number { .. } | Expression::Vector3 { .. } | Expression::Color3 { .. } => {
                 return Err(TranslateError::InvalidNumber);
@@ -3736,13 +3735,13 @@ impl Writer {
                 }
             }
             Expression::MakeColorRgb { r, g, b } => format!(
-                "Color3.fromRGB({}, {}, {})",
+                "Color.fromRGB({}, {}, {})",
                 self.expression(r)?,
                 self.expression(g)?,
                 self.expression(b)?
             ),
             Expression::MakeColorHsv { h, s, v } => format!(
-                "Color3.fromHSV({}, {}, {})",
+                "Color.fromHSV({}, {}, {})",
                 self.expression(h)?,
                 self.expression(s)?,
                 self.expression(v)?
@@ -3799,10 +3798,10 @@ impl Writer {
                 let base = if let Some(ig) = ignore {
                     let ig_str = self.target(ig)?;
                     format!(
-                        "workspace:Raycast({o}, {d}, RaycastParams.new({{FilterDescendantsInstances = {{{ig_str}}}}}))"
+                        "world:Raycast({o}, {d}, RaycastParams.new({{FilterDescendantsInstances = {{{ig_str}}}}}))"
                     )
                 } else {
-                    format!("workspace:Raycast({o}, {d})")
+                    format!("world:Raycast({o}, {d})")
                 };
                 match output.as_str() {
                     "" | "Result" => base,
@@ -3833,7 +3832,7 @@ impl Writer {
                 ignore,
             } => {
                 format!(
-                    "workspace:Raycast({}, {}, RaycastParams.new({{FilterDescendantsInstances = {{{}}}}}))",
+                    "world:Raycast({}, {}, RaycastParams.new({{FilterDescendantsInstances = {{{}}}}}))",
                     self.expression(origin)?,
                     self.expression(direction)?,
                     self.target(ignore)?
@@ -3843,9 +3842,9 @@ impl Writer {
             Expression::MouseHitPosition => {
                 "Players.LocalPlayer:GetMouse().Hit.Position".to_owned()
             }
-            Expression::CameraPosition => "workspace.CurrentCamera.CFrame.Position".to_owned(),
+            Expression::CameraPosition => "world.CurrentCamera.Transform.Position".to_owned(),
             Expression::CameraLookDirection => {
-                "workspace.CurrentCamera.CFrame.LookVector".to_owned()
+                "world.CurrentCamera.Transform.LookVector".to_owned()
             }
             Expression::NearestPlayerTo { position } => {
                 let pos = self.expression(position)?;
@@ -3875,12 +3874,12 @@ impl Writer {
             }
             Expression::HasTag { target: t, tag } => {
                 format!(
-                    "CollectionService:HasTag({}, {})",
+                    "TagService:HasTag({}, {})",
                     self.target(t)?,
                     self.expression(tag)?
                 )
             }
-            Expression::GameTime => "workspace.DistributedGameTime".to_owned(),
+            Expression::GameTime => "world.DistributedGameTime".to_owned(),
             Expression::TouchingPart if self.in_touched => "otherPart".to_owned(),
             Expression::TouchingPart => return Err(TranslateError::TouchingPartOutsideTouched),
             Expression::TriggeringPlayer => "player".to_owned(),
@@ -3903,7 +3902,7 @@ impl Writer {
                 format!("DataService:GetTable({}):Count()", quote(table))
             }
             Expression::KeyDown { key: name } => {
-                format!("UserInputService:IsKeyDown({})", key(name)?)
+                format!("InputService:IsKeyDown({})", key(name)?)
             }
             Expression::LayerActive { data_layer } => {
                 format!("DataLayerService:IsLayerActive({})", quote(data_layer))
@@ -4018,27 +4017,25 @@ pub(super) fn target(path: &str) -> Result<String, TranslateError> {
     if parts.iter().any(|part| part.is_empty()) {
         return Err(TranslateError::InvalidTarget(path.to_owned()));
     }
-    Ok(parts
-        .into_iter()
-        .fold("workspace".to_owned(), |prefix, part| {
-            if valid_identifier(part) {
-                format!("{prefix}.{part}")
-            } else {
-                format!("{prefix}[{}]", quote(part))
-            }
-        }))
+    Ok(parts.into_iter().fold("world".to_owned(), |prefix, part| {
+        if valid_identifier(part) {
+            format!("{prefix}.{part}")
+        } else {
+            format!("{prefix}[{}]", quote(part))
+        }
+    }))
 }
 
 /// An object in ReplicatedStorage, such as a BindableEvent, by its dotted
 /// path there: `Events.Scored` is `game.ReplicatedStorage.Events.Scored`.
 pub(super) fn stored(path: &str) -> Result<String, TranslateError> {
-    Ok(target(path)?.replacen("workspace", "game.ReplicatedStorage", 1))
+    Ok(target(path)?.replacen("world", "game.SharedStorage", 1))
 }
 
 /// Like [`target`], with an empty path meaning the Workspace itself.
 pub(super) fn container(path: &str) -> Result<String, TranslateError> {
     if path.is_empty() {
-        Ok("workspace".to_owned())
+        Ok("world".to_owned())
     } else {
         target(path)
     }

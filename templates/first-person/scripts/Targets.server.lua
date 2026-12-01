@@ -3,9 +3,9 @@
 -- STAND_UP_AFTER seconds. Copy a target, or tag a Model of your own with a
 -- Health inside, to add more. The count is player data, so the save slot
 -- keeps it.
-local CollectionService = game:GetService("CollectionService")
+local TagService = game:GetService("TagService")
 local Players = game:GetService("Players")
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local SharedStorage = game:GetService("SharedStorage")
 local SaveService = game:GetService("SaveService")
 
 local STAND_UP_AFTER = 3
@@ -18,9 +18,9 @@ local function show()
 	end
 end
 Players.PlayerAdded:Connect(show)
-ReplicatedStorage:WaitForChild("GameLoaded").Event:Connect(show)
+SharedStorage:WaitForChild("GameLoaded").Event:Connect(show)
 
-for _, target in CollectionService:GetTagged("Target") do
+for _, target in TagService:GetTagged("Target") do
 	local health = target.Health
 	health.Died:Connect(function()
 		SaveService:SetPlayerData("TargetsDown", (SaveService:GetPlayerData("TargetsDown") or 0) + 1)
