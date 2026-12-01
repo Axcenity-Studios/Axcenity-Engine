@@ -387,6 +387,36 @@ fn setting_material_applies_its_preset_which_can_then_be_adjusted() {
 }
 
 #[test]
+fn setting_the_same_material_keeps_metalness_and_roughness() {
+    let mut world = World::new();
+    let part = world.create(ClassName::Part).unwrap();
+    let number = |world: &World, name| world.get(part).unwrap().property(name).cloned();
+    world
+        .set_property(part, "Material", Value::Material(Material::Metal))
+        .unwrap();
+    world
+        .set_property(part, "Roughness", Value::Number(0.8))
+        .unwrap();
+    world
+        .set_property(part, "Metalness", Value::Number(0.4))
+        .unwrap();
+    world.record_changes();
+
+    world
+        .set_property(part, "Material", Value::Material(Material::Metal))
+        .unwrap();
+    assert_eq!(number(&world, "Roughness"), Some(Value::Number(0.8)));
+    assert_eq!(number(&world, "Metalness"), Some(Value::Number(0.4)));
+    assert!(world.take_changes().is_empty(), "nothing changed");
+
+    // Another material still brings its preset.
+    world
+        .set_property(part, "Material", Value::Material(Material::Plastic))
+        .unwrap();
+    assert_ne!(number(&world, "Roughness"), Some(Value::Number(0.8)));
+}
+
+#[test]
 fn default_part_matches_the_plastic_preset() {
     let mut world = World::new();
     let part = world.create(ClassName::Part).unwrap();

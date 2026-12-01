@@ -6,7 +6,7 @@
 //! `Plugins` folder. The Toolbox and Plugins panel both call these.
 
 use std::fs::{self, File};
-use std::io::{Read, Write};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use zip::ZipArchive;
@@ -16,6 +16,15 @@ use crate::manifest::{ENTRY_FILE, MANIFEST_FILE, Manifest};
 
 /// The end of a shared plugin file: `align-to-grid.axcenity-plugin`.
 pub const SUFFIX: &str = ".axcenity-plugin";
+
+/// The most entries a plugin package may have. Plugins are Lua, CSS and a
+/// manifest, so these are generous; they stop a crafted package filling
+/// the memory or the disk.
+const MAX_ENTRIES: usize = 2_000;
+/// The most one file of a plugin may unpack to.
+const MAX_FILE_BYTES: u64 = 16 << 20;
+/// The most a whole plugin may unpack to.
+const MAX_TOTAL_BYTES: u64 = 64 << 20;
 
 /// A short description of a package, for the install confirmation.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -145,6 +154,7 @@ pub fn install(archive: &Path, parent: &Path) -> Result<PathBuf, String> {
     let file = File::open(archive).map_err(|err| format!("could not open {archive:?}: {err}"))?;
     let mut zip = ZipArchive::new(file).map_err(|err| err.to_string())?;
     fs::create_dir_all(&dest).map_err(|err| format!("could not create {dest:?}: {err}"))?;
+    let mut total = 0;
     for relative in &files {
         let zip_name = match &prefix {
             Some(top) => format!("{top}/{relative}"),
@@ -154,9 +164,14 @@ pub fn install(archive: &Path, parent: &Path) -> Result<PathBuf, String> {
             .by_name(&zip_name)
             .map_err(|_| format!("missing `{zip_name}` in the package"))?;
         let mut bytes = Vec::new();
-        entry
-            .read_to_end(&mut bytes)
+        total += copy_capped(&mut entry, &mut bytes, MAX_FILE_BYTES)
             .map_err(|err| format!("could not read `{relative}`: {err}"))?;
+        if total > MAX_TOTAL_BYTES {
+            return Err(format!(
+                "the package unpacks to more than {} MB",
+                MAX_TOTAL_BYTES >> 20
+            ));
+        }
         let path = dest.join(relative);
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent)
@@ -172,10 +187,16 @@ fn read_package(archive: &Path) -> Result<(Manifest, Vec<String>, String, Option
     let mut zip = ZipArchive::new(file).map_err(|err| err.to_string())?;
     let mut files = Vec::new();
     let mut prefix: Option<String> = None;
+    if zip.len() > MAX_ENTRIES {
+        return Err(format!("the package has more than {MAX_ENTRIES} entries"));
+    }
     for index in 0..zip.len() {
         let entry = zip.by_index(index).map_err(|err| err.to_string())?;
         if entry.is_dir() {
             continue;
+        }
+        if entry.is_symlink() {
+            return Err(format!("the package holds a link: {}", entry.name()));
         }
         let name = entry
             .enclosed_name()
@@ -226,13 +247,31 @@ fn read_package(archive: &Path) -> Result<(Manifest, Vec<String>, String, Option
     let mut entry = zip
         .by_name(&manifest_name)
         .map_err(|_| format!("missing `{manifest_name}` in the package"))?;
-    let mut text = String::new();
-    entry
-        .read_to_string(&mut text)
+    let mut bytes = Vec::new();
+    copy_capped(&mut entry, &mut bytes, MAX_FILE_BYTES)
         .map_err(|err| format!("could not read {MANIFEST_FILE}: {err}"))?;
+    let text = String::from_utf8(bytes).map_err(|_| format!("{MANIFEST_FILE} isn't UTF-8 text"))?;
     let manifest = Manifest::parse(&text)?;
     let folder = prefix.clone().unwrap_or_else(|| slug(&manifest.name));
     Ok((manifest, files, folder, prefix))
+}
+
+/// Reads or copies one archive entry, refusing it once it passes `limit`
+/// bytes: an entry's stated size isn't trusted (a zip bomb lies), so the
+/// count is of what really comes out (REM-P1-02).
+fn copy_capped(
+    from: &mut impl std::io::Read,
+    to: &mut impl std::io::Write,
+    limit: u64,
+) -> std::io::Result<u64> {
+    let copied = std::io::copy(&mut std::io::Read::take(&mut *from, limit + 1), to)?;
+    if copied > limit {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::FileTooLarge,
+            format!("a file in it unpacks to more than {} MB", limit >> 20),
+        ));
+    }
+    Ok(copied)
 }
 
 fn collect_files(folder: &Path) -> Result<Vec<String>, String> {
@@ -283,6 +322,48 @@ mod tests {
         let _ = fs::remove_dir_all(&folder);
         fs::create_dir_all(&folder).unwrap();
         folder
+    }
+
+    /// A package whose entry unpacks past the limit (a zip bomb: zeros
+    /// compress a thousandfold) or that holds a link is refused, and
+    /// nothing is left installed past the limit.
+    #[test]
+    fn a_zip_bomb_or_a_link_in_a_package_is_refused() {
+        let root = temp("bomb");
+        let write = |name: &str, entries: &[(&str, &[u8])], link: Option<&str>| {
+            let path = root.join(name);
+            let mut writer = zip::ZipWriter::new(File::create(&path).unwrap());
+            let options =
+                SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+            for (entry, bytes) in entries {
+                writer.start_file(*entry, options).unwrap();
+                writer.write_all(bytes).unwrap();
+            }
+            if let Some(link) = link {
+                writer.add_symlink(link, "/etc/passwd", options).unwrap();
+            }
+            writer.finish().unwrap();
+            path
+        };
+        let manifest = br#"{ "name": "Bomb", "version": "1.0.0" }"#;
+        let zeros = vec![0u8; (MAX_FILE_BYTES + 1) as usize];
+        let bomb = write(
+            "bomb.axcenity-plugin",
+            &[(MANIFEST_FILE, manifest), (ENTRY_FILE, &zeros)],
+            None,
+        );
+        assert!(fs::metadata(&bomb).unwrap().len() < 1 << 20, "a small file");
+        let error = install(&bomb, &root.join("a")).unwrap_err();
+        assert!(error.contains("MB"), "{error}");
+
+        let linked = write(
+            "link.axcenity-plugin",
+            &[(MANIFEST_FILE, manifest), (ENTRY_FILE, b"print(1)")],
+            Some("other.lua"),
+        );
+        let error = install(&linked, &root.join("b")).unwrap_err();
+        assert!(error.contains("link"), "{error}");
+        assert!(!root.join("b").join("bomb").exists());
     }
 
     #[test]
