@@ -19,7 +19,7 @@ fn a_game_runs_from_bytes_with_no_file_on_disk() {
     let sample = part_sample();
     let bytes = axcenity_project::pack_game(&sample).unwrap();
     let folder = open_game(Some(bytes), None).unwrap();
-    assert!(folder.path.starts_with(std::env::temp_dir()));
+    assert!(folder.path.starts_with(axcenity_platform::temp_folder()));
     assert_eq!(name_of(&folder.path), name_of(&sample));
     let unpacked = folder.path.clone();
     drop(folder);
@@ -34,7 +34,8 @@ fn a_folder_and_a_packed_file_open_as_before() {
     drop(folder);
     assert!(sample.is_dir(), "a project folder is never removed");
 
-    let file = std::env::temp_dir().join(format!("axcenity-launch-{}.axgame", std::process::id()));
+    let file = axcenity_platform::temp_folder()
+        .join(format!("axcenity-launch-{}.axgame", std::process::id()));
     fs::write(&file, axcenity_project::pack_game(&sample).unwrap()).unwrap();
     let folder = open_game(None, Some(file.clone())).unwrap();
     assert_ne!(folder.path, file);
