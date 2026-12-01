@@ -46,7 +46,7 @@ const TEXT_BOXES: &[&str] = &["TextInput"];
 const PAGE_LAYOUTS: &[&str] = &["PageLayout"];
 const TEXT_ELEMENTS: &[&str] = &["Label", "Button", "TextInput"];
 const SOUNDS: &[&str] = &["Sound"];
-const REMOTES: &[&str] = &["RemoteEvent"];
+const REMOTES: &[&str] = &["NetworkEvent"];
 
 /// The math node's operators.
 pub const MATH_OPERATORS: &[&str] = &["+", "-", "*", "/", "%", "^"];
@@ -212,11 +212,11 @@ pub const UI_NODES: &[NodeSpec] = &[
     },
     NodeSpec {
         kind: "fire_remote",
-        title: "Fire RemoteEvent",
+        title: "Fire NetworkEvent",
         category: "Actions",
-        help: "Tells the server, with a RemoteEvent in ReplicatedStorage (FireServer).",
+        help: "Tells the server, with a NetworkEvent in ReplicatedStorage (FireServer).",
         fields: &[object(
-            "RemoteEvent",
+            "NetworkEvent",
             ObjectRoot::ReplicatedStorage,
             REMOTES,
         )],
@@ -745,7 +745,7 @@ impl<'a> Compiler<'a> {
                 }
             }
             "fire_remote" => {
-                let remote = self.object(node, "RemoteEvent");
+                let remote = self.object(node, "NetworkEvent");
                 let wired = self
                     .graph
                     .wires_into(&PinRef::new(node.id, "Value"))
