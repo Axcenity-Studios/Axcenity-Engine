@@ -4,7 +4,9 @@
 //! and the editor's Play starts from the editor's own Graphics settings.
 //! `MasterVolume` (Phase 52) is the exception: it's the world's
 //! ([`World::master_volume`](axcenity_core::World::master_volume)), kept
-//! in save slots.
+//! in save slots. So are `MouseSensitivity`, `GamepadLookSensitivity` and
+//! `InvertLook`: SaveService settings (`Look/…`) beside the rebinds, which
+//! the input map hands the built-in controllers.
 //!
 //! `GraphicsQuality` picks a preset, and each other property overrides one
 //! of the preset's values, as in the editor's Settings window. Reading one
@@ -13,6 +15,11 @@
 //! [`ScriptRuntime::set_graphics`](crate::ScriptRuntime::set_graphics) and
 //! takes a script's change with `take_graphics_change`.
 
+use axcenity_core::Value;
+use axcenity_core::input::{
+    GAMEPAD_LOOK_SENSITIVITY_SETTING, INVERT_LOOK_SETTING, LookSettings, MOUSE_SENSITIVITY_SETTING,
+    clamp_sensitivity,
+};
 use axcenity_render_types::{
     AmbientOcclusion, AntiAliasing, Capabilities, CloudQuality, DepthOfFieldQuality,
     DynamicResolution, GraphicsSettings, MotionBlurQuality, Quality, RAY_TRACING_DISTANCE_RANGE,
@@ -23,6 +30,7 @@ use axcenity_render_types::{
 use mlua::{FromLua, Lua, MetaMethod, UserData, UserDataFields, UserDataMethods};
 
 use crate::instance::{world, world_mut};
+use crate::save;
 use crate::types::{EnumType, LuaEnumItem, type_name};
 
 /// The graphics settings LocalScripts see and change, kept in the client
@@ -177,6 +185,29 @@ fn anti_aliasing_name(mode: AntiAliasing) -> &'static str {
         AntiAliasing::Msaa4 => "MSAA4",
         AntiAliasing::Taa => "TAA",
     }
+}
+
+/// The player's look settings, from the SaveService settings.
+fn look_settings(lua: &Lua) -> mlua::Result<LookSettings> {
+    let saves = save::saves(lua)?;
+    let saves = saves.borrow();
+    Ok(LookSettings::from_settings(
+        saves
+            .settings
+            .iter()
+            .map(|(name, value)| (name.as_str(), value)),
+    ))
+}
+
+/// Keeps a look setting (or, for `None`, goes back to the usual).
+fn set_look_setting(lua: &Lua, setting: &str, value: Option<Value>) -> mlua::Result<()> {
+    let saves = save::saves(lua)?;
+    let mut saves = saves.borrow_mut();
+    match value {
+        Some(value) => saves.settings.insert(setting.to_owned(), value),
+        None => saves.settings.remove(setting),
+    };
+    Ok(())
 }
 
 /// `UserGameSettings`, as LocalScripts see it. Holds nothing itself: the
@@ -815,6 +846,52 @@ impl UserData for LuaUserGameSettings {
             };
             world_mut(lua)?.set_master_volume(volume);
             Ok(())
+        });
+
+        // The player's look settings (EA05-04): SaveService settings beside
+        // the rebinds, which the input map hands the built-in controllers.
+        for (property, setting) in [
+            ("MouseSensitivity", MOUSE_SENSITIVITY_SETTING),
+            ("GamepadLookSensitivity", GAMEPAD_LOOK_SENSITIVITY_SETTING),
+        ] {
+            fields.add_field_method_get(property, move |lua, _| {
+                let look = look_settings(lua)?;
+                Ok(f64::from(if setting == MOUSE_SENSITIVITY_SETTING {
+                    look.mouse_sensitivity
+                } else {
+                    look.gamepad_sensitivity
+                }))
+            });
+            fields.add_field_method_set(property, move |lua, _, value: mlua::Value| {
+                let chosen = match value {
+                    mlua::Value::Nil => None,
+                    mlua::Value::Integer(n) => clamp_sensitivity(n as f64),
+                    mlua::Value::Number(n) if n.is_finite() => clamp_sensitivity(n),
+                    ref other => {
+                        return Err(mlua::Error::runtime(format!(
+                            "UserGameSettings.{property} must be a number from 0.1 to 10 \
+                             (1 is the usual speed), or nil for 1, not {}",
+                            type_name(lua, other)
+                        )));
+                    }
+                }
+                .map(|n| Value::Number(f64::from(n)));
+                set_look_setting(lua, setting, chosen)
+            });
+        }
+        fields.add_field_method_get("InvertLook", |lua, _| Ok(look_settings(lua)?.invert));
+        fields.add_field_method_set("InvertLook", |lua, _, value: mlua::Value| {
+            let chosen = match value {
+                mlua::Value::Nil => None,
+                mlua::Value::Boolean(on) => Some(Value::Bool(on)),
+                ref other => {
+                    return Err(mlua::Error::runtime(format!(
+                        "UserGameSettings.InvertLook must be true or false, not a {}",
+                        type_name(lua, other)
+                    )));
+                }
+            };
+            set_look_setting(lua, INVERT_LOOK_SETTING, chosen)
         });
     }
 

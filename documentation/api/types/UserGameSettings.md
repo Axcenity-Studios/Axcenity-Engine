@@ -175,6 +175,30 @@ UserGameSettings.MasterVolume: number
 
 A multiplier on everything the game plays, from 0 (silent) to 1 (as mixed, the default). Unlike the graphics settings it's the game's: save slots keep it (as the SaveService setting `Audio/MasterVolume`), and the default audio settings UI has a slider for it.
 
+#### MouseSensitivity
+
+```luau
+UserGameSettings.MouseSensitivity: number
+```
+
+How fast the mouse turns the built-in controllers' camera: 1 is the usual speed, from 0.1 to 10 (a number outside is brought in). nil sets it back to 1. Kept as the SaveService setting `Look/MouseSensitivity`, beside the rebinds, so save slots keep it.
+
+#### GamepadLookSensitivity
+
+```luau
+UserGameSettings.GamepadLookSensitivity: number
+```
+
+How fast a controller's Look stick turns the built-in controllers' camera: 1 is the usual speed, from 0.1 to 10. nil sets it back to 1. Kept as the SaveService setting `Look/GamepadLookSensitivity`.
+
+#### InvertLook
+
+```luau
+UserGameSettings.InvertLook: boolean
+```
+
+True swaps up and down when the mouse or a stick looks round with the built-in controllers' camera. Kept as the SaveService setting `Look/InvertLook`.
+
 #### CloudQuality
 
 ```luau

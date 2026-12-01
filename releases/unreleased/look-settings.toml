@@ -1,0 +1,5 @@
+category = "feature"
+subsystem = "player"
+title = "Players can set mouse sensitivity, controller look speed and invert look"
+details = "UserGameSettings has MouseSensitivity and GamepadLookSensitivity (1 is the usual speed, from 0.1 to 10) and InvertLook. The built-in character cameras use them in the player, the editor's Play and game tests. They are kept beside the rebinds as SaveService settings (Look/MouseSensitivity, Look/GamepadLookSensitivity, Look/InvertLook), so save slots keep them. The default game menu's Controls page has a slider for each sensitivity and a switch for invert look."
+features = ["player.standalone"]

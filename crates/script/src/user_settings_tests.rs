@@ -526,3 +526,63 @@ fn a_local_script_picks_the_display_mode_for_the_host_to_apply() {
     );
     assert_eq!(printed, ["false"]);
 }
+
+#[test]
+fn look_settings_are_kept_beside_the_rebinds_and_reach_the_input_map() {
+    use axcenity_core::input::{InputMap, LookSettings};
+
+    let mut world = World::new();
+    let mut runtime = ScriptRuntime::new();
+    runtime.set_input_map(InputMap::default());
+    assert_eq!(runtime.input_map().look, LookSettings::default());
+    let printed = run(
+        &mut runtime,
+        &mut world,
+        "scripts/look.client.lua",
+        "local s = game:GetService('UserGameSettings')
+        local saves = game:GetService('SaveService')
+        print(s.MouseSensitivity, s.GamepadLookSensitivity, s.InvertLook)
+        s.MouseSensitivity = 2
+        s.GamepadLookSensitivity = 50
+        s.InvertLook = true
+        print(s.MouseSensitivity, s.GamepadLookSensitivity, s.InvertLook)
+        print(saves:GetSetting('Look/MouseSensitivity'), saves:GetSetting('Look/InvertLook'))
+        print(pcall(function() s.MouseSensitivity = 'fast' end))
+        print(pcall(function() s.InvertLook = 1 end))
+        print(s.MouseSensitivity, s.InvertLook)",
+    );
+    assert_eq!(printed[0], "1\t1\tfalse");
+    assert_eq!(printed[1], "2\t10\ttrue");
+    assert_eq!(printed[2], "2\ttrue");
+    assert!(
+        printed[3].starts_with("false")
+            && printed[3].contains("MouseSensitivity must be a number from 0.1 to 10"),
+        "{printed:?}"
+    );
+    assert!(
+        printed[4].starts_with("false") && printed[4].contains("InvertLook must be true or false"),
+        "{printed:?}"
+    );
+    assert_eq!(printed[5], "2\ttrue");
+    assert_eq!(
+        runtime.input_map().look,
+        LookSettings {
+            mouse_sensitivity: 2.0,
+            gamepad_sensitivity: 10.0,
+            invert: true,
+        }
+    );
+
+    // nil goes back to the usual, and so does SetSetting with nil.
+    let printed = run(
+        &mut runtime,
+        &mut world,
+        "scripts/reset.client.lua",
+        "local s = game:GetService('UserGameSettings')
+        s.MouseSensitivity = nil
+        game:GetService('SaveService'):SetSetting('Look/InvertLook', nil)
+        print(s.MouseSensitivity, s.InvertLook)",
+    );
+    assert_eq!(printed, ["1\tfalse"]);
+    assert_eq!(runtime.input_map().look.gamepad_sensitivity, 10.0);
+}
