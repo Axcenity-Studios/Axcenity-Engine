@@ -34,6 +34,7 @@ axcenity-net = { path = "crates/net" }
 axcenity-perf-report = { path = "crates/perf-report" }
 axcenity-relay = { path = "crates/relay" }
 axcenity-physics = { path = "crates/physics" }
+axcenity-platform = { path = "crates/platform" }
 axcenity-plugins = { path = "crates/plugins" }
 axcenity-procedural = { path = "crates/procedural" }
 axcenity-project = { path = "crates/project" }
