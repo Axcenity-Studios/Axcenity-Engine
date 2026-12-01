@@ -103,9 +103,27 @@ fn times(matrix: &[[f32; 3]; 3], v: [f32; 3]) -> [f32; 3] {
 
 fn filmic(color: [f32; 3]) -> [f32; 3] {
     let v = times(&ACES_INPUT, color.map(|c| c * FILMIC_EXPOSURE));
-    let fitted =
-        v.map(|v| (v * (v + 0.0245786) - 0.000090537) / (v * (0.983729 * v + 0.432951) + 0.238081));
-    times(&ACES_OUTPUT, fitted)
+    times(&ACES_OUTPUT, v.map(filmic_toe))
+}
+
+/// Where Filmic's soft toe takes over from Hill's fit (in the fit's own
+/// units, after the input matrix), the fit's value there, and the power
+/// that meets the fit there with the same slope.
+const FILMIC_TOE: f32 = 0.02;
+const FILMIC_TOE_VALUE: f32 = 0.0032413;
+const FILMIC_TOE_POWER: f32 = 1.5741567;
+
+/// Hill's ACES fit, with a soft toe: the fit falls below 0 under 0.00325,
+/// so all the darkest light came out pure black (Overgrown Street's forest
+/// shade, 2026-12-01). Under [`FILMIC_TOE`] a power curve takes its place,
+/// meeting the fit there with the same value and slope, so everything above
+/// is as before and the near-black keeps its colors, fading to black at 0.
+fn filmic_toe(v: f32) -> f32 {
+    if v < FILMIC_TOE {
+        FILMIC_TOE_VALUE * (v.max(0.0) / FILMIC_TOE).powf(FILMIC_TOE_POWER)
+    } else {
+        (v * (v + 0.0245786) - 0.000090537) / (v * (0.983729 * v + 0.432951) + 0.238081)
+    }
 }
 
 #[cfg(test)]
@@ -177,6 +195,34 @@ mod tests {
             }
         }
         assert_eq!(grey(ToneMapping::Classic, 0.4), 0.4);
+    }
+
+    /// Filmic's toe meets Hill's fit with the same value and slope, leaves
+    /// everything from it up as it was, and keeps the near-black's colors
+    /// instead of taking them to pure black (2026-12-01).
+    #[test]
+    fn filmics_toe_keeps_near_black_colors_and_joins_the_fit_smoothly() {
+        let fit = |v: f32| {
+            (v * (v + 0.0245786) - 0.000090537) / (v * (0.983729 * v + 0.432951) + 0.238081)
+        };
+        let below = filmic_toe(FILMIC_TOE - 1e-4);
+        let above = filmic_toe(FILMIC_TOE + 1e-4);
+        assert!((filmic_toe(FILMIC_TOE) - fit(FILMIC_TOE)).abs() < 1e-6);
+        let slope_toe = (filmic_toe(FILMIC_TOE) - below) / 1e-4;
+        let slope_fit = (above - filmic_toe(FILMIC_TOE)) / 1e-4;
+        assert!((slope_toe - slope_fit).abs() < 0.01 * slope_fit, "{slope_toe} {slope_fit}");
+        for v in [0.02, 0.05, 0.3, 1.0, 4.0] {
+            assert_eq!(filmic_toe(v), fit(v));
+        }
+        // A dark brown the fit took to pure black keeps its hue.
+        let brown = [0.0012, 0.0008, 0.0004];
+        let old = times(
+            &ACES_OUTPUT,
+            times(&ACES_INPUT, brown.map(|c| c * FILMIC_EXPOSURE)).map(|v| fit(v).max(0.0)),
+        );
+        let [r, g, b] = ToneMapping::Filmic.apply(brown);
+        assert!(old.iter().all(|&c| c <= 1e-5), "the fit's black: {old:?}");
+        assert!(r > g && g > b && b >= 0.0 && r > 1e-5, "{r} {g} {b}");
     }
 
     #[test]
