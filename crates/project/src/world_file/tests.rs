@@ -492,7 +492,7 @@ fn a_scrolling_frame_and_layer_order_save_and_load_and_older_worlds_get_defaults
     );
     let loaded = parse_world(&written).unwrap();
     let list = loaded
-        .find_first_descendant(loaded.workspace(), "ScrollingFrame")
+        .find_first_descendant(loaded.workspace(), "ScrollPanel")
         .unwrap();
     let list = loaded.get(list).unwrap();
     assert_eq!(list.property("CanvasPosition"), Some(&Value::Vector2(at)));
@@ -503,8 +503,8 @@ fn a_scrolling_frame_and_layer_order_save_and_load_and_older_worlds_get_defaults
     // ScreenGui without DisplayOrder load with the defaults.
     let old = parse_world(
         r#"{ "format_version": 1, "workspace": { "children": [
-                { "class": "ScreenGui", "name": "Hud", "properties": { "Enabled": true },
-                  "children": [ { "class": "Frame", "name": "Panel" } ] } ] } }"#,
+                { "class": "Screen", "name": "Hud", "properties": { "Enabled": true },
+                  "children": [ { "class": "Panel", "name": "Panel" } ] } ] } }"#,
     )
     .unwrap();
     let panel = old.find_first_descendant(old.workspace(), "Panel").unwrap();
@@ -542,7 +542,7 @@ fn rotation_text_transparency_and_screen_insets_save_and_older_worlds_get_defaul
     let written = write_world(&world);
     let loaded = parse_world(&written).unwrap();
     let label = loaded
-        .find_first_descendant(loaded.workspace(), "TextLabel")
+        .find_first_descendant(loaded.workspace(), "Label")
         .unwrap();
     let label = loaded.get(label).unwrap();
     assert_eq!(label.property("Rotation"), Some(&Value::Number(30.0)));
@@ -554,8 +554,8 @@ fn rotation_text_transparency_and_screen_insets_save_and_older_worlds_get_defaul
 
     let old = parse_world(
         r#"{ "format_version": 1, "workspace": { "children": [
-                { "class": "ScreenGui", "name": "Hud", "properties": { "Enabled": true },
-                  "children": [ { "class": "TextLabel", "name": "Title" } ] } ] } }"#,
+                { "class": "Screen", "name": "Hud", "properties": { "Enabled": true },
+                  "children": [ { "class": "Label", "name": "Title" } ] } ] } }"#,
     )
     .unwrap();
     let title = old.find_first_descendant(old.workspace(), "Title").unwrap();
@@ -600,7 +600,7 @@ fn ui_instances_and_udim2_properties_save_and_load() {
     assert!(written.contains("\"Position\": [0.5, 12, 0.25, -4]"));
     let loaded = parse_world(&written).unwrap();
     let frame = loaded
-        .find_first_descendant(loaded.workspace(), "Frame")
+        .find_first_descendant(loaded.workspace(), "Panel")
         .unwrap();
     assert_eq!(
         loaded.get(frame).unwrap().property("Position"),
@@ -615,7 +615,7 @@ fn ui_instances_and_udim2_properties_save_and_load() {
         Some(&Value::String("main".to_owned()))
     );
     let label = loaded
-        .find_first_descendant(loaded.workspace(), "TextLabel")
+        .find_first_descendant(loaded.workspace(), "Label")
         .unwrap();
     assert_eq!(
         loaded.get(label).unwrap().property("Text"),
