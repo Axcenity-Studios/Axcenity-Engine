@@ -19,6 +19,7 @@
 //!   to [`GROUP_TRIANGLES_PER_FRAME`] triangles of groups built a frame,
 //!   nearest first. A group waiting for its turn traces its items as
 //!   instances of their own, so the picture never waits.
+//! - A group's BLAS is compacted once built, as a mesh's is (`Compaction`).
 
 use std::hash::{Hash, Hasher};
 
@@ -26,6 +27,7 @@ use rustc_hash::{FxHashMap, FxHasher};
 
 use glam::{Mat4, Vec3};
 
+use super::ray_tracing::Compaction;
 use super::{GpuMesh, MeshKey};
 
 /// Items with at most this many triangles are grouped.
@@ -103,12 +105,17 @@ struct Group {
     used: bool,
     /// Built this frame: its build goes with the frame's.
     building: bool,
+    triangles: u64,
+    /// How far it is in being compacted.
+    compaction: Compaction,
 }
 
 /// The ray traced scene's groups of still items.
 #[derive(Default)]
 pub(super) struct StillGroups {
     groups: FxHashMap<GroupKey, Group>,
+    /// Whether groups' BLASes are compacted once built (`Compaction`).
+    compacts: bool,
 }
 
 /// What one item adds to its group's fingerprint: its mesh (and the
@@ -131,6 +138,13 @@ pub(super) fn fold_print(print: u64, item: u64) -> u64 {
 }
 
 impl StillGroups {
+    pub(super) fn new(compacts: bool) -> Self {
+        Self {
+            groups: FxHashMap::default(),
+            compacts,
+        }
+    }
+
     /// Starts a frame: no group is traced yet.
     pub(super) fn begin(&mut self) {
         for group in self.groups.values_mut() {
@@ -182,11 +196,15 @@ impl StillGroups {
             .iter()
             .map(|(gpu, cut_out, _)| super::ray_tracing::size_of_mesh(gpu, *cut_out))
             .collect();
+        let mut flags = wgpu::AccelerationStructureFlags::PREFER_FAST_TRACE
+            | wgpu::AccelerationStructureFlags::USE_TRANSFORM;
+        if self.compacts {
+            flags |= wgpu::AccelerationStructureFlags::ALLOW_COMPACTION;
+        }
         let blas = device.create_blas(
             &wgpu::CreateBlasDescriptor {
                 label: Some("still group BLAS"),
-                flags: wgpu::AccelerationStructureFlags::PREFER_FAST_TRACE
-                    | wgpu::AccelerationStructureFlags::USE_TRANSFORM,
+                flags,
                 update_mode: wgpu::AccelerationStructureUpdateMode::Build,
             },
             wgpu::BlasGeometrySizeDescriptors::Triangles {
@@ -211,9 +229,33 @@ impl StillGroups {
                 last_used: frame,
                 used: true,
                 building: true,
+                triangles,
+                compaction: if self.compacts {
+                    Compaction::Built(frame)
+                } else {
+                    Compaction::No
+                },
             },
         );
         true
+    }
+
+    /// Moves each group's compaction on (`Compaction::advance`) within
+    /// `budget` (triangles). Returns how many were swapped for their
+    /// compacted copy: the TLAS must be built again for them, though rays
+    /// find the same.
+    pub(super) fn compact(&mut self, at: (&wgpu::Queue, u64), budget: &mut u64) -> u32 {
+        let mut swapped = 0;
+        for group in self.groups.values_mut() {
+            if group.compaction.pending()
+                && group
+                    .compaction
+                    .advance(&mut group.blas, group.triangles, at, budget)
+            {
+                swapped += 1;
+            }
+        }
+        swapped
     }
 
     /// The BLAS of group `key`, if it's traced this frame.
@@ -274,11 +316,17 @@ impl StillGroups {
             .retain(|_, group| frame.saturating_sub(group.last_used) < FORGET_AFTER);
     }
 
-    /// How many groups are traced this frame, and how many were built.
-    pub(super) fn counts(&self) -> (u32, u32) {
+    /// How many groups are traced this frame, how many were built, and
+    /// how many of those traced are compacted.
+    pub(super) fn counts(&self) -> (u32, u32, u32) {
         let used = self.groups.values().filter(|group| group.used).count() as u32;
         let built = self.groups.values().filter(|group| group.building).count() as u32;
-        (used, built)
+        let compacted = self
+            .groups
+            .values()
+            .filter(|group| group.used && group.compaction == Compaction::Done)
+            .count() as u32;
+        (used, built, compacted)
     }
 }
 

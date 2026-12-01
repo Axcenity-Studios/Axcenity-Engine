@@ -1769,6 +1769,10 @@ impl App {
                     "traced meshes compacted",
                     u64::from(stats.ray_tracing.meshes_compacted),
                 ),
+                (
+                    "traced groups compacted",
+                    u64::from(stats.ray_tracing.groups_compacted),
+                ),
                 ("traced bent", u64::from(stats.ray_tracing.bent)),
                 ("traced posed", u64::from(stats.ray_tracing.posed)),
                 (
