@@ -310,6 +310,13 @@ impl ScriptRuntime {
         self.fire_changes(world);
     }
 
+    /// Players the server's RemoteFunctions caught asking far more than a
+    /// game client does since the last call (EA07-5): the host flags them
+    /// with [`crate::BACKLOG_REASON`]'s words.
+    pub fn take_remote_flags(&mut self) -> Vec<InstanceId> {
+        self.context(Side::Server).take_remote_flags()
+    }
+
     pub fn fire_connection_failed(&mut self, world: &mut World, reason: &str) {
         self.fire_changes(world);
         for side in [Side::Server, Side::Client] {
@@ -403,6 +410,10 @@ impl ScriptRuntime {
                     let _ = world.destroy(character);
                 }
                 if let players::PlayerEvent::Removing { player } = event {
+                    self.context(Side::Server)
+                        .forget_remote_player(world, player);
+                    self.collect(Side::Server);
+                    self.fire_change_rounds(world);
                     if let Some(Value::Instance(Some(character))) = world
                         .get(player)
                         .and_then(|instance| instance.property("Character"))
