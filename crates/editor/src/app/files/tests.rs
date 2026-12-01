@@ -1301,7 +1301,7 @@ fn a_script_using_input_gets_a_warning_badge_until_it_is_fixed() {
     app.update_warnings();
     let badge = &app.explorer.warnings[&pad];
     assert!(
-        badge.starts_with("Line 2: UserInputService only works in a LocalScript"),
+        badge.starts_with("Line 2: InputService only works in a LocalScript"),
         "{badge}"
     );
     assert_eq!(app.tabs.warnings[path][0].line, 2);

@@ -1,10 +1,10 @@
 ---
-description: "Which parts workspace:Raycast, Spherecast, Blockcast and Shapecast find, from RaycastParams.new()."
+description: "Which parts world:Raycast, Spherecast, Blockcast and Shapecast find, from RaycastParams.new()."
 ---
 
 # RaycastParams
 
-Which parts `workspace:Raycast`, `Spherecast`, `Blockcast` and `Shapecast` find, from `RaycastParams.new()`.
+Which parts `world:Raycast`, `Spherecast`, `Blockcast` and `Shapecast` find, from `RaycastParams.new()`.
 
 ### Properties
 
@@ -54,7 +54,7 @@ Kept for familiarity; there's no water yet, so it changes nothing.
 RaycastParams.CompensateFor: Player?
 ```
 
-Lag compensation: on a server, `workspace:Raycast` for this Player's shot tests moving parts where that Player saw them when they fired (their round trip plus the smoothing delay, at most 1 second back); their own character is tested where it is. nil at first.
+Lag compensation: on a server, `world:Raycast` for this Player's shot tests moving parts where that Player saw them when they fired (their round trip plus the smoothing delay, at most 1 second back); their own character is tested where it is. nil at first.
 
 ### Functions
 
@@ -76,9 +76,9 @@ Params that find every part scripts can query. `fields` sets some at once: `Rayc
 
 ```lua
 local params = RaycastParams.new()
-params.FilterDescendantsInstances = { workspace.Hero }
+params.FilterDescendantsInstances = { world.Hero }
 params.FilterType = Enum.RaycastFilterType.Exclude
-local result = workspace:Raycast(workspace.Hero.Head.Position, Vector3.new(0, -50, 0), params)
+local result = world:Raycast(world.Hero.Head.Position, Vector3.new(0, -50, 0), params)
 if result then
 	print("Standing on", result.Instance.Name)
 end

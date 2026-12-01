@@ -134,7 +134,7 @@ fn click(runtime: &mut ScriptRuntime, world: &mut World, pressed: bool) {
 }
 
 const LISTEN: &str = r#"
-for _, tool in workspace:GetChildren() do
+for _, tool in world:GetChildren() do
     if tool:IsA("Tool") then
         for _, name in {"Equipped", "Unequipped", "Activated", "Deactivated"} do
             tool[name]:Connect(function() print(name, tool.Name) end)
@@ -206,7 +206,7 @@ fn a_full_inventory_refuses_a_pickup_and_leaves_the_tool_on_the_ground() {
     start(
         &mut world,
         &mut runtime,
-        "print(workspace.Character.Inventory:Add(workspace.Shield))",
+        "print(world.Character.Inventory:Add(world.Shield))",
     );
     assert_eq!(output(&mut runtime), ["false"]);
     assert_eq!(parent(&world, shield), Some(world.workspace()));
@@ -261,7 +261,7 @@ fn dropping_and_picking_up_again_gives_back_the_same_tool_with_its_attributes() 
     start(
         &mut world,
         &mut runtime,
-        "print(workspace.Character.Inventory.Sword:Drop())",
+        "print(world.Character.Inventory.Sword:Drop())",
     );
     assert_eq!(output(&mut runtime), ["true"]);
     assert_eq!(parent(&world, sword), Some(world.workspace()));
@@ -309,9 +309,9 @@ fn scripts_add_equip_unequip_and_remove_tools() {
     start(&mut world, &mut runtime, LISTEN);
     let mut run = |world: &mut World, source: &str| {
         let source = format!(
-            "local inventory = workspace.Character.Inventory\n\
+            "local inventory = world.Character.Inventory\n\
              local function find(name)\n\
-                 return inventory:FindFirstChild(name) or workspace:FindFirstChild(name)\n\
+                 return inventory:FindFirstChild(name) or world:FindFirstChild(name)\n\
              end\n\
              local sword, torch = find('Sword'), find('Torch')\n{source}"
         );

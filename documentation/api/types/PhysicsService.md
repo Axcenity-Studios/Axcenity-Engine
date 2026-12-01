@@ -28,8 +28,8 @@ Sets whether parts in the two groups collide (and touch). Both must be registere
 local PhysicsService = game:GetService("PhysicsService")
 PhysicsService:RegisterCollisionGroup("Ghosts")
 PhysicsService:CollisionGroupSetCollidable("Ghosts", "Ghosts", false)
-workspace.GhostA.CollisionGroup = "Ghosts"
-workspace.GhostB.CollisionGroup = "Ghosts"
+world.GhostA.CollisionGroup = "Ghosts"
+world.GhostB.CollisionGroup = "Ghosts"
 ```
 
 #### CollisionGroupsAreCollidable

@@ -136,7 +136,7 @@ fn tables_are_listed_without_running_their_metamethods() {
         &mut runtime,
         &mut world,
         "scripts/test.server.lua",
-        "local meta = { __tostring = function() error('ran') end, __pairs = function() error('ran') end }\nlocal t = setmetatable({ 1, 2, open = true, inner = {} }, meta)\nprint(workspace)",
+        "local meta = { __tostring = function() error('ran') end, __pairs = function() error('ran') end }\nlocal t = setmetatable({ 1, 2, open = true, inner = {} }, meta)\nprint(world)",
     );
     let pause = runtime.pause().unwrap();
     let value = local(&pause, "t");

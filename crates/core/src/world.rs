@@ -449,9 +449,9 @@ impl std::iter::FusedIterator for Descendants<'_> {}
 
 impl World {
     /// Creates a world with `game` and its services, in the order the
-    /// Explorer shows them: `Workspace`, `Players`, `Lighting`, `ReplicatedStorage`,
-    /// `ServerScriptService`, `StarterPlayer` (with `StarterPlayerScripts`
-    /// inside), `Teams` and `SoundService`.
+    /// Explorer shows them: `World`, `Players`, `Lighting`, `SharedStorage`,
+    /// `ServerScripts`, `PlayerSetup` (with `PlayerScripts` inside), `Teams`
+    /// and `SoundService`.
     pub fn new() -> Self {
         let mut instances = Arena::new();
         let mut game = Instance::new(ClassName::DataModel);
@@ -1915,6 +1915,20 @@ impl World {
 
     /// The first child of `parent` with this name, in child order.
     pub fn find_first_child(&self, parent: InstanceId, name: &str) -> Option<InstanceId> {
+        let found = self.child_named(parent, name);
+        if found.is_some() {
+            return found;
+        }
+        // A service by its name from before Axcenity's own names
+        // (`renames.rs`): `game.Workspace` is the World service.
+        let holds_services = self
+            .get(parent)
+            .is_some_and(|p| matches!(p.class(), ClassName::DataModel | ClassName::StarterPlayer));
+        let new = crate::renames::service_child(name).filter(|_| holds_services)?;
+        self.child_named(parent, new)
+    }
+
+    fn child_named(&self, parent: InstanceId, name: &str) -> Option<InstanceId> {
         let parent = self.get(parent)?;
         parent
             .children

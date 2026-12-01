@@ -63,8 +63,8 @@ fn apply_impulse_changes_velocity_by_impulse_over_mass() {
     let before = vector(&world, part, "AssemblyLinearVelocity");
     let (_, lines) = run(
         &mut world,
-        "print(workspace.Box:GetMass(), workspace.Box.AssemblyMass)\n\
-         workspace.Box:ApplyImpulse(Vector3.new(6, 0, -3))",
+        "print(world.Box:GetMass(), world.Box.AssemblyMass)\n\
+         world.Box:ApplyImpulse(Vector3.new(6, 0, -3))",
     );
     assert_eq!(lines, ["1 1"]);
     physics.step(&mut world, STEP);
@@ -83,10 +83,10 @@ fn apply_impulse_changes_velocity_by_impulse_over_mass() {
     let (mut world, part, mut physics) = floating("Crate", Vector3::new(2.0, 1.0, 1.0));
     let (_, lines) = run(
         &mut world,
-        "workspace.Crate.CustomPhysicalProperties = PhysicalProperties.new(3, 0.5, 0.25)\n\
-         print(workspace.Crate:GetMass())\n\
-         workspace.Crate:ApplyImpulse(Vector3.new(6, 0, 0))\n\
-         workspace.Crate:ApplyImpulse(Vector3.new(6, 0, 0))",
+        "world.Crate.CustomPhysicalProperties = PhysicalProperties.new(3, 0.5, 0.25)\n\
+         print(world.Crate:GetMass())\n\
+         world.Crate:ApplyImpulse(Vector3.new(6, 0, 0))\n\
+         world.Crate:ApplyImpulse(Vector3.new(6, 0, 0))",
     );
     assert_eq!(lines, ["6"]);
     physics.step(&mut world, STEP);
@@ -99,7 +99,7 @@ fn impulses_off_center_and_angular_ones_spin_the_part() {
     let (mut world, part, mut physics) = floating("Box", Vector3::new(1.0, 1.0, 1.0));
     let (_, lines) = run(
         &mut world,
-        "local box = workspace.Box\n\
+        "local box = world.Box\n\
          print(box.AssemblyCenterOfMass == box.Position)\n\
          box:ApplyImpulseAtPosition(Vector3.new(1, 0, 0), box.Position + Vector3.new(0, 0.5, 0))",
     );
@@ -115,7 +115,7 @@ fn impulses_off_center_and_angular_ones_spin_the_part() {
     let (mut world, part, mut physics) = floating("Box", Vector3::new(1.0, 1.0, 1.0));
     run(
         &mut world,
-        "workspace.Box:ApplyAngularImpulse(Vector3.new(0, 1, 0))",
+        "world.Box:ApplyAngularImpulse(Vector3.new(0, 1, 0))",
     );
     physics.step(&mut world, STEP);
     let spin = vector(&world, part, "AssemblyAngularVelocity");
@@ -128,10 +128,7 @@ fn an_anchored_part_ignores_impulses() {
     world
         .set_property(part, "Anchored", Value::Bool(true))
         .unwrap();
-    run(
-        &mut world,
-        "workspace.Box:ApplyImpulse(Vector3.new(50, 0, 0))",
-    );
+    run(&mut world, "world.Box:ApplyImpulse(Vector3.new(50, 0, 0))");
     physics.step(&mut world, STEP);
     assert_eq!(
         vector(&world, part, "AssemblyLinearVelocity"),
@@ -145,7 +142,7 @@ fn physical_properties_come_from_the_material_or_the_script() {
     let (_, lines) = run(
         &mut world,
         r#"
-local box = workspace.Box
+local box = world.Box
 print(box.CustomPhysicalProperties)
 box.Material = Enum.Material.Ice
 local ice = box.CurrentPhysicalProperties
@@ -194,9 +191,9 @@ fn setting_velocity_throws_a_part_and_gravity_reads_from_the_workspace() {
     let (mut world, part, mut physics) = floating("Ball", Vector3::new(1.0, 1.0, 1.0));
     let (_, lines) = run(
         &mut world,
-        "print(workspace.Gravity)\n\
-         workspace.Gravity = 0\n\
-         workspace.Ball.AssemblyLinearVelocity = Vector3.new(0, 0, 12)",
+        "print(world.Gravity)\n\
+         world.Gravity = 0\n\
+         world.Ball.AssemblyLinearVelocity = Vector3.new(0, 0, 12)",
     );
     assert_eq!(lines, ["196.2"]);
     for _ in 0..30 {
@@ -215,27 +212,21 @@ fn setting_velocity_throws_a_part_and_gravity_reads_from_the_workspace() {
 fn apply_force_pushes_for_one_step_or_the_time_given() {
     // A 2×2×2 Plastic block weighs 8.
     let (mut world, part, mut physics) = floating("Box", Vector3::new(2.0, 2.0, 2.0));
-    run(
-        &mut world,
-        "workspace.Box:ApplyForce(Vector3.new(480, 0, 0))",
-    );
+    run(&mut world, "world.Box:ApplyForce(Vector3.new(480, 0, 0))");
     physics.step(&mut world, STEP);
     // 480 for 1/60 s is an impulse of 8: 1 unit a second.
     let velocity = vector(&world, part, "AssemblyLinearVelocity");
     assert!((velocity.x - 1.0).abs() < 1e-3, "{velocity:?}");
 
     let (mut world, part, mut physics) = floating("Box", Vector3::new(2.0, 2.0, 2.0));
-    run(
-        &mut world,
-        "workspace.Box:ApplyForce(Vector3.new(16, 0, 0), 2)",
-    );
+    run(&mut world, "world.Box:ApplyForce(Vector3.new(16, 0, 0), 2)");
     physics.step(&mut world, STEP);
     let velocity = vector(&world, part, "AssemblyLinearVelocity");
     assert!((velocity.x - 4.0).abs() < 1e-3, "{velocity:?}");
 
     let (_, lines) = run(
         &mut world,
-        "print(pcall(function() workspace.Box:ApplyForce(Vector3.new(1, 0, 0), -1) end))",
+        "print(pcall(function() world.Box:ApplyForce(Vector3.new(1, 0, 0), -1) end))",
     );
     assert!(lines[0].contains("0 seconds or more"), "{lines:?}");
 }
@@ -245,10 +236,7 @@ fn apply_torque_spins_through_inertia() {
     let (mut world, part, mut physics) = floating("Box", Vector3::new(1.0, 1.0, 1.0));
     // A unit cube's inertia is 1/6: a torque of 60 for one step spins it
     // at 6 radians a second.
-    run(
-        &mut world,
-        "workspace.Box:ApplyTorque(Vector3.new(0, 60, 0))",
-    );
+    run(&mut world, "world.Box:ApplyTorque(Vector3.new(0, 60, 0))");
     physics.step(&mut world, STEP);
     let spin = vector(&world, part, "AssemblyAngularVelocity");
     assert!((spin.y - 6.0).abs() < 0.1, "{spin:?}");
@@ -264,6 +252,6 @@ fn linear_momentum_is_mass_times_velocity() {
             Value::Vector3(Vector3::new(3.0, 0.0, 0.0)),
         )
         .unwrap();
-    let (_, lines) = run(&mut world, "print(workspace.Box.AssemblyLinearMomentum)");
+    let (_, lines) = run(&mut world, "print(world.Box.AssemblyLinearMomentum)");
     assert_eq!(lines, ["24, 0, 0"]);
 }

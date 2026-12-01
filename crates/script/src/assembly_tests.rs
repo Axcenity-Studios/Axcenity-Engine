@@ -78,7 +78,7 @@ fn welds_made_in_lua_join_parts_into_one_assembly() {
     let lines = run(
         &mut world,
         r#"
-        local big, small, far = workspace.Big, workspace.Small, workspace.Far
+        local big, small, far = world.Big, world.Small, world.Far
         print(#small:GetConnectedParts(), small:GetRootPart() == small, small.AssemblyMass)
         local weld = Instance.new("WeldConstraint")
         weld.Part0 = big
@@ -121,11 +121,11 @@ fn an_impulse_on_a_welded_part_pushes_its_whole_assembly() {
         &mut world,
         r#"
         local weld = Instance.new("WeldConstraint")
-        weld.Part0 = workspace.A
-        weld.Part1 = workspace.B
-        weld.Parent = workspace.B
-        workspace.A:ApplyImpulse(Vector3.new(4, 0, 0))
-        print(workspace.A.AssemblyLinearVelocity.X)
+        weld.Part0 = world.A
+        weld.Part1 = world.B
+        weld.Parent = world.B
+        world.A:ApplyImpulse(Vector3.new(4, 0, 0))
+        print(world.A.AssemblyLinearVelocity.X)
         "#,
     );
     // Two 1-mass parts: half the change one part alone would get.
@@ -166,9 +166,9 @@ fn disabling_a_weld_from_lua_drops_the_part_and_enabling_it_holds_it_where_it_is
         r#"
         local weld = Instance.new("WeldConstraint")
         weld.Name = "Hold"
-        weld.Part0 = workspace.Beam
-        weld.Part1 = workspace.Block
-        weld.Parent = workspace.Block
+        weld.Part0 = world.Beam
+        weld.Part1 = world.Block
+        weld.Parent = world.Block
         "#,
     );
     assert!(lines.is_empty(), "{lines:?}");
@@ -176,12 +176,12 @@ fn disabling_a_weld_from_lua_drops_the_part_and_enabling_it_holds_it_where_it_is
     steps(&mut physics, &mut world, 30);
     assert_eq!(position(&world, block), Vector3::new(0.0, 18.5, 0.0));
 
-    run(&mut world, "workspace.Block.Hold.Enabled = false");
+    run(&mut world, "world.Block.Hold.Enabled = false");
     steps(&mut physics, &mut world, 20);
     let dropped = position(&world, block);
     assert!(dropped.y < 16.0, "{dropped:?}");
 
-    run(&mut world, "workspace.Block.Hold.Enabled = true");
+    run(&mut world, "world.Block.Hold.Enabled = true");
     steps(&mut physics, &mut world, 60);
     let held = position(&world, block);
     assert!((held.y - dropped.y).abs() < 0.05, "{held:?} vs {dropped:?}");
@@ -201,7 +201,7 @@ fn an_attachment_is_placed_on_its_part_and_follows_it() {
     let lines = run(
         &mut world,
         r#"
-        local arm = workspace.Arm
+        local arm = world.Arm
         arm.Anchored = true
         arm.Orientation = Vector3.new(0, 90, 0)
         local tip = Instance.new("Attachment")
@@ -253,7 +253,7 @@ fn an_attachment_keeps_its_offset_while_its_part_falls() {
         local handle = Instance.new("Attachment")
         handle.Name = "Handle"
         handle.Position = Vector3.new(0, 1, 0)
-        handle.Parent = workspace.Crate
+        handle.Parent = world.Crate
         "#,
     );
     let mut physics = Physics::new();
@@ -263,8 +263,8 @@ fn an_attachment_keeps_its_offset_while_its_part_falls() {
     let lines = run(
         &mut world,
         r#"
-        local handle = workspace.Crate.Handle
-        print(handle.Position, (handle.WorldPosition - workspace.Crate.Position).Magnitude)
+        local handle = world.Crate.Handle
+        print(handle.Position, (handle.WorldPosition - world.Crate.Position).Magnitude)
         "#,
     );
     assert_eq!(lines.len(), 1);
@@ -278,7 +278,7 @@ fn pivoting_a_model_moves_its_parts_and_their_attachments_once() {
         &mut world,
         r#"
         local model = Instance.new("Model")
-        model.Parent = workspace
+        model.Parent = world
         local block = Instance.new("Part")
         block.Position = Vector3.new(0, 1, 0)
         block.Parent = model

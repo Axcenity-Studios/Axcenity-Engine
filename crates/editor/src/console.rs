@@ -195,13 +195,14 @@ pub fn find_all(world: &World, text: &str) -> Vec<InstanceId> {
         .collect()
 }
 
-/// The Instance at a dotted path. The first part is `game`, `workspace`, or
-/// one of `game`'s children (a service, such as `Workspace` or `Lighting`).
+/// The Instance at a dotted path. The first part is `game`, `world` (or its
+/// old name `workspace`), or one of `game`'s children (a service, such as
+/// `World` or `Lighting`).
 pub(crate) fn resolve_path(world: &World, path: &str) -> Option<InstanceId> {
     let mut parts = path.split('.');
     let mut current = match parts.next()? {
         "game" => world.root(),
-        "workspace" => world.workspace(),
+        "world" | "workspace" => world.workspace(),
         first => world.find_first_child(world.root(), first)?,
     };
     for part in parts {
@@ -609,6 +610,8 @@ mod tests {
         assert_eq!(find_instance(&world, "workspace.Ground"), Some(part));
         assert_eq!(find_instance(&world, "game.Workspace.Ground"), Some(part));
         assert_eq!(find_instance(&world, "Workspace"), Some(world.workspace()));
+        assert_eq!(find_instance(&world, "world.Ground"), Some(part));
+        assert_eq!(find_instance(&world, "World"), Some(world.workspace()));
         assert_eq!(find_instance(&world, "Nope"), None);
         assert_eq!(find_all(&world, "grou"), vec![part]);
     }
@@ -624,7 +627,7 @@ mod tests {
         assert_eq!(names("pr"), ["print", "projects"]);
         assert_eq!(names("pri"), ["print"]);
         assert_eq!(names("he"), ["help"]);
-        assert_eq!(names("select Work"), ["Workspace"]);
+        assert_eq!(names("select Wor"), ["World"]);
         assert_eq!(complete("x = workspace.Gro", &world, &globals).start, 14);
 
         let mut console = Console {

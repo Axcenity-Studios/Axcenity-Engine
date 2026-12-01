@@ -29,7 +29,7 @@ fn file() -> SequenceFile {
     let mut file = SequenceFile::new(2.0);
     file.tracks.push(PropertyTrack {
         id: "door".into(),
-        target: "Workspace/Door".into(),
+        target: "World/Door".into(),
         property: PropertyName::Orientation,
         keys: vec![
             PropertyKeyframe::new("a", 0.0, vec![0.0, 0.0, 0.0]),
@@ -39,14 +39,14 @@ fn file() -> SequenceFile {
     file.camera_cuts.push(CameraCut {
         id: "shot".into(),
         time: 0.0,
-        camera: "Workspace/Shot".into(),
+        camera: "World/Shot".into(),
         transition: Default::default(),
     });
     file.audio.push(AudioSection {
         id: "music".into(),
         start: 0.0,
         end: 2.0,
-        sound: "Workspace/Music".into(),
+        sound: "World/Music".into(),
     });
     file.events.push(ClipEvent {
         time: 1.0,
@@ -199,7 +199,7 @@ impl Game {
     }
 }
 
-const LISTEN: &str = "local intro = workspace.Intro\n\
+const LISTEN: &str = "local intro = world.Intro\n\
     intro.EventReached:Connect(function(name) print('event', name, string.format('%.1f', intro.TimePosition)) end)\n\
     intro.Completed:Connect(function() print('completed', intro.TimePosition, intro.IsPlaying) end)\n";
 
@@ -292,12 +292,12 @@ fn input_is_locked_while_it_plays_and_comes_back_after() {
         &mut game.world,
         script,
         "keys.client.lua",
-        "game:GetService('UserInputService').InputBegan:Connect(function(input) print('began', input.KeyCode.Name) end)\n\
-         game:GetService('UserInputService').InputEnded:Connect(function(input) print('ended', input.KeyCode.Name) end)",
+        "game:GetService('InputService').InputBegan:Connect(function(input) print('began', input.KeyCode.Name) end)\n\
+         game:GetService('InputService').InputEnded:Connect(function(input) print('ended', input.KeyCode.Name) end)",
     );
     game.press(KeyCode::E, true);
     assert_eq!(game.printed(), ["began\tE"]);
-    game.command("workspace.Intro:Play()");
+    game.command("world.Intro:Play()");
     game.frames(1);
     assert!(game.runtime.input_locked(&game.world));
     game.press(KeyCode::Q, true);
@@ -312,7 +312,7 @@ fn input_is_locked_while_it_plays_and_comes_back_after() {
 
     // Without LockPlayerInput, input gets through while it plays.
     game.set("LockPlayerInput", false);
-    game.command("workspace.Intro:Play()");
+    game.command("world.Intro:Play()");
     game.frames(1);
     assert!(!game.runtime.input_locked(&game.world));
 }
@@ -320,9 +320,9 @@ fn input_is_locked_while_it_plays_and_comes_back_after() {
 #[test]
 fn pause_stop_and_time_position() {
     let mut game = game("pause", file());
-    game.command("workspace.Intro:Play()");
+    game.command("world.Intro:Play()");
     game.frames(5);
-    game.command("workspace.Intro:Pause() print(workspace.Intro.IsPlaying)");
+    game.command("world.Intro:Pause() print(world.Intro.IsPlaying)");
     let turned = game.door_turn();
     game.frames(5);
     assert_eq!(game.door_turn(), turned);
@@ -333,13 +333,13 @@ fn pause_stop_and_time_position() {
     );
 
     // Jumping applies at the next step, without the events between.
-    game.command(&format!("{LISTEN}workspace.Intro.TimePosition = 1.5"));
+    game.command(&format!("{LISTEN}world.Intro.TimePosition = 1.5"));
     game.frames(1);
     assert!((game.door_turn() - 67.5).abs() < 0.01);
     assert!(game.printed().is_empty());
 
     // Stop lets go of everything it added (the Cellar too) and goes back.
-    game.command("workspace.Intro:Stop() print(workspace.Intro.TimePosition)");
+    game.command("world.Intro:Stop() print(world.Intro.TimePosition)");
     game.frames(1);
     assert_eq!(game.printed(), ["0"]);
     assert!(!game.has("Cellar"));
@@ -347,7 +347,7 @@ fn pause_stop_and_time_position() {
     assert!(!game.runtime.camera_scripted());
     assert!(!game.runtime.input_locked(&game.world));
     // Playing again starts from the start.
-    game.command("workspace.Intro:Play()");
+    game.command("world.Intro:Play()");
     game.frames(1);
     assert!(game.door_turn() < 5.0);
 }
@@ -375,7 +375,7 @@ fn auto_play_starts_with_the_game_and_a_bad_file_says_why() {
     game.printed();
     let _ = game
         .runtime
-        .run_command(&mut game.world, "workspace.Broken:Play()");
+        .run_command(&mut game.world, "world.Broken:Play()");
     let printed = game.printed();
     assert!(
         printed

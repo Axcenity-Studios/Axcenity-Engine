@@ -62,7 +62,7 @@ fn health_of(world: &World, health: InstanceId) -> f64 {
 }
 
 const LISTEN: &str = r#"
-local health = workspace.Character.Health
+local health = world.Character.Health
 health.HealthChanged:Connect(function(new, old) print("changed", new, old) end)
 health.Damaged:Connect(function(amount, source)
     print("damaged", amount, source and source.Name or "nil")
@@ -77,7 +77,7 @@ fn died_fires_once_at_zero_even_when_several_hits_land_in_one_frame() {
     let mut runtime = script_runtime();
     let source = format!(
         "{LISTEN}
-health:TakeDamage(60, workspace.Character.Body)
+health:TakeDamage(60, world.Character.Body)
 health:TakeDamage(60)
 health:TakeDamage(60)
 print('health', health.Health)"
@@ -168,7 +168,7 @@ fn regeneration_waits_regen_delay_after_damage_and_stops_at_max_health() {
     start(
         &mut world,
         &mut runtime,
-        "workspace.Character.Health:TakeDamage(25)",
+        "world.Character.Health:TakeDamage(25)",
     );
     let step = |world: &mut World, runtime: &mut ScriptRuntime, seconds: f64| {
         for _ in 0..(seconds * 60.0).round() as usize {
@@ -205,7 +205,7 @@ fn a_damage_zone_damages_each_health_inside_it_once_a_frame() {
     start(
         &mut world,
         &mut runtime,
-        "workspace.Character.Health.Damaged:Connect(function(amount, source)
+        "world.Character.Health.Damaged:Connect(function(amount, source)
             print(string.format('%.3f', amount), source.ClassName)
         end)",
     );

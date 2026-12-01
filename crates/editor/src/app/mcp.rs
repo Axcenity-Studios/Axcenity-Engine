@@ -95,7 +95,7 @@ pub(crate) const TOOLKIT_VERSION: &str = "0.1.0";
 
 /// Sent to clients when they connect. Short: some put it in every prompt.
 const INSTRUCTIONS: &str = "Axcenity Engine project tools. Name objects by ID \
-(\"17\", from results) or path (\"Workspace/House/Door\"). Values: [x,y,z] \
+(\"17\", from results) or path (\"World/House/Door\"). Values: [x,y,z] \
 (Y up; a part's Position is its centre), [r,g,b] 0-1, enum names as strings. \
 Find with scene_inspect, read with object_get, look up classes with docs. \
 Each edit is one undo step (see history). Deletes and saves preview first; \

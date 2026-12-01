@@ -42,7 +42,7 @@ fn a_script_applies_the_inspectors_presets() {
         print(table.concat(weather:GetPresetNames(), ", "))
         weather:ApplyPreset("Heavy Snow", 3)
         print(weather.Enabled, weather.Precipitation.Name, weather.Intensity, weather.SnowCover, weather.TransitionTime)
-        print(workspace.GlobalWind)
+        print(world.GlobalWind)
         weather:ApplyPreset("clear")
         print(weather.Enabled, weather.TransitionTime)
         print(pcall(function() weather:ApplyPreset("Hail") end))
