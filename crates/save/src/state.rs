@@ -626,15 +626,20 @@ fn set_properties(world: &mut World, id: InstanceId, saved: &Properties) {
     let Some(instance) = world.get(id) else {
         return;
     };
-    let mut values: Vec<(&'static str, Value)> = instance
-        .class()
+    let class = instance.class();
+    // A slot from before the rename (ADR-0055) has some under old names.
+    let saved_as = |name: &str| {
+        saved.get(name).or_else(|| {
+            axcenity_core::renames::old_member_names(class, name).find_map(|old| saved.get(old))
+        })
+    };
+    let mut values: Vec<(&'static str, Value)> = class
         .default_properties()
         .into_iter()
         // References are set once every Instance is restored.
         .filter(|(_, default)| default.kind() != ValueKind::Instance)
         .map(|(name, default)| {
-            let value = saved
-                .get(name)
+            let value = saved_as(name)
                 .map(|value| value.0.clone())
                 .filter(|value| value.kind() == default.kind())
                 .unwrap_or(default);

@@ -92,6 +92,7 @@ mod sequencer;
 mod session;
 pub(crate) mod settings;
 mod status_bar;
+mod update_scripts;
 
 mod buildings;
 mod collab_conflicts;
@@ -314,6 +315,8 @@ pub struct EditorApp {
     asking: Option<Discard>,
     /// An older project waiting for "Upgrade this project?".
     upgrade_prompt: Option<project_upgrade::UpgradePrompt>,
+    /// Update Scripts' plan, waiting for "Update".
+    update_scripts_prompt: Option<axcenity_project::ScriptUpdatePlan>,
     /// Set once closing has been allowed, so the window's close request
     /// isn't stopped again.
     closing: bool,
@@ -1146,6 +1149,7 @@ impl EditorApp {
             pending_emits: Vec::new(),
             asking: None,
             upgrade_prompt: None,
+            update_scripts_prompt: None,
             closing: false,
             output: Output::default(),
             console: Console::default(),
@@ -2406,6 +2410,7 @@ impl EditorApp {
         self.references_window(ctx);
         self.unsaved_changes_prompt(ctx);
         self.upgrade_prompt(ctx);
+        self.update_scripts_prompt(ctx);
         self.delete_script_prompt(ctx);
         self.attach_script_prompt(ctx);
         self.sky_prompt(ctx);
