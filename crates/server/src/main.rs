@@ -49,7 +49,7 @@ mod output;
 mod rate;
 mod stats;
 
-const USAGE: &str = "usage: axcenity-server <project-folder | game.axgame> [--port <port>] [--password <text>] [--max-players <n>] [--kick-flags <n>] [--insecure] [--data <folder>] [--relay <address:port>] [--no-port-map] [--health <[address:]port>] [--log-format text|json] [--character-authority client|server] [--tick-rate <hz>] [--idle-tick-rate <hz>] [--stats <seconds> [--stats-file <path>]] [--bench <frames> [--bench-clients <n>] [--bench-report <folder>]]  (or --version [--json])\n\
+const USAGE: &str = "usage: axcenity-server <project-folder | game.axgame> [--port <port>] [--password <text>] [--max-players <n>] [--kick-flags <n>] [--insecure] [--data <folder>] [--relay <address:port>] [--no-port-map] [--health <[address:]port>] [--log-format text|json] [--emulate <ms>[,<jitter ms>[,<loss %>]]] [--character-authority client|server] [--tick-rate <hz>] [--idle-tick-rate <hz>] [--stats <seconds> [--stats-file <path>]] [--bench <frames> [--bench-clients <n>] [--bench-report <folder>]]  (or --version [--json])\n\
                      example: cargo run -p axcenity-server -- crates/samples/projects/part --port 47800\n\
                      The server is secured: players get a connect token from TCP on the same port, \
                      and every packet is encrypted. --insecure turns that off (LAN only); \
@@ -62,8 +62,34 @@ const USAGE: &str = "usage: axcenity-server <project-folder | game.axgame> [--po
                      --bench-report also saves a --bench run as a performance report (JSON, CSV, Markdown) in that folder. \
                      --health answers GET /health with JSON (players, frame_p99_ms, tick_rate, uptime_s); a bare port is this machine only, 0.0.0.0:<port> for a container's probe. \
                      --log-format json prints one JSON object a line (time, level, source, event, player, reason, message). \
+                     --emulate makes the network worse for testing: every packet in and out waits that many ms (give or take the jitter) and that share is lost, so --emulate 75,10,2 is about a 150 ms round trip with 2% loss each way. \
                      SIGTERM, Ctrl+C or `quit` typed on its input stop it cleanly: players are told and their data saved. \
                      Type `help` for the other commands.";
+
+/// `--emulate`'s `<ms>[,<jitter ms>[,<loss %>]]`, or `None` when it isn't
+/// that: whole or fractional milliseconds, and a loss from 0 to 100.
+fn parse_conditions(text: &str) -> Option<axcenity_net::Conditions> {
+    let numbers: Vec<f64> = text
+        .split(',')
+        .map(|part| {
+            part.trim()
+                .parse::<f64>()
+                .ok()
+                .filter(|n| n.is_finite() && *n >= 0.0)
+        })
+        .collect::<Option<_>>()?;
+    let (latency, jitter, loss) = match numbers[..] {
+        [latency] => (latency, 0.0, 0.0),
+        [latency, jitter] => (latency, jitter, 0.0),
+        [latency, jitter, loss] if loss <= 100.0 => (latency, jitter, loss),
+        _ => return None,
+    };
+    Some(axcenity_net::Conditions {
+        latency: std::time::Duration::from_secs_f64(latency / 1000.0),
+        jitter: std::time::Duration::from_secs_f64(jitter / 1000.0),
+        loss: loss / 100.0,
+    })
+}
 
 /// What the server was started with.
 #[derive(Debug, Default, PartialEq)]
@@ -94,6 +120,9 @@ struct Arguments {
     relay: Option<String>,
     /// `--no-port-map`: don't ask the router to forward the port (MP5b).
     no_port_map: bool,
+    /// `--emulate <ms>[,<jitter ms>[,<loss %>]]`: a worse network on the
+    /// UDP socket, for tests (engineering audit EA07-10).
+    emulate: Option<axcenity_net::Conditions>,
     /// `--character-authority client|server`: instead of the game's
     /// `Players.CharacterAuthority` (MP6a).
     character_authority: Option<String>,
@@ -211,6 +240,18 @@ impl Arguments {
                 }
                 "--insecure" => parsed.insecure = true,
                 "--no-port-map" => parsed.no_port_map = true,
+                "--emulate" => {
+                    let text = arguments
+                        .next()
+                        .map(|text| text.to_string_lossy().into_owned())
+                        .unwrap_or_default();
+                    let Some(conditions) = parse_conditions(&text) else {
+                        bail!(
+                            "--emulate takes the delay in ms, then optionally the jitter in ms and the loss in percent, such as 75,10,2\n\n{USAGE}"
+                        );
+                    };
+                    parsed.emulate = Some(conditions);
+                }
                 "--log-format" => {
                     let format = arguments
                         .next()
@@ -451,6 +492,15 @@ fn main() -> Result<()> {
             false,
         ) {
             bail!("{reason}");
+        }
+        if let Some(conditions) = arguments.emulate {
+            network.emulate_udp(conditions);
+            log::warn!(
+                "emulating a worse network: {} ms each way, give or take {} ms, {}% lost",
+                conditions.latency.as_millis(),
+                conditions.jitter.as_millis(),
+                conditions.loss * 100.0
+            );
         }
         BenchClients::default()
     };
@@ -965,6 +1015,7 @@ mod tests {
                 data: None,
                 relay: None,
                 no_port_map: false,
+                emulate: None,
                 character_authority: None,
                 tick_rate: None,
                 idle_tick_rate: None,
@@ -983,6 +1034,22 @@ mod tests {
         assert!(parse(&["castle", "--log-format", "JSON"]).unwrap().json_log);
         assert!(!parse(&["castle", "--log-format", "text"]).unwrap().json_log);
         assert!(parse(&["castle", "--log-format", "xml"]).is_err());
+        let emulate = |text: &str| parse(&["castle", "--emulate", text]).map(|a| a.emulate);
+        assert_eq!(
+            emulate("75,10,2").unwrap(),
+            Some(axcenity_net::Conditions {
+                latency: std::time::Duration::from_millis(75),
+                jitter: std::time::Duration::from_millis(10),
+                loss: 0.02,
+            })
+        );
+        assert_eq!(
+            emulate("100").unwrap().unwrap().latency,
+            std::time::Duration::from_millis(100)
+        );
+        for bad in ["", "fast", "75,10,150", "-5", "75,,2", "1,2,3,4"] {
+            assert!(emulate(bad).is_err(), "{bad}");
+        }
 
         assert_eq!(
             parse(&["castle", "--character-authority", "SERVER"])

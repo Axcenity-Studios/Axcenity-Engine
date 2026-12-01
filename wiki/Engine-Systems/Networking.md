@@ -61,7 +61,7 @@ sequenceDiagram
 
 ## Performance
 
-**Measured** (M7, cloud container, S10k with 8 loopback players): snapshot 14.4 MB JSON → 1.02 MB postcard (players can now join S10k at all: the 5 MiB reliable channel dropped them); network send 45.2 → 5.06 ms; server frame 57.4 → 14.9 ms; 10,324 → 5,464 bytes per frame. 92% of the old send was `MotionSender::frame` re-reading 10,000 parts by name per player; it now re-reads a part only when its `motion_revision` moved. See [Optimization log](../Performance/Optimization-Log.md#m7-replication-wire).
+**Measured** (M7, cloud container, S10k with 8 loopback players): snapshot 14.4 MB JSON → 1.02 MB postcard (players can now join S10k at all: the 5 MiB reliable channel dropped them); network send 45.2 → 5.06 ms; server frame 57.4 → 14.9 ms; 10,324 → 5,464 bytes per frame. 92% of the old send was `MotionSender::frame` re-reading 10,000 parts by name per player; it now re-reads a part only when its `motion_revision` moved. See [Optimization log](../Performance/Optimization-Log.md#m7-replication-wire). `axcenity-server --emulate <ms>,<jitter>,<loss %>` (EA07-10) holds and drops the UDP socket's datagrams both ways, so real-process runs with `axcenity-bots` see real round trips and loss.
 
 ## Configuration
 

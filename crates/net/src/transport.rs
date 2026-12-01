@@ -484,6 +484,16 @@ impl Server {
         }
     }
 
+    /// Makes its UDP socket's datagrams, in and out, as bad as
+    /// `conditions` (engineering audit EA07-10: `axcenity-server
+    /// --emulate`), so real processes see a real network's round trips and
+    /// loss. Loopback connections keep [`Self::emulate`]'s.
+    pub fn emulate_udp(&mut self, conditions: Conditions) {
+        if let Some(udp) = &mut self.udp {
+            udp.emulate(conditions);
+        }
+    }
+
     /// How the connection `id` is doing.
     pub fn stats(&self, id: ConnectionId) -> Option<LinkStats> {
         self.renet.network_info(id).ok().map(LinkStats::from)

@@ -12,6 +12,7 @@ Every change to this wiki, newest first: one line each. Keep the five newest als
 
 | Date | Pages | Change | By |
 |---|---|---|---|
+| 2026-12-01 | Engine-Systems/Networking | `axcenity-server --emulate`: latency, jitter and loss on the UDP socket for real-process runs (EA07-10) | Claude |
 | 2026-12-01 | Engine-Systems/Networking | Server console `kick` and `say`; systemd and Docker samples in `packaging/server/` (EA07-12) | Claude |
 | 2026-12-01 | Engine-Systems/Networking | `axcenity-server --log-format json`: one JSON object a line with time, level, source and join/leave/kick/flag/refusal events by player (EA07-12) | Claude |
 | 2026-12-01 | Engine-Systems/Networking | `axcenity-server --health` answers `GET /health` with players, frame p99, tick rate and uptime (EA07-12) | Claude |
