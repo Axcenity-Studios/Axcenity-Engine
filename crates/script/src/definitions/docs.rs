@@ -425,22 +425,22 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::ScreenGui,
         "Enabled",
-        "If true, the UI in this ScreenGui is drawn.",
+        "If true, the UI in this Screen is drawn.",
     ),
     (
         ClassName::ScreenGui,
         "ScaleMode",
-        "Fixed keeps positions and sizes as authored. Fit lays this ScreenGui out at DesignWidth by DesignHeight, then scales it uniformly so it stays proportional and inside the screen. Scale scales it the same way but lays it out over the whole screen, so elements anchored to an edge stay there.",
+        "Fixed keeps positions and sizes as authored. Fit lays this Screen out at DesignWidth by DesignHeight, then scales it uniformly so it stays proportional and inside the screen. Scale scales it the same way but lays it out over the whole screen, so elements anchored to an edge stay there.",
     ),
     (
         ClassName::ScreenGui,
         "DesignWidth",
-        "The width, in pixels, this ScreenGui is designed at: Fit and Scale scale it from this size. Ignored when ScaleMode is Fixed.",
+        "The width, in pixels, this Screen is designed at: Fit and Scale scale it from this size. Ignored when ScaleMode is Fixed.",
     ),
     (
         ClassName::ScreenGui,
         "DesignHeight",
-        "The height, in pixels, this ScreenGui is designed at: Fit and Scale scale it from this size. Ignored when ScaleMode is Fixed.",
+        "The height, in pixels, this Screen is designed at: Fit and Scale scale it from this size. Ignored when ScaleMode is Fixed.",
     ),
     (
         ClassName::Frame,
@@ -464,7 +464,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::Frame,
-        "BackgroundColor3",
+        "BackgroundColor",
         "The frame's background color.",
     ),
     (
@@ -499,7 +499,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::TextLabel,
-        "BackgroundColor3",
+        "BackgroundColor",
         "The label's background color.",
     ),
     (
@@ -517,7 +517,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "TextKey",
         "A key in the project's string table, such as \"menu.play\": shows its value in LocalizationService.Language instead of Text. Empty, or a key or language with no value, shows Text.",
     ),
-    (ClassName::TextLabel, "TextColor3", "The text color."),
+    (ClassName::TextLabel, "TextColor", "The text color."),
     (ClassName::TextLabel, "TextSize", "The text size in pixels."),
     (
         ClassName::TextLabel,
@@ -556,7 +556,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::TextButton,
-        "BackgroundColor3",
+        "BackgroundColor",
         "The button's background color.",
     ),
     (
@@ -574,7 +574,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "TextKey",
         "A key in the project's string table, such as \"menu.play\": shows its value in LocalizationService.Language instead of Text. Empty, or a key or language with no value, shows Text.",
     ),
-    (ClassName::TextButton, "TextColor3", "The text color."),
+    (ClassName::TextButton, "TextColor", "The text color."),
     (
         ClassName::TextButton,
         "TextSize",
@@ -627,7 +627,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::TextBox,
-        "BackgroundColor3",
+        "BackgroundColor",
         "The box's background color.",
     ),
     (
@@ -641,7 +641,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "Placeholder",
         "Grey text shown while Text is empty.",
     ),
-    (ClassName::TextBox, "TextColor3", "The text color."),
+    (ClassName::TextBox, "TextColor", "The text color."),
     (ClassName::TextBox, "TextSize", "The text size in pixels."),
     (
         ClassName::TextBox,
@@ -685,7 +685,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::PageLayout,
-        "BackgroundColor3",
+        "BackgroundColor",
         "The layout's background color.",
     ),
     (
@@ -701,7 +701,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::PageLayout,
         "CurrentPage",
-        "The Name of the child Frame to show. Empty shows the first child Frame. A name that matches no Frame is rejected and the current page stays.",
+        "The Name of the child Panel to show. Empty shows the first child Panel. A name that matches no Panel is rejected and the current page stays.",
     ),
     (
         ClassName::Table,
@@ -725,7 +725,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::Table,
-        "BackgroundColor3",
+        "BackgroundColor",
         "The table's background color.",
     ),
     (
@@ -875,7 +875,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::ImageLabel,
-        "BackgroundColor3",
+        "BackgroundColor",
         "The image label's background color.",
     ),
     (
@@ -976,7 +976,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::SoundGroup,
         "UserAdjustable",
-        "If true, the default audio settings UI (the AudioSettings ScreenGui) has a volume slider for it.",
+        "If true, the default audio settings UI (the AudioSettings Screen) has a volume slider for it.",
     ),
     (
         ClassName::ReverbZone,
@@ -5120,7 +5120,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::ScreenGui,
         "DisplayOrder",
-        "Where this ScreenGui is drawn among the others: higher is drawn over lower and takes the pointer first, and equal ones keep their order in the tree.",
+        "Where this Screen is drawn among the others: higher is drawn over lower and takes the pointer first, and equal ones keep their order in the tree.",
     ),
     (
         ClassName::ScrollingFrame,
@@ -5144,7 +5144,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::ScrollingFrame,
-        "BackgroundColor3",
+        "BackgroundColor",
         "The frame's background color.",
     ),
     (
@@ -5190,7 +5190,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::ScrollingFrame,
         "ScrollBarThickness",
-        "How thick the scroll bars are, in pixels; 0 hides them. Style them with CSS: ScrollingFrame::scrollbar for the track and ::thumb for the part you drag.",
+        "How thick the scroll bars are, in pixels; 0 hides them. Style them with CSS: ScrollPanel::scrollbar for the track and ::thumb for the part you drag.",
     ),
     (
         ClassName::ScrollingFrame,
@@ -5279,7 +5279,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::Slider,
-        "BackgroundColor3",
+        "BackgroundColor",
         "The background color behind its parts.",
     ),
     (
@@ -5355,7 +5355,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::Toggle,
-        "BackgroundColor3",
+        "BackgroundColor",
         "The background color behind its parts.",
     ),
     (
@@ -5416,7 +5416,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::Dropdown,
-        "BackgroundColor3",
+        "BackgroundColor",
         "The background color behind its parts.",
     ),
     (
@@ -5462,7 +5462,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::Dropdown,
-        "TextColor3",
+        "TextColor",
         "The color of the chosen option's text, unless CSS `color` sets it.",
     ),
     (
@@ -5492,7 +5492,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     ),
     (
         ClassName::ProgressBar,
-        "BackgroundColor3",
+        "BackgroundColor",
         "The background color behind its parts.",
     ),
     (
@@ -6244,7 +6244,7 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         }
         ClassName::Teams => "The service that holds the Teams players can be on.",
         ClassName::SoundService => {
-            "The service that holds the SoundGroups, the game's audio buses. Its groups' volumes are saved with the world in save slots. When a group is UserAdjustable, the game has an AudioSettings ScreenGui in the World (made when it starts, hidden until a script sets its Enabled) with a slider for UserGameSettings.MasterVolume and one for each of those groups."
+            "The service that holds the SoundGroups, the game's audio buses. Its groups' volumes are saved with the world in save slots. When a group is UserAdjustable, the game has an AudioSettings Screen in the World (made when it starts, hidden until a script sets its Enabled) with a slider for UserGameSettings.MasterVolume and one for each of those groups."
         }
         ClassName::DataLayerService => {
             "The service that holds the project's DataLayers (roadmap R16). Every level shares them. In a game, a switched-off layer's Instances are set aside inside the layer: not simulated, drawn or sent to players. SetLayerActive (Scripts only) switches a layer, IsLayerActive reads it and LayerChanged reports it on every device. A loaded level's own members of a switched-off layer are set aside too, and save slots keep each layer's state."
@@ -6414,7 +6414,7 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         ClassName::Frame => "A rectangular UI element that can contain other UI elements.",
         ClassName::TextLabel => "A UI element that displays text.",
         ClassName::TextButton => {
-            "A clickable UI element. Text and Image can each be empty; both filled shows an icon and a label. Fires Activated when clicked. The old name TextButton still loads."
+            "A clickable UI element. Text and Image can each be empty; both filled shows an icon and a label. Fires Activated when clicked. The old name Button still loads."
         }
         ClassName::ImageLabel => {
             "A UI element that displays an image from the project. It is not clickable."
@@ -6423,13 +6423,13 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
             "A box the player can type in. MultiLine off (the default): Enter finishes. MultiLine on: Enter is a new line and clicking away finishes. Fires FocusLost."
         }
         ClassName::PageLayout => {
-            "Shows one child Frame at a time, chosen by CurrentPage (the Frame's Name). Other children, such as a title, stay visible."
+            "Shows one child Panel at a time, chosen by CurrentPage (the Panel's Name). Other children, such as a title, stay visible."
         }
         ClassName::Table => {
             "Lays its children out as equal cells, left to right then top to bottom. Columns is how many cells share a row."
         }
         ClassName::ScrollingFrame => {
-            "A Frame that scrolls: its children sit on a canvas (CanvasSize) bigger than the frame, moved by CanvasPosition with the wheel, its scroll bars or a drag. Only what's inside the frame shows and takes clicks."
+            "A Panel that scrolls: its children sit on a canvas (CanvasSize) bigger than the frame, moved by CanvasPosition with the wheel, its scroll bars or a drag. Only what's inside the frame shows and takes clicks."
         }
         ClassName::Slider => {
             "A track with a thumb: drag it, or click the track, to pick a number from MinValue to MaxValue (in Steps). Its parts are drawn, not child Instances, and styled with ::track, ::fill and ::thumb."
@@ -6504,7 +6504,7 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
             "Gives off particles (sparks, smoke, fire, stars...) from inside its parent part, shown in the editor and the game."
         }
         ClassName::Animator => {
-            "Inside a Part, MeshPart, Model, ScreenGui or UI element: plays animation on its parent while the game runs: its state machine, if it has one, and the AnimationTracks loaded with LoadAnimation."
+            "Inside a Part, MeshPart, Model, Screen or UI element: plays animation on its parent while the game runs: its state machine, if it has one, and the AnimationTracks loaded with LoadAnimation."
         }
         ClassName::Animation => {
             "Points at a clip (`*.anim.json`). Load it with `animator:LoadAnimation(animation)` to play it, or tick AutoPlay to play it when the game starts."

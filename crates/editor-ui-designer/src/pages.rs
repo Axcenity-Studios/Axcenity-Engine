@@ -309,7 +309,7 @@ impl UiDesigner {
     ) {
         let guis = screen_guis(scene.world);
         let Some(&first) = guis.first() else {
-            ui.weak("There's no ScreenGui yet.");
+            ui.weak("There's no Screen yet.");
             return;
         };
         let gui = self.gui.filter(|gui| guis.contains(gui)).unwrap_or(first);
@@ -489,7 +489,7 @@ impl UiDesigner {
             .show(ui, |ui| {
                 if layouts.is_empty() {
                     ui.weak(
-                        "This ScreenGui has no pages: it's one screen. Add pages to switch \
+                        "This Screen has no pages: it's one screen. Add pages to switch \
                          between screens in it, such as a menu's Home and Settings.",
                     );
                     if ui
@@ -497,7 +497,7 @@ impl UiDesigner {
                             scene.editing,
                             egui::Button::new(theme::with_icon(icons::PLUS, "Add pages")),
                         )
-                        .on_hover_text("Put a PageLayout with its first page in this ScreenGui")
+                        .on_hover_text("Put a PageLayout with its first page in this Screen")
                         .clicked()
                     {
                         actions.push(DesignerAction::Insert {

@@ -46,10 +46,10 @@ Slider.Size: Span2
 
 The size relative to the parent, in scale and pixel offsets.
 
-#### BackgroundColor3
+#### BackgroundColor
 
 ```luau
-Slider.BackgroundColor3: Color
+Slider.BackgroundColor: Color
 ```
 
 The background color behind its parts.
