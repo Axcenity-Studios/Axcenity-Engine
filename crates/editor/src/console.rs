@@ -22,7 +22,7 @@ pub const BUILT_INS: [(&str, &str); 17] = [
     (
         "select",
         "select <name|path> — select an Instance, such as `select Ground` or \
-         `select Workspace.Model.Door`",
+         `select World.Model.Door`",
     ),
     (
         "find",

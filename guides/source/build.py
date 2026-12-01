@@ -37,7 +37,7 @@ KEYWORDS = set(
 )
 LITERALS = {"true", "false", "nil"}
 BUILTINS = set(
-    "print warn error assert pcall xpcall type typeof tostring tonumber pairs ipairs next select unpack require game workspace script task math string table coroutine os Instance Vector3 Vector2 CFrame Color3 UDim2 UDim Enum TweenInfo BrickColor NumberSequence ColorSequence Ray RaycastParams".split()
+    "print warn error assert pcall xpcall type typeof tostring tonumber pairs ipairs next select unpack require game world workspace script task math string table coroutine os Instance Vector3 Vector2 Transform Color Span2 Span CFrame Color3 UDim2 UDim Enum TweenInfo BrickColor NumberSequence ColorSequence Ray RaycastParams".split()
 )
 
 

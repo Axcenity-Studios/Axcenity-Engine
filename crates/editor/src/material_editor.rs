@@ -918,7 +918,7 @@ impl MaterialPreview {
         }
         world
             .set_parent(part, Some(world.workspace()))
-            .expect("parts go in the Workspace");
+            .expect("parts go in the World");
         self.world = world;
         self.middle = Vec3::new(0.0, size.y / 2.0, 0.0);
         self.extent = extent;
