@@ -3,14 +3,14 @@
   "workspace": {
     "children": [
       {
-        "class": "ScreenGui",
+        "class": "Screen",
         "name": "Loading",
         "properties": {
           "Enabled": false
         },
         "children": [
           {
-            "class": "Frame",
+            "class": "Panel",
             "name": "Backdrop",
             "properties": {
               "Id": "backdrop",
@@ -18,7 +18,7 @@
             },
             "children": [
               {
-                "class": "TextLabel",
+                "class": "Label",
                 "name": "Title",
                 "properties": {
                   "Id": "loading-title",
@@ -29,7 +29,7 @@
                 "children": []
               },
               {
-                "class": "Frame",
+                "class": "Panel",
                 "name": "Track",
                 "properties": {
                   "Id": "track",
@@ -38,7 +38,7 @@
                 },
                 "children": [
                   {
-                    "class": "Frame",
+                    "class": "Panel",
                     "name": "Fill",
                     "properties": {
                       "Id": "fill",
@@ -49,7 +49,7 @@
                 ]
               },
               {
-                "class": "TextLabel",
+                "class": "Label",
                 "name": "Status",
                 "properties": {
                   "Id": "loading-status",
@@ -64,14 +64,14 @@
         ]
       },
       {
-        "class": "ScreenGui",
+        "class": "Screen",
         "name": "Hud",
         "properties": {
           "Enabled": true
         },
         "children": [
           {
-            "class": "TextLabel",
+            "class": "Label",
             "name": "Score",
             "properties": {
               "Id": "score",
@@ -82,7 +82,7 @@
             "children": []
           },
           {
-            "class": "TextLabel",
+            "class": "Label",
             "name": "Banner",
             "properties": {
               "Id": "banner",
