@@ -49,7 +49,7 @@ Check on the computers themselves instead. Windows and Linux are the primary pla
 | macOS, Linux | `scripts/check-platform.sh` |
 | Windows | `powershell -ExecutionPolicy Bypass -File scripts\check-platform.ps1` |
 
-It runs what CI runs (build, the player having no editor code, clippy, every test, doc tests), then `axcenity-test crates/samples/projects/character` and the dedicated server started with no display (`crates/server/tests/headless.rs`; on Linux, run it from a terminal with no desktop, or over SSH, to be sure). Every step runs even after a failure. The summary is saved to `target/platform-check-<os>.txt`.
+It runs what CI runs, step for step (format, the workspace-hack check when `cargo-hakari` is installed, otherwise marked SKIP, build, the player having no editor code, clippy, every test, doc tests), then `axcenity-test crates/samples/projects/character` and the dedicated server started with no display (`crates/server/tests/headless.rs`; on Linux, run it from a terminal with no desktop, or over SSH, to be sure). Every step runs even after a failure. The summary is saved to `target/platform-check-<os>.txt`. The crates the player must never link are listed once, in `scripts/player-forbidden-deps.txt`, which both scripts and `ci.yml` read (engineering audit EA08-5).
 
 Packages (installers, `.dmg`, `.deb` and the rest) and File > Build Game for each OS have their own check, `python3 scripts/check-packages.py` ([project/releases.md](project/releases.md#checking-packages)).
 
