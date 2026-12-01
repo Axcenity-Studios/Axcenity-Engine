@@ -347,3 +347,54 @@ fn with_kicking_off_a_flagged_player_stays_and_scripts_decide() {
     assert!(!saw(&players[0], "failed"), "{:?}", players[0].output);
     assert_eq!(server.network.stats().len(), 1);
 }
+
+/// Asks a RemoteFunction the server never answers 40 times at once (EA07-5).
+const ASKING_CLIENT: &str = r#"
+local ask = game.ReplicatedStorage:WaitForChild("Ask")
+for n = 1, 40 do
+    task.spawn(function()
+        local ok, why = pcall(ask.InvokeServer, ask, n)
+        if not ok then
+            print("refused", n, why)
+        end
+    end)
+end
+"#;
+
+#[test]
+fn a_player_whose_questions_pile_up_is_answered_with_errors_and_flagged() {
+    let (mut server, mut players) = {
+        let (mut server, link) = server_running(COUNTING_SERVER, None);
+        let ask = server
+            .world
+            .create(axcenity_core::ClassName::RemoteFunction)
+            .unwrap();
+        server.world.set_name(ask, "Ask").unwrap();
+        let storage = server.world.replicated_storage();
+        server.world.set_parent(ask, Some(storage)).unwrap();
+        let mut players = vec![player_running(link, 101.0, ASKING_CLIENT)];
+        frames(&mut server, &mut players, 10);
+        (server, players)
+    };
+    frames(&mut server, &mut players, 30);
+    assert!(
+        saw(
+            &server,
+            "flagged Player asked a RemoteFunction more questions than a game client does"
+        ),
+        "{:?}",
+        server.output
+    );
+    assert_eq!(server.network.flag_count(), 1);
+    // The 8 oldest get an error back, so the player's scripts stop waiting.
+    let refused: Vec<&String> = players[0]
+        .output
+        .iter()
+        .filter(|line| line.contains("refused"))
+        .collect();
+    assert_eq!(refused.len(), 8, "{:?}", players[0].output);
+    assert!(
+        refused[0].contains("Ask has no OnServerInvoke, and 32 questions"),
+        "{refused:?}"
+    );
+}

@@ -1299,6 +1299,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "How hard unanchored parts and the characters are pulled down, in units a second squared: 196.2 by default. Halve it and things fall slower and characters jump higher.",
     ),
     (
+        ClassName::RemoteFunction,
+        "InvokeTimeout",
+        "How long a Script's `InvokeClient` waits for the player's answer, in seconds: 30 by default. Past it, or when the player leaves first, `InvokeClient` raises an error the Script can catch with `pcall`. 0 waits for ever.",
+    ),
+    (
         ClassName::Workspace,
         "MaxSpawnedDecals",
         "The most decals `world:SpawnDecal` keeps at once on each side: 200 by default. Past it, the oldest goes first.",
