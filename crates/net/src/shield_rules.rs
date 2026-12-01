@@ -7,7 +7,9 @@
 
 use axcenity_shield::{Category, Confidence, Finding, RuleId, Severity, Traffic};
 
-use crate::movement::{IN_THE_AIR, PART_TOO_FAST, SEAT_REFUSED, THROUGH_WALL, TOO_FAST};
+use crate::movement::{
+    IN_THE_AIR, PART_THROUGH_WALL, PART_TOO_FAST, SEAT_REFUSED, THROUGH_WALL, TOO_FAST,
+};
 use crate::session::{NOT_A_PLAYERS, UNREADABLE};
 
 /// A flag's rule, category, severity and confidence.
@@ -93,6 +95,13 @@ fn known() -> Vec<Known> {
         Known {
             reason: PART_TOO_FAST,
             rule: "net.physics.part-speed",
+            category: Physics,
+            severity: Severity::Medium,
+            confidence: Medium,
+        },
+        Known {
+            reason: PART_THROUGH_WALL,
+            rule: "net.physics.part-wall",
             category: Physics,
             severity: Severity::Medium,
             confidence: Medium,
