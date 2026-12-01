@@ -221,7 +221,7 @@ impl Session {
         );
         if !loading.screen_gui.is_empty() && session.loading_gui.is_none() {
             output.warning(format!(
-                "The loading screen \"{}\" is not a Screen in the Workspace, so built games \
+                "The loading screen \"{}\" is not a Screen in the World, so built games \
                  show the Axcenity splash (or nothing) instead. Pick another in File > Build Game.",
                 loading.screen_gui
             ));
