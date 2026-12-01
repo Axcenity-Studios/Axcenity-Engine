@@ -20,8 +20,8 @@ use serde::{Deserialize, Serialize};
 use crate::theme::{self, icons};
 use crate::widgets;
 
-/// The file in the editor's data folder that keeps which plugins are off
-/// and every plugin's settings.
+/// The file in the editor's data folder that keeps which plugins are off,
+/// which project plugins are trusted, and every plugin's settings.
 const SAVED_FILE: &str = "Plugins.json";
 /// The folder in the editor's data folder for the user's own plugins,
 /// which every project gets.
@@ -42,6 +42,26 @@ struct Saved {
     /// Each plugin's `plugin:SetSetting` values, by [`Found::key`].
     #[serde(default)]
     settings: BTreeMap<String, Settings>,
+    /// The project plugins this person trusted on this computer, as they
+    /// were then (REM-P0-05). Kept here, never in the project.
+    #[serde(default)]
+    trusted: Vec<Trusted>,
+}
+
+/// One trusted project plugin: which project, which plugin, and the
+/// fingerprint of its files when it was trusted
+/// ([`axcenity_plugins::content_hash`]).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+struct Trusted {
+    project: PathBuf,
+    plugin: String,
+    hash: String,
+}
+
+/// How a project is named in the trusted list: its full path, so two
+/// copies of a project are trusted separately.
+fn project_key(project: &Path) -> PathBuf {
+    std::fs::canonicalize(project).unwrap_or_else(|_| project.to_path_buf())
 }
 
 /// One plugin folder.
@@ -72,6 +92,9 @@ pub struct Entry {
     /// (`plugin:AddExplorerAction`), as of its last call (API 3).
     pub actions: Vec<axcenity_plugins::Action>,
     pub explorer_actions: Vec<axcenity_plugins::ExplorerAction>,
+    /// A project plugin that isn't trusted as its files are now, so it
+    /// waits: the fingerprint it would be trusted with.
+    pub untrusted: Option<String>,
 }
 
 /// How many of a plugin's errors the panel keeps.
@@ -269,6 +292,41 @@ impl Plugins {
         self.write();
     }
 
+    /// Whether the plugin `key` of `project` was trusted with its files
+    /// as `hash` says.
+    pub fn is_trusted(&self, project: &Path, key: &str, hash: &str) -> bool {
+        let project = project_key(project);
+        self.saved
+            .trusted
+            .iter()
+            .any(|t| t.project == project && t.plugin == key && t.hash == hash)
+    }
+
+    /// Whether the plugin `key` of `project` was trusted at all (with
+    /// files since changed, perhaps).
+    pub fn was_trusted(&self, project: &Path, key: &str) -> bool {
+        let project = project_key(project);
+        self.saved
+            .trusted
+            .iter()
+            .any(|t| t.project == project && t.plugin == key)
+    }
+
+    /// Trusts the plugin `key` of `project` with its files as `hash` says,
+    /// in place of what was trusted before.
+    pub fn trust(&mut self, project: &Path, key: &str, hash: &str) {
+        let project = project_key(project);
+        self.saved
+            .trusted
+            .retain(|t| !(t.project == project && t.plugin == key));
+        self.saved.trusted.push(Trusted {
+            project,
+            plugin: key.to_owned(),
+            hash: hash.to_owned(),
+        });
+        self.write();
+    }
+
     pub fn settings(&self, key: &str) -> Settings {
         self.saved.settings.get(key).cloned().unwrap_or_default()
     }
@@ -319,6 +377,9 @@ pub enum PluginAction {
     Enable(usize, bool),
     /// Start the plugin at this index again.
     Reload(usize),
+    /// Trust the project plugin at this index as its files are now, and
+    /// start it.
+    Trust(usize),
     /// Look for plugins again, in both folders.
     Rescan,
     /// Scaffold a new plugin folder.
@@ -549,10 +610,49 @@ pub fn show(
                     let status = match (&entry.running, enabled) {
                         (Some(_), _) => None,
                         (None, false) => Some(("Off", palette.text_weak)),
+                        (None, true) if entry.untrusted.is_some() => None,
                         (None, true) => Some(("Not running", palette.warning)),
                     };
                     if let Some((text, color)) = status {
                         ui.label(RichText::new(text).small().color(color));
+                    }
+                    if enabled && entry.untrusted.is_some() {
+                        let files = entry.found.manifest.as_ref().is_ok_and(|manifest| {
+                            manifest.allows(axcenity_plugins::Permission::Files)
+                        });
+                        let what = if files {
+                            "It can change the world and read and write this project's files."
+                        } else {
+                            "It can change the world."
+                        };
+                        let why = match project {
+                            Some(project)
+                                if plugins.was_trusted(project, &entry.found.key) =>
+                            {
+                                "Changed since you trusted it, so it hasn't run."
+                            }
+                            _ => "Came with this project and hasn't run on this computer.",
+                        };
+                        ui.label(
+                            RichText::new(theme::with_icon(
+                                icons::SHIELD_WARNING,
+                                &format!("{why} {what} Trust it only if you trust where the project came from."),
+                            ))
+                            .small()
+                            .color(palette.warning),
+                        );
+                        if ui
+                            .add(widgets::button(
+                                widgets::Role::Secondary,
+                                Some(icons::SHIELD_CHECK),
+                                "Trust and start",
+                                &palette,
+                            ))
+                            .on_hover_text("Run this plugin now and whenever this project opens, until its files change")
+                            .clicked()
+                        {
+                            action = Some(PluginAction::Trust(index));
+                        }
                     }
                     for error in &entry.errors {
                         ui.label(

@@ -19,6 +19,14 @@ pub const CLASSES: &[(&str, ClassName)] = &[
     ("TextChatService", ClassName::TextChatService),
     ("CFrameValue", ClassName::CFrameValue),
     ("Color3Value", ClassName::Color3Value),
+    ("ScreenGui", ClassName::ScreenGui),
+    ("BillboardGui", ClassName::BillboardGui),
+    ("Frame", ClassName::Frame),
+    ("TextLabel", ClassName::TextLabel),
+    ("TextButton", ClassName::TextButton),
+    ("ImageLabel", ClassName::ImageLabel),
+    ("TextBox", ClassName::TextBox),
+    ("ScrollingFrame", ClassName::ScrollingFrame),
 ];
 
 /// Old names of the engine's services that aren't Instances, and their
@@ -57,6 +65,8 @@ pub const MEMBERS: &[(Option<ClassName>, &str, &str)] = &[
     (Some(ClassName::Spline), "GetCFrameAt", "GetTransformAt"),
     (Some(ClassName::Decal), "Color3", "Color"),
     (Some(ClassName::ProjectedDecal), "Color3", "Color"),
+    (None, "BackgroundColor3", "BackgroundColor"),
+    (None, "TextColor3", "TextColor"),
 ];
 
 /// Old names of `RunService`'s events and methods, and their names now.
@@ -167,5 +177,20 @@ mod tests {
         assert_eq!(member(ClassName::Decal, "Color3"), Some("Color"));
         assert_eq!(member(ClassName::Part, "Color3"), None);
         assert_eq!(value_type("UDim2"), Some("Span2"));
+        assert_eq!(
+            member(ClassName::Frame, "BackgroundColor3"),
+            Some("BackgroundColor")
+        );
+    }
+
+    #[test]
+    fn old_ui_class_names_make_the_same_elements() {
+        assert_eq!(
+            ClassName::from_name("TextButton"),
+            Some(ClassName::TextButton)
+        );
+        assert_eq!(ClassName::from_name("Button"), Some(ClassName::TextButton));
+        assert_eq!(ClassName::TextButton.as_str(), "Button");
+        assert!(ClassName::ScrollingFrame.is_a("ScrollingFrame"));
     }
 }
