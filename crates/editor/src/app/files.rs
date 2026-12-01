@@ -377,7 +377,7 @@ impl EditorApp {
                     None
                 } else {
                     Some(format!(
-                        "Built games (and Play) will show the ScreenGui \"{}\" as their loading \
+                        "Built games (and Play) will show the Screen \"{}\" as their loading \
                          screen for at least {:.1}s{}.",
                         loading.screen_gui,
                         loading.min_seconds,
