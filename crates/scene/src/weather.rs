@@ -24,6 +24,7 @@ use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use axcenity_core::weather::{WeatherTarget, WeatherVolumeBox};
 use axcenity_core::{ClassName, Instance, Value, Vector3, World};
 use axcenity_render::glam::{Mat4, Quat, Vec3};
 use axcenity_render::{
@@ -315,22 +316,9 @@ impl Target {
     }
 
     fn read(weather: &Instance) -> Self {
-        let share = |name| match weather.property(name) {
-            Some(Value::Number(value)) if value.is_finite() => value.clamp(0.0, 1.0) as f32,
-            _ => 0.0,
-        };
-        let enabled = weather
-            .property("Enabled")
-            .and_then(Value::as_bool)
-            .unwrap_or(true);
-        let transition = match weather.property("TransitionTime") {
-            Some(Value::Number(value)) if value.is_finite() => value.max(0.0) as f32,
-            _ => 0.0,
-        };
-        let snow_thickness = match weather.property("SnowThickness") {
-            Some(Value::Number(value)) if value.is_finite() => value.clamp(0.0, 2.0) as f32,
-            _ => DEFAULT_SNOW_THICKNESS,
-        };
+        // What falls and lies is core's to read (`core::weather`), the same
+        // for scripts' `GetWeatherAt`.
+        let shared = WeatherTarget::read(weather);
         let occlusion = weather
             .property("OcclusionEnabled")
             .and_then(Value::as_bool)
@@ -347,36 +335,14 @@ impl Target {
             Some(Value::String(s)) => s.clone(),
             _ => String::new(),
         };
-        if !enabled {
-            return Self {
-                rain: 0.0,
-                snow: 0.0,
-                wetness: 0.0,
-                cover: 0.0,
-                snow_thickness,
-                lightning: 0.0,
-                transition,
-                occlusion,
-                footprints,
-                footprint_fade,
-                surface_mask,
-            };
-        }
-        let intensity = share("Intensity");
-        let falling = match weather.property("Precipitation") {
-            Some(Value::EnumItem(item)) => item.item.as_str(),
-            _ => "None",
-        };
-        let rain = if falling == "Rain" { intensity } else { 0.0 };
-        let snow = if falling == "Snow" { intensity } else { 0.0 };
         Self {
-            rain,
-            snow,
-            wetness: share("Wetness").max(rain),
-            cover: share("SnowCover").max(snow),
-            snow_thickness,
-            lightning: share("Lightning"),
-            transition,
+            rain: shared.rain,
+            snow: shared.snowfall,
+            wetness: shared.wetness,
+            cover: shared.cover,
+            snow_thickness: shared.snow_thickness,
+            lightning: shared.lightning,
+            transition: shared.transition,
             occlusion,
             footprints,
             footprint_fade,
@@ -498,75 +464,48 @@ pub(crate) struct WeatherVolume {
     /// The volume's `Precipitation`: false keeps drops out even under open
     /// sky, true lets them fall even under a roof.
     pub precipitation: bool,
+    /// The volume as core reads it, which measures points against it the
+    /// same way for scripts (`core::weather::weather_at`).
+    shape: WeatherVolumeBox,
 }
 
 impl WeatherVolume {
     /// Whether `point` is in the box (at its faces).
     fn contains(&self, point: Vec3) -> bool {
-        let local = self.weather_box.to_box.transform_point3(point);
-        local.abs().cmple(self.weather_box.half_size).all()
+        self.shape.contains(Vector3::new(point.x, point.y, point.z))
     }
 
     /// How far inside the box `point` is: whole inside, fading to none
     /// across its faces over its `BlendDistance`, half outside them and
     /// half inside (lighting.wgsl's `weather_box_inside`).
     fn inside(&self, point: Vec3) -> f32 {
-        let local = self.weather_box.to_box.transform_point3(point);
-        let inside = (self.weather_box.half_size - local.abs()).min_element();
-        let blend = self.weather_box.blend;
-        if blend <= 0.0 {
-            return if inside > 0.0 { 1.0 } else { 0.0 };
-        }
-        (inside / blend + 0.5).clamp(0.0, 1.0)
+        self.shape.inside(Vector3::new(point.x, point.y, point.z))
     }
 }
 
 /// The world's enabled WeatherVolumes in the Workspace (not the ones kept
 /// inside a UnionOperation), in the order they apply: lowest `Priority`
 /// first, equal ones in Explorer order, so of two that overlap the later
-/// one wins.
+/// one wins (`core::weather::weather_volumes`).
 pub(crate) fn weather_volumes(world: &World) -> Vec<WeatherVolume> {
-    let mut found: Vec<(f64, WeatherVolume)> = world
-        .all_below(world.workspace(), |class| class == ClassName::WeatherVolume)
+    axcenity_core::weather::weather_volumes(world)
         .into_iter()
-        .filter(|&id| !axcenity_core::csg::out_of_world(world, id))
-        .filter_map(|id| world.get(id))
-        .filter(|volume| volume.property("Enabled") != Some(&Value::Bool(false)))
-        .filter_map(|volume| {
-            let number = |name: &str| volume.property(name).and_then(Value::as_number);
-            // A share of the world's wetness or snow, from 0 to 2 (a NaN
-            // counts as none).
-            let share = |name: &str| match number(name) {
-                Some(n) if n > 0.0 => n.min(2.0) as f32,
-                _ => 0.0,
-            };
-            // Its box is its Size, whatever its Shape.
-            let vector = |name: &str| {
-                let v = volume.property(name).and_then(Value::as_vector3)?;
-                Some(Vec3::new(v.x, v.y, v.z))
-            };
-            let (center, size) = (vector("Position")?, vector("Size")?);
-            let rotation = volume
-                .property("Orientation")
-                .and_then(Value::as_vector3)
-                .map_or(Quat::IDENTITY, rotation_from_orientation);
-            let priority = number("Priority").filter(|n| !n.is_nan()).unwrap_or(0.0);
-            let volume = WeatherVolume {
+        .map(|shape| {
+            let v = |v: Vector3| Vec3::new(v.x, v.y, v.z);
+            let rotation = rotation_from_orientation(shape.orientation);
+            WeatherVolume {
                 weather_box: WeatherBox {
-                    to_box: Mat4::from_rotation_translation(rotation, center).inverse(),
-                    half_size: size.abs() * 0.5,
-                    blend: number("BlendDistance").map_or(0.0, |n| n.max(0.0)) as f32,
-                    wetness: share("Wetness"),
-                    snow: share("Snow"),
+                    to_box: Mat4::from_rotation_translation(rotation, v(shape.center)).inverse(),
+                    half_size: v(shape.half_size),
+                    blend: shape.blend,
+                    wetness: shape.wetness,
+                    snow: shape.snow,
                 },
-                precipitation: volume.property("Precipitation") == Some(&Value::Bool(true)),
-            };
-            Some((priority, volume))
+                precipitation: shape.precipitation,
+                shape,
+            }
         })
-        .collect();
-    // A stable sort, so equal priorities keep Explorer order.
-    found.sort_by(|a, b| a.0.total_cmp(&b.0));
-    found.into_iter().map(|(_, volume)| volume).collect()
+        .collect()
 }
 
 /// [`weather_volumes`]' boxes, for the draw list.
@@ -2462,6 +2401,31 @@ mod tests {
         let turned = weather_volumes(&world)[0];
         assert!(turned.contains(Vec3::new(10.0, 6.0, 5.0)));
         assert!(!turned.contains(Vec3::new(19.0, 6.0, -4.0)));
+        // Core measures points (for scripts too) as the shaders' box does,
+        // however it's turned.
+        set(
+            &mut world,
+            shelter,
+            "Orientation",
+            Value::Vector3(Vector3::new(20.0, -35.0, 70.0)),
+        );
+        let turned = weather_volumes(&world)[0];
+        for point in [
+            Vec3::new(10.0, 6.0, 5.0),
+            Vec3::new(-3.0, 1.0, 8.0),
+            Vec3::new(14.0, 9.5, -2.0),
+        ] {
+            let mat4 = turned.weather_box.to_box.transform_point3(point);
+            let core = turned.shape.local(Vector3::new(point.x, point.y, point.z));
+            assert!(
+                (mat4 - Vec3::new(core.x, core.y, core.z)).length() < 1e-3,
+                "{mat4} vs {core:?}"
+            );
+        }
+        assert_eq!(
+            DEFAULT_SNOW_THICKNESS,
+            axcenity_core::weather::DEFAULT_SNOW_THICKNESS
+        );
 
         // Sorted by Priority, Explorer order between equal ones; the
         // disabled one is left out, and so is one outside the Workspace.
