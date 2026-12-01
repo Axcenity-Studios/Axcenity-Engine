@@ -176,3 +176,109 @@ fn the_prompt_lists_every_kind_of_modified_document_once() {
     assert_eq!(names, ["The world"]);
     let _ = std::fs::remove_dir_all(&folder);
 }
+
+/// Only the Tree Studio's recipe changed (the world saved): the title says
+/// so, closing asks, and "Don't Save" leaves the `.axtree` as it was
+/// (EA03-3).
+#[test]
+fn an_edited_tree_recipe_counts_asks_and_dont_save_leaves_its_file() {
+    let folder = copy_of_example("touched", "documents-tree");
+    let mut app = EditorApp::new(Some(&folder));
+    app.insert_tree_species(axcenity_procedural::tree::Preset::Maple, None);
+    assert!(app.save());
+    let recipe = "assets/trees/Maple.axtree";
+    let saved = std::fs::read_to_string(folder.join(recipe)).unwrap();
+    let maple = app
+        .world
+        .descendants(app.world.workspace())
+        .into_iter()
+        .find(|&id| {
+            matches!(
+                app.world.get(id).and_then(|i| i.property("MeshId")),
+                Some(Value::String(mesh)) if mesh.ends_with("Maple.glb")
+            )
+        })
+        .unwrap();
+    app.apply(maple, Edit::OpenInTreeStudio);
+    assert!(!app.unsaved(), "{:?}", app.modified_documents());
+
+    app.tree_studio
+        .edit(|recipe| recipe.set_height(recipe.height() * 2.0));
+    assert!(app.unsaved());
+    assert!(app.title().contains('*'));
+    assert_eq!(
+        app.modified_documents(),
+        vec![documents::Modified {
+            kind: documents::DocKind::Tree,
+            name: recipe.to_owned(),
+        }]
+    );
+    assert_eq!(app.request(Discard::CloseProject), None, "it asks first");
+    let ahead = app.answer(Answer::DontSave).expect("Don't Save goes ahead");
+    app.go_ahead(&theme::test_context(), ahead);
+    app.finish_closing_project();
+    assert_eq!(
+        std::fs::read_to_string(folder.join(recipe)).unwrap(),
+        saved,
+        "Don't Save wrote nothing"
+    );
+    assert!(app.tree_studio.document.is_none());
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+/// A lip sync changed in the Character Studio tab counts, and the
+/// project's Save writes it (EA03-3).
+#[test]
+fn a_changed_lip_sync_counts_and_saves_with_the_project() {
+    let folder = copy_of_example("touched", "documents-lip-sync");
+    let mut app = EditorApp::new(Some(&folder));
+    assert!(!app.unsaved(), "{:?}", app.modified_documents());
+    let path = "assets/faces/Hello.lipsync.json";
+    app.character_studio
+        .open_lip_sync(path, axcenity_assets::LipSync::default());
+    app.character_studio.lip_sync.dirty = true;
+    assert!(app.unsaved());
+    assert_eq!(
+        app.modified_documents(),
+        vec![documents::Modified {
+            kind: documents::DocKind::LipSync,
+            name: path.to_owned(),
+        }]
+    );
+    assert!(app.save());
+    assert!(folder.join(path).is_file(), "Save wrote the lip sync");
+    assert!(!app.unsaved(), "{:?}", app.modified_documents());
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+/// Opening another project lets go of every studio's document, so none
+/// can be saved into the new one (EA03-4).
+#[test]
+fn opening_another_project_closes_every_studio_document() {
+    let first = copy_of_example("touched", "documents-switch-a");
+    let second = copy_of_example("part", "documents-switch-b");
+    let mut app = EditorApp::new(Some(&first));
+    let doc = crate::model_studio::StudioDoc::new(
+        String::new(),
+        axcenity_mesh_edit::ModelDoc::primitive(&axcenity_mesh_edit::PrimitiveSettings::default()),
+        false,
+    );
+    app.model_studio.open(doc);
+    assert!(app.save());
+    let model = app.model_studio.doc.as_ref().unwrap().path.clone();
+    app.character_studio
+        .open_lip_sync("assets/faces/A.lipsync.json", Default::default());
+    assert!(app.model_studio.doc.is_some());
+
+    app.open(&second);
+    assert!(app.model_studio.doc.is_none(), "the Model Studio is empty");
+    assert!(app.sequencer.doc.is_none());
+    assert!(app.character_studio.lip_sync.path.is_none());
+    assert!(app.save());
+    assert!(
+        !second.join(&model).exists(),
+        "nothing from the first project was saved into the second"
+    );
+    let _ = std::fs::remove_dir_all(&first);
+    let _ = std::fs::remove_dir_all(&second);
+}
