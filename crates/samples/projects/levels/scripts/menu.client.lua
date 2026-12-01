@@ -1,7 +1,7 @@
 -- The main menu: New game starts here, and Continue loads slot 1, saved on
 -- arriving in a level, which takes you back to that level.
 local SaveService = game:GetService("SaveService")
-local menu = workspace.Menu
+local menu = world.Menu
 local panel = menu.Panel
 
 panel.Continue.Visible = SaveService:HasSlot(1)

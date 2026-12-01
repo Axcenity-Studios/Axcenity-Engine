@@ -39,7 +39,7 @@ impl EditorApp {
             .clone()
             .ok_or("Character Studio has nowhere to keep its files on this computer")?;
         let character = game::editable_character(&self.world, id).ok_or(
-            "it isn't a character Character Studio can edit (a Model with a Humanoid and the \
+            "it isn't a character Character Studio can edit (a Model with an Avatar and the \
              engine's body, or a description of its own)",
         )?;
         let library = applier::library(&self.assets);

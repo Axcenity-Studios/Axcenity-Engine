@@ -256,3 +256,77 @@ fn a_host_whose_connection_dropped_takes_its_code_back() {
         FromRelay::Refused { .. }
     ));
 }
+
+/// Lines for one host from many threads arrive whole, one after another
+/// (REM-P0-13): its writer thread writes each line in one go.
+#[test]
+fn lines_told_from_two_threads_at_once_each_arrive_whole() {
+    use std::io::BufRead;
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let reader = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+    let (writer, _) = listener.accept().unwrap();
+    let first = FromRelay::Hosted {
+        code: "ABCDEF".to_owned(),
+        secret: "00".to_owned(),
+    };
+    let control = super::Control::start(&writer, first).unwrap();
+    let threads: Vec<_> = (0..2)
+        .map(|n| {
+            let lines = control.lines.clone();
+            std::thread::spawn(move || {
+                for port in 0..1000u16 {
+                    let to = SocketAddr::from(([10, 0, 0, n], port));
+                    lines.send(FromRelay::Punch { to }).unwrap();
+                }
+            })
+        })
+        .collect();
+    let mut lines = std::io::BufReader::new(reader).lines();
+    let first: FromRelay = serde_json::from_str(&lines.next().unwrap().unwrap()).unwrap();
+    assert!(
+        matches!(first, FromRelay::Hosted { .. }),
+        "Hosted goes first"
+    );
+    for _ in 0..2000 {
+        let line = lines.next().unwrap().unwrap();
+        let message: FromRelay = serde_json::from_str(&line).unwrap_or_else(|_| panic!("{line}"));
+        assert!(matches!(message, FromRelay::Punch { .. }));
+    }
+    for thread in threads {
+        thread.join().unwrap();
+    }
+}
+
+/// A host that stops reading never holds the relay up: its queue fills,
+/// and what doesn't fit is dropped and noted.
+#[test]
+fn telling_a_host_that_doesnt_read_never_waits() {
+    let relay = relay();
+    let (lines, _queue) = std::sync::mpsc::sync_channel(1);
+    let start = std::time::Instant::now();
+    for port in 0..100u16 {
+        let to = SocketAddr::from(([10, 0, 0, 1], port));
+        super::tell(&relay.shared, Some(lines.clone()), FromRelay::Punch { to });
+    }
+    assert!(start.elapsed() < Duration::from_millis(100));
+    let log = relay.take_log();
+    assert_eq!(
+        log.iter()
+            .filter(|line| line.contains("isn't reading"))
+            .count(),
+        99,
+        "{log:?}"
+    );
+}
+
+#[test]
+fn new_players_are_counted_per_second() {
+    let now = std::time::Instant::now();
+    let mut window = (0, now);
+    let allowed = (0..15)
+        .filter(|_| super::allow_per_second(&mut window, now, 10))
+        .count();
+    assert_eq!(allowed, 10);
+    let later = now + Duration::from_secs(1);
+    assert!(super::allow_per_second(&mut window, later, 10));
+}

@@ -247,7 +247,7 @@ pub fn world(workload: Workload, level: Level) -> World {
         &mut world,
         ClassName::SpawnLocation,
         workspace,
-        "SpawnLocation",
+        "SpawnPoint",
         &[
             ("Anchored", Value::Bool(true)),
             (

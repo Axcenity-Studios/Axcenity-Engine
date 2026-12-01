@@ -23,23 +23,23 @@
         }
       },
       {
-        "class": "ScreenGui",
+        "class": "Screen",
         "name": "Hud",
         "properties": {
           "ScaleMode": "Scale"
         },
         "children": [
           {
-            "class": "Frame",
+            "class": "Panel",
             "name": "Menu",
             "properties": {
               "Position": [0, 60, 0, 60],
               "Size": [0, 460, 0, 130],
-              "BackgroundColor3": [0.1, 0.12, 0.18]
+              "BackgroundColor": [0.1, 0.12, 0.18]
             },
             "children": [
               {
-                "class": "TextLabel",
+                "class": "Label",
                 "name": "Title",
                 "properties": {
                   "Text": "Hello Tween",
@@ -49,7 +49,7 @@
                 "children": []
               },
               {
-                "class": "TextLabel",
+                "class": "Label",
                 "name": "Hint",
                 "properties": {
                   "Text": "Slid in from the left. It fades out after 3 seconds.",

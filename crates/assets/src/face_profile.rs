@@ -363,3 +363,14 @@ mod tests {
         let _ = fs::remove_dir_all(&project);
     }
 }
+
+#[cfg(test)]
+mod format_pin {
+    #[test]
+    fn the_release_files_list_this_format() {
+        assert_eq!(
+            crate::format_pins::released("face_profiles"),
+            super::FORMAT_VERSION
+        );
+    }
+}

@@ -3,7 +3,7 @@
 -- seat (on its left) to drive it yourself with WASD or a stick, and up the
 -- ramp ahead of it. Space gets out.
 
-local seat = workspace.AutoCar.DriverSeat
+local seat = world.AutoCar.DriverSeat
 
 seat.Throttle = 0.5
 seat.Steer = 1

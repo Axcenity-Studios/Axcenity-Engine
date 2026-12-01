@@ -163,32 +163,32 @@ fn input_and_camera_apis_in_a_script_explain_to_use_a_local_script() {
         (
             "scripts/input.server.lua",
             "local uis = game:GetService('InputService')",
-            "InputService only works in a LocalScript",
+            "InputService only works in a ClientScript",
         ),
         (
             "scripts/input.server.lua",
             "local uis = game.InputService",
-            "InputService only works in a LocalScript",
+            "InputService only works in a ClientScript",
         ),
         (
             "scripts/camera.server.lua",
             "local camera = world.CurrentCamera",
-            "CurrentCamera only works in a LocalScript",
+            "CurrentCamera only works in a ClientScript",
         ),
         (
             "scripts/me.server.lua",
             "local me = game.Players.LocalPlayer",
-            "LocalPlayer only works in a LocalScript",
+            "LocalPlayer only works in a ClientScript",
         ),
         (
             "scripts/send.server.lua",
             "game.SharedStorage.Remote:FireServer(1)",
-            "FireServer only works in a LocalScript",
+            "FireServer only works in a ClientScript",
         ),
         (
             "scripts/listen.server.lua",
             "game.SharedStorage.Remote.OnClientEvent:Connect(print)",
-            "OnClientEvent only works in a LocalScript",
+            "OnClientEvent only works in a ClientScript",
         ),
         (
             "scripts/send.client.lua",
@@ -208,7 +208,7 @@ fn input_and_camera_apis_in_a_script_explain_to_use_a_local_script() {
         (
             "scripts/ready.server.lua",
             "game:GetService('LoadFirst'):RemoveDefaultLoadingScreen()",
-            "RemoveDefaultLoadingScreen only works in a LocalScript",
+            "RemoveDefaultLoadingScreen only works in a ClientScript",
         ),
     ];
     for (path, source, expected) in wrong_side {
@@ -233,10 +233,10 @@ fn input_and_camera_apis_in_a_script_explain_to_use_a_local_script() {
     assert_eq!(
         lines(&mut runtime),
         [
-            "error: scripts/input.server.lua:1: InputService only works in a LocalScript, \
+            "error: scripts/input.server.lua:1: InputService only works in a ClientScript, \
              because input comes from the player's keyboard. This is a Script, which runs on \
-             the server: read the input in a LocalScript, and send it to the server with a \
-             RemoteEvent's FireServer."
+             the server: read the input in a ClientScript, and send it to the server with a \
+             NetworkEvent's FireServer."
         ]
     );
 }

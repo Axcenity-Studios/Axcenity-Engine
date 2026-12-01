@@ -1,9 +1,9 @@
 -- K saves to slot 1 and L loads it: the Inventory, the Tool in hand and
 -- the Tools left on the ground come back as they were.
-local UserInputService = game:GetService("UserInputService")
+local InputService = game:GetService("InputService")
 local SaveService = game:GetService("SaveService")
 
-UserInputService.InputBegan:Connect(function(input, processed)
+InputService.InputBegan:Connect(function(input, processed)
 	if processed then
 		return
 	end

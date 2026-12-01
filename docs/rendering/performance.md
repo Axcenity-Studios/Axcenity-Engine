@@ -299,7 +299,7 @@ AXCENITY_BENCH_PROJECT=<folder> AXCENITY_SHOT_DIR=<folder> AXCENITY_SHOT_VIEWS='
   cargo test -p axcenity-player --release -- --ignored shoot_project --nocapture --test-threads 1
 ```
 
-`AXCENITY_SHOT_SIZE` and `AXCENITY_SHOT_QUALITY` choose the frame, and `AXCENITY_SHOT_DEBUG` (`ao`, `base`, `normals`, `overdraw`) saves a debug view.
+`AXCENITY_SHOT_SIZE` and `AXCENITY_SHOT_QUALITY` choose the frame, and `AXCENITY_SHOT_DEBUG` (`ao`, `base`, `normals`, `overdraw`, `rough`, or `path` for the Path Traced view, `AXCENITY_SHOT_PATHS` paths a pixel, 256 by default) saves a debug view. `AXCENITY_SHOT_RAY_TRACED` turns ray traced effects on at High (`full`, or a list of `shadows`, `ao`, `gi`, `reflections`), and `AXCENITY_SHOT_FRAMES` draws more frames than 60 after the first 24 (ray traced GI settling).
 
 | 687 × 1024, High, release | Before | After |
 |---|---|---|

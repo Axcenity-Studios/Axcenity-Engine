@@ -1,7 +1,7 @@
 -- Phase 43: the character's Health. Walk into the lava to lose health
 -- (leave it and it comes back after RegenDelay), and drop off the tower to
 -- take fall damage. At 0 the character goes back to the start.
-local character = workspace:WaitForChild("Character")
+local character = world:WaitForChild("Character")
 local health = character:WaitForChild("Health")
 local controller = character:WaitForChild("ThirdPersonController")
 local start = character:GetPivot()

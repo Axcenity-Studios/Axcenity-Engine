@@ -1,0 +1,5 @@
+category = "improvement"
+subsystem = "scripting"
+title = "Characters and gameplay objects have Axcenity's own names; the old names still work"
+details = "Humanoid is Avatar, HumanoidDescription is AvatarLook, SpawnLocation is SpawnPoint, UnionOperation and NegateOperation are UnionPart and CutterPart, ProximityPrompt is InteractPrompt and ClickDetector is Clickable. Players:CreateHumanoidModelFromDescription is CreateAvatarFromLook, a Billboard's StudsOffset is UnitsOffset, a texture's StudsPerTileU and V are UnitsPerTileU and V, and the leaderboard shows a Player's `scoreboard` Folder. Every old name still works: `character.Humanoid`, `FindFirstChildOfClass(\"Humanoid\")`, world files and a `leaderstats` Folder find the same things, so existing projects run unchanged."
+features = ["gameplay.humanoid"]

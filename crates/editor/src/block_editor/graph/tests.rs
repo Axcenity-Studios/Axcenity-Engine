@@ -563,7 +563,7 @@ fn a_wire_let_go_on_the_canvas_makes_a_node_wired_to_it() {
 }
 
 /// Typed Luau of the kinds a real script is made of.
-const TYPED: &str = r#"local gui = workspace:WaitForChild("Controls")
+const TYPED: &str = r#"local gui = world:WaitForChild("Controls")
 local waiting = nil
 
 for _, row in gui:GetChildren() do
@@ -869,14 +869,14 @@ fn clone_output_pin_wires_into_dynamic_object_socket_and_increments_identifiers(
 
     let code = lua(&script);
     assert!(
-        code.contains("local Ground_cloned = workspace.Ground:Clone()"),
+        code.contains("local Ground_cloned = world.Ground:Clone()"),
         "{code}"
     );
     assert!(code.contains("local Ground_clones_2 = {}"), "{code}");
     assert!(code.contains("local Ground_cloned_2 = nil"), "{code}");
     assert!(
         code.contains(
-            "Ground_cloned:PivotTo(CFrame.new(Vector3.new(10, 2, 0)) * Ground_cloned:GetPivot().Rotation)"
+            "Ground_cloned:PivotTo(Transform.new(Vector3.new(10, 2, 0)) * Ground_cloned:GetPivot().Rotation)"
         ),
         "{code}"
     );
@@ -1023,7 +1023,7 @@ fn phase5_events_and_control_flow_pins_and_codegen() {
     let disc_id = disconnect.id;
     let on_sig = Block::new(BlockKind::OnSignal {
         signal: Expression::Name {
-            name: "workspace.ChildAdded".to_owned(),
+            name: "world.ChildAdded".to_owned(),
         },
         method: "Connect".to_owned(),
         params: "child, parent".to_owned(),
@@ -1111,7 +1111,7 @@ fn phase5_events_and_control_flow_pins_and_codegen() {
     assert!(code.contains("print(player)"), "{code}");
     assert!(
         code.contains(&format!(
-            "local conn_{sig_id} = workspace.ChildAdded:Connect(function(child, parent)"
+            "local conn_{sig_id} = world.ChildAdded:Connect(function(child, parent)"
         )),
         "{code}"
     );
@@ -1255,7 +1255,7 @@ fn phase6_motion_physics_ai_and_sensing_pins_and_codegen() {
         Block::new(BlockKind::Print {
             value: Expression::ChildOf {
                 name: Box::new(Expression::Text {
-                    value: "Humanoid".to_owned(),
+                    value: "Avatar".to_owned(),
                 }),
                 target: ObjectRef(Box::new(Expression::ParentOf {
                     target: ObjectRef::path("Pad"),
@@ -1297,17 +1297,22 @@ fn phase6_motion_physics_ai_and_sensing_pins_and_codegen() {
 
     let code = lua(&script);
     assert!(
-        code.contains("workspace.Door:PivotTo(CFrame.new(workspace.Door:GetPivot().Position) * CFrame.Angles(math.rad(0), math.rad(90), math.rad(0)) * workspace.Door:GetPivot().Rotation)"),
+        code.contains("world.Door:PivotTo(Transform.new(world.Door:GetPivot().Position) * Transform.Angles(math.rad(0), math.rad(90), math.rad(0)) * world.Door:GetPivot().Rotation)"),
         "{code}"
     );
     assert!(code.contains("_tween.Completed:Wait()"), "{code}");
-    assert!(code.contains("_vf.Force = Vector3.new(0, workspace.Crate.AssemblyMass * workspace.Gravity * (1 - 0), 0)"), "{code}");
     assert!(
-        code.contains("workspace.Crate.AssemblyAngularVelocity = Vector3.new(0, 6, 0)"),
+        code.contains(
+            "_vf.Force = Vector3.new(0, world.Crate.AssemblyMass * world.Gravity * (1 - 0), 0)"
+        ),
         "{code}"
     );
     assert!(
-        code.contains("workspace.Crate.AssemblyLinearVelocity = _dir.Unit * 60"),
+        code.contains("world.Crate.AssemblyAngularVelocity = Vector3.new(0, 6, 0)"),
+        "{code}"
+    );
+    assert!(
+        code.contains("world.Crate.AssemblyLinearVelocity = _dir.Unit * 60"),
         "{code}"
     );
     assert!(
@@ -1319,19 +1324,19 @@ fn phase6_motion_physics_ai_and_sensing_pins_and_codegen() {
         "{code}"
     );
     assert!(
-        code.contains("workspace.Guard.Agent.PlayerSensed:Connect(function(sense)"),
+        code.contains("world.Guard.Agent.PlayerSensed:Connect(function(sense)"),
         "{code}"
     );
     assert!(
-        code.contains("workspace.Guard.Agent.PlayerLost:Connect(function(sense)"),
+        code.contains("world.Guard.Agent.PlayerLost:Connect(function(sense)"),
         "{code}"
     );
     assert!(
-        code.contains("workspace.Guard.Agent.DestinationReached:Connect(function()"),
+        code.contains("world.Guard.Agent.DestinationReached:Connect(function()"),
         "{code}"
     );
     assert!(
-        code.contains("workspace.Train.Follower.Speed = -workspace.Train.Follower.Speed"),
+        code.contains("world.Train.Follower.Speed = -world.Train.Follower.Speed"),
         "{code}"
     );
     assert!(code.contains("return _r and _r.Position"), "{code}");
@@ -1340,12 +1345,12 @@ fn phase6_motion_physics_ai_and_sensing_pins_and_codegen() {
         "{code}"
     );
     assert!(
-        code.contains("CollectionService:HasTag(workspace.Pad, \"Hazard\")"),
+        code.contains("TagService:HasTag(world.Pad, \"Hazard\")"),
         "{code}"
     );
-    assert!(code.contains("workspace.DistributedGameTime"), "{code}");
+    assert!(code.contains("world.DistributedGameTime"), "{code}");
     assert!(
-        code.contains("RunService.Heartbeat:Connect(function(deltaTime)\n    print(deltaTime)"),
+        code.contains("RunService.Update:Connect(function(deltaTime)\n    print(deltaTime)"),
         "{code}"
     );
 }

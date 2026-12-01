@@ -292,7 +292,7 @@ fn every_template_makes_a_project_that_loads_cleanly() {
                 assert!(
                     project
                         .world
-                        .find_first_child(project.world.workspace(), "SpawnLocation")
+                        .find_first_child(project.world.workspace(), "SpawnPoint")
                         .is_some()
                 );
                 let plate = project
@@ -773,7 +773,7 @@ fn block_scripts_load_as_lua_scripts_and_keep_their_class_when_renamed() {
             .class(),
         ClassName::LocalScript
     );
-    assert!(loaded.scripts[0].source.contains("workspace.Music:Play()"));
+    assert!(loaded.scripts[0].source.contains("world.Music:Play()"));
 
     let renamed = rename_block_script(&folder, &path, "Background").unwrap();
     assert_eq!(renamed, "scripts/Background.client.blocks.json");

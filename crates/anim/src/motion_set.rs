@@ -268,3 +268,14 @@ mod tests {
         assert!(is_motion_set("assets/animations/hero/hero.motionset.json"));
     }
 }
+
+#[cfg(test)]
+mod format_pin {
+    #[test]
+    fn the_release_files_list_this_format() {
+        assert_eq!(
+            crate::format_pins::released("motion_sets"),
+            super::MOTION_SET_FORMAT
+        );
+    }
+}

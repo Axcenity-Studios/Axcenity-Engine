@@ -33,7 +33,7 @@ fn game(name: &str) -> Game {
 /// What every script here starts with: the player's character.
 const CHARACTER: &str = r#"
 local character = game.Players:GetPlayers()[1].Character
-local humanoid = character:FindFirstChildOfClass("Humanoid")
+local humanoid = character:FindFirstChildOfClass("Avatar")
 "#;
 
 /// Runs `source` as a Script, then `frames` frames, and returns the output:
@@ -83,7 +83,7 @@ fn attribute(game: &Game, id: InstanceId, name: &str) -> Option<Value> {
 
 /// The HumanoidDescriptions inside `character`'s Humanoid.
 fn kept(game: &Game, character: InstanceId) -> Vec<InstanceId> {
-    let humanoid = game.world.find_first_child(character, "Humanoid").unwrap();
+    let humanoid = game.world.find_first_child(character, "Avatar").unwrap();
     game.world
         .get(humanoid)
         .unwrap()
@@ -131,7 +131,7 @@ print(#humanoid:GetAppliedDescription():GetItems())
         lines,
         [
             "applied",
-            "HumanoidDescription nil true",
+            "AvatarLook nil true",
             "true",
             "true",
             "axcenity/human true",
@@ -242,14 +242,14 @@ description:SetItem("hair", "makehuman/hair-long01")
 description:SetItem("top", "makehuman/crude-male-shirt")
 description:RemoveItem("shoes")
 local Players = game:GetService("Players")
-local guard = Players:CreateHumanoidModelFromDescription(description)
+local guard = Players:CreateAvatarFromLook(description)
 print(guard.ClassName, guard.Parent, guard ~= game.PlayerSetup:FindFirstChild("StarterCharacter"))
 print(guard.Humanoid:GetAppliedDescription().Data == description.Data)
 guard.Name = "Guard"
 guard.Parent = workspace
 -- Without a StarterCharacter there is nothing to copy.
 game.PlayerSetup:FindFirstChild("StarterCharacter"):Destroy()
-print(pcall(Players.CreateHumanoidModelFromDescription, Players, description))
+print(pcall(Players.CreateAvatarFromLook, Players, description))
 "#,
         10,
     );
@@ -332,9 +332,9 @@ kept:SetParameter("height", 0.9)
         r#"
 -- (Bare but for what its body type wears, which can't be taken off;
 -- a parameter set, so its Data isn't empty.)
-local bare = Instance.new("HumanoidDescription")
+local bare = Instance.new("AvatarLook")
 bare:SetParameter("height", 1)
-humanoid:FindFirstChildOfClass("HumanoidDescription").Data = bare.Data
+humanoid:FindFirstChildOfClass("AvatarLook").Data = bare.Data
 "#,
         2,
     );
@@ -349,7 +349,7 @@ humanoid:FindFirstChildOfClass("HumanoidDescription").Data = bare.Data
     let lines = run(
         &mut game,
         r#"
-humanoid:FindFirstChildOfClass("HumanoidDescription").Data = "{ not json"
+humanoid:FindFirstChildOfClass("AvatarLook").Data = "{ not json"
 "#,
         5,
     );

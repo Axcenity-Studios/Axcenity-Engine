@@ -2,7 +2,7 @@
 -- on their own (and show in the editor too). The pad's Sparks emitter is
 -- switched off, and gives off a burst with Emit whenever a ball lands.
 
-local pad = workspace.Pad
+local pad = world.Pad
 
 pad.Touched:Connect(function(otherPart)
     pad.Sparks:Emit(40)
@@ -15,9 +15,9 @@ while true do
     ball.Name = "Ball"
     ball.Shape = Enum.PartType.Ball
     ball.Size = Vector3.new(1.5, 1.5, 1.5)
-    ball.Color = Color3.fromRGB(255, 120, 60)
+    ball.Color = Color.fromRGB(255, 120, 60)
     ball.Position = Vector3.new(6, 12, 0)
-    ball.Parent = workspace
+    ball.Parent = world
     task.wait(2)
     ball.Parent = nil
 end

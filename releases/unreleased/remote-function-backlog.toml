@@ -1,0 +1,12 @@
+category = "breaking"
+subsystem = "networking"
+title = "RemoteFunction questions can't pile up, and InvokeClient gives up after 30 seconds"
+details = "A RemoteFunction with no OnServerInvoke kept every question a player sent for ever, so one device could fill the server's memory. Now at most 32 wait for each RemoteFunction and player: past that the oldest is answered with an error and the player is flagged (Players.PlayerFlagged). A Script's InvokeClient now raises an error when the player leaves before answering, or after the RemoteFunction's new InvokeTimeout (30 seconds by default; 0 waits for ever, as before). The new property changes the network protocol (17 to 18): host and players need the same Axcenity version."
+features = ["scripting.scripts", "networking.multiplayer"]
+fixes = []
+introduces_issues = []
+prs = [623]
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

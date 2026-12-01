@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "audio"
+title = "Play without a sound device runs silent with one warning"
+details = "On a computer with no audio output (a remote desktop, a virtual machine, a sound setup that isn't working) Play showed a red error as soon as a sound played. Now the game plays without sound and the Output shows one warning instead; the player writes the same warning to its log."
+features = []
+fixes = []
+introduces_issues = []
+prs = [625]
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

@@ -165,3 +165,6 @@ pub(crate) fn pretty<T: serde::Serialize>(value: &T) -> String {
 pub(crate) fn is_false(value: &bool) -> bool {
     !*value
 }
+
+#[cfg(test)]
+mod format_pins;

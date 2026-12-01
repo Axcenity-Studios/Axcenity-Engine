@@ -31,8 +31,14 @@ case "$3" in
   pacman) ext=pkg.tar.zst ;;
   *) echo "not a package kind: $3" >&2; exit 2 ;;
 esac
+case "$2" in
+  *[!0-9a-f]*) echo "not a SHA-256: $2" >&2; exit 3 ;;
+esac
+if [ ${#2} -ne 64 ]; then echo "not a SHA-256: $2" >&2; exit 3; fi
 dir=$(mktemp -d)
 trap 'rm -rf "$dir"' EXIT
+# apt-get reads the package as its own _apt user.
+chmod 755 "$dir"
 pkg="$dir/axcenity-editor-update.$ext"
 cp -- "$1" "$pkg"
 chmod 644 "$pkg"
@@ -50,6 +56,15 @@ case "$3" in
   pacman) pacman -U --noconfirm "$pkg" ;;
 esac
 "#;
+
+/// Whether `text` is a SHA-256 as the manifest gives one: 64 lowercase hex
+/// digits. Nothing else reaches the root script (REM-P1-08).
+pub fn is_sha256(text: &str) -> bool {
+    text.len() == 64
+        && text
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
 
 /// The name `SCRIPT` sees as `$0`, in `ps` and error messages.
 const SCRIPT_NAME: &str = "axcenity-update";
@@ -85,6 +100,9 @@ pub fn install_system_package(
     sha256: &str,
 ) -> Result<(), String> {
     let kind = kind_arg(kind).ok_or("this install isn't a system package")?;
+    if !is_sha256(sha256) {
+        return Err("the release's checksum for the package isn't a SHA-256".to_owned());
+    }
     let mut command = Command::new("pkexec");
     command.arg("/bin/sh");
     script_command(&mut command, kind, package, sha256);
@@ -134,15 +152,22 @@ pub fn running_appimage() -> Option<PathBuf> {
 }
 
 /// Puts the checked `downloaded` AppImage in place of `appimage`: copied
-/// beside it as a hidden `.new` file, made executable, then renamed over it
-/// (one step, so a failure leaves the old one whole).
-pub fn replace_appimage(downloaded: &Path, appimage: &Path) -> io::Result<()> {
+/// beside it as a hidden `.new` file, made executable, checked against
+/// `sha256` again (the download could have changed since it was checked),
+/// then renamed over it (one step, so a failure leaves the old one whole).
+pub fn replace_appimage(downloaded: &Path, appimage: &Path, sha256: &str) -> io::Result<()> {
     let name = appimage
         .file_name()
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "no AppImage file name"))?;
     let new = appimage.with_file_name(format!(".{}.new", name.to_string_lossy()));
     let result = (|| {
         fs::copy(downloaded, &new)?;
+        if !is_sha256(sha256) || crate::download::hash_of(&new)? != sha256 {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "the AppImage doesn't match the release's checksum",
+            ));
+        }
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
@@ -252,6 +277,28 @@ mod tests {
     }
 
     #[test]
+    fn only_a_sha256_reaches_the_root_script() {
+        let dir = scratch("not-a-hash");
+        let package = dir.join("p.rpm");
+        fs::write(&package, b"an rpm").unwrap();
+        let hash = hash_of(&package).unwrap();
+        assert!(is_sha256(&hash));
+        for odd in [
+            String::new(),
+            hash.to_uppercase(),
+            hash[..63].to_owned(),
+            format!("{hash}\n{hash}  /etc/passwd"),
+            format!("{}g", &hash[..63]),
+        ] {
+            assert!(!is_sha256(&odd), "{odd}");
+            assert!(install_system_package(InstallKind::Rpm, &package, &odd).is_err());
+            // The script refuses it too, before copying anything.
+            let (code, called) = run(&dir, &["dnf"], "rpm", &package, &odd);
+            assert_eq!((code, called.as_str()), (3, ""), "{odd}");
+        }
+    }
+
+    #[test]
     fn only_system_packages_have_a_package_manager() {
         assert_eq!(kind_arg(InstallKind::Rpm), Some("rpm"));
         assert_eq!(kind_arg(InstallKind::Deb), Some("deb"));
@@ -276,7 +323,12 @@ mod tests {
         fs::write(&running, b"old").unwrap();
         let downloaded = dir.join("download.AppImage");
         fs::write(&downloaded, b"new").unwrap();
-        replace_appimage(&downloaded, &running).unwrap();
+        let hash = hash_of(&downloaded).unwrap();
+        // Not as checked: the old one stays, and nothing is left beside it.
+        let other = "0".repeat(64);
+        assert!(replace_appimage(&downloaded, &running, &other).is_err());
+        assert_eq!(fs::read(&running).unwrap(), b"old");
+        replace_appimage(&downloaded, &running, &hash).unwrap();
         assert_eq!(fs::read(&running).unwrap(), b"new");
         let mode = fs::metadata(&running).unwrap().permissions().mode();
         assert_eq!(mode & 0o111, 0o111);

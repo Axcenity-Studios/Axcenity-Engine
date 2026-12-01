@@ -25,7 +25,7 @@
         }
       },
       {
-        "class": "SpawnLocation",
+        "class": "SpawnPoint",
         "name": "Spawn",
         "properties": {
           "Position": [
@@ -139,7 +139,7 @@
             },
             "children": [
               {
-                "class": "ProximityPrompt",
+                "class": "InteractPrompt",
                 "name": "OpenPrompt",
                 "properties": {
                   "ActionText": "Open",
@@ -365,7 +365,7 @@
         ]
       },
       {
-        "class": "ScreenGui",
+        "class": "Screen",
         "name": "Hud",
         "properties": {
           "ScaleMode": "Scale",
@@ -374,7 +374,7 @@
         },
         "children": [
           {
-            "class": "TextLabel",
+            "class": "Label",
             "name": "Coins",
             "properties": {
               "Position": [
@@ -395,7 +395,7 @@
             }
           },
           {
-            "class": "TextLabel",
+            "class": "Label",
             "name": "Hint",
             "properties": {
               "Position": [
@@ -418,7 +418,7 @@
         ]
       },
       {
-        "class": "ScreenGui",
+        "class": "Screen",
         "name": "GameMenu",
         "prefab": "assets/prefabs/GameMenu.prefab.json"
       }

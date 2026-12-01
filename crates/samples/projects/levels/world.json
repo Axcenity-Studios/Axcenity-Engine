@@ -13,7 +13,7 @@
         }
       },
       {
-        "class": "SpawnLocation",
+        "class": "SpawnPoint",
         "name": "Home",
         "properties": {
           "Position": [0, 0.5, 10]
@@ -42,7 +42,7 @@
         },
         "children": [
           {
-            "class": "ProximityPrompt",
+            "class": "InteractPrompt",
             "name": "ProximityPrompt",
             "properties": {
               "ActionText": "Pull",
@@ -52,11 +52,11 @@
         ]
       },
       {
-        "class": "ScreenGui",
+        "class": "Screen",
         "name": "Menu",
         "children": [
           {
-            "class": "Frame",
+            "class": "Panel",
             "name": "Panel",
             "properties": {
               "Position": [0.5, -150, 0.5, -80],
@@ -64,7 +64,7 @@
             },
             "children": [
               {
-                "class": "TextButton",
+                "class": "Button",
                 "name": "Play",
                 "properties": {
                   "Text": "New game",
@@ -72,7 +72,7 @@
                 }
               },
               {
-                "class": "TextButton",
+                "class": "Button",
                 "name": "Continue",
                 "properties": {
                   "Text": "Continue",

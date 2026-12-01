@@ -10,7 +10,7 @@ local function rainbow(hue)
         local value = math.abs((hue * 6 + offset) % 6 - 3) - 1
         return math.min(math.max(value, 0), 1)
     end
-    return Color3.new(channel(0), channel(4), channel(2))
+    return Color.new(channel(0), channel(4), channel(2))
 end
 
 local lights = {}
@@ -28,15 +28,15 @@ for row = 1, 10 do
         light.Range = 6
         light.Brightness = 3
         light.Parent = ball
-        ball.Parent = workspace
+        ball.Parent = world
         table.insert(lights, { ball = ball, light = light, hue = (row + column) / 22 })
     end
 end
 print("Added " .. #lights .. " PointLights.")
 
-local spot = workspace.Spotlight.SpotLight
+local spot = world.Spotlight.SpotLight
 local time = 0
-RunService.Heartbeat:Connect(function(deltaTime)
+RunService.Update:Connect(function(deltaTime)
     time = time + deltaTime
     -- The colors run round the rainbow.
     for _, glow in ipairs(lights) do

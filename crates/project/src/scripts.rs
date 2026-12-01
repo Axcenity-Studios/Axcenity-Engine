@@ -506,7 +506,7 @@ pub(super) fn switch_script_file(
         path: folder.join(path),
         source: std::io::Error::new(
             ErrorKind::InvalidInput,
-            "only Scripts and LocalScripts can switch between Code and Blocks",
+            "only Scripts and ClientScripts can switch between Code and Blocks",
         ),
     })?;
     let disk_path = folder.join(&new_path);

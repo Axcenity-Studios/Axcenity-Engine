@@ -175,7 +175,7 @@ fn remote_function_members_only_work_on_their_side() {
     let output = lines(&mut runtime);
     assert!(
         output[0].starts_with(
-            "error: scripts/wrong.server.lua:1: InvokeServer only works in a LocalScript"
+            "error: scripts/wrong.server.lua:1: InvokeServer only works in a ClientScript"
         ),
         "{output:?}"
     );
@@ -260,11 +260,11 @@ end
     );
     let output = lines(&mut runtime);
     assert!(
-        output[0].contains("BindableFunction \"Double\" has no OnInvoke on this side"),
+        output[0].contains("ScriptFunction \"Double\" has no OnInvoke on this side"),
         "{output:?}"
     );
     assert!(
-        output[1].contains("OnInvoke is a callback member of BindableFunction"),
+        output[1].contains("OnInvoke is a callback member of ScriptFunction"),
         "{output:?}"
     );
     for _ in 0..4 {
@@ -339,7 +339,7 @@ print(RunService:IsServer(), RunService:IsClient())
     assert_eq!(output[0], "true false false true");
     assert!(
         output[1].starts_with(
-            "false scripts/stepped.server.lua:5: BeforeRender only works in a LocalScript"
+            "false scripts/stepped.server.lua:5: BeforeRender only works in a ClientScript"
         ),
         "{output:?}"
     );

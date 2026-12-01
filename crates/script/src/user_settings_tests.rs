@@ -358,7 +358,7 @@ fn a_script_on_the_server_is_told_to_use_a_local_script() {
         );
         assert_eq!(printed.len(), 1, "{printed:?}");
         assert!(
-            printed[0].contains("UserGameSettings only works in a LocalScript"),
+            printed[0].contains("UserGameSettings only works in a ClientScript"),
             "{printed:?}"
         );
     }

@@ -381,7 +381,7 @@ impl Insertable {
             Insertable::MeshPart => "MeshPart",
             Insertable::Model => "Model",
             Insertable::Folder => "Folder",
-            Insertable::RemoteEvent => "RemoteEvent",
+            Insertable::RemoteEvent => "NetworkEvent",
             Insertable::Messenger(class) => class.as_str(),
             Insertable::ScreenGui => "Screen",
             Insertable::Frame => "Panel",
@@ -465,7 +465,7 @@ impl Insertable {
             Insertable::ClickDetector => "Click Detector",
             Insertable::Tool => "Tool",
             Insertable::Inventory => "Inventory",
-            Insertable::Humanoid => "Humanoid",
+            Insertable::Humanoid => "Avatar",
             Insertable::SpawnLocation => "Spawn",
             Insertable::Team => "Team",
             Insertable::Character => "Character",
@@ -1019,7 +1019,7 @@ pub fn health_bar(world: &mut World, health: Option<InstanceId>) -> HealthBar {
             "HealthBillboard",
             vec![
                 ("Size", Value::UDim2(UDim2::new(0.0, 120.0, 0.0, 14.0))),
-                ("StudsOffset", Value::Vector3(Vector3::new(0.0, 4.0, 0.0))),
+                ("UnitsOffset", Value::Vector3(Vector3::new(0.0, 4.0, 0.0))),
                 ("MaxDistance", Value::Number(100.0)),
             ],
         );
@@ -1280,7 +1280,7 @@ pub fn check_editable(world: &World, id: InstanceId) -> Result<(), &'static str>
     // What's in Lighting (an Atmosphere, effects) is saved with it.
     if !is_saved(world, id) && !world.is_descendant_of(id, world.lighting()) {
         return Err(
-            "Only things in the Workspace and ReplicatedStorage are saved, so only those can be changed.",
+            "Only things in the World and SharedStorage are saved, so only those can be changed.",
         );
     }
     if world.is_locked(id) {
@@ -1322,7 +1322,7 @@ pub fn check_move(world: &World, id: InstanceId, parent: InstanceId) -> Result<(
     if !saved_service && !is_saved(world, parent) {
         // The world file only holds those two, so it would be lost on saving.
         return Err(
-            "Only things in the Workspace and ReplicatedStorage are saved, so it has to stay in one of them.",
+            "Only things in the World and SharedStorage are saved, so it has to stay in one of them.",
         );
     }
     Ok(())
@@ -1339,7 +1339,7 @@ pub fn check_attach(world: &World, id: InstanceId, object: InstanceId) -> Result
     }
     if !can_attach(instance) {
         return Err(
-            "A ModuleScript stays where require finds it. Drag a Script or a LocalScript onto an \
+            "A ModuleScript stays where require finds it. Drag a Script or a ClientScript onto an \
              object to attach it.",
         );
     }
@@ -1352,7 +1352,7 @@ pub fn check_attach(world: &World, id: InstanceId, object: InstanceId) -> Result
     }
     if !is_saved(world, object) {
         return Err(
-            "Only things in the Workspace and ReplicatedStorage are saved, so it has to go in one of them.",
+            "Only things in the World and SharedStorage are saved, so it has to go in one of them.",
         );
     }
     if world.is_locked(object) {

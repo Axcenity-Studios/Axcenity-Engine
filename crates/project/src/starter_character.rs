@@ -92,7 +92,7 @@ mod tests {
             r#"{ "format_version": 1, "instances": [
                  { "class": "Model", "name": "Hero", "children": [
                    { "class": "Part", "name": "Body" },
-                   { "class": "Humanoid" } ] } ] }"#,
+                   { "class": "Avatar" } ] } ] }"#,
         )
         .unwrap();
         let mut world = World::new();

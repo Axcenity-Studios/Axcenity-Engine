@@ -1,0 +1,19 @@
+# Crates the player must never link: exported games ship it, and these are
+# editor code (or only the editor's tools). One extended regular expression
+# per line, matched against a whole crate name in `cargo tree`'s list, so
+# `axcenity-blocks` doesn't match `axcenity-blocks-runtime`, which is allowed.
+# Read by scripts/check-platform.sh, scripts/check-platform.ps1 and
+# .github/workflows/ci.yml (engineering audit EA08-5): change it here only.
+axcenity-editor(-[a-z-]+)?
+axcenity-blocks
+axcenity-plugins
+axcenity-cook
+axcenity-convert
+openusd
+axcenity-toolbox
+axcenity-mcp
+rmcp
+intel_tex_2
+eframe
+egui
+subsecond

@@ -1,13 +1,13 @@
--- A LocalScript: the camera looks down two rows of pillars toward a striped
+-- A ClientScript: the camera looks down two rows of pillars toward a striped
 -- wall, through the five lens effects in Lighting. Press L to step through
 -- them one at a time, all together, and none.
 
-local UserInputService = game:GetService("UserInputService")
+local InputService = game:GetService("InputService")
 local Lighting = game:GetService("Lighting")
 
-local camera = workspace.CurrentCamera
+local camera = world.CurrentCamera
 camera.CameraType = Enum.CameraType.Scriptable
-camera.CFrame = CFrame.lookAt(Vector3.new(0, 4, 4), Vector3.new(0, 3, -40))
+camera.Transform = Transform.lookAt(Vector3.new(0, 4, 4), Vector3.new(0, 3, -40))
 
 local effects = {
     DepthOfField = Lighting:WaitForChild("DepthOfField"),
@@ -39,7 +39,7 @@ local function show(step)
     print("Lens: " .. step.name)
 end
 
-UserInputService.InputBegan:Connect(function(input)
+InputService.InputBegan:Connect(function(input)
     if input.KeyCode ~= Enum.KeyCode.L then
         return
     end

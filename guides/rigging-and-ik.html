@@ -69,11 +69,28 @@
   <figcaption class="doc-caption"><span class="doc-caption-label">Engine capture</span> Rig ▸ Bones: the skeleton drawn over the model. The side panel lists the bone tree.</figcaption>
 </figure>
 
+<figure class="doc-figure guide-wide guide-video">
+  <video controls muted playsinline preload="none" poster="videos/rigging-and-ik/model-studio.webp" width="1600" height="900" aria-label="Model Studio: picking Rig, pressing Add Humanoid, Automatic Weights, then the Weights and Pose steps."><source src="videos/rigging-and-ik/model-studio.mp4" type="video/mp4"></video>
+  <figcaption class="doc-caption"><span class="doc-caption-label">Video</span> Rigging a model: bones, automatic weights, then painting and posing.</figcaption>
+</figure>
+
 <ol class="guide-steps">
-  <li><strong>Bones.</strong> For a person, press <strong>Add Humanoid</strong>: a ready-made 25-bone skeleton is fitted to your model's box, with standard names so standard animations play on it unchanged. For anything else (a tail, a crane, a door with hinges), press <strong>Add Bone</strong> at the 3D cursor and <kbd>E</kbd> to extrude a child bone from the active one's tip. <kbd>G</kbd> moves a bone's head, tail or the whole bone.</li>
-  <li><strong>Weights.</strong> Pick the mesh in Object mode and press <strong>Automatic Weights</strong>. Each bone pulls the skin nearest to it, spreading smoothly at the joints. Then switch to <strong>Weights</strong> to paint corrections: pick a bone, then brush with <strong>Add</strong>, <strong>Subtract</strong>, <strong>Smooth</strong> or <strong>Blur</strong> (<kbd>[</kbd> and <kbd>]</kbd> change the brush size). <strong>Auto normalize</strong> keeps every point's weights adding up to 100%.</li>
-  <li><strong>Pose.</strong> Click a bone and press <kbd>R</kbd> to turn it, to test how the mesh bends. This pose is only a test: it isn't saved or kept in undo. <strong>Reset Pose</strong> puts it back.</li>
-  <li><strong>Save.</strong> The model is saved as a <code>.glb</code> with its skeleton and weights. Put it in the world as a MeshPart and it animates like any imported character.</li>
+  <li><strong>Bones.</strong> For a person, press <strong>Add Humanoid</strong>: a ready-made 25-bone skeleton is fitted to your model's box, with standard names so standard animations play on it unchanged. For anything else (a tail, a crane, a door with hinges), press <strong>Add Bone</strong> at the 3D cursor and <kbd>E</kbd> to extrude a child bone from the active one's tip. <kbd>G</kbd> moves a bone's head, tail or the whole bone.
+    <figure class="doc-figure guide-step"><a href="images/rigging-and-ik/steps/add-humanoid.webp"><img src="images/rigging-and-ik/steps/add-humanoid.webp" alt="Rig on the mode switch and Add Humanoid in the side panel, circled and numbered." width="956" height="538" loading="lazy"></a></figure>
+  
+    <figure class="doc-figure guide-step"><a href="images/rigging-and-ik/steps/bones.webp"><img src="images/rigging-and-ik/steps/bones.webp" alt="The Bones step and the new mixamorig:Hips bone, circled and numbered." width="1207" height="679" loading="lazy"></a></figure>
+  </li>
+  <li><strong>Weights.</strong> In the same panel, under <strong>Skin</strong>, press <strong>Automatic Weights</strong>. Each bone pulls the skin nearest to it, spreading smoothly at the joints. Then switch to <strong>Weights</strong> to paint corrections: pick a bone, then brush with <strong>Add</strong>, <strong>Subtract</strong>, <strong>Smooth</strong> or <strong>Blur</strong> (<kbd>[</kbd> and <kbd>]</kbd> change the brush size). <strong>Auto normalize</strong> keeps every point's weights adding up to 100%.
+    <figure class="doc-figure guide-step"><a href="images/rigging-and-ik/steps/automatic-weights.webp"><img src="images/rigging-and-ik/steps/automatic-weights.webp" alt="Automatic Weights circled under Skin." width="880" height="495" loading="lazy"></a></figure>
+  
+    <figure class="doc-figure guide-step"><a href="images/rigging-and-ik/steps/weights.webp"><img src="images/rigging-and-ik/steps/weights.webp" alt="The Weights step and the brush&#x27;s Add and Subtract, circled and numbered." width="1138" height="641" loading="lazy"></a></figure>
+  </li>
+  <li><strong>Pose.</strong> Click a bone and press <kbd>R</kbd> to turn it, to test how the mesh bends. This pose is only a test: it isn't saved or kept in undo. <strong>Reset Pose</strong> puts it back.
+    <figure class="doc-figure guide-step"><a href="images/rigging-and-ik/steps/pose.webp"><img src="images/rigging-and-ik/steps/pose.webp" alt="The Pose step and Reset Pose, circled and numbered." width="1216" height="684" loading="lazy"></a></figure>
+  </li>
+  <li><strong>Save.</strong> The model is saved as a <code>.glb</code> with its skeleton and weights. Put it in the world as a MeshPart and it animates like any imported character.
+    <figure class="doc-figure guide-step"><a href="images/rigging-and-ik/steps/save.webp"><img src="images/rigging-and-ik/steps/save.webp" alt="The Save button circled." width="880" height="495" loading="lazy"></a></figure>
+  </li>
 </ol>
 
 <figure class="doc-figure guide-wide">
@@ -88,7 +105,9 @@
 
 <h2 id="importing-animated-models">Importing animated models<a class="doc-anchor" href="#importing-animated-models" aria-label="Link to this section">#</a></h2>
 <ol class="guide-steps">
-  <li>Choose <strong>File ▸ Import…</strong> and pick an <code>.fbx</code> with a skeleton or animation takes.</li>
+  <li>Choose <strong>File ▸ Import…</strong> and pick an <code>.fbx</code> with a skeleton or animation takes.
+    <figure class="doc-figure guide-step"><a href="images/rigging-and-ik/steps/import.webp"><img src="images/rigging-and-ik/steps/import.webp" alt="The File menu open, with File and Import… circled and numbered." width="938" height="528" loading="lazy"></a></figure>
+  </li>
   <li>The Import dialog shows an <strong>Animation</strong> tab: the bones, each take, and a table of clips to make, with start and end frames and whether each loops. Split one long take into several clips here if you like (idle from frame 0 to 60, wave from 61 to 120...).</li>
   <li>Press Import. In one step it writes the clips, a state machine and an Animator.</li>
 </ol>
@@ -119,17 +138,33 @@
 
 <h2 id="retargeting-one-animation-many-characters">Retargeting: one animation, many characters<a class="doc-anchor" href="#retargeting-one-animation-many-characters" aria-label="Link to this section">#</a></h2>
 <p>An animation stores turns <em>by bone name</em>. If your character's bones are named differently (<code>mixamorig:LeftArm</code> versus <code>upperarm_l</code>), or its proportions differ, the clip won't fit as is. Retargeting fixes that by going through <strong>humanoid roles</strong>: every humanoid skeleton has a "left upper arm", whatever it calls it.</p>
+<figure class="doc-figure guide-wide guide-video">
+  <video controls muted playsinline preload="none" poster="videos/rigging-and-ik/retarget.webp" width="1600" height="900" aria-label="Opening the Idle clip of the default character by double-clicking its state, then opening Retargeting and its profile settings."><source src="videos/rigging-and-ik/retarget.mp4" type="video/mp4"></video>
+  <figcaption class="doc-caption"><span class="doc-caption-label">Video</span> Opening a clip and its Retargeting section.</figcaption>
+</figure>
+
 <ol class="guide-steps">
-  <li>Open the clip in the Animation tab and pick a <strong>Preview on…</strong> model: the character you want it to play on.</li>
-  <li>Open the clip's <strong>Retargeting</strong> section. It says whether the clip plays <em>by bone names</em> (the take was made for this skeleton) or is <em>retargeted through humanoid roles</em>.</li>
+  <li>Open the clip in the Animation tab (in <strong>Logic</strong>, double-click a state to open its clip) and pick a <strong>Preview on…</strong> model: the character you want it to play on.
+    <figure class="doc-figure guide-step"><a href="images/rigging-and-ik/steps/open-clip.webp"><img src="images/rigging-and-ik/steps/open-clip.webp" alt="The Idle state circled in the state machine graph." width="880" height="495" loading="lazy"></a></figure>
+  
+    <figure class="doc-figure guide-step"><a href="images/rigging-and-ik/steps/preview-on.webp"><img src="images/rigging-and-ik/steps/preview-on.webp" alt="The Preview on… menu circled above the clip&#x27;s preview." width="880" height="495" loading="lazy"></a></figure>
+  </li>
+  <li>Find the clip's <strong>Retargeting</strong> section under its settings (it's open while the clip has no profile). It says whether the clip plays <em>by bone names</em> (the take was made for this skeleton) or is <em>retargeted through humanoid roles</em>.
+    <figure class="doc-figure guide-step"><a href="images/rigging-and-ik/steps/retargeting.webp"><img src="images/rigging-and-ik/steps/retargeting.webp" alt="The clip&#x27;s Retargeting section circled." width="880" height="494" loading="lazy"></a></figure>
+  </li>
   <li>If a role is wrong or missing, open the <strong>bone map</strong>. It lists which of the model's bones plays each role, found from their names. Fix a row by picking the right bone; <strong>Match by names</strong> starts again from what the names say. The map is saved as a <strong>rig definition</strong> in the project, so every clip on that skeleton uses it.</li>
-  <li>Choose a <strong>Profile</strong> and tune how the motion fits:
+  <li>Without a profile, rest poses are matched, hips travel is scaled to the legs and every bone plays fully. To change that, open <strong>Profile</strong> and choose <strong>New profile</strong>, then tune how the motion fits:
     <ul>
       <li><strong>Match rest poses</strong> (on by default): makes up for skeletons that stand differently at rest (an A pose versus a T pose).</li>
       <li><strong>Hips</strong>: scaled to the new character's leg length, unscaled, or kept in place.</li>
       <li><strong>Plant feet</strong> and <strong>Match hands</strong>: use IK so feet stay on the ground and hands reach the same places on a taller or shorter body.</li>
       <li><strong>Fingers</strong>: how much of the take's finger motion plays.</li>
     </ul>
+    <figure class="doc-figure guide-step"><a href="images/rigging-and-ik/steps/new-profile.webp"><img src="images/rigging-and-ik/steps/new-profile.webp" alt="The Profile menu open, with Profile and New profile circled and numbered." width="880" height="494" loading="lazy"></a></figure>
+  
+    <figure class="doc-figure guide-step"><a href="images/rigging-and-ik/steps/profile.webp"><img src="images/rigging-and-ik/steps/profile.webp" alt="Match rest poses and Hips, circled and numbered." width="880" height="496" loading="lazy"></a></figure>
+  
+    <figure class="doc-figure guide-step"><a href="images/rigging-and-ik/steps/feet.webp"><img src="images/rigging-and-ik/steps/feet.webp" alt="Plant feet and Match hands, circled and numbered." width="880" height="495" loading="lazy"></a></figure>
   </li>
 </ol>
 <p>The fix is saved with the clip, so the game plays it retargeted exactly as the preview shows.</p>

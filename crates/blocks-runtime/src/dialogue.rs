@@ -160,7 +160,7 @@ pub const DIALOGUE_NODES: &[NodeSpec] = &[
         title: "Lua Condition",
         category: "Conditions",
         help: "True when the Lua expression is truthy, such as \
-               `player.leaderstats.Coins.Value >= 10`. It knows `player`, `character` and \
+               `player.scoreboard.Coins.Value >= 10`. It knows `player`, `character` and \
                `speaker`.",
         fields: &[text("Code", "")],
         inputs: &[IN],
@@ -181,7 +181,7 @@ pub const DIALOGUE_NODES: &[NodeSpec] = &[
         title: "Give Item",
         category: "Actions",
         help: "Puts a copy of the Tool called Item (from ServerStorage, else \
-               ReplicatedStorage) in the player character's Inventory.",
+               SharedStorage) in the player character's Inventory.",
         fields: &[text("Item", "")],
         inputs: &[IN],
         outputs: NEXT,

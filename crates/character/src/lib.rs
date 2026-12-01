@@ -387,6 +387,9 @@ pub struct Controllers {
     player: Option<InstanceId>,
     /// Characters another device moves (other players' own), left alone.
     others: BTreeSet<InstanceId>,
+    /// A dedicated server (EA05-01): no character takes input, so every
+    /// controller no player moves walks its `MoveDirection`, as NPCs do.
+    headless: bool,
     /// The Game Console's `noclip` (Phase 71): the character that
     /// takes input flies through everything, Jump up and Crouch down.
     noclip: bool,
@@ -412,6 +415,17 @@ impl Controllers {
     pub fn set_players(&mut self, player: Option<InstanceId>, others: BTreeSet<InstanceId>) {
         self.player = player;
         self.others = others;
+        self.headless = false;
+    }
+
+    /// On a dedicated server (EA05-01): no character takes input, and
+    /// `others`, the players' characters, are moved by their devices (or
+    /// by `net` from their moves, MP6a). Every other controller, an NPC's,
+    /// walks its `MoveDirection` here, so Humanoid `MoveTo` and agents work.
+    pub fn set_headless(&mut self, others: BTreeSet<InstanceId>) {
+        self.player = None;
+        self.others = others;
+        self.headless = true;
     }
 
     /// Turns the console's `noclip` on or off: the character that takes
@@ -457,6 +471,9 @@ impl Controllers {
     /// The controller that takes input: this device's player's character's
     /// when there's a player set, else the first Player's.
     fn active_of(&self, world: &World) -> Option<InstanceId> {
+        if self.headless {
+            return None;
+        }
         match self.player {
             // Single-player: the player's character, else the first, as
             // before there were several devices.
@@ -1003,6 +1020,32 @@ fn is_driver(world: &World, id: InstanceId) -> bool {
 /// movement and owns the camera. `None` when no controller has a body.
 pub fn player_character(world: &World) -> Option<InstanceId> {
     world.get(active_id(world)?)?.parent()
+}
+
+/// Every Player's character that a controller drives, with its Player, in
+/// `Players` order (EA05-02: agents sense all of them). With no Player's
+/// character, the one [`player_character`] finds, with no Player: a game
+/// before Players or with a character placed in the Workspace.
+pub fn player_characters(world: &World) -> Vec<(Option<InstanceId>, InstanceId)> {
+    let players = world
+        .get(world.players())
+        .map(|players| players.children().to_vec())
+        .unwrap_or_default();
+    let found: Vec<_> = players
+        .into_iter()
+        .filter_map(|player| {
+            let controller = controller_of_player(world, player)?;
+            Some((Some(player), world.get(controller)?.parent()?))
+        })
+        .collect();
+    if found.is_empty() {
+        player_character(world)
+            .map(|character| (None, character))
+            .into_iter()
+            .collect()
+    } else {
+        found
+    }
 }
 
 /// The controller of `player`'s `Character`, if it has a body.

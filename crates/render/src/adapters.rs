@@ -8,6 +8,19 @@
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
+/// Logs an error if `device` is lost (a driver reset or timeout, the card
+/// removed), which otherwise passes silently and leaves the picture frozen
+/// (engineering audit EA08-7). `who` names the program or part in the log.
+/// Uncaptured errors keep wgpu's default, a panic, which the crash report
+/// records with a backtrace.
+pub fn watch_device(device: &wgpu::Device, who: &'static str) {
+    device.set_device_lost_callback(move |reason, message| {
+        if reason != wgpu::DeviceLostReason::Destroyed {
+            log::error!("{who}: the graphics device was lost ({reason:?}): {message}");
+        }
+    });
+}
+
 /// A wgpu instance for every API this machine has, or only the ones
 /// `WGPU_BACKEND` names.
 pub fn instance() -> wgpu::Instance {
@@ -25,7 +38,7 @@ pub async fn adapter(
     if let Some(best) = pick(&adapters, surface) {
         return Ok(best);
     }
-    instance
+    let found = instance
         .request_adapter(&wgpu::RequestAdapterOptions {
             power_preference: wgpu::PowerPreference::HighPerformance,
             compatible_surface: surface,
@@ -34,7 +47,33 @@ pub async fn adapter(
             // content; a desktop engine wants the real ones.
             apply_limit_buckets: false,
         })
-        .await
+        .await;
+    if let Err(err) = &found
+        && surface.is_none()
+        && gpu_required()
+    {
+        panic!(
+            "no graphics adapter ({err}), and {REQUIRE_GPU}=1 says GPU tests must run, not skip"
+        );
+    }
+    found
+}
+
+/// Set to `1` (the platform checks, `scripts/check-platform.*`, do so by
+/// default), a GPU test that finds no graphics adapter fails instead of
+/// skipping (engineering audit EA08-3). Every test helper opens its device
+/// through [`adapter`] with no surface, so this is the one place that
+/// checks it. Set it to `0` on a machine that has no GPU, not even Mesa's
+/// software Vulkan (lavapipe).
+pub const REQUIRE_GPU: &str = "AXCENITY_REQUIRE_GPU";
+
+/// Whether [`REQUIRE_GPU`] is `1`.
+pub fn gpu_required() -> bool {
+    required_by(std::env::var(REQUIRE_GPU).ok().as_deref())
+}
+
+fn required_by(value: Option<&str>) -> bool {
+    value.is_some_and(|value| value.trim() == "1")
 }
 
 /// The best of `adapters` that can draw to `surface`, by [`preference`];
@@ -181,6 +220,15 @@ pub fn with_ray_queries(adapter: &wgpu::Adapter, descriptor: &mut wgpu::DeviceDe
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn gpu_tests_are_required_only_by_a_1() {
+        assert!(required_by(Some("1")));
+        assert!(required_by(Some(" 1\n")));
+        for value in [None, Some("0"), Some(""), Some("yes")] {
+            assert!(!required_by(value), "{value:?}");
+        }
+    }
 
     fn info(device_type: wgpu::DeviceType, backend: wgpu::Backend) -> wgpu::AdapterInfo {
         wgpu::AdapterInfo::new(device_type, backend)

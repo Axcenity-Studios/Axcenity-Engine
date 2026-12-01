@@ -690,18 +690,18 @@ impl ClassName {
             ClassName::VehicleSeat => "VehicleSeat",
             ClassName::DamageZone => "DamageZone",
             ClassName::ReverbZone => "ReverbZone",
-            ClassName::SpawnLocation => "SpawnLocation",
+            ClassName::SpawnLocation => "SpawnPoint",
             ClassName::MeshPart => "MeshPart",
-            ClassName::UnionOperation => "UnionOperation",
-            ClassName::NegateOperation => "NegateOperation",
+            ClassName::UnionOperation => "UnionPart",
+            ClassName::NegateOperation => "CutterPart",
             ClassName::GroupedParts => "GroupedParts",
             ClassName::Script => "Script",
-            ClassName::LocalScript => "LocalScript",
+            ClassName::LocalScript => "ClientScript",
             ClassName::ModuleScript => "ModuleScript",
-            ClassName::RemoteEvent => "RemoteEvent",
-            ClassName::RemoteFunction => "RemoteFunction",
-            ClassName::BindableEvent => "BindableEvent",
-            ClassName::BindableFunction => "BindableFunction",
+            ClassName::RemoteEvent => "NetworkEvent",
+            ClassName::RemoteFunction => "NetworkFunction",
+            ClassName::BindableEvent => "ScriptEvent",
+            ClassName::BindableFunction => "ScriptFunction",
             ClassName::Player => "Player",
             ClassName::Model => "Model",
             ClassName::Folder => "Folder",
@@ -778,12 +778,12 @@ impl ClassName {
             ClassName::FaceControls => "FaceControls",
             ClassName::Fracture => "Fracture",
             ClassName::Health => "Health",
-            ClassName::ProximityPrompt => "ProximityPrompt",
-            ClassName::ClickDetector => "ClickDetector",
+            ClassName::ProximityPrompt => "InteractPrompt",
+            ClassName::ClickDetector => "Clickable",
             ClassName::Tool => "Tool",
             ClassName::Inventory => "Inventory",
-            ClassName::Humanoid => "Humanoid",
-            ClassName::HumanoidDescription => "HumanoidDescription",
+            ClassName::Humanoid => "Avatar",
+            ClassName::HumanoidDescription => "AvatarLook",
             ClassName::Ability => "Ability",
             ClassName::Effect => "Effect",
             ClassName::ForceField => "ForceField",
@@ -1140,11 +1140,13 @@ impl ClassName {
             | ClassName::DataLayerService
             | ClassName::ForceField
             | ClassName::RemoteEvent
-            | ClassName::RemoteFunction
             | ClassName::BindableEvent
             | ClassName::BindableFunction
             | ClassName::Folder
             | ClassName::AnimationTrack => Vec::new(),
+            // Seconds a server's `InvokeClient` waits for the player before
+            // it raises an error; 0 waits for ever (EA07-5).
+            ClassName::RemoteFunction => vec![("InvokeTimeout", Value::Number(30.0))],
             // The project file holding its code, such as
             // "objects/Door/Open.server.lua", for a script inside an object
             // (G2, `docs/project/world.md`). Empty for the scripts made from
@@ -1174,7 +1176,7 @@ impl ClassName {
                 // again `RespawnTime` seconds after it dies.
                 ("CharacterAutoLoads", Value::Bool(true)),
                 ("RespawnTime", Value::Number(5.0)),
-                // Off, the default leaderboard (each Player's `leaderstats`)
+                // Off, the default leaderboard (each Player's `scoreboard`)
                 // isn't drawn, for a game's own.
                 ("LeaderboardEnabled", Value::Bool(true)),
                 // How many players a hosted game takes, the host's own
@@ -2034,7 +2036,7 @@ impl ClassName {
                 ("Enabled", Value::Bool(true)),
                 ("Size", Value::UDim2(UDim2::new(0.0, 200.0, 0.0, 80.0))),
                 // Added to the parent part's position, in world units.
-                ("StudsOffset", Value::Vector3(Vector3::new(0.0, 2.0, 0.0))),
+                ("UnitsOffset", Value::Vector3(Vector3::new(0.0, 2.0, 0.0))),
                 // 0 shows it at any distance. Otherwise it hides past this
                 // many units from the camera.
                 ("MaxDistance", Value::Number(0.0)),
@@ -2131,8 +2133,8 @@ impl ClassName {
                 ("Transparency", Value::Number(0.0)),
                 // Units one copy of the picture covers across and down the
                 // face; 0 stretches one copy across it.
-                ("StudsPerTileU", Value::Number(0.0)),
-                ("StudsPerTileV", Value::Number(0.0)),
+                ("UnitsPerTileU", Value::Number(0.0)),
+                ("UnitsPerTileV", Value::Number(0.0)),
             ],
             ClassName::ProjectedDecal => vec![
                 ("Texture", Value::String(String::new())),
@@ -3631,7 +3633,8 @@ impl ClassName {
             // and ends.
             ClassName::Ability => &["Activated", "Ended", "CooldownChanged"],
             // `PlayerSensed` / `PlayerLost` fire with "Sight" or "Hearing"
-            // when it starts or stops seeing/hearing the player character;
+            // and the Player when it starts or stops seeing/hearing a
+            // player's character;
             // `DestinationReached` fires when it arrives at its Destination.
             ClassName::NavigationAgent => &["PlayerSensed", "PlayerLost", "DestinationReached"],
             // Fires once when it breaks past its BreakForce or BreakTorque.
@@ -4002,7 +4005,7 @@ mod tests {
         assert!(!ClassName::Frame.is_a("BasePart"));
         assert!(ClassName::Frame.is_a("GuiObject"));
         assert!(ClassName::LocalScript.is_a("Script"));
-        assert!(!ClassName::Script.is_a("LocalScript"));
+        assert!(!ClassName::Script.is_a("ClientScript"));
         for class in ClassName::ALL {
             assert!(class.is_a("Instance") && class.is_a(class.as_str()));
         }

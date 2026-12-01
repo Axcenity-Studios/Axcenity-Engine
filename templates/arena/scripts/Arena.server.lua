@@ -1,15 +1,15 @@
 -- START HERE: the arena's rules, on the server. Players join the team with
 -- fewer players (the Teams service: Red and Blue) and spawn on its
--- SpawnLocation. Each character gets the Sword from ServerStorage (change
+-- SpawnPoint. Each character gets the Sword from ServerStorage (change
 -- its Damage and Reach attributes there). A knockout counts on the
 -- leaderboard (Tab) and in the chat, and the player respawns after
 -- Players.RespawnTime seconds. Hit the TrainingDummy to practise.
-local CollectionService = game:GetService("CollectionService")
+local TagService = game:GetService("TagService")
 local Players = game:GetService("Players")
 local ServerStorage = game:GetService("ServerStorage")
-local TextChatService = game:GetService("TextChatService")
+local ChatService = game:GetService("ChatService")
 
-local stats = require(game:GetService("ReplicatedStorage"):WaitForChild("ArenaStats"))
+local stats = require(game:GetService("SharedStorage"):WaitForChild("ArenaStats"))
 
 -- Everything a swing at `attacker`'s reach could hit: the other team's
 -- characters and the training dummies.
@@ -23,7 +23,7 @@ local function targets(attacker)
 			end
 		end
 	end
-	for _, dummy in CollectionService:GetTagged("Dummy") do
+	for _, dummy in TagService:GetTagged("Dummy") do
 		table.insert(list, dummy)
 	end
 	return list
@@ -50,9 +50,9 @@ local function knockedOut(player, character)
 	local by = Players:FindFirstChild(character:GetAttribute("LastHitBy") or "")
 	if by and by ~= player then
 		stats.add(by, "Kills", 1)
-		TextChatService:DisplaySystemMessage(by.Name .. " knocked out " .. player.Name)
+		ChatService:DisplaySystemMessage(by.Name .. " knocked out " .. player.Name)
 	else
-		TextChatService:DisplaySystemMessage(player.Name .. " was knocked out")
+		ChatService:DisplaySystemMessage(player.Name .. " was knocked out")
 	end
 end
 
@@ -64,7 +64,7 @@ local function spawned(player, character)
 	local inventory = character:WaitForChild("Inventory")
 	inventory:Add(sword)
 	inventory:Equip(sword)
-	character:WaitForChild("Humanoid").Died:Connect(function()
+	character:WaitForChild("Avatar").Died:Connect(function()
 		knockedOut(player, character)
 	end)
 end
@@ -72,7 +72,7 @@ end
 local function joined(player)
 	stats.start(player)
 	local team = if player.Team then player.Team.Name else "no"
-	TextChatService:DisplaySystemMessage(player.Name .. " joined the " .. team .. " team")
+	ChatService:DisplaySystemMessage(player.Name .. " joined the " .. team .. " team")
 	player.CharacterAdded:Connect(function(character)
 		spawned(player, character)
 	end)

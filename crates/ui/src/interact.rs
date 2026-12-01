@@ -1001,12 +1001,7 @@ fn tooltip_items(
         .unwrap_or(14.0)
         .max(1.0)
         * world.ui_settings().text_scale as f32;
-    let padding = css_box_values(&styles, "padding").map_or([6.0, 8.0, 6.0, 8.0], |sides| {
-        sides.map(|side| match side {
-            taffy::LengthPercentage::Length(pixels) => pixels.max(0.0),
-            taffy::LengthPercentage::Percent(_) => 0.0,
-        })
-    });
+    let padding = padding_pixels(&styles, [6.0, 8.0, 6.0, 8.0], screen.0);
     let longest = tip
         .lines()
         .map(|line| line.chars().count())

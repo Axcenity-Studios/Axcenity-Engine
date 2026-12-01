@@ -5,23 +5,23 @@
 -- it). The enemies' behavior trees are in assets/ai (open them in the
 -- Behavior Tree tab), and Alarm.server.blocks.json turns an enemy red
 -- when it sees you.
-local CollectionService = game:GetService("CollectionService")
+local TagService = game:GetService("TagService")
 local Players = game:GetService("Players")
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local SharedStorage = game:GetService("SharedStorage")
 local RunService = game:GetService("RunService")
 local SaveService = game:GetService("SaveService")
 
 local DAMAGE_PER_SECOND = 40
 local CAUGHT_DISTANCE = 3.5
 
-local hero = workspace.Hero
+local hero = world.Hero
 local body = hero.Body
 local agent = hero.NavigationAgent
 local health = hero.Health
 local start = body.Position
-local goal = workspace.Goal
+local goal = world.Goal
 
-ReplicatedStorage.MoveTo.OnServerEvent:Connect(function(_player, position)
+SharedStorage.MoveTo.OnServerEvent:Connect(function(_player, position)
 	if typeof(position) == "Vector3" then
 		agent.Destination = position
 	end
@@ -34,7 +34,7 @@ local function showWins()
 	end
 end
 Players.PlayerAdded:Connect(showWins)
-ReplicatedStorage:WaitForChild("GameLoaded").Event:Connect(showWins)
+SharedStorage:WaitForChild("GameLoaded").Event:Connect(showWins)
 showWins()
 
 local function backToStart(status)
@@ -48,8 +48,8 @@ health.Died:Connect(function()
 	health.Health = health.MaxHealth
 end)
 
-RunService.Heartbeat:Connect(function(deltaTime)
-	for _, enemy in CollectionService:GetTagged("Enemy") do
+RunService.Update:Connect(function(deltaTime)
+	for _, enemy in TagService:GetTagged("Enemy") do
 		local offset = enemy.Body.Position - body.Position
 		if Vector3.new(offset.X, 0, offset.Z).Magnitude < CAUGHT_DISTANCE then
 			health:TakeDamage(DAMAGE_PER_SECOND * deltaTime, enemy)
