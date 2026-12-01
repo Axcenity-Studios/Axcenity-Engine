@@ -216,6 +216,15 @@ def main() -> int:
         if status not in {"Proposed", "Accepted", "Superseded", "Rejected"}:
             warnings.append(f"{rel}: adr_status should be Proposed, Accepted, Superseded or Rejected (is {status!r})")
 
+    # CONTRIBUTING.md's commands are CLAUDE.md's (EA09-02): an outside
+    # contributor runs what the project's own rules say to run.
+    contributing = repo / "CONTRIBUTING.md"
+    if contributing.exists():
+        rules = (repo / "CLAUDE.md").read_text(encoding="utf-8")
+        for command in re.findall(r"`(cargo [^`]+)`", contributing.read_text(encoding="utf-8")):
+            if command not in rules:
+                errors.append(f"CONTRIBUTING.md: `{command}` isn't in CLAUDE.md's Commands")
+
     for rel, sources in inbound.items():
         if not sources and Path(rel).name not in {"Home.md"}:
             warnings.append(f"{rel}: orphan (no page links to it)")
