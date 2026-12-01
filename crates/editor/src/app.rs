@@ -56,6 +56,7 @@ mod environment;
 mod files;
 mod find_in_scripts;
 mod floating;
+mod game_menu_kit;
 mod game_tests;
 mod game_window;
 mod graphics_benchmark;
@@ -669,6 +670,8 @@ struct RibbonClicks {
     insert_script: Option<ClassName>,
     /// UI ▸ Controls: the ready-made controls menu.
     insert_controls: bool,
+    /// UI ▸ Game Menu: the templates' game menu kit.
+    insert_game_menu: bool,
     import: bool,
     /// Model ▸ Constraints ▸ Weld.
     weld: bool,
