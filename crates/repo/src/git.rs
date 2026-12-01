@@ -21,12 +21,20 @@ use crate::secret::{Secret, redact};
 
 /// The environment variable the one-off credential helper reads.
 const TOKEN_VAR: &str = "AXCENITY_GIT_TOKEN";
+/// The host the token is for, which the helper checks Git asks about.
+const TOKEN_HOST_VAR: &str = "AXCENITY_GIT_TOKEN_HOST";
 
-/// The helper: answers Git's `get` with the token, ignores `store` and
-/// `erase` (the token is kept by [`crate::credentials`], not by this).
-/// Git runs helpers starting with `!` through its shell, Git for Windows
-/// included.
-const TOKEN_HELPER: &str = "!f() { test \"$1\" = get && printf 'username=x-access-token\\npassword=%s\\n' \"$AXCENITY_GIT_TOKEN\"; }; f";
+/// The helper: answers Git's `get` with the token, but only when Git asks
+/// for `https` on the token's own host (a remote elsewhere, or a redirect
+/// to another host, gets nothing: REM-P0-08); ignores `store` and `erase`
+/// (the token is kept by [`crate::credentials`], not by this). Git sends
+/// `key=value` lines on stdin. Git runs helpers starting with `!` through
+/// its shell, Git for Windows included.
+const TOKEN_HELPER: &str = "!f() { test \"$1\" = get || return 0; p=; h=; \
+    while IFS= read -r line; do case \"$line\" in protocol=*) p=\"${line#protocol=}\";; \
+    host=*) h=\"${line#host=}\";; esac; done; \
+    test \"$p\" = https && test -n \"$h\" && test \"$h\" = \"$AXCENITY_GIT_TOKEN_HOST\" && \
+    printf 'username=x-access-token\\npassword=%s\\n' \"$AXCENITY_GIT_TOKEN\"; }; f";
 
 /// How long a local command may take.
 const LOCAL_TIMEOUT: Duration = Duration::from_secs(60);
@@ -56,6 +64,16 @@ pub struct Invocation<'a> {
 /// Runs `git`. [`SystemRunner`] runs the real one.
 pub trait Runner: Send + Sync {
     fn run(&self, call: &Invocation) -> std::io::Result<Output>;
+
+    /// Whether it succeeded and its standard output as bytes, for output
+    /// that may not be text (a file's contents). By default, [`run`]'s
+    /// text.
+    ///
+    /// [`run`]: Runner::run
+    fn run_bytes(&self, call: &Invocation) -> std::io::Result<(bool, Vec<u8>)> {
+        self.run(call)
+            .map(|output| (output.success, output.stdout.into_bytes()))
+    }
 }
 
 /// Runs the `git` on the `PATH` (or the one given).
@@ -73,6 +91,24 @@ impl Default for SystemRunner {
 
 impl Runner for SystemRunner {
     fn run(&self, call: &Invocation) -> std::io::Result<Output> {
+        let (success, stdout, stderr) = self.run_raw(call)?;
+        Ok(Output {
+            success,
+            stdout: String::from_utf8_lossy(&stdout).into_owned(),
+            stderr,
+        })
+    }
+
+    fn run_bytes(&self, call: &Invocation) -> std::io::Result<(bool, Vec<u8>)> {
+        self.run_raw(call)
+            .map(|(success, stdout, _)| (success, stdout))
+    }
+}
+
+impl SystemRunner {
+    /// Runs `call`: whether it succeeded, its standard output as it came
+    /// and its standard error as text.
+    fn run_raw(&self, call: &Invocation) -> std::io::Result<(bool, Vec<u8>, String)> {
         let mut command = Command::new(&self.program);
         command
             .args(&call.args)
@@ -120,24 +156,33 @@ impl Runner for SystemRunner {
             std::thread::sleep(Duration::from_millis(10));
         };
         let stdout = out.join().unwrap_or_default();
-        let mut stderr = err.join().unwrap_or_default();
+        let mut stderr = String::from_utf8_lossy(&err.join().unwrap_or_default()).into_owned();
         if status.is_none() {
             stderr.push_str("\n(git took too long and was stopped)");
         }
-        Ok(Output {
-            success: status.is_some_and(|s| s.success()),
-            stdout,
-            stderr,
-        })
+        Ok((status.is_some_and(|s| s.success()), stdout, stderr))
     }
 }
 
-fn read_all(pipe: Option<&mut impl Read>) -> String {
+fn read_all(pipe: Option<&mut impl Read>) -> Vec<u8> {
     let mut bytes = Vec::new();
     if let Some(pipe) = pipe {
         let _ = pipe.read_to_end(&mut bytes);
     }
-    String::from_utf8_lossy(&bytes).into_owned()
+    bytes
+}
+
+/// `arg` (a remote, a URL, a branch or a revision someone typed or a file
+/// named), or an error if Git would read it as an option: a remote URL
+/// such as `--upload-pack=…` runs a program (REM-P0-08).
+fn not_an_option<'a>(what: &str, arg: &'a str) -> Result<&'a str, GitError> {
+    if arg.starts_with('-') {
+        Err(GitError::Failed(format!(
+            "{what} \"{arg}\" can't start with '-'"
+        )))
+    } else {
+        Ok(arg)
+    }
 }
 
 #[cfg(windows)]
@@ -281,6 +326,10 @@ impl Git {
             all.push("-c".into());
             all.push(format!("credential.helper={TOKEN_HELPER}"));
             env.push((TOKEN_VAR.to_owned(), token.clone()));
+            env.push((
+                TOKEN_HOST_VAR.to_owned(),
+                Secret::new(crate::credentials::GITHUB_HOST),
+            ));
         }
         all.extend(args.iter().map(|a| a.to_string()));
         let call = Invocation {
@@ -418,6 +467,8 @@ impl Git {
 
     /// Points remote `name` at `url`, adding it if there's none.
     pub fn set_remote(&self, dir: &Path, name: &str, url: &str) -> Result<(), GitError> {
+        not_an_option("a remote's name", name)?;
+        not_an_option("a remote's URL", url)?;
         if self.remote_url(dir, name).is_some() {
             self.ok(Some(dir), &["remote", "set-url", name, url])?;
         } else {
@@ -442,7 +493,8 @@ impl Git {
         dir: Option<&Path>,
         url: &str,
     ) -> Result<RemoteHead, GitError> {
-        let out = self.net(dir, &["ls-remote", "--symref", url, "HEAD"])?;
+        not_an_option("a remote", url)?;
+        let out = self.net(dir, &["ls-remote", "--symref", "--", url, "HEAD"])?;
         let mut branch = None;
         let mut any = false;
         for line in out.stdout.lines() {
@@ -455,7 +507,7 @@ impl Git {
         if !any {
             // An empty repository says nothing for HEAD; see if it has
             // any branch at all.
-            let heads = self.net(dir, &["ls-remote", "--heads", url])?;
+            let heads = self.net(dir, &["ls-remote", "--heads", "--", url])?;
             any = !heads.stdout.trim().is_empty();
         }
         Ok(RemoteHead {
@@ -471,8 +523,9 @@ impl Git {
         remote: &str,
         branch: &str,
     ) -> Result<Option<String>, GitError> {
+        not_an_option("a remote", remote)?;
         let reference = format!("refs/heads/{branch}");
-        let out = self.net(Some(dir), &["ls-remote", remote, &reference])?;
+        let out = self.net(Some(dir), &["ls-remote", "--", remote, &reference])?;
         Ok(out
             .stdout
             .lines()
@@ -483,8 +536,12 @@ impl Git {
 
     /// Fetches `branch` from `remote` into `refs/remotes/<remote>/<branch>`.
     pub fn fetch(&self, dir: &Path, remote: &str, branch: &str) -> Result<(), GitError> {
+        not_an_option("a remote", remote)?;
         let spec = format!("+refs/heads/{branch}:refs/remotes/{remote}/{branch}");
-        self.net(Some(dir), &["fetch", "--quiet", "--no-tags", remote, &spec])?;
+        self.net(
+            Some(dir),
+            &["fetch", "--quiet", "--no-tags", "--", remote, &spec],
+        )?;
         Ok(())
     }
 
@@ -555,10 +612,11 @@ impl Git {
     /// Pushes the checked-out commit to `remote`'s `branch` (never forced),
     /// whatever the local branch is called.
     pub fn push(&self, dir: &Path, remote: &str, branch: &str) -> Result<Pushed, GitError> {
+        not_an_option("a remote", remote)?;
         let spec = format!("HEAD:refs/heads/{branch}");
         match self.net(
             Some(dir),
-            &["push", "--quiet", "--porcelain", remote, &spec],
+            &["push", "--quiet", "--porcelain", "--", remote, &spec],
         ) {
             Ok(_) => Ok(Pushed::Done),
             Err(GitError::Failed(text))
@@ -640,6 +698,7 @@ impl Git {
     ) -> Result<(), GitError> {
         let name = format!("user.name={}", author.name);
         let email = format!("user.email={}", author.email);
+        not_an_option("a revision", theirs)?;
         let args = [
             "-c",
             &name,
@@ -711,7 +770,7 @@ impl Git {
         let dest = dest.to_string_lossy();
         let mut args = vec!["clone", "--quiet"];
         if let Some(branch) = branch {
-            args.extend(["--branch", branch]);
+            args.extend(["--branch", not_an_option("a branch", branch)?]);
         }
         args.extend(["--", url, &dest]);
         self.net(None, &args)?;
@@ -719,10 +778,18 @@ impl Git {
     }
 
     /// The file at `path` as it is in `rev`, or `None` if it isn't there.
+    /// Byte for byte: a model or an image comes back exactly.
     pub fn show(&self, dir: &Path, rev: &str, path: &str) -> Option<Vec<u8>> {
-        let spec = format!("{rev}:{path}");
-        let out = self.call(Some(dir), &["show", &spec], None, false).ok()?;
-        out.success.then(|| out.stdout.into_bytes())
+        not_an_option("a revision", rev).ok()?;
+        let call = Invocation {
+            dir: Some(dir),
+            args: vec!["show".to_owned(), format!("{rev}:{path}")],
+            env: Vec::new(),
+            stdin: None,
+            timeout: LOCAL_TIMEOUT,
+        };
+        let (success, bytes) = self.runner.run_bytes(&call).ok()?;
+        success.then_some(bytes)
     }
 
     /// Runs any other command that must succeed (used by sync steps here).
@@ -909,7 +976,10 @@ mod tests {
         assert!(args.iter().any(|a| a.starts_with("credential.helper=!")));
         assert_eq!(
             env,
-            &vec![(TOKEN_VAR.to_owned(), "gho_secrettoken123456".to_owned())]
+            &vec![
+                (TOKEN_VAR.to_owned(), "gho_secrettoken123456".to_owned()),
+                (TOKEN_HOST_VAR.to_owned(), "github.com".to_owned()),
+            ]
         );
         drop(calls);
         // Local commands don't get it at all.
@@ -917,6 +987,104 @@ mod tests {
         let calls = recorder.0.lock().unwrap();
         assert!(calls[1].1.is_empty());
         assert!(!calls[1].0.iter().any(|a| a.contains("credential")));
+    }
+
+    /// What the token helper prints when Git asks with `input`.
+    #[cfg(unix)]
+    fn helper_answer(verb: &str, input: &str) -> String {
+        let body = TOKEN_HELPER.strip_prefix('!').unwrap();
+        let mut child = Command::new("sh")
+            .args(["-c", &format!("{body} \"$@\""), "helper", verb])
+            .env(TOKEN_VAR, "gho_secrettoken123456")
+            .env(TOKEN_HOST_VAR, "github.com")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(input.as_bytes())
+            .unwrap();
+        let out = child.wait_with_output().unwrap();
+        String::from_utf8(out.stdout).unwrap()
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_token_goes_only_to_its_own_host_over_https() {
+        let answer = helper_answer("get", "protocol=https\nhost=github.com\n\n");
+        assert_eq!(
+            answer,
+            "username=x-access-token\npassword=gho_secrettoken123456\n"
+        );
+        for input in [
+            "protocol=https\nhost=evil.example\n\n",
+            "protocol=https\nhost=github.com.evil.example\n\n",
+            "protocol=http\nhost=github.com\n\n",
+            "protocol=https\n\n",
+        ] {
+            assert_eq!(helper_answer("get", input), "", "{input:?}");
+        }
+        assert_eq!(
+            helper_answer("store", "protocol=https\nhost=github.com\n\n"),
+            ""
+        );
+    }
+
+    #[test]
+    fn a_remote_or_revision_that_looks_like_an_option_never_reaches_git() {
+        let recorder = Arc::new(Recorder(Mutex::new(Vec::new())));
+        let git = Git::with_runner(recorder.clone());
+        let dir = Path::new(".");
+        let evil = "--upload-pack=touch /tmp/pwned";
+        assert!(git.fetch(dir, evil, "main").is_err());
+        assert!(git.push(dir, evil, "main").is_err());
+        assert!(git.remote_branch_sha(dir, evil, "main").is_err());
+        assert!(git.remote_default_branch(Some(dir), evil).is_err());
+        assert!(git.set_remote(dir, "origin", evil).is_err());
+        assert!(git.show(dir, "--output=/tmp/x", "a.txt").is_none());
+        assert!(recorder.0.lock().unwrap().is_empty(), "git never ran");
+
+        // Ordinary ones still run, after `--`.
+        let _ = git.fetch(dir, "origin", "main");
+        let calls = recorder.0.lock().unwrap();
+        let args = &calls[0].0;
+        let at = args.iter().position(|a| a == "--").unwrap();
+        assert_eq!(args[at + 1], "origin");
+    }
+
+    #[test]
+    fn show_gives_a_binary_file_back_byte_for_byte() {
+        let dir = std::env::temp_dir().join(format!("axcenity-git-show-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let git = Git::system();
+        if git.run(&dir, &["init", "--quiet"]).is_err() {
+            return; // No git here.
+        }
+        // Not UTF-8: a lossy read would turn these into U+FFFD.
+        let bytes: Vec<u8> = (0..=255u8).chain([0xff, 0xfe, 0x00, 0xc3]).collect();
+        std::fs::write(dir.join("model.glb"), &bytes).unwrap();
+        git.run(&dir, &["add", "model.glb"]).unwrap();
+        git.run(
+            &dir,
+            &[
+                "-c",
+                "user.name=T",
+                "-c",
+                "user.email=t@x",
+                "commit",
+                "--quiet",
+                "-m",
+                "m",
+            ],
+        )
+        .unwrap();
+        assert_eq!(git.show(&dir, "HEAD", "model.glb"), Some(bytes));
+        assert_eq!(git.show(&dir, "HEAD", "missing.glb"), None);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

@@ -49,7 +49,7 @@ If false, this billboard is not drawn.
 #### Size
 
 ```luau
-BillboardGui.Size: UDim2
+BillboardGui.Size: Span2
 ```
 
 The on-screen size, in scale of the viewport plus a pixel offset.
