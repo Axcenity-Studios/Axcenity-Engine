@@ -50,8 +50,8 @@ Write automated tests for your game in `tests/*.spec.lua`: describe what should 
 ```lua
 describe("The door", function()
 	it("opens when the button is pressed", function()
-		local door = Test.find("Workspace.House.Door")
-		Test.click(Test.find("Workspace.Menu.Open"))
+		local door = Test.find("World.House.Door")
+		Test.click(Test.find("World.Menu.Open"))
 		Test.step(1)
 		expect(door.CanCollide).toBe(false)
 	end)
@@ -67,5 +67,5 @@ Run them from **View > Panels > Tests** (Run all, a file, or one test), or from 
 - Anchor everything that doesn't need to move: anchored parts cost nothing in physics.
 - Use **Models** with levels of detail for detailed meshes (Asset Check and the LOD Inspector help), and keep textures to the size they're seen at.
 - Don't loop without `task.wait()`, and prefer events (`Touched`, `Changed`) to checking every frame.
-- Turn on **StreamingEnabled** on the Workspace for big worlds, so only what's near the player is loaded. This is newer and off to start (see [Multiplayer and networking](../reference/networking.md)).
+- Turn on **StreamingEnabled** on the World for big worlds, so only what's near the player is loaded. This is newer and off to start (see [Multiplayer and networking](../reference/networking.md)).
 - Lower the **graphics quality** in Settings to see whether the GPU is the limit.

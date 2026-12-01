@@ -315,7 +315,7 @@ pub(super) fn shown_value(field: &FieldSpec, value: &str) -> String {
             root: ObjectRoot::Gui,
             classes,
         } if value.is_empty() && (classes.is_empty() || classes.contains(&"ScreenGui")) => {
-            "(this ScreenGui)".to_owned()
+            "(this Screen)".to_owned()
         }
         _ if value.is_empty() => "(none)".to_owned(),
         _ => value.to_owned(),
@@ -366,7 +366,7 @@ fn field_control(
             })
             .map(|object| {
                 let shown = if object.path.is_empty() {
-                    "(this ScreenGui)".to_owned()
+                    "(this Screen)".to_owned()
                 } else {
                     object.path.clone()
                 };

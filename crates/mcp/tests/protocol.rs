@@ -275,7 +275,7 @@ async fn errors_are_tool_results_a_model_can_read() {
         .await;
     assert_eq!(
         text_of(&call),
-        "error bad_args: object_delete needs ids (a list of strings, like [\"17\",\"Workspace/Door\"])"
+        "error bad_args: object_delete needs ids (a list of strings, like [\"17\",\"World/Door\"])"
     );
     // An unknown tool is a protocol error.
     let call = client
