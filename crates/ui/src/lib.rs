@@ -46,7 +46,7 @@ pub use interact::{
     FOCUS_RING_COLOR, NavKey, SCROLL_DRAG_SLOP, TOOLTIP_DELAY, UiCursor, UiEvent, UiInput,
     UiInteraction, UiNavigated, UiScrolled, UiState,
 };
-pub use leaderboard::{LEADERSTATS, leaderboard_items};
+pub use leaderboard::{LEADERSTATS, SCOREBOARD, leaderboard_items};
 pub use loading::LoadingGui;
 pub use overlay::{OverlayView, overlay_items};
 use paint::*;
@@ -1735,7 +1735,7 @@ fn layout_billboards(
             continue;
         };
         let offset = instance
-            .property("StudsOffset")
+            .property("UnitsOffset")
             .and_then(Value::as_vector3)
             .unwrap_or(axcenity_core::Vector3::new(0.0, 0.0, 0.0));
         let anchor = Vec3::new(
