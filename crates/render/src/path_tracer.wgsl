@@ -13,6 +13,11 @@
 //   shadow (next event estimation);
 // - bounces on in a random direction, more often near the surface's normal
 //   (cosine weighted, a matte surface's own spread), carrying its color;
+// - on a thin surface that lets light through (a leaf's translucency, in
+//   its glow's w), also takes the sun and lamps on its far side and may
+//   bounce on through it, as ray traced GI's `gi_light_at` and the lit
+//   view's `through_thin` let it through: what passes isn't also
+//   reflected (`PT_THROUGH_LOSS`);
 // - after two bounces it may stop, more likely the darker the path has
 //   become (Russian roulette), so dark paths cost less.
 //
@@ -23,7 +28,9 @@
 // Surfaces are matte (Lambert), each item a single color (its color times
 // its texture's average, `SurfaceRaw` in renderer/ray_tracing.rs) with its
 // own normals between corners. See-through items, water, fog and the flat
-// ambient light are left out.
+// ambient light are left out. Before 2026-12-01 light didn't pass through
+// leaves either, so a forest's reference shade came out darker than the
+// lit view's.
 //
 // Compiled after `sky.wgsl`, `fog.wgsl`, `clouds.wgsl` and `lighting.wgsl`
 // (for the frame's uniform, lamps and sky; only those of the frame's
@@ -42,6 +49,10 @@ const PT_FAR: f32 = 100000.0;
 // The brightest one path may bring back, so a rare bright bounce doesn't
 // leave a speck for hundreds of frames.
 const PT_BRIGHTEST: f32 = 64.0;
+// How much less a thin surface reflects for each part of light it lets
+// through (shader.wgsl's `LEAF_REFLECTION_LOSS`, ray_gi.wgsl's
+// `GI_THROUGH_LOSS`).
+const PT_THROUGH_LOSS: f32 = 0.6;
 // A slot whose mesh's normals aren't copied yet.
 const PT_NO_NORMALS: u32 = 0xffffffffu;
 
@@ -58,7 +69,7 @@ struct PathTrace {
 @group(1) @binding(0) var ray_scene: acceleration_structure;
 @group(1) @binding(1) var<uniform> pt: PathTrace;
 // Two a TLAS slot (`SurfaceRaw`): rgb its color and w 1 for a cut-out,
-// then rgb its glow, both linear.
+// then rgb its glow, both linear, and w how much light passes through it.
 @group(1) @binding(2) var<storage, read> pt_surfaces: array<vec4<f32>>;
 // Each TLAS slot's item (`SlotRaw`): the three columns of its
 // world-to-object matrix (as bits), with its mesh's first triangle in
@@ -230,11 +241,24 @@ fn pt_path(uv: vec2<f32>) -> vec3<f32> {
         }
         let surface = 2u * pt_slot(hit);
         let color = pt_surfaces[surface].rgb;
-        let glow = pt_surfaces[surface + 1u].rgb;
-        let n = pt_normal(hit, direction);
+        let shine = pt_surfaces[surface + 1u];
+        let glow = shine.rgb;
+        let through = clamp(shine.w, 0.0, 1.0);
+        var n = pt_normal(hit, direction);
         let position = origin + direction * hit.t;
-        light += throughput * (glow + color * pt_direct(position, n));
-        throughput *= color;
+        // A leaf: reflects less, and takes the light on its far side too.
+        let kept = 1.0 - PT_THROUGH_LOSS * through;
+        var direct = pt_direct(position, n) * kept;
+        if through > 0.0 {
+            direct += pt_direct(position, -n) * through;
+        }
+        light += throughput * (glow + color * direct);
+        // Bounces on through it as often as its share of what goes on.
+        let carried = kept + through;
+        throughput *= color * carried;
+        if pt_random() * carried < through {
+            n = -n;
+        }
         if bounce >= 2u {
             let keep = clamp(max(throughput.r, max(throughput.g, throughput.b)), 0.05, 0.95);
             if pt_random() >= keep {

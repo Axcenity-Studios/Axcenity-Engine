@@ -301,6 +301,153 @@ mod path_traced {
         renderer.read_pixels()
     }
 
+    /// A 16 x 16 alpha checkerboard (half cut out), white.
+    struct Checker {
+        key: u64,
+        rgba: Vec<u8>,
+    }
+
+    impl Checker {
+        fn new(key: u64) -> Self {
+            let mut rgba = Vec::new();
+            for y in 0..16 {
+                for x in 0..16 {
+                    let alpha = if (x / 2 + y / 2) % 2 == 0 { 255 } else { 0 };
+                    rgba.extend_from_slice(&[255, 255, 255, alpha]);
+                }
+            }
+            Self { key, rgba }
+        }
+    }
+
+    impl crate::TextureSource for Checker {
+        fn key(&self) -> u64 {
+            self.key
+        }
+        fn size(&self) -> (u32, u32) {
+            (16, 16)
+        }
+        fn rgba(&self) -> &[u8] {
+            &self.rgba
+        }
+    }
+
+    /// A grey floor under a green roof of leaves half cut out (letting
+    /// `through` of the light behind them through), seen from under it, lit
+    /// by the sun and the sky (no flat ambient light). The roof is as thin
+    /// as a leaf's card, so a ray lifted off it is past its far side.
+    fn under_a_leaf_roof(through: f32) -> DrawList {
+        let block = |size: Vec3, at: Vec3, color: [f32; 3]| DrawItem {
+            transform: Mat4::from_scale_rotation_translation(size, glam::Quat::IDENTITY, at),
+            material: crate::Material {
+                base_color: color,
+                roughness: 1.0,
+                ..crate::Material::default()
+            },
+            ..item(Shape::Block, Vec3::ZERO, 1.0)
+        };
+        let floor = block(
+            Vec3::new(80.0, 1.0, 80.0),
+            Vec3::new(0.0, -0.5, 0.0),
+            [0.4; 3],
+        );
+        let mut roof = block(
+            Vec3::new(60.0, 0.002, 60.0),
+            Vec3::new(0.0, 8.0, 0.0),
+            [0.2, 0.5, 0.1],
+        );
+        roof.material.alpha_cutoff = 0.5;
+        roof.material.translucency = through;
+        roof.material.uv_scale = [8.0, 8.0];
+        roof.material.double_sided = true;
+        roof.material.base_color_texture = Some(std::sync::Arc::new(Checker::new(77)));
+        let mut list = list_of(vec![floor, roof]);
+        list.camera = Camera {
+            position: Vec3::new(0.0, 3.0, 4.0),
+            look_at: Vec3::new(0.0, 0.0, -2.0),
+            fov_y_degrees: 50.0,
+        };
+        list.sky = crate::Sky::default();
+        list.sun.direction = Vec3::new(0.3, 1.0, 0.2).normalize();
+        list.sun.intensity = 3.0;
+        list.ambient.intensity = 0.0;
+        list
+    }
+
+    /// The mean linear brightness (r, g, b) of the picture's lower half.
+    fn lower_mean(pixels: &[u8]) -> [f32; 3] {
+        let mut sum = [0.0f32; 3];
+        let mut count = 0.0;
+        for y in 32..64 {
+            for x in 0..64 {
+                let at = (y * 64 + x) * 4;
+                let rgb =
+                    [pixels[at], pixels[at + 1], pixels[at + 2]].map(|c| f32::from(c) / 255.0);
+                let linear = linear_color(rgb);
+                sum[0] += linear.x;
+                sum[1] += linear.y;
+                sum[2] += linear.z;
+                count += 1.0;
+            }
+        }
+        sum.map(|s| s / count)
+    }
+
+    /// Ray traced GI brings about the light the path tracer finds under a
+    /// roof of leaves, lit by the sun through its holes and by the sky: it
+    /// doesn't lose the light that bounces about under a canopy (Overgrown
+    /// Street's forest shade, 2026-12-01). Measured on lavapipe: GI about
+    /// 11% above the path tracer, which has no specular light.
+    #[test]
+    fn gi_under_a_roof_of_leaves_comes_close_to_the_path_traced_light() {
+        let Some((device, queue)) = ray_test_device() else {
+            return skipped();
+        };
+        let list = under_a_leaf_roof(0.0);
+        let mut renderer = TextureRenderer::new(&device, &queue, 64, 64);
+        renderer.set_graphics(&crate::GraphicsSettings {
+            ray_traced_global_illumination: Some(crate::RayTracedGlobalIllumination::Medium),
+            anti_aliasing: Some(crate::AntiAliasing::Off),
+            ..crate::GraphicsSettings::default()
+        });
+        let gi = lower_mean(&traced(&mut renderer, &list, 60));
+        renderer.set_debug_view(Some(DebugView::PathTraced));
+        let paths = lower_mean(&traced(&mut renderer, &list, 128));
+        for channel in 0..3 {
+            let ratio = gi[channel] / paths[channel];
+            assert!(
+                (0.85..1.35).contains(&ratio),
+                "GI {gi:?} against paths {paths:?}: channel {channel} at {ratio}"
+            );
+        }
+    }
+
+    /// Light passes through leaves for the path tracer too, so it stays a
+    /// fair reference for a forest's shade: a roof of leaves that lets light
+    /// through leaves the floor under it brighter, and greener.
+    #[test]
+    fn paths_pass_through_leaves_that_let_light_through() {
+        let Some((device, queue)) = ray_test_device() else {
+            return skipped();
+        };
+        let shade = |through: f32| {
+            let mut renderer = TextureRenderer::new(&device, &queue, 64, 64);
+            renderer.set_debug_view(Some(DebugView::PathTraced));
+            lower_mean(&traced(&mut renderer, &under_a_leaf_roof(through), 64))
+        };
+        let opaque = shade(0.0);
+        let leaves = shade(0.6);
+        let added = [0, 1, 2].map(|i| leaves[i] - opaque[i]);
+        assert!(
+            added[1] > 0.1 * opaque[1],
+            "brighter: {leaves:?} vs {opaque:?}"
+        );
+        assert!(
+            added[1] > added[0] && added[1] > added[2],
+            "greener: {added:?}"
+        );
+    }
+
     #[test]
     fn the_view_shades_by_each_surfaces_own_normals() {
         let Some((device, queue)) = ray_test_device() else {
