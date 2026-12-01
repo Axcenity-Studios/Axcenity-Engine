@@ -168,16 +168,11 @@ pub fn leaderboard_items(
     let opacity = css_number(&board_styles, "opacity")
         .unwrap_or(1.0)
         .clamp(0.0, 1.0);
-    let padding = css_box_values(&board_styles, "padding").map_or([8.0; 4], |sides| {
-        sides.map(|side| match side {
-            taffy::LengthPercentage::Length(pixels) => pixels.max(0.0),
-            taffy::LengthPercentage::Percent(_) => 0.0,
-        })
-    });
+    let padding = padding_pixels(&board_styles, [8.0; 4], width as f32);
     let font_size = pixels(&board_styles, "font-size", 14.0).max(1.0) * scale;
     let header_size = pixels(&header_styles, "font-size", 13.0).max(1.0) * scale;
-    let top = pixels(&board_styles, "margin-top", 16.0);
-    let right = pixels(&board_styles, "margin-right", 16.0);
+    let top = margin_pixels(&board_styles, "margin-top", 16.0, width);
+    let right = margin_pixels(&board_styles, "margin-right", 16.0, width);
     let gap = COLUMN_GAP * scale;
 
     let row_styles: Vec<ResolvedStyles> = rows
