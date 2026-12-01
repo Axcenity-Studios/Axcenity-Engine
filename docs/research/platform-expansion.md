@@ -1,5 +1,7 @@
 # Platform expansion (R20): research
 
+> **Superseded for Android, iOS and VR by the cross-platform expansion initiative (AXP, 2026-11-30):** [cross-platform-expansion/README.md](cross-platform-expansion/README.md) assesses the repository with measurements and plans the phases. This file stays as the record of R20 and for the web, consoles and advanced simulation, which AXP doesn't cover.
+
 This covers roadmap item R20, section 8 (Phase 5) of [competitive-development-roadmap.md](competitive-development-roadmap.md). It is **research only**. The [development policy](../development-policy.md) puts desktop first and defers mobile and web until the desktop engine is reliable, so this document builds nothing. It records what each target would need from the engine as it is today, what blocks it, and the smallest first step for when Paul decides to go.
 
 Claims about third-party crates are from their documentation as of late 2026 and are marked **[check]** where a spike must confirm them before any work starts.
