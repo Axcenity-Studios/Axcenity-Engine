@@ -1,6 +1,7 @@
 //! Engineering audit EA07-14: a burst of changes bigger than a channel
-//! holds goes in parts that wait for room, and a world too big to send
-//! refuses the player with a reason, instead of renet dropping everyone.
+//! holds goes in parts that wait for room, a big world's join snapshot
+//! goes in parts, and a world too big to send refuses the player with a
+//! reason, instead of renet dropping everyone.
 
 use axcenity_core::{ClassName, Value};
 use axcenity_script::ScriptRuntime;
@@ -116,15 +117,47 @@ end)
 }
 
 #[test]
-fn a_world_too_big_to_send_at_once_refuses_the_player_with_a_reason() {
-    // 6,000 parts with 1 KB each: a snapshot over the 5 MB channel.
-    let note = "x".repeat(1024);
-    let (mut server, first) = server_with(6_000, &note, "");
+fn a_60_000_part_world_over_the_channel_is_joined_in_parts() {
+    // 60,000 parts with 100 bytes each: a snapshot of about 9 MB.
+    let note = "x".repeat(100);
+    let (mut server, first) = server_with(60_000, &note, "");
+    let mut players = vec![crate::replication_tests::player(first, 101.0)];
+    let workspace = server.world.workspace();
+    let all = server.world.get(workspace).unwrap().children().len();
+    let has = |player: &Device| player.world.get(workspace).unwrap().children().len();
+    // The castle the device loaded has only the Gate until the snapshot
+    // comes, whole.
+    let mut frames_taken = 0;
+    while has(&players[0]) == 1 {
+        assert!(frames_taken < 600, "{:?}", players[0].output);
+        frames(&mut server, &mut players, 1);
+        frames_taken += 1;
+    }
+    assert_eq!(has(&players[0]), all, "the whole world at once");
+    assert!(players[0].network.is_joined());
+    let replica = &players[0].world;
+    let last = server.world.find_first_child(workspace, "P60000").unwrap();
+    assert_eq!(
+        replica.get(last).unwrap().attribute("Note"),
+        Some(&Value::String(note))
+    );
+    assert!(
+        players[0].said("Joined \"Castle\" as Player."),
+        "{:?}",
+        players[0].output
+    );
+}
+
+#[test]
+fn a_world_too_big_to_send_refuses_the_player_with_a_reason() {
+    // 1,000 parts with 50 KB each: a snapshot over the 48 MB most.
+    let note = "x".repeat(50 * 1024);
+    let (mut server, first) = server_with(1_000, &note, "");
     let mut players = vec![crate::replication_tests::player(first, 101.0)];
     frames(&mut server, &mut players, 30);
     assert!(
         players[0].output.iter().any(|line| line
-            == "warning: This game's world is too big to send at once (6.0 MB). Its maker can turn on StreamingEnabled."),
+            == "warning: This game's world is too big to send (48.9 MB). Its maker can turn on StreamingEnabled."),
         "{:?}",
         players[0].output
     );
