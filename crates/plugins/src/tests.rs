@@ -389,8 +389,8 @@ fn drawings_stay_until_removed_and_the_host_hears_only_of_changes() {
         "draw",
         MANIFEST,
         "local line = plugin:DrawLine(Vector3.new(0, 0, 0), Vector3.new(0, 5, 0))\n\
-         plugin:DrawBox(CFrame.new(1, 2, 3) * CFrame.Angles(0, math.rad(90), 0), Vector3.new(2, -4, 6),\n\
-         \t{ Color = Color3.new(0, 1, 0), Thickness = 99 })\n\
+         plugin:DrawBox(Transform.new(1, 2, 3) * Transform.Angles(0, math.rad(90), 0), Vector3.new(2, -4, 6),\n\
+         \t{ Color = Color.new(0, 1, 0), Thickness = 99 })\n\
          plugin:DrawBox(Vector3.new(0, 1, 0), Vector3.new(1, 1, 1))\n\
          plugin:DrawSphere(Vector3.new(0, 0, 0), -3)\n\
          plugin:DrawText(Vector3.new(0, 4, 0), 'Spawn', { Thickness = 20 })\n\
@@ -398,7 +398,7 @@ fn drawings_stay_until_removed_and_the_host_hears_only_of_changes() {
          print(pcall(plugin.DrawLine, plugin, Vector3.new(0, 0, 0), Vector3.new(0 / 0, 0, 0)))\n\
          local button = plugin:CreateToolbar('Draw'):CreateButton('Clear')\n\
          button.Click:Connect(function()\n\
-         \tline:SetColor(Color3.new(1, 0, 0))\n\
+         \tline:SetColor(Color.new(1, 0, 0))\n\
          \tline:Remove()\n\
          \tline:Remove()\n\
          end)\n\
@@ -476,7 +476,7 @@ fn a_handle_moves_where_it_is_dragged_and_fires_its_events() {
         "handles",
         MANIFEST,
         "local free = plugin:CreateHandle(Vector3.new(0, 1, 0))\n\
-         local slide = plugin:CreateHandle(Vector3.new(0, 0, 0), { Axis = Vector3.new(0, 2, 0), Size = 100, Color = Color3.new(0, 0, 1) })\n\
+         local slide = plugin:CreateHandle(Vector3.new(0, 0, 0), { Axis = Vector3.new(0, 2, 0), Size = 100, Color = Color.new(0, 0, 1) })\n\
          free.Dragged:Connect(function(at) print('dragged', at) end)\n\
          free.DragEnded:Connect(function(at) print('ended', at, free.Position) end)\n\
          slide.Dragged:Connect(function(at) slide.Position = at + Vector3.new(1, 0, 0) end)\n\
@@ -703,7 +703,7 @@ fn the_definitions_name_the_whole_plugin_api() {
         "Button1Down: PluginSignal",
         "Button1Up: PluginSignal",
         "Move: PluginSignal",
-        "Hit: CFrame",
+        "Hit: Transform",
         "Target: Instance?",
         "Connected: boolean",
         "function DrawLine(",

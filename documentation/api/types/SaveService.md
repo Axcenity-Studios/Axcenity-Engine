@@ -54,7 +54,7 @@ Deletes save slot `slot` if it exists. Returns true if a saved file was removed,
 SaveService:SetPlayerData(name: string, value: any): ()
 ```
 
-Keeps `value` for the player under `name`, such as `SaveService:SetPlayerData("Coins", 10)`: a boolean, number, string, Vector3, Vector2, Color3, UDim2 or EnumItem. nil removes it. Saved in slots and captured at checkpoints.
+Keeps `value` for the player under `name`, such as `SaveService:SetPlayerData("Coins", 10)`: a boolean, number, string, Vector3, Vector2, Color, Span2 or EnumItem. nil removes it. Saved in slots and captured at checkpoints.
 
 ```lua
 local SaveService = game:GetService("SaveService")
