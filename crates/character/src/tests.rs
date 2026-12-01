@@ -916,6 +916,47 @@ fn the_wheel_zooms_the_third_person_camera_between_its_limits() {
 }
 
 #[test]
+fn a_wall_behind_the_character_holds_the_camera_in_front_of_it() {
+    // EA05-03: a wall whose face is 3 units behind (+Z) a character whose
+    // camera wants to be 10 units back.
+    let (mut world, controller, _) = standing();
+    set(&mut world, controller, "CameraDistance", 10.0);
+    let wall = solid(
+        &mut world,
+        PartType::Block,
+        Vector3::new(40.0, 40.0, 1.0),
+        Vector3::new(0.0, 10.0, 3.5),
+    );
+    let mut controllers = Controllers::default();
+    run(&mut world, &mut controllers, MoveInput::default(), 1);
+    let held = controllers.view(&world).unwrap().position;
+    assert!(held.z <= 3.0 - 0.2, "the camera is in the wall: {held:?}");
+    assert!(held.z > 2.0, "it stays as far back as it can: {held:?}");
+    // Turned to look along the wall, nothing is in the way.
+    let along = MoveInput {
+        look_dx: 523.6, // 90° at the default sensitivity
+        ..MoveInput::default()
+    };
+    run(&mut world, &mut controllers, along, 1);
+    run(&mut world, &mut controllers, MoveInput::default(), 30);
+    assert!((zoomed(&world, &controllers) - 10.0).abs() < 1e-3);
+
+    // Facing the wall again it's pulled in at once; with the wall gone it
+    // eases back out to the whole distance within half a second.
+    let back = MoveInput {
+        look_dx: -523.6,
+        ..MoveInput::default()
+    };
+    run(&mut world, &mut controllers, back, 1);
+    assert!(controllers.view(&world).unwrap().position.z <= 2.8);
+    world.destroy(wall).unwrap();
+    run(&mut world, &mut controllers, MoveInput::default(), 1);
+    assert!(zoomed(&world, &controllers) < 10.0, "it eases, not jumps");
+    run(&mut world, &mut controllers, MoveInput::default(), 29);
+    assert!((zoomed(&world, &controllers) - 10.0).abs() < 1e-3);
+}
+
+#[test]
 fn zoomed_in_to_the_eyes_the_character_turns_with_the_camera_at_once() {
     let (mut world, controller, body) = standing();
     set(&mut world, controller, "CameraDistance", 0.5);
