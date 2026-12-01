@@ -3,14 +3,14 @@
   "workspace": {
     "children": [
       {
-        "class": "ScreenGui",
+        "class": "Screen",
         "name": "Menu",
         "properties": {
           "Enabled": true
         },
         "children": [
           {
-            "class": "Frame",
+            "class": "Panel",
             "name": "Panel",
             "properties": {
               "Class": "menu",
@@ -19,7 +19,7 @@
             },
             "children": [
               {
-                "class": "TextLabel",
+                "class": "Label",
                 "name": "Title",
                 "properties": {
                   "Class": "title",
@@ -30,7 +30,7 @@
                 "children": []
               },
               {
-                "class": "TextButton",
+                "class": "Button",
                 "name": "PlayButton",
                 "properties": {
                   "Text": "Play",
@@ -40,7 +40,7 @@
                 "children": []
               },
               {
-                "class": "TextButton",
+                "class": "Button",
                 "name": "LanguageButton",
                 "properties": {
                   "Text": "Language: English",
@@ -50,7 +50,7 @@
                 "children": []
               },
               {
-                "class": "TextButton",
+                "class": "Button",
                 "name": "EnglishButton",
                 "properties": {
                   "Text": "Back to English",
@@ -60,7 +60,7 @@
                 "children": []
               },
               {
-                "class": "TextLabel",
+                "class": "Label",
                 "name": "Hint",
                 "properties": {
                   "Id": "hint",
