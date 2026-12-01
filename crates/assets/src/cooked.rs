@@ -138,7 +138,7 @@ impl SourceStamp {
     }
 }
 
-fn modified_nanos(meta: &fs::Metadata) -> u64 {
+pub(crate) fn modified_nanos(meta: &fs::Metadata) -> u64 {
     meta.modified()
         .ok()
         .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
