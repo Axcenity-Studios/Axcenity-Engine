@@ -3203,6 +3203,63 @@ end)
     assert_eq!(world.get(bank).unwrap().children().len(), 1);
 }
 
+/// Every comment block's text in `blocks`, all the way down, in order.
+fn comment_texts(blocks: &[Block]) -> Vec<String> {
+    let mut texts = Vec::new();
+    for block in blocks {
+        if let BlockKind::Comment { text } = &block.kind {
+            texts.push(text.clone());
+        }
+        for body in block.kind.bodies() {
+            texts.extend(comment_texts(body));
+        }
+    }
+    texts
+}
+
+#[test]
+fn comment_blocks_become_lua_comments_and_come_back_as_comment_blocks() {
+    let note = |text: &str| BlockKind::Comment {
+        text: text.to_owned(),
+    };
+    let mut after_print = block(4, note("-- says hi"));
+    after_print.chained = true;
+    let started = block(
+        1,
+        BlockKind::WhenStarted {
+            body: vec![
+                block(2, note("-- Opens the door")),
+                block(3, BlockKind::Print { value: text("hi") }),
+                after_print,
+                // Typed without the `--`, or left empty: still a comment.
+                block(5, note("no marker")),
+                block(6, note("")),
+            ],
+        },
+    );
+    let lua = translate(&script(vec![started])).unwrap().source;
+    for line in [
+        "-- Opens the door",
+        "print(\"hi\") -- says hi",
+        "-- no marker",
+    ] {
+        assert!(
+            lua.lines().any(|typed| typed.trim() == line),
+            "{line}:\n{lua}"
+        );
+    }
+    assert!(lua.lines().any(|typed| typed.trim() == "--"), "{lua}");
+
+    // Typed comments, on their own line or after code, are comment blocks;
+    // lines of comment one under another are one block.
+    let back = from_lua(&lua).unwrap();
+    assert_eq!(
+        comment_texts(&back.blocks),
+        ["-- Opens the door", "-- says hi", "-- no marker\n--"]
+    );
+    assert_eq!(translate(&back).unwrap().source, lua);
+}
+
 #[test]
 fn typed_lua_becomes_blocks_in_the_order_it_was_typed() {
     let typed = "\

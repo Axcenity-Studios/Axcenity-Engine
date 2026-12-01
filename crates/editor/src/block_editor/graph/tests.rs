@@ -600,6 +600,44 @@ fn block_where(script: &BlockScript, pick: impl Fn(&BlockKind) -> bool) -> u64 {
     found.expect("no such block")
 }
 
+/// The Graph view's add menu offers the comment block too, as a
+/// "Comment" node whose note is a field on it.
+#[test]
+fn the_graph_menu_offers_a_comment_node() {
+    let script = BlockScript::default();
+    let context = BlockContext {
+        key: "comment menu test",
+        client: false,
+        highlighted: None,
+        objects: &[],
+    };
+    let items = menu_items(&script, None, &context, &[]);
+    let comment = items
+        .iter()
+        .find(|item| matches!(&item.item, PaletteItem::Block(kind) if matches!(**kind, BlockKind::Comment { .. })))
+        .expect("the add menu should offer a comment");
+    assert!(comment.display_title.contains("Comment"));
+
+    let mut kind = BlockKind::Comment {
+        text: "-- A note".to_owned(),
+    };
+    let parts = block_parts(&mut kind, &[]);
+    let layout = block_layout(
+        &BlockKind::Comment {
+            text: String::new(),
+        },
+        1,
+        &parts,
+        &HashMap::new(),
+    );
+    assert!(
+        layout
+            .left
+            .iter()
+            .any(|item| matches!(item, Item::Field { name: "Text", .. }))
+    );
+}
+
 #[test]
 fn a_typed_script_is_a_graph_of_real_nodes_and_wires() {
     let mut script = axcenity_blocks::from_lua(TYPED).unwrap();
