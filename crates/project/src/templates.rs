@@ -275,8 +275,8 @@ pub(super) const GROUND_WORLD: &str = r#"{
         }
       },
       {
-        "class": "SpawnLocation",
-        "name": "SpawnLocation",
+        "class": "SpawnPoint",
+        "name": "SpawnPoint",
         "properties": {
           "Position": [0, 0.5, 0],
           "Size": [6, 1, 6],
