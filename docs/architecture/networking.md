@@ -26,6 +26,7 @@ The joining player's first message, on the reliable channel as JSON, is `Hello`:
 
 | Check | The player's `ConnectionFailed` reason | The host's log |
 |---|---|---|
+| Bounds, first (`handshake::check_bounds`, EA07-7; the token port checks the password's too) | "That name is too long: 32 characters at most.", "That password is too long: 128 bytes at most." or "The join request is too big." (over 4 KiB) | "refused a player whose name has 40 characters", … |
 | Network protocol | "The server uses network protocol 1 and you use 2: play the game with the same Axcenity version." | "refused a player using network protocol 2; …" |
 | Class defaults (`handshake::class_defaults`, a fingerprint of every class's default properties; replicas are sent only what differs from them) | "The server's Axcenity makes Instances with other defaults than yours: play the game with the same Axcenity version." | "refused a player whose Axcenity has other class defaults" |
 | Game | "The server runs "Castle", not "Keep"." | "refused a player of another game, …" |
@@ -35,7 +36,7 @@ The joining player's first message, on the reliable channel as JSON, is `Hello`:
 
 A refused connection stays open for a second, so the reason arrives, then closes. A connection that says nothing for 10 seconds is closed. A player who hears nothing back for 10 seconds gives up ("The server didn't answer the join request."). Netcode's own failures become reasons too: "No game answered at …", "The connection timed out…", "The server is full." and "The server closed the connection."
 
-Accepted, the player gets `Welcome`: their id (a listen server's own player is 1), name, made unique (a second `Player` is `Player2`), display name (the name they asked for) and user id, everyone already in, and a rejoin key (`rejoin`: 64 random bits from `ring`, never 0) for coming back after a lost connection ([Reconnecting](#reconnecting)). `Joined` and `Left` keep every roster the same. `Hello` and `Refused` must stay readable by later engines; raise `PROTOCOL_VERSION` when a message changes.
+Accepted, the player gets `Welcome`: their id (a listen server's own player is 1), name, cleaned (`handshake::clean_name` drops control, zero-width and right-to-left characters, so a name can't forge a log line or pass for another's: `Bo\u{200B}b` beside `Bob` is `Bob2`) and made unique (a second `Player` is `Player2`), display name (the name they asked for) and user id, everyone already in, and a rejoin key (`rejoin`: 64 random bits from `ring`, never 0) for coming back after a lost connection ([Reconnecting](#reconnecting)). `Joined` and `Left` keep every roster the same. `Hello` and `Refused` must stay readable by later engines; raise `PROTOCOL_VERSION` when a message changes.
 
 ## Players
 
