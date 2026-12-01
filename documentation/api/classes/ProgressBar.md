@@ -214,7 +214,7 @@ Fires each time Value changes, from the pointer or a script, with the new Value.
 ProgressBar.MouseEnter: Signal
 ```
 
-Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; LocalScripts only.
+Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; ClientScripts only.
 
 #### MouseLeave
 
@@ -222,7 +222,7 @@ Fires when the pointer comes onto this element: the topmost visible, interactabl
 ProgressBar.MouseLeave: Signal
 ```
 
-Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; LocalScripts only.
+Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; ClientScripts only.
 
 ### Functions
 
@@ -251,10 +251,10 @@ loading.Visible = false
 ProgressBar:Bind(instance: Instance, property: string, maxProperty: string?): ()
 ```
 
-Makes the bar show a number property of `instance` and keep showing it as it changes, and with `maxProperty` take its MaxValue from another: `bar:Bind(humanoid, "Health", "MaxHealth")`, `bar:Bind(player.leaderstats.XP, "Value")`. It stops following whatever it followed before.
+Makes the bar show a number property of `instance` and keep showing it as it changes, and with `maxProperty` take its MaxValue from another: `bar:Bind(humanoid, "Health", "MaxHealth")`, `bar:Bind(player.scoreboard.XP, "Value")`. It stops following whatever it followed before.
 
 ```lua
-local humanoid = game.Players.LocalPlayer.Character:WaitForChild("Humanoid")
+local humanoid = game.Players.LocalPlayer.Character:WaitForChild("Avatar")
 script.Parent.HealthBar:Bind(humanoid, "Health", "MaxHealth")
 ```
 
