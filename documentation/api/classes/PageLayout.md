@@ -1,5 +1,5 @@
 ---
-description: "Shows one child Frame at a time, chosen by CurrentPage (the Frame's Name)."
+description: "Shows one child Panel at a time, chosen by CurrentPage (the Panel's Name)."
 ---
 
 # PageLayout
@@ -8,7 +8,7 @@ description: "Shows one child Frame at a time, chosen by CurrentPage (the Frame'
 Instance.new("PageLayout")
 ```
 
-Shows one child Frame at a time, chosen by CurrentPage (the Frame's Name). Other children, such as a title, stay visible.
+Shows one child Panel at a time, chosen by CurrentPage (the Panel's Name). Other children, such as a title, stay visible.
 
 It also has every member of [Instance](Instance.md).
 
@@ -33,7 +33,7 @@ The CSS identifier used to style this UI Instance.
 #### Position
 
 ```luau
-PageLayout.Position: UDim2
+PageLayout.Position: Span2
 ```
 
 The top-left position relative to the parent, in scale and pixel offsets.
@@ -41,15 +41,15 @@ The top-left position relative to the parent, in scale and pixel offsets.
 #### Size
 
 ```luau
-PageLayout.Size: UDim2
+PageLayout.Size: Span2
 ```
 
 The size relative to the parent, in scale and pixel offsets.
 
-#### BackgroundColor3
+#### BackgroundColor
 
 ```luau
-PageLayout.BackgroundColor3: Color3
+PageLayout.BackgroundColor: Color
 ```
 
 The layout's background color.
@@ -108,7 +108,7 @@ Degrees clockwise: it and everything in it are drawn turned around its middle, a
 PageLayout.CurrentPage: string
 ```
 
-The Name of the child Frame to show. Empty shows the first child Frame. A name that matches no Frame is rejected and the current page stays.
+The Name of the child Panel to show. Empty shows the first child Panel. A name that matches no Panel is rejected and the current page stays.
 
 #### Selectable
 

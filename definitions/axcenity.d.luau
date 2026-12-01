@@ -43,7 +43,7 @@ declare extern type Vector3 with
 	function Ceil(self): Vector3
 end
 
---- A point or size on the screen, in pixels, such as a ScrollingFrame's CanvasPosition.
+--- A point or size on the screen, in pixels, such as a ScrollPanel's CanvasPosition.
 declare extern type Vector2 with
 	--- Across, in pixels.
 	X: number
@@ -77,7 +77,7 @@ declare extern type Vector2 with
 end
 
 --- A color, with each channel from 0 to 1.
-declare extern type Color3 with
+declare extern type Color with
 	--- Red, from 0 to 1.
 	R: number
 	--- Green, from 0 to 1.
@@ -85,15 +85,15 @@ declare extern type Color3 with
 	--- Blue, from 0 to 1.
 	B: number
 	--- The color `alpha` of the way from this one to `goal` (0 is this one, 1 is `goal`).
-	function Lerp(self, goal: Color3, alpha: number): Color3
-	--- Hue, saturation and value, each from 0 to 1, as `Color3.fromHSV` takes them.
+	function Lerp(self, goal: Color, alpha: number): Color
+	--- Hue, saturation and value, each from 0 to 1, as `Color.fromHSV` takes them.
 	function ToHSV(self): (number, number, number)
 	--- Six lowercase hex digits without a `#`, such as `"ff8000"`.
 	function ToHex(self): string
 end
 
---- A position and a rotation together. `part.CFrame` reads and writes the part's Position and Orientation; a CFrame isn't saved.
-declare extern type CFrame with
+--- A position and a rotation together. `part.Transform` reads and writes the part's Position and Orientation; a Transform isn't saved.
+declare extern type Transform with
 	--- Where it is.
 	Position: Vector3
 	--- The position's X.
@@ -103,34 +103,34 @@ declare extern type CFrame with
 	--- The position's Z.
 	Z: number
 	--- The same turn at the origin.
-	Rotation: CFrame
+	Rotation: Transform
 	--- The way its front faces (its -Z), one unit long.
 	LookVector: Vector3
 	--- Its right side (its +X), one unit long.
 	RightVector: Vector3
 	--- Its top (its +Y), one unit long.
 	UpVector: Vector3
-	function __mul(self, other: CFrame): CFrame
+	function __mul(self, other: Transform): Transform
 	function __mul(self, other: Vector3): Vector3
-	function __add(self, other: Vector3): CFrame
-	function __sub(self, other: Vector3): CFrame
-	--- The CFrame that undoes this one: `cf * cf:Inverse()` is `CFrame.identity`.
-	function Inverse(self): CFrame
-	--- The CFrame `alpha` of the way to `goal`: the position in a straight line, and the rotation the short way round.
-	function Lerp(self, goal: CFrame, alpha: number): CFrame
-	--- `other`, given relative to this CFrame, in world space (`cf * other`).
-	function ToWorldSpace(self, other: CFrame): CFrame
-	--- `other`, given in world space, relative to this CFrame (`cf:Inverse() * other`).
-	function ToObjectSpace(self, other: CFrame): CFrame
-	--- A point given relative to this CFrame, in world space (`cf * point`).
+	function __add(self, other: Vector3): Transform
+	function __sub(self, other: Vector3): Transform
+	--- The Transform that undoes this one: `cf * cf:Inverse()` is `Transform.identity`.
+	function Inverse(self): Transform
+	--- The Transform `alpha` of the way to `goal`: the position in a straight line, and the rotation the short way round.
+	function Lerp(self, goal: Transform, alpha: number): Transform
+	--- `other`, given relative to this Transform, in world space (`cf * other`).
+	function ToWorldSpace(self, other: Transform): Transform
+	--- `other`, given in world space, relative to this Transform (`cf:Inverse() * other`).
+	function ToObjectSpace(self, other: Transform): Transform
+	--- A point given relative to this Transform, in world space (`cf * point`).
 	function PointToWorldSpace(self, point: Vector3): Vector3
-	--- A point given in world space, relative to this CFrame.
+	--- A point given in world space, relative to this Transform.
 	function PointToObjectSpace(self, point: Vector3): Vector3
-	--- A direction given relative to this CFrame, turned into world space (the position doesn't count).
+	--- A direction given relative to this Transform, turned into world space (the position doesn't count).
 	function VectorToWorldSpace(self, direction: Vector3): Vector3
-	--- A direction given in world space, turned into this CFrame's space (the position doesn't count).
+	--- A direction given in world space, turned into this Transform's space (the position doesn't count).
 	function VectorToObjectSpace(self, direction: Vector3): Vector3
-	--- The angles around X, Y and Z in radians that `CFrame.fromEulerAnglesYXZ` takes: an `Orientation`, in radians.
+	--- The angles around X, Y and Z in radians that `Transform.fromEulerAnglesYXZ` takes: an `Orientation`, in radians.
 	function ToEulerAnglesYXZ(self): (number, number, number)
 end
 
@@ -175,7 +175,7 @@ declare extern type ColorSequenceKeypoint with
 	--- When, from 0 to 1.
 	Time: number
 	--- The color then.
-	Value: Color3
+	Value: Color
 end
 
 --- How a part weighs, grips and bounces. Where two parts touch, each coefficient is the average of theirs, weighted by their weights.
@@ -193,7 +193,7 @@ declare extern type PhysicalProperties with
 end
 
 --- One UI axis as a scale and pixel offset.
-declare extern type UDim with
+declare extern type Span with
 	--- The fraction of the parent size.
 	Scale: number
 	--- The pixel offset.
@@ -201,13 +201,13 @@ declare extern type UDim with
 end
 
 --- A UI position or size with scale and pixel-offset components.
-declare extern type UDim2 with
+declare extern type Span2 with
 	--- The horizontal component.
-	X: UDim
+	X: Span
 	--- The vertical component.
-	Y: UDim
-	function __add(self, other: UDim2): UDim2
-	function __sub(self, other: UDim2): UDim2
+	Y: Span
+	function __add(self, other: Span2): Span2
+	function __sub(self, other: Span2): Span2
 end
 
 --- One choice of an enum, such as `Enum.Material.Neon`.
@@ -220,7 +220,7 @@ end
 
 --- The player's keyboard, mouse, touch screen and game controllers, and the input map's actions, from `game:GetService("InputService")`. LocalScripts only.
 declare extern type InputService with
-	--- Fires when a key, mouse button, controller button or finger goes down. The handler gets an InputObject and `gameProcessedEvent`, true when the game's UI took it (a click on a button, typing in a TextBox, a key that moved focus): `function(input, gameProcessedEvent) ... end`.
+	--- Fires when a key, mouse button, controller button or finger goes down. The handler gets an InputObject and `gameProcessedEvent`, true when the game's UI took it (a click on a button, typing in a TextInput, a key that moved focus): `function(input, gameProcessedEvent) ... end`.
 	InputBegan: Signal
 	--- Fires when the mouse moves, the wheel turns, a finger moves or a controller's stick moves, with the same arguments as InputBegan. `input.Delta` is how far it moved; for the wheel, `input.Position.Z` is the notches.
 	InputChanged: Signal
@@ -448,7 +448,7 @@ declare extern type DataTable with
 	function GetRows(self): { DataRow }
 end
 
---- One row of a data table, read by column name: `row.Damage`. Numbers, strings, booleans, Vector3s and Color3s are what they say; an enum is its option's name, an asset its path, and a reference the row it names (nil for none). `for column, value in row do` goes through its columns. Changing it is an error: tables are read-only in scripts.
+--- One row of a data table, read by column name: `row.Damage`. Numbers, strings, booleans, Vector3s and Colors are what they say; an enum is its option's name, an asset its path, and a reference the row it names (nil for none). `for column, value in row do` goes through its columns. Changing it is an error: tables are read-only in scripts.
 declare extern type DataRow with
 	[string]: any
 end
@@ -461,7 +461,7 @@ end
 
 --- Moves properties smoothly to goals over time, from `game:GetService("TweenService")`.
 declare extern type TweenService with
-	--- A Tween that moves each property in `goals` (a table such as `{Position = Vector3.new(0, 5, 0)}`) of `instance` from where it is to its goal, as `tweenInfo` says. Numbers, Vector3s, Color3s, UDim2s and booleans (which switch at the end) can be tweened. Call `Play` to start it.
+	--- A Tween that moves each property in `goals` (a table such as `{Position = Vector3.new(0, 5, 0)}`) of `instance` from where it is to its goal, as `tweenInfo` says. Numbers, Vector3s, Colors, Span2s and booleans (which switch at the end) can be tweened. Call `Play` to start it.
 	function Create(self, instance: Instance, tweenInfo: TweenInfo, goals: { [string]: any }): Tween
 end
 
@@ -495,7 +495,7 @@ declare extern type SaveService with
 	function HasSlot(self, slot: number): boolean
 	--- Deletes save slot `slot` if it exists. Returns true if a saved file was removed, false otherwise.
 	function DeleteSlot(self, slot: number): boolean
-	--- Keeps `value` for the player under `name`, such as `SaveService:SetPlayerData("Coins", 10)`: a boolean, number, string, Vector3, Vector2, Color3, UDim2 or EnumItem. nil removes it. Saved in slots and captured at checkpoints.
+	--- Keeps `value` for the player under `name`, such as `SaveService:SetPlayerData("Coins", 10)`: a boolean, number, string, Vector3, Vector2, Color, Span2 or EnumItem. nil removes it. Saved in slots and captured at checkpoints.
 	function SetPlayerData(self, name: string, value: any): ()
 	--- The player data kept under `name`, or nil.
 	function GetPlayerData(self, name: string): any
@@ -565,7 +565,7 @@ declare extern type ReplayService with
 	function PlayBuffer(self, player: Player?): ()
 end
 
---- The language UI text shows, from `game:GetService("LocalizationService")`. A TextLabel or TextButton with a `TextKey` shows that key's value from the project's string table (`strings.json`, edited in the UI Designer's Strings tab) in `Language`, or its own Text when there's none. Both sides share it.
+--- The language UI text shows, from `game:GetService("LocalizationService")`. A Label or Button with a `TextKey` shows that key's value from the project's string table (`strings.json`, edited in the UI Designer's Strings tab) in `Language`, or its own Text when there's none. Both sides share it.
 declare extern type LocalizationService with
 	--- The active language, such as `"English"`: one of `Languages`, the first when the game starts. Setting it changes every bound label and button; a language the table doesn't have is an error and changes nothing.
 	Language: string
@@ -689,7 +689,7 @@ declare extern type Tween with
 	function Cancel(self): ()
 end
 
---- Work being done, counted out of a total or as named steps, from a ProgressBar's `Track` or `Watch`. Every bar following it shows how far it's got by itself, and a TextLabel given to `Track` says the step: `local loading = bar:Track({"Map", "Sounds"}, status)`. Pass it to another bar's `Track` for both to follow it.
+--- Work being done, counted out of a total or as named steps, from a ProgressBar's `Track` or `Watch`. Every bar following it shows how far it's got by itself, and a Label given to `Track` says the step: `local loading = bar:Track({"Map", "Sounds"}, status)`. Pass it to another bar's `Track` for both to follow it.
 declare extern type ProgressTracker with
 	--- How much is done (read-only: use Set, Advance or Begin).
 	Done: number
@@ -786,7 +786,7 @@ declare extern type Mouse with
 	--- The part under the mouse: the first collider along UnitRay within 1000 units, or nil.
 	Target: Instance?
 	--- Where UnitRay first meets a collider, or the point 1000 units along it.
-	Hit: CFrame
+	Hit: Transform
 end
 
 -- Enums ---------------------------------------------------------------------
@@ -1724,7 +1724,7 @@ declare extern type Instance with
 	function Destroy(self): ()
 	--- Destroys every child of this Instance (except services).
 	function ClearAllChildren(self): ()
-	--- Sets the attribute `name` to `value`: a boolean, number, string, Vector3, Vector2, Color3, UDim2, CFrame or EnumItem; nil removes it. Names are 1 to 100 letters, digits and underscores. Attributes are saved with the world, in prefabs and in save slots, and copied by `Clone`.
+	--- Sets the attribute `name` to `value`: a boolean, number, string, Vector3, Vector2, Color, Span2, Transform or EnumItem; nil removes it. Names are 1 to 100 letters, digits and underscores. Attributes are saved with the world, in prefabs and in save slots, and copied by `Clone`.
 	function SetAttribute(self, name: string, value: any): ()
 	--- The value of the attribute `name`, or nil if it has none.
 	function GetAttribute(self, name: string): any
@@ -1760,7 +1760,7 @@ declare extern type Game extends Instance with
 	PlayerSetup: PlayerSetup
 	--- The service that holds the Teams players can be on.
 	Teams: Teams
-	--- The service that holds the SoundGroups, the game's audio buses. Its groups' volumes are saved with the world in save slots. When a group is UserAdjustable, the game has an AudioSettings ScreenGui in the World (made when it starts, hidden until a script sets its Enabled) with a slider for UserGameSettings.MasterVolume and one for each of those groups.
+	--- The service that holds the SoundGroups, the game's audio buses. Its groups' volumes are saved with the world in save slots. When a group is UserAdjustable, the game has an AudioSettings Screen in the World (made when it starts, hidden until a script sets its Enabled) with a slider for UserGameSettings.MasterVolume and one for each of those groups.
 	SoundService: SoundService
 	--- The default chat (Phase 67): a chat window at the bottom left that `/` opens, styled with `ChatService` rules (`ChatService::key` styles the names). SendMessage sends from a LocalScript; on the server, OnIncomingMessage sees every message and returns its text, changed or not, or nil to drop it; DisplaySystemMessage shows a message from the game. MessageReceived fires on each device as a message arrives. ChatEnabled off hides the window.
 	ChatService: ChatService
@@ -1857,17 +1857,17 @@ declare extern type World extends Instance with
 	--- Sweeps a ball of `radius` from `position` along `direction` (its length is how far) and returns the first part it meets, as `Raycast` does, or nil. Parts it starts inside aren't hit.
 	function Spherecast(self, position: Vector3, radius: number, direction: Vector3, params: RaycastParams?): RaycastResult?
 	--- Sweeps a box of `size` placed at `cframe` along `direction` and returns the first part it meets, as `Raycast` does, or nil. Parts it starts inside aren't hit.
-	function Blockcast(self, cframe: CFrame, size: Vector3, direction: Vector3, params: RaycastParams?): RaycastResult?
+	function Blockcast(self, cframe: Transform, size: Vector3, direction: Vector3, params: RaycastParams?): RaycastResult?
 	--- Sweeps `part`'s own shape from where it is along `direction` and returns the first other part it meets, as `Raycast` does, or nil. The part doesn't move.
 	function Shapecast(self, part: Instance, direction: Vector3, params: RaycastParams?): RaycastResult?
 	--- The parts whose bounding boxes overlap the box of `size` at `cframe`, in Explorer order. Terrain isn't listed.
-	function GetPartBoundsInBox(self, cframe: CFrame, size: Vector3, params: OverlapParams?): {Instance}
+	function GetPartBoundsInBox(self, cframe: Transform, size: Vector3, params: OverlapParams?): {Instance}
 	--- The parts whose bounding boxes are within `radius` units of `position`, in Explorer order. Terrain isn't listed.
 	function GetPartBoundsInRadius(self, position: Vector3, radius: number, params: OverlapParams?): {Instance}
 	--- The parts whose shapes overlap `part`'s, not counting it, in Explorer order: what's inside a trigger zone. Terrain isn't listed.
 	function GetPartsInPart(self, part: Instance, params: OverlapParams?): {Instance}
-	--- Places a ProjectedDecal of the picture `texture` (a project path, such as "assets/textures/hole.png") at `cframe`, facing its LookVector, `size` units (a Vector3: width, height, depth; or a number for a cube), and returns it. It fades out over the last second of `lifetime` seconds (10 if left out) and is then destroyed. Past the World's MaxSpawnedDecals, the oldest goes first. For bullet holes: `world:SpawnDecal("assets/textures/hole.png", CFrame.lookAt(hit.Position, hit.Position + hit.Normal), 0.5, 20)`.
-	function SpawnDecal(self, texture: string, cframe: CFrame, size: Vector3 | number, lifetime: number?): Instance
+	--- Places a ProjectedDecal of the picture `texture` (a project path, such as "assets/textures/hole.png") at `cframe`, facing its LookVector, `size` units (a Vector3: width, height, depth; or a number for a cube), and returns it. It fades out over the last second of `lifetime` seconds (10 if left out) and is then destroyed. Past the World's MaxSpawnedDecals, the oldest goes first. For bullet holes: `world:SpawnDecal("assets/textures/hole.png", Transform.lookAt(hit.Position, hit.Position + hit.Normal), 0.5, 20)`.
+	function SpawnDecal(self, texture: string, cframe: Transform, size: Vector3 | number, lifetime: number?): Instance
 end
 
 --- The service with a Player for everyone in the game.
@@ -1910,17 +1910,17 @@ declare extern type Lighting extends Instance with
 	--- How strongly ambient occlusion darkens the ambient and sky light in corners and creases between parts, from 0 (not at all) to 2. 1 is normal. It's drawn only where the player's graphics settings turn ambient occlusion on, and never darkens sunlight, lamps or glowing parts.
 	AmbientOcclusionIntensity: number
 	--- The sky's color straight up.
-	SkyTopColor: Color3
+	SkyTopColor: Color
 	--- The sky's color at the horizon.
-	SkyHorizonColor: Color3
+	SkyHorizonColor: Color
 	--- The color of the ground below the horizon, as the sky and reflections see it.
-	GroundColor: Color3
+	GroundColor: Color
 	--- How strongly the sky lights and is reflected by parts. 0 turns it off.
 	EnvironmentIntensity: number
 	--- A picture of the whole sky, such as "assets/sky/noon.hdr", shown behind the world and reflected by parts in place of the sky colors, with its light on everything. A Radiance .hdr file keeps the sun brighter than white; a PNG or JPEG also works. It wraps once around the world, its middle toward -Z and top straight up. Empty for the sky colors. Only drawn where the player's graphics settings have reflection quality above Low.
 	SkyImage: string
 	--- The color far things fade into with distance fog (FogStart to FogEnd). Not used while Lighting has an Atmosphere, whose fog takes the sky's color.
-	FogColor: Color3
+	FogColor: Color
 	--- How many units from the camera distance fog starts. Nearer is clear.
 	FogStart: number
 	--- How many units from the camera everything is FogColor, including the sky. The default, 100000, is further than anything is seen, so there's no fog. An Atmosphere's fog takes its place.
@@ -2000,9 +2000,9 @@ declare extern type Part extends Instance with
 	--- The part's size in units along X, Y and Z.
 	Size: Vector3
 	--- Where the part's pivot is, from its center, and how it's turned: the point the editor's Move and Rotate tools hold it by and turn it about (set with the Pivot tool). At the center, unturned, at first.
-	PivotOffset: CFrame
+	PivotOffset: Transform
 	--- The part's color.
-	Color: Color3
+	Color: Color
 	--- Plastic, Metal, Glass (see-through) or Neon (glows). Setting it resets Metalness and Roughness.
 	Material: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
 	--- A material file in the project, such as "assets/materials/brick.material.json", drawn in place of Material, Metalness, Roughness and Emission; Color tints it and Transparency fades it. A SurfaceAppearance inside the part wins over it. Empty for none.
@@ -2022,7 +2022,7 @@ declare extern type Part extends Instance with
 	--- If true and the part isn't anchored, world.GlobalWind pushes it, harder for parts with bigger faces.
 	WindAffected: boolean
 	--- The color the part glows in when Emission is above 0.
-	EmissiveColor: Color3
+	EmissiveColor: Color
 	--- How brightly the part glows in EmissiveColor: 0 is no glow, 1 as bright as a white surface in full light, higher values bloom.
 	Emission: number
 	--- Units one copy of a SurfaceAppearance's textures covers. 0 leaves the shape's own coordinates unscaled.
@@ -2049,8 +2049,8 @@ declare extern type Part extends Instance with
 	RollingFriction: number
 	--- If true, the editor's viewport can't select or change it, and the building tools leave it alone. It has no effect in a running game.
 	Locked: boolean
-	--- Its Position and Orientation as one CFrame. Setting it sets both; it isn't saved itself.
-	CFrame: CFrame
+	--- Its Position and Orientation as one Transform. Setting it sets both; it isn't saved itself.
+	Transform: Transform
 	--- The mass of everything moving with it: the parts welded into its assembly, except Massless ones (a part alone keeps its own mass). Read-only.
 	AssemblyMass: number
 	--- Where its mass is centered, in the world: the middle of a block or ball. Read-only.
@@ -2074,10 +2074,10 @@ declare extern type Part extends Instance with
 	function GetConnectedParts(self, recursive: boolean?): {Instance}
 	--- The root of its assembly: an anchored part if there is one, then one that isn't Massless, then the largest. A part alone is its own root.
 	function GetRootPart(self): Instance
-	--- Where it turns and moves from: a part's own CFrame, or for a Model the centre of the box around its parts, unturned.
-	function GetPivot(self): CFrame
+	--- Where it turns and moves from: a part's own Transform, or for a Model the centre of the box around its parts, unturned.
+	function GetPivot(self): Transform
 	--- Moves and turns it so its pivot is at `target`. A Model's parts all move together and keep their places relative to each other.
-	function PivotTo(self, target: CFrame): ()
+	function PivotTo(self, target: Transform): ()
 	--- Scripts only (Phase 66): `player`'s device simulates this part's whole assembly from now on, so it responds at once for them, and the server sees what it does; nil gives it back to the server. An anchored part has no owner (an error). Scripts only.
 	function SetNetworkOwner(self, player: Instance?): ()
 	--- Scripts only: the Player whose device simulates this part's assembly now, or nil for the server. An anchored part has no owner (an error). Scripts only.
@@ -2098,6 +2098,8 @@ declare extern type Part extends Instance with
 	function ApplyTorque(self, torque: Vector3, seconds: number?): ()
 	--- Its density times its volume: a 1×1×1 Plastic block weighs 1. MeshParts weigh their collision shape.
 	function GetMass(self): number
+	--- @deprecated Use `Transform`.
+	CFrame: Transform
 end
 
 --- A solid 3D model imported from a glTF or FBX file, drawn with the file's own materials (or its SurfaceAppearances'). It collides as the model's convex hull.
@@ -2115,7 +2117,7 @@ declare extern type MeshPart extends Instance with
 	--- The size of the model's box in units along X, Y and Z. The model stretches to fill it.
 	Size: Vector3
 	--- Where the part's pivot is, from its center, and how it's turned: the point the editor's Move and Rotate tools hold it by and turn it about (set with the Pivot tool). At the center, unturned, at first.
-	PivotOffset: CFrame
+	PivotOffset: Transform
 	--- If false, the part casts no sun shadow. It's still shaded by other parts' shadows.
 	CastShadow: boolean
 	--- From 0 (as solid as its model) to 1 (invisible).
@@ -2148,8 +2150,8 @@ declare extern type MeshPart extends Instance with
 	RollingFriction: number
 	--- If true, the editor's viewport can't select or change it, and the building tools leave it alone. It has no effect in a running game.
 	Locked: boolean
-	--- Its Position and Orientation as one CFrame. Setting it sets both; it isn't saved itself.
-	CFrame: CFrame
+	--- Its Position and Orientation as one Transform. Setting it sets both; it isn't saved itself.
+	Transform: Transform
 	--- The mass of everything moving with it: the parts welded into its assembly, except Massless ones (a part alone keeps its own mass). Read-only.
 	AssemblyMass: number
 	--- Where its mass is centered, in the world: the middle of a block or ball. Read-only.
@@ -2173,10 +2175,10 @@ declare extern type MeshPart extends Instance with
 	function GetConnectedParts(self, recursive: boolean?): {Instance}
 	--- The root of its assembly: an anchored part if there is one, then one that isn't Massless, then the largest. A part alone is its own root.
 	function GetRootPart(self): Instance
-	--- Where it turns and moves from: a part's own CFrame, or for a Model the centre of the box around its parts, unturned.
-	function GetPivot(self): CFrame
+	--- Where it turns and moves from: a part's own Transform, or for a Model the centre of the box around its parts, unturned.
+	function GetPivot(self): Transform
 	--- Moves and turns it so its pivot is at `target`. A Model's parts all move together and keep their places relative to each other.
-	function PivotTo(self, target: CFrame): ()
+	function PivotTo(self, target: Transform): ()
 	--- Scripts only (Phase 66): `player`'s device simulates this part's whole assembly from now on, so it responds at once for them, and the server sees what it does; nil gives it back to the server. An anchored part has no owner (an error). Scripts only.
 	function SetNetworkOwner(self, player: Instance?): ()
 	--- Scripts only: the Player whose device simulates this part's assembly now, or nil for the server. An anchored part has no owner (an error). Scripts only.
@@ -2197,6 +2199,8 @@ declare extern type MeshPart extends Instance with
 	function ApplyTorque(self, torque: Vector3, seconds: number?): ()
 	--- Its density times its volume: a 1×1×1 Plastic block weighs 1. MeshParts weigh their collision shape.
 	function GetMass(self): number
+	--- @deprecated Use `Transform`.
+	CFrame: Transform
 end
 
 --- Parts combined into one solid by Union or Intersect (Shape ▸ Combine), or by `UnionAsync`, `SubtractAsync` or `IntersectAsync`. Drawn and collided as its model, which the editor saves as `<name>.union.glb` in `assets/models`; each face keeps the color and material of the part it came from unless UsePartColor is on. The editor keeps the parts it was made of inside it, hidden, so Separate can give them back.
@@ -2212,11 +2216,11 @@ declare extern type UnionOperation extends Instance with
 	--- The size of the model's box in units along X, Y and Z. The model stretches to fill it.
 	Size: Vector3
 	--- Where the part's pivot is, from its center, and how it's turned: the point the editor's Move and Rotate tools hold it by and turn it about (set with the Pivot tool). At the center, unturned, at first.
-	PivotOffset: CFrame
+	PivotOffset: Transform
 	--- If true, the whole solid is drawn in Color. If false (the default), each face keeps the color and material of the part it came from.
 	UsePartColor: boolean
 	--- The color the whole solid is drawn in while UsePartColor is on. Union sets it to the first part's.
-	Color: Color3
+	Color: Color
 	--- What it collides as: `Enum.CollisionFidelity.Default` (a MeshPart's default: the model's own collision pieces, its objects named `<name>_COL`, when it has any, else its hull), `Box` (its box), `Hull` (a UnionOperation's default: the convex hull of its corners, hollows filled in) or `PreciseConvexDecomposition` (convex pieces that follow its hollows, so a character walks through a doorway and a ball rolls into a crater). Precise takes longer to build, which is slow for a big model. A union has no pieces, so Default is its hull.
 	CollisionFidelity: EnumCollisionFidelity | "Default" | "Box" | "Hull" | "PreciseConvexDecomposition"
 	--- If false, the part casts no sun shadow. It's still shaded by other parts' shadows.
@@ -2249,8 +2253,8 @@ declare extern type UnionOperation extends Instance with
 	RollingFriction: number
 	--- If true, the editor's viewport can't select or change it, and the building tools leave it alone. It has no effect in a running game.
 	Locked: boolean
-	--- Its Position and Orientation as one CFrame. Setting it sets both; it isn't saved itself.
-	CFrame: CFrame
+	--- Its Position and Orientation as one Transform. Setting it sets both; it isn't saved itself.
+	Transform: Transform
 	--- The mass of everything moving with it: the parts welded into its assembly, except Massless ones (a part alone keeps its own mass). Read-only.
 	AssemblyMass: number
 	--- Where its mass is centered, in the world: the middle of a block or ball. Read-only.
@@ -2274,10 +2278,10 @@ declare extern type UnionOperation extends Instance with
 	function GetConnectedParts(self, recursive: boolean?): {Instance}
 	--- The root of its assembly: an anchored part if there is one, then one that isn't Massless, then the largest. A part alone is its own root.
 	function GetRootPart(self): Instance
-	--- Where it turns and moves from: a part's own CFrame, or for a Model the centre of the box around its parts, unturned.
-	function GetPivot(self): CFrame
+	--- Where it turns and moves from: a part's own Transform, or for a Model the centre of the box around its parts, unturned.
+	function GetPivot(self): Transform
 	--- Moves and turns it so its pivot is at `target`. A Model's parts all move together and keep their places relative to each other.
-	function PivotTo(self, target: CFrame): ()
+	function PivotTo(self, target: Transform): ()
 	--- Scripts only (Phase 66): `player`'s device simulates this part's whole assembly from now on, so it responds at once for them, and the server sees what it does; nil gives it back to the server. An anchored part has no owner (an error). Scripts only.
 	function SetNetworkOwner(self, player: Instance?): ()
 	--- Scripts only: the Player whose device simulates this part's assembly now, or nil for the server. An anchored part has no owner (an error). Scripts only.
@@ -2298,6 +2302,8 @@ declare extern type UnionOperation extends Instance with
 	function ApplyTorque(self, torque: Vector3, seconds: number?): ()
 	--- Its density times its volume: a 1×1×1 Plastic block weighs 1. MeshParts weigh their collision shape.
 	function GetMass(self): number
+	--- @deprecated Use `Transform`.
+	CFrame: Transform
 end
 
 --- A part made negative by Negate (Shape ▸ Combine): shown pink and see-through, and when it's unioned with other parts it cuts itself out of them, as a doorway out of a wall. A Part, a MeshPart or a union can be negated (a MeshPart or union is cut as its model, MeshId, and kept inside it); negate it again to turn it back into what it was. Everything a Part has.
@@ -2313,9 +2319,9 @@ declare extern type NegateOperation extends Instance with
 	--- The part's size in units along X, Y and Z.
 	Size: Vector3
 	--- Where the part's pivot is, from its center, and how it's turned: the point the editor's Move and Rotate tools hold it by and turn it about (set with the Pivot tool). At the center, unturned, at first.
-	PivotOffset: CFrame
+	PivotOffset: Transform
 	--- The part's color.
-	Color: Color3
+	Color: Color
 	--- Plastic, Metal, Glass (see-through) or Neon (glows). Setting it resets Metalness and Roughness.
 	Material: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
 	--- A material file in the project, such as "assets/materials/brick.material.json", drawn in place of Material, Metalness, Roughness and Emission; Color tints it and Transparency fades it. A SurfaceAppearance inside the part wins over it. Empty for none.
@@ -2335,7 +2341,7 @@ declare extern type NegateOperation extends Instance with
 	--- If true and the part isn't anchored, world.GlobalWind pushes it, harder for parts with bigger faces.
 	WindAffected: boolean
 	--- The color the part glows in when Emission is above 0.
-	EmissiveColor: Color3
+	EmissiveColor: Color
 	--- How brightly the part glows in EmissiveColor: 0 is no glow, 1 as bright as a white surface in full light, higher values bloom.
 	Emission: number
 	--- Units one copy of a SurfaceAppearance's textures covers. 0 leaves the shape's own coordinates unscaled.
@@ -2364,8 +2370,8 @@ declare extern type NegateOperation extends Instance with
 	MeshId: string
 	--- If true, the editor's viewport can't select or change it, and the building tools leave it alone. It has no effect in a running game.
 	Locked: boolean
-	--- Its Position and Orientation as one CFrame. Setting it sets both; it isn't saved itself.
-	CFrame: CFrame
+	--- Its Position and Orientation as one Transform. Setting it sets both; it isn't saved itself.
+	Transform: Transform
 	--- The mass of everything moving with it: the parts welded into its assembly, except Massless ones (a part alone keeps its own mass). Read-only.
 	AssemblyMass: number
 	--- Where its mass is centered, in the world: the middle of a block or ball. Read-only.
@@ -2389,10 +2395,10 @@ declare extern type NegateOperation extends Instance with
 	function GetConnectedParts(self, recursive: boolean?): {Instance}
 	--- The root of its assembly: an anchored part if there is one, then one that isn't Massless, then the largest. A part alone is its own root.
 	function GetRootPart(self): Instance
-	--- Where it turns and moves from: a part's own CFrame, or for a Model the centre of the box around its parts, unturned.
-	function GetPivot(self): CFrame
+	--- Where it turns and moves from: a part's own Transform, or for a Model the centre of the box around its parts, unturned.
+	function GetPivot(self): Transform
 	--- Moves and turns it so its pivot is at `target`. A Model's parts all move together and keep their places relative to each other.
-	function PivotTo(self, target: CFrame): ()
+	function PivotTo(self, target: Transform): ()
 	--- Scripts only (Phase 66): `player`'s device simulates this part's whole assembly from now on, so it responds at once for them, and the server sees what it does; nil gives it back to the server. An anchored part has no owner (an error). Scripts only.
 	function SetNetworkOwner(self, player: Instance?): ()
 	--- Scripts only: the Player whose device simulates this part's assembly now, or nil for the server. An anchored part has no owner (an error). Scripts only.
@@ -2413,12 +2419,14 @@ declare extern type NegateOperation extends Instance with
 	function ApplyTorque(self, torque: Vector3, seconds: number?): ()
 	--- Its density times its volume: a 1×1×1 Plastic block weighs 1. MeshParts weigh their collision shape.
 	function GetMass(self): number
+	--- @deprecated Use `Transform`.
+	CFrame: Transform
 end
 
 --- The parts a MeshPart made by Group as Mesh (Shape ▸ Combine) was made of, kept inside it for Ungroup Mesh. Like a UnionOperation's parts, everything inside it is out of the world: not drawn, colliding or hit by raycasts. The Explorer lists them, dimmed, so they can be looked at.
 declare extern type GroupedParts extends Instance with
 	--- Where the grouped MeshPart it's in was when Group as Mesh made it. Ungroup Mesh moves and turns the parts by how the MeshPart has moved and turned since.
-	Origin: CFrame
+	Origin: Transform
 	--- The grouped MeshPart's Size when Group as Mesh made it. Ungroup Mesh stretches the parts by how the MeshPart has been resized since.
 	OriginSize: Vector3
 	[string]: any
@@ -2437,9 +2445,9 @@ declare extern type Seat extends Instance with
 	--- The part's size in units along X, Y and Z.
 	Size: Vector3
 	--- Where the part's pivot is, from its center, and how it's turned: the point the editor's Move and Rotate tools hold it by and turn it about (set with the Pivot tool). At the center, unturned, at first.
-	PivotOffset: CFrame
+	PivotOffset: Transform
 	--- The part's color.
-	Color: Color3
+	Color: Color
 	--- Plastic, Metal, Glass (see-through) or Neon (glows). Setting it resets Metalness and Roughness.
 	Material: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
 	--- A material file in the project, such as "assets/materials/brick.material.json", drawn in place of Material, Metalness, Roughness and Emission; Color tints it and Transparency fades it. A SurfaceAppearance inside the part wins over it. Empty for none.
@@ -2459,7 +2467,7 @@ declare extern type Seat extends Instance with
 	--- If true and the part isn't anchored, world.GlobalWind pushes it, harder for parts with bigger faces.
 	WindAffected: boolean
 	--- The color the part glows in when Emission is above 0.
-	EmissiveColor: Color3
+	EmissiveColor: Color
 	--- How brightly the part glows in EmissiveColor: 0 is no glow, 1 as bright as a white surface in full light, higher values bloom.
 	Emission: number
 	--- Units one copy of a SurfaceAppearance's textures covers. 0 leaves the shape's own coordinates unscaled.
@@ -2492,8 +2500,8 @@ declare extern type Seat extends Instance with
 	SeatOffset: Instance?
 	--- If true, the editor's viewport can't select or change it, and the building tools leave it alone. It has no effect in a running game.
 	Locked: boolean
-	--- Its Position and Orientation as one CFrame. Setting it sets both; it isn't saved itself.
-	CFrame: CFrame
+	--- Its Position and Orientation as one Transform. Setting it sets both; it isn't saved itself.
+	Transform: Transform
 	--- The mass of everything moving with it: the parts welded into its assembly, except Massless ones (a part alone keeps its own mass). Read-only.
 	AssemblyMass: number
 	--- Where its mass is centered, in the world: the middle of a block or ball. Read-only.
@@ -2519,10 +2527,10 @@ declare extern type Seat extends Instance with
 	function GetConnectedParts(self, recursive: boolean?): {Instance}
 	--- The root of its assembly: an anchored part if there is one, then one that isn't Massless, then the largest. A part alone is its own root.
 	function GetRootPart(self): Instance
-	--- Where it turns and moves from: a part's own CFrame, or for a Model the centre of the box around its parts, unturned.
-	function GetPivot(self): CFrame
+	--- Where it turns and moves from: a part's own Transform, or for a Model the centre of the box around its parts, unturned.
+	function GetPivot(self): Transform
 	--- Moves and turns it so its pivot is at `target`. A Model's parts all move together and keep their places relative to each other.
-	function PivotTo(self, target: CFrame): ()
+	function PivotTo(self, target: Transform): ()
 	--- Scripts only (Phase 66): `player`'s device simulates this part's whole assembly from now on, so it responds at once for them, and the server sees what it does; nil gives it back to the server. An anchored part has no owner (an error). Scripts only.
 	function SetNetworkOwner(self, player: Instance?): ()
 	--- Scripts only: the Player whose device simulates this part's assembly now, or nil for the server. An anchored part has no owner (an error). Scripts only.
@@ -2543,6 +2551,8 @@ declare extern type Seat extends Instance with
 	function ApplyTorque(self, torque: Vector3, seconds: number?): ()
 	--- Its density times its volume: a 1×1×1 Plastic block weighs 1. MeshParts weigh their collision shape.
 	function GetMass(self): number
+	--- @deprecated Use `Transform`.
+	CFrame: Transform
 end
 
 --- A Seat that drives the car it's welded into: the body made of every part welded to it, the chassis. While someone sits on it, the Move action sets Throttle and Steer, and the camera follows the car until they get out with Jump. The car rides on the VehicleWheels parented to its parts. Everything a Seat has, and MaxSpeed, Torque, TurnSpeed, SteerAngle, Throttle, Steer and HandBrake.
@@ -2558,9 +2568,9 @@ declare extern type VehicleSeat extends Instance with
 	--- The part's size in units along X, Y and Z.
 	Size: Vector3
 	--- Where the part's pivot is, from its center, and how it's turned: the point the editor's Move and Rotate tools hold it by and turn it about (set with the Pivot tool). At the center, unturned, at first.
-	PivotOffset: CFrame
+	PivotOffset: Transform
 	--- The part's color.
-	Color: Color3
+	Color: Color
 	--- Plastic, Metal, Glass (see-through) or Neon (glows). Setting it resets Metalness and Roughness.
 	Material: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
 	--- A material file in the project, such as "assets/materials/brick.material.json", drawn in place of Material, Metalness, Roughness and Emission; Color tints it and Transparency fades it. A SurfaceAppearance inside the part wins over it. Empty for none.
@@ -2580,7 +2590,7 @@ declare extern type VehicleSeat extends Instance with
 	--- If true and the part isn't anchored, world.GlobalWind pushes it, harder for parts with bigger faces.
 	WindAffected: boolean
 	--- The color the part glows in when Emission is above 0.
-	EmissiveColor: Color3
+	EmissiveColor: Color
 	--- How brightly the part glows in EmissiveColor: 0 is no glow, 1 as bright as a white surface in full light, higher values bloom.
 	Emission: number
 	--- Units one copy of a SurfaceAppearance's textures covers. 0 leaves the shape's own coordinates unscaled.
@@ -2627,8 +2637,8 @@ declare extern type VehicleSeat extends Instance with
 	HandBrake: boolean
 	--- If true, the editor's viewport can't select or change it, and the building tools leave it alone. It has no effect in a running game.
 	Locked: boolean
-	--- Its Position and Orientation as one CFrame. Setting it sets both; it isn't saved itself.
-	CFrame: CFrame
+	--- Its Position and Orientation as one Transform. Setting it sets both; it isn't saved itself.
+	Transform: Transform
 	--- The mass of everything moving with it: the parts welded into its assembly, except Massless ones (a part alone keeps its own mass). Read-only.
 	AssemblyMass: number
 	--- Where its mass is centered, in the world: the middle of a block or ball. Read-only.
@@ -2654,10 +2664,10 @@ declare extern type VehicleSeat extends Instance with
 	function GetConnectedParts(self, recursive: boolean?): {Instance}
 	--- The root of its assembly: an anchored part if there is one, then one that isn't Massless, then the largest. A part alone is its own root.
 	function GetRootPart(self): Instance
-	--- Where it turns and moves from: a part's own CFrame, or for a Model the centre of the box around its parts, unturned.
-	function GetPivot(self): CFrame
+	--- Where it turns and moves from: a part's own Transform, or for a Model the centre of the box around its parts, unturned.
+	function GetPivot(self): Transform
 	--- Moves and turns it so its pivot is at `target`. A Model's parts all move together and keep their places relative to each other.
-	function PivotTo(self, target: CFrame): ()
+	function PivotTo(self, target: Transform): ()
 	--- Scripts only (Phase 66): `player`'s device simulates this part's whole assembly from now on, so it responds at once for them, and the server sees what it does; nil gives it back to the server. An anchored part has no owner (an error). Scripts only.
 	function SetNetworkOwner(self, player: Instance?): ()
 	--- Scripts only: the Player whose device simulates this part's assembly now, or nil for the server. An anchored part has no owner (an error). Scripts only.
@@ -2678,6 +2688,8 @@ declare extern type VehicleSeat extends Instance with
 	function ApplyTorque(self, torque: Vector3, seconds: number?): ()
 	--- Its density times its volume: a 1×1×1 Plastic block weighs 1. MeshParts weigh their collision shape.
 	function GetMass(self): number
+	--- @deprecated Use `Transform`.
+	CFrame: Transform
 end
 
 --- A Part that hurts: every Health whose Model has a part inside it loses DamagePerSecond a second, with the zone as the source. Anchored, half see-through and walked through (CanCollide off) by default. Everything a Part has, and DamagePerSecond.
@@ -2693,9 +2705,9 @@ declare extern type DamageZone extends Instance with
 	--- The part's size in units along X, Y and Z.
 	Size: Vector3
 	--- Where the part's pivot is, from its center, and how it's turned: the point the editor's Move and Rotate tools hold it by and turn it about (set with the Pivot tool). At the center, unturned, at first.
-	PivotOffset: CFrame
+	PivotOffset: Transform
 	--- The part's color.
-	Color: Color3
+	Color: Color
 	--- Plastic, Metal, Glass (see-through) or Neon (glows). Setting it resets Metalness and Roughness.
 	Material: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
 	--- A material file in the project, such as "assets/materials/brick.material.json", drawn in place of Material, Metalness, Roughness and Emission; Color tints it and Transparency fades it. A SurfaceAppearance inside the part wins over it. Empty for none.
@@ -2715,7 +2727,7 @@ declare extern type DamageZone extends Instance with
 	--- If true and the part isn't anchored, world.GlobalWind pushes it, harder for parts with bigger faces.
 	WindAffected: boolean
 	--- The color the part glows in when Emission is above 0.
-	EmissiveColor: Color3
+	EmissiveColor: Color
 	--- How brightly the part glows in EmissiveColor: 0 is no glow, 1 as bright as a white surface in full light, higher values bloom.
 	Emission: number
 	--- Units one copy of a SurfaceAppearance's textures covers. 0 leaves the shape's own coordinates unscaled.
@@ -2744,8 +2756,8 @@ declare extern type DamageZone extends Instance with
 	DamagePerSecond: number
 	--- If true, the editor's viewport can't select or change it, and the building tools leave it alone. It has no effect in a running game.
 	Locked: boolean
-	--- Its Position and Orientation as one CFrame. Setting it sets both; it isn't saved itself.
-	CFrame: CFrame
+	--- Its Position and Orientation as one Transform. Setting it sets both; it isn't saved itself.
+	Transform: Transform
 	--- The mass of everything moving with it: the parts welded into its assembly, except Massless ones (a part alone keeps its own mass). Read-only.
 	AssemblyMass: number
 	--- Where its mass is centered, in the world: the middle of a block or ball. Read-only.
@@ -2769,10 +2781,10 @@ declare extern type DamageZone extends Instance with
 	function GetConnectedParts(self, recursive: boolean?): {Instance}
 	--- The root of its assembly: an anchored part if there is one, then one that isn't Massless, then the largest. A part alone is its own root.
 	function GetRootPart(self): Instance
-	--- Where it turns and moves from: a part's own CFrame, or for a Model the centre of the box around its parts, unturned.
-	function GetPivot(self): CFrame
+	--- Where it turns and moves from: a part's own Transform, or for a Model the centre of the box around its parts, unturned.
+	function GetPivot(self): Transform
 	--- Moves and turns it so its pivot is at `target`. A Model's parts all move together and keep their places relative to each other.
-	function PivotTo(self, target: CFrame): ()
+	function PivotTo(self, target: Transform): ()
 	--- Scripts only (Phase 66): `player`'s device simulates this part's whole assembly from now on, so it responds at once for them, and the server sees what it does; nil gives it back to the server. An anchored part has no owner (an error). Scripts only.
 	function SetNetworkOwner(self, player: Instance?): ()
 	--- Scripts only: the Player whose device simulates this part's assembly now, or nil for the server. An anchored part has no owner (an error). Scripts only.
@@ -2793,6 +2805,8 @@ declare extern type DamageZone extends Instance with
 	function ApplyTorque(self, torque: Vector3, seconds: number?): ()
 	--- Its density times its volume: a 1×1×1 Plastic block weighs 1. MeshParts weigh their collision shape.
 	function GetMass(self): number
+	--- @deprecated Use `Transform`.
+	CFrame: Transform
 end
 
 --- A Part the camera walks into: while the camera is inside it, its ReverbType blends onto every spatial Sound over FadeTime seconds, and out again on leaving. Where zones overlap, the smallest wins. Anchored, mostly see-through and walked through (CanCollide off) by default. Everything a Part has, and ReverbType and FadeTime.
@@ -2808,9 +2822,9 @@ declare extern type ReverbZone extends Instance with
 	--- The part's size in units along X, Y and Z.
 	Size: Vector3
 	--- Where the part's pivot is, from its center, and how it's turned: the point the editor's Move and Rotate tools hold it by and turn it about (set with the Pivot tool). At the center, unturned, at first.
-	PivotOffset: CFrame
+	PivotOffset: Transform
 	--- The part's color.
-	Color: Color3
+	Color: Color
 	--- Plastic, Metal, Glass (see-through) or Neon (glows). Setting it resets Metalness and Roughness.
 	Material: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
 	--- A material file in the project, such as "assets/materials/brick.material.json", drawn in place of Material, Metalness, Roughness and Emission; Color tints it and Transparency fades it. A SurfaceAppearance inside the part wins over it. Empty for none.
@@ -2830,7 +2844,7 @@ declare extern type ReverbZone extends Instance with
 	--- If true and the part isn't anchored, world.GlobalWind pushes it, harder for parts with bigger faces.
 	WindAffected: boolean
 	--- The color the part glows in when Emission is above 0.
-	EmissiveColor: Color3
+	EmissiveColor: Color
 	--- How brightly the part glows in EmissiveColor: 0 is no glow, 1 as bright as a white surface in full light, higher values bloom.
 	Emission: number
 	--- Units one copy of a SurfaceAppearance's textures covers. 0 leaves the shape's own coordinates unscaled.
@@ -2861,8 +2875,8 @@ declare extern type ReverbZone extends Instance with
 	FadeTime: number
 	--- If true, the editor's viewport can't select or change it, and the building tools leave it alone. It has no effect in a running game.
 	Locked: boolean
-	--- Its Position and Orientation as one CFrame. Setting it sets both; it isn't saved itself.
-	CFrame: CFrame
+	--- Its Position and Orientation as one Transform. Setting it sets both; it isn't saved itself.
+	Transform: Transform
 	--- The mass of everything moving with it: the parts welded into its assembly, except Massless ones (a part alone keeps its own mass). Read-only.
 	AssemblyMass: number
 	--- Where its mass is centered, in the world: the middle of a block or ball. Read-only.
@@ -2886,10 +2900,10 @@ declare extern type ReverbZone extends Instance with
 	function GetConnectedParts(self, recursive: boolean?): {Instance}
 	--- The root of its assembly: an anchored part if there is one, then one that isn't Massless, then the largest. A part alone is its own root.
 	function GetRootPart(self): Instance
-	--- Where it turns and moves from: a part's own CFrame, or for a Model the centre of the box around its parts, unturned.
-	function GetPivot(self): CFrame
+	--- Where it turns and moves from: a part's own Transform, or for a Model the centre of the box around its parts, unturned.
+	function GetPivot(self): Transform
 	--- Moves and turns it so its pivot is at `target`. A Model's parts all move together and keep their places relative to each other.
-	function PivotTo(self, target: CFrame): ()
+	function PivotTo(self, target: Transform): ()
 	--- Scripts only (Phase 66): `player`'s device simulates this part's whole assembly from now on, so it responds at once for them, and the server sees what it does; nil gives it back to the server. An anchored part has no owner (an error). Scripts only.
 	function SetNetworkOwner(self, player: Instance?): ()
 	--- Scripts only: the Player whose device simulates this part's assembly now, or nil for the server. An anchored part has no owner (an error). Scripts only.
@@ -2910,6 +2924,8 @@ declare extern type ReverbZone extends Instance with
 	function ApplyTorque(self, torque: Vector3, seconds: number?): ()
 	--- Its density times its volume: a 1×1×1 Plastic block weighs 1. MeshParts weigh their collision shape.
 	function GetMass(self): number
+	--- @deprecated Use `Transform`.
+	CFrame: Transform
 end
 
 --- A Part characters spawn on: a player's character goes on top of an Enabled SpawnLocation of their team's TeamColor (or a Neutral one when the team has none), chosen at random. With none, it goes at the origin and Output warns. Anchored and 12 × 1 × 12 by default. Everything a Part has, and Enabled, Neutral, TeamColor and Duration.
@@ -2925,9 +2941,9 @@ declare extern type SpawnLocation extends Instance with
 	--- The part's size in units along X, Y and Z.
 	Size: Vector3
 	--- Where the part's pivot is, from its center, and how it's turned: the point the editor's Move and Rotate tools hold it by and turn it about (set with the Pivot tool). At the center, unturned, at first.
-	PivotOffset: CFrame
+	PivotOffset: Transform
 	--- The part's color.
-	Color: Color3
+	Color: Color
 	--- Plastic, Metal, Glass (see-through) or Neon (glows). Setting it resets Metalness and Roughness.
 	Material: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
 	--- A material file in the project, such as "assets/materials/brick.material.json", drawn in place of Material, Metalness, Roughness and Emission; Color tints it and Transparency fades it. A SurfaceAppearance inside the part wins over it. Empty for none.
@@ -2947,7 +2963,7 @@ declare extern type SpawnLocation extends Instance with
 	--- If true and the part isn't anchored, world.GlobalWind pushes it, harder for parts with bigger faces.
 	WindAffected: boolean
 	--- The color the part glows in when Emission is above 0.
-	EmissiveColor: Color3
+	EmissiveColor: Color
 	--- How brightly the part glows in EmissiveColor: 0 is no glow, 1 as bright as a white surface in full light, higher values bloom.
 	Emission: number
 	--- Units one copy of a SurfaceAppearance's textures covers. 0 leaves the shape's own coordinates unscaled.
@@ -2977,13 +2993,13 @@ declare extern type SpawnLocation extends Instance with
 	--- If true, any player can spawn here: neutral players, and players whose team has no enabled SpawnLocation of its own. If false, only players on the Team of its TeamColor.
 	Neutral: boolean
 	--- While Neutral is off, the players of the Team with this TeamColor spawn here.
-	TeamColor: Color3
+	TeamColor: Color
 	--- Seconds a ForceField keeps a character spawned here from losing Health. 0 gives none.
 	Duration: number
 	--- If true, the editor's viewport can't select or change it, and the building tools leave it alone. It has no effect in a running game.
 	Locked: boolean
-	--- Its Position and Orientation as one CFrame. Setting it sets both; it isn't saved itself.
-	CFrame: CFrame
+	--- Its Position and Orientation as one Transform. Setting it sets both; it isn't saved itself.
+	Transform: Transform
 	--- The mass of everything moving with it: the parts welded into its assembly, except Massless ones (a part alone keeps its own mass). Read-only.
 	AssemblyMass: number
 	--- Where its mass is centered, in the world: the middle of a block or ball. Read-only.
@@ -3007,10 +3023,10 @@ declare extern type SpawnLocation extends Instance with
 	function GetConnectedParts(self, recursive: boolean?): {Instance}
 	--- The root of its assembly: an anchored part if there is one, then one that isn't Massless, then the largest. A part alone is its own root.
 	function GetRootPart(self): Instance
-	--- Where it turns and moves from: a part's own CFrame, or for a Model the centre of the box around its parts, unturned.
-	function GetPivot(self): CFrame
+	--- Where it turns and moves from: a part's own Transform, or for a Model the centre of the box around its parts, unturned.
+	function GetPivot(self): Transform
 	--- Moves and turns it so its pivot is at `target`. A Model's parts all move together and keep their places relative to each other.
-	function PivotTo(self, target: CFrame): ()
+	function PivotTo(self, target: Transform): ()
 	--- Scripts only (Phase 66): `player`'s device simulates this part's whole assembly from now on, so it responds at once for them, and the server sees what it does; nil gives it back to the server. An anchored part has no owner (an error). Scripts only.
 	function SetNetworkOwner(self, player: Instance?): ()
 	--- Scripts only: the Player whose device simulates this part's assembly now, or nil for the server. An anchored part has no owner (an error). Scripts only.
@@ -3031,6 +3047,8 @@ declare extern type SpawnLocation extends Instance with
 	function ApplyTorque(self, torque: Vector3, seconds: number?): ()
 	--- Its density times its volume: a 1×1×1 Plastic block weighs 1. MeshParts weigh their collision shape.
 	function GetMass(self): number
+	--- @deprecated Use `Transform`.
+	CFrame: Transform
 end
 
 --- Lua code that runs on the server, from a `.server.lua` file.
@@ -3121,7 +3139,7 @@ declare extern type Player extends Instance with
 	function GetMouse(self): Mouse
 	--- Scripts only (Phase 67): takes the player out of the game. Their device's NetworkService.ConnectionFailed fires with `reason` ("You were kicked from the game." without one), and PlayerRemoving fires here. Kicking the player on this device ends the game, with the reason. Scripts only.
 	function Kick(self, reason: string?): ()
-	--- Loads what's around `position` for this player and waits until it's there, before a teleport (world streaming, Phase 80). With streaming off it carries on at once. What's loaded stays for 10 seconds, so teleport soon after: `player:RequestStreamAroundAsync(spot) character:PivotTo(CFrame.new(spot))`.
+	--- Loads what's around `position` for this player and waits until it's there, before a teleport (world streaming, Phase 80). With streaming off it carries on at once. What's loaded stays for 10 seconds, so teleport soon after: `player:RequestStreamAroundAsync(spot) character:PivotTo(Transform.new(spot))`.
 	function RequestStreamAroundAsync(self, position: Vector3): ()
 	--- Scripts only: gives the player a new character. The old one (if any) leaves the World, fires CharacterRemoving and is destroyed; a copy of the StarterCharacter stands on one of the player's team's SpawnLocations (or a Neutral one), chosen at random, with a ForceField for its Duration, and CharacterAdded fires. With no SpawnLocation it stands at the origin and Output warns. Scripts only.
 	function LoadCharacter(self): ()
@@ -3132,16 +3150,16 @@ declare extern type Model extends Instance with
 	--- How the Model streams. Default: a Model with no Models inside loads and unloads whole, and one with Models inside streams each piece on its own. Atomic: always whole, with the Models inside. Persistent: always on every device.
 	ModelStreamingMode: EnumModelStreamingMode | "Default" | "Atomic" | "Persistent"
 	--- Where the Model's pivot is, from the middle of the box round its parts, and how it's turned: the point the editor's Move and Rotate tools hold the Model by and turn it about (set with the Pivot tool). At the middle, unturned, at first.
-	PivotOffset: CFrame
+	PivotOffset: Transform
 	--- If true, the editor's viewport can't select or change it, and the building tools leave it alone. It has no effect in a running game.
 	Locked: boolean
 	[string]: any
 	--- Scripts only: puts a copy of the Effect `effect` on this Model and returns it, or adds a stack to the copy already here (up to its MaxStacks) and starts its Duration over. An instant Effect changes at once and returns nil.
 	function ApplyEffect(self, effect: Effect): Effect?
-	--- Where it turns and moves from: a part's own CFrame, or for a Model the centre of the box around its parts, unturned.
-	function GetPivot(self): CFrame
+	--- Where it turns and moves from: a part's own Transform, or for a Model the centre of the box around its parts, unturned.
+	function GetPivot(self): Transform
 	--- Moves and turns it so its pivot is at `target`. A Model's parts all move together and keep their places relative to each other.
-	function PivotTo(self, target: CFrame): ()
+	function PivotTo(self, target: Transform): ()
 end
 
 --- Groups Instances to keep the tree tidy. Has no effect on the game.
@@ -3156,7 +3174,7 @@ declare extern type SurfaceAppearance extends Instance with
 	--- On a MeshPart, the model's material whose maps this replaces. Unused on a Part. Import Model sets it.
 	MaterialName: string
 	--- Multiplies the material's color (and its ColorMap).
-	Color: Color3
+	Color: Color
 	--- The base color texture, a file inside the project folder such as "assets/textures/wood.png". Empty for none.
 	ColorMap: string
 	--- The normal map's file, for bumps and grooves. Empty for none.
@@ -3201,22 +3219,22 @@ declare extern type SurfaceAppearance extends Instance with
 end
 
 --- The on-screen UI root, usually inside the World.
-declare extern type ScreenGui extends Instance with
+declare extern type Screen extends Instance with
 	--- Space-separated CSS class names used to style this UI Instance.
 	Class: string
 	--- The CSS identifier used to style this UI Instance.
 	Id: string
 	--- The UI kit theme it and everything inside it are drawn in: a built-in preset (Axcenity, Daylight, Midnight, Ember, Forest, Ocean, Candy, Arcade, Parchment, Terminal, Frost, Royal) or the name of a project's own `.theme-name` rule (`"Night Sky"` is `.theme-night-sky`). Inside it, the kit's component classes (`btn primary`, `card`, `progress`…) style elements. Empty uses the theme of the nearest ancestor that has one, and with none the kit doesn't apply. Set it from a script to switch the look at once.
 	Theme: string
-	--- If true, the UI in this ScreenGui is drawn.
+	--- If true, the UI in this Screen is drawn.
 	Enabled: boolean
-	--- Fixed keeps positions and sizes as authored. Fit lays this ScreenGui out at DesignWidth by DesignHeight, then scales it uniformly so it stays proportional and inside the screen. Scale scales it the same way but lays it out over the whole screen, so elements anchored to an edge stay there.
+	--- Fixed keeps positions and sizes as authored. Fit lays this Screen out at DesignWidth by DesignHeight, then scales it uniformly so it stays proportional and inside the screen. Scale scales it the same way but lays it out over the whole screen, so elements anchored to an edge stay there.
 	ScaleMode: string
-	--- The width, in pixels, this ScreenGui is designed at: Fit and Scale scale it from this size. Ignored when ScaleMode is Fixed.
+	--- The width, in pixels, this Screen is designed at: Fit and Scale scale it from this size. Ignored when ScaleMode is Fixed.
 	DesignWidth: number
-	--- The height, in pixels, this ScreenGui is designed at: Fit and Scale scale it from this size. Ignored when ScaleMode is Fixed.
+	--- The height, in pixels, this Screen is designed at: Fit and Scale scale it from this size. Ignored when ScaleMode is Fixed.
 	DesignHeight: number
-	--- Where this ScreenGui is drawn among the others: higher is drawn over lower and takes the pointer first, and equal ones keep their order in the tree.
+	--- Where this Screen is drawn among the others: higher is drawn over lower and takes the pointer first, and equal ones keep their order in the tree.
 	DisplayOrder: number
 	--- "None" lays it out over the whole screen. "DeviceSafeInsets" keeps it inside the device's safe area, clear of a phone's notch and home bar; a desktop screen has none, so it's the whole screen there.
 	ScreenInsets: string
@@ -3224,7 +3242,7 @@ declare extern type ScreenGui extends Instance with
 end
 
 --- A rectangular UI element that can contain other UI elements.
-declare extern type Frame extends Instance with
+declare extern type Panel extends Instance with
 	--- Space-separated CSS class names used to style this UI Instance.
 	Class: string
 	--- The CSS identifier used to style this UI Instance.
@@ -3232,11 +3250,11 @@ declare extern type Frame extends Instance with
 	--- The UI kit theme it and everything inside it are drawn in: a built-in preset (Axcenity, Daylight, Midnight, Ember, Forest, Ocean, Candy, Arcade, Parchment, Terminal, Frost, Royal) or the name of a project's own `.theme-name` rule (`"Night Sky"` is `.theme-night-sky`). Inside it, the kit's component classes (`btn primary`, `card`, `progress`…) style elements. Empty uses the theme of the nearest ancestor that has one, and with none the kit doesn't apply. Set it from a script to switch the look at once.
 	Theme: string
 	--- The top-left position relative to the parent, in scale and pixel offsets.
-	Position: UDim2
+	Position: Span2
 	--- The size relative to the parent, in scale and pixel offsets.
-	Size: UDim2
+	Size: Span2
 	--- The frame's background color.
-	BackgroundColor3: Color3
+	BackgroundColor: Color
 	--- The background opacity: 0 is opaque and 1 is transparent.
 	BackgroundTransparency: number
 	--- If false, this frame and its children are hidden.
@@ -3266,20 +3284,22 @@ declare extern type Frame extends Instance with
 	--- Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; LocalScripts only.
 	MouseLeave: Signal
 	[string]: any
+	--- @deprecated Use `BackgroundColor`.
+	BackgroundColor3: Color
 end
 
 --- A UI element that displays text.
-declare extern type TextLabel extends Instance with
+declare extern type Label extends Instance with
 	--- Space-separated CSS class names used to style this UI Instance.
 	Class: string
 	--- The CSS identifier used to style this UI Instance.
 	Id: string
 	--- The top-left position relative to the parent, in scale and pixel offsets.
-	Position: UDim2
+	Position: Span2
 	--- The size relative to the parent, in scale and pixel offsets.
-	Size: UDim2
+	Size: Span2
 	--- The label's background color.
-	BackgroundColor3: Color3
+	BackgroundColor: Color
 	--- The background opacity: 0 is opaque and 1 is transparent.
 	BackgroundTransparency: number
 	--- The text to display. With a TextKey, this is the source text, shown when the string table has no value for it.
@@ -3287,7 +3307,7 @@ declare extern type TextLabel extends Instance with
 	--- A key in the project's string table, such as "menu.play": shows its value in LocalizationService.Language instead of Text. Empty, or a key or language with no value, shows Text.
 	TextKey: string
 	--- The text color.
-	TextColor3: Color3
+	TextColor: Color
 	--- The text size in pixels.
 	TextSize: number
 	--- How see-through its text is, from 0 (solid) to 1 (invisible); its outline and shadows fade with it. The background and picture keep their own transparency, and CSS opacity still fades the whole element.
@@ -3323,20 +3343,24 @@ declare extern type TextLabel extends Instance with
 	--- Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; LocalScripts only.
 	MouseLeave: Signal
 	[string]: any
+	--- @deprecated Use `BackgroundColor`.
+	BackgroundColor3: Color
+	--- @deprecated Use `TextColor`.
+	TextColor3: Color
 end
 
---- A clickable UI element. Text and Image can each be empty; both filled shows an icon and a label. Fires Activated when clicked. The old name TextButton still loads.
-declare extern type TextButton extends Instance with
+--- A clickable UI element. Text and Image can each be empty; both filled shows an icon and a label. Fires Activated when clicked. The old name Button still loads.
+declare extern type Button extends Instance with
 	--- Space-separated CSS class names used to style this UI Instance.
 	Class: string
 	--- The CSS identifier used to style this UI Instance.
 	Id: string
 	--- The top-left position relative to the parent, in scale and pixel offsets.
-	Position: UDim2
+	Position: Span2
 	--- The size relative to the parent, in scale and pixel offsets.
-	Size: UDim2
+	Size: Span2
 	--- The button's background color.
-	BackgroundColor3: Color3
+	BackgroundColor: Color
 	--- The background opacity: 0 is opaque and 1 is transparent.
 	BackgroundTransparency: number
 	--- The text to display. With a TextKey, this is the source text, shown when the string table has no value for it.
@@ -3344,7 +3368,7 @@ declare extern type TextButton extends Instance with
 	--- A key in the project's string table, such as "menu.play": shows its value in LocalizationService.Language instead of Text. Empty, or a key or language with no value, shows Text.
 	TextKey: string
 	--- The text color.
-	TextColor3: Color3
+	TextColor: Color
 	--- The text size in pixels.
 	TextSize: number
 	--- How see-through its text is, from 0 (solid) to 1 (invisible); its outline and shadows fade with it. The background and picture keep their own transparency, and CSS opacity still fades the whole element.
@@ -3390,20 +3414,24 @@ declare extern type TextButton extends Instance with
 	--- Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; LocalScripts only.
 	MouseLeave: Signal
 	[string]: any
+	--- @deprecated Use `BackgroundColor`.
+	BackgroundColor3: Color
+	--- @deprecated Use `TextColor`.
+	TextColor3: Color
 end
 
 --- A UI element that displays an image from the project. It is not clickable.
-declare extern type ImageLabel extends Instance with
+declare extern type Image extends Instance with
 	--- Space-separated CSS class names used to style this UI Instance.
 	Class: string
 	--- The CSS identifier used to style this UI Instance.
 	Id: string
 	--- The top-left position relative to the parent, in scale and pixel offsets.
-	Position: UDim2
+	Position: Span2
 	--- The size relative to the parent, in scale and pixel offsets.
-	Size: UDim2
+	Size: Span2
 	--- The image label's background color.
-	BackgroundColor3: Color3
+	BackgroundColor: Color
 	--- The background opacity: 0 is opaque and 1 is transparent.
 	BackgroundTransparency: number
 	--- The project-relative path of the image to display.
@@ -3437,20 +3465,22 @@ declare extern type ImageLabel extends Instance with
 	--- Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; LocalScripts only.
 	MouseLeave: Signal
 	[string]: any
+	--- @deprecated Use `BackgroundColor`.
+	BackgroundColor3: Color
 end
 
 --- A box the player can type in. MultiLine off (the default): Enter finishes. MultiLine on: Enter is a new line and clicking away finishes. Fires FocusLost.
-declare extern type TextBox extends Instance with
+declare extern type TextInput extends Instance with
 	--- Space-separated CSS class names used to style this UI Instance.
 	Class: string
 	--- The CSS identifier used to style this UI Instance.
 	Id: string
 	--- The top-left position relative to the parent, in scale and pixel offsets.
-	Position: UDim2
+	Position: Span2
 	--- The size relative to the parent, in scale and pixel offsets.
-	Size: UDim2
+	Size: Span2
 	--- The box's background color.
-	BackgroundColor3: Color3
+	BackgroundColor: Color
 	--- The background opacity: 0 is opaque and 1 is transparent.
 	BackgroundTransparency: number
 	--- The text the player has typed.
@@ -3458,7 +3488,7 @@ declare extern type TextBox extends Instance with
 	--- Grey text shown while Text is empty.
 	Placeholder: string
 	--- The text color.
-	TextColor3: Color3
+	TextColor: Color
 	--- The text size in pixels.
 	TextSize: number
 	--- How see-through its text is, from 0 (solid) to 1 (invisible); its outline and shadows fade with it. The background and picture keep their own transparency, and CSS opacity still fades the whole element.
@@ -3498,20 +3528,24 @@ declare extern type TextBox extends Instance with
 	--- Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; LocalScripts only.
 	MouseLeave: Signal
 	[string]: any
+	--- @deprecated Use `BackgroundColor`.
+	BackgroundColor3: Color
+	--- @deprecated Use `TextColor`.
+	TextColor3: Color
 end
 
---- Shows one child Frame at a time, chosen by CurrentPage (the Frame's Name). Other children, such as a title, stay visible.
+--- Shows one child Panel at a time, chosen by CurrentPage (the Panel's Name). Other children, such as a title, stay visible.
 declare extern type PageLayout extends Instance with
 	--- Space-separated CSS class names used to style this UI Instance.
 	Class: string
 	--- The CSS identifier used to style this UI Instance.
 	Id: string
 	--- The top-left position relative to the parent, in scale and pixel offsets.
-	Position: UDim2
+	Position: Span2
 	--- The size relative to the parent, in scale and pixel offsets.
-	Size: UDim2
+	Size: Span2
 	--- The layout's background color.
-	BackgroundColor3: Color3
+	BackgroundColor: Color
 	--- The background opacity: 0 is opaque and 1 is transparent.
 	BackgroundTransparency: number
 	--- If false, this layout and its pages are hidden.
@@ -3524,7 +3558,7 @@ declare extern type PageLayout extends Instance with
 	ZIndex: number
 	--- Degrees clockwise: it and everything in it are drawn turned around its middle, and clicks hit the turned shape. Layout doesn't change, so its Position and Size are those of the upright box. 0 by default.
 	Rotation: number
-	--- The Name of the child Frame to show. Empty shows the first child Frame. A name that matches no Frame is rejected and the current page stays.
+	--- The Name of the child Panel to show. Empty shows the first child Panel. A name that matches no Panel is rejected and the current page stays.
 	CurrentPage: string
 	--- If true, keyboard and controller navigation can focus it (CSS :focus). On by default for buttons, text boxes, sliders, toggles and dropdowns.
 	Selectable: boolean
@@ -3543,6 +3577,8 @@ declare extern type PageLayout extends Instance with
 	--- Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; LocalScripts only.
 	MouseLeave: Signal
 	[string]: any
+	--- @deprecated Use `BackgroundColor`.
+	BackgroundColor3: Color
 end
 
 --- Lays its children out as equal cells, left to right then top to bottom. Columns is how many cells share a row.
@@ -3552,11 +3588,11 @@ declare extern type Table extends Instance with
 	--- The CSS identifier used to style this UI Instance.
 	Id: string
 	--- The top-left position relative to the parent, in scale and pixel offsets.
-	Position: UDim2
+	Position: Span2
 	--- The size relative to the parent, in scale and pixel offsets.
-	Size: UDim2
+	Size: Span2
 	--- The table's background color.
-	BackgroundColor3: Color3
+	BackgroundColor: Color
 	--- The background opacity: 0 is opaque and 1 is transparent.
 	BackgroundTransparency: number
 	--- If false, this table is hidden.
@@ -3588,10 +3624,12 @@ declare extern type Table extends Instance with
 	--- Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; LocalScripts only.
 	MouseLeave: Signal
 	[string]: any
+	--- @deprecated Use `BackgroundColor`.
+	BackgroundColor3: Color
 end
 
---- A Frame that scrolls: its children sit on a canvas (CanvasSize) bigger than the frame, moved by CanvasPosition with the wheel, its scroll bars or a drag. Only what's inside the frame shows and takes clicks.
-declare extern type ScrollingFrame extends Instance with
+--- A Panel that scrolls: its children sit on a canvas (CanvasSize) bigger than the frame, moved by CanvasPosition with the wheel, its scroll bars or a drag. Only what's inside the frame shows and takes clicks.
+declare extern type ScrollPanel extends Instance with
 	--- Space-separated CSS class names used to style this UI Instance.
 	Class: string
 	--- The CSS identifier used to style this UI Instance.
@@ -3599,11 +3637,11 @@ declare extern type ScrollingFrame extends Instance with
 	--- The UI kit theme it and everything inside it are drawn in: a built-in preset (Axcenity, Daylight, Midnight, Ember, Forest, Ocean, Candy, Arcade, Parchment, Terminal, Frost, Royal) or the name of a project's own `.theme-name` rule (`"Night Sky"` is `.theme-night-sky`). Inside it, the kit's component classes (`btn primary`, `card`, `progress`…) style elements. Empty uses the theme of the nearest ancestor that has one, and with none the kit doesn't apply. Set it from a script to switch the look at once.
 	Theme: string
 	--- The top-left position relative to the parent, in scale and pixel offsets.
-	Position: UDim2
+	Position: Span2
 	--- The size of the window onto the canvas, relative to the parent, in scale and pixel offsets.
-	Size: UDim2
+	Size: Span2
 	--- The frame's background color.
-	BackgroundColor3: Color3
+	BackgroundColor: Color
 	--- The background opacity: 0 is opaque and 1 is transparent.
 	BackgroundTransparency: number
 	--- If false, this frame and its children are hidden.
@@ -3617,12 +3655,12 @@ declare extern type ScrollingFrame extends Instance with
 	--- Degrees clockwise: it and everything in it are drawn turned around its middle, and clicks hit the turned shape. Layout doesn't change, so its Position and Size are those of the upright box. 0 by default.
 	Rotation: number
 	--- The area the children are laid out on: scale of the frame's own size plus pixels. It's never smaller than the frame. The default, 2 scale down, is twice as tall as the frame.
-	CanvasSize: UDim2
+	CanvasSize: Span2
 	--- How far the canvas is scrolled, in pixels from its top left: `Vector2.new(0, 120)` is 120 pixels down. Kept between 0 and as far as the canvas goes. The wheel, the scroll bars and dragging the content set it.
 	CanvasPosition: Vector2
 	--- Which ways it scrolls: "X" (across), "Y" (up and down) or "XY" (both).
 	ScrollingDirection: string
-	--- How thick the scroll bars are, in pixels; 0 hides them. Style them with CSS: ScrollingFrame::scrollbar for the track and ::thumb for the part you drag.
+	--- How thick the scroll bars are, in pixels; 0 hides them. Style them with CSS: ScrollPanel::scrollbar for the track and ::thumb for the part you drag.
 	ScrollBarThickness: number
 	--- "None", "X", "Y" or "XY": the canvas grows that way to fit the children, past CanvasSize.
 	AutomaticCanvasSize: string
@@ -3643,6 +3681,8 @@ declare extern type ScrollingFrame extends Instance with
 	--- Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; LocalScripts only.
 	MouseLeave: Signal
 	[string]: any
+	--- @deprecated Use `BackgroundColor`.
+	BackgroundColor3: Color
 end
 
 --- A track with a thumb: drag it, or click the track, to pick a number from MinValue to MaxValue (in Steps). Its parts are drawn, not child Instances, and styled with ::track, ::fill and ::thumb.
@@ -3652,11 +3692,11 @@ declare extern type Slider extends Instance with
 	--- The CSS identifier used to style this UI Instance.
 	Id: string
 	--- The top-left position relative to the parent, in scale and pixel offsets.
-	Position: UDim2
+	Position: Span2
 	--- The size relative to the parent, in scale and pixel offsets.
-	Size: UDim2
+	Size: Span2
 	--- The background color behind its parts.
-	BackgroundColor3: Color3
+	BackgroundColor: Color
 	--- The background opacity: 0 is opaque and 1 is transparent.
 	BackgroundTransparency: number
 	--- If false, it's hidden.
@@ -3698,6 +3738,8 @@ declare extern type Slider extends Instance with
 	--- Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; LocalScripts only.
 	MouseLeave: Signal
 	[string]: any
+	--- @deprecated Use `BackgroundColor`.
+	BackgroundColor3: Color
 end
 
 --- An on/off switch or checkbox: a click flips its Value. Its parts are drawn and styled with ::track, ::thumb and ::check, and :checked styles it while it's on.
@@ -3707,11 +3749,11 @@ declare extern type Toggle extends Instance with
 	--- The CSS identifier used to style this UI Instance.
 	Id: string
 	--- The top-left position relative to the parent, in scale and pixel offsets.
-	Position: UDim2
+	Position: Span2
 	--- The size relative to the parent, in scale and pixel offsets.
-	Size: UDim2
+	Size: Span2
 	--- The background color behind its parts.
-	BackgroundColor3: Color3
+	BackgroundColor: Color
 	--- The background opacity: 0 is opaque and 1 is transparent.
 	BackgroundTransparency: number
 	--- If false, it's hidden.
@@ -3747,6 +3789,8 @@ declare extern type Toggle extends Instance with
 	--- Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; LocalScripts only.
 	MouseLeave: Signal
 	[string]: any
+	--- @deprecated Use `BackgroundColor`.
+	BackgroundColor3: Color
 end
 
 --- A box showing its chosen Value. A click opens a list of its Options, drawn over everything else, which scrolls when long; picking one sets Value, and a click outside closes it. Style the list with ::list and each row with ::option.
@@ -3756,11 +3800,11 @@ declare extern type Dropdown extends Instance with
 	--- The CSS identifier used to style this UI Instance.
 	Id: string
 	--- The top-left position relative to the parent, in scale and pixel offsets.
-	Position: UDim2
+	Position: Span2
 	--- The size relative to the parent, in scale and pixel offsets.
-	Size: UDim2
+	Size: Span2
 	--- The background color behind its parts.
-	BackgroundColor3: Color3
+	BackgroundColor: Color
 	--- The background opacity: 0 is opaque and 1 is transparent.
 	BackgroundTransparency: number
 	--- If false, it's hidden.
@@ -3780,7 +3824,7 @@ declare extern type Dropdown extends Instance with
 	--- Shown faintly while nothing is chosen.
 	Placeholder: string
 	--- The color of the chosen option's text, unless CSS `color` sets it.
-	TextColor3: Color3
+	TextColor: Color
 	--- The size of its text in pixels, unless CSS `font-size` sets it.
 	TextSize: number
 	--- If true, keyboard and controller navigation can focus it (CSS :focus). On by default for buttons, text boxes, sliders, toggles and dropdowns.
@@ -3802,6 +3846,10 @@ declare extern type Dropdown extends Instance with
 	--- Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; LocalScripts only.
 	MouseLeave: Signal
 	[string]: any
+	--- @deprecated Use `BackgroundColor`.
+	BackgroundColor3: Color
+	--- @deprecated Use `TextColor`.
+	TextColor3: Color
 end
 
 --- A bar filled as far as Value is from MinValue to MaxValue, for health, loading and the like. Display only; style the filled part with ::fill.
@@ -3811,11 +3859,11 @@ declare extern type ProgressBar extends Instance with
 	--- The CSS identifier used to style this UI Instance.
 	Id: string
 	--- The top-left position relative to the parent, in scale and pixel offsets.
-	Position: UDim2
+	Position: Span2
 	--- The size relative to the parent, in scale and pixel offsets.
-	Size: UDim2
+	Size: Span2
 	--- The background color behind its parts.
-	BackgroundColor3: Color3
+	BackgroundColor: Color
 	--- The background opacity: 0 is opaque and 1 is transparent.
 	BackgroundTransparency: number
 	--- If false, it's hidden.
@@ -3859,7 +3907,7 @@ declare extern type ProgressBar extends Instance with
 	--- Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; LocalScripts only.
 	MouseLeave: Signal
 	[string]: any
-	--- Makes the bar follow work and returns its ProgressTracker: `steps` is a total (`bar:Track(10)`), a list of step names (`bar:Track({"Map", "Sounds", "Players"})`), nothing while the total isn't known (the bar is Indeterminate until it is), or another tracker, to follow that one too. `label`, a TextLabel or TextButton, shows the step and how far ("Sounds… 50%"), then Done, or why it failed. The bar's Value goes from its MinValue to its MaxValue. It stops following whatever it followed before.
+	--- Makes the bar follow work and returns its ProgressTracker: `steps` is a total (`bar:Track(10)`), a list of step names (`bar:Track({"Map", "Sounds", "Players"})`), nothing while the total isn't known (the bar is Indeterminate until it is), or another tracker, to follow that one too. `label`, a Label or Button, shows the step and how far ("Sounds… 50%"), then Done, or why it failed. The bar's Value goes from its MinValue to its MaxValue. It stops following whatever it followed before.
 	function Track(self, steps: (number | {string} | ProgressTracker)?, label: Instance?): ProgressTracker
 	--- Makes the bar show a number property of `instance` and keep showing it as it changes, and with `maxProperty` take its MaxValue from another: `bar:Bind(humanoid, "Health", "MaxHealth")`, `bar:Bind(player.leaderstats.XP, "Value")`. It stops following whatever it followed before.
 	function Bind(self, instance: Instance, property: string, maxProperty: string?): ()
@@ -3867,10 +3915,12 @@ declare extern type ProgressBar extends Instance with
 	function Watch(self, event: Signal, count: number, label: Instance?): ProgressTracker
 	--- Stops the bar following what Track, Bind or Watch gave it; it stays where it is.
 	function Unbind(self): ()
+	--- @deprecated Use `BackgroundColor`.
+	BackgroundColor3: Color
 end
 
 --- UI that floats in the world, parented to a Part or MeshPart and drawn on the screen UI overlay. Size is on-screen; StudsOffset moves it in world units.
-declare extern type BillboardGui extends Instance with
+declare extern type Billboard extends Instance with
 	--- Space-separated CSS class names used to style descendants of this billboard.
 	Class: string
 	--- The CSS identifier used to style this billboard.
@@ -3880,7 +3930,7 @@ declare extern type BillboardGui extends Instance with
 	--- If false, this billboard is not drawn.
 	Enabled: boolean
 	--- The on-screen size, in scale of the viewport plus a pixel offset.
-	Size: UDim2
+	Size: Span2
 	--- World units added to the parent part's position. The offset is not rotated with the part.
 	StudsOffset: Vector3
 	--- The billboard hides past this many units from the camera. 0 shows it at any distance.
@@ -3933,7 +3983,7 @@ end
 declare extern type SoundGroup extends Instance with
 	--- A multiplier on everything played through it, as Sound.Volume: 1 leaves it as it is, 0 silences it. A SoundGroup inside another is a sub-bus, so both apply.
 	Volume: number
-	--- If true, the default audio settings UI (the AudioSettings ScreenGui) has a volume slider for it.
+	--- If true, the default audio settings UI (the AudioSettings Screen) has a volume slider for it.
 	UserAdjustable: boolean
 	[string]: any
 end
@@ -4061,7 +4111,7 @@ declare extern type PointLight extends Instance with
 	--- If false, the light is off.
 	Enabled: boolean
 	--- The light's color.
-	Color: Color3
+	Color: Color
 	--- How bright the light is.
 	Brightness: number
 	--- How far the light reaches, in units.
@@ -4084,7 +4134,7 @@ declare extern type SpotLight extends Instance with
 	--- If false, the light is off.
 	Enabled: boolean
 	--- The light's color.
-	Color: Color3
+	Color: Color
 	--- How bright the light is.
 	Brightness: number
 	--- How far the light reaches, in units.
@@ -4111,7 +4161,7 @@ declare extern type RectLight extends Instance with
 	--- If false, the light is off.
 	Enabled: boolean
 	--- The light's color.
-	Color: Color3
+	Color: Color
 	--- How bright the light is.
 	Brightness: number
 	--- How far the light reaches, in units.
@@ -4162,9 +4212,9 @@ declare extern type Atmosphere extends Instance with
 	--- How high above the ground the sky is seen from, from 0 to 1 (one height of the air up, where the sky above darkens). The fog is thickest at the bottom of the air and thins with height, every 50 units by about a third; Offset lifts the world above that bottom (by 250 units at 1), so the fog thins.
 	Offset: number
 	--- Tints the whole sky. The default grey leaves it as the air scatters it.
-	Color: Color3
+	Color: Color
 	--- Tints the sky away from the sun. The default blue-grey leaves it as the air scatters it.
-	Decay: Color3
+	Decay: Color
 	--- Brightens the glow around the sun, from 0 to 10, and tightens its glow in the fog.
 	Glare: number
 	--- Adds dust and haze to the air, from 0 to 10: a paler horizon, a wider glow around the sun, a dimmer, redder sun, and thicker fog (1 + Haze times as thick).
@@ -4189,7 +4239,7 @@ declare extern type Clouds extends Instance with
 	--- How thick the clouds are, from 0 (none) to 1: thicker clouds are whiter on top, darker underneath, and cast deeper shadows.
 	Density: number
 	--- The clouds' own color, which the sun and sky light. White by default.
-	Color: Color3
+	Color: Color
 	--- How fast the clouds drift on their own, in units a second (20 by default; 0 to hold them still). world.GlobalWind adds to it. Their shadows move with them.
 	Speed: number
 	--- Which way the clouds drift on their own, in degrees turned from +X (east, 0) toward +Z (south, 90).
@@ -4237,7 +4287,7 @@ declare extern type OutlineEffect extends Instance with
 	--- Whether the lines are drawn. Off (or with no OutlineEffect in Lighting) they cost nothing.
 	Enabled: boolean
 	--- The lines' color. Black by default.
-	Color: Color3
+	Color: Color
 	--- How thick the lines are, in pixels of a view 1080 pixels tall (1 by default), scaled with the view's height and never under one pixel.
 	Thickness: number
 	[string]: any
@@ -4254,11 +4304,11 @@ declare extern type ColorCorrectionEffect extends Instance with
 	--- Above 0 makes colors more vivid; below it greys them, down to -1 (black and white). 0 by default.
 	Saturation: number
 	--- Multiplies every color. White (the default) changes nothing.
-	TintColor: Color3
+	TintColor: Color
 	--- Split toning: tints the dark colors, keeping their brightness (a pale blue cools the shadows). White (the default) changes nothing.
-	ShadowTint: Color3
+	ShadowTint: Color
 	--- Split toning: tints the light colors, keeping their brightness. White (the default) changes nothing.
-	HighlightTint: Color3
+	HighlightTint: Color
 	--- Where ShadowTint gives way to HighlightTint, from -1 (more of the picture takes the shadow tint) to 1 (more takes the highlight tint). 0 by default.
 	Balance: number
 	--- An S-curve on each color channel, from -1 to 1: above 0 it deepens what's darker than CurvePivot and lifts what's lighter, easing into black and white without clipping; below 0 it flattens colors toward the pivot. 0 (the default) changes nothing.
@@ -4298,7 +4348,7 @@ declare extern type VignetteEffect extends Instance with
 	--- Where the darkening starts, from the middle (0) to the corners (1). 0.5 by default.
 	Size: number
 	--- What the corners turn toward. Black by default.
-	Color: Color3
+	Color: Color
 	[string]: any
 end
 
@@ -4364,9 +4414,9 @@ declare extern type GraphicsVolume extends Instance with
 	--- The part's size in units along X, Y and Z.
 	Size: Vector3
 	--- Where the part's pivot is, from its center, and how it's turned: the point the editor's Move and Rotate tools hold it by and turn it about (set with the Pivot tool). At the center, unturned, at first.
-	PivotOffset: CFrame
+	PivotOffset: Transform
 	--- The part's color.
-	Color: Color3
+	Color: Color
 	--- Plastic, Metal, Glass (see-through) or Neon (glows). Setting it resets Metalness and Roughness.
 	Material: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
 	--- A material file in the project, such as "assets/materials/brick.material.json", drawn in place of Material, Metalness, Roughness and Emission; Color tints it and Transparency fades it. A SurfaceAppearance inside the part wins over it. Empty for none.
@@ -4386,7 +4436,7 @@ declare extern type GraphicsVolume extends Instance with
 	--- If true and the part isn't anchored, world.GlobalWind pushes it, harder for parts with bigger faces.
 	WindAffected: boolean
 	--- The color the part glows in when Emission is above 0.
-	EmissiveColor: Color3
+	EmissiveColor: Color
 	--- How brightly the part glows in EmissiveColor: 0 is no glow, 1 as bright as a white surface in full light, higher values bloom.
 	Emission: number
 	--- Units one copy of a SurfaceAppearance's textures covers. 0 leaves the shape's own coordinates unscaled.
@@ -4419,8 +4469,8 @@ declare extern type GraphicsVolume extends Instance with
 	Priority: number
 	--- If true, the editor's viewport can't select or change it, and the building tools leave it alone. It has no effect in a running game.
 	Locked: boolean
-	--- Its Position and Orientation as one CFrame. Setting it sets both; it isn't saved itself.
-	CFrame: CFrame
+	--- Its Position and Orientation as one Transform. Setting it sets both; it isn't saved itself.
+	Transform: Transform
 	--- The mass of everything moving with it: the parts welded into its assembly, except Massless ones (a part alone keeps its own mass). Read-only.
 	AssemblyMass: number
 	--- Where its mass is centered, in the world: the middle of a block or ball. Read-only.
@@ -4444,10 +4494,10 @@ declare extern type GraphicsVolume extends Instance with
 	function GetConnectedParts(self, recursive: boolean?): {Instance}
 	--- The root of its assembly: an anchored part if there is one, then one that isn't Massless, then the largest. A part alone is its own root.
 	function GetRootPart(self): Instance
-	--- Where it turns and moves from: a part's own CFrame, or for a Model the centre of the box around its parts, unturned.
-	function GetPivot(self): CFrame
+	--- Where it turns and moves from: a part's own Transform, or for a Model the centre of the box around its parts, unturned.
+	function GetPivot(self): Transform
 	--- Moves and turns it so its pivot is at `target`. A Model's parts all move together and keep their places relative to each other.
-	function PivotTo(self, target: CFrame): ()
+	function PivotTo(self, target: Transform): ()
 	--- Scripts only (Phase 66): `player`'s device simulates this part's whole assembly from now on, so it responds at once for them, and the server sees what it does; nil gives it back to the server. An anchored part has no owner (an error). Scripts only.
 	function SetNetworkOwner(self, player: Instance?): ()
 	--- Scripts only: the Player whose device simulates this part's assembly now, or nil for the server. An anchored part has no owner (an error). Scripts only.
@@ -4468,6 +4518,8 @@ declare extern type GraphicsVolume extends Instance with
 	function ApplyTorque(self, torque: Vector3, seconds: number?): ()
 	--- Its density times its volume: a 1×1×1 Plastic block weighs 1. MeshParts weigh their collision shape.
 	function GetMass(self): number
+	--- @deprecated Use `Transform`.
+	CFrame: Transform
 end
 
 --- A Part that sets the weather inside its box by hand, wherever the camera is: whether rain and snow fall there (Precipitation), how much of the world's snow lies (Snow) and how wet surfaces are (Wetness), in place of the shelter the engine finds from roofs. As made it's a shelter, for an interior or under an overhang: no drops, dry and bare. Turn the three up to let the weather into an open shed or deepen a snowdrift. It does nothing without a Weather in Lighting. Where volumes overlap, the higher Priority wins; the 8 nearest the camera are drawn. Invisible, anchored and walked through (CanCollide off) by default. Everything a Part has, and Enabled, Precipitation, Snow, Wetness, BlendDistance and Priority.
@@ -4483,9 +4535,9 @@ declare extern type WeatherVolume extends Instance with
 	--- The part's size in units along X, Y and Z.
 	Size: Vector3
 	--- Where the part's pivot is, from its center, and how it's turned: the point the editor's Move and Rotate tools hold it by and turn it about (set with the Pivot tool). At the center, unturned, at first.
-	PivotOffset: CFrame
+	PivotOffset: Transform
 	--- The part's color.
-	Color: Color3
+	Color: Color
 	--- Plastic, Metal, Glass (see-through) or Neon (glows). Setting it resets Metalness and Roughness.
 	Material: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
 	--- A material file in the project, such as "assets/materials/brick.material.json", drawn in place of Material, Metalness, Roughness and Emission; Color tints it and Transparency fades it. A SurfaceAppearance inside the part wins over it. Empty for none.
@@ -4505,7 +4557,7 @@ declare extern type WeatherVolume extends Instance with
 	--- If true and the part isn't anchored, world.GlobalWind pushes it, harder for parts with bigger faces.
 	WindAffected: boolean
 	--- The color the part glows in when Emission is above 0.
-	EmissiveColor: Color3
+	EmissiveColor: Color
 	--- How brightly the part glows in EmissiveColor: 0 is no glow, 1 as bright as a white surface in full light, higher values bloom.
 	Emission: number
 	--- Units one copy of a SurfaceAppearance's textures covers. 0 leaves the shape's own coordinates unscaled.
@@ -4544,8 +4596,8 @@ declare extern type WeatherVolume extends Instance with
 	Priority: number
 	--- If true, the editor's viewport can't select or change it, and the building tools leave it alone. It has no effect in a running game.
 	Locked: boolean
-	--- Its Position and Orientation as one CFrame. Setting it sets both; it isn't saved itself.
-	CFrame: CFrame
+	--- Its Position and Orientation as one Transform. Setting it sets both; it isn't saved itself.
+	Transform: Transform
 	--- The mass of everything moving with it: the parts welded into its assembly, except Massless ones (a part alone keeps its own mass). Read-only.
 	AssemblyMass: number
 	--- Where its mass is centered, in the world: the middle of a block or ball. Read-only.
@@ -4569,10 +4621,10 @@ declare extern type WeatherVolume extends Instance with
 	function GetConnectedParts(self, recursive: boolean?): {Instance}
 	--- The root of its assembly: an anchored part if there is one, then one that isn't Massless, then the largest. A part alone is its own root.
 	function GetRootPart(self): Instance
-	--- Where it turns and moves from: a part's own CFrame, or for a Model the centre of the box around its parts, unturned.
-	function GetPivot(self): CFrame
+	--- Where it turns and moves from: a part's own Transform, or for a Model the centre of the box around its parts, unturned.
+	function GetPivot(self): Transform
 	--- Moves and turns it so its pivot is at `target`. A Model's parts all move together and keep their places relative to each other.
-	function PivotTo(self, target: CFrame): ()
+	function PivotTo(self, target: Transform): ()
 	--- Scripts only (Phase 66): `player`'s device simulates this part's whole assembly from now on, so it responds at once for them, and the server sees what it does; nil gives it back to the server. An anchored part has no owner (an error). Scripts only.
 	function SetNetworkOwner(self, player: Instance?): ()
 	--- Scripts only: the Player whose device simulates this part's assembly now, or nil for the server. An anchored part has no owner (an error). Scripts only.
@@ -4593,6 +4645,8 @@ declare extern type WeatherVolume extends Instance with
 	function ApplyTorque(self, torque: Vector3, seconds: number?): ()
 	--- Its density times its volume: a 1×1×1 Plastic block weighs 1. MeshParts weigh their collision shape.
 	function GetMass(self): number
+	--- @deprecated Use `Transform`.
+	CFrame: Transform
 end
 
 --- Inside a GraphicsVolume: the exposure while the camera is in the volume, in place of Lighting's Exposure.
@@ -4609,7 +4663,7 @@ declare extern type FogEffect extends Instance with
 	--- If false, it changes nothing.
 	Enabled: boolean
 	--- The fog's color. Light grey by default.
-	Color: Color3
+	Color: Color
 	--- Units from the camera where the fog begins (0 by default).
 	Start: number
 	--- Units from the camera where everything is the fog's color (200 by default).
@@ -4665,9 +4719,9 @@ declare extern type ParticleEmitter extends Instance with
 	--- How many units across a particle is when it dies; it grows or shrinks smoothly.
 	SizeEnd: number
 	--- A particle's color when it's born. It tints the picture.
-	Color: Color3
+	Color: Color
 	--- A particle's color when it dies; it fades smoothly from Color.
-	ColorEnd: Color3
+	ColorEnd: Color
 	--- From 0 (solid) to 1 (invisible) when a particle is born.
 	Transparency: number
 	--- From 0 (solid) to 1 (invisible) when a particle dies.
@@ -4731,7 +4785,7 @@ declare extern type ParticleEmitter extends Instance with
 	function Emit(self, count: number): ()
 end
 
---- Inside a Part, MeshPart, Model, ScreenGui or UI element: plays animation on its parent while the game runs: its state machine, if it has one, and the AnimationTracks loaded with LoadAnimation.
+--- Inside a Part, MeshPart, Model, Screen or UI element: plays animation on its parent while the game runs: its state machine, if it has one, and the AnimationTracks loaded with LoadAnimation.
 declare extern type Animator extends Instance with
 	--- The state machine file it plays on its parent, inside the project folder, such as "assets/animations/hero/hero.statemachine.json". Empty plays only the AnimationTracks loaded on it. The Animator tab makes and edits them.
 	StateMachine: string
@@ -4867,7 +4921,7 @@ declare extern type Sequence extends Instance with
 	function Stop(self): ()
 end
 
---- A curve through its SplinePoint children, in order (and back to the first when Closed), for SplineFollowers to move parts along, NavigationAgents to patrol and the Sequencer's camera to ride. Measure it with Length, GetPositionAt, GetCFrameAt and GetClosestDistance. Drawn in the editor, never in the game: click it with Select to edit its points.
+--- A curve through its SplinePoint children, in order (and back to the first when Closed), for SplineFollowers to move parts along, NavigationAgents to patrol and the Sequencer's camera to ride. Measure it with Length, GetPositionAt, GetTransformAt and GetClosestDistance. Drawn in the editor, never in the game: click it with Select to edit its points.
 declare extern type Spline extends Instance with
 	--- If true, the curve goes on from the last SplinePoint back to the first, as a loop.
 	Closed: boolean
@@ -4877,9 +4931,11 @@ declare extern type Spline extends Instance with
 	--- The point `t` of the way along the curve by distance: 0 is its first point, 1 its end (its first point again when Closed), 0.5 halfway along. Errors if it has no SplinePoint.
 	function GetPositionAt(self, t: number): Vector3
 	--- Where the curve is `distance` units along it, facing the way it goes (upright, never rolled). A distance past an end is wrapped round a Closed spline and held at the end of an open one. Errors if it has no SplinePoint.
-	function GetCFrameAt(self, distance: number): CFrame
-	--- How far along the curve its point nearest `position` is, in units: pass it to GetCFrameAt. Errors if it has no SplinePoint.
+	function GetTransformAt(self, distance: number): Transform
+	--- How far along the curve its point nearest `position` is, in units: pass it to GetTransformAt. Errors if it has no SplinePoint.
 	function GetClosestDistance(self, position: Vector3): number
+	--- @deprecated Use `GetTransformAt`.
+	function GetCFrameAt(self, distance: number): Transform
 end
 
 --- One point of the Spline it's in: where the curve passes (Position), and how it bends there (TangentMode, InTangent and OutTangent).
@@ -4954,14 +5010,14 @@ declare extern type SplineScatter extends Instance with
 	[string]: any
 end
 
---- Inside a part: a picture (Texture) on one of its faces (Face), tinted by Color3 and faded by Transparency. It's stretched across the face, or repeated every StudsPerTileU by StudsPerTileV units. It shows at every graphics quality.
+--- Inside a part: a picture (Texture) on one of its faces (Face), tinted by Color and faded by Transparency. It's stretched across the face, or repeated every StudsPerTileU by StudsPerTileV units. It shows at every graphics quality.
 declare extern type Decal extends Instance with
 	--- The picture, a project path such as "assets/textures/logo.png". Its alpha is its shape. Empty shows a plain square.
 	Texture: string
 	--- The face of its part it's on: `Enum.NormalId.Front` (the default, -Z), `Back`, `Left`, `Right`, `Top` or `Bottom`.
 	Face: EnumNormalId | "Right" | "Top" | "Back" | "Left" | "Bottom" | "Front"
 	--- Tints the picture: white shows it as it is.
-	Color3: Color3
+	Color: Color
 	--- 0 shows the picture as it is, 1 hides it.
 	Transparency: number
 	--- Units one copy of the picture covers across the face; it repeats to fill it. 0 (the default) stretches one copy across.
@@ -4969,19 +5025,21 @@ declare extern type Decal extends Instance with
 	--- Units one copy of the picture covers down the face; it repeats to fill it. 0 (the default) stretches one copy down.
 	StudsPerTileV: number
 	[string]: any
+	--- @deprecated Use `Color`.
+	Color3: Color
 end
 
---- A box that lays its picture (Texture) onto whatever solid surfaces are inside it, following their shape: bullet holes, puddles, road markings and dirt. The picture faces the box's front (its CFrame's LookVector, -Z), and fades from surfaces turned away from it past half of FadeAngle. With IgnoreCharacters on, characters walking through it stay bare. It isn't drawn at the Low graphics quality, and higher qualities draw more of them, further away. world:SpawnDecal places ones that fade out.
+--- A box that lays its picture (Texture) onto whatever solid surfaces are inside it, following their shape: bullet holes, puddles, road markings and dirt. The picture faces the box's front (its Transform's LookVector, -Z), and fades from surfaces turned away from it past half of FadeAngle. With IgnoreCharacters on, characters walking through it stay bare. It isn't drawn at the Low graphics quality, and higher qualities draw more of them, further away. world:SpawnDecal places ones that fade out.
 declare extern type ProjectedDecal extends Instance with
 	--- The picture, a project path such as "assets/textures/hole.png". Its alpha is its shape. Empty shows a plain square.
 	Texture: string
 	--- Tints the picture: white shows it as it is.
-	Color3: Color3
+	Color: Color
 	--- 0 shows the picture as it is, 1 hides it. `SpawnDecal`'s decals fade by raising it.
 	Transparency: number
 	--- The middle of its box, in units.
 	Position: Vector3
-	--- Its turn in degrees (Z, then X, then Y). The picture faces the box's front, -Z (its CFrame's LookVector); the default, 90 around X, faces up, so it lies on the ground below.
+	--- Its turn in degrees (Z, then X, then Y). The picture faces the box's front, -Z (its Transform's LookVector); the default, 90 around X, faces up, so it lies on the ground below.
 	Orientation: Vector3
 	--- The picture's width and height, then how deep the box reaches (half in front of its middle, half behind): only surfaces inside the box are painted.
 	Size: Vector3
@@ -4990,6 +5048,8 @@ declare extern type ProjectedDecal extends Instance with
 	--- On (the default), characters walking through the box stay bare: it paints only the world around them.
 	IgnoreCharacters: boolean
 	[string]: any
+	--- @deprecated Use `Color`.
+	Color3: Color
 end
 
 --- A landscape: a heightfield shaped in the editor's Terrain Studio, drawn with its TerrainLayers and colliding as its ground. Position is the middle of its footprint at the bottom of its height range; Size is its width, height range and length.
@@ -5009,7 +5069,7 @@ declare extern type Terrain extends Instance with
 	--- The world Y of the water's surface at rest. Ground below it is under water.
 	WaterLevel: number
 	--- The color deep water shows.
-	WaterColor: Color3
+	WaterColor: Color
 	--- How many units of water light crosses before only about a third of what's under it still shows. Bigger is clearer.
 	WaterClarity: number
 	--- How high the biggest wave rises above the water's surface at rest, in units. With more WaveVariation the waves share it more evenly, and they calm where the water is shallow.
@@ -5070,7 +5130,7 @@ end
 --- Inside a Terrain: one material it's painted with (a tint, texture maps and tiling), and an optional rule that lays it down by height and slope.
 declare extern type TerrainLayer extends Instance with
 	--- Tints the layer's color map, or is its color without one.
-	Color: Color3
+	Color: Color
 	--- The layer's color texture, relative to the project folder. Empty means none.
 	ColorMap: string
 	--- The layer's normal map. Empty means none.
@@ -5278,43 +5338,45 @@ declare extern type Camera extends Instance with
 	FieldOfView: number
 	--- If true, the editor's viewport can't select or change it, and the building tools leave it alone. It has no effect in a running game.
 	Locked: boolean
-	--- Its Position and Orientation as one CFrame. `world.CurrentCamera.CFrame = viewpoint.CFrame` cuts to a viewpoint once; `world.CurrentCamera = viewpoint` keeps looking through it. TweenService moves either smoothly.
-	CFrame: CFrame
+	--- Its Position and Orientation as one Transform. `world.CurrentCamera.Transform = viewpoint.Transform` cuts to a viewpoint once; `world.CurrentCamera = viewpoint` keeps looking through it. TweenService moves either smoothly.
+	Transform: Transform
 	--- `CurrentCamera` only: the direction it looks in, one unit long. Read-only.
 	LookVector: Vector3
-	--- `CurrentCamera` only: who moves it. `Custom` (the default) is the character controller's camera, or the fly camera; `Scriptable` leaves CFrame entirely to scripts; `Follow` and `Track` follow CameraSubject from where the camera was (Follow turning as the subject turns, Track not); `Fixed` stays put. Back to Custom, the controller has it again.
+	--- `CurrentCamera` only: who moves it. `Custom` (the default) is the character controller's camera, or the fly camera; `Scriptable` leaves Transform entirely to scripts; `Follow` and `Track` follow CameraSubject from where the camera was (Follow turning as the subject turns, Track not); `Fixed` stays put. Back to Custom, the controller has it again.
 	CameraType: EnumCameraType
 	--- `CurrentCamera` only: what Follow and Track follow: a Model, a part, or a character controller or agent (its body). Nil follows nothing.
 	CameraSubject: Instance?
 	--- `CurrentCamera` only: what it's looking at: what a script set, otherwise CameraSubject, otherwise 10 units in front of it.
-	Focus: CFrame
+	Focus: Transform
 	--- `CurrentCamera` only: the view's size in pixels (the window, or the editor's viewport). Read-only.
 	ViewportSize: Vector2
-	--- `CurrentCamera` only: the Camera object it looks through, or nil. Set it (or `world.CurrentCamera = viewpoint`) to switch to a placed Camera: the view takes its CFrame and FieldOfView every frame, so tweening or keying the Camera moves the view. Nil, or setting CameraType, gives the camera back.
+	--- `CurrentCamera` only: the Camera object it looks through, or nil. Set it (or `world.CurrentCamera = viewpoint`) to switch to a placed Camera: the view takes its Transform and FieldOfView every frame, so tweening or keying the Camera moves the view. Nil, or setting CameraType, gives the camera back.
 	Viewpoint: Camera?
 	[string]: any
 	--- `CurrentCamera` only: the ray from the camera through pixel `x`, `y` (from the view's top left, like `GetMouseLocation`), starting `depth` units (0 if left out) in front.
 	function ScreenPointToRay(self, x: number, y: number, depth: number?): Ray
 	--- `CurrentCamera` only: the same as ScreenPointToRay; nothing covers part of the screen.
 	function ViewportPointToRay(self, x: number, y: number, depth: number?): Ray
-	--- `CurrentCamera` only: where `point` shows, in pixels from the view's top left (Z: units in front of the camera, negative behind it), and whether it's on screen. Put a UI element there with `UDim2.fromOffset(at.X, at.Y)`.
+	--- `CurrentCamera` only: where `point` shows, in pixels from the view's top left (Z: units in front of the camera, negative behind it), and whether it's on screen. Put a UI element there with `Span2.fromOffset(at.X, at.Y)`.
 	function WorldToScreenPoint(self, point: Vector3): (Vector3, boolean)
 	--- `CurrentCamera` only: the same as WorldToScreenPoint.
 	function WorldToViewportPoint(self, point: Vector3): (Vector3, boolean)
 	--- `CurrentCamera` only: shakes the view for `duration` seconds, fading out, on top of any CameraType. An `intensity` of 1 moves it about a quarter of a unit and turns it a degree; shakes add up.
 	function Shake(self, intensity: number, duration: number): ()
+	--- @deprecated Use `Transform`.
+	CFrame: Transform
 end
 
---- A point and a direction on the part it's parented to, for things that need a spot on a part. `Position` and `Orientation` (and `CFrame`) are relative to the part, so it moves with it; `WorldCFrame`, `WorldPosition` and `WorldOrientation` are where it is in the world. `Axis` and `SecondaryAxis` are the ways its X and Y point on the part (`WorldAxis` and `WorldSecondaryAxis` in the world). Not drawn in the game; the editor shows it as a small gizmo.
+--- A point and a direction on the part it's parented to, for things that need a spot on a part. `Position` and `Orientation` (and `Transform`) are relative to the part, so it moves with it; `WorldTransform`, `WorldPosition` and `WorldOrientation` are where it is in the world. `Axis` and `SecondaryAxis` are the ways its X and Y point on the part (`WorldAxis` and `WorldSecondaryAxis` in the world). Not drawn in the game; the editor shows it as a small gizmo.
 declare extern type Attachment extends Instance with
 	--- Where it is, in units from the middle of its part, along the part's own axes.
 	Position: Vector3
 	--- How it's turned relative to its part, in degrees like a Part's Orientation.
 	Orientation: Vector3
-	--- Its Position and Orientation on its part as one CFrame. Setting it sets both.
-	CFrame: CFrame
-	--- Where it is in the world: its part's CFrame times its own. Setting it moves it on its part.
-	WorldCFrame: CFrame
+	--- Its Position and Orientation on its part as one Transform. Setting it sets both.
+	Transform: Transform
+	--- Where it is in the world: its part's Transform times its own. Setting it moves it on its part.
+	WorldTransform: Transform
 	--- Where it is in the world. Setting it moves it on its part.
 	WorldPosition: Vector3
 	--- How it's turned in the world, in degrees. Setting it turns it on its part.
@@ -5328,6 +5390,10 @@ declare extern type Attachment extends Instance with
 	--- The way its Y points in the world. Read-only.
 	WorldSecondaryAxis: Vector3
 	[string]: any
+	--- @deprecated Use `Transform`.
+	CFrame: Transform
+	--- @deprecated Use `WorldTransform`.
+	WorldCFrame: Transform
 end
 
 --- A wheel of the car whose part it's parented to: a spring and a ray to the ground, so no wheel collider touches it. Position and Orientation are relative to the part, as an Attachment's. Not drawn; its WheelPart is moved to it.
@@ -5703,10 +5769,10 @@ declare extern type Tool extends Instance with
 	function ApplyEffect(self, effect: Effect): Effect?
 	--- Takes it out of its Inventory (and the hand) and puts its Handle on the ground in front of the character, in the World. The character picks it up again once it has stepped off it and touches it. Returns false if it's not carried or CanBeDropped is off.
 	function Drop(self): boolean
-	--- Where it turns and moves from: a part's own CFrame, or for a Model the centre of the box around its parts, unturned.
-	function GetPivot(self): CFrame
+	--- Where it turns and moves from: a part's own Transform, or for a Model the centre of the box around its parts, unturned.
+	function GetPivot(self): Transform
 	--- Moves and turns it so its pivot is at `target`. A Model's parts all move together and keep their places relative to each other.
-	function PivotTo(self, target: CFrame): ()
+	function PivotTo(self, target: Transform): ()
 end
 
 --- The Tools a character carries, put in the character's Model: up to Capacity Tools as its children, in hotbar order, and Equipped, the one in hand. The default hotbar shows them; number keys, the mouse wheel (while one is in hand) and the controller bumpers pick one. Styled in CSS as `Inventory` (the bar), `Tool` (each slot, `Tool:checked` in hand) and `Tool::key` (its number). Save slots keep it with the world.
@@ -5804,8 +5870,8 @@ declare extern type HumanoidDescription extends Instance with
 	function SetItem(self, slot: string, id: string, variant: string?): ()
 	--- Takes off every item in `slot` (`hair` for a bald head). An error for a slot the base model hasn't.
 	function RemoveItem(self, slot: string): ()
-	--- Sets the value `name` of the base model's material `slot` (`Skin`, `Iris`, `Brow`, ...): a number such as the skin's `melanin`, or a Color3 such as its `tint`. Values change the material as it was made, they don't replace its maps, and the neutral value changes nothing. An error for a material the base model hasn't, a value its shading model hasn't, the wrong kind of value, or a number outside the value's range.
-	function SetMaterialValue(self, slot: string, name: string, value: number | Color3): ()
+	--- Sets the value `name` of the base model's material `slot` (`Skin`, `Iris`, `Brow`, ...): a number such as the skin's `melanin`, or a Color such as its `tint`. Values change the material as it was made, they don't replace its maps, and the neutral value changes nothing. An error for a material the base model hasn't, a value its shading model hasn't, the wrong kind of value, or a number outside the value's range.
+	function SetMaterialValue(self, slot: string, name: string, value: number | Color): ()
 end
 
 --- Something a character can do, in its Model or its Player: a Fireball, a dash, a heal. Activating it (its ActivationKey, or Activate) spends CostAmount of its holder's CostAttribute and starts its Cooldown, unless its holder has one of BlockedByTags; while active it gives GrantsTags. It only activates on the server, which checks again whatever a player's device says. The ability bar shows the player's abilities with their cooldowns.
@@ -5881,7 +5947,7 @@ end
 --- A side players can be on, in Teams. Its players spawn on SpawnLocations of its TeamColor; players joining go on the AutoAssignable team with the fewest players. `GetPlayers` lists them.
 declare extern type Team extends Instance with
 	--- The team's color: its players spawn on SpawnLocations of this TeamColor.
-	TeamColor: Color3
+	TeamColor: Color
 	--- If true, players joining are put on this team, or on the AutoAssignable team with the fewest players when there are several.
 	AutoAssignable: boolean
 	[string]: any
@@ -5889,7 +5955,7 @@ declare extern type Team extends Instance with
 	function GetPlayers(self): {Player}
 end
 
---- The service that holds the SoundGroups, the game's audio buses. Its groups' volumes are saved with the world in save slots. When a group is UserAdjustable, the game has an AudioSettings ScreenGui in the World (made when it starts, hidden until a script sets its Enabled) with a slider for UserGameSettings.MasterVolume and one for each of those groups.
+--- The service that holds the SoundGroups, the game's audio buses. Its groups' volumes are saved with the world in save slots. When a group is UserAdjustable, the game has an AudioSettings Screen in the World (made when it starts, hidden until a script sets its Enabled) with a slider for UserGameSettings.MasterVolume and one for each of those groups.
 declare extern type SoundService extends Instance with
 	--- If true (the default), solid parts between a spatial sound and the camera muffle it: each wall, up to three, halves it and takes off more of the highs.
 	Occlusion: boolean
@@ -5911,7 +5977,7 @@ declare extern type ChatService extends Instance with
 	function DisplaySystemMessage(self, text: string): ()
 end
 
---- Holds `Part0` and `Part1` together where they were when it was made (or enabled). Parts welded together move as one body, an assembly: they fall and tumble together, and an anchored part anchors the whole assembly. `part:GetConnectedParts()` and `part:GetRootPart()` follow welds. Setting a welded part's Position or CFrame moves that part alone, and the weld holds it where it lands.
+--- Holds `Part0` and `Part1` together where they were when it was made (or enabled). Parts welded together move as one body, an assembly: they fall and tumble together, and an anchored part anchors the whole assembly. `part:GetConnectedParts()` and `part:GetRootPart()` follow welds. Setting a welded part's Position or Transform moves that part alone, and the weld holds it where it lands.
 declare extern type WeldConstraint extends Instance with
 	--- One of the two parts it holds together.
 	Part0: Instance?
@@ -5939,7 +6005,7 @@ declare extern type HingeConstraint extends Instance with
 	--- On, the game draws it in Color: a coil for a spring, a line for a rope or rod, an axle or ball for the others. Off by default; the editor's Constraints overlay always shows it.
 	Visible: boolean
 	--- The color it's drawn in while Visible.
-	Color: Color3
+	Color: Color
 	--- How much force (mass times units a second squared: a 1×1×1 plastic block weighs 196.2) holds it together before it breaks, turns off and fires Broken. 0 (the default) never breaks. A weld with a BreakForce or BreakTorque holds its parts as two bodies joined by a joint, so its parts aren't one assembly.
 	BreakForce: number
 	--- How much torque holds it together before it breaks, turns off and fires Broken; a weld's is measured halfway between its parts. 0 (the default) never breaks.
@@ -5980,7 +6046,7 @@ declare extern type BallSocketConstraint extends Instance with
 	--- On, the game draws it in Color: a coil for a spring, a line for a rope or rod, an axle or ball for the others. Off by default; the editor's Constraints overlay always shows it.
 	Visible: boolean
 	--- The color it's drawn in while Visible.
-	Color: Color3
+	Color: Color
 	--- How much force (mass times units a second squared: a 1×1×1 plastic block weighs 196.2) holds it together before it breaks, turns off and fires Broken. 0 (the default) never breaks. A weld with a BreakForce or BreakTorque holds its parts as two bodies joined by a joint, so its parts aren't one assembly.
 	BreakForce: number
 	--- How much torque holds it together before it breaks, turns off and fires Broken; a weld's is measured halfway between its parts. 0 (the default) never breaks.
@@ -6011,7 +6077,7 @@ declare extern type PrismaticConstraint extends Instance with
 	--- On, the game draws it in Color: a coil for a spring, a line for a rope or rod, an axle or ball for the others. Off by default; the editor's Constraints overlay always shows it.
 	Visible: boolean
 	--- The color it's drawn in while Visible.
-	Color: Color3
+	Color: Color
 	--- How much force (mass times units a second squared: a 1×1×1 plastic block weighs 196.2) holds it together before it breaks, turns off and fires Broken. 0 (the default) never breaks. A weld with a BreakForce or BreakTorque holds its parts as two bodies joined by a joint, so its parts aren't one assembly.
 	BreakForce: number
 	--- How much torque holds it together before it breaks, turns off and fires Broken; a weld's is measured halfway between its parts. 0 (the default) never breaks.
@@ -6052,7 +6118,7 @@ declare extern type CylindricalConstraint extends Instance with
 	--- On, the game draws it in Color: a coil for a spring, a line for a rope or rod, an axle or ball for the others. Off by default; the editor's Constraints overlay always shows it.
 	Visible: boolean
 	--- The color it's drawn in while Visible.
-	Color: Color3
+	Color: Color
 	--- How much force (mass times units a second squared: a 1×1×1 plastic block weighs 196.2) holds it together before it breaks, turns off and fires Broken. 0 (the default) never breaks. A weld with a BreakForce or BreakTorque holds its parts as two bodies joined by a joint, so its parts aren't one assembly.
 	BreakForce: number
 	--- How much torque holds it together before it breaks, turns off and fires Broken; a weld's is measured halfway between its parts. 0 (the default) never breaks.
@@ -6113,7 +6179,7 @@ declare extern type SpringConstraint extends Instance with
 	--- On, the game draws it in Color: a coil for a spring, a line for a rope or rod, an axle or ball for the others. Off by default; the editor's Constraints overlay always shows it.
 	Visible: boolean
 	--- The color it's drawn in while Visible.
-	Color: Color3
+	Color: Color
 	--- How much force (mass times units a second squared: a 1×1×1 plastic block weighs 196.2) holds it together before it breaks, turns off and fires Broken. 0 (the default) never breaks. A weld with a BreakForce or BreakTorque holds its parts as two bodies joined by a joint, so its parts aren't one assembly.
 	BreakForce: number
 	--- How much torque holds it together before it breaks, turns off and fires Broken; a weld's is measured halfway between its parts. 0 (the default) never breaks.
@@ -6152,7 +6218,7 @@ declare extern type RopeConstraint extends Instance with
 	--- On, the game draws it in Color: a coil for a spring, a line for a rope or rod, an axle or ball for the others. Off by default; the editor's Constraints overlay always shows it.
 	Visible: boolean
 	--- The color it's drawn in while Visible.
-	Color: Color3
+	Color: Color
 	--- How much force (mass times units a second squared: a 1×1×1 plastic block weighs 196.2) holds it together before it breaks, turns off and fires Broken. 0 (the default) never breaks. A weld with a BreakForce or BreakTorque holds its parts as two bodies joined by a joint, so its parts aren't one assembly.
 	BreakForce: number
 	--- How much torque holds it together before it breaks, turns off and fires Broken; a weld's is measured halfway between its parts. 0 (the default) never breaks.
@@ -6187,7 +6253,7 @@ declare extern type RodConstraint extends Instance with
 	--- On, the game draws it in Color: a coil for a spring, a line for a rope or rod, an axle or ball for the others. Off by default; the editor's Constraints overlay always shows it.
 	Visible: boolean
 	--- The color it's drawn in while Visible.
-	Color: Color3
+	Color: Color
 	--- How much force (mass times units a second squared: a 1×1×1 plastic block weighs 196.2) holds it together before it breaks, turns off and fires Broken. 0 (the default) never breaks. A weld with a BreakForce or BreakTorque holds its parts as two bodies joined by a joint, so its parts aren't one assembly.
 	BreakForce: number
 	--- How much torque holds it together before it breaks, turns off and fires Broken; a weld's is measured halfway between its parts. 0 (the default) never breaks.
@@ -6292,7 +6358,7 @@ declare extern type AlignPosition extends Instance with
 	[string]: any
 end
 
---- Turns Attachment0's part so Attachment0 faces the way Attachment1 does (TwoAttachment Mode) or CFrame's rotation (OneAttachment), smoothly, in about 1/Responsiveness seconds, with at most MaxTorque and MaxAngularVelocity. A level CFrame keeps a drone level.
+--- Turns Attachment0's part so Attachment0 faces the way Attachment1 does (TwoAttachment Mode) or Transform's rotation (OneAttachment), smoothly, in about 1/Responsiveness seconds, with at most MaxTorque and MaxAngularVelocity. A level Transform keeps a drone level.
 declare extern type AlignOrientation extends Instance with
 	--- The Attachment it pushes or turns, on the part it moves (with everything welded to it).
 	Attachment0: Instance?
@@ -6300,10 +6366,10 @@ declare extern type AlignOrientation extends Instance with
 	Attachment1: Instance?
 	--- On (the default), it acts. Off, it does nothing.
 	Enabled: boolean
-	--- `Enum.OrientationAlignmentMode.TwoAttachment` (the default) turns Attachment0 to face the way Attachment1 does; `OneAttachment` turns it to CFrame's rotation.
+	--- `Enum.OrientationAlignmentMode.TwoAttachment` (the default) turns Attachment0 to face the way Attachment1 does; `OneAttachment` turns it to Transform's rotation.
 	Mode: EnumOrientationAlignmentMode | "OneAttachment" | "TwoAttachment"
 	--- The rotation it turns Attachment0 to in OneAttachment Mode, in the world. Its position is ignored.
-	CFrame: CFrame
+	Transform: Transform
 	--- The most torque it turns with. `math.huge` has no limit.
 	MaxTorque: number
 	--- The fastest it turns Attachment0 toward its target, in radians a second.
@@ -6313,6 +6379,8 @@ declare extern type AlignOrientation extends Instance with
 	--- On, it turns there as fast as MaxTorque and MaxAngularVelocity allow, ignoring Responsiveness.
 	RigidityEnabled: boolean
 	[string]: any
+	--- @deprecated Use `Transform`.
+	CFrame: Transform
 end
 
 --- Holds one whole number in Value (other numbers are rounded). Its `Changed` fires with the new value.
@@ -6350,17 +6418,17 @@ declare extern type Vector3Value extends Instance with
 	[string]: any
 end
 
---- Holds one Color3 in Value. Its `Changed` fires with the new value.
-declare extern type Color3Value extends Instance with
-	--- The Color3 it holds. Black by default.
-	Value: Color3
+--- Holds one Color in Value. Its `Changed` fires with the new value.
+declare extern type ColorValue extends Instance with
+	--- The Color it holds. Black by default.
+	Value: Color
 	[string]: any
 end
 
---- Holds one CFrame in Value. Its `Changed` fires with the new value.
-declare extern type CFrameValue extends Instance with
-	--- The CFrame it holds. At the origin, unturned, by default.
-	Value: CFrame
+--- Holds one Transform in Value. Its `Changed` fires with the new value.
+declare extern type TransformValue extends Instance with
+	--- The Transform it holds. At the origin, unturned, by default.
+	Value: Transform
 	[string]: any
 end
 
@@ -6385,7 +6453,7 @@ end
 --- A data layer (roadmap R16): the Instances tagged with its Name (TagService), wherever they are in the tree. The editor's Layers panel shows, hides and locks them together; renaming the layer renames the tag.
 declare extern type DataLayer extends Instance with
 	--- The colour the editor's Layers panel marks the layer with (roadmap R16).
-	Color: Color3
+	Color: Color
 	--- If false, a game starts with the layer's Instances set aside, until a script makes it active (roadmap R16.4). The editor shows every layer whatever this is; hiding one there is the Layers panel's eye.
 	ActiveOnStart: boolean
 	--- Whether the layer is on in the running game (roadmap R16.4): a game starts it at ActiveOnStart. Read-only: DataLayerService:SetLayerActive switches it, and every device sees the change.
@@ -6535,11 +6603,11 @@ declare extern type GrassLayer extends Instance with
 	--- How far it gives in the World's GlobalWind: 1 is grass, 0 stands still. 1 by default.
 	WindResponse: number
 	--- The colour of blades at their foot.
-	RootColor: Color3
+	RootColor: Color
 	--- The colour of blades at their tips.
-	TipColor: Color3
+	TipColor: Color
 	--- The colour of dry and dead blades, and of dead brush.
-	DryColor: Color3
+	DryColor: Color
 	--- 0 to 1: how much tufts' colour differs from one to the next. 0.5 by default.
 	ColorVariation: number
 	--- 0 to 1: how much of it has dried out, in patches. 0 is green all over, 1 straw. 0.15 by default.
@@ -6555,7 +6623,7 @@ declare extern type GrassLayer extends Instance with
 	--- 0 to 1: the share of tufts that are dead twigs and stems, more where it's dry. 0.04 by default.
 	DeadBrush: number
 	--- The colour of some of its flowers; others are white or yellow.
-	FlowerColor: Color3
+	FlowerColor: Color
 	--- The name of the Terrain's TerrainLayer it grows on, thinning out where that layer is painted less than LayerThreshold. Empty (the default) grows on the whole terrain.
 	Layer: string
 	--- 0 to 1: how much of Layer the ground needs for it to grow fully; it thins out over the 0.2 below. 0.3 by default.
@@ -6608,11 +6676,11 @@ declare extern type BuildingGenerator extends Instance with
 	--- The walls' Material. Brick by default.
 	WallMaterial: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
 	--- The walls' color.
-	WallColor: Color3
+	WallColor: Color
 	--- The floors, corners, sills and lintels' color.
-	TrimColor: Color3
+	TrimColor: Color
 	--- The roof's color.
-	RoofColor: Color3
+	RoofColor: Color
 	--- If true (the default), its parts are solid.
 	CanCollide: boolean
 	[string]: any
@@ -6661,20 +6729,20 @@ declare extern type InstanceLibrary with
 		& ((className: "Model") -> Model)
 		& ((className: "Folder") -> Folder)
 		& ((className: "SurfaceAppearance") -> SurfaceAppearance)
-		& ((className: "ScreenGui") -> ScreenGui)
-		& ((className: "Frame") -> Frame)
-		& ((className: "TextLabel") -> TextLabel)
-		& ((className: "TextButton") -> TextButton)
-		& ((className: "ImageLabel") -> ImageLabel)
-		& ((className: "TextBox") -> TextBox)
+		& ((className: "Screen") -> Screen)
+		& ((className: "Panel") -> Panel)
+		& ((className: "Label") -> Label)
+		& ((className: "Button") -> Button)
+		& ((className: "Image") -> Image)
+		& ((className: "TextInput") -> TextInput)
 		& ((className: "PageLayout") -> PageLayout)
 		& ((className: "Table") -> Table)
-		& ((className: "ScrollingFrame") -> ScrollingFrame)
+		& ((className: "ScrollPanel") -> ScrollPanel)
 		& ((className: "Slider") -> Slider)
 		& ((className: "Toggle") -> Toggle)
 		& ((className: "Dropdown") -> Dropdown)
 		& ((className: "ProgressBar") -> ProgressBar)
-		& ((className: "BillboardGui") -> BillboardGui)
+		& ((className: "Billboard") -> Billboard)
 		& ((className: "Sound") -> Sound)
 		& ((className: "SoundGroup") -> SoundGroup)
 		& ((className: "ReverbSoundEffect") -> ReverbSoundEffect)
@@ -6762,8 +6830,8 @@ declare extern type InstanceLibrary with
 		& ((className: "StringValue") -> StringValue)
 		& ((className: "BoolValue") -> BoolValue)
 		& ((className: "Vector3Value") -> Vector3Value)
-		& ((className: "Color3Value") -> Color3Value)
-		& ((className: "CFrameValue") -> CFrameValue)
+		& ((className: "ColorValue") -> ColorValue)
+		& ((className: "TransformValue") -> TransformValue)
 		& ((className: "ObjectValue") -> ObjectValue)
 		& ((className: "DataLayer") -> DataLayer)
 		& ((className: "ScatterRule") -> ScatterRule)
@@ -6771,6 +6839,16 @@ declare extern type InstanceLibrary with
 		& ((className: "TerrainPath") -> TerrainPath)
 		& ((className: "GrassLayer") -> GrassLayer)
 		& ((className: "BuildingGenerator") -> BuildingGenerator)
+		& ((className: "CFrameValue") -> TransformValue)
+		& ((className: "Color3Value") -> ColorValue)
+		& ((className: "ScreenGui") -> Screen)
+		& ((className: "BillboardGui") -> Billboard)
+		& ((className: "Frame") -> Panel)
+		& ((className: "TextLabel") -> Label)
+		& ((className: "TextButton") -> Button)
+		& ((className: "ImageLabel") -> Image)
+		& ((className: "TextBox") -> TextInput)
+		& ((className: "ScrollingFrame") -> ScrollPanel)
 		& ((className: string) -> Instance)
 end
 
@@ -6834,7 +6912,7 @@ declare NumberSequenceKeypoint: NumberSequenceKeypointLibrary
 --- Creates ColorSequences, such as a ParticleEmitter's `ColorOverLife`.
 declare extern type ColorSequenceLibrary with
 	--- The same color throughout, a start and an end color, or a list of 2 to 20 ColorSequenceKeypoints in time order from 0 to 1.
-	new: (colorOrKeypoints: Color3 | { ColorSequenceKeypoint }, endColor: Color3?) -> ColorSequence
+	new: (colorOrKeypoints: Color | { ColorSequenceKeypoint }, endColor: Color?) -> ColorSequence
 end
 
 --- Creates ColorSequences, such as a ParticleEmitter's `ColorOverLife`.
@@ -6843,7 +6921,7 @@ declare ColorSequence: ColorSequenceLibrary
 --- Creates the points of a ColorSequence.
 declare extern type ColorSequenceKeypointLibrary with
 	--- A point at `time` (0 to 1) with `color`.
-	new: (time: number, color: Color3) -> ColorSequenceKeypoint
+	new: (time: number, color: Color) -> ColorSequenceKeypoint
 end
 
 --- Creates the points of a ColorSequence.
@@ -6858,39 +6936,45 @@ end
 --- Creates PhysicalProperties for `CustomPhysicalProperties`.
 declare PhysicalProperties: PhysicalPropertiesLibrary
 
---- Creates Color3 values.
-declare extern type Color3Library with
+--- Creates Color values.
+declare extern type ColorLibrary with
 	--- A color from channels between 0 and 1. Left-out channels are 0.
-	new: (r: number?, g: number?, b: number?) -> Color3
+	new: (r: number?, g: number?, b: number?) -> Color
 	--- A color from channels between 0 and 255, as in most paint programs.
-	fromRGB: (r: number?, g: number?, b: number?) -> Color3
+	fromRGB: (r: number?, g: number?, b: number?) -> Color
 	--- A color from hue, saturation and value, each from 0 to 1. Hue goes round the color wheel from red (0) through green (1/3) and blue (2/3) back to red (1).
-	fromHSV: (hue: number, saturation: number, value: number) -> Color3
+	fromHSV: (hue: number, saturation: number, value: number) -> Color
 	--- A color from six hex digits such as `"#ff8000"` or three such as `"#f80"`, with or without the `#`.
-	fromHex: (hex: string) -> Color3
+	fromHex: (hex: string) -> Color
 end
 
---- Creates Color3 values.
-declare Color3: Color3Library
+--- Creates Color values.
+declare Color: ColorLibrary
 
---- Creates CFrame values.
-declare extern type CFrameLibrary with
+--- @deprecated Use `Color`.
+declare Color3: ColorLibrary
+
+--- Creates Transform values.
+declare extern type TransformLibrary with
 	--- At the origin with no turn.
-	identity: CFrame
-	--- A CFrame at a position with no turn: `CFrame.new()`, `CFrame.new(position)` or `CFrame.new(x, y, z)`.
-	new: (x: (number | Vector3)?, y: number?, z: number?) -> CFrame
-	--- A CFrame at `at` whose front (LookVector) faces `target`, with its top as close to `up` (left out: straight up) as it can be.
-	lookAt: (at: Vector3, target: Vector3, up: Vector3?) -> CFrame
-	--- A turn by these angles in radians around X, then Y, then Z, such as `CFrame.Angles(0, math.rad(90), 0)`.
-	Angles: (rx: number?, ry: number?, rz: number?) -> CFrame
+	identity: Transform
+	--- A Transform at a position with no turn: `Transform.new()`, `Transform.new(position)` or `Transform.new(x, y, z)`.
+	new: (x: (number | Vector3)?, y: number?, z: number?) -> Transform
+	--- A Transform at `at` whose front (LookVector) faces `target`, with its top as close to `up` (left out: straight up) as it can be.
+	lookAt: (at: Vector3, target: Vector3, up: Vector3?) -> Transform
+	--- A turn by these angles in radians around X, then Y, then Z, such as `Transform.Angles(0, math.rad(90), 0)`.
+	Angles: (rx: number?, ry: number?, rz: number?) -> Transform
 	--- The turn an `Orientation` stands for, in radians: around Z, then X, then Y.
-	fromEulerAnglesYXZ: (rx: number?, ry: number?, rz: number?) -> CFrame
+	fromEulerAnglesYXZ: (rx: number?, ry: number?, rz: number?) -> Transform
 	--- A turn by `angle` radians around `axis`.
-	fromAxisAngle: (axis: Vector3, angle: number) -> CFrame
+	fromAxisAngle: (axis: Vector3, angle: number) -> Transform
 end
 
---- Creates CFrame values.
-declare CFrame: CFrameLibrary
+--- Creates Transform values.
+declare Transform: TransformLibrary
+
+--- @deprecated Use `Transform`.
+declare CFrame: TransformLibrary
 
 --- Creates random number generators.
 declare extern type RandomLibrary with
@@ -6902,17 +6986,20 @@ end
 declare Random: RandomLibrary
 
 --- Creates UI positions and sizes.
-declare extern type UDim2Library with
+declare extern type Span2Library with
 	--- A UI value from scale and pixel offset on each axis. Left-out components are 0.
-	new: (xScale: number?, xOffset: number?, yScale: number?, yOffset: number?) -> UDim2
+	new: (xScale: number?, xOffset: number?, yScale: number?, yOffset: number?) -> Span2
 	--- A UI value made from scale components, with no pixel offsets.
-	fromScale: (x: number?, y: number?) -> UDim2
+	fromScale: (x: number?, y: number?) -> Span2
 	--- A UI value made from pixel offsets, with no scale components.
-	fromOffset: (x: number?, y: number?) -> UDim2
+	fromOffset: (x: number?, y: number?) -> Span2
 end
 
 --- Creates UI positions and sizes.
-declare UDim2: UDim2Library
+declare Span2: Span2Library
+
+--- @deprecated Use `Span2`.
+declare UDim2: Span2Library
 
 --- Creates TweenInfo values.
 declare extern type TweenInfoLibrary with
@@ -6978,6 +7065,26 @@ export type StarterPlayer = PlayerSetup
 export type StarterPlayerScripts = PlayerScripts
 --- @deprecated Use `ChatService`.
 export type TextChatService = ChatService
+--- @deprecated Use `TransformValue`.
+export type CFrameValue = TransformValue
+--- @deprecated Use `ColorValue`.
+export type Color3Value = ColorValue
+--- @deprecated Use `Screen`.
+export type ScreenGui = Screen
+--- @deprecated Use `Billboard`.
+export type BillboardGui = Billboard
+--- @deprecated Use `Panel`.
+export type Frame = Panel
+--- @deprecated Use `Label`.
+export type TextLabel = Label
+--- @deprecated Use `Button`.
+export type TextButton = Button
+--- @deprecated Use `Image`.
+export type ImageLabel = Image
+--- @deprecated Use `TextInput`.
+export type TextBox = TextInput
+--- @deprecated Use `ScrollPanel`.
+export type ScrollingFrame = ScrollPanel
 --- @deprecated Use `LoadFirst`.
 export type ReplicatedFirst = LoadFirst
 --- @deprecated Use `InputService`.
@@ -6988,3 +7095,11 @@ export type ContextActionService = ActionService
 export type CollectionService = TagService
 --- @deprecated Use `Cleanup`.
 export type Debris = Cleanup
+--- @deprecated Use `Transform`.
+export type CFrame = Transform
+--- @deprecated Use `Color`.
+export type Color3 = Color
+--- @deprecated Use `Span`.
+export type UDim = Span
+--- @deprecated Use `Span2`.
+export type UDim2 = Span2

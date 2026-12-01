@@ -33,7 +33,7 @@ The CSS identifier used to style this UI Instance.
 #### Position
 
 ```luau
-Table.Position: UDim2
+Table.Position: Span2
 ```
 
 The top-left position relative to the parent, in scale and pixel offsets.
@@ -41,15 +41,15 @@ The top-left position relative to the parent, in scale and pixel offsets.
 #### Size
 
 ```luau
-Table.Size: UDim2
+Table.Size: Span2
 ```
 
 The size relative to the parent, in scale and pixel offsets.
 
-#### BackgroundColor3
+#### BackgroundColor
 
 ```luau
-Table.BackgroundColor3: Color3
+Table.BackgroundColor: Color
 ```
 
 The table's background color.

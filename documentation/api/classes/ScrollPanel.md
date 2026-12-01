@@ -1,14 +1,14 @@
 ---
-description: "A rectangular UI element that can contain other UI elements."
+description: "A Panel that scrolls: its children sit on a canvas (CanvasSize) bigger than the frame, moved by CanvasPosition with the wheel, its scroll bars or a drag."
 ---
 
-# Frame
+# ScrollPanel
 
 ```luau
-Instance.new("Frame")
+Instance.new("ScrollPanel")
 ```
 
-A rectangular UI element that can contain other UI elements.
+A Panel that scrolls: its children sit on a canvas (CanvasSize) bigger than the frame, moved by CanvasPosition with the wheel, its scroll bars or a drag. Only what's inside the frame shows and takes clicks.
 
 It also has every member of [Instance](Instance.md).
 
@@ -17,7 +17,7 @@ It also has every member of [Instance](Instance.md).
 #### Class
 
 ```luau
-Frame.Class: string
+ScrollPanel.Class: string
 ```
 
 Space-separated CSS class names used to style this UI Instance.
@@ -25,7 +25,7 @@ Space-separated CSS class names used to style this UI Instance.
 #### Id
 
 ```luau
-Frame.Id: string
+ScrollPanel.Id: string
 ```
 
 The CSS identifier used to style this UI Instance.
@@ -33,7 +33,7 @@ The CSS identifier used to style this UI Instance.
 #### Theme
 
 ```luau
-Frame.Theme: string
+ScrollPanel.Theme: string
 ```
 
 The UI kit theme it and everything inside it are drawn in: a built-in preset (Axcenity, Daylight, Midnight, Ember, Forest, Ocean, Candy, Arcade, Parchment, Terminal, Frost, Royal) or the name of a project's own `.theme-name` rule (`"Night Sky"` is `.theme-night-sky`). Inside it, the kit's component classes (`btn primary`, `card`, `progress`…) style elements. Empty uses the theme of the nearest ancestor that has one, and with none the kit doesn't apply. Set it from a script to switch the look at once.
@@ -41,7 +41,7 @@ The UI kit theme it and everything inside it are drawn in: a built-in preset (Ax
 #### Position
 
 ```luau
-Frame.Position: UDim2
+ScrollPanel.Position: Span2
 ```
 
 The top-left position relative to the parent, in scale and pixel offsets.
@@ -49,15 +49,15 @@ The top-left position relative to the parent, in scale and pixel offsets.
 #### Size
 
 ```luau
-Frame.Size: UDim2
+ScrollPanel.Size: Span2
 ```
 
-The size relative to the parent, in scale and pixel offsets.
+The size of the window onto the canvas, relative to the parent, in scale and pixel offsets.
 
-#### BackgroundColor3
+#### BackgroundColor
 
 ```luau
-Frame.BackgroundColor3: Color3
+ScrollPanel.BackgroundColor: Color
 ```
 
 The frame's background color.
@@ -65,7 +65,7 @@ The frame's background color.
 #### BackgroundTransparency
 
 ```luau
-Frame.BackgroundTransparency: number
+ScrollPanel.BackgroundTransparency: number
 ```
 
 The background opacity: 0 is opaque and 1 is transparent.
@@ -73,7 +73,7 @@ The background opacity: 0 is opaque and 1 is transparent.
 #### Visible
 
 ```luau
-Frame.Visible: boolean
+ScrollPanel.Visible: boolean
 ```
 
 If false, this frame and its children are hidden.
@@ -81,15 +81,15 @@ If false, this frame and its children are hidden.
 #### Interactable
 
 ```luau
-Frame.Interactable: boolean
+ScrollPanel.Interactable: boolean
 ```
 
-If false, it takes no hover or clicks (a button doesn't fire Activated, a text box can't be typed in) and CSS :disabled styles it.
+If false, it takes no hover or clicks and CSS :disabled styles it.
 
 #### Tooltip
 
 ```luau
-Frame.Tooltip: string
+ScrollPanel.Tooltip: string
 ```
 
 Text shown in a small box near the pointer after a short hover. Empty shows none. Style the box with a CSS Tooltip rule, such as #play Tooltip.
@@ -97,7 +97,7 @@ Text shown in a small box near the pointer after a short hover. Empty shows none
 #### ZIndex
 
 ```luau
-Frame.ZIndex: number
+ScrollPanel.ZIndex: number
 ```
 
 Its place among its siblings: higher is drawn over lower and takes the pointer first, and equal ones keep their order in the tree. CSS `z-index` wins over it. Whole numbers; 1 by default.
@@ -105,15 +105,55 @@ Its place among its siblings: higher is drawn over lower and takes the pointer f
 #### Rotation
 
 ```luau
-Frame.Rotation: number
+ScrollPanel.Rotation: number
 ```
 
 Degrees clockwise: it and everything in it are drawn turned around its middle, and clicks hit the turned shape. Layout doesn't change, so its Position and Size are those of the upright box. 0 by default.
 
+#### CanvasSize
+
+```luau
+ScrollPanel.CanvasSize: Span2
+```
+
+The area the children are laid out on: scale of the frame's own size plus pixels. It's never smaller than the frame. The default, 2 scale down, is twice as tall as the frame.
+
+#### CanvasPosition
+
+```luau
+ScrollPanel.CanvasPosition: Vector2
+```
+
+How far the canvas is scrolled, in pixels from its top left: `Vector2.new(0, 120)` is 120 pixels down. Kept between 0 and as far as the canvas goes. The wheel, the scroll bars and dragging the content set it.
+
+#### ScrollingDirection
+
+```luau
+ScrollPanel.ScrollingDirection: string
+```
+
+Which ways it scrolls: "X" (across), "Y" (up and down) or "XY" (both).
+
+#### ScrollBarThickness
+
+```luau
+ScrollPanel.ScrollBarThickness: number
+```
+
+How thick the scroll bars are, in pixels; 0 hides them. Style them with CSS: ScrollPanel::scrollbar for the track and ::thumb for the part you drag.
+
+#### AutomaticCanvasSize
+
+```luau
+ScrollPanel.AutomaticCanvasSize: string
+```
+
+"None", "X", "Y" or "XY": the canvas grows that way to fit the children, past CanvasSize.
+
 #### Selectable
 
 ```luau
-Frame.Selectable: boolean
+ScrollPanel.Selectable: boolean
 ```
 
 If true, keyboard and controller navigation can focus it (CSS :focus). On by default for buttons, text boxes, sliders, toggles and dropdowns.
@@ -121,7 +161,7 @@ If true, keyboard and controller navigation can focus it (CSS :focus). On by def
 #### NextSelectionUp
 
 ```luau
-Frame.NextSelectionUp: string
+ScrollPanel.NextSelectionUp: string
 ```
 
 The Id of the element focus moves to when up is pressed while this is focused. Empty picks the nearest selectable element that way.
@@ -129,7 +169,7 @@ The Id of the element focus moves to when up is pressed while this is focused. E
 #### NextSelectionDown
 
 ```luau
-Frame.NextSelectionDown: string
+ScrollPanel.NextSelectionDown: string
 ```
 
 The Id of the element focus moves to when down is pressed while this is focused. Empty picks the nearest selectable element that way.
@@ -137,7 +177,7 @@ The Id of the element focus moves to when down is pressed while this is focused.
 #### NextSelectionLeft
 
 ```luau
-Frame.NextSelectionLeft: string
+ScrollPanel.NextSelectionLeft: string
 ```
 
 The Id of the element focus moves to when left is pressed while this is focused. Empty picks the nearest selectable element that way.
@@ -145,7 +185,7 @@ The Id of the element focus moves to when left is pressed while this is focused.
 #### NextSelectionRight
 
 ```luau
-Frame.NextSelectionRight: string
+ScrollPanel.NextSelectionRight: string
 ```
 
 The Id of the element focus moves to when right is pressed while this is focused. Empty picks the nearest selectable element that way.
@@ -153,7 +193,7 @@ The Id of the element focus moves to when right is pressed while this is focused
 #### AccessibleName
 
 ```luau
-Frame.AccessibleName: string
+ScrollPanel.AccessibleName: string
 ```
 
 The name navigation and scripts use for it, such as one a screen reader would say. Empty uses its Name; reading it from a script gives the name in use.
@@ -163,7 +203,7 @@ The name navigation and scripts use for it, such as one a screen reader would sa
 #### MouseEnter
 
 ```luau
-Frame.MouseEnter: Signal
+ScrollPanel.MouseEnter: Signal
 ```
 
 Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; LocalScripts only.
@@ -171,7 +211,7 @@ Fires when the pointer comes onto this element: the topmost visible, interactabl
 #### MouseLeave
 
 ```luau
-Frame.MouseLeave: Signal
+ScrollPanel.MouseLeave: Signal
 ```
 
 Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; LocalScripts only.

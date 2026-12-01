@@ -165,7 +165,7 @@ pub(in crate::start) const TUTORIALS: &[Tutorial] = &[
                        the tab goes away once it's saved.",
                 picture: Some(Picture::Code {
                     file: "Script.server.lua",
-                    code: "local block = workspace.Block\nblock.Color = Color3.fromRGB(255, 200, 60)\nprint(\"Painted \" .. block.Name)",
+                    code: "local block = workspace.Block\nblock.Color = Color.fromRGB(255, 200, 60)\nprint(\"Painted \" .. block.Name)",
                 }),
             },
             Step {
@@ -181,7 +181,7 @@ pub(in crate::start) const TUTORIALS: &[Tutorial] = &[
                 ])),
             },
         ],
-        look_up: &["Instance.new", "Part.Color", "Color3.fromRGB"],
+        look_up: &["Instance.new", "Part.Color", "Color.fromRGB"],
     },
     Tutorial {
         title: "Press Play and Stop",
@@ -412,7 +412,7 @@ pub(in crate::start) const TUTORIALS: &[Tutorial] = &[
         steps: &[
             Step {
                 title: "Open the sample",
-                text: "UI lives in a ScreenGui. Hello UI has one, MainMenu, with a Menu \
+                text: "UI lives in a Screen. Hello UI has one, MainMenu, with a Menu \
                        frame holding a Title, a StartButton and a Status line.",
                 picture: Some(Picture::Tree {
                     title: "Explorer",
@@ -435,7 +435,7 @@ pub(in crate::start) const TUTORIALS: &[Tutorial] = &[
                     tab: "UI",
                     buttons: &[
                         (icons::DESKTOP, "Screen"),
-                        (icons::SQUARE, "Frame"),
+                        (icons::SQUARE, "Panel"),
                         (icons::TEXT_T, "Text"),
                         (icons::CURSOR_CLICK, "Button"),
                         (icons::IMAGE, "Image"),
@@ -465,7 +465,7 @@ pub(in crate::start) const TUTORIALS: &[Tutorial] = &[
                 picture: Some(Picture::Menu),
             },
         ],
-        look_up: &["ScreenGui", "TextButton.Activated", "TextLabel.Text"],
+        look_up: &["Screen", "Button.Activated", "Label.Text"],
     },
     Tutorial {
         title: "Light a scene",

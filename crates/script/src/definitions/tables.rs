@@ -138,7 +138,7 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
     },
     ValueType {
         class: "Vector2",
-        doc: "A point or size on the screen, in pixels, such as a ScrollingFrame's CanvasPosition.",
+        doc: "A point or size on the screen, in pixels, such as a ScrollPanel's CanvasPosition.",
         fields: &[
             Field {
                 name: "X",
@@ -221,7 +221,7 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
         ],
     },
     ValueType {
-        class: "Color3",
+        class: "Color",
         doc: "A color, with each channel from 0 to 1.",
         fields: &[
             Field {
@@ -245,12 +245,12 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
             Function {
                 name: "Lerp",
                 doc: "The color `alpha` of the way from this one to `goal` (0 is this one, 1 is `goal`).",
-                params: &[("goal", "Color3"), ("alpha", "number")],
-                returns: "Color3",
+                params: &[("goal", "Color"), ("alpha", "number")],
+                returns: "Color",
             },
             Function {
                 name: "ToHSV",
-                doc: "Hue, saturation and value, each from 0 to 1, as `Color3.fromHSV` takes them.",
+                doc: "Hue, saturation and value, each from 0 to 1, as `Color.fromHSV` takes them.",
                 params: &[],
                 returns: "(number, number, number)",
             },
@@ -263,8 +263,8 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
         ],
     },
     ValueType {
-        class: "CFrame",
-        doc: "A position and a rotation together. `part.CFrame` reads and writes the part's Position and Orientation; a CFrame isn't saved.",
+        class: "Transform",
+        doc: "A position and a rotation together. `part.Transform` reads and writes the part's Position and Orientation; a Transform isn't saved.",
         fields: &[
             Field {
                 name: "Position",
@@ -288,7 +288,7 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
             },
             Field {
                 name: "Rotation",
-                ty: "CFrame",
+                ty: "Transform",
                 doc: "The same turn at the origin.",
             },
             Field {
@@ -308,63 +308,63 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
             },
         ],
         operators: &[
-            "__mul(self, other: CFrame): CFrame",
+            "__mul(self, other: Transform): Transform",
             "__mul(self, other: Vector3): Vector3",
-            "__add(self, other: Vector3): CFrame",
-            "__sub(self, other: Vector3): CFrame",
+            "__add(self, other: Vector3): Transform",
+            "__sub(self, other: Vector3): Transform",
         ],
         methods: &[
             Function {
                 name: "Inverse",
-                doc: "The CFrame that undoes this one: `cf * cf:Inverse()` is `CFrame.identity`.",
+                doc: "The Transform that undoes this one: `cf * cf:Inverse()` is `Transform.identity`.",
                 params: &[],
-                returns: "CFrame",
+                returns: "Transform",
             },
             Function {
                 name: "Lerp",
-                doc: "The CFrame `alpha` of the way to `goal`: the position in a straight line, and the rotation the short way round.",
-                params: &[("goal", "CFrame"), ("alpha", "number")],
-                returns: "CFrame",
+                doc: "The Transform `alpha` of the way to `goal`: the position in a straight line, and the rotation the short way round.",
+                params: &[("goal", "Transform"), ("alpha", "number")],
+                returns: "Transform",
             },
             Function {
                 name: "ToWorldSpace",
-                doc: "`other`, given relative to this CFrame, in world space (`cf * other`).",
-                params: &[("other", "CFrame")],
-                returns: "CFrame",
+                doc: "`other`, given relative to this Transform, in world space (`cf * other`).",
+                params: &[("other", "Transform")],
+                returns: "Transform",
             },
             Function {
                 name: "ToObjectSpace",
-                doc: "`other`, given in world space, relative to this CFrame (`cf:Inverse() * other`).",
-                params: &[("other", "CFrame")],
-                returns: "CFrame",
+                doc: "`other`, given in world space, relative to this Transform (`cf:Inverse() * other`).",
+                params: &[("other", "Transform")],
+                returns: "Transform",
             },
             Function {
                 name: "PointToWorldSpace",
-                doc: "A point given relative to this CFrame, in world space (`cf * point`).",
+                doc: "A point given relative to this Transform, in world space (`cf * point`).",
                 params: &[("point", "Vector3")],
                 returns: "Vector3",
             },
             Function {
                 name: "PointToObjectSpace",
-                doc: "A point given in world space, relative to this CFrame.",
+                doc: "A point given in world space, relative to this Transform.",
                 params: &[("point", "Vector3")],
                 returns: "Vector3",
             },
             Function {
                 name: "VectorToWorldSpace",
-                doc: "A direction given relative to this CFrame, turned into world space (the position doesn't count).",
+                doc: "A direction given relative to this Transform, turned into world space (the position doesn't count).",
                 params: &[("direction", "Vector3")],
                 returns: "Vector3",
             },
             Function {
                 name: "VectorToObjectSpace",
-                doc: "A direction given in world space, turned into this CFrame's space (the position doesn't count).",
+                doc: "A direction given in world space, turned into this Transform's space (the position doesn't count).",
                 params: &[("direction", "Vector3")],
                 returns: "Vector3",
             },
             Function {
                 name: "ToEulerAnglesYXZ",
-                doc: "The angles around X, Y and Z in radians that `CFrame.fromEulerAnglesYXZ` takes: an `Orientation`, in radians.",
+                doc: "The angles around X, Y and Z in radians that `Transform.fromEulerAnglesYXZ` takes: an `Orientation`, in radians.",
                 params: &[],
                 returns: "(number, number, number)",
             },
@@ -464,7 +464,7 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
             },
             Field {
                 name: "Value",
-                ty: "Color3",
+                ty: "Color",
                 doc: "The color then.",
             },
         ],
@@ -505,7 +505,7 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
         methods: &[],
     },
     ValueType {
-        class: "UDim",
+        class: "Span",
         doc: "One UI axis as a scale and pixel offset.",
         fields: &[
             Field {
@@ -523,23 +523,23 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
         methods: &[],
     },
     ValueType {
-        class: "UDim2",
+        class: "Span2",
         doc: "A UI position or size with scale and pixel-offset components.",
         fields: &[
             Field {
                 name: "X",
-                ty: "UDim",
+                ty: "Span",
                 doc: "The horizontal component.",
             },
             Field {
                 name: "Y",
-                ty: "UDim",
+                ty: "Span",
                 doc: "The vertical component.",
             },
         ],
         operators: &[
-            "__add(self, other: UDim2): UDim2",
-            "__sub(self, other: UDim2): UDim2",
+            "__add(self, other: Span2): Span2",
+            "__sub(self, other: Span2): Span2",
         ],
         methods: &[],
     },
@@ -568,7 +568,7 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
             Field {
                 name: "InputBegan",
                 ty: "Signal",
-                doc: "Fires when a key, mouse button, controller button or finger goes down. The handler gets an InputObject and `gameProcessedEvent`, true when the game's UI took it (a click on a button, typing in a TextBox, a key that moved focus): `function(input, gameProcessedEvent) ... end`.",
+                doc: "Fires when a key, mouse button, controller button or finger goes down. The handler gets an InputObject and `gameProcessedEvent`, true when the game's UI took it (a click on a button, typing in a TextInput, a key that moved focus): `function(input, gameProcessedEvent) ... end`.",
             },
             Field {
                 name: "InputChanged",
@@ -1161,7 +1161,7 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
     },
     ValueType {
         class: "DataRow",
-        doc: "One row of a data table, read by column name: `row.Damage`. Numbers, strings, booleans, Vector3s and Color3s are what they say; an enum is its option's name, an asset its path, and a reference the row it names (nil for none). `for column, value in row do` goes through its columns. Changing it is an error: tables are read-only in scripts.",
+        doc: "One row of a data table, read by column name: `row.Damage`. Numbers, strings, booleans, Vector3s and Colors are what they say; an enum is its option's name, an asset its path, and a reference the row it names (nil for none). `for column, value in row do` goes through its columns. Changing it is an error: tables are read-only in scripts.",
         fields: &[],
         operators: &[],
         methods: &[],
@@ -1185,7 +1185,7 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
         operators: &[],
         methods: &[Function {
             name: "Create",
-            doc: "A Tween that moves each property in `goals` (a table such as `{Position = Vector3.new(0, 5, 0)}`) of `instance` from where it is to its goal, as `tweenInfo` says. Numbers, Vector3s, Color3s, UDim2s and booleans (which switch at the end) can be tweened. Call `Play` to start it.",
+            doc: "A Tween that moves each property in `goals` (a table such as `{Position = Vector3.new(0, 5, 0)}`) of `instance` from where it is to its goal, as `tweenInfo` says. Numbers, Vector3s, Colors, Span2s and booleans (which switch at the end) can be tweened. Call `Play` to start it.",
             params: &[
                 ("instance", "Instance"),
                 ("tweenInfo", "TweenInfo"),
@@ -1282,7 +1282,7 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
             },
             Function {
                 name: "SetPlayerData",
-                doc: "Keeps `value` for the player under `name`, such as `SaveService:SetPlayerData(\"Coins\", 10)`: a boolean, number, string, Vector3, Vector2, Color3, UDim2 or EnumItem. nil removes it. Saved in slots and captured at checkpoints.",
+                doc: "Keeps `value` for the player under `name`, such as `SaveService:SetPlayerData(\"Coins\", 10)`: a boolean, number, string, Vector3, Vector2, Color, Span2 or EnumItem. nil removes it. Saved in slots and captured at checkpoints.",
                 params: &[("name", "string"), ("value", "any")],
                 returns: "()",
             },
@@ -1470,7 +1470,7 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
     },
     ValueType {
         class: "LocalizationService",
-        doc: "The language UI text shows, from `game:GetService(\"LocalizationService\")`. A TextLabel or TextButton with a `TextKey` shows that key's value from the project's string table (`strings.json`, edited in the UI Designer's Strings tab) in `Language`, or its own Text when there's none. Both sides share it.",
+        doc: "The language UI text shows, from `game:GetService(\"LocalizationService\")`. A Label or Button with a `TextKey` shows that key's value from the project's string table (`strings.json`, edited in the UI Designer's Strings tab) in `Language`, or its own Text when there's none. Both sides share it.",
         fields: &[
             Field {
                 name: "Language",
@@ -1776,7 +1776,7 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
     },
     ValueType {
         class: "ProgressTracker",
-        doc: "Work being done, counted out of a total or as named steps, from a ProgressBar's `Track` or `Watch`. Every bar following it shows how far it's got by itself, and a TextLabel given to `Track` says the step: `local loading = bar:Track({\"Map\", \"Sounds\"}, status)`. Pass it to another bar's `Track` for both to follow it.",
+        doc: "Work being done, counted out of a total or as named steps, from a ProgressBar's `Track` or `Watch`. Every bar following it shows how far it's got by itself, and a Label given to `Track` says the step: `local loading = bar:Track({\"Map\", \"Sounds\"}, status)`. Pass it to another bar's `Track` for both to follow it.",
         fields: &[
             Field {
                 name: "Done",
@@ -2012,7 +2012,7 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
             },
             Field {
                 name: "Hit",
-                ty: "CFrame",
+                ty: "Transform",
                 doc: "Where UnitRay first meets a collider, or the point 1000 units along it.",
             },
         ],
@@ -2150,7 +2150,7 @@ pub(super) const INSTANCE_METHODS: &[Function] = &[
     },
     Function {
         name: "SetAttribute",
-        doc: "Sets the attribute `name` to `value`: a boolean, number, string, Vector3, Vector2, Color3, UDim2, CFrame or EnumItem; nil removes it. Names are 1 to 100 letters, digits and underscores. Attributes are saved with the world, in prefabs and in save slots, and copied by `Clone`.",
+        doc: "Sets the attribute `name` to `value`: a boolean, number, string, Vector3, Vector2, Color, Span2, Transform or EnumItem; nil removes it. Names are 1 to 100 letters, digits and underscores. Attributes are saved with the world, in prefabs and in save slots, and copied by `Clone`.",
         params: &[("name", "string"), ("value", "any")],
         returns: "()",
     },
@@ -2314,8 +2314,8 @@ pub(super) const GLOBAL_FUNCTIONS: &[Function] = &[Function {
 
 /// Methods only some classes have.
 const PART_CFRAME_DOC: &str =
-    "Its Position and Orientation as one CFrame. Setting it sets both; it isn't saved itself.";
-const GET_PIVOT_DOC: &str = "Where it turns and moves from: a part's own CFrame, or for a Model the centre of the box around its parts, unturned.";
+    "Its Position and Orientation as one Transform. Setting it sets both; it isn't saved itself.";
+const GET_PIVOT_DOC: &str = "Where it turns and moves from: a part's own Transform, or for a Model the centre of the box around its parts, unturned.";
 const APPLY_IMPULSE_DOC: &str = "Pushes the part through its center of mass: its velocity changes by `impulse` divided by its assembly's mass (`AssemblyMass`, which is `GetMass()` for a part alone). Pushes in one frame add up. Anchored parts don't move.";
 const CONNECTED_PARTS_DOC: &str = "The part, then the parts welded to it by an enabled WeldConstraint; with `recursive` true, every part in its assembly.";
 const SET_OWNER_DOC: &str = "Scripts only (Phase 66): `player`'s device simulates this part's whole assembly from now on, so it responds at once for them, and the server sees what it does; nil gives it back to the server. An anchored part has no owner (an error).";
@@ -2499,7 +2499,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         ClassName::Camera,
         Function {
             name: "WorldToScreenPoint",
-            doc: "`CurrentCamera` only: where `point` shows, in pixels from the view's top left (Z: units in front of the camera, negative behind it), and whether it's on screen. Put a UI element there with `UDim2.fromOffset(at.X, at.Y)`.",
+            doc: "`CurrentCamera` only: where `point` shows, in pixels from the view's top left (Z: units in front of the camera, negative behind it), and whether it's on screen. Put a UI element there with `Span2.fromOffset(at.X, at.Y)`.",
             params: &[("point", "Vector3")],
             returns: "(Vector3, boolean)",
         },
@@ -2537,7 +2537,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
             name: "GetPivot",
             doc: GET_PIVOT_DOC,
             params: &[],
-            returns: "CFrame",
+            returns: "Transform",
         },
     ),
     (
@@ -2545,7 +2545,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         Function {
             name: "PivotTo",
             doc: PIVOT_TO_DOC,
-            params: &[("target", "CFrame")],
+            params: &[("target", "Transform")],
             returns: "()",
         },
     ),
@@ -2555,7 +2555,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
             name: "GetPivot",
             doc: GET_PIVOT_DOC,
             params: &[],
-            returns: "CFrame",
+            returns: "Transform",
         },
     ),
     (
@@ -2563,7 +2563,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         Function {
             name: "PivotTo",
             doc: PIVOT_TO_DOC,
-            params: &[("target", "CFrame")],
+            params: &[("target", "Transform")],
             returns: "()",
         },
     ),
@@ -2760,7 +2760,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         ClassName::Player,
         Function {
             name: "RequestStreamAroundAsync",
-            doc: "Loads what's around `position` for this player and waits until it's there, before a teleport (world streaming, Phase 80). With streaming off it carries on at once. What's loaded stays for 10 seconds, so teleport soon after: `player:RequestStreamAroundAsync(spot) character:PivotTo(CFrame.new(spot))`.",
+            doc: "Loads what's around `position` for this player and waits until it's there, before a teleport (world streaming, Phase 80). With streaming off it carries on at once. What's loaded stays for 10 seconds, so teleport soon after: `player:RequestStreamAroundAsync(spot) character:PivotTo(Transform.new(spot))`.",
             params: &[("position", "Vector3")],
             returns: "()",
         },
@@ -2922,11 +2922,11 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         ClassName::HumanoidDescription,
         Function {
             name: "SetMaterialValue",
-            doc: "Sets the value `name` of the base model's material `slot` (`Skin`, `Iris`, `Brow`, ...): a number such as the skin's `melanin`, or a Color3 such as its `tint`. Values change the material as it was made, they don't replace its maps, and the neutral value changes nothing. An error for a material the base model hasn't, a value its shading model hasn't, the wrong kind of value, or a number outside the value's range.",
+            doc: "Sets the value `name` of the base model's material `slot` (`Skin`, `Iris`, `Brow`, ...): a number such as the skin's `melanin`, or a Color such as its `tint`. Values change the material as it was made, they don't replace its maps, and the neutral value changes nothing. An error for a material the base model hasn't, a value its shading model hasn't, the wrong kind of value, or a number outside the value's range.",
             params: &[
                 ("slot", "string"),
                 ("name", "string"),
-                ("value", "number | Color3"),
+                ("value", "number | Color"),
             ],
             returns: "()",
         },
@@ -3090,7 +3090,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
             name: "GetPivot",
             doc: GET_PIVOT_DOC,
             params: &[],
-            returns: "CFrame",
+            returns: "Transform",
         },
     ),
     (
@@ -3098,7 +3098,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         Function {
             name: "PivotTo",
             doc: PIVOT_TO_DOC,
-            params: &[("target", "CFrame")],
+            params: &[("target", "Transform")],
             returns: "()",
         },
     ),
@@ -3216,7 +3216,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
             name: "Blockcast",
             doc: "Sweeps a box of `size` placed at `cframe` along `direction` and returns the first part it meets, as `Raycast` does, or nil. Parts it starts inside aren't hit.",
             params: &[
-                ("cframe", "CFrame"),
+                ("cframe", "Transform"),
                 ("size", "Vector3"),
                 ("direction", "Vector3"),
                 ("params?", "RaycastParams"),
@@ -3243,7 +3243,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
             name: "GetPartBoundsInBox",
             doc: "The parts whose bounding boxes overlap the box of `size` at `cframe`, in Explorer order. Terrain isn't listed.",
             params: &[
-                ("cframe", "CFrame"),
+                ("cframe", "Transform"),
                 ("size", "Vector3"),
                 ("params?", "OverlapParams"),
             ],
@@ -3276,10 +3276,10 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         ClassName::Workspace,
         Function {
             name: "SpawnDecal",
-            doc: "Places a ProjectedDecal of the picture `texture` (a project path, such as \"assets/textures/hole.png\") at `cframe`, facing its LookVector, `size` units (a Vector3: width, height, depth; or a number for a cube), and returns it. It fades out over the last second of `lifetime` seconds (10 if left out) and is then destroyed. Past the World's MaxSpawnedDecals, the oldest goes first. For bullet holes: `world:SpawnDecal(\"assets/textures/hole.png\", CFrame.lookAt(hit.Position, hit.Position + hit.Normal), 0.5, 20)`.",
+            doc: "Places a ProjectedDecal of the picture `texture` (a project path, such as \"assets/textures/hole.png\") at `cframe`, facing its LookVector, `size` units (a Vector3: width, height, depth; or a number for a cube), and returns it. It fades out over the last second of `lifetime` seconds (10 if left out) and is then destroyed. Past the World's MaxSpawnedDecals, the oldest goes first. For bullet holes: `world:SpawnDecal(\"assets/textures/hole.png\", Transform.lookAt(hit.Position, hit.Position + hit.Normal), 0.5, 20)`.",
             params: &[
                 ("texture", "string"),
-                ("cframe", "CFrame"),
+                ("cframe", "Transform"),
                 ("size", "Vector3 | number"),
                 ("lifetime?", "number"),
             ],
@@ -3303,7 +3303,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         ClassName::ProgressBar,
         Function {
             name: "Track",
-            doc: "Makes the bar follow work and returns its ProgressTracker: `steps` is a total (`bar:Track(10)`), a list of step names (`bar:Track({\"Map\", \"Sounds\", \"Players\"})`), nothing while the total isn't known (the bar is Indeterminate until it is), or another tracker, to follow that one too. `label`, a TextLabel or TextButton, shows the step and how far (\"Sounds… 50%\"), then Done, or why it failed. The bar's Value goes from its MinValue to its MaxValue. It stops following whatever it followed before.",
+            doc: "Makes the bar follow work and returns its ProgressTracker: `steps` is a total (`bar:Track(10)`), a list of step names (`bar:Track({\"Map\", \"Sounds\", \"Players\"})`), nothing while the total isn't known (the bar is Indeterminate until it is), or another tracker, to follow that one too. `label`, a Label or Button, shows the step and how far (\"Sounds… 50%\"), then Done, or why it failed. The bar's Value goes from its MinValue to its MaxValue. It stops following whatever it followed before.",
             params: &[
                 ("steps?", "number | {string} | ProgressTracker"),
                 ("label?", "Instance"),
@@ -3652,17 +3652,17 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
     (
         ClassName::Spline,
         Function {
-            name: "GetCFrameAt",
+            name: "GetTransformAt",
             doc: "Where the curve is `distance` units along it, facing the way it goes (upright, never rolled). A distance past an end is wrapped round a Closed spline and held at the end of an open one. Errors if it has no SplinePoint.",
             params: &[("distance", "number")],
-            returns: "CFrame",
+            returns: "Transform",
         },
     ),
     (
         ClassName::Spline,
         Function {
             name: "GetClosestDistance",
-            doc: "How far along the curve its point nearest `position` is, in units: pass it to GetCFrameAt. Errors if it has no SplinePoint.",
+            doc: "How far along the curve its point nearest `position` is, in units: pass it to GetTransformAt. Errors if it has no SplinePoint.",
             params: &[("position", "Vector3")],
             returns: "number",
         },
@@ -4108,9 +4108,9 @@ pub(super) const CLASS_FIELDS: &[(ClassName, Field)] = &[
     (
         ClassName::Camera,
         Field {
-            name: "CFrame",
-            ty: "CFrame",
-            doc: "Its Position and Orientation as one CFrame. `world.CurrentCamera.CFrame = viewpoint.CFrame` cuts to a viewpoint once; `world.CurrentCamera = viewpoint` keeps looking through it. TweenService moves either smoothly.",
+            name: "Transform",
+            ty: "Transform",
+            doc: "Its Position and Orientation as one Transform. `world.CurrentCamera.Transform = viewpoint.Transform` cuts to a viewpoint once; `world.CurrentCamera = viewpoint` keeps looking through it. TweenService moves either smoothly.",
         },
     ),
     (
@@ -4126,7 +4126,7 @@ pub(super) const CLASS_FIELDS: &[(ClassName, Field)] = &[
         Field {
             name: "CameraType",
             ty: "EnumCameraType",
-            doc: "`CurrentCamera` only: who moves it. `Custom` (the default) is the character controller's camera, or the fly camera; `Scriptable` leaves CFrame entirely to scripts; `Follow` and `Track` follow CameraSubject from where the camera was (Follow turning as the subject turns, Track not); `Fixed` stays put. Back to Custom, the controller has it again.",
+            doc: "`CurrentCamera` only: who moves it. `Custom` (the default) is the character controller's camera, or the fly camera; `Scriptable` leaves Transform entirely to scripts; `Follow` and `Track` follow CameraSubject from where the camera was (Follow turning as the subject turns, Track not); `Fixed` stays put. Back to Custom, the controller has it again.",
         },
     ),
     (
@@ -4141,7 +4141,7 @@ pub(super) const CLASS_FIELDS: &[(ClassName, Field)] = &[
         ClassName::Camera,
         Field {
             name: "Focus",
-            ty: "CFrame",
+            ty: "Transform",
             doc: "`CurrentCamera` only: what it's looking at: what a script set, otherwise CameraSubject, otherwise 10 units in front of it.",
         },
     ),
@@ -4158,23 +4158,23 @@ pub(super) const CLASS_FIELDS: &[(ClassName, Field)] = &[
         Field {
             name: "Viewpoint",
             ty: "Camera?",
-            doc: "`CurrentCamera` only: the Camera object it looks through, or nil. Set it (or `world.CurrentCamera = viewpoint`) to switch to a placed Camera: the view takes its CFrame and FieldOfView every frame, so tweening or keying the Camera moves the view. Nil, or setting CameraType, gives the camera back.",
+            doc: "`CurrentCamera` only: the Camera object it looks through, or nil. Set it (or `world.CurrentCamera = viewpoint`) to switch to a placed Camera: the view takes its Transform and FieldOfView every frame, so tweening or keying the Camera moves the view. Nil, or setting CameraType, gives the camera back.",
         },
     ),
     (
         ClassName::Attachment,
         Field {
-            name: "CFrame",
-            ty: "CFrame",
-            doc: "Its Position and Orientation on its part as one CFrame. Setting it sets both.",
+            name: "Transform",
+            ty: "Transform",
+            doc: "Its Position and Orientation on its part as one Transform. Setting it sets both.",
         },
     ),
     (
         ClassName::Attachment,
         Field {
-            name: "WorldCFrame",
-            ty: "CFrame",
-            doc: "Where it is in the world: its part's CFrame times its own. Setting it moves it on its part.",
+            name: "WorldTransform",
+            ty: "Transform",
+            doc: "Where it is in the world: its part's Transform times its own. Setting it moves it on its part.",
         },
     ),
     (
@@ -4228,16 +4228,16 @@ pub(super) const CLASS_FIELDS: &[(ClassName, Field)] = &[
     (
         ClassName::Part,
         Field {
-            name: "CFrame",
-            ty: "CFrame",
+            name: "Transform",
+            ty: "Transform",
             doc: PART_CFRAME_DOC,
         },
     ),
     (
         ClassName::MeshPart,
         Field {
-            name: "CFrame",
-            ty: "CFrame",
+            name: "Transform",
+            ty: "Transform",
             doc: PART_CFRAME_DOC,
         },
     ),
@@ -4817,8 +4817,8 @@ pub(super) const LIBRARIES: &[Library] = &[
             name: "new",
             doc: "The same color throughout, a start and an end color, or a list of 2 to 20 ColorSequenceKeypoints in time order from 0 to 1.",
             params: &[
-                ("colorOrKeypoints", "Color3 | { ColorSequenceKeypoint }"),
-                ("endColor?", "Color3"),
+                ("colorOrKeypoints", "Color | { ColorSequenceKeypoint }"),
+                ("endColor?", "Color"),
             ],
             returns: "ColorSequence",
         }],
@@ -4830,7 +4830,7 @@ pub(super) const LIBRARIES: &[Library] = &[
         functions: &[Function {
             name: "new",
             doc: "A point at `time` (0 to 1) with `color`.",
-            params: &[("time", "number"), ("color", "Color3")],
+            params: &[("time", "number"), ("color", "Color")],
             returns: "ColorSequenceKeypoint",
         }],
     },
@@ -4852,21 +4852,21 @@ pub(super) const LIBRARIES: &[Library] = &[
         }],
     },
     Library {
-        global: "Color3",
-        doc: "Creates Color3 values.",
+        global: "Color",
+        doc: "Creates Color values.",
         constants: &[],
         functions: &[
             Function {
                 name: "new",
                 doc: "A color from channels between 0 and 1. Left-out channels are 0.",
                 params: &[("r?", "number"), ("g?", "number"), ("b?", "number")],
-                returns: "Color3",
+                returns: "Color",
             },
             Function {
                 name: "fromRGB",
                 doc: "A color from channels between 0 and 255, as in most paint programs.",
                 params: &[("r?", "number"), ("g?", "number"), ("b?", "number")],
-                returns: "Color3",
+                returns: "Color",
             },
             Function {
                 name: "fromHSV",
@@ -4876,58 +4876,58 @@ pub(super) const LIBRARIES: &[Library] = &[
                     ("saturation", "number"),
                     ("value", "number"),
                 ],
-                returns: "Color3",
+                returns: "Color",
             },
             Function {
                 name: "fromHex",
                 doc: "A color from six hex digits such as `\"#ff8000\"` or three such as `\"#f80\"`, with or without the `#`.",
                 params: &[("hex", "string")],
-                returns: "Color3",
+                returns: "Color",
             },
         ],
     },
     Library {
-        global: "CFrame",
-        doc: "Creates CFrame values.",
+        global: "Transform",
+        doc: "Creates Transform values.",
         constants: &[Field {
             name: "identity",
-            ty: "CFrame",
+            ty: "Transform",
             doc: "At the origin with no turn.",
         }],
         functions: &[
             Function {
                 name: "new",
-                doc: "A CFrame at a position with no turn: `CFrame.new()`, `CFrame.new(position)` or `CFrame.new(x, y, z)`.",
+                doc: "A Transform at a position with no turn: `Transform.new()`, `Transform.new(position)` or `Transform.new(x, y, z)`.",
                 params: &[
                     ("x?", "number | Vector3"),
                     ("y?", "number"),
                     ("z?", "number"),
                 ],
-                returns: "CFrame",
+                returns: "Transform",
             },
             Function {
                 name: "lookAt",
-                doc: "A CFrame at `at` whose front (LookVector) faces `target`, with its top as close to `up` (left out: straight up) as it can be.",
+                doc: "A Transform at `at` whose front (LookVector) faces `target`, with its top as close to `up` (left out: straight up) as it can be.",
                 params: &[("at", "Vector3"), ("target", "Vector3"), ("up?", "Vector3")],
-                returns: "CFrame",
+                returns: "Transform",
             },
             Function {
                 name: "Angles",
-                doc: "A turn by these angles in radians around X, then Y, then Z, such as `CFrame.Angles(0, math.rad(90), 0)`.",
+                doc: "A turn by these angles in radians around X, then Y, then Z, such as `Transform.Angles(0, math.rad(90), 0)`.",
                 params: &[("rx?", "number"), ("ry?", "number"), ("rz?", "number")],
-                returns: "CFrame",
+                returns: "Transform",
             },
             Function {
                 name: "fromEulerAnglesYXZ",
                 doc: "The turn an `Orientation` stands for, in radians: around Z, then X, then Y.",
                 params: &[("rx?", "number"), ("ry?", "number"), ("rz?", "number")],
-                returns: "CFrame",
+                returns: "Transform",
             },
             Function {
                 name: "fromAxisAngle",
                 doc: "A turn by `angle` radians around `axis`.",
                 params: &[("axis", "Vector3"), ("angle", "number")],
-                returns: "CFrame",
+                returns: "Transform",
             },
         ],
     },
@@ -4943,7 +4943,7 @@ pub(super) const LIBRARIES: &[Library] = &[
         }],
     },
     Library {
-        global: "UDim2",
+        global: "Span2",
         doc: "Creates UI positions and sizes.",
         constants: &[],
         functions: &[
@@ -4956,19 +4956,19 @@ pub(super) const LIBRARIES: &[Library] = &[
                     ("yScale?", "number"),
                     ("yOffset?", "number"),
                 ],
-                returns: "UDim2",
+                returns: "Span2",
             },
             Function {
                 name: "fromScale",
                 doc: "A UI value made from scale components, with no pixel offsets.",
                 params: &[("x?", "number"), ("y?", "number")],
-                returns: "UDim2",
+                returns: "Span2",
             },
             Function {
                 name: "fromOffset",
                 doc: "A UI value made from pixel offsets, with no scale components.",
                 params: &[("x?", "number"), ("y?", "number")],
-                returns: "UDim2",
+                returns: "Span2",
             },
         ],
     },

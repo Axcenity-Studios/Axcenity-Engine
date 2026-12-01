@@ -1,25 +1,25 @@
 ---
-description: "Values that aren't Instances, such as Vector3, CFrame and Signal."
+description: "Values that aren't Instances, such as Vector3, Transform and Signal."
 ---
 
 # Data types
 
-Values that aren't Instances, such as Vector3, CFrame and Signal.
+Values that aren't Instances, such as Vector3, Transform and Signal.
 
 | Name | What it is |
 |---|---|
 | [Vector3](types/Vector3.md) | A position, size or direction in units. |
-| [Vector2](types/Vector2.md) | A point or size on the screen, in pixels, such as a ScrollingFrame's CanvasPosition. |
-| [Color3](types/Color3.md) | A color, with each channel from 0 to 1. |
-| [CFrame](types/CFrame.md) | A position and a rotation together. |
+| [Vector2](types/Vector2.md) | A point or size on the screen, in pixels, such as a ScrollPanel's CanvasPosition. |
+| [Color](types/Color.md) | A color, with each channel from 0 to 1. |
+| [Transform](types/Transform.md) | A position and a rotation together. |
 | [Random](types/Random.md) | A random number generator from `Random.new(seed)`. |
 | [NumberSequence](types/NumberSequence.md) | A number that changes over time from 0 to 1, such as a particle's size over its life: keypoints in time order, with straight lines between them. |
 | [NumberSequenceKeypoint](types/NumberSequenceKeypoint.md) | One point of a NumberSequence. |
 | [ColorSequence](types/ColorSequence.md) | A color that changes over time from 0 to 1, such as a particle's color over its life. |
 | [ColorSequenceKeypoint](types/ColorSequenceKeypoint.md) | One point of a ColorSequence. |
 | [PhysicalProperties](types/PhysicalProperties.md) | How a part weighs, grips and bounces. |
-| [UDim](types/UDim.md) | One UI axis as a scale and pixel offset. |
-| [UDim2](types/UDim2.md) | A UI position or size with scale and pixel-offset components. |
+| [Span](types/Span.md) | One UI axis as a scale and pixel offset. |
+| [Span2](types/Span2.md) | A UI position or size with scale and pixel-offset components. |
 | [EnumItem](types/EnumItem.md) | One choice of an enum, such as `Enum.Material.Neon`. |
 | [InputService](types/InputService.md) | The player's keyboard, mouse, touch screen and game controllers, and the input map's actions, from `game:GetService("InputService")`. |
 | [ActionService](types/ActionService.md) | Functions bound to inputs, from `game:GetService("ActionService")`. |

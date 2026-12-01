@@ -212,6 +212,12 @@ impl EditorApp {
             self.toasts.error("Could not save. Output says why.");
             return false;
         }
+        // The lip sync open in Character Studio: also an undo step.
+        let mut saved = Vec::new();
+        if !self.save_open_lip_sync(&mut saved) {
+            self.toasts.error("Could not save. Output says why.");
+            return false;
+        }
         let Some(project) = &self.project else {
             return false;
         };
@@ -237,7 +243,6 @@ impl EditorApp {
         let save_world =
             world_unsaved || (scripts.is_empty() && !graphs_unsaved && !project.keep_world_file);
 
-        let mut saved = Vec::new();
         if save_world {
             if !self.save_world_file() {
                 self.toasts.error("Could not save. Output says why.");
@@ -372,7 +377,7 @@ impl EditorApp {
                     None
                 } else {
                     Some(format!(
-                        "Built games (and Play) will show the ScreenGui \"{}\" as their loading \
+                        "Built games (and Play) will show the Screen \"{}\" as their loading \
                          screen for at least {:.1}s{}.",
                         loading.screen_gui,
                         loading.min_seconds,
