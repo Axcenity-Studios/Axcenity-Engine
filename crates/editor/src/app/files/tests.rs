@@ -1190,14 +1190,14 @@ fn insert_local_script_makes_a_client_file_in_starter_player_scripts() {
     let mut app = EditorApp::new(Some(&folder));
     app.act(Action::InsertScript(ClassName::LocalScript));
 
-    let path = "scripts/LocalScript.client.lua";
+    let path = "scripts/ClientScript.client.lua";
     assert_eq!(
         fs::read_to_string(folder.join(path)).unwrap(),
         NEW_SCRIPT_SOURCE
     );
     let service = app.world.starter_player_scripts();
-    assert_eq!(names_in(&app, service), ["LocalScript"]);
-    let id = app.world.find_first_child(service, "LocalScript").unwrap();
+    assert_eq!(names_in(&app, service), ["ClientScript"]);
+    let id = app.world.find_first_child(service, "ClientScript").unwrap();
     assert_eq!(app.world.get(id).unwrap().class(), ClassName::LocalScript);
     assert_eq!(app.tabs.active().unwrap().path, path);
     // Server scripts still start first.
@@ -1236,7 +1236,7 @@ fn insert_module_script_makes_a_module_file_in_replicated_storage() {
     );
     let service = app.world.replicated_storage();
     // After the saved things, as it would be after loading.
-    assert_eq!(names_in(&app, service), ["RemoteEvent", "ModuleScript"]);
+    assert_eq!(names_in(&app, service), ["NetworkEvent", "ModuleScript"]);
     let id = app.world.find_first_child(service, "ModuleScript").unwrap();
     assert_eq!(app.world.get(id).unwrap().class(), ClassName::ModuleScript);
     // Modules are ready before any script starts.
@@ -1260,7 +1260,7 @@ fn insert_module_script_makes_a_module_file_in_replicated_storage() {
     // It's a file, not part of the world file.
     assert!(app.save());
     let world_file = fs::read_to_string(folder.join(project::WORLD_FILE)).unwrap();
-    assert!(world_file.contains("RemoteEvent") && !world_file.contains("ModuleScript"));
+    assert!(world_file.contains("NetworkEvent") && !world_file.contains("ModuleScript"));
     let _ = fs::remove_dir_all(&folder);
 }
 
@@ -1271,12 +1271,12 @@ fn remote_events_are_inserted_into_replicated_storage_and_saved() {
     let what = crate::tree::Insertable::RemoteEvent;
     app.act(Action::Insert { what, near: None });
     let storage = app.world.replicated_storage();
-    assert_eq!(names_in(&app, storage), ["RemoteEvent"]);
+    assert_eq!(names_in(&app, storage), ["NetworkEvent"]);
     assert!(app.save());
     let saved = axcenity_project::load(&folder).unwrap();
     let world = &saved.world;
     let remote = world
-        .find_first_child(world.replicated_storage(), "RemoteEvent")
+        .find_first_child(world.replicated_storage(), "NetworkEvent")
         .unwrap();
     assert_eq!(world.get(remote).unwrap().class(), ClassName::RemoteEvent);
     // It's an ordinary undo step.
@@ -1301,7 +1301,7 @@ fn a_script_using_input_gets_a_warning_badge_until_it_is_fixed() {
     app.update_warnings();
     let badge = &app.explorer.warnings[&pad];
     assert!(
-        badge.starts_with("Line 2: InputService only works in a LocalScript"),
+        badge.starts_with("Line 2: InputService only works in a ClientScript"),
         "{badge}"
     );
     assert_eq!(app.tabs.warnings[path][0].line, 2);

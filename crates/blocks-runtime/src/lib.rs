@@ -1859,7 +1859,7 @@ pub const IS_A_CLASSES: [&str; 16] = [
     "Light",
     "ParticleEmitter",
     "Script",
-    "LocalScript",
+    "ClientScript",
     "ModuleScript",
 ];
 
