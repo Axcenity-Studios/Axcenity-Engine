@@ -14,7 +14,7 @@
   <a href="documentation/README.md">Documentation</a> ·
   <a href="https://axcenity.com/docs">Web Docs</a> ·
   <a href="https://axcenity.com/discussions">Forums</a> ·
-  <a href="https://github.com/MrBearson321/Axcenity-Engine/releases">Releases</a>
+  <a href="https://github.com/Axcenity-Studios/Axcenity-Engine/releases">Releases</a>
 </p>
 
 ---
@@ -70,7 +70,7 @@ For full details, graphics preset budgets, and network requirements, see [System
 
 ## Getting the engine
 
-Prebuilt alpha releases are available from [axcenity.com](https://axcenity.com) and [GitHub Releases](https://github.com/MrBearson321/Axcenity-Engine/releases):
+Prebuilt alpha releases are available from [axcenity.com](https://axcenity.com) and [GitHub Releases](https://github.com/Axcenity-Studios/Axcenity-Engine/releases):
 
 - **Windows (x86-64):** `.exe` setup wizard
 - **macOS (Apple silicon & Intel):** universal `.dmg`
@@ -108,7 +108,7 @@ You only need to build from source if you want to modify or contribute to the en
 ### Build and run
 
 ```bash
-git clone https://github.com/MrBearson321/Axcenity-Engine.git
+git clone https://github.com/Axcenity-Studios/Axcenity-Engine.git
 cd Axcenity-Engine
 
 # Run the editor (opens the start screen, or pass a project folder)
