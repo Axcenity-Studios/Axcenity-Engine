@@ -4,7 +4,7 @@ type: performance
 status: current
 verified: 2026-11-14
 verified_commit: f6d5427
-source: [crates/testing/src/s10k.rs, crates/testing/src/showcase.rs, benchmarks/features/README.md, crates/testing/src/bench_check.rs, crates/core/src/bench.rs, crates/player/src/bench_tests.rs, benchmarks/baselines.json]
+source: [crates/testing/src/s10k.rs, crates/testing/src/showcase.rs, benchmarks/features/README.md, crates/testing/src/bench_check.rs, crates/bench/src/lib.rs, crates/player/src/bench_tests.rs, benchmarks/baselines.json]
 docs: [docs/benchmarks.md, docs/rendering/performance.md]
 tags: [perf, method]
 ---
