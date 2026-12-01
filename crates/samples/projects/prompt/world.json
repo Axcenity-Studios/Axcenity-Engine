@@ -42,7 +42,7 @@
         },
         "children": [
           {
-            "class": "ProximityPrompt",
+            "class": "InteractPrompt",
             "name": "ProximityPrompt",
             "properties": {
               "ActionText": "Open",
@@ -80,7 +80,7 @@
             },
             "children": [
               {
-                "class": "ProximityPrompt",
+                "class": "InteractPrompt",
                 "name": "ProximityPrompt",
                 "properties": {
                   "ActionText": "Search",
@@ -113,7 +113,7 @@
         },
         "children": [
           {
-            "class": "ClickDetector",
+            "class": "Clickable",
             "name": "ClickDetector",
             "properties": {
               "MaxActivationDistance": 24

@@ -13,7 +13,7 @@ end
 
 while true do
     for _, key in weapons:Keys() do
-        local part = workspace:FindFirstChild(key)
+        local part = world:FindFirstChild(key)
         local weapon = weapons:Get(key)
         if part and weapon then
             part.Color = weapon.Tint
