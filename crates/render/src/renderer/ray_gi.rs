@@ -138,58 +138,6 @@ impl Cycle {
         self.next = at;
         taken
     }
-
-    /// As [`Cycle::take_where`], in a spread-out order: each step jumps
-    /// about 0.618 of the way round ([`spread_step`]), so a frame's probes
-    /// lie all over their grids, not in one slab of them. Taken in their
-    /// order, the probes deep in a porch's walls came together and those in
-    /// open air together: in software, Desert Homestead's porch view had
-    /// its GI pass go 1.6 to 7.7 ms and back every 32 frames, one round of
-    /// the camera's finest grid (1% lows of 64 frames a second against a
-    /// median of 98, an RX 9070 XT at 1440p). Every number still comes once
-    /// a round.
-    fn take_spread(
-        &mut self,
-        (start, len): (u32, u32),
-        count: u32,
-        mut wanted: impl FnMut(u32) -> bool,
-    ) -> Vec<u32> {
-        let mut taken = Vec::new();
-        if len == 0 {
-            return taken;
-        }
-        let step = u64::from(spread_step(len));
-        let mut at = self.next % len;
-        for _ in 0..len {
-            if taken.len() as u32 == count {
-                break;
-            }
-            let index = start + (u64::from(at) * step % u64::from(len)) as u32;
-            if wanted(index) {
-                taken.push(index);
-            }
-            at = (at + 1) % len;
-        }
-        self.next = at;
-        taken
-    }
-}
-
-/// The step [`Cycle::take_spread`] goes round `len` numbers by: the nearest
-/// to `len` over the golden ratio with no factor in common with `len`, so
-/// its multiples meet every number once a round, evenly spread.
-fn spread_step(len: u32) -> u32 {
-    let gcd = |mut a: u32, mut b: u32| {
-        while b != 0 {
-            (a, b) = (b, a % b);
-        }
-        a
-    };
-    let mut step = ((f64::from(len) * 0.618_033_988_75).round() as u32).max(1);
-    while gcd(step, len) != 1 {
-        step += 1;
-    }
-    step
 }
 
 /// The scene a batch's rays are traced through: the hardware's TLAS (with
@@ -532,7 +480,7 @@ impl RayGlobalIllumination {
         if left > 0 {
             let near_left = if far == 0 { left } else { left / 2 };
             let picked = |cycle: &mut Cycle, run, count, traced: &mut Vec<u32>| {
-                let more = cycle.take_spread(run, count, |index| !traced.contains(&index));
+                let more = cycle.take_where(run, count, |index| !traced.contains(&index));
                 traced.extend(more);
             };
             picked(&mut self.near, (0, near), near_left.min(near), &mut traced);
@@ -830,37 +778,6 @@ mod tests {
             "each looked at once"
         );
         assert!(far.take_where((100, 0), 6, all).is_empty(), "none to take");
-    }
-
-    #[test]
-    fn a_spread_cycle_takes_every_probe_once_a_round_from_all_over_the_grid() {
-        // The camera's finest grid at High: 2,048 probes, 64 traced a frame.
-        let (len, count) = (2048, 64);
-        let mut near = Cycle::default();
-        let mut seen = vec![0; len as usize];
-        for _ in 0..len / count {
-            let taken = near.take_spread((0, len), count, |_| true);
-            assert_eq!(taken.len() as u32, count);
-            // Each eighth of the grid (two of its 16 slabs) gives about an
-            // eighth of the frame's probes.
-            for eighth in 0..8 {
-                let here = taken.iter().filter(|&&at| at * 8 / len == eighth).count();
-                assert!((6..=10).contains(&here), "eighth {eighth}: {here}");
-            }
-            for at in taken {
-                seen[at as usize] += 1;
-            }
-        }
-        assert!(seen.iter().all(|&times| times == 1), "once a round");
-        let mut far = Cycle::default();
-        let mut taken = far.take_spread((100, 10), 20, |index| index % 2 == 1);
-        taken.sort_unstable();
-        assert_eq!(taken, [101, 103, 105, 107, 109], "each looked at once");
-        assert!(far.take_spread((100, 0), 6, |_| true).is_empty());
-        for len in [1, 2, 3, 4, 9, 6144] {
-            let step = spread_step(len);
-            assert!((1..=len).contains(&step), "{len}: {step}");
-        }
     }
 
     #[test]
