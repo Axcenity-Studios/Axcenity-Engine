@@ -16,9 +16,18 @@ sample: graphics, material-graph, pbr
 </ol>
 
 <h2>The quick way: colour and built-in materials</h2>
+
+[[video materials/quick | Selecting a block, pressing V for the Paint tool's colours, then N for the Material tool's materials. | Paint and Material, the quick tools.]]
+
 <ol class="guide-steps">
-  <li>Select one or more parts.</li>
-  <li>Press <kbd>V</kbd> for the <strong>Paint</strong> tool and pick a colour, or <kbd>N</kbd> for the <strong>Material</strong> tool and pick a material.</li>
+  <li>Select one or more parts.
+    [[step materials/steps/select | The Block part circled in the Explorer.]]
+  </li>
+  <li>Press <kbd>V</kbd> for the <strong>Paint</strong> tool and pick a colour, or <kbd>N</kbd> for the <strong>Material</strong> tool and pick a material.
+    [[step materials/steps/paint | The Paint tool's palette over the Scene, with Paint and My Colors circled and numbered.]]
+  
+    [[step materials/steps/material | The Material tool's list over the Scene, with Material and Smooth Plastic circled and numbered.]]
+  </li>
 </ol>
 <p>The built-in materials are Plastic, SmoothPlastic, Wood, WoodPlanks, Marble, Granite, Concrete, Slate, Brick, Fabric, Sand, Metal, Glass, Neon, Ice and Rubber. A material also changes <strong>physics</strong>: Metal is heavy, Ice is slippery, Rubber bounces. <strong>Neon</strong> glows. For blocking out a level, the Material tool's <strong>Prototype</strong> section has grid textures in six colour families.</p>
 
@@ -55,16 +64,25 @@ sample: graphics, material-graph, pbr
 <p>The first time a texture is used, the editor <strong>cooks</strong> it into a compressed copy with mipmaps (smaller versions for far away), stored per computer. Big textures then load fast and use less video memory. You don't have to do anything for this.</p>
 
 <h2>Putting maps on a part</h2>
+
+[[video materials/maps | Filtering the Explorer for the Tiled part, right-clicking it and opening Insert, then finding Tiling in the SurfaceAppearance's properties. | Inserting a SurfaceAppearance and setting its Tiling.]]
+
 <ol class="guide-steps">
   <li>The easy way: <strong>drag a texture set</strong> from the Assets panel onto a part. A SurfaceAppearance is made inside it with every map filled in.</li>
-  <li>By hand: right-click the part ▸ <strong>Insert ▸ SurfaceAppearance</strong>, then set each map in Properties.</li>
-  <li>Set <strong>Tiling</strong> so the texture repeats at a sensible size (a brick should be brick-sized, not stretched over a whole wall).</li>
+  <li>By hand: right-click the part ▸ <strong>Insert ▸ All Objects ▸ SurfaceAppearance</strong>, then set each map in Properties.
+    [[step materials/steps/insert-surface | The part's right-click menu with Insert and All Objects circled and numbered.]]
+  </li>
+  <li>Set <strong>Tiling</strong> so the texture repeats at a sensible size (a brick should be brick-sized, not stretched over a whole wall).
+    [[step materials/steps/tiling | The SurfaceAppearance's Tiling row in Properties, circled.]]
+  </li>
 </ol>
 
 <h2>Material files and the Material tab</h2>
 <p>A SurfaceAppearance belongs to one part. When many parts should share a look (every wall in a house, every crate), make a <strong>material file</strong> instead.</p>
 <ol class="guide-steps">
-  <li>Give one part the look you want, then right-click it in the Explorer ▸ <strong>Save as Material</strong>. It's saved as <code>assets/materials/&lt;name&gt;.material.json</code>.</li>
+  <li>Give one part the look you want, then right-click it in the Explorer ▸ <strong>Save as Material</strong>. It's saved as <code>assets/materials/&lt;name&gt;.material.json</code>.
+    [[step materials/steps/save-as-material | The part's right-click menu in the Explorer with Save as Material circled.]]
+  </li>
   <li>Drag the material from the Assets panel onto other parts. Their <strong>MaterialVariant</strong> now names it.</li>
   <li>Right-click the material in Assets ▸ <strong>Edit material</strong>. The <strong>Material</strong> tab opens with every value and map and a live preview on a sphere or cube. Each change shows at once on every part that uses it.</li>
 </ol>
@@ -108,11 +126,22 @@ sample: graphics, material-graph, pbr
 </table>
 </div>
 <h3>A classic first graph: moss on top</h3>
+<p>The pictures show the <strong>material-graph</strong> sample's MossyStone, which builds the same look.</p>
 <ol class="guide-steps">
-  <li>Add two <strong>Texture Sample</strong> nodes: a rock colour map and a moss colour map.</li>
+  <li>Add two <strong>Texture Sample</strong> nodes: a rock colour map and a moss colour map. <strong>Add node</strong> opens a searchable list of every node.
+    [[step materials/steps/add-node | The Graph view's Add node button circled.]]
+  
+    [[step materials/steps/node-menu | The Add a node list open, with its search box, circled.]]
+  
+    [[step materials/steps/texture-samples | A Texture Sample node, reading stone.png, circled.]]
+  </li>
   <li>Add a <strong>Normal</strong> input node and <strong>Split</strong> it; its Y says how much each point faces up.</li>
-  <li>Feed Y into a <strong>Smooth Step</strong> so only fairly flat tops count.</li>
-  <li>Add a <strong>Mix</strong>: rock in A, moss in B, the Smooth Step in <strong>Factor</strong>. Wire the result into the Material Output's <strong>Base Color</strong>.</li>
+  <li>Feed Y into a <strong>Smooth Step</strong> so only fairly flat tops count.
+    [[step materials/steps/smooth-step | The Smooth Step node and its Edge 0 and Edge 1 values, circled.]]
+  </li>
+  <li>Add a <strong>Mix</strong>: rock in A, moss in B, the Smooth Step in <strong>Factor</strong>. Wire the result into the Material Output's <strong>Base Color</strong>.
+    [[step materials/steps/mix | The Mix node and the Material Output's Base Color pin, circled and numbered.]]
+  </li>
 </ol>
 <p>The <strong>material-graph</strong> sample's MossyStone is a finished version. Errors show on the node that has them, and the material keeps its last good shader until they're fixed.</p>
 
