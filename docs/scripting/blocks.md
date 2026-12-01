@@ -24,7 +24,7 @@ How each block becomes Lua. One-way: blocks translate to Lua, and there is one r
 | | when *part* is touched | `part.Touched:Connect(function(otherPart) … end)` |
 | | when *key* key pressed (client) | `UserInputService.InputBegan:Connect(function(input) if input.KeyCode == Enum.KeyCode.Key then … end end)` |
 | | when *button* is clicked (client) | `button.Activated:Connect(function() … end)` |
-| | when prompt *prompt* is triggered, when *click detector* is clicked (Phase 44) | `prompt.Triggered:Connect(function() … end)`; `detector.MouseClick:Connect(function() … end)`. The menus offer the Workspace's ProximityPrompts and ClickDetectors |
+| | when prompt *prompt* is triggered, when *click detector* is clicked (Phase 44) | `prompt.Triggered:Connect(function() … end)`; `detector.MouseClick:Connect(function() … end)`. The menus offer the Workspace's InteractPrompts and Clickables |
 | | when console command *name* is run, help *text* (Phase 71) | `ConsoleService:RegisterCommand(name, help, function() … end)`: runs when *name* is typed in the Game Console ([../developer-console.md](../developer-console.md)) |
 | | when mouse enters *element*, when mouse leaves *element* (client) | `element.MouseEnter:Connect(function() … end)`, `element.MouseLeave:Connect(function() … end)` |
 | | when *widget* value changes (a Slider, Toggle, Dropdown or ProgressBar) | `widget.ValueChanged:Connect(function() … end)`; the body reads the new value as the widget's `Value` property |

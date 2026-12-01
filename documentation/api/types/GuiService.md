@@ -38,7 +38,7 @@ If true, UI motion that's only for looks happens at once: CSS transitions, tween
 GuiService.MenuIsOpen: boolean
 ```
 
-Set by a game menu's ClientScript while it's open (the templates' GameMenu does): the cursor is free and shown, the character stands still, ProximityPrompts, the hotbar, chat and leaderboard hide, and input reaches the game's scripts with gameProcessedEvent true. This device only; ClientScripts only. ClientScripts only.
+Set by a game menu's ClientScript while it's open (the templates' GameMenu does): the cursor is free and shown, the character stands still, InteractPrompts, the hotbar, chat and leaderboard hide, and input reaches the game's scripts with gameProcessedEvent true. This device only; ClientScripts only. ClientScripts only.
 
 ### Functions
 

@@ -465,7 +465,7 @@ impl Insertable {
             Insertable::ClickDetector => "Click Detector",
             Insertable::Tool => "Tool",
             Insertable::Inventory => "Inventory",
-            Insertable::Humanoid => "Humanoid",
+            Insertable::Humanoid => "Avatar",
             Insertable::SpawnLocation => "Spawn",
             Insertable::Team => "Team",
             Insertable::Character => "Character",
@@ -1019,7 +1019,7 @@ pub fn health_bar(world: &mut World, health: Option<InstanceId>) -> HealthBar {
             "HealthBillboard",
             vec![
                 ("Size", Value::UDim2(UDim2::new(0.0, 120.0, 0.0, 14.0))),
-                ("StudsOffset", Value::Vector3(Vector3::new(0.0, 4.0, 0.0))),
+                ("UnitsOffset", Value::Vector3(Vector3::new(0.0, 4.0, 0.0))),
                 ("MaxDistance", Value::Number(100.0)),
             ],
         );
