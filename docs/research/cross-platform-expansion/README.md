@@ -1,0 +1,47 @@
+# Cross-platform expansion (AXP)
+
+Paul's initiative of 2026-11-30, "Axcenity Engine — Cross-Platform Expansion Initiative": take the engine to **Android, iOS and iPadOS, PC virtual reality and standalone virtual reality** with one codebase, games made in the existing desktop editor and exported, desktop capability and performance kept, and compatibility with Axcenity's dedicated servers kept.
+
+This folder is the initiative's record. A later session continues from **Progress** without repeating the assessment.
+
+| File | What it holds |
+|---|---|
+| [assessment.md](assessment.md) | AXP0: readiness per target, the subsystems (architecture, OS-specific code, rendering, ARM64, dependencies and licences, build, input, audio, files, lifecycle, networking, tests and baselines), blockers with severity, and the commands that were run |
+| [phases.md](phases.md) | AXP1 in detail (work items in merge order, acceptance criteria, testing, risks) and AXP2–AXP8 as outlines with criteria; how Milestone 20 folds in |
+| This file | Summary, decisions for Paul, progress |
+
+Earlier records this builds on: [research/platform-expansion.md](../platform-expansion.md) (R20) and Milestone 20 in `plans/axcenity-engine-unified.md`.
+
+## Summary
+
+- **The runtime is already portable.** Only the player ships; it never links the editor. Runtime crates hold OS-specific code in seven small places (folders, the game file's location, video memory, the gateway lookup). Every runtime dependency (winit, wgpu, cpal/kira, mlua/Luau, rapier, renet) has Android and iOS code paths. On this commit the player **type-checks for iOS** with no change, and the player and server **for Android** once winit's Android activity feature is turned on (one line in `Cargo.toml`; it fails without it). The test runner, server and bots **build and run on ARM64 Linux** with no change: game tests pass, S10k runs, and x86-64 bots play on an ARM64 server with no losses or corrections. None of this has run on a phone or headset yet.
+- **What's missing is the shell and the content path, not the engine.** Per OS: an entry point (`cdylib`/`staticlib`), suspend/resume with a rebuilt GPU surface, app folders, reading the game from the package, packaging and signing. For mobile GPUs: ASTC textures (BC7 is decoded to RGBA8 today, 4× the memory) and a Mobile preset. For headsets: OpenXR swapchain interop (wgpu 30 has the hooks), and a camera with roll and per-eye asymmetric frustums (today's `Camera` has neither).
+- **No rewrite is needed.** The largest refactor is turning the player binary into a library, which Milestone 20 already decided.
+- **Two corrections to Milestone 20**: the workspace now builds Luau's JIT (L3), so iOS needs it gated per target; gilrs compiles on mobile with a do-nothing backend, so it needn't be excluded.
+- **Desktop baselines are partly stale**: Windows is from mid-November (before DirectX 12 became the default), and there is no macOS record. AXP1 starts by recording all three desktop machines at one commit.
+
+## Proposed AXP1 (for approval)
+
+Seven PRs, in merge order, all testable on the desktop and in the cloud: **B0** desktop baselines at one commit (Windows, Fedora, MacBook), **A** a target compile gate script plus Luau JIT gated off for iOS, **B** platform folders, **C** the player as a library (game from a folder, a file or bytes), **D** surface release/re-attach and suspend/resume, **E** camera roll and off-axis projection, **F** a smaller-GPU limits test, **G** the ADR and doc updates. Complexity **M–L**. Criteria and tests: [phases.md](phases.md#axp1-cross-platform-architecture-and-portability-foundation-proposed).
+
+## Decisions for Paul
+
+| # | Decision | Options | Recommendation |
+|---|---|---|---|
+| D1 | The development policy defers mobile and web | (a) keep the deferral through AXP1, lift it for each target as its phase starts; (b) lift it now for all AXP targets | **(a)**: AXP1 is policy-compatible (rule 4); change the Platforms section when AXP2 starts |
+| D2 | Phase order | (a) as briefed: Android, mobile perf, PC VR, standalone VR, iOS; (b) allow the AXP4 PC VR spike in parallel after AXP1, since it needs only the desktop and a headset | **(a)**, with (b) only if a headset is at hand before an Android phone |
+| D3 | Android activity type | (a) NativeActivity: no Java, no Gradle (Milestone 20's choice); (b) GameActivity: better soft keyboard and input, but needs Gradle and Java | **(a)**; revisit if the JNI keyboard proves poor in AXP2 |
+| D4 | Graphics floor | (a) Vulkan 1.1 on Android (API 29+), Metal on iOS, no GLES; (b) also GLES 3 | **(a)**: skinning, grass and particles need compute and vertex-stage storage buffers; GLES would need a second renderer path |
+| D5 | PC VR graphics API on Windows | (a) Vulkan through OpenXR (one interop path, shared with Quest; but wgpu 30's Vulkan measured 25–75% slower than DirectX 12 on the RX 9070 XT in M12); (b) DirectX 12 interop (keeps the faster backend; a second interop path) | Spike on **(a)**, measure both in AXP4, decide with numbers |
+| D6 | Reference hardware | Which Android phone (a mid-range 2021–2023 Vulkan 1.1 device as Milestone 20 says), iPhone/iPad, PC VR headset and standalone headset does Paul have or want to buy? | Name them before AXP2; benchmarks and criteria use exactly these |
+| D7 | Building mobile players | (a) local scripts on Paul's PC/Mac only (policy); (b) also `release.yml` jobs (Actions minutes, macOS runners cost most) | **(a)** until AXP7; then a release-only job, told to Paul first |
+| D8 | Luau speed on iOS | Interpreter only (forced by App Store rules) | Accept; `--!native` scripts run interpreted there |
+| D9 | Milestone 20 | (a) AXP supersedes it, its criteria folded into AXP phases; (b) keep both | **(a)**, marked in the plan by AXP1-G |
+
+## Progress
+
+| Phase | Status | PRs |
+|---|---|---|
+| AXP0 assessment and AXP1 plan | Done 2026-11-30, waiting for Paul's review | This docs PR |
+| AXP1 | Proposed, not started | — |
+| AXP2–AXP8 | Outlined | — |

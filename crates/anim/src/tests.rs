@@ -1158,3 +1158,41 @@ fn a_crowd_is_posed_the_same_on_one_thread_and_on_eight() {
     // And the noodles at different speeds aren't all posed alike.
     assert_ne!(poses[0][0], poses[0][23]);
 }
+
+#[test]
+fn a_held_pose_poses_the_part_and_its_followers_in_place_of_what_plays() {
+    let (mut world, part, _) = noodle("");
+    // A part made on the same skeleton, inside it: it follows.
+    let follower = world.create(ClassName::MeshPart).unwrap();
+    world
+        .set_property(
+            follower,
+            "MeshId",
+            Value::String("assets/models/noodle.fbx".into()),
+        )
+        .unwrap();
+    world.set_parent(follower, Some(part)).unwrap();
+    let assets = Assets::new(example());
+    let model = assets.model_blocking("assets/models/noodle.fbx").unwrap();
+    let rig = model.rig.as_deref().unwrap();
+    let mut animators = Animators::new();
+    animators.update(&mut world, &assets, 0.0);
+    let rest = corners(&assets, &animators.poses()[&part]);
+    let rest_follower = corners(&assets, &animators.poses()[&follower]);
+
+    let mut pose = rig.rest_pose();
+    let bent = rig.bone("Mid").unwrap();
+    pose[bent].rotation = glam::Quat::from_rotation_z(1.0) * pose[bent].rotation;
+    animators.hold(part, Some(pose));
+    animators.update(&mut world, &assets, 0.0);
+    assert_ne!(corners(&assets, &animators.poses()[&part]), rest, "held");
+    assert_ne!(
+        corners(&assets, &animators.poses()[&follower]),
+        rest_follower,
+        "the part inside follows the held pose"
+    );
+
+    animators.hold(part, None);
+    animators.update(&mut world, &assets, 0.0);
+    assert_eq!(corners(&assets, &animators.poses()[&part]), rest, "let go");
+}

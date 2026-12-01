@@ -47,6 +47,7 @@ Values that aren't Instances, such as Vector3, CFrame and Signal.
 | [GuiService](types/GuiService.md) | The player's game UI settings, from `game:GetService("GuiService")`, for a settings menu. |
 | [UserGameSettings](types/UserGameSettings.md) | This computer's graphics settings, from `game:GetService("UserGameSettings")`, for a settings menu. |
 | [Tween](types/Tween.md) | Properties moving to goals, made by `TweenService:Create`. |
+| [ProgressTracker](types/ProgressTracker.md) | Work being done, counted out of a total or as named steps, from a ProgressBar's `Track` or `Watch`. |
 | [TweenInfo](types/TweenInfo.md) | How a tween plays, from `TweenInfo.new`. |
 | [InputObject](types/InputObject.md) | One input, as `UserInputService`'s events and `ContextActionService`'s actions get it. |
 | [RaycastResult](types/RaycastResult.md) | Where `workspace:Raycast` (or a shape cast) first met a collider, or nil when it missed. |
