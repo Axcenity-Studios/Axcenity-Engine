@@ -13,7 +13,7 @@ use crate::version::{Channel, Version};
 
 /// The repository releases come from. Download addresses are built from it
 /// and a release's tag and file names, never taken from a manifest.
-pub const REPOSITORY: &str = "MrBearson321/Axcenity-Engine";
+pub const REPOSITORY: &str = "Axcenity-Studios/Axcenity-Engine";
 
 /// One request per check: the 20 newest releases.
 pub fn releases_url() -> String {
@@ -439,7 +439,7 @@ mod tests {
         assert_eq!(update.candidate.tag, "v0.2.0-alpha.2");
         assert_eq!(asked.len(), 3);
         assert!(asked[1].starts_with(
-            "https://github.com/MrBearson321/Axcenity-Engine/releases/download/v0.2.0-alpha.2/"
+            "https://github.com/Axcenity-Studios/Axcenity-Engine/releases/download/v0.2.0-alpha.2/"
         ));
 
         // Up to date: one request.
