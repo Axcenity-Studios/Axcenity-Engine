@@ -17,7 +17,7 @@ It also has every member of [Instance](Instance.md).
 #### Color
 
 ```luau
-DataLayer.Color: Color3
+DataLayer.Color: Color
 ```
 
 The colour the editor's Layers panel marks the layer with (roadmap R16).
