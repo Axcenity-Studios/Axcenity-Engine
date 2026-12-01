@@ -1949,17 +1949,17 @@ pub fn insert_hint(what: Insertable) -> String {
             "Insert an Attachment in the selected part, at its middle: a point and direction on \
              the part that moves with it."
         }
-        Insertable::ScreenGui => "Insert a ScreenGui: a layer of UI over the game.",
+        Insertable::ScreenGui => "Insert a Screen: a layer of UI over the game.",
         Insertable::PageLayout => {
             "Insert a PageLayout. Its child Frames are pages; a script or the show-page block \
              sets CurrentPage."
         }
         Insertable::Page => {
-            "Insert a page Frame into the selected PageLayout (a PageLayout and a ScreenGui are \
+            "Insert a page Panel into the selected PageLayout (a PageLayout and a Screen are \
              made if there isn't one)."
         }
         Insertable::BillboardGui => {
-            "Insert a BillboardGui into the selected part. It floats in the world and is drawn \
+            "Insert a Billboard into the selected part. It floats in the world and is drawn \
              with the screen UI."
         }
         Insertable::HealthBar => {
@@ -1969,7 +1969,7 @@ pub fn insert_hint(what: Insertable) -> String {
         }
         _ if Insertable::UI.contains(&what) => {
             return format!(
-                "Insert a {} into the selected ScreenGui or Frame (or the first ScreenGui; one is \
+                "Insert a {} into the selected Screen or Panel (or the first Screen; one is \
                  made if there's none). Drag its handles in the viewport, and style it with CSS \
                  in the Style section of Properties.",
                 what.label()
