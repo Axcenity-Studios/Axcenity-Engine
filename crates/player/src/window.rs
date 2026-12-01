@@ -1,6 +1,7 @@
 //! The window's events ([`ApplicationHandler`]): resizing, keys, the mouse,
 //! focus and redraws, which run a frame; plus the small helpers they use.
 
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
 use super::*;
@@ -200,10 +201,39 @@ pub(crate) fn capture_mouse(window: &Window, captured: bool) {
     window.set_cursor_visible(!captured);
 }
 
+/// `AXCENITY_TEST_SUSPEND_EVERY=<frames>`: let go of the window's surface
+/// and take a new one every so many frames shown, as Android and iOS do
+/// when the app goes to the background and back, which desktop windows
+/// never do. A soak switch for the desktop (AXP1-D); `None` when unset.
+fn suspend_every(value: Option<&str>) -> Option<u32> {
+    value?.trim().parse().ok().filter(|&frames| frames > 0)
+}
+
 impl ApplicationHandler for App {
-    /// Called when the app is ready to create windows (at startup on desktop).
+    /// Android and iOS: the app went to the background and its window's
+    /// surface is going away. The game keeps its GPU device and everything
+    /// on it, and draws nothing until `resumed`.
+    fn suspended(&mut self, _event_loop: &ActiveEventLoop) {
+        if let Some(renderer) = &mut self.renderer {
+            renderer.release_surface();
+        }
+    }
+
+    /// Called when the app is ready to create windows (at startup on desktop),
+    /// and on Android and iOS when the app comes back from the background.
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
-        if self.window.is_some() {
+        if let Some(window) = &self.window {
+            // Back from the background: the same GPU and everything on it
+            // draws into the window's new surface.
+            if let Some(renderer) = &mut self.renderer
+                && !renderer.has_surface()
+            {
+                let size = window.inner_size();
+                if let Err(err) = renderer.attach_surface(window.clone(), size.width, size.height) {
+                    return self.fail(event_loop, err);
+                }
+                window.request_redraw();
+            }
             return;
         }
 
@@ -464,6 +494,7 @@ impl ApplicationHandler for App {
                 // The display asks for a frame: the window is seen.
                 self.unseen = false;
                 self.frame(event_loop);
+                self.soak_suspend(event_loop);
             }
             _ => {}
         }
@@ -531,9 +562,49 @@ impl ApplicationHandler for App {
     }
 }
 
+impl App {
+    /// `AXCENITY_TEST_SUSPEND_EVERY` ([`suspend_every`]): after every so
+    /// many frames shown, the same `suspended` and `resumed` a phone sends.
+    fn soak_suspend(&mut self, event_loop: &ActiveEventLoop) {
+        let Some(every) =
+            suspend_every(std::env::var("AXCENITY_TEST_SUSPEND_EVERY").ok().as_deref())
+        else {
+            return;
+        };
+        let Some(renderer) = &self.renderer else {
+            return;
+        };
+        // The frame count last soaked at: a frame that isn't shown keeps the
+        // count, and mustn't soak again.
+        static SOAKED_AT: AtomicU32 = AtomicU32::new(0);
+        let shown = renderer.frames_drawn();
+        if shown == 0 || shown % every != 0 || SOAKED_AT.swap(shown, Ordering::Relaxed) == shown {
+            return;
+        }
+        log::info!("AXCENITY_TEST_SUSPEND_EVERY: suspending and resuming after frame {shown}");
+        self.suspended(event_loop);
+        self.resumed(event_loop);
+    }
+}
+
+// A test module of the crate's, declared here so the player's root file
+// doesn't change (it lives beside this file).
+#[cfg(all(test, target_os = "linux"))]
+#[path = "surface_tests.rs"]
+mod surface_tests;
+
 #[cfg(test)]
 mod pacing_tests {
     use super::*;
+
+    #[test]
+    fn the_suspend_soak_switch_takes_a_frame_count() {
+        assert_eq!(suspend_every(Some("300")), Some(300));
+        assert_eq!(suspend_every(Some(" 60 ")), Some(60));
+        for off in [None, Some(""), Some("0"), Some("often"), Some("-5")] {
+            assert_eq!(suspend_every(off), None, "{off:?}");
+        }
+    }
 
     #[test]
     fn a_paced_frame_counts_work_not_waiting() {
