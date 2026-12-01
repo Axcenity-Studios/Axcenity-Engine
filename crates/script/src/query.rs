@@ -386,7 +386,7 @@ fn cframe(lua: &Lua, value: mlua::Value, method: &str) -> mlua::Result<axcenity_
         .map(LuaCFrame::to_core)
         .map_err(|_| {
             mlua::Error::runtime(format!(
-                "{method} needs a CFrame, not a {}",
+                "{method} needs a Transform, not a {}",
                 type_name(lua, &value)
             ))
         })
