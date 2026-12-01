@@ -680,6 +680,12 @@ impl EditorApp {
                     self.add_ui_handler(id, &event, body.as_deref())
                 }
                 DesignerAction::OpenScript { path, line } => self.open_script(&path, Some(line)),
+                DesignerAction::InsertComponent {
+                    parent,
+                    name,
+                    clipboard,
+                    theme,
+                } => self.insert_ui_component(parent, &name, clipboard, theme),
                 DesignerAction::ShowCss(id) => self.show_ui_css(id),
                 DesignerAction::Bevel {
                     id,
