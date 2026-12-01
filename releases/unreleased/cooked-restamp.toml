@@ -3,3 +3,4 @@ subsystem = "assets"
 title = "Textures and models touched but unchanged are checked once, not on every load"
 details = "After a branch switch and back, a sync tool or an unpacked zip gives asset files a new modified time with the same bytes. The editor used to read and hash each such texture and model in full on every load and every cook pass, for good. Now the first check updates its cooked copy's stamp with the new time, so later loads trust it straight away."
 features = ["assets.cooked-assets"]
+prs = [662]
