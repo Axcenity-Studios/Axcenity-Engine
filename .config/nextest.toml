@@ -37,3 +37,24 @@ test-group = 'gpu'
 [profile.ci]
 slow-timeout = { period = "60s", terminate-after = 5 }
 fail-fast = false
+
+# Tests with a time budget (`axcenity_bench::timing_budget`). In a full run
+# they share the CPUs with hundreds of others, so there the budget is ten
+# times looser; this profile runs only them, one at a time, and holds each
+# to its real budget (R22.6, EA08-6): `cargo nextest run --workspace
+# --profile timing`. A test that calls `timing_budget` belongs in this list.
+[profile.timing]
+default-filter = '''
+    (package(axcenity-mesh-edit) & test(=sculpt_tests::sculpting_a_500k_triangle_mesh_stays_above_30_frames_a_second))
+    | (package(axcenity-project) & test(/^watch::tests::the_(polling_fallback|thread)_reports_a_change_within_a_second/))
+    | (package(axcenity-editor) & (
+        test(=script_completion::tests::completion_stays_fast_in_a_long_script)
+        | test(=script_completion::lint::tests::a_long_script_is_checked_quickly)
+        | test(=app::files::reload_tests::a_model_written_over_its_file_updates_its_mesh_parts_in_edit_mode_and_in_play)
+        | test(=app::files::reload_tests::an_edited_clip_changes_a_playing_animators_motion_and_it_stays_in_its_state)
+        | test(=app::files::tests::a_script_edited_in_another_program_updates_its_tab_within_a_second)
+        | test(=app::model_studio_tests::a_cube_made_in_the_studio_with_a_face_scaled_up_is_saved_and_used_by_a_meshpart_at_once)
+    ))
+'''
+test-threads = 1
+fail-fast = false

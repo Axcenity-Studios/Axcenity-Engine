@@ -557,7 +557,7 @@ fn sculpting_a_500k_triangle_mesh_stays_above_30_frames_a_second() {
         "{}",
         sculpt.triangle_count()
     );
-    let budget = Duration::from_secs_f64(1.0 / 30.0);
+    let budget = axcenity_core::bench::timing_budget(Duration::from_secs_f64(1.0 / 30.0));
     for tool in [
         SculptTool::Draw,
         SculptTool::ClayStrips,
@@ -619,7 +619,7 @@ fn sculpting_a_500k_triangle_mesh_stays_above_30_frames_a_second() {
         let took = started.elapsed();
         println!("Mesh Filter {}: {took:?}", filter.label());
         assert!(
-            took < Duration::from_secs(1),
+            took < axcenity_core::bench::timing_budget(Duration::from_secs(1)),
             "{}: {took:?}",
             filter.label()
         );
