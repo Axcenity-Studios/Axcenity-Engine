@@ -38,4 +38,6 @@ These are the static (one weight per file) fonts, not the variable ones: egui on
 
 The OFL lets the fonts be bundled with Apache-2.0 software. Keep each licence file next to its font, don't sell the fonts on their own, and don't call a changed copy "Montserrat" or "JetBrains Mono" (Inter's licence reserves no font name).
 
+`axcenity-sans/` is Axcenity's own typeface, Axcenity Sans: variable, static TTF, OTF and WOFF2 files, built from Inter by `scripts/fonts/axcenity-sans/build.py`. Its README lists the files; it is under the SIL Open Font License 1.1 (`axcenity-sans/OFL.txt`). Like the Inter files here, it leaves out the private-use range.
+
 The icons come from the `egui-phosphor` crate (Phosphor, MIT), not from this folder.
