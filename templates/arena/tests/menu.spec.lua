@@ -84,10 +84,10 @@ describe("Game menu", function()
 		expect(chat.Value).toBe(true)
 		chat.Value = false
 		Test.step()
-		expect(game:GetService("TextChatService").ChatEnabled).toBe(false)
+		expect(game:GetService("ChatService").ChatEnabled).toBe(false)
 		chat.Value = true
 		Test.step()
-		expect(game:GetService("TextChatService").ChatEnabled).toBe(true)
+		expect(game:GetService("ChatService").ChatEnabled).toBe(true)
 	end)
 
 	it("rebinds Jump on the Controls page", function()
@@ -121,7 +121,7 @@ describe("Game menu", function()
 
 	it("saves your stats and loads them back", function()
 		local player = game.Players:GetPlayers()[1]
-		local kills = player:WaitForChild("leaderstats").Kills
+		local kills = player:WaitForChild("scoreboard").Kills
 		kills.Value = 3
 		Test.press("Menu")
 		Test.click(menu.Pause.Buttons.Save)
