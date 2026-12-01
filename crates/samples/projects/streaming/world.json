@@ -18,7 +18,7 @@
         }
       },
       {
-        "class": "SpawnLocation",
+        "class": "SpawnPoint",
         "name": "Spawn",
         "properties": {
           "Anchored": true,

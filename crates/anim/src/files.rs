@@ -1629,3 +1629,14 @@ mod tests {
         assert_eq!(file_safe("??"), "Clip");
     }
 }
+
+#[cfg(test)]
+mod format_pin {
+    #[test]
+    fn the_release_files_list_this_format() {
+        assert_eq!(
+            crate::format_pins::released("animation_clips"),
+            super::FORMAT_VERSION
+        );
+    }
+}

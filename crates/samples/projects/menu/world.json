@@ -3,7 +3,7 @@
   "workspace": {
     "children": [
       {
-        "class": "ScreenGui",
+        "class": "Screen",
         "name": "Menu",
         "properties": {
           "ScaleMode": "Scale",
@@ -12,7 +12,7 @@
         },
         "children": [
           {
-            "class": "Frame",
+            "class": "Panel",
             "name": "Panel",
             "properties": {
               "Id": "panel",
@@ -31,7 +31,7 @@
             },
             "children": [
               {
-                "class": "TextLabel",
+                "class": "Label",
                 "name": "Title",
                 "properties": {
                   "Id": "title",
@@ -53,7 +53,7 @@
                 "children": []
               },
               {
-                "class": "TextBox",
+                "class": "TextInput",
                 "name": "PlayerName",
                 "properties": {
                   "Id": "playername",
@@ -75,7 +75,7 @@
                 "children": []
               },
               {
-                "class": "TextButton",
+                "class": "Button",
                 "name": "Play",
                 "properties": {
                   "Id": "play",
@@ -96,7 +96,7 @@
                 "children": []
               },
               {
-                "class": "TextButton",
+                "class": "Button",
                 "name": "Options",
                 "properties": {
                   "Id": "options",
@@ -141,7 +141,7 @@
                 "children": []
               },
               {
-                "class": "TextButton",
+                "class": "Button",
                 "name": "Quit",
                 "properties": {
                   "Id": "quit",
@@ -163,7 +163,7 @@
                 "children": []
               },
               {
-                "class": "TextLabel",
+                "class": "Label",
                 "name": "Status",
                 "properties": {
                   "Id": "status",
