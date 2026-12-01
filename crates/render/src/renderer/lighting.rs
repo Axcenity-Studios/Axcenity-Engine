@@ -17,6 +17,7 @@ use crate::draw_list::{
     Skin, TextureSource,
 };
 use crate::graphics::{AmbientOcclusion, EffectiveGraphics, ShadowMapSize, ShadowQuality};
+use crate::{Projection, View};
 
 use super::clusters::{BUILT_IN, Cluster};
 use super::culling::{Bounds, CullingBounds, Frustum, ShadowView, Sphere};
@@ -40,26 +41,61 @@ use super::{
 use crate::{HairShading, SKIN_MAKEUP_LAYERS, SURFACE_PARAMETERS, SkinLayers};
 
 /// The camera's view (world to view space) and projection (view to clip
-/// space).
+/// space), for a desktop [`View`]: no roll, centred.
 pub(super) fn camera_matrices(camera: &Camera, aspect: f32) -> (Mat4, Mat4) {
-    let view = rh::view::look_at_mat4(camera.position, camera.look_at, Vec3::Y);
+    view_matrices(camera, &View::default(), aspect)
+}
+
+/// The camera's view and projection as `view` turns and frames it (a
+/// headset eye's, AXP1-E). Every pass reads the frame's camera matrices
+/// from here, through [`list_matrices`] or [`view_projection`].
+pub(super) fn view_matrices(camera: &Camera, view: &View, aspect: f32) -> (Mat4, Mat4) {
+    let forward = camera.look_at - camera.position;
+    let look = rh::view::look_at_mat4(camera.position, camera.look_at, view.up_for(forward));
     // wgpu uses DirectX-style clip space: depth from 0 to 1, Y up.
-    let projection = rh::proj::directx::perspective(
-        camera.fov_y_degrees.to_radians(),
-        aspect,
-        NEAR_PLANE,
-        FAR_PLANE,
-    );
-    (view, projection)
+    let projection = match view.projection {
+        Projection::Symmetric => rh::proj::directx::perspective(
+            camera.fov_y_degrees.to_radians(),
+            aspect,
+            NEAR_PLANE,
+            FAR_PLANE,
+        ),
+        Projection::Angles {
+            left,
+            right,
+            up,
+            down,
+        } => rh::proj::directx::frustum(
+            NEAR_PLANE * left.tan(),
+            NEAR_PLANE * right.tan(),
+            NEAR_PLANE * down.tan(),
+            NEAR_PLANE * up.tan(),
+            NEAR_PLANE,
+            FAR_PLANE,
+        ),
+    };
+    (look, projection)
+}
+
+/// The frame's camera matrices: [`view_matrices`] of its camera and view.
+pub(super) fn list_matrices(list: &DrawList, aspect: f32) -> (Mat4, Mat4) {
+    view_matrices(&list.camera, &list.view, aspect)
 }
 
 pub(super) fn view_projection(list: &DrawList, aspect: f32) -> Mat4 {
-    camera_view_projection(&list.camera, aspect)
+    let (view, projection) = list_matrices(list, aspect);
+    projection * view
 }
 
 pub(super) fn camera_view_projection(camera: &Camera, aspect: f32) -> Mat4 {
     let (view, projection) = camera_matrices(camera, aspect);
     projection * view
+}
+
+/// The frame's picture's half extents as tangents, `(vertical, aspect)`:
+/// see [`View::half_extent`].
+pub(super) fn half_extent(list: &DrawList, aspect: f32) -> (f32, f32) {
+    list.view.half_extent(list.camera.fov_y_degrees, aspect)
 }
 
 /// How strongly ambient occlusion darkens ambient light as drawn: the
@@ -108,7 +144,7 @@ pub(super) fn frame_uniform(
     graphics: &EffectiveGraphics,
 ) -> FrameUniform {
     let camera = &list.camera;
-    let (view, projection) = camera_matrices(camera, aspect);
+    let (view, projection) = list_matrices(list, aspect);
     let view_proj = projection * view;
     let sun_direction = list.sun.direction.normalize_or(Vec3::Y);
     let sun_radiance = linear_color(list.sun.color) * list.sun.intensity;
@@ -851,8 +887,7 @@ pub(super) fn cascades_under_rays(
     };
     let cascades = map.cascades as usize;
     let distance = settings.distance.clamp(NEAR_PLANE * 4.0, FAR_PLANE);
-    let camera = &list.camera;
-    let tan_half = (camera.fov_y_degrees.to_radians() * 0.5).tan();
+    let (tan_half, aspect) = half_extent(list, aspect);
     // How much further a slice's far corner is than its far end.
     let corner = (1.0 + tan_half * tan_half * (1.0 + aspect * aspect)).sqrt();
     let whole = rays.reach * RAY_SHADOW_BLEND_START;
@@ -906,7 +941,7 @@ pub(super) fn shadow_setup(
     let camera = &list.camera;
     let forward = (camera.look_at - camera.position).normalize_or(Vec3::NEG_Z);
     let distance = settings.distance.clamp(NEAR_PLANE * 4.0, FAR_PLANE);
-    let tan_half = (camera.fov_y_degrees.to_radians() * 0.5).tan();
+    let (tan_half, aspect) = half_extent(list, aspect);
     let k2 = tan_half * tan_half * (1.0 + aspect * aspect);
 
     // Looking from the sun toward the scene.
@@ -978,7 +1013,7 @@ pub(super) fn sun_reach(list: &DrawList, distance: f32, aspect: f32) -> Mat4 {
     let camera = &list.camera;
     let forward = (camera.look_at - camera.position).normalize_or(Vec3::NEG_Z);
     let distance = distance.clamp(NEAR_PLANE * 4.0, FAR_PLANE);
-    let tan_half = (camera.fov_y_degrees.to_radians() * 0.5).tan();
+    let (tan_half, aspect) = half_extent(list, aspect);
     let k2 = tan_half * tan_half * (1.0 + aspect * aspect);
     let (center, radius) = slice_sphere(NEAR_PLANE, distance, k2);
     let middle = camera.position + forward * center;
