@@ -14,31 +14,31 @@ pub(super) const EXAMPLES: &[(&str, &str)] = &[
         r#"local part = Instance.new("Part")
 part.Size = Vector3.new(4, 1, 4)
 part.Position = Vector3.new(0, 10, 0)
-part.Parent = workspace"#,
+part.Parent = world"#,
     ),
     (
         "Instance.FindFirstChild",
-        r#"local door = workspace:FindFirstChild("Door")
+        r#"local door = world:FindFirstChild("Door")
 if door then
 	door.Transparency = 0.5
 end"#,
     ),
     (
         "Instance.WaitForChild",
-        r#"local gui = workspace:WaitForChild("MainMenu", 10)
+        r#"local gui = world:WaitForChild("MainMenu", 10)
 if gui == nil then
 	print("The menu never arrived")
 end"#,
     ),
     (
         "Instance.GetChildren",
-        r#"for _, child in workspace.Coins:GetChildren() do
+        r#"for _, child in world.Coins:GetChildren() do
 	child.Transparency = 0
 end"#,
     ),
     (
         "Instance.IsA",
-        r#"for _, thing in workspace:GetDescendants() do
+        r#"for _, thing in world:GetDescendants() do
 	if thing:IsA("Part") then
 		thing.Anchored = true
 	end
@@ -46,84 +46,84 @@ end"#,
     ),
     (
         "Instance.Clone",
-        r#"local copy = workspace.Crate:Clone()
-copy.Position = workspace.Crate.Position + Vector3.new(0, 5, 0)
-copy.Parent = workspace"#,
+        r#"local copy = world.Crate:Clone()
+copy.Position = world.Crate.Position + Vector3.new(0, 5, 0)
+copy.Parent = world"#,
     ),
     (
         "Instance.Destroy",
-        r#"local coin = workspace.Coin
+        r#"local coin = world.Coin
 coin.Touched:Connect(function()
 	coin:Destroy()
 end)"#,
     ),
     (
         "Instance.SetAttribute",
-        r#"local chest = workspace.Chest
+        r#"local chest = world.Chest
 chest:SetAttribute("Gold", 50)
 print(chest:GetAttribute("Gold"))"#,
     ),
     (
         "Instance.GetPropertyChangedSignal",
-        r#"local lamp = workspace.Lamp
+        r#"local lamp = world.Lamp
 lamp:GetPropertyChangedSignal("Color"):Connect(function()
 	print("The lamp is now", lamp.Color)
 end)"#,
     ),
     (
         "Instance.Changed",
-        r#"workspace.Door.Changed:Connect(function(property)
+        r#"world.Door.Changed:Connect(function(property)
 	print("Door changed:", property)
 end)"#,
     ),
     (
         "Instance.ChildAdded",
-        r#"workspace.ChildAdded:Connect(function(child)
-	print(child.Name, "was added to the Workspace")
+        r#"world.ChildAdded:Connect(function(child)
+	print(child.Name, "was added to the World")
 end)"#,
     ),
     (
-        "DataModel.GetService",
+        "Game.GetService",
         r#"local TweenService = game:GetService("TweenService")
 local Players = game:GetService("Players")"#,
     ),
     (
         "Part.Touched",
-        r#"local pad = workspace.Pad
+        r#"local pad = world.Pad
 pad.Touched:Connect(function(other)
 	print(other.Name, "touched the pad")
 end)"#,
     ),
     (
         "Part.Anchored",
-        r#"local bridge = workspace.Bridge
+        r#"local bridge = world.Bridge
 task.wait(3)
 bridge.Anchored = false -- it falls"#,
     ),
     (
         "Part.ApplyImpulse",
-        r#"local ball = workspace.Ball
+        r#"local ball = world.Ball
 ball:ApplyImpulse(Vector3.new(0, 500, 0))"#,
     ),
     (
         "Part.Color",
-        r#"workspace.Wall.Color = Color3.fromRGB(200, 60, 40)"#,
+        r#"world.Wall.Color = Color3.fromRGB(200, 60, 40)"#,
     ),
     (
         "Model.PivotTo",
-        r#"local house = workspace.House
+        r#"local house = world.House
 house:PivotTo(CFrame.new(0, 0, 50) * CFrame.Angles(0, math.rad(90), 0))"#,
     ),
     (
-        "Workspace.Raycast",
-        r#"local hit = workspace:Raycast(Vector3.new(0, 50, 0), Vector3.new(0, -100, 0))
+        "World.Raycast",
+        r#"local hit = world:Raycast(Vector3.new(0, 50, 0), Vector3.new(0, -100, 0))
 if hit then
 	print("Ground at", hit.Position, "on", hit.Instance.Name)
 end"#,
     ),
     (
-        "Workspace.GetPartBoundsInRadius",
-        r#"for _, part in workspace:GetPartBoundsInRadius(Vector3.new(0, 0, 0), 10) do
+        "World.GetPartBoundsInRadius",
+        r#"for _, part in world:GetPartBoundsInRadius(Vector3.new(0, 0, 0), 10) do
 	print(part.Name, "is near the middle")
 end"#,
     ),
@@ -145,12 +145,12 @@ print("This runs first")"#,
     (
         "task.delay",
         r#"task.delay(5, function()
-	workspace.Door.CanCollide = false
+	world.Door.CanCollide = false
 end)"#,
     ),
     (
         "Signal.Connect",
-        r#"local connection = workspace.Button.Touched:Connect(function()
+        r#"local connection = world.Button.Touched:Connect(function()
 	print("Pressed")
 end)
 task.wait(10)
@@ -164,58 +164,58 @@ print(a + b, a.Magnitude, (b - a).Unit)"#,
     ),
     (
         "CFrame.lookAt",
-        r#"local turret = workspace.Turret
-turret.CFrame = CFrame.lookAt(turret.Position, workspace.Target.Position)"#,
+        r#"local turret = world.Turret
+turret.CFrame = CFrame.lookAt(turret.Position, world.Target.Position)"#,
     ),
     (
         "Color3.fromRGB",
-        r#"workspace.Sign.Color = Color3.fromRGB(255, 200, 0)"#,
+        r#"world.Sign.Color = Color3.fromRGB(255, 200, 0)"#,
     ),
     (
         "UDim2.fromScale",
-        r#"local panel = workspace.HUD.Panel
+        r#"local panel = world.HUD.Panel
 panel.Size = UDim2.fromScale(0.5, 0.25)
 panel.Position = UDim2.new(0.5, -100, 0, 20)"#,
     ),
     (
         "TweenService.Create",
         r#"local TweenService = game:GetService("TweenService")
-local door = workspace.Door
+local door = world.Door
 local info = TweenInfo.new(1, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 local tween = TweenService:Create(door, info, { Position = door.Position + Vector3.new(0, 8, 0) })
 tween:Play()"#,
     ),
     (
-        "RunService.Heartbeat",
+        "RunService.Update",
         r#"local RunService = game:GetService("RunService")
-local spinner = workspace.Spinner
-RunService.Heartbeat:Connect(function(dt)
+local spinner = world.Spinner
+RunService.Update:Connect(function(dt)
 	spinner.CFrame = spinner.CFrame * CFrame.Angles(0, dt, 0)
 end)"#,
     ),
     (
-        "UserInputService.InputBegan",
+        "InputService.InputBegan",
         r#"-- In a LocalScript
-local UserInputService = game:GetService("UserInputService")
-UserInputService.InputBegan:Connect(function(input)
+local InputService = game:GetService("InputService")
+InputService.InputBegan:Connect(function(input)
 	if input.KeyCode == Enum.KeyCode.E then
 		print("E pressed")
 	end
 end)"#,
     ),
     (
-        "CollectionService.GetTagged",
-        r#"local CollectionService = game:GetService("CollectionService")
-for _, lamp in CollectionService:GetTagged("Lamp") do
+        "TagService.GetTagged",
+        r#"local TagService = game:GetService("TagService")
+for _, lamp in TagService:GetTagged("Lamp") do
 	lamp.Material = Enum.Material.Neon
 end"#,
     ),
     (
-        "Debris.AddItem",
-        r#"local Debris = game:GetService("Debris")
+        "Cleanup.AddItem",
+        r#"local Cleanup = game:GetService("Cleanup")
 local spark = Instance.new("Part")
-spark.Parent = workspace
-Debris:AddItem(spark, 2)"#,
+spark.Parent = world
+Cleanup:AddItem(spark, 2)"#,
     ),
     (
         "Players.PlayerAdded",
@@ -227,19 +227,19 @@ end)"#,
     (
         "RemoteEvent.FireServer",
         r#"-- In a LocalScript
-local shout = game.ReplicatedStorage.Shout
+local shout = game.SharedStorage.Shout
 shout:FireServer("Hello")"#,
     ),
     (
         "RemoteEvent.OnServerEvent",
-        r#"local shout = game.ReplicatedStorage.Shout
+        r#"local shout = game.SharedStorage.Shout
 shout.OnServerEvent:Connect(function(player, message)
 	print(player.Name, "says", message)
 end)"#,
     ),
     (
         "Sound.Play",
-        r#"local chime = workspace.Bell.Chime
+        r#"local chime = world.Bell.Chime
 chime:Play()
 chime.Ended:Connect(function()
 	print("Done")
@@ -247,34 +247,34 @@ end)"#,
     ),
     (
         "Animator.SetTrigger",
-        r#"local animator = workspace.Hero.Animator
+        r#"local animator = world.Hero.Animator
 animator:SetNumber("Speed", 12)
 animator:SetTrigger("Jump")"#,
     ),
     (
         "Animator.LoadAnimation",
-        r#"local animator = workspace.Hero.Animator
-local wave = animator:LoadAnimation(workspace.Hero.Wave)
+        r#"local animator = world.Hero.Animator
+local wave = animator:LoadAnimation(world.Hero.Wave)
 wave:Play(0.2)"#,
     ),
     (
         "TextButton.Activated",
         r#"-- In a LocalScript
-local menu = workspace.MainMenu
+local menu = world.MainMenu
 menu.Buttons.Play.Activated:Connect(function()
 	menu.Enabled = false
 end)"#,
     ),
     (
         "ProximityPrompt.Triggered",
-        r#"local prompt = workspace.Door.ProximityPrompt
+        r#"local prompt = world.Door.ProximityPrompt
 prompt.Triggered:Connect(function(player)
-	workspace.Door.CanCollide = false
+	world.Door.CanCollide = false
 end)"#,
     ),
     (
         "Humanoid.TakeDamage",
-        r#"local lava = workspace.Lava
+        r#"local lava = world.Lava
 lava.Touched:Connect(function(other)
 	local humanoid = other.Parent:FindFirstChildOfClass("Humanoid")
 	if humanoid then
@@ -297,7 +297,7 @@ LevelService:LoadLevel("Castle", "Gate")"#,
     ),
     (
         "ParticleEmitter.Emit",
-        r#"workspace.Fireworks.ParticleEmitter:Emit(50)"#,
+        r#"world.Fireworks.ParticleEmitter:Emit(50)"#,
     ),
     (
         "ConsoleService.RegisterCommand",
@@ -309,26 +309,26 @@ end)"#,
     // Scripting priority 2 (PR 5): more of the most used entries.
     (
         "Vector3.Magnitude",
-        r#"local offset = workspace.Player.Position - workspace.Goal.Position
+        r#"local offset = world.Player.Position - world.Goal.Position
 if offset.Magnitude < 10 then
 	print("Almost there!")
 end"#,
     ),
     (
         "Vector3.Unit",
-        r#"local direction = (workspace.Target.Position - workspace.Cannon.Position).Unit
-workspace.Ball.AssemblyLinearVelocity = direction * 80"#,
+        r#"local direction = (world.Target.Position - world.Cannon.Position).Unit
+world.Ball.AssemblyLinearVelocity = direction * 80"#,
     ),
     (
         "Vector3.Lerp",
         r#"local from = Vector3.new(0, 5, 0)
 local to = Vector3.new(20, 5, 0)
-workspace.Platform.Position = from:Lerp(to, 0.5) -- halfway"#,
+world.Platform.Position = from:Lerp(to, 0.5) -- halfway"#,
     ),
     (
         "Vector3.Dot",
-        r#"local door = workspace.Door
-local toPlayer = (workspace.Player.Position - door.Position).Unit
+        r#"local door = world.Door
+local toPlayer = (world.Player.Position - door.Position).Unit
 if door.CFrame.LookVector:Dot(toPlayer) > 0 then
 	print("The player is in front of the door")
 end"#,
@@ -341,27 +341,27 @@ print(center.X, center.Y)"#,
     (
         "CFrame.new",
         r#"-- A position, then a position looking at a point.
-workspace.Crate.CFrame = CFrame.new(0, 3, 0)
-workspace.Camera.CFrame = CFrame.new(Vector3.new(0, 10, 20), Vector3.new(0, 0, 0))"#,
+world.Crate.CFrame = CFrame.new(0, 3, 0)
+world.Camera.CFrame = CFrame.new(Vector3.new(0, 10, 20), Vector3.new(0, 0, 0))"#,
     ),
     (
         "CFrame.Angles",
-        r#"local part = workspace.Spinner
+        r#"local part = world.Spinner
 part.CFrame = part.CFrame * CFrame.Angles(0, math.rad(45), 0)"#,
     ),
     (
         "CFrame.LookVector",
-        r#"local cannon = workspace.Cannon
-local ball = workspace.Ball
+        r#"local cannon = world.Cannon
+local ball = world.Ball
 ball.Position = cannon.Position + cannon.CFrame.LookVector * 4
 ball.AssemblyLinearVelocity = cannon.CFrame.LookVector * 100"#,
     ),
     (
         "CFrame.ToWorldSpace",
-        r#"local car = workspace.Car
+        r#"local car = world.Car
 -- A point 2 units above and 5 behind the car, wherever it faces.
 local behind = car.CFrame:ToWorldSpace(CFrame.new(0, 2, 5))
-workspace.Camera.CFrame = behind"#,
+world.Camera.CFrame = behind"#,
     ),
     (
         "Color3.fromHSV",
@@ -369,7 +369,7 @@ workspace.Camera.CFrame = behind"#,
 local hue = 0
 while true do
 	hue = (hue + 0.01) % 1
-	workspace.Disco.Color = Color3.fromHSV(hue, 1, 1)
+	world.Disco.Color = Color3.fromHSV(hue, 1, 1)
 	task.wait()
 end"#,
     ),
@@ -383,14 +383,14 @@ button.Size = UDim2.new(1, -20, 0, 40)"#,
         "TweenInfo.new",
         r#"local TweenService = game:GetService("TweenService")
 local info = TweenInfo.new(2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, -1, true)
-TweenService:Create(workspace.Platform, info, { Position = Vector3.new(0, 20, 0) }):Play()"#,
+TweenService:Create(world.Platform, info, { Position = Vector3.new(0, 20, 0) }):Play()"#,
     ),
     (
         "Tween.Completed",
         r#"local TweenService = game:GetService("TweenService")
-local tween = TweenService:Create(workspace.Door, TweenInfo.new(1), { Transparency = 1 })
+local tween = TweenService:Create(world.Door, TweenInfo.new(1), { Transparency = 1 })
 tween.Completed:Connect(function()
-	workspace.Door.CanCollide = false
+	world.Door.CanCollide = false
 end)
 tween:Play()"#,
     ),
@@ -403,7 +403,7 @@ print(x, coins)"#,
     ),
     (
         "Signal.Once",
-        r#"workspace.Button.Touched:Once(function(hit)
+        r#"world.Button.Touched:Once(function(hit)
 	print(hit.Name, "pressed the button first")
 end)"#,
     ),
@@ -416,17 +416,17 @@ print(player.Name, "joined first")"#,
     (
         "Connection.Disconnect",
         r#"local connection
-connection = workspace.Lava.Touched:Connect(function(hit)
+connection = world.Lava.Touched:Connect(function(hit)
 	print(hit.Name, "touched the lava")
 	connection:Disconnect() -- only the first touch
 end)"#,
     ),
     (
-        "RunService.RenderStepped",
+        "RunService.BeforeRender",
         r#"-- In a LocalScript: runs before each frame is drawn.
 local RunService = game:GetService("RunService")
-RunService.RenderStepped:Connect(function(deltaTime)
-	workspace.Compass.Orientation += Vector3.new(0, 90 * deltaTime, 0)
+RunService.BeforeRender:Connect(function(deltaTime)
+	world.Compass.Orientation += Vector3.new(0, 90 * deltaTime, 0)
 end)"#,
     ),
     (
@@ -439,36 +439,36 @@ else
 end"#,
     ),
     (
-        "UserInputService.IsKeyDown",
-        r#"local UserInputService = game:GetService("UserInputService")
-game:GetService("RunService").Heartbeat:Connect(function()
-	if UserInputService:IsKeyDown(Enum.KeyCode.LeftShift) then
+        "InputService.IsKeyDown",
+        r#"local InputService = game:GetService("InputService")
+game:GetService("RunService").Update:Connect(function()
+	if InputService:IsKeyDown(Enum.KeyCode.LeftShift) then
 		print("Sprinting")
 	end
 end)"#,
     ),
     (
-        "ContextActionService.BindAction",
-        r#"local ContextActionService = game:GetService("ContextActionService")
+        "ActionService.BindAction",
+        r#"local ActionService = game:GetService("ActionService")
 local function reload(actionName, inputState)
 	if inputState == Enum.UserInputState.Begin then
 		print("Reloading")
 	end
 end
-ContextActionService:BindAction("Reload", reload, true, Enum.KeyCode.R)"#,
+ActionService:BindAction("Reload", reload, true, Enum.KeyCode.R)"#,
     ),
     (
-        "CollectionService.AddTag",
-        r#"local CollectionService = game:GetService("CollectionService")
-CollectionService:AddTag(workspace.Spikes, "Hazard")
-for _, hazard in CollectionService:GetTagged("Hazard") do
+        "TagService.AddTag",
+        r#"local TagService = game:GetService("TagService")
+TagService:AddTag(world.Spikes, "Hazard")
+for _, hazard in TagService:GetTagged("Hazard") do
 	hazard.Color = Color3.fromRGB(255, 0, 0)
 end"#,
     ),
     (
-        "CollectionService.GetInstanceAddedSignal",
-        r#"local CollectionService = game:GetService("CollectionService")
-CollectionService:GetInstanceAddedSignal("Coin"):Connect(function(coin)
+        "TagService.GetInstanceAddedSignal",
+        r#"local TagService = game:GetService("TagService")
+TagService:GetInstanceAddedSignal("Coin"):Connect(function(coin)
 	coin.Transparency = 0
 end)"#,
     ),
@@ -481,7 +481,7 @@ print(text, back.level)"#,
     ),
     (
         "Instance.GetDescendants",
-        r#"for _, item in workspace.House:GetDescendants() do
+        r#"for _, item in world.House:GetDescendants() do
 	if item:IsA("BasePart") then
 		item.Anchored = true
 	end
@@ -489,7 +489,7 @@ end"#,
     ),
     (
         "Instance.FindFirstChildOfClass",
-        r#"local character = workspace:FindFirstChild("Hero")
+        r#"local character = world:FindFirstChild("Hero")
 local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 if humanoid then
 	humanoid.WalkSpeed = 24
@@ -497,7 +497,7 @@ end"#,
     ),
     (
         "Instance.FindFirstAncestorOfClass",
-        r#"workspace.Lava.Touched:Connect(function(hit)
+        r#"world.Lava.Touched:Connect(function(hit)
 	local model = hit:FindFirstAncestorOfClass("Model")
 	if model then
 		print(model.Name, "touched the lava")
@@ -506,37 +506,37 @@ end)"#,
     ),
     (
         "Instance.GetAttribute",
-        r#"local door = workspace.Door
+        r#"local door = world.Door
 local key = door:GetAttribute("KeyColor") or "Red"
 print("This door needs the", key, "key")"#,
     ),
     (
         "Instance.GetAttributeChangedSignal",
-        r#"local door = workspace.Door
+        r#"local door = world.Door
 door:GetAttributeChangedSignal("Open"):Connect(function()
 	door.CanCollide = not door:GetAttribute("Open")
 end)"#,
     ),
     (
         "Instance.Destroying",
-        r#"workspace.Bomb.Destroying:Connect(function()
+        r#"world.Bomb.Destroying:Connect(function()
 	print("The bomb is gone")
 end)"#,
     ),
     (
         "Instance.ClearAllChildren",
         r#"-- Empty the folder of last round's coins.
-workspace.Coins:ClearAllChildren()"#,
+world.Coins:ClearAllChildren()"#,
     ),
     (
         "Instance.Parent",
-        r#"local coin = workspace.Coin:Clone()
+        r#"local coin = world.Coin:Clone()
 coin.Position = Vector3.new(10, 3, 0)
-coin.Parent = workspace -- it appears once it has a parent"#,
+coin.Parent = world -- it appears once it has a parent"#,
     ),
     (
         "Part.Transparency",
-        r#"local wall = workspace.SecretWall
+        r#"local wall = world.SecretWall
 for i = 0, 10 do
 	wall.Transparency = i / 10
 	task.wait(0.05)
@@ -545,15 +545,15 @@ wall.CanCollide = false"#,
     ),
     (
         "Part.CanCollide",
-        r#"workspace.GhostDoor.CanCollide = false -- players walk through it"#,
+        r#"world.GhostDoor.CanCollide = false -- players walk through it"#,
     ),
     (
         "Part.Material",
-        r#"workspace.Floor.Material = Enum.Material.Wood"#,
+        r#"world.Floor.Material = Enum.Material.Wood"#,
     ),
     (
         "Part.Size",
-        r#"local balloon = workspace.Balloon
+        r#"local balloon = world.Balloon
 for _ = 1, 20 do
 	balloon.Size += Vector3.new(0.2, 0.2, 0.2)
 	task.wait(0.1)
@@ -561,7 +561,7 @@ end"#,
     ),
     (
         "Part.Position",
-        r#"local platform = workspace.Platform
+        r#"local platform = world.Platform
 local start = platform.Position
 while true do
 	platform.Position = start + Vector3.new(0, math.sin(os.clock()) * 5, 0)
@@ -571,7 +571,7 @@ end"#,
     (
         "Part.AssemblyLinearVelocity",
         r#"-- A jump pad: throw whatever touches it upwards.
-workspace.JumpPad.Touched:Connect(function(hit)
+world.JumpPad.Touched:Connect(function(hit)
 	if not hit.Anchored then
 		hit.AssemblyLinearVelocity = Vector3.new(0, 80, 0)
 	end
@@ -579,7 +579,7 @@ end)"#,
     ),
     (
         "Part.TouchEnded",
-        r#"local plate = workspace.PressurePlate
+        r#"local plate = world.PressurePlate
 plate.Touched:Connect(function()
 	plate.Color = Color3.fromRGB(0, 255, 0)
 end)
@@ -589,27 +589,27 @@ end)"#,
     ),
     (
         "Model.GetPivot",
-        r#"local house = workspace.House
+        r#"local house = world.House
 local where = house:GetPivot()
 house:PivotTo(where * CFrame.new(0, 0, -10)) -- move it 10 units forward"#,
     ),
     (
         "Humanoid.Died",
-        r#"local humanoid = workspace.Hero:WaitForChild("Humanoid")
+        r#"local humanoid = world.Hero:WaitForChild("Humanoid")
 humanoid.Died:Connect(function()
 	print("Game over")
 end)"#,
     ),
     (
         "Humanoid.MoveTo",
-        r#"local guard = workspace.Guard.Humanoid
-guard:MoveTo(workspace.Gate.Position)
+        r#"local guard = world.Guard.Humanoid
+guard:MoveTo(world.Gate.Position)
 guard.MoveToFinished:Wait()
 print("The guard reached the gate")"#,
     ),
     (
         "Humanoid.WalkSpeed",
-        r#"workspace.SpeedPad.Touched:Connect(function(hit)
+        r#"world.SpeedPad.Touched:Connect(function(hit)
 	local humanoid = hit.Parent:FindFirstChildOfClass("Humanoid")
 	if humanoid then
 		humanoid.WalkSpeed = 32
@@ -618,7 +618,7 @@ end)"#,
     ),
     (
         "Humanoid.Health",
-        r#"local humanoid = workspace.Hero.Humanoid
+        r#"local humanoid = world.Hero.Humanoid
 humanoid:GetPropertyChangedSignal("Health"):Connect(function()
 	print("Health is now", humanoid.Health, "of", humanoid.MaxHealth)
 end)"#,
@@ -637,7 +637,7 @@ end)"#,
     ),
     (
         "HumanoidDescription.SetMaterialValue",
-        r#"local humanoid = workspace.Hero.Humanoid
+        r#"local humanoid = world.Hero.Humanoid
 local description = humanoid:GetAppliedDescription() or Instance.new("HumanoidDescription")
 description:SetMaterialValue("Skin", "melanin", 0.4)
 description:SetMaterialValue("Iris", "iris_tint", Color3.fromRGB(90, 122, 154))
@@ -650,8 +650,8 @@ description:SetItem("hair", "axcenity/hair-long")
 description:RemoveItem("outerwear")
 local guard = game:GetService("Players"):CreateHumanoidModelFromDescription(description)
 guard.Name = "Guard"
-guard:PivotTo(workspace.GuardPost.CFrame)
-guard.Parent = workspace"#,
+guard:PivotTo(world.GuardPost.CFrame)
+guard.Parent = world"#,
     ),
     (
         "Players.PlayerRemoving",
@@ -685,7 +685,7 @@ end)"#,
     (
         "RemoteEvent.FireClient",
         r#"-- On the server: tell one player's device to show a message.
-local message = game.ReplicatedStorage.ShowMessage
+local message = game.SharedStorage.ShowMessage
 game:GetService("Players").PlayerAdded:Connect(function(player)
 	message:FireClient(player, "Welcome!")
 end)"#,
@@ -693,19 +693,19 @@ end)"#,
     (
         "RemoteEvent.OnClientEvent",
         r#"-- In a LocalScript.
-game.ReplicatedStorage.ShowMessage.OnClientEvent:Connect(function(text)
+game.SharedStorage.ShowMessage.OnClientEvent:Connect(function(text)
 	print("The server says:", text)
 end)"#,
     ),
     (
         "RemoteFunction.InvokeServer",
         r#"-- In a LocalScript: ask the server and wait for its answer.
-local coins = game.ReplicatedStorage.GetCoins:InvokeServer()
+local coins = game.SharedStorage.GetCoins:InvokeServer()
 print("I have", coins, "coins")"#,
     ),
     (
         "RemoteFunction.OnServerInvoke",
-        r#"game.ReplicatedStorage.GetCoins.OnServerInvoke = function(player)
+        r#"game.SharedStorage.GetCoins.OnServerInvoke = function(player)
 	return player:GetAttribute("Coins") or 0
 end"#,
     ),
@@ -719,7 +719,7 @@ roundEnded:Fire("Red team")"#,
     ),
     (
         "Sound.Ended",
-        r#"local music = workspace.Music
+        r#"local music = world.Music
 music.Ended:Connect(function()
 	print("The song finished")
 end)
@@ -727,10 +727,10 @@ music:Play()"#,
     ),
     (
         "ClickDetector.MouseClick",
-        r#"workspace.Lever.ClickDetector.MouseClick:Connect(function(player)
+        r#"world.Lever.ClickDetector.MouseClick:Connect(function(player)
 	print(player.Name, "pulled the lever")
-	workspace.Gate.Transparency = 1
-	workspace.Gate.CanCollide = false
+	world.Gate.Transparency = 1
+	world.Gate.CanCollide = false
 end)"#,
     ),
     (
@@ -751,7 +751,7 @@ script.Parent.HealthBar:Bind(humanoid, "Health", "MaxHealth")"#,
     ),
     (
         "ProgressBar.Watch",
-        r#"local coinCollected = game.ReplicatedStorage.CoinCollected
+        r#"local coinCollected = game.SharedStorage.CoinCollected
 local tracker = script.Parent.Coins:Watch(coinCollected.OnClientEvent, 10)
 tracker.Completed:Connect(function()
 	print("All coins found!")
@@ -766,28 +766,28 @@ task.wait(90)
 Lighting:TransitionToPreset("Clear", 60)"#,
     ),
     (
-        "Workspace.Gravity",
-        r#"workspace.Gravity = 30 -- low gravity, like the moon"#,
+        "World.Gravity",
+        r#"world.Gravity = 30 -- low gravity, like the moon"#,
     ),
     (
-        "Workspace.CurrentCamera",
+        "World.CurrentCamera",
         r#"-- In a LocalScript.
-local camera = workspace.CurrentCamera
+local camera = world.CurrentCamera
 camera.FieldOfView = 90"#,
     ),
     (
-        "Workspace.GetPartsInPart",
-        r#"local zone = workspace.SafeZone
-for _, part in workspace:GetPartsInPart(zone) do
+        "World.GetPartsInPart",
+        r#"local zone = world.SafeZone
+for _, part in world:GetPartsInPart(zone) do
 	print(part.Name, "is in the safe zone")
 end"#,
     ),
     (
         "RaycastParams.new",
         r#"local params = RaycastParams.new()
-params.FilterDescendantsInstances = { workspace.Hero }
+params.FilterDescendantsInstances = { world.Hero }
 params.FilterType = Enum.RaycastFilterType.Exclude
-local result = workspace:Raycast(workspace.Hero.Head.Position, Vector3.new(0, -50, 0), params)
+local result = world:Raycast(world.Hero.Head.Position, Vector3.new(0, -50, 0), params)
 if result then
 	print("Standing on", result.Instance.Name)
 end"#,
@@ -795,8 +795,8 @@ end"#,
     (
         "Camera.WorldToScreenPoint",
         r#"-- In a LocalScript: where the treasure is on screen.
-local camera = workspace.CurrentCamera
-local point, visible = camera:WorldToScreenPoint(workspace.Treasure.Position)
+local camera = world.CurrentCamera
+local point, visible = camera:WorldToScreenPoint(world.Treasure.Position)
 if visible then
 	print("The treasure is at", point.X, point.Y)
 end"#,
@@ -820,8 +820,8 @@ end)"#,
     ),
     (
         "AnimationTrack.Stopped",
-        r#"local animator = workspace.Hero.Humanoid.Animator
-local wave = animator:LoadAnimation(workspace.Hero.Wave)
+        r#"local animator = world.Hero.Humanoid.Animator
+local wave = animator:LoadAnimation(world.Hero.Wave)
 wave.Stopped:Connect(function()
 	print("Done waving")
 end)
@@ -829,7 +829,7 @@ wave:Play()"#,
     ),
     (
         "ProximityPrompt.HoldDuration",
-        r#"local prompt = workspace.Chest.ProximityPrompt
+        r#"local prompt = world.Chest.ProximityPrompt
 prompt.ActionText = "Open"
 prompt.HoldDuration = 1.5 -- hold the key for a second and a half
 prompt.Triggered:Connect(function(player)
@@ -862,15 +862,15 @@ print(goblin)"#,
         r#"local PhysicsService = game:GetService("PhysicsService")
 PhysicsService:RegisterCollisionGroup("Ghosts")
 PhysicsService:CollisionGroupSetCollidable("Ghosts", "Ghosts", false)
-workspace.GhostA.CollisionGroup = "Ghosts"
-workspace.GhostB.CollisionGroup = "Ghosts""#,
+world.GhostA.CollisionGroup = "Ghosts"
+world.GhostB.CollisionGroup = "Ghosts""#,
     ),
     (
         "task.cancel",
         r#"local countdown = task.delay(10, function()
 	print("Boom")
 end)
-workspace.DefuseButton.Touched:Once(function()
+world.DefuseButton.Touched:Once(function()
 	task.cancel(countdown)
 	print("Defused!")
 end)"#,
@@ -892,9 +892,9 @@ weather:ApplyPreset("Wet After Rain")"#,
     (
         "Weather.GetWeatherAt",
         r#"local weather = game.Lighting.Weather
-local here = weather:GetWeatherAt(workspace.Campfire.Position)
+local here = weather:GetWeatherAt(world.Campfire.Position)
 if here.Rain > 0.5 and not here.Sheltered then
-	workspace.Campfire.Fire.Enabled = false
+	world.Campfire.Fire.Enabled = false
 end"#,
     ),
     (
@@ -909,10 +909,10 @@ weather.SnowCover = 0.8"#,
         r#"-- A porch that stays dry and bare whatever the sky does.
 local porch = Instance.new("WeatherVolume")
 porch.Size = Vector3.new(12, 8, 6)
-porch.Position = workspace.House.Porch.Position
+porch.Position = world.House.Porch.Position
 porch.Wetness = 0
 porch.Snow = 0
-porch.Parent = workspace"#,
+porch.Parent = world"#,
     ),
     (
         "Clouds.Cover",
@@ -931,16 +931,16 @@ atmosphere.Density = 0.4"#,
     ),
     (
         "Terrain.GetHeightAt",
-        r#"local ground = workspace.Terrain
+        r#"local ground = world.Terrain
 local spot = Vector3.new(40, 0, -25)
 local height = ground:GetHeightAt(spot)
 if height then
-	workspace.Chest:PivotTo(CFrame.new(spot.X, height + 1, spot.Z))
+	world.Chest:PivotTo(CFrame.new(spot.X, height + 1, spot.Z))
 end"#,
     ),
     (
         "Terrain.GetMaterialAt",
-        r#"local ground = workspace.Terrain
+        r#"local ground = world.Terrain
 local root = script.Parent:WaitForChild("HumanoidRootPart")
 local layer = ground:GetMaterialAt(root.Position)
 if layer and layer.Name == "Sand" then
@@ -949,7 +949,7 @@ end"#,
     ),
     (
         "Terrain.IsUnderwater",
-        r#"local ground = workspace.Terrain
+        r#"local ground = world.Terrain
 local head = script.Parent:WaitForChild("Head")
 while true do
 	head.Parent.Humanoid.WalkSpeed = if ground:IsUnderwater(head.Position) then 8 else 16
@@ -959,15 +959,15 @@ end"#,
     (
         "Terrain.Lower",
         r#"-- A crater where the meteor lands.
-local ground = workspace.Terrain
-local at = workspace.Meteor.Position
+local ground = world.Terrain
+local at = world.Meteor.Position
 ground:Lower(at, 12, 4)
 ground:PaintMaterial(at, 10, "Rock")
 ground:RemoveFoliage(at, 14)"#,
     ),
     (
         "Terrain.AddFoliage",
-        r#"local ground = workspace.Terrain
+        r#"local ground = world.Terrain
 for i = 1, 10 do
 	local at = Vector3.new(math.random(-50, 50), 0, math.random(-50, 50))
 	ground:AddFoliage("plant:Bush", at, { Yaw = math.random(0, 359), Scale = 1 + math.random() })
@@ -976,30 +976,30 @@ end"#,
     (
         "TerrainPath.Apply",
         r#"-- A road the player has unlocked.
-workspace.NewRoad.Path:Apply()"#,
+world.NewRoad.Path:Apply()"#,
     ),
     (
         "Biome.MinHeight",
         r#"-- Raise the snow line as the season warms.
-local snow = workspace.Terrain.Snowline
+local snow = world.Terrain.Snowline
 snow.MinHeight = snow.MinHeight + 10"#,
     ),
     (
         "ScatterRule.Density",
-        r#"local flowers = workspace.Terrain.Flowers
+        r#"local flowers = world.Terrain.Flowers
 flowers.Density = 0.8
 flowers.Seed = 42"#,
     ),
     (
         "BuildingGenerator.Floors",
-        r#"local tower = workspace.Tower
+        r#"local tower = world.Tower
 tower.Floors = 6
 tower.Seed = math.random(1, 1000)"#,
     ),
     (
         "Spline.GetPositionAt",
-        r#"local track = workspace.Track
-local cart = workspace.Cart
+        r#"local track = world.Track
+local cart = world.Cart
 for t = 0, 1, 0.01 do
 	cart.Position = track:GetPositionAt(t)
 	task.wait()
@@ -1007,14 +1007,14 @@ end"#,
     ),
     (
         "FaceControls.SetExpression",
-        r#"local face = workspace.Guide.Head.FaceControls
+        r#"local face = world.Guide.Head.FaceControls
 face:SetExpression("Happy", 1, 0.3)
 task.wait(2)
 face:ClearExpression("Happy")"#,
     ),
     (
         "Sequence.Play",
-        r#"local intro = workspace.Intro
+        r#"local intro = world.Intro
 intro:Play()
 intro.Completed:Wait()
 print("The intro finished")"#,
@@ -1041,7 +1041,7 @@ layers:SetLayerActive("Day", false)"#,
         "Animator.SetTrajectory",
         r#"local animator = script.Parent.Humanoid.Animator
 local root = script.Parent.HumanoidRootPart
-game:GetService("RunService").Heartbeat:Connect(function()
+game:GetService("RunService").Update:Connect(function()
 	animator:SetTrajectory(root.AssemblyLinearVelocity, root.CFrame.LookVector)
 end)"#,
     ),

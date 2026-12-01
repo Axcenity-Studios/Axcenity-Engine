@@ -1,0 +1,5 @@
+category = "improvement"
+subsystem = "scripting"
+title = "Services and globals have Axcenity's own names; the old names still work"
+details = "`world` is the 3D world (`workspace` still works), and the services are World, SharedStorage, ServerScripts, PlayerSetup, PlayerScripts, LoadFirst, InputService, ActionService, TagService, Cleanup and ChatService. RunService's events are Update, BeforePhysics and BeforeRender, and IsStudio is IsEditor. Every old name, such as `game:GetService(\"UserInputService\")`, `game.ReplicatedStorage` or `RunService.Heartbeat`, finds the same thing, so existing scripts and projects run unchanged; the API reference and autocomplete show the new names and mark the old ones deprecated."
+features = ["scripting.scripts"]

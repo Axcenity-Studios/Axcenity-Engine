@@ -6,8 +6,14 @@ name: axcenity
 globals:
   game:
     any: true
+  world:
+    any: true
   workspace:
     any: true
+    deprecated:
+      message: "`workspace` is `world` now"
+      replace:
+        - "world"
   script:
     any: true
   Enum:

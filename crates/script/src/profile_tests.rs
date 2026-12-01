@@ -37,8 +37,8 @@ local function cheap()
     local x = 1 + 1
 end
 
-RunService.Heartbeat:Connect(onHeartbeat)
-RunService.Heartbeat:Connect(cheap)
+RunService.Update:Connect(onHeartbeat)
+RunService.Update:Connect(cheap)
 "#;
 
 #[test]
@@ -73,7 +73,7 @@ fn an_expensive_handler_and_the_function_it_calls_come_first() {
 
     let top = &profile.work[0];
     assert_eq!(top.kind, WorkKind::Handler);
-    assert_eq!(top.what, "RunService.Heartbeat");
+    assert_eq!(top.what, "RunService.Update");
     assert_eq!(top.function.as_deref(), Some("onHeartbeat"));
     assert_eq!(
         (top.path.as_str(), top.line),
@@ -168,7 +168,7 @@ fn a_handler_that_waits_counts_its_later_resumes_and_clear_forgets_it() {
         local function onHeartbeat()
             task.wait(0.01)
         end
-        game:GetService("RunService").Heartbeat:Once(onHeartbeat)
+        game:GetService("RunService").Update:Once(onHeartbeat)
     "#;
     start(&mut runtime, &mut world, "scripts/wait.server.lua", source);
     runtime.heartbeat(&mut world, 1.0 / 60.0);

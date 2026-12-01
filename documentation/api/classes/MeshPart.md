@@ -100,7 +100,7 @@ If false, other parts pass through it. It still fires Touched.
 MeshPart.WindAffected: boolean
 ```
 
-If true and the part isn't anchored, workspace.GlobalWind pushes it, harder for parts with bigger faces.
+If true and the part isn't anchored, world.GlobalWind pushes it, harder for parts with bigger faces.
 
 #### CollisionFidelity
 
@@ -124,7 +124,7 @@ The collision group it's in, `"Default"` at first. Parts in two groups set not t
 MeshPart.CanQuery: boolean
 ```
 
-If false, scripts' raycasts, shape casts and overlap queries (`workspace:Raycast`, `GetPartsInPart`, ...) pass it by. It still collides.
+If false, scripts' raycasts, shape casts and overlap queries (`world:Raycast`, `GetPartsInPart`, ...) pass it by. It still collides.
 
 #### CanTouch
 
@@ -376,7 +376,7 @@ Spins the part: its `AssemblyAngularVelocity` changes by `impulse` (radians a se
 MeshPart:ApplyForce(force: Vector3, seconds: number?): ()
 ```
 
-Pushes the part's assembly with `force` for `seconds` (one physics step, 1/60 s, if left out): its `AssemblyLinearVelocity` changes by force times time over its mass. To push steadily, call it every Heartbeat with that frame's time, or use a VectorForce.
+Pushes the part's assembly with `force` for `seconds` (one physics step, 1/60 s, if left out): its `AssemblyLinearVelocity` changes by force times time over its mass. To push steadily, call it every Update with that frame's time, or use a VectorForce.
 
 #### ApplyTorque
 
@@ -384,7 +384,7 @@ Pushes the part's assembly with `force` for `seconds` (one physics step, 1/60 s,
 MeshPart:ApplyTorque(torque: Vector3, seconds: number?): ()
 ```
 
-Turns the part's assembly with `torque` for `seconds` (one physics step if left out): its `AssemblyAngularVelocity` changes by torque times time through its inertia. To turn steadily, call it every Heartbeat with that frame's time, or use a Torque.
+Turns the part's assembly with `torque` for `seconds` (one physics step if left out): its `AssemblyAngularVelocity` changes by torque times time through its inertia. To turn steadily, call it every Update with that frame's time, or use a Torque.
 
 #### GetMass
 

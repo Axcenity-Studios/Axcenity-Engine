@@ -71,20 +71,20 @@ fn a_raycast_that_excludes_the_shooters_character_hits_the_wall_behind_it() {
     let lines = run(
         &mut world,
         r#"
-        local shooter = workspace.Shooter
+        local shooter = world.Shooter
         local from, along = Vector3.new(0, 3, 2), Vector3.new(0, 0, -50)
-        print(workspace:Raycast(from, along).Instance.Name)
+        print(world:Raycast(from, along).Instance.Name)
         local params = RaycastParams.new()
         params.FilterDescendantsInstances = {shooter}
         params.FilterType = Enum.RaycastFilterType.Exclude
-        local hit = workspace:Raycast(from, along, params)
+        local hit = world:Raycast(from, along, params)
         print(hit.Instance.Name, hit.Position.Z, hit.Normal.Z, hit.Distance)
         print(params.FilterType, #params.FilterDescendantsInstances, typeof(params))
         local only = RaycastParams.new({
-            FilterDescendantsInstances = {workspace.Floor},
+            FilterDescendantsInstances = {world.Floor},
             FilterType = Enum.RaycastFilterType.Include,
         })
-        print(workspace:Raycast(from, along, only))
+        print(world:Raycast(from, along, only))
         print(pcall(function() params.FilterType = "Exclude" end))
         print(pcall(function() return params.MaxParts end))
         "#,
@@ -119,16 +119,16 @@ fn get_parts_in_part_lists_the_parts_in_a_trigger_zone_except_unqueryable_ones()
             for _, p in parts do table.insert(list, p.Name) end
             return table.concat(list, ",")
         end
-        print(names(workspace:GetPartsInPart(workspace.Zone)))
+        print(names(world:GetPartsInPart(world.Zone)))
         local params = OverlapParams.new()
-        params:AddToFilter(workspace.Crate)
-        print(names(workspace:GetPartsInPart(workspace.Zone, params)))
+        params:AddToFilter(world.Crate)
+        print(names(world:GetPartsInPart(world.Zone, params)))
         params.MaxParts = 1
         params.FilterDescendantsInstances = {}
-        print(names(workspace:GetPartBoundsInBox(CFrame.new(0, 5, 0), Vector3.new(10, 10, 10), params)))
-        print(names(workspace:GetPartBoundsInRadius(Vector3.new(20, 5, 0), 2)))
-        workspace.Hidden.CanQuery = true
-        print(names(workspace:GetPartsInPart(workspace.Zone)))
+        print(names(world:GetPartBoundsInBox(CFrame.new(0, 5, 0), Vector3.new(10, 10, 10), params)))
+        print(names(world:GetPartBoundsInRadius(Vector3.new(20, 5, 0), 2)))
+        world.Hidden.CanQuery = true
+        print(names(world:GetPartsInPart(world.Zone)))
         "#,
     );
     assert_eq!(
@@ -147,15 +147,15 @@ fn shape_casts_sweep_a_ball_a_block_or_a_part() {
         &mut world,
         r#"
         local along = Vector3.new(0, 0, -20)
-        print(workspace:Raycast(Vector3.new(), along).Instance.Name)
-        print(workspace:Spherecast(Vector3.new(), 2.5, along).Instance.Name)
-        local hit = workspace:Spherecast(Vector3.new(), 1, along)
+        print(world:Raycast(Vector3.new(), along).Instance.Name)
+        print(world:Spherecast(Vector3.new(), 2.5, along).Instance.Name)
+        local hit = world:Spherecast(Vector3.new(), 1, along)
         print(hit.Instance.Name, hit.Distance)
-        print(workspace:Blockcast(CFrame.new(), Vector3.new(6, 1, 1), along).Instance.Name)
-        print(workspace:Shapecast(workspace.Bullet, along).Instance.Name)
-        local params = RaycastParams.new({FilterDescendantsInstances = {workspace.Post}})
-        print(workspace:Shapecast(workspace.Bullet, along, params).Instance.Name)
-        print(pcall(function() return workspace:Shapecast(workspace.Bullet, along, OverlapParams.new()) end))
+        print(world:Blockcast(CFrame.new(), Vector3.new(6, 1, 1), along).Instance.Name)
+        print(world:Shapecast(world.Bullet, along).Instance.Name)
+        local params = RaycastParams.new({FilterDescendantsInstances = {world.Post}})
+        print(world:Shapecast(world.Bullet, along, params).Instance.Name)
+        print(pcall(function() return world:Shapecast(world.Bullet, along, OverlapParams.new()) end))
         "#,
     );
     assert_eq!(
@@ -185,12 +185,12 @@ fn physics_service_registers_groups_that_queries_and_physics_respect() {
         print(PhysicsService:CollisionGroupsAreCollidable("Ledges", "Balls"))
         print(PhysicsService:CollisionGroupsAreCollidable("Balls", "Default"))
         print(pcall(function() PhysicsService:CollisionGroupSetCollidable("Balls", "Ghosts", false) end))
-        workspace.Ball.CollisionGroup = "Balls"
-        workspace.Ledge.CollisionGroup = "Ledges"
+        world.Ball.CollisionGroup = "Balls"
+        world.Ledge.CollisionGroup = "Ledges"
         local down = Vector3.new(0, -10, 0)
-        print(workspace:Raycast(Vector3.new(0, 4, 0), down).Instance.Name)
+        print(world:Raycast(Vector3.new(0, 4, 0), down).Instance.Name)
         local params = RaycastParams.new({CollisionGroup = "Balls"})
-        print(workspace:Raycast(Vector3.new(0, 4, 0), down, params).Instance.Name)
+        print(world:Raycast(Vector3.new(0, 4, 0), down, params).Instance.Name)
         "#,
     );
     assert_eq!(lines[..3], ["true", "false", "true"]);
@@ -230,9 +230,9 @@ fn touch_ended_fires_once_on_both_parts_when_a_part_leaves_another() {
         &mut world,
         &mut runtime,
         r#"
-        workspace.Block.Touched:Connect(function(other) print("touched", other.Name) end)
-        workspace.Block.TouchEnded:Connect(function(other) print("ended", other.Name) end)
-        workspace.Floor.TouchEnded:Connect(function(other) print("floor ended", other.Name) end)
+        world.Block.Touched:Connect(function(other) print("touched", other.Name) end)
+        world.Block.TouchEnded:Connect(function(other) print("ended", other.Name) end)
+        world.Floor.TouchEnded:Connect(function(other) print("floor ended", other.Name) end)
         "#,
     );
     let mut physics = Physics::new();

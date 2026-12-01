@@ -54,7 +54,34 @@ pub(crate) fn api_name(code: &str) -> Option<String> {
         },
         None => name.to_owned(),
     };
-    api_names().contains(&name).then_some(name)
+    if api_names().contains(&name) {
+        return Some(name);
+    }
+    // A page may still use an old name, such as `RunService.Heartbeat`.
+    let now = name_now(&name);
+    api_names().contains(&now).then_some(now)
+}
+
+/// `name` with old class, service and RunService member names
+/// (`axcenity_core::renames`) put as they are now: `Workspace.Gravity` is
+/// `World.Gravity`, `RunService.Heartbeat` is `RunService.Update`.
+fn name_now(name: &str) -> String {
+    use axcenity_core::renames;
+    let (owner, member) = match name.split_once('.') {
+        Some((owner, member)) => (owner, Some(member)),
+        None => (name, None),
+    };
+    let owner = renames::class(owner)
+        .map(axcenity_core::ClassName::as_str)
+        .or_else(|| renames::service(owner))
+        .unwrap_or(owner);
+    match member {
+        Some(member) if owner == "RunService" => {
+            format!("{owner}.{}", renames::run_service(member).unwrap_or(member))
+        }
+        Some(member) => format!("{owner}.{member}"),
+        None => owner.to_owned(),
+    }
 }
 
 /// Pages whose `code` names APIs only to show how the documentation works,
@@ -86,12 +113,12 @@ pub(crate) fn pages_mentioning(name: &str) -> &'static [usize] {
     mentions.get(name).map_or(&[], Vec::as_slice)
 }
 
-/// The class whose members a global's are: `workspace:Raycast()` is
-/// `Workspace.Raycast`, `game:GetService()` is `DataModel.GetService`.
+/// The class whose members a global's are: `world:Raycast()` is
+/// `World.Raycast`, `game:GetService()` is `Game.GetService`.
 pub(crate) fn global_class(global: &str) -> Option<&'static str> {
     match global {
-        "workspace" => Some("Workspace"),
-        "game" => Some("DataModel"),
+        "world" | "workspace" => Some("World"),
+        "game" => Some("Game"),
         "script" => Some("Instance"),
         _ => None,
     }

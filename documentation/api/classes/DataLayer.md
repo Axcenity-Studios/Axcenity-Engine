@@ -1,5 +1,5 @@
 ---
-description: "A data layer (roadmap R16): the Instances tagged with its Name (CollectionService), wherever they are in the tree."
+description: "A data layer (roadmap R16): the Instances tagged with its Name (TagService), wherever they are in the tree."
 ---
 
 # DataLayer
@@ -8,7 +8,7 @@ description: "A data layer (roadmap R16): the Instances tagged with its Name (Co
 Instance.new("DataLayer")
 ```
 
-A data layer (roadmap R16): the Instances tagged with its Name (CollectionService), wherever they are in the tree. The editor's Layers panel shows, hides and locks them together; renaming the layer renames the tag.
+A data layer (roadmap R16): the Instances tagged with its Name (TagService), wherever they are in the tree. The editor's Layers panel shows, hides and locks them together; renaming the layer renames the tag.
 
 It also has every member of [Instance](Instance.md).
 

@@ -644,7 +644,7 @@ pub(in crate::start) const TUTORIALS: &[Tutorial] = &[
         look_up: &[
             "RemoteEvent.FireServer",
             "RemoteEvent.OnServerEvent",
-            "UserInputService",
+            "InputService",
         ],
     },
 ];

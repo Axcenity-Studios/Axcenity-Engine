@@ -48,6 +48,8 @@ From `crates/player/src/lib.rs`, `run(Launch)`. The desktop program (`main.rs`) 
 9. Take the host's winit event loop or create one (`ControlFlow::Poll`) and `App`; each redraw calls `App::frame`, which runs the `PLAYER` schedule and renders.
 10. On exit, disconnect from the network; report a loop error through the error path.
 
+On Android and iOS, `suspended` (the app went to the background) releases the renderer's surface and keeps its GPU device and uploads; `resumed` attaches the window's new surface (`Renderer::release_surface`/`attach_surface`, AXP1-D). On desktop `AXCENITY_TEST_SUSPEND_EVERY=<frames>` does the same every so many frames, as a soak test (`docs/architecture/portability.md`, "Suspend and resume").
+
 The loading screen holds until the preload is done; the first frame then uploads what it needs. Startup is measured as "launch to first frame" and "launch to assets in" ([Benchmarking](../Performance/Benchmarking.md)).
 
 ## Dedicated server (`axcenity-server`)

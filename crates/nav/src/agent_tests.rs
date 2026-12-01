@@ -244,7 +244,7 @@ fn an_unreachable_destination_leaves_the_agent_where_it_is_with_one_warning() {
     assert_eq!(
         warnings,
         vec![
-            "Workspace.Model.NavigationAgent can't reach (100, 0, 0): that point isn't on \
+            "World.Model.NavigationAgent can't reach (100, 0, 0): that point isn't on \
              walkable ground."
                 .to_owned()
         ]
@@ -446,7 +446,7 @@ fn an_agent_stops_and_reports_a_blockage_it_cant_go_round_until_it_clears() {
     assert_eq!(
         agents.take_warnings(),
         vec![
-            "Workspace.Model.NavigationAgent is blocked on its way to (20, 0, 0): nothing \
+            "World.Model.NavigationAgent is blocked on its way to (20, 0, 0): nothing \
              walkable goes round what's in the way."
                 .to_owned()
         ]

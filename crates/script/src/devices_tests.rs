@@ -49,7 +49,7 @@ fn a_script_asks_the_players_device_with_invoke_client() {
         &mut world,
         "scripts/answer.client.lua",
         r#"
-game.ReplicatedStorage.Ask.OnClientInvoke = function(question)
+game.SharedStorage.Ask.OnClientInvoke = function(question)
     return question .. "?", 42
 end
 "#,
@@ -60,8 +60,8 @@ end
         "scripts/ask.server.lua",
         r#"
 local player = game.Players:WaitForChild("Player")
-print("asked", game.ReplicatedStorage.Ask:InvokeClient(player, "ready"))
-print(pcall(game.ReplicatedStorage.Ask.InvokeClient, game.ReplicatedStorage.Ask, 5))
+print("asked", game.SharedStorage.Ask:InvokeClient(player, "ready"))
+print(pcall(game.SharedStorage.Ask.InvokeClient, game.SharedStorage.Ask, 5))
 "#,
     );
     runtime.step(&mut world, 0.0);
@@ -83,10 +83,10 @@ fn an_error_in_on_client_invoke_is_raised_in_the_script_and_the_members_keep_to_
         &mut world,
         "scripts/answer.client.lua",
         r#"
-game.ReplicatedStorage.Ask.OnClientInvoke = function()
+game.SharedStorage.Ask.OnClientInvoke = function()
     error("not now")
 end
-print(pcall(game.ReplicatedStorage.Ask.InvokeClient, game.ReplicatedStorage.Ask))
+print(pcall(game.SharedStorage.Ask.InvokeClient, game.SharedStorage.Ask))
 "#,
     );
     start(
@@ -94,7 +94,7 @@ print(pcall(game.ReplicatedStorage.Ask.InvokeClient, game.ReplicatedStorage.Ask)
         &mut world,
         "scripts/ask.server.lua",
         r#"
-game.ReplicatedStorage.Ask.OnClientInvoke = function() end
+game.SharedStorage.Ask.OnClientInvoke = function() end
 "#,
     );
     start(
@@ -102,7 +102,7 @@ game.ReplicatedStorage.Ask.OnClientInvoke = function() end
         &mut world,
         "scripts/ask2.server.lua",
         r#"
-print(pcall(game.ReplicatedStorage.Ask.InvokeClient, game.ReplicatedStorage.Ask, game.Players.Player))
+print(pcall(game.SharedStorage.Ask.InvokeClient, game.SharedStorage.Ask, game.Players.Player))
 "#,
     );
     runtime.step(&mut world, 0.0);
@@ -130,14 +130,14 @@ fn messages_for_players_on_other_devices_leave_for_the_network() {
         &mut runtime,
         &mut world,
         "scripts/hear.client.lua",
-        r#"game.ReplicatedStorage.Ping.OnClientEvent:Connect(function(n) print("here", n) end)"#,
+        r#"game.SharedStorage.Ping.OnClientEvent:Connect(function(n) print("here", n) end)"#,
     );
     let ann = runtime.add_remote_player(&mut world, "Ann", "Ann", 7.0);
     start(
         &mut runtime,
         &mut world,
         "scripts/ping.server.lua",
-        r#"game.ReplicatedStorage.Ping:FireAllClients(1)"#,
+        r#"game.SharedStorage.Ping:FireAllClients(1)"#,
     );
     runtime.step(&mut world, 0.0);
     assert_eq!(lines(&mut runtime), ["here 1"], "this device's own player");
@@ -159,7 +159,7 @@ fn messages_for_players_on_other_devices_leave_for_the_network() {
         &mut runtime,
         &mut world,
         "scripts/hear.server.lua",
-        r#"game.ReplicatedStorage.Ping.OnServerEvent:Connect(function(p, n) print("from", p.Name, n) end)"#,
+        r#"game.SharedStorage.Ping.OnServerEvent:Connect(function(p, n) print("from", p.Name, n) end)"#,
     );
     runtime.receive_remote_messages(vec![Message {
         to: Side::Server,
@@ -231,7 +231,7 @@ fn a_replicas_runtime_runs_only_local_scripts_and_sends_to_the_server() {
         r#"
 print("me", game.Players.LocalPlayer.Name, #game.Players:GetPlayers())
 game.Players.PlayerAdded:Connect(function(p) print("joined", p.Name) end)
-game.ReplicatedStorage.Ping:FireServer("hi")
+game.SharedStorage.Ping:FireServer("hi")
 "#,
     );
     runtime.step(&mut world, 0.0);
