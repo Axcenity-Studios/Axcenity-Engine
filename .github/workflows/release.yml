@@ -32,7 +32,14 @@ concurrency:
 env:
   CARGO_TERM_COLOR: always
   MACOSX_DEPLOYMENT_TARGET: "11.0"
+  # Packaging tools, each a fixed release checked against its SHA-256 before
+  # it runs (REM-P1-08). Change them on purpose, when trying new release
+  # tooling: the version and its checksum together.
   NFPM_VERSION: "2.48.0"
+  NFPM_SHA256: "6d7f9a28b2f397934403950fcbba83f598b08d02edbe79a0815b3b4897341750"
+  APPIMAGETOOL_VERSION: "1.9.1"
+  APPIMAGETOOL_SHA256: "ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0"
+  # Pillow is pinned by hash in packaging/requirements.txt.
 
 jobs:
   validate:
@@ -282,7 +289,7 @@ jobs:
         shell: powershell
         run: |
           choco install nsis -y
-          python -m pip install --upgrade pillow
+          python -m pip install --only-binary=:all: --require-hashes -r packaging/requirements.txt
       - name: Stage payload and update archive
         run: |
           set -euo pipefail
@@ -344,7 +351,7 @@ jobs:
         run: |
           set -euo pipefail
           chmod +x ci-bins/bin-*/axcenity-* || true
-          python3 -m pip install --upgrade pillow
+          python3 -m pip install --only-binary=:all: --require-hashes -r packaging/requirements.txt
           python3 packaging/generate-assets.py
           python3 packaging/stage.py \
             --os macos \
@@ -387,12 +394,21 @@ jobs:
           set -euo pipefail
           sudo apt-get update
           sudo apt-get install -y gettext-base zstd file libfuse2
-          python3 -m pip install --upgrade pillow
-          curl -sSL "https://github.com/goreleaser/nfpm/releases/download/v${NFPM_VERSION}/nfpm_${NFPM_VERSION}_Linux_x86_64.tar.gz" \
-            | sudo tar -xz -C /usr/local/bin nfpm
-          sudo curl -sSL -o /usr/local/bin/appimagetool \
-            "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage"
-          sudo chmod +x /usr/local/bin/appimagetool /usr/local/bin/nfpm
+          python3 -m pip install --only-binary=:all: --require-hashes -r packaging/requirements.txt
+          tools="$RUNNER_TEMP/tools"
+          mkdir -p "$tools"
+          curl -fsSL -o "$tools/nfpm.tar.gz" \
+            "https://github.com/goreleaser/nfpm/releases/download/v${NFPM_VERSION}/nfpm_${NFPM_VERSION}_Linux_x86_64.tar.gz"
+          curl -fsSL -o "$tools/appimagetool" \
+            "https://github.com/AppImage/appimagetool/releases/download/${APPIMAGETOOL_VERSION}/appimagetool-x86_64.AppImage"
+          # Stops here if either file isn't the release it should be.
+          printf '%s  %s\n' \
+            "$NFPM_SHA256" "$tools/nfpm.tar.gz" \
+            "$APPIMAGETOOL_SHA256" "$tools/appimagetool" \
+            | sha256sum --check --strict
+          sudo tar -xzf "$tools/nfpm.tar.gz" -C /usr/local/bin nfpm
+          sudo install -m 755 "$tools/appimagetool" /usr/local/bin/appimagetool
+          sudo chmod +x /usr/local/bin/nfpm
       - name: Stage and build packages
         env:
           APPIMAGE_EXTRACT_AND_RUN: "1"

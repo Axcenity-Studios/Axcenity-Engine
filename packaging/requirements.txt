@@ -1,0 +1,14 @@
+# Python packages the release workflow installs to package Axcenity
+# (packaging/generate-assets.py draws the installer pictures with Pillow).
+# Fixed versions, checked by hash: `pip install --only-binary=:all:
+# --require-hashes -r packaging/requirements.txt` (REM-P1-08). One hash per
+# wheel the release runners take (CPython 3.12 on Linux x86_64, Windows
+# x64 and macOS arm64 and x86_64). To update, change the version and every
+# hash together: `pip download --no-deps --only-binary=:all:
+# --python-version 3.12 --platform <tag> pillow==<version>`, then
+# `sha256sum` each wheel.
+pillow==12.0.0 \
+    --hash=sha256:b87843e225e74576437fd5b6a4c2205d422754f84a06942cfaf1dc32243e45a8 \
+    --hash=sha256:9fe611163f6303d1619bbcb653540a4d60f9e55e622d60a3108be0d5b441017a \
+    --hash=sha256:71db6b4c1653045dacc1585c1b0d184004f0d7e694c7b34ac165ca70c0838082 \
+    --hash=sha256:53561a4ddc36facb432fae7a9d8afbfaf94795414f5cdc5fc52f28c1dca90371
