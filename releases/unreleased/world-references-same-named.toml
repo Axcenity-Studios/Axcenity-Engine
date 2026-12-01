@@ -1,0 +1,12 @@
+category = "breaking"
+subsystem = "project"
+title = "Welds and object references between same-named objects survive saving"
+details = "A weld, joint or ObjectValue pointing at one of several objects with the same name (three Parts named Part in a Model, say) pointed at the first of them after the world was saved and opened again. World, level and prefab files now say which one (the world format goes from 2 to 3, written only by files that need it). An older Axcenity can't open a file with such a reference and asks to be updated; files without one are written as before."
+features = ["project.format-migration"]
+fixes = []
+introduces_issues = []
+prs = []
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"
