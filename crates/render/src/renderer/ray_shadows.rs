@@ -703,7 +703,7 @@ pub(super) fn ray_shadow_uniform(
     (turn, air_turn): (f32, u32),
 ) -> RayShadowUniform {
     let sun = list.sun.direction.normalize_or(Vec3::Y);
-    let tan_half = (list.camera.fov_y_degrees.to_radians() * 0.5).tan();
+    let (tan_half, _) = super::lighting::half_extent(list, 1.0);
     RayShadowUniform {
         inv_view_proj: inv_view_proj.to_cols_array_2d(),
         view_to_world: view.inverse().to_cols_array_2d(),

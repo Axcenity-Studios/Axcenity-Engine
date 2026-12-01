@@ -14,7 +14,7 @@ use crate::draw_list::{DrawList, Edges};
 use crate::graphics::AmbientOcclusion;
 
 use super::gpu::{create_pipeline, shader_module, target_bytes};
-use super::lighting::{camera_matrices, linear_color};
+use super::lighting::{linear_color, list_matrices};
 use super::post::fullscreen_pass;
 use super::{
     DEPTH_FORMAT, EdgeUniform, HDR_FORMAT, HORIZON_RADIUS, NORMAL_FORMAT, OCCLUSION_FORMAT,
@@ -251,7 +251,7 @@ pub(super) fn occlusion_uniform(
     aspect: f32,
     quality: AmbientOcclusion,
 ) -> OcclusionUniform {
-    let (_, projection) = camera_matrices(&list.camera, aspect);
+    let (_, projection) = list_matrices(list, aspect);
     let (lines, steps) = horizon_search(quality);
     let first = if super::grounding_off() {
         quality.samples()
@@ -273,7 +273,7 @@ pub(super) fn edge_uniform(
     aspect: f32,
     (_, height): (u32, u32),
 ) -> EdgeUniform {
-    let (_, projection) = camera_matrices(&list.camera, aspect);
+    let (_, projection) = list_matrices(list, aspect);
     let thickness = if edges.thickness.is_finite() {
         edges.thickness.max(0.0)
     } else {
