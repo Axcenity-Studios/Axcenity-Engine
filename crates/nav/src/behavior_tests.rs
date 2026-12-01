@@ -392,3 +392,239 @@ fn a_state_machine_or_a_broken_tree_named_as_an_agents_tree_doesnt_run() {
         assert!(agents.take_warnings().is_empty());
     }
 }
+
+/// Runs `json`'s tree for a Part standing in for the agent, one tick per
+/// sixtieth of a second, and gives the world, the agent and the run.
+fn ticker(json: &str) -> (World, InstanceId, behavior::TreeRun) {
+    let tree = BehaviorTree::from_json(json).unwrap();
+    let mut world = World::new();
+    let id = part(&mut world, at(0.0, 0.0, 0.0), at(1.0, 1.0, 1.0));
+    (
+        world,
+        id,
+        behavior::TreeRun::new(String::new(), Some(std::sync::Arc::new(tree))),
+    )
+}
+
+fn tick(world: &mut World, id: InstanceId, run: &mut behavior::TreeRun) {
+    let agent = behavior::Agent {
+        id,
+        feet: at(0.0, 0.0, 0.0),
+        player: None,
+    };
+    run.tick(world, agent, 1.0 / 60.0);
+}
+
+fn attribute(world: &World, id: InstanceId, name: &str) -> Option<Value> {
+    world.get(id).unwrap().attribute(name).cloned()
+}
+
+#[test]
+fn attributes_steer_a_tree_and_an_inverter_turns_a_condition_round() {
+    // Calm while not Alert; alarmed once a script sets Alert.
+    let (mut world, id, mut run) = ticker(&tree(
+        &[
+            (1, "root", &[]),
+            (2, "selector", &[]),
+            (3, "sequence", &[]),
+            (4, "inverter", &[]),
+            (5, "attribute_is", &[("Name", "Alert"), ("Value", "true")]),
+            (6, "set_attribute", &[("Name", "Mood"), ("Value", "calm")]),
+            (
+                7,
+                "set_attribute",
+                &[("Name", "Mood"), ("Value", "alarmed")],
+            ),
+        ],
+        &[
+            (1, "", 2),
+            (2, "1", 3),
+            (3, "1", 4),
+            (4, "", 5),
+            (3, "2", 6),
+            (2, "2", 7),
+        ],
+    ));
+    tick(&mut world, id, &mut run);
+    assert_eq!(
+        attribute(&world, id, "Mood"),
+        Some(Value::String("calm".into()))
+    );
+    world
+        .set_attribute(id, "Alert", Some(Value::Bool(true)))
+        .unwrap();
+    tick(&mut world, id, &mut run);
+    assert_eq!(
+        attribute(&world, id, "Mood"),
+        Some(Value::String("alarmed".into()))
+    );
+
+    // Numbers are set as numbers and compared by value.
+    let (mut world, id, mut run) = ticker(&tree(
+        &[
+            (1, "root", &[]),
+            (2, "sequence", &[]),
+            (3, "set_attribute", &[("Name", "Level"), ("Value", "5")]),
+            (4, "attribute_is", &[("Name", "Level"), ("Value", "5.0")]),
+            (
+                5,
+                "set_attribute",
+                &[("Name", "Matched"), ("Value", "TRUE")],
+            ),
+        ],
+        &[(1, "", 2), (2, "1", 3), (2, "2", 4), (2, "3", 5)],
+    ));
+    tick(&mut world, id, &mut run);
+    assert_eq!(attribute(&world, id, "Level"), Some(Value::Number(5.0)));
+    assert_eq!(attribute(&world, id, "Matched"), Some(Value::Bool(true)));
+}
+
+#[test]
+fn an_inverted_condition_is_asked_again_and_stops_the_sequence_after_it() {
+    // Wait while not Alert: Alert turning true stops the Wait at once.
+    let (mut world, id, mut run) = ticker(&tree(
+        &[
+            (1, "root", &[]),
+            (2, "selector", &[]),
+            (3, "sequence", &[]),
+            (4, "inverter", &[]),
+            (5, "attribute_is", &[("Name", "Alert"), ("Value", "true")]),
+            (6, "wait", &[("Seconds", "10")]),
+            (
+                7,
+                "set_attribute",
+                &[("Name", "Stopped"), ("Value", "true")],
+            ),
+        ],
+        &[
+            (1, "", 2),
+            (2, "1", 3),
+            (3, "1", 4),
+            (4, "", 5),
+            (3, "2", 6),
+            (2, "2", 7),
+        ],
+    ));
+    for _ in 0..30 {
+        tick(&mut world, id, &mut run);
+    }
+    assert_eq!(attribute(&world, id, "Stopped"), None);
+    world
+        .set_attribute(id, "Alert", Some(Value::Bool(true)))
+        .unwrap();
+    tick(&mut world, id, &mut run);
+    assert_eq!(attribute(&world, id, "Stopped"), Some(Value::Bool(true)));
+}
+
+#[test]
+fn a_cooldown_fails_for_its_seconds_after_its_step_finishes() {
+    // Fired is true on the frames the Cooldown lets its step run.
+    let (mut world, id, mut run) = ticker(&tree(
+        &[
+            (1, "root", &[]),
+            (2, "selector", &[]),
+            (3, "cooldown", &[("Seconds", "1")]),
+            (4, "set_attribute", &[("Name", "Fired"), ("Value", "true")]),
+            (5, "set_attribute", &[("Name", "Fired"), ("Value", "false")]),
+        ],
+        &[(1, "", 2), (2, "1", 3), (3, "", 4), (2, "2", 5)],
+    ));
+    let mut fired = Vec::new();
+    for frame in 0..180 {
+        tick(&mut world, id, &mut run);
+        if attribute(&world, id, "Fired") == Some(Value::Bool(true)) {
+            fired.push(frame);
+        }
+    }
+    assert_eq!(fired, vec![0, 60, 120]);
+}
+
+#[test]
+fn a_repeat_runs_its_step_count_times_and_fails_when_it_fails() {
+    let repeat = |count: &str| {
+        ticker(&tree(
+            &[
+                (1, "root", &[]),
+                (2, "selector", &[]),
+                (3, "sequence", &[]),
+                (4, "repeat", &[("Count", count)]),
+                (5, "wait", &[("Seconds", "0")]),
+                (6, "set_attribute", &[("Name", "Done"), ("Value", "true")]),
+            ],
+            &[
+                (1, "", 2),
+                (2, "1", 3),
+                (3, "1", 4),
+                (4, "", 5),
+                (3, "2", 6),
+            ],
+        ))
+    };
+    // Each pass of the Wait takes a frame: done on the third.
+    let (mut world, id, mut run) = repeat("3");
+    tick(&mut world, id, &mut run);
+    tick(&mut world, id, &mut run);
+    assert_eq!(attribute(&world, id, "Done"), None);
+    tick(&mut world, id, &mut run);
+    assert_eq!(attribute(&world, id, "Done"), Some(Value::Bool(true)));
+
+    // 0 keeps going while its step succeeds.
+    let (mut world, id, mut run) = repeat("0");
+    for _ in 0..200 {
+        tick(&mut world, id, &mut run);
+    }
+    assert_eq!(attribute(&world, id, "Done"), None);
+
+    // A failing step fails the Repeat at once.
+    let (mut world, id, mut run) = ticker(&tree(
+        &[
+            (1, "root", &[]),
+            (2, "selector", &[]),
+            (3, "repeat", &[("Count", "3")]),
+            (4, "attribute_is", &[("Name", "Missing"), ("Value", "true")]),
+            (5, "set_attribute", &[("Name", "Failed"), ("Value", "true")]),
+        ],
+        &[(1, "", 2), (2, "1", 3), (3, "", 4), (2, "2", 5)],
+    ));
+    tick(&mut world, id, &mut run);
+    assert_eq!(attribute(&world, id, "Failed"), Some(Value::Bool(true)));
+}
+
+#[test]
+fn decorators_and_attribute_nodes_are_checked() {
+    let errors = BehaviorTree::from_json(&tree(
+        &[
+            (1, "root", &[]),
+            (2, "sequence", &[]),
+            (3, "inverter", &[]),
+            (4, "attribute_is", &[("Name", " "), ("Value", "true")]),
+            (5, "repeat", &[("Count", "2.5")]),
+            (6, "cooldown", &[("Seconds", "-1")]),
+            (7, "wait", &[("Seconds", "1")]),
+        ],
+        &[
+            (1, "", 2),
+            (2, "1", 3),
+            (2, "2", 4),
+            (2, "3", 5),
+            (5, "", 7),
+            (2, "4", 6),
+        ],
+    ))
+    .unwrap_err();
+    let mut found = messages(&errors);
+    found.sort();
+    assert_eq!(
+        found,
+        vec![
+            (Some(3), "Wire the step it changes to its pin."),
+            (Some(4), "Name needs the attribute's name."),
+            (
+                Some(5),
+                "Count needs a whole number from 0 (0 repeats for ever)."
+            ),
+            (Some(6), "Seconds can't be below zero."),
+            (Some(6), "Wire the step it changes to its pin."),
+        ]
+    );
+}
