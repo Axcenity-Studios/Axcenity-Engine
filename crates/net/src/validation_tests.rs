@@ -68,3 +68,30 @@ fn chat_past_its_budget_and_messages_only_a_server_sends_are_dropped_and_flagged
     expected.sort();
     assert_eq!(flagged, expected);
 }
+
+#[test]
+fn a_stream_around_request_for_nowhere_is_dropped_and_flagged() {
+    let mut host = host(4);
+    let mut join = Join::start(host_client(&mut host), &game(), "Ann", None, 42);
+    frames(&mut host, &mut [&mut join]);
+    for position in [[f32::NAN, 0.0, 0.0], [0.0, f32::INFINITY, 0.0]] {
+        join.send(&Message::StreamAround {
+            request: 1,
+            position,
+        });
+    }
+    join.send(&Message::StreamAround {
+        request: 2,
+        position: [0.0, 5.0, 0.0],
+    });
+    let (on_host, _) = frames(&mut host, &mut [&mut join]);
+    assert_eq!(flags(&on_host), [UNREADABLE]);
+    let asked: Vec<u64> = on_host
+        .iter()
+        .filter_map(|event| match event {
+            SessionEvent::StreamAround { request, .. } => Some(*request),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(asked, [2]);
+}
