@@ -601,6 +601,14 @@ impl Renderer {
         )
     }
 
+    /// What wgpu's memory allocator holds, by name, for a performance
+    /// report's notes: acceleration structures and the rest the renderer's
+    /// own memory counts leave out, and memory taken from the driver but
+    /// not in use (`allocations.rs`). `None` where the backend doesn't say.
+    pub fn allocations_note(&self) -> Option<String> {
+        crate::allocations::note(&self.scene.device)
+    }
+
     /// Saves the pipeline cache now (on a thread) if pipelines were added,
     /// for example after a level loads. It's also saved after the first
     /// frames and when the renderer closes.
