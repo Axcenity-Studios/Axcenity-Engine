@@ -18,6 +18,7 @@ Every change to this wiki, newest first: one line each. Keep the five newest als
 | 2026-12-01 | Engine-Systems/Networking | Protocol 18: RemoteFunction questions capped at 32 a player (flagged past it), `InvokeClient` gives up after `InvokeTimeout` or when the player leaves (EA07-5) | Claude |
 | 2026-12-01 | Engine-Systems/Networking | Reliable messages wait for room in the channel, big updates go in parts; a too-big world refuses with a reason (EA07-14) | Claude |
 | 2026-12-01 | Engine-Systems/Networking | Reliable messages wait for room in the channel, big updates go in parts; a too-big world refuses with a reason (EA07-14) | Claude |
+| 2026-12-01 | (repo docs) | One repository name, Axcenity-Studios/Axcenity-Engine, in the updater, packaging, README and user docs; a release-crate test keeps them in step (EA09-03) | Claude |
 | 2026-12-01 | ADR-0055 | Axcenity's own API names landed (#569–#611), with Update Scripts for old-name projects (#624) and the samples, templates, Blocks, Learn pages and guides moved to them | Claude |
 | 2026-12-01 | Development/Testing-Strategy | QA-029 fixed and off the known-failures list: the relay retries when its TCP port is taken; net tests answer LAN searches on OS-picked ports (R22.6) | Claude |
 | 2026-12-01 | Engine-Systems/Navigation-and-AI | NavigationAgents sense every Player's character; `PlayerSensed(sense, player)` and `PlayerLost(sense, player)` name the Player, and Chase Player chases the nearest sensed one (EA05-02) | Claude |
