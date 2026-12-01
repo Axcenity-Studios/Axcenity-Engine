@@ -1451,6 +1451,7 @@ name = "axcenity-workspace-hack"
 version = "0.3.0-alpha.1"
 dependencies = [
  "ahash",
+ "android-activity",
  "arrayvec",
  "bitflags 2.13.2",
  "block2 0.6.2",
@@ -1488,6 +1489,8 @@ dependencies = [
  "log",
  "memchr",
  "mio",
+ "ndk",
+ "ndk-sys",
  "num-complex",
  "num-traits",
  "objc2-app-kit 0.2.2",

@@ -133,10 +133,12 @@ libloading = "0.8"
 # project thumbnails. (The editor gets PNG decoding through eframe.)
 png = "0.18"
 # Luau, compiled from source (the `luau0-src` crate, MIT) so no system Lua is
-# needed on any OS. Building it needs a C++ compiler. `luau-jit` builds
-# Luau's native code generator (x86-64 and AArch64; elsewhere scripts stay
-# interpreted); only `--!native` scripts use it (roadmap L3).
-mlua = { version = "0.12", features = ["luau", "luau-jit"] }
+# needed on any OS. Building it needs a C++ compiler. `luau-jit` (Luau's
+# native code generator, x86-64 and AArch64; only `--!native` scripts use it,
+# roadmap L3) is turned on by `crates/script` for every target except iOS,
+# where the App Store forbids generating machine code at run time
+# (cross-platform expansion AXP1-A); there scripts stay interpreted.
+mlua = { version = "0.12", features = ["luau"] }
 # Pins the Luau sources `mlua` builds. mlua-sys 0.13.0 reads bytecode up to
 # version 11; luau0-src 0.22.1 (Luau 0.744) writes version 13, so mlua takes
 # every compiled chunk for source text and can't load it. Raise this only
@@ -288,7 +290,12 @@ taffy = { version = "0.7", features = ["taffy_tree"] }
 # Studio 17.11 or later with the C++ ATL component (atls.lib), and curl and
 # tar on the build machine. MinGW builds skip it and fall back to FXC.
 wgpu = { version = "30", features = ["static-dxc"] }
-winit = "0.30"
+# `android-native-activity` picks how an Android build starts: NativeActivity,
+# no Java or Gradle (decision D3 of the cross-platform expansion,
+# `docs/research/cross-platform-expansion/`). `android-activity` refuses to
+# build for Android without one of its two activity types; the feature does
+# nothing on other targets.
+winit = { version = "0.30", features = ["android-native-activity"] }
 
 [workspace.lints.rust]
 # `deny`, not `forbid`, for a few allowed blocks: the editor debugger reading
