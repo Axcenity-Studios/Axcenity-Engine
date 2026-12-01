@@ -29,16 +29,6 @@ fn pixels(styles: &ResolvedStyles, name: &str, default: f32) -> f32 {
         .max(0.0)
 }
 
-/// Top, right, bottom and left padding.
-fn padding(styles: &ResolvedStyles, default: f32) -> [f32; 4] {
-    css_box_values(styles, "padding").map_or([default; 4], |sides| {
-        sides.map(|side| match side {
-            taffy::LengthPercentage::Length(pixels) => pixels.max(0.0),
-            taffy::LengthPercentage::Percent(_) => 0.0,
-        })
-    })
-}
-
 /// About how many lines `text` wraps to in `width` at `font_size`.
 fn wrapped_lines(text: &str, font_size: f32, width: f32) -> usize {
     let per_line = (width / (font_size * 0.52)).floor().max(1.0) as usize;
@@ -112,11 +102,11 @@ pub fn dialogue_box_items(
     let opacity = css_number(&box_styles, "opacity")
         .unwrap_or(1.0)
         .clamp(0.0, 1.0);
-    let pad = padding(&box_styles, 16.0);
+    let pad = padding_pixels(&box_styles, [16.0; 4], width as f32);
     let font_size = pixels(&box_styles, "font-size", 18.0).max(1.0) * scale;
     let name_size = pixels(&name_styles, "font-size", 15.0).max(1.0) * scale;
     let option_size = pixels(&option_styles(false), "font-size", 17.0).max(1.0) * scale;
-    let bottom = pixels(&box_styles, "margin-bottom", 24.0);
+    let bottom = margin_pixels(&box_styles, "margin-bottom", 24.0, width);
     let box_width = pixels(&box_styles, "width", 720.0)
         .min(width as f32 - 32.0)
         .max(1.0);
@@ -264,11 +254,11 @@ pub fn quest_tracker_items(
     let opacity = css_number(&panel_styles, "opacity")
         .unwrap_or(1.0)
         .clamp(0.0, 1.0);
-    let pad = padding(&panel_styles, 10.0);
+    let pad = padding_pixels(&panel_styles, [10.0; 4], width as f32);
     let font_size = pixels(&panel_styles, "font-size", 14.0).max(1.0) * scale;
     let title_size = pixels(&title_styles, "font-size", 15.0).max(1.0) * scale;
-    let left = pixels(&panel_styles, "margin-left", 16.0);
-    let top = pixels(&panel_styles, "margin-top", 16.0);
+    let left = margin_pixels(&panel_styles, "margin-left", 16.0, width);
+    let top = margin_pixels(&panel_styles, "margin-top", 16.0, width);
     let panel_width = pixels(&panel_styles, "width", 280.0)
         .min(width as f32 - left * 2.0)
         .max(1.0);
