@@ -778,3 +778,46 @@ fn an_fbx_blend_shape_is_read_without_its_deformers_prefix() {
         morph.normals
     );
 }
+
+/// The `pbr` sample's `embedded_pyramid.fbx`: an FBX with its base color
+/// map inside (a 16×16 checker), which the cook tests load cooked and
+/// uncooked. `AXCENITY_WRITE_EXAMPLES=1` rewrites it.
+fn embedded_pyramid_fbx() -> String {
+    let image = image::RgbaImage::from_fn(16, 16, |x, y| match (x / 4 + y / 4) % 2 {
+        0 => image::Rgba([230, 180, 90, 255]),
+        _ => image::Rgba([60, 40, 30, 255]),
+    });
+    let mut png = std::io::Cursor::new(Vec::new());
+    image.write_to(&mut png, image::ImageFormat::Png).unwrap();
+    let png = png.into_inner();
+    pyramid_fbx_with_textures(
+        false,
+        &[TestTexture {
+            property: Some("DiffuseColor"),
+            path: "pyramid_BaseColor.png",
+            embedded: Some(&png),
+        }],
+    )
+}
+
+#[test]
+fn the_embedded_map_sample_is_up_to_date() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../samples/projects/pbr/assets/models/embedded_pyramid.fbx");
+    if std::env::var_os("AXCENITY_WRITE_EXAMPLES").is_some() {
+        std::fs::write(&path, embedded_pyramid_fbx()).unwrap();
+        return;
+    }
+    let on_disk = std::fs::read_to_string(&path)
+        .unwrap_or_default()
+        .replace("\r\n", "\n");
+    assert!(
+        on_disk == embedded_pyramid_fbx(),
+        "{} is out of date: run the assets tests with AXCENITY_WRITE_EXAMPLES=1",
+        path.display()
+    );
+    // Its map is inside it, so it loads with nothing beside it.
+    let model = load_fbx(&on_disk, &temp_folder("embedded-sample")).unwrap();
+    let texture = model.primitives[0].material.base_color_texture.as_ref();
+    assert_eq!(texture.map(|t| (t.width, t.height)), Some((16, 16)));
+}

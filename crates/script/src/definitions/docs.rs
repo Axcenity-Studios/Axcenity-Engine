@@ -3825,7 +3825,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::IKControl,
         "EndEffector",
-        "The bone that reaches or faces the Target, by its name or path, such as `\"Head\"` (which finds `mixamorig:Head`).",
+        "The bone that reaches or faces the Target, by its name or path, such as `\"Head\"` (which finds `rig:Head`).",
     ),
     (
         ClassName::IKControl,

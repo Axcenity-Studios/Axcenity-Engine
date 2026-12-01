@@ -171,11 +171,11 @@ mod tests {
         app.open(&folder);
         let workspace = app.world.workspace();
         let part = app.world.create(ClassName::MeshPart).unwrap();
-        app.world.set_name(part, "Remy").unwrap();
+        app.world.set_name(part, "Hero").unwrap();
         for (name, value) in [
             (
                 "MeshId",
-                Value::String("assets/models/Walking/Walking.fbx".into()),
+                Value::String("assets/models/Humanoid/Humanoid.glb".into()),
             ),
             ("Size", Value::Vector3(Vector3::new(2.0, 5.0, 1.0))),
         ] {
@@ -190,7 +190,7 @@ mod tests {
         app.select_from_viewport(Some(part));
         let shapes = draw(&mut app);
         for text in [
-            "Remy",
+            "Hero",
             "Rig",
             "Expressions",
             "Lip sync",
@@ -208,10 +208,10 @@ mod tests {
             })
         );
         assert_eq!(studio.profile_name(), Some("axcenity"));
-        // Remy's eyes turn; the camera looks at his head, near the top.
+        // The default humanoid's eyes turn; the camera looks at its head, near the top.
         let (at, _, _) = studio.framing();
         assert!(at.y > 1.0, "{at}");
-        // Something else selected keeps him shown.
+        // Something else selected keeps it shown.
         app.select_from_viewport(None);
         draw(&mut app);
         assert_eq!(app.character_studio.target().map(|t| t.part), Some(part));
@@ -250,10 +250,10 @@ mod tests {
         // A profile saves and becomes the face's.
         let model = app
             .assets
-            .model_blocking("assets/models/Walking/Walking.fbx");
+            .model_blocking("assets/models/Humanoid/Humanoid.glb");
         app.character_studio.rig.edit(model.as_deref());
         let draft = app.character_studio.rig.draft.clone().expect("editing");
-        let path = "assets/faces/Remy.face.json";
+        let path = "assets/faces/Hero.face.json";
         app.character_action(StudioAction::SaveProfile {
             face: Some(face),
             path: path.into(),

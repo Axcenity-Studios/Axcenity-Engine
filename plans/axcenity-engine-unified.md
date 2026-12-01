@@ -800,7 +800,7 @@ First move these into a neutral `mesh_edit` module (for example `remesh.rs` and 
 
 ### Acceptance criteria
 
-- [x] Rigging a Mixamo-shaped model and painting weights works exactly as before. Phase 62's tests pass.
+- [x] Rigging a humanoid-shaped model and painting weights works exactly as before. Phase 62's tests pass.
 - [x] A model saved with sculpt data before this phase opens with the same shape and saves without that data. (Sidecars never held sculpt or retopology data, only the mesh they made, so there's nothing to drop and no Output note; `a_sidecar_with_fields_no_longer_read_still_opens_and_saves_without_them` checks that unknown fields are ignored and left out on save.)
 - [ ] A normal map baked in Blender and imported shows the same detail on a low-poly model in Play. (Hand check on the PC, queued; imported normal maps already draw through materials.)
 - [x] `mesh_edit` and the editor together are at least 5,000 lines smaller (about 5,800 today, less what moves for rigging). Measured: 6,184 lines removed, 551 added, 5,633 net (`mesh_edit` 22.8k → 19.3k).

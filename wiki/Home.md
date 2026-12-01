@@ -89,10 +89,10 @@ The engine's persistent engineering memory: what exists, why it exists, how it w
 
 | Date | Page | Change |
 |---|---|---|
+| 2026-12-01 | Architecture-Decisions/ADR-0058 | The repository ships only content it may redistribute; samples and the Humanoid template move to the default humanoid |
 | 2026-12-01 | Architecture-Decisions/ADR-0055 | Axcenity's own API names landed, with Update Scripts and the content moved to them |
 | 2026-12-01 | Architecture-Decisions/ADR-0056, Architecture/Platform-Support | The player is a library each platform hosts; suspend and resume, headset views, small-GPU check (AXP1) |
 | 2026-12-01 | Architecture/Execution-Lifecycle | The player is a library (`run(Launch)`), game from a folder, a file or bytes (AXP1-C) |
 | 2026-12-01 | Architecture/Platform-Support | App folders (data, cache, temp) in the `platform` crate, settable by an Android or iOS host (AXP1-B) |
-| 2026-12-01 | Architecture/Platform-Support, Getting-Started/Build-and-Run | Android/iOS/ARM64 Linux compile gate; no Luau code generator on iOS (AXP1-A) |
 
 Keep the five newest rows here; the full list is [Documentation history](Changelog/Documentation-History.md).
