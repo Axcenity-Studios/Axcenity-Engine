@@ -14,6 +14,8 @@ Every change to this wiki, newest first: one line each. Keep the five newest als
 |---|---|---|---|
 | 2026-12-01 | Development/Testing-Strategy | QA-029 fixed and off the known-failures list: the relay retries when its TCP port is taken; net tests answer LAN searches on OS-picked ports (R22.6) | Claude |
 | 2026-12-01 | Development/Testing-Strategy | Known test failures listed in the repo (`docs/development/known-test-failures.md`), load-only ones retried by nextest (EA08-4) | Claude |
+| 2026-12-01 | Development/Testing-Strategy | `AXCENITY_REQUIRE_GPU=1` (set by the platform checks) makes GPU tests fail instead of skipping without an adapter (EA08-3) | Claude |
+| 2026-12-01 | Development/Debugging | Crash reports with backtraces for the editor, server and player; a lost GPU device is logged (EA08-7) | Claude |
 | 2026-12-01 | Engine-Systems/Networking | Protocol 18: RemoteFunction questions capped at 32 a player (flagged past it), `InvokeClient` gives up after `InvokeTimeout` or when the player leaves (EA07-5) | Claude |
 | 2026-12-01 | Engine-Systems/Networking | Randomized-input tests for every `net` decoder (R21.20, EA08-10) | Claude |
 | 2026-12-01 | Reference/File-Formats | World files: references say which of several same-named siblings they mean (`["Part", 2]`), world format 3 (R21.11) | Claude |
