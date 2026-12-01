@@ -73,7 +73,7 @@ struct RayGi {
     // traced are near ones (traced more often).
     counts: vec4<u32>,
     // x: how much of what a far probe had is kept (0 to 1), y: how far rays
-    // reach in studs, z: how far a hit's shadow rays start off it, w: how
+    // reach in units, z: how far a hit's shadow rays start off it, w: how
     // much of what a near probe had is kept.
     settings: vec4<f32>,
     // x: probes relit after the traced, y: how many of them are near ones,

@@ -472,7 +472,7 @@ impl ScatterPane {
                         .range(DENSITY_RANGE.0..=DENSITY_RANGE.1)
                         .speed(0.1)
                         .max_decimals(1)
-                        .suffix(" per 100 studs²"),
+                        .suffix(" per 100 units²"),
                 );
                 ui.end_row();
                 field(ui, "Spacing").on_hover_text(
@@ -668,7 +668,7 @@ impl ScatterPane {
                         .range(DECAL_DENSITY_RANGE.0..=DECAL_DENSITY_RANGE.1)
                         .speed(0.05)
                         .max_decimals(2)
-                        .suffix(" per 100 studs²"),
+                        .suffix(" per 100 units²"),
                 );
                 ui.end_row();
                 field(ui, "Spacing").on_hover_text(

@@ -91,7 +91,7 @@ struct Move {
 @group(0) @binding(7) var<storage, read> skin_corners: array<SkinCorner>;
 @group(0) @binding(8) var<storage, read> moves: array<Move>;
 
-// Fixed-point steps a unit (2^20): about a micrometre at a stud's scale,
+// Fixed-point steps a unit (2^20): about a micrometre at a unit's scale,
 // with room for ±2048 units of summed moves.
 const FIXED: f32 = 1048576.0;
 // No one weight × move counts past this, so the sums can't wrap.

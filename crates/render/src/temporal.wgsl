@@ -350,7 +350,7 @@ fn fs_tile_max(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32>
 }
 
 // How far in front of the camera the prepass's surface at `pixel` is, in
-// studs (the far plane for the sky).
+// units (the far plane for the sky).
 fn distance_at(pixel: vec2<i32>) -> f32 {
     let depth = textureLoad(depth_texture, pixel, 0);
     let near = temporal.settings.z;
@@ -358,7 +358,7 @@ fn distance_at(pixel: vec2<i32>) -> f32 {
     return near * far / max(far - depth * (far - near), 1e-6);
 }
 
-// 1 when a surface at `a` studs is in front of one at `b`, fading to 0 as it
+// 1 when a surface at `a` units is in front of one at `b`, fading to 0 as it
 // falls behind.
 fn in_front(a: f32, b: f32) -> f32 {
     return saturate(1.0 - (a - b) / max(0.05 * b, 0.1));
