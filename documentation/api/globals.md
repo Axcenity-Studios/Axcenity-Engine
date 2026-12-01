@@ -42,3 +42,11 @@ require(module: Instance): any
 
 Runs a ModuleScript (a `.module.lua` file, such as `require(game.SharedStorage.Utils)`) the first time, and returns what it returned. Later calls on the same side return the same value.
 
+## warn
+
+```luau
+warn(...: any): ()
+```
+
+Writes its values to the Output as `print` does, but as a warning (amber), after the script and line that called it: `warn("low on ammo")` in line 3 of `scripts/Gun.server.lua` writes `scripts/Gun.server.lua:3: low on ammo`.
+
