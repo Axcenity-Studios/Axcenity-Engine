@@ -49,7 +49,7 @@ How strongly ambient occlusion darkens the ambient and sky light in corners and 
 #### SkyTopColor
 
 ```luau
-Lighting.SkyTopColor: Color3
+Lighting.SkyTopColor: Color
 ```
 
 The sky's color straight up.
@@ -57,7 +57,7 @@ The sky's color straight up.
 #### SkyHorizonColor
 
 ```luau
-Lighting.SkyHorizonColor: Color3
+Lighting.SkyHorizonColor: Color
 ```
 
 The sky's color at the horizon.
@@ -65,7 +65,7 @@ The sky's color at the horizon.
 #### GroundColor
 
 ```luau
-Lighting.GroundColor: Color3
+Lighting.GroundColor: Color
 ```
 
 The color of the ground below the horizon, as the sky and reflections see it.
@@ -89,7 +89,7 @@ A picture of the whole sky, such as "assets/sky/noon.hdr", shown behind the worl
 #### FogColor
 
 ```luau
-Lighting.FogColor: Color3
+Lighting.FogColor: Color
 ```
 
 The color far things fade into with distance fog (FogStart to FogEnd). Not used while Lighting has an Atmosphere, whose fog takes the sky's color.
