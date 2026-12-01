@@ -247,6 +247,14 @@ impl Play {
         &mut self.devices[0]
     }
 
+    /// The project's Shield policy (`shield.json`, ADR-0057) for the
+    /// server device, whose budgets and kicks the clients are held to.
+    pub fn set_shield_policy(&mut self, policy: axcenity_net::shield::Policy) {
+        let network = &mut self.devices[0].network;
+        network.set_hosting_kind(axcenity_net::shield::Hosting::EditorPlay);
+        network.set_shield_policy(policy);
+    }
+
     /// Client `n`'s device (0 is the server's).
     #[cfg(test)]
     pub fn device(&self, n: usize) -> Option<&Session> {

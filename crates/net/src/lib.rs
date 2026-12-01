@@ -40,11 +40,15 @@ mod replay;
 mod replicate;
 mod secure;
 mod session;
+mod shield_rules;
 pub mod streaming;
 mod terrain_sync;
 mod transport;
 mod wire;
 
+/// Axcenity Shield (ADR-0057), for hosts: the policy they load and the
+/// evidence they show.
+pub use axcenity_shield as shield;
 pub use discovery::{HostInfo, LanAnswerer, LanSearch, SEARCH_TIME};
 pub use face_sync::{LIP_SYNC_DRIFT, WireExpression, WireFace, WireFaceLayer, WireLipSync};
 pub use game::{Network, PeerStats, ScriptCode};

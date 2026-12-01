@@ -38,18 +38,15 @@ use crate::transport::{Client, Conditions, LinkStats, Server};
 use crate::wire::{WireKind, WireMessage};
 use crate::{DEFAULT_PORT, DISCOVERY_PORT};
 use axcenity_relay::protocol::{display_code, normalize_code};
+use axcenity_shield::{
+    Action, Hosting, Identity, Moment, PlayerRef, Policy, SessionRef, Shield, Transport,
+};
 
 mod steam_lobby;
 
 /// Netcode takes this many connections beyond `MaxPlayers`, so a player
 /// who finds the game full is told so by the handshake.
 const SPARE_CONNECTIONS: usize = 4;
-
-/// A player flagged this many times in a minute is kicked, unless the host
-/// says otherwise (`Network::set_kick_flags`; MP3). A game client is never
-/// flagged; a device sending junk as fast as it can is flagged about once a
-/// second for each rule it breaks.
-pub const KICK_FLAGS: usize = 5;
 
 /// How long a device that lost its connection tries to rejoin, in seconds
 /// (multiplayer readiness MP2).
@@ -234,14 +231,13 @@ pub struct Network {
     rejoins: u64,
     /// Times this device's world became the server's (joins and rejoins).
     follows: u64,
-    /// Hosting: when each player was flagged in the last minute, by the
-    /// network clock (MP3).
-    flags: BTreeMap<u32, Vec<f64>>,
     /// Hosting: every flag so far.
     flag_count: u64,
-    /// Hosting: a player flagged this many times in a minute is kicked;
-    /// 0 never.
-    kick_flags: usize,
+    /// Hosting: Axcenity Shield (ADR-0057): the game's security policy,
+    /// the evidence of every flag, and when flags become a kick.
+    shield: Shield,
+    /// Who runs this host's server, for Shield's sessions.
+    hosting_kind: Hosting,
 }
 
 impl Network {
@@ -325,9 +321,9 @@ impl Network {
             rejoin_seconds: REJOIN_SECONDS,
             rejoins: 0,
             follows: 0,
-            flags: BTreeMap::new(),
             flag_count: 0,
-            kick_flags: KICK_FLAGS,
+            shield: Shield::default(),
+            hosting_kind: Hosting::Listen,
         }
     }
 
@@ -493,9 +489,59 @@ impl Network {
     }
 
     /// Hosting: kick a player flagged `flags` times in a minute; 0 never
-    /// kicks (scripts still hear `Players.PlayerFlagged`).
+    /// kicks (scripts still hear `Players.PlayerFlagged`). The game's
+    /// Shield policy says 5 unless its `shield.json` changes it (MP3's
+    /// number: a game client is never flagged; a device sending junk as
+    /// fast as it can is flagged about once a second for each rule it
+    /// breaks).
     pub fn set_kick_flags(&mut self, flags: usize) {
-        self.kick_flags = flags;
+        self.shield.policy_mut().enforcement.kick_after_flags =
+            u32::try_from(flags).unwrap_or(u32::MAX);
+    }
+
+    /// Hosting: the game's Shield policy (its `shield.json`; ADR-0057),
+    /// from now on. Set it before `--kick-flags` and the like, which
+    /// change it.
+    pub fn set_shield_policy(&mut self, policy: Policy) {
+        for line in policy.unenforced() {
+            self.log.push(format!(
+                "warning: Shield's {} profile asks for {line}, which this version doesn't do yet.",
+                policy.profile
+            ));
+        }
+        self.shield.set_policy(policy);
+        if let Session::Hosting(host) = &mut self.session {
+            host.set_budgets(self.shield.policy().network);
+        }
+    }
+
+    /// Who runs this host: a dedicated server, a player or the editor's
+    /// Play (a listen server unless said).
+    pub fn set_hosting_kind(&mut self, hosting: Hosting) {
+        self.hosting_kind = hosting;
+        if self.is_hosting() {
+            let mut session = self.shield.session().clone();
+            session.hosting = hosting;
+            self.shield.set_session(session);
+        }
+    }
+
+    /// Axcenity Shield: the policy, the evidence recorded and the session.
+    pub fn shield(&self) -> &Shield {
+        &self.shield
+    }
+
+    pub fn shield_mut(&mut self) -> &mut Shield {
+        &mut self.shield
+    }
+
+    /// A hosting session starts: the host takes the game's budgets, and
+    /// Shield's evidence names the session.
+    fn start_shield_session(&mut self, host: &mut Host, transport: Transport) {
+        host.set_budgets(self.shield.policy().network);
+        let id = format!("{:016x}", crate::session::fresh_session_id());
+        self.shield
+            .set_session(SessionRef::new(&id, self.hosting_kind, transport));
     }
 
     /// Hosting: how many times players were flagged since hosting began.
@@ -789,6 +835,12 @@ impl Network {
             },
         );
         host.set_key_folder(self.data_folder.as_deref());
+        let transport = if fingerprint.is_some() {
+            Transport::Secured
+        } else {
+            Transport::Unsecured
+        };
+        self.start_shield_session(&mut host, transport);
         self.session = Session::Hosting(Box::new(host));
         let answerer = self
             .lan_discovery
@@ -858,6 +910,7 @@ impl Network {
             },
         );
         host.set_key_folder(self.data_folder.as_deref());
+        self.start_shield_session(&mut host, Transport::Steam);
         self.session = Session::Hosting(Box::new(host));
         self.lan_address = None;
         self.log.push(format!(
@@ -1250,6 +1303,7 @@ impl Network {
             },
         );
         let client = host.server_mut().connect_loopback();
+        self.start_shield_session(&mut host, Transport::Loopback);
         self.session = Session::Hosting(Box::new(host));
         client
     }
@@ -1890,6 +1944,7 @@ impl Network {
             }
             SessionEvent::Left(id) => {
                 self.need_snapshot.remove(&id);
+                self.shield.forget_player(id);
                 self.streams.remove(id);
                 if let Some(player) = self.players.remove(&id) {
                     if self.is_hosting() {
@@ -2370,22 +2425,44 @@ impl Network {
         self.log.push(format!(
             "warning: {name} was flagged: their device {reason}"
         ));
-        let now = self.clock;
-        let times = self.flags.entry(from).or_default();
-        times.retain(|&at| now - at < 60.0);
-        times.push(now);
-        let count = times.len();
+        let who = PlayerRef {
+            connection: from,
+            user_id: world
+                .get(player)
+                .and_then(|p| p.property("UserId"))
+                .and_then(Value::as_number)
+                .map_or(0, |id| id as u64),
+            name: name.clone(),
+            identity: match &self.session {
+                Session::Hosting(host) => host.identity_of(from),
+                _ => Identity::Unverified,
+            },
+        };
+        let action = self
+            .shield
+            .report(self.moment(), &who, crate::shield_rules::finding(reason));
         scripts.fire_player_flagged(world, player, reason);
-        if self.kick_flags > 0
-            && count >= self.kick_flags
+        if let Some(Action::Kick { count, .. }) = action
             && let Session::Hosting(host) = &mut self.session
         {
-            self.flags.remove(&from);
             let why = format!("Your device {reason}.");
             self.log.push(format!(
                 "Kicked {name}: flagged {count} times in a minute ({reason})"
             ));
             host.kick(from, &why);
+        }
+    }
+
+    /// Now, for Shield: the network clock and the wall clock.
+    fn moment(&self) -> Moment {
+        let unix_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |since| {
+                u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
+            });
+        Moment {
+            game_seconds: self.clock,
+            unix_ms,
         }
     }
 

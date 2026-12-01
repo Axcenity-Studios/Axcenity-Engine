@@ -109,7 +109,8 @@ struct Arguments {
     bench_report: Option<PathBuf>,
     /// `--max-players <n>`: instead of the game's `Players.MaxPlayers`.
     max_players: Option<u32>,
-    /// `--kick-flags <n>`: instead of `net::KICK_FLAGS`.
+    /// `--kick-flags <n>`: instead of the game's Shield policy's
+    /// `kick_after_flags` (5 unless its `shield.json` says otherwise).
     kick_flags: Option<usize>,
     /// `--stats <seconds>`: how often to print the server's numbers.
     stats: Option<f64>,
@@ -494,6 +495,22 @@ fn main() -> Result<()> {
         version: project.manifest.version.clone(),
     };
     let mut network = Network::new(game_info.clone());
+    network.set_hosting_kind(axcenity_net::shield::Hosting::Dedicated);
+    // The game's Shield policy (`shield.json`, ADR-0057): a file that
+    // doesn't read stops the server, since running with the Standard
+    // profile instead could quietly weaken a game.
+    let policy = axcenity_net::shield::Policy::load(&project.folder)
+        .map_err(|err| anyhow::anyhow!("{err}"))?;
+    if policy != axcenity_net::shield::Policy::standard() {
+        output::server(
+            Level::Info,
+            &format!(
+                "Shield: the game's {} profile (shield.json)",
+                policy.profile
+            ),
+        );
+    }
+    network.set_shield_policy(policy);
     if let Some(flags) = arguments.kick_flags {
         network.set_kick_flags(flags);
     }
