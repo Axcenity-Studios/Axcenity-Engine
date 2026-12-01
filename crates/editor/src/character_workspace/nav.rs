@@ -1,7 +1,8 @@
 //! The navigation down the left (brief §3.1, the lead's DIS-06): the
 //! categories in the brief's order and, from the Detailed level, the open
 //! category's features (the manifest's `features`: Shoulders, Waist, Hips…;
-//! Eyes, Nose, Jaw…; a manifest without them lists its groups instead).
+//! Eyes, Nose, Jaw…), with its groups that aren't one (the human base's
+//! Frame, Build and Proportions before its body's features).
 //! Each shows how many of its values differ from the default.
 
 use axcenity_avatar::{BaseManifest, Description, Library};
@@ -63,19 +64,30 @@ pub(super) fn features(
     if level == Level::Quick {
         return Vec::new();
     }
-    let mut entries: Vec<(&str, &str)> = base
+    // The category's groups in order, each as the feature of the same ID
+    // where there is one, then any feature that is no group.
+    let features: Vec<_> = base
         .features
         .iter()
         .filter(|feature| feature.category == data)
-        .map(|feature| (feature.id.as_str(), feature.label.as_str()))
         .collect();
-    if entries.is_empty() {
-        entries = base
-            .groups
-            .iter()
-            .filter(|group| group.category == data)
-            .map(|group| (group.id.as_str(), group.label.as_str()))
-            .collect();
+    let mut entries: Vec<(&str, &str)> = base
+        .groups
+        .iter()
+        .filter(|group| group.category == data)
+        .map(|group| {
+            features
+                .iter()
+                .find(|feature| feature.id == group.id)
+                .map_or((group.id.as_str(), group.label.as_str()), |feature| {
+                    (feature.id.as_str(), feature.label.as_str())
+                })
+        })
+        .collect();
+    for feature in &features {
+        if !entries.iter().any(|(id, _)| *id == feature.id) {
+            entries.push((feature.id.as_str(), feature.label.as_str()));
+        }
     }
     entries
         .into_iter()

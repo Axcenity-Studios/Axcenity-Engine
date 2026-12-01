@@ -317,7 +317,8 @@ fn vs_grass(@builtin(vertex_index) vertex: u32, @builtin(instance_index) instanc
     out.base_color = vec4<f32>(blade.root_color, 1.0);
     // The blade's colour here, from its root's to its tip's.
     out.emissive = mix(blade.root_color, blade.tip_color, pow(t, 0.8));
-    out.surface = vec3<f32>(0.0, blade.roughness, blade.dryness);
+    // x: 1 for a far tuft's shape, which `fs_grass` lights more cheaply.
+    out.surface = vec3<f32>(select(0.0, 1.0, far), blade.roughness, blade.dryness);
     out.uv = vec2<f32>(side, t);
     out.tangent = vec4<f32>(along, 1.0);
     out.fade = 1.0;
@@ -350,10 +351,25 @@ fn fs_grass(in: VertexOut, @builtin(front_facing) front: bool) -> @location(0) v
     let occlusion = pow(screen, LEAF_SCREEN_OCCLUSION) * clamp(in.foliage.x, 0.0, 1.0);
     // Dry blades let less light through.
     let through = grass_field.look.w * (1.0 - 0.6 * in.surface.z);
+    // Near tufts are `solid`: the screen-space searches a solid surface
+    // makes (contact shadows, the bent sky normal, reflections' sky) darken
+    // the deep gaps between blades, which roots near grass in the ground.
+    // Far tufts (each picks its own distance, so there's no line) skip
+    // them: there the gaps are smaller than a pixel and the searches' steps
+    // were a third of the grass's scene-pass time.
+    let solid = in.surface.x < 0.5;
     let color = lit_leaf(in, shaded, geometric, 0.0, clamp(in.surface.y, 0.04, 1.0), occlusion,
-        vec3<f32>(0.04), true, through, false);
+        vec3<f32>(0.04), solid, through, false);
     let seen = fogged(frame.fog, frame.camera_position.xyz, in.world_position, color);
     return vec4<f32>(seen, 1.0);
+}
+
+// The scene pass's depth alone, drawn before its colour where the
+// scene's depth didn't start from the prepass's (renderer/grass.rs): no
+// colour is written.
+@fragment
+fn fs_grass_depth() -> @location(0) vec4<f32> {
+    return vec4<f32>(0.0);
 }
 
 // The depth and normal prepass: marked as a leaf's pixel, so ambient

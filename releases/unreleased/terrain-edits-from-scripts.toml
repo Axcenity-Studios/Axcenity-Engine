@@ -1,0 +1,12 @@
+category = "breaking"
+subsystem = "networking"
+title = "Scripts can shape the terrain in a running game, and every player sees it"
+details = "A server Script can now raise, lower, smooth or flatten the ground, paint it, cut or fill holes, set or remove water, add or remove painted plants and apply a TerrainPath (Terrain:Raise, Lower, Smooth, Flatten, PaintMaterial, ErasePaint, CutHole, FillHole, SetWater, RemoveWater, AddFoliage, RemoveFoliage and TerrainPath:Apply), one stroke of the Terrain Studio's brush each. The changed patches of ground go to every player, and a player who joins later gets them too. This changes the network protocol (16 to 17): a game hosted with this Axcenity can't be joined from an older one, or the other way round, so host and players need the same version."
+features = ["terrain.studio", "scripting.scripts", "networking.multiplayer"]
+fixes = []
+introduces_issues = []
+prs = [530]
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"

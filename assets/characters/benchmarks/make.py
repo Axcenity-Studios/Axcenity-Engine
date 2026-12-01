@@ -87,6 +87,15 @@ def sided(differences):
     return out
 
 
+def both(values):
+    """The same value on each side of each pair."""
+    out = {}
+    for name, value in values.items():
+        out[f"{name}_left"] = value
+        out[f"{name}_right"] = value
+    return out
+
+
 CAST = {}
 
 # Bases whose neutral face is the cast's average: `face-neutral` was the
@@ -121,6 +130,13 @@ CAST["axcenity/human"] = {
     "elder": {"age": 0.9, "fat": -0.3, "skin": 0},
     "elder-light": {"age": 1.0, "skin": 1},
     "bodysuit": {"skin": 4},
+    # The body's own sliders past its build (`body.py`; Paul, 2026-11-30),
+    # so the gate wears the clothes over them.
+    "curvy": {"bust_size": 0.6, "hip_curve": 0.6, "seat": 0.6, "waist": -0.4, "belly": 0.3,
+              **both({"thigh_fat": 0.4, "upper_arm_fat": 0.3})},
+    "brawny": {"chest_muscle": 0.8, "back_muscle": 0.6, "torso_taper": 0.5,
+               **both({"upper_arm_muscle": 0.7, "shoulder_muscle": 0.6, "forearm_muscle": 0.6,
+                       "thigh_muscle": 0.6, "calf_muscle": 0.6})},
 }
 # Bases whose face parameters aren't each given a file at both ends: the
 # human base's 149 are MakeHuman's own list, held by the library's random
