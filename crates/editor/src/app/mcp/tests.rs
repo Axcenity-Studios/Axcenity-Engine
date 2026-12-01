@@ -719,7 +719,7 @@ fn script_read_lists_scripts_and_shows_numbered_lines() {
             .starts_with("scripts/pad.server.lua · "),
         "{part}"
     );
-    assert_eq!(lines.next(), Some("5| local pad = workspace.Pad"));
+    assert_eq!(lines.next(), Some("5| local pad = world.Pad"));
     assert_eq!(lines.next(), Some("6| local colors = {"));
     assert_eq!(lines.next(), None);
     // Its object names it too.

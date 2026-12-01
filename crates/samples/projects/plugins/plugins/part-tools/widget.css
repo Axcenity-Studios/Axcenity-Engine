@@ -1,5 +1,5 @@
 /* Styles the Part Tools tab. Edit and save: the tab restyles. */
-ScreenGui {
+Screen {
     --accent: #3b82f6;
 }
 
