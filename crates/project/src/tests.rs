@@ -299,7 +299,10 @@ fn every_template_makes_a_project_that_loads_cleanly() {
                     .world
                     .find_first_child(project.world.workspace(), "Ground")
                     .unwrap();
-                assert!(project.world.is_locked(plate), "a new ground plate is locked");
+                assert!(
+                    project.world.is_locked(plate),
+                    "a new ground plate is locked"
+                );
             }
             // The genre templates' own tests are `axcenity-testing`'s
             // `templates` tests; here, what they all have.
