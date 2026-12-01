@@ -374,7 +374,7 @@ void AHomesteadBench::Set(const FString& Settings)
 			}
 			else
 			{
-				Missing.AddUnique(TEXT("showflag.PathTracing"));
+				Missing.AddUnique(FString(TEXT("showflag.PathTracing")));
 			}
 		}
 		else if (Name == TEXT("aa")) { Console(TEXT("r.AntiAliasingMethod"), V == 2.f ? 4.f : V == 1.f ? 2.f : 0.f); }
