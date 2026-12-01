@@ -992,6 +992,9 @@ impl Session {
         for err in update.errors {
             output.error(format!("Audio: {err}"));
         }
+        for warning in update.warnings {
+            output.warning(format!("Audio: {warning}"));
+        }
         if !update.ended.is_empty() {
             self.sim
                 .scripts
