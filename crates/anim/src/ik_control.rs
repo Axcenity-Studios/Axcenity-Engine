@@ -266,7 +266,7 @@ fn local_frame(instance: &axcenity_core::Instance) -> Option<Frame> {
 }
 
 /// The bone an IKControl names: by its path, its name, or its name without
-/// a namespace, so `Head` finds `mixamorig:Head`.
+/// a namespace, so `Head` finds `rig:Head`.
 fn bone_named(rig: &Rig, paths: &[String], name: &str) -> Option<usize> {
     if name.is_empty() {
         return None;

@@ -36,7 +36,7 @@ If false, the pose goes back to the plain animation over SmoothTime.
 IKControl.EndEffector: string
 ```
 
-The bone that reaches or faces the Target, by its name or path, such as `"Head"` (which finds `mixamorig:Head`).
+The bone that reaches or faces the Target, by its name or path, such as `"Head"` (which finds `rig:Head`).
 
 #### ChainRoot
 

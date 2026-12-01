@@ -6,16 +6,17 @@
 local dummy = world.Dummy
 local ragdoll = dummy.Ragdoll
 
--- How hard the head is pushed: the head weighs about 0.06 (its capsule's
--- volume at Plastic's density), so this sends it back at about 35 units a
+-- How hard the head is pushed: the head weighs about 0.1 (its capsule's
+-- volume at a density of 1), so this sends it back at about 20 units a
 -- second.
 local PUSH = 2
 
 while true do
     task.wait(2)
     ragdoll.Enabled = true
-    -- The Dummy faces its LookVector, so the push is the other way.
-    ragdoll:ApplyImpulse("Head", -dummy.Transform.LookVector * PUSH)
+    -- The default humanoid's front is its file's +Z, so the Dummy faces
+    -- away from its LookVector and the push goes along it.
+    ragdoll:ApplyImpulse("Head", dummy.Transform.LookVector * PUSH)
     task.wait(3)
     ragdoll.Enabled = false
 end

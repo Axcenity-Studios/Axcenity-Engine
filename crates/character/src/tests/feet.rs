@@ -10,7 +10,7 @@ use glam::{Quat, Vec3};
 use super::{FRAME, solid};
 use crate::{Controllers, MoveInput, foot_ground};
 
-const MODEL: &str = "assets/models/Walking/Walking.fbx";
+const MODEL: &str = "assets/models/Humanoid/Humanoid.glb";
 const HEIGHT: f32 = 3.78;
 
 fn assets() -> Assets {
@@ -23,7 +23,7 @@ fn character(world: &mut World, feet: Vector3, placement: bool) -> InstanceId {
     let part = world.create(ClassName::MeshPart).unwrap();
     for (name, value) in [
         ("MeshId", Value::String(MODEL.into())),
-        ("Size", Value::Vector3(Vector3::new(3.89, HEIGHT, 0.72))),
+        ("Size", Value::Vector3(Vector3::new(2.88, HEIGHT, 0.69))),
         (
             "Position",
             Value::Vector3(Vector3::new(feet.x, feet.y + HEIGHT * 0.5, feet.z)),
@@ -48,7 +48,7 @@ fn rig_of(assets: &Assets) -> std::sync::Arc<Rig> {
 }
 
 fn bone(rig: &Rig, name: &str) -> usize {
-    rig.bone(&format!("mixamorig:{name}")).unwrap()
+    rig.bone(name).unwrap()
 }
 
 /// Where each of these bones is in the world, as `animators` posed `part`.
@@ -152,14 +152,14 @@ fn a_character_standing_on_stairs_has_both_feet_on_a_step_with_no_knee_bending_b
             &animators,
             &rig,
             part,
-            bone(&rig, &format!("{side}UpLeg")),
+            bone(&rig, &format!("{side}UpperLeg")),
         );
         let knee = joint(
             &world,
             &animators,
             &rig,
             part,
-            bone(&rig, &format!("{side}Leg")),
+            bone(&rig, &format!("{side}LowerLeg")),
         );
         let ankle = joint(&world, &animators, &rig, part, foot);
         let line = (ankle - top).normalize();

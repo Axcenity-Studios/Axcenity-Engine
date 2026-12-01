@@ -691,7 +691,7 @@ FBX import reads the **skeleton** (every bone a skin uses, with its parents, plu
 
 ### Acceptance criteria
 
-- [x] An animated FBX (Blender or Mixamo-style rig) imports with its model, skeleton and every take, and the dialog shows them.
+- [x] An animated FBX (a Blender or other humanoid rig) imports with its model, skeleton and every take, and the dialog shows them.
 - [x] Splitting a take into clips by frame range writes one readable clip file each, and a controller with a state per clip.
 - [x] Pressing Play animates the imported character in its default state, in the editor and the player, and `animator:Play("Walk")` switches it.
 - [x] A rigidly animated model (no skin, animated objects) plays too, and a skinned model without an Animator still shows its bind pose.

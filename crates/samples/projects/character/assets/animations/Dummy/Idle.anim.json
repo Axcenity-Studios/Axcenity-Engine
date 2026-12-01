@@ -3,10 +3,10 @@
   "duration": 1.0,
   "loop": true,
   "link": {
-    "source": "assets/models/Walking/Walking.fbx",
-    "take": "mixamo.com",
-    "start": 0.5,
-    "end": 0.5
+    "source": "assets/models/Humanoid/HumanoidAnimations.glb",
+    "take": "Walk",
+    "start": 0.0,
+    "end": 0.0
   },
   "tracks": [],
   "events": []

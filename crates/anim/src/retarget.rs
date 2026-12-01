@@ -4,7 +4,7 @@
 //!
 //! Each skeleton's bones are matched to humanoid roles ([`roles`]): by a
 //! rig definition of the project's that fits it (`assets/rigs/*.rig.json`,
-//! its own bone map), else by name (Mixamo's `LeftForeArm`, Unreal's
+//! its own bone map), else by name (`LeftForeArm`, Unreal's
 //! `lowerarm_l`, Blender's `forearm.L`, 3ds Max's `Bip01 L Forearm` all
 //! become [`HumanBone::LeftLowerArm`]; fingers too, `LeftHandIndex1`,
 //! `index_01_l`, `f_index.01.L`). A retargeted take moves each role's bone by

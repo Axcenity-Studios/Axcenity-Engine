@@ -83,7 +83,7 @@ pub struct ClipFile {
 pub struct TakeLink {
     /// The model file the take is in, such as `assets/models/hero.fbx`.
     pub source: String,
-    /// The take's name in that file, such as `mixamo.com` or `Take 001`.
+    /// The take's name in that file, such as `Walk` or `Take 001`.
     pub take: String,
     /// Where the clip starts and ends in the take, in seconds.
     pub start: f64,

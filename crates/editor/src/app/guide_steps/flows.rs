@@ -321,10 +321,7 @@ fn rigging(flow: &FlowFn, nothing: &dyn Fn() -> Box<dyn Fn(&mut EditorApp)>) {
             );
             f.click_in("Add Humanoid", main_area());
             f.rest();
-            f.shot(
-                "bones",
-                &[In("Bones", main_area()), In("mixamorig:Hips", left())],
-            );
+            f.shot("bones", &[In("Bones", main_area()), In("Hips", left())]);
             f.scroll_until("Automatic Weights", pos2(250.0, 760.0), 4);
             f.shot("automatic-weights", &[Text("Automatic Weights")]);
             f.click("Automatic Weights");

@@ -1,5 +1,5 @@
 //! Imported clips you can see, tidier trees, and Open ▾'s **not used**: an
-//! imported FBX clip shows its take as read-only keys (exactly what
+//! imported model's clip shows its take as read-only keys (exactly what
 //! Convert to keys makes), its bone tree keeps its folds while switching
 //! clips, and clips and state machines nothing uses are marked.
 
@@ -13,10 +13,10 @@ use super::tests::{copy_of_example, example, part};
 use super::*;
 use crate::animation::{StudioAction, Subject};
 
-/// Imports the Mixamo walk from `events` with the dialog's choices
+/// Imports the walking character from `events` with the dialog's choices
 /// as they start. Returns the new MeshPart and its Animations' clips.
 fn import_walking(app: &mut EditorApp) -> (InstanceId, Vec<String>) {
-    app.import_model(&example("events").join("assets/models/Walking/Walking.fbx"));
+    app.import_model(&example("events").join("assets/models/Walking/Walking.glb"));
     let dialog = app.importing.take().expect("an animated file asks first");
     app.import_chosen(&dialog);
     let part = app.selected.expect("the new MeshPart is selected");
@@ -89,7 +89,7 @@ fn assert_same_poses(a: &[BoneTransform], b: &[BoneTransform], what: &str) {
 }
 
 #[test]
-fn an_imported_fbx_clip_shows_its_take_as_the_keys_convert_to_keys_makes_and_they_cant_change() {
+fn an_imported_model_clip_shows_its_take_as_the_keys_convert_to_keys_makes_and_they_cant_change() {
     let folder = copy_of_example("part", "imported-keys");
     let mut app = EditorApp::new(Some(&folder));
     let (walker, clips) = import_walking(&mut app);
@@ -112,7 +112,7 @@ fn an_imported_fbx_clip_shows_its_take_as_the_keys_convert_to_keys_makes_and_the
 
     // The whole take: one row per bone it moves, exactly Convert to keys'.
     let whole = converted_take_bones(&app, &mesh_id);
-    assert!(whole.len() > 20, "a Mixamo walk moves many bones");
+    assert!(whole.len() > 20, "a walk moves many bones");
     let shown = app.animation.imported_view(&app.assets).file.tracks.clone();
     assert_eq!(shown, whole);
 
@@ -200,7 +200,7 @@ fn an_imported_fbx_clip_shows_its_take_as_the_keys_convert_to_keys_makes_and_the
     {
         let (studio, assets, world) = (&mut app.animation, &app.assets, &app.world);
         studio.set_record(true);
-        studio.pick_bone(assets, world, "mixamorig:Spine");
+        studio.pick_bone(assets, world, "Spine");
         studio.set_playhead(duration * 0.5);
         let was = studio.preview_bones(assets, world);
         studio
@@ -229,13 +229,13 @@ fn a_bone_tree_stays_folded_as_it_was_when_switching_clips() {
     };
     open(&mut app, &clips[0]);
     let first = app.animation.shown_bones(&app.assets);
-    assert!(first.len() > 3, "three levels show to begin with");
+    assert_eq!(first.len(), 3, "three levels show to begin with: {first:?}");
     app.animation.fold_all_bones(&app.assets, true);
-    assert_eq!(app.animation.shown_bones(&app.assets), ["mixamorig:Hips"]);
+    assert_eq!(app.animation.shown_bones(&app.assets), ["AxcenityHuman"]);
 
     open(&mut app, other);
     open(&mut app, &clips[0]);
-    assert_eq!(app.animation.shown_bones(&app.assets), ["mixamorig:Hips"]);
+    assert_eq!(app.animation.shown_bones(&app.assets), ["AxcenityHuman"]);
     app.animation.fold_all_bones(&app.assets, false);
     let all = app.animation.shown_bones(&app.assets);
     assert!(all.len() > first.len());

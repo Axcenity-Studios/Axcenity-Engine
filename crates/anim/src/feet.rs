@@ -63,7 +63,7 @@ pub(crate) struct Legs {
 
 impl Legs {
     /// The bones of a two-legged skeleton, found by name (`LeftFoot`,
-    /// `mixamorig:RightFoot`, `foot.L`), or `None` without them.
+    /// `rig:RightFoot`, `foot.L`), or `None` without them.
     pub(crate) fn find(rig: &Rig) -> Option<Self> {
         let leg = |side: Side| {
             let foot = rig.bones.iter().position(|bone| {

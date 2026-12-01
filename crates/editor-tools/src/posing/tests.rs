@@ -493,31 +493,32 @@ fn shown(folds: &mut Folds, model: &str, rig: &Rig, keys: &[usize]) -> Vec<Strin
 }
 
 #[test]
-fn a_mixamo_rigs_bone_tree_folds_unfolds_and_collapses_to_its_root() {
+fn a_full_rigs_bone_tree_folds_unfolds_and_collapses_to_its_root() {
     let example = Path::new(env!("CARGO_MANIFEST_DIR")).join("../samples/projects/events");
-    let walking = "assets/models/Walking/Walking.fbx";
+    let walking = "assets/models/Walking/Walking.glb";
     let model = Assets::new(example).model_blocking(walking).unwrap();
     let rig = model.rig.as_deref().unwrap();
     let all = bone_rows(rig);
-    assert!(all.len() > 40, "a Mixamo rig has many bones");
+    assert!(all.len() > 40, "a full rig has many bones");
     let no_keys = vec![0; rig.bones.len()];
     let mut folds = Folds::default();
 
-    // It opens with three levels showing: Hips, Spine, LeftUpLeg… but
+    // It opens with three levels showing: the armature, Root, Hips… but
     // not what's under them.
     let rows = folds.rows(walking, rig, &no_keys);
     assert!(rows.iter().all(|row| row.depth < OPEN_LEVELS));
     assert!(rows.len() < all.len());
-    let spine = rig.bone("mixamorig:Spine").unwrap();
-    let spine1 = rig.bone("mixamorig:Spine1").unwrap();
-    let spine2 = rig.bone("mixamorig:Spine2").unwrap();
+    // Three bones down the middle: Root, Hips and Spine.
+    let spine = rig.bone("Root").unwrap();
+    let spine1 = rig.bone("Hips").unwrap();
+    let spine2 = rig.bone("Spine").unwrap();
     let row_of = |rows: &[TreeRow], bone| rows.iter().find(|row| row.bone == bone).cloned();
     assert_eq!(row_of(&rows, spine).unwrap().folded, Some(false));
     assert_eq!(row_of(&rows, spine1).unwrap().folded, Some(true));
     assert!(row_of(&rows, spine2).is_none());
 
-    // Unfolding Spine1 shows Spine2 (folded, as it's below the third
-    // level); folding Spine hides both.
+    // Unfolding Hips shows Spine (folded, as it's below the third
+    // level); folding Root hides both.
     folds.toggle(walking, rig, spine1);
     let rows = folds.rows(walking, rig, &no_keys);
     assert_eq!(row_of(&rows, spine2).unwrap().folded, Some(true));
@@ -526,23 +527,20 @@ fn a_mixamo_rigs_bone_tree_folds_unfolds_and_collapses_to_its_root() {
     assert!(row_of(&rows, spine1).is_none() && row_of(&rows, spine2).is_none());
     // A folded bone shows a dot when a bone under it has keys.
     let mut keys = no_keys.clone();
-    keys[rig.bone("mixamorig:Head").unwrap()] = 3;
+    keys[rig.bone("Head").unwrap()] = 3;
     assert!(
         row_of(&folds.rows(walking, rig, &keys), spine)
             .unwrap()
             .hidden_keys
     );
-    // Unfolding Spine again brings Spine1 back as it was: unfolded.
+    // Unfolding Root again brings Hips back as it was: unfolded.
     folds.toggle(walking, rig, spine);
     let rows = folds.rows(walking, rig, &no_keys);
     assert_eq!(row_of(&rows, spine1).unwrap().folded, Some(false));
 
     // Collapse all leaves only the root; Expand all shows every bone.
     folds.collapse_all(walking, rig);
-    assert_eq!(
-        shown(&mut folds, walking, rig, &no_keys),
-        ["mixamorig:Hips"]
-    );
+    assert_eq!(shown(&mut folds, walking, rig, &no_keys), ["AxcenityHuman"]);
     folds.expand_all(walking, rig);
     assert_eq!(folds.rows(walking, rig, &no_keys).len(), all.len());
 
@@ -557,21 +555,24 @@ fn a_mixamo_rigs_bone_tree_folds_unfolds_and_collapses_to_its_root() {
     );
 }
 
-fn mixamo() -> Arc<Model> {
+fn humanoid() -> Arc<Model> {
     let example = Path::new(env!("CARGO_MANIFEST_DIR")).join("../samples/projects/events");
     Assets::new(example)
-        .model_blocking("assets/models/Walking/Walking.fbx")
+        .model_blocking("assets/models/Walking/Walking.glb")
         .unwrap()
 }
 
 /// How far each named bone's joint is from its named parent's, in the
-/// rig's file space.
+/// rig's file space (0 for a root, which moves freely).
 fn bone_lengths(rig: &Rig, pose: &[BoneTransform]) -> Vec<f32> {
     let joints = ik::joint_positions(rig, pose);
     named_parents(rig)
         .iter()
         .enumerate()
-        .map(|(bone, parent)| parent.map_or(0.0, |p| joints[p].distance(joints[bone])))
+        .map(|(bone, parent)| match parent {
+            Some(p) if !super::is_root(rig, bone) => joints[*p].distance(joints[bone]),
+            _ => 0.0,
+        })
         .collect()
 }
 
@@ -597,12 +598,12 @@ fn with(pose: &[BoneTransform], bones: &[(usize, BoneTransform)]) -> Vec<BoneTra
 
 #[test]
 fn dragging_a_hand_moves_it_to_the_mouse_turning_the_arms_two_bones() {
-    let model = mixamo();
+    let model = humanoid();
     let rig = model.rig.as_ref().unwrap();
     let mut world = World::new();
     let part = part(&mut world, &model);
-    let bone = |name: &str| rig.bone(&format!("mixamorig:{name}")).unwrap();
-    let (hand, forearm, arm) = (bone("LeftHand"), bone("LeftForeArm"), bone("LeftArm"));
+    let bone = |name: &str| rig.bone(name).unwrap();
+    let (hand, forearm, arm) = (bone("LeftHand"), bone("LeftLowerArm"), bone("LeftUpperArm"));
     // The rest pose's arm is straight, so the hand can only go further
     // off; bend the elbow first.
     let mut pose = rig.rest_pose();
@@ -710,15 +711,15 @@ fn dragging_a_hand_moves_it_to_the_mouse_turning_the_arms_two_bones() {
 
 #[test]
 fn chain_one_to_four_turns_that_many_bones_above_the_hand() {
-    let model = mixamo();
+    let model = humanoid();
     let rig = model.rig.as_ref().unwrap();
     let mut world = World::new();
     let part = part(&mut world, &model);
     let pose = rig.rest_pose();
     let skeleton = Skeleton::on(&world, part, rig, &pose, &[]).unwrap();
-    let bone = |name: &str| rig.bone(&format!("mixamorig:{name}")).unwrap();
+    let bone = |name: &str| rig.bone(name).unwrap();
     let hand = bone("LeftHand");
-    let above = ["LeftForeArm", "LeftArm", "LeftShoulder", "Spine2"].map(bone);
+    let above = ["LeftLowerArm", "LeftUpperArm", "LeftShoulder", "UpperChest"].map(bone);
     let target = skeleton.joints()[hand] + Vec3::new(0.1, 0.15, 0.1) * model.size[1];
     for chain in CHAIN_LENGTHS {
         let posed = skeleton.pose_with(Posing::Reach(hand, target), chain, &Pins::new());
@@ -731,17 +732,21 @@ fn chain_one_to_four_turns_that_many_bones_above_the_hand() {
 
 #[test]
 fn with_both_feet_pinned_moving_the_hips_down_bends_the_knees_forward_and_the_feet_stay() {
-    let model = mixamo();
+    let model = humanoid();
     let rig = model.rig.as_ref().unwrap();
     let mut world = World::new();
     let part = part(&mut world, &model);
     let pose = rig.rest_pose();
     let skeleton = Skeleton::on(&world, part, rig, &pose, &[]).unwrap();
-    let bone = |name: &str| rig.bone(&format!("mixamorig:{name}")).unwrap();
+    let bone = |name: &str| rig.bone(name).unwrap();
     let hips = bone("Hips");
     let legs = [
-        (bone("LeftUpLeg"), bone("LeftLeg"), bone("LeftFoot")),
-        (bone("RightUpLeg"), bone("RightLeg"), bone("RightFoot")),
+        (bone("LeftUpperLeg"), bone("LeftLowerLeg"), bone("LeftFoot")),
+        (
+            bone("RightUpperLeg"),
+            bone("RightLowerLeg"),
+            bone("RightFoot"),
+        ),
     ];
     let mut poser = Poser {
         selected: Some(hips),
@@ -797,7 +802,7 @@ fn with_both_feet_pinned_moving_the_hips_down_bends_the_knees_forward_and_the_fe
     let posed = poser.pose(&skeleton, up, &settings);
     assert_eq!(posed.slipped, [legs[0].2, legs[1].2]);
     let message = slipped_message(rig, &posed.slipped);
-    assert!(message.contains("mixamorig:LeftFoot") && message.contains("mixamorig:RightFoot"));
+    assert!(message.contains("LeftFoot") && message.contains("RightFoot"));
 }
 
 #[test]

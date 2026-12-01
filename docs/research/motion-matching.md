@@ -51,7 +51,7 @@ Motion matching is only as good as its data. The usual source is a dance-card ca
 
 - Ubisoft's LaFAN1 is CC BY-NC-ND 4.0, so it can't ship in a game or as an example. It's fine for local research only.
 - CMU's motion capture library is free to use but noisy and not a dance card.
-- Commercial packs (such as Mixamo, or marketplace locomotion sets) have their own terms to check.
+- Commercial packs (such as marketplace locomotion sets) have their own terms to check; most don't allow shipping their animations with an engine.
 
 So the first deliverable needs either Paul's own capture or a pack he's licensed. The example project would use a tiny set made for it, which the engine can generate the way the noodle FBX is generated.
 

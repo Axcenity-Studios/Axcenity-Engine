@@ -46,5 +46,5 @@ The name of the Animator's state to play (with no blend of its own) when Enabled
 Ragdoll:ApplyImpulse(bone: string, impulse: Vector3): ()
 ```
 
-Pushes the body of the bone named `bone` (`"Head"` finds `mixamorig:Head`) through its center of mass: its velocity changes by `impulse` over its mass. Turn the ragdoll on in the same frame (or before) for the push to knock it.
+Pushes the body of the bone named `bone` (`"Head"` finds `rig:Head`) through its center of mass: its velocity changes by `impulse` over its mass. Turn the ragdoll on in the same frame (or before) for the push to knock it.
 
