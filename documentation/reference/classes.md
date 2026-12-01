@@ -14,11 +14,11 @@ Click a class name to open its API Reference entry, with every property, method 
 |---|---|
 | `Part` | The basic building block: Block, Ball, Cylinder, Wedge or Capsule (`Part.Shape`). Key properties: `Part.Position`, `Part.Size`, `Part.Color`, `Part.Material`, `Part.Anchored`, `Part.CanCollide`, `Part.Transparency`. Event: `Part.Touched`. |
 | `MeshPart` | An imported model's mesh, with its own materials or a `SurfaceAppearance`. |
-| `UnionOperation`, `NegateOperation` | Parts combined (Union) or cut away (Negate). |
+| `UnionPart`, `CutterPart` | Parts combined (Union) or cut away (Negate). |
 | `GroupedParts` | The parts a MeshPart made by Group as Mesh was made of, kept inside it (out of the world) for Ungroup Mesh. |
 | `Model` | A group of parts that moves as one; `Model:PivotTo()` moves it. |
 | `Folder` | A group for tidiness only. |
-| `SpawnLocation` | Where players appear. |
+| `SpawnPoint` | Where players appear. |
 | `Seat`, `VehicleSeat` | Places to sit; a VehicleSeat drives a vehicle. |
 | `Terrain`, `TerrainLayer`, `ScatterRule`, `Biome`, `TerrainPath` | The landscape, its painted layers, the rules that scatter plants and props over it, the areas (forest, meadow) that own a ground layer and rules, and roads (inside a Spline) the rules keep off. |
 | `Decal`, `ProjectedDecal` | Pictures on a surface, or projected onto whatever is in a box. |
@@ -55,13 +55,13 @@ Click a class name to open its API Reference entry, with every property, method 
 | Class | What it is |
 |---|---|
 | `ThirdPersonController`, `FirstPersonController` | Walk, run, jump and the camera, with no script. |
-| `Humanoid` | A character's movement and states; `Humanoid:MoveTo()`. |
+| `Avatar` | A character's movement and states; `Avatar:MoveTo()`. |
 | `Health` | Hit points, with damage and death events. |
 | `Tool`, `Inventory` | Things a player holds, and the hotbar. |
 | `Ability`, `Effect` | Actions with cooldowns, and timed changes such as speed boosts. |
-| `ProximityPrompt`, `ClickDetector` | "Press E to open" prompts and clickable parts. |
+| `InteractPrompt`, `Clickable` | "Press E to open" prompts and clickable parts. |
 | `Checkpoint` | A place to respawn. |
-| `Camera` | The view; `Workspace.CurrentCamera` in LocalScripts. |
+| `Camera` | The view; `World.CurrentCamera` in ClientScripts. |
 | `Player`, `Team` | A person in the game and their team. |
 
 ## AI and paths
@@ -85,13 +85,13 @@ Click a class name to open its API Reference entry, with every property, method 
 
 ## UI
 
-`ScreenGui`, `Frame`, `TextLabel`, `TextButton`, `ImageLabel`, `TextBox`, `ScrollingFrame`, `PageLayout`, `Table`, `Slider`, `Toggle`, `Dropdown`, `ProgressBar` and `BillboardGui`. See [UI](ui.md).
+`Screen`, `Panel`, `Label`, `Button`, `Image`, `TextInput`, `ScrollPanel`, `PageLayout`, `Table`, `Slider`, `Toggle`, `Dropdown`, `ProgressBar` and `Billboard`. See [UI](ui.md).
 
 ## Scripts and messages
 
 | Class | What it is |
 |---|---|
-| `Script`, `LocalScript`, `ModuleScript` | Code. See [Scripting reference](scripting.md). |
-| `RemoteEvent`, `RemoteFunction` | Messages between the server and players. |
-| `BindableEvent`, `BindableFunction` | Messages between scripts on the same side. |
+| `Script`, `ClientScript`, `ModuleScript` | Code. See [Scripting reference](scripting.md). |
+| `NetworkEvent`, `NetworkFunction` | Messages between the server and players. |
+| `ScriptEvent`, `ScriptFunction` | Messages between scripts on the same side. |
 | `IntValue`, `NumberValue`, `StringValue`, `BoolValue`, `ObjectValue` and the other value objects | One value stored in the tree, with a `Changed` event. |

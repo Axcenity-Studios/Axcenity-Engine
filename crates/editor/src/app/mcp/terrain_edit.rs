@@ -176,8 +176,10 @@ fn target(world: &World, text: Option<&str>) -> Result<InstanceId, ToolError> {
         .filter(|&id| world.terrain(id).is_some())
         .collect();
     match all.as_slice() {
-        [] => Err(ToolError::not_found("the Workspace has no Terrain")
-            .with_fix("action generate makes one")),
+        [] => {
+            Err(ToolError::not_found("the World has no Terrain")
+                .with_fix("action generate makes one"))
+        }
         [one] => Ok(*one),
         many => Err(
             ToolError::new(Code::Ambiguous, "there are several terrains").with_fix(format!(
