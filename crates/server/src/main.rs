@@ -46,7 +46,7 @@ mod console;
 mod rate;
 mod stats;
 
-const USAGE: &str = "usage: axcenity-server <project-folder | game.axgame> [--port <port>] [--password <text>] [--max-players <n>] [--kick-flags <n>] [--insecure] [--data <folder>] [--relay <address:port>] [--no-port-map] [--character-authority client|server] [--tick-rate <hz>] [--idle-tick-rate <hz>] [--script-memory <MiB>] [--stats <seconds> [--stats-file <path>]] [--bench <frames> [--bench-clients <n>] [--bench-report <folder>]]  (or --version [--json])\n\
+const USAGE: &str = "usage: axcenity-server <project-folder | game.axgame> [--port <port>] [--password <text>] [--max-players <n>] [--kick-flags <n>] [--insecure] [--data <folder>] [--relay <address:port>] [--no-port-map] [--lan-discovery] [--character-authority client|server] [--tick-rate <hz>] [--idle-tick-rate <hz>] [--script-memory <MiB>] [--stats <seconds> [--stats-file <path>]] [--bench <frames> [--bench-clients <n>] [--bench-report <folder>]]  (or --version [--json])\n\
                      example: cargo run -p axcenity-server -- crates/samples/projects/part --port 47800\n\
                      The server is secured: players get a connect token from TCP on the same port, \
                      and every packet is encrypted. --insecure turns that off (LAN only); \
@@ -59,6 +59,7 @@ const USAGE: &str = "usage: axcenity-server <project-folder | game.axgame> [--po
                      --idle-tick-rate is a slower rate while nobody is connected or connecting. \
                      --script-memory is how many MiB each side's scripts may hold (1024 unless given, 0 for no limit). \
                      --bench-report also saves a --bench run as a performance report (JSON, CSV, Markdown) in that folder. \
+                     --lan-discovery answers LAN searches (FindLanGames) from local networks; off unless given. \
                      SIGTERM, Ctrl+C or `quit` typed on its input stop it cleanly: players are told and their data saved. \
                      Type `help` for the other commands.";
 
@@ -99,6 +100,9 @@ struct Arguments {
     tick_rate: Option<u32>,
     /// `--idle-tick-rate <hz>`: frames a second while nobody is connected.
     idle_tick_rate: Option<u32>,
+    /// `--lan-discovery`: answer LAN searches (EA07-9: off by default, so
+    /// a server on a public address answers no one).
+    lan_discovery: bool,
     /// `--script-memory <MiB>`: instead of `script::MEMORY_LIMIT` (0: none).
     script_memory: Option<usize>,
 }
@@ -207,6 +211,7 @@ impl Arguments {
                 }
                 "--insecure" => parsed.insecure = true,
                 "--no-port-map" => parsed.no_port_map = true,
+                "--lan-discovery" => parsed.lan_discovery = true,
                 "--character-authority" => {
                     let authority = arguments
                         .next()
@@ -406,6 +411,7 @@ fn main() -> Result<()> {
     if let Some(flags) = arguments.kick_flags {
         network.set_kick_flags(flags);
     }
+    network.set_lan_discovery(arguments.lan_discovery);
     // Secured unless `--insecure` (MP4); the certificate stays in the
     // engine's data folder (or `--data`), never in the game.
     network.set_secure(!arguments.insecure);
@@ -932,6 +938,7 @@ mod tests {
                 character_authority: None,
                 tick_rate: None,
                 idle_tick_rate: None,
+                lan_discovery: false,
                 script_memory: None,
             }
         );
@@ -942,6 +949,7 @@ mod tests {
             Some(2048)
         );
         assert!(parse(&["castle", "--script-memory", "lots"]).is_err());
+        assert!(parse(&["castle", "--lan-discovery"]).unwrap().lan_discovery);
         let insecure = parse(&["castle", "--insecure", "--data", "keys"]).unwrap();
         assert!(insecure.insecure);
         assert!(parse(&["castle", "--no-port-map"]).unwrap().no_port_map);
