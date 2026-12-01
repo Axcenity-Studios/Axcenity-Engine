@@ -102,14 +102,27 @@ fn stored(
     method: &str,
     value: &mlua::Value,
 ) -> mlua::Result<Option<axcenity_core::Value>> {
-    match value {
-        mlua::Value::Nil => Ok(None),
-        other => any_value_from_lua(lua, other).map(Some).ok_or_else(|| {
+    let converted = match value {
+        mlua::Value::Nil => return Ok(None),
+        other => any_value_from_lua(lua, other).ok_or_else(|| {
             mlua::Error::runtime(format!(
-                "{method} keeps a boolean, number, string, Vector3, Vector2, Color3, UDim2 or EnumItem (or nil to remove it), not a {}",
+                "{method} keeps a boolean, number, string, Vector3, Vector2, Color, Span2 or EnumItem (or nil to remove it), not a {}",
                 type_name(lua, other)
             ))
-        }),
+        })?,
+    };
+    finite(method, converted).map(Some)
+}
+
+/// `value`, or an error if a number in it is NaN or infinite: a save can't
+/// hold one, and keeping it would lose what else was saved (REM-P0-12).
+fn finite(method: &str, value: axcenity_core::Value) -> mlua::Result<axcenity_core::Value> {
+    if axcenity_save::saveable(&value) {
+        Ok(value)
+    } else {
+        Err(mlua::Error::runtime(format!(
+            "{method} can't keep a value with NaN or infinity in it (such as 0/0 or 1/0); check the number first"
+        )))
     }
 }
 
@@ -122,15 +135,7 @@ fn set_value(
     field: impl FnOnce(&mut Saves) -> &mut std::collections::BTreeMap<String, axcenity_core::Value>,
 ) -> mlua::Result<()> {
     let name = key(lua, &name, method)?;
-    let converted = match &value {
-        mlua::Value::Nil => None,
-        other => Some(any_value_from_lua(lua, other).ok_or_else(|| {
-            mlua::Error::runtime(format!(
-                "{method} keeps a boolean, number, string, Vector3, Vector2, Color3, UDim2 or EnumItem (or nil to remove it), not a {}",
-                type_name(lua, other)
-            ))
-        })?),
-    };
+    let converted = stored(lua, method, &value)?;
     let saves = saves(lua)?;
     let mut saves = saves.borrow_mut();
     let values = field(&mut saves);

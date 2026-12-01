@@ -25,7 +25,7 @@ If false, the light is off.
 #### Color
 
 ```luau
-RectLight.Color: Color3
+RectLight.Color: Color
 ```
 
 The light's color.
