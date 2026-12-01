@@ -165,7 +165,7 @@ pub(in crate::start) const TUTORIALS: &[Tutorial] = &[
                        the tab goes away once it's saved.",
                 picture: Some(Picture::Code {
                     file: "Script.server.lua",
-                    code: "local block = workspace.Block\nblock.Color = Color3.fromRGB(255, 200, 60)\nprint(\"Painted \" .. block.Name)",
+                    code: "local block = workspace.Block\nblock.Color = Color.fromRGB(255, 200, 60)\nprint(\"Painted \" .. block.Name)",
                 }),
             },
             Step {
@@ -181,7 +181,7 @@ pub(in crate::start) const TUTORIALS: &[Tutorial] = &[
                 ])),
             },
         ],
-        look_up: &["Instance.new", "Part.Color", "Color3.fromRGB"],
+        look_up: &["Instance.new", "Part.Color", "Color.fromRGB"],
     },
     Tutorial {
         title: "Press Play and Stop",
