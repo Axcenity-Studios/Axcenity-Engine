@@ -18,7 +18,8 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
-use crate::{AssetId, Assets, asset_ids, read_asset_id};
+use crate::asset_id::is_id_file;
+use crate::{AssetId, Assets, IMPORT_SUFFIX, asset_ids, read_asset_id};
 
 /// Where a built game keeps each asset ID's path, at the top of the game's
 /// folder (see [`encode_asset_index`]).
@@ -194,8 +195,48 @@ impl Assets {
         format!("{id}{pick}")
     }
 
+    /// The sidecar at the project path `sidecar` was written, moved or
+    /// deleted (the watcher saw it, or a rename or package wrote it): the
+    /// IDs take it in by reading that one sidecar, not all of them again
+    /// (EA04-07). Its file's old ID stops naming it, and the ID in it (if
+    /// it's there, with its file) names the file from now on, wherever
+    /// that ID named before. A path that isn't a sidecar changes nothing.
+    pub fn sidecar_changed(&self, sidecar: &str) {
+        if !crate::is_import_file(sidecar) {
+            return;
+        }
+        let file = &sidecar[..sidecar.len() - IMPORT_SUFFIX.len()];
+        let folder = {
+            let shared = self.lock();
+            // Not read yet: the first ID asked for reads them all.
+            if shared.ids.index.is_none() {
+                return;
+            }
+            shared.folder.clone()
+        };
+        let Some(folder) = folder else {
+            return;
+        };
+        // Read outside the lock, as `id_index` does.
+        let id = (is_id_file(file) && folder.join(file).is_file())
+            .then(|| read_asset_id(&folder, file))
+            .flatten();
+        let ids = &mut self.lock().ids;
+        let Some(index) = &mut ids.index else {
+            return;
+        };
+        let index = Arc::make_mut(index);
+        index.retain(|_, path| path != file);
+        if let Some(id) = id {
+            index.insert(id, file.to_owned());
+        }
+        // Only strings made from the index: made again as they're asked for.
+        ids.resolved.clear();
+    }
+
     /// Forgets which file each ID names, so the next ID asked for reads
-    /// them again: for when sidecars were written, moved or deleted.
+    /// them all again: for a project opened again, or when many sidecars
+    /// changed at once. One sidecar is [`Assets::sidecar_changed`].
     pub fn forget_asset_ids(&self) {
         let ids = &mut self.lock().ids;
         // The branding isn't an ID: it stays until it's set again.
@@ -243,6 +284,104 @@ mod tests {
         assert_eq!(split_reference(&id.to_string()), Some((id, "")));
         assert_eq!(split_reference("assets/models/ship.glb"), None);
         assert_eq!(split_reference("ax://not-an-id"), None);
+    }
+
+    fn sidecar_reads() -> usize {
+        crate::asset_id::SIDECAR_READS.with(std::cell::Cell::get)
+    }
+
+    #[test]
+    fn one_changed_sidecar_is_read_alone() {
+        // EA04-07: importing a file into a big project used to make the
+        // next ID asked for read every sidecar again.
+        let folder = project("one-sidecar");
+        let mut ids = Vec::new();
+        for index in 0..50 {
+            let path = format!("assets/textures/t{index}.png");
+            fs::write(folder.join(&path), b"png").unwrap();
+            let id = AssetId::new();
+            fs::write(folder.join(import_path(&path)), encode_import_file(id)).unwrap();
+            ids.push((id, path));
+        }
+        let assets = Assets::new(&folder);
+        assert_eq!(&*assets.resolve(&ids[0].0.to_string()), ids[0].1);
+
+        // A new file and its sidecar.
+        let new = "assets/textures/new.png";
+        fs::write(folder.join(new), b"png").unwrap();
+        let new_id = AssetId::new();
+        fs::write(folder.join(import_path(new)), encode_import_file(new_id)).unwrap();
+        let before = sidecar_reads();
+        assets.sidecar_changed(&import_path(new));
+        assert_eq!(&*assets.resolve(&new_id.to_string()), new);
+        assert_eq!(&*assets.resolve(&ids[7].0.to_string()), ids[7].1);
+        assert!(
+            sidecar_reads() - before <= 1,
+            "{}",
+            sidecar_reads() - before
+        );
+
+        // Moved outside the editor, sidecar and all: two changes, in
+        // either order, and the ID follows.
+        let (moved_id, from) = ids[3].clone();
+        let to = "assets/textures/renamed.png";
+        fs::rename(folder.join(&from), folder.join(to)).unwrap();
+        fs::rename(
+            folder.join(import_path(&from)),
+            folder.join(import_path(to)),
+        )
+        .unwrap();
+        assets.sidecar_changed(&import_path(to));
+        assets.sidecar_changed(&import_path(&from));
+        assert_eq!(&*assets.resolve(&moved_id.to_string()), to);
+        assert_eq!(
+            &*assets.resolve(&format!("{moved_id}#A")),
+            format!("{to}#A"),
+            "a resolved reference made before the move isn't kept"
+        );
+
+        // A sidecar deleted: its ID names nothing.
+        let (gone_id, gone) = ids[5].clone();
+        fs::remove_file(folder.join(import_path(&gone))).unwrap();
+        assets.sidecar_changed(&import_path(&gone));
+        assert_eq!(assets.asset_path(&gone_id.to_string()), None);
+
+        // A sidecar whose ID was changed by hand: the file has the new one.
+        let (old_id, path) = ids[9].clone();
+        let other_id = AssetId::new();
+        fs::write(
+            folder.join(import_path(&path)),
+            encode_import_file(other_id),
+        )
+        .unwrap();
+        assets.sidecar_changed(&import_path(&path));
+        assert_eq!(assets.asset_path(&old_id.to_string()), None);
+        assert_eq!(&*assets.resolve(&other_id.to_string()), path);
+
+        // What's patched in is what reading them all gives.
+        let patched: Vec<_> = ids
+            .iter()
+            .map(|(id, _)| assets.asset_path(&id.to_string()))
+            .collect();
+        assets.forget_asset_ids();
+        let read_again: Vec<_> = ids
+            .iter()
+            .map(|(id, _)| assets.asset_path(&id.to_string()))
+            .collect();
+        assert_eq!(patched, read_again);
+        let _ = fs::remove_dir_all(folder);
+    }
+
+    #[test]
+    fn only_files_that_take_an_id_are_patched_in() {
+        assert!(is_id_file("assets/textures/a.png"));
+        assert!(!is_id_file("assets/.hidden/a.png"));
+        assert!(!is_id_file("scripts/a.png"));
+        assert!(!is_id_file("assets/materials/a.material.json"));
+        assert!(!is_id_file(&format!(
+            "assets/models/ship{}/a.png",
+            crate::MESH_EDIT_FOLDER_SUFFIX
+        )));
     }
 
     #[test]
