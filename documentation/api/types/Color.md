@@ -2,7 +2,7 @@
 description: "A color, with each channel from 0 to 1."
 ---
 
-# Color3
+# Color
 
 A color, with each channel from 0 to 1.
 
@@ -11,7 +11,7 @@ A color, with each channel from 0 to 1.
 #### R
 
 ```luau
-Color3.R: number
+Color.R: number
 ```
 
 Red, from 0 to 1.
@@ -19,7 +19,7 @@ Red, from 0 to 1.
 #### G
 
 ```luau
-Color3.G: number
+Color.G: number
 ```
 
 Green, from 0 to 1.
@@ -27,7 +27,7 @@ Green, from 0 to 1.
 #### B
 
 ```luau
-Color3.B: number
+Color.B: number
 ```
 
 Blue, from 0 to 1.
@@ -37,7 +37,7 @@ Blue, from 0 to 1.
 #### Lerp
 
 ```luau
-Color3:Lerp(goal: Color3, alpha: number): Color3
+Color:Lerp(goal: Color, alpha: number): Color
 ```
 
 The color `alpha` of the way from this one to `goal` (0 is this one, 1 is `goal`).
@@ -45,15 +45,15 @@ The color `alpha` of the way from this one to `goal` (0 is this one, 1 is `goal`
 #### ToHSV
 
 ```luau
-Color3:ToHSV(): (number, number, number)
+Color:ToHSV(): (number, number, number)
 ```
 
-Hue, saturation and value, each from 0 to 1, as `Color3.fromHSV` takes them.
+Hue, saturation and value, each from 0 to 1, as `Color.fromHSV` takes them.
 
 #### ToHex
 
 ```luau
-Color3:ToHex(): string
+Color:ToHex(): string
 ```
 
 Six lowercase hex digits without a `#`, such as `"ff8000"`.
@@ -61,7 +61,7 @@ Six lowercase hex digits without a `#`, such as `"ff8000"`.
 #### new
 
 ```luau
-Color3.new(r: number?, g: number?, b: number?): Color3
+Color.new(r: number?, g: number?, b: number?): Color
 ```
 
 A color from channels between 0 and 1. Left-out channels are 0.
@@ -69,19 +69,19 @@ A color from channels between 0 and 1. Left-out channels are 0.
 #### fromRGB
 
 ```luau
-Color3.fromRGB(r: number?, g: number?, b: number?): Color3
+Color.fromRGB(r: number?, g: number?, b: number?): Color
 ```
 
 A color from channels between 0 and 255, as in most paint programs.
 
 ```lua
-world.Sign.Color = Color3.fromRGB(255, 200, 0)
+world.Sign.Color = Color.fromRGB(255, 200, 0)
 ```
 
 #### fromHSV
 
 ```luau
-Color3.fromHSV(hue: number, saturation: number, value: number): Color3
+Color.fromHSV(hue: number, saturation: number, value: number): Color
 ```
 
 A color from hue, saturation and value, each from 0 to 1. Hue goes round the color wheel from red (0) through green (1/3) and blue (2/3) back to red (1).
@@ -91,7 +91,7 @@ A color from hue, saturation and value, each from 0 to 1. Hue goes round the col
 local hue = 0
 while true do
 	hue = (hue + 0.01) % 1
-	world.Disco.Color = Color3.fromHSV(hue, 1, 1)
+	world.Disco.Color = Color.fromHSV(hue, 1, 1)
 	task.wait()
 end
 ```
@@ -99,7 +99,7 @@ end
 #### fromHex
 
 ```luau
-Color3.fromHex(hex: string): Color3
+Color.fromHex(hex: string): Color
 ```
 
 A color from six hex digits such as `"#ff8000"` or three such as `"#f80"`, with or without the `#`.
