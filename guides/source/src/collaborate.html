@@ -1,0 +1,119 @@
+title: Collaborate
+group: Working together
+description: Edit one Axcenity project with friends at the same time: one-time Tailscale setup, hosting a session, invite links with roles, joining, chat, checkpoints, keeping the project in a Git repository, the Team Board, and fixing connection problems.
+lede: Collaborate lets several people edit one project at once, each in their own editor, from different homes. This guide covers the five-minute setup, hosting and joining, what you see while working together, and how the project survives when everyone goes home.
+time: 20 minutes
+level: Intermediate
+sample: any project
+where: File ▸ Start Collaborate Session…
+---
+<aside class="guide-note" data-kind="careful">
+  <p class="guide-note-title">Careful: Collaborate is experimental</p>
+  <p>It's new and hasn't had much use across real machines yet. Keep backups of a shared project with <strong>File ▸ Back Up Project</strong>.</p>
+</aside>
+
+<h2>How it fits together</h2>
+<dl class="guide-terms">
+  <dt>Host</dt><dd>The person whose editor runs the session. Everyone else connects to that editor, so the host keeps it open while others work.</dd>
+  <dt>Invite link</dt><dd>A one-time link the host sends. It decides whether the newcomer is an <strong>Editor</strong> (can change things) or a <strong>Viewer</strong> (can only look).</dd>
+  <dt>Tailscale</dt><dd>A free app that connects your computers privately wherever they are, with nothing to set up on your router. It only connects computers: who gets into your project is still decided by your invites and roles.</dd>
+  <dt>Checkpoint</dt><dd>A saved point in the project's history that anyone can go back to.</dd>
+  <dt>Repository</dt><dd>An optional Git repository (on GitHub or elsewhere) that keeps the project online when nobody is in a session.</dd>
+</dl>
+
+<h2>Step 1: set up (once per computer)</h2>
+<p>Everyone needs the same version of Axcenity. If everyone is on the same home or school network, you can skip Tailscale. Otherwise:</p>
+<ol class="guide-steps">
+  <li>Choose <strong>File ▸ Set Up Collaborate…</strong> (or just <strong>Start Collaborate Session…</strong>: the first time, setup comes first). Choose <strong>Set up Tailscale</strong>, or <strong>Same network only</strong>.</li>
+  <li><strong>Download Tailscale</strong>, run the installer and come back. If it's installed but not running, open the Tailscale app.</li>
+  <li><strong>Sign in</strong> with a Google, Microsoft, GitHub or Apple account. Tailscale has no password of its own.</li>
+  <li><strong>Checking this computer</strong> shows your Tailscale name and the firewall. If Windows blocks Axcenity, <strong>Allow through the firewall…</strong> fixes it. Then <strong>Continue</strong>.</li>
+</ol>
+<p>The setup window moves on by itself as each step finishes. The goal is under five minutes.</p>
+
+<h2>Step 2: host a session</h2>
+<ol class="guide-steps">
+  <li>Open your project and choose <strong>File ▸ Start Collaborate Session…</strong>.</li>
+  <li>Name the session, choose whether the invite lets someone <strong>Edit</strong> or <strong>Only look</strong>, and how long it works (1, 7 or 30 days). Choose <strong>Start Session</strong>.</li>
+  <li><strong>Copy link</strong> and send it by chat or email. Each link works once; make more in the <strong>Collaborate</strong> panel.</li>
+  <li>If someone you didn't expect asks to join, a <strong>Someone wants to join</strong> window lets you <strong>Let in</strong> or <strong>Turn away</strong>.</li>
+</ol>
+
+[[shot collaborate/panel | The Collaborate panel on the right of the editor: a Project section with the project's name and "No one is hosting", a Repository section with Connect a repository…, the Team Board line with Open and People, then Share this project with the Start Collaborate Session button, and Join a session with a field for the invite link. | The Collaborate panel: the project, its repository, the Team Board and, once a session runs, invites, people and chat.]]
+
+<h3>Friends with their own Tailscale account</h3>
+<p>If you all share one Tailscale account there's nothing more to do. If a friend has their own, share your computer with them once: in the <strong>Your session is running</strong> window choose <strong>Share in Tailscale</strong>, then send them that share link too. After they accept, every invite of yours works for them, and they can reach only your computer.</p>
+
+<h2>Step 3: join a session</h2>
+<ol class="guide-steps">
+  <li>If the host uses Tailscale, make sure it's running and signed in on your computer.</li>
+  <li>On the start screen choose <strong>Join…</strong> and paste the link, or in an open editor choose <strong>File ▸ Join Collaborate Session…</strong>. On Windows and Linux, clicking an <code>axcenity://</code> link opens the editor with it filled in.</li>
+  <li>The Join window says whose session it is before anything connects. Join only if you expected the invite.</li>
+  <li>Your editor downloads the project into a folder of its own and opens it. Later joins fetch only what changed.</li>
+</ol>
+
+<h2>Working together</h2>
+<ul>
+  <li><strong>Everything is shared</strong>: edits, undo, imports and saved files reach everyone. <strong>Undo</strong> takes back only your own changes.</li>
+  <li><strong>See each other</strong>: others' selections are outlined in their colour with a name tag, and <strong>Follow their camera</strong> shows what someone is looking at.</li>
+  <li><strong>Type scripts together</strong>: several people can type in the same script at once, like a shared document.</li>
+  <li><strong>Chat</strong> is in the Collaborate panel. Typing an object's path, such as <code>Workspace.Door</code>, makes a link that selects it.</li>
+  <li><strong>Roles</strong>: the host can make a Viewer an Editor (or the other way) in the panel, and remove people.</li>
+  <li><strong>Connection</strong>: the panel shows Connected, Syncing, Reconnecting or Offline. Offline, your changes wait and are sent when you're back.</li>
+</ul>
+
+<h2>When the host leaves</h2>
+<ul>
+  <li><strong>Leave session</strong> on the host passes hosting to the next person allowed to host. Everyone stays connected.</li>
+  <li><strong>End for everyone</strong> closes the session for all.</li>
+  <li>If the host's computer goes off, the others wait about 20 seconds, then the next person hosts from their own copy. Nothing typed in the meantime is lost.</li>
+</ul>
+<p>The project's Owner can name a <strong>Backup host</strong> to go first. If you never want to host, turn off <strong>Let others host from my computer</strong>.</p>
+
+<h2>Keeping the project online</h2>
+<p>Without a repository, the project lives in the host's folder. Connect one so it waits online for whoever opens it next:</p>
+<ol class="guide-steps">
+  <li>In the Collaborate panel's <strong>Project</strong> section, under <strong>Repository</strong>, choose <strong>Connect a repository…</strong>.</li>
+  <li>Sign in to GitHub (type the code shown at github.com/login/device), then pick a repository, create a new private one, or paste any Git address.</li>
+  <li>If the repository already has files, choose <strong>Upload my version</strong> or <strong>Use the repository's version</strong>. Neither loses anything.</li>
+</ol>
+<p>From then on Axcenity makes <strong>checkpoints</strong> by itself (after saves, when people leave, when the session ends) and uploads each one. The chip in the title bar says <strong>Synced</strong> when it's all up; <strong>History…</strong> lists every checkpoint with <strong>Restore…</strong>. To come back later, use <strong>Rejoin</strong> in the Project section, or open a copy of the repository in Axcenity.</p>
+
+<h3>When the same file changed in two places</h3>
+<p>If two people changed the same scene while apart, Axcenity overwrites neither. Syncing stops and the other version is put beside yours with <code>.remote-</code> in its name. Choose <strong>Resolve…</strong>, then for each file <strong>Keep mine</strong>, <strong>Keep theirs</strong> or <strong>Keep both</strong>, and <strong>Resolve and upload</strong>. Both versions stay in History either way.</p>
+
+<h2>Plan the work on the Team Board</h2>
+
+[[shot collaborate/board | The Team Board tab: a New task field at the top, the List, Board, Goals and My work views with Board picked, filters for Everyone, Mine, Tasks, Bugs and Goals, and task and bug cards in columns by status. | The Team Board: tasks, bugs and goals that everyone in the project shares.]]
+
+<ul>
+  <li>Open it from <strong>Window ▸ Team Board</strong>. Type a task at the top and press <kbd>Enter</kbd>; click it to assign it, set a status, priority and due date, add a checklist, links to objects or scripts, and comments.</li>
+  <li><strong>List</strong> groups everything by status and <strong>Board</strong> shows a column per status: drag a card across. The filters below narrow it to <strong>Mine</strong>, <strong>Unassigned</strong>, one person, or only tasks, bugs or goals.</li>
+  <li><strong>Bugs</strong>: choose <strong>Bug</strong> beside the add field, right-click an object and <strong>Report a Bug…</strong>, or <strong>Report the last error</strong> straight from a script error.</li>
+  <li><strong>Goals</strong> are milestones ("Alpha build") with a target date and a progress bar of their tasks.</li>
+  <li><strong>People</strong> shows everything one person changed, newest first, grouped by day.</li>
+</ul>
+<p>The board is saved in the project's <code>team</code> folder, so it travels with the repository.</p>
+
+<h2>If it doesn't work</h2>
+<div class="doc-table" role="region" tabindex="0" aria-label="Collaborate problems">
+<table>
+  <thead><tr><th>What you see</th><th>Try this</th></tr></thead>
+  <tbody>
+    <tr><td><strong>Can't reach … yet</strong> with a <code>.ts.net</code> name</td><td>Check Tailscale is on and signed in. With your own Tailscale account, ask the host to share their computer with you.</td></tr>
+    <tr><td><strong>Can't reach … yet</strong> with a number address</td><td>That invite only works on the host's network. Ask them to set up Tailscale and send a new link.</td></tr>
+    <tr><td>Stuck on <strong>Signing in…</strong></td><td>The host is being asked to let you in. Ask them to choose <strong>Let in</strong>.</td></tr>
+    <tr><td><strong>this invite was already used</strong> or <strong>has expired</strong></td><td>Ask for a new link. Each one works once.</td></tr>
+    <tr><td>Joined, but I can't change anything</td><td>You're a Viewer. The host can make you an Editor in the Collaborate panel.</td></tr>
+    <tr><td>The chip says <strong>Error</strong> or <strong>Offline</strong></td><td>Open the Collaborate panel: the Project section says why.</td></tr>
+    <tr><td>Windows asks to allow Axcenity on networks</td><td>Choose <strong>Allow</strong>: hosting needs it.</td></tr>
+  </tbody>
+</table>
+</div>
+<p>When it still fails, the <strong>Output</strong> panel on both computers says what Collaborate tried.</p>
+
+<h2>Where to go next</h2>
+<ul>
+  <li><a href="scripting.html">Scripting</a>: write scripts together in a session.</li>
+  <li><a href="terrain.html">Terrain Studio</a>: one person sculpts while another plants the forest.</li>
+</ul>

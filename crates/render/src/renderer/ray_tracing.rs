@@ -1649,15 +1649,24 @@ pub(super) fn surface_of(
     } else {
         0.0
     };
+    // How much light from behind passes through it (a leaf's), which ray
+    // traced GI lights its far side with (ray_gi.wgsl's `gi_light_at`).
+    let through = match material.shading {
+        crate::Shading::Standard => material.translucency.clamp(0.0, 1.0),
+        _ => 0.0,
+    };
     [
         color.extend(cut_out).to_array(),
-        glow.extend(0.0).to_array(),
+        glow.extend(through).to_array(),
     ]
 }
 
 /// The average of sRGB `rgba` pixels in linear light, from at most about
-/// 4,096 of them spread over the picture. Mid grey if there are none.
-fn average_color(rgba: &[u8]) -> [f32; 3] {
+/// 4,096 of them spread over the picture, each counted by its opacity: a
+/// leaf atlas's see-through background (often black or white) isn't the
+/// leaf's color, and counted whole it greyed and darkened every leaf the
+/// rays hit. Mid grey if there are none.
+pub(super) fn average_color(rgba: &[u8]) -> [f32; 3] {
     let pixels = rgba.len() / 4;
     if pixels == 0 {
         return [0.5; 3];
@@ -1667,8 +1676,12 @@ fn average_color(rgba: &[u8]) -> [f32; 3] {
     let mut count = 0.0;
     for pixel in rgba.chunks_exact(4).step_by(step) {
         let srgb = [pixel[0], pixel[1], pixel[2]].map(|c| f32::from(c) / 255.0);
-        sum += super::lighting::linear_color(srgb);
-        count += 1.0;
+        let weight = f32::from(pixel[3]) / 255.0;
+        sum += super::lighting::linear_color(srgb) * weight;
+        count += weight;
+    }
+    if count <= 0.0 {
+        return [0.5; 3];
     }
     (sum / count).to_array()
 }

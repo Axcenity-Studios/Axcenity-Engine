@@ -1433,10 +1433,11 @@ impl Writer {
             }
             if let BlockKind::Comment { text } = &block.kind
                 && block.chained
+                && !text.contains('\n')
                 && let Some(last) = self.lines.last_mut()
             {
                 last.push(' ');
-                last.push_str(text);
+                last.push_str(&luau::comment_lua(text));
                 continue;
             }
             if block.spaced && index > 0 {

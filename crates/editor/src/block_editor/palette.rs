@@ -283,6 +283,10 @@ pub(super) fn palette_parts(
                 target: part.clone(),
                 seconds: number(2.0),
             }),
+            // A note for whoever reads the script: a `--` comment in the Lua.
+            block(BlockKind::Comment {
+                text: "-- A note".to_owned(),
+            }),
         ],
         Category::Motion => vec![
             block(BlockKind::MoveTo {
@@ -1149,9 +1153,6 @@ pub(super) fn palette_parts(
         ],
         // Grey blocks only come from code, so there are none of those.
         Category::Lua => vec![
-            block(BlockKind::Comment {
-                text: "-- A note".to_owned(),
-            }),
             block(BlockKind::CallFunction {
                 function: name("print"),
                 args: vec![text("Hello")],
@@ -1298,6 +1299,10 @@ pub(super) fn search_text(
     match item {
         PaletteItem::Block(kind) => {
             words.extend(item_lua(item));
+            // Its only words are the note itself.
+            if matches!(**kind, BlockKind::Comment { .. }) {
+                words.push("comment note".to_owned());
+            }
             let mut kind = (**kind).clone();
             for section in sections(&mut kind, objects) {
                 if let Section::Row(parts) = &section {
