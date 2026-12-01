@@ -49,7 +49,7 @@ mod output;
 mod rate;
 mod stats;
 
-const USAGE: &str = "usage: axcenity-server <project-folder | game.axgame> [--port <port>] [--password <text>] [--max-players <n>] [--kick-flags <n>] [--insecure] [--data <folder>] [--relay <address:port>] [--no-port-map] [--health <[address:]port>] [--log-format text|json] [--character-authority client|server] [--tick-rate <hz>] [--idle-tick-rate <hz>] [--stats <seconds> [--stats-file <path>]] [--bench <frames> [--bench-clients <n>] [--bench-report <folder>]]  (or --version [--json])\n\
+const USAGE: &str = "usage: axcenity-server <project-folder | game.axgame> [--port <port>] [--password <text>] [--max-players <n>] [--kick-flags <n>] [--insecure] [--data <folder>] [--relay <address:port>] [--no-port-map] [--health <[address:]port>] [--log-format text|json] [--character-authority client|server] [--tick-rate <hz>] [--idle-tick-rate <hz>] [--script-memory <MiB>] [--stats <seconds> [--stats-file <path>]] [--bench <frames> [--bench-clients <n>] [--bench-report <folder>]]  (or --version [--json])\n\
                      example: cargo run -p axcenity-server -- crates/samples/projects/part --port 47800\n\
                      The server is secured: players get a connect token from TCP on the same port, \
                      and every packet is encrypted. --insecure turns that off (LAN only); \
@@ -59,6 +59,7 @@ const USAGE: &str = "usage: axcenity-server <project-folder | game.axgame> [--po
                      --character-authority sets Players.CharacterAuthority for this run: server moves players' characters from their input. \
                      --tick-rate is frames a second (10 to 240, 60 unless given; physics keeps its 1/60 s step); \
                      --idle-tick-rate is a slower rate while nobody is connected or connecting. \
+                     --script-memory is how many MiB each side's scripts may hold (1024 unless given, 0 for no limit). \
                      --bench-report also saves a --bench run as a performance report (JSON, CSV, Markdown) in that folder. \
                      --health answers GET /health with JSON (players, frame_p99_ms, tick_rate, uptime_s); a bare port is this machine only, 0.0.0.0:<port> for a container's probe. \
                      --log-format json prints one JSON object a line (time, level, source, event, player, reason, message). \
@@ -105,6 +106,8 @@ struct Arguments {
     health: Option<std::net::SocketAddr>,
     /// `--log-format json`: one JSON object a line (EA07-12).
     json_log: bool,
+    /// `--script-memory <MiB>`: instead of `script::MEMORY_LIMIT` (0: none).
+    script_memory: Option<usize>,
 }
 
 impl Arguments {
@@ -266,6 +269,18 @@ impl Arguments {
                     };
                     parsed.data = Some(PathBuf::from(folder));
                 }
+                "--script-memory" => {
+                    let mebibytes = arguments
+                        .next()
+                        .and_then(|value| value.to_str()?.parse::<usize>().ok())
+                        .filter(|&mebibytes| mebibytes <= 1 << 24);
+                    let Some(mebibytes) = mebibytes else {
+                        bail!(
+                            "--script-memory takes how many MiB scripts may hold, such as 2048 (0 no limit)\n\n{USAGE}"
+                        );
+                    };
+                    parsed.script_memory = Some(mebibytes);
+                }
                 "--help" | "-h" => bail!("{USAGE}"),
                 _ if text.starts_with("--") => bail!("unknown option `{text}`\n\n{USAGE}"),
                 _ if parsed.game.is_none() => parsed.game = Some(PathBuf::from(argument)),
@@ -366,6 +381,9 @@ fn main() -> Result<()> {
     let assets = Assets::new(&project.folder);
     let mut scripts = axcenity_sim::script_runtime();
     scripts.set_dedicated();
+    if let Some(mebibytes) = arguments.script_memory {
+        scripts.set_memory_limit(mebibytes << 20);
+    }
     scripts.set_assets(assets.clone());
     scripts.set_save_folder(axcenity_save::game_folder(&project.manifest.name));
     if let Err(err) = axcenity_project::load_starter_character(&project.folder, &mut world) {
@@ -970,8 +988,16 @@ mod tests {
                 idle_tick_rate: None,
                 health: None,
                 json_log: false,
+                script_memory: None,
             }
         );
+        assert_eq!(
+            parse(&["castle", "--script-memory", "2048"])
+                .unwrap()
+                .script_memory,
+            Some(2048)
+        );
+        assert!(parse(&["castle", "--script-memory", "lots"]).is_err());
         let insecure = parse(&["castle", "--insecure", "--data", "keys"]).unwrap();
         assert!(insecure.insecure);
         assert!(parse(&["castle", "--no-port-map"]).unwrap().no_port_map);
