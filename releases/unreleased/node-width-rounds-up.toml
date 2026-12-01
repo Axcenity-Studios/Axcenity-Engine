@@ -1,0 +1,6 @@
+category = "fix"
+subsystem = "editor"
+title = "Graph nodes are always wide enough for their fields"
+details = "A node in the UI Event Graph, Behavior Tree, Dialogue or Material graph rounded its width to the nearest pixel, so with some values a field's menu could stick out past the node's edge by a fraction of a pixel. Its width now rounds up."
+features = []
+prs = [673]

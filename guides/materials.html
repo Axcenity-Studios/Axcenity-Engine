@@ -62,12 +62,12 @@
 
 <ol class="guide-steps">
   <li>Select one or more parts.
-    <figure class="doc-figure guide-step"><a href="images/materials/steps/select.webp"><img src="images/materials/steps/select.webp" alt="The Block part circled in the Explorer." width="880" height="495" loading="lazy"></a></figure>
+    <figure class="doc-figure guide-step"><a href="images/materials/steps/select.webp"><img src="images/materials/steps/select.webp" alt="The Block part circled in the Explorer." width="880" height="494" loading="lazy"></a></figure>
   </li>
   <li>Press <kbd>V</kbd> for the <strong>Paint</strong> tool and pick a colour, or <kbd>N</kbd> for the <strong>Material</strong> tool and pick a material.
-    <figure class="doc-figure guide-step"><a href="images/materials/steps/paint.webp"><img src="images/materials/steps/paint.webp" alt="The Paint tool&#x27;s palette over the Scene, with Paint and My Colors circled and numbered." width="880" height="496" loading="lazy"></a></figure>
+    <figure class="doc-figure guide-step"><a href="images/materials/steps/paint.webp"><img src="images/materials/steps/paint.webp" alt="The Paint tool&#x27;s palette over the Scene, with Paint and My Colors circled and numbered." width="880" height="495" loading="lazy"></a></figure>
   
-    <figure class="doc-figure guide-step"><a href="images/materials/steps/material.webp"><img src="images/materials/steps/material.webp" alt="The Material tool&#x27;s list over the Scene, with Material and Smooth Plastic circled and numbered." width="880" height="494" loading="lazy"></a></figure>
+    <figure class="doc-figure guide-step"><a href="images/materials/steps/material.webp"><img src="images/materials/steps/material.webp" alt="The Material tool&#x27;s list over the Scene, with Material and Smooth Plastic circled and numbered." width="880" height="495" loading="lazy"></a></figure>
   </li>
 </ol>
 <p>The built-in materials are Plastic, SmoothPlastic, Wood, WoodPlanks, Marble, Granite, Concrete, Slate, Brick, Fabric, Sand, Metal, Glass, Neon, Ice and Rubber. A material also changes <strong>physics</strong>: Metal is heavy, Ice is slippery, Rubber bounces. <strong>Neon</strong> glows. For blocking out a level, the Material tool's <strong>Prototype</strong> section has grid textures in six colour families.</p>
@@ -101,7 +101,7 @@
 
 <h2 id="getting-textures">Getting textures<a class="doc-anchor" href="#getting-textures" aria-label="Link to this section">#</a></h2>
 <ul>
-  <li><strong>Toolbox:</strong> the Assets panel's <strong>Toolbox</strong> button opens free textures from ambientCG and Poly Haven. Download one and it lands in your project as a ready <strong>texture set</strong>, with its licence recorded.</li>
+  <li><strong>Depot:</strong> the Assets panel's <strong>Depot</strong> button opens free textures from ambientCG and Poly Haven. Download one and it lands in your project as a ready <strong>texture set</strong>, with its licence recorded.</li>
   <li><strong>Your own files:</strong> drop PNG, JPEG, TGA or BMP files into the project. If you drop a whole pack of loose maps, the Assets panel's <strong>Organize</strong> groups them into a folder and a texture set per material.</li>
   <li><strong>Imported models</strong> bring their own materials and maps with them.</li>
 </ul>
@@ -117,10 +117,10 @@
 <ol class="guide-steps">
   <li>The easy way: <strong>drag a texture set</strong> from the Assets panel onto a part. A SurfaceAppearance is made inside it with every map filled in.</li>
   <li>By hand: right-click the part ▸ <strong>Insert ▸ All Objects ▸ SurfaceAppearance</strong>, then set each map in Properties.
-    <figure class="doc-figure guide-step"><a href="images/materials/steps/insert-surface.webp"><img src="images/materials/steps/insert-surface.webp" alt="The part&#x27;s right-click menu with Insert and All Objects circled and numbered." width="880" height="496" loading="lazy"></a></figure>
+    <figure class="doc-figure guide-step"><a href="images/materials/steps/insert-surface.webp"><img src="images/materials/steps/insert-surface.webp" alt="The part&#x27;s right-click menu with Insert and All Objects circled and numbered." width="880" height="494" loading="lazy"></a></figure>
   </li>
   <li>Set <strong>Tiling</strong> so the texture repeats at a sensible size (a brick should be brick-sized, not stretched over a whole wall).
-    <figure class="doc-figure guide-step"><a href="images/materials/steps/tiling.webp"><img src="images/materials/steps/tiling.webp" alt="The SurfaceAppearance&#x27;s Tiling row in Properties, circled." width="880" height="494" loading="lazy"></a></figure>
+    <figure class="doc-figure guide-step"><a href="images/materials/steps/tiling.webp"><img src="images/materials/steps/tiling.webp" alt="The SurfaceAppearance&#x27;s Tiling row in Properties, circled." width="880" height="495" loading="lazy"></a></figure>
   </li>
 </ol>
 
@@ -128,7 +128,7 @@
 <p>A SurfaceAppearance belongs to one part. When many parts should share a look (every wall in a house, every crate), make a <strong>material file</strong> instead.</p>
 <ol class="guide-steps">
   <li>Give one part the look you want, then right-click it in the Explorer ▸ <strong>Save as Material</strong>. It's saved as <code>assets/materials/&lt;name&gt;.material.json</code>.
-    <figure class="doc-figure guide-step"><a href="images/materials/steps/save-as-material.webp"><img src="images/materials/steps/save-as-material.webp" alt="The part&#x27;s right-click menu in the Explorer with Save as Material circled." width="880" height="495" loading="lazy"></a></figure>
+    <figure class="doc-figure guide-step"><a href="images/materials/steps/save-as-material.webp"><img src="images/materials/steps/save-as-material.webp" alt="The part&#x27;s right-click menu in the Explorer with Save as Material circled." width="880" height="496" loading="lazy"></a></figure>
   </li>
   <li>Drag the material from the Assets panel onto other parts. Their <strong>MaterialVariant</strong> now names it.</li>
   <li>Right-click the material in Assets ▸ <strong>Edit material</strong>. The <strong>Material</strong> tab opens with every value and map and a live preview on a sphere or cube. Each change shows at once on every part that uses it.</li>
@@ -182,9 +182,9 @@
 <p>The pictures show the <strong>material-graph</strong> sample's MossyStone, which builds the same look.</p>
 <ol class="guide-steps">
   <li>Add two <strong>Texture Sample</strong> nodes: a rock colour map and a moss colour map. <strong>Add node</strong> opens a searchable list of every node.
-    <figure class="doc-figure guide-step"><a href="images/materials/steps/add-node.webp"><img src="images/materials/steps/add-node.webp" alt="The Graph view&#x27;s Add node button circled." width="880" height="495" loading="lazy"></a></figure>
+    <figure class="doc-figure guide-step"><a href="images/materials/steps/add-node.webp"><img src="images/materials/steps/add-node.webp" alt="The Graph view&#x27;s Add node button circled." width="880" height="496" loading="lazy"></a></figure>
   
-    <figure class="doc-figure guide-step"><a href="images/materials/steps/node-menu.webp"><img src="images/materials/steps/node-menu.webp" alt="The Add a node list open, with its search box, circled." width="880" height="494" loading="lazy"></a></figure>
+    <figure class="doc-figure guide-step"><a href="images/materials/steps/node-menu.webp"><img src="images/materials/steps/node-menu.webp" alt="The Add a node list open, with its search box, circled." width="880" height="495" loading="lazy"></a></figure>
   
     <figure class="doc-figure guide-step"><a href="images/materials/steps/texture-samples.webp"><img src="images/materials/steps/texture-samples.webp" alt="A Texture Sample node, reading stone.png, circled." width="880" height="495" loading="lazy"></a></figure>
   </li>
