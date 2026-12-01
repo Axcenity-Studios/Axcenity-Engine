@@ -157,7 +157,7 @@ pub fn methods(lua: &Lua) -> mlua::Result<Vec<(ClassName, &'static str, Function
                     .map(|instance| instance.name().to_owned())
                     .unwrap_or_default();
                 Err(mlua::Error::runtime(format!(
-                    "BindableFunction \"{name}\" has no OnInvoke on this side; set it first: \
+                    "ScriptFunction \"{name}\" has no OnInvoke on this side; set it first: \
                      {name}.OnInvoke = function(...) ... end"
                 )))
             }
