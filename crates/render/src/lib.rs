@@ -7,6 +7,7 @@
 //! on a GPU device someone else set up (the editor's viewport).
 
 pub mod adapters;
+mod allocations;
 mod atmosphere;
 mod decal;
 mod draw_list;
