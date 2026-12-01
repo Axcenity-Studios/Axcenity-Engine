@@ -1,10 +1,10 @@
 ---
-description: "A point or size on the screen, in pixels, such as a ScrollingFrame's CanvasPosition."
+description: "A point or size on the screen, in pixels, such as a ScrollPanel's CanvasPosition."
 ---
 
 # Vector2
 
-A point or size on the screen, in pixels, such as a ScrollingFrame's CanvasPosition.
+A point or size on the screen, in pixels, such as a ScrollPanel's CanvasPosition.
 
 ### Properties
 
