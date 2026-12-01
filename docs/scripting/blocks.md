@@ -40,7 +40,7 @@ How each block becomes Lua. One-way: blocks translate to Lua, and there is one r
 | | *function* ( *args* ); *object* : *method* ( *args* ) | Any call, as a statement. Right-click for **Add Input** and **Remove Last Input** |
 | | function *name* ( *params* ); local function | `function a.b:c(x) … end`; `local function f(x) … end`. Generics, return types and `@native` are kept as written |
 | | while, repeat until, for, for each, do, break, continue, return | The Luau statements of those names. Unlike Control's loops, these don't add a `task.wait()` |
-| | a comment | `-- text`; a comment after code stays on that line |
+| | comment (in Control's palette and the Graph menu; a Comment node in the Graph view) | `-- text`. The note is typed without its `--`, which the block adds; a note with no `--` still becomes a comment, and an empty one is `--`. A comment after code stays on that line, and typed comments come back as comment blocks (test `comment_blocks_become_lua_comments_and_come_back_as_comment_blocks`). A comment over several lines shows its Lua; switch to Code to change it |
 | Luau values | a name typed in a slot | `waiting`, `row.Binding.Text`, `Enum.KeyCode.E`. Right-click a slot and choose **Name** or **Nil** |
 | | calls, `a.b`, `a[b]`, tables, `..`, `//`, `#`, `(a)`, `` `{a}` ``, `if a then b else c`, `a :: T` | The Luau values of those forms |
 | | a function | `function(params) … end`. Its blocks are a mouth of the block it's in; if it's deep inside another value, edit them in the Graph view |
