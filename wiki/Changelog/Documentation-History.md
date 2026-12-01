@@ -12,6 +12,7 @@ Every change to this wiki, newest first: one line each. Keep the five newest als
 
 | Date | Pages | Change | By |
 |---|---|---|---|
+| 2026-12-01 | Performance/Optimization-Log | Cooked copies restamped after a hash match, so a touched but unchanged source is hashed once (EA04-08) | Claude |
 | 2026-12-01 | Guides/Troubleshooting | A file found on Windows but missing on Linux: Asset Check's Wrong letter case (EA04-16) | Claude |
 | 2026-12-01 | Engine-Systems/Networking | Protocol 20: Script and LocalScript `Enabled` (EA06-16) | Claude |
 | 2026-12-01 | Engine-Systems/Characters | The camera's look is scaled by the player's look settings (MouseSensitivity, GamepadLookSensitivity, InvertLook; EA05-04) | Claude |
