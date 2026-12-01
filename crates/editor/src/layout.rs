@@ -391,6 +391,9 @@ pub struct Layout {
     /// True from switching layouts until the scripts come back, which then
     /// go behind the tab the layout puts in front.
     switched: bool,
+    /// True from switching layouts until the scripts come back: they come
+    /// back in front only when `switched` is false (the Scripting layout).
+    replaced: bool,
     /// True while `self.dock` is temporarily swapped out for `DockArea::show_inside`.
     dock_borrowed: bool,
     /// Panes asked to open while `self.dock` was borrowed; opened as soon as
@@ -408,6 +411,7 @@ impl Default for Layout {
             last_script: None,
             homes: HashMap::new(),
             switched: false,
+            replaced: false,
             dock_borrowed: false,
             pending_open: Vec::new(),
         }
@@ -586,19 +590,33 @@ impl Layout {
     /// dragged), or else beside the Scene. Tabs are added before closed
     /// ones are removed, so a script that switches between Code and Blocks
     /// keeps its place.
+    ///
+    /// Only `focus` comes to the front. A tab opened in the background
+    /// (a stylesheet a UI Designer edit wrote to) goes behind the tab in
+    /// front of it, so editing never pops the code open over the designer.
+    /// After a layout switch, the scripts coming back go behind too, unless
+    /// the layout is Scripting.
     pub fn sync_scripts(&mut self, open: &[u64], focus: Option<u64>, active: Option<u64>) {
+        let replaced = std::mem::take(&mut self.replaced);
         for &id in open {
             let pane = Pane::Script(id);
             if self.is_open(pane) {
                 continue;
             }
+            let behind = if replaced {
+                self.switched
+            } else {
+                focus != Some(id)
+            };
             // Beside the last script when that one is in a window of its own.
             if let Some(window) = self.last_script.and_then(|last| {
                 self.windows
                     .iter_mut()
                     .find(|w| w.holds(Pane::Script(last)))
             }) {
-                window.dock.push_to_first_leaf(pane);
+                push_tab(&mut window.dock, pane, behind, |dock| {
+                    dock.push_to_first_leaf(pane);
+                });
                 continue;
             }
             let beside = self
@@ -606,23 +624,13 @@ impl Layout {
                 .and_then(|last| self.dock.find_tab(&Pane::Script(last)))
                 .or_else(|| self.dock.find_tab(&Pane::Scene))
                 .or_else(|| self.dock.find_tab(&Pane::Welcome));
-            match beside {
+            push_tab(&mut self.dock, pane, behind, |dock| match beside {
                 Some(egui_dock::TabPath { surface, node, .. }) => {
-                    let front = match &self.dock[surface][node] {
-                        egui_dock::Node::Leaf(leaf) if self.switched => Some(leaf.active),
-                        _ => None,
-                    };
-                    self.dock
-                        .set_focused_node_and_surface(egui_dock::NodePath::new(surface, node));
-                    self.dock.push_to_focused_leaf(pane);
-                    if let Some(front) = front {
-                        let _ = self
-                            .dock
-                            .set_active_tab(egui_dock::TabPath::new(surface, node, front));
-                    }
+                    dock.set_focused_node_and_surface(egui_dock::NodePath::new(surface, node));
+                    dock.push_to_focused_leaf(pane);
                 }
-                None => self.dock.push_to_first_leaf(pane),
-            }
+                None => dock.push_to_first_leaf(pane),
+            });
         }
         let keep = |pane: &mut Pane| !matches!(pane, Pane::Script(id) if !open.contains(id));
         self.dock.retain_tabs(keep);
@@ -947,6 +955,32 @@ pub fn style(
     dock
 }
 
+/// Adds `pane` with `push`, which makes it the front tab of the leaf it
+/// joins (egui_dock always does). With `behind`, the tab that was in front
+/// there stays in front, and `pane` waits behind it.
+fn push_tab(
+    dock: &mut DockState<Pane>,
+    pane: Pane,
+    behind: bool,
+    push: impl FnOnce(&mut DockState<Pane>),
+) {
+    let fronts: Vec<_> = dock
+        .iter_leaves()
+        .map(|(path, leaf)| (path, leaf.active))
+        .collect();
+    push(dock);
+    if !behind {
+        return;
+    }
+    let Some(added) = dock.find_tab(&pane) else {
+        return;
+    };
+    let node = added.node_path();
+    if let Some(&(_, front)) = fronts.iter().find(|(path, _)| *path == node) {
+        let _ = dock.set_active_tab(egui_dock::TabPath::new(node.surface, node.node, front));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1082,6 +1116,28 @@ mod tests {
             .dock
             .iter_leaves()
             .any(|(_, leaf)| leaf.tabs.get(leaf.active.0) == Some(&pane))
+    }
+
+    #[test]
+    fn a_stylesheet_opened_in_the_background_stays_behind_the_ui_designer() {
+        let mut layout = Layout::default();
+        layout.open(Pane::UiDesigner);
+        assert!(front_of(&layout, Pane::UiDesigner));
+        // A UI Designer edit wrote to a stylesheet: its tab opens unfocused.
+        layout.sync_scripts(&[3], None, None);
+        assert!(layout.is_open(Pane::Script(3)), "the tab is there to click");
+        assert!(
+            front_of(&layout, Pane::UiDesigner),
+            "the designer stays in front"
+        );
+        assert!(!front_of(&layout, Pane::Script(3)));
+        // Opening it on purpose (the CSS button) brings it to the front.
+        layout.sync_scripts(&[3], Some(3), Some(3));
+        assert!(front_of(&layout, Pane::Script(3)));
+        // Another background tab beside it doesn't take the front either.
+        layout.sync_scripts(&[3, 4], None, Some(3));
+        assert!(front_of(&layout, Pane::Script(3)));
+        assert!(!front_of(&layout, Pane::Script(4)));
     }
 
     #[test]

@@ -206,6 +206,19 @@ fn grass_is_in_the_depth_prepass() {
         "prepass draws: {}",
         stats.prepass_draws
     );
+    // Timed on its own, where the GPU can stamp between draws.
+    use crate::{DrawnPart, PartPass};
+    if stats
+        .part_time(PartPass::Scene, DrawnPart::Terrain)
+        .is_some()
+    {
+        assert!(
+            stats
+                .part_time(PartPass::Prepass, DrawnPart::Grass)
+                .is_some()
+        );
+        assert!(stats.part_time(PartPass::Scene, DrawnPart::Grass).is_some());
+    }
 }
 
 /// Writes a PPM picture.

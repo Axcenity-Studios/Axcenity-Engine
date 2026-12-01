@@ -525,6 +525,25 @@ pub(super) fn palette_parts(
                 value: number(2.0),
                 duration: None,
             }),
+            block(BlockKind::ApplyWeatherPreset {
+                preset: "Rain".to_owned(),
+                duration: None,
+            }),
+            block(BlockKind::TransitionEnvironment {
+                preset: text("Storm"),
+                duration: Some(number(5.0)),
+            }),
+            block(BlockKind::ShapeTerrain {
+                operation: "Raise".to_owned(),
+                position: vector(0.0, 0.0, 0.0),
+                radius: number(10.0),
+                amount: number(4.0),
+            }),
+            block(BlockKind::EditTerrainArea {
+                operation: "CutHole".to_owned(),
+                position: vector(0.0, 0.0, 0.0),
+                radius: number(4.0),
+            }),
             block(BlockKind::SetLightingProperty {
                 property: axcenity_blocks::LIGHTING_PROPERTIES[0].to_owned(),
                 value: number(1.0),

@@ -520,6 +520,7 @@ pub enum EnumType {
     CloudQuality,
     DepthOfField,
     MotionBlur,
+    DisplayMode,
     UserInputType,
     UserInputState,
     AssetFetchStatus,
@@ -592,6 +593,7 @@ impl EnumType {
         EnumType::CloudQuality,
         EnumType::DepthOfField,
         EnumType::MotionBlur,
+        EnumType::DisplayMode,
         EnumType::UserInputType,
         EnumType::UserInputState,
         EnumType::AssetFetchStatus,
@@ -650,6 +652,7 @@ impl EnumType {
             EnumType::CloudQuality => "CloudQuality",
             EnumType::DepthOfField => "DepthOfField",
             EnumType::MotionBlur => "MotionBlur",
+            EnumType::DisplayMode => "DisplayMode",
             EnumType::RayTracedShadows => "RayTracedShadows",
             EnumType::ParticleEmitterShape => "ParticleEmitterShape",
             EnumType::ParticleEmitterShapeStyle => "ParticleEmitterShapeStyle",
@@ -710,6 +713,7 @@ impl EnumType {
             EnumType::CloudQuality => user_settings::cloud_quality_names(),
             EnumType::DepthOfField => user_settings::depth_of_field_quality_names(),
             EnumType::MotionBlur => user_settings::motion_blur_quality_names(),
+            EnumType::DisplayMode => user_settings::display_mode_names(),
             EnumType::RayTracedShadows => user_settings::ray_traced_shadows_names(),
             EnumType::RayTracedAmbientOcclusion => {
                 user_settings::ray_traced_ambient_occlusion_names()
@@ -889,6 +893,7 @@ impl LuaEnumItem {
             | EnumType::CloudQuality
             | EnumType::DepthOfField
             | EnumType::MotionBlur
+            | EnumType::DisplayMode
             | EnumType::RayTracedShadows
             | EnumType::RayTracedAmbientOcclusion
             | EnumType::RayTracedGlobalIllumination
