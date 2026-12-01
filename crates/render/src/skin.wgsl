@@ -289,10 +289,11 @@ fn skin_surface(
     let reflection = reflect(-v, n);
     let environment = frame.sky_top.w;
     let reflectance = ambient_specular(vec3<f32>(SKIN_F0), average, n_dot_v);
+    let around = surroundings(world_position, diffuse_n, reflection, average, environment);
     let ambient = occlusion * (
         frame.ambient.rgb * (base_color + reflectance)
-        + surrounding_diffuse(world_position, diffuse_n, environment) * base_color
-        + traced_reflected(world_position, reflection, average, environment, pixel, solid)
+        + around.light * base_color
+        + traced_reflected(world_position, reflection, average, environment, pixel, solid, around)
             * reflectance);
     return lit + ambient;
 }

@@ -179,7 +179,9 @@ struct Probe {
     to_box: array<vec4<f32>, 3>,
     // xyz: half the box's size, w: how far inside its faces it fades in.
     extent: vec4<f32>,
-    // x: its layer of `probe_maps`.
+    // x: its layer of `probe_maps`, y: 1 for the camera's own probe
+    // (renderer/camera_probe.rs), whose reflection is evened out by the
+    // light around the surface (`reflected_open`).
     layer: vec4<u32>,
 }
 
@@ -889,7 +891,22 @@ fn sky_specular(dir: vec3<f32>, roughness: f32) -> vec3<f32> {
 // inside something or hasn't traced it yet; ray_gi.wgsl) is left out and
 // the others share its part; where all eight are, the volume gives way.
 fn surrounding_diffuse(position: vec3<f32>, n: vec3<f32>, environment: f32) -> vec3<f32> {
+    let parts = surrounding_parts(position, n, n);
+    return parts.facing + parts.left * environment * sky_diffuse(n);
+}
+
+// `surrounding_diffuse`'s light from the light probe volumes on a surface
+// facing `n` and on one facing `d` (the same probes read once), and the
+// share they leave to the sky (1 where none covers `position`).
+struct ProbeLight {
+    facing: vec3<f32>,
+    toward: vec3<f32>,
+    left: f32,
+}
+
+fn surrounding_parts(position: vec3<f32>, n: vec3<f32>, d: vec3<f32>) -> ProbeLight {
     var color = vec3<f32>(0.0);
+    var toward = vec3<f32>(0.0);
     var left = 1.0;
     let count = min(frame.light_probes.x, MAX_VOLUMES);
     for (var i = 0u; i < count; i++) {
@@ -948,12 +965,82 @@ fn surrounding_diffuse(position: vec3<f32>, n: vec3<f32>, environment: f32) -> v
         let weight = left * smoothstep(0.0, 1.0, inside / max(volume.extent.w, 0.001));
         let light = (c0 * 0.282095 + (c1 * n.y + c2 * n.z + c3 * n.x) * 0.488603) / valid;
         color += weight * max(light, vec3<f32>(0.0));
+        let along = (c0 * 0.282095 + (c1 * d.y + c2 * d.z + c3 * d.x) * 0.488603) / valid;
+        toward += weight * max(along, vec3<f32>(0.0));
         left -= weight;
         if left <= 0.001 {
             break;
         }
     }
-    return color + left * environment * sky_diffuse(n);
+    return ProbeLight(color, toward, left);
+}
+
+// The diffuse light around a surface, and how much of the open sky's
+// light reaches it from the way it reflects. The sky's image and the
+// camera's reflection probe don't know what stands over a surface (a
+// forest's canopy: painted trees aren't in the camera's probe), but the
+// light probes do (ray traced GI's, or baked ones): where they say a
+// surface gets a tenth of the open sky's light from about the way it
+// reflects, it sees about a tenth of the sky in its reflection too.
+// Without that, a shaded forest floor or leaf took more of the grey sky in
+// its reflection than its own color in diffuse light, and the shade went
+// colorless. (Reflections evened out by the light around, as Lagarde and
+// Zanuttini 2012 normalize local cubemaps.) The probes' light is soft, so
+// it counts fully only from `SKY_SEEN_ROUGHNESS.y` on: a smooth surface's
+// sharp reflection is left to the rays, the screen and the probes' boxes.
+const SKY_SEEN_ROUGHNESS: vec2<f32> = vec2<f32>(0.15, 0.45);
+struct Surroundings {
+    // What `surrounding_diffuse` gives.
+    light: vec3<f32>,
+    // By brightness, how much of the open sky's light reaches it from
+    // about the way it reflects (0 to 1); 1 where no light probe covers it.
+    sky_seen: f32,
+    // About the way it reflects (`dominant`).
+    toward: vec3<f32>,
+    // The light probes' light from there, and 1 where they give any.
+    toward_light: vec3<f32>,
+    probed: f32,
+}
+
+// The middle of the light a surface facing `n` of `roughness` reflects
+// along `r`: the mirror's way when smooth, leaning to `n` as it roughens
+// (Lagarde and de Rousiers 2014).
+fn dominant(n: vec3<f32>, r: vec3<f32>, roughness: f32) -> vec3<f32> {
+    let a = roughness * roughness;
+    return normalize(mix(n, r, (1.0 - a) * (sqrt(1.0 - a) + a)));
+}
+
+// What lights a surface at `position` facing `n` (`light`) and how much of
+// the sky it sees reflecting along `r` at `roughness`.
+fn surroundings(position: vec3<f32>, n: vec3<f32>, r: vec3<f32>, roughness: f32,
+    environment: f32) -> Surroundings {
+    let toward = dominant(n, r, roughness);
+    let parts = surrounding_parts(position, n, toward);
+    let light = parts.facing + parts.left * environment * sky_diffuse(n);
+    if parts.left >= 0.999 {
+        return Surroundings(light, 1.0, toward, vec3<f32>(0.0), 0.0);
+    }
+    let sky = environment * sky_diffuse(toward);
+    let toward_light = parts.toward + parts.left * sky;
+    let counts = smoothstep(SKY_SEEN_ROUGHNESS.x, SKY_SEEN_ROUGHNESS.y, roughness);
+    let seen = mix(1.0, seen_share(toward_light, sky), counts);
+    return Surroundings(light, seen, toward, toward_light, counts);
+}
+
+// Surroundings that change nothing: all the sky seen, no probes.
+fn open_surroundings() -> Surroundings {
+    return Surroundings(vec3<f32>(0.0), 1.0, vec3<f32>(0.0, 1.0, 0.0), vec3<f32>(0.0), 0.0);
+}
+
+// How much of `whole` light `light` is, by brightness, 0 to 1 (1 when
+// `whole` is dark).
+fn seen_share(light: vec3<f32>, whole: vec3<f32>) -> f32 {
+    let luma = vec3<f32>(0.2126, 0.7152, 0.0722);
+    let most = dot(whole, luma);
+    if most <= 1e-6 {
+        return 1.0;
+    }
+    return saturate(dot(light, luma) / most);
 }
 
 // What a surface at `position` of `roughness` reflects looking along
@@ -963,14 +1050,17 @@ fn surrounding_diffuse(position: vec3<f32>, n: vec3<f32>, environment: f32) -> v
 // faces. Smaller boxes come first and the bigger ones and then the sky
 // (times the environment intensity) fill what they leave.
 fn reflected(position: vec3<f32>, dir: vec3<f32>, roughness: f32, environment: f32) -> vec3<f32> {
-    return reflected_open(position, dir, roughness, environment, 1.0);
+    return reflected_open(position, dir, roughness, environment, 1.0, open_surroundings());
 }
 
-// `reflected`, with only `open` of the sky's share seen: the rest is
-// something standing in the way (`sky_open_along`), which gives back what
-// a dark surface lit by the whole sky does (`SKY_BLOCKED_ALBEDO`).
+// `reflected`, with only `open` of the sky's share seen (`sky_open_along`),
+// and no more than the light probes say reaches the surface
+// (`around.sky_seen`): the rest is something standing in the way, which
+// gives back what a dark surface lit by the light around does
+// (`SKY_BLOCKED_ALBEDO`). The camera's own probe is evened out the same
+// way, by the light around against its own blurriest level there.
 fn reflected_open(position: vec3<f32>, dir: vec3<f32>, roughness: f32, environment: f32,
-    open: f32) -> vec3<f32> {
+    open: f32, around: Surroundings) -> vec3<f32> {
     var color = vec3<f32>(0.0);
     var left = 1.0;
     let count = min(frame.reflection_probes.x, MAX_PROBES);
@@ -997,18 +1087,29 @@ fn reflected_open(position: vec3<f32>, dir: vec3<f32>, roughness: f32, environme
         // From the box's middle, where it was baked, back in world space.
         let toward = probe.to_box[0].xyz * hit.x + probe.to_box[1].xyz * hit.y + probe.to_box[2].xyz * hit.z;
         let level = roughness * frame.environment.y;
-        color += weight * textureSampleLevel(probe_maps, environment_sampler, toward, i32(probe.layer.x), level).rgb;
+        var seen = textureSampleLevel(probe_maps, environment_sampler, toward, i32(probe.layer.x), level).rgb;
+        if probe.layer.y == 1u && around.probed > 0.0 {
+            let captured = textureSampleLevel(probe_maps, environment_sampler, around.toward,
+                i32(probe.layer.x), frame.environment.y).rgb;
+            seen *= mix(1.0, seen_share(around.toward_light, captured), around.probed);
+        }
+        color += weight * seen;
         left -= weight;
         if left <= 0.001 {
             break;
         }
     }
-    if open >= 1.0 {
-        return color + left * environment * sky_specular(dir, roughness);
+    let sky = environment * sky_specular(dir, roughness);
+    let sky_open = min(open, around.sky_seen);
+    if sky_open >= 1.0 {
+        return color + left * sky;
     }
-    let blocked = SKY_BLOCKED_ALBEDO
-        * (frame.ambient.rgb + environment * sky_diffuse(vec3<f32>(0.0, 1.0, 0.0)));
-    return color + left * mix(blocked, environment * sky_specular(dir, roughness), open);
+    var lit_by = environment * sky_diffuse(vec3<f32>(0.0, 1.0, 0.0));
+    if around.probed > 0.0 {
+        lit_by = around.toward_light;
+    }
+    let blocked = SKY_BLOCKED_ALBEDO * (frame.ambient.rgb + lit_by);
+    return color + left * mix(blocked, sky, sky_open);
 }
 
 // What stands over a reflection and hides the sky from it (a canopy, an
@@ -1099,6 +1200,7 @@ fn traced_reflected(
     environment: f32,
     pixel: vec2<f32>,
     solid: bool,
+    around: Surroundings,
 ) -> vec3<f32> {
     // Found on the screen (`frame.ray_reflections.w`): what's off it falls
     // back to the probes and the sky, shaded where something stands over
@@ -1108,7 +1210,7 @@ fn traced_reflected(
     if screen && solid {
         open = sky_open_along(world_position, dir, pixel);
     }
-    let probes = reflected_open(world_position, dir, roughness, environment, open);
+    let probes = reflected_open(world_position, dir, roughness, environment, open, around);
     let cutoff = frame.ray_reflections.x;
     if !solid || roughness >= cutoff {
         return probes;
@@ -1302,7 +1404,8 @@ fn see_through_specular(
     let reflectance = ambient_specular_whole(f0, roughness, n_dot_v);
     return reflected + specular_occlusion(n_dot_v, occlusion, roughness) * reflectance
         * (frame.ambient.rgb
-        + traced_reflected(world_position, reflect(-v, n), roughness, environment, pixel, false));
+        + traced_reflected(world_position, reflect(-v, n), roughness, environment, pixel, false,
+        surroundings(world_position, n, reflect(-v, n), roughness, environment)));
 }
 
 // The light a surface point gives back toward the camera: the sun (with
@@ -3021,9 +3124,10 @@ fn shade_surface(
     let bounce = frame.ambient_occlusion.y > 0.9;
     let diffuse_open = select(vec3<f32>(occlusion), multi_bounce(occlusion, diffuse_color),
         bounce);
-    let ambient = diffuse_open * diffuse_color * (frame.ambient.rgb
-        + surrounding_diffuse(world_position, sky_n, environment))
+    let around = surroundings(world_position, sky_n, reflection, roughness, environment);
+    let ambient = diffuse_open * diffuse_color * (frame.ambient.rgb + around.light)
         + specular_occlusion(n_dot_v, occlusion, roughness) * reflectance * (frame.ambient.rgb
-        + traced_reflected(world_position, reflection, roughness, environment, pixel, solid));
+        + traced_reflected(world_position, reflection, roughness, environment, pixel, solid,
+        around));
     return sun + lit + ambient;
 }
