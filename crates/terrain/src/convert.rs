@@ -1,4 +1,4 @@
-//! Turning a part into ground: the editor's Solid Modeling ▸ To Terrain.
+//! Turning a part into ground: the editor's Combine ▸ To Terrain.
 //!
 //! The heightfield has one height per sample, so a part becomes the ground
 //! under its top: every sample under it rises to where its top is there
@@ -73,13 +73,13 @@ mod tests {
     #[test]
     fn a_part_raises_the_ground_under_it_to_its_top_and_paints_it() {
         let mut data = TerrainData::flat(33, 33, 0.1).unwrap();
-        // 64 studs across, heights from y = 0 to y = 100.
+        // 64 units across, heights from y = 0 to y = 100.
         let placement = Placement {
             position: Vec3::ZERO,
             size: Vec3::new(64.0, 100.0, 64.0),
         };
         let mut recorder = EditRecorder::new();
-        // A block 8 studs wide whose top is at y = 30, and a part sunk
+        // A block 8 units wide whose top is at y = 30, and a part sunk
         // below the ground at y = 5, which leaves it alone.
         let top = |at: Vec2| (at.x.abs() <= 4.0 && at.y.abs() <= 4.0).then_some(30.0);
         let covered = raise_to(
@@ -90,7 +90,7 @@ mod tests {
             Some(2),
             &mut recorder,
         );
-        // Samples every 2 studs: 5 by 5 under the block.
+        // Samples every 2 units: 5 by 5 under the block.
         assert_eq!(covered, 25);
         let height = |data: &TerrainData, x: f32, z: f32| placement.ground_y(data, x, z).unwrap();
         assert!((height(&data, 0.0, 0.0) - 30.0).abs() < 1e-3);

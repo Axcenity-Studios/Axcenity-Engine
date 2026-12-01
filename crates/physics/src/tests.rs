@@ -47,7 +47,7 @@ fn run(physics: &mut Physics, world: &mut World, seconds: f64, fps: f64) -> u32 
 #[test]
 fn unanchored_part_falls_and_comes_to_rest_on_an_anchored_floor() {
     let (mut world, floor) = world_with_floor();
-    // A 4×1×2 block (the default size), dropped from 10 studs up.
+    // A 4×1×2 block (the default size), dropped from 10 units up.
     let block = part(&mut world, Vector3::new(0.0, 10.0, 0.0), false);
     let mut physics = Physics::new();
 
@@ -56,7 +56,7 @@ fn unanchored_part_falls_and_comes_to_rest_on_an_anchored_floor() {
 
     run(&mut physics, &mut world, 3.0, 60.0);
     let resting = position(&world, block);
-    // Its bottom (half its 1-stud height below the center) is on the floor.
+    // Its bottom (half its 1-unit height below the center) is on the floor.
     assert!((resting.y - 0.5).abs() < 0.05, "{resting:?}");
     run(&mut physics, &mut world, 1.0, 60.0);
     assert_eq!(position(&world, block), resting, "it should stay at rest");
@@ -235,7 +235,7 @@ fn balls_roll_down_a_wedge() {
 #[test]
 fn a_corner_wedge_collides_as_its_shape() {
     let (mut world, _) = world_with_floor();
-    // 8 studs each way, its point over the back right corner (+X, +Z).
+    // 8 units each way, its point over the back right corner (+X, +Z).
     let corner = part(&mut world, Vector3::new(0.0, 4.0, 0.0), true);
     set(
         &mut world,
@@ -546,7 +546,7 @@ fn parts_land_on_terrain_and_edits_to_it_are_felt() {
     let terrain = world.create(ClassName::Terrain).unwrap();
     world.set_parent(terrain, Some(world.workspace())).unwrap();
     // The default terrain's ground is flat at Y = 0 (a quarter of 128
-    // studs up from -32), with 2 studs between samples.
+    // units up from -32), with 2 units between samples.
     let ball = part(&mut world, Vector3::new(10.0, 20.0, 10.0), false);
     set(&mut world, ball, "Shape", Value::PartType(PartType::Ball));
     set(&mut world, ball, "Size", vector(2.0, 2.0, 2.0));
@@ -556,7 +556,7 @@ fn parts_land_on_terrain_and_edits_to_it_are_felt() {
     assert!((resting.y - 1.0).abs() < 0.05, "{resting:?}");
     assert!(physics.has_body(terrain));
 
-    // Raise a plateau 16 studs high under where the next block falls.
+    // Raise a plateau 16 units high under where the next block falls.
     let data = world.terrain_mut(terrain).unwrap();
     let rect = axcenity_core::SampleRect::new(90, 90, 120, 120);
     let heights = data.heights_mut_in(rect);
@@ -565,7 +565,7 @@ fn parts_land_on_terrain_and_edits_to_it_are_felt() {
             heights[z * 257 + x] = 0.375;
         }
     }
-    // Sample 105 is 210 studs from the edge: -46 in the world.
+    // Sample 105 is 210 units from the edge: -46 in the world.
     let block = part(&mut world, Vector3::new(-46.0, 40.0, -46.0), false);
     run(&mut physics, &mut world, 3.0, 60.0);
     let landed = position(&world, block);
@@ -584,7 +584,7 @@ fn a_hole_in_terrain_lets_a_ball_fall_through_and_filling_it_catches_the_next() 
     let mut world = World::new();
     let terrain = world.create(ClassName::Terrain).unwrap();
     world.set_parent(terrain, Some(world.workspace())).unwrap();
-    // Cells 126 to 129 (X and Z -4 to 4 studs) cut out of the flat ground.
+    // Cells 126 to 129 (X and Z -4 to 4 units) cut out of the flat ground.
     let rect = axcenity_core::SampleRect::new(126, 126, 130, 130);
     let data = world.terrain_mut(terrain).unwrap();
     let holes = data.holes_mut_in(rect);
@@ -770,7 +770,7 @@ fn a_part_lands_on_colliding_foliage_and_falls_through_visual_foliage() {
     let mut physics = Physics::new();
     run(&mut physics, &mut world, 3.0, 60.0);
     let resting = position(&world, block);
-    // Crate is 3 studs tall on the ground; the 1-stud-tall block rests on it.
+    // Crate is 3 units tall on the ground; the 1-unit-tall block rests on it.
     assert!(
         (resting.y - 3.5).abs() < 0.15,
         "should rest on the crate, got {resting:?}"
@@ -787,7 +787,7 @@ fn a_part_lands_on_colliding_foliage_and_falls_through_visual_foliage() {
     );
 }
 
-/// How far a 2×1×2 Plastic box thrown at 20 studs a second along X slides
+/// How far a 2×1×2 Plastic box thrown at 20 units a second along X slides
 /// across a floor of `material`, with no script: its velocity is set
 /// before the game starts.
 fn slide_on(material: Material) -> f32 {
@@ -810,14 +810,14 @@ fn slide_on(material: Material) -> f32 {
 fn a_box_slides_further_on_ice_than_on_plastic() {
     let plastic = slide_on(Material::Plastic);
     let ice = slide_on(Material::Ice);
-    // At friction 0.5 it stops after about v² / (2 μ g) = 2 studs; Ice
+    // At friction 0.5 it stops after about v² / (2 μ g) = 2 units; Ice
     // (weighted against Plastic) leaves about a quarter of that friction.
     assert!(plastic > 1.0 && plastic < 4.0, "{plastic}");
     assert!(ice > 2.5 * plastic, "ice {ice}, plastic {plastic}");
 }
 
-/// The highest a 2-stud ball of `material` gets after its first bounce,
-/// dropped from 10 studs onto the Plastic floor, with no script.
+/// The highest a 2-unit ball of `material` gets after its first bounce,
+/// dropped from 10 units onto the Plastic floor, with no script.
 fn bounce_of(material: Material) -> f32 {
     let (mut world, _) = world_with_floor();
     let ball = part(&mut world, Vector3::new(0.0, 10.0, 0.0), false);
@@ -859,7 +859,7 @@ fn a_rubber_ball_bounces_higher_than_a_plastic_one() {
     );
 }
 
-/// Where a crate dropped from 50 studs is after half a second, under the
+/// Where a crate dropped from 50 units is after half a second, under the
 /// Workspace's `gravity`.
 fn drop_with_gravity(gravity: f64) -> f32 {
     let (mut world, _) = world_with_floor();
@@ -876,7 +876,7 @@ fn halving_workspace_gravity_makes_crates_fall_slower() {
     assert_eq!(gravity(&World::new()), GRAVITY);
     let full = drop_with_gravity(f64::from(GRAVITY));
     let half = drop_with_gravity(f64::from(GRAVITY) / 2.0);
-    // ½ g t² over half a second: about 24.5 and 12.3 studs.
+    // ½ g t² over half a second: about 24.5 and 12.3 units.
     assert!((full - 24.5).abs() < 1.0, "{full}");
     assert!((half / full - 0.5).abs() < 0.03, "half {half}, full {full}");
 }

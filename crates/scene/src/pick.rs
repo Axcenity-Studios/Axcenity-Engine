@@ -20,12 +20,12 @@ const NEAR_CLIP: f32 = 0.05;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Ray {
     pub origin: Vec3,
-    /// Has length 1, so distances along the ray are in studs.
+    /// Has length 1, so distances along the ray are in units.
     pub direction: Vec3,
 }
 
 impl Ray {
-    /// The point `distance` studs along the ray.
+    /// The point `distance` units along the ray.
     pub fn at(&self, distance: f32) -> Vec3 {
         self.origin + self.direction * distance
     }
@@ -39,7 +39,7 @@ pub struct CameraView {
     /// origin looking down -Z with Y up (the same as the renderer).
     world_to_camera: Mat4,
     position: Vec3,
-    /// How far the top edge of the view is above the middle, one stud in
+    /// How far the top edge of the view is above the middle, one unit in
     /// front of the camera.
     tan_half_fov: f32,
     /// The view's width divided by its height.
@@ -59,7 +59,7 @@ impl CameraView {
 
     /// The ray from the camera through a point on the screen.
     pub fn ray(&self, screen: Vec2) -> Ray {
-        // The point on the screen one stud in front of the camera, in camera space.
+        // The point on the screen one unit in front of the camera, in camera space.
         let toward = Vec3::new(
             screen.x * self.tan_half_fov * self.aspect,
             screen.y * self.tan_half_fov,
@@ -97,8 +97,8 @@ impl CameraView {
         (point.z < -NEAR_CLIP).then(|| self.project(point))
     }
 
-    /// How many studs at `point`'s distance from the camera fit between the
-    /// middle of the screen and its top edge. Things drawn this many studs
+    /// How many units at `point`'s distance from the camera fit between the
+    /// middle of the screen and its top edge. Things drawn this many units
     /// long, times a fixed share, look the same size however far away they are.
     pub fn studs_per_half_screen(&self, point: Vec3) -> f32 {
         let depth = -self.world_to_camera.transform_point3(point).z;
@@ -126,9 +126,9 @@ pub fn pick(world: &World, ray: Ray) -> Option<InstanceId> {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Hit {
     pub part: InstanceId,
-    /// How far along the ray, in studs.
+    /// How far along the ray, in units.
     pub distance: f32,
-    /// The direction the surface faces where it's hit, one stud long.
+    /// The direction the surface faces where it's hit, one unit long.
     pub normal: Vec3,
 }
 
@@ -195,7 +195,7 @@ pub fn part_hit(world: &World, id: InstanceId, ray: Ray) -> Option<Hit> {
 }
 
 /// How far a Part's drawn box reaches from its center in `direction` (one
-/// stud long), or `None` if `id` isn't a Part. A part resting on a surface
+/// unit long), or `None` if `id` isn't a Part. A part resting on a surface
 /// facing `direction` has its center this far above it.
 pub fn part_half_extent(world: &World, id: InstanceId, direction: Vec3) -> Option<f32> {
     let (_, transform) = part_placement(world.get(id)?)?;
@@ -430,7 +430,7 @@ fn visible_edges(occluders: &Occluders, id: InstanceId, eye: Vec3) -> Option<Vec
 struct Span {
     enter: f32,
     /// Which way the surface the ray goes in through faces (in mesh space,
-    /// not yet one stud long). Zero when `enter` is minus infinity.
+    /// not yet one unit long). Zero when `enter` is minus infinity.
     normal: Vec3,
     exit: f32,
 }
@@ -448,7 +448,7 @@ fn hit_distance(shape: PartType, transform: Mat4, ray: Ray) -> Option<f32> {
 }
 
 /// How far along `ray` it first enters this part, and which way the surface
-/// faces there (in the world, one stud long), if it does.
+/// faces there (in the world, one unit long), if it does.
 fn hit_surface(shape: PartType, transform: Mat4, ray: Ray) -> Option<(f32, Vec3)> {
     // A capsule is hit where the nearest of its pieces is.
     if shape == PartType::Capsule {
@@ -567,7 +567,7 @@ fn inside_flat_side(origin: Vec3, direction: Vec3, normal: Vec3, offset: f32) ->
     })
 }
 
-/// The span within 0.5 of the origin (a ball 1 stud across).
+/// The span within 0.5 of the origin (a ball 1 unit across).
 fn inside_radius(origin: Vec3, direction: Vec3) -> Option<Span> {
     // Solve |origin + t·direction|² = 0.25 for t, a quadratic a·t² + 2b·t + c = 0.
     let a = direction.length_squared();
@@ -653,7 +653,7 @@ mod tests {
             Some(Vec2::ZERO)
         );
         assert_eq!(view.project_point(Vec3::new(0.0, 0.0, 5.0)), None);
-        // At 10 studs away, the top edge of the view is 10·tan(35°) studs up.
+        // At 10 units away, the top edge of the view is 10·tan(35°) units up.
         let half = view.studs_per_half_screen(Vec3::new(3.0, 0.0, -10.0));
         assert!((half - 10.0 * 35f32.to_radians().tan()).abs() < 1e-5);
         let top = view.project_point(Vec3::new(0.0, half, -10.0)).unwrap();
@@ -708,7 +708,7 @@ mod tests {
     #[test]
     fn hits_the_drawn_shape_not_just_its_box() {
         let mut world = World::new();
-        // Each shape is 2 studs across. (0.9, 0.9) is inside the box's corner
+        // Each shape is 2 units across. (0.9, 0.9) is inside the box's corner
         // but outside anything round.
         for shape in PartType::ALL {
             let id = part(&mut world, shape, Vec3::ZERO, Vec3::splat(2.0));
@@ -816,7 +816,7 @@ mod tests {
     #[test]
     fn turned_parts_are_hit_where_they_are_drawn() {
         let mut world = World::new();
-        // 10 studs long along X, then turned 90° so it's long along Z.
+        // 10 units long along X, then turned 90° so it's long along Z.
         let long = part(
             &mut world,
             PartType::Block,
@@ -873,7 +873,7 @@ mod tests {
             Vec3::new(2.0, 1.0, 2.0),
         );
         let hit = pick_hit(&world, down(0.0, 0.0), None).unwrap();
-        // Rises 1 stud over 2: facing (0, 2, -1) scaled to one stud.
+        // Rises 1 unit over 2: facing (0, 2, -1) scaled to one unit.
         assert!(
             hit.normal
                 .abs_diff_eq(Vec3::new(0.0, 2.0, -1.0).normalize(), 1e-4)
@@ -938,7 +938,7 @@ mod tests {
         );
         assert_eq!(part_half_extent(&world, id, Vec3::Y), Some(0.5));
         assert_eq!(part_half_extent(&world, id, Vec3::NEG_X), Some(2.0));
-        // Stood on its end (turned 90° around Z), it's 4 studs tall.
+        // Stood on its end (turned 90° around Z), it's 4 units tall.
         world
             .set_property(
                 id,

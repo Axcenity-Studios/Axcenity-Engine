@@ -554,7 +554,7 @@ impl Session {
         Ok(result)
     }
 
-    /// Runs `line`, typed in the Developer Console (Phase 71), as one of
+    /// Runs `line`, typed in the Game Console (Phase 71), as one of
     /// the game's `ConsoleService` commands. What it prints goes to `output`.
     pub fn run_console_command(
         &mut self,

@@ -24,7 +24,7 @@ fn brush(items: Vec<DecalItem>) -> DecalBrush {
         items,
         radius: 20.0,
         falloff: 0.0,
-        // 5 per 100 square studs: about 63 in a 20-stud circle.
+        // 5 per 100 square units: about 63 in a 20-unit circle.
         density: 0.05,
         spacing: 0.0,
         seed: 9,
@@ -224,7 +224,7 @@ fn decals_keep_their_spacing_from_each_other_and_from_those_already_there() {
 #[test]
 fn a_stamp_stops_at_its_budget_of_decals_within_the_budgets_distance() {
     let brush = brush(vec![item("stain.png")]);
-    // Medium quality's: the nearest 128 within 150 studs are drawn.
+    // Medium quality's: the nearest 128 within 150 units are drawn.
     let medium = DecalBudget {
         count: 128,
         distance: 150.0,

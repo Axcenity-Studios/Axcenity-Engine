@@ -28,13 +28,13 @@ pub struct RulePreset {
     pub seed: f64,
     /// 0 to 1: how far what it places leans with the slope.
     pub lean: f64,
-    /// Studs it sinks into the ground.
+    /// Units it sinks into the ground.
     pub sink: f64,
 }
 
 impl RulePreset {
     /// The properties a new rule from this preset gets on a terrain
-    /// `height` studs tall.
+    /// `height` units tall.
     pub fn properties(&self, height: f32) -> Vec<(&'static str, Value)> {
         let mut properties = vec![
             ("Models", Value::String(self.models.to_owned())),
@@ -421,7 +421,7 @@ fn rule_settings(
                 "Spacing",
                 8.0,
                 1.0..=64.0,
-                " studs",
+                " units",
                 "About how far apart two of its spots are.",
             ),
             (
@@ -430,7 +430,7 @@ fn rule_settings(
                 1.0,
                 0.0..=100.0,
                 " /100 st²",
-                "How many per 100 square studs, at most one per Spacing square.",
+                "How many per 100 square units, at most one per Spacing square.",
             ),
             (
                 "MaxSlope",
@@ -445,7 +445,7 @@ fn rule_settings(
                 "Keep clear",
                 0.0,
                 0.0..=32.0,
-                " studs",
+                " units",
                 "How far it keeps from what the rules above it placed.",
             ),
             (
@@ -479,7 +479,7 @@ fn rule_settings(
                         .speed(0.5)
                         .max_decimals(1),
                 )
-                .on_hover_text("Nothing lower than this many studs above the terrain's bottom")
+                .on_hover_text("Nothing lower than this many units above the terrain's bottom")
                 .changed()
             {
                 set("MinHeight", Value::Number(low));

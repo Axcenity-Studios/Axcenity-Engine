@@ -11,7 +11,7 @@ use glam::Vec2;
 /// The frame size, square.
 const SIZE: u32 = 128;
 
-/// A 40-stud square of water whose surface is at y = 0.
+/// A 40-unit square of water whose surface is at y = 0.
 fn water(wave_height: f32) -> DrawItem {
     DrawItem {
         shape: Shape::Mesh(water_surface()),
@@ -53,8 +53,8 @@ fn block(size: Vec3, position: Vec3, color: [f32; 3]) -> DrawItem {
 const SHALLOW: f32 = -0.6;
 const DEEP: f32 = -8.0;
 
-/// A pool under a high sun: a white floor 0.6 studs down on its left half
-/// (x < 0), striped black every 2 studs along X, and one 8 studs down on
+/// A pool under a high sun: a white floor 0.6 units down on its left half
+/// (x < 0), striped black every 2 units along X, and one 8 units down on
 /// its right half, with water over both (or not), seen from above its
 /// near edge.
 fn pool(with_water: Option<f32>) -> DrawList {
@@ -172,7 +172,7 @@ fn a_pool_floor_shows_through_the_water_bent_by_its_waves_and_deeper_water_is_ti
         brightness(between) > brightness(stripe) + 150,
         "the stripes show through: {between:?} against {stripe:?} (dry {stripe_dry:?})"
     );
-    // Eight studs down, the floor is mostly lost to the water's deep blue.
+    // Eight units down, the floor is mostly lost to the water's deep blue.
     assert!(
         brightness(deep) < brightness(between) / 3,
         "deep water is darker: {between:?} shallow, {deep:?} deep"
@@ -208,7 +208,7 @@ fn a_pool_floor_shows_through_the_water_bent_by_its_waves_and_deeper_water_is_ti
 }
 
 /// Deep water with no floor (nothing but the sky under it), seen low
-/// across it, and a red glowing block standing out of it 10 studs away.
+/// across it, and a red glowing block standing out of it 10 units away.
 fn open_water(sky: bool, red_block: bool) -> DrawList {
     let mut items = vec![water(0.0)];
     if red_block {
@@ -533,7 +533,7 @@ fn water_traces_no_rays_while_ray_traced_reflections_are_off() {
     }
 }
 
-/// An open sea, as terrain water draws it: 64-stud squares of the water
+/// An open sea, as terrain water draws it: 64-unit squares of the water
 /// grid side by side, looked at from above its waves toward the horizon.
 fn open_sea(variation: f32) -> DrawList {
     let mut items = Vec::new();

@@ -2,7 +2,7 @@
 //! world's solid colliders (Parts and MeshParts with `CanCollide` on,
 //! Terrains, and colliding foliage).
 //!
-//! The world is cut into square columns `cell_size` studs across. Down the
+//! The world is cut into square columns `cell_size` units across. Down the
 //! centre of each column, every solid gives the stretch of the line inside
 //! it, and stretches that overlap merge. The top of a merged stretch is a
 //! walkable cell when it is no steeper than `max_slope` and the next solid
@@ -37,7 +37,7 @@ use axcenity_core::{Vector3, World};
 use axcenity_physics::Column;
 
 /// More columns than this and the cells grow, so a build stays quick: about
-/// a 2048×2048-stud world at one stud a cell.
+/// a 2048×2048-unit world at one unit a cell.
 const MAX_COLUMNS: usize = 4 * 1024 * 1024;
 /// Solids closer than this count as touching (a part resting on another).
 const TOUCHING: f32 = 1e-3;
@@ -50,7 +50,7 @@ const DIRECTIONS: [(i64, i64); 4] = [(-1, 0), (1, 0), (0, -1), (0, 1)];
 /// What a character can cross, and how finely the world is cut.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct NavSettings {
-    /// Width of a cell, in studs.
+    /// Width of a cell, in units.
     pub cell_size: f32,
     /// Room a character needs above the ground.
     pub agent_height: f32,
@@ -61,8 +61,8 @@ pub struct NavSettings {
 }
 
 impl Default for NavSettings {
-    /// A character controller's defaults (45° slopes and 1-stud steps), with
-    /// the room a 5-stud character needs.
+    /// A character controller's defaults (45° slopes and 1-unit steps), with
+    /// the room a 5-unit character needs.
     fn default() -> Self {
         Self {
             cell_size: 1.0,

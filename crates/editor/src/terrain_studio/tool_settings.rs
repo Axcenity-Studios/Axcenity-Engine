@@ -15,7 +15,7 @@ impl TerrainStudio {
                 ui.add(
                     egui::Slider::new(&mut brush.radius, 0.5..=256.0)
                         .logarithmic(true)
-                        .suffix(" studs"),
+                        .suffix(" units"),
                 );
                 ui.end_row();
                 field(ui, "Strength");
@@ -129,7 +129,7 @@ impl TerrainStudio {
                             egui::DragValue::new(&mut depth)
                                 .speed(0.1)
                                 .range(0.0..=256.0)
-                                .suffix(" studs deep"),
+                                .suffix(" units deep"),
                         )
                         .on_hover_text("How far above where the stroke starts the water's surface rests.");
                     } else {
@@ -162,7 +162,7 @@ impl TerrainStudio {
                 ui.end_row();
                 if mode == SculptMode::Terrace {
                     field(ui, "Step");
-                    ui.add(studs(&mut step, 0.5..=256.0));
+                    ui.add(units(&mut step, 0.5..=256.0));
                     ui.end_row();
                 }
             }),
@@ -215,7 +215,7 @@ impl TerrainStudio {
                 });
                 ui.end_row();
                 field(ui, "Height");
-                ui.add(studs(&mut stamp.height, -512.0..=512.0));
+                ui.add(units(&mut stamp.height, -512.0..=512.0));
                 ui.end_row();
                 field(ui, "Turn");
                 ui.add(egui::Slider::new(&mut stamp.rotation, -180.0..=180.0).suffix("°"));
@@ -248,10 +248,10 @@ impl TerrainStudio {
             ui,
             Some(&mut |ui: &mut egui::Ui| {
                 field(ui, "Bumps");
-                ui.add(studs(&mut amplitude, 0.1..=128.0));
+                ui.add(units(&mut amplitude, 0.1..=128.0));
                 ui.end_row();
                 field(ui, "Bump size");
-                ui.add(studs(&mut scale, 0.5..=512.0));
+                ui.add(units(&mut scale, 0.5..=512.0));
                 ui.end_row();
                 field(ui, "Seed");
                 ui.horizontal(|ui| {
@@ -303,12 +303,12 @@ impl TerrainStudio {
             let mut heights = brush.height_limits.is_some();
             let (mut low, mut high) = brush.height_limits.unwrap_or((0.0, 64.0));
             ui.checkbox(&mut heights, "Only between heights")
-                .on_hover_text("Studs above the terrain's bottom. Raising stops at the top.");
+                .on_hover_text("Units above the terrain's bottom. Raising stops at the top.");
             if heights {
                 ui.horizontal(|ui| {
-                    ui.add(egui::DragValue::new(&mut low).speed(0.5).suffix(" studs"));
+                    ui.add(egui::DragValue::new(&mut low).speed(0.5).suffix(" units"));
                     ui.label("to");
-                    ui.add(egui::DragValue::new(&mut high).speed(0.5).suffix(" studs"));
+                    ui.add(egui::DragValue::new(&mut high).speed(0.5).suffix(" units"));
                 });
             }
             brush.height_limits = heights.then_some((low.min(high), high.max(low)));
@@ -422,7 +422,7 @@ impl TerrainStudio {
                 ui.add(
                     egui::Slider::new(&mut settings.feature_size, 8.0..=4096.0)
                         .logarithmic(true)
-                        .suffix(" studs"),
+                        .suffix(" units"),
                 );
                 ui.end_row();
                 field(ui, "Mountains");

@@ -1,0 +1,5 @@
+category = "feature"
+subsystem = "scripting"
+title = "A comment block for notes in block scripts and graphs"
+details = "Control's palette (and the Graph view's add menu) has a comment block: type a note on it and it becomes a `--` comment in the script's Lua. Comments typed in Code come back as comment blocks when you switch to Blocks or Graph, and a comment after code stays on that line."
+features = ["scripting.blocks"]

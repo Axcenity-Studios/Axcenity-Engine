@@ -36,7 +36,7 @@ A material file its pieces are drawn with in place of the model's materials. Emp
 SplineMesh.Size: Vector3
 ```
 
-One piece in studs: its width (X), height (Y, up from the curve) and length (Z, along it). A whole number of pieces fills the curve, each stretched a little to fit. (8, 1, 8) by default.
+One piece in units: its width (X), height (Y, up from the curve) and length (Z, along it). A whole number of pieces fills the curve, each stretched a little to fit. (8, 1, 8) by default.
 
 #### CanCollide
 

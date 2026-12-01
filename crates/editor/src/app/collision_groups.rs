@@ -1,4 +1,4 @@
-//! Model ▸ Build ▸ Collision Groups: the project's collision groups
+//! Shape ▸ Build ▸ Collision Groups: the project's collision groups
 //! (`collision-groups.json`). Groups are added by name and removed with
 //! their ×; a matrix of checkboxes says which pairs collide. Changes are
 //! written at once, like the Input window, and the next Play uses them;
@@ -86,7 +86,7 @@ impl EditorApp {
         );
     }
 
-    /// Model ▸ Build ▸ Collision Groups.
+    /// Shape ▸ Build ▸ Collision Groups.
     pub(super) fn collision_groups_window(&mut self, ctx: &egui::Context) {
         if !self.collision_groups.open {
             return;

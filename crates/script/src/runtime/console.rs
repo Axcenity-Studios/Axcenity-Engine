@@ -16,7 +16,7 @@ impl ScriptRuntime {
         result
     }
 
-    /// Lua typed into the player's Developer Console (Phase 71): on the
+    /// Lua typed into the player's Game Console (Phase 71): on the
     /// server side, or on the client side on a device following a server
     /// elsewhere. Otherwise as [`run_command`](Self::run_command).
     pub fn run_console_lua(&mut self, world: &mut World, source: &str) -> Result<(), String> {

@@ -11,8 +11,8 @@
 //! | `bodies`: unanchored blocks stacked in columns, 1% lifted again every second | 1,000 | 4,000 | 10,000 |
 //! | `particles`: eight emitters' particles out at once | 100,000 | 400,000 | 1,000,000 |
 //! | `characters`: animation's Noodle with an Animator | 100 | 400 | 1,000 |
-//! | `grass`: a Wild Meadow GrassLayer over 1,024 studs of rolling terrain, drawn this far (studs) | 80 | 150 | 300 |
-//! | `terrain`: the same terrain bare, the grass scenes' baseline (studs across) | 1,024 | 1,024 | 1,024 |
+//! | `grass`: a Wild Meadow GrassLayer over 1,024 units of rolling terrain, drawn this far (units) | 80 | 150 | 300 |
+//! | `terrain`: the same terrain bare, the grass scenes' baseline (units across) | 1,024 | 1,024 | 1,024 |
 //!
 //! High is the brief's number. Particles reach their count only where
 //! they move on the GPU (each emitter keeps at most
@@ -91,8 +91,8 @@ impl Workload {
             Workload::Bodies => "unanchored blocks",
             Workload::Particles => "particles out (on the GPU)",
             Workload::Characters => "animated characters",
-            Workload::Grass => "studs of Wild Meadow grass reach over rolling terrain",
-            Workload::Terrain => "studs square of bare rolling terrain",
+            Workload::Grass => "units of Wild Meadow grass reach over rolling terrain",
+            Workload::Terrain => "units square of bare rolling terrain",
         }
     }
 }
@@ -123,18 +123,18 @@ impl Level {
 
 /// Parts in each Model of the `parts` workload.
 const PARTS_PER_MODEL: usize = 10;
-/// Studs between grid places.
+/// Units between grid places.
 const SPACING: f32 = 4.0;
 /// The `particles` workload's emitters, and how long each particle lives.
 const EMITTERS: usize = 8;
 const PARTICLE_SECONDS: f64 = 2.5;
 
-/// Studs across the `grass` and `terrain` workloads' terrain, its samples
+/// Units across the `grass` and `terrain` workloads' terrain, its samples
 /// along each side, and where its heights are saved.
 const GROUND_SIDE: f32 = 1024.0;
 const GROUND_SAMPLES: usize = 257;
 const GROUND_FOLDER: &str = "assets/terrain/Meadow";
-/// Studs from its lowest to its highest possible ground.
+/// Units from its lowest to its highest possible ground.
 const GROUND_RANGE: f32 = 16.0;
 
 /// The scene's project name.
@@ -342,7 +342,7 @@ pub fn world(workload: Workload, level: Level) -> World {
         }
         Workload::Bodies => {
             let folder = add(&mut world, ClassName::Folder, workspace, "Bodies", &[]);
-            // Columns of ten, 3 studs apart.
+            // Columns of ten, 3 units apart.
             let columns = count.div_ceil(10);
             let side = side(columns);
             for index in 0..count {
@@ -455,7 +455,7 @@ pub fn world(workload: Workload, level: Level) -> World {
     world
 }
 
-/// Gentle hills a stud or two high, with the ground at Y 0 (height 0.5)
+/// Gentle hills a unit or two high, with the ground at Y 0 (height 0.5)
 /// in the middle. The same every time.
 fn rolling_ground() -> axcenity_core::TerrainData {
     let mut data = axcenity_core::TerrainData::flat(GROUND_SAMPLES, GROUND_SAMPLES, 0.5)

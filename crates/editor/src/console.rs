@@ -1,13 +1,13 @@
 //! The Console's command line, under the log (`output.rs`).
 //!
 //! What's typed is either a built-in command ([`BUILT_INS`], such as
-//! `select Workspace.Baseplate`) or Lua, which the app runs against the
+//! `select Workspace.Ground`) or Lua, which the app runs against the
 //! world being edited, or the game during Play (see `app/console.rs`).
 //!
 //! Enter runs the line and Shift+Enter starts a new one. Up and Down walk
 //! the history (saved between runs) while the input is one line. Tab
 //! completes built-ins, global names, and Instance paths, children and
-//! properties (`workspace.Base` → `workspace.Baseplate`).
+//! properties (`workspace.Gro` → `workspace.Ground`).
 
 use axcenity_core::{InstanceId, World};
 use eframe::egui;
@@ -21,7 +21,7 @@ pub const BUILT_INS: [(&str, &str); 17] = [
     ("clear", "clear — empty the log"),
     (
         "select",
-        "select <name|path> — select an Instance, such as `select Baseplate` or \
+        "select <name|path> — select an Instance, such as `select Ground` or \
          `select Workspace.Model.Door`",
     ),
     (
@@ -151,7 +151,7 @@ const LUA_KEYWORDS: [&str; 22] = [
 ];
 
 /// The word a line probably meant as a command, such as `teleport` in
-/// `teleport Baseplate`: one plain word that isn't Lua's, then nothing or
+/// `teleport Ground`: one plain word that isn't Lua's, then nothing or
 /// more words.
 pub fn unknown_command(line: &str) -> Option<&str> {
     let line = line.trim();
@@ -553,7 +553,7 @@ mod tests {
     fn world() -> (World, InstanceId) {
         let mut world = World::new();
         let part = world.create(ClassName::Part).unwrap();
-        world.set_name(part, "Baseplate").unwrap();
+        world.set_name(part, "Ground").unwrap();
         world.set_parent(part, Some(world.workspace())).unwrap();
         (world, part)
     }
@@ -563,8 +563,8 @@ mod tests {
         assert_eq!(parse("help"), Command::Help);
         assert_eq!(parse("  clear "), Command::Clear);
         assert_eq!(
-            parse("select Workspace.Baseplate"),
-            Command::Select("Workspace.Baseplate")
+            parse("select Workspace.Ground"),
+            Command::Select("Workspace.Ground")
         );
         assert_eq!(parse("open Spinner"), Command::Open("Spinner"));
         assert_eq!(parse("find"), Command::Find(""));
@@ -584,7 +584,7 @@ mod tests {
             "clear = 5",
             "select(2, 'a', 'b')",
             "play()",
-            "print(workspace.Baseplate.Size)",
+            "print(workspace.Ground.Size)",
             "help\nprint(1)",
             "save me",
         ] {
@@ -594,7 +594,7 @@ mod tests {
 
     #[test]
     fn unknown_commands_are_one_plain_word_then_more() {
-        assert_eq!(unknown_command("teleport Baseplate"), Some("teleport"));
+        assert_eq!(unknown_command("teleport Ground"), Some("teleport"));
         assert_eq!(unknown_command("teleport"), Some("teleport"));
         for lua in ["x = = 1", "(1 +", "local x y", "print hello", "a\nb c"] {
             assert_eq!(unknown_command(lua), None, "{lua}");
@@ -604,16 +604,13 @@ mod tests {
     #[test]
     fn instances_are_found_by_path_or_name() {
         let (world, part) = world();
-        assert_eq!(find_instance(&world, "Baseplate"), Some(part));
-        assert_eq!(find_instance(&world, "Workspace.Baseplate"), Some(part));
-        assert_eq!(find_instance(&world, "workspace.Baseplate"), Some(part));
-        assert_eq!(
-            find_instance(&world, "game.Workspace.Baseplate"),
-            Some(part)
-        );
+        assert_eq!(find_instance(&world, "Ground"), Some(part));
+        assert_eq!(find_instance(&world, "Workspace.Ground"), Some(part));
+        assert_eq!(find_instance(&world, "workspace.Ground"), Some(part));
+        assert_eq!(find_instance(&world, "game.Workspace.Ground"), Some(part));
         assert_eq!(find_instance(&world, "Workspace"), Some(world.workspace()));
         assert_eq!(find_instance(&world, "Nope"), None);
-        assert_eq!(find_all(&world, "base"), vec![part]);
+        assert_eq!(find_all(&world, "grou"), vec![part]);
     }
 
     #[test]
@@ -621,21 +618,21 @@ mod tests {
         let (world, _) = world();
         let globals = ["print", "pairs", "workspace", "game"];
         let names = |before: &str| complete(before, &world, &globals).candidates;
-        assert_eq!(names("workspace.Bas"), ["Baseplate"]);
-        assert!(names("workspace.Baseplate.Transp").contains(&"Transparency".to_string()));
+        assert_eq!(names("workspace.Gro"), ["Ground"]);
+        assert!(names("workspace.Ground.Transp").contains(&"Transparency".to_string()));
         assert_eq!(names("print(wor"), ["workspace"]);
         assert_eq!(names("pr"), ["print", "projects"]);
         assert_eq!(names("pri"), ["print"]);
         assert_eq!(names("he"), ["help"]);
         assert_eq!(names("select Work"), ["Workspace"]);
-        assert_eq!(complete("x = workspace.Bas", &world, &globals).start, 14);
+        assert_eq!(complete("x = workspace.Gro", &world, &globals).start, 14);
 
         let mut console = Console {
-            input: "workspace.bas".into(),
+            input: "workspace.gro".into(),
             ..Console::default()
         };
         let cursor = console.complete_at(13, &world);
-        assert_eq!(console.input, "workspace.Baseplate");
+        assert_eq!(console.input, "workspace.Ground");
         assert_eq!(cursor, console.input.len());
     }
 

@@ -7,7 +7,7 @@ describe("Character", function()
 		body = Test.find("Workspace.Character.Body")
 	end)
 
-	it("walks more than 5 studs while W is held for a second", function()
+	it("walks more than 5 units while W is held for a second", function()
 		local start = body.Position
 		Test.press("W", 1)
 		local moved = (body.Position - start).Magnitude

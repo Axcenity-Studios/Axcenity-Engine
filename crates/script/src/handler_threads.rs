@@ -1,7 +1,7 @@
 //! Coroutines for event handlers, reused when that can't be told apart
 //! (roadmap M6).
 //!
-//! Every handler call runs in a coroutine of its own, as in Roblox: a
+//! Every handler call runs in a coroutine of its own: a
 //! handler that waits pauses only itself. Most handlers don't wait, though,
 //! and making a coroutine for each call is most of what firing an event
 //! costs. So a coroutine whose handler **finished without pausing** goes

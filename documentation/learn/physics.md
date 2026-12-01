@@ -18,7 +18,7 @@ Setting a part's **Position** or **Orientation** from a script teleports it and 
 
 ## Gravity and materials
 
-`Workspace.Gravity` is 196.2 studs per second² to start. Each part's **Material** gives it a density, friction and bounciness: Metal is heavy, Ice slides and Rubber bounces. **CustomPhysicalProperties** overrides them for one part.
+`Workspace.Gravity` is 196.2 units per second² to start. Each part's **Material** gives it a density, friction and bounciness: Metal is heavy, Ice slides and Rubber bounces. **CustomPhysicalProperties** overrides them for one part.
 
 ## Touches
 
@@ -35,11 +35,11 @@ The **touched** sample does this in Lua, and **touched-blocks** with blocks.
 
 ## Collision groups
 
-Put parts in named groups with their **CollisionGroup** property, then choose which groups collide in **Collision Groups…** (Home tab, Snapping). Up to 32 groups; they're saved in `collision-groups.json`.
+Put parts in named groups with their **CollisionGroup** property, then choose which groups collide in **Collision Groups…** (Create tab, Snapping). Up to 32 groups; they're saved in `collision-groups.json`.
 
 ## Welds, joints and movers
 
-- A **WeldConstraint** holds two parts together as one rigid body. **Weld** (Model tab, Constraints) welds the selected parts to the largest of them; **Join Surfaces** welds parts as you place them.
+- A **WeldConstraint** holds two parts together as one rigid body. **Weld** (Shape tab, Constraints) welds the selected parts to the largest of them; **Join Surfaces** welds parts as you place them.
 - Joints connect two parts at **Attachments**: hinges, sliders, springs, ropes, rods, ball sockets and more. Place them with the **Constraint** tool: click a surface on one part, then on the other.
 - Movers push or turn a part: **LinearVelocity**, **AngularVelocity**, **VectorForce**, **Torque**, **AlignPosition** and **AlignOrientation**.
 - **Viewport > Overlays > Constraints** draws welds, joints and movers, and **Colliders** draws each part's collision shape.

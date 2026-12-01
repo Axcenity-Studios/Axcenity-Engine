@@ -1206,8 +1206,14 @@ impl<'a> Converter<'a> {
                 StatKind::Comment => {
                     let mut text = self.text(stat.span.clone());
                     let mut end = stat.span.end;
-                    // A comment over several lines is one block.
-                    while let Some(next) = stats.get(index)
+                    let same_line = previous_end
+                        .and_then(|before| self.source.get(before..stat.span.start))
+                        .is_some_and(|between| !between.contains('\n'));
+                    let chained = same_line && !blocks.is_empty();
+                    // A comment over several lines is one block, but one
+                    // after code is only that line's.
+                    while !chained
+                        && let Some(next) = stats.get(index)
                         && matches!(next.kind, StatKind::Comment)
                         && next.span.start >= covered_to
                         && self
@@ -1220,12 +1226,9 @@ impl<'a> Converter<'a> {
                         end = next.span.end;
                         index += 1;
                     }
-                    let same_line = previous_end
-                        .and_then(|before| self.source.get(before..stat.span.start))
-                        .is_some_and(|between| !between.contains('\n'));
                     let mut block = Block::new(BlockKind::Comment { text });
                     block.spaced = self.gap_before(previous_end, stat.span.start);
-                    block.chained = same_line && !blocks.is_empty();
+                    block.chained = chained;
                     previous_end = Some(end);
                     blocks.push(block);
                     continue;

@@ -340,7 +340,7 @@ opt-level = 3
 opt-level = 3
 
 # Building the navigation mesh walks every column of the world: 0.3 s for a
-# 512-stud terrain unoptimized, 50 ms optimized.
+# 512-unit terrain unoptimized, 50 ms optimized.
 [profile.dev.package.axcenity-nav]
 opt-level = 3
 

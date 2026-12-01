@@ -1,5 +1,5 @@
 ---
-description: "Inside Lighting: blurs what's nearer or farther than the distance in focus, as a camera's lens does: sharp from FocusDistance - InFocusRadius to FocusDistance + InFocusRadius studs away, blurring toward the camera by NearIntensity and away from it by FarIntensity."
+description: "Inside Lighting: blurs what's nearer or farther than the distance in focus, as a camera's lens does: sharp from FocusDistance - InFocusRadius to FocusDistance + InFocusRadius units away, blurring toward the camera by NearIntensity and away from it by FarIntensity."
 ---
 
 # DepthOfFieldEffect
@@ -8,7 +8,7 @@ description: "Inside Lighting: blurs what's nearer or farther than the distance 
 Instance.new("DepthOfFieldEffect")
 ```
 
-Inside Lighting: blurs what's nearer or farther than the distance in focus, as a camera's lens does: sharp from FocusDistance - InFocusRadius to FocusDistance + InFocusRadius studs away, blurring toward the camera by NearIntensity and away from it by FarIntensity. The first enabled one in Lighting is used. The player's graphics settings choose how finely it's drawn (UserGameSettings.DepthOfField); it's off at Low.
+Inside Lighting: blurs what's nearer or farther than the distance in focus, as a camera's lens does: sharp from FocusDistance - InFocusRadius to FocusDistance + InFocusRadius units away, blurring toward the camera by NearIntensity and away from it by FarIntensity. The first enabled one in Lighting is used. The player's graphics settings choose how finely it's drawn (UserGameSettings.DepthOfField); it's off at Low.
 
 It also has every member of [Instance](Instance.md).
 
@@ -28,7 +28,7 @@ Whether it blurs anything. Off (or with no DepthOfFieldEffect in Lighting) it co
 DepthOfFieldEffect.FocusDistance: number
 ```
 
-How far from the camera, in studs, the middle of what's sharp is (20 by default).
+How far from the camera, in units, the middle of what's sharp is (20 by default).
 
 #### InFocusRadius
 
@@ -36,7 +36,7 @@ How far from the camera, in studs, the middle of what's sharp is (20 by default)
 DepthOfFieldEffect.InFocusRadius: number
 ```
 
-How far either side of FocusDistance stays sharp, in studs (10 by default).
+How far either side of FocusDistance stays sharp, in units (10 by default).
 
 #### NearIntensity
 

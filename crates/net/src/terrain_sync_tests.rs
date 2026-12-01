@@ -21,7 +21,7 @@ local function edit()
 end
 "#;
 
-/// A 128-stud-square Terrain named Ground, 65 × 65 samples (2 × 2
+/// A 128-unit-square Terrain named Ground, 65 × 65 samples (2 × 2
 /// chunks), flat at Y 10, as the game has it on every device.
 fn add_ground(world: &mut World) -> InstanceId {
     let terrain = world.create(ClassName::Terrain).unwrap();

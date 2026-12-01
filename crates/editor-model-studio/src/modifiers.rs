@@ -174,7 +174,7 @@ fn length(ui: &mut egui::Ui, value: &mut f32, min: f32) -> bool {
         egui::DragValue::new(value)
             .speed(0.01)
             .range(min..=10_000.0)
-            .suffix(" studs"),
+            .suffix(" units"),
     )
     .changed()
 }

@@ -23,6 +23,53 @@ fn server_palettes_leave_out_client_only_blocks() {
     assert!(client.iter().any(BlockKind::client_only));
 }
 
+/// Control has a comment block, found by searching "comment", and its note
+/// is typed without the `--` the Lua needs.
+#[test]
+fn the_comment_block_is_in_control_and_typed_without_its_dashes() {
+    let comment = palette(Category::Control, false, &[], &[])
+        .into_iter()
+        .find(|item| matches!(item, PaletteItem::Block(kind) if matches!(**kind, BlockKind::Comment { .. })))
+        .expect("Control should offer a comment block");
+    assert!(matches_search(
+        &search_text(&comment, Category::Control, &[]),
+        "comment"
+    ));
+
+    let body = |text: &str| comment_body(text).expect(text);
+    assert_eq!(body("-- A note"), "A note");
+    assert_eq!(body("--tight"), "tight");
+    assert_eq!(body("--"), "");
+    assert_eq!(body("-- One\n--\n    -- two"), "One\n\ntwo");
+    // A long comment shows its Lua instead.
+    assert_eq!(comment_body("--[[ Long\n]]"), None);
+    assert_eq!(comment_body("--[==[ Long ]==]"), None);
+    assert_eq!(comment_text("Opens the door"), "-- Opens the door");
+    assert_eq!(comment_text("One\n\ntwo"), "-- One\n--\n-- two");
+    assert_eq!(comment_text(""), "--");
+    // What's typed comes back as typed.
+    for typed in [
+        "A note",
+        "  two spaces",
+        "--[[ not long ]]",
+        "[[x",
+        "",
+        "a\n",
+        "\n",
+    ] {
+        assert_eq!(body(&comment_text(typed)), typed);
+    }
+
+    let PaletteItem::Block(mut kind) = comment else {
+        unreachable!()
+    };
+    let sections = sections(&mut kind, &[]);
+    assert!(matches!(
+        sections.as_slice(),
+        [Section::Row(parts)] if matches!(parts.as_slice(), [Part::Note(_)])
+    ));
+}
+
 #[test]
 fn palette_blocks_name_the_first_object_of_their_kind() {
     let objects = [
@@ -448,7 +495,7 @@ fn the_palette_search_finds_blocks_by_their_words_and_their_lua() {
             .iter()
             .any(|kind| matches!(kind, BlockKind::WhenTouched { .. }))
     );
-    // By the Lua it becomes, for someone who knows the Roblox-style name.
+    // By the Lua it becomes, for someone who knows the API name.
     assert!(
         blocks("Destroy")
             .iter()

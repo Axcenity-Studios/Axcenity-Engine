@@ -237,7 +237,7 @@ impl ToolboxPanel {
                                 _ if !gettable(planned) => {
                                     ui.label(
                                         egui::RichText::new(
-                                            "Not a Toolbox source: get it from its page.",
+                                            "Not a Depot source: get it from its page.",
                                         )
                                         .weak(),
                                     );

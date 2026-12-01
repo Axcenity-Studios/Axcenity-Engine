@@ -20,7 +20,7 @@ It also has every member of [Instance](Instance.md).
 ClickDetector.MaxActivationDistance: number
 ```
 
-Studs from the middle of the player character (or the camera, with no character) to the point clicked. Farther clicks, and pointing from farther, do nothing.
+Units from the middle of the player character (or the camera, with no character) to the point clicked. Farther clicks, and pointing from farther, do nothing.
 
 #### CursorIcon
 

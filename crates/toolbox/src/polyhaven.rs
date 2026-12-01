@@ -103,7 +103,7 @@ impl PolyHaven {
         )?)?;
         let Value::Object(catalogue) = answer else {
             return Err(SourceError::BadResponse(
-                "Poly Haven sent back results the Toolbox couldn't read",
+                "Poly Haven sent back results the Depot couldn't read",
             ));
         };
         let catalogue = Arc::new(catalogue);
@@ -187,14 +187,14 @@ impl AssetSource for PolyHaven {
             Some(2) => Kind::Model,
             _ => {
                 return Err(SourceError::BadResponse(
-                    "Poly Haven sent back an asset the Toolbox couldn't read",
+                    "Poly Haven sent back an asset the Depot couldn't read",
                 ));
             }
         };
         let files = json::parse(&http::get_text(http, &files_url(id), JSON_LIMIT)?)?;
         let Value::Object(files) = files else {
             return Err(SourceError::BadResponse(
-                "Poly Haven sent back files the Toolbox couldn't read",
+                "Poly Haven sent back files the Depot couldn't read",
             ));
         };
         let mut record = summary(id, &info, kind);

@@ -1,5 +1,5 @@
 //! Tests for roadmap item I2: one Instance is one Lua value, so it works as
-//! a table key (`data[player]`) and with `rawequal`, like in Roblox.
+//! a table key (`data[player]`) and with `rawequal`.
 
 use axcenity_core::{ClassName, InstanceId, World};
 
@@ -28,7 +28,7 @@ fn lines(runtime: &mut ScriptRuntime) -> Vec<String> {
 
 fn baseplate(world: &mut World) {
     let part = world.create(ClassName::Part).unwrap();
-    world.set_name(part, "Baseplate").unwrap();
+    world.set_name(part, "Ground").unwrap();
     world.set_parent(part, Some(world.workspace())).unwrap();
 }
 
@@ -41,8 +41,8 @@ fn an_instance_read_twice_is_the_same_lua_value() {
         &mut runtime,
         &mut world,
         r#"
-        local a = workspace.Baseplate
-        local b = workspace:FindFirstChild("Baseplate")
+        local a = workspace.Ground
+        local b = workspace:FindFirstChild("Ground")
         print(rawequal(a, b), a == b)
         print(rawequal(workspace, game.Workspace))
         print(rawequal(a.Parent, workspace))
@@ -62,12 +62,12 @@ fn an_instance_works_as_a_table_key() {
         &mut world,
         r#"
         local t = {}
-        t[workspace.Baseplate] = 1
-        print(t[workspace.Baseplate], t[workspace:FindFirstChild("Baseplate")])
+        t[workspace.Ground] = 1
+        print(t[workspace.Ground], t[workspace:FindFirstChild("Ground")])
         local count = 0
-        t[workspace.Baseplate] = 2
+        t[workspace.Ground] = 2
         for _ in pairs(t) do count += 1 end
-        print(count, t[workspace.Baseplate])
+        print(count, t[workspace.Ground])
         "#,
     );
     runtime.step(&mut world, 0.0);
@@ -116,14 +116,14 @@ fn a_destroyed_instance_keeps_its_identity_and_a_new_one_gets_its_own() {
         &mut world,
         r#"
         local t = {}
-        local old = workspace.Baseplate
+        local old = workspace.Ground
         t[old] = "old"
         old:Destroy()
         -- A new Instance may reuse the old arena slot with a new generation.
         local new = Instance.new("Part")
-        new.Name = "Baseplate"
+        new.Name = "Ground"
         new.Parent = workspace
-        print(t[old], t[workspace.Baseplate], rawequal(old, new), old == new)
+        print(t[old], t[workspace.Ground], rawequal(old, new), old == new)
         "#,
     );
     runtime.step(&mut world, 0.0);

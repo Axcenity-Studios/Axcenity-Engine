@@ -17,14 +17,14 @@ struct RayShadows {
     inv_view_proj: mat4x4<f32>,
     // The camera's view to world space, for the prepass's normals.
     view_to_world: mat4x4<f32>,
-    // xyz: the camera, w: how far ray traced shadows reach in studs.
+    // xyz: the camera, w: how far ray traced shadows reach in units.
     camera: vec4<f32>,
     // xyz: toward the sun, w: how wide the sun looks (a shadow's soft edge
-    // per stud between caster and receiver; 0 for hard shadows).
+    // per unit between caster and receiver; 0 for hard shadows).
     sun: vec4<f32>,
     // x: rays per pixel, y: a number that changes each frame (0 without
     // TAA, so a still picture keeps still), z: the size of a pixel per
-    // stud away from the camera, w: how far the volumetric fog's grid
+    // unit away from the camera, w: how far the volumetric fog's grid
     // reaches while its air is traced (`cs_air`), 0 while not.
     settings: vec4<f32>,
     // xy: the scene's width and height in pixels, z: 1 while traced at half
@@ -34,7 +34,7 @@ struct RayShadows {
     // Lamps' ray traced shadows: x: 1 to trace them, y: the size of a light
     // tile in pixels, z: how many tiles across.
     lamps: vec4<u32>,
-    // x: how wide a lamp's bulb is taken to be, in studs (0 for hard
+    // x: how wide a lamp's bulb is taken to be, in units (0 for hard
     // shadows), y: rays per lamp for soft shadows, z: the volumetric fog's
     // turn (`air_shift`; `Fog.dust_count.z`).
     lamp: vec4<f32>,
@@ -453,7 +453,7 @@ fn cs_trace(@builtin(global_invocation_id) id: vec3<u32>) {
 }
 
 // How many pixels wide the soft edge of a shadow is, each way, for a
-// surface `distance` away whose blocker is `blocker` studs off.
+// surface `distance` away whose blocker is `blocker` units off.
 fn blur_radius(distance: f32, blocker: f32) -> f32 {
     let edge = blocker * rays.sun.w;
     let pixel = max(distance * rays.settings.z, 1e-5);

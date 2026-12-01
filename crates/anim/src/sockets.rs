@@ -71,7 +71,7 @@ pub(crate) fn place_sockets(
     }
 }
 
-/// From the model file's space into the MeshPart's own (studs, its axes):
+/// From the model file's space into the MeshPart's own (units, its axes):
 /// its `Size` and the rig's fit, without its place in the world.
 fn file_to_part(world: &World, part: InstanceId, rig: &Rig) -> Option<Mat4> {
     let size = world

@@ -7,7 +7,7 @@ use super::input::SCRIPT_KEYS;
 use super::*;
 
 #[test]
-fn arrow_and_letter_keys_reach_scripts_by_their_roblox_names() {
+fn arrow_and_letter_keys_reach_scripts_by_their_key_code_names() {
     use axcenity_core::KeyCode as K;
     assert_eq!(script_key(KeyCode::ArrowUp), Some(K::Up));
     assert_eq!(script_key(KeyCode::KeyW), Some(K::W));
@@ -49,7 +49,7 @@ fn hello_remote_example_moves_the_block_while_an_arrow_key_is_held() {
         scripts.fire_touched(world, &touches);
     };
     // Hold Right for one second: the LocalScript sends the direction
-    // every frame, and the Script moves the block 12 studs a second.
+    // every frame, and the Script moves the block 12 units a second.
     let right = axcenity_core::KeyCode::Right;
     frame(
         &mut world,
@@ -639,7 +639,7 @@ fn hello_character_hovers_in_a_custom_mode_from_lua_and_blocks() {
     assert_eq!(body_position(&world), start, "walked while hovering");
 
     // The script moves it: E rises and W goes where the camera looks, 12
-    // studs a second, not WalkSpeed's 16.
+    // units a second, not WalkSpeed's 16.
     frame(&mut world, &press(K::E, true), MoveInput::default());
     for _ in 0..59 {
         frame(&mut world, &[], MoveInput::default());
@@ -1348,7 +1348,7 @@ fn a_surface_appearances_tiling_repeats_its_map_and_its_offset_shifts_it() {
     let mut world = World::new();
     let part = world.create(ClassName::Part).unwrap();
     world.set_parent(part, Some(world.workspace())).unwrap();
-    // One copy of the texture across its 8-stud face (TileSize 8), matte
+    // One copy of the texture across its 8-unit face (TileSize 8), matte
     // so the sun's highlight doesn't wash its colors out.
     world
         .set_property(part, "Size", Value::Vector3(Vector3::new(8.0, 8.0, 1.0)))
@@ -1912,7 +1912,7 @@ fn hello_object_scripts_runs_one_door_script_per_copy_and_clones_the_coin_templa
         let id = world.find_first_child(workspace, name).unwrap();
         world.get(id).unwrap().property("Position").cloned()
     };
-    // Opened half a second ago: up by its height, 8 studs.
+    // Opened half a second ago: up by its height, 8 units.
     assert_eq!(
         position("FrontDoor"),
         Some(Value::Vector3(Vector3::new(-5.0, 12.0, 4.0)))
@@ -2011,7 +2011,7 @@ fn hello_touched_demo_recolors_the_pad_and_prints_what_landed() {
     let color = |world: &World| world.get(pad).unwrap().property("Color").cloned();
     let start_color = color(&world);
 
-    // The red ball falls about 9 studs and lands within the first second.
+    // The red ball falls about 9 units and lands within the first second.
     let first = run_and_collect(&mut world, &mut scripts, &mut physics, &mut clock, 2.9);
     assert!(!first.is_empty(), "the ball should have landed");
     assert!(

@@ -763,7 +763,7 @@ fn an_fbx_blend_shape_is_read_without_its_deformers_prefix() {
     assert!(!apex.is_empty());
     assert_eq!(morph.corners, apex);
     for delta in &morph.positions {
-        // 3 of the model's 3 studs of height: 1 in the fitted cube.
+        // 3 of the model's 3 units of height: 1 in the fitted cube.
         assert!((delta[1] - 1.0).abs() < 1e-4, "{delta:?}");
         assert!(delta[0].abs() < 1e-6 && delta[2].abs() < 1e-6);
     }

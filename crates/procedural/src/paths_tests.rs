@@ -15,8 +15,8 @@ fn set(world: &mut World, id: InstanceId, name: &str, value: Value) {
     world.set_property(id, name, value).unwrap();
 }
 
-/// A 256-stud terrain round the origin (129 samples, 2 studs apart, a
-/// 100-stud height range) with these heights in studs, by world X and Z.
+/// A 256-unit terrain round the origin (129 samples, 2 units apart, a
+/// 100-unit height range) with these heights in units, by world X and Z.
 fn terrain(world: &mut World, height: impl Fn(f32, f32) -> f32) -> InstanceId {
     let workspace = world.workspace();
     let terrain = world.create(ClassName::Terrain).unwrap();
@@ -104,7 +104,7 @@ fn scatter_rules_leave_a_paths_strip_empty_and_moving_it_remakes_only_chunks_nea
     let before = plants(&world, land);
     assert!(near_road(&before, 5.0) > 20, "{}", near_road(&before, 5.0));
 
-    // A straight road along X at Z = 0: 8 wide, kept 1 stud past its edges.
+    // A straight road along X at Z = 0: 8 wide, kept 1 unit past its edges.
     let (spline, road) = path(&mut world, &[(-100.0, 10.0, 0.0), (100.0, 10.0, 0.0)]);
     assert_eq!(keep_offs(&world).len(), 1);
     assert!(scatter.update(&mut world) > 0);
@@ -144,7 +144,7 @@ fn scatter_rules_leave_a_paths_strip_empty_and_moving_it_remakes_only_chunks_nea
 #[test]
 fn apply_flattens_and_paints_within_width_and_blends_over_its_falloff() {
     let mut world = World::new();
-    // Ground sloping up along Z, a stud every 4.
+    // Ground sloping up along Z, a unit every 4.
     let land = terrain(&mut world, |_, z| 30.0 + z / 4.0);
     let (spline, road) = path(&mut world, &[(-60.0, 30.0, 0.0), (60.0, 30.0, 0.0)]);
     set(&mut world, road, "Width", Value::Number(10.0));
@@ -185,7 +185,7 @@ fn apply_flattens_and_paints_within_width_and_blends_over_its_falloff() {
     );
 }
 
-/// A straight road along X at Z = 0 on flat ground 30 studs up, with these
+/// A straight road along X at Z = 0 on flat ground 30 units up, with these
 /// settings, and its terrain's data.
 fn straight_road(
     properties: &[(&str, Value)],
@@ -205,7 +205,7 @@ fn straight_road(
 
 #[test]
 fn a_shoulder_layer_is_feathered_from_the_roads_edge_over_the_falloff() {
-    // 8 wide (4 each side), a 12-stud shoulder, an even edge.
+    // 8 wide (4 each side), a 12-unit shoulder, an even edge.
     let (settings, curve, placement, mut data) = straight_road(&[
         ("Falloff", Value::Number(12.0)),
         ("EdgeNoise", Value::Number(0.0)),
@@ -215,8 +215,8 @@ fn a_shoulder_layer_is_feathered_from_the_roads_edge_over_the_falloff() {
     let at = Vec2::new(0.0, 0.0);
     assert_eq!(settings.paint_amounts(0.0, at, true), (1.0, 1.0));
     assert_eq!(settings.paint_amounts(4.0, at, true), (1.0, 1.0));
-    // The road's layer is gone a quarter of the way out (3 studs); the
-    // shoulder is half way down at its middle (6 studs) and gone at 12.
+    // The road's layer is gone a quarter of the way out (3 units); the
+    // shoulder is half way down at its middle (6 units) and gone at 12.
     let (road, verge) = settings.paint_amounts(5.5, at, true);
     assert!((road - 0.5).abs() < 1e-4 && verge > 0.9, "{road} {verge}");
     assert_eq!(settings.paint_amounts(7.0, at, true).0, 0.0);
@@ -307,7 +307,7 @@ fn edge_noise_makes_the_paints_outer_edge_ragged_and_leaves_the_road_and_heights
     apply_path(&mut even_data, &placement, &curve, &even, Some(2), Some(3));
     // The same heights with or without it, and the road itself all road.
     assert_eq!(data.heights(), even_data.heights());
-    // How far the shoulder reaches (in samples, 2 studs each) at each X.
+    // How far the shoulder reaches (in samples, 2 units each) at each X.
     let reach_at = |data: &TerrainData, x: usize| {
         (64..129)
             .take_while(|&z| data.paint()[data.index(x, z)][3] > 0 || z < 67)
@@ -338,7 +338,7 @@ fn edge_noise_makes_the_paints_outer_edge_ragged_and_leaves_the_road_and_heights
         least < even_reaches[0] && most > even_reaches[0],
         "{ragged_reaches:?}"
     );
-    // Never past its reach: 28 studs is 14 samples.
+    // Never past its reach: 28 units is 14 samples.
     assert!(most <= 15, "{most}");
     // The same again: the edge is by place, not by chance.
     let (_, _, _, mut again) = straight_road(&ragged);
@@ -350,7 +350,7 @@ fn edge_noise_makes_the_paints_outer_edge_ragged_and_leaves_the_road_and_heights
     assert_eq!(again.paint(), data.paint());
 }
 
-/// Painted grass on every other sample of `data` (4 studs apart).
+/// Painted grass on every other sample of `data` (4 units apart).
 fn sow(data: &mut TerrainData) {
     let foliage = data.foliage_mut();
     for z in (2..127).step_by(2) {
@@ -373,7 +373,7 @@ fn sow(data: &mut TerrainData) {
 
 #[test]
 fn apply_takes_painted_foliage_off_the_strip_and_thins_it_over_the_clear_falloff() {
-    // 8 wide and a stud of margin: clear to 5 studs, thinning to 25.
+    // 8 wide and a unit of margin: clear to 5 units, thinning to 25.
     let (settings, curve, placement, mut data) = straight_road(&[
         ("ClearFalloff", Value::Number(20.0)),
         ("Flatten", Value::Bool(false)),
@@ -505,7 +505,7 @@ fn scatter_rules_thin_out_over_a_paths_clear_falloff() {
 #[test]
 fn route_winds_up_a_steep_hill_keeping_every_stretch_under_its_grade() {
     let mut world = World::new();
-    // A cone about 22 degrees steep, 45 studs high, with a flat top.
+    // A cone about 22 degrees steep, 45 units high, with a flat top.
     let land = terrain(&mut world, |x, z| {
         (50.0 - Vec2::new(x, z).length() * 0.4).clamp(5.0, 45.0)
     });
@@ -532,7 +532,7 @@ fn route_winds_up_a_steep_hill_keeping_every_stretch_under_its_grade() {
             (climb / run).atan().to_degrees()
         );
     }
-    // 43 studs up at 10 degrees takes at least 244 studs: much further
+    // 43 units up at 10 degrees takes at least 244 units: much further
     // than straight up the slope.
     assert!(length > 240.0, "{length}");
     // Each point is on the ground, or cut into it or built up over it by
@@ -542,7 +542,7 @@ fn route_winds_up_a_steep_hill_keeping_every_stretch_under_its_grade() {
         assert!((ground - p.y).abs() <= 4.01, "{p:?} vs {ground}");
     }
     // The curve through them climbs within the grade (a little over where
-    // it might round a turn), measured over 4-stud stretches.
+    // it might round a turn), measured over 4-unit stretches.
     let mut world = World::new();
     let (spline, _) = path(
         &mut world,
@@ -565,7 +565,7 @@ fn route_winds_up_a_steep_hill_keeping_every_stretch_under_its_grade() {
 #[test]
 fn route_gives_up_where_no_way_is_within_the_grade() {
     let mut world = World::new();
-    // A wall: 60 studs up in 2.
+    // A wall: 60 units up in 2.
     let land = terrain(&mut world, |x, _| if x < 0.0 { 0.0 } else { 60.0 });
     let placement = placement(&world, land);
     let data = world.terrain(land).unwrap();

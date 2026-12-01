@@ -77,7 +77,7 @@ fn neighbours_need_the_same_size_resolution_and_height() {
     assert_eq!(
         free_sides(&world, east),
         vec![Side::NegZ, Side::PosZ],
-        "the one 2 studs off overlaps its +X"
+        "the one 2 units off overlaps its +X"
     );
     let _ = (finer, taller);
     assert_eq!(connected(&world, a), vec![a, east]);

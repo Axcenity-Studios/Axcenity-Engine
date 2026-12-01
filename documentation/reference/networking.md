@@ -30,7 +30,7 @@ Games use UDP and TCP port **47800**, and **47801** to find games on the local n
 
 ## Testing in the editor
 
-Set **Clients** (1 to 8) in the Home tab's Game group before Play to run several players in the editor, joined over a simulated network; **Network** adds latency, jitter and packet loss. The view menu switches between the server and each client, and the Profiler's Network section shows traffic. The editor's Play can't host or join a real network game.
+Set **Clients** (1 to 8) in the Create tab's Game group before Play to run several players in the editor, joined over a simulated network; **Network** adds latency, jitter and packet loss. The view menu switches between the server and each client, and the Profiler's Network section shows traffic. The editor's Play can't host or join a real network game.
 
 ## Scripting for multiplayer
 

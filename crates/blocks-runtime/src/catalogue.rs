@@ -134,7 +134,7 @@ pub fn field_help(name: &str) -> Option<&'static str> {
         "seat" => "the Seat, picked from the tree",
         "prompt" => "the ProximityPrompt, picked from the tree",
         "detector" => "the ClickDetector, picked from the tree",
-        "command" => "the word typed in the Developer Console",
+        "command" => "the word typed in the Game Console",
         "help" => "the line the console's help shows for it",
         "code" => "Lua kept word for word",
         "seconds" => "how long, in seconds",
@@ -142,16 +142,16 @@ pub fn field_help(name: &str) -> Option<&'static str> {
         "count" => "how many times",
         "variable" => "the name each one is kept under while the blocks inside run",
         "center" => "a position (Vector3)",
-        "radius" => "how far from the center, in studs",
+        "radius" => "how far from the center, in units",
         "name" => "a name",
         "position" => "a position in the world (Vector3)",
         "offset" => "how far to move on each axis (Vector3)",
-        "distance" => "how far, in studs",
+        "distance" => "how far, in units",
         "orientation" => "degrees around each axis (Vector3)",
         "rotation" => "degrees to turn around each axis (Vector3)",
         "anchored" => "true keeps it in place; false lets physics move it",
         "force" => "the push on each axis (Vector3)",
-        "velocity" => "studs a second on each axis (Vector3)",
+        "velocity" => "units a second on each axis (Vector3)",
         "friction" => "0 is ice, 1 is rubber",
         "color" => "a color",
         "text" => "text to show",
@@ -176,13 +176,13 @@ pub fn field_help(name: &str) -> Option<&'static str> {
         "intensity" => "how hard it shakes",
         "texture" => "the picture",
         "facing" => "the way the surface faces (Vector3)",
-        "size" => "how big, in studs",
+        "size" => "how big, in units",
         "language" => "a language code, such as en or fr",
         "curve" => "the tone mapping curve",
         "preset" => "a preset's name, such as Storm",
         "operation" => "what to do to the ground",
         "amount" => {
-            "how much: studs to raise or lower, a height to flatten to, or 0 to 1 to smooth"
+            "how much: units to raise or lower, a height to flatten to, or 0 to 1 to smooth"
         }
         "time" => "the time of day, in hours (0 to 24)",
         "quality" => "a graphics quality level",
@@ -268,7 +268,7 @@ pub fn field_help(name: &str) -> Option<&'static str> {
         "easing" => "the easing curve (Linear, Quad, Cubic, Sine, Back, Bounce, Elastic)",
         "wait_until_done" => "when true, pause the script until the motion finishes",
         "multiplier" => "gravity scale: 0 is anti-gravity, 0.5 is half gravity, 1 is normal",
-        "speed" => "speed in studs per second",
+        "speed" => "speed in units per second",
         "action" => "whether to Start, Stop, or Reverse the spline follower",
         "output" => {
             "which field of the raycast result to return (Hit Part, Hit Position, Hit Normal, Distance, or Result)"
@@ -508,7 +508,7 @@ fn block_words(kind: &BlockKind) -> Words {
         ),
         B::WhenCommandRun { .. } => (
             "When console command",
-            "Adds a command to the Developer Console and runs the blocks inside when it's typed.",
+            "Adds a command to the Game Console and runs the blocks inside when it's typed.",
             "A \"heal\" command for testing.",
         ),
         B::Unattached { .. } => (
@@ -651,7 +651,7 @@ fn block_words(kind: &BlockKind) -> Words {
         B::MoveBy { .. } => (
             "Move by",
             "Moves the object by an offset from where it is.",
-            "Lift a door 10 studs.",
+            "Lift a door 10 units.",
         ),
         B::LookAt { .. } => (
             "Look at",
@@ -696,7 +696,7 @@ fn block_words(kind: &BlockKind) -> Words {
         B::LaunchPart { .. } => (
             "Launch part",
             "Sets a part's velocity along a direction at the given speed.",
-            "Launch a ball forward along LookVector at 60 studs/s.",
+            "Launch a ball forward along LookVector at 60 units/s.",
         ),
         B::SetAnchored { .. } => (
             "Set anchored",
@@ -802,8 +802,8 @@ fn block_words(kind: &BlockKind) -> Words {
         ),
         B::SetSplineSpeed { .. } => (
             "Set spline speed",
-            "Sets how fast a SplineFollower moves along its curve, in studs per second.",
-            "Speed up a train to 25 studs/s.",
+            "Sets how fast a SplineFollower moves along its curve, in units per second.",
+            "Speed up a train to 25 units/s.",
         ),
         // Saving and levels.
         B::SaveSlot { .. } => (
@@ -960,7 +960,7 @@ fn block_words(kind: &BlockKind) -> Words {
         ),
         B::ShapeTerrain { .. } => (
             "Shape terrain",
-            "Raises, lowers, smooths or flattens the ground round a position, like a stroke of the Terrain Studio's brush. Raise and Lower take studs; Flatten takes a height.",
+            "Raises, lowers, smooths or flattens the ground round a position, like a stroke of the Terrain Studio's brush. Raise and Lower take units; Flatten takes a height.",
             "Blow a crater where a rocket lands.",
         ),
         B::EditTerrainArea { .. } => (
@@ -1358,7 +1358,7 @@ fn expression_words(
         E::Vector3 { .. } => (
             "Vector3",
             "Three numbers: a position, an offset, a direction or a size.",
-            "0, 10, 0 is 10 studs up.",
+            "0, 10, 0 is 10 units up.",
             "a Vector3",
         ),
         E::Color3 { .. } => (
@@ -1605,7 +1605,7 @@ fn expression_words(
             "Distance along spline",
             "How far along a Spline its point nearest a position is.",
             "How far along the track a racer is.",
-            "a number of studs",
+            "a number of units",
         ),
         E::DataValue { .. } => (
             "Row value",
@@ -1743,7 +1743,7 @@ fn expression_words(
         ),
         E::Distance { .. } => (
             "Distance between",
-            "Distance in studs between two 3D positions.",
+            "Distance in units between two 3D positions.",
             "Distance from Enemy to Player.",
             "a number",
         ),

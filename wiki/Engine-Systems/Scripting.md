@@ -14,7 +14,7 @@ tags: [system/scripting, lua]
 # Scripting
 
 > [!summary]
-> `script` runs **Luau** (`mlua` 0.12, `luau0-src` pinned `=0.22.0`) in a per-script allowlist sandbox, with a Roblox-familiar engine API. `ScriptRuntime` (`lib.rs`, with its methods by feature in `runtime/`) owns **two VMs**, a server side and a client side, even in single-player. Every script body and handler is a coroutine owned by a scheduler; change events are deferred; a watchdog stops a script that runs 3 s without pausing. The crate still hosts TweenService, SaveService, Prompts, Sequences, Players, chat and levels; Debris, Abilities, Tools, Health, Humanoids, dialogues and quests moved to the `gameplay` crate behind `script::GameSystem` (L7, [Gameplay systems](Gameplay-Systems.md)). **Implemented.** Native `vector` for Vector3 is **not chosen** ([ADR-0015](../Architecture/Architecture-Decisions/ADR-0015-Native-Vector-On-Hold.md)).
+> `script` runs **Luau** (`mlua` 0.12, `luau0-src` pinned `=0.22.0`) in a per-script allowlist sandbox, with Axcenity's engine API. `ScriptRuntime` (`lib.rs`, with its methods by feature in `runtime/`) owns **two VMs**, a server side and a client side, even in single-player. Every script body and handler is a coroutine owned by a scheduler; change events are deferred; a watchdog stops a script that runs 3 s without pausing. The crate still hosts TweenService, SaveService, Prompts, Sequences, Players, chat and levels; Debris, Abilities, Tools, Health, Humanoids, dialogues and quests moved to the `gameplay` crate behind `script::GameSystem` (L7, [Gameplay systems](Gameplay-Systems.md)). **Implemented.** Native `vector` for Vector3 is **not chosen** ([ADR-0015](../Architecture/Architecture-Decisions/ADR-0015-Native-Vector-On-Hold.md)).
 
 ## Architecture
 
@@ -82,7 +82,7 @@ S10k's 200 scripts cost about 0.02 ms in Scripts and ~1.4 ms in Heartbeat; scrip
 ## Limitations
 
 - No per-script memory limit; long-running C functions (a huge `string.rep`) aren't interrupted by the watchdog (`docs/scripting/sandbox.md`).
-- `task.defer` runs at the next step (Roblox: later in the same frame); a message with no handler is dropped (Roblox queues it); `ContextActionResult.Pass` and touch buttons not implemented.
+- `task.defer` runs at the next step, not later in the same frame; a message with no handler is dropped, not queued; `ContextActionResult.Pass` and touch buttons not implemented.
 - Editor actions that aren't properties are reached only where a method exists. As of 2026-11-30 (audit `docs/research/scripting-coverage.md`): every Instance property is scriptable and documented by construction, Terrain can be read (SC2) and edited (SC3; replays don't record the edits), the Weather inspector's presets and the weather at a point are scriptable (SC4: `Weather:ApplyPreset`, `GetWeatherAt`, which doesn't count roofs or painted Interior cells), and the newer classes lack API Reference examples (SC5).
 - `script` is still large; L7 moved the self-contained gameplay systems out ([Gameplay systems](Gameplay-Systems.md)). Hosts must build runtimes with `axcenity_sim::script_runtime()` to get them.
 

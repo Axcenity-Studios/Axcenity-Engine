@@ -38,7 +38,7 @@ pub(super) struct Library {
 pub(super) const VALUE_TYPES: &[ValueType] = &[
     ValueType {
         class: "Vector3",
-        doc: "A position, size or direction in studs. Y is up.",
+        doc: "A position, size or direction in units. Y is up.",
         fields: &[
             Field {
                 name: "X",
@@ -294,17 +294,17 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
             Field {
                 name: "LookVector",
                 ty: "Vector3",
-                doc: "The way its front faces (its -Z), one stud long.",
+                doc: "The way its front faces (its -Z), one unit long.",
             },
             Field {
                 name: "RightVector",
                 ty: "Vector3",
-                doc: "Its right side (its +X), one stud long.",
+                doc: "Its right side (its +X), one unit long.",
             },
             Field {
                 name: "UpVector",
                 ty: "Vector3",
-                doc: "Its top (its +Y), one stud long.",
+                doc: "Its top (its +Y), one unit long.",
             },
         ],
         operators: &[
@@ -390,7 +390,7 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
             },
             Function {
                 name: "NextUnitVector",
-                doc: "A direction one stud long, every direction equally likely.",
+                doc: "A direction one unit long, every direction equally likely.",
                 params: &[],
                 returns: "Vector3",
             },
@@ -478,7 +478,7 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
             Field {
                 name: "Density",
                 ty: "number",
-                doc: "Mass per cubic stud, from 0.0001 to 100. Plastic is 1, Metal 7.85.",
+                doc: "Mass per cubic unit, from 0.0001 to 100. Plastic is 1, Metal 7.85.",
             },
             Field {
                 name: "Friction",
@@ -839,7 +839,7 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
     },
     ValueType {
         class: "PhysicsService",
-        doc: "Collision groups, from `game:GetService(\"PhysicsService\")`. Changes last until Stop; the Collision Groups window (Model tab) sets the ones a game starts with.",
+        doc: "Collision groups, from `game:GetService(\"PhysicsService\")`. Changes last until Stop; the Collision Groups window (Shape tab) sets the ones a game starts with.",
         fields: &[],
         operators: &[],
         methods: &[
@@ -1103,7 +1103,7 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
     },
     ValueType {
         class: "ConsoleService",
-        doc: "The game's own commands for the Developer Console (F9), from `game:GetService(\"ConsoleService\")`. A LocalScript's commands run on that device, a Script's on the server.",
+        doc: "The game's own commands for the Game Console (F9), from `game:GetService(\"ConsoleService\")`. A LocalScript's commands run on that device, a Script's on the server.",
         fields: &[Field {
             name: "AllowedUserIds",
             ty: "{number}",
@@ -1541,7 +1541,7 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
             Field {
                 name: "ShadowDistance",
                 ty: "number",
-                doc: "The farthest shadows reach, in studs: a ceiling on `Lighting.ShadowDistance`.",
+                doc: "The farthest shadows reach, in units: a ceiling on `Lighting.ShadowDistance`.",
             },
             Field {
                 name: "PostProcessing",
@@ -1706,7 +1706,7 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
             Field {
                 name: "RayTracingDistance",
                 ty: "number",
-                doc: "How far from the camera ray traced effects see, in studs (50 to 5000): farther items are left out of the ray traced scene. 150 at Low, 250 at Medium, 400 at High, 800 at Ultra. nil goes back to the preset's.",
+                doc: "How far from the camera ray traced effects see, in units (50 to 5000): farther items are left out of the ray traced scene. 150 at Low, 250 at Medium, 400 at High, 800 at Ultra. nil goes back to the preset's.",
             },
             Field {
                 name: "RayTracedAmbientOcclusion",
@@ -1947,7 +1947,7 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
             Field {
                 name: "Position",
                 ty: "Vector3",
-                doc: "The point of contact, in studs.",
+                doc: "The point of contact, in units.",
             },
             Field {
                 name: "Normal",
@@ -1957,7 +1957,7 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
             Field {
                 name: "Distance",
                 ty: "number",
-                doc: "How far along the ray the hit is, in studs.",
+                doc: "How far along the ray the hit is, in units.",
             },
         ],
         operators: &[],
@@ -1975,12 +1975,12 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
             Field {
                 name: "Direction",
                 ty: "Vector3",
-                doc: "Which way it goes, one stud long. Multiply it for `workspace:Raycast`: `workspace:Raycast(ray.Origin, ray.Direction * 500)`.",
+                doc: "Which way it goes, one unit long. Multiply it for `workspace:Raycast`: `workspace:Raycast(ray.Origin, ray.Direction * 500)`.",
             },
             Field {
                 name: "Unit",
                 ty: "Ray",
-                doc: "The same ray: its Direction is already one stud long.",
+                doc: "The same ray: its Direction is already one unit long.",
             },
         ],
         operators: &[],
@@ -2008,12 +2008,12 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
             Field {
                 name: "Target",
                 ty: "Instance?",
-                doc: "The part under the mouse: the first collider along UnitRay within 1000 studs, or nil.",
+                doc: "The part under the mouse: the first collider along UnitRay within 1000 units, or nil.",
             },
             Field {
                 name: "Hit",
                 ty: "CFrame",
-                doc: "Where UnitRay first meets a collider, or the point 1000 studs along it.",
+                doc: "Where UnitRay first meets a collider, or the point 1000 units along it.",
             },
         ],
         operators: &[],
@@ -2320,7 +2320,7 @@ const APPLY_IMPULSE_DOC: &str = "Pushes the part through its center of mass: its
 const CONNECTED_PARTS_DOC: &str = "The part, then the parts welded to it by an enabled WeldConstraint; with `recursive` true, every part in its assembly.";
 const SET_OWNER_DOC: &str = "Scripts only (Phase 66): `player`'s device simulates this part's whole assembly from now on, so it responds at once for them, and the server sees what it does; nil gives it back to the server. An anchored part has no owner (an error).";
 const GET_OWNER_DOC: &str = "Scripts only: the Player whose device simulates this part's assembly now, or nil for the server. An anchored part has no owner (an error).";
-const SET_AUTO_DOC: &str = "Scripts only: the engine chooses who simulates this part's assembly: the player driving a VehicleSeat in it, else the nearest player within 40 studs, else the server.";
+const SET_AUTO_DOC: &str = "Scripts only: the engine chooses who simulates this part's assembly: the player driving a VehicleSeat in it, else the nearest player within 40 units, else the server.";
 const GET_AUTO_DOC: &str =
     "Scripts only: true after SetNetworkOwnershipAuto, until SetNetworkOwner.";
 const ROOT_PART_DOC: &str = "The root of its assembly: an anchored part if there is one, then one that isn't Massless, then the largest. A part alone is its own root.";
@@ -2481,7 +2481,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         ClassName::Camera,
         Function {
             name: "ScreenPointToRay",
-            doc: "`CurrentCamera` only: the ray from the camera through pixel `x`, `y` (from the view's top left, like `GetMouseLocation`), starting `depth` studs (0 if left out) in front.",
+            doc: "`CurrentCamera` only: the ray from the camera through pixel `x`, `y` (from the view's top left, like `GetMouseLocation`), starting `depth` units (0 if left out) in front.",
             params: &[("x", "number"), ("y", "number"), ("depth", "number?")],
             returns: "Ray",
         },
@@ -2499,7 +2499,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         ClassName::Camera,
         Function {
             name: "WorldToScreenPoint",
-            doc: "`CurrentCamera` only: where `point` shows, in pixels from the view's top left (Z: studs in front of the camera, negative behind it), and whether it's on screen. Put a UI element there with `UDim2.fromOffset(at.X, at.Y)`.",
+            doc: "`CurrentCamera` only: where `point` shows, in pixels from the view's top left (Z: units in front of the camera, negative behind it), and whether it's on screen. Put a UI element there with `UDim2.fromOffset(at.X, at.Y)`.",
             params: &[("point", "Vector3")],
             returns: "(Vector3, boolean)",
         },
@@ -2517,7 +2517,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         ClassName::Camera,
         Function {
             name: "Shake",
-            doc: "`CurrentCamera` only: shakes the view for `duration` seconds, fading out, on top of any CameraType. An `intensity` of 1 moves it about a quarter of a stud and turns it a degree; shakes add up.",
+            doc: "`CurrentCamera` only: shakes the view for `duration` seconds, fading out, on top of any CameraType. An `intensity` of 1 moves it about a quarter of a unit and turns it a degree; shakes add up.",
             params: &[("intensity", "number"), ("duration", "number")],
             returns: "()",
         },
@@ -2571,7 +2571,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         ClassName::Fracture,
         Function {
             name: "Shatter",
-            doc: "Replaces the part with its pieces before the next physics step, flying away from `point` (the part's middle if nil) at up to `force` ÷ the part's mass studs a second: that much for the nearest pieces, half for the farthest. Fires Shattered. Does nothing until Generate has made the pieces.",
+            doc: "Replaces the part with its pieces before the next physics step, flying away from `point` (the part's middle if nil) at up to `force` ÷ the part's mass units a second: that much for the nearest pieces, half for the farthest. Fires Shattered. Does nothing until Generate has made the pieces.",
             params: &[("point", "Vector3?"), ("force", "number?")],
             returns: "()",
         },
@@ -2805,7 +2805,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         ClassName::Humanoid,
         Function {
             name: "MoveTo",
-            doc: "Walks the character to `position` along a path on the navigation mesh, by its controller's MoveDirection, and fires MoveToFinished(true) when it's there (within half a stud across the ground), or MoveToFinished(false) if there's no path, 8 seconds pass or it dies. With `part`, it walks to the place `position` was relative to the part, as the part moves. A new MoveTo, or Move, replaces it.",
+            doc: "Walks the character to `position` along a path on the navigation mesh, by its controller's MoveDirection, and fires MoveToFinished(true) when it's there (within half a unit across the ground), or MoveToFinished(false) if there's no path, 8 seconds pass or it dies. With `part`, it walks to the place `position` was relative to the part, as the part moves. A new MoveTo, or Move, replaces it.",
             params: &[("position", "Vector3"), ("part", "(Part | MeshPart)?")],
             returns: "()",
         },
@@ -3254,7 +3254,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         ClassName::Workspace,
         Function {
             name: "GetPartBoundsInRadius",
-            doc: "The parts whose bounding boxes are within `radius` studs of `position`, in Explorer order. Terrain isn't listed.",
+            doc: "The parts whose bounding boxes are within `radius` units of `position`, in Explorer order. Terrain isn't listed.",
             params: &[
                 ("position", "Vector3"),
                 ("radius", "number"),
@@ -3276,7 +3276,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         ClassName::Workspace,
         Function {
             name: "SpawnDecal",
-            doc: "Places a ProjectedDecal of the picture `texture` (a project path, such as \"assets/textures/hole.png\") at `cframe`, facing its LookVector, `size` studs (a Vector3: width, height, depth; or a number for a cube), and returns it. It fades out over the last second of `lifetime` seconds (10 if left out) and is then destroyed. Past the Workspace's MaxSpawnedDecals, the oldest goes first. For bullet holes: `workspace:SpawnDecal(\"assets/textures/hole.png\", CFrame.lookAt(hit.Position, hit.Position + hit.Normal), 0.5, 20)`.",
+            doc: "Places a ProjectedDecal of the picture `texture` (a project path, such as \"assets/textures/hole.png\") at `cframe`, facing its LookVector, `size` units (a Vector3: width, height, depth; or a number for a cube), and returns it. It fades out over the last second of `lifetime` seconds (10 if left out) and is then destroyed. Past the Workspace's MaxSpawnedDecals, the oldest goes first. For bullet holes: `workspace:SpawnDecal(\"assets/textures/hole.png\", CFrame.lookAt(hit.Position, hit.Position + hit.Normal), 0.5, 20)`.",
             params: &[
                 ("texture", "string"),
                 ("cframe", "CFrame"),
@@ -3541,7 +3541,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         ClassName::Animator,
         Function {
             name: "SetTrajectory",
-            doc: "Says where the character means to go, for its predicted path (motion matching): `velocity` in studs a second across the ground, and the way to face (the way it goes if left out). It stays until `ClearTrajectory`; until then a Humanoid doesn't set it from its controller.",
+            doc: "Says where the character means to go, for its predicted path (motion matching): `velocity` in units a second across the ground, and the way to face (the way it goes if left out). It stays until `ClearTrajectory`; until then a Humanoid doesn't set it from its controller.",
             params: &[("velocity", "Vector3"), ("facing?", "Vector3")],
             returns: "()",
         },
@@ -3653,7 +3653,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         ClassName::Spline,
         Function {
             name: "GetCFrameAt",
-            doc: "Where the curve is `distance` studs along it, facing the way it goes (upright, never rolled). A distance past an end is wrapped round a Closed spline and held at the end of an open one. Errors if it has no SplinePoint.",
+            doc: "Where the curve is `distance` units along it, facing the way it goes (upright, never rolled). A distance past an end is wrapped round a Closed spline and held at the end of an open one. Errors if it has no SplinePoint.",
             params: &[("distance", "number")],
             returns: "CFrame",
         },
@@ -3662,7 +3662,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         ClassName::Spline,
         Function {
             name: "GetClosestDistance",
-            doc: "How far along the curve its point nearest `position` is, in studs: pass it to GetCFrameAt. Errors if it has no SplinePoint.",
+            doc: "How far along the curve its point nearest `position` is, in units: pass it to GetCFrameAt. Errors if it has no SplinePoint.",
             params: &[("position", "Vector3")],
             returns: "number",
         },
@@ -3689,7 +3689,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         ClassName::Terrain,
         Function {
             name: "GetNormalAt",
-            doc: "The way the ground faces under `position`'s X and Z: one stud long, pointing up out of it. nil off the terrain or over a hole.",
+            doc: "The way the ground faces under `position`'s X and Z: one unit long, pointing up out of it. nil off the terrain or over a hole.",
             params: &[("position", "Vector3")],
             returns: "Vector3?",
         },
@@ -3779,7 +3779,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         ClassName::Weather,
         Function {
             name: "GetWeatherAt",
-            doc: "How wet and snowy it is at `position`, where this Weather is heading, with the WeatherVolumes there blended in as surfaces show them: Wetness and Snow (0 to 1), SnowThickness (studs), Rain and Snowfall (0 to 1, none where a WeatherVolume keeps them off) and Sheltered. Roofs and painted Interior cells aren't counted (they're found from what's drawn): mark a shelter with a WeatherVolume to know it here.",
+            doc: "How wet and snowy it is at `position`, where this Weather is heading, with the WeatherVolumes there blended in as surfaces show them: Wetness and Snow (0 to 1), SnowThickness (units), Rain and Snowfall (0 to 1, none where a WeatherVolume keeps them off) and Sheltered. Roofs and painted Interior cells aren't counted (they're found from what's drawn): mark a shelter with a WeatherVolume to know it here.",
             params: &[("position", "Vector3")],
             returns: "{ Wetness: number, Snow: number, SnowThickness: number, Rain: number, Snowfall: number, Sheltered: boolean }",
         },
@@ -3788,11 +3788,11 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         ClassName::Terrain,
         Function {
             name: "Raise",
-            doc: "Raises the ground round `position` (its X and Z) by `studs` at the middle, fading out to `radius` studs away: one stamp of the Terrain Studio's Raise brush. A negative `studs` lowers it. Edits from server Scripts reach every player; a LocalScript's stay on its device.",
+            doc: "Raises the ground round `position` (its X and Z) by `units` at the middle, fading out to `radius` units away: one stamp of the Terrain Studio's Raise brush. A negative `units` lowers it. Edits from server Scripts reach every player; a LocalScript's stay on its device.",
             params: &[
                 ("position", "Vector3"),
                 ("radius", "number"),
-                ("studs", "number"),
+                ("units", "number"),
             ],
             returns: "()",
         },
@@ -3801,11 +3801,11 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         ClassName::Terrain,
         Function {
             name: "Lower",
-            doc: "Lowers the ground round `position` by `studs` at the middle, fading out to `radius` studs away (the Terrain Studio's Lower brush).",
+            doc: "Lowers the ground round `position` by `units` at the middle, fading out to `radius` units away (the Terrain Studio's Lower brush).",
             params: &[
                 ("position", "Vector3"),
                 ("radius", "number"),
-                ("studs", "number"),
+                ("units", "number"),
             ],
             returns: "()",
         },
@@ -3814,7 +3814,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         ClassName::Terrain,
         Function {
             name: "Smooth",
-            doc: "Evens out bumps within `radius` studs of `position`; `amount` from 0 to 1 (default 0.5) is how far, as the Terrain Studio's Smooth brush.",
+            doc: "Evens out bumps within `radius` units of `position`; `amount` from 0 to 1 (default 0.5) is how far, as the Terrain Studio's Smooth brush.",
             params: &[
                 ("position", "Vector3"),
                 ("radius", "number"),
@@ -3827,7 +3827,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         ClassName::Terrain,
         Function {
             name: "Flatten",
-            doc: "Moves the ground within `radius` studs of `position` toward world Y `height` (default `position`'s Y), all the way at the middle with `amount` 1 (the default), fading out to the edge.",
+            doc: "Moves the ground within `radius` units of `position` toward world Y `height` (default `position`'s Y), all the way at the middle with `amount` 1 (the default), fading out to the edge.",
             params: &[
                 ("position", "Vector3"),
                 ("radius", "number"),
@@ -3841,7 +3841,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         ClassName::Terrain,
         Function {
             name: "PaintMaterial",
-            doc: "Paints TerrainLayer `layer` (the Instance or its name, one of the Terrain's first eight) within `radius` studs of `position`; `amount` from 0 to 1 (default 1) is how much at the middle.",
+            doc: "Paints TerrainLayer `layer` (the Instance or its name, one of the Terrain's first eight) within `radius` units of `position`; `amount` from 0 to 1 (default 1) is how much at the middle.",
             params: &[
                 ("position", "Vector3"),
                 ("radius", "number"),
@@ -3855,7 +3855,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         ClassName::Terrain,
         Function {
             name: "ErasePaint",
-            doc: "Takes paint away within `radius` studs of `position`, back to the TerrainLayers' and Biomes' automatic rules.",
+            doc: "Takes paint away within `radius` units of `position`, back to the TerrainLayers' and Biomes' automatic rules.",
             params: &[("position", "Vector3"), ("radius", "number")],
             returns: "()",
         },
@@ -3864,7 +3864,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         ClassName::Terrain,
         Function {
             name: "CutHole",
-            doc: "Cuts the ground out within `radius` studs of `position`, for a cave mouth or a pit: nothing is drawn or collided with there.",
+            doc: "Cuts the ground out within `radius` units of `position`, for a cave mouth or a pit: nothing is drawn or collided with there.",
             params: &[("position", "Vector3"), ("radius", "number")],
             returns: "()",
         },
@@ -3873,7 +3873,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         ClassName::Terrain,
         Function {
             name: "FillHole",
-            doc: "Fills holes back in within `radius` studs of `position`.",
+            doc: "Fills holes back in within `radius` units of `position`.",
             params: &[("position", "Vector3"), ("radius", "number")],
             returns: "()",
         },
@@ -3882,7 +3882,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         ClassName::Terrain,
         Function {
             name: "SetWater",
-            doc: "Fills water to world Y `level` (default `position`'s Y) within `radius` studs of `position`, as the Terrain Studio's Water brush paints it.",
+            doc: "Fills water to world Y `level` (default `position`'s Y) within `radius` units of `position`, as the Terrain Studio's Water brush paints it.",
             params: &[
                 ("position", "Vector3"),
                 ("radius", "number"),
@@ -3895,7 +3895,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         ClassName::Terrain,
         Function {
             name: "RemoveWater",
-            doc: "Takes painted water away within `radius` studs of `position`. The Terrain's own Water (below WaterLevel) is a property.",
+            doc: "Takes painted water away within `radius` units of `position`. The Terrain's own Water (below WaterLevel) is a property.",
             params: &[("position", "Vector3"), ("radius", "number")],
             returns: "()",
         },
@@ -3904,7 +3904,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         ClassName::Terrain,
         Function {
             name: "AddFoliage",
-            doc: "Places one plant, prop or model on the ground under `position`: `source` is \"plant:<name>\", \"prop:<name>\" or a model's path, as in a ScatterRule's Models. `options` may set Yaw (degrees), Scale, CanCollide, Lean (0 to 1, toward the slope), Sink (studs) and CastShadow.",
+            doc: "Places one plant, prop or model on the ground under `position`: `source` is \"plant:<name>\", \"prop:<name>\" or a model's path, as in a ScatterRule's Models. `options` may set Yaw (degrees), Scale, CanCollide, Lean (0 to 1, toward the slope), Sink (units) and CastShadow.",
             params: &[
                 ("source", "string"),
                 ("position", "Vector3"),
@@ -3920,7 +3920,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         ClassName::Terrain,
         Function {
             name: "RemoveFoliage",
-            doc: "Removes the painted plants, props and models within `radius` studs of `position` (not what ScatterRules place) and returns how many.",
+            doc: "Removes the painted plants, props and models within `radius` units of `position` (not what ScatterRules place) and returns how many.",
             params: &[("position", "Vector3"), ("radius", "number")],
             returns: "number",
         },
@@ -4118,7 +4118,7 @@ pub(super) const CLASS_FIELDS: &[(ClassName, Field)] = &[
         Field {
             name: "LookVector",
             ty: "Vector3",
-            doc: "`CurrentCamera` only: the direction it looks in, one stud long. Read-only.",
+            doc: "`CurrentCamera` only: the direction it looks in, one unit long. Read-only.",
         },
     ),
     (
@@ -4142,7 +4142,7 @@ pub(super) const CLASS_FIELDS: &[(ClassName, Field)] = &[
         Field {
             name: "Focus",
             ty: "CFrame",
-            doc: "`CurrentCamera` only: what it's looking at: what a script set, otherwise CameraSubject, otherwise 10 studs in front of it.",
+            doc: "`CurrentCamera` only: what it's looking at: what a script set, otherwise CameraSubject, otherwise 10 units in front of it.",
         },
     ),
     (
@@ -4366,7 +4366,7 @@ pub(super) const CLASS_FIELDS: &[(ClassName, Field)] = &[
         Field {
             name: "ConsoleService",
             ty: "ConsoleService",
-            doc: "The game's Developer Console commands (same as `game:GetService(\"ConsoleService\")`).",
+            doc: "The game's Game Console commands (same as `game:GetService(\"ConsoleService\")`).",
         },
     ),
     (
@@ -4566,7 +4566,7 @@ pub(super) const CLASS_FIELDS: &[(ClassName, Field)] = &[
         Field {
             name: "Length",
             ty: "number",
-            doc: "How long its curve is, in studs (read-only; 0 with fewer than two points).",
+            doc: "How long its curve is, in units (read-only; 0 with fewer than two points).",
         },
     ),
     (
@@ -4654,7 +4654,7 @@ pub(super) const CLASS_FIELDS: &[(ClassName, Field)] = &[
         Field {
             name: "CurrentPosition",
             ty: "number",
-            doc: "How far Attachment1 is from Attachment0 along the axis now, in studs (read-only).",
+            doc: "How far Attachment1 is from Attachment0 along the axis now, in units (read-only).",
         },
     ),
     (
@@ -4662,7 +4662,7 @@ pub(super) const CLASS_FIELDS: &[(ClassName, Field)] = &[
         Field {
             name: "CurrentPosition",
             ty: "number",
-            doc: "How far Attachment1 is from Attachment0 along the axis now, in studs (read-only).",
+            doc: "How far Attachment1 is from Attachment0 along the axis now, in units (read-only).",
         },
     ),
     (
@@ -4670,7 +4670,7 @@ pub(super) const CLASS_FIELDS: &[(ClassName, Field)] = &[
         Field {
             name: "CurrentLength",
             ty: "number",
-            doc: "How far apart the attachments are now, in studs (read-only).",
+            doc: "How far apart the attachments are now, in units (read-only).",
         },
     ),
     (
@@ -4678,7 +4678,7 @@ pub(super) const CLASS_FIELDS: &[(ClassName, Field)] = &[
         Field {
             name: "CurrentLength",
             ty: "number",
-            doc: "How far apart the attachments are now, in studs (read-only).",
+            doc: "How far apart the attachments are now, in units (read-only).",
         },
     ),
     (
@@ -4686,7 +4686,7 @@ pub(super) const CLASS_FIELDS: &[(ClassName, Field)] = &[
         Field {
             name: "CurrentLength",
             ty: "number",
-            doc: "How far apart the attachments are now, in studs (read-only).",
+            doc: "How far apart the attachments are now, in units (read-only).",
         },
     ),
 ];

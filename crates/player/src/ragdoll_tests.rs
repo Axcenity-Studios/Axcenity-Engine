@@ -493,7 +493,7 @@ fn an_impulse_on_the_head_knocks_the_dummy_backward_and_it_blends_back_to_idle()
     );
     let fallen = vector(&game.world, head, "Position");
     let back = (standing - fallen).dot(ahead);
-    assert!(back > 1.5, "the head went back {back} studs");
+    assert!(back > 1.5, "the head went back {back} units");
     assert!(fallen.y < 0.8, "and lies near the floor: {fallen}");
     assert!(
         past_limits(&game.world, ragdoll)[0].0 < 2.0,

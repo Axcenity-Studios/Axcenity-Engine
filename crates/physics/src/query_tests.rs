@@ -307,7 +307,7 @@ fn shape_casts_find_the_first_part_they_sweep_into() {
     };
     let hit = shapecast(&world, &assets, small, v(0.0, 0.0, -20.0), &params).unwrap();
     assert_eq!(hit.instance, wall);
-    // The ball's front reaches the wall's face (z = -9.5) after 8.5 studs.
+    // The ball's front reaches the wall's face (z = -9.5) after 8.5 units.
     assert!((hit.distance - 8.5).abs() < 1e-3, "{hit:?}");
     assert!((hit.position.z + 9.5).abs() < 1e-3, "{hit:?}");
 
@@ -367,7 +367,7 @@ fn a_ray_past_a_part_does_not_find_it() {
     assert_eq!(hit, None);
 }
 
-/// How far down from 50 studs up a ray at (-46, -46) meets `world`.
+/// How far down from 50 units up a ray at (-46, -46) meets `world`.
 fn drop_onto(world: &World) -> f32 {
     raycast(
         world,
@@ -380,7 +380,7 @@ fn drop_onto(world: &World) -> f32 {
     .distance
 }
 
-/// Raises the default Terrain to 16 studs around (-46, -46).
+/// Raises the default Terrain to 16 units around (-46, -46).
 fn raise(world: &mut World, terrain: InstanceId) {
     let data = world.terrain_mut(terrain).unwrap();
     let rect = axcenity_core::SampleRect::new(90, 90, 120, 120);

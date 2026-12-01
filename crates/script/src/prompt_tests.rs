@@ -114,7 +114,7 @@ fn walking_up_to_a_door_shows_it_and_holding_e_for_hold_duration_triggers_once()
     let mut runtime = ScriptRuntime::new();
     start(&mut world, &mut runtime, LISTEN);
     frames(&mut runtime, &mut world, 2);
-    // 20 studs away: out of its 10 studs' reach.
+    // 20 units away: out of its 10 units' reach.
     assert!(runtime.shown_prompts().is_empty());
 
     move_to(&mut world, body, 5.0);
@@ -252,7 +252,7 @@ fn only_the_nearest_prompt_for_an_action_shows_unless_it_always_shows() {
         Vector3::new(6.0, 2.5, 0.0),
         Vector3::new(2.0, 2.0, 2.0),
     );
-    // On an Attachment 1 stud up from the chest.
+    // On an Attachment 1 unit up from the chest.
     let attachment = world.create(ClassName::Attachment).unwrap();
     world.set_parent(attachment, Some(far_part)).unwrap();
     world
@@ -423,7 +423,7 @@ fn a_click_outside_max_activation_distance_does_nothing() {
     let mut world = World::new();
     let mut runtime = ScriptRuntime::new();
     let detector = clickable(&mut world, &mut runtime);
-    // The camera is 19.5 studs from the part's face.
+    // The camera is 19.5 units from the part's face.
     world
         .set_property(detector, "MaxActivationDistance", Value::Number(10.0))
         .unwrap();

@@ -1594,7 +1594,7 @@ fn new_project_lists_your_templates_and_makes_projects_from_them() {
     let mut start = StartScreen::default();
     start.set_templates_folder(Some(templates.clone()));
     assert_eq!(start.user_templates().len(), 1);
-    start.new_project(Template::Baseplate);
+    start.new_project(Template::Ground);
     if let Some(Dialog::New {
         name,
         parent: folder,
@@ -1610,7 +1610,7 @@ fn new_project_lists_your_templates_and_makes_projects_from_them() {
     if let Some(snapshots) = std::env::var_os("AXCENITY_SNAPSHOTS").map(PathBuf::from) {
         let mut shown = StartScreen::default();
         shown.set_templates_folder(Some(templates.clone()));
-        shown.new_project(Template::Baseplate);
+        shown.new_project(Template::Ground);
         if let Some(Dialog::New { user_template, .. }) = &mut shown.dialog {
             *user_template = Some(file.clone());
         }
@@ -1686,7 +1686,7 @@ fn new_project_lists_your_templates_and_makes_projects_from_them() {
     assert!(
         project
             .world
-            .find_first_child(project.world.workspace(), "Baseplate")
+            .find_first_child(project.world.workspace(), "Ground")
             .is_some()
     );
     let _ = std::fs::remove_dir_all(parent);
@@ -1770,7 +1770,7 @@ fn project_settings_shows_the_picture_and_how_to_change_it() {
 #[test]
 fn new_projects_buttons_stay_put_when_a_line_appears() {
     let mut start = StartScreen::default();
-    start.new_project(Template::Baseplate);
+    start.new_project(Template::Ground);
     let ctx = theme::test_context();
     ctx.enable_accesskit();
     let mut projects = Vec::new();

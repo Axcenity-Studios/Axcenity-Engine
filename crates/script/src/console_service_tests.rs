@@ -1,5 +1,5 @@
 //! `ConsoleService` (Phase 71): commands a game registers for the
-//! Developer Console, on each side, and who may run the server's.
+//! Game Console, on each side, and who may run the server's.
 
 use axcenity_core::{ClassName, World};
 

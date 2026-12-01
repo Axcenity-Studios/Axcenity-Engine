@@ -113,7 +113,7 @@ impl EditorApp {
     pub(super) fn insert_position(&self) -> Vector3 {
         let focus = self.viewport.focus();
         // Rounded to 3 decimals so the numbers stay tidy; `+ 0.0` turns -0 into 0.
-        let tidy = |value: f32| (self.snap.studs(value) * 1000.0).round() / 1000.0 + 0.0;
+        let tidy = |value: f32| (self.snap.units(value) * 1000.0).round() / 1000.0 + 0.0;
         Vector3::new(tidy(focus.x), tidy(focus.y), tidy(focus.z))
     }
     /// Inserts `what` where [`tree::insert_parent`] says, with a name no
@@ -600,7 +600,7 @@ impl EditorApp {
         };
         let spot = self.viewport.spawn_spot(&self.world);
         // Rounded to 3 decimals so the numbers stay tidy; `+ 0.0` turns -0 into 0.
-        let tidy = |value: f32| (self.snap.studs(value) * 1000.0).round() / 1000.0 + 0.0;
+        let tidy = |value: f32| (self.snap.units(value) * 1000.0).round() / 1000.0 + 0.0;
         let size = axcenity_render::glam::Vec3::new(size.x, size.y, size.z);
         let at = crate::spawning::center(spot, size, tidy);
         let _ = self.world.set_property(

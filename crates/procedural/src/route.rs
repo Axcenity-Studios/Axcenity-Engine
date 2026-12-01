@@ -3,9 +3,9 @@
 //! grid on the heightfield. Up a hill steeper than the grade the cheapest
 //! way is across the slope, so the road climbs in switchbacks.
 //!
-//! The grid is `step` studs across (a sample, or half the road's width,
+//! The grid is `step` units across (a sample, or half the road's width,
 //! coarser on long routes so it stays at most [`MAX_NODES`] across), over
-//! the box round both ends, grown by their distance apart (96 studs at
+//! the box round both ends, grown by their distance apart (96 units at
 //! least) so a road can wind. There are sixteen
 //! moves (to the eight nodes round one and the eight a knight's move
 //! away), and each move may turn at most one of them from the last (26.6
@@ -17,7 +17,7 @@
 //! the road is from the ground at its end and in its middle (cutting
 //! through a ridge or bridging a dip costs more).
 //! The nodes found are then thinned to points at most [`MAX_STRETCH`]
-//! studs apart, keeping every turn and every stretch under the grade.
+//! units apart, keeping every turn and every stretch under the grade.
 
 use std::cmp::Ordering;
 use std::collections::BinaryHeap;
@@ -28,14 +28,14 @@ use glam::{Vec2, Vec3};
 
 /// Grid nodes along the longer side of a route's box, at most.
 pub const MAX_NODES: usize = 384;
-/// Studs between two of a route's points, at most.
+/// Units between two of a route's points, at most.
 pub const MAX_STRETCH: f32 = 40.0;
 /// How far a point between two kept ones may be off their straight line
-/// (seen from above, or in height) for it to be left out, in studs.
+/// (seen from above, or in height) for it to be left out, in units.
 const TOLERANCE: f32 = 1.5;
 /// How far the road may be cut into the ground or built up over it where
 /// the ground is steeper than the grade (in a hairpin, or across a bump),
-/// as a share of the road's width, and at least a stud.
+/// as a share of the road's width, and at least a unit.
 pub const CUT_SHARE: f32 = 0.5;
 
 /// The sixteen moves, round the circle in order, so turning one place
@@ -63,7 +63,7 @@ const DIRECTIONS: usize = MOVES.len();
 /// Points from `from` to `to` (world positions; only X and Z are used)
 /// over the terrain, each on the ground or within half `width` of it (the
 /// first on it), so that no stretch between two climbs more than
-/// `max_grade` degrees, for a road `width` studs wide
+/// `max_grade` degrees, for a road `width` units wide
 /// (its turns are no tighter than about its width). `None` when the ends
 /// are off the terrain or there's no way within the grade.
 pub fn route(
@@ -223,7 +223,7 @@ pub fn route(
 }
 
 /// `points` with those in between left out where the straight stretch
-/// past them stays under `grade` (a rise per stud), within [`TOLERANCE`]
+/// past them stays under `grade` (a rise per unit), within [`TOLERANCE`]
 /// of them and of the ground, and at most [`MAX_STRETCH`] long. Each
 /// stretch of the path itself is always kept.
 fn thin(
@@ -250,7 +250,7 @@ fn thin(
             let on = line(t);
             flat(on).distance(flat(p)) <= TOLERANCE && (on.y - p.y).abs() <= TOLERANCE
         });
-        // The ground under the stretch stays near it too, every few studs.
+        // The ground under the stretch stays near it too, every few units.
         let steps = (run / 4.0).ceil() as usize;
         let ground_near = (1..steps).all(|s| {
             let on = line(s as f32 / steps as f32);

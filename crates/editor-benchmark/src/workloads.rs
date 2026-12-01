@@ -22,7 +22,7 @@ const SHAPES: [PartType; 5] = [
 /// What a measurement draws.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Workload {
-    /// A small town on a baseplate, as a creator's world looks while they
+    /// A small town on a ground plate, as a creator's world looks while they
     /// build: every part shape, mixed materials (glass, neon, metal), a
     /// sun, lamps (a few casting shadows), an atmosphere and clouds. Each
     /// preset is measured on this one.
@@ -210,7 +210,7 @@ fn town() -> World {
     lighting(&mut world);
     let mut seq = Seq(0x5eed_0001);
     let v = Vector3::new;
-    // The baseplate.
+    // The ground plate.
     part(
         &mut world,
         PartType::Block,

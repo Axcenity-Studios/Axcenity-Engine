@@ -371,7 +371,7 @@ impl EditorApp {
         }
     }
 
-    /// Puts a new Terrain of `size` studs with landscape `data` at the end
+    /// Puts a new Terrain of `size` units with landscape `data` at the end
     /// of the Workspace, with `preset`'s layers inside, as one undo step
     /// (`label`, or `Insert <name>`). Its flat ground (a quarter of the way
     /// up) sits at Y = 0.

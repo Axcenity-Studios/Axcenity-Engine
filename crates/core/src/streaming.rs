@@ -26,9 +26,9 @@ mod patch;
 #[cfg(test)]
 mod scaling_tests;
 
-/// `Workspace.StreamingMinRadius`'s default, in studs.
+/// `Workspace.StreamingMinRadius`'s default, in units.
 pub const DEFAULT_MIN_RADIUS: f64 = 64.0;
-/// `Workspace.StreamingTargetRadius`'s default, in studs.
+/// `Workspace.StreamingTargetRadius`'s default, in units.
 pub const DEFAULT_TARGET_RADIUS: f64 = 1024.0;
 /// What's loaded stays loaded this much further than the target radius,
 /// so something on the edge doesn't load and unload over and over.
@@ -85,7 +85,7 @@ impl Settings {
         self.target_radius * UNLOAD_MARGIN
     }
 
-    /// Where something `distance` studs from a viewer stands.
+    /// Where something `distance` units from a viewer stands.
     pub fn reach(&self, distance: f32) -> Reach {
         if distance <= self.min_radius {
             Reach::Near

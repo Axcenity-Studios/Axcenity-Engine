@@ -62,10 +62,10 @@ pub(super) type PosedKey = (MeshKey, bool, u32);
 /// on ([`bundle_cell`]).
 pub(super) type BundleKey = (bool, u8, bool, [i32; 3]);
 
-/// The square of the ground a bent item at `position`, `distance` studs
+/// The square of the ground a bent item at `position`, `distance` units
 /// from the camera, is bundled by: its side (a power of two, as an
 /// exponent) and where it is in the world, in sides. A square is as wide
-/// as its items are far away, to the power of two below (8 studs at the
+/// as its items are far away, to the power of two below (8 units at the
 /// least), so a view's bent items share a hundred or two however far they
 /// spread: few enough BLASes to build quickly, each small enough that rays
 /// elsewhere pass it by (one BLAS for every bent plant built a little
@@ -139,14 +139,14 @@ struct RunRaw {
 /// A swaying item is bent for rays only if the wind moves it at least
 /// this many pixels on screen. Under that its shadow, and what it hides
 /// from the sky, land on the pixels they would at rest, and such items are
-/// most of a wide view's: a meadow's clumps 200 studs away move a third of
+/// most of a wide view's: a meadow's clumps 200 units away move a third of
 /// a pixel.
 pub(super) const SEEN_SWAY_PIXELS: f32 = 1.0;
 
 /// How big things look to the frame's camera.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct Sight {
-    /// How many pixels a stud covers one stud from the camera.
+    /// How many pixels a unit covers one unit from the camera.
     per_stud: f32,
 }
 
@@ -159,16 +159,16 @@ impl Sight {
         }
     }
 
-    /// How many pixels a length of `studs` covers at most, `distance`
-    /// studs from the camera.
-    pub(super) fn pixels(&self, studs: f32, distance: f32) -> f32 {
-        studs * self.per_stud / distance.max(1e-3)
+    /// How many pixels a length of `units` covers at most, `distance`
+    /// units from the camera.
+    pub(super) fn pixels(&self, units: f32, distance: f32) -> f32 {
+        units * self.per_stud / distance.max(1e-3)
     }
 }
 
 /// The `InstanceRaw::sway` of `item` (without its decal role) if it moves
 /// in the wind of `clock` (`Frame::clock`), with the farthest that wind
-/// moves it in studs, or `None` if it's still.
+/// moves it in units, or `None` if it's still.
 pub(super) fn bending(item: &DrawItem, clock: [f32; 4]) -> Option<([f32; 4], f32)> {
     let sway = item.sway.filter(|sway| !sway.is_still())?;
     let level_wind = glam::Vec2::new(clock[1], clock[3]);
@@ -916,7 +916,7 @@ mod tests {
 
     #[test]
     fn sight_counts_the_pixels_a_length_covers_at_a_distance() {
-        // 90 degrees tall, 1,000 pixels: a stud one stud away is 500,
+        // 90 degrees tall, 1,000 pixels: a unit one unit away is 500,
         // wherever the camera looks and however wide the frame.
         let camera = crate::Camera {
             position: glam::Vec3::new(3.0, 20.0, -4.0),
@@ -1034,7 +1034,7 @@ mod tests {
     #[test]
     fn bent_items_are_bundled_by_squares_that_widen_with_distance() {
         let at = |x: f32, z: f32| glam::Vec3::new(x, 3.0, z);
-        // Near the camera: 8-stud squares, whatever the height.
+        // Near the camera: 8-unit squares, whatever the height.
         assert_eq!(bundle_cell(at(1.0, 1.0), 0.0), [3, 0, 0]);
         assert_eq!(bundle_cell(at(7.9, -0.1), 15.9), [3, 0, -1]);
         assert_eq!(

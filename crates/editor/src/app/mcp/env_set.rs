@@ -30,7 +30,7 @@ pub const SPEC: ToolSpec = ToolSpec {
         ),
         Param::optional("time", Kind::Number, "hour, 0-24"),
         Param::optional("latitude", Kind::Number, "degrees"),
-        Param::optional("fog", Kind::Number, "see this far (studs); 0 clears"),
+        Param::optional("fog", Kind::Number, "see this far (units); 0 clears"),
         Param::optional("fog_color", Kind::Vector3, "[r,g,b] 0-1"),
         Param::optional("clouds", Kind::Number, "cover 0-1"),
         Param::optional("weather", Kind::Enum(&["none", "rain", "snow"]), ""),

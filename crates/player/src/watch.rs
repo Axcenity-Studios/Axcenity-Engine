@@ -22,7 +22,7 @@ use crate::USAGE;
 
 /// The flag that turns live reload on.
 pub const WATCH_FLAG: &str = "--watch";
-/// The flag that turns the Developer Console on in a built game.
+/// The flag that turns the Game Console on in a built game.
 pub const DEV_FLAG: &str = "--dev";
 
 /// What the player was started with.
@@ -46,7 +46,7 @@ pub struct Arguments {
     /// `--no-port-map` with `--host`: don't ask the router to forward the
     /// port (MP5b).
     pub no_port_map: bool,
-    /// `--dev`: the F9 Developer Console, even in a built game whose
+    /// `--dev`: the F9 Game Console, even in a built game whose
     /// project setting has it off (Phase 71).
     pub dev: bool,
     /// `--bench <frames>`: measure that many frames' steps after a warm-up,
@@ -548,7 +548,7 @@ mod tests {
         assert!(parse(&["--dev"]).unwrap().dev);
     }
 
-    /// A one-triangle glTF `width` studs wide at `assets/models/tri.gltf`.
+    /// A one-triangle glTF `width` units wide at `assets/models/tri.gltf`.
     fn write_triangle(folder: &Path, width: f32) {
         let corners: [f32; 9] = [0.0, 0.0, 0.0, width, 0.0, 0.0, 0.0, 1.0, 0.0];
         let bytes: Vec<u8> = corners.iter().flat_map(|c| c.to_le_bytes()).collect();

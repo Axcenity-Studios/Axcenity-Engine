@@ -16,7 +16,7 @@ tags: [adr, csg, modeling, data-model]
 
 - **Status:** Proposed (Paul asked for the tool on 2026-11-16; he accepts or changes this when he reviews the pull request)
 - **Date:** 2026-11-16
-- **Affected systems:** Instances (`core::csg`), Mesh editing and CSG (`mesh_edit`), the editor's Solid Modeling group and Explorer, the move tools, the scene and physics (what's out of the world)
+- **Affected systems:** Instances (`core::csg`), Mesh editing and CSG (`mesh_edit`), the editor's Combine group and Explorer, the move tools, the scene and physics (what's out of the world)
 
 ## Context and problem
 

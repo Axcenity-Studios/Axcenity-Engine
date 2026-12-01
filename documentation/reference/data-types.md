@@ -10,7 +10,7 @@ Values that aren't Instances: positions, rotations, colours, sizes and settings.
 
 | Type | What it holds | Make one with |
 |---|---|---|
-| Vector3 | A position, direction or size in studs: X, Y, Z | `Vector3.new(x, y, z)`, `Vector3.zero`, `Vector3.one` |
+| Vector3 | A position, direction or size in units: X, Y, Z | `Vector3.new(x, y, z)`, `Vector3.zero`, `Vector3.one` |
 | Vector2 | A 2D point or size, such as a screen position in pixels | `Vector2.new(x, y)` |
 | CFrame | A position and a rotation together | `CFrame.new()`, `CFrame.lookAt()`, `CFrame.Angles()` |
 | Color3 | A colour, channels from 0 to 1 | `Color3.new()`, `Color3.fromRGB()`, `Color3.fromHSV()`, `Color3.fromHex()` |

@@ -90,7 +90,7 @@ fn recent_tabs_are_kept_per_project_newest_first_and_saved() {
     assert_eq!(RecentTabs::from_text("not json"), RecentTabs::default());
 }
 
-/// The Home tab's group captions sit on one line, whatever their rows hold
+/// The Create tab's group captions sit on one line, whatever their rows hold
 /// (Snapping's two rows of fields used to push its caption lower).
 #[test]
 fn ribbon_captions_share_one_baseline() {
@@ -154,7 +154,7 @@ fn the_ribbon_centres_its_groups_when_asked() {
         )),
         ..Default::default()
     };
-    // The left and right ends of the Home tab's groups, from the Select
+    // The left and right ends of the Create tab's groups, from the Select
     // button's label down to the group captions (Play, Run and Stop are
     // pinned in the tab row above).
     let mut ends = |place: theme::RibbonAlign| {

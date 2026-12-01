@@ -71,7 +71,7 @@ impl Tier {
                  shadow cascades and contact shadows."
             }
             Tier::MaximumQuality => {
-                "Everything at its best: 4096² shadows in four cascades reaching 300 studs, \
+                "Everything at its best: 4096² shadows in four cascades reaching 300 units, \
                  volumetric fog and the finest reflections and clouds."
             }
         }

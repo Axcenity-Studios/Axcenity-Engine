@@ -26,7 +26,7 @@ fn settings(sun_rays: bool) -> GraphicsSettings {
     }
 }
 
-/// A black unlit box, `size` studs, at `center`.
+/// A black unlit box, `size` units, at `center`.
 fn card(center: Vec3, size: Vec3) -> DrawItem {
     DrawItem {
         transform: Mat4::from_scale_rotation_translation(size, glam::Quat::IDENTITY, center),
@@ -39,7 +39,7 @@ fn card(center: Vec3, size: Vec3) -> DrawItem {
     }
 }
 
-/// A black wall filling the view, with a square gap `gap` studs wide where
+/// A black wall filling the view, with a square gap `gap` units wide where
 /// [`GAP`] points (sky behind it), or none.
 fn wall(gap: f32) -> Vec<DrawItem> {
     let big = 40.0;

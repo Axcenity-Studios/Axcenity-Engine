@@ -17,7 +17,7 @@ use crate::draw_list::{Dust, Fog, MAX_DUST_BOXES};
 /// The volumetric fog's cells across the screen, down it and along each
 /// ray. Must match `GRID` in volumetric_fog.wgsl.
 pub(super) const GRID: [u32; 3] = [160, 90, 64];
-/// How far from the camera the volumetric fog reaches, in studs. Past it,
+/// How far from the camera the volumetric fog reaches, in units. Past it,
 /// the sun's light in the fog is unshadowed, as below Ultra.
 pub(super) const VOLUMETRIC_REACH: f32 = 200.0;
 /// Further than anything is seen: distance fog that never starts.
@@ -27,7 +27,7 @@ const GRID_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 /// frames are averaged, each looked at through different points of the
 /// cell (`cell_shift` in volumetric_fog.wgsl).
 pub(super) const HISTORY_KEEP: f32 = 0.9;
-/// A camera moving further than this in a frame (in studs), or turning
+/// A camera moving further than this in a frame (in units), or turning
 /// more than [`CUT_TURN`], has cut to another view: the grid starts again
 /// rather than blend in light from where it was.
 const CUT_DISTANCE: f32 = 25.0;
@@ -81,7 +81,7 @@ pub(super) struct FogRaw {
     pub(super) distance: [f32; 4],
     pub(super) height: [f32; 4],
     pub(super) sun: [f32; 4],
-    /// xyz: toward the sun, w: how many studs from the camera height fog
+    /// xyz: toward the sun, w: how many units from the camera height fog
     /// starts (`Fog::height_start`).
     pub(super) sun_direction: [f32; 4],
     /// x: how many of `dust` are drawn, y: where the ray traced air (LE3)
@@ -94,7 +94,7 @@ pub(super) struct FogRaw {
     /// the horizon each eighth of the way round from +X toward +Z
     /// (`SkyLook::air_horizon`, rgb)...
     pub(super) air: [[f32; 4]; AIR_DIRECTIONS],
-    /// ...and how much of each color the air takes away per stud
+    /// ...and how much of each color the air takes away per unit
     /// (`Atmosphere::haze_extinction`), w: 1 while it's drawn. Drawn with an
     /// atmosphere, whether or not there's fog.
     pub(super) air_extinction: [f32; 4],
@@ -104,9 +104,9 @@ pub(super) struct FogRaw {
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Pod, Zeroable)]
 pub(super) struct DustRaw {
-    /// x the light it takes away per stud (0 for none), y how much of its
-    /// light goes forward, z the studs over which it thins at the box's
-    /// faces, w the studs above its bottom over which it thins by e (0:
+    /// x the light it takes away per unit (0 for none), y how much of its
+    /// light goes forward, z the units over which it thins at the box's
+    /// faces, w the units above its bottom over which it thins by e (0:
     /// even).
     pub(super) params: [f32; 4],
     /// How much of the light it takes away it scatters (linear), and w: 1
@@ -151,7 +151,7 @@ impl FogRaw {
     /// `fog` with the sky's color around the horizon (`horizon`, linear
     /// light) for fog that takes it, the sky's average light (`sky`) for
     /// dust, the sun as the frame has it, and the volumetric fog reaching
-    /// `reach` studs (0 while it's off).
+    /// `reach` units (0 while it's off).
     pub(super) fn new(
         fog: &Fog,
         horizon: Vec3,
@@ -174,7 +174,7 @@ impl FogRaw {
     }
 
     /// With the distance haze of an atmosphere whose sky around the
-    /// horizon is `horizon` and whose air takes away `extinction` per stud
+    /// horizon is `horizon` and whose air takes away `extinction` per unit
     /// (nothing changes for `None`, or with `AXCENITY_NO_AERIAL` set).
     /// Under `clouds` the horizon is cloud, not the clear sky's blue, so its
     /// light there turns toward the clouds' own color (`air_under_clouds`).
