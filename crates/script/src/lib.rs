@@ -408,6 +408,17 @@ impl ScriptRuntime {
         result
     }
 
+    /// For hosts: destroys `id` as a server Script's `Destroy` would, so
+    /// `Destroying` and the tree's events fire and scripts inside it stop
+    /// (Shield Phase 2c removes a copied item this way).
+    pub fn destroy(&mut self, world: &mut World, id: InstanceId) {
+        let result = self.run_on(Side::Server, world, |lua| tree::destroy(lua, id));
+        if let Err(err) = result {
+            self.report_error(&err);
+        }
+        self.fire_changes(world);
+    }
+
     /// For game systems: adds an engine error (one no script caused) to
     /// the output.
     pub fn report_error(&mut self, err: &mlua::Error) {

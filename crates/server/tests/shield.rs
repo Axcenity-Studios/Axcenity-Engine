@@ -6,7 +6,7 @@ mod common;
 
 use std::process::Command;
 
-use common::{copy_folder, example, fresh_saves, scratch, server_with};
+use common::{bots, copy_folder, example, finish, fresh_saves, scratch, server_with};
 
 #[test]
 fn the_server_hosts_under_the_games_shield_profile() {
@@ -50,4 +50,109 @@ fn a_shield_json_that_doesnt_read_stops_the_server_with_why() {
     assert!(!output.status.success());
     let said = String::from_utf8_lossy(&output.stderr);
     assert!(said.contains("enforcment"), "{said}");
+}
+
+/// A game whose Scripts believe its players (Shield Phase 2c): `Collect`
+/// adds what it's told to Coins, and `Gift` copies the Tool it's given.
+const TRUSTING_SHOP: &str = r#"
+local Players = game:GetService("Players")
+local storage = game:GetService("SharedStorage")
+local collect = Instance.new("NetworkEvent")
+collect.Name = "Collect"
+collect.Parent = storage
+local gift = Instance.new("NetworkEvent")
+gift.Name = "Gift"
+gift.Parent = storage
+Players.PlayerAdded:Connect(function(player)
+    local bag = Instance.new("Folder")
+    bag.Name = "Bag"
+    bag.Parent = player
+    local sword = Instance.new("Tool")
+    sword.Name = "Sword"
+    sword:SetAttribute("Serial", "sword-" .. player.UserId)
+    sword.Parent = bag
+end)
+collect.OnServerEvent:Connect(function(player, amount)
+    local stats = player:FindFirstChild("scoreboard")
+    if stats and type(amount) == "number" then
+        stats.Coins.Value += amount
+    end
+end)
+gift.OnServerEvent:Connect(function(player, _, item)
+    if typeof(item) == "Instance" and item:IsA("Tool") then
+        item:Clone().Parent = item.Parent
+    end
+end)
+"#;
+
+/// A modified client (`--cheat forge`) firing "collect a million" and
+/// "copy my sword" at a game that believes it: Shield's ledger holds its
+/// Coins to the rate, removes the copies and kicks it, while two honest
+/// players play on unflagged.
+#[test]
+fn a_client_forging_gains_and_copies_is_held_back_and_kicked_while_players_play_on() {
+    let folder = scratch("shield-ledger");
+    let game = folder.join("spawn");
+    copy_folder(std::path::Path::new(&example("spawn")), &game);
+    std::fs::write(game.join("scripts/shop.server.lua"), TRUSTING_SHOP).unwrap();
+    std::fs::write(
+        game.join("shield.json"),
+        r#"{ "format_version": 1, "ledger": {
+            "currencies": { "Coins": { "max_gain_per_minute": 120 } },
+            "item_id_attribute": "Serial"
+        } }"#,
+    )
+    .unwrap();
+    let game = game.to_str().unwrap();
+    let server = server_with(game, 0, &[], &[]);
+    let honest_report = folder.join("honest.jsonl");
+    let honest = bots(
+        game,
+        server.port,
+        &honest_report,
+        &["--count", "2", "--seconds", "20", "--user-id", "9700"],
+    );
+    let forger_report = folder.join("forger.jsonl");
+    let forger = bots(
+        game,
+        server.port,
+        &forger_report,
+        &[
+            "--cheat",
+            "forge",
+            "--count",
+            "1",
+            "--seconds",
+            "15",
+            "--user-id",
+            "9800",
+        ],
+    );
+    server.wait_for_all(
+        &[
+            "was flagged: their device gained currency faster than the game allows",
+            "was flagged: their device held a copy of an item that already exists",
+            "flagged 5 times in a minute",
+        ],
+        40,
+    );
+    let (_, summary) = finish(forger, &forger_report);
+    assert_eq!(summary["joined"], 1, "{summary}");
+    let ended = summary["ended"].as_object().unwrap();
+    assert!(
+        ended
+            .keys()
+            .any(|why| why.contains("currency") || why.contains("copy")),
+        "{summary}"
+    );
+    let (ok, summary) = finish(honest, &honest_report);
+    assert!(ok, "{summary}");
+    assert_eq!(summary["connected"], 2, "{summary}");
+    assert_eq!(summary["corrections"], 0, "{summary}");
+    assert_eq!(
+        summary["ended"].as_object().map(|e| e.len()),
+        Some(0),
+        "{summary}"
+    );
+    let _ = std::fs::remove_dir_all(&folder);
 }

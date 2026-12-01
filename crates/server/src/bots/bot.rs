@@ -418,7 +418,17 @@ impl HostIo for Bot {
     }
 
     fn net_send(&mut self) {
-        if let Some(cheat) = self.cheat
+        if self.cheat == Some(Cheat::Forge) && self.network.is_joined() {
+            let time = self.started.elapsed().as_secs_f64();
+            let tick = (time / 0.25) as u64;
+            if tick != ((time - self.seconds).max(0.0) / 0.25) as u64 {
+                let Sim { world, scripts, .. } = &mut self.sim;
+                if let Err(error) = scripts.run_console_lua(world, crate::cheat::FORGE_LUA) {
+                    log::warn!("Bot{}: forge: {error}", self.index + 1);
+                }
+            }
+        }
+        if let Some(cheat) = self.cheat.filter(|cheat| cheat.moves())
             && let Some(home) = self.home
             && let Some(root) = self.character_position()
             && let Some(player) = self.sim.scripts.local_player()
@@ -441,7 +451,8 @@ impl HostIo for Bot {
         }
         self.network
             .record_move(&self.sim.world, &self.sim.scripts, &mut self.sim.characters);
-        self.network.send(&self.sim.world, &mut self.sim.scripts);
+        self.network
+            .send(&mut self.sim.world, &mut self.sim.scripts);
     }
 }
 
