@@ -66,7 +66,7 @@ The fix turns shadows off only on lamps that reach 8 units or less. This changes
 
 ## A big world without streaming
 
-Rule of thumb. The Workspace has more than 20,000 parts and **StreamingEnabled** is off, so every player loads all of them when they join. Turn on **StreamingEnabled** on the Workspace. There's no automatic fix, because scripts on clients then have to wait for parts with `WaitForChild`. See [Multiplayer and networking](networking.md).
+Rule of thumb. The World has more than 20,000 parts and **StreamingEnabled** is off, so every player loads all of them when they join. Turn on **StreamingEnabled** on the World. There's no automatic fix, because scripts on clients then have to wait for parts with `WaitForChild`. See [Multiplayer and networking](networking.md).
 
 ## A Model that streams all at once
 

@@ -549,7 +549,7 @@ impl MovieWindow {
                 );
             ui.checkbox(&mut settings.game_ui, "The game's own UI")
                 .on_hover_text(
-                    "Off: the world's ScreenGuis are hidden. The sequence's fades, bars and \
+                    "Off: the world's Screens are hidden. The sequence's fades, bars and \
                      subtitles are always drawn.",
                 );
         });

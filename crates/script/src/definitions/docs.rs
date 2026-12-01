@@ -4115,7 +4115,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::HumanoidDescription,
         "Data",
-        "The description: the text of a character file (`*.character.json`), with the base model, parameter values, items worn and material values. Empty is the base model's default character. The methods read and write it, and setting it to a saved character's text loads that character. Changing the Data of the one inside a Humanoid changes that character by the next frame.",
+        "The description: the text of a character file (`*.character.json`), with the base model, parameter values, items worn and material values. Empty is the base model's default character. The methods read and write it, and setting it to a saved character's text loads that character. Changing the Data of the one inside an Avatar changes that character by the next frame.",
     ),
     (
         ClassName::Players,
@@ -4180,7 +4180,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::StarterPlayer,
         "StarterCharacter",
-        "The prefab (`assets/prefabs/*.prefab.json`) each player's character is a copy of. Empty uses the character Insert > Character makes: six welded parts with a Humanoid, a ThirdPersonController, a Health, an Inventory and an Animator.",
+        "The prefab (`assets/prefabs/*.prefab.json`) each player's character is a copy of. Empty uses the character Insert > Character makes: six welded parts with an Avatar, a ThirdPersonController, a Health, an Inventory and an Animator.",
     ),
     (
         ClassName::Player,
@@ -6357,7 +6357,7 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
             "One front for a character, in its Model. It finds the Model's character controller, Health, Inventory and Animator, making each one that's missing during Play, and its WalkSpeed, RunSpeed, JumpHeight, Sit, PlatformStand, AutoRotate and MoveDirection are the controller's, and Health, MaxHealth, DisplayName and HealthDisplayDistance the Health's: there's one value, so the pieces work the same with or without it. It stores only BreakJointsOnDeath and RagdollOnDeath. Its Animator plays its Idle, Walk, Run, Jump and Fall states, if it has them."
         }
         ClassName::HumanoidDescription => {
-            "A character's look as data: its base model, body and face values, what it wears and its material values. Data is the text of a character file (`*.character.json`, as Character Studio saves it) and Base its base model's ID. Humanoid:ApplyDescription makes a character look like it. The one inside a Humanoid is what that character has applied; it's applied again when the world is loaded or replicated, so every device builds the character's meshes itself."
+            "A character's look as data: its base model, body and face values, what it wears and its material values. Data is the text of a character file (`*.character.json`, as Character Studio saves it) and Base its base model's ID. Avatar:ApplyDescription makes a character look like it. The one inside an Avatar is what that character has applied; it's applied again when the world is loaded or replicated, so every device builds the character's meshes itself."
         }
         ClassName::DamageZone => {
             "A Part that hurts: every Health whose Model has a part inside it loses DamagePerSecond a second, with the zone as the source. Anchored, half see-through and walked through (CanCollide off) by default. Everything a Part has, and DamagePerSecond."

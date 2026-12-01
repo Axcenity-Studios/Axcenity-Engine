@@ -582,7 +582,7 @@ impl EditorApp {
         } else if self.play_settings.run {
             self.output.info(format!(
                 "Running \"{}\" without a player: Scripts and physics run, no character \
-                 spawns and LocalScripts don't start. Press Stop (Shift+F5) to go back to \
+                 spawns and ClientScripts don't start. Press Stop (Shift+F5) to go back to \
                  editing; the world will be as it was before.",
                 project.name
             ));

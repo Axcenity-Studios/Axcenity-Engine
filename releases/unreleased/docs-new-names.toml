@@ -1,0 +1,5 @@
+category = "improvement"
+subsystem = "scripting"
+title = "The documentation, guides and editor text use the new API names"
+details = "The Learn and reference pages, the guides, tooltips and messages say World, Screen, ClientScript, NetworkEvent and the other names now. The scripting reference's new Older names section lists the old names, which still work."
+features = ["scripting.scripts"]

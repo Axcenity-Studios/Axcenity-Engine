@@ -25,9 +25,9 @@ Every build also writes `LICENSES.txt` (the engine's notices) and, when you used
 
 ## Before you ship
 
-- **Loading screen** (File > Build Game > Loading screen): the Axcenity splash, none, or one of your own ScreenGuis.
+- **Loading screen** (File > Build Game > Loading screen): the Axcenity splash, none, or one of your own Screens.
 - **Game Console (F9)**: off by default in builds; tick it for a test build.
-- **Your game's icon and banner** (Settings > This project > Branding): pick a square PNG for the icon (16×16 up to 1024×1024; 256×256 or more looks sharp) and a wide PNG or JPEG for the banner (at least 640×160, two to six times as wide as it is high). The settings show each one and say what's wrong with a picture that won't do; until it's fixed, the build uses Axcenity's. Show them in your own UI with an ImageLabel whose Image is `branding://icon` or `branding://banner`.
+- **Your game's icon and banner** (Settings > This project > Branding): pick a square PNG for the icon (16×16 up to 1024×1024; 256×256 or more looks sharp) and a wide PNG or JPEG for the banner (at least 640×160, two to six times as wide as it is high). The settings show each one and say what's wrong with a picture that won't do; until it's fixed, the build uses Axcenity's. Show them in your own UI with an Image whose Image is `branding://icon` or `branding://banner`.
 - Play the build on a computer without the editor, and check `logs/latest.log` in the game's data folder if something goes wrong.
 - Run your game tests (`axcenity-test`) one last time.
 

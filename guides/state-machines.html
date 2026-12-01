@@ -96,7 +96,7 @@
 
 <h2 id="driving-it-from-a-script-or-blocks">Driving it from a script or blocks<a class="doc-anchor" href="#driving-it-from-a-script-or-blocks" aria-label="Link to this section">#</a></h2>
 <p>Scripts talk to the <strong>Animator</strong>:</p>
-<div class="doc-code"><pre tabindex="0"><code class="language-luau"><span class="luau-keyword">local</span> animator = <span class="luau-builtin">workspace</span>.Hero.Animator
+<div class="doc-code"><pre tabindex="0"><code class="language-luau"><span class="luau-keyword">local</span> animator = <span class="luau-builtin">world</span>.Hero.Animator
 
 animator:SetNumber(<span class="luau-string">&quot;Speed&quot;</span>, <span class="luau-number">12</span>)      <span class="luau-comment">-- walk or run, depending on the wires</span>
 animator:SetBool(<span class="luau-string">&quot;Grounded&quot;</span>, <span class="luau-literal">true</span>)
@@ -105,7 +105,7 @@ animator:SetTrigger(<span class="luau-string">&quot;Jump&quot;</span>)          
 animator.StateChanged:Connect(<span class="luau-keyword">function</span>(state, previous)
 	<span class="luau-builtin">print</span>(<span class="luau-string">&quot;From&quot;</span>, previous, <span class="luau-string">&quot;to&quot;</span>, state)
 <span class="luau-keyword">end</span>)</code></pre></div>
-<p>In <a href="visual-scripting.html">Blocks</a>, the <strong>Animation</strong> category has the same: set a trigger, bool or number of an Animator, and <em>when it changes state</em>. A Humanoid character that has an Animator sets its own movement for it, so a walking character mostly needs no script at all.</p>
+<p>In <a href="visual-scripting.html">Blocks</a>, the <strong>Animation</strong> category has the same: set a trigger, bool or number of an Animator, and <em>when it changes state</em>. An Avatar character that has an Animator sets its own movement for it, so a walking character mostly needs no script at all.</p>
 <p>Clip <strong>events</strong> reach scripts too, through <code>Animator.AnimationEvent</code>. See <a href="animation.html#events-telling-scripts-now">Events</a>.</p>
 
 <h2 id="blend-trees-smooth-idle-walk-and-run">Blend trees: smooth idle, walk and run<a class="doc-anchor" href="#blend-trees-smooth-idle-walk-and-run" aria-label="Link to this section">#</a></h2>
@@ -142,17 +142,17 @@ animator.StateChanged:Connect(<span class="luau-keyword">function</span>(state, 
   <li>Press <strong>Build</strong>. The set's database is built on the preview model's skeleton and the panel shows each clip's frames, how many can be picked, and the time and memory it took. It's cached on disk and rebuilt only when something changes.</li>
   <li>Test with <strong>Preview moving</strong>: drag <strong>Speed</strong> and <strong>Turn</strong> and watch the character pick frames.</li>
 </ol>
-<p>A Humanoid character feeds its own movement into motion matching. To steer one from a script, say where it means to go:</p>
+<p>An Avatar character feeds its own movement into motion matching. To steer one from a script, say where it means to go:</p>
 <div class="doc-code"><pre tabindex="0"><code class="language-luau"><span class="luau-comment">-- A script inside the character.</span>
-<span class="luau-keyword">local</span> animator = <span class="luau-builtin">script</span>.Parent.Humanoid.Animator
+<span class="luau-keyword">local</span> animator = <span class="luau-builtin">script</span>.Parent.Avatar.Animator
 <span class="luau-keyword">local</span> root = <span class="luau-builtin">script</span>.Parent.HumanoidRootPart
 
 <span class="luau-comment">-- Each frame: the velocity it wants, and the way to face.</span>
-<span class="luau-builtin">game</span>:GetService(<span class="luau-string">&quot;RunService&quot;</span>).Heartbeat:Connect(<span class="luau-keyword">function</span>()
-	animator:SetTrajectory(root.AssemblyLinearVelocity, root.CFrame.LookVector)
+<span class="luau-builtin">game</span>:GetService(<span class="luau-string">&quot;RunService&quot;</span>).Update:Connect(<span class="luau-keyword">function</span>()
+	animator:SetTrajectory(root.AssemblyLinearVelocity, root.Transform.LookVector)
 <span class="luau-keyword">end</span>)
 
-<span class="luau-comment">-- To hand control back to the Humanoid later: animator:ClearTrajectory()</span></code></pre></div>
+<span class="luau-comment">-- To hand control back to the Avatar later: animator:ClearTrajectory()</span></code></pre></div>
 <p>Turn on <strong>Viewport ▸ Overlays ▸ Skeletons</strong> during Play to see the predicted path drawn ahead of the character.</p>
 <aside class="guide-note">
   <p class="guide-note-title">Good to know</p>

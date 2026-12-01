@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>UI Designer, themes and CSS · Axcenity Guides</title>
-  <meta name="description" content="Build game menus and HUDs in Axcenity: ScreenGuis and elements, Scale and Offset sizes and anchors, the UI Designer, ready-made themed components, styling with CSS, event graphs, translations, and loading and health bars that update themselves.">
+  <meta name="description" content="Build game menus and HUDs in Axcenity: Screens and elements, Scale and Offset sizes and anchors, the UI Designer, ready-made themed components, styling with CSS, event graphs, translations, and loading and health bars that update themselves.">
   <link rel="stylesheet" href="guides.css">
 </head>
 <body>
@@ -48,10 +48,10 @@
     <div class="doc-prose">
 <h2 id="the-pieces">The pieces<a class="doc-anchor" href="#the-pieces" aria-label="Link to this section">#</a></h2>
 <dl class="guide-terms">
-  <dt>ScreenGui</dt><dd>A layer drawn over the game: a HUD, a menu, a pause screen. <strong>Enabled</strong> shows or hides it; <strong>DisplayOrder</strong> puts layers in front of each other.</dd>
-  <dt>Elements</dt><dd>What goes inside: <strong>Frame</strong> (a box that holds others), <strong>TextLabel</strong>, <strong>TextButton</strong>, <strong>ImageLabel</strong>, <strong>TextBox</strong> (typing), <strong>ScrollingFrame</strong>, and ready widgets: <strong>Slider</strong>, <strong>Toggle</strong>, <strong>Dropdown</strong>, <strong>ProgressBar</strong>.</dd>
+  <dt>Screen</dt><dd>A layer drawn over the game: a HUD, a menu, a pause screen. <strong>Enabled</strong> shows or hides it; <strong>DisplayOrder</strong> puts layers in front of each other.</dd>
+  <dt>Elements</dt><dd>What goes inside: <strong>Panel</strong> (a box that holds others), <strong>Label</strong>, <strong>Button</strong>, <strong>Image</strong>, <strong>TextInput</strong> (typing), <strong>ScrollPanel</strong>, and ready widgets: <strong>Slider</strong>, <strong>Toggle</strong>, <strong>Dropdown</strong>, <strong>ProgressBar</strong>.</dd>
   <dt>Layouts</dt><dd><strong>PageLayout</strong> shows one page at a time; <strong>Table</strong> lays children out in a grid.</dd>
-  <dt>BillboardGui</dt><dd>UI that floats over a part in the 3D world, such as a name tag.</dd>
+  <dt>Billboard</dt><dd>UI that floats over a part in the 3D world, such as a name tag.</dd>
 </dl>
 
 <h2 id="the-one-idea-to-get-right-scale-and-offset">The one idea to get right: Scale and Offset<a class="doc-anchor" href="#the-one-idea-to-get-right-scale-and-offset" aria-label="Link to this section">#</a></h2>
@@ -68,10 +68,10 @@
 </aside>
 
 <h2 id="a-tour-of-the-ui-designer">A tour of the UI Designer<a class="doc-anchor" href="#a-tour-of-the-ui-designer" aria-label="Link to this section">#</a></h2>
-<p>Open the <strong>UI Designer</strong> tab (beside the Scene, or the ribbon's <strong>UI</strong> tab). It shows the selected ScreenGui on an <strong>artboard</strong> the size of a screen. With none selected, it offers <strong>New ScreenGui</strong>.</p>
+<p>Open the <strong>UI Designer</strong> tab (beside the Scene, or the ribbon's <strong>UI</strong> tab). It shows the selected Screen on an <strong>artboard</strong> the size of a screen. With none selected, it offers <strong>New Screen</strong>.</p>
 
 <figure class="doc-figure guide-wide">
-  <a href="images/ui-designer/design.webp"><img src="images/ui-designer/design.webp" alt="The menu sample&#x27;s ScreenGui on the UI Designer&#x27;s artboard with the Play button selected: rulers along the edges, the element palette on the left, and the inspector showing the button&#x27;s position, anchor and style." width="1600" height="900" loading="lazy"></a>
+  <a href="images/ui-designer/design.webp"><img src="images/ui-designer/design.webp" alt="The menu sample&#x27;s Screen on the UI Designer&#x27;s artboard with the Play button selected: rulers along the edges, the element palette on the left, and the inspector showing the button&#x27;s position, anchor and style." width="1600" height="900" loading="lazy"></a>
   <figcaption class="doc-caption"><span class="doc-caption-label">Engine capture</span> The Design tab: the palette (left), the artboard with rulers, and the inspector for the selected element (right).</figcaption>
 </figure>
 
@@ -85,8 +85,8 @@
 
 <h2 id="build-a-main-menu">Build a main menu<a class="doc-anchor" href="#build-a-main-menu" aria-label="Link to this section">#</a></h2>
 <ol class="guide-steps">
-  <li>Open the UI Designer and press <strong>New ScreenGui</strong>. Rename it <strong>MainMenu</strong>.</li>
-  <li>Drag a <strong>Frame</strong> onto the artboard. Anchor it to the centre and give it a Size of about 40% by 60% in Scale. This is the panel.</li>
+  <li>Open the UI Designer and press <strong>New Screen</strong>. Rename it <strong>MainMenu</strong>.</li>
+  <li>Drag a <strong>Panel</strong> onto the artboard. Anchor it to the centre and give it a Size of about 40% by 60% in Scale. This is the panel.</li>
   <li>Drag a <strong>Text</strong> label into the panel for the title, and three <strong>Button</strong>s under it: <strong>Play</strong>, <strong>Settings</strong>, <strong>Quit</strong>. Name each one (the name is how scripts find it).</li>
   <li>Select the three buttons and use the align tools to line them up and space them evenly.</li>
   <li>Open <strong>Preview</strong> and check a phone and an old monitor. Fix anything that falls off with Scale or anchors.</li>
@@ -97,9 +97,9 @@
 <p>Styling every button by hand takes a while. Axcenity comes with a <strong>UI kit</strong>: ready-made components in matching <strong>themes</strong>.</p>
 <ol class="guide-steps">
   <li>In the palette, switch from <strong>Elements</strong> to <strong>Components</strong>.</li>
-  <li>Pick a <strong>Theme</strong> from its menu: Axcenity, Daylight, Midnight, Ember, Forest, Ocean, Candy, Arcade, Parchment, Terminal, Frost or Royal. It's set on the ScreenGui, and every component inside follows it.</li>
+  <li>Pick a <strong>Theme</strong> from its menu: Axcenity, Daylight, Midnight, Ember, Forest, Ocean, Candy, Arcade, Parchment, Terminal, Frost or Royal. It's set on the Screen, and every component inside follows it.</li>
   <li>Pick a <strong>tone</strong> (such as primary) and a <strong>size</strong> (sm, md, lg) for the next component, then click one to add it: buttons (solid, soft, outline, ghost, round), badges, alerts, toasts, progress bars, rings, spinners, loading bars, text fields, switches, checkboxes, sliders, cards, modals, navbars, tabs, menus, stats, steps and more.</li>
-  <li>Change the ScreenGui's theme later and the whole UI restyles at once.</li>
+  <li>Change the Screen's theme later and the whole UI restyles at once.</li>
 </ol>
 
 <figure class="doc-figure guide-wide">
@@ -107,7 +107,7 @@
   <figcaption class="doc-caption"><span class="doc-caption-label">Engine capture</span> Components: pick a theme, a tone and a size, then click a component to add it.</figcaption>
 </figure>
 
-<p>Components are ordinary elements with <strong>classes</strong>, such as <code>btn primary lg</code>. You can type those classes on your own elements too, and the theme styles them. Kit styles only apply inside a ScreenGui that has a theme, so older UIs never change by surprise.</p>
+<p>Components are ordinary elements with <strong>classes</strong>, such as <code>btn primary lg</code>. You can type those classes on your own elements too, and the theme styles them. Kit styles only apply inside a Screen that has a theme, so older UIs never change by surprise.</p>
 
 <h2 id="styling-with-css">Styling with CSS<a class="doc-anchor" href="#styling-with-css" aria-label="Link to this section">#</a></h2>
 <p>For your own look, give elements a <strong>Class</strong> (shared by many) or an <strong>Id</strong> (one element) and style them from a <code>.css</code> file in the project. One stylesheet styles every screen, so changing a colour changes it everywhere.</p>
@@ -130,11 +130,11 @@
 </ul>
 <aside class="guide-note" data-kind="careful">
   <p class="guide-note-title">Careful: CSS wins over properties</p>
-  <p>If a CSS rule sets <code>background-color</code>, changing the element's <strong>BackgroundColor3</strong> in Properties (or tweening it) seems to do nothing. Change the rule, or remove it for that element.</p>
+  <p>If a CSS rule sets <code>background-color</code>, changing the element's <strong>BackgroundColor</strong> in Properties (or tweening it) seems to do nothing. Change the rule, or remove it for that element.</p>
 </aside>
 
 <h2 id="event-graphs-buttons-without-code">Event graphs: buttons without code<a class="doc-anchor" href="#event-graphs-buttons-without-code" aria-label="Link to this section">#</a></h2>
-<p>Switch the Designer to <strong>Event Graph</strong>. Each button's events (clicked, hovered) are nodes; wire them to action nodes that switch pages, change text, show or hide elements or set values. The graph compiles to an ordinary LocalScript, so it runs the same as code.</p>
+<p>Switch the Designer to <strong>Event Graph</strong>. Each button's events (clicked, hovered) are nodes; wire them to action nodes that switch pages, change text, show or hide elements or set values. The graph compiles to an ordinary ClientScript, so it runs the same as code.</p>
 
 <figure class="doc-figure guide-wide">
   <a href="images/ui-designer/event-graph.webp"><img src="images/ui-designer/event-graph.webp" alt="The ui-graph sample in the Event Graph tab: inside a comment box titled &quot;Settings and Back switch pages&quot;, two Button Activated nodes (the Settings and Back buttons), each wired to a Show Page node, one then to a Print node; the Variables list and &quot;Ready to run&quot; on the right." width="1600" height="900" loading="lazy"></a>
@@ -144,8 +144,8 @@
 <p>The same graph controls as everywhere: right-click or <kbd>Space</kbd> to add a node, drag pin to pin to wire, <kbd>F</kbd> to frame. See <a href="visual-scripting.html#the-graph-view">the Graph view</a>.</p>
 
 <h2 id="making-buttons-work-with-a-script">Making buttons work with a script<a class="doc-anchor" href="#making-buttons-work-with-a-script" aria-label="Link to this section">#</a></h2>
-<p>UI runs on each player's own computer, so use a <strong>LocalScript</strong>:</p>
-<div class="doc-code"><pre tabindex="0"><code class="language-luau"><span class="luau-keyword">local</span> menu = <span class="luau-builtin">workspace</span>.MainMenu
+<p>UI runs on each player's own computer, so use a <strong>ClientScript</strong>:</p>
+<div class="doc-code"><pre tabindex="0"><code class="language-luau"><span class="luau-keyword">local</span> menu = <span class="luau-builtin">world</span>.MainMenu
 <span class="luau-keyword">local</span> play = menu.Panel.Play
 
 play.Activated:Connect(<span class="luau-keyword">function</span>()
@@ -154,7 +154,7 @@ play.Activated:Connect(<span class="luau-keyword">function</span>()
 <h3 id="health-and-loading-bars-that-update-themselves">Health and loading bars that update themselves<a class="doc-anchor" href="#health-and-loading-bars-that-update-themselves" aria-label="Link to this section">#</a></h3>
 <p>A <strong>ProgressBar</strong> can follow something by itself, so you don't write update code:</p>
 <div class="doc-code"><pre tabindex="0"><code class="language-luau"><span class="luau-comment">-- A health bar that always shows the character&#x27;s health.</span>
-<span class="luau-keyword">local</span> humanoid = <span class="luau-builtin">game</span>.Players.LocalPlayer.Character:WaitForChild(<span class="luau-string">&quot;Humanoid&quot;</span>)
+<span class="luau-keyword">local</span> humanoid = <span class="luau-builtin">game</span>.Players.LocalPlayer.Character:WaitForChild(<span class="luau-string">&quot;Avatar&quot;</span>)
 <span class="luau-builtin">script</span>.Parent.HealthBar:Bind(humanoid, <span class="luau-string">&quot;Health&quot;</span>, <span class="luau-string">&quot;MaxHealth&quot;</span>)
 
 <span class="luau-comment">-- A loading bar with named steps, and a label saying what&#x27;s loading.</span>
@@ -170,7 +170,7 @@ loading.Visible = <span class="luau-literal">false</span></code></pre></div>
 
 <h2 id="pages-and-translations">Pages and translations<a class="doc-anchor" href="#pages-and-translations" aria-label="Link to this section">#</a></h2>
 <ul>
-  <li><strong>Pages:</strong> a PageLayout shows one Frame at a time: main menu, settings, credits. The Designer's <strong>Pages</strong> tab lists them; set <strong>CurrentPage</strong> (or use the <em>show page</em> block) to switch.</li>
+  <li><strong>Pages:</strong> a PageLayout shows one Panel at a time: main menu, settings, credits. The Designer's <strong>Pages</strong> tab lists them; set <strong>CurrentPage</strong> (or use the <em>show page</em> block) to switch.</li>
   <li><strong>Strings:</strong> write text through the string table so the game can be translated. The <strong>Strings</strong> tab lists languages and keys (such as <code>menu.play</code>) with a text for each language; an element's <strong>TextKey</strong> picks a key.</li>
 </ul>
 
@@ -183,9 +183,9 @@ loading.Visible = <span class="luau-literal">false</span></code></pre></div>
   <thead><tr><th>What you see</th><th>Try this</th></tr></thead>
   <tbody>
     <tr><td>It looks right in the editor but is cut off in the game</td><td>Your window is a different size. Use Scale and anchors, and check with <strong>Preview</strong>.</td></tr>
-    <tr><td>The UI doesn't show in Play</td><td>The ScreenGui's <strong>Enabled</strong> is off (the Designer says so), or it's behind another layer: raise <strong>DisplayOrder</strong>.</td></tr>
+    <tr><td>The UI doesn't show in Play</td><td>The Screen's <strong>Enabled</strong> is off (the Designer says so), or it's behind another layer: raise <strong>DisplayOrder</strong>.</td></tr>
     <tr><td>A colour change does nothing</td><td>A CSS rule sets it. See <em>CSS wins over properties</em> above.</td></tr>
-    <tr><td>Button clicks do nothing</td><td>Use a LocalScript, not a Script, and listen to <code>Activated</code>.</td></tr>
+    <tr><td>Button clicks do nothing</td><td>Use a ClientScript, not a Script, and listen to <code>Activated</code>.</td></tr>
     <tr><td>Text is clipped</td><td>The label is too short for its font size. Make it taller or turn on scaling text.</td></tr>
   </tbody>
 </table>

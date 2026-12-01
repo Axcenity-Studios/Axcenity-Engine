@@ -10,7 +10,7 @@ sample: cutscene, camera, tween
 <dl class="guide-terms">
   <dt>Camera (viewpoint)</dt><dd>A camera object you place in the world, like a light. It's drawn in the editor as an icon with its view cone (frustum), and never in the game.</dd>
   <dt>Sequence file</dt><dd>The timeline itself, saved as <code>assets/sequences/&lt;name&gt;.sequence.json</code>.</dd>
-  <dt>Sequence object</dt><dd>An object in the Workspace that plays a sequence file in the game, with <strong>AutoPlay</strong>, <strong>Skippable</strong> and <strong>LockPlayerInput</strong>.</dd>
+  <dt>Sequence object</dt><dd>An object in the World that plays a sequence file in the game, with <strong>AutoPlay</strong>, <strong>Skippable</strong> and <strong>LockPlayerInput</strong>.</dd>
   <dt>Track and section</dt><dd>The Sequencer has a row per kind of thing (camera cuts, animations, sounds...). A <strong>section</strong> is one block on a row: "play the Walk clip from 2 s to 6 s".</dd>
 </dl>
 
@@ -35,7 +35,7 @@ sample: cutscene, camera, tween
 <ol class="guide-steps">
   <li>Open the <strong>Sequencer</strong> tab (<strong>View ▸ Panels</strong>, or double-click a sequence in the Assets panel).</li>
   <li>Type a name for a new sequence (<em>Intro</em>) and create it. Or open the <strong>cutscene</strong> sample, which has a finished one called <strong>Intro</strong>.</li>
-  <li><strong>Insert</strong> puts a Sequence object that plays it into the Workspace. Tick its <strong>AutoPlay</strong> to play it when the game starts.</li>
+  <li><strong>Insert</strong> puts a Sequence object that plays it into the World. Tick its <strong>AutoPlay</strong> to play it when the game starts.</li>
 </ol>
 
 [[shot sequencer-and-film/sequencer | The cutscene sample's Intro sequence open in the Sequencer tab, with the playhead at 10 seconds: the transport bar, the In, Out and Render Movie buttons, event diamonds on the timeline, and rows for camera cuts (ShotWide, ShotDoor), environment, animation (Walk), audio (Music), fade, letterbox, subtitles and levels. | The Sequencer: the transport on top, then one row per track kind. Sections are the bars in each row; drag them to move, drag their ends to resize.]]
@@ -91,7 +91,7 @@ sample: cutscene, camera, tween
 </div>
 
 <h2>Step 6: light, weather and the lens</h2>
-<p>A sequence can key the scene itself. Select <strong>Lighting</strong> (or something inside it: Clouds, an Atmosphere, a Weather, a DepthOfFieldEffect), a light, or the Workspace, then <strong>Add track</strong>:</p>
+<p>A sequence can key the scene itself. Select <strong>Lighting</strong> (or something inside it: Clouds, an Atmosphere, a Weather, a DepthOfFieldEffect), a light, or the World, then <strong>Add track</strong>:</p>
 <ul>
   <li>Lighting's <strong>ClockTime</strong> for a time-lapse from dawn to dusk.</li>
   <li>A Weather's <strong>Intensity</strong>, <strong>Wetness</strong> and <strong>SnowCover</strong> for a storm rolling in (set its <strong>TransitionTime</strong> to 0 so it follows the keys exactly).</li>
@@ -128,11 +128,11 @@ sample: cutscene, camera, tween
   <li><strong>LockPlayerInput</strong> (on by default) stops the character walking off mid-scene.</li>
 </ul>
 <pre class="luau">
-local intro = workspace.Intro          -- the Sequence object
+local intro = world.Intro          -- the Sequence object
 
 intro.EventReached:Connect(function(name)
 	if name == "OpenDoor" then
-		workspace.Door.CanCollide = false
+		world.Door.CanCollide = false
 	end
 end)
 
@@ -147,13 +147,13 @@ intro:Play()
 <p>Not everything needs a timeline. A <strong>tween</strong> moves a property smoothly to a goal over time, from code or blocks: a door sliding when a button is pressed, a menu gliding in, a camera easing to a viewpoint.</p>
 <pre class="luau">
 local TweenService = game:GetService("TweenService")
-local block = workspace.Block
+local block = world.Block
 
 -- 1 second, slowing down at the end.
 local info = TweenInfo.new(1, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 local rise = TweenService:Create(block, info, {
 	Position = block.Position + Vector3.new(0, 4, 0),
-	Color = Color3.fromRGB(80, 160, 255),
+	Color = Color.fromRGB(80, 160, 255),
 })
 
 rise.Completed:Connect(function(state)
@@ -164,12 +164,12 @@ rise:Play()
 </pre>
 <ul>
   <li><code>TweenInfo.new(time, style, direction, repeatCount, reverses, delayTime)</code>: every argument can be left out. Styles: Linear, Sine, Quad, Cubic, Back, Bounce, Elastic. Directions: In, Out, InOut. A repeat count of -1 repeats forever.</li>
-  <li>Numbers, Vector3 (Position, Size, Orientation), Color3, UDim2 (UI), a part's CFrame and transparencies all tween.</li>
+  <li>Numbers, Vector3 (Position, Size, Orientation), Color, Span2 (UI), a part's Transform and transparencies all tween.</li>
   <li>Playing a new tween on the same property cancels the old one, so the newest always wins.</li>
   <li>In blocks, the <strong>Tweens</strong> category has <em>tween property</em>, <em>slide in</em> and <em>fade in/out</em>. They start and carry on at once, so add a <em>wait</em> after one to let it finish.</li>
 </ul>
 <h3>Tweening the player's camera to a viewpoint</h3>
-<p>A placed Camera is also a viewpoint for the game. In a LocalScript, <code>workspace.CurrentCamera = workspace.Overlook</code> looks through it (and follows it if you tween or key it); <code>workspace.CurrentCamera = nil</code> gives the camera back. To glide there instead of cutting, tween the current camera's CFrame to the viewpoint's: <code>TweenService:Create(workspace.CurrentCamera, info, {CFrame = workspace.Overlook.CFrame}):Play()</code>. The <strong>camera</strong> and <strong>tween</strong> samples show both.</p>
+<p>A placed Camera is also a viewpoint for the game. In a ClientScript, <code>world.CurrentCamera = world.Overlook</code> looks through it (and follows it if you tween or key it); <code>world.CurrentCamera = nil</code> gives the camera back. To glide there instead of cutting, tween the current camera's Transform to the viewpoint's: <code>TweenService:Create(world.CurrentCamera, info, {Transform = world.Overlook.Transform}):Play()</code>. The <strong>camera</strong> and <strong>tween</strong> samples show both.</p>
 
 <h2>Rendering a movie</h2>
 <p><strong>Render Movie</strong> turns a sequence into a video file. It isn't a screen recording: the editor draws every frame in turn, however long each takes, so the movie is perfectly smooth even at settings your computer couldn't play live.</p>
