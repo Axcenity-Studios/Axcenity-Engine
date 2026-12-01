@@ -152,7 +152,7 @@ pub enum Insertable {
     Tool,
     /// The Tools the selected character carries.
     Inventory,
-    /// A Roblox-familiar front for the selected character's pieces.
+    /// One place for the selected character's pieces.
     Humanoid,
     /// A pad players' characters spawn on (Phase 47).
     SpawnLocation,
@@ -1051,7 +1051,7 @@ pub fn health_bar(world: &mut World, health: Option<InstanceId>) -> HealthBar {
 /// Model or Folder in a place that's saved (see [`is_saved`]), or for an
 /// Animation, a part or a ScreenGui or frame it can animate. Otherwise a
 /// RemoteEvent (or RemoteFunction, BindableEvent or BindableFunction) goes
-/// into ReplicatedStorage (where both sides find it, as in Roblox), and
+/// into ReplicatedStorage (where both sides find it), and
 /// anything else into the Workspace. An Atmosphere, Clouds, Weather,
 /// OutlineEffect, ColorCorrectionEffect or lens effect goes into Lighting,
 /// and a Team

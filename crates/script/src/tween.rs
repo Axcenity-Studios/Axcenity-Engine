@@ -135,7 +135,7 @@ pub struct TweenInfo {
 }
 
 impl Default for TweenInfo {
-    /// As in Roblox: one second, Quad, Out.
+    /// One second, Quad, Out.
     fn default() -> Self {
         Self {
             time: 1.0,
@@ -735,7 +735,7 @@ impl UserData for LuaTween {
     }
 }
 
-/// A TweenInfo, as scripts see it. Read-only, as in Roblox.
+/// A TweenInfo, as scripts see it. Read-only.
 #[derive(Clone, Copy, Debug)]
 pub struct LuaTweenInfo(pub TweenInfo);
 

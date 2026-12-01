@@ -68,6 +68,7 @@ Decisions with long-term consequences, so later work doesn't silently reverse th
 | [ADR-0052](ADR-0052-A-Frame-Starts-While-The-GPU-Draws-The-Last-When-Frames-Miss-The-Display.md) | A host that shows frames waits for the display to show the last one before starting the next only while frames fit in a refresh; when they keep missing it, the next frame starts while the GPU draws the last (`FramePacer`), never more than one frame ahead. The editor does it through a switch in a vendored egui-wgpu | Proposed | 2026-11-25 |
 | [ADR-0053](ADR-0053-Foliage-Data-Per-Corner-And-Grass-Generated-On-The-GPU.md) | Foliage data rides per corner in a storage table found through `InstanceRaw::skin`; terrain grass is generated and culled on the GPU and drawn indirectly | Accepted | 2026-11-28 |
 | [ADR-0054](ADR-0054-Steam-Is-An-Optional-Platform-Layer-Loaded-At-Run-Time.md) | Steam is an optional platform layer (`axcenity-steam`) that loads the developer's copy of Valve's library at run time when the project names an App ID; under Steam, player-hosted games connect as renet over Steam Networking Sockets peer-to-peer (direct or Steam Datagram Relay), found through lobbies, with `UserId` from the Steam account | Accepted | 2026-11-30 |
+| [ADR-0055](ADR-0055-Axcenity-Names-With-Old-Names-As-Aliases.md) | The engine uses names of its own (`docs/research/naming.md`); the older Roblox-style API and editor names stay as deprecated aliases, and projects are upgraded when opened | Accepted | 2026-12-01 |
 
 ## Superseded and changed decisions found in the plans
 

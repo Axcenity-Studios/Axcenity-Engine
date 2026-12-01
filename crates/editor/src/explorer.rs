@@ -1867,7 +1867,7 @@ pub fn insert_hint(what: Insertable) -> String {
              assets/trees folder the first time; edit the recipe and insert again to regrow it."
         }
         Insertable::Humanoid => {
-            "Insert a Humanoid into the selected character's Model: Roblox-style properties \
+            "Insert a Humanoid into the selected character's Model: one set of properties \
              and methods over its controller, Health, Inventory and Animator."
         }
         Insertable::SpawnLocation => {

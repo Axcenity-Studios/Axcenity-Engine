@@ -7,8 +7,8 @@
 //! the Instance first, and `GetTagged`, `GetAllTags`,
 //! `GetInstanceAddedSignal(tag)` and `GetInstanceRemovedSignal(tag)`.
 //!
-//! An Instance counts as tagged while it is in the game (inside `game`),
-//! as Roblox's do. So the added and removed signals fire when a tagged
+//! An Instance counts as tagged while it is in the game (inside `game`).
+//! So the added and removed signals fire when a tagged
 //! Instance joins or leaves the game (a clone parented to the Workspace,
 //! a `Destroy`) as well as when the tag itself is added or removed. Once a
 //! tag has a signal, this side keeps the list of Instances it last saw

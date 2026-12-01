@@ -6,7 +6,7 @@ samples: [script, events, tasks, modules, remote]
 
 # Scripting and the API
 
-Games are scripted in **Luau**, a fast, typed dialect of Lua. The API will feel familiar if you know Roblox: `workspace`, `game:GetService()`, Instances with properties, events you `:Connect()` to, and `task.wait()`. Blocks and graphs (see [Blocks: visual programming](blocks.md)) become the same Lua, so there's one scripting runtime.
+Games are scripted in **Luau**, a fast, typed dialect of Lua. The API is small and consistent: `workspace` holds the 3D world, `game:GetService()` finds a service, Instances have properties and events you `:Connect()` to, and `task.wait()` pauses a script. Blocks and graphs (see [Blocks: visual programming](blocks.md)) become the same Lua, so there's one scripting runtime.
 
 ## Where scripts live
 
@@ -86,4 +86,4 @@ In a multiplayer game the server owns the world, and each player's LocalScripts 
 - **Ctrl+Shift+F** finds text in every script and block script.
 - Names in `code` on these pages link to their API entry: click `Instance:FindFirstChild()` or `task.wait()` to look them up.
 
-> **Familiar, not identical.** Axcenity uses Roblox-style names so tutorials and habits carry over, but it isn't a copy: some classes are Axcenity's own (Animator state machines, Effects, NavigationAgents), and some Roblox APIs don't exist. The API Reference lists exactly what's there.
+> **What's there.** The API Reference lists every class, property, method and event, with examples.
