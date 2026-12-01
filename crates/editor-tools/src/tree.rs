@@ -383,21 +383,21 @@ impl Insertable {
             Insertable::Folder => "Folder",
             Insertable::RemoteEvent => "RemoteEvent",
             Insertable::Messenger(class) => class.as_str(),
-            Insertable::ScreenGui => "ScreenGui",
-            Insertable::Frame => "Frame",
-            Insertable::TextLabel => "TextLabel",
+            Insertable::ScreenGui => "Screen",
+            Insertable::Frame => "Panel",
+            Insertable::TextLabel => "Label",
             Insertable::TextButton => "Button",
-            Insertable::ImageLabel => "ImageLabel",
-            Insertable::TextBox => "TextBox",
+            Insertable::ImageLabel => "Image",
+            Insertable::TextBox => "TextInput",
             Insertable::PageLayout => "PageLayout",
             Insertable::Page => "Page",
             Insertable::Table => "Table",
-            Insertable::ScrollingFrame => "ScrollingFrame",
+            Insertable::ScrollingFrame => "ScrollPanel",
             Insertable::Slider => "Slider",
             Insertable::Toggle => "Toggle",
             Insertable::Dropdown => "Dropdown",
             Insertable::ProgressBar => "ProgressBar",
-            Insertable::BillboardGui => "BillboardGui",
+            Insertable::BillboardGui => "Billboard",
             Insertable::HealthBar => "Health bar",
             Insertable::Sound => "Sound",
             Insertable::SoundGroup => "SoundGroup",
@@ -1584,7 +1584,7 @@ mod tests {
         let mut world = World::new();
         let workspace = world.workspace();
         let gui = child(&mut world, workspace, ClassName::ScreenGui, "Hud");
-        let frame = child(&mut world, gui, ClassName::Frame, "Frame");
+        let frame = child(&mut world, gui, ClassName::Frame, "Panel");
 
         assert_eq!(insert_parent(&world, Some(gui), Insertable::Frame), gui);
         assert_eq!(
