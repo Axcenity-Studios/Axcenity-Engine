@@ -5,13 +5,13 @@ icon: palette
 
 # UI kit: themes and components
 
-The UI kit is a set of ready-made looks for game UI. Give a ScreenGui (or any Frame) a **Theme**, then give elements inside it a component class such as `btn primary`, and they're drawn in that theme. Change the Theme and everything restyles at once, in the editor or from a script.
+The UI kit is a set of ready-made looks for game UI. Give a Screen (or any Panel) a **Theme**, then give elements inside it a component class such as `btn primary`, and they're drawn in that theme. Change the Theme and everything restyles at once, in the editor or from a script.
 
 Nothing changes for UI without a Theme, and your own CSS always wins over the kit, so you can use as much or as little of it as you like.
 
 ## Themes
 
-Set `ScreenGui.Theme` (or `Frame.Theme`, `ScrollingFrame.Theme`, `BillboardGui.Theme`) to one of the built-in presets:
+Set `Screen.Theme` (or `Panel.Theme`, `ScrollPanel.Theme`, `Billboard.Theme`) to one of the built-in presets:
 
 | Theme | What it's like |
 |---|---|
@@ -28,7 +28,7 @@ Set `ScreenGui.Theme` (or `Frame.Theme`, `ScrollingFrame.Theme`, `BillboardGui.T
 | Frost | Icy blues and white, calm and airy |
 | Royal | Purple and gold, rich and regal |
 
-A Theme on a Frame inside a themed ScreenGui themes only that Frame and what's inside it, so one panel can stand out.
+A Theme on a Panel inside a themed Screen themes only that Panel and what's inside it, so one panel can stand out.
 
 ```lua
 local gui = script.Parent
@@ -42,37 +42,37 @@ end)
 
 ## Components
 
-The quickest way in is the UI Designer's **Components** list: switch the top of its left panel from Elements to Components. Pick a **Theme** for the ScreenGui (each shows its colours), a **tone** and a **size**, then drag a component onto the artboard or click it to add it to the selected frame: a button, an alert, a card with its title and buttons, a modal, tabs, a menu, a loading bar and more. Its parts have names (a card's `Title`, `Body` and `Actions.Primary`), so scripts can find them. If the ScreenGui has no Theme yet, it gets the Axcenity theme at the same time. Each is one undo step.
+The quickest way in is the UI Designer's **Components** list: switch the top of its left panel from Elements to Components. Pick a **Theme** for the Screen (each shows its colours), a **tone** and a **size**, then drag a component onto the artboard or click it to add it to the selected frame: a button, an alert, a card with its title and buttons, a modal, tabs, a menu, a loading bar and more. Its parts have names (a card's `Title`, `Body` and `Actions.Primary`), so scripts can find them. If the Screen has no Theme yet, it gets the Axcenity theme at the same time. Each is one undo step.
 
 A component is a class on an ordinary element. Add modifiers in the same `Class`, separated by spaces: `btn primary lg pill` is a large, round primary button. The element's `Size` still decides how big it is.
 
 | Component | Element | Classes |
 |---|---|---|
-| Button | TextButton | `btn`; fills `soft`, `outline`, `ghost`, `link`; sizes `xs`, `sm`, `lg`, `xl`; shapes `pill`, `circle`, `square`, `wide`, `block`; `glow` |
-| Badge | TextLabel | `badge`; `soft`, `outline`, `ghost`; `xs`, `sm`, `lg` |
-| Status dot | Frame | `dot` |
-| Alert | Frame or TextLabel | `alert` (info unless toned); `solid`, `outline`; inside: `alert-icon`, `alert-title`, `alert-text` |
-| Card | Frame | `card`; `flat`, `bordered`, `raised`, `glass`, `compact`, `tinted`, `solid`; inside: `card-image`, `card-title`, `card-text`, `card-actions` |
-| Modal | Frame over the screen | `modal` (the dimmed backdrop), with a `modal-box` holding `modal-title`, `modal-text` and `modal-actions` |
-| Tabs | Frame of TextButtons | `tabs` with a `tab` each; the shown one also has `active`; `pills`, `line` |
-| Menu | Frame of TextButtons | `menu`; `horizontal`; inside: `menu-title`, `menu-item` (`active`) |
-| Navbar | Frame | `navbar` |
-| Breadcrumbs | Frame | `breadcrumbs` with `crumb` buttons (`active`) and `crumb-sep` labels |
-| List | Frame of Frames | `list` with a `list-row` each (`active`) |
-| Avatar | ImageLabel, or TextLabel with initials | `avatar` (`circle`, `ring`), `avatar-text` |
-| Steps | Frame | `steps` with `step` labels (`current`, `done`) and `step-line` frames between them (`done`) |
-| Stat | Frame of labels | `stat` with `stat-title`, `stat-value`, `stat-desc` |
-| Text box | TextBox | `field`; `ghost`, `line`, `invalid`; `sm`, `lg` |
+| Button | Button | `btn`; fills `soft`, `outline`, `ghost`, `link`; sizes `xs`, `sm`, `lg`, `xl`; shapes `pill`, `circle`, `square`, `wide`, `block`; `glow` |
+| Badge | Label | `badge`; `soft`, `outline`, `ghost`; `xs`, `sm`, `lg` |
+| Status dot | Panel | `dot` |
+| Alert | Panel or Label | `alert` (info unless toned); `solid`, `outline`; inside: `alert-icon`, `alert-title`, `alert-text` |
+| Card | Panel | `card`; `flat`, `bordered`, `raised`, `glass`, `compact`, `tinted`, `solid`; inside: `card-image`, `card-title`, `card-text`, `card-actions` |
+| Modal | Panel over the screen | `modal` (the dimmed backdrop), with a `modal-box` holding `modal-title`, `modal-text` and `modal-actions` |
+| Tabs | Panel of Buttons | `tabs` with a `tab` each; the shown one also has `active`; `pills`, `line` |
+| Menu | Panel of Buttons | `menu`; `horizontal`; inside: `menu-title`, `menu-item` (`active`) |
+| Navbar | Panel | `navbar` |
+| Breadcrumbs | Panel | `breadcrumbs` with `crumb` buttons (`active`) and `crumb-sep` labels |
+| List | Panel of Panels | `list` with a `list-row` each (`active`) |
+| Avatar | Image, or Label with initials | `avatar` (`circle`, `ring`), `avatar-text` |
+| Steps | Panel | `steps` with `step` labels (`current`, `done`) and `step-line` frames between them (`done`) |
+| Stat | Panel of labels | `stat` with `stat-title`, `stat-value`, `stat-desc` |
+| Text box | TextInput | `field`; `ghost`, `line`, `invalid`; `sm`, `lg` |
 | Dropdown | Dropdown | `select`; `sm`, `lg` |
 | Switch, checkbox, radio | Toggle | `switch` (Style Switch), `checkbox` or `radio` (Style Checkbox) |
 | Range | Slider | `range`; `sm`, `lg` |
 | Progress | ProgressBar | `progress`; `soft`, `glow`, `gradient`, `thin`, `thick`, `bare`. Set `Shape` to `Ring` for a circle and `Indeterminate` for a spinner |
-| Key | TextLabel | `kbd` |
-| Divider, skeleton | Frame | `divider`, `skeleton` |
-| Chat bubble | TextLabel | `chat-bubble`; `mine` |
-| Rating | TextButtons showing ★ | `star`; `on` |
-| Toasts | Frame | `toast` (a column of alerts) |
-| Collapse | Frame | `collapse` with a `collapse-title` button and `collapse-content` |
+| Key | Label | `kbd` |
+| Divider, skeleton | Panel | `divider`, `skeleton` |
+| Chat bubble | Label | `chat-bubble`; `mine` |
+| Rating | Buttons showing ★ | `star`; `on` |
+| Toasts | Panel | `toast` (a column of alerts) |
+| Collapse | Panel | `collapse` with a `collapse-title` button and `collapse-content` |
 
 Text and surfaces: `text`, `muted`, `title`, `heading`, `caption`, `mono`, `ink` (the tone's colour), `surface`, `surface-2`, `surface-3`, `rounded`, `round`, `shadow`, `shadow-lg`, `glass`. Tooltips in a themed UI take the theme too.
 
@@ -103,7 +103,7 @@ Two more ways to drive a bar:
 - `bar:Bind(instance, "Property", "MaxProperty")` keeps it showing a number: `bar:Bind(humanoid, "Health", "MaxHealth")`.
 - `bar:Watch(event, count)` fills a step each time an event fires: `bar:Watch(coinCollected.OnClientEvent, 10)`.
 
-`bar:Unbind()` stops it following anything. In the UI Designer, a ProgressBar's **Code & animation** section has **Track steps** and **Show health** buttons that write this code into the ScreenGui's script for you. To refer to any element from a script, copy its path from the same section; components inserted from the Designer have named parts (a card's `Title`, `Body` and `Actions.Primary`), and the script editor completes those names as you type.
+`bar:Unbind()` stops it following anything. In the UI Designer, a ProgressBar's **Code & animation** section has **Track steps** and **Show health** buttons that write this code into the Screen's script for you. To refer to any element from a script, copy its path from the same section; components inserted from the Designer have named parts (a card's `Title`, `Body` and `Actions.Primary`), and the script editor completes those names as you type.
 
 ## Tones
 
