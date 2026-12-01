@@ -57,7 +57,7 @@ The part's size in units along X, Y and Z.
 #### PivotOffset
 
 ```luau
-SpawnLocation.PivotOffset: CFrame
+SpawnLocation.PivotOffset: Transform
 ```
 
 Where the part's pivot is, from its center, and how it's turned: the point the editor's Move and Rotate tools hold it by and turn it about (set with the Pivot tool). At the center, unturned, at first.
@@ -65,7 +65,7 @@ Where the part's pivot is, from its center, and how it's turned: the point the e
 #### Color
 
 ```luau
-SpawnLocation.Color: Color3
+SpawnLocation.Color: Color
 ```
 
 The part's color.
@@ -145,7 +145,7 @@ If true and the part isn't anchored, world.GlobalWind pushes it, harder for part
 #### EmissiveColor
 
 ```luau
-SpawnLocation.EmissiveColor: Color3
+SpawnLocation.EmissiveColor: Color
 ```
 
 The color the part glows in when Emission is above 0.
@@ -265,7 +265,7 @@ If true, any player can spawn here: neutral players, and players whose team has 
 #### TeamColor
 
 ```luau
-SpawnLocation.TeamColor: Color3
+SpawnLocation.TeamColor: Color
 ```
 
 While Neutral is off, the players of the Team with this TeamColor spawn here.
@@ -286,13 +286,13 @@ SpawnLocation.Locked: boolean
 
 If true, the editor's viewport can't select or change it, and the building tools leave it alone. It has no effect in a running game.
 
-#### CFrame
+#### Transform
 
 ```luau
-SpawnLocation.CFrame: CFrame
+SpawnLocation.Transform: Transform
 ```
 
-Its Position and Orientation as one CFrame. Setting it sets both; it isn't saved itself.
+Its Position and Orientation as one Transform. Setting it sets both; it isn't saved itself.
 
 #### AssemblyMass
 
@@ -389,15 +389,15 @@ The root of its assembly: an anchored part if there is one, then one that isn't 
 #### GetPivot
 
 ```luau
-SpawnLocation:GetPivot(): CFrame
+SpawnLocation:GetPivot(): Transform
 ```
 
-Where it turns and moves from: a part's own CFrame, or for a Model the centre of the box around its parts, unturned.
+Where it turns and moves from: a part's own Transform, or for a Model the centre of the box around its parts, unturned.
 
 #### PivotTo
 
 ```luau
-SpawnLocation:PivotTo(target: CFrame): ()
+SpawnLocation:PivotTo(target: Transform): ()
 ```
 
 Moves and turns it so its pivot is at `target`. A Model's parts all move together and keep their places relative to each other.
