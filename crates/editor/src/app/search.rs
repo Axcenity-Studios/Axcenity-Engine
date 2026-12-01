@@ -578,6 +578,9 @@ fn command_description(command: &Command) -> String {
             "Find anything: commands, tools, objects, assets, scripts, levels and settings."
         }
         Command::FindInScripts => "Search every script for some text, and replace it.",
+        Command::UpdateScripts => {
+            "Change the old names in every script to the names Axcenity uses now."
+        }
     };
     text.to_owned()
 }
