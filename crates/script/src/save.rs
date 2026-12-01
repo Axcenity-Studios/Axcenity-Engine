@@ -106,7 +106,7 @@ fn stored(
         mlua::Value::Nil => Ok(None),
         other => any_value_from_lua(lua, other).map(Some).ok_or_else(|| {
             mlua::Error::runtime(format!(
-                "{method} keeps a boolean, number, string, Vector3, Vector2, Color3, UDim2 or EnumItem (or nil to remove it), not a {}",
+                "{method} keeps a boolean, number, string, Vector3, Vector2, Color, Span2 or EnumItem (or nil to remove it), not a {}",
                 type_name(lua, other)
             ))
         }),
@@ -126,7 +126,7 @@ fn set_value(
         mlua::Value::Nil => None,
         other => Some(any_value_from_lua(lua, other).ok_or_else(|| {
             mlua::Error::runtime(format!(
-                "{method} keeps a boolean, number, string, Vector3, Vector2, Color3, UDim2 or EnumItem (or nil to remove it), not a {}",
+                "{method} keeps a boolean, number, string, Vector3, Vector2, Color, Span2 or EnumItem (or nil to remove it), not a {}",
                 type_name(lua, other)
             ))
         })?),
