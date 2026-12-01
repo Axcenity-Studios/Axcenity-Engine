@@ -126,7 +126,7 @@ fn background(
         return [0.0; 4];
     };
     let color = instance
-        .property("BackgroundColor3")
+        .property("BackgroundColor")
         .and_then(Value::as_color3)
         .unwrap_or(axcenity_core::Color3::new(0.0, 0.0, 0.0));
     let transparency = instance

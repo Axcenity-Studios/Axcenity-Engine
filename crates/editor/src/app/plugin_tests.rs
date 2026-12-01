@@ -16,6 +16,7 @@ fn opened(test: &str) -> EditorApp {
     let folder = copy_of_example("plugins", test);
     let mut app = EditorApp::new(None);
     app.open(&folder);
+    app.trust_project_plugins();
     app
 }
 
@@ -137,6 +138,7 @@ fn edits_between_waypoints_are_one_step_and_a_plugin_destroy_undoes() {
     .unwrap();
     let mut app = EditorApp::new(None);
     app.open(&folder);
+    app.trust_project_plugins();
     let index = plugin_index(&app, "project/steps");
     let buttons: Vec<u32> = app.plugins.entries[index]
         .running
@@ -225,6 +227,7 @@ fn an_erroring_plugin_shows_file_and_line_in_the_console_and_panel_and_the_edito
     std::fs::write(bad.join("init.lua"), "print('a')\nlocal = 1\n").unwrap();
     let mut app = EditorApp::new(None);
     app.open(&folder);
+    app.trust_project_plugins();
 
     let syntax = plugin_index(&app, "project/syntax");
     assert!(app.plugins.entries[syntax].running.is_none());
@@ -539,6 +542,7 @@ fn plugin_properties_rows_set_attributes_and_buttons_call_the_plugin() {
     .unwrap();
     let mut app = EditorApp::new(None);
     app.open(&folder);
+    app.trust_project_plugins();
     let crate_part = part(&app, "Crate");
     app.select_many(vec![crate_part]);
     let speed = plugin_index(&app, "project/speed");
@@ -625,6 +629,7 @@ fn a_plugin_imports_its_kind_of_file_and_hears_of_other_imports() {
     .unwrap();
     let mut app = EditorApp::new(None);
     app.open(&folder);
+    app.trust_project_plugins();
     let index = plugin_index(&app, "project/layout");
     let importers = app.plugins.importers();
     assert_eq!(importers.len(), 1);
@@ -698,4 +703,76 @@ fn turning_a_plugin_off_takes_its_tab_and_buttons_away() {
     assert!(!app.layout.is_open(Pane::Plugin(pane)));
     // Plugin tabs aren't saved with the layout.
     assert!(!app.layout.to_text().contains("\"Plugin\""));
+}
+
+/// A project's plugins don't run until the person trusts them on this
+/// computer; trust is remembered for the project, and a plugin whose files
+/// changed while the project was closed waits again (REM-P0-05).
+#[test]
+fn project_plugins_wait_for_trust_and_ask_again_after_they_change() {
+    let folder = copy_of_example("plugins", "plugin-trust");
+    let mut app = EditorApp::new(None);
+    app.open(&folder);
+    assert!(!app.plugins.entries.is_empty());
+    for entry in &app.plugins.entries {
+        assert!(entry.running.is_none(), "{} ran untrusted", entry.found.key);
+        assert!(entry.untrusted.is_some(), "{}", entry.found.key);
+    }
+    assert!(
+        console(&app)
+            .iter()
+            .any(|line| line.contains("won't run until you trust them")),
+        "{:?}",
+        console(&app)
+    );
+
+    let align = plugin_index(&app, "project/align-to-grid");
+    app.trust_plugin(align);
+    assert!(app.plugins.entries[align].running.is_some());
+    let tools = plugin_index(&app, "project/part-tools");
+    assert!(
+        app.plugins.entries[tools].running.is_none(),
+        "only the one trusted"
+    );
+
+    // Opening the project again: the trusted one runs at once.
+    app.open(&folder);
+    let align = plugin_index(&app, "project/align-to-grid");
+    let tools = plugin_index(&app, "project/part-tools");
+    assert!(app.plugins.entries[align].running.is_some());
+    assert!(app.plugins.entries[tools].running.is_none());
+
+    // Changed while the project was closed (a download, a sync): it waits.
+    let init = folder.join("plugins/align-to-grid/init.lua");
+    let mut code = std::fs::read_to_string(&init).unwrap();
+    code.push_str("\n-- changed\n");
+    std::fs::write(&init, code).unwrap();
+    app.open(&folder);
+    let align = plugin_index(&app, "project/align-to-grid");
+    assert!(app.plugins.entries[align].running.is_none());
+    assert!(app.plugins.entries[align].untrusted.is_some());
+    let project = app.project.as_ref().unwrap().folder.clone();
+    assert!(app.plugins.was_trusted(&project, "project/align-to-grid"));
+
+    // A copy of the project elsewhere is another project.
+    let copy = copy_of_example("plugins", "plugin-trust-copy");
+    app.open(&copy);
+    assert!(app.plugins.entries.iter().all(|e| e.running.is_none()));
+}
+
+/// The trusted list is kept in the editor's data folder, never the
+/// project's, and read back by the next run.
+#[test]
+fn trusted_plugins_are_remembered_in_the_editor_data() {
+    let data =
+        std::env::temp_dir().join(format!("axcenity-plugin-trust-data-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&data);
+    let project = copy_of_example("plugins", "plugin-trust-data");
+    let mut plugins = crate::plugins::Plugins::new(Some(data.clone()));
+    plugins.trust(&project, "project/align-to-grid", "abc");
+    let later = crate::plugins::Plugins::new(Some(data.clone()));
+    assert!(later.is_trusted(&project, "project/align-to-grid", "abc"));
+    assert!(!later.is_trusted(&project, "project/align-to-grid", "abd"));
+    assert!(!later.is_trusted(&project, "project/part-tools", "abc"));
+    let _ = std::fs::remove_dir_all(&data);
 }
