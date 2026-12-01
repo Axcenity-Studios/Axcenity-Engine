@@ -188,7 +188,7 @@ The first child whose class is exactly `className`, or nil.
 
 ```lua
 local character = world:FindFirstChild("Hero")
-local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+local humanoid = character and character:FindFirstChildOfClass("Avatar")
 if humanoid then
 	humanoid.WalkSpeed = 24
 end
