@@ -52,6 +52,11 @@ namespace
 
 	AHomesteadBench* Running = nullptr;
 
+	/// What a run asked for that this build doesn't have (console variables,
+	/// light properties, -hs-set names), reported in the result's JSON: a
+	/// Shipping build writes no log, so UE_LOG's warnings can't be read.
+	TArray<FString> Missing;
+
 	bool Arg(const TCHAR* Name, FString& Out)
 	{
 		return FParse::Value(FCommandLine::Get(), Name, Out, /*bShouldStopOnSeparator*/ false);
@@ -66,6 +71,7 @@ namespace
 		else
 		{
 			UE_LOG(LogTemp, Warning, TEXT("HOMESTEAD no console variable %s"), Name);
+			Missing.AddUnique(FString(Name));
 		}
 	}
 
@@ -79,6 +85,7 @@ namespace
 			return true;
 		}
 		UE_LOG(LogTemp, Warning, TEXT("HOMESTEAD no console variable %s"), *Name);
+		Missing.AddUnique(Name);
 		return false;
 	}
 
@@ -114,9 +121,39 @@ namespace
 		else
 		{
 			UE_LOG(LogTemp, Warning, TEXT("HOMESTEAD no light property %s"), Name);
+			Missing.AddUnique(FString(TEXT("light.")) + Name);
 			return;
 		}
 		Light->MarkRenderStateDirty();
+	}
+
+	/// Sets a post process setting by name (a bool, an int or a float), so
+	/// one this engine version lacks (5.9 marks ray traced AO's deprecated)
+	/// is reported rather than failing the build.
+	void PostProperty(FPostProcessSettings& Settings, const TCHAR* Name, float Value)
+	{
+		UScriptStruct* Struct = FPostProcessSettings::StaticStruct();
+		if (FBoolProperty* Bool = FindFProperty<FBoolProperty>(Struct, Name))
+		{
+			Bool->SetPropertyValue_InContainer(&Settings, Value != 0.f);
+		}
+		else if (FIntProperty* Int = FindFProperty<FIntProperty>(Struct, Name))
+		{
+			Int->SetPropertyValue_InContainer(&Settings, FMath::RoundToInt(Value));
+		}
+		else if (FFloatProperty* Float = FindFProperty<FFloatProperty>(Struct, Name))
+		{
+			Float->SetPropertyValue_InContainer(&Settings, Value);
+		}
+		else if (FDoubleProperty* Double = FindFProperty<FDoubleProperty>(Struct, Name))
+		{
+			Double->SetPropertyValue_InContainer(&Settings, Value);
+		}
+		else
+		{
+			UE_LOG(LogTemp, Warning, TEXT("HOMESTEAD no post process setting %s"), Name);
+			Missing.AddUnique(FString(TEXT("post.")) + Name);
+		}
 	}
 
 	/// The engine's (x, y, z) in Unreal's space: (-z, x, y).
@@ -264,7 +301,10 @@ void AHomesteadBench::Focus(float Seconds)
 /// engine's space), gi (0 none, 1 Lumen) and refl (0 none, 1 Lumen, 2
 /// screen space): the look volume sets both methods, so a console variable
 /// alone doesn't change them, rtspp (the sun's ray traced shadow rays a
-/// pixel) and sunangle (the sun's width in degrees, its soft shadows').
+/// pixel), sunangle (the sun's width in degrees, its soft shadows') and
+/// rtao (ray traced AO's rays a pixel, 0 off: the look volume's setting,
+/// to the engine's AO radius, 1.5 studs, at the look's AO intensity; needs
+/// r.RayTracing.AmbientOcclusion.Supported in the build and no Lumen GI).
 void AHomesteadBench::Set(const FString& Settings)
 {
 	TArray<FString> Pairs;
@@ -308,8 +348,24 @@ void AHomesteadBench::Set(const FString& Settings)
 		}
 		else if (Name == TEXT("rtspp") && Sun) { LightProperty(Sun->GetLightComponent(), TEXT("SamplesPerPixel"), V); }
 		else if (Name == TEXT("sunangle") && Sun) { LightProperty(Sun->GetLightComponent(), TEXT("LightSourceAngle"), V); }
+		else if (Name == TEXT("rtao") && Look)
+		{
+			FPostProcessSettings& P = Look->Settings;
+			PostProperty(P, TEXT("bOverride_RayTracingAO"), 1.f);
+			PostProperty(P, TEXT("RayTracingAO"), V > 0.f ? 1.f : 0.f);
+			PostProperty(P, TEXT("bOverride_RayTracingAOSamplesPerPixel"), 1.f);
+			PostProperty(P, TEXT("RayTracingAOSamplesPerPixel"), FMath::Max(V, 1.f));
+			PostProperty(P, TEXT("bOverride_RayTracingAOIntensity"), 1.f);
+			PostProperty(P, TEXT("RayTracingAOIntensity"), P.AmbientOcclusionIntensity);
+			PostProperty(P, TEXT("bOverride_RayTracingAORadius"), 1.f);
+			PostProperty(P, TEXT("RayTracingAORadius"), 1.5f * Stud);
+		}
 		else if (Name == TEXT("aa")) { Console(TEXT("r.AntiAliasingMethod"), V == 2.f ? 4.f : V == 1.f ? 2.f : 0.f); }
-		else { UE_LOG(LogTemp, Warning, TEXT("HOMESTEAD -hs-set: no setting %s"), *Name); }
+		else
+		{
+			UE_LOG(LogTemp, Warning, TEXT("HOMESTEAD -hs-set: no setting %s"), *Name);
+			Missing.AddUnique(FString(TEXT("set.")) + Name);
+		}
 	}
 }
 
@@ -415,7 +471,12 @@ void AHomesteadBench::Finish()
 		Json += FString::Printf(TEXT("%s\"%s\": %s"), I > 0 ? TEXT(", ") : TEXT(""), Reported[I],
 			Variable ? *FString::Printf(TEXT("\"%s\""), *Variable->GetString()) : TEXT("null"));
 	}
-	Json += TEXT("},\n");
+	Json += TEXT("},\n \"missing\": [");
+	for (int32 I = 0; I < Missing.Num(); ++I)
+	{
+		Json += FString::Printf(TEXT("%s\"%s\""), I > 0 ? TEXT(", ") : TEXT(""), *Missing[I]);
+	}
+	Json += TEXT("],\n");
 	Json += FString::Printf(TEXT(" \"frames\": %d, \"seconds\": %.3f, \"measure_start_unix\": %.3f,\n"), N, Total / 1000.0, StartedUnix);
 	Json += FString::Printf(TEXT(" \"fps_average\": %.2f, \"mean_ms\": %.3f, \"median_ms\": %.3f, \"p95_ms\": %.3f, \"p99_ms\": %.3f, \"worst_ms\": %.3f,\n"),
 		1000.0 * N / Total, Total / N, Sorted[N / 2], Sorted[(int32)(N * 0.95)], Sorted[(int32)(N * 0.99)], Sorted[N - 1]);

@@ -62,27 +62,39 @@ UNREAL_RT_PLAYER = UNREAL_RT_PROJECT / "Build/Linux/HomesteadUE/Binaries/Linux/H
 # 800 studs), in Unreal's centimetres: its ray traced scene keeps instances
 # that far, as the engine's does.
 RAY_REACH_CM = 800 * 35
-_UNREAL_RT_BASE = f"r.RayTracing.Culling.Radius={RAY_REACH_CM}"
+# The ray traced build also has distance fields (for Lumen's cards), which
+# turn on Unreal's distance field AO and shadows by default: the raster port
+# has neither, so they stay off unless Lumen traces in software.
+_NO_DISTANCE_FIELDS = "r.DistanceFieldAO=0;r.DistanceFieldShadowing=0"
+_UNREAL_RT_BASE = f"r.RayTracing.Culling.Radius={RAY_REACH_CM};{_NO_DISTANCE_FIELDS}"
 _SHADOWS = "r.RayTracing.Shadows=1"
-# Axcenity's AO at High is 8 rays at half size, 2 a full-size pixel.
-_AO = "r.RayTracing.AmbientOcclusion=1;r.RayTracing.AmbientOcclusion.SamplesPerPixel=2"
-# Lumen's reflections traced in hardware to roughness 0.5, as the engine's High.
-_REFLECTIONS = "r.Lumen.HardwareRayTracing=1;r.Lumen.Reflections.HardwareRayTracing=1;r.Lumen.Reflections.MaxRoughnessToTrace=0.5"
+# In 5.9 r.Lumen.HardwareRayTracing is Lumen's one switch for tracing GI and
+# reflections in hardware; LightingMode 2 lights reflection hits by their
+# materials (as the engine's traced reflections do) and lets Lumen's
+# reflections run without Lumen GI. Traced to roughness 0.5, as the engine's High.
+_REFLECTIONS = "r.Lumen.HardwareRayTracing=1;r.Lumen.HardwareRayTracing.LightingMode=2;r.Lumen.Reflections.MaxRoughnessToTrace=0.5"
 # Each matched configuration: Axcenity's graphics file, then the Unreal ray
 # traced build's -hs-set (rtspp: the sun's rays a pixel, as the engine's
-# High; gi and refl: the look volume's methods) and -hs-cvars.
+# High; rtao: ray traced AO's rays a pixel, the engine's High being 8 at
+# half size, 2 a full-size pixel; gi and refl: the look volume's methods)
+# and -hs-cvars.
 RT_CONFIGS = {
     # Both builds with rays available and none traced: the cost of having them.
     "raster": ("owner-ultra.json", "", _UNREAL_RT_BASE),
     "shadows": ("owner-rt-shadows.json", "rtspp=4", f"{_UNREAL_RT_BASE};{_SHADOWS}"),
-    "shadows-ao": ("owner-rt-shadows-ao.json", "rtspp=4,ao=0.6", f"{_UNREAL_RT_BASE};{_SHADOWS};{_AO}"),
-    "reflections": ("owner-rt-all.json", "rtspp=4,refl=1", f"{_UNREAL_RT_BASE};{_SHADOWS};{_AO};{_REFLECTIONS}"),
+    "shadows-ao": ("owner-rt-shadows-ao.json", "rtspp=4,rtao=2", f"{_UNREAL_RT_BASE};{_SHADOWS}"),
+    "reflections": ("owner-rt-all.json", "rtspp=4,rtao=2,refl=1", f"{_UNREAL_RT_BASE};{_SHADOWS};{_REFLECTIONS}"),
     # Everything traced: Axcenity's probe GI and Lumen's GI in hardware.
+    # Unreal never runs ray traced AO under Lumen GI: Lumen's own short-range
+    # AO, traced in hardware, takes its place.
     "full": ("owner-rt-full.json", "rtspp=4,gi=1,refl=1",
-             f"{_UNREAL_RT_BASE};{_SHADOWS};{_AO};{_REFLECTIONS};r.Lumen.ScreenProbeGather.HardwareRayTracing=1"),
-    # Dynamic GI without ray tracing hardware: the engine's real-time GI and
-    # Lumen's software tracing (distance fields), shadow maps in both.
-    "software-gi": ("owner-ultra-gi.json", "gi=1,refl=1", "r.Lumen.HardwareRayTracing=0"),
+             f"{_UNREAL_RT_BASE};{_SHADOWS};{_REFLECTIONS};r.Lumen.ScreenProbeGather.ShortRangeAO.HardwareRayTracing=1"),
+    # Dynamic GI without ray tracing hardware: the engine's probe GI traced
+    # in software (RL3; owner-ultra-gi's real-time GI needs light probe
+    # volumes, which the project has none of, so it draws the raster
+    # picture) and Lumen's software tracing (distance fields), shadow maps
+    # in both.
+    "software-gi": ("owner-sw-gi.json", "gi=1,refl=1", "r.Lumen.HardwareRayTracing=0;r.DistanceFieldShadowing=0"),
 }
 AXCENITY_PLAYER = ENGINE / "target/release/axcenity-player"
 # Cooks a project copy as opening it in the editor would (`--cook`): its
@@ -399,6 +411,7 @@ def unreal_run(name, view_args, frames, size, out, shot=None, settings="", cvars
         # What was live, not only asked for (null: no such variable in this build).
         "cvars": result.get("cvars"),
         "cvars_asked": result.get("cvars_asked"),
+        "missing": result.get("missing"),
         "gi_method": result.get("gi_method"),
         "reflection_method": result.get("reflection_method"),
         "sun_rays_per_pixel": result.get("sun_rays_per_pixel"),
