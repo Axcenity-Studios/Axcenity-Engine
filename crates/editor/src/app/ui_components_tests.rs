@@ -108,6 +108,55 @@ fn clicking_a_component_inserts_it_themed_in_one_undo_step() {
     let _ = std::fs::remove_dir_all(&folder);
 }
 
+#[test]
+fn a_loading_bars_track_steps_code_goes_in_the_screen_guis_script() {
+    let folder = copy_of_example("touched", "ui-components-code");
+    let mut app = EditorApp::new(Some(&folder));
+    let gui = new_gui(&mut app);
+    let component = crate::ui_designer::components::Component::named("Loading bar").unwrap();
+    act(
+        &mut app,
+        DesignerAction::InsertComponent {
+            parent: gui,
+            name: component.name.into(),
+            clipboard: component.clipboard(Default::default(), [40.0, 40.0]),
+            theme: None,
+        },
+    );
+    let loading = app.selected.unwrap();
+    let bar = app.world.find_first_child(loading, "Bar").unwrap();
+    let path = crate::ui_designer::links::lua_path(&app.world, bar).unwrap();
+    let (_, _, code, line) = crate::ui_designer::links::progress_snippets(&app.world, bar, &path)
+        .into_iter()
+        .next()
+        .unwrap();
+    act(
+        &mut app,
+        DesignerAction::AddCode {
+            id: bar,
+            what: "\"Track steps\" code".into(),
+            code,
+            line,
+        },
+    );
+    let gui_name = app.world.get(gui).unwrap().name().to_owned();
+    let made = format!("scripts/{gui_name}.client.lua");
+    let source = std::fs::read_to_string(folder.join(&made)).unwrap();
+    assert!(
+        source.contains(&format!(
+            "local loading = workspace.{gui_name}.Loading.Bar:Track({{\"Map\", \"Sounds\", \"Players\"}}, workspace.{gui_name}.Loading.Status)"
+        )),
+        "{source}"
+    );
+    let tab = app.tabs.get(&made).unwrap();
+    let at = tab.go_to_line().unwrap();
+    assert_eq!(
+        tab.text.lines().nth(at - 1).map(str::trim),
+        Some("task.wait(1)")
+    );
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
 /// Every component on one page, in a theme, drawn by the game's renderer
 /// on the artboard beside the Components section.
 #[test]

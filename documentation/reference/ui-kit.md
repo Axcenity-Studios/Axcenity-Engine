@@ -76,6 +76,35 @@ A component is a class on an ordinary element. Add modifiers in the same `Class`
 
 Text and surfaces: `text`, `muted`, `title`, `heading`, `caption`, `mono`, `ink` (the tone's colour), `surface`, `surface-2`, `surface-3`, `rounded`, `round`, `shadow`, `shadow-lg`, `glass`. Tooltips in a themed UI take the theme too.
 
+## Progress that updates itself
+
+A ProgressBar can follow work by itself, so a loading screen or a quest bar needs no code to move it. `Track` returns a tracker: tell it what's done and every bar following it moves, with its label saying the step and how far.
+
+```lua
+local loading = script.Parent.Loading
+local tracker = loading.Bar:Track({"Map", "Sounds", "Players"}, loading.Status)
+
+-- Each step's function runs in turn; the bar moves after each one,
+-- and the label reads "Sounds… 33%", then "Done".
+local ok, why = tracker:Run({
+	{"Map", function() task.wait(1) end},
+	{"Sounds", function() task.wait(0.5) end},
+	{"Players", function() task.wait(0.5) end},
+})
+if ok then
+	loading.Visible = false
+end
+```
+
+Without a list of steps, the bar shows its loading animation until the tracker knows the total: `tracker:Set(3, 10)`. Call `tracker:Advance()`, `tracker:Begin("Sounds")`, `tracker:Complete()` or `tracker:Fail("No connection")` from anywhere in your code, and listen with `tracker.Changed`, `tracker.Completed` and `tracker.Failed`. Pass the same tracker to a second bar's `Track` and both follow it.
+
+Two more ways to drive a bar:
+
+- `bar:Bind(instance, "Property", "MaxProperty")` keeps it showing a number: `bar:Bind(humanoid, "Health", "MaxHealth")`.
+- `bar:Watch(event, count)` fills a step each time an event fires: `bar:Watch(coinCollected.OnClientEvent, 10)`.
+
+`bar:Unbind()` stops it following anything. In the UI Designer, a ProgressBar's **Code & animation** section has **Track steps** and **Show health** buttons that write this code into the ScreenGui's script for you. To refer to any element from a script, copy its path from the same section; components inserted from the Designer have named parts (a card's `Title`, `Body` and `Actions.Primary`), and the script editor completes those names as you type.
+
 ## Tones
 
 `primary`, `secondary`, `accent`, `neutral`, `info`, `success`, `warning` and `danger` colour a component: `btn danger`, `badge success soft`, `alert warning`. Buttons and badges are neutral and alerts are info until you give them a tone. Other components take the tone of the nearest element around them that has one, so `steps success` colours every step in it, and `card tinted accent` tints a card.
