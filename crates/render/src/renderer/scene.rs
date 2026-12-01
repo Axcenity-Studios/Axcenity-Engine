@@ -1913,7 +1913,12 @@ impl ScenePipeline {
         let side_by_side = temporal_on && traces_rays && self.motion_beside_rays;
         let mut prepare_rays = || {
             ray_tracing::prepare_scene(
-                (&mut self.ray_scene, &mut self.parked_ray_scene, may_trace),
+                (
+                    &mut self.ray_scene,
+                    &mut self.parked_ray_scene,
+                    may_trace,
+                    self.one_frame_ahead,
+                ),
                 (
                     (&self.device, &self.queue),
                     &self.meshes,

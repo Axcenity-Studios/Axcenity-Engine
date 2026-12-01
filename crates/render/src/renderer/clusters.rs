@@ -24,7 +24,7 @@ use glam::Mat4;
 
 use super::lighting::{key_digest, material_key_with};
 use super::ray_cut_outs::has_holes;
-use super::ray_tracing::{SurfaceRaw, surface_of};
+use super::ray_tracing::{SurfaceRaw, TextureColors, surface_of};
 use super::terrain::LastArrays;
 use super::{MaterialKey, MeshKey, StandInKey};
 use crate::draw_list::{DrawItem, ItemChunk};
@@ -174,15 +174,25 @@ impl Cluster {
     }
 
     /// What a ray finds on each item (`surface_of`), worked out the first
-    /// time it's asked for. `texture_colors` is the ray traced scene's
-    /// table of each texture's average color.
-    pub(super) fn surfaces(&self, texture_colors: &mut FxHashMap<u64, [f32; 3]>) -> &[SurfaceRaw] {
-        self.surfaces.get_or_init(|| {
-            self.items
-                .iter()
-                .map(|item| surface_of(&item.material, texture_colors))
-                .collect()
-        })
+    /// time it's asked for, or `None` while a texture's average color is
+    /// still being worked out away from the frame (then asked again).
+    /// `texture_colors` is the ray traced scene's table of each texture's
+    /// average color.
+    pub(super) fn surfaces(&self, texture_colors: &mut TextureColors) -> Option<&[SurfaceRaw]> {
+        if let Some(surfaces) = self.surfaces.get() {
+            return Some(surfaces);
+        }
+        let mut waits = false;
+        let surfaces: Vec<SurfaceRaw> = self
+            .items
+            .iter()
+            .map(|item| {
+                let (surface, waiting) = surface_of(&item.material, texture_colors);
+                waits |= waiting;
+                surface
+            })
+            .collect();
+        (!waits).then(|| self.surfaces.get_or_init(|| surfaces).as_slice())
     }
 }
 
@@ -299,11 +309,54 @@ mod tests {
         );
         assert!(cluster.ray_kinds[2].see_through);
         assert!(!cluster.ray_kinds[2].holes, "see-through, not a cut-out");
-        let mut colors = FxHashMap::default();
-        let surfaces = cluster.surfaces(&mut colors).to_vec();
+        let mut colors = TextureColors::default();
+        let surfaces = cluster.surfaces(&mut colors).unwrap().to_vec();
         for (item, surface) in items.iter().zip(&surfaces) {
-            assert_eq!(*surface, surface_of(&item.material, &mut colors));
+            assert_eq!(*surface, surface_of(&item.material, &mut colors).0);
         }
+    }
+
+    /// A texture whose pixels are all one color.
+    struct Plain([u8; 4]);
+
+    impl crate::TextureSource for Plain {
+        fn key(&self) -> u64 {
+            u64::from(u32::from_le_bytes(self.0))
+        }
+        fn size(&self) -> (u32, u32) {
+            (1, 1)
+        }
+        fn rgba(&self) -> &[u8] {
+            &self.0
+        }
+    }
+
+    /// While a texture's average color is worked out away from the frame,
+    /// a cluster's surfaces aren't kept with mid grey in its place: asked
+    /// again once it's in, they hold it.
+    #[test]
+    fn a_clusters_surfaces_wait_for_a_texture_worked_out_away_from_the_frame() {
+        let mut textured = plant([1.0, 1.0, 1.0], 0.0, 1.0);
+        textured.material.base_color_texture = Some(Arc::new(Plain([255, 0, 0, 255])));
+        let chunk = chunk(vec![plant([0.0, 1.0, 0.0], 0.0, 1.0), textured.clone()]);
+        let mut clusters = Clusters::default();
+        let cluster = clusters.of(&[&chunk], 1)[0];
+        let mut colors = TextureColors::default();
+        colors.in_background = true;
+        assert!(cluster.surfaces(&mut colors).is_none());
+        let (grey, waits) = surface_of(&textured.material, &mut colors);
+        assert!(waits);
+        assert_eq!(grey[0][..3], [0.5; 3]);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while colors.take_done() == 0 && std::time::Instant::now() < deadline {
+            std::thread::yield_now();
+        }
+        let surfaces = cluster
+            .surfaces(&mut colors)
+            .expect("the color is in")
+            .to_vec();
+        assert_eq!(surfaces[1][0][..3], [1.0, 0.0, 0.0]);
+        assert_eq!(surfaces[1], surface_of(&textured.material, &mut colors).0);
     }
 
     #[test]
