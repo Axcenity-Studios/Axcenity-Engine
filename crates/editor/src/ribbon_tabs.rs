@@ -1,7 +1,6 @@
 //! The tabs above the ribbon: each tab shows some of the ribbon's groups.
-//! Besides the built-in tabs,
-//! people can make their own ("custom tabs") from any groups, in any
-//! order, with any Phosphor icon. Custom tabs are saved between runs, like
+//! Besides the built-in tabs, people can make their own ("custom tabs")
+//! from any groups, in any order, with any Phosphor icon. Custom tabs are saved between runs, like
 //! the theme.
 //!
 //! This module only knows which groups a tab has; the app draws the groups
