@@ -13,6 +13,7 @@ Every change to this wiki, newest first: one line each. Keep the five newest als
 | Date | Pages | Change | By |
 |---|---|---|---|
 | 2026-12-01 | Engine-Systems/Networking | Reliable messages wait for room in the channel, big updates go in parts; a too-big world refuses with a reason (EA07-14) | Claude |
+| 2026-12-01 | Engine-Systems/Networking | Protocol 18: RemoteFunction questions capped at 32 a player (flagged past it), `InvokeClient` gives up after `InvokeTimeout` or when the player leaves (EA07-5) | Claude |
 | 2026-12-01 | ADR-0056, ADR-Index, Architecture/Platform-Support, Architecture/System-Dependencies, Architecture/Execution-Lifecycle | The player is a library each platform hosts (ADR-0056); suspend and resume, headset views and the small-GPU profile; the `platform` crate's edges; Milestone 20 superseded (AXP1-D to G) | Claude |
 | 2026-12-01 | Architecture/Execution-Lifecycle, Engine-Systems/Frame-Schedule, ADR-0052 | The player is a library, `run(Launch)`, with a thin desktop `main.rs`; a game from a folder, a file or bytes (AXP1-C) | Claude |
 | 2026-12-01 | Architecture/Platform-Support, Architecture/System-Inventory | The `platform` crate: data, cache and temp folders per OS, or as an Android or iOS host sets them (AXP1-B) | Claude |
