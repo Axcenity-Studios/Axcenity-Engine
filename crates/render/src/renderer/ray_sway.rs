@@ -512,6 +512,7 @@ impl BentMeshes {
 
     /// Whether the bent copies may still be changing: the wind's clock or
     /// the bent items changed within the last [`SETTLE_FRAMES`] frames.
+    #[cfg(feature = "debug-views")]
     pub(super) fn settling(&self) -> bool {
         self.unsettled > 0
     }
