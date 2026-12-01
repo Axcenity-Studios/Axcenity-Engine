@@ -15,7 +15,9 @@ mod css;
 mod dialogue_box;
 mod gamepad;
 mod hotbar;
+mod hud_look;
 mod interact;
+pub mod kit;
 mod leaderboard;
 mod loading;
 mod overlay;
@@ -1456,7 +1458,9 @@ fn place_element(
         turn: None,
         track: None,
     });
-    if !pseudo.unpainted {
+    // A ring ProgressBar draws its background as the ring's track instead
+    // of a box.
+    if !pseudo.unpainted && !widget::is_ring(instance) {
         paint_instance(
             world,
             instance,

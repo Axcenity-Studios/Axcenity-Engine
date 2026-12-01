@@ -134,6 +134,22 @@ ProgressBar.Orientation: string
 
 "Horizontal" (fills from the left) or "Vertical" (fills from the bottom). Style the filled part with CSS ProgressBar::fill, which can be a linear-gradient.
 
+#### Shape
+
+```luau
+ProgressBar.Shape: string
+```
+
+"Bar" (a filled track) or "Ring" (a circle that fills clockwise from the top). A ring's track is the ProgressBar's background colour and its thickness is the width of CSS ProgressBar::fill.
+
+#### Indeterminate
+
+```luau
+ProgressBar.Indeterminate: boolean
+```
+
+On, it shows work going on without saying how far: a piece of fill slides along the bar or spins round the ring, whatever Value is. Turn it off and set Value once you know how far along the work is.
+
 #### Selectable
 
 ```luau
