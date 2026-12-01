@@ -106,3 +106,6 @@ pub use presence::{Camera, ChatLine, Collaborator, Presence, Profile, TextCursor
 pub use role::{Capability, Role};
 
 pub use axcenity_core::World;
+
+#[cfg(test)]
+mod format_pins;
