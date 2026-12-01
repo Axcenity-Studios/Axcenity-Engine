@@ -257,7 +257,33 @@ fn every_template_makes_a_project_that_loads_cleanly() {
             auto_exposure(&project.world),
             "{template:?}: no automatic exposure"
         );
-        let parts = project.world.descendants(project.world.workspace()).len();
+        // Every template has the game menu kit: its placed prefab, filled
+        // in from the shared file, and its scripts.
+        let menu = project
+            .world
+            .find_first_child(project.world.workspace(), "GameMenu")
+            .unwrap_or_else(|| panic!("{template:?} has the game menu"));
+        assert!(project.world.find_first_child(menu, "Pause").is_some());
+        assert!(project.world.find_first_child(menu, "Settings").is_some());
+        assert!(project.world.find_first_child(menu, "Players").is_some());
+        let paths: Vec<_> = project.scripts.iter().map(|s| s.path.as_str()).collect();
+        for shared in [
+            "scripts/GameMenu.client.lua",
+            "scripts/GameMenu.server.lua",
+            "scripts/GameSaves.server.lua",
+            "scripts/LocalGui.module.lua",
+            "scripts/MenuSettings.module.lua",
+        ] {
+            assert!(paths.contains(&shared), "{template:?}: {paths:?}");
+        }
+        assert!(folder.join("tests/menu.spec.lua").exists());
+        let workspace = project.world.workspace();
+        let parts = project
+            .world
+            .descendants(workspace)
+            .into_iter()
+            .filter(|&id| id != menu && !project.world.is_descendant_of(id, menu))
+            .count();
         match template {
             Template::Empty => assert_eq!(parts, 0),
             Template::Baseplate => {
@@ -279,29 +305,10 @@ fn every_template_makes_a_project_that_loads_cleanly() {
             // `templates` tests; here, what they all have.
             _ => {
                 assert!(parts > 10, "{template:?}");
-                let menu = project
-                    .world
-                    .find_first_child(project.world.workspace(), "GameMenu")
-                    .unwrap();
-                // The placed copy is filled in from the shared prefab.
-                assert!(project.world.find_first_child(menu, "Pause").is_some());
-                assert!(project.world.find_first_child(menu, "Settings").is_some());
-                assert!(project.world.find_first_child(menu, "Players").is_some());
-                let paths: Vec<_> = project.scripts.iter().map(|s| s.path.as_str()).collect();
-                for shared in [
-                    "scripts/GameMenu.client.lua",
-                    "scripts/GameMenu.server.lua",
-                    "scripts/GameSaves.server.lua",
-                    "scripts/LocalGui.module.lua",
-                    "scripts/MenuSettings.module.lua",
-                ] {
-                    assert!(paths.contains(&shared), "{template:?}: {paths:?}");
-                }
                 assert!(
                     paths.iter().any(|path| path.ends_with(".blocks.json")),
                     "{template:?} has a block script: {paths:?}"
                 );
-                assert!(folder.join("tests/menu.spec.lua").exists());
                 assert!(folder.join(THUMBNAIL_FILE).exists());
             }
         }
@@ -390,8 +397,41 @@ fn every_genre_template_has_a_320_by_180_picture() {
     }
     for template in Template::BLANK {
         assert!(template.picture().is_none());
-        assert!(template.files().is_empty());
+        // Only the game menu kit.
+        assert_eq!(template.files(), game_menu_files(), "{template:?}");
     }
+}
+
+/// `create_project` is a plain baseplate (for tools and tests), and
+/// `add_game_menu` gives any project the kit's files, minus its game test,
+/// keeping what's there.
+#[test]
+fn the_game_menu_kit_goes_into_a_plain_project_without_touching_its_files() {
+    let parent = temp_folder("add-game-menu");
+    let folder = create_project(&parent, "Plain").unwrap();
+    assert!(!folder.join(GAME_MENU_PREFAB).exists());
+    let project = load(&folder).unwrap();
+    assert!(
+        project
+            .world
+            .find_first_child(project.world.workspace(), "GameMenu")
+            .is_none()
+    );
+    fs::write(folder.join("menu.css"), "/* mine */").unwrap();
+    let written = add_game_menu(&folder).unwrap();
+    assert!(written.contains(&GAME_MENU_PREFAB), "{written:?}");
+    assert!(written.contains(&"scripts/GameMenu.client.lua"));
+    assert!(!written.contains(&"menu.css"), "kept the project's own");
+    assert_eq!(
+        fs::read_to_string(folder.join("menu.css")).unwrap(),
+        "/* mine */"
+    );
+    assert!(!folder.join("tests/menu.spec.lua").exists());
+    assert!(
+        add_game_menu(&folder).unwrap().is_empty(),
+        "nothing new twice"
+    );
+    fs::remove_dir_all(parent).unwrap();
 }
 
 fn tone_mapping(world: &World) -> ToneMapping {

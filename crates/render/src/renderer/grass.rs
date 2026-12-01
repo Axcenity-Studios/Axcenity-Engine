@@ -225,9 +225,10 @@ pub(super) struct GrassPass {
     place: wgpu::ComputePipeline,
     cap: wgpu::ComputePipeline,
     /// The prepass's and the scene pass's pipelines, made the first time
-    /// a field is drawn; the scene's for its number of samples a pixel.
+    /// a field is drawn; the scene's (its depth, then its colour) for its
+    /// number of samples a pixel.
     prepass: Option<wgpu::RenderPipeline>,
-    scene: Option<(u32, wgpu::RenderPipeline)>,
+    scene: Option<(u32, wgpu::RenderPipeline, wgpu::RenderPipeline)>,
     indices: wgpu::Buffer,
     ranges: [(u32, u32); BUCKETS],
     kept: HashMap<u64, Kept>,
@@ -416,10 +417,18 @@ impl GrassPass {
             return;
         }
         if self.prepass.is_none() {
-            self.prepass = Some(self.pipeline(device, frame_layout, true, 1));
+            self.prepass = Some(self.pipeline(device, frame_layout, Drawn::Prepass, 1));
         }
-        if self.scene.as_ref().is_none_or(|(made, _)| *made != samples) {
-            self.scene = Some((samples, self.pipeline(device, frame_layout, false, samples)));
+        if self
+            .scene
+            .as_ref()
+            .is_none_or(|(made, ..)| *made != samples)
+        {
+            self.scene = Some((
+                samples,
+                self.pipeline(device, frame_layout, Drawn::SceneDepth, samples),
+                self.pipeline(device, frame_layout, Drawn::Scene, samples),
+            ));
         }
     }
 
@@ -522,15 +531,16 @@ impl GrassPass {
         }
     }
 
-    /// The prepass's pipeline (`prepass`, one sample a pixel) or the scene
+    /// The prepass's pipeline (one sample a pixel) or one of the scene
     /// pass's (`samples` a pixel).
     fn pipeline(
         &self,
         device: &wgpu::Device,
         frame_layout: &wgpu::BindGroupLayout,
-        prepass: bool,
+        drawn: Drawn,
         samples: u32,
     ) -> wgpu::RenderPipeline {
+        let prepass = drawn == Drawn::Prepass;
         let module = shader_module(device, "grass", GRASS_SHADER);
         let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("grass"),
@@ -538,7 +548,11 @@ impl GrassPass {
             immediate_size: 0,
         });
         device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some(if prepass { "grass prepass" } else { "grass" }),
+            label: Some(match drawn {
+                Drawn::Prepass => "grass prepass",
+                Drawn::SceneDepth => "grass depth",
+                Drawn::Scene => "grass",
+            }),
             layout: Some(&layout),
             vertex: wgpu::VertexState {
                 module: &module,
@@ -554,7 +568,15 @@ impl GrassPass {
             depth_stencil: Some(wgpu::DepthStencilState {
                 format: DEPTH_FORMAT,
                 depth_write_enabled: Some(true),
-                depth_compare: Some(wgpu::CompareFunction::Less),
+                // The scene's colour is lit only where its depth is the
+                // nearest blade's: drawn just before, or the prepass's a
+                // step farther (renderer/depth_start.rs), so a blade
+                // behind another is never lit.
+                depth_compare: Some(if drawn == Drawn::Scene {
+                    wgpu::CompareFunction::LessEqual
+                } else {
+                    wgpu::CompareFunction::Less
+                }),
                 stencil: Default::default(),
                 bias: Default::default(),
             }),
@@ -564,16 +586,20 @@ impl GrassPass {
             },
             fragment: Some(wgpu::FragmentState {
                 module: &module,
-                entry_point: Some(if prepass {
-                    "fs_grass_prepass"
-                } else {
-                    "fs_grass"
+                entry_point: Some(match drawn {
+                    Drawn::Prepass => "fs_grass_prepass",
+                    Drawn::SceneDepth => "fs_grass_depth",
+                    Drawn::Scene => "fs_grass",
                 }),
                 compilation_options: Default::default(),
                 targets: &[Some(wgpu::ColorTargetState {
                     format: if prepass { NORMAL_FORMAT } else { HDR_FORMAT },
                     blend: Some(wgpu::BlendState::REPLACE),
-                    write_mask: wgpu::ColorWrites::ALL,
+                    write_mask: if drawn == Drawn::SceneDepth {
+                        wgpu::ColorWrites::empty()
+                    } else {
+                        wgpu::ColorWrites::ALL
+                    },
                 })],
             }),
             multiview_mask: None,
@@ -602,21 +628,46 @@ impl GrassPass {
 
     /// Draws this frame's fields into `pass` (the prepass when `prepass`),
     /// whose frame bindings are bound already. Returns the draw calls.
-    pub(super) fn draw(&self, pass: &mut wgpu::RenderPass<'_>, prepass: bool) -> u32 {
-        let pipeline = if prepass {
-            self.prepass.as_ref()
-        } else {
-            self.scene.as_ref().map(|(_, pipeline)| pipeline)
-        };
-        let Some(pipeline) = pipeline.filter(|_| !self.order.is_empty()) else {
+    /// Draws the fields into the prepass (`Drawn::Prepass`), or the
+    /// scene pass's colour (`Drawn::Scene`). In the scene pass, with
+    /// `depth_first` (its depth didn't start from the prepass's), their
+    /// depth is drawn first, so each pixel is lit once, for its nearest
+    /// blade. Returns the draws made.
+    pub(super) fn draw(
+        &self,
+        pass: &mut wgpu::RenderPass<'_>,
+        drawn: Drawn,
+        depth_first: bool,
+    ) -> u32 {
+        if self.order.is_empty() {
             return 0;
-        };
+        }
+        let mut draws = 0;
+        match drawn {
+            Drawn::Prepass => {
+                if let Some(pipeline) = &self.prepass {
+                    draws += self.draw_with(pass, pipeline);
+                }
+            }
+            Drawn::Scene | Drawn::SceneDepth => {
+                if let Some((_, depth, color)) = &self.scene {
+                    if depth_first {
+                        draws += self.draw_with(pass, depth);
+                    }
+                    draws += self.draw_with(pass, color);
+                }
+            }
+        }
+        draws
+    }
+
+    fn draw_with(&self, pass: &mut wgpu::RenderPass<'_>, pipeline: &wgpu::RenderPipeline) -> u32 {
         pass.set_pipeline(pipeline);
         pass.set_index_buffer(self.indices.slice(..), wgpu::IndexFormat::Uint32);
         let mut draws = 0;
         for id in &self.order {
             let kept = &self.kept[id];
-            for bucket in 0..BUCKETS {
+            for bucket in NEAR_FIRST {
                 pass.set_bind_group(2, &kept.draw_groups[bucket], &[]);
                 pass.draw_indexed_indirect(&kept.draws, bucket as u64 * ARGS_BYTES);
                 draws += 1;
@@ -625,6 +676,22 @@ impl GrassPass {
         draws
     }
 }
+
+/// Which of the grass's pipelines.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Drawn {
+    /// The depth and normal prepass.
+    Prepass,
+    /// The scene pass's depth alone, before its colour.
+    SceneDepth,
+    /// The scene pass's colour.
+    Scene,
+}
+
+/// The buckets in the order they're drawn: every near shape (even
+/// buckets) before the far ones, so more of what's behind fails the depth
+/// test before it's lit.
+const NEAR_FIRST: [usize; BUCKETS] = [0, 2, 4, 6, 1, 3, 5, 7];
 
 #[cfg(test)]
 mod tests {
@@ -656,6 +723,18 @@ mod tests {
     fn the_uniform_matches_the_shaders_layout() {
         // 18 vec4s of floats, then 4 of words.
         assert_eq!(size_of::<FieldUniform>(), 22 * 16);
+    }
+
+    #[test]
+    fn every_bucket_is_drawn_once_near_shapes_first() {
+        let mut seen = NEAR_FIRST.to_vec();
+        seen.sort();
+        assert_eq!(seen, (0..BUCKETS).collect::<Vec<_>>());
+        assert!(
+            NEAR_FIRST[..BUCKETS / 2]
+                .iter()
+                .all(|bucket| bucket % 2 == 0)
+        );
     }
 
     #[test]

@@ -566,7 +566,7 @@ fn theme_control(ui: &mut egui::Ui, mut text: String) -> Option<String> {
         if typed.changed() {
             changed = Some(text.clone());
         }
-        ui.menu_button("▾", |ui| {
+        ui.menu_button(crate::theme::icons::CARET_DOWN, |ui| {
             if ui.button("None").clicked() {
                 changed = Some(String::new());
                 ui.close();

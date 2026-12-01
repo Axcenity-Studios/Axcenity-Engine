@@ -12,7 +12,7 @@
 
 use std::sync::LazyLock;
 
-use axcenity_core::{Instance, InstanceId, Value, World};
+use axcenity_core::{Color3, Instance, InstanceId, Value, World};
 
 use crate::style::{KitIndex, StyleMap, parse_stylesheet};
 
@@ -104,6 +104,37 @@ pub(crate) fn index() -> &'static KitIndex {
         KitIndex::new(parse_stylesheet("(UI kit)", &source).0)
     });
     &KIT
+}
+
+/// A theme's colours, sRGB, for a swatch in a picker: its page, text,
+/// primary, secondary and accent. Read from the kit's own stylesheet, so a
+/// theme changed in `themes.css` shows its new colours. `None` for a name
+/// that isn't one of [`THEMES`].
+pub fn swatch(theme: &str) -> Option<[Color3; 5]> {
+    let selector = format!(".{}", theme_class(theme)?);
+    let sets = crate::rule_sets(&index().sheet);
+    let declarations = |selector: &str| {
+        sets.iter()
+            .find(|set| set.selector == selector)
+            .and_then(|set| set.rules.iter().find(|(rest, _)| rest.is_empty()))
+            .map(|(_, declarations)| declarations.clone())
+    };
+    let own = declarations(&selector)?;
+    let base = declarations(".themed").unwrap_or_default();
+    let color = |name: &str| {
+        own.iter()
+            .chain(&base)
+            .find(|(property, _)| property == name)
+            .and_then(|(_, value)| crate::parse_css_color(value))
+            .map(|(color, _)| color)
+    };
+    Some([
+        color("--ax-base-1")?,
+        color("--ax-text")?,
+        color("--ax-primary")?,
+        color("--ax-secondary")?,
+        color("--ax-accent")?,
+    ])
 }
 
 /// The CSS class a Theme name matches: lower case, spaces as hyphens
