@@ -495,7 +495,7 @@ fn the_palette_search_finds_blocks_by_their_words_and_their_lua() {
             .iter()
             .any(|kind| matches!(kind, BlockKind::WhenTouched { .. }))
     );
-    // By the Lua it becomes, for someone who knows the Roblox-style name.
+    // By the Lua it becomes, for someone who knows the API name.
     assert!(
         blocks("Destroy")
             .iter()

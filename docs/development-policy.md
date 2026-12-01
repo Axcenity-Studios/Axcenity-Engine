@@ -58,7 +58,7 @@ The initial target is **desktop, with Windows and Linux as the primary platforms
 
 ### Scripting API and Vector3
 
-Axcenity provides a **Roblox-inspired** scripting API. It doesn't need perfect internal compatibility with Roblox, but commonly used Roblox-style APIs and the type behavior scripts expect are kept wherever reasonably practical.
+Axcenity's scripting API uses its own names ([naming](research/naming.md), decided 2026-12-01). The rename from the older Roblox-style names goes in stages; each old name keeps working as a deprecated alias and project files are upgraded when opened, so existing games don't break.
 
 - **Vector3 is a first-class engine type**: proper math operations, good performance, and clean interop with the rest of the API (CFrame, properties, attributes, RemoteEvent arguments, blocks).
 - Exact `typeof(v) == "Vector3"` compatibility is desirable if it can be had without compromising the engine's architecture.

@@ -398,7 +398,7 @@ pub enum ClassName {
     /// hand (`Equipped`). The default hotbar shows them while
     /// `HotbarEnabled` is on.
     Inventory,
-    /// A Roblox-familiar front for a character (Phase 46), in its Model:
+    /// One front for a character (Phase 46), in its Model:
     /// it finds (or makes) the Model's controller, Health, Inventory and
     /// Animator, and its properties read and write theirs. It stores none
     /// of its own but `BreakJointsOnDeath` and `RagdollOnDeath`. Fires
@@ -830,8 +830,8 @@ impl ClassName {
         Self::ALL.into_iter().find(|class| class.as_str() == name)
     }
 
-    /// The abstract classes this one belongs to, nearest first, as in
-    /// Roblox: a MeshPart is a BasePart, a LocalScript is a Script. Every
+    /// The abstract classes this one belongs to, nearest first: a
+    /// MeshPart is a BasePart, a LocalScript is a Script. Every
     /// class is also an `Instance`.
     pub fn superclasses(self) -> &'static [&'static str] {
         const PART: &[&str] = &["BasePart", "PVInstance"];
@@ -1233,8 +1233,7 @@ impl ClassName {
                 // WindAffected.
                 ("GlobalWind", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
                 // Downward pull on unanchored parts and the characters, in
-                // studs a second squared (Roblox's default; physics'
-                // `GRAVITY`).
+                // studs a second squared (physics' `GRAVITY`).
                 ("Gravity", Value::Number(196.2)),
                 // The most decals `SpawnDecal` keeps at once: past it, the
                 // oldest goes first.

@@ -55,7 +55,7 @@ const MIN_CAMERA_DISTANCE: f32 = 0.5;
 const ZOOM_PER_NOTCH: f32 = 0.2;
 const MIN_ZOOM_STEP: f32 = 1.0;
 /// A third-person camera zoomed in this close (its closest) goes to the
-/// character's eyes: first person, as in Roblox. A `CameraMinZoomDistance`
+/// character's eyes: first person. A `CameraMinZoomDistance`
 /// over it keeps the camera behind the character.
 const EYES_DISTANCE: f32 = MIN_CAMERA_DISTANCE + 1e-3;
 /// How far in front of the eye bones the camera sits, in studs: at the
