@@ -218,7 +218,7 @@ declare extern type EnumItem with
 	Value: number
 end
 
---- The player's keyboard, mouse, touch screen and game controllers, and the input map's actions, from `game:GetService("InputService")`. LocalScripts only.
+--- The player's keyboard, mouse, touch screen and game controllers, and the input map's actions, from `game:GetService("InputService")`. ClientScripts only.
 declare extern type InputService with
 	--- Fires when a key, mouse button, controller button or finger goes down. The handler gets an InputObject and `gameProcessedEvent`, true when the game's UI took it (a click on a button, typing in a TextInput, a key that moved focus): `function(input, gameProcessedEvent) ... end`.
 	InputBegan: Signal
@@ -264,7 +264,7 @@ declare extern type InputService with
 	function RebindAction(self, name: string, inputs: {any}): ()
 end
 
---- Functions bound to inputs, from `game:GetService("ActionService")`. When a bound input goes down, changes or comes up, only the highest-priority action bound to it is called (the latest bound, of equal ones), so a menu can take a key from the game until it's unbound. Input the UI took doesn't reach actions. LocalScripts only.
+--- Functions bound to inputs, from `game:GetService("ActionService")`. When a bound input goes down, changes or comes up, only the highest-priority action bound to it is called (the latest bound, of equal ones), so a menu can take a key from the game until it's unbound. Input the UI took doesn't reach actions. ClientScripts only.
 declare extern type ActionService with
 	--- Calls `handler(actionName, inputState, inputObject)` for `inputs` (`Enum.KeyCode` or `Enum.UserInputType` items), at the default priority (2000). Binding a name again replaces it. `createTouchButton` is kept, but no touch button is drawn yet.
 	function BindAction(self, name: string, handler: (string, EnumUserInputState, InputObject) -> (), createTouchButton: boolean, ...: EnumItem): ()
@@ -284,15 +284,15 @@ declare extern type RunService with
 	Update: Signal
 	--- Fires once every frame, before physics. The handler gets the game time and the frame's length, in seconds: `function(time, deltaTime) ... end`.
 	BeforePhysics: Signal
-	--- Fires once every frame just before it's drawn, after the functions bound with `BindToRenderStep`. The handler gets the frame's length in seconds. LocalScripts only. LocalScripts only.
+	--- Fires once every frame just before it's drawn, after the functions bound with `BindToRenderStep`. The handler gets the frame's length in seconds. ClientScripts only. ClientScripts only.
 	BeforeRender: Signal
-	--- Runs `callback` with the frame's length every frame just before it's drawn, in `priority` order with the others bound (lowest first; `Enum.RenderPriority.Camera.Value` is 200). Binding a name again replaces it. LocalScripts only. LocalScripts only.
+	--- Runs `callback` with the frame's length every frame just before it's drawn, in `priority` order with the others bound (lowest first; `Enum.RenderPriority.Camera.Value` is 200). Binding a name again replaces it. ClientScripts only. ClientScripts only.
 	function BindToRenderStep(self, name: string, priority: number, callback: (number) -> ()): ()
-	--- Stops what was bound as `name`. LocalScripts only. LocalScripts only.
+	--- Stops what was bound as `name`. ClientScripts only. ClientScripts only.
 	function UnbindFromRenderStep(self, name: string): ()
 	--- Whether this is a Script, on the server.
 	function IsServer(self): boolean
-	--- Whether this is a LocalScript, on the player's side.
+	--- Whether this is a ClientScript, on the player's side.
 	function IsClient(self): boolean
 	--- Whether the game runs in the editor (Play, or the Console), not the player.
 	function IsEditor(self): boolean
@@ -386,7 +386,7 @@ declare extern type DataService with
 	function CreateEffect(self, name: string, key: string): Effect
 end
 
---- Dialogues (`assets/dialogue/*.dialogue.json`, made in the Dialogue tab), from `game:GetService("DialogueService")`. One runs at a time, for the local player: the dialogue box shows its lines and choices, and the character stands still. A ProximityPrompt with a `Dialogue` starts one with no script. Both sides share it.
+--- Dialogues (`assets/dialogue/*.dialogue.json`, made in the Dialogue tab), from `game:GetService("DialogueService")`. One runs at a time, for the local player: the dialogue box shows its lines and choices, and the character stands still. An InteractPrompt with a `Dialogue` starts one with no script. Both sides share it.
 declare extern type DialogueService with
 	--- True while a dialogue runs.
 	Active: boolean
@@ -426,7 +426,7 @@ declare extern type QuestService with
 	function GetTitle(self, quest: string): string
 end
 
---- The game's own commands for the Game Console (F9), from `game:GetService("ConsoleService")`. A LocalScript's commands run on that device, a Script's on the server.
+--- The game's own commands for the Game Console (F9), from `game:GetService("ConsoleService")`. A ClientScript's commands run on that device, a Script's on the server.
 declare extern type ConsoleService with
 	--- On the server: the `UserId`s of the players who may run its commands from another device, such as `{123}`. The device that hosts, or plays offline, always may.
 	AllowedUserIds: {number}
@@ -455,7 +455,7 @@ end
 
 --- What loads first on the player's side, from `game:GetService("LoadFirst")`.
 declare extern type LoadFirst with
-	--- Says the game is ready: the loading screen goes once it has been up for its minimum time. Only waited for when the project's loading screen is set to wait for a script. LocalScripts only. LocalScripts only.
+	--- Says the game is ready: the loading screen goes once it has been up for its minimum time. Only waited for when the project's loading screen is set to wait for a script. ClientScripts only. ClientScripts only.
 	function RemoveDefaultLoadingScreen(self): ()
 end
 
@@ -517,7 +517,7 @@ declare extern type LevelService with
 	CurrentLevel: string
 	--- Fires with the level's name once LoadLevel (or LoadSlot, for a slot saved in another level) has put it in the World: `function(name) ... end`. Connect again to things in the new level here.
 	LevelLoaded: Signal
-	--- Puts the level `name` in place of the World, such as `LevelService:LoadLevel("Castle", "Gate")`. The World's ScreenGuis and the players' characters stay; everything else in it is replaced, and the levels added with AddLevel go. Characters stand on the Instance called `spawnName` in the new level, or on one of their SpawnLocations. The loading screen shows, and LevelLoaded fires once it's in.
+	--- Puts the level `name` in place of the World, such as `LevelService:LoadLevel("Castle", "Gate")`. The World's ScreenGuis and the players' characters stay; everything else in it is replaced, and the levels added with AddLevel go. Characters stand on the Instance called `spawnName` in the new level, or on one of their SpawnPoints. The loading screen shows, and LevelLoaded fires once it's in.
 	function LoadLevel(self, name: string, spawnName: string?): ()
 	--- Copies the level `name` into a new Model of that name in the World, beside the current level, and returns the Model. An error if it's added already.
 	function AddLevel(self, name: string): Model
@@ -583,13 +583,13 @@ declare extern type GuiService with
 	HighContrast: boolean
 	--- If true, UI motion that's only for looks happens at once: CSS transitions, tweens of UI elements, and the Animations and AnimationTracks playing on them jump to where they end (a looping one holds its first frame). Events such as Completed and Stopped still fire.
 	ReducedMotion: boolean
-	--- Set by a game menu's LocalScript while it's open (the templates' GameMenu does): the cursor is free and shown, the character stands still, ProximityPrompts, the hotbar, chat and leaderboard hide, and input reaches the game's scripts with gameProcessedEvent true. This device only; LocalScripts only. LocalScripts only.
+	--- Set by a game menu's ClientScript while it's open (the templates' GameMenu does): the cursor is free and shown, the character stands still, InteractPrompts, the hotbar, chat and leaderboard hide, and input reaches the game's scripts with gameProcessedEvent true. This device only; ClientScripts only. ClientScripts only.
 	MenuIsOpen: boolean
-	--- Ends the game on this device, as a menu's Leave or Quit button does: the player closes (a joined player leaves the server), and the editor stops Play. LocalScripts only. LocalScripts only.
+	--- Ends the game on this device, as a menu's Leave or Quit button does: the player closes (a joined player leaves the server), and the editor stops Play. ClientScripts only. ClientScripts only.
 	function LeaveGame(self): ()
 end
 
---- This computer's graphics settings, from `game:GetService("UserGameSettings")`, for a settings menu. `GraphicsQuality` picks a preset, and each other field overrides one of its values; reading a field gives the value chosen (its override, or the preset's), and setting it to nil goes back to the preset's. Changing the preset keeps the overrides. Saved on this computer by the player (never in the game); in the editor's Play they start from the editor's Graphics settings and are put back at Stop. The GPU may draw less than was chosen: the player's log and the editor's Settings say why. LocalScripts only.
+--- This computer's graphics settings, from `game:GetService("UserGameSettings")`, for a settings menu. `GraphicsQuality` picks a preset, and each other field overrides one of its values; reading a field gives the value chosen (its override, or the preset's), and setting it to nil goes back to the preset's. Changing the preset keeps the overrides. Saved on this computer by the player (never in the game); in the editor's Play they start from the editor's Graphics settings and are put back at Stop. The GPU may draw less than was chosen: the player's log and the editor's Settings say why. ClientScripts only.
 declare extern type UserGameSettings with
 	--- The preset: Low, Medium, High or Ultra, or Automatic (High, or Low on a computer without a graphics card).
 	GraphicsQuality: EnumGraphicsQuality
@@ -775,7 +775,7 @@ declare extern type Ray with
 	Unit: Ray
 end
 
---- The mouse in the world, from `Players.LocalPlayer:GetMouse()`. LocalScripts only.
+--- The mouse in the world, from `Players.LocalPlayer:GetMouse()`. ClientScripts only.
 declare extern type Mouse with
 	--- Pixels from the view's left edge.
 	X: number
@@ -1718,7 +1718,7 @@ declare extern type Instance with
 	function IsAncestorOf(self, descendant: Instance): boolean
 	--- The names from the service down to this Instance, joined by dots, such as `"World.Model.Part"`.
 	function GetFullName(self): string
-	--- A copy of this Instance and everything inside it, with no Parent. A copied Script starts once it's put where scripts run (the World or ServerScripts; a LocalScript also in PlayerScripts or Players). Services can't be cloned.
+	--- A copy of this Instance and everything inside it, with no Parent. A copied Script starts once it's put where scripts run (the World or ServerScripts; a ClientScript also in PlayerScripts or Players). Services can't be cloned.
 	function Clone(self): Instance
 	--- Removes this Instance and everything inside it for good, firing `Destroying` first. Its Parent can't be set again, and a script inside it stops. Services can't be destroyed; destroying twice is harmless.
 	function Destroy(self): ()
@@ -1750,7 +1750,7 @@ declare extern type Game extends Instance with
 	Players: Players
 	--- The service for the world's lighting. It sets sun shadows, the sky colors that metal parts reflect, and post-processing (exposure, tone mapping and bloom).
 	Lighting: Lighting
-	--- The service for things Scripts and LocalScripts share, such as RemoteEvents and ModuleScripts.
+	--- The service for things Scripts and ClientScripts share, such as NetworkEvents and ModuleScripts.
 	SharedStorage: SharedStorage
 	--- The service that holds server scripts (`scripts/*.server.lua`). Players' devices never get what's inside.
 	ServerScripts: ServerScripts
@@ -1762,7 +1762,7 @@ declare extern type Game extends Instance with
 	Teams: Teams
 	--- The service that holds the SoundGroups, the game's audio buses. Its groups' volumes are saved with the world in save slots. When a group is UserAdjustable, the game has an AudioSettings Screen in the World (made when it starts, hidden until a script sets its Enabled) with a slider for UserGameSettings.MasterVolume and one for each of those groups.
 	SoundService: SoundService
-	--- The default chat (Phase 67): a chat window at the bottom left that `/` opens, styled with `ChatService` rules (`ChatService::key` styles the names). SendMessage sends from a LocalScript; on the server, OnIncomingMessage sees every message and returns its text, changed or not, or nil to drop it; DisplaySystemMessage shows a message from the game. MessageReceived fires on each device as a message arrives. ChatEnabled off hides the window.
+	--- The default chat (Phase 67): a chat window at the bottom left that `/` opens, styled with `ChatService` rules (`ChatService::key` styles the names). SendMessage sends from a ClientScript; on the server, OnIncomingMessage sees every message and returns its text, changed or not, or nil to drop it; DisplaySystemMessage shows a message from the game. MessageReceived fires on each device as a message arrives. ChatEnabled off hides the window.
 	ChatService: ChatService
 	--- The service that holds the project's DataLayers (roadmap R16). Every level shares them. In a game, a switched-off layer's Instances are set aside inside the layer: not simulated, drawn or sent to players. SetLayerActive (Scripts only) switches a layer, IsLayerActive reads it and LayerChanged reports it on every device. A loaded level's own members of a switched-off layer are set aside too, and save slots keep each layer's state.
 	DataLayerService: DataLayerService
@@ -1794,9 +1794,9 @@ declare extern type Game extends Instance with
 	ContentProvider: ContentProvider
 	--- The project's data tables (same as `game:GetService("DataService")`).
 	DataService: DataService
-	--- The player's keyboard, mouse and controllers (same as `game:GetService("InputService")`). LocalScripts only.
+	--- The player's keyboard, mouse and controllers (same as `game:GetService("InputService")`). ClientScripts only.
 	InputService: InputService
-	--- Functions bound to inputs by priority (same as `game:GetService("ActionService")`). LocalScripts only.
+	--- Functions bound to inputs by priority (same as `game:GetService("ActionService")`). ClientScripts only.
 	ActionService: ActionService
 	--- The game's frame loop, with `BeforePhysics`, `Update` and `BeforeRender` (same as `game:GetService("RunService")`).
 	RunService: RunService
@@ -1820,7 +1820,7 @@ declare extern type Game extends Instance with
 	LocalizationService: LocalizationService
 	--- The player's game UI settings (same as `game:GetService("GuiService")`).
 	GuiService: GuiService
-	--- This computer's graphics settings (same as `game:GetService("UserGameSettings")`). LocalScripts only.
+	--- This computer's graphics settings (same as `game:GetService("UserGameSettings")`). ClientScripts only.
 	UserGameSettings: UserGameSettings
 	--- What loads first on the player's side, with `RemoveDefaultLoadingScreen` (same as `game:GetService("LoadFirst")`).
 	LoadFirst: LoadFirst
@@ -1847,7 +1847,7 @@ declare extern type World extends Instance with
 	StreamingMinRadius: number
 	--- Things load out to this many units, as the network and the machine allow, and unload a bit past it: 1024 by default. Never less than StreamingMinRadius.
 	StreamingTargetRadius: number
-	--- The camera the player sees through. Set it to a Camera object to look through that Camera (its `Viewpoint`), and to nil to go back to the player's own camera. LocalScripts only.
+	--- The camera the player sees through. Set it to a Camera object to look through that Camera (its `Viewpoint`), and to nil to go back to the player's own camera. ClientScripts only.
 	CurrentCamera: Camera
 	--- Seconds of game time elapsed since the session started. Read-only.
 	DistributedGameTime: number
@@ -1872,17 +1872,17 @@ end
 
 --- The service with a Player for everyone in the game.
 declare extern type Players extends Instance with
-	--- If true, each player gets a character as they join (unless one is already in the World, which becomes theirs) and a new one RespawnTime seconds after their character's Humanoid dies. If false, characters come only from `LoadCharacter`.
+	--- If true, each player gets a character as they join (unless one is already in the World, which becomes theirs) and a new one RespawnTime seconds after their character's Avatar dies. If false, characters come only from `LoadCharacter`.
 	CharacterAutoLoads: boolean
-	--- Seconds between a character's Humanoid dying and its player getting a new character, while CharacterAutoLoads is on.
+	--- Seconds between a character's Avatar dying and its player getting a new character, while CharacterAutoLoads is on.
 	RespawnTime: number
-	--- If false, the default leaderboard isn't drawn, for a game that makes its own. It shows each Player's `leaderstats` Folder of Value objects, top right, and Tab shows and hides it.
+	--- If false, the default leaderboard isn't drawn, for a game that makes its own. It shows each Player's `scoreboard` Folder of Value objects (a `leaderstats` Folder, its old name, works too), top right, and Tab shows and hides it.
 	LeaderboardEnabled: boolean
 	--- How many players a hosted game takes, the host's own player among them. A player who joins a full game is refused, and their `NetworkService.ConnectionFailed` says the game is full.
 	MaxPlayers: number
 	--- Who moves players' characters in a hosted game. "Client" (the default): each device moves its own player's character at once and the server checks it. "Server": the server moves them from the keys players' devices send, and each device predicts its own character and is corrected when the server disagrees, so a modified client can't move it where the game wouldn't.
 	CharacterAuthority: string
-	--- The player on this device. LocalScripts only.
+	--- The player on this device. ClientScripts only.
 	LocalPlayer: Player
 	--- Fires with the Player when someone joins, after they're put on a team and before their first character spawns.
 	PlayerAdded: Signal
@@ -1896,7 +1896,9 @@ declare extern type Players extends Instance with
 	--- The Player whose Character is `character`, or nil if none matches.
 	function GetPlayerFromCharacter(self, character: Instance?): Player?
 	--- A new character that looks like `description`, for an NPC or a preview: a copy of the game's StarterCharacter with the description applied. Its Parent is nil: name it, place it and put it in the World. An error if the game has no StarterCharacter (PlayerSetup's StarterCharacter names no prefab) or the description can't be applied.
-	function CreateHumanoidModelFromDescription(self, description: HumanoidDescription): Model
+	function CreateAvatarFromLook(self, description: AvatarLook): Model
+	--- @deprecated Use `CreateAvatarFromLook`.
+	function CreateHumanoidModelFromDescription(self, description: AvatarLook): Model
 end
 
 --- The service for the world's lighting. It sets sun shadows, the sky colors that metal parts reflect, and post-processing (exposure, tone mapping and bloom).
@@ -1958,7 +1960,7 @@ declare extern type Lighting extends Instance with
 	function StopPresetTransition(self): ()
 end
 
---- The service for things Scripts and LocalScripts share, such as RemoteEvents and ModuleScripts.
+--- The service for things Scripts and ClientScripts share, such as NetworkEvents and ModuleScripts.
 declare extern type SharedStorage extends Instance with
 	[string]: any
 end
@@ -1982,7 +1984,7 @@ declare extern type PlayerSetup extends Instance with
 	[string]: any
 end
 
---- Holds the LocalScripts (`scripts/*.client.lua`), which run on the player's side.
+--- Holds the ClientScripts (`scripts/*.client.lua`), which run on the player's side.
 declare extern type PlayerScripts extends Instance with
 	[string]: any
 end
@@ -2064,12 +2066,12 @@ declare extern type Part extends Instance with
 	--- Fires when another part stops touching this one: once they've been apart for a few physics steps, or at once when one of them can't touch the other any more (`CanTouch` off, or set not to collide). The handler gets the other part.
 	TouchEnded: Signal
 	[string]: any
-	--- Joins the part and `parts` into one solid and returns it as a new UnionOperation (its Parent is nil), with this part's look and physics. NegateOperations among `parts` are cut out. The work runs in the background and the script waits for it. Parts, MeshParts and unions can be mixed, imported models with holes included; each face keeps its part's look. Errors, saying why, if a part's model can't be loaded. `options.CollisionFidelity` sets the union's.
-	function UnionAsync(self, parts: {Instance}, options: {[string]: any}?): UnionOperation
-	--- Cuts every one of `parts` out of the part and returns what's left as a new UnionOperation (its Parent is nil), with this part's look and physics: a crater where a ball was. The work runs in the background and the script waits for it. Errors, saying why, if a part isn't a closed solid or nothing is left. `options.CollisionFidelity` sets the union's.
-	function SubtractAsync(self, parts: {Instance}, options: {[string]: any}?): UnionOperation
-	--- Keeps only where the part and all of `parts` overlap, as a new UnionOperation (its Parent is nil), with this part's look and physics. The work runs in the background and the script waits for it. Errors, saying why, if a part isn't a closed solid or they don't overlap. `options.CollisionFidelity` sets the union's.
-	function IntersectAsync(self, parts: {Instance}, options: {[string]: any}?): UnionOperation
+	--- Joins the part and `parts` into one solid and returns it as a new UnionPart (its Parent is nil), with this part's look and physics. CutterParts among `parts` are cut out. The work runs in the background and the script waits for it. Parts, MeshParts and unions can be mixed, imported models with holes included; each face keeps its part's look. Errors, saying why, if a part's model can't be loaded. `options.CollisionFidelity` sets the union's.
+	function UnionAsync(self, parts: {Instance}, options: {[string]: any}?): UnionPart
+	--- Cuts every one of `parts` out of the part and returns what's left as a new UnionPart (its Parent is nil), with this part's look and physics: a crater where a ball was. The work runs in the background and the script waits for it. Errors, saying why, if a part isn't a closed solid or nothing is left. `options.CollisionFidelity` sets the union's.
+	function SubtractAsync(self, parts: {Instance}, options: {[string]: any}?): UnionPart
+	--- Keeps only where the part and all of `parts` overlap, as a new UnionPart (its Parent is nil), with this part's look and physics. The work runs in the background and the script waits for it. Errors, saying why, if a part isn't a closed solid or they don't overlap. `options.CollisionFidelity` sets the union's.
+	function IntersectAsync(self, parts: {Instance}, options: {[string]: any}?): UnionPart
 	--- The part, then the parts welded to it by an enabled WeldConstraint; with `recursive` true, every part in its assembly.
 	function GetConnectedParts(self, recursive: boolean?): {Instance}
 	--- The root of its assembly: an anchored part if there is one, then one that isn't Massless, then the largest. A part alone is its own root.
@@ -2126,7 +2128,7 @@ declare extern type MeshPart extends Instance with
 	CanCollide: boolean
 	--- If true and the part isn't anchored, world.GlobalWind pushes it, harder for parts with bigger faces.
 	WindAffected: boolean
-	--- What it collides as: `Enum.CollisionFidelity.Default` (a MeshPart's default: the model's own collision pieces, its objects named `<name>_COL`, when it has any, else its hull), `Box` (its box), `Hull` (a UnionOperation's default: the convex hull of its corners, hollows filled in) or `PreciseConvexDecomposition` (convex pieces that follow its hollows, so a character walks through a doorway and a ball rolls into a crater). Precise takes longer to build, which is slow for a big model. A union has no pieces, so Default is its hull.
+	--- What it collides as: `Enum.CollisionFidelity.Default` (a MeshPart's default: the model's own collision pieces, its objects named `<name>_COL`, when it has any, else its hull), `Box` (its box), `Hull` (a UnionPart's default: the convex hull of its corners, hollows filled in) or `PreciseConvexDecomposition` (convex pieces that follow its hollows, so a character walks through a doorway and a ball rolls into a crater). Precise takes longer to build, which is slow for a big model. A union has no pieces, so Default is its hull.
 	CollisionFidelity: EnumCollisionFidelity | "Default" | "Box" | "Hull" | "PreciseConvexDecomposition"
 	--- The collision group it's in, `"Default"` at first. Parts in two groups set not to collide (the Collision Groups window, or `PhysicsService:CollisionGroupSetCollidable`) pass through each other and don't touch. A name that isn't registered counts as Default.
 	CollisionGroup: string
@@ -2165,12 +2167,12 @@ declare extern type MeshPart extends Instance with
 	--- Fires when another part stops touching this one: once they've been apart for a few physics steps, or at once when one of them can't touch the other any more (`CanTouch` off, or set not to collide). The handler gets the other part.
 	TouchEnded: Signal
 	[string]: any
-	--- Joins the part and `parts` into one solid and returns it as a new UnionOperation (its Parent is nil), with this part's look and physics. NegateOperations among `parts` are cut out. The work runs in the background and the script waits for it. Parts, MeshParts and unions can be mixed, imported models with holes included; each face keeps its part's look. Errors, saying why, if a part's model can't be loaded. `options.CollisionFidelity` sets the union's.
-	function UnionAsync(self, parts: {Instance}, options: {[string]: any}?): UnionOperation
-	--- Cuts every one of `parts` out of the part and returns what's left as a new UnionOperation (its Parent is nil), with this part's look and physics: a crater where a ball was. The work runs in the background and the script waits for it. Errors, saying why, if a part isn't a closed solid or nothing is left. `options.CollisionFidelity` sets the union's.
-	function SubtractAsync(self, parts: {Instance}, options: {[string]: any}?): UnionOperation
-	--- Keeps only where the part and all of `parts` overlap, as a new UnionOperation (its Parent is nil), with this part's look and physics. The work runs in the background and the script waits for it. Errors, saying why, if a part isn't a closed solid or they don't overlap. `options.CollisionFidelity` sets the union's.
-	function IntersectAsync(self, parts: {Instance}, options: {[string]: any}?): UnionOperation
+	--- Joins the part and `parts` into one solid and returns it as a new UnionPart (its Parent is nil), with this part's look and physics. CutterParts among `parts` are cut out. The work runs in the background and the script waits for it. Parts, MeshParts and unions can be mixed, imported models with holes included; each face keeps its part's look. Errors, saying why, if a part's model can't be loaded. `options.CollisionFidelity` sets the union's.
+	function UnionAsync(self, parts: {Instance}, options: {[string]: any}?): UnionPart
+	--- Cuts every one of `parts` out of the part and returns what's left as a new UnionPart (its Parent is nil), with this part's look and physics: a crater where a ball was. The work runs in the background and the script waits for it. Errors, saying why, if a part isn't a closed solid or nothing is left. `options.CollisionFidelity` sets the union's.
+	function SubtractAsync(self, parts: {Instance}, options: {[string]: any}?): UnionPart
+	--- Keeps only where the part and all of `parts` overlap, as a new UnionPart (its Parent is nil), with this part's look and physics. The work runs in the background and the script waits for it. Errors, saying why, if a part isn't a closed solid or they don't overlap. `options.CollisionFidelity` sets the union's.
+	function IntersectAsync(self, parts: {Instance}, options: {[string]: any}?): UnionPart
 	--- The part, then the parts welded to it by an enabled WeldConstraint; with `recursive` true, every part in its assembly.
 	function GetConnectedParts(self, recursive: boolean?): {Instance}
 	--- The root of its assembly: an anchored part if there is one, then one that isn't Massless, then the largest. A part alone is its own root.
@@ -2204,7 +2206,7 @@ declare extern type MeshPart extends Instance with
 end
 
 --- Parts combined into one solid by Union or Intersect (Shape ▸ Combine), or by `UnionAsync`, `SubtractAsync` or `IntersectAsync`. Drawn and collided as its model, which the editor saves as `<name>.union.glb` in `assets/models`; each face keeps the color and material of the part it came from unless UsePartColor is on. The editor keeps the parts it was made of inside it, hidden, so Separate can give them back.
-declare extern type UnionOperation extends Instance with
+declare extern type UnionPart extends Instance with
 	--- If true, the part stays where it is. If false, it falls and collides with other parts.
 	Anchored: boolean
 	--- The model's glTF or FBX file, inside the project folder, such as "assets/models/chair.glb"; `#` after it picks objects in the file ("assets/models/props.fbx#Bench"). The editor's Import Model sets it.
@@ -2221,7 +2223,7 @@ declare extern type UnionOperation extends Instance with
 	UsePartColor: boolean
 	--- The color the whole solid is drawn in while UsePartColor is on. Union sets it to the first part's.
 	Color: Color
-	--- What it collides as: `Enum.CollisionFidelity.Default` (a MeshPart's default: the model's own collision pieces, its objects named `<name>_COL`, when it has any, else its hull), `Box` (its box), `Hull` (a UnionOperation's default: the convex hull of its corners, hollows filled in) or `PreciseConvexDecomposition` (convex pieces that follow its hollows, so a character walks through a doorway and a ball rolls into a crater). Precise takes longer to build, which is slow for a big model. A union has no pieces, so Default is its hull.
+	--- What it collides as: `Enum.CollisionFidelity.Default` (a MeshPart's default: the model's own collision pieces, its objects named `<name>_COL`, when it has any, else its hull), `Box` (its box), `Hull` (a UnionPart's default: the convex hull of its corners, hollows filled in) or `PreciseConvexDecomposition` (convex pieces that follow its hollows, so a character walks through a doorway and a ball rolls into a crater). Precise takes longer to build, which is slow for a big model. A union has no pieces, so Default is its hull.
 	CollisionFidelity: EnumCollisionFidelity | "Default" | "Box" | "Hull" | "PreciseConvexDecomposition"
 	--- If false, the part casts no sun shadow. It's still shaded by other parts' shadows.
 	CastShadow: boolean
@@ -2268,12 +2270,12 @@ declare extern type UnionOperation extends Instance with
 	--- Fires when another part stops touching this one: once they've been apart for a few physics steps, or at once when one of them can't touch the other any more (`CanTouch` off, or set not to collide). The handler gets the other part.
 	TouchEnded: Signal
 	[string]: any
-	--- Joins the part and `parts` into one solid and returns it as a new UnionOperation (its Parent is nil), with this part's look and physics. NegateOperations among `parts` are cut out. The work runs in the background and the script waits for it. Parts, MeshParts and unions can be mixed, imported models with holes included; each face keeps its part's look. Errors, saying why, if a part's model can't be loaded. `options.CollisionFidelity` sets the union's.
-	function UnionAsync(self, parts: {Instance}, options: {[string]: any}?): UnionOperation
-	--- Cuts every one of `parts` out of the part and returns what's left as a new UnionOperation (its Parent is nil), with this part's look and physics: a crater where a ball was. The work runs in the background and the script waits for it. Errors, saying why, if a part isn't a closed solid or nothing is left. `options.CollisionFidelity` sets the union's.
-	function SubtractAsync(self, parts: {Instance}, options: {[string]: any}?): UnionOperation
-	--- Keeps only where the part and all of `parts` overlap, as a new UnionOperation (its Parent is nil), with this part's look and physics. The work runs in the background and the script waits for it. Errors, saying why, if a part isn't a closed solid or they don't overlap. `options.CollisionFidelity` sets the union's.
-	function IntersectAsync(self, parts: {Instance}, options: {[string]: any}?): UnionOperation
+	--- Joins the part and `parts` into one solid and returns it as a new UnionPart (its Parent is nil), with this part's look and physics. CutterParts among `parts` are cut out. The work runs in the background and the script waits for it. Parts, MeshParts and unions can be mixed, imported models with holes included; each face keeps its part's look. Errors, saying why, if a part's model can't be loaded. `options.CollisionFidelity` sets the union's.
+	function UnionAsync(self, parts: {Instance}, options: {[string]: any}?): UnionPart
+	--- Cuts every one of `parts` out of the part and returns what's left as a new UnionPart (its Parent is nil), with this part's look and physics: a crater where a ball was. The work runs in the background and the script waits for it. Errors, saying why, if a part isn't a closed solid or nothing is left. `options.CollisionFidelity` sets the union's.
+	function SubtractAsync(self, parts: {Instance}, options: {[string]: any}?): UnionPart
+	--- Keeps only where the part and all of `parts` overlap, as a new UnionPart (its Parent is nil), with this part's look and physics. The work runs in the background and the script waits for it. Errors, saying why, if a part isn't a closed solid or they don't overlap. `options.CollisionFidelity` sets the union's.
+	function IntersectAsync(self, parts: {Instance}, options: {[string]: any}?): UnionPart
 	--- The part, then the parts welded to it by an enabled WeldConstraint; with `recursive` true, every part in its assembly.
 	function GetConnectedParts(self, recursive: boolean?): {Instance}
 	--- The root of its assembly: an anchored part if there is one, then one that isn't Massless, then the largest. A part alone is its own root.
@@ -2307,7 +2309,7 @@ declare extern type UnionOperation extends Instance with
 end
 
 --- A part made negative by Negate (Shape ▸ Combine): shown pink and see-through, and when it's unioned with other parts it cuts itself out of them, as a doorway out of a wall. A Part, a MeshPart or a union can be negated (a MeshPart or union is cut as its model, MeshId, and kept inside it); negate it again to turn it back into what it was. Everything a Part has.
-declare extern type NegateOperation extends Instance with
+declare extern type CutterPart extends Instance with
 	--- If true, the part stays where it is. If false, it falls and collides with other parts.
 	Anchored: boolean
 	--- Block, Ball, Cylinder (along X), Wedge, Capsule (along X, with round ends) or CornerWedge (rising to a point over its back right corner).
@@ -2385,12 +2387,12 @@ declare extern type NegateOperation extends Instance with
 	--- Fires when another part stops touching this one: once they've been apart for a few physics steps, or at once when one of them can't touch the other any more (`CanTouch` off, or set not to collide). The handler gets the other part.
 	TouchEnded: Signal
 	[string]: any
-	--- Joins the part and `parts` into one solid and returns it as a new UnionOperation (its Parent is nil), with this part's look and physics. NegateOperations among `parts` are cut out. The work runs in the background and the script waits for it. Parts, MeshParts and unions can be mixed, imported models with holes included; each face keeps its part's look. Errors, saying why, if a part's model can't be loaded. `options.CollisionFidelity` sets the union's.
-	function UnionAsync(self, parts: {Instance}, options: {[string]: any}?): UnionOperation
-	--- Cuts every one of `parts` out of the part and returns what's left as a new UnionOperation (its Parent is nil), with this part's look and physics: a crater where a ball was. The work runs in the background and the script waits for it. Errors, saying why, if a part isn't a closed solid or nothing is left. `options.CollisionFidelity` sets the union's.
-	function SubtractAsync(self, parts: {Instance}, options: {[string]: any}?): UnionOperation
-	--- Keeps only where the part and all of `parts` overlap, as a new UnionOperation (its Parent is nil), with this part's look and physics. The work runs in the background and the script waits for it. Errors, saying why, if a part isn't a closed solid or they don't overlap. `options.CollisionFidelity` sets the union's.
-	function IntersectAsync(self, parts: {Instance}, options: {[string]: any}?): UnionOperation
+	--- Joins the part and `parts` into one solid and returns it as a new UnionPart (its Parent is nil), with this part's look and physics. CutterParts among `parts` are cut out. The work runs in the background and the script waits for it. Parts, MeshParts and unions can be mixed, imported models with holes included; each face keeps its part's look. Errors, saying why, if a part's model can't be loaded. `options.CollisionFidelity` sets the union's.
+	function UnionAsync(self, parts: {Instance}, options: {[string]: any}?): UnionPart
+	--- Cuts every one of `parts` out of the part and returns what's left as a new UnionPart (its Parent is nil), with this part's look and physics: a crater where a ball was. The work runs in the background and the script waits for it. Errors, saying why, if a part isn't a closed solid or nothing is left. `options.CollisionFidelity` sets the union's.
+	function SubtractAsync(self, parts: {Instance}, options: {[string]: any}?): UnionPart
+	--- Keeps only where the part and all of `parts` overlap, as a new UnionPart (its Parent is nil), with this part's look and physics. The work runs in the background and the script waits for it. Errors, saying why, if a part isn't a closed solid or they don't overlap. `options.CollisionFidelity` sets the union's.
+	function IntersectAsync(self, parts: {Instance}, options: {[string]: any}?): UnionPart
 	--- The part, then the parts welded to it by an enabled WeldConstraint; with `recursive` true, every part in its assembly.
 	function GetConnectedParts(self, recursive: boolean?): {Instance}
 	--- The root of its assembly: an anchored part if there is one, then one that isn't Massless, then the largest. A part alone is its own root.
@@ -2423,7 +2425,7 @@ declare extern type NegateOperation extends Instance with
 	CFrame: Transform
 end
 
---- The parts a MeshPart made by Group as Mesh (Shape ▸ Combine) was made of, kept inside it for Ungroup Mesh. Like a UnionOperation's parts, everything inside it is out of the world: not drawn, colliding or hit by raycasts. The Explorer lists them, dimmed, so they can be looked at.
+--- The parts a MeshPart made by Group as Mesh (Shape ▸ Combine) was made of, kept inside it for Ungroup Mesh. Like a UnionPart's parts, everything inside it is out of the world: not drawn, colliding or hit by raycasts. The Explorer lists them, dimmed, so they can be looked at.
 declare extern type GroupedParts extends Instance with
 	--- Where the grouped MeshPart it's in was when Group as Mesh made it. Ungroup Mesh moves and turns the parts by how the MeshPart has moved and turned since.
 	Origin: Transform
@@ -2515,12 +2517,12 @@ declare extern type Seat extends Instance with
 	--- Fires when another part stops touching this one: once they've been apart for a few physics steps, or at once when one of them can't touch the other any more (`CanTouch` off, or set not to collide). The handler gets the other part.
 	TouchEnded: Signal
 	[string]: any
-	--- Joins the part and `parts` into one solid and returns it as a new UnionOperation (its Parent is nil), with this part's look and physics. NegateOperations among `parts` are cut out. The work runs in the background and the script waits for it. Parts, MeshParts and unions can be mixed, imported models with holes included; each face keeps its part's look. Errors, saying why, if a part's model can't be loaded. `options.CollisionFidelity` sets the union's.
-	function UnionAsync(self, parts: {Instance}, options: {[string]: any}?): UnionOperation
-	--- Cuts every one of `parts` out of the part and returns what's left as a new UnionOperation (its Parent is nil), with this part's look and physics: a crater where a ball was. The work runs in the background and the script waits for it. Errors, saying why, if a part isn't a closed solid or nothing is left. `options.CollisionFidelity` sets the union's.
-	function SubtractAsync(self, parts: {Instance}, options: {[string]: any}?): UnionOperation
-	--- Keeps only where the part and all of `parts` overlap, as a new UnionOperation (its Parent is nil), with this part's look and physics. The work runs in the background and the script waits for it. Errors, saying why, if a part isn't a closed solid or they don't overlap. `options.CollisionFidelity` sets the union's.
-	function IntersectAsync(self, parts: {Instance}, options: {[string]: any}?): UnionOperation
+	--- Joins the part and `parts` into one solid and returns it as a new UnionPart (its Parent is nil), with this part's look and physics. CutterParts among `parts` are cut out. The work runs in the background and the script waits for it. Parts, MeshParts and unions can be mixed, imported models with holes included; each face keeps its part's look. Errors, saying why, if a part's model can't be loaded. `options.CollisionFidelity` sets the union's.
+	function UnionAsync(self, parts: {Instance}, options: {[string]: any}?): UnionPart
+	--- Cuts every one of `parts` out of the part and returns what's left as a new UnionPart (its Parent is nil), with this part's look and physics: a crater where a ball was. The work runs in the background and the script waits for it. Errors, saying why, if a part isn't a closed solid or nothing is left. `options.CollisionFidelity` sets the union's.
+	function SubtractAsync(self, parts: {Instance}, options: {[string]: any}?): UnionPart
+	--- Keeps only where the part and all of `parts` overlap, as a new UnionPart (its Parent is nil), with this part's look and physics. The work runs in the background and the script waits for it. Errors, saying why, if a part isn't a closed solid or they don't overlap. `options.CollisionFidelity` sets the union's.
+	function IntersectAsync(self, parts: {Instance}, options: {[string]: any}?): UnionPart
 	--- Sits `controller`'s character on the seat at its next step, even if the seat is Disabled. Whoever sat there stands up, and the character leaves any other seat.
 	function Sit(self, controller: Instance): ()
 	--- The part, then the parts welded to it by an enabled WeldConstraint; with `recursive` true, every part in its assembly.
@@ -2652,12 +2654,12 @@ declare extern type VehicleSeat extends Instance with
 	--- Fires when another part stops touching this one: once they've been apart for a few physics steps, or at once when one of them can't touch the other any more (`CanTouch` off, or set not to collide). The handler gets the other part.
 	TouchEnded: Signal
 	[string]: any
-	--- Joins the part and `parts` into one solid and returns it as a new UnionOperation (its Parent is nil), with this part's look and physics. NegateOperations among `parts` are cut out. The work runs in the background and the script waits for it. Parts, MeshParts and unions can be mixed, imported models with holes included; each face keeps its part's look. Errors, saying why, if a part's model can't be loaded. `options.CollisionFidelity` sets the union's.
-	function UnionAsync(self, parts: {Instance}, options: {[string]: any}?): UnionOperation
-	--- Cuts every one of `parts` out of the part and returns what's left as a new UnionOperation (its Parent is nil), with this part's look and physics: a crater where a ball was. The work runs in the background and the script waits for it. Errors, saying why, if a part isn't a closed solid or nothing is left. `options.CollisionFidelity` sets the union's.
-	function SubtractAsync(self, parts: {Instance}, options: {[string]: any}?): UnionOperation
-	--- Keeps only where the part and all of `parts` overlap, as a new UnionOperation (its Parent is nil), with this part's look and physics. The work runs in the background and the script waits for it. Errors, saying why, if a part isn't a closed solid or they don't overlap. `options.CollisionFidelity` sets the union's.
-	function IntersectAsync(self, parts: {Instance}, options: {[string]: any}?): UnionOperation
+	--- Joins the part and `parts` into one solid and returns it as a new UnionPart (its Parent is nil), with this part's look and physics. CutterParts among `parts` are cut out. The work runs in the background and the script waits for it. Parts, MeshParts and unions can be mixed, imported models with holes included; each face keeps its part's look. Errors, saying why, if a part's model can't be loaded. `options.CollisionFidelity` sets the union's.
+	function UnionAsync(self, parts: {Instance}, options: {[string]: any}?): UnionPart
+	--- Cuts every one of `parts` out of the part and returns what's left as a new UnionPart (its Parent is nil), with this part's look and physics: a crater where a ball was. The work runs in the background and the script waits for it. Errors, saying why, if a part isn't a closed solid or nothing is left. `options.CollisionFidelity` sets the union's.
+	function SubtractAsync(self, parts: {Instance}, options: {[string]: any}?): UnionPart
+	--- Keeps only where the part and all of `parts` overlap, as a new UnionPart (its Parent is nil), with this part's look and physics. The work runs in the background and the script waits for it. Errors, saying why, if a part isn't a closed solid or they don't overlap. `options.CollisionFidelity` sets the union's.
+	function IntersectAsync(self, parts: {Instance}, options: {[string]: any}?): UnionPart
 	--- Sits `controller`'s character on the seat at its next step, even if the seat is Disabled. Whoever sat there stands up, and the character leaves any other seat.
 	function Sit(self, controller: Instance): ()
 	--- The part, then the parts welded to it by an enabled WeldConstraint; with `recursive` true, every part in its assembly.
@@ -2771,12 +2773,12 @@ declare extern type DamageZone extends Instance with
 	--- Fires when another part stops touching this one: once they've been apart for a few physics steps, or at once when one of them can't touch the other any more (`CanTouch` off, or set not to collide). The handler gets the other part.
 	TouchEnded: Signal
 	[string]: any
-	--- Joins the part and `parts` into one solid and returns it as a new UnionOperation (its Parent is nil), with this part's look and physics. NegateOperations among `parts` are cut out. The work runs in the background and the script waits for it. Parts, MeshParts and unions can be mixed, imported models with holes included; each face keeps its part's look. Errors, saying why, if a part's model can't be loaded. `options.CollisionFidelity` sets the union's.
-	function UnionAsync(self, parts: {Instance}, options: {[string]: any}?): UnionOperation
-	--- Cuts every one of `parts` out of the part and returns what's left as a new UnionOperation (its Parent is nil), with this part's look and physics: a crater where a ball was. The work runs in the background and the script waits for it. Errors, saying why, if a part isn't a closed solid or nothing is left. `options.CollisionFidelity` sets the union's.
-	function SubtractAsync(self, parts: {Instance}, options: {[string]: any}?): UnionOperation
-	--- Keeps only where the part and all of `parts` overlap, as a new UnionOperation (its Parent is nil), with this part's look and physics. The work runs in the background and the script waits for it. Errors, saying why, if a part isn't a closed solid or they don't overlap. `options.CollisionFidelity` sets the union's.
-	function IntersectAsync(self, parts: {Instance}, options: {[string]: any}?): UnionOperation
+	--- Joins the part and `parts` into one solid and returns it as a new UnionPart (its Parent is nil), with this part's look and physics. CutterParts among `parts` are cut out. The work runs in the background and the script waits for it. Parts, MeshParts and unions can be mixed, imported models with holes included; each face keeps its part's look. Errors, saying why, if a part's model can't be loaded. `options.CollisionFidelity` sets the union's.
+	function UnionAsync(self, parts: {Instance}, options: {[string]: any}?): UnionPart
+	--- Cuts every one of `parts` out of the part and returns what's left as a new UnionPart (its Parent is nil), with this part's look and physics: a crater where a ball was. The work runs in the background and the script waits for it. Errors, saying why, if a part isn't a closed solid or nothing is left. `options.CollisionFidelity` sets the union's.
+	function SubtractAsync(self, parts: {Instance}, options: {[string]: any}?): UnionPart
+	--- Keeps only where the part and all of `parts` overlap, as a new UnionPart (its Parent is nil), with this part's look and physics. The work runs in the background and the script waits for it. Errors, saying why, if a part isn't a closed solid or they don't overlap. `options.CollisionFidelity` sets the union's.
+	function IntersectAsync(self, parts: {Instance}, options: {[string]: any}?): UnionPart
 	--- The part, then the parts welded to it by an enabled WeldConstraint; with `recursive` true, every part in its assembly.
 	function GetConnectedParts(self, recursive: boolean?): {Instance}
 	--- The root of its assembly: an anchored part if there is one, then one that isn't Massless, then the largest. A part alone is its own root.
@@ -2890,12 +2892,12 @@ declare extern type ReverbZone extends Instance with
 	--- Fires when another part stops touching this one: once they've been apart for a few physics steps, or at once when one of them can't touch the other any more (`CanTouch` off, or set not to collide). The handler gets the other part.
 	TouchEnded: Signal
 	[string]: any
-	--- Joins the part and `parts` into one solid and returns it as a new UnionOperation (its Parent is nil), with this part's look and physics. NegateOperations among `parts` are cut out. The work runs in the background and the script waits for it. Parts, MeshParts and unions can be mixed, imported models with holes included; each face keeps its part's look. Errors, saying why, if a part's model can't be loaded. `options.CollisionFidelity` sets the union's.
-	function UnionAsync(self, parts: {Instance}, options: {[string]: any}?): UnionOperation
-	--- Cuts every one of `parts` out of the part and returns what's left as a new UnionOperation (its Parent is nil), with this part's look and physics: a crater where a ball was. The work runs in the background and the script waits for it. Errors, saying why, if a part isn't a closed solid or nothing is left. `options.CollisionFidelity` sets the union's.
-	function SubtractAsync(self, parts: {Instance}, options: {[string]: any}?): UnionOperation
-	--- Keeps only where the part and all of `parts` overlap, as a new UnionOperation (its Parent is nil), with this part's look and physics. The work runs in the background and the script waits for it. Errors, saying why, if a part isn't a closed solid or they don't overlap. `options.CollisionFidelity` sets the union's.
-	function IntersectAsync(self, parts: {Instance}, options: {[string]: any}?): UnionOperation
+	--- Joins the part and `parts` into one solid and returns it as a new UnionPart (its Parent is nil), with this part's look and physics. CutterParts among `parts` are cut out. The work runs in the background and the script waits for it. Parts, MeshParts and unions can be mixed, imported models with holes included; each face keeps its part's look. Errors, saying why, if a part's model can't be loaded. `options.CollisionFidelity` sets the union's.
+	function UnionAsync(self, parts: {Instance}, options: {[string]: any}?): UnionPart
+	--- Cuts every one of `parts` out of the part and returns what's left as a new UnionPart (its Parent is nil), with this part's look and physics: a crater where a ball was. The work runs in the background and the script waits for it. Errors, saying why, if a part isn't a closed solid or nothing is left. `options.CollisionFidelity` sets the union's.
+	function SubtractAsync(self, parts: {Instance}, options: {[string]: any}?): UnionPart
+	--- Keeps only where the part and all of `parts` overlap, as a new UnionPart (its Parent is nil), with this part's look and physics. The work runs in the background and the script waits for it. Errors, saying why, if a part isn't a closed solid or they don't overlap. `options.CollisionFidelity` sets the union's.
+	function IntersectAsync(self, parts: {Instance}, options: {[string]: any}?): UnionPart
 	--- The part, then the parts welded to it by an enabled WeldConstraint; with `recursive` true, every part in its assembly.
 	function GetConnectedParts(self, recursive: boolean?): {Instance}
 	--- The root of its assembly: an anchored part if there is one, then one that isn't Massless, then the largest. A part alone is its own root.
@@ -2928,8 +2930,8 @@ declare extern type ReverbZone extends Instance with
 	CFrame: Transform
 end
 
---- A Part characters spawn on: a player's character goes on top of an Enabled SpawnLocation of their team's TeamColor (or a Neutral one when the team has none), chosen at random. With none, it goes at the origin and Output warns. Anchored and 12 × 1 × 12 by default. Everything a Part has, and Enabled, Neutral, TeamColor and Duration.
-declare extern type SpawnLocation extends Instance with
+--- A Part characters spawn on: a player's character goes on top of an Enabled SpawnPoint of their team's TeamColor (or a Neutral one when the team has none), chosen at random. With none, it goes at the origin and Output warns. Anchored and 12 × 1 × 12 by default. Everything a Part has, and Enabled, Neutral, TeamColor and Duration.
+declare extern type SpawnPoint extends Instance with
 	--- If true, the part stays where it is. If false, it falls and collides with other parts.
 	Anchored: boolean
 	--- Block, Ball, Cylinder (along X), Wedge, Capsule (along X, with round ends) or CornerWedge (rising to a point over its back right corner).
@@ -2990,7 +2992,7 @@ declare extern type SpawnLocation extends Instance with
 	RollingFriction: number
 	--- If false, nobody spawns here.
 	Enabled: boolean
-	--- If true, any player can spawn here: neutral players, and players whose team has no enabled SpawnLocation of its own. If false, only players on the Team of its TeamColor.
+	--- If true, any player can spawn here: neutral players, and players whose team has no enabled SpawnPoint of its own. If false, only players on the Team of its TeamColor.
 	Neutral: boolean
 	--- While Neutral is off, the players of the Team with this TeamColor spawn here.
 	TeamColor: Color
@@ -3013,12 +3015,12 @@ declare extern type SpawnLocation extends Instance with
 	--- Fires when another part stops touching this one: once they've been apart for a few physics steps, or at once when one of them can't touch the other any more (`CanTouch` off, or set not to collide). The handler gets the other part.
 	TouchEnded: Signal
 	[string]: any
-	--- Joins the part and `parts` into one solid and returns it as a new UnionOperation (its Parent is nil), with this part's look and physics. NegateOperations among `parts` are cut out. The work runs in the background and the script waits for it. Parts, MeshParts and unions can be mixed, imported models with holes included; each face keeps its part's look. Errors, saying why, if a part's model can't be loaded. `options.CollisionFidelity` sets the union's.
-	function UnionAsync(self, parts: {Instance}, options: {[string]: any}?): UnionOperation
-	--- Cuts every one of `parts` out of the part and returns what's left as a new UnionOperation (its Parent is nil), with this part's look and physics: a crater where a ball was. The work runs in the background and the script waits for it. Errors, saying why, if a part isn't a closed solid or nothing is left. `options.CollisionFidelity` sets the union's.
-	function SubtractAsync(self, parts: {Instance}, options: {[string]: any}?): UnionOperation
-	--- Keeps only where the part and all of `parts` overlap, as a new UnionOperation (its Parent is nil), with this part's look and physics. The work runs in the background and the script waits for it. Errors, saying why, if a part isn't a closed solid or they don't overlap. `options.CollisionFidelity` sets the union's.
-	function IntersectAsync(self, parts: {Instance}, options: {[string]: any}?): UnionOperation
+	--- Joins the part and `parts` into one solid and returns it as a new UnionPart (its Parent is nil), with this part's look and physics. CutterParts among `parts` are cut out. The work runs in the background and the script waits for it. Parts, MeshParts and unions can be mixed, imported models with holes included; each face keeps its part's look. Errors, saying why, if a part's model can't be loaded. `options.CollisionFidelity` sets the union's.
+	function UnionAsync(self, parts: {Instance}, options: {[string]: any}?): UnionPart
+	--- Cuts every one of `parts` out of the part and returns what's left as a new UnionPart (its Parent is nil), with this part's look and physics: a crater where a ball was. The work runs in the background and the script waits for it. Errors, saying why, if a part isn't a closed solid or nothing is left. `options.CollisionFidelity` sets the union's.
+	function SubtractAsync(self, parts: {Instance}, options: {[string]: any}?): UnionPart
+	--- Keeps only where the part and all of `parts` overlap, as a new UnionPart (its Parent is nil), with this part's look and physics. The work runs in the background and the script waits for it. Errors, saying why, if a part isn't a closed solid or they don't overlap. `options.CollisionFidelity` sets the union's.
+	function IntersectAsync(self, parts: {Instance}, options: {[string]: any}?): UnionPart
 	--- The part, then the parts welded to it by an enabled WeldConstraint; with `recursive` true, every part in its assembly.
 	function GetConnectedParts(self, recursive: boolean?): {Instance}
 	--- The root of its assembly: an anchored part if there is one, then one that isn't Massless, then the largest. A part alone is its own root.
@@ -3059,7 +3061,7 @@ declare extern type Script extends Instance with
 end
 
 --- Lua code that runs on the player's side (input, camera), from a `.client.lua` file.
-declare extern type LocalScript extends Instance with
+declare extern type ClientScript extends Instance with
 	--- For a script inside an object: the project file its code is in, such as `objects/Door/Open.client.lua`, which every copy shares. Empty for a script in the `scripts` folder. Changing it while the game runs doesn't change the code that runs.
 	SourceFile: string
 	[string]: any
@@ -3072,14 +3074,14 @@ declare extern type ModuleScript extends Instance with
 	[string]: any
 end
 
---- Carries messages between Scripts and LocalScripts. Keep it in SharedStorage.
-declare extern type RemoteEvent extends Instance with
-	--- Fires when a LocalScript calls `FireServer`. The handler gets the Player who sent it, then the arguments: `function(player, ...) ... end`. Scripts only.
+--- Carries messages between Scripts and ClientScripts. Keep it in SharedStorage.
+declare extern type NetworkEvent extends Instance with
+	--- Fires when a ClientScript calls `FireServer`. The handler gets the Player who sent it, then the arguments: `function(player, ...) ... end`. Scripts only.
 	OnServerEvent: Signal
-	--- Fires when a Script calls `FireClient` or `FireAllClients`. The handler gets the arguments. LocalScripts only.
+	--- Fires when a Script calls `FireClient` or `FireAllClients`. The handler gets the arguments. ClientScripts only.
 	OnClientEvent: Signal
 	[string]: any
-	--- Sends the arguments to the server, where `OnServerEvent` fires with this player first. LocalScripts only.
+	--- Sends the arguments to the server, where `OnServerEvent` fires with this player first. ClientScripts only.
 	function FireServer(self, ...: any): ()
 	--- Sends the arguments to one player, where `OnClientEvent` fires. Scripts only.
 	function FireClient(self, player: Player, ...: any): ()
@@ -3087,23 +3089,23 @@ declare extern type RemoteEvent extends Instance with
 	function FireAllClients(self, ...: any): ()
 end
 
---- Asks the server and waits for the answer: a LocalScript's `InvokeServer(...)` pauses until the server's `OnServerInvoke` returns, and returns what it returned. An error there is raised in the LocalScript. Keep it in SharedStorage.
-declare extern type RemoteFunction extends Instance with
+--- Asks the server and waits for the answer: a ClientScript's `InvokeServer(...)` pauses until the server's `OnServerInvoke` returns, and returns what it returned. An error there is raised in the ClientScript. Keep it in SharedStorage.
+declare extern type NetworkFunction extends Instance with
 	--- How long a Script's `InvokeClient` waits for the player's answer, in seconds: 30 by default. Past it, or when the player leaves first, `InvokeClient` raises an error the Script can catch with `pcall`. 0 waits for ever.
 	InvokeTimeout: number
 	--- The function that answers `InvokeServer`: `remote.OnServerInvoke = function(player, ...) return ... end`. Setting it replaces the one before; it can be set, not read. Questions asked before it's set wait for it. Scripts only.
 	OnServerInvoke: (Player, ...any) -> ...any
-	--- The function that answers a Script's `InvokeClient`: `remote.OnClientInvoke = function(...) return ... end`. Setting it replaces the one before; it can be set, not read. Questions asked before it's set wait for it. LocalScripts only.
+	--- The function that answers a Script's `InvokeClient`: `remote.OnClientInvoke = function(...) return ... end`. Setting it replaces the one before; it can be set, not read. Questions asked before it's set wait for it. ClientScripts only.
 	OnClientInvoke: (...any) -> ...any
 	[string]: any
-	--- Asks the server: pauses until its `OnServerInvoke` returns (it gets this player first, then the arguments), and returns what it returned. An error there is raised here, with the server script's line. LocalScripts only. LocalScripts only.
+	--- Asks the server: pauses until its `OnServerInvoke` returns (it gets this player first, then the arguments), and returns what it returned. An error there is raised here, with the server script's line. ClientScripts only. ClientScripts only.
 	function InvokeServer(self, ...: any): ...any
-	--- Asks one player's device: pauses until its `OnClientInvoke` returns (it gets the arguments), and returns what it returned. An error there is raised here, with the LocalScript's line. A player who leaves first never answers, so the Script waits. Scripts only.
+	--- Asks one player's device: pauses until its `OnClientInvoke` returns (it gets the arguments), and returns what it returned. An error there is raised here, with the ClientScript's line. A player who leaves first never answers, so the Script waits. Scripts only.
 	function InvokeClient(self, player: Player, ...: any): ...any
 end
 
---- An event scripts on the same side fire for each other: `Fire(...)` fires `Event` with the same values. It doesn't cross between Scripts and LocalScripts.
-declare extern type BindableEvent extends Instance with
+--- An event scripts on the same side fire for each other: `Fire(...)` fires `Event` with the same values. It doesn't cross between Scripts and ClientScripts.
+declare extern type ScriptEvent extends Instance with
 	--- Fires when a script on the same side calls `Fire`. The handler gets the same arguments (tables aren't copied).
 	Event: Signal
 	[string]: any
@@ -3111,8 +3113,8 @@ declare extern type BindableEvent extends Instance with
 	function Fire(self, ...: any): ()
 end
 
---- A function scripts on the same side call for each other: `Invoke(...)` calls `OnInvoke` and returns what it returns. It doesn't cross between Scripts and LocalScripts.
-declare extern type BindableFunction extends Instance with
+--- A function scripts on the same side call for each other: `Invoke(...)` calls `OnInvoke` and returns what it returns. It doesn't cross between Scripts and ClientScripts.
+declare extern type ScriptFunction extends Instance with
 	--- The function `Invoke` calls: `func.OnInvoke = function(...) return ... end`. Setting it replaces the one before; it can be set, not read. Each side has its own.
 	OnInvoke: (...any) -> ...any
 	[string]: any
@@ -3126,7 +3128,7 @@ declare extern type Player extends Instance with
 	Character: Instance?
 	--- The Team the player is on, or nil. Setting it also sets Neutral (false on a team, true on nil). Players join the AutoAssignable Team with the fewest players.
 	Team: Instance?
-	--- If true, the player is on no team, and spawns only on Neutral SpawnLocations.
+	--- If true, the player is on no team, and spawns only on Neutral SpawnPoints.
 	Neutral: boolean
 	--- Who plays: a number that stays the same each time they play on one install of Axcenity, so a server can recognize them when they join again. Read-only.
 	UserId: number
@@ -3137,13 +3139,13 @@ declare extern type Player extends Instance with
 	--- Fires with the old character Model just before it's destroyed to make way for a new one. It's already out of the World (its Parent is nil).
 	CharacterRemoving: Signal
 	[string]: any
-	--- LocalScripts only: the mouse in the world, with the part under it (`Target`). LocalScripts only.
+	--- ClientScripts only: the mouse in the world, with the part under it (`Target`). ClientScripts only.
 	function GetMouse(self): Mouse
 	--- Scripts only (Phase 67): takes the player out of the game. Their device's NetworkService.ConnectionFailed fires with `reason` ("You were kicked from the game." without one), and PlayerRemoving fires here. Kicking the player on this device ends the game, with the reason. Scripts only.
 	function Kick(self, reason: string?): ()
 	--- Loads what's around `position` for this player and waits until it's there, before a teleport (world streaming, Phase 80). With streaming off it carries on at once. What's loaded stays for 10 seconds, so teleport soon after: `player:RequestStreamAroundAsync(spot) character:PivotTo(Transform.new(spot))`.
 	function RequestStreamAroundAsync(self, position: Vector3): ()
-	--- Scripts only: gives the player a new character. The old one (if any) leaves the World, fires CharacterRemoving and is destroyed; a copy of the StarterCharacter stands on one of the player's team's SpawnLocations (or a Neutral one), chosen at random, with a ForceField for its Duration, and CharacterAdded fires. With no SpawnLocation it stands at the origin and Output warns. Scripts only.
+	--- Scripts only: gives the player a new character. The old one (if any) leaves the World, fires CharacterRemoving and is destroyed; a copy of the StarterCharacter stands on one of the player's team's SpawnPoints (or a Neutral one), chosen at random, with a ForceField for its Duration, and CharacterAdded fires. With no SpawnPoint it stands at the origin and Output warns. Scripts only.
 	function LoadCharacter(self): ()
 end
 
@@ -3281,9 +3283,9 @@ declare extern type Panel extends Instance with
 	NextSelectionRight: string
 	--- The name navigation and scripts use for it, such as one a screen reader would say. Empty uses its Name; reading it from a script gives the name in use.
 	AccessibleName: string
-	--- Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; LocalScripts only.
+	--- Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; ClientScripts only.
 	MouseEnter: Signal
-	--- Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; LocalScripts only.
+	--- Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; ClientScripts only.
 	MouseLeave: Signal
 	[string]: any
 	--- @deprecated Use `BackgroundColor`.
@@ -3340,9 +3342,9 @@ declare extern type Label extends Instance with
 	NextSelectionRight: string
 	--- The name navigation and scripts use for it, such as one a screen reader would say. Empty uses its Name; reading it from a script gives the name in use.
 	AccessibleName: string
-	--- Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; LocalScripts only.
+	--- Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; ClientScripts only.
 	MouseEnter: Signal
-	--- Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; LocalScripts only.
+	--- Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; ClientScripts only.
 	MouseLeave: Signal
 	[string]: any
 	--- @deprecated Use `BackgroundColor`.
@@ -3409,11 +3411,11 @@ declare extern type Button extends Instance with
 	NextSelectionRight: string
 	--- The name navigation and scripts use for it, such as one a screen reader would say. Empty uses its Name; reading it from a script gives the name in use.
 	AccessibleName: string
-	--- Fires when the player clicks or taps this button. The handler gets no arguments; LocalScripts only.
+	--- Fires when the player clicks or taps this button. The handler gets no arguments; ClientScripts only.
 	Activated: Signal
-	--- Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; LocalScripts only.
+	--- Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; ClientScripts only.
 	MouseEnter: Signal
-	--- Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; LocalScripts only.
+	--- Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; ClientScripts only.
 	MouseLeave: Signal
 	[string]: any
 	--- @deprecated Use `BackgroundColor`.
@@ -3462,9 +3464,9 @@ declare extern type Image extends Instance with
 	NextSelectionRight: string
 	--- The name navigation and scripts use for it, such as one a screen reader would say. Empty uses its Name; reading it from a script gives the name in use.
 	AccessibleName: string
-	--- Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; LocalScripts only.
+	--- Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; ClientScripts only.
 	MouseEnter: Signal
-	--- Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; LocalScripts only.
+	--- Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; ClientScripts only.
 	MouseLeave: Signal
 	[string]: any
 	--- @deprecated Use `BackgroundColor`.
@@ -3523,11 +3525,11 @@ declare extern type TextInput extends Instance with
 	NextSelectionRight: string
 	--- The name navigation and scripts use for it, such as one a screen reader would say. Empty uses its Name; reading it from a script gives the name in use.
 	AccessibleName: string
-	--- Fires when the player finishes typing: Enter on a one-line box, or clicking away (or Escape) on any box. The handler gets no arguments; LocalScripts only.
+	--- Fires when the player finishes typing: Enter on a one-line box, or clicking away (or Escape) on any box. The handler gets no arguments; ClientScripts only.
 	FocusLost: Signal
-	--- Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; LocalScripts only.
+	--- Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; ClientScripts only.
 	MouseEnter: Signal
-	--- Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; LocalScripts only.
+	--- Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; ClientScripts only.
 	MouseLeave: Signal
 	[string]: any
 	--- @deprecated Use `BackgroundColor`.
@@ -3574,9 +3576,9 @@ declare extern type PageLayout extends Instance with
 	NextSelectionRight: string
 	--- The name navigation and scripts use for it, such as one a screen reader would say. Empty uses its Name; reading it from a script gives the name in use.
 	AccessibleName: string
-	--- Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; LocalScripts only.
+	--- Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; ClientScripts only.
 	MouseEnter: Signal
-	--- Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; LocalScripts only.
+	--- Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; ClientScripts only.
 	MouseLeave: Signal
 	[string]: any
 	--- @deprecated Use `BackgroundColor`.
@@ -3621,9 +3623,9 @@ declare extern type Table extends Instance with
 	NextSelectionRight: string
 	--- The name navigation and scripts use for it, such as one a screen reader would say. Empty uses its Name; reading it from a script gives the name in use.
 	AccessibleName: string
-	--- Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; LocalScripts only.
+	--- Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; ClientScripts only.
 	MouseEnter: Signal
-	--- Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; LocalScripts only.
+	--- Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; ClientScripts only.
 	MouseLeave: Signal
 	[string]: any
 	--- @deprecated Use `BackgroundColor`.
@@ -3678,9 +3680,9 @@ declare extern type ScrollPanel extends Instance with
 	NextSelectionRight: string
 	--- The name navigation and scripts use for it, such as one a screen reader would say. Empty uses its Name; reading it from a script gives the name in use.
 	AccessibleName: string
-	--- Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; LocalScripts only.
+	--- Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; ClientScripts only.
 	MouseEnter: Signal
-	--- Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; LocalScripts only.
+	--- Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; ClientScripts only.
 	MouseLeave: Signal
 	[string]: any
 	--- @deprecated Use `BackgroundColor`.
@@ -3735,9 +3737,9 @@ declare extern type Slider extends Instance with
 	AccessibleName: string
 	--- Fires each time Value changes, from the pointer or a script, with the new Value.
 	ValueChanged: Signal
-	--- Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; LocalScripts only.
+	--- Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; ClientScripts only.
 	MouseEnter: Signal
-	--- Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; LocalScripts only.
+	--- Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; ClientScripts only.
 	MouseLeave: Signal
 	[string]: any
 	--- @deprecated Use `BackgroundColor`.
@@ -3786,9 +3788,9 @@ declare extern type Toggle extends Instance with
 	AccessibleName: string
 	--- Fires each time Value changes, from the pointer or a script, with the new Value.
 	ValueChanged: Signal
-	--- Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; LocalScripts only.
+	--- Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; ClientScripts only.
 	MouseEnter: Signal
-	--- Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; LocalScripts only.
+	--- Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; ClientScripts only.
 	MouseLeave: Signal
 	[string]: any
 	--- @deprecated Use `BackgroundColor`.
@@ -3843,9 +3845,9 @@ declare extern type Dropdown extends Instance with
 	AccessibleName: string
 	--- Fires each time Value changes, from the pointer or a script, with the new Value.
 	ValueChanged: Signal
-	--- Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; LocalScripts only.
+	--- Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; ClientScripts only.
 	MouseEnter: Signal
-	--- Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; LocalScripts only.
+	--- Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; ClientScripts only.
 	MouseLeave: Signal
 	[string]: any
 	--- @deprecated Use `BackgroundColor`.
@@ -3904,14 +3906,14 @@ declare extern type ProgressBar extends Instance with
 	AccessibleName: string
 	--- Fires each time Value changes, from the pointer or a script, with the new Value.
 	ValueChanged: Signal
-	--- Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; LocalScripts only.
+	--- Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; ClientScripts only.
 	MouseEnter: Signal
-	--- Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; LocalScripts only.
+	--- Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; ClientScripts only.
 	MouseLeave: Signal
 	[string]: any
 	--- Makes the bar follow work and returns its ProgressTracker: `steps` is a total (`bar:Track(10)`), a list of step names (`bar:Track({"Map", "Sounds", "Players"})`), nothing while the total isn't known (the bar is Indeterminate until it is), or another tracker, to follow that one too. `label`, a Label or Button, shows the step and how far ("Sounds… 50%"), then Done, or why it failed. The bar's Value goes from its MinValue to its MaxValue. It stops following whatever it followed before.
 	function Track(self, steps: (number | {string} | ProgressTracker)?, label: Instance?): ProgressTracker
-	--- Makes the bar show a number property of `instance` and keep showing it as it changes, and with `maxProperty` take its MaxValue from another: `bar:Bind(humanoid, "Health", "MaxHealth")`, `bar:Bind(player.leaderstats.XP, "Value")`. It stops following whatever it followed before.
+	--- Makes the bar show a number property of `instance` and keep showing it as it changes, and with `maxProperty` take its MaxValue from another: `bar:Bind(humanoid, "Health", "MaxHealth")`, `bar:Bind(player.scoreboard.XP, "Value")`. It stops following whatever it followed before.
 	function Bind(self, instance: Instance, property: string, maxProperty: string?): ()
 	--- Makes the bar fill a step each time `event` fires, full after `count` times, and returns the ProgressTracker counting them: `bar:Watch(remote.OnClientEvent, 5)`. `label` shows how far, as with Track. It stops listening once full.
 	function Watch(self, event: Signal, count: number, label: Instance?): ProgressTracker
@@ -3921,7 +3923,7 @@ declare extern type ProgressBar extends Instance with
 	BackgroundColor3: Color
 end
 
---- UI that floats in the world, parented to a Part or MeshPart and drawn on the screen UI overlay. Size is on-screen; StudsOffset moves it in world units.
+--- UI that floats in the world, parented to a Part or MeshPart and drawn on the screen UI overlay. Size is on-screen; UnitsOffset moves it in world units.
 declare extern type Billboard extends Instance with
 	--- Space-separated CSS class names used to style descendants of this billboard.
 	Class: string
@@ -3934,10 +3936,12 @@ declare extern type Billboard extends Instance with
 	--- The on-screen size, in scale of the viewport plus a pixel offset.
 	Size: Span2
 	--- World units added to the parent part's position. The offset is not rotated with the part.
-	StudsOffset: Vector3
+	UnitsOffset: Vector3
 	--- The billboard hides past this many units from the camera. 0 shows it at any distance.
 	MaxDistance: number
 	[string]: any
+	--- @deprecated Use `UnitsOffset`.
+	StudsOffset: Vector3
 end
 
 --- A sound effect or music track that scripts can play. Spatial sounds sit on a part and get quieter with distance from the camera.
@@ -4486,12 +4490,12 @@ declare extern type GraphicsVolume extends Instance with
 	--- Fires when another part stops touching this one: once they've been apart for a few physics steps, or at once when one of them can't touch the other any more (`CanTouch` off, or set not to collide). The handler gets the other part.
 	TouchEnded: Signal
 	[string]: any
-	--- Joins the part and `parts` into one solid and returns it as a new UnionOperation (its Parent is nil), with this part's look and physics. NegateOperations among `parts` are cut out. The work runs in the background and the script waits for it. Parts, MeshParts and unions can be mixed, imported models with holes included; each face keeps its part's look. Errors, saying why, if a part's model can't be loaded. `options.CollisionFidelity` sets the union's.
-	function UnionAsync(self, parts: {Instance}, options: {[string]: any}?): UnionOperation
-	--- Cuts every one of `parts` out of the part and returns what's left as a new UnionOperation (its Parent is nil), with this part's look and physics: a crater where a ball was. The work runs in the background and the script waits for it. Errors, saying why, if a part isn't a closed solid or nothing is left. `options.CollisionFidelity` sets the union's.
-	function SubtractAsync(self, parts: {Instance}, options: {[string]: any}?): UnionOperation
-	--- Keeps only where the part and all of `parts` overlap, as a new UnionOperation (its Parent is nil), with this part's look and physics. The work runs in the background and the script waits for it. Errors, saying why, if a part isn't a closed solid or they don't overlap. `options.CollisionFidelity` sets the union's.
-	function IntersectAsync(self, parts: {Instance}, options: {[string]: any}?): UnionOperation
+	--- Joins the part and `parts` into one solid and returns it as a new UnionPart (its Parent is nil), with this part's look and physics. CutterParts among `parts` are cut out. The work runs in the background and the script waits for it. Parts, MeshParts and unions can be mixed, imported models with holes included; each face keeps its part's look. Errors, saying why, if a part's model can't be loaded. `options.CollisionFidelity` sets the union's.
+	function UnionAsync(self, parts: {Instance}, options: {[string]: any}?): UnionPart
+	--- Cuts every one of `parts` out of the part and returns what's left as a new UnionPart (its Parent is nil), with this part's look and physics: a crater where a ball was. The work runs in the background and the script waits for it. Errors, saying why, if a part isn't a closed solid or nothing is left. `options.CollisionFidelity` sets the union's.
+	function SubtractAsync(self, parts: {Instance}, options: {[string]: any}?): UnionPart
+	--- Keeps only where the part and all of `parts` overlap, as a new UnionPart (its Parent is nil), with this part's look and physics. The work runs in the background and the script waits for it. Errors, saying why, if a part isn't a closed solid or they don't overlap. `options.CollisionFidelity` sets the union's.
+	function IntersectAsync(self, parts: {Instance}, options: {[string]: any}?): UnionPart
 	--- The part, then the parts welded to it by an enabled WeldConstraint; with `recursive` true, every part in its assembly.
 	function GetConnectedParts(self, recursive: boolean?): {Instance}
 	--- The root of its assembly: an anchored part if there is one, then one that isn't Massless, then the largest. A part alone is its own root.
@@ -4613,12 +4617,12 @@ declare extern type WeatherVolume extends Instance with
 	--- Fires when another part stops touching this one: once they've been apart for a few physics steps, or at once when one of them can't touch the other any more (`CanTouch` off, or set not to collide). The handler gets the other part.
 	TouchEnded: Signal
 	[string]: any
-	--- Joins the part and `parts` into one solid and returns it as a new UnionOperation (its Parent is nil), with this part's look and physics. NegateOperations among `parts` are cut out. The work runs in the background and the script waits for it. Parts, MeshParts and unions can be mixed, imported models with holes included; each face keeps its part's look. Errors, saying why, if a part's model can't be loaded. `options.CollisionFidelity` sets the union's.
-	function UnionAsync(self, parts: {Instance}, options: {[string]: any}?): UnionOperation
-	--- Cuts every one of `parts` out of the part and returns what's left as a new UnionOperation (its Parent is nil), with this part's look and physics: a crater where a ball was. The work runs in the background and the script waits for it. Errors, saying why, if a part isn't a closed solid or nothing is left. `options.CollisionFidelity` sets the union's.
-	function SubtractAsync(self, parts: {Instance}, options: {[string]: any}?): UnionOperation
-	--- Keeps only where the part and all of `parts` overlap, as a new UnionOperation (its Parent is nil), with this part's look and physics. The work runs in the background and the script waits for it. Errors, saying why, if a part isn't a closed solid or they don't overlap. `options.CollisionFidelity` sets the union's.
-	function IntersectAsync(self, parts: {Instance}, options: {[string]: any}?): UnionOperation
+	--- Joins the part and `parts` into one solid and returns it as a new UnionPart (its Parent is nil), with this part's look and physics. CutterParts among `parts` are cut out. The work runs in the background and the script waits for it. Parts, MeshParts and unions can be mixed, imported models with holes included; each face keeps its part's look. Errors, saying why, if a part's model can't be loaded. `options.CollisionFidelity` sets the union's.
+	function UnionAsync(self, parts: {Instance}, options: {[string]: any}?): UnionPart
+	--- Cuts every one of `parts` out of the part and returns what's left as a new UnionPart (its Parent is nil), with this part's look and physics: a crater where a ball was. The work runs in the background and the script waits for it. Errors, saying why, if a part isn't a closed solid or nothing is left. `options.CollisionFidelity` sets the union's.
+	function SubtractAsync(self, parts: {Instance}, options: {[string]: any}?): UnionPart
+	--- Keeps only where the part and all of `parts` overlap, as a new UnionPart (its Parent is nil), with this part's look and physics. The work runs in the background and the script waits for it. Errors, saying why, if a part isn't a closed solid or they don't overlap. `options.CollisionFidelity` sets the union's.
+	function IntersectAsync(self, parts: {Instance}, options: {[string]: any}?): UnionPart
 	--- The part, then the parts welded to it by an enabled WeldConstraint; with `recursive` true, every part in its assembly.
 	function GetConnectedParts(self, recursive: boolean?): {Instance}
 	--- The root of its assembly: an anchored part if there is one, then one that isn't Massless, then the largest. A part alone is its own root.
@@ -4814,9 +4818,9 @@ declare extern type Animator extends Instance with
 	function SetTrigger(self, name: string): ()
 	--- Clears a Trigger that no transition has used yet.
 	function ResetTrigger(self, name: string): ()
-	--- Says where the character means to go, for its predicted path (motion matching): `velocity` in units a second across the ground, and the way to face (the way it goes if left out). It stays until `ClearTrajectory`; until then a Humanoid doesn't set it from its controller.
+	--- Says where the character means to go, for its predicted path (motion matching): `velocity` in units a second across the ground, and the way to face (the way it goes if left out). It stays until `ClearTrajectory`; until then an Avatar doesn't set it from its controller.
 	function SetTrajectory(self, velocity: Vector3, facing: Vector3?): ()
-	--- Forgets the velocity `SetTrajectory` gave; a Humanoid's Animator follows its controller again.
+	--- Forgets the velocity `SetTrajectory` gave; an Avatar's Animator follows its controller again.
 	function ClearTrajectory(self): ()
 	--- The character's predicted path at the last frame: a list of points, the first for now and then a third, two thirds and one second ahead, each with `Time` (seconds ahead), `Position` and `Facing` (the way it looks). Empty while nothing says where it means to go.
 	function GetTrajectory(self): { { Time: number, Position: Vector3, Facing: Vector3 } }
@@ -5012,7 +5016,7 @@ declare extern type SplineScatter extends Instance with
 	[string]: any
 end
 
---- Inside a part: a picture (Texture) on one of its faces (Face), tinted by Color and faded by Transparency. It's stretched across the face, or repeated every StudsPerTileU by StudsPerTileV units. It shows at every graphics quality.
+--- Inside a part: a picture (Texture) on one of its faces (Face), tinted by Color and faded by Transparency. It's stretched across the face, or repeated every UnitsPerTileU by UnitsPerTileV units. It shows at every graphics quality.
 declare extern type Decal extends Instance with
 	--- The picture, a project path such as "assets/textures/logo.png". Its alpha is its shape. Empty shows a plain square.
 	Texture: string
@@ -5023,12 +5027,16 @@ declare extern type Decal extends Instance with
 	--- 0 shows the picture as it is, 1 hides it.
 	Transparency: number
 	--- Units one copy of the picture covers across the face; it repeats to fill it. 0 (the default) stretches one copy across.
-	StudsPerTileU: number
+	UnitsPerTileU: number
 	--- Units one copy of the picture covers down the face; it repeats to fill it. 0 (the default) stretches one copy down.
-	StudsPerTileV: number
+	UnitsPerTileV: number
 	[string]: any
 	--- @deprecated Use `Color`.
 	Color3: Color
+	--- @deprecated Use `UnitsPerTileU`.
+	StudsPerTileU: number
+	--- @deprecated Use `UnitsPerTileV`.
+	StudsPerTileV: number
 end
 
 --- A box that lays its picture (Texture) onto whatever solid surfaces are inside it, following their shape: bullet holes, puddles, road markings and dirt. The picture faces the box's front (its Transform's LookVector, -Z), and fades from surfaces turned away from it past half of FadeAngle. With IgnoreCharacters on, characters walking through it stay bare. It isn't drawn at the Low graphics quality, and higher qualities draw more of them, further away. world:SpawnDecal places ones that fade out.
@@ -5103,7 +5111,7 @@ declare extern type Terrain extends Instance with
 	function GetWaterLevelAt(self, position: Vector3): number?
 	--- Whether `position` is below the water's surface at rest there (GetWaterLevelAt), such as for a swimming check.
 	function IsUnderwater(self, position: Vector3): boolean
-	--- Raises the ground round `position` (its X and Z) by `units` at the middle, fading out to `radius` units away: one stamp of the Terrain Studio's Raise brush. A negative `units` lowers it. Edits from server Scripts reach every player; a LocalScript's stay on its device.
+	--- Raises the ground round `position` (its X and Z) by `units` at the middle, fading out to `radius` units away: one stamp of the Terrain Studio's Raise brush. A negative `units` lowers it. Edits from server Scripts reach every player; a ClientScript's stay on its device.
 	function Raise(self, position: Vector3, radius: number, units: number): ()
 	--- Lowers the ground round `position` by `units` at the middle, fading out to `radius` units away (the Terrain Studio's Lower brush).
 	function Lower(self, position: Vector3, radius: number, units: number): ()
@@ -5222,7 +5230,7 @@ declare extern type ThirdPersonController extends Instance with
 	CrouchSpeedScale: number
 	--- True while the character sits on a Seat (its Movement reads "Seated"). Set it false to stand the character up a little in front of the seat, as Jump does. Setting it true does nothing; use `seat:Sit(controller)`.
 	Sit: boolean
-	--- Where the character walks while no move key is held for it, across the ground (Y is ignored); a length under 1 walks that much slower. A controller that doesn't receive input (an NPC's) walks it too. Humanoid:Move and MoveTo set it.
+	--- Where the character walks while no move key is held for it, across the ground (Y is ignored); a length under 1 walks that much slower. A controller that doesn't receive input (an NPC's) walks it too. Avatar:Move and MoveTo set it.
 	MoveDirection: Vector3
 	--- If true, the controller neither moves nor jumps the character; it stays where it is until this is false again.
 	PlatformStand: boolean
@@ -5271,7 +5279,7 @@ declare extern type FirstPersonController extends Instance with
 	CrouchSpeedScale: number
 	--- True while the character sits on a Seat (its Movement reads "Seated"). Set it false to stand the character up a little in front of the seat, as Jump does. Setting it true does nothing; use `seat:Sit(controller)`.
 	Sit: boolean
-	--- Where the character walks while no move key is held for it, across the ground (Y is ignored); a length under 1 walks that much slower. A controller that doesn't receive input (an NPC's) walks it too. Humanoid:Move and MoveTo set it.
+	--- Where the character walks while no move key is held for it, across the ground (Y is ignored); a length under 1 walks that much slower. A controller that doesn't receive input (an NPC's) walks it too. Avatar:Move and MoveTo set it.
 	MoveDirection: Vector3
 	--- If true, the controller neither moves nor jumps the character; it stays where it is until this is false again.
 	PlatformStand: boolean
@@ -5330,7 +5338,7 @@ declare extern type Checkpoint extends Instance with
 	[string]: any
 end
 
---- A view of the world. `world.CurrentCamera` (LocalScripts only) is the one the player sees through: its `CameraType` says who moves it, and it turns screen points into rays and back. Camera objects placed in the world are named viewpoints (shown as icons in the editor, not drawn in the game): `world.CurrentCamera = world.Overlook` looks through one, following it as it moves or tweens, and `world.CurrentCamera = nil` comes back. Sequences cut between them.
+--- A view of the world. `world.CurrentCamera` (ClientScripts only) is the one the player sees through: its `CameraType` says who moves it, and it turns screen points into rays and back. Camera objects placed in the world are named viewpoints (shown as icons in the editor, not drawn in the game): `world.CurrentCamera = world.Overlook` looks through one, following it as it moves or tweens, and `world.CurrentCamera = nil` comes back. Sequences cut between them.
 declare extern type Camera extends Instance with
 	--- Where the camera is, in units.
 	Position: Vector3
@@ -5505,7 +5513,7 @@ declare extern type FaceControls extends Instance with
 	ProceduralEnabled: boolean
 	--- Units from the camera where the face starts costing less: beyond it the face updates 15 times a second without idle motion, beyond twice it only its expressions 4 times a second, and beyond four times it (or out of view) it rests. 0 keeps it whole at any distance.
 	LodDistance: number
-	--- In multiplayer, whether expressions set on the server (`SetExpression`, `ClearExpression`) show on players' devices. Off, each device's own LocalScripts set them.
+	--- In multiplayer, whether expressions set on the server (`SetExpression`, `ClearExpression`) show on players' devices. Off, each device's own ClientScripts set them.
 	ReplicateExpressions: boolean
 	--- In multiplayer, whether overrides and layer settings set on the server (`SetOverride`, `ClearOverrides`, `SetLayer`) go to players' devices.
 	ReplicateOverrides: boolean
@@ -5671,15 +5679,15 @@ declare extern type Health extends Instance with
 	FallDamageThreshold: number
 	--- Health lost for each unit a second a landing is over FallDamageThreshold.
 	FallDamageScale: number
-	--- The name a game shows over the character. Empty is the Model's Name. A Humanoid's DisplayName is this.
+	--- The name a game shows over the character. Empty is the Model's Name. An Avatar's DisplayName is this.
 	DisplayName: string
-	--- How far away, in units, a game shows the character's health over it; 0 never. A Humanoid's HealthDisplayDistance is this.
+	--- How far away, in units, a game shows the character's health over it; 0 never. An Avatar's HealthDisplayDistance is this.
 	HealthDisplayDistance: number
 	--- Fires whenever Health changes: damage, Heal, regeneration or a script setting it. The handler gets the new health and the old.
 	HealthChanged: Signal
 	--- Fires when it takes damage, after HealthChanged. The handler gets how much health it lost and what did it: the `source` given to TakeDamage, the DamageZone, or nil (a fall, or no source).
 	Damaged: Signal
-	--- Fires once when Health reaches 0, after HealthChanged, however many hits landed that frame. Nothing else happens to the Model unless it has a Humanoid: scripts decide what dying does. It can fire again only after a script sets Health above 0.
+	--- Fires once when Health reaches 0, after HealthChanged, however many hits landed that frame. Nothing else happens to the Model unless it has an Avatar: scripts decide what dying does. It can fire again only after a script sets Health above 0.
 	Died: Signal
 	[string]: any
 	--- Takes `amount` from Health (never below 0), unless it's Invulnerable or already dead. Fires HealthChanged, then Damaged with `amount` and `source`, then Died if it reached 0. Starts the RegenDelay wait again.
@@ -5688,8 +5696,8 @@ declare extern type Health extends Instance with
 	function Heal(self, amount: number): ()
 end
 
---- A prompt to do something, under a part or an Attachment. When the player character is within MaxActivationDistance (and, with RequiresLineOfSight, nothing solid is between them), the nearest prompt for its Action shows ActionText · ObjectText over it with the bound key or controller button, and holding that action for HoldDuration seconds fires Triggered. Styled in CSS as `ProximityPrompt`, with `::key` and `::ring`.
-declare extern type ProximityPrompt extends Instance with
+--- A prompt to do something, under a part or an Attachment. When the player character is within MaxActivationDistance (and, with RequiresLineOfSight, nothing solid is between them), the nearest prompt for its Action shows ActionText · ObjectText over it with the bound key or controller button, and holding that action for HoldDuration seconds fires Triggered. Styled in CSS as `InteractPrompt`, with `::key` and `::ring`.
+declare extern type InteractPrompt extends Instance with
 	--- What it does, such as "Open", shown in the prompt before ObjectText.
 	ActionText: string
 	--- What it does it to, such as "Door": the prompt shows "Open · Door". Empty shows ActionText alone.
@@ -5724,7 +5732,7 @@ declare extern type ProximityPrompt extends Instance with
 end
 
 --- Makes the part it's in clickable. Pointing at the part from within MaxActivationDistance fires MouseHoverEnter and shows CursorIcon; a left click fires MouseClick and a right click RightMouseClick. Clicks the game UI takes don't count.
-declare extern type ClickDetector extends Instance with
+declare extern type Clickable extends Instance with
 	--- Units from the middle of the player character (or the camera, with no character) to the point clicked. Farther clicks, and pointing from farther, do nothing.
 	MaxActivationDistance: number
 	--- The cursor over the part, as a CSS cursor name such as "pointer", "crosshair" or "grab". Empty is the pointing hand.
@@ -5756,7 +5764,7 @@ declare extern type Tool extends Instance with
 	TextureId: string
 	--- The data-table row it is, as "table:key" (such as "weapons:sword"), for scripts to read with DataService. Save slots keep it. Empty for none.
 	Item: string
-	--- If true, the server's `world:Raycast` calls in handlers of a RemoteEvent inside this Tool are lag compensated for the Player who fired it, until the handler first waits (see RaycastParams.CompensateFor).
+	--- If true, the server's `world:Raycast` calls in handlers of a NetworkEvent inside this Tool are lag compensated for the Player who fired it, until the handler first waits (see RaycastParams.CompensateFor).
 	LagCompensated: boolean
 	--- Fires when it goes into the hand: Equip, the hotbar, or a save slot loading with it in hand.
 	Equipped: Signal
@@ -5799,7 +5807,7 @@ declare extern type Inventory extends Instance with
 end
 
 --- One front for a character, in its Model. It finds the Model's character controller, Health, Inventory and Animator, making each one that's missing during Play, and its WalkSpeed, RunSpeed, JumpHeight, Sit, PlatformStand, AutoRotate and MoveDirection are the controller's, and Health, MaxHealth, DisplayName and HealthDisplayDistance the Health's: there's one value, so the pieces work the same with or without it. It stores only BreakJointsOnDeath and RagdollOnDeath. Its Animator plays its Idle, Walk, Run, Jump and Fall states, if it has them.
-declare extern type Humanoid extends Instance with
+declare extern type Avatar extends Instance with
 	--- If true, dying turns off the WeldConstraints and joints in the character (not its Ragdolls') and unanchors its parts, so they fall apart.
 	BreakJointsOnDeath: boolean
 	--- If true, dying turns on every Ragdoll in the character.
@@ -5850,13 +5858,13 @@ declare extern type Humanoid extends Instance with
 	--- Asks for a state: Running stands it up (off a Seat, out of PlatformStand, its Ragdolls off), Jumping jumps, Ragdoll turns its Ragdolls on, and Dead sets its Health to 0. The others follow the character and are an error.
 	function ChangeState(self, state: EnumItem): ()
 	--- Makes the character look like `description`: its body takes the description's shape, the parts it wears are put on inside its `Body` (and those it no longer wears taken off), and its body sliders and material values are set. The character keeps a copy inside the Humanoid, which is applied again wherever the world is loaded or replicated. An item that can't be worn is left out with a warning. An error, changing nothing, if the Humanoid isn't in a character's Model, the character has no skinned `Body`, or the project's character library (`assets/characters/`) hasn't the description's base model.
-	function ApplyDescription(self, description: HumanoidDescription): ()
+	function ApplyDescription(self, description: AvatarLook): ()
 	--- A new copy of the description the character has applied, with no Parent, or nil if it has none. Change it and call ApplyDescription to change the character.
-	function GetAppliedDescription(self): HumanoidDescription?
+	function GetAppliedDescription(self): AvatarLook?
 end
 
 --- A character's look as data: its base model, body and face values, what it wears and its material values. Data is the text of a character file (`*.character.json`, as Character Studio saves it) and Base its base model's ID. Humanoid:ApplyDescription makes a character look like it. The one inside a Humanoid is what that character has applied; it's applied again when the world is loaded or replicated, so every device builds the character's meshes itself.
-declare extern type HumanoidDescription extends Instance with
+declare extern type AvatarLook extends Instance with
 	--- The ID of its base model in the project's character library, such as `axcenity/human`. The methods keep it the same as the `base` in Data; with Data empty, the description is this base model's default character (of the library's default base, `axcenity/human`, when this is empty too).
 	Base: string
 	--- The description: the text of a character file (`*.character.json`), with the base model, parameter values, items worn and material values. Empty is the base model's default character. The methods read and write it, and setting it to a saved character's text loads that character. Changing the Data of the one inside a Humanoid changes that character by the next frame.
@@ -5907,15 +5915,15 @@ declare extern type Ability extends Instance with
 	[string]: any
 	--- Whether it can activate now, and if not, why: it's cooling down, it's active, its holder has one of its BlockedByTags, or hasn't CostAmount of its CostAttribute.
 	function CanActivate(self): (boolean, string?)
-	--- From a Script: activates it if it can (spends the cost, starts the cooldown, fires Activated) and returns whether it did. From a LocalScript: asks the server, which checks again, and returns whether it asked; the ability bar's sweep starts at once.
+	--- From a Script: activates it if it can (spends the cost, starts the cooldown, fires Activated) and returns whether it did. From a ClientScript: asks the server, which checks again, and returns whether it asked; the ability bar's sweep starts at once.
 	function Activate(self): boolean
 	--- Scripts only: ends it early if it's active, taking off its GrantsTags and firing Ended with true. The cooldown carries on.
 	function Cancel(self): ()
 end
 
---- A change to the Model it's in: to an attribute, or a Health or Humanoid property. It's instant, lasts Duration seconds, or repeats every Period (poison, a heal over time); it adds or multiplies, stacks to MaxStacks, and gives GrantsTags while active. Removing it undoes a lasting change. Keep templates out of Models (in SharedStorage, ServerStorage or an Ability) and put copies on with `model:ApplyEffect(effect)`.
+--- A change to the Model it's in: to an attribute, or a Health or Avatar property. It's instant, lasts Duration seconds, or repeats every Period (poison, a heal over time); it adds or multiplies, stacks to MaxStacks, and gives GrantsTags while active. Removing it undoes a lasting change. Keep templates out of Models (in SharedStorage, ServerStorage or an Ability) and put copies on with `model:ApplyEffect(effect)`.
 declare extern type Effect extends Instance with
-	--- What it changes on the Model it's in: a property of its Health (`Health`, `MaxHealth`, `RegenRate`), of its character controller, as the Humanoid's (`WalkSpeed`, `JumpHeight`), or else the Model's number attribute of this name.
+	--- What it changes on the Model it's in: a property of its Health (`Health`, `MaxHealth`, `RegenRate`), of its character controller, as the Avatar's (`WalkSpeed`, `JumpHeight`), or else the Model's number attribute of this name.
 	Attribute: string
 	--- `Enum.EffectOperation.Add` adds Amount (a negative Amount on Health is damage); `Multiply` multiplies by it. Each stack does it again.
 	Operation: EnumEffectOperation | "Add" | "Multiply"
@@ -5936,7 +5944,7 @@ declare extern type Effect extends Instance with
 	[string]: any
 end
 
---- Keeps the Health of the Model it's in from losing any: TakeDamage, DamageZones and falls do nothing. A SpawnLocation puts one in each character it spawns, for its Duration seconds.
+--- Keeps the Health of the Model it's in from losing any: TakeDamage, DamageZones and falls do nothing. A SpawnPoint puts one in each character it spawns, for its Duration seconds.
 declare extern type ForceField extends Instance with
 	[string]: any
 end
@@ -5946,9 +5954,9 @@ declare extern type Teams extends Instance with
 	[string]: any
 end
 
---- A side players can be on, in Teams. Its players spawn on SpawnLocations of its TeamColor; players joining go on the AutoAssignable team with the fewest players. `GetPlayers` lists them.
+--- A side players can be on, in Teams. Its players spawn on SpawnPoints of its TeamColor; players joining go on the AutoAssignable team with the fewest players. `GetPlayers` lists them.
 declare extern type Team extends Instance with
-	--- The team's color: its players spawn on SpawnLocations of this TeamColor.
+	--- The team's color: its players spawn on SpawnPoints of this TeamColor.
 	TeamColor: Color
 	--- If true, players joining are put on this team, or on the AutoAssignable team with the fewest players when there are several.
 	AutoAssignable: boolean
@@ -5964,7 +5972,7 @@ declare extern type SoundService extends Instance with
 	[string]: any
 end
 
---- The default chat (Phase 67): a chat window at the bottom left that `/` opens, styled with `ChatService` rules (`ChatService::key` styles the names). SendMessage sends from a LocalScript; on the server, OnIncomingMessage sees every message and returns its text, changed or not, or nil to drop it; DisplaySystemMessage shows a message from the game. MessageReceived fires on each device as a message arrives. ChatEnabled off hides the window.
+--- The default chat (Phase 67): a chat window at the bottom left that `/` opens, styled with `ChatService` rules (`ChatService::key` styles the names). SendMessage sends from a ClientScript; on the server, OnIncomingMessage sees every message and returns its text, changed or not, or nil to drop it; DisplaySystemMessage shows a message from the game. MessageReceived fires on each device as a message arrives. ChatEnabled off hides the window.
 declare extern type ChatService extends Instance with
 	--- If false, the default chat window isn't drawn and `/` doesn't open it, for a game with its own chat or none. Scripts can still send and hear messages.
 	ChatEnabled: boolean
@@ -5973,9 +5981,9 @@ declare extern type ChatService extends Instance with
 	--- Fires on each device as a chat message arrives there, with the message: `message.Text`, and `message.Player` (nil for a system message). On both sides, after the server's OnIncomingMessage.
 	MessageReceived: Signal
 	[string]: any
-	--- LocalScripts only (Phase 67): sends `text` as this device's player, as the chat window's Enter does. The server's OnIncomingMessage may change or drop it; then every device's MessageReceived fires. LocalScripts only.
+	--- ClientScripts only (Phase 67): sends `text` as this device's player, as the chat window's Enter does. The server's OnIncomingMessage may change or drop it; then every device's MessageReceived fires. ClientScripts only.
 	function SendMessage(self, text: string): ()
-	--- Shows `text` in the chat as the game's, with no player's name: from a Script on every device, from a LocalScript on this one.
+	--- Shows `text` in the chat as the game's, with no player's name: from a Script on every device, from a ClientScript on this one.
 	function DisplaySystemMessage(self, text: string): ()
 end
 
@@ -6696,8 +6704,8 @@ declare game: Game
 --- The service that holds the 3D world (same as `game.World`).
 declare world: World
 
---- The Script, LocalScript or ModuleScript that is running this code.
-declare script: Script | LocalScript | ModuleScript
+--- The Script, ClientScript or ModuleScript that is running this code.
+declare script: Script | ClientScript | ModuleScript
 
 --- @deprecated Use `world`.
 declare workspace: World
@@ -6713,21 +6721,21 @@ declare extern type InstanceLibrary with
 	--- Creates an Instance of this class with default properties and no parent. Set `Parent` to put it in the world.
 	new: ((className: "Part") -> Part)
 		& ((className: "MeshPart") -> MeshPart)
-		& ((className: "UnionOperation") -> UnionOperation)
-		& ((className: "NegateOperation") -> NegateOperation)
+		& ((className: "UnionPart") -> UnionPart)
+		& ((className: "CutterPart") -> CutterPart)
 		& ((className: "GroupedParts") -> GroupedParts)
 		& ((className: "Seat") -> Seat)
 		& ((className: "VehicleSeat") -> VehicleSeat)
 		& ((className: "DamageZone") -> DamageZone)
 		& ((className: "ReverbZone") -> ReverbZone)
-		& ((className: "SpawnLocation") -> SpawnLocation)
+		& ((className: "SpawnPoint") -> SpawnPoint)
 		& ((className: "Script") -> Script)
-		& ((className: "LocalScript") -> LocalScript)
+		& ((className: "ClientScript") -> ClientScript)
 		& ((className: "ModuleScript") -> ModuleScript)
-		& ((className: "RemoteEvent") -> RemoteEvent)
-		& ((className: "RemoteFunction") -> RemoteFunction)
-		& ((className: "BindableEvent") -> BindableEvent)
-		& ((className: "BindableFunction") -> BindableFunction)
+		& ((className: "NetworkEvent") -> NetworkEvent)
+		& ((className: "NetworkFunction") -> NetworkFunction)
+		& ((className: "ScriptEvent") -> ScriptEvent)
+		& ((className: "ScriptFunction") -> ScriptFunction)
 		& ((className: "Model") -> Model)
 		& ((className: "Folder") -> Folder)
 		& ((className: "SurfaceAppearance") -> SurfaceAppearance)
@@ -6803,12 +6811,12 @@ declare extern type InstanceLibrary with
 		& ((className: "FaceControls") -> FaceControls)
 		& ((className: "Fracture") -> Fracture)
 		& ((className: "Health") -> Health)
-		& ((className: "ProximityPrompt") -> ProximityPrompt)
-		& ((className: "ClickDetector") -> ClickDetector)
+		& ((className: "InteractPrompt") -> InteractPrompt)
+		& ((className: "Clickable") -> Clickable)
 		& ((className: "Tool") -> Tool)
 		& ((className: "Inventory") -> Inventory)
-		& ((className: "Humanoid") -> Humanoid)
-		& ((className: "HumanoidDescription") -> HumanoidDescription)
+		& ((className: "Avatar") -> Avatar)
+		& ((className: "AvatarLook") -> AvatarLook)
 		& ((className: "Ability") -> Ability)
 		& ((className: "Effect") -> Effect)
 		& ((className: "ForceField") -> ForceField)
@@ -6851,6 +6859,18 @@ declare extern type InstanceLibrary with
 		& ((className: "ImageLabel") -> Image)
 		& ((className: "TextBox") -> TextInput)
 		& ((className: "ScrollingFrame") -> ScrollPanel)
+		& ((className: "LocalScript") -> ClientScript)
+		& ((className: "RemoteEvent") -> NetworkEvent)
+		& ((className: "RemoteFunction") -> NetworkFunction)
+		& ((className: "BindableEvent") -> ScriptEvent)
+		& ((className: "BindableFunction") -> ScriptFunction)
+		& ((className: "Humanoid") -> Avatar)
+		& ((className: "HumanoidDescription") -> AvatarLook)
+		& ((className: "SpawnLocation") -> SpawnPoint)
+		& ((className: "UnionOperation") -> UnionPart)
+		& ((className: "NegateOperation") -> CutterPart)
+		& ((className: "ProximityPrompt") -> InteractPrompt)
+		& ((className: "ClickDetector") -> Clickable)
 		& ((className: string) -> Instance)
 end
 
@@ -7087,6 +7107,30 @@ export type ImageLabel = Image
 export type TextBox = TextInput
 --- @deprecated Use `ScrollPanel`.
 export type ScrollingFrame = ScrollPanel
+--- @deprecated Use `ClientScript`.
+export type LocalScript = ClientScript
+--- @deprecated Use `NetworkEvent`.
+export type RemoteEvent = NetworkEvent
+--- @deprecated Use `NetworkFunction`.
+export type RemoteFunction = NetworkFunction
+--- @deprecated Use `ScriptEvent`.
+export type BindableEvent = ScriptEvent
+--- @deprecated Use `ScriptFunction`.
+export type BindableFunction = ScriptFunction
+--- @deprecated Use `Avatar`.
+export type Humanoid = Avatar
+--- @deprecated Use `AvatarLook`.
+export type HumanoidDescription = AvatarLook
+--- @deprecated Use `SpawnPoint`.
+export type SpawnLocation = SpawnPoint
+--- @deprecated Use `UnionPart`.
+export type UnionOperation = UnionPart
+--- @deprecated Use `CutterPart`.
+export type NegateOperation = CutterPart
+--- @deprecated Use `InteractPrompt`.
+export type ProximityPrompt = InteractPrompt
+--- @deprecated Use `Clickable`.
+export type ClickDetector = Clickable
 --- @deprecated Use `LoadFirst`.
 export type ReplicatedFirst = LoadFirst
 --- @deprecated Use `InputService`.
