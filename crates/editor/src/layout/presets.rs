@@ -217,6 +217,7 @@ impl Layout {
         self.homes.clear();
         self.last_script = None;
         self.switched = true;
+        self.replaced = true;
         // New ids for the dock areas, so none keeps the old one's state.
         self.dock_generation += 1;
     }
