@@ -188,3 +188,58 @@ fn the_health_check_answers_with_json_while_the_server_runs() {
     assert!(exits(&mut server, 10).success());
     let _ = std::fs::remove_dir_all(&folder);
 }
+
+#[test]
+fn log_format_json_prints_one_object_a_line_with_joins_by_player() {
+    let (folder, game, saves) = visits_game("json-log");
+    let mut server = server_with(
+        &game,
+        0,
+        &["--log-format", "json"],
+        &[("AXCENITY_SAVE_DIR", saves.as_path())],
+    );
+    let report = folder.join("bots.jsonl");
+    let _bots = bots(
+        &game,
+        server.port,
+        &report,
+        &[
+            "--count",
+            "1",
+            "--seconds",
+            "30",
+            "--idle",
+            "--user-id",
+            "9300",
+        ],
+    );
+    let mut said = server.wait_for_all(&["Bot1 visit 1", "Bot1 joined."], 30);
+    let mut input = server.process.0.stdin.take().unwrap();
+    writeln!(input, "quit").unwrap();
+    assert!(exits(&mut server, 10).success());
+    said.extend(server.wait_for("Stopped.", 5));
+    said.extend(server.lines.try_iter());
+    let lines: Vec<serde_json::Value> = said
+        .iter()
+        .map(|line| {
+            serde_json::from_str(line).unwrap_or_else(|err| panic!("not JSON ({err}): {line}"))
+        })
+        .collect();
+    for line in &lines {
+        for field in ["time", "level", "source", "message"] {
+            assert!(line[field].is_string(), "no {field}: {line}");
+        }
+    }
+    let join = lines
+        .iter()
+        .find(|line| line["event"] == "join")
+        .unwrap_or_else(|| panic!("no join: {lines:?}"));
+    assert_eq!(join["player"], "Bot1", "{join}");
+    assert!(
+        lines
+            .iter()
+            .any(|line| line["source"] == "script" && line["message"] == "Bot1 visit 1"),
+        "{lines:?}"
+    );
+    let _ = std::fs::remove_dir_all(&folder);
+}
