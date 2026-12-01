@@ -13,7 +13,7 @@ fn menu_bar() -> Rect {
     Rect::from_min_max(pos2(0.0, 0.0), pos2(560.0, 32.0))
 }
 
-/// The ribbon tabs (Home, Model, World…).
+/// The ribbon tabs (Create, Shape, World…).
 fn ribbon_tabs() -> Rect {
     Rect::from_min_max(pos2(0.0, 34.0), pos2(560.0, 62.0))
 }
@@ -160,11 +160,11 @@ fn blocks(flow: &FlowFn, nothing: &dyn Fn() -> Box<dyn Fn(&mut EditorApp)>) {
         f.type_text("Pad");
         f.shot("name-pad", &[In("Block", ribbon()), In("Pad", explorer())]);
         f.key(Key::Enter);
-        f.click_in("Script", ribbon_tabs());
+        f.click_in("Code", ribbon_tabs());
         f.rest();
         f.shot(
             "new-script",
-            &[In("Script", ribbon_tabs()), In("Script", ribbon())],
+            &[In("Code", ribbon_tabs()), In("Script", ribbon())],
         );
         f.click_in("Script", ribbon());
         f.rest();
@@ -589,7 +589,7 @@ fn sequencer(flow: &FlowFn, nothing: &dyn Fn() -> Box<dyn Fn(&mut EditorApp)>) {
             f.type_text("CloseUp");
             f.shot("rename", &[In("CloseUp", explorer())]);
             f.key(Key::Enter);
-            f.click_in("Home", ribbon_tabs());
+            f.click_in("Create", ribbon_tabs());
             f.click_in("Filter properties", properties());
             f.type_text("Field");
             f.rest();
@@ -667,6 +667,13 @@ fn sequencer(flow: &FlowFn, nothing: &dyn Fn() -> Box<dyn Fn(&mut EditorApp)>) {
                 ],
             );
             f.key(Key::Escape);
+            // The Explorer may need scrolling to show it.
+            for _ in 0..4 {
+                if f.rec.find_in("ShotDoor", Some(explorer())).is_some() {
+                    break;
+                }
+                f.scroll_at(pos2(1420.0, 380.0), 60.0);
+            }
             f.click_in("ShotDoor", explorer());
             f.rest();
             f.shot("next-camera", &[In("ShotDoor", explorer())]);
