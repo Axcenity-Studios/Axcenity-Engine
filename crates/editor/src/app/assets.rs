@@ -449,7 +449,7 @@ impl EditorApp {
             .collect();
         if roots.is_empty() {
             self.output
-                .error("Select parts, Models, Folders or UI in the Workspace to save as a prefab.");
+                .error("Select parts, Models, Folders or UI in the World to save as a prefab.");
             return;
         }
         self.save_prefab_in(&roots, PREFABS_FOLDER, "prefab");

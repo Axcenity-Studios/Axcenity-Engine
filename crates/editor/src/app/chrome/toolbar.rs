@@ -1089,7 +1089,7 @@ impl EditorApp {
                     .add_enabled(!playing && can_play, button)
                     .tip(
                         "Insert a ready-made Controls menu: a Screen listing the input \
-                         map's actions, and a LocalScript that rebinds one to the next key \
+                         map's actions, and a ClientScript that rebinds one to the next key \
                          or button pressed after its button is clicked. In the game, Menu \
                          (Escape, or Start on a controller) shows it.",
                     )
@@ -1342,7 +1342,7 @@ impl EditorApp {
                 &mut overlays.streaming,
                 icons::BROADCAST,
                 "Streaming",
-                "With Workspace.StreamingEnabled on, show what streams around the camera, while editing too: each unit's box (green there at once, blue loading, grey kept if loaded), what's always there in orange, both radii, and how much a player standing here has.",
+                "With World.StreamingEnabled on, show what streams around the camera, while editing too: each unit's box (green there at once, blue loading, grey kept if loaded), what's always there in orange, both radii, and how much a player standing here has.",
             ),
             (
                 &mut overlays.light_probes,
@@ -1379,7 +1379,7 @@ impl EditorApp {
             &mut overlays.stream_editing,
             icons::BROADCAST,
             "Stream While Editing",
-            "With Workspace.StreamingEnabled on, leave out what's beyond StreamingTargetRadius of the camera while editing, as in Play, so a big world edits as light as it plays. What's selected always shows.",
+            "With World.StreamingEnabled on, leave out what's beyond StreamingTargetRadius of the camera while editing, as in Play, so a big world edits as light as it plays. What's selected always shows.",
         );
     }
 
