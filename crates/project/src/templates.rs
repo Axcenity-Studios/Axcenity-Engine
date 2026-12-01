@@ -3,9 +3,9 @@ use super::*;
 /// What a new project starts with.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Template {
-    /// A grey baseplate to build on.
+    /// A grey ground plate to build on.
     #[default]
-    Baseplate,
+    Ground,
     /// Nothing at all.
     Empty,
     /// The genre templates (Phase 69): whole small games, each a folder in
@@ -28,7 +28,7 @@ include!(concat!(env!("OUT_DIR"), "/template_files.rs"));
 
 impl Template {
     pub const ALL: [Template; 7] = [
-        Template::Baseplate,
+        Template::Ground,
         Template::Empty,
         Template::FirstPerson,
         Template::ThirdPerson,
@@ -39,7 +39,7 @@ impl Template {
 
     /// The templates that start from (almost) nothing. (The Starter scene
     /// went in unified Phase 92: the genre templates replace it.)
-    pub const BLANK: [Template; 2] = [Template::Baseplate, Template::Empty];
+    pub const BLANK: [Template; 2] = [Template::Ground, Template::Empty];
 
     /// The playable genre templates.
     pub const GAMES: [Template; 5] = [
@@ -52,7 +52,7 @@ impl Template {
 
     pub fn name(self) -> &'static str {
         match self {
-            Template::Baseplate => "Baseplate",
+            Template::Ground => "Ground",
             Template::Empty => "Empty",
             Template::FirstPerson => "First Person",
             Template::ThirdPerson => "Third Person",
@@ -66,7 +66,7 @@ impl Template {
     /// template card. [`Self::details`] has the whole thought.
     pub fn description(self) -> &'static str {
         match self {
-            Template::Baseplate => "A grey baseplate to build on.",
+            Template::Ground => "A grey ground plate to build on.",
             Template::Empty => "An empty world, for starting from nothing.",
             Template::FirstPerson => "Shoot targets with a blaster and an ammo HUD.",
             Template::ThirdPerson => "Explore, open doors and collect coins.",
@@ -80,8 +80,8 @@ impl Template {
     /// Project dialog.
     pub fn details(self) -> &'static str {
         match self {
-            Template::Baseplate => {
-                "A grey 40 × 40 baseplate to build on, under a sky, with a character to play as and a pad it spawns on."
+            Template::Ground => {
+                "A grey 40 × 40 ground plate to build on, under a sky, with a character to play as and a pad it spawns on."
             }
             Template::Empty => {
                 "An empty world under a sky, with a character to play as, for starting from nothing."
@@ -103,7 +103,7 @@ impl Template {
     /// The template's folder in `templates/`, for the genre templates.
     pub fn folder(self) -> Option<&'static str> {
         match self {
-            Template::Baseplate | Template::Empty => None,
+            Template::Ground | Template::Empty => None,
             Template::FirstPerson => Some("first-person"),
             Template::ThirdPerson => Some("third-person"),
             Template::Vehicle => Some("vehicle"),
@@ -160,7 +160,7 @@ impl Template {
 
     pub(super) fn world(self) -> &'static str {
         match self {
-            Template::Baseplate => BASEPLATE_WORLD,
+            Template::Ground => GROUND_WORLD,
             Template::Empty => EMPTY_WORLD,
             // The genre templates have their own `world.json`.
             _ => EMPTY_WORLD,
@@ -259,13 +259,13 @@ pub(super) const EMPTY_WORLD: &str = r#"{
 }
 "#;
 
-pub(super) const BASEPLATE_WORLD: &str = r#"{
+pub(super) const GROUND_WORLD: &str = r#"{
   "format_version": 1,
   "workspace": {
     "children": [
       {
         "class": "Part",
-        "name": "Baseplate",
+        "name": "Ground",
         "properties": {
           "Anchored": true,
           "Locked": true,
@@ -303,11 +303,11 @@ pub(super) const BASEPLATE_WORLD: &str = r#"{
 "#;
 
 /// Makes a new project called `name` in a new folder inside `parent`, with a
-/// baseplate in its world, and returns the folder: the Baseplate template
+/// ground plate in its world, and returns the folder: the Ground template
 /// without the game menu kit, for tools and tests that want a plain world.
 /// New Project uses [`create_project_from`].
 pub fn create_project(parent: &Path, name: &str) -> Result<PathBuf, SaveError> {
-    create_project_with(parent, name, Template::Baseplate, false)
+    create_project_with(parent, name, Template::Ground, false)
 }
 
 /// Makes a new project called `name` from `template` in a new folder inside

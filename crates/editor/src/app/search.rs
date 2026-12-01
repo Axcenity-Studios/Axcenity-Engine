@@ -518,7 +518,7 @@ fn command_description(command: &Command) -> String {
             "The bar at the viewport's top left: camera speed, grid snap, Shaded or Wireframe, FPS."
         }
         Command::RayBadge => "Show or hide the badge saying which ray traced effects are drawing.",
-        Command::Grid => "Lines and distances in units on the baseplate, while editing.",
+        Command::Grid => "Lines and distances in units on the ground plate, while editing.",
         Command::MovementGuide => {
             "While moving, resizing or turning a part: the guide line, snap points and distance."
         }

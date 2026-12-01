@@ -199,7 +199,7 @@ pub(in crate::app) const SEARCHABLE: &[SearchableSetting] = {
             Viewport,
             "Show the measuring grid",
             &["Grid", "Ruler", "Units"],
-            "Lines and distances in units on the baseplate, while editing.",
+            "Lines and distances in units on the ground plate, while editing.",
         ),
         setting(
             Viewport,

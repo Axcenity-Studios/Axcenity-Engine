@@ -368,7 +368,7 @@ pub(super) fn visit_expressions(expression: &Expression, visit: &mut impl FnMut(
     }
 }
 
-/// Base identifier for a cloned object (e.g. `"Workspace.Baseplate"` -> `"Baseplate"`).
+/// Base identifier for a cloned object (e.g. `"Workspace.Ground"` -> `"Ground"`).
 pub fn clone_base_name(target: &ObjectRef) -> String {
     let raw = match target.as_expr() {
         Expression::ObjectPath { path } => path.rsplit('.').next().unwrap_or(""),

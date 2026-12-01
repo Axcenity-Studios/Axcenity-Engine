@@ -3531,7 +3531,7 @@ pub enum Expression {
         path: String,
     },
     /// Reference to a right-side output data pin of block `block` (output index
-    /// `output`), bound to Luau identifier `name` (e.g. `Baseplate_cloned`,
+    /// `output`), bound to Luau identifier `name` (e.g. `Ground_cloned`,
     /// `otherPart`, or a `Local` variable).
     BlockOutput {
         block: u64,

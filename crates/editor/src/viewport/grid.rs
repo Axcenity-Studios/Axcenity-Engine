@@ -1,4 +1,4 @@
-//! The measuring grid over the baseplate: thin lines every move step, a
+//! The measuring grid over the ground plate: thin lines every move step, a
 //! heavier line every ten, and printed distances along two rows through the
 //! middle of the view. Editing only; a built game never has it.
 //!
@@ -17,7 +17,7 @@ use crate::theme;
 
 /// Lines per heavier line.
 const MAJOR_EVERY: f32 = 10.0;
-/// Without a baseplate: how far the ground grid reaches from the camera.
+/// Without a ground plate: how far the ground grid reaches from the camera.
 const GROUND_REACH: f32 = 1500.0;
 /// How many numbers go out each way along a row.
 const LABELS_EACH_WAY: i32 = 10;
@@ -34,9 +34,9 @@ const LIFT: f32 = 0.002;
 const BRIGHT: f32 = 0.35;
 /// How far the lines go from the surface's color to white or black.
 const LINE_CONTRAST: f32 = 0.55;
-/// What's under the grid when the baseplate has no color to go by.
+/// What's under the grid when the ground plate has no color to go by.
 const LIT_GROUND: [f32; 3] = [0.64, 0.64, 0.64];
-/// What's under a ground grid with no baseplate: the sky seen past it.
+/// What's under a ground grid with no ground plate: the sky seen past it.
 const DARK_GROUND: [f32; 3] = [0.2, 0.2, 0.22];
 /// How far past a part's edge (units) the lines take on its color.
 const TINT_REACH: f32 = 12.0;
@@ -51,7 +51,7 @@ const GLOW_REACH: f32 = 80.0;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Spec {
     pub height: f32,
-    /// The baseplate's smallest and largest X and Z, or `None` for ground
+    /// The ground plate's smallest and largest X and Z, or `None` for ground
     /// that goes on around the camera.
     pub area: Option<(Vec3, Vec3)>,
     /// Units between lines.
@@ -81,14 +81,19 @@ fn flat_area(world: &World, id: InstanceId) -> Option<f32> {
     level.then_some(size.x * size.z)
 }
 
-/// What the grid lies on: the Workspace's Part called Baseplate, or else its
-/// widest flat part, if either is flat and unturned.
-fn baseplate(world: &World) -> Option<InstanceId> {
+/// The names of the part new projects build on: `Ground`, and `Baseplate`
+/// in projects made before 2026-12-01.
+const PLATE_NAMES: [&str; 2] = ["Ground", "Baseplate"];
+
+/// What the grid lies on: the Workspace's Part called Ground (or
+/// Baseplate), or else its widest flat part, if either is flat and unturned.
+fn ground_plate(world: &World) -> Option<InstanceId> {
     let workspace = world.workspace();
-    if let Some(id) = world
-        .find_first_child(workspace, "Baseplate")
-        .filter(|&id| flat_area(world, id).is_some())
-    {
+    if let Some(id) = PLATE_NAMES.iter().find_map(|name| {
+        world
+            .find_first_child(workspace, name)
+            .filter(|&id| flat_area(world, id).is_some())
+    }) {
         return Some(id);
     }
     world
@@ -127,7 +132,7 @@ fn studs_label(value: f32) -> String {
 pub fn spec(world: &World, step: f32) -> Spec {
     // A step under a tenth of a unit would only ever be a blur.
     let spacing = if step >= 0.1 { step } else { 1.0 };
-    let plate = baseplate(world).and_then(|id| {
+    let plate = ground_plate(world).and_then(|id| {
         let part = world.get(id)?;
         let at = part.property("Position")?.as_vector3()?;
         let size = part.property("Size")?.as_vector3()?;
@@ -466,9 +471,9 @@ mod tests {
         id
     }
 
-    fn baseplate_at(world: &mut World, y: f32, thick: f32) -> InstanceId {
+    fn plate_at(world: &mut World, y: f32, thick: f32) -> InstanceId {
         let id = part(world);
-        world.set_name(id, "Baseplate").unwrap();
+        world.set_name(id, "Ground").unwrap();
         world
             .set_property(id, "Position", Value::Vector3(Vector3::new(4.0, y, -6.0)))
             .unwrap();
@@ -479,9 +484,9 @@ mod tests {
     }
 
     #[test]
-    fn the_grid_lies_on_top_of_the_baseplate_and_stops_at_its_edges() {
+    fn the_grid_lies_on_top_of_the_ground_plate_and_stops_at_its_edges() {
         let mut world = World::new();
-        baseplate_at(&mut world, -8.0, 16.0);
+        plate_at(&mut world, -8.0, 16.0);
         let spec = spec(&world, 1.0);
         assert_eq!(spec.height, 0.0);
         let (min, max) = spec.area.unwrap();
@@ -492,10 +497,19 @@ mod tests {
     }
 
     #[test]
-    fn a_turned_baseplate_or_none_gives_a_ground_grid_at_zero_around_the_camera() {
+    fn an_older_projects_baseplate_still_carries_the_grid() {
+        let mut world = World::new();
+        let id = plate_at(&mut world, -8.0, 16.0);
+        world.set_name(id, "Baseplate").unwrap();
+        assert_eq!(spec(&world, 1.0).height, 0.0);
+        assert!(spec(&world, 1.0).area.is_some());
+    }
+
+    #[test]
+    fn a_turned_ground_plate_or_none_gives_a_ground_grid_at_zero_around_the_camera() {
         let mut world = World::new();
         assert_eq!(spec(&world, 1.0).area, None);
-        let id = baseplate_at(&mut world, 3.0, 1.0);
+        let id = plate_at(&mut world, 3.0, 1.0);
         world
             .set_property(
                 id,
@@ -511,10 +525,10 @@ mod tests {
     }
 
     #[test]
-    fn with_no_baseplate_the_grid_lies_on_the_widest_flat_part() {
+    fn with_no_ground_plate_the_grid_lies_on_the_widest_flat_part() {
         let mut world = World::new();
         let ground = part(&mut world);
-        world.set_name(ground, "Ground").unwrap();
+        world.set_name(ground, "Field").unwrap();
         world
             .set_property(
                 ground,
@@ -554,7 +568,7 @@ mod tests {
     #[test]
     fn lines_are_a_soft_shift_of_the_surface_they_lie_on() {
         let mut world = World::new();
-        let id = baseplate_at(&mut world, 0.0, 1.0);
+        let id = plate_at(&mut world, 0.0, 1.0);
         let color = |r, g, b| Value::Color3(Color3::new(r, g, b));
         world
             .set_property(id, "Color", color(1.0, 1.0, 1.0))
@@ -577,9 +591,9 @@ mod tests {
     }
 
     #[test]
-    fn a_glowing_baseplate_changes_its_lines() {
+    fn a_glowing_ground_plate_changes_its_lines() {
         let mut world = World::new();
-        let id = baseplate_at(&mut world, 0.0, 1.0);
+        let id = plate_at(&mut world, 0.0, 1.0);
         world
             .set_property(id, "Color", Value::Color3(Color3::new(0.05, 0.05, 0.05)))
             .unwrap();

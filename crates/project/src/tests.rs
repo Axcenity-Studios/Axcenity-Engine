@@ -286,8 +286,8 @@ fn every_template_makes_a_project_that_loads_cleanly() {
             .count();
         match template {
             Template::Empty => assert_eq!(parts, 0),
-            Template::Baseplate => {
-                // The baseplate and the pad the character spawns on.
+            Template::Ground => {
+                // The ground plate and the pad the character spawns on.
                 assert_eq!(parts, 2);
                 assert!(
                     project
@@ -297,9 +297,12 @@ fn every_template_makes_a_project_that_loads_cleanly() {
                 );
                 let plate = project
                     .world
-                    .find_first_child(project.world.workspace(), "Baseplate")
+                    .find_first_child(project.world.workspace(), "Ground")
                     .unwrap();
-                assert!(project.world.is_locked(plate), "a new baseplate is locked");
+                assert!(
+                    project.world.is_locked(plate),
+                    "a new ground plate is locked"
+                );
             }
             // The genre templates' own tests are `axcenity-testing`'s
             // `templates` tests; here, what they all have.
@@ -316,7 +319,7 @@ fn every_template_makes_a_project_that_loads_cleanly() {
     fs::remove_dir_all(parent).unwrap();
 }
 
-/// Baseplate and Empty start under the default sky: its file is in the
+/// Ground and Empty start under the default sky: its file is in the
 /// project (the bytes the engine carries), Lighting points at it and the
 /// sun stands where the picture's does. The genre templates keep their own
 /// skies and get no copy.
@@ -402,7 +405,7 @@ fn every_genre_template_has_a_320_by_180_picture() {
     }
 }
 
-/// `create_project` is a plain baseplate (for tools and tests), and
+/// `create_project` is a plain ground plate (for tools and tests), and
 /// `add_game_menu` gives any project the kit's files, minus its game test,
 /// keeping what's there.
 #[test]
