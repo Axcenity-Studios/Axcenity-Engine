@@ -33,7 +33,7 @@ The CSS identifier used to style this UI Instance.
 #### Position
 
 ```luau
-Dropdown.Position: UDim2
+Dropdown.Position: Span2
 ```
 
 The top-left position relative to the parent, in scale and pixel offsets.
@@ -41,7 +41,7 @@ The top-left position relative to the parent, in scale and pixel offsets.
 #### Size
 
 ```luau
-Dropdown.Size: UDim2
+Dropdown.Size: Span2
 ```
 
 The size relative to the parent, in scale and pixel offsets.
@@ -49,7 +49,7 @@ The size relative to the parent, in scale and pixel offsets.
 #### BackgroundColor3
 
 ```luau
-Dropdown.BackgroundColor3: Color3
+Dropdown.BackgroundColor3: Color
 ```
 
 The background color behind its parts.
@@ -129,7 +129,7 @@ Shown faintly while nothing is chosen.
 #### TextColor3
 
 ```luau
-Dropdown.TextColor3: Color3
+Dropdown.TextColor3: Color
 ```
 
 The color of the chosen option's text, unless CSS `color` sets it.
