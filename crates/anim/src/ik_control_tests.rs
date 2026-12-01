@@ -260,11 +260,14 @@ fn rotation_and_transform_turn_the_bone_as_the_target_is_turned() {
     let (at_rest, facing) = head_of(&world, &animators, &rig, part, head);
     assert!(facing.angle_between(Vec3::X) < 0.01, "{facing}");
 
-    // Transform also moves it there, with the bones above it.
+    // Transform also moves it there, with the bones above it: a goal the
+    // neck and upper chest can reach (the default humanoid's stand nearly
+    // straight, so a goal further from the chest than the head is now
+    // can't be reached; +Z here is away from it).
     world
         .set_property(ik, "Type", Value::String("Transform".into()))
         .unwrap();
-    let goal = at_rest + Vec3::new(0.2, -0.1, 0.1);
+    let goal = at_rest + Vec3::new(0.2, -0.1, -0.1);
     world
         .set_property(
             target,
@@ -290,5 +293,27 @@ fn an_ikcontrol_naming_a_bone_the_skeleton_lacks_is_reported_once_and_leaves_the
     let errors = animators.take_errors();
     assert_eq!(errors.len(), 1, "{errors:?}");
     assert!(errors[0].contains("EndEffector `Tail`"), "{errors:?}");
+    assert!(animators.poses().contains_key(&part));
+}
+
+#[test]
+fn an_ikcontrol_waits_quietly_while_its_model_is_still_loading() {
+    // A built game's first frames run before its models are in; the
+    // control isn't on a model without a skeleton, it just has none yet.
+    let assets = assets();
+    // As in the player: models are read by worker threads, so the first
+    // frame finds this one still loading.
+    assets.load_textures_in_background(|| {});
+    let mut world = World::new();
+    let part = character(&mut world);
+    let target = marker(&mut world, Vector3::new(1.0, 1.0, 1.0));
+    control(&mut world, part, "LookAt", "Head", "Neck", target);
+    let mut animators = Animators::new();
+    step(&mut animators, &mut world, &assets, 1);
+    assert!(!animators.poses().contains_key(&part), "not loaded yet");
+    assert_eq!(animators.take_errors(), Vec::<String>::new());
+    rig_of(&assets);
+    step(&mut animators, &mut world, &assets, 3);
+    assert_eq!(animators.take_errors(), Vec::<String>::new());
     assert!(animators.poses().contains_key(&part));
 }
