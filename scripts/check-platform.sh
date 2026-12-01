@@ -72,6 +72,7 @@ step "Format" cargo fmt --all --check
 step "Workspace hack" workspace_hack
 step "Build" cargo build --workspace --all-targets --locked
 step "The player has no editor code" no_editor_code
+step "Crate rules (crates.md, forbidden edges)" python3 scripts/check-crates.py
 step "Clippy" cargo clippy --workspace --all-targets --locked -- -D warnings
 step "Every test" all_tests
 step "Doc tests" cargo test --workspace --doc --locked
