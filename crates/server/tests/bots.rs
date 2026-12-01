@@ -126,3 +126,30 @@ fn bots_past_max_players_are_refused_with_the_reason() {
     );
     let _ = std::fs::remove_dir_all(&folder);
 }
+
+/// Engineering audit EA07-10: `--emulate` holds every packet the server
+/// sends and receives, so bots in other processes measure the round trip
+/// a real network would give.
+#[test]
+fn bots_measure_the_round_trip_the_server_emulates() {
+    let folder = scratch("emulate");
+    let game = example("spawn");
+    // 60 ms each way, in and out at the server: a 120 ms round trip.
+    let run = common::server_with(&game, 0, &["--emulate", "60,5,0"], &[]);
+    let port = run.port;
+    let report = folder.join("bots.jsonl");
+    let running = common::bots(&game, port, &report, &["--count", "2", "--seconds", "6"]);
+    let (ok, summary) = common::finish(running, &report);
+    assert!(ok, "{summary}");
+    assert_eq!(summary["connected"], 2, "{summary}");
+    let rtt = summary["rtt_p50_ms"].as_f64().unwrap();
+    assert!(
+        (100.0..400.0).contains(&rtt),
+        "round trip {rtt} ms: {summary}"
+    );
+    run.wait_for(
+        "emulating a worse network: 60 ms each way, give or take 5 ms, 0% lost",
+        5,
+    );
+    let _ = std::fs::remove_dir_all(&folder);
+}
