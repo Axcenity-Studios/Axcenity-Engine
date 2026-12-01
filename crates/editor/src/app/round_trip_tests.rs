@@ -19,7 +19,7 @@ use crate::prefab_menu::PrefabAction;
 /// The one base the engine ships: the human base.
 const HUMAN: &str = axcenity_project::DEFAULT_GAME_BASE;
 
-/// A new Baseplate project in a folder of its own, and a studio folder.
+/// A new Ground project in a folder of its own, and a studio folder.
 fn new_project(name: &str) -> (PathBuf, PathBuf, PathBuf) {
     let parent =
         std::env::temp_dir().join(format!("axcenity-round-trip-{name}-{}", std::process::id()));
@@ -28,7 +28,7 @@ fn new_project(name: &str) -> (PathBuf, PathBuf, PathBuf) {
     let folder = axcenity_project::create_project_from(
         &parent,
         "Round Trip",
-        axcenity_project::Template::Baseplate,
+        axcenity_project::Template::Ground,
     )
     .unwrap();
     let studio = parent.join("studio");

@@ -219,7 +219,7 @@ pub(super) fn template_picture(
 
 pub(super) fn template_icon(template: Template) -> &'static str {
     match template {
-        Template::Baseplate => icons::SQUARE,
+        Template::Ground => icons::SQUARE,
         Template::Empty => icons::FILE_DASHED,
         Template::FirstPerson => icons::CROSSHAIR,
         Template::ThirdPerson => icons::PERSON_SIMPLE_RUN,
@@ -232,7 +232,7 @@ pub(super) fn template_icon(template: Template) -> &'static str {
 /// How tall a blank template's card is.
 pub(super) const BLANK_CARD_HEIGHT: f32 = 92.0;
 
-/// A card to start a new project from a blank template (Baseplate or
+/// A card to start a new project from a blank template (Ground or
 /// Empty): a small drawn scene of what the world starts with, the name and
 /// a line about it.
 pub(super) fn template_card(ui: &mut egui::Ui, template: Template, width: f32) -> egui::Response {

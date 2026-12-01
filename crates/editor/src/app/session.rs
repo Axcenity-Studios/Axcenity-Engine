@@ -1386,7 +1386,7 @@ impl EditorApp {
             Discard::NewProject => {
                 self.close_project();
                 self.start
-                    .new_project(axcenity_project::Template::Baseplate);
+                    .new_project(axcenity_project::Template::Ground);
             }
             Discard::CloseTab(path) => {
                 if let Some(project) = &self.project {
