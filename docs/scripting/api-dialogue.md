@@ -29,7 +29,7 @@ Lua in a node runs in a Script's environment on the side running the dialogue, w
 ## Running one
 
 - `DialogueService:Start(dialogue, speaker?)` runs the dialogue at that project path, said by `speaker` (a Model), waits for it to end and returns the ending. It's a Lua function (so the script can wait), and an error from a script's main thread, while another dialogue runs, or for a dialogue that can't run. One that ends before showing anything returns at once.
-- A **ProximityPrompt** with `Dialogue` set starts it when triggered, with no script: the speaker is the nearest Model above the prompt (else its part). Its `Triggered` still fires first.
+- A **InteractPrompt** with `Dialogue` set starts it when triggered, with no script: the speaker is the nearest Model above the prompt (else its part). Its `Triggered` still fires first.
 - `Advance()` goes on (or picks the highlighted choice), `Choose(n)` picks choice `n`, `Stop()` ends it with `""`, `Active` says whether one runs, and `GetLine()` is `{ Speaker, Text, Choices, Selected }` in the player's language, or nil.
 - Talking to a speaker whose Name is a Talk objective's Target counts as the dialogue starts, before its first node, so its conditions see the result.
 - One dialogue runs at a time, for the local player, on the side that runs Scripts (a replica's ClientScripts on a device following a server; it isn't sent between devices). Both sides share it.
@@ -70,6 +70,6 @@ A quest whose objectives are all done completes. `Start(quest)` (false if it's a
 
 ## In the editor
 
-The **Dialogue** tab (View > Panels; starts closed) edits dialogues in the generic graph editor. It follows the selected ProximityPrompt (or the one in the selected part or Model) and shows its dialogue; its picker shows any dialogue in the project's `assets`. **New dialogue** makes `assets/dialogue/<speaker>.dialogue.json` (a number added when taken) with a Start, a Line and an End, and gives it to the selected prompt if it has none; **Use on <speaker>'s prompt** sets the prompt's `Dialogue` (one undo step). Problems show on their nodes, checked by the same code that runs it. Dialogues save with the project; each finished edit is a step of the dialogue's own undo while the pointer is over the graph. The prompt's `Dialogue` is a text box in Properties.
+The **Dialogue** tab (View > Panels; starts closed) edits dialogues in the generic graph editor. It follows the selected InteractPrompt (or the one in the selected part or Model) and shows its dialogue; its picker shows any dialogue in the project's `assets`. **New dialogue** makes `assets/dialogue/<speaker>.dialogue.json` (a number added when taken) with a Start, a Line and an End, and gives it to the selected prompt if it has none; **Use on <speaker>'s prompt** sets the prompt's `Dialogue` (one undo step). Problems show on their nodes, checked by the same code that runs it. Dialogues save with the project; each finished edit is a step of the dialogue's own undo while the pointer is over the graph. The prompt's `Dialogue` is a text box in Properties.
 
 Tests: `gameplay/src/dialogue_tests.rs`, `ui/src/dialogue_box.rs`, `blocks-runtime/src/dialogue.rs`, `editor/src/dialogue_editor.rs`, `editor/src/app/dialogue_tests.rs`, and `crates/samples/projects/dialogue/tests/dialogue.spec.lua`.

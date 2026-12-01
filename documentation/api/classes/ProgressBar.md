@@ -251,10 +251,10 @@ loading.Visible = false
 ProgressBar:Bind(instance: Instance, property: string, maxProperty: string?): ()
 ```
 
-Makes the bar show a number property of `instance` and keep showing it as it changes, and with `maxProperty` take its MaxValue from another: `bar:Bind(humanoid, "Health", "MaxHealth")`, `bar:Bind(player.leaderstats.XP, "Value")`. It stops following whatever it followed before.
+Makes the bar show a number property of `instance` and keep showing it as it changes, and with `maxProperty` take its MaxValue from another: `bar:Bind(humanoid, "Health", "MaxHealth")`, `bar:Bind(player.scoreboard.XP, "Value")`. It stops following whatever it followed before.
 
 ```lua
-local humanoid = game.Players.LocalPlayer.Character:WaitForChild("Humanoid")
+local humanoid = game.Players.LocalPlayer.Character:WaitForChild("Avatar")
 script.Parent.HealthBar:Bind(humanoid, "Health", "MaxHealth")
 ```
 
