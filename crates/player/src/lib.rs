@@ -1761,6 +1761,11 @@ impl App {
                     "TLAS instances",
                     u64::from(stats.ray_tracing.tlas_instances),
                 ),
+                ("traced meshes", u64::from(stats.ray_tracing.meshes)),
+                (
+                    "traced meshes compacted",
+                    u64::from(stats.ray_tracing.meshes_compacted),
+                ),
                 ("traced bent", u64::from(stats.ray_tracing.bent)),
                 ("traced posed", u64::from(stats.ray_tracing.posed)),
                 (
