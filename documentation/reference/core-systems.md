@@ -15,7 +15,7 @@ Every major system, what it covers and how finished it is. "Partly built" means 
 | Rendering | PBR materials, shadows, many lights, levels of detail, culling, post effects, anti-aliasing | Stable | [Rendering and graphics](rendering.md) |
 | Lighting and sky | Time of day, sky, atmosphere, clouds, weather, fog, reflection and light probes | Stable; real-time global illumination is an opt-in quality tier | [Lighting and rendering](../learn/lighting-and-rendering.md) |
 | Physics | Rigid bodies, collisions, joints, movers, vehicles, ragdolls, destruction, spatial queries | Stable | [Physics](physics.md) |
-| Characters | First- and third-person controllers, Humanoids, seats, tools, health, abilities | Stable | [Common classes](classes.md) |
+| Characters | First- and third-person controllers, Avatars, seats, tools, health, abilities | Stable | [Common classes](classes.md) |
 | Navigation and AI | Navigation meshes, agents with sight and hearing, behaviour trees | Stable | [Common classes](classes.md) |
 | Animation | Clips, state machines, blend trees, layers, IK, property animation, cutscenes | Stable; animation in glTF files isn't imported | [Animation](animation.md) |
 | Audio | Sounds, spatial sound, rolloff, occlusion, buses, effects, reverb zones | Stable; stereo panning only | [Audio](audio.md) |
@@ -26,7 +26,7 @@ Every major system, what it covers and how finished it is. "Partly built" means 
 | Saves and levels | Save slots, checkpoints, per-player data; several levels per game | Stable | [Services and globals](services.md) |
 | Assets | Importing, cooking textures for the GPU, asset IDs, the Depot | Stable | [Assets and importing](assets.md) |
 | Multiplayer | Hosting, joining, LAN discovery, replication, ownership | Partly built: LAN and trusted direct play only | [Multiplayer and networking](networking.md) |
-| World streaming | Loading only what's near each player | Partly built: off unless `Workspace.StreamingEnabled` is on | [Multiplayer and networking](networking.md) |
+| World streaming | Loading only what's near each player | Partly built: off unless `World.StreamingEnabled` is on | [Multiplayer and networking](networking.md) |
 | Build Game | Windows, macOS and Linux builds | Stable; macOS builds aren't notarized | [Publishing your game](../learn/publishing.md) |
 | Game tests | Automated tests in Lua, run in the editor or a terminal | Stable | [Debugging and profiling](debugging.md) |
 | Editor plugins | Lua plugins that add panels and ribbon buttons to the editor | Experimental | [Engine architecture](architecture.md) |

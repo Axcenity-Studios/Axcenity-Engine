@@ -278,7 +278,7 @@ fn create(
         .map_err(|error| ToolError::new(Code::BadValue, format!("parent: {error}")))?;
     tree::check_editable(world, id).map_err(|reason| {
         ToolError::new(Code::NotAllowed, format!("can't create it there: {reason}"))
-            .with_fix("give parent as Workspace or a Model or Folder in it")
+            .with_fix("give parent as World or a Model or Folder in it")
     })?;
     Ok(id)
 }

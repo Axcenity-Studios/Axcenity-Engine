@@ -45,7 +45,7 @@
     </nav>
     <div class="doc-prose">
 <h2 id="one-script-three-views">One script, three views<a class="doc-anchor" href="#one-script-three-views" aria-label="Link to this section">#</a></h2>
-<p>A Script or LocalScript tab has a bar at the top with three buttons. They are three ways of looking at <strong>the same script</strong>:</p>
+<p>A Script or ClientScript tab has a bar at the top with three buttons. They are three ways of looking at <strong>the same script</strong>:</p>
 <dl class="guide-terms">
   <dt>Code</dt><dd>The Luau, typed. See <a href="scripting.html">Scripting with Luau</a>.</dd>
   <dt>Blocks</dt><dd>Stacks of puzzle-piece blocks under an event block. Best for learning and for short, readable logic.</dd>
@@ -61,7 +61,7 @@
 <h2 id="open-the-sample">Open the sample<a class="doc-anchor" href="#open-the-sample" aria-label="Link to this section">#</a></h2>
 <ol class="guide-steps">
   <li>Open the <strong>touched-blocks</strong> sample (start screen ▸ <strong>Learn</strong> ▸ <strong>Blocks: visual programming</strong> ▸ <strong>Open sample</strong>).</li>
-  <li>In the Explorer, open <strong>ServerScriptService</strong> and double-click <strong>pad</strong>. It opens in the Blocks view.</li>
+  <li>In the Explorer, open <strong>ServerScripts</strong> and double-click <strong>pad</strong>. It opens in the Blocks view.</li>
   <li>Press <strong>Play</strong>. After three seconds the blue ball drops onto the pad, the pad reacts, and the Output prints what happened. Press <strong>Stop</strong>.</li>
 </ol>
 
@@ -86,10 +86,10 @@
   <li>Press <strong>View as Lua</strong> to see the code your blocks became. Press <strong>Play</strong> and walk onto the pad.</li>
 </ol>
 <p>The Lua you'll see is close to this. Recognising it is the first step towards typing it yourself:</p>
-<div class="doc-code"><pre tabindex="0"><code class="language-luau"><span class="luau-builtin">workspace</span>.Pad.Touched:Connect(<span class="luau-keyword">function</span>(otherPart)
-	<span class="luau-builtin">workspace</span>.Pad.Color = <span class="luau-builtin">Color3</span>.fromRGB(<span class="luau-number">60</span>, <span class="luau-number">200</span>, <span class="luau-number">90</span>)
+<div class="doc-code"><pre tabindex="0"><code class="language-luau"><span class="luau-builtin">world</span>.Pad.Touched:Connect(<span class="luau-keyword">function</span>(otherPart)
+	<span class="luau-builtin">world</span>.Pad.Color = <span class="luau-builtin">Color</span>.fromRGB(<span class="luau-number">60</span>, <span class="luau-number">200</span>, <span class="luau-number">90</span>)
 	<span class="luau-builtin">task</span>.wait(<span class="luau-number">1</span>)
-	<span class="luau-builtin">workspace</span>.Pad.Color = <span class="luau-builtin">Color3</span>.fromRGB(<span class="luau-number">160</span>, <span class="luau-number">160</span>, <span class="luau-number">160</span>)
+	<span class="luau-builtin">world</span>.Pad.Color = <span class="luau-builtin">Color</span>.fromRGB(<span class="luau-number">160</span>, <span class="luau-number">160</span>, <span class="luau-number">160</span>)
 <span class="luau-keyword">end</span>)</code></pre></div>
 <aside class="guide-note" data-kind="tip">
   <p class="guide-note-title">Tip: finding the right block</p>

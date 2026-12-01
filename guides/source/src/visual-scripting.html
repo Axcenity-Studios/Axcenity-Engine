@@ -7,7 +7,7 @@ level: Beginner
 sample: touched-blocks
 ---
 <h2>One script, three views</h2>
-<p>A Script or LocalScript tab has a bar at the top with three buttons. They are three ways of looking at <strong>the same script</strong>:</p>
+<p>A Script or ClientScript tab has a bar at the top with three buttons. They are three ways of looking at <strong>the same script</strong>:</p>
 <dl class="guide-terms">
   <dt>Code</dt><dd>The Luau, typed. See <a href="scripting.html">Scripting with Luau</a>.</dd>
   <dt>Blocks</dt><dd>Stacks of puzzle-piece blocks under an event block. Best for learning and for short, readable logic.</dd>
@@ -20,7 +20,7 @@ sample: touched-blocks
 <h2>Open the sample</h2>
 <ol class="guide-steps">
   <li>Open the <strong>touched-blocks</strong> sample (start screen ▸ <strong>Learn</strong> ▸ <strong>Blocks: visual programming</strong> ▸ <strong>Open sample</strong>).</li>
-  <li>In the Explorer, open <strong>ServerScriptService</strong> and double-click <strong>pad</strong>. It opens in the Blocks view.</li>
+  <li>In the Explorer, open <strong>ServerScripts</strong> and double-click <strong>pad</strong>. It opens in the Blocks view.</li>
   <li>Press <strong>Play</strong>. After three seconds the blue ball drops onto the pad, the pad reacts, and the Output prints what happened. Press <strong>Stop</strong>.</li>
 </ol>
 
@@ -46,10 +46,10 @@ sample: touched-blocks
 </ol>
 <p>The Lua you'll see is close to this. Recognising it is the first step towards typing it yourself:</p>
 <pre class="luau">
-workspace.Pad.Touched:Connect(function(otherPart)
-	workspace.Pad.Color = Color3.fromRGB(60, 200, 90)
+world.Pad.Touched:Connect(function(otherPart)
+	world.Pad.Color = Color.fromRGB(60, 200, 90)
 	task.wait(1)
-	workspace.Pad.Color = Color3.fromRGB(160, 160, 160)
+	world.Pad.Color = Color.fromRGB(160, 160, 160)
 end)
 </pre>
 <aside class="guide-note" data-kind="tip">

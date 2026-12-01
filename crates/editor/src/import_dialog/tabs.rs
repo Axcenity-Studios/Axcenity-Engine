@@ -138,7 +138,7 @@ pub(super) fn placement(dialog: &mut ImportDialog, ui: &mut egui::Ui) {
             ClassName::MeshPart,
             "Separate MeshParts",
             format!(
-                "{} loose in the Workspace, all at the same spot (on top of each other until \
+                "{} loose in the World, all at the same spot (on top of each other until \
                  you move them). Best for a set of props you'll place one by one.",
                 plural(parts, "MeshPart")
             ),

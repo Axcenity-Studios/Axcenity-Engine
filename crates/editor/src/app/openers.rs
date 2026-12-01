@@ -94,8 +94,8 @@ impl Editor {
             }
             Editor::Dialogue => {
                 "A dialogue is lines, choices, conditions and actions wired from a Start. Give \
-                 a ProximityPrompt one in its Dialogue property and it runs when the prompt is \
-                 triggered. Pick one, or select a ProximityPrompt and press New dialogue."
+                 an InteractPrompt one in its Dialogue property and it runs when the prompt is \
+                 triggered. Pick one, or select an InteractPrompt and press New dialogue."
             }
             Editor::DataTable => {
                 "A data table holds rows of values a game's scripts read, such as each \
