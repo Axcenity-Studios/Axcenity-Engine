@@ -13,6 +13,7 @@ Every change to this wiki, newest first: one line each. Keep the five newest als
 | Date | Pages | Change | By |
 |---|---|---|---|
 | 2026-12-01 | Development/Testing-Strategy | QA-029 fixed and off the known-failures list: the relay retries when its TCP port is taken; net tests answer LAN searches on OS-picked ports (R22.6) | Claude |
+| 2026-12-01 | Reference/File-Formats | `releases/formats.toml` tracks 23 formats, each pinned by a test beside its constant (EA01-9) | Claude |
 | 2026-12-01 | Engine-Systems/Networking | `axcenity-server --log-format json`: one JSON object a line with time, level, source and join/leave/kick/flag/refusal events by player (EA07-12) | Claude |
 | 2026-12-01 | Engine-Systems/Networking | `axcenity-server --health` answers `GET /health` with players, frame p99, tick rate and uptime (EA07-12) | Claude |
 | 2026-12-01 | Engine-Systems/Networking | The dedicated server stops cleanly on SIGTERM, Ctrl+C or `quit`: players are told "The server is shutting down.", their data is saved and the port mapping removed; console `status` and `players` (EA07-12) | Claude |
