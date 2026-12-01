@@ -1,5 +1,5 @@
 ---
-description: The UI Instances, layout with UDim2 and anchors, layering, widgets, the CSS subset, text and rich text, keyboard and controller navigation, localisation and accessibility.
+description: The UI Instances, layout with Span2 and anchors, layering, widgets, the CSS subset, text and rich text, keyboard and controller navigation, localisation and accessibility.
 icon: cursor
 samples: [ui, css, buttons, rich-text, accessibility, strings]
 ---
@@ -10,15 +10,15 @@ Game UI is Instances, laid out by the engine and styled with CSS. The editor's U
 
 ## Layout
 
-- A **ScreenGui** in the Workspace is a layer drawn over the game. Several can be on at once; `ScreenGui.DisplayOrder` stacks them and `ScreenGui.Enabled` hides one.
-- Elements are placed with **UDim2** `Position` and `Size`: a scale of the parent plus pixels. Pinned right is X scale 1 with a negative offset; centred is scale 0.5; stretched is position scale 0 and size scale 1.
-- A ScreenGui's scale mode (**Fixed**, **Fit** or **Scale**) says how a design made at one size fills other screens. `ScreenGui.ScreenInsets` keeps UI out of a phone's notch.
+- A **Screen** in the World is a layer drawn over the game. Several can be on at once; `Screen.DisplayOrder` stacks them and `Screen.Enabled` hides one.
+- Elements are placed with **Span2** `Position` and `Size`: a scale of the parent plus pixels. Pinned right is X scale 1 with a negative offset; centred is scale 0.5; stretched is position scale 0 and size scale 1.
+- A Screen's scale mode (**Fixed**, **Fit** or **Scale**) says how a design made at one size fills other screens. `Screen.ScreenInsets` keeps UI out of a phone's notch.
 - `ZIndex` orders siblings (CSS `z-index` wins over it); `Rotation` turns an element and its children around its middle.
 - CSS flex layout (`display: flex`, `flex-direction`, `gap`, `justify-content`, `align-items`) arranges children automatically.
 
 ## Elements and widgets
 
-`Frame`, `TextLabel`, `TextButton`, `ImageLabel`, `TextBox`, `ScrollingFrame` (`ScrollingFrame.CanvasSize`, `ScrollingFrame.CanvasPosition`), `PageLayout` (`PageLayout.CurrentPage`), `Table` (`Table.Columns`) and `BillboardGui` (floats over a part; `BillboardGui.StudsOffset`, `BillboardGui.MaxDistance`).
+`Panel`, `Label`, `Button`, `Image`, `TextInput`, `ScrollPanel` (`ScrollPanel.CanvasSize`, `ScrollPanel.CanvasPosition`), `PageLayout` (`PageLayout.CurrentPage`), `Table` (`Table.Columns`) and `Billboard` (floats over a part; `Billboard.UnitsOffset`, `Billboard.MaxDistance`).
 
 Widgets draw their own parts and fire **ValueChanged** when their value changes, from the player, a script or a tween:
 
@@ -31,17 +31,17 @@ Widgets draw their own parts and fire **ValueChanged** when their value changes,
 
 ## Events
 
-`TextButton.Activated` (a press and release on the button), `TextBox.FocusLost` (typing finished), and `TextButton.MouseEnter` / `TextButton.MouseLeave` fire in **LocalScripts** only. **Interactable** off disables an element; **Tooltip** shows a hint; **HoverSound** and **ClickSound** play without a script.
+`Button.Activated` (a press and release on the button), `TextInput.FocusLost` (typing finished), and `Button.MouseEnter` / `Button.MouseLeave` fire in **ClientScripts** only. **Interactable** off disables an element; **Tooltip** shows a hint; **HoverSound** and **ClickSound** play without a script.
 
 ## Themes and ready-made components
 
-The [UI kit](ui-kit.md) gives any ScreenGui a theme (`ScreenGui.Theme`) and ready-made component classes for buttons, cards, modals, tabs, menus, badges, alerts, progress bars and more.
+The [UI kit](ui-kit.md) gives any Screen a theme (`Screen.Theme`) and ready-made component classes for buttons, cards, modals, tabs, menus, badges, alerts, progress bars and more.
 
 ## CSS
 
 Plain `.css` files anywhere in the project are loaded in path order.
 
-- **Selectors**: type (`TextLabel`), `.class`, `#id`, comma lists, descendants, and `:hover`, `:active`, `:disabled`, `:checked`, `:focus`.
+- **Selectors**: type (`Label`), `.class`, `#id`, comma lists, descendants, and `:hover`, `:active`, `:disabled`, `:checked`, `:focus`.
 - **Properties**: flex layout, `width`, `height`, `padding`, `margin`, `background-color` and gradients, `color`, `border` (each side), `border-radius`, `border-image`, `box-shadow`, `opacity`, fonts (`font-family`, `font-size`, `font-weight`, `font-style`), `text-decoration`, `text-transform`, `aspect-ratio`, `overflow`, `z-index` and `transition`.
 - Widgets' parts have pseudo-elements, such as `Slider::thumb` and `Toggle::track`.
 - Properties also has a **Style (CSS)** section that shows and edits the rules that apply to the selected element.
@@ -64,8 +64,8 @@ Players can set a **text scale** (0.5 to 3), **higher contrast** and **reduced m
 
 ## Built-in UI
 
-The hotbar, leaderboard, chat window, proximity prompts, dialogue box and quest tracker are drawn by the engine over the game UI and styled with CSS by their type names (`Inventory`, `ProximityPrompt`, `DialogueBox`…).
+The hotbar, leaderboard, chat window, proximity prompts, dialogue box and quest tracker are drawn by the engine over the game UI and styled with CSS by their type names (`Inventory`, `InteractPrompt`, `DialogueBox`…).
 
-> **Known limits.** No UI on a part's surface (use BillboardGui). The CSS is a subset: no grid layout, animations (`@keyframes`) or media queries.
+> **Known limits.** No UI on a part's surface (use Billboard). The CSS is a subset: no grid layout, animations (`@keyframes`) or media queries.
 
 More: [UI in the engineering wiki](https://github.com/PaulJanota/Axcenity-Engine/blob/main/wiki/Engine-Systems/UI.md).
