@@ -817,3 +817,14 @@ fn attribute_matches(now: &Value, text: &str) -> bool {
 fn close(a: Vector3, b: Vector3) -> bool {
     (a.x - b.x).abs() < 1e-3 && (a.y - b.y).abs() < 1e-3 && (a.z - b.z).abs() < 1e-3
 }
+
+#[cfg(test)]
+mod format_pin {
+    #[test]
+    fn the_release_files_list_this_format() {
+        assert_eq!(
+            crate::format_pins::released("behavior_trees"),
+            super::FORMAT_VERSION
+        );
+    }
+}
