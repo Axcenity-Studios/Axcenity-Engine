@@ -222,7 +222,7 @@ fn start_column(ui: &mut egui::Ui, palette: &theme::Palette, picked: &mut Option
         (
             icons::FILE_CODE,
             "New script",
-            "A Script in ServerScriptService",
+            "A Script in ServerScripts",
             Picked::NewScript,
         ),
         (

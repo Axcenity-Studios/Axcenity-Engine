@@ -117,13 +117,13 @@ fn a_client_lists_and_calls_tools_over_stdio() {
 
     send(
         json!({"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {
-            "name": "object_get", "arguments": {"id": "Workspace/Blok"}
+            "name": "object_get", "arguments": {"id": "World/Blok"}
         }}),
     );
     let wrong = answer(4);
     assert_eq!(wrong["result"]["isError"], true, "{wrong}");
     let text = wrong["result"]["content"][0]["text"].as_str().unwrap();
-    assert!(text.contains("did you mean \"Workspace/Block\"?"), "{text}");
+    assert!(text.contains("did you mean \"World/Block\"?"), "{text}");
 
     // A write is an undo step named after the client.
     send(

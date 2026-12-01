@@ -172,7 +172,7 @@ impl EditorApp {
         self.layout.open(Pane::Sequencer);
         self.output.info(format!(
             "Made the sequence `{path}`. Add camera cuts, sections and keys, then Insert puts \
-             a Sequence that plays it in the Workspace."
+             a Sequence that plays it in the World."
         ));
     }
 
