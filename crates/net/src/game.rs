@@ -646,10 +646,16 @@ impl Network {
     }
 
     /// Uses another port for LAN discovery (tests, so they don't meet a
-    /// game running on the same computer).
+    /// game running on the same computer). 0 makes a host answer on a free
+    /// port, which [`Self::discovery_port`] then names.
     pub fn with_discovery_port(mut self, port: u16) -> Network {
         self.discovery_port = port;
         self
+    }
+
+    /// The port LAN searches find this host on, while it answers them.
+    pub fn discovery_port(&self) -> Option<u16> {
+        self.answerer.as_ref().and_then(LanAnswerer::port)
     }
 
     /// The UDP port hosted on, while hosting.
