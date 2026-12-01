@@ -603,6 +603,15 @@ impl Network {
         }
     }
 
+    /// Makes the UDP host's datagrams as bad as `conditions`
+    /// (`axcenity-server --emulate`, engineering audit EA07-10). Nothing
+    /// when not hosting over UDP.
+    pub fn emulate_udp(&mut self, conditions: Conditions) {
+        if let Session::Hosting(host) = &mut self.session {
+            host.server_mut().emulate_udp(conditions);
+        }
+    }
+
     /// How each other player's connection is doing, while hosting; this
     /// device's connection to the server, joined.
     pub fn stats(&self) -> Vec<PeerStats> {
