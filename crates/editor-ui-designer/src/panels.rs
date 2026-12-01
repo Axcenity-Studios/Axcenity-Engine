@@ -949,7 +949,7 @@ mod tests {
         assert!(!in_flow);
         assert_eq!(label_at.start, [10.0, 20.0]);
         assert_eq!(label_at.size, [60.0, 30.0]);
-        assert_eq!(label_at.parent, [200.0, 100.0], "the Frame's default size");
+        assert_eq!(label_at.parent, [200.0, 100.0], "the Panel's default size");
 
         assert_eq!(current_font(&world, label, &[]), "Montserrat");
         let (sheet, _) = axcenity_ui::parse_stylesheet(
