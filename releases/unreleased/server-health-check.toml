@@ -3,4 +3,4 @@ subsystem = "networking"
 title = "The dedicated server answers health checks"
 details = "axcenity-server --health 8080 answers GET /health with JSON: the players connected, the 99th percentile of recent frames' work in milliseconds, the tick rate and the seconds it has been up, for systemd, a container's health probe or a load balancer. A bare port listens on this machine only; give 0.0.0.0:8080 for a container."
 features = ["networking.dedicated-server"]
-prs = [0]
+prs = [647]
