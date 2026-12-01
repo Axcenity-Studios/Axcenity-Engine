@@ -163,7 +163,8 @@ pub struct Profile<'a> {
 pub const STEAM_APP_ID_FILE: &str = "steam_appid.txt";
 
 /// Asset Check's problems that a build reports (R13): missing files, bad
-/// references, broken dependencies and files that won't import, leaving
+/// references, broken dependencies, files that won't import and paths in
+/// the wrong letter case (which Linux players miss), leaving
 /// out unused or duplicate files and what the project ignores. One line
 /// each.
 pub fn asset_problems(folder: &Path, world: Option<&World>) -> Vec<String> {
@@ -189,6 +190,7 @@ pub fn asset_problems(folder: &Path, world: Option<&World>) -> Vec<String> {
                     | project::FindingKind::InvalidReference
                     | project::FindingKind::BrokenDependency
                     | project::FindingKind::ImportFailure
+                    | project::FindingKind::WrongCase
             ) && !ignored.contains(&finding.ignore_key())
         })
         .map(|finding| format!("{}: {}", finding.owner, finding.message))
