@@ -174,7 +174,8 @@ fn completion_stays_fast_in_a_long_script() {
     assert!(found.items.iter().any(|item| item.label == "Anchored"));
     assert_eq!(signature, None);
     // A debug build; a release build is many times faster.
-    assert!(elapsed.as_millis() < 250, "{elapsed:?}");
+    let budget = axcenity_core::bench::timing_budget(std::time::Duration::from_millis(250));
+    assert!(elapsed < budget, "{elapsed:?}");
 }
 
 /// Where Go to Definition goes from the first `marker` (`|`) in `source`.
