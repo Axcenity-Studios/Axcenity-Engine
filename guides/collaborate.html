@@ -61,8 +61,18 @@
 
 <h2 id="step-1-set-up-once-per-computer">Step 1: set up (once per computer)<a class="doc-anchor" href="#step-1-set-up-once-per-computer" aria-label="Link to this section">#</a></h2>
 <p>Everyone needs the same version of Axcenity. If everyone is on the same home or school network, you can skip Tailscale. Otherwise:</p>
+<figure class="doc-figure guide-wide guide-video">
+  <video controls muted playsinline preload="none" poster="videos/collaborate/setup.webp" width="1600" height="900" aria-label="The File menu&#x27;s Set Up Collaborate…, choosing Same network only, then Start Collaborate Session… and its dialog, and Join Collaborate Session…."><source src="videos/collaborate/setup.mp4" type="video/mp4"></video>
+  <figcaption class="doc-caption"><span class="doc-caption-label">Video</span> Setting up, starting and joining from the File menu.</figcaption>
+</figure>
+
 <ol class="guide-steps">
-  <li>Choose <strong>File ▸ Set Up Collaborate…</strong> (or just <strong>Start Collaborate Session…</strong>: the first time, setup comes first). Choose <strong>Set up Tailscale</strong>, or <strong>Same network only</strong>.</li>
+  <li>Choose <strong>File ▸ Set Up Collaborate…</strong> (or just <strong>Start Collaborate Session…</strong>: the first time, setup comes first). Choose <strong>Set up Tailscale</strong>, or <strong>Same network only</strong>.
+    <figure class="doc-figure guide-step"><a href="images/collaborate/steps/setup-menu.webp"><img src="images/collaborate/steps/setup-menu.webp" alt="The File menu open, with File and Set Up Collaborate… circled and numbered." width="1155" height="650" loading="lazy"></a></figure>
+  
+    <figure class="doc-figure guide-step"><a href="images/collaborate/steps/setup-choice.webp"><img src="images/collaborate/steps/setup-choice.webp" alt="The setup window&#x27;s Set up Tailscale and Same network only, circled and numbered." width="880" height="495" loading="lazy"></a></figure>
+    <figure class="doc-figure guide-step"><a href="images/collaborate/steps/ready.webp"><img src="images/collaborate/steps/ready.webp" alt="The Ready window after choosing Same network only, with Done circled." width="880" height="495" loading="lazy"></a></figure>
+  </li>
   <li><strong>Download Tailscale</strong>, run the installer and come back. If it's installed but not running, open the Tailscale app.</li>
   <li><strong>Sign in</strong> with a Google, Microsoft, GitHub or Apple account. Tailscale has no password of its own.</li>
   <li><strong>Checking this computer</strong> shows your Tailscale name and the firewall. If Windows blocks Axcenity, <strong>Allow through the firewall…</strong> fixes it. Then <strong>Continue</strong>.</li>
@@ -71,8 +81,12 @@
 
 <h2 id="step-2-host-a-session">Step 2: host a session<a class="doc-anchor" href="#step-2-host-a-session" aria-label="Link to this section">#</a></h2>
 <ol class="guide-steps">
-  <li>Open your project and choose <strong>File ▸ Start Collaborate Session…</strong>.</li>
-  <li>Name the session, choose whether the invite lets someone <strong>Edit</strong> or <strong>Only look</strong>, and how long it works (1, 7 or 30 days). Choose <strong>Start Session</strong>.</li>
+  <li>Open your project and choose <strong>File ▸ Start Collaborate Session…</strong>.
+    <figure class="doc-figure guide-step"><a href="images/collaborate/steps/start-menu.webp"><img src="images/collaborate/steps/start-menu.webp" alt="The File menu with Start Collaborate Session… circled." width="1043" height="586" loading="lazy"></a></figure>
+  </li>
+  <li>Name the session, choose whether the invite lets someone <strong>Edit</strong> or <strong>Only look</strong>, and how long it works (1, 7 or 30 days). Choose <strong>Start Session</strong>.
+    <figure class="doc-figure guide-step"><a href="images/collaborate/steps/start-dialog.webp"><img src="images/collaborate/steps/start-dialog.webp" alt="The Start Session window, with Only look and Start Session circled and numbered." width="880" height="495" loading="lazy"></a></figure>
+  </li>
   <li><strong>Copy link</strong> and send it by chat or email. Each link works once; make more in the <strong>Collaborate</strong> panel.</li>
   <li>If someone you didn't expect asks to join, a <strong>Someone wants to join</strong> window lets you <strong>Let in</strong> or <strong>Turn away</strong>.</li>
 </ol>
@@ -88,8 +102,12 @@
 <h2 id="step-3-join-a-session">Step 3: join a session<a class="doc-anchor" href="#step-3-join-a-session" aria-label="Link to this section">#</a></h2>
 <ol class="guide-steps">
   <li>If the host uses Tailscale, make sure it's running and signed in on your computer.</li>
-  <li>On the start screen choose <strong>Join…</strong> and paste the link, or in an open editor choose <strong>File ▸ Join Collaborate Session…</strong>. On Windows and Linux, clicking an <code>axcenity://</code> link opens the editor with it filled in.</li>
-  <li>The Join window says whose session it is before anything connects. Join only if you expected the invite.</li>
+  <li>On the start screen choose <strong>Join…</strong> and paste the link, or in an open editor choose <strong>File ▸ Join Collaborate Session…</strong>, which opens the Collaborate panel at <strong>Join a session</strong>. On Windows and Linux, clicking an <code>axcenity://</code> link opens the editor with it filled in.
+    <figure class="doc-figure guide-step"><a href="images/collaborate/steps/join-menu.webp"><img src="images/collaborate/steps/join-menu.webp" alt="The File menu with Join Collaborate Session… circled." width="1096" height="616" loading="lazy"></a></figure>
+    <figure class="doc-figure guide-step"><a href="images/collaborate/steps/join.webp"><img src="images/collaborate/steps/join.webp" alt="The Collaborate panel&#x27;s Join a session section and its Join button, circled and numbered." width="880" height="495" loading="lazy"></a></figure>
+  </li>
+  <li>The Join window says whose session it is before anything connects. Join only if you expected the invite.
+  </li>
   <li>Your editor downloads the project into a folder of its own and opens it. Later joins fetch only what changed.</li>
 </ol>
 
@@ -114,8 +132,12 @@
 <h2 id="keeping-the-project-online">Keeping the project online<a class="doc-anchor" href="#keeping-the-project-online" aria-label="Link to this section">#</a></h2>
 <p>Without a repository, the project lives in the host's folder. Connect one so it waits online for whoever opens it next:</p>
 <ol class="guide-steps">
-  <li>In the Collaborate panel's <strong>Project</strong> section, under <strong>Repository</strong>, choose <strong>Connect a repository…</strong>.</li>
-  <li>Sign in to GitHub (type the code shown at github.com/login/device), then pick a repository, create a new private one, or paste any Git address.</li>
+  <li>In the Collaborate panel's <strong>Project</strong> section, under <strong>Repository</strong>, choose <strong>Connect a repository…</strong>.
+    <figure class="doc-figure guide-step"><a href="images/collaborate/steps/connect.webp"><img src="images/collaborate/steps/connect.webp" alt="Connect a repository… circled in the Collaborate panel." width="880" height="495" loading="lazy"></a></figure>
+  </li>
+  <li>Sign in to GitHub (type the code shown at github.com/login/device), then pick a repository, create a new private one, or paste any Git address.
+    <figure class="doc-figure guide-step"><a href="images/collaborate/steps/github.webp"><img src="images/collaborate/steps/github.webp" alt="The Repository window with GitHub circled." width="880" height="495" loading="lazy"></a></figure>
+  </li>
   <li>If the repository already has files, choose <strong>Upload my version</strong> or <strong>Use the repository's version</strong>. Neither loses anything.</li>
 </ol>
 <p>From then on Axcenity makes <strong>checkpoints</strong> by itself (after saves, when people leave, when the session ends) and uploads each one. The chip in the title bar says <strong>Synced</strong> when it's all up; <strong>History…</strong> lists every checkpoint with <strong>Restore…</strong>. To come back later, use <strong>Rejoin</strong> in the Project section, or open a copy of the repository in Axcenity.</p>
