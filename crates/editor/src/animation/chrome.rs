@@ -26,6 +26,20 @@ impl AnimationStudio {
             && !ctx.egui_wants_keyboard_input()
     }
 
+    /// Whether Delete is the outline's this frame: the mouse is over it, as
+    /// drawn last pass, and nothing is being typed. The Explorer's Delete
+    /// then leaves the selection alone.
+    pub fn outline_has_pointer(&self, ctx: &egui::Context) -> bool {
+        let Some((rect, pass)) = self.outline_drawn else {
+            return false;
+        };
+        ctx.cumulative_pass_nr() <= pass + 1
+            && ctx
+                .input(|input| input.pointer.latest_pos())
+                .is_some_and(|pointer| rect.contains(pointer))
+            && !ctx.egui_wants_keyboard_input()
+    }
+
     /// Whether the transport's keys (Space, the arrows, Home and End) are
     /// the clip's this frame: a clip is open and the mouse is over it, as
     /// drawn last pass, nothing is being typed, no menu is open, and no
@@ -380,6 +394,10 @@ impl AnimationStudio {
     /// Machine's states and its Animations, each of which folds. Returns
     /// where a click went.
     pub(super) fn outline(&mut self, ui: &mut egui::Ui, subject: &Subject) -> Option<Go> {
+        self.outline_drawn = Some((
+            ui.max_rect().intersect(ui.clip_rect()),
+            ui.ctx().cumulative_pass_nr(),
+        ));
         let mut go = None;
         let visuals = ui.visuals().clone();
         let row = |ui: &mut egui::Ui, kind: AnimKind, text: &str, selected: bool| {
@@ -486,6 +504,12 @@ impl AnimationStudio {
         } else {
             &subject.animations[..]
         };
+        // Delete over the outline deletes the open Animation (the row
+        // shown selected), as its menu's Delete does.
+        let delete_key = self.outline_has_pointer(ui.ctx())
+            && ui.input_mut(|input| {
+                crate::shortcuts::consume(input, crate::shortcuts::Action::Delete)
+            });
         for animation in shown {
             if !matches_filter(&animation.name) {
                 continue;
@@ -494,7 +518,15 @@ impl AnimationStudio {
                 && !animation.clip.is_empty()
                 && clip.as_deref() == Some(animation.clip.as_str())
                 && self.from_state.is_none();
+            if open && delete_key {
+                go = Some(Go::DeleteAnimation(animation.id));
+            }
             let response = row(ui, AnimKind::Animation, &animation.name, open);
+            response.context_menu(|ui| {
+                if let Some(asked) = animation_menu(ui, animation) {
+                    go = Some(asked);
+                }
+            });
             if animation.clip.is_empty() {
                 response.on_hover_text("It has no Clip: pick one in Properties");
                 continue;
@@ -516,4 +548,47 @@ impl AnimationStudio {
         }
         go
     }
+}
+
+/// An Animation row's right-click menu: Rename and Duplicate its clip with
+/// it, or Delete it.
+fn animation_menu(ui: &mut egui::Ui, animation: &SubjectAnimation) -> Option<Go> {
+    let mut go = None;
+    let has_clip = !animation.clip.is_empty();
+    if ui
+        .add_enabled(
+            has_clip,
+            egui::Button::new(format!("{} Rename", icons::PENCIL_SIMPLE)),
+        )
+        .on_hover_text("Rename its clip; the Animations and state machines playing it follow")
+        .clicked()
+    {
+        go = Some(Go::RenameClip(animation.clip.clone()));
+        ui.close();
+    }
+    if ui
+        .add_enabled(
+            has_clip,
+            egui::Button::new(format!("{} Duplicate", icons::COPY)),
+        )
+        .on_hover_text("Copy its clip, with an Animation playing the copy")
+        .clicked()
+    {
+        go = Some(Go::DuplicateAnimation(animation.id));
+        ui.close();
+    }
+    if ui
+        .add(
+            egui::Button::new(format!("{} Delete", icons::TRASH))
+                .shortcut_text(crate::shortcuts::Action::Delete.menu_text(ui.ctx())),
+        )
+        .on_hover_text(
+            "Delete the Animation, and its clip if nothing else plays it. Undo puts them back.",
+        )
+        .clicked()
+    {
+        go = Some(Go::DeleteAnimation(animation.id));
+        ui.close();
+    }
+    go
 }

@@ -311,6 +311,25 @@ impl AnimationStudio {
                 }
             }
             Go::Import => actions.push(StudioAction::Import),
+            Go::RenameClip(path) => {
+                self.act(Pick::Rename(path), project, assets, world, output, actions);
+            }
+            Go::DeleteAnimation(animation) => {
+                let clip = world
+                    .get(animation)
+                    .and_then(|i| i.property("Clip"))
+                    .and_then(Value::as_str)
+                    .map(str::to_owned);
+                actions.extend(self.write_all(project, output));
+                if let Some(clip) = clip {
+                    self.close(&clip);
+                }
+                actions.push(StudioAction::DeleteAnimation(animation));
+            }
+            Go::DuplicateAnimation(animation) => {
+                actions.extend(self.write_all(project, output));
+                actions.push(StudioAction::DuplicateAnimation(animation));
+            }
         }
     }
 
