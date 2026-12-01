@@ -232,6 +232,17 @@ pub fn suggestion(finding: &Finding, files: &[String]) -> Option<String> {
         return None;
     }
     let target = finding.target();
+    // Wrong letter case: the file's own spelling (EA04-16).
+    if finding.kind == FindingKind::WrongCase {
+        let lower = target.to_lowercase();
+        let found = files
+            .iter()
+            .find(|file| file.as_str() != target && file.to_lowercase() == lower)?;
+        return Some(match kind {
+            AssetKind::Model => with_pick(&finding.path, found),
+            _ => found.clone(),
+        });
+    }
     let name = file_name(target);
     if name.is_empty() {
         return None;
