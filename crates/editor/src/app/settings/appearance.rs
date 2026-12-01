@@ -395,13 +395,13 @@ pub(super) fn typography_page(ui: &mut egui::Ui, appearance: &mut Appearance) {
             }
         }
 
-        if appearance.ui_font != UiFont::Inter
+        if appearance.ui_font != UiFont::default()
             && ui
                 .button("Reset")
-                .on_hover_text("Switch back to Inter (Default).")
+                .on_hover_text("Switch back to Axcenity Sans (Default).")
                 .clicked()
         {
-            appearance.ui_font = UiFont::Inter;
+            appearance.ui_font = UiFont::default();
         }
     });
 
@@ -479,7 +479,7 @@ pub(super) fn typography_page(ui: &mut egui::Ui, appearance: &mut Appearance) {
                 &appearance.ui_font,
                 UiFont::Custom { path, .. } if path == &removed.path
             ) {
-                appearance.ui_font = UiFont::Inter;
+                appearance.ui_font = UiFont::default();
             }
             if matches!(
                 &appearance.code_font,
