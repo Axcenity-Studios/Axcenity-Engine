@@ -35,6 +35,8 @@ Settings are in `.config/nextest.toml`:
 - A test with a time limit (a frame budget, "within a second") asks `axcenity_core::bench::timing_budget` for it. In a full run it shares the CPUs with hundreds of other tests, so there the limit is ten times looser and only catches a gross slowdown. `cargo nextest run --workspace --profile timing` runs just those tests, one at a time, with their real limits; the platform checks run it as "Time budgets". A new test that calls `timing_budget` goes in that profile's list.
 - The tests of `render` and `player` draw on the GPU, so they're in the `gpu` test group: at most 8 run at once. With dozens of processes sharing the GPU, a test's frames waited so long behind the others' that wgpu gave up on them and panicked (`We timed out while waiting on the last successful submission to complete!`).
 
+Line coverage per crate: `python3 scripts/coverage.py` (with `cargo install cargo-llvm-cov --locked` and `rustup component add llvm-tools-preview`), about once a month. It prints a table for `wiki/Development/Testing-Strategy.md` ("Coverage"), with each crate's floor; a crate under its floor gets a QA ID.
+
 nextest prints a test's output only when it fails, unless you pass `--no-capture`. `cargo test` still works too (add `--no-fail-fast` to run every crate).
 
 Keep single tests short. `axcenity-player`'s `every_example_renders` draws every example on up to four threads sharing one GPU device (15 s one at a time, 5 s now).
