@@ -1,0 +1,42 @@
+# The Axcenity dedicated server as a systemd service (EA07-12): a sample to
+# start from. Copy the binary to /opt/axcenity/axcenity-server and the game
+# (a project folder or a .axgame) to /srv/axcenity/game, then:
+#
+#   sudo useradd --system --home-dir /var/lib/axcenity-server --shell /usr/sbin/nologin axcenity
+#   sudo cp axcenity-server.service /etc/systemd/system/
+#   sudo systemctl enable --now axcenity-server
+#   journalctl -u axcenity-server -f        # its log, one JSON object a line
+#   curl http://127.0.0.1:8080/health       # players, frame p99, uptime
+#
+# `systemctl stop` and `restart` send SIGTERM: players are told "The server
+# is shutting down.", their data is saved, and it exits with 0.
+
+[Unit]
+Description=Axcenity dedicated game server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=axcenity
+ExecStart=/opt/axcenity/axcenity-server /srv/axcenity/game --port 47800 --data /var/lib/axcenity-server --health 8080 --log-format json
+# The certificate and the players' saves.
+StateDirectory=axcenity-server
+Environment=AXCENITY_SAVE_DIR=/var/lib/axcenity-server/saves
+KillSignal=SIGTERM
+TimeoutStopSec=15
+Restart=on-failure
+RestartSec=5
+# It reads its game, writes only its state folder and temp, and needs no
+# more than its own sockets.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+
+[Install]
+WantedBy=multi-user.target
