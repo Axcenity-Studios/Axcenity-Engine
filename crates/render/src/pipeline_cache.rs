@@ -199,7 +199,20 @@ static OPEN: Mutex<Vec<(wgpu::Device, wgpu::PipelineCache)>> = Mutex::new(Vec::n
 
 /// The pipeline cache open for `device`, to pass as a pipeline's `cache`;
 /// `None` when there's none.
+///
+/// wgpu's devices compare by their id in their own instance, so a device
+/// of another instance can equal the one a cache was opened for: a
+/// `TextureRenderer`'s (the editor's thumbnails, tests), each with an
+/// instance of its own and none asking for the cache. Handed that cache,
+/// wgpu panics ("Cannot get non-existent resource PipelineCacheId"), which
+/// failed 5 to 13 of the render crate's tests at random when run together
+/// on Vulkan. Only a device opened with `Features::PIPELINE_CACHE`
+/// ([`with_pipeline_cache`]: the window's or the editor's, one a process)
+/// is given one.
 pub fn of(device: &wgpu::Device) -> Option<wgpu::PipelineCache> {
+    if !device.features().contains(wgpu::Features::PIPELINE_CACHE) {
+        return None;
+    }
     let open = OPEN.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     open.iter()
         .find(|(open, _)| open == device)
