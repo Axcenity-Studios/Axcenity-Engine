@@ -25,6 +25,7 @@ flowchart LR
   M -->|"applied ~0.1 s later"| S[SharedNavMesh]
   S --> AG[Agents::step: paths, steering, perception, behavior trees]
   S --> HU["script::humanoid MoveTo"]
+  S --> PS["gameplay PathService: scripts' Path, Blocked"]
 ```
 
 - Building **reads** the world and never writes. Unanchored parts are not ground (I7), so moving crates don't trigger rebuilds; agents walk through where they lie.
@@ -32,7 +33,7 @@ flowchart LR
 
 ## Integration
 
-Frame steps `agents.step` and `agents.sensed` (Input stage); hosts fire `PlayerSensed`. Agents write only their own body and `Destination`, `Status`, `SeesPlayer`, `HearsPlayer`.
+Frame steps `agents.step` and `agents.sensed` (Input stage); hosts fire `PlayerSensed`. Scripts plan their own routes with `game:GetService("PathService")` (`gameplay/src/path_service.rs`, EA05-09): `CreatePath`, `path:Compute(from, to)`, `GetWaypoints`, `Status`/`Reason`, and `Blocked`/`Unblocked` checked after each rebuild (so at most ~0.6 s after an anchored part moves). Agents write only their own body and `Destination`, `Status`, `SeesPlayer`, `HearsPlayer`.
 
 ## Dependencies
 

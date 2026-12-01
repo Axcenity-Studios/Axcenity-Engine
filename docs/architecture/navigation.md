@@ -48,7 +48,13 @@ A build of a 512-unit terrain at 1-unit cells takes about 50 ms. On S10k (a 440-
 
 Errors (`PathError`): the start isn't on walkable ground, the destination isn't, or they're in different regions ("no walkable route leads there").
 
-Two crate-private helpers serve agents' steering: `walkable_line(a, b)` (the straight line crosses only linked cells, beside edges or not, and a line ending exactly on a cell border counts as ending in the cell it reached) and `find_path_within(from, to, max_cost)` (A* that gives up past a cost, in cells, edge cells costing 3).
+Two helpers serve agents' steering: `walkable_line(a, b)` (public: the straight line crosses only linked cells, beside edges or not, and a line ending exactly on a cell border counts as ending in the cell it reached) and the crate-private `find_path_within(from, to, max_cost)` (A* that gives up past a cost, in cells, edge cells costing 3).
+
+### Paths for scripts
+
+`game:GetService("PathService")` (`gameplay/src/path_service.rs`, engineering audit EA05-09) gives scripts on both sides `find_path` over the game's one mesh (`share_nav_mesh` hands it the `SharedNavMesh`; a runtime without one keeps its own and steps its clock from game time). `PathService:CreatePath()` makes a `Path`; `path:Compute(from, to)` runs at once on the mesh as it stands (built on the first call) and returns `Status`: `"Success"`, or `"NoPath"` with `Reason` `"StartOffMesh"`, `"DestinationOffMesh"` or `"NotConnected"`. `GetWaypoints()` is the corners above, as Vector3s. `PathService:IsReachable(from, to)` is `connected`.
+
+While something holds a computed path, the system's step (after the scripts resume, each frame) refreshes the mesh and, when a rebuilt mesh comes in, checks every stretch with `walkable_line`: `path.Blocked` fires once with the number of the first waypoint that can't be reached (from 1), and `path.Unblocked` when a later mesh opens it again. A mesh comes in at most 0.6 s after an anchored part moves (the 0.5 s look plus 0.1 s apply), so that's how late `Blocked` can be. A path Lua collects is dropped with its handlers at the next step; `path:Destroy()` drops one at once. Nothing is checked, and the mesh isn't looked at, while no computed path is held. There's no `PathfindingService` alias: no older Axcenity name existed.
 
 ## Agents
 
