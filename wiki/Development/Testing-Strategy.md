@@ -57,4 +57,4 @@ nextest runs each test in its own process. Plain `cargo test` runs a crate's tes
 
 ## Known noise
 
-Some tests are flaky under GPU contention (`every_example_renders` occasionally returns a black frame and passes on rerun) and a few editor tests are timing-sensitive under full load. The current list lives in the project memory note on test noise; treat any other failure as caused by your change until shown otherwise. Plan criteria are ticked only when a passing test or an inspected screenshot proves them.
+Some tests are flaky under GPU contention (`every_example_renders` occasionally returns a black frame and passes on rerun) and a few editor tests are timing-sensitive under full load. The current list is `docs/development/known-test-failures.md`, with each test's QA ID, reason and owner (nextest retries the load-only ones); treat any other failure as caused by your change until shown otherwise. Plan criteria are ticked only when a passing test or an inspected screenshot proves them.
