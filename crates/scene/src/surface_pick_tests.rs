@@ -88,9 +88,12 @@ fn a_ray_at_a_known_point_of_the_posed_body_hits_within_a_millimetre() {
     );
     assert!((hit.distance - 0.5).abs() < millimetre);
     assert!(hit.normal.dot(normal) > 0.5, "the skin's own side");
-    // The human base keeps its regions in a map beside the model, not
-    // on its corners: a hit names none.
-    assert_eq!(hit.region, None);
+    // The human base carries its region map on its corners (its second
+    // texture coordinates), so a hit names the region of the corner it
+    // landed on.
+    let regions = &model.primitives[corner.primitive].regions;
+    assert!(!regions.is_empty(), "the base has a region map");
+    assert_eq!(hit.region, regions.get(corner.index).copied());
     // At rest, the hit is the corner as it was built.
     let rest = hit.at_rest(model).unwrap();
     let built = Vec3::from(model.primitives[corner.primitive].positions[corner.index]);

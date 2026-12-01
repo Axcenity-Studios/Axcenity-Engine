@@ -50,6 +50,11 @@ fn position(world: &World, id: InstanceId) -> Vector3 {
 
 #[test]
 fn a_relaunch_carries_the_project_camera_selection_and_unsaved_edits() {
+    // Two editors at once: more than the default test thread's stack holds.
+    super::tests::with_big_stack(relaunch_carries_the_edits);
+}
+
+fn relaunch_carries_the_edits() {
     let folder = copy_of_example("touched", "relaunch-edits");
     let world_file = std::fs::read_to_string(folder.join("world.json")).unwrap();
     let mut app = EditorApp::new(Some(&folder));

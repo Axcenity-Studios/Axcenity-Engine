@@ -274,7 +274,7 @@ fn a_script_cant_take_off_the_underwear_a_body_type_wears() {
     set_parameter(&library, &mut character, "frame", 1.0).unwrap();
     let mut items = worn(&character);
     items.sort();
-    assert_eq!(items, ["axcenity/human-bandeau", BRIEFS]);
+    assert_eq!(items, ["axcenity/human-bralette", "axcenity/human-briefs"]);
 }
 
 #[test]
