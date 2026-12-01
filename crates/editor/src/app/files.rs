@@ -68,7 +68,7 @@ pub(super) fn report_problems(output: &mut Output, project: &Project) {
     }
     if !project.world_loaded {
         output.info(format!(
-            "The Workspace is empty because `{world}` couldn't be loaded; the rest of the \
+            "The World is empty because `{world}` couldn't be loaded; the rest of the \
              project loaded without it. Fix the file (in VS Code, say) and the editor loads it \
              as soon as it's saved. If you save here first, the old file is kept as `{kept}`.",
             world = project::WORLD_FILE,
@@ -383,7 +383,7 @@ impl EditorApp {
                         loading.min_seconds,
                         if loading.wait_for_script {
                             ", until a ClientScript calls \
-                             ReplicatedFirst:RemoveDefaultLoadingScreen()"
+                             LoadFirst:RemoveDefaultLoadingScreen()"
                         } else {
                             ""
                         }

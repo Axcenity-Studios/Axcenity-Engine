@@ -48,7 +48,7 @@ Pages use plain Markdown: headings, paragraphs, bold, `code`, links, lists, numb
 - Every link goes to a page and heading that exist, or to a sample that exists.
 - Every image has descriptive alt text, points to an embedded `.png` under `documentation/`, and decodes cleanly.
 - Every sample a page names opens as a project.
-- Every API name in backticks with a known owner, such as `Part.Touched` or `workspace:Raycast()`, exists in the API. Renaming or removing an API member fails here until the pages say so.
+- Every API name in backticks with a known owner, such as `Part.Touched` or `world:Raycast()`, exists in the API. Renaming or removing an API member fails here until the pages say so.
 - Every Lua code block compiles.
 - The learning path covers every part of the engine the brief asked for.
 - Every page draws in the editor, wide and narrow.
