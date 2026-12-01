@@ -332,7 +332,7 @@ fn clicking_a_button_and_typing_reach_local_scripts() {
     fs::write(
         folder.join("scripts/typed.client.lua"),
         r#"
-local box = Instance.new("TextBox")
+local box = Instance.new("TextInput")
 box.Name = "Name"
 box.Parent = workspace.Menu
 box.FocusLost:Connect(function()

@@ -218,7 +218,7 @@ impl TestGame {
                         .scripts
                         .release_text_box(&mut self.sim.world, text_box);
                 } else {
-                    self.fail("Test.type needs a TextBox".to_owned());
+                    self.fail("Test.type needs a TextInput".to_owned());
                 }
             }
         }
