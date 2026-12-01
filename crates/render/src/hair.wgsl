@@ -319,11 +319,13 @@ fn hair_surface(
     let sheen_roughness = max(roughness, 0.3);
     let reflectance = ambient_specular(vec3<f32>(HAIR_F0), sheen_roughness,
         max(dot(around, v), 1e-4));
+    let lit_around = surroundings(world_position, around, reflect(-v, around), sheen_roughness,
+        environment);
     let ambient = occlusion * data.a * (
         frame.ambient.rgb * (colour + reflectance)
-        + surrounding_diffuse(world_position, around, environment) * colour
+        + lit_around.light * colour
         + traced_reflected(world_position, reflect(-v, around), sheen_roughness, environment,
-            pixel, solid) * reflectance);
+            pixel, solid, lit_around) * reflectance);
     return lit + ambient;
 }
 
