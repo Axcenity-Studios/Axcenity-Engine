@@ -111,6 +111,8 @@ mod character_tests;
 #[cfg(test)]
 mod data_layer_tests;
 #[cfg(test)]
+mod emulate_tests;
+#[cfg(test)]
 mod decode_fuzz_tests;
 #[cfg(test)]
 mod face_sync_tests;
