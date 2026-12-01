@@ -325,7 +325,7 @@ fn place_characters(lua: &Lua, world: &mut World, spawn: Option<&str>) {
             OutputKind::Warning,
             format!(
                 "LoadLevel: the level has nothing called \"{name}\" to spawn at, so characters \
-                 go to a SpawnLocation"
+                 go to a SpawnPoint"
             ),
         );
     }
