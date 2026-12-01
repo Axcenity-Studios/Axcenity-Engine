@@ -248,3 +248,18 @@ The 2026-11-28 runs had Axcenity and Unity at 2560 × 1405 (GNOME's window) and 
 - **Runs**: as above
 - **Metrics**: the frame thread's total and its Ray traced scene section (and its steps in the step-timed run), `ray groups taken whole`, `traced groups`, GPU frame, fps, 1% low, bound
 - **Output**: a before/after table per scene; pass when the section drops in Overgrown and the tour's frame thread, fps and 1% low get no worse than the thresholds (3% median, 5% 1% low)
+
+### R18: new textures read away from the frame (RV1)
+
+- **Asked by**: performance initiative (RV1, from the RT-vs-Unreal benchmark thread's step logs), 2026-12-01; **for**: [README.md](README.md) PI-18
+- **Why**: the "tables" step of the ray traced scene held tour frames 388, 458 and 659 up by up to 112 ms (median 0.135 ms), halving the tour's RT 1% low, and rt-all's first frame took 4,768 ms against 715. Both come from reading a texture met for the first time on the frame's thread: decoding a cooked texture's file (`Image::rgba`), then shrinking its alpha (`shrunk_alpha`) or averaging its color (`average_color`). The branch does both on a thread of their own for a shown renderer and traces the item solid (or mid grey to GI) until they're in.
+- **Commit or branch**: `perf/ray-alpha-async` (record its sha) against main at its merge base
+- **Build**: `cargo build --release -p axcenity-player`
+- **Command**: the benchmark thread's tour run with `rt-shadows-ao` and the `rt-all` first-frame run, each on main and the branch, alternated, three runs each; once more each way with `AXCENITY_RAY_STEP_TIMES=1`
+- **Scene and camera**: Desert Homestead's tour
+- **Resolution**: 2560 × 1440, as `runs/p4-steps-*-2560x1440/`
+- **Graphics settings**: the benchmark thread's `rt-shadows-ao` and `rt-all` configs
+- **Warm-up**: `--bench`'s own
+- **Runs**: as above
+- **Metrics**: 1% low, fps, frame thread median, the "tables" step's max and median, first frame (ms), and how long until holes show on the first leaves met (by eye, or `textures_waiting` back to 0)
+- **Output**: a before/after table; pass when the tables step's max drops below 5 ms, the 1% low recovers, the first frame drops, and median frame time gets no worse than 3%
