@@ -9,8 +9,10 @@
 //!   "profile": "Standard",
 //!   "revision": 3,
 //!   "network": { "budgets": { "chat": { "per_second": 4, "burst": 12 } } },
+//!   "movement": { "teleport_distance": 30, "owned_part_walls": true },
 //!   "enforcement": { "kick_after_flags": 5, "flag_window_seconds": 60 },
 //!   "evidence": { "keep_events": 1000, "retention_days": 14 },
+//!   "events": { "SharedStorage.Shop.Buy": { "args": [{ "type": "string" }] } },
 //!   "rules": { "game.dash": { "enabled": false } }
 //! }
 //! ```
@@ -25,6 +27,7 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
+use crate::authority::EventSchema;
 use crate::event::check_rule_name;
 
 /// The policy file at a project's root.
@@ -37,6 +40,11 @@ pub const MOST_KEPT_EVENTS: usize = 1_000_000;
 pub const MOST_RETENTION_DAYS: u32 = 3650;
 /// The largest budget number: far beyond any link.
 const MOST_BUDGET: f64 = 1e12;
+/// The largest speed or distance in a movement setting, in units (a
+/// second): far beyond any game's.
+const MOST_DISTANCE: f64 = 10_000.0;
+const MOST_PART_SPEED: f64 = 100_000.0;
+const MOST_STRIKES: u32 = 10_000;
 
 /// A starting point for a policy. A developer's own settings always win
 /// over the profile's.
@@ -47,7 +55,8 @@ pub enum Profile {
     /// What the engine did before Shield.
     #[default]
     Standard,
-    /// Standard, and unsecured joins refused (from Phase 3).
+    /// Standard, with owned parts kept out of walls, and unsecured joins
+    /// refused (from Phase 3).
     Enhanced,
     /// Enhanced, and unverified players refused and server-moved
     /// characters required (from Phase 3).
@@ -215,6 +224,72 @@ impl Default for NetworkPolicy {
     }
 }
 
+/// How the server checks where a player's device says its character and
+/// the parts it owns went (Phase 66, MP3b; `net::ownership` and
+/// `net::movement`). A refused move is put back; strikes decide when
+/// refusals flag the player.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct MovementPolicy {
+    /// How much faster than its speed a character may seem to go, for
+    /// packets that arrive bunched together (1 to 4).
+    pub speed_tolerance: f64,
+    /// The furthest a character goes across or up in one update, in
+    /// units; falling doesn't count.
+    pub teleport_distance: f64,
+    /// How fast a part a device owns may go across or up, in units a
+    /// second.
+    pub owned_part_speed: f64,
+    /// Whether an owned part may not go through anchored parts and
+    /// Terrain, as a character may not.
+    pub owned_part_walls: bool,
+    /// Refused moves before the player is flagged.
+    pub strikes: u32,
+    /// Strikes forgiven each second.
+    pub strikes_back_per_second: f64,
+}
+
+impl MovementPolicy {
+    /// The engine's numbers before Shield: a lag spike's round trip of
+    /// refusals (18 at 300 ms) is forgiven, a cheat going twice as fast as
+    /// it may is flagged within seconds.
+    pub const STANDARD: MovementPolicy = MovementPolicy {
+        speed_tolerance: 1.15,
+        teleport_distance: 30.0,
+        owned_part_speed: 400.0,
+        owned_part_walls: false,
+        strikes: 40,
+        strikes_back_per_second: 4.0,
+    };
+}
+
+impl Default for MovementPolicy {
+    fn default() -> Self {
+        MovementPolicy::STANDARD
+    }
+}
+
+/// How claimed hits are judged (Phase 2b): against where the target was
+/// as the shooter's device showed it.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct HitPolicy {
+    /// The furthest back a hit is judged, in seconds: a device further
+    /// behind than this (a round trip of about 0.8 s) has its hits judged
+    /// as if it were this far.
+    pub max_rewind_seconds: f64,
+    /// Units a hit may be from the target's edge: rounding, and the frame
+    /// between two recorded positions.
+    pub tolerance: f64,
+}
+
+impl Default for HitPolicy {
+    fn default() -> Self {
+        HitPolicy {
+            max_rewind_seconds: 0.5,
+            tolerance: 2.0,
+        }
+    }
+}
+
 /// When flags turn into a kick (MP3's rule until Phase 6's policies).
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct EnforcementPolicy {
@@ -278,11 +353,17 @@ pub struct Policy {
     /// recorded on every event (0 when they gave none).
     pub revision: u32,
     pub network: NetworkPolicy,
+    pub movement: MovementPolicy,
+    pub hits: HitPolicy,
     pub enforcement: EnforcementPolicy,
     pub evidence: EvidencePolicy,
     pub requirements: Requirements,
     /// Settings for rules by name; a rule not named is on.
     pub rules: BTreeMap<String, RuleSetting>,
+    /// NetworkEvent and NetworkFunction schemas, by the remote's full
+    /// name (`SharedStorage.Shop.Buy`). One not named is accepted as
+    /// before (Phase 2b).
+    pub events: BTreeMap<String, EventSchema>,
 }
 
 impl Default for Policy {
@@ -333,16 +414,23 @@ impl Policy {
             profile,
             revision: 0,
             network: NetworkPolicy::STANDARD,
+            movement: MovementPolicy::STANDARD,
+            hits: HitPolicy::default(),
             enforcement: EnforcementPolicy::default(),
             evidence: EvidencePolicy::default(),
             requirements: Requirements::default(),
             rules: BTreeMap::new(),
+            events: BTreeMap::new(),
         };
         match profile {
             Profile::Standard | Profile::Custom => {}
             Profile::Basic => policy.enforcement.kick_after_flags = 0,
-            Profile::Enhanced => policy.requirements.secure_connections = true,
+            Profile::Enhanced => {
+                policy.requirements.secure_connections = true;
+                policy.movement.owned_part_walls = true;
+            }
             Profile::Strict => {
+                policy.movement.owned_part_walls = true;
                 policy.requirements = Requirements {
                     secure_connections: true,
                     verified_identity: true,
@@ -391,6 +479,18 @@ impl Policy {
             network: Some(NetworkFile {
                 budgets: Some(budgets),
             }),
+            movement: Some(MovementFile {
+                speed_tolerance: Some(self.movement.speed_tolerance),
+                teleport_distance: Some(self.movement.teleport_distance),
+                owned_part_speed: Some(self.movement.owned_part_speed),
+                owned_part_walls: Some(self.movement.owned_part_walls),
+                strikes: Some(self.movement.strikes),
+                strikes_back_per_second: Some(self.movement.strikes_back_per_second),
+            }),
+            hits: Some(HitFile {
+                max_rewind_seconds: Some(self.hits.max_rewind_seconds),
+                tolerance: Some(self.hits.tolerance),
+            }),
             enforcement: Some(EnforcementFile {
                 kick_after_flags: Some(self.enforcement.kick_after_flags),
                 flag_window_seconds: Some(self.enforcement.flag_window_seconds),
@@ -405,6 +505,15 @@ impl Policy {
                 server_moved_characters: Some(self.requirements.server_moved_characters),
             }),
             rules: Some(self.rules.clone()),
+            events: (!self.events.is_empty()).then(|| {
+                self.events
+                    .iter()
+                    .map(|(path, schema)| {
+                        let value = serde_json::to_value(schema).expect("a schema is plain data");
+                        (path.clone(), value)
+                    })
+                    .collect()
+            }),
         };
         let mut text = serde_json::to_string_pretty(&file).expect("a policy is plain data");
         text.push('\n');
@@ -470,6 +579,21 @@ impl Policy {
                 ));
             }
         }
+        self.validate_movement()?;
+        let rewind = self.hits.max_rewind_seconds;
+        if !(rewind.is_finite() && rewind > 0.0 && rewind <= 2.0) {
+            return Err(invalid(
+                "hits.max_rewind_seconds",
+                format!("must be more than 0 and at most 2, not {rewind}"),
+            ));
+        }
+        let tolerance = self.hits.tolerance;
+        if !(tolerance.is_finite() && (0.0..=100.0).contains(&tolerance)) {
+            return Err(invalid(
+                "hits.tolerance",
+                format!("must be 0 to 100, not {tolerance}"),
+            ));
+        }
         let window = self.enforcement.flag_window_seconds;
         if !(window.is_finite() && window > 0.0 && window <= 86_400.0) {
             return Err(invalid(
@@ -496,7 +620,74 @@ impl Policy {
         for name in self.rules.keys() {
             check_rule_name(name).map_err(|message| invalid(format!("rules.{name}"), message))?;
         }
+        for (path, schema) in &self.events {
+            if path.is_empty() || path.len() > 512 {
+                return Err(invalid(
+                    format!("events.{path}"),
+                    "an event is named by its full name, such as SharedStorage.Shop.Buy",
+                ));
+            }
+            if let Some((field, message)) = schema.invalid() {
+                return Err(invalid(format!("events.{path}.{field}"), message));
+            }
+        }
         Ok(())
+    }
+}
+
+impl Policy {
+    fn validate_movement(&self) -> Result<(), PolicyError> {
+        let movement = &self.movement;
+        let within = |field: &str, value: f64, low: f64, high: f64, low_included: bool| {
+            let above = if low_included {
+                value >= low
+            } else {
+                value > low
+            };
+            if value.is_finite() && above && value <= high {
+                Ok(())
+            } else {
+                let from = if low_included {
+                    format!("at least {low}")
+                } else {
+                    format!("more than {low}")
+                };
+                Err(invalid(
+                    format!("movement.{field}"),
+                    format!("must be {from} and at most {high}, not {value}"),
+                ))
+            }
+        };
+        // Under 1, an honest player's bunched packets would be refused.
+        within("speed_tolerance", movement.speed_tolerance, 1.0, 4.0, true)?;
+        within(
+            "teleport_distance",
+            movement.teleport_distance,
+            0.0,
+            MOST_DISTANCE,
+            false,
+        )?;
+        within(
+            "owned_part_speed",
+            movement.owned_part_speed,
+            0.0,
+            MOST_PART_SPEED,
+            false,
+        )?;
+        within(
+            "strikes",
+            f64::from(movement.strikes),
+            1.0,
+            f64::from(MOST_STRIKES),
+            true,
+        )?;
+        within(
+            "strikes_back_per_second",
+            movement.strikes_back_per_second,
+            0.0,
+            1000.0,
+            false,
+        )
     }
 }
 
@@ -514,6 +705,10 @@ struct PolicyFile {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     network: Option<NetworkFile>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    movement: Option<MovementFile>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    hits: Option<HitFile>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     enforcement: Option<EnforcementFile>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     evidence: Option<EvidenceFile>,
@@ -521,6 +716,9 @@ struct PolicyFile {
     requirements: Option<RequirementsFile>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     rules: Option<BTreeMap<String, RuleSetting>>,
+    /// Read one by one, so an error names the event.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    events: Option<BTreeMap<String, serde_json::Value>>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -528,6 +726,32 @@ struct PolicyFile {
 struct NetworkFile {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     budgets: Option<BTreeMap<String, Budget>>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct MovementFile {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    speed_tolerance: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    teleport_distance: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    owned_part_speed: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    owned_part_walls: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    strikes: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    strikes_back_per_second: Option<f64>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct HitFile {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    max_rewind_seconds: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    tolerance: Option<f64>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -596,6 +820,22 @@ impl PolicyFile {
                 *policy.network.budget_mut(kind) = budget;
             }
         }
+        if let Some(file) = self.movement {
+            let m = &mut policy.movement;
+            m.speed_tolerance = file.speed_tolerance.unwrap_or(m.speed_tolerance);
+            m.teleport_distance = file.teleport_distance.unwrap_or(m.teleport_distance);
+            m.owned_part_speed = file.owned_part_speed.unwrap_or(m.owned_part_speed);
+            m.owned_part_walls = file.owned_part_walls.unwrap_or(m.owned_part_walls);
+            m.strikes = file.strikes.unwrap_or(m.strikes);
+            m.strikes_back_per_second = file
+                .strikes_back_per_second
+                .unwrap_or(m.strikes_back_per_second);
+        }
+        if let Some(hits) = self.hits {
+            let h = &mut policy.hits;
+            h.max_rewind_seconds = hits.max_rewind_seconds.unwrap_or(h.max_rewind_seconds);
+            h.tolerance = hits.tolerance.unwrap_or(h.tolerance);
+        }
         if let Some(enforcement) = self.enforcement {
             if let Some(flags) = enforcement.kick_after_flags {
                 policy.enforcement.kick_after_flags = flags;
@@ -626,6 +866,11 @@ impl PolicyFile {
         }
         if let Some(rules) = self.rules {
             policy.rules = rules;
+        }
+        for (path, value) in self.events.unwrap_or_default() {
+            let schema = serde_json::from_value(value)
+                .map_err(|error| invalid(format!("events.{path}"), error.to_string()))?;
+            policy.events.insert(path, schema);
         }
         policy.validate()?;
         Ok(policy)
