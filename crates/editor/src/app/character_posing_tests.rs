@@ -63,7 +63,7 @@ fn a_characters_model_animates_its_body_whose_bones_turn_key_and_lead_what_it_we
     let (mut app, model, body, worn) = character("character-bones");
     // Selecting the character (or anything standing for it) follows its body.
     assert_eq!(animatable_of(&app.world, model), Some(body));
-    let humanoid = app.world.find_first_child(model, "Humanoid").unwrap();
+    let humanoid = app.world.find_first_child(model, "Avatar").unwrap();
     assert_eq!(animatable_of(&app.world, humanoid), None);
     // A Model that isn't a character is still itself.
     let crate_model = app.world.create(ClassName::Model).unwrap();

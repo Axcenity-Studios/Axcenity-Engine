@@ -38,10 +38,10 @@ Fires once every frame, before physics. The handler gets the game time and the f
 RunService.BeforeRender: Signal
 ```
 
-Fires once every frame just before it's drawn, after the functions bound with `BindToRenderStep`. The handler gets the frame's length in seconds. LocalScripts only. LocalScripts only.
+Fires once every frame just before it's drawn, after the functions bound with `BindToRenderStep`. The handler gets the frame's length in seconds. ClientScripts only. ClientScripts only.
 
 ```lua
--- In a LocalScript: runs before each frame is drawn.
+-- In a ClientScript: runs before each frame is drawn.
 local RunService = game:GetService("RunService")
 RunService.BeforeRender:Connect(function(deltaTime)
 	world.Compass.Orientation += Vector3.new(0, 90 * deltaTime, 0)
@@ -56,7 +56,7 @@ end)
 RunService:BindToRenderStep(name: string, priority: number, callback: (number) -> ()): ()
 ```
 
-Runs `callback` with the frame's length every frame just before it's drawn, in `priority` order with the others bound (lowest first; `Enum.RenderPriority.Camera.Value` is 200). Binding a name again replaces it. LocalScripts only. LocalScripts only.
+Runs `callback` with the frame's length every frame just before it's drawn, in `priority` order with the others bound (lowest first; `Enum.RenderPriority.Camera.Value` is 200). Binding a name again replaces it. ClientScripts only. ClientScripts only.
 
 #### UnbindFromRenderStep
 
@@ -64,7 +64,7 @@ Runs `callback` with the frame's length every frame just before it's drawn, in `
 RunService:UnbindFromRenderStep(name: string): ()
 ```
 
-Stops what was bound as `name`. LocalScripts only. LocalScripts only.
+Stops what was bound as `name`. ClientScripts only. ClientScripts only.
 
 #### IsServer
 
@@ -89,7 +89,7 @@ end
 RunService:IsClient(): boolean
 ```
 
-Whether this is a LocalScript, on the player's side.
+Whether this is a ClientScript, on the player's side.
 
 #### IsEditor
 
