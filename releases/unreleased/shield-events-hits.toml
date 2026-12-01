@@ -3,4 +3,4 @@ subsystem = "networking"
 title = "Axcenity Shield: network event schemas and cooldowns, and lag-compensated hit checks"
 details = "A game's `shield.json` can say what each NetworkEvent and NetworkFunction takes: argument types, number ranges, string lengths and allowed words, Instance classes, and a cooldown. A modified client's \"buy for 0\" or \"damage 9999\" then never reaches your Scripts, a refused NetworkFunction call errors on the device instead of hanging, and the player is flagged. Events without a schema behave as before. The server can also judge a hit a player claims against where the target was on that player's screen, allowing for their lag up to a limit, and refuses hits where the target never was."
 features = ["networking.multiplayer", "networking.lag-compensation"]
-prs = []
+prs = [686]
