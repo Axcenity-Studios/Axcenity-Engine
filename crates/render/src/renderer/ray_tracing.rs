@@ -1673,7 +1673,14 @@ pub(super) fn prepare_scene(
     scene.prepare(
         (device, queue),
         encoder,
-        (frame, camera, reach, surfaces, clock, in_background),
+        (
+            frame,
+            camera,
+            reach,
+            surfaces,
+            clock,
+            in_background && super::texture_jobs::jobs_on(),
+        ),
         draws,
         |key| gpu_mesh_in(meshes, custom_meshes, key),
         steps,
