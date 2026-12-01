@@ -662,7 +662,7 @@ fn to_remote(
 fn cannot_send(lua: &Lua, method: &str, value: &Value) -> mlua::Error {
     mlua::Error::runtime(format!(
         "{method} can't send a {}; send numbers, strings, booleans, tables, Vector3s, \
-         Color3s, enum items or Instances",
+         Colors, enum items or Instances",
         type_name(lua, value)
     ))
 }
