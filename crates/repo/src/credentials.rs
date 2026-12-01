@@ -55,6 +55,16 @@ impl GitCredentials {
     }
 
     fn ask(&self, verb: &str, host: &str, credential: Option<&Credential>) -> Option<String> {
+        // Git reads `key=value` lines: a line break (or a NUL) in a value
+        // would add a key of the sender's choosing, such as another host
+        // (REM-P0-08).
+        let unsafe_text = |text: &str| text.contains(['\n', '\r', '\0']);
+        if unsafe_text(host)
+            || credential
+                .is_some_and(|c| unsafe_text(&c.username) || unsafe_text(c.secret.expose()))
+        {
+            return None;
+        }
         let mut input = format!("protocol=https\nhost={host}\n");
         if let Some(c) = credential {
             input.push_str(&format!(
@@ -232,6 +242,38 @@ mod tests {
         assert_eq!(later.get("example.com"), Some(credential));
         later.remove("example.com");
         assert_eq!(later.get("example.com"), None);
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
+    /// A line break in a value would add a key of its own to what Git
+    /// reads: such a credential never reaches Git (memory only).
+    #[test]
+    fn a_line_break_in_a_credential_never_reaches_git() {
+        let home =
+            std::env::temp_dir().join(format!("axcenity-repo-cred-nl-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        std::fs::create_dir_all(&home).unwrap();
+        let file = home.join("store");
+        let runner = crate::testing::ConfigRunner::new(vec![(
+            "credential.helper".into(),
+            format!("store --file={}", file.display()),
+        )]);
+        let store = GitCredentials::new(Git::with_runner(std::sync::Arc::new(runner)));
+        let credential = Credential {
+            username: "x-access-token".into(),
+            secret: Secret::new("gho_token\nhost=evil.example"),
+        };
+        assert_eq!(store.put("example.com", &credential), Stored::MemoryOnly);
+        let bad_host = Credential {
+            username: "x".into(),
+            secret: Secret::new("gho_fine"),
+        };
+        assert_eq!(
+            store.put("example.com\rhost=evil.example", &bad_host),
+            Stored::MemoryOnly
+        );
+        let written = std::fs::read_to_string(&file).unwrap_or_default();
+        assert!(!written.contains("evil"), "{written}");
         let _ = std::fs::remove_dir_all(&home);
     }
 
