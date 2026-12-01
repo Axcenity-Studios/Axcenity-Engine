@@ -59,7 +59,14 @@ Kept, because they are plain words most engines use and renaming them would touc
 ## Migration
 
 1. **Aliases.** Each old name keeps working: `Instance.new("ScreenGui")`, `game:GetService("ReplicatedStorage")`, `workspace` and `CFrame.new` resolve to the new names. The definitions mark them `@deprecated`, so autocomplete shows the new name. Only what a script reads back gives the new name: `ClassName`, `typeof` and messages, so a check such as `typeof(x) == "CFrame"` needs the new name.
-2. **Project upgrade.** Opening a project rewrites old class names in its world files through the existing format upgrade (with a backup), and **Update scripts** rewrites old names in the project's Lua and Blocks.
+2. **Project upgrade.** World, level and prefab files, save slots, replays and version snapshots read old class, member and value type names through the aliases, so no format upgrade is needed; the next save writes the names now. **Edit ▸ Update Scripts…** rewrites old names in the project's Lua and block scripts (`core::renames::update_lua`, `project::plan_script_update_of`, `app/update_scripts.rs`). It changes a name only where the code shows what it means:
+   - globals (`workspace`, `CFrame`, `Color3`, `UDim2`), unless the script declares the old or new name itself, which it lists as kept;
+   - class and value type names in type annotations;
+   - members (`.CFrame`, `.BackgroundColor3`), `RunService` events reached from `RunService`, and services reached from `game`;
+   - the string passed to `GetService`, `Instance.new`, `IsA`, the `…OfClass` and `…WhichIsA` lookups, `GetPropertyChangedSignal`, and `.ClassName ==` or `typeof(…) ==` comparisons;
+   - the children the engine made with old names (`Humanoid`, a `leaderstats` folder) in `FindFirstChild`, `WaitForChild` and member access.
+
+   In block scripts it changes block code, Luau type fields, `class`, `property`, `method` and `event` fields, and object paths. Comments and other text stay as they are. It asks first, listing each script's renames, and is one undo step.
 3. **Content.** Samples, templates, Blocks, the API reference, the Learn guides and the wiki move to the new names in the same stack of pull requests.
 4. The aliases stay until Paul decides to drop them.
 
