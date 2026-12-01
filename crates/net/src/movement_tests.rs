@@ -250,3 +250,90 @@ fn an_owned_part_may_go_as_fast_as_physics_takes_it_but_not_faster() {
         .count();
     assert!(flags >= 1, "{flags}");
 }
+
+/// The spawn arena with a VehicleSeat 90 units away, a Seat beside the
+/// spawn and a `Disabled` Seat beside it too (EA07-4).
+fn seats_arena() -> World {
+    let mut world = spawn_arena();
+    for (class, name, at, disabled) in [
+        (
+            ClassName::VehicleSeat,
+            "Far",
+            Vector3::new(90.0, 1.5, 0.0),
+            false,
+        ),
+        (ClassName::Seat, "Near", Vector3::new(4.0, 1.5, 4.0), false),
+        (ClassName::Seat, "Off", Vector3::new(-4.0, 1.5, 4.0), true),
+    ] {
+        let seat = world.create(class).unwrap();
+        world.set_name(seat, name).unwrap();
+        world.set_parent(seat, Some(world.workspace())).unwrap();
+        for (property, value) in [
+            ("Position", Value::Vector3(at)),
+            ("Size", Value::Vector3(Vector3::new(2.0, 1.0, 2.0))),
+            ("Anchored", Value::Bool(true)),
+            ("Disabled", Value::Bool(disabled)),
+        ] {
+            world.set_property(seat, property, value).unwrap();
+        }
+    }
+    world
+}
+
+#[test]
+fn a_seat_claimed_out_of_reach_or_disabled_is_refused_and_flagged() {
+    let (mut server, _players) = game_in(seats_arena, 1, Duration::ZERO);
+    let world = &mut server.world;
+    let player = world
+        .get(world.players())
+        .unwrap()
+        .children()
+        .iter()
+        .copied()
+        .find(|&id| world.get(id).unwrap().class() == ClassName::Player)
+        .unwrap();
+    let character = crate::ownership::character_of(world, player).unwrap();
+    let controller = crate::ownership::controller_of(world, character).unwrap();
+    let seat = |world: &World, name: &str| world.find_first_child(world.workspace(), name).unwrap();
+    let (far, near, off) = (seat(world, "Far"), seat(world, "Near"), seat(world, "Off"));
+    let occupant = |world: &World, seat: InstanceId| {
+        world
+            .get(seat)
+            .unwrap()
+            .property("Occupant")
+            .and_then(Value::as_instance)
+    };
+    let assets = Assets::default();
+    let assemblies = BTreeSet::new();
+    let sender = Sender {
+        player,
+        assemblies: &assemblies,
+        characters: &[],
+    };
+    let mut check = CharacterCheck::default();
+    let mut claim = |world: &mut World, seat: Option<InstanceId>, now: f64| {
+        let owned = Owned {
+            seat: seat.map(InstanceId::to_bits),
+            ..Owned::default()
+        };
+        check.receive(world, &assets, &sender, &owned, now)
+    };
+
+    // The car across the map: refused, and flagged at once.
+    assert_eq!(
+        claim(world, Some(far), 1.0),
+        Some(crate::movement::SEAT_REFUSED)
+    );
+    assert_eq!(occupant(world, far), None, "no car for the cheat");
+    // A disabled seat beside it: refused too.
+    assert_eq!(
+        claim(world, Some(off), 3.0),
+        Some(crate::movement::SEAT_REFUSED)
+    );
+    assert_eq!(occupant(world, off), None);
+    // The seat beside it: taken, and left again.
+    assert_eq!(claim(world, Some(near), 5.0), None);
+    assert_eq!(occupant(world, near), Some(controller));
+    assert_eq!(claim(world, None, 6.0), None);
+    assert_eq!(occupant(world, near), None);
+}
