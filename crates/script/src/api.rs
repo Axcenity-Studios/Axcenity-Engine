@@ -23,9 +23,9 @@ pub fn install(lua: &Lua, env: &Table, ids: ScriptIds) -> mlua::Result<()> {
     env.raw_set("Instance", instance_library(lua)?)?;
     env.raw_set("Vector3", vector3_library(lua)?)?;
     env.raw_set("Vector2", vector2_library(lua)?)?;
-    env.raw_set("Color3", color3_library(lua)?)?;
-    env.raw_set("UDim2", udim2_library(lua)?)?;
-    env.raw_set("CFrame", crate::cframe::library(lua)?)?;
+    env.raw_set("Color", color3_library(lua)?)?;
+    env.raw_set("Span2", udim2_library(lua)?)?;
+    env.raw_set("Transform", crate::cframe::library(lua)?)?;
     env.raw_set("PhysicalProperties", crate::physical::library(lua)?)?;
     env.raw_set(
         "NumberSequence",
@@ -154,7 +154,7 @@ fn color3_library(lua: &Lua) -> mlua::Result<Table> {
             let channels = [r, g, b].map(|channel| channel.unwrap_or(0.0));
             if channels.iter().any(|c| !(0.0..=1.0).contains(c)) {
                 return Err(mlua::Error::runtime(
-                    "Color3.new takes numbers from 0 to 1; for 0 to 255, use Color3.fromRGB",
+                    "Color.new takes numbers from 0 to 1; for 0 to 255, use Color.fromRGB",
                 ));
             }
             let [r, g, b] = channels.map(|c| c as f32);
@@ -167,7 +167,7 @@ fn color3_library(lua: &Lua) -> mlua::Result<Table> {
             let channels = [r, g, b].map(|channel| channel.unwrap_or(0.0));
             if channels.iter().any(|c| !(0.0..=255.0).contains(c)) {
                 return Err(mlua::Error::runtime(
-                    "Color3.fromRGB takes numbers from 0 to 255",
+                    "Color.fromRGB takes numbers from 0 to 255",
                 ));
             }
             let [r, g, b] = channels.map(|c| (c / 255.0) as f32);
@@ -185,7 +185,7 @@ fn color3_library(lua: &Lua) -> mlua::Result<Table> {
         lua.create_function(|_, hex: String| {
             LuaColor3::from_hex(&hex).ok_or_else(|| {
                 mlua::Error::runtime(format!(
-                    "Color3.fromHex takes six hex digits such as \"#ff8000\" (or three, such as \"#f80\"), not \"{hex}\""
+                    "Color.fromHex takes six hex digits such as \"#ff8000\" (or three, such as \"#f80\"), not \"{hex}\""
                 ))
             })
         })?,
