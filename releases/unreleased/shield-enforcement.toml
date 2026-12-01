@@ -1,0 +1,6 @@
+category = "feature"
+subsystem = "networking"
+title = "Axcenity Shield: warnings, restrictions and bans"
+details = "A game's `shield.json` can now give enforcement a ladder of steps (`enforcement.steps`): warn a player in their chat, restrict their movement or their remote calls for a while, kick them, or ban them for some days or for good, each taken at a number of flags (of one category, if it says) or a risk score. Enhanced warns at two flags, and Strict also bans for a day at a high risk score. Standard, Basic and Custom without steps behave exactly as before. A ban needs a proved identity (a key or Steam), and a ban for good needs sure evidence from two different checks; otherwise Shield kicks instead. `most_actions_per_minute` caps how many actions it takes, and `dry_run` (or `axcenity-server --shield-dry-run`) logs what it would have done without doing it. The dedicated server keeps bans in `shield-bans.json` beside the game's saves, refuses banned players and address ranges at the door with why, and has console commands `ban`, `unban`, `bans` and `history`. A lifted ban is kept with who lifted it and why, and every action is recorded as evidence."
+features = ["networking.multiplayer", "networking.dedicated-server"]
+prs = [693]

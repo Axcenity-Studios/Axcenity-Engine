@@ -216,6 +216,22 @@ pub const ENGINE_RULES: &[EngineRule] = &[
         Category::Shield,
         "what carried over a rejoin",
     ),
+    // Enforcement (Phase 6).
+    rule(
+        "shield.action",
+        Category::Shield,
+        "a warning, restriction, kick or ban, and a ban lifted",
+    ),
+    rule(
+        "shield.action-cap",
+        Category::Shield,
+        "actions held back past most_actions_per_minute",
+    ),
+    rule(
+        "shield.join.banned",
+        Category::Identity,
+        "a join by a banned player or address",
+    ),
 ];
 
 /// The engine's rule named `name`, if it is one.

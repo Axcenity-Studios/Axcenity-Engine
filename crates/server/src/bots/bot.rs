@@ -41,6 +41,9 @@ pub struct BotSettings {
     pub relay: Option<String>,
     /// Joining by code tries a direct path first (`--no-punch` doesn't).
     pub punch: bool,
+    /// Where the bots keep their player key, so another run proves the
+    /// same UserIds (`--key-folder`, Shield Phase 6's ban tests).
+    pub key_folder: Option<std::path::PathBuf>,
 }
 
 /// Pixels of mouse look that turn a character half round: the controllers
@@ -210,6 +213,9 @@ impl Bot {
             network.set_client_scripts(client_scripts(&world, &project.scripts));
         }
         network.set_join_name(format!("Bot{}", index + 1));
+        if settings.key_folder.is_some() {
+            network.set_data_folder(settings.key_folder.clone());
+        }
         network.set_relay(settings.relay.clone());
         network.set_punching(settings.punch);
         network

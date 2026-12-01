@@ -556,3 +556,119 @@ fn a_recorded_match_shows_what_a_stricter_shield_json_would_have_refused() {
     let _ = std::fs::remove_dir_all(&folder);
     let _ = std::fs::remove_dir_all(&saves);
 }
+
+/// Shield Phase 6: a game's enforcement ladder warns a bot that forges
+/// gains and copies, then bans it; its rejoin is refused with why, the
+/// ban is on file across a restart, the console lists it, shows the
+/// player's history and lifts it with a reason, and two honest players
+/// play on untouched.
+#[test]
+fn a_forger_is_warned_then_banned_its_rejoin_refused_and_the_ban_kept_across_a_restart() {
+    let folder = scratch("shield-bans");
+    let game = folder.join("spawn");
+    copy_folder(std::path::Path::new(&example("spawn")), &game);
+    std::fs::write(game.join("scripts/shop.server.lua"), TRUSTING_SHOP).unwrap();
+    std::fs::write(
+        game.join("shield.json"),
+        r#"{ "format_version": 1,
+            "ledger": {
+                "currencies": { "Coins": { "max_gain_per_minute": 120 } },
+                "item_id_attribute": "Serial"
+            },
+            "enforcement": { "kick_after_flags": 0, "steps": [
+                { "flags": 2, "action": "warn", "message": "Stop forging coins." },
+                { "flags": 4, "action": "ban", "days": 1 }
+            ] } }"#,
+    )
+    .unwrap();
+    let game = game.to_str().unwrap();
+    let saves = fresh_saves();
+    let env = [("AXCENITY_SAVE_DIR", saves.as_path())];
+    let mut server = server_with(game, 0, &[], &env);
+    server.wait_for("Shield: no bans in force", 10);
+    let honest_report = folder.join("honest.jsonl");
+    let honest = bots(
+        game,
+        server.port,
+        &honest_report,
+        &["--count", "2", "--seconds", "20", "--user-id", "9700"],
+    );
+    // Its key is kept, so a later run is the same player.
+    let keys = folder.join("keys");
+    let keys = keys.to_str().unwrap();
+    let cheat_report = folder.join("rejoiner.jsonl");
+    let rejoiner = bots(
+        game,
+        server.port,
+        &cheat_report,
+        &[
+            "--cheat",
+            "rejoin",
+            "--count",
+            "1",
+            "--seconds",
+            "18",
+            "--user-id",
+            "9800",
+            "--key-folder",
+            keys,
+        ],
+    );
+    server.wait_for_all(&["Shield warned Bot1", "Shield banned Bot1"], 40);
+    let (_, summary) = finish(rejoiner, &cheat_report);
+    let ended = summary["ended"].as_object().unwrap();
+    assert!(ended.keys().any(|why| why.contains("banned")), "{summary}");
+    // Back with the same key: refused at the door, with why.
+    let again_report = folder.join("again.jsonl");
+    let again = bots(
+        game,
+        server.port,
+        &again_report,
+        &[
+            "--count",
+            "1",
+            "--seconds",
+            "5",
+            "--user-id",
+            "9800",
+            "--key-folder",
+            keys,
+        ],
+    );
+    server.wait_for_all(&["Refused Bot1", "banned (ban 1)"], 20);
+    let (_, summary) = finish(again, &again_report);
+    assert_eq!(summary["joined"], 0, "{summary}");
+    let ended = summary["ended"].as_object().unwrap();
+    assert!(
+        ended.keys().any(|why| why.contains("You're banned")),
+        "{summary}"
+    );
+    let (ok, summary) = finish(honest, &honest_report);
+    assert!(ok, "{summary}");
+    assert_eq!(summary["connected"], 2, "{summary}");
+    assert_eq!(
+        summary["ended"].as_object().map(|e| e.len()),
+        Some(0),
+        "{summary}"
+    );
+    let mut input = server.process.0.stdin.take().unwrap();
+    writeln!(input, "bans").unwrap();
+    writeln!(input, "history 9800").unwrap();
+    server.wait_for_all(&["Ban 1:", "UserId 9800", "1 ban(s)"], 10);
+    writeln!(input, "quit").unwrap();
+    let _ = server.process.0.wait();
+    // The ban file is beside the saves, and a restarted server reads it.
+    let files = files_in(&saves, &|name| name == axcenity_net::shield::BAN_FILE);
+    assert_eq!(files.len(), 1, "{files:?}");
+    let mut server = server_with(game, 0, &[], &env);
+    server.wait_for("Shield: 1 ban in force", 10);
+    let mut input = server.process.0.stdin.take().unwrap();
+    writeln!(input, "unban 1").unwrap();
+    server.wait_for("needs a reason", 10);
+    writeln!(input, "unban 1 checked the evidence: a test bot").unwrap();
+    server.wait_for("Lifted ban 1", 10);
+    writeln!(input, "bans").unwrap();
+    server.wait_for("No bans in force", 10);
+    let _ = std::fs::remove_dir_all(&folder);
+    let _ = std::fs::remove_dir_all(&saves);
+}
