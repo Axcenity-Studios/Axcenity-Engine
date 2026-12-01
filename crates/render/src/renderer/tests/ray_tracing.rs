@@ -482,6 +482,47 @@ mod path_traced {
         );
     }
 
+    /// Plants swaying in the wind stand still in the view (it holds the
+    /// clock), so its paths add up over a forest: before 2026-12-01 each
+    /// frame bent them again, which started the sums again, and Overgrown
+    /// Street's forest stayed one path of speckles after 1,024 frames.
+    #[test]
+    fn paths_add_up_over_plants_swaying_in_the_wind() {
+        let Some((device, queue)) = ray_test_device() else {
+            return skipped();
+        };
+        let mut renderer = TextureRenderer::new(&device, &queue, 32, 32);
+        renderer.set_debug_view(Some(DebugView::PathTraced));
+        let pole = DrawItem {
+            transform: Mat4::from_scale_rotation_translation(
+                Vec3::new(2.0, 8.0, 2.0),
+                glam::Quat::IDENTITY,
+                Vec3::new(0.0, 4.0, -12.0),
+            ),
+            sway: Some(crate::Sway {
+                base: 0.0,
+                height: 8.0,
+                strength: 1.0,
+                flutter: 0.5,
+            }),
+            ..item(Shape::Block, Vec3::ZERO, 1.0)
+        };
+        let mut list = list_of(vec![pole]);
+        list.wind = Vec3::new(30.0, 0.0, 0.0);
+        for frame in 0..12 {
+            list.time = frame as f32 / 30.0;
+            renderer.render(&list).unwrap();
+        }
+        let stats = renderer.stats().ray_tracing;
+        assert_eq!(stats.bent, 1, "{stats:?}");
+        // A few frames while every bent copy catches up with the held clock.
+        assert!(stats.path_traced_paths >= 8, "{stats:?}");
+        // Something that really moves still starts it again.
+        list.items[0].transform.w_axis.x += 1.0;
+        renderer.render(&list).unwrap();
+        assert!(renderer.stats().ray_tracing.path_traced_paths <= 1);
+    }
+
     #[test]
     fn the_view_shades_by_each_surfaces_own_normals() {
         let Some((device, queue)) = ray_test_device() else {
@@ -2120,6 +2161,49 @@ mod global_illumination {
         // An opaque picture is averaged as it was.
         let opaque = average_color(&[0, 0, 0, 255, 255, 255, 255, 255]);
         assert!((opaque[0] - 0.5).abs() < 1e-4, "{opaque:?}");
+    }
+
+    /// Rays find a terrain's ground in its layers' colors, by how much of
+    /// it each covers, not a material's default grey: a forest floor of
+    /// brown leaf litter bounces brown light (Overgrown Street, 2026-12-01).
+    #[test]
+    fn rays_find_a_terrain_in_its_layers_colors() {
+        use crate::renderer::ray_tracing::surface_of;
+        use crate::renderer::tests::Weights;
+        let layer = |color: [f32; 3]| crate::TerrainLayer {
+            color,
+            ..crate::renderer::terrain::tests::layer()
+        };
+        let terrain = |weights: [u8; 4]| crate::Material {
+            terrain: Some(crate::TerrainSurface {
+                layers: std::sync::Arc::new(crate::TerrainLayers {
+                    id: 5,
+                    key: 5,
+                    layers: vec![layer([0.4, 0.25, 0.1]), layer([0.2, 0.5, 0.1])],
+                    view: crate::TerrainView::Shaded,
+                    height_range: [0.0, 1.0],
+                    grid_origin: [0.0, 0.0],
+                    grid_cell: [1.0, 1.0],
+                }),
+                weights: [
+                    std::sync::Arc::new(Weights(u64::from(weights[0]) + 900, weights)),
+                    std::sync::Arc::new(Weights(899, [0; 4])),
+                ],
+            }),
+            ..crate::Material::default()
+        };
+        let mut averages = Default::default();
+        let litter = linear_color([0.4, 0.25, 0.1]);
+        let moss = linear_color([0.2, 0.5, 0.1]);
+        let found = |weights, averages: &mut crate::renderer::ray_tracing::TextureAverages| {
+            Vec3::from_slice(&surface_of(&terrain(weights), averages)[0][..3])
+        };
+        assert!(found([255, 0, 0, 0], &mut averages).abs_diff_eq(litter, 1e-3));
+        let half = found([127, 128, 0, 0], &mut averages);
+        assert!(half.abs_diff_eq((litter + moss) * 0.5, 2e-3), "{half}");
+        // No weight anywhere: the material's own color, as before.
+        let none = found([0; 4], &mut averages);
+        assert!(none.abs_diff_eq(linear_color([0.64; 3]), 1e-3), "{none}");
     }
 
     /// The yard with no light probe volume, seen from `camera`, with a

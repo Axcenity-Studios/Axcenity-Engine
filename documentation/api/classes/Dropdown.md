@@ -33,7 +33,7 @@ The CSS identifier used to style this UI Instance.
 #### Position
 
 ```luau
-Dropdown.Position: UDim2
+Dropdown.Position: Span2
 ```
 
 The top-left position relative to the parent, in scale and pixel offsets.
@@ -41,15 +41,15 @@ The top-left position relative to the parent, in scale and pixel offsets.
 #### Size
 
 ```luau
-Dropdown.Size: UDim2
+Dropdown.Size: Span2
 ```
 
 The size relative to the parent, in scale and pixel offsets.
 
-#### BackgroundColor3
+#### BackgroundColor
 
 ```luau
-Dropdown.BackgroundColor3: Color3
+Dropdown.BackgroundColor: Color
 ```
 
 The background color behind its parts.
@@ -126,10 +126,10 @@ Dropdown.Placeholder: string
 
 Shown faintly while nothing is chosen.
 
-#### TextColor3
+#### TextColor
 
 ```luau
-Dropdown.TextColor3: Color3
+Dropdown.TextColor: Color
 ```
 
 The color of the chosen option's text, unless CSS `color` sets it.
@@ -206,7 +206,7 @@ Fires each time Value changes, from the pointer or a script, with the new Value.
 Dropdown.MouseEnter: Signal
 ```
 
-Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; LocalScripts only.
+Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; ClientScripts only.
 
 #### MouseLeave
 
@@ -214,5 +214,5 @@ Fires when the pointer comes onto this element: the topmost visible, interactabl
 Dropdown.MouseLeave: Signal
 ```
 
-Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; LocalScripts only.
+Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; ClientScripts only.
 

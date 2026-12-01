@@ -321,11 +321,11 @@ pub(crate) fn set_material_value(
         }
         (ValueKind::Number { min, max, .. }, MaterialValue::Colour(_)) => {
             return Err(format!(
-                "`{name}` takes a number from {min} to {max}, not a Color3"
+                "`{name}` takes a number from {min} to {max}, not a Color"
             ));
         }
         (ValueKind::Colour { .. }, MaterialValue::Number(_)) => {
-            return Err(format!("`{name}` takes a Color3, not a number"));
+            return Err(format!("`{name}` takes a Color, not a number"));
         }
         (ValueKind::Colour { .. }, MaterialValue::Colour(_)) => {}
     }
@@ -342,7 +342,7 @@ fn check_description(world: &World, id: InstanceId, call: &str) -> mlua::Result<
     match world.get(id).map(|instance| instance.class()) {
         Some(ClassName::HumanoidDescription) => Ok(()),
         Some(class) => Err(mlua::Error::runtime(format!(
-            "{call} needs a HumanoidDescription, not a {class}"
+            "{call} needs an AvatarLook, not a {class}"
         ))),
         None => Err(destroyed()),
     }
@@ -356,9 +356,7 @@ fn held_by(lua: &Lua, id: InstanceId, call: &str) -> mlua::Result<(Arc<Library>,
     let world = world(lua)?;
     check_description(&world, id, call)?;
     let held = description::description_of(&world, id, &library).map_err(|why| {
-        mlua::Error::runtime(format!(
-            "{call} can't read the HumanoidDescription's Data: {why}"
-        ))
+        mlua::Error::runtime(format!("{call} can't read the AvatarLook's Data: {why}"))
     })?;
     Ok((library, held))
 }
@@ -405,7 +403,7 @@ fn number_arg(lua: &Lua, value: &mlua::Value, call: &str, what: &str) -> mlua::R
 fn description_arg(lua: &Lua, value: &mlua::Value, call: &str) -> mlua::Result<InstanceId> {
     let Ok(given) = LuaInstance::from_lua(value.clone(), lua) else {
         return Err(mlua::Error::runtime(format!(
-            "{call} needs a HumanoidDescription, not {}",
+            "{call} needs an AvatarLook, not {}",
             type_name(lua, value)
         )));
     };
@@ -432,7 +430,7 @@ fn material_value_arg(lua: &Lua, value: &mlua::Value, call: &str) -> mlua::Resul
             number_arg(lua, value, call, "value").map(|number| MaterialValue::Number(number as f32))
         }
         other => Err(mlua::Error::runtime(format!(
-            "{call}'s value must be a number or a Color3, not {}",
+            "{call}'s value must be a number or a Color, not {}",
             type_name(lua, other)
         ))),
     }
@@ -543,7 +541,7 @@ fn methods(lua: &Lua) -> mlua::Result<Vec<(ClassName, &'static str, Function)>> 
                     .filter(|_| humanoid.class() == ClassName::Humanoid)
                     .ok_or_else(|| {
                         mlua::Error::runtime(format!(
-                            "{call} needs the Humanoid to be in a character's Model"
+                            "{call} needs the Avatar to be in a character's Model"
                         ))
                     })?
             };
@@ -567,7 +565,7 @@ fn methods(lua: &Lua) -> mlua::Result<Vec<(ClassName, &'static str, Function)>> 
         Ok(Some(LuaInstance(copy)))
     })?;
     let create_model = lua.create_function(|lua, (_, given): (LuaInstance, mlua::Value)| {
-        let call = "CreateHumanoidModelFromDescription(description)";
+        let call = "CreateAvatarFromLook(description)";
         let given = description_arg(lua, &given, call)?;
         let (_, description) = held_by(lua, given, call)?;
         let template = {
@@ -620,10 +618,6 @@ fn methods(lua: &Lua) -> mlua::Result<Vec<(ClassName, &'static str, Function)>> 
         ),
         (ClassName::Humanoid, "ApplyDescription", apply_description),
         (ClassName::Humanoid, "GetAppliedDescription", get_applied),
-        (
-            ClassName::Players,
-            "CreateHumanoidModelFromDescription",
-            create_model,
-        ),
+        (ClassName::Players, "CreateAvatarFromLook", create_model),
     ])
 }

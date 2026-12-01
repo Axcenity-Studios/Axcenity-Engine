@@ -140,6 +140,7 @@ use crate::lent::with_world;
 pub use camera::{CameraState, CameraType, CameraView, DEFAULT_FIELD_OF_VIEW, GameCamera};
 pub use chat::ChatLine;
 pub use console_service::{ConsoleCommandInfo, ConsoleRun, split_command};
+pub use context::MEMORY_LIMIT;
 pub use debugger::{
     BreakpointRule, BreakpointRules, Breakpoints, CoroutineView, EXPANDED_ENTRIES, Local, Pause,
     PausedFrame, Resume,
@@ -159,6 +160,8 @@ pub use network::{JoinInfo, LanGame, NetworkRequest};
 pub use profile::{FunctionCost, ScriptProfile, WorkCost, WorkKind};
 pub use prompt::ShownPrompt;
 pub use remote::{Loopback, MAX_TABLE_DEPTH, Message, MessageKind, RemoteValue, Transport};
+// EA07-5: RemoteFunction backlog and InvokeClient timeout.
+pub use remote::{BACKLOG_REASON, INVOKE_TIMEOUT, MAX_UNANSWERED};
 pub use replay::{MAX_BUFFER_SECONDS, ReplayRequest};
 pub use sandbox::{SyntaxError, find_syntax_error};
 pub use sequence::sound_actions as sequence_sound_actions;
@@ -1133,6 +1136,9 @@ mod sandbox_tests;
 mod watchdog_tests;
 
 #[cfg(test)]
+mod memory_limit_tests;
+
+#[cfg(test)]
 mod debugger_step_tests;
 #[cfg(test)]
 mod debugger_tests;
@@ -1195,6 +1201,8 @@ mod physical_tests;
 mod prompt_tests;
 #[cfg(test)]
 mod query_tests;
+#[cfg(test)]
+mod remote_backlog_tests;
 #[cfg(test)]
 mod seat_tests;
 #[cfg(test)]

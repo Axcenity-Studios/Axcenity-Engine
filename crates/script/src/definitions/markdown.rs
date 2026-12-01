@@ -46,7 +46,7 @@ pub fn api_markdown() -> Vec<(String, String)> {
         (
             "types",
             "Data types",
-            "Values that aren't Instances, such as Vector3, CFrame and Signal.",
+            "Values that aren't Instances, such as Vector3, Transform and Signal.",
             &types,
         ),
     ] {
@@ -144,7 +144,7 @@ fn readme() -> String {
          after changing the API.\n\n\
          * [Classes](classes.md): parts, models, lights, sounds, UI, scripts and \
          everything else in the tree.\n\
-         * [Data types](types.md): Vector3, CFrame, Color3, UDim2, Signal and the \
+         * [Data types](types.md): Vector3, Transform, Color, Span2, Signal and the \
          services that aren't Instances.\n\
          * [Enums](enums.md): fixed lists of choices.\n\
          * [Libraries](libraries.md): global tables of functions, such as `task`.\n\

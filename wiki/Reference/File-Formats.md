@@ -37,7 +37,7 @@ Every file the engine reads or writes, with its owner and where the full format 
 | `<asset>.import.json` | Stable asset ID `ax://…`, import preset, the file it was converted from (`converted_from`, P7.2) | `assets::asset_id` | format_version 1 | `docs/editor/assets.md` |
 | `import-presets.json` | Texture import presets and folders' presets (R12), model import presets (`model_presets`, P7.3) | `assets::import_presets`, `assets::model_presets` | format_version 1 | `docs/editor/assets.md`, `docs/editor/import.md` |
 | `tests/**/*.spec.lua` | Game tests | `testing` | — | `docs/project/game-tests.md` |
-| `objects/**/*.lua` | Scripts inside objects, named by a script node's `SourceFile` (G2); world, level and prefab files holding such nodes are written as format `2` | `project` | — | `docs/project/world.md` |
+| `objects/**/*.lua` | Scripts inside objects, named by a script node's `SourceFile` (G2); world, level and prefab files holding such nodes are written as format `2`, and those with a reference to one of several same-named siblings (`["Part", 2]`, R21.11) as `3` | `project` | — | `docs/project/world.md` |
 | `build-profiles.json`; beside a built game `build-report.json`, `build-report.txt`, and for a Development build of a game on Steam `steam_appid.txt` | Build profiles (R13; not packed; `steam_app_id_file`, SH5); what a build put in the game and with what settings; the App ID that lets a development build start outside Steam | `project::build_profiles` | format_version 1 | `docs/project/export.md` |
 | `CREDITS.txt` | Credits for assets fetched through the Depot | `toolbox::provenance` | — | `docs/research/asset-sources/` |
 | `assets/probes/*` | Reflection-probe and light-probe bakes | `assets::probe`, `light_probes` | — | `docs/rendering/sky.md` |
@@ -83,6 +83,8 @@ Every file the engine reads or writes, with its owner and where the full format 
 |---|---|---|
 | `slot-<n>.json`, `players/<UserId>.json`, `players/<UserId>/` | Save slots and per-player data | `save` (`SAVE_VERSION` 2) |
 | `user-id.txt` | The install's random `UserId` | `save` |
+| `player-key.p8` | The install's Ed25519 key (PKCS#8) that proves its `UserId` to secured servers | `net` (`identity.rs`) |
+| `player-keys/<UserId>.key` | A server's record of the first key that proved each `UserId` (hex) | `net` (`identity.rs`) |
 | `graphics.json` | The player's graphics settings | `player` |
 | `logs/latest.log` | Player log and crash message | `player::logs` |
 

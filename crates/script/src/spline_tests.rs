@@ -54,14 +54,14 @@ fn get_cframe_at_half_the_length_lands_on_a_known_curves_midpoint() {
         local function show(v)
             return string.format("%.2f %.2f %.2f", v.X, v.Y, v.Z)
         end
-        local middle = line:GetCFrameAt(line.Length / 2)
+        local middle = line:GetTransformAt(line.Length / 2)
         print(string.format("%.2f", line.Length), show(middle.Position), show(middle.LookVector))
         local arch = world.Rail
-        local top = arch:GetCFrameAt(arch.Length / 2)
+        local top = arch:GetTransformAt(arch.Length / 2)
         print(show(top.Position), show(top.LookVector))
         print(show(arch:GetPositionAt(0.5)), show(arch:GetPositionAt(1)))
         print(string.format("%.2f", arch:GetClosestDistance(Vector3.new(5, 9, 0)) / arch.Length))
-        print(pcall(function() return Instance.new("Spline"):GetCFrameAt(1) end))
+        print(pcall(function() return Instance.new("Spline"):GetTransformAt(1) end))
         print(pcall(function() arch.Length = 3 end))
         "#,
         rail("Vector3.new(0, 0, 0), Vector3.new(10, 0, 0)", false),
