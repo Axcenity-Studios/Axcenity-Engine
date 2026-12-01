@@ -63,6 +63,18 @@ all_tests() {
     fi
 }
 
+# The tests with a time budget, alone and held to it (.config/nextest.toml,
+# profile `timing`). Local only: ci.yml leaves it out, since shared runners
+# can't keep a frame budget.
+timing_budgets() {
+    if cargo nextest --version >/dev/null 2>&1; then
+        cargo nextest run --workspace --locked --profile timing
+    else
+        echo "(cargo-nextest isn't installed: skipped)"
+        skipped+=("Time budgets")
+    fi
+}
+
 # The server test starts the real binary; with no display it must still run.
 headless_server() {
     env -u DISPLAY -u WAYLAND_DISPLAY cargo test -p axcenity-server --test headless --locked
@@ -75,6 +87,7 @@ step "The player has no editor code" no_editor_code
 step "Crate rules (crates.md, forbidden edges)" python3 scripts/check-crates.py
 step "Clippy" cargo clippy --workspace --all-targets --locked -- -D warnings
 step "Every test" all_tests
+step "Time budgets, one test at a time" timing_budgets
 step "Doc tests" cargo test --workspace --doc --locked
 step "axcenity-test crates/samples/projects/character" \
     cargo run -p axcenity-testing --locked -- crates/samples/projects/character
