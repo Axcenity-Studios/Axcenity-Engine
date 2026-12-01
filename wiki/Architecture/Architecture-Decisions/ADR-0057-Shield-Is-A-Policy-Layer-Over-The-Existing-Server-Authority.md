@@ -2,7 +2,7 @@
 title: "ADR-0057: Shield is a policy layer over the existing server authority"
 type: adr
 adr: 57
-adr_status: Proposed
+adr_status: Accepted
 date: 2026-12-01
 supersedes:
 superseded_by:
@@ -14,7 +14,7 @@ tags: [adr, networking, security]
 
 # ADR-0057: Shield is a policy layer over the existing server authority
 
-- **Status:** Proposed (Paul's Axcenity Shield brief of 2026-12-01; Phase 0 of `docs/research/shield.md`, waiting for his review before Phase 1)
+- **Status:** Accepted (Paul approved the Phase 0 design and its recommendations, Q1 and Q2 included, on 2026-12-01; Phase 0 of `docs/research/shield.md`)
 - **Date:** 2026-12-01
 - **Affected systems:** networking, the dedicated server, the player and editor Play as hosts, game systems, project settings
 
