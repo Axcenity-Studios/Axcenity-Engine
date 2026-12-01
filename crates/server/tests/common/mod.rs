@@ -57,6 +57,8 @@ pub struct ServerRun {
     pub process: Running,
     pub port: u16,
     pub lines: mpsc::Receiver<String>,
+    /// What it said before its port, which the waits search too.
+    pub early: Vec<String>,
 }
 
 impl ServerRun {
@@ -70,7 +72,7 @@ impl ServerRun {
     /// order.
     pub fn wait_for_all(&self, texts: &[&str], seconds: u64) -> Vec<String> {
         let start = Instant::now();
-        let mut said: Vec<String> = Vec::new();
+        let mut said: Vec<String> = self.early.clone();
         loop {
             let missing: Vec<&&str> = texts
                 .iter()
@@ -100,6 +102,8 @@ pub fn server_with(game: &str, port: u16, arguments: &[&str], envs: &[(&str, &Pa
         // Tests leave the router alone.
         .arg("--no-port-map")
         .args(arguments)
+        // Tests can type console commands (EA07-12).
+        .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     for (name, value) in envs {
@@ -147,6 +151,7 @@ pub fn server_with(game: &str, port: u16, arguments: &[&str], envs: &[(&str, &Pa
         process: child,
         port,
         lines,
+        early: said,
     }
 }
 
