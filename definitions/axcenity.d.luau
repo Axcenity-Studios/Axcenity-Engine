@@ -426,6 +426,32 @@ declare extern type QuestService with
 	function GetTitle(self, quest: string): string
 end
 
+--- Paths across the game's navigation mesh, the one NavigationAgents and Humanoids' `MoveTo` walk on, from `game:GetService("PathService")`: plan a patrol, check that a target can be reached, or move an NPC of your own. Both sides have it.
+declare extern type PathService with
+	--- A new Path, not computed yet. Call `path:Compute(from, to)` on it.
+	function CreatePath(self): Path
+	--- True when a character standing at `from` could walk to `to`: both are on walkable ground joined by a route. Cheaper than computing a path.
+	function IsReachable(self, from: Vector3, to: Vector3): boolean
+end
+
+--- A walk across the navigation mesh, from `PathService:CreatePath()`. While a computed path is kept, every rebuild of the mesh checks it again, so `Blocked` fires when something moves across it. A path nothing holds is forgotten with its handlers; `Destroy` forgets one sooner.
+declare extern type Path with
+	--- `"NotComputed"` before `Compute`, `"Success"` when it found a walk, or `"NoPath"` when it didn't (`Reason` says why).
+	Status: string
+	--- Why there's no path: `"StartOffMesh"` (the start isn't on walkable ground), `"DestinationOffMesh"`, or `"NotConnected"` (no walkable route joins them). nil when there's a path.
+	Reason: string?
+	--- Fires when a rebuilt mesh cuts the computed path, with the number of the first waypoint that can't be reached any more (from 1): `function(index) ... end`. Compute again to go round. A mesh is rebuilt about 0.6 s after an anchored part moves.
+	Blocked: Signal
+	--- Fires when a rebuilt mesh opens a blocked path again.
+	Unblocked: Signal
+	--- Finds the walk from `from` to `to` on the mesh as it stands, at once (the first call builds the mesh), and returns `Status`. Each point is moved onto the ground under it.
+	function Compute(self, from: Vector3, to: Vector3): string
+	--- The corners of the walk, from the start to the destination, both on the ground. A character can walk straight from each to the next. Empty without a path.
+	function GetWaypoints(self): { Vector3 }
+	--- Forgets the path: it stops being checked, its handlers are dropped and `Status` goes back to `"NotComputed"`.
+	function Destroy(self): ()
+end
+
 --- The game's own commands for the Game Console (F9), from `game:GetService("ConsoleService")`. A LocalScript's commands run on that device, a Script's on the server.
 declare extern type ConsoleService with
 	--- On the server: the `UserId`s of the players who may run its commands from another device, such as `{123}`. The device that hosts, or plays offline, always may.
@@ -1825,7 +1851,7 @@ declare extern type Game extends Instance with
 	--- What loads first on the player's side, with `RemoveDefaultLoadingScreen` (same as `game:GetService("LoadFirst")`).
 	LoadFirst: LoadFirst
 	[string]: any
-	--- The service with this class name, such as `"Players"`, `"LoadFirst"`, `"RunService"`, `"SaveService"`, `"LevelService"`, `"NetworkService"`, `"ReplayService"`, `"LocalizationService"`, `"GuiService"`, `"Cleanup"`, `"HttpService"`, `"ContentProvider"`, `"DataService"`, `"DialogueService"`, `"QuestService"`, `"ConsoleService"`, `"PhysicsService"`, `"TweenService"`, `"TagService"`, `"UserGameSettings"`, `"InputService"` or `"ActionService"`.
+	--- The service with this class name, such as `"Players"`, `"LoadFirst"`, `"RunService"`, `"SaveService"`, `"LevelService"`, `"NetworkService"`, `"ReplayService"`, `"LocalizationService"`, `"GuiService"`, `"Cleanup"`, `"HttpService"`, `"ContentProvider"`, `"DataService"`, `"DialogueService"`, `"QuestService"`, `"PathService"`, `"ConsoleService"`, `"PhysicsService"`, `"TweenService"`, `"TagService"`, `"UserGameSettings"`, `"InputService"` or `"ActionService"`.
 	function GetService(self, className: string): Instance
 	--- Like GetService, but nil when there's no service with this name, instead of an error: `if game:FindService("QuestService") then ... end`.
 	function FindService(self, className: string): Instance?

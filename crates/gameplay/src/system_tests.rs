@@ -33,6 +33,7 @@ fn described_system_methods_are_the_installed_ones_and_exist() {
     let descriptions = crate::DescriptionSystem::default();
     let tools = crate::ToolSystem::default();
     let story = crate::Story::default();
+    let paths = crate::PathService::default();
     let installed: Vec<(ClassName, &str)> = [
         &crate::Debris as &dyn GameSystem,
         &abilities,
@@ -40,6 +41,7 @@ fn described_system_methods_are_the_installed_ones_and_exist() {
         &descriptions,
         &tools,
         &story,
+        &paths,
     ]
     .iter()
     .flat_map(|system| system.methods(&lua).unwrap())
@@ -95,6 +97,7 @@ fn described_system_services_are_the_installed_ones_and_their_members_exist() {
     let descriptions = crate::DescriptionSystem::default();
     let tools = crate::ToolSystem::default();
     let story = crate::Story::default();
+    let paths = crate::PathService::default();
     let installed: Vec<&str> = [
         &crate::Debris as &dyn GameSystem,
         &abilities,
@@ -102,6 +105,7 @@ fn described_system_services_are_the_installed_ones_and_their_members_exist() {
         &descriptions,
         &tools,
         &story,
+        &paths,
     ]
     .iter()
     .flat_map(|system| system.services().iter().copied())
@@ -129,6 +133,31 @@ fn described_system_services_are_the_installed_ones_and_their_members_exist() {
             });
         }
     }
+    // Value types a system makes, with a sample of each.
+    use axcenity_script::system::DESCRIBED_SYSTEM_TYPES;
+    let samples = [("Path", "game:GetService('PathService'):CreatePath()")];
+    for class in DESCRIBED_SYSTEM_TYPES {
+        let (_, sample) = samples
+            .iter()
+            .find(|(name, _)| name == class)
+            .expect("add a sample value for the new system type");
+        let members: Vec<_> = reference
+            .iter()
+            .filter(|entry| entry.owner == *class)
+            .collect();
+        assert!(!members.is_empty(), "{class} has described members");
+        for entry in members {
+            let name = &entry.name;
+            checks.push(match entry.kind {
+                ApiKind::Function => {
+                    format!("assert(type(({sample}).{name}) == 'function', '{class}:{name}')")
+                }
+                // `Reason` is nil until a path fails.
+                _ if name == "Reason" => format!("local _ = ({sample}).{name}"),
+                _ => format!("assert(({sample}).{name} ~= nil, '{class}.{name}')"),
+            });
+        }
+    }
     let source = format!("{}\nprint('checked')", checks.join("\n"));
     assert_eq!(run_both_sides(&source), ["checked", "checked"]);
 }
@@ -145,6 +174,7 @@ fn described_system_fields_are_kept_and_read() {
     let descriptions = crate::DescriptionSystem::default();
     let tools = crate::ToolSystem::default();
     let story = crate::Story::default();
+    let paths = crate::PathService::default();
     let systems = [
         &crate::Debris as &dyn GameSystem,
         &abilities,
@@ -152,6 +182,7 @@ fn described_system_fields_are_kept_and_read() {
         &descriptions,
         &tools,
         &story,
+        &paths,
     ];
     let mut checks = vec![
         "local humanoid = Instance.new('Humanoid')\nhumanoid.Parent = Instance.new('Model')"

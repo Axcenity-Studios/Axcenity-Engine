@@ -14,6 +14,8 @@
 //! - `story`: dialogues and quests (`DialogueService` in `dialogue`,
 //!   `QuestService` in `quest`), with the hooks that run them from the
 //!   player's keys and ProximityPrompts.
+//! - `path_service`: `PathService`, paths on the game's navigation mesh
+//!   for scripts, and their `Blocked` checks after each rebuild.
 
 use axcenity_script::ScriptRuntime;
 
@@ -26,6 +28,7 @@ mod description_system;
 pub mod dialogue;
 pub mod health;
 pub mod humanoid;
+mod path_service;
 pub mod quest;
 mod story;
 pub mod tool;
@@ -44,6 +47,8 @@ mod health_tests;
 #[cfg(test)]
 mod humanoid_tests;
 #[cfg(test)]
+mod path_tests;
+#[cfg(test)]
 mod system_tests;
 #[cfg(test)]
 mod tool_tests;
@@ -54,6 +59,7 @@ pub use character_system::{
 };
 pub use debris::Debris;
 pub use description_system::DescriptionSystem;
+pub use path_service::PathService;
 pub use story::{Story, dialogue_active, dialogue_view, quest_tracker};
 pub use tool_system::{ToolSystem, place_tools, player_inventory, step_tools};
 
@@ -68,6 +74,7 @@ pub fn install(runtime: &mut ScriptRuntime) {
     runtime.add_system(DescriptionSystem::default());
     runtime.add_system(ToolSystem::default());
     runtime.add_system(Story::default());
+    runtime.add_system(PathService::default());
 }
 
 /// A [`ScriptRuntime`] with every game system, for hosts and tests.

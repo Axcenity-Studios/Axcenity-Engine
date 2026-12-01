@@ -1,0 +1,6 @@
+category = "feature"
+subsystem = "navigation"
+title = "Scripts can ask for a path across the navigation mesh"
+details = "`game:GetService(\"PathService\")` finds walks on the same navigation mesh NavigationAgents and Humanoids use: `CreatePath()` makes a Path, `path:Compute(from, to)` finds the route and returns its Status (`Success` or `NoPath`, with a Reason), and `path:GetWaypoints()` lists its corners. `PathService:IsReachable(from, to)` checks a route exists without computing it. While a script keeps a path, it is checked again whenever the mesh is rebuilt, and `path.Blocked` fires when something such as a sliding door cuts it (`Unblocked` when it opens again), so an NPC can plan a patrol or go round. Works in Scripts and LocalScripts."
+features = ["navigation.pathfinding", "scripting.scripts"]
+prs = []
