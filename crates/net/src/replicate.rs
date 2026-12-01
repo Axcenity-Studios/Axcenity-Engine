@@ -217,6 +217,53 @@ impl Update {
         .len()
     }
 
+    /// This update as one or more updates in order, each holding Instance
+    /// changes of at most about `max_bytes` on the wire (an op bigger than
+    /// that goes alone), so a burst of changes goes out in parts that fit a
+    /// channel (engineering audit EA07-14). Applying the parts in order is
+    /// applying this: the Animators, faces, levels and streaming notes,
+    /// which come after the Instances, go with the last part. A property
+    /// naming an Instance a later part brings is kept by its ID until that
+    /// Instance arrives. One part when it all fits.
+    pub fn split(self, max_bytes: usize) -> Vec<Update> {
+        let Update {
+            ops,
+            time,
+            levels,
+            animators,
+            faces,
+            streamed_out,
+            streamed_in,
+        } = self;
+        let mut parts = vec![Vec::new()];
+        let mut bytes = 0;
+        for op in ops {
+            let size = postcard::to_stdvec(&op).map_or(0, |encoded| encoded.len());
+            let current = parts.last_mut().expect("never empty");
+            if !current.is_empty() && bytes + size > max_bytes {
+                parts.push(Vec::new());
+                bytes = 0;
+            }
+            bytes += size;
+            parts.last_mut().expect("never empty").push(op);
+        }
+        let mut updates: Vec<Update> = parts
+            .into_iter()
+            .map(|ops| Update {
+                ops,
+                time,
+                ..Update::default()
+            })
+            .collect();
+        let last = updates.last_mut().expect("never empty");
+        last.levels = levels;
+        last.animators = animators;
+        last.faces = faces;
+        last.streamed_out = streamed_out;
+        last.streamed_in = streamed_in;
+        updates
+    }
+
     pub fn is_empty(&self) -> bool {
         self.ops.is_empty()
             && self.levels.is_none()

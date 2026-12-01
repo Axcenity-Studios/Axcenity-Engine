@@ -42,7 +42,12 @@ use crate::secure::{FetchError, Secured, TokenPort, TokenRequest, TokenRules, Tr
 pub(crate) const NETCODE_PROTOCOL_ID: u64 = u64::from_be_bytes(*b"AXCENITY");
 
 /// How many bytes each channel may hold waiting to be sent or read.
-const CHANNEL_MEMORY: usize = 5 * 1024 * 1024;
+pub(crate) const CHANNEL_MEMORY: usize = 5 * 1024 * 1024;
+
+/// How many bytes of reliable messages may wait for room in one
+/// connection's channel before the server gives up on it: a player that
+/// far behind won't catch up.
+const MAX_BACKLOG: usize = 64 * 1024 * 1024;
 
 /// A channel messages go on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -338,6 +343,19 @@ pub struct Server {
     next_loopback: ClientId,
     /// What the loopback emulates.
     conditions: Conditions,
+    /// Reliable messages waiting for room in their connection's channel.
+    backlogs: BTreeMap<ConnectionId, Backlog>,
+}
+
+/// A connection's reliable messages that didn't fit in its channel yet,
+/// oldest first (engineering audit EA07-14). renet drops a connection
+/// whose reliable channel holds more than [`CHANNEL_MEMORY`] unacknowledged,
+/// so a big join snapshot or a burst of script changes waits here and goes
+/// out as acknowledgements make room, in order.
+#[derive(Default)]
+struct Backlog {
+    messages: VecDeque<Vec<u8>>,
+    bytes: usize,
 }
 
 impl Server {
@@ -472,6 +490,7 @@ impl Server {
             loopbacks: Vec::new(),
             next_loopback: FIRST_LOOPBACK,
             conditions: Conditions::default(),
+            backlogs: BTreeMap::new(),
         }
     }
 
@@ -581,6 +600,7 @@ impl Server {
 
     /// Sends everything queued, to every connection.
     pub fn flush(&mut self) {
+        self.send_backlogs();
         // Steam's and the loopback's packets go first: the UDP socket sends
         // whatever is left for every connection, and drops what isn't one
         // of its own.
@@ -605,10 +625,73 @@ impl Server {
         }
     }
 
+    /// Queues `message` for connection `id`. A reliable message that
+    /// doesn't fit in the channel yet, or that would overtake one waiting,
+    /// waits for room (see [`Backlog`]); one that can never fit, or a
+    /// connection that falls [`MAX_BACKLOG`] behind, is disconnected, and
+    /// the reason is logged.
     pub fn send(&mut self, id: ConnectionId, channel: Channel, message: Vec<u8>) {
-        if self.renet.is_connected(id) {
-            self.renet.send_message(id, channel, message);
+        if !self.renet.is_connected(id) {
+            return;
         }
+        if channel != Channel::ReliableOrdered {
+            self.renet.send_message(id, channel, message);
+            return;
+        }
+        if message.len() > CHANNEL_MEMORY {
+            log::warn!(
+                "a message of {} bytes can't go to {} at once (at most {CHANNEL_MEMORY}): disconnecting it",
+                message.len(),
+                self.describe(id).unwrap_or_else(|| "a player".to_owned())
+            );
+            self.disconnect(id);
+            return;
+        }
+        let waiting = self
+            .backlogs
+            .get(&id)
+            .is_some_and(|backlog| !backlog.messages.is_empty());
+        if !waiting && self.renet.can_send_message(id, channel, message.len()) {
+            self.renet.send_message(id, channel, message);
+            return;
+        }
+        let backlog = self.backlogs.entry(id).or_default();
+        backlog.bytes += message.len();
+        backlog.messages.push_back(message);
+        if backlog.bytes > MAX_BACKLOG {
+            log::warn!(
+                "{} fell more than {} MB behind: disconnecting it",
+                self.describe(id).unwrap_or_else(|| "a player".to_owned()),
+                MAX_BACKLOG / (1024 * 1024)
+            );
+            self.backlogs.remove(&id);
+            self.disconnect(id);
+        }
+    }
+
+    /// Bytes of reliable messages waiting for room for connection `id`.
+    pub fn backlog_of(&self, id: ConnectionId) -> usize {
+        self.backlogs.get(&id).map_or(0, |backlog| backlog.bytes)
+    }
+
+    /// Moves waiting reliable messages into their channels while they fit,
+    /// oldest first, and forgets the backlogs of connections that ended.
+    fn send_backlogs(&mut self) {
+        let renet = &mut self.renet;
+        self.backlogs.retain(|&id, backlog| {
+            if !renet.is_connected(id) {
+                return false;
+            }
+            while let Some(message) = backlog.messages.front() {
+                if !renet.can_send_message(id, Channel::ReliableOrdered, message.len()) {
+                    break;
+                }
+                let message = backlog.messages.pop_front().expect("checked above");
+                backlog.bytes -= message.len();
+                renet.send_message(id, Channel::ReliableOrdered, message);
+            }
+            !backlog.messages.is_empty()
+        });
     }
 
     pub fn receive(&mut self, id: ConnectionId, channel: Channel) -> Option<Vec<u8>> {
