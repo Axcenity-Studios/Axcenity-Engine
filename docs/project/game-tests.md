@@ -15,7 +15,7 @@ Tests are `tests/**/*.spec.lua` in the project folder. Each file runs on the ser
 | `Test.level(name)` | The tests declared after it in this group (and groups inside) run in that level; without it, the start level. |
 | `Test.step(seconds?)` | Runs the game on for `seconds` (one frame without): controllers, agents, scripts, tweens, physics and Animators. |
 | `Test.press(input, seconds?)` | Holds a key (`W`, `LeftShift`), controller button (`ButtonA`), mouse button (`MouseButton1`) or input action (`Jump`, its first input) for `seconds`, or one frame. |
-| `Test.click(button)`, `Test.type(textBox, text)` | Click a TextButton as the player would (`Activated`), or set a TextBox's text and finish it (`FocusLost`); then one frame passes. |
+| `Test.click(button)`, `Test.type(textBox, text)` | Click a Button as the player would (`Activated`), or set a TextInput's text and finish it (`FocusLost`); then one frame passes. |
 | `Test.find(path)` | The Instance at `Workspace.Character.Body` (or with `/`), from `game`, services by name too; `nil` if there's none. |
 | `Test.wait(condition, timeout?)` | Runs the game on until `condition()` is truthy and returns it; fails after `timeout` seconds (5 without). |
 
