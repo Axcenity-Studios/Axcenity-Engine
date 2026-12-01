@@ -53,7 +53,7 @@ fn sequence() -> SequenceFile {
     let mut file = SequenceFile::new(10.0);
     file.tracks.push(track(
         "door",
-        "Workspace/Door",
+        "World/Door",
         PropertyName::Orientation,
         vec![
             key("a", 2.0, &[0.0, 0.0, 0.0]),
@@ -73,7 +73,7 @@ fn sequence() -> SequenceFile {
         CameraCut {
             id: "c1".into(),
             time: 0.0,
-            camera: "Workspace/Shot".into(),
+            camera: "World/Shot".into(),
             transition: Default::default(),
         },
         CameraCut {
@@ -96,7 +96,7 @@ fn sequence() -> SequenceFile {
         id: "music".into(),
         start: 0.0,
         end: 8.0,
-        sound: "Workspace/Music".into(),
+        sound: "World/Music".into(),
     });
     file.events.push(ClipEvent {
         time: 3.0,
@@ -160,11 +160,8 @@ fn bindings_find_instances_by_path_or_tag() {
     let world = world();
     let hero = resolve_binding(&world, "tag:Hero").unwrap();
     assert_eq!(world.get(hero).unwrap().name(), "Hero");
-    assert_eq!(resolve_binding(&world, "Workspace/Hero"), Some(hero));
-    assert_eq!(
-        binding_path(&world, hero).as_deref(),
-        Some("Workspace/Hero")
-    );
+    assert_eq!(resolve_binding(&world, "World/Hero"), Some(hero));
+    assert_eq!(binding_path(&world, hero).as_deref(), Some("World/Hero"));
     assert_eq!(resolve_binding(&world, "tag:Nobody"), None);
     assert_eq!(resolve_binding(&world, CAMERA_TARGET), None);
 }
@@ -176,7 +173,7 @@ fn applying_a_time_sets_properties_clips_overlay_camera_and_levels() {
 
     let at_three = run.apply(&mut world, 3.0);
     assert_eq!(
-        property(&world, "Workspace/Door", "Orientation")
+        property(&world, "World/Door", "Orientation")
             .as_vector3()
             .unwrap()
             .y
@@ -190,7 +187,7 @@ fn applying_a_time_sets_properties_clips_overlay_camera_and_levels() {
     assert_eq!(
         at_three.sounds,
         vec![SoundCue::Start(
-            resolve_binding(&world, "Workspace/Music").unwrap()
+            resolve_binding(&world, "World/Music").unwrap()
         )]
     );
     assert!(at_three.levels.is_empty());
@@ -234,7 +231,7 @@ fn applying_a_time_sets_properties_clips_overlay_camera_and_levels() {
     assert_eq!(
         end.sounds,
         vec![SoundCue::Stop(
-            resolve_binding(&world, "Workspace/Music").unwrap()
+            resolve_binding(&world, "World/Music").unwrap()
         )]
     );
     assert_eq!(
@@ -251,7 +248,7 @@ fn applying_a_time_sets_properties_clips_overlay_camera_and_levels() {
     // Going back is the same as getting there first.
     run.apply(&mut world, 3.0);
     assert_eq!(
-        property(&world, "Workspace/Door", "Orientation")
+        property(&world, "World/Door", "Orientation")
             .as_vector3()
             .unwrap()
             .y
@@ -314,12 +311,7 @@ fn missing_bindings_are_reported() {
     let mut run = SequenceRun::new(sequence()).unwrap();
     let applied = run.apply(&mut world, 3.0);
     assert!(applied.camera.is_none());
-    for binding in [
-        "Workspace/Door",
-        "tag:Hero",
-        "Workspace/Music",
-        "Workspace/Shot",
-    ] {
+    for binding in ["World/Door", "tag:Hero", "World/Music", "World/Shot"] {
         assert!(
             run.missing.contains(binding),
             "{binding}: {:?}",
@@ -364,7 +356,7 @@ fn a_camera_cut_bound_to_a_spline_rides_it_from_the_cut_to_the_next() {
         CameraCut {
             id: "ride".into(),
             time: 2.0,
-            camera: "Workspace/Rail".into(),
+            camera: "World/Rail".into(),
             transition: Default::default(),
         },
         CameraCut {
@@ -408,13 +400,13 @@ fn two_shots(world: &mut World, transition: Transition) -> SequenceFile {
         CameraCut {
             id: "close".into(),
             time: 0.0,
-            camera: "Workspace/Shot".into(),
+            camera: "World/Shot".into(),
             transition: Transition::Cut,
         },
         CameraCut {
             id: "wide".into(),
             time: 4.0,
-            camera: "Workspace/Wide".into(),
+            camera: "World/Wide".into(),
             transition,
         },
     ];
@@ -431,7 +423,7 @@ fn a_cut_without_a_transition_is_written_as_before_and_old_files_read() {
     {
       "id": "close",
       "time": 0.0,
-      "camera": "Workspace/Shot"
+      "camera": "World/Shot"
     }
   ]
 }
@@ -552,11 +544,11 @@ fn a_fade_through_covers_the_screen_at_the_cut_like_two_fades() {
     let applied = run.apply(&mut world, 3.5);
     assert_eq!(applied.dissolve, None);
     assert_eq!(
-        property(&world, "Workspace/Cutscene/Fade", "BackgroundTransparency"),
+        property(&world, "World/Cutscene/Fade", "BackgroundTransparency"),
         Value::Number(0.5)
     );
     assert_eq!(
-        property(&world, "Workspace/Cutscene/Fade", "BackgroundColor3"),
+        property(&world, "World/Cutscene/Fade", "BackgroundColor3"),
         Value::Color3(Color3::new(1.0, 1.0, 1.0))
     );
     // The cut itself is still at its time, behind the cover.
@@ -607,7 +599,7 @@ fn a_dissolve_gives_both_shots_and_their_mix_while_the_view_cuts_at_the_cut() {
     assert!((dissolve.weight - 0.75).abs() < 1e-6);
     assert_eq!(run.apply(&mut world, 6.0).dissolve, None);
     // No overlay is made for a dissolve.
-    assert!(resolve_binding(&world, "Workspace/Cutscene").is_none());
+    assert!(resolve_binding(&world, "World/Cutscene").is_none());
     // A dissolve on the first cut comes from the host's own camera.
     let mut first = run.file.clone();
     first.camera_cuts.remove(0);
@@ -662,9 +654,9 @@ fn a_sequence_keys_the_sky_the_weather_lights_and_lens_effects() {
         ("Lighting/Grade", "Brightness", -0.5, 0.5),
         ("Lighting/Grade", "Contrast", 0.0, 1.0),
         ("Lighting/Grade", "Saturation", -1.0, 1.0),
-        ("Workspace/Lamp", "Brightness", 0.0, 4.0),
-        ("Workspace/Lamp", "Range", 8.0, 24.0),
-        ("Workspace/Spot", "Angle", 20.0, 60.0),
+        ("World/Lamp", "Brightness", 0.0, 4.0),
+        ("World/Lamp", "Range", 8.0, 24.0),
+        ("World/Spot", "Angle", 20.0, 60.0),
     ];
     let colors = [
         ("Lighting", "SkyTopColor"),
@@ -673,8 +665,8 @@ fn a_sequence_keys_the_sky_the_weather_lights_and_lens_effects() {
         ("Lighting/Atmosphere", "Decay"),
         ("Lighting/Clouds", "Color"),
         ("Lighting/Grade", "TintColor"),
-        ("Workspace/Lamp", "Color"),
-        ("Workspace", "GlobalWind"),
+        ("World/Lamp", "Color"),
+        ("World", "GlobalWind"),
     ];
     let mut file = SequenceFile::new(10.0);
     for (i, (target, name, from, to)) in numbers.iter().enumerate() {
@@ -715,7 +707,7 @@ fn a_sequence_keys_the_sky_the_weather_lights_and_lens_effects() {
     ));
     file.tracks.push(track(
         "lit",
-        "Workspace/Lamp",
+        "World/Lamp",
         PropertyName::from_name("Enabled").unwrap(),
         vec![key("a", 0.0, &[0.0]), key("b", 6.0, &[1.0])],
     ));
@@ -743,7 +735,7 @@ fn a_sequence_keys_the_sky_the_weather_lights_and_lens_effects() {
         Value::Color3(Color3::new(0.5, 0.5, 0.5))
     );
     assert_eq!(
-        property(&world, "Workspace", "GlobalWind"),
+        property(&world, "World", "GlobalWind"),
         Value::Vector3(Vector3::new(0.5, 0.5, 0.5))
     );
     let falls = |world: &World| match property(world, "Lighting/Weather", "Precipitation") {
@@ -752,7 +744,7 @@ fn a_sequence_keys_the_sky_the_weather_lights_and_lens_effects() {
     };
     assert_eq!(falls(&world), "Snow", "held from the key at 4s");
     assert_eq!(
-        property(&world, "Workspace/Lamp", "Enabled"),
+        property(&world, "World/Lamp", "Enabled"),
         Value::Bool(false),
         "off until its key at 6s"
     );
@@ -760,10 +752,7 @@ fn a_sequence_keys_the_sky_the_weather_lights_and_lens_effects() {
     assert_eq!(falls(&world), "None", "nothing between None and Snow");
     run.apply(&mut world, 9.0);
     assert_eq!(falls(&world), "Rain");
-    assert_eq!(
-        property(&world, "Workspace/Lamp", "Enabled"),
-        Value::Bool(true)
-    );
+    assert_eq!(property(&world, "World/Lamp", "Enabled"), Value::Bool(true));
 }
 
 #[test]

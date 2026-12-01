@@ -153,7 +153,7 @@ fn engine_object_metatables_cannot_be_changed() {
         &mut world,
         "scripts/a.server.lua",
         r#"
-        for _, value in ipairs({ workspace, Vector3.new(), Color3.new(), Enum, Enum.Material,
+        for _, value in ipairs({ world, Vector3.new(), Color3.new(), Enum, Enum.Material,
                                  Enum.Material.Neon, Instance.new("Part").Touched }) do
             local mt = getmetatable(value)
             if type(mt) == "table" then
@@ -168,14 +168,10 @@ fn engine_object_metatables_cannot_be_changed() {
         &mut runtime,
         &mut world,
         "scripts/b.server.lua",
-        r#"print(workspace.Name, Vector3.new(1, 2, 3).X, Color3.new(1, 0, 0).R, Enum.Material.Neon.Name)"#,
+        r#"print(world.Name, Vector3.new(1, 2, 3).X, Color3.new(1, 0, 0).R, Enum.Material.Neon.Name)"#,
     );
     let output = lines(&mut runtime);
-    assert_eq!(
-        output.last().unwrap(),
-        "Workspace\t1\t1\tNeon",
-        "{output:?}"
-    );
+    assert_eq!(output.last().unwrap(), "World\t1\t1\tNeon", "{output:?}");
 }
 
 #[test]
@@ -190,7 +186,7 @@ fn bytecode_cannot_be_made_or_run() {
         "scripts/a.server.lua",
         r#"
         print(string.dump, ("x").dump)
-        print(pcall(require, game.ReplicatedStorage.m))
+        print(pcall(require, game.SharedStorage.m))
         "#,
     );
     let output = lines(&mut runtime);
@@ -252,13 +248,13 @@ fn finalizers_cannot_be_made() {
 fn coroutine_resume_gives_clean_messages() {
     let output = output_of(
         r#"
-        local co = coroutine.create(function() workspace.Nope.Name = "x" end)
+        local co = coroutine.create(function() world.Nope.Name = "x" end)
         print(coroutine.resume(co))
         "#,
     );
     assert_eq!(
         output,
-        ["false\tscripts/test.server.lua:2: Nope is not a valid member of Workspace \"Workspace\""]
+        ["false\tscripts/test.server.lua:2: Nope is not a valid member of World \"World\""]
     );
 }
 
@@ -324,7 +320,7 @@ fn typeof_names_engine_values() {
     let output = output_of(
         r#"
         local part = Instance.new("Part")
-        print(typeof(part), typeof(workspace), typeof(game))
+        print(typeof(part), typeof(world), typeof(game))
         print(typeof(Vector3.new()), typeof(Color3.new()), typeof(UDim2.new()), typeof(UDim2.new().X))
         print(typeof(Enum.Material.Neon), typeof(Enum.Material), typeof(Enum))
         print(typeof(part.Touched), typeof(part.Touched:Connect(function() end)))
@@ -384,7 +380,7 @@ fn require_loads_a_module_once_per_side_and_shares_its_value() {
         return Counter
         "#,
     );
-    let use_it = "local Counter = require(game.ReplicatedStorage.Counter)\nprint(Counter.add())";
+    let use_it = "local Counter = require(game.SharedStorage.Counter)\nprint(Counter.add())";
     start(&mut runtime, &mut world, "scripts/a.server.lua", use_it);
     start(&mut runtime, &mut world, "scripts/b.server.lua", use_it);
     start(&mut runtime, &mut world, "scripts/c.client.lua", use_it);
@@ -415,7 +411,7 @@ fn a_module_has_its_own_globals() {
         &mut runtime,
         &mut world,
         "scripts/a.server.lua",
-        "secret = 2\nlocal m = require(game.ReplicatedStorage.m)\nprint(m.seen, hidden)",
+        "secret = 2\nlocal m = require(game.SharedStorage.m)\nprint(m.seen, hidden)",
     );
     assert_eq!(lines(&mut runtime), ["nil\tnil"]);
 }
@@ -432,14 +428,14 @@ fn require_takes_only_module_scripts_never_paths_or_libraries() {
         r#"
         local attempts = {
             "os", "io", "debug", "m", "scripts/m.module.lua", "../../Cargo.toml",
-            "C:/Windows/win.ini", "/etc/passwd", workspace, game.ServerScriptService.a,
+            "C:/Windows/win.ini", "/etc/passwd", world, game.ServerScripts.a,
             script, nil, 42, {}, print, Instance.new("ModuleScript"),
         }
         for i = 1, 16 do
             local ok, err = pcall(require, attempts[i])
             print(ok, err)
         end
-        print(require(game.ReplicatedStorage.m))
+        print(require(game.SharedStorage.m))
         "#,
     );
     let output = lines(&mut runtime);
@@ -451,7 +447,7 @@ fn require_takes_only_module_scripts_never_paths_or_libraries() {
         );
     }
     assert!(output[0].contains("not a string (\"os\")"), "{}", output[0]);
-    assert!(output[8].contains("not a Workspace"), "{}", output[8]);
+    assert!(output[8].contains("not a World"), "{}", output[8]);
     assert!(output[11].contains("not a nil"), "{}", output[11]);
     // A ModuleScript made by a script has no file, so no code to run.
     assert!(
@@ -480,8 +476,8 @@ fn an_error_in_a_module_reaches_the_script_and_it_loads_again_next_time() {
         &mut world,
         "scripts/a.server.lua",
         r#"
-        print(pcall(require, game.ReplicatedStorage.m))
-        require(game.ReplicatedStorage.m)
+        print(pcall(require, game.SharedStorage.m))
+        require(game.SharedStorage.m)
         "#,
     );
     assert_eq!(
@@ -502,7 +498,7 @@ fn a_syntax_error_in_a_module_names_both_files() {
         &mut runtime,
         &mut world,
         "scripts/a.server.lua",
-        "require(game.ReplicatedStorage.m)",
+        "require(game.SharedStorage.m)",
     );
     let output = lines(&mut runtime);
     assert!(
@@ -532,8 +528,8 @@ fn a_module_must_return_exactly_one_value() {
         &mut world,
         "scripts/a.server.lua",
         r#"
-        print(pcall(require, game.ReplicatedStorage.none))
-        print(pcall(require, game.ReplicatedStorage.two))
+        print(pcall(require, game.SharedStorage.none))
+        print(pcall(require, game.SharedStorage.two))
         "#,
     );
     let output = lines(&mut runtime);
@@ -555,19 +551,19 @@ fn modules_that_require_each_other_get_a_clear_error() {
         "scripts/a.module.lua",
         // Not `return require(...)`: Lua forgets the caller of a tail call,
         // so the error would name `main.server.lua` instead.
-        "local b = require(game.ReplicatedStorage.b)\nreturn b",
+        "local b = require(game.SharedStorage.b)\nreturn b",
     );
     start(
         &mut runtime,
         &mut world,
         "scripts/b.module.lua",
-        "local a = require(game.ReplicatedStorage.a)\nreturn a",
+        "local a = require(game.SharedStorage.a)\nreturn a",
     );
     start(
         &mut runtime,
         &mut world,
         "scripts/main.server.lua",
-        "require(game.ReplicatedStorage.a)",
+        "require(game.SharedStorage.a)",
     );
     let output = lines(&mut runtime);
     assert_eq!(output.len(), 1, "{output:?}");
@@ -587,7 +583,7 @@ fn a_module_can_wait_while_loading_and_other_scripts_wait_for_it() {
         "scripts/slow.module.lua",
         "print('loading')\ntask.wait(1)\nreturn 'ready'",
     );
-    let use_it = "print(script.Name, require(game.ReplicatedStorage.slow))";
+    let use_it = "print(script.Name, require(game.SharedStorage.slow))";
     start(&mut runtime, &mut world, "scripts/a.server.lua", use_it);
     start(&mut runtime, &mut world, "scripts/b.server.lua", use_it);
     assert_eq!(lines(&mut runtime), ["loading"]);
@@ -603,7 +599,7 @@ fn luau_builtins_the_sandbox_replaces_or_leaves_out_stay_that_way() {
     // looking them up; `sandbox::compiler` turns that off for these.
     let output = output_of(
         r#"
-        print(typeof(workspace), typeof(Vector3.new()))
+        print(typeof(world), typeof(Vector3.new()))
         print(pcall(function() return unpack({ 1, 2 }) end))
         print(pcall(function() return vector.create(1, 2, 3) end))
         print(pcall(function() return integer.create(1) end))

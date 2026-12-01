@@ -3,7 +3,9 @@
 //! Lua while scripts run (see `lent.rs`).
 
 use axcenity_core::sound::SoundAction;
-use axcenity_core::{ClassName, EnumItem, INSTANCE_EVENTS, InstanceId, Parameter, Value, World};
+use axcenity_core::{
+    ClassName, EnumItem, INSTANCE_EVENTS, InstanceId, Parameter, Value, World, renames,
+};
 use mlua::{FromLua, Function, IntoLua, Lua, MetaMethod, Table, UserDataMethods};
 use rustc_hash::FxHashMap;
 
@@ -406,7 +408,7 @@ pub(crate) fn set(lua: &Lua, id: InstanceId, key: &str, value: mlua::Value) -> m
             format!("Player.{key} is read-only: it's who joined, as they joined"),
         )),
         "DistributedGameTime" if class == Some(ClassName::Workspace) => Err(mlua::Error::runtime(
-            "Workspace.DistributedGameTime is read-only",
+            "World.DistributedGameTime is read-only",
         )),
         "TimeLength" if class == Some(ClassName::Sound) => {
             Err(mlua::Error::runtime("Sound.TimeLength is read-only"))
@@ -532,14 +534,19 @@ impl ClassMethods {
 /// `remote:FireServer`, or a field such as `workspace.CurrentCamera`.
 /// Side-only members check the side first.
 fn class_member(lua: &Lua, class: ClassName, key: &str) -> mlua::Result<Option<mlua::Value>> {
+    // `game.UserInputService` is `game.InputService` (`renames::SERVICES`).
+    let key = match class {
+        ClassName::DataModel => renames::service(key).unwrap_or(key),
+        _ => key,
+    };
     let value = match (class, key) {
-        // Scripts usually use `game:GetService("UserInputService")`, but
-        // `game.UserInputService` works too.
-        (ClassName::DataModel, "UserInputService") => LuaUserInputService.into_lua(lua)?,
-        (ClassName::DataModel, "ContextActionService") => LuaContextActionService.into_lua(lua)?,
+        // Scripts usually use `game:GetService("InputService")`, but
+        // `game.InputService` works too.
+        (ClassName::DataModel, "InputService") => LuaUserInputService.into_lua(lua)?,
+        (ClassName::DataModel, "ActionService") => LuaContextActionService.into_lua(lua)?,
         (ClassName::DataModel, "RunService") => LuaRunService.into_lua(lua)?,
         (ClassName::DataModel, "TweenService") => LuaTweenService.into_lua(lua)?,
-        (ClassName::DataModel, "CollectionService") => LuaCollectionService.into_lua(lua)?,
+        (ClassName::DataModel, "TagService") => LuaCollectionService.into_lua(lua)?,
         (ClassName::DataModel, "SaveService") => LuaSaveService.into_lua(lua)?,
         (ClassName::DataModel, "LevelService") => LuaLevelService.into_lua(lua)?,
         (ClassName::DataModel, "NetworkService") => LuaNetworkService.into_lua(lua)?,
@@ -549,10 +556,13 @@ fn class_member(lua: &Lua, class: ClassName, key: &str) -> mlua::Result<Option<m
         (ClassName::DataModel, "HttpService") => LuaHttpService.into_lua(lua)?,
         (ClassName::DataModel, "ContentProvider") => LuaContentProvider.into_lua(lua)?,
         (ClassName::DataModel, "DataService") => LuaDataService.into_lua(lua)?,
+        (ClassName::DataModel, "PhysicsService") => {
+            crate::query::LuaPhysicsService.into_lua(lua)?
+        }
         (ClassName::DataModel, "ConsoleService") => {
             crate::console_service::LuaConsoleService.into_lua(lua)?
         }
-        (ClassName::DataModel, "ReplicatedFirst") => LuaReplicatedFirst.into_lua(lua)?,
+        (ClassName::DataModel, "LoadFirst") => LuaReplicatedFirst.into_lua(lua)?,
         (ClassName::DataModel, "UserGameSettings") => LuaUserGameSettings.into_lua(lua)?,
         (ClassName::Workspace, "CurrentCamera") => LuaCamera.into_lua(lua)?,
         (ClassName::Players, "LocalPlayer") => lua
@@ -560,7 +570,7 @@ fn class_member(lua: &Lua, class: ClassName, key: &str) -> mlua::Result<Option<m
             .map(|player| LuaInstance(player.0))
             .into_lua(lua)?,
         // Services from game systems in other crates (`system`), such as
-        // `game.Debris`.
+        // `game.Cleanup`.
         (ClassName::DataModel, _) if let Some(service) = crate::system::service(lua, key) => {
             service?
         }
@@ -1180,11 +1190,13 @@ fn set_playing(lua: &Lua, sound: InstanceId, playing: bool) -> mlua::Result<()> 
 }
 
 /// `game:GetService(name)`: a service by its class name, such as
-/// `"Players"`, or `"UserInputService"`, `"ContextActionService"` or
-/// `"UserGameSettings"` (LocalScripts only), `"RunService"`, `"TweenService"`, `"CollectionService"`, `"SaveService"`, `"LevelService"`,
+/// `"Players"`, or `"InputService"`, `"ActionService"` or
+/// `"UserGameSettings"` (LocalScripts only), `"RunService"`, `"TweenService"`, `"TagService"`, `"SaveService"`, `"LevelService"`,
 /// `"NetworkService"`, `"ReplayService"`, `"LocalizationService"`, `"GuiService"`, `"HttpService"`,
 /// `"DataService"`, `"ConsoleService"` or
-/// `"ReplicatedFirst"`, which aren't Instances.
+/// `"LoadFirst"`, which aren't Instances. An old name, such as
+/// `"ReplicatedStorage"` or `"UserInputService"`, finds the service by its
+/// name now (`renames`).
 pub fn get_service(lua: &Lua) -> mlua::Result<Function> {
     lua.create_function(
         |lua, (_game, name): (mlua::Value, String)| match service(lua, &name)? {
@@ -1207,24 +1219,24 @@ pub fn find_service(lua: &Lua) -> mlua::Result<Function> {
 
 /// The engine's services that aren't Instances, by name.
 const ENGINE_SERVICES: [&str; 18] = [
-    "CollectionService",
+    "ActionService",
     "ConsoleService",
     "ContentProvider",
-    "ContextActionService",
     "DataService",
     "GuiService",
     "HttpService",
+    "InputService",
     "LevelService",
+    "LoadFirst",
     "LocalizationService",
     "NetworkService",
     "PhysicsService",
     "ReplayService",
-    "ReplicatedFirst",
     "RunService",
     "SaveService",
+    "TagService",
     "TweenService",
     "UserGameSettings",
-    "UserInputService",
 ];
 
 /// Every name `GetService` takes on this side: the services in the game
@@ -1251,6 +1263,7 @@ pub fn service_names(lua: &Lua) -> mlua::Result<Vec<String>> {
 /// The service called `name`, or `None` when there's none by that name.
 /// A LocalScript-only service asked for by a Script is still an error.
 fn service(lua: &Lua, name: &str) -> mlua::Result<Option<mlua::Value>> {
+    let name = renames::service_child(name).unwrap_or(name);
     if let Some(service) = crate::edit::extra_service(lua, name) {
         return Ok(Some(service));
     }
@@ -1258,11 +1271,11 @@ fn service(lua: &Lua, name: &str) -> mlua::Result<Option<mlua::Value>> {
         return service.map(Some);
     }
     let engine = match name {
-        "UserInputService" => {
+        "InputService" => {
             sides::check(lua, name)?;
             LuaUserInputService.into_lua(lua)
         }
-        "ContextActionService" => {
+        "ActionService" => {
             sides::check(lua, name)?;
             LuaContextActionService.into_lua(lua)
         }
@@ -1272,7 +1285,7 @@ fn service(lua: &Lua, name: &str) -> mlua::Result<Option<mlua::Value>> {
         }
         "RunService" => LuaRunService.into_lua(lua),
         "TweenService" => LuaTweenService.into_lua(lua),
-        "CollectionService" => LuaCollectionService.into_lua(lua),
+        "TagService" => LuaCollectionService.into_lua(lua),
         "SaveService" => LuaSaveService.into_lua(lua),
         "LevelService" => LuaLevelService.into_lua(lua),
         "NetworkService" => LuaNetworkService.into_lua(lua),
@@ -1284,7 +1297,7 @@ fn service(lua: &Lua, name: &str) -> mlua::Result<Option<mlua::Value>> {
         "DataService" => LuaDataService.into_lua(lua),
         "ConsoleService" => crate::console_service::LuaConsoleService.into_lua(lua),
         "PhysicsService" => crate::query::LuaPhysicsService.into_lua(lua),
-        "ReplicatedFirst" => LuaReplicatedFirst.into_lua(lua),
+        "LoadFirst" => LuaReplicatedFirst.into_lua(lua),
         _ => {
             let world = world(lua)?;
             let found = world.get(world.root()).and_then(|game| {

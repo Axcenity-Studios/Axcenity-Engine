@@ -8,34 +8,34 @@ The game's frame loop, from `game:GetService("RunService")`.
 
 ### Properties
 
-#### Heartbeat
+#### Update
 
 ```luau
-RunService.Heartbeat: Signal
+RunService.Update: Signal
 ```
 
 Fires once every frame, after physics. The handler gets the frame's length in seconds: `function(deltaTime) ... end`.
 
 ```lua
 local RunService = game:GetService("RunService")
-local spinner = workspace.Spinner
-RunService.Heartbeat:Connect(function(dt)
+local spinner = world.Spinner
+RunService.Update:Connect(function(dt)
 	spinner.CFrame = spinner.CFrame * CFrame.Angles(0, dt, 0)
 end)
 ```
 
-#### Stepped
+#### BeforePhysics
 
 ```luau
-RunService.Stepped: Signal
+RunService.BeforePhysics: Signal
 ```
 
 Fires once every frame, before physics. The handler gets the game time and the frame's length, in seconds: `function(time, deltaTime) ... end`.
 
-#### RenderStepped
+#### BeforeRender
 
 ```luau
-RunService.RenderStepped: Signal
+RunService.BeforeRender: Signal
 ```
 
 Fires once every frame just before it's drawn, after the functions bound with `BindToRenderStep`. The handler gets the frame's length in seconds. LocalScripts only. LocalScripts only.
@@ -43,8 +43,8 @@ Fires once every frame just before it's drawn, after the functions bound with `B
 ```lua
 -- In a LocalScript: runs before each frame is drawn.
 local RunService = game:GetService("RunService")
-RunService.RenderStepped:Connect(function(deltaTime)
-	workspace.Compass.Orientation += Vector3.new(0, 90 * deltaTime, 0)
+RunService.BeforeRender:Connect(function(deltaTime)
+	world.Compass.Orientation += Vector3.new(0, 90 * deltaTime, 0)
 end)
 ```
 
@@ -91,10 +91,10 @@ RunService:IsClient(): boolean
 
 Whether this is a LocalScript, on the player's side.
 
-#### IsStudio
+#### IsEditor
 
 ```luau
-RunService:IsStudio(): boolean
+RunService:IsEditor(): boolean
 ```
 
 Whether the game runs in the editor (Play, or the Console), not the player.

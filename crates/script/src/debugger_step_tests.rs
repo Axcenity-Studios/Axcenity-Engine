@@ -183,7 +183,7 @@ fn step_into_a_module_function_and_out_again() {
         &mut runtime,
         &mut world,
         PATH,
-        "local Maths = require(game.ReplicatedStorage.Maths)\nlocal x = Maths.double(4)\nprint(x)",
+        "local Maths = require(game.SharedStorage.Maths)\nlocal x = Maths.double(4)\nprint(x)",
     );
     assert_eq!(at(&runtime).map(|(line, _)| line), Some(2));
     step(&mut runtime, &mut world, Resume::StepInto);
@@ -278,7 +278,7 @@ fn watches_see_the_paused_functions_locals_upvalues_and_globals() {
         Ok("10".to_owned()),
         "the script's own frame"
     );
-    assert_eq!(watch(0, "workspace.Name"), Ok("\"Workspace\"".to_owned()));
+    assert_eq!(watch(0, "world.Name"), Ok("\"World\"".to_owned()));
     assert_eq!(watch(0, "{ n, 'x' }"), Ok("{4, \"x\"}".to_owned()));
     assert!(watch(0, "n +").is_err(), "not an expression");
     assert!(watch(0, "error('no')").unwrap_err().contains("no"));

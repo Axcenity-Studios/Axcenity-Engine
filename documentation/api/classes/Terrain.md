@@ -137,11 +137,11 @@ Terrain:GetHeightAt(position: Vector3): number?
 The ground's height (world Y) under `position`'s X and Z, blended between samples as it's drawn and collided with. nil off the terrain or over a hole.
 
 ```lua
-local ground = workspace.Terrain
+local ground = world.Terrain
 local spot = Vector3.new(40, 0, -25)
 local height = ground:GetHeightAt(spot)
 if height then
-	workspace.Chest:PivotTo(CFrame.new(spot.X, height + 1, spot.Z))
+	world.Chest:PivotTo(CFrame.new(spot.X, height + 1, spot.Z))
 end
 ```
 
@@ -178,7 +178,7 @@ Terrain:GetMaterialAt(position: Vector3): TerrainLayer?
 The TerrainLayer covering the most of the ground at the sample nearest `position`'s X and Z, painted or placed by its automatic rule: such as a footstep sound's material. nil off the terrain or with no TerrainLayer.
 
 ```lua
-local ground = workspace.Terrain
+local ground = world.Terrain
 local root = script.Parent:WaitForChild("HumanoidRootPart")
 local layer = ground:GetMaterialAt(root.Position)
 if layer and layer.Name == "Sand" then
@@ -219,7 +219,7 @@ Terrain:IsUnderwater(position: Vector3): boolean
 Whether `position` is below the water's surface at rest there (GetWaterLevelAt), such as for a swimming check.
 
 ```lua
-local ground = workspace.Terrain
+local ground = world.Terrain
 local head = script.Parent:WaitForChild("Head")
 while true do
 	head.Parent.Humanoid.WalkSpeed = if ground:IsUnderwater(head.Position) then 8 else 16
@@ -245,8 +245,8 @@ Lowers the ground round `position` by `units` at the middle, fading out to `radi
 
 ```lua
 -- A crater where the meteor lands.
-local ground = workspace.Terrain
-local at = workspace.Meteor.Position
+local ground = world.Terrain
+local at = world.Meteor.Position
 ground:Lower(at, 12, 4)
 ground:PaintMaterial(at, 10, "Rock")
 ground:RemoveFoliage(at, 14)
@@ -325,7 +325,7 @@ Terrain:AddFoliage(source: string, position: Vector3, options: { Yaw: number?, S
 Places one plant, prop or model on the ground under `position`: `source` is "plant:<name>", "prop:<name>" or a model's path, as in a ScatterRule's Models. `options` may set Yaw (degrees), Scale, CanCollide, Lean (0 to 1, toward the slope), Sink (units) and CastShadow.
 
 ```lua
-local ground = workspace.Terrain
+local ground = world.Terrain
 for i = 1, 10 do
 	local at = Vector3.new(math.random(-50, 50), 0, math.random(-50, 50))
 	ground:AddFoliage("plant:Bush", at, { Yaw = math.random(0, 359), Scale = 1 + math.random() })

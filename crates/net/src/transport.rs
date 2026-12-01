@@ -17,7 +17,7 @@
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, VecDeque};
 use std::io;
-use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr, ToSocketAddrs, UdpSocket};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, ToSocketAddrs, UdpSocket};
 use std::rc::Rc;
 use std::sync::mpsc::{Receiver, TryRecvError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -666,9 +666,21 @@ enum Link {
     Fetching {
         answer: Receiver<Result<Fetched, FetchError>>,
         server: SocketAddr,
-        /// Connect unsecured if no token port answers.
-        fallback: bool,
+        /// What to do if no token port answers.
+        fallback: Fallback,
     },
+}
+
+/// What a join does when nothing answers on the server's token port.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Fallback {
+    /// Connect unsecured, as to a LAN game.
+    Unsecured,
+    /// Fail: the server was secured before (or the join pins it).
+    WasSecured,
+    /// Fail: the join has a password and the server is on the internet, so
+    /// an unsecured `Hello` would carry it in plain text (EA07-6).
+    KeepsPassword,
 }
 
 /// The joining end, over UDP or the loopback.
@@ -702,7 +714,9 @@ impl Client {
     /// token port first (on a thread; `request` with the address filled
     /// in), checked by `trust`, then an encrypted connection. When nothing
     /// answers on the token port and `trust` doesn't expect the server to
-    /// be secured, it connects unsecured, as to a LAN game.
+    /// be secured, it connects unsecured, as to a LAN game, unless that
+    /// would send a password in plain text to a server on the internet
+    /// (`may_join_unsecured`).
     pub fn join(
         address: &str,
         request: impl FnOnce(SocketAddr) -> TokenRequest,
@@ -710,10 +724,17 @@ impl Client {
     ) -> io::Result<Client> {
         let server = resolve(address)?;
         let request = request(server);
-        let fallback = match &trust {
-            Trust::Pinned(_) => false,
-            Trust::Remember(path) => !crate::secure::is_known(path, server),
-            Trust::Any => true,
+        let expects_secured = match &trust {
+            Trust::Pinned(_) => true,
+            Trust::Remember(path) => crate::secure::is_known(path, server),
+            Trust::Any => false,
+        };
+        let fallback = if expects_secured {
+            Fallback::WasSecured
+        } else if may_join_unsecured(server.ip(), request.password.as_deref()) {
+            Fallback::Unsecured
+        } else {
+            Fallback::KeepsPassword
         };
         let (send, answer) = std::sync::mpsc::channel();
         std::thread::Builder::new()
@@ -763,7 +784,7 @@ impl Client {
             link: Link::Fetching {
                 answer,
                 server: relay,
-                fallback: false,
+                fallback: Fallback::WasSecured,
             },
             secured: true,
             route: None,
@@ -822,9 +843,18 @@ impl Client {
                 self.route = Some(fetched.route);
                 secured(fetched.token, fetched.socket)
             }
-            Err(FetchError::NoTokenPort(_)) if fallback => {
+            Err(FetchError::NoTokenPort(_)) if fallback == Fallback::Unsecured => {
                 self.secured = false;
                 unsecured(server)
+            }
+            Err(FetchError::NoTokenPort(why)) if fallback == Fallback::KeepsPassword => {
+                self.ended = Some(format!(
+                    "The server isn't answering on its token port ({why}), so the connection \
+                     can't be secured, and your password isn't sent unsecured over the \
+                     internet. Check the address and that the server's port is open for TCP \
+                     as well as UDP."
+                ));
+                return;
             }
             Err(FetchError::NoTokenPort(why)) => {
                 self.ended = Some(format!(
@@ -1009,6 +1039,37 @@ fn udp_link_on(
     let transport = NetcodeClientTransport::new(now(), authentication, socket)
         .map_err(|err| io::Error::other(err.to_string()))?;
     Ok(Link::Udp(Box::new(transport), server))
+}
+
+/// Whether a join may fall back to an unsecured connection to a server at
+/// `ip` when its token port doesn't answer: always without a password, and
+/// with one only on this computer or a local network, so an attacker who
+/// blocks the token port can't make a player send their password in plain
+/// text over the internet (REM-P0-07, EA07-6).
+pub(crate) fn may_join_unsecured(ip: IpAddr, password: Option<&str>) -> bool {
+    password.is_none_or(str::is_empty) || is_local_network(ip)
+}
+
+/// This computer, a private network (10/8, 172.16/12, 192.168/16, IPv6
+/// fc00::/7), a link-local address, or a carrier-grade NAT or Tailscale
+/// address (100.64/10).
+pub(crate) fn is_local_network(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(v4) => {
+            let [a, b, ..] = v4.octets();
+            v4.is_loopback()
+                || v4.is_private()
+                || v4.is_link_local()
+                || (a == 100 && (64..128).contains(&b))
+        }
+        IpAddr::V6(v6) => match v6.to_ipv4_mapped() {
+            Some(v4) => is_local_network(IpAddr::V4(v4)),
+            None => {
+                let first = v6.segments()[0];
+                v6.is_loopback() || (first & 0xfe00) == 0xfc00 || (first & 0xffc0) == 0xfe80
+            }
+        },
+    }
 }
 
 /// `"host:port"` as an address, IPv4 first (servers listen on IPv4).

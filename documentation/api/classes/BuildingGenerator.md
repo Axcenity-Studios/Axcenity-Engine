@@ -55,7 +55,7 @@ BuildingGenerator.Floors: number
 How many storeys, 1 to 50. 2 by default.
 
 ```lua
-local tower = workspace.Tower
+local tower = world.Tower
 tower.Floors = 6
 tower.Seed = math.random(1, 1000)
 ```

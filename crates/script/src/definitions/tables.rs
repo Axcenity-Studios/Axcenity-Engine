@@ -16,7 +16,7 @@ pub(super) struct Field {
 }
 
 /// A type of value that isn't an Instance, such as `Vector3`, or an engine
-/// object that isn't one, such as `UserInputService`.
+/// object that isn't one, such as `InputService`.
 pub(super) struct ValueType {
     pub(super) class: &'static str,
     pub(super) doc: &'static str,
@@ -562,8 +562,8 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
         methods: &[],
     },
     ValueType {
-        class: "UserInputService",
-        doc: "The player's keyboard, mouse, touch screen and game controllers, and the input map's actions, from `game:GetService(\"UserInputService\")`. LocalScripts only.",
+        class: "InputService",
+        doc: "The player's keyboard, mouse, touch screen and game controllers, and the input map's actions, from `game:GetService(\"InputService\")`. LocalScripts only.",
         fields: &[
             Field {
                 name: "InputBegan",
@@ -687,8 +687,8 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
         ],
     },
     ValueType {
-        class: "ContextActionService",
-        doc: "Functions bound to inputs, from `game:GetService(\"ContextActionService\")`. When a bound input goes down, changes or comes up, only the highest-priority action bound to it is called (the latest bound, of equal ones), so a menu can take a key from the game until it's unbound. Input the UI took doesn't reach actions. LocalScripts only.",
+        class: "ActionService",
+        doc: "Functions bound to inputs, from `game:GetService(\"ActionService\")`. When a bound input goes down, changes or comes up, only the highest-priority action bound to it is called (the latest bound, of equal ones), so a menu can take a key from the game until it's unbound. Input the UI took doesn't reach actions. LocalScripts only.",
         fields: &[],
         operators: &[],
         methods: &[
@@ -740,17 +740,17 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
         doc: "The game's frame loop, from `game:GetService(\"RunService\")`.",
         fields: &[
             Field {
-                name: "Heartbeat",
+                name: "Update",
                 ty: "Signal",
                 doc: "Fires once every frame, after physics. The handler gets the frame's length in seconds: `function(deltaTime) ... end`.",
             },
             Field {
-                name: "Stepped",
+                name: "BeforePhysics",
                 ty: "Signal",
                 doc: "Fires once every frame, before physics. The handler gets the game time and the frame's length, in seconds: `function(time, deltaTime) ... end`.",
             },
             Field {
-                name: "RenderStepped",
+                name: "BeforeRender",
                 ty: "Signal",
                 doc: "Fires once every frame just before it's drawn, after the functions bound with `BindToRenderStep`. The handler gets the frame's length in seconds. LocalScripts only.",
             },
@@ -786,7 +786,7 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
                 returns: "boolean",
             },
             Function {
-                name: "IsStudio",
+                name: "IsEditor",
                 doc: "Whether the game runs in the editor (Play, or the Console), not the player.",
                 params: &[],
                 returns: "boolean",
@@ -800,8 +800,8 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
         ],
     },
     ValueType {
-        class: "Debris",
-        doc: "Destroys Instances later without waiting, from `game:GetService(\"Debris\")`.",
+        class: "Cleanup",
+        doc: "Destroys Instances later without waiting, from `game:GetService(\"Cleanup\")`.",
         fields: &[],
         operators: &[],
         methods: &[Function {
@@ -869,7 +869,7 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
     },
     ValueType {
         class: "RaycastParams",
-        doc: "Which parts `workspace:Raycast`, `Spherecast`, `Blockcast` and `Shapecast` find, from `RaycastParams.new()`.",
+        doc: "Which parts `world:Raycast`, `Spherecast`, `Blockcast` and `Shapecast` find, from `RaycastParams.new()`.",
         fields: &[
             Field {
                 name: "FilterDescendantsInstances",
@@ -899,7 +899,7 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
             Field {
                 name: "CompensateFor",
                 ty: "Player?",
-                doc: "Lag compensation: on a server, `workspace:Raycast` for this Player's shot tests moving parts where that Player saw them when they fired (their round trip plus the smoothing delay, at most 1 second back); their own character is tested where it is. nil at first.",
+                doc: "Lag compensation: on a server, `world:Raycast` for this Player's shot tests moving parts where that Player saw them when they fired (their round trip plus the smoothing delay, at most 1 second back); their own character is tested where it is. nil at first.",
             },
         ],
         operators: &[],
@@ -912,7 +912,7 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
     },
     ValueType {
         class: "OverlapParams",
-        doc: "Which parts `workspace:GetPartBoundsInBox`, `GetPartBoundsInRadius` and `GetPartsInPart` list, from `OverlapParams.new()`.",
+        doc: "Which parts `world:GetPartBoundsInBox`, `GetPartBoundsInRadius` and `GetPartsInPart` list, from `OverlapParams.new()`.",
         fields: &[
             Field {
                 name: "FilterDescendantsInstances",
@@ -1167,8 +1167,8 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
         methods: &[],
     },
     ValueType {
-        class: "ReplicatedFirst",
-        doc: "What loads first on the player's side, from `game:GetService(\"ReplicatedFirst\")`.",
+        class: "LoadFirst",
+        doc: "What loads first on the player's side, from `game:GetService(\"LoadFirst\")`.",
         fields: &[],
         operators: &[],
         methods: &[Function {
@@ -1195,8 +1195,8 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
         }],
     },
     ValueType {
-        class: "CollectionService",
-        doc: "Tags on Instances, from `game:GetService(\"CollectionService\")`. An Instance counts as tagged while it is in the game. Tags are saved with the world, in prefabs and in save slots, and copied by `Clone`; the editor's Tags panel lists them.",
+        class: "TagService",
+        doc: "Tags on Instances, from `game:GetService(\"TagService\")`. An Instance counts as tagged while it is in the game. Tags are saved with the world, in prefabs and in save slots, and copied by `Clone`; the editor's Tags panel lists them.",
         fields: &[],
         operators: &[],
         methods: &[
@@ -1238,7 +1238,7 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
             },
             Function {
                 name: "GetInstanceAddedSignal",
-                doc: "An event that fires with an Instance when it gets the tag `tag` while in the game, or joins the game with it (such as a tagged clone put in the Workspace).",
+                doc: "An event that fires with an Instance when it gets the tag `tag` while in the game, or joins the game with it (such as a tagged clone put in the World).",
                 params: &[("tag", "string")],
                 returns: "Signal",
             },
@@ -1258,7 +1258,7 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
         methods: &[
             Function {
                 name: "SaveSlot",
-                doc: "Writes save slot `slot` (1 to 999): the player data, the world state (every part and model in the Workspace, and Lighting; not scripts or ScreenGuis), the active checkpoint and the settings. Replaces what the slot held.",
+                doc: "Writes save slot `slot` (1 to 999): the player data, the world state (every part and model in the World, and Lighting; not scripts or ScreenGuis), the active checkpoint and the settings. Replaces what the slot held.",
                 params: &[("slot", "number")],
                 returns: "()",
             },
@@ -1326,36 +1326,36 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
     },
     ValueType {
         class: "LevelService",
-        doc: "The game's levels, from `game:GetService(\"LevelService\")`: `world.json` is the start level, and each other level is `levels/<name>.world.json`. A level is its Workspace; ReplicatedStorage, Players, Lighting, StarterPlayer and Teams stay the same from level to level. Both sides share it.",
+        doc: "The game's levels, from `game:GetService(\"LevelService\")`: `world.json` is the start level, and each other level is `levels/<name>.world.json`. A level is its World; SharedStorage, Players, Lighting, PlayerSetup and Teams stay the same from level to level. Both sides share it.",
         fields: &[
             Field {
                 name: "CurrentLevel",
                 ty: "string",
-                doc: "The name of the level in the Workspace now: the start level until LoadLevel loads another (in the editor's Play, the open level).",
+                doc: "The name of the level in the World now: the start level until LoadLevel loads another (in the editor's Play, the open level).",
             },
             Field {
                 name: "LevelLoaded",
                 ty: "Signal",
-                doc: "Fires with the level's name once LoadLevel (or LoadSlot, for a slot saved in another level) has put it in the Workspace: `function(name) ... end`. Connect again to things in the new level here.",
+                doc: "Fires with the level's name once LoadLevel (or LoadSlot, for a slot saved in another level) has put it in the World: `function(name) ... end`. Connect again to things in the new level here.",
             },
         ],
         operators: &[],
         methods: &[
             Function {
                 name: "LoadLevel",
-                doc: "Puts the level `name` in place of the Workspace, such as `LevelService:LoadLevel(\"Castle\", \"Gate\")`. The Workspace's ScreenGuis and the players' characters stay; everything else in it is replaced, and the levels added with AddLevel go. Characters stand on the Instance called `spawnName` in the new level, or on one of their SpawnLocations. The loading screen shows, and LevelLoaded fires once it's in.",
+                doc: "Puts the level `name` in place of the World, such as `LevelService:LoadLevel(\"Castle\", \"Gate\")`. The World's ScreenGuis and the players' characters stay; everything else in it is replaced, and the levels added with AddLevel go. Characters stand on the Instance called `spawnName` in the new level, or on one of their SpawnLocations. The loading screen shows, and LevelLoaded fires once it's in.",
                 params: &[("name", "string"), ("spawnName", "string?")],
                 returns: "()",
             },
             Function {
                 name: "AddLevel",
-                doc: "Copies the level `name` into a new Model of that name in the Workspace, beside the current level, and returns the Model. An error if it's added already.",
+                doc: "Copies the level `name` into a new Model of that name in the World, beside the current level, and returns the Model. An error if it's added already.",
                 params: &[("name", "string")],
                 returns: "Model",
             },
             Function {
                 name: "RemoveLevel",
-                doc: "Takes the level `name`, added with AddLevel, out of the Workspace. An error if it isn't added.",
+                doc: "Takes the level `name`, added with AddLevel, out of the World. An error if it isn't added.",
                 params: &[("name", "string")],
                 returns: "()",
             },
@@ -1904,7 +1904,7 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
     },
     ValueType {
         class: "InputObject",
-        doc: "One input, as `UserInputService`'s events and `ContextActionService`'s actions get it.",
+        doc: "One input, as `InputService`'s events and `ActionService`'s actions get it.",
         fields: &[
             Field {
                 name: "KeyCode",
@@ -1937,7 +1937,7 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
     },
     ValueType {
         class: "RaycastResult",
-        doc: "Where `workspace:Raycast` (or a shape cast) first met a collider, or nil when it missed.",
+        doc: "Where `world:Raycast` (or a shape cast) first met a collider, or nil when it missed.",
         fields: &[
             Field {
                 name: "Instance",
@@ -1975,7 +1975,7 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
             Field {
                 name: "Direction",
                 ty: "Vector3",
-                doc: "Which way it goes, one unit long. Multiply it for `workspace:Raycast`: `workspace:Raycast(ray.Origin, ray.Direction * 500)`.",
+                doc: "Which way it goes, one unit long. Multiply it for `world:Raycast`: `world:Raycast(ray.Origin, ray.Direction * 500)`.",
             },
             Field {
                 name: "Unit",
@@ -2026,7 +2026,7 @@ pub(super) const INSTANCE_FIELDS: &[Field] = &[
     Field {
         name: "Name",
         ty: "string",
-        doc: "The Instance's name. Children can be found by name: `workspace.Block`.",
+        doc: "The Instance's name. Children can be found by name: `world.Block`.",
     },
     Field {
         name: "ClassName",
@@ -2126,13 +2126,13 @@ pub(super) const INSTANCE_METHODS: &[Function] = &[
     },
     Function {
         name: "GetFullName",
-        doc: "The names from the service down to this Instance, joined by dots, such as `\"Workspace.Model.Part\"`.",
+        doc: "The names from the service down to this Instance, joined by dots, such as `\"World.Model.Part\"`.",
         params: &[],
         returns: "string",
     },
     Function {
         name: "Clone",
-        doc: "A copy of this Instance and everything inside it, with no Parent. A copied Script starts once it's put where scripts run (the Workspace or ServerScriptService; a LocalScript also in StarterPlayerScripts or Players). Services can't be cloned.",
+        doc: "A copy of this Instance and everything inside it, with no Parent. A copied Script starts once it's put where scripts run (the World or ServerScripts; a LocalScript also in PlayerScripts or Players). Services can't be cloned.",
         params: &[],
         returns: "Instance",
     },
@@ -2174,13 +2174,13 @@ pub(super) const INSTANCE_METHODS: &[Function] = &[
     },
     Function {
         name: "AddTag",
-        doc: "Gives this Instance the tag `tag` (same as `CollectionService:AddTag`). Adding a tag it has does nothing.",
+        doc: "Gives this Instance the tag `tag` (same as `TagService:AddTag`). Adding a tag it has does nothing.",
         params: &[("tag", "string")],
         returns: "()",
     },
     Function {
         name: "RemoveTag",
-        doc: "Takes the tag `tag` off this Instance (same as `CollectionService:RemoveTag`).",
+        doc: "Takes the tag `tag` off this Instance (same as `TagService:RemoveTag`).",
         params: &[("tag", "string")],
         returns: "()",
     },
@@ -2287,13 +2287,13 @@ pub(super) const CONNECTION_METHODS: &[Function] = &[Function {
 pub(super) const INSTANCE_GLOBALS: &[(&str, &str, &str)] = &[
     (
         "game",
-        "DataModel",
+        "Game",
         "The root of the game. Every service is inside it.",
     ),
     (
-        "workspace",
-        "Workspace",
-        "The service that holds the 3D world (same as `game.Workspace`).",
+        "world",
+        "World",
+        "The service that holds the 3D world (same as `game.World`).",
     ),
     (
         "script",
@@ -2305,7 +2305,7 @@ pub(super) const INSTANCE_GLOBALS: &[(&str, &str, &str)] = &[
 /// Global functions the engine adds or replaces.
 pub(super) const GLOBAL_FUNCTIONS: &[Function] = &[Function {
     name: "require",
-    doc: "Runs a ModuleScript (a `.module.lua` file, such as `require(game.ReplicatedStorage.Utils)`) the first time, and returns what it returned. Later calls on the same side return the same value.",
+    doc: "Runs a ModuleScript (a `.module.lua` file, such as `require(game.SharedStorage.Utils)`) the first time, and returns what it returned. Later calls on the same side return the same value.",
     // `Instance`, not `ModuleScript`: a child found by name could be any
     // class (see the Instance indexer), and `require` checks it when it runs.
     params: &[("module", "Instance")],
@@ -2326,8 +2326,8 @@ const GET_AUTO_DOC: &str =
 const ROOT_PART_DOC: &str = "The root of its assembly: an anchored part if there is one, then one that isn't Massless, then the largest. A part alone is its own root.";
 const APPLY_IMPULSE_AT_DOC: &str = "Pushes the part at `position` in the world: it speeds up as `ApplyImpulse` would, and an impulse off its center of mass also spins it.";
 const APPLY_ANGULAR_DOC: &str = "Spins the part: its `AssemblyAngularVelocity` changes by `impulse` (radians a second times inertia) through its inertia.";
-const APPLY_FORCE_DOC: &str = "Pushes the part's assembly with `force` for `seconds` (one physics step, 1/60 s, if left out): its `AssemblyLinearVelocity` changes by force times time over its mass. To push steadily, call it every Heartbeat with that frame's time, or use a VectorForce.";
-const APPLY_TORQUE_DOC: &str = "Turns the part's assembly with `torque` for `seconds` (one physics step if left out): its `AssemblyAngularVelocity` changes by torque times time through its inertia. To turn steadily, call it every Heartbeat with that frame's time, or use a Torque.";
+const APPLY_FORCE_DOC: &str = "Pushes the part's assembly with `force` for `seconds` (one physics step, 1/60 s, if left out): its `AssemblyLinearVelocity` changes by force times time over its mass. To push steadily, call it every Update with that frame's time, or use a VectorForce.";
+const APPLY_TORQUE_DOC: &str = "Turns the part's assembly with `torque` for `seconds` (one physics step if left out): its `AssemblyAngularVelocity` changes by torque times time through its inertia. To turn steadily, call it every Update with that frame's time, or use a Torque.";
 const LINEAR_MOMENTUM_DOC: &str =
     "Its assembly's mass times its `AssemblyLinearVelocity`: how hard it is to stop. Read-only.";
 const GET_MASS_DOC: &str = "Its density times its volume: a 1×1×1 Plastic block weighs 1. MeshParts weigh their collision shape.";
@@ -2670,7 +2670,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         ClassName::Tool,
         Function {
             name: "Drop",
-            doc: "Takes it out of its Inventory (and the hand) and puts its Handle on the ground in front of the character, in the Workspace. The character picks it up again once it has stepped off it and touches it. Returns false if it's not carried or CanBeDropped is off.",
+            doc: "Takes it out of its Inventory (and the hand) and puts its Handle on the ground in front of the character, in the World. The character picks it up again once it has stepped off it and touches it. Returns false if it's not carried or CanBeDropped is off.",
             params: &[],
             returns: "boolean",
         },
@@ -2769,7 +2769,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         ClassName::Player,
         Function {
             name: "LoadCharacter",
-            doc: "Scripts only: gives the player a new character. The old one (if any) leaves the Workspace, fires CharacterRemoving and is destroyed; a copy of the StarterCharacter stands on one of the player's team's SpawnLocations (or a Neutral one), chosen at random, with a ForceField for its Duration, and CharacterAdded fires. With no SpawnLocation it stands at the origin and Output warns.",
+            doc: "Scripts only: gives the player a new character. The old one (if any) leaves the World, fires CharacterRemoving and is destroyed; a copy of the StarterCharacter stands on one of the player's team's SpawnLocations (or a Neutral one), chosen at random, with a ForceField for its Duration, and CharacterAdded fires. With no SpawnLocation it stands at the origin and Output warns.",
             params: &[],
             returns: "()",
         },
@@ -2953,7 +2953,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         ClassName::Players,
         Function {
             name: "CreateHumanoidModelFromDescription",
-            doc: "A new character that looks like `description`, for an NPC or a preview: a copy of the game's StarterCharacter with the description applied. Its Parent is nil: name it, place it and put it in the Workspace. An error if the game has no StarterCharacter (StarterPlayer's StarterCharacter names no prefab) or the description can't be applied.",
+            doc: "A new character that looks like `description`, for an NPC or a preview: a copy of the game's StarterCharacter with the description applied. Its Parent is nil: name it, place it and put it in the World. An error if the game has no StarterCharacter (PlayerSetup's StarterCharacter names no prefab) or the description can't be applied.",
             params: &[("description", "HumanoidDescription")],
             returns: "Model",
         },
@@ -3106,7 +3106,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         ClassName::DataModel,
         Function {
             name: "GetService",
-            doc: "The service with this class name, such as `\"Players\"`, `\"ReplicatedFirst\"`, `\"RunService\"`, `\"SaveService\"`, `\"LevelService\"`, `\"NetworkService\"`, `\"ReplayService\"`, `\"LocalizationService\"`, `\"GuiService\"`, `\"Debris\"`, `\"HttpService\"`, `\"ContentProvider\"`, `\"DataService\"`, `\"DialogueService\"`, `\"QuestService\"`, `\"ConsoleService\"`, `\"PhysicsService\"`, `\"TweenService\"`, `\"CollectionService\"`, `\"UserGameSettings\"`, `\"UserInputService\"` or `\"ContextActionService\"`.",
+            doc: "The service with this class name, such as `\"Players\"`, `\"LoadFirst\"`, `\"RunService\"`, `\"SaveService\"`, `\"LevelService\"`, `\"NetworkService\"`, `\"ReplayService\"`, `\"LocalizationService\"`, `\"GuiService\"`, `\"Cleanup\"`, `\"HttpService\"`, `\"ContentProvider\"`, `\"DataService\"`, `\"DialogueService\"`, `\"QuestService\"`, `\"ConsoleService\"`, `\"PhysicsService\"`, `\"TweenService\"`, `\"TagService\"`, `\"UserGameSettings\"`, `\"InputService\"` or `\"ActionService\"`.",
             params: &[("className", "string")],
             returns: "Instance",
         },
@@ -3276,7 +3276,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         ClassName::Workspace,
         Function {
             name: "SpawnDecal",
-            doc: "Places a ProjectedDecal of the picture `texture` (a project path, such as \"assets/textures/hole.png\") at `cframe`, facing its LookVector, `size` units (a Vector3: width, height, depth; or a number for a cube), and returns it. It fades out over the last second of `lifetime` seconds (10 if left out) and is then destroyed. Past the Workspace's MaxSpawnedDecals, the oldest goes first. For bullet holes: `workspace:SpawnDecal(\"assets/textures/hole.png\", CFrame.lookAt(hit.Position, hit.Position + hit.Normal), 0.5, 20)`.",
+            doc: "Places a ProjectedDecal of the picture `texture` (a project path, such as \"assets/textures/hole.png\") at `cframe`, facing its LookVector, `size` units (a Vector3: width, height, depth; or a number for a cube), and returns it. It fades out over the last second of `lifetime` seconds (10 if left out) and is then destroyed. Past the World's MaxSpawnedDecals, the oldest goes first. For bullet holes: `world:SpawnDecal(\"assets/textures/hole.png\", CFrame.lookAt(hit.Position, hit.Position + hit.Normal), 0.5, 20)`.",
             params: &[
                 ("texture", "string"),
                 ("cframe", "CFrame"),
@@ -3290,7 +3290,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         ClassName::Lighting,
         Function {
             name: "TransitionToPreset",
-            doc: "Eases the sky and the weather from how they are now to the environment preset `name` over `seconds` (0 if left out: at once, before the call returns), slowly at both ends. A preset is a built-in (\"Clear\", \"Evening\", \"Overcast\", \"Storm\", \"SnowDay\" or \"SnowNight\") or one of the project's own, `assets/environments/<name>.environment.json`, saved from the editor's Properties panel. It sets what the preset holds of Lighting (ClockTime, Exposure), its Atmosphere, Clouds, Weather and ColorCorrectionEffect, and the Workspace's GlobalWind, and leaves everything else alone; values for something Lighting hasn't got (no Clouds, say) are skipped with a warning. Numbers, colors and the wind go straight there; rain turning to snow stops falling half way and starts again as snow. `clock` says which way ClockTime turns: \"Shortest\" (the default; 22 to 2 goes through midnight), \"Forward\" (as time passes) or \"Backward\". One transition runs at a time: calling it again takes over from where the world is at that moment, and StopPresetTransition leaves it there. A playing Sequence's keys win over it. The Weather still eases toward its own properties by its TransitionTime, so set that to 0 for rain and snow to follow the transition exactly. Call it from a Script for every player to see it. An unknown preset is an error.",
+            doc: "Eases the sky and the weather from how they are now to the environment preset `name` over `seconds` (0 if left out: at once, before the call returns), slowly at both ends. A preset is a built-in (\"Clear\", \"Evening\", \"Overcast\", \"Storm\", \"SnowDay\" or \"SnowNight\") or one of the project's own, `assets/environments/<name>.environment.json`, saved from the editor's Properties panel. It sets what the preset holds of Lighting (ClockTime, Exposure), its Atmosphere, Clouds, Weather and ColorCorrectionEffect, and the World's GlobalWind, and leaves everything else alone; values for something Lighting hasn't got (no Clouds, say) are skipped with a warning. Numbers, colors and the wind go straight there; rain turning to snow stops falling half way and starts again as snow. `clock` says which way ClockTime turns: \"Shortest\" (the default; 22 to 2 goes through midnight), \"Forward\" (as time passes) or \"Backward\". One transition runs at a time: calling it again takes over from where the world is at that moment, and StopPresetTransition leaves it there. A playing Sequence's keys win over it. The Weather still eases toward its own properties by its TransitionTime, so set that to 0 for rain and snow to follow the transition exactly. Call it from a Script for every player to see it. An unknown preset is an error.",
             params: &[
                 ("name", "string"),
                 ("seconds?", "number"),
@@ -3761,7 +3761,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         ClassName::Weather,
         Function {
             name: "ApplyPreset",
-            doc: "Sets this Weather to one of the Weather inspector's one-click presets (see GetPresetNames), easing in over the preset's own time or `seconds`, and the Workspace's GlobalWind to its wind. For the sky and weather together, use Lighting:TransitionToPreset; while one runs it keeps setting the Weather.",
+            doc: "Sets this Weather to one of the Weather inspector's one-click presets (see GetPresetNames), easing in over the preset's own time or `seconds`, and the World's GlobalWind to its wind. For the sky and weather together, use Lighting:TransitionToPreset; while one runs it keeps setting the Weather.",
             params: &[("name", "string"), ("seconds", "number?")],
             returns: "()",
         },
@@ -3929,7 +3929,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         ClassName::TerrainPath,
         Function {
             name: "Apply",
-            doc: "Applies this TerrainPath to every Terrain in the Workspace, as its Apply to Terrain button does: flattens the ground along its Spline, paints its Layer and ShoulderLayer and clears scatter. Returns whether anything changed. Edits from server Scripts reach every player.",
+            doc: "Applies this TerrainPath to every Terrain in the World, as its Apply to Terrain button does: flattens the ground along its Spline, paints its Layer and ShoulderLayer and clears scatter. Returns whether anything changed. Edits from server Scripts reach every player.",
             params: &[],
             returns: "boolean",
         },
@@ -4046,7 +4046,7 @@ pub(super) const CLASS_FIELDS: &[(ClassName, Field)] = &[
         Field {
             name: "OnIncomingMessage",
             ty: "(message: { Text: string, Player: Player? }) -> string?",
-            doc: "Scripts only (Phase 67): sees each message a player sends before anyone else does, and returns the text to send (changed or not), or nil to drop it: `TextChatService.OnIncomingMessage = function(message) return message.Text end`. It must return at once; an error keeps the message as it was.",
+            doc: "Scripts only (Phase 67): sees each message a player sends before anyone else does, and returns the text to send (changed or not), or nil to drop it: `ChatService.OnIncomingMessage = function(message) return message.Text end`. It must return at once; an error keeps the message as it was.",
         },
     ),
     (
@@ -4076,9 +4076,9 @@ pub(super) const CLASS_FIELDS: &[(ClassName, Field)] = &[
     (
         ClassName::DataModel,
         Field {
-            name: "Debris",
-            ty: "Debris",
-            doc: "Destroys Instances later (same as `game:GetService(\"Debris\")`).",
+            name: "Cleanup",
+            ty: "Cleanup",
+            doc: "Destroys Instances later (same as `game:GetService(\"Cleanup\")`).",
         },
     ),
     (
@@ -4110,7 +4110,7 @@ pub(super) const CLASS_FIELDS: &[(ClassName, Field)] = &[
         Field {
             name: "CFrame",
             ty: "CFrame",
-            doc: "Its Position and Orientation as one CFrame. `workspace.CurrentCamera.CFrame = viewpoint.CFrame` cuts to a viewpoint once; `workspace.CurrentCamera = viewpoint` keeps looking through it. TweenService moves either smoothly.",
+            doc: "Its Position and Orientation as one CFrame. `world.CurrentCamera.CFrame = viewpoint.CFrame` cuts to a viewpoint once; `world.CurrentCamera = viewpoint` keeps looking through it. TweenService moves either smoothly.",
         },
     ),
     (
@@ -4158,7 +4158,7 @@ pub(super) const CLASS_FIELDS: &[(ClassName, Field)] = &[
         Field {
             name: "Viewpoint",
             ty: "Camera?",
-            doc: "`CurrentCamera` only: the Camera object it looks through, or nil. Set it (or `workspace.CurrentCamera = viewpoint`) to switch to a placed Camera: the view takes its CFrame and FieldOfView every frame, so tweening or keying the Camera moves the view. Nil, or setting CameraType, gives the camera back.",
+            doc: "`CurrentCamera` only: the Camera object it looks through, or nil. Set it (or `world.CurrentCamera = viewpoint`) to switch to a placed Camera: the view takes its CFrame and FieldOfView every frame, so tweening or keying the Camera moves the view. Nil, or setting CameraType, gives the camera back.",
         },
     ),
     (
@@ -4308,17 +4308,17 @@ pub(super) const CLASS_FIELDS: &[(ClassName, Field)] = &[
     (
         ClassName::DataModel,
         Field {
-            name: "UserInputService",
-            ty: "UserInputService",
-            doc: "The player's keyboard, mouse and controllers (same as `game:GetService(\"UserInputService\")`).",
+            name: "InputService",
+            ty: "InputService",
+            doc: "The player's keyboard, mouse and controllers (same as `game:GetService(\"InputService\")`).",
         },
     ),
     (
         ClassName::DataModel,
         Field {
-            name: "ContextActionService",
-            ty: "ContextActionService",
-            doc: "Functions bound to inputs by priority (same as `game:GetService(\"ContextActionService\")`).",
+            name: "ActionService",
+            ty: "ActionService",
+            doc: "Functions bound to inputs by priority (same as `game:GetService(\"ActionService\")`).",
         },
     ),
     (
@@ -4326,7 +4326,7 @@ pub(super) const CLASS_FIELDS: &[(ClassName, Field)] = &[
         Field {
             name: "RunService",
             ty: "RunService",
-            doc: "The game's frame loop, with `Stepped`, `Heartbeat` and `RenderStepped` (same as `game:GetService(\"RunService\")`).",
+            doc: "The game's frame loop, with `BeforePhysics`, `Update` and `BeforeRender` (same as `game:GetService(\"RunService\")`).",
         },
     ),
     (
@@ -4340,9 +4340,9 @@ pub(super) const CLASS_FIELDS: &[(ClassName, Field)] = &[
     (
         ClassName::DataModel,
         Field {
-            name: "CollectionService",
-            ty: "CollectionService",
-            doc: "Tags on Instances (same as `game:GetService(\"CollectionService\")`).",
+            name: "TagService",
+            ty: "TagService",
+            doc: "Tags on Instances (same as `game:GetService(\"TagService\")`).",
         },
     ),
     (
@@ -4359,6 +4359,14 @@ pub(super) const CLASS_FIELDS: &[(ClassName, Field)] = &[
             name: "LevelService",
             ty: "LevelService",
             doc: "The game's levels (same as `game:GetService(\"LevelService\")`).",
+        },
+    ),
+    (
+        ClassName::DataModel,
+        Field {
+            name: "PhysicsService",
+            ty: "PhysicsService",
+            doc: "Collision groups (same as `game:GetService(\"PhysicsService\")`).",
         },
     ),
     (
@@ -4412,9 +4420,9 @@ pub(super) const CLASS_FIELDS: &[(ClassName, Field)] = &[
     (
         ClassName::DataModel,
         Field {
-            name: "ReplicatedFirst",
-            ty: "ReplicatedFirst",
-            doc: "What loads first on the player's side, with `RemoveDefaultLoadingScreen` (same as `game:GetService(\"ReplicatedFirst\")`).",
+            name: "LoadFirst",
+            ty: "LoadFirst",
+            doc: "What loads first on the player's side, with `RemoveDefaultLoadingScreen` (same as `game:GetService(\"LoadFirst\")`).",
         },
     ),
     (

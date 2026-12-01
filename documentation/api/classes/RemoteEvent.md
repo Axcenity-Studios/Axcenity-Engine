@@ -8,7 +8,7 @@ description: "Carries messages between Scripts and LocalScripts."
 Instance.new("RemoteEvent")
 ```
 
-Carries messages between Scripts and LocalScripts. Keep it in ReplicatedStorage.
+Carries messages between Scripts and LocalScripts. Keep it in SharedStorage.
 
 It also has every member of [Instance](Instance.md).
 
@@ -23,7 +23,7 @@ RemoteEvent.OnServerEvent: Signal
 Fires when a LocalScript calls `FireServer`. The handler gets the Player who sent it, then the arguments: `function(player, ...) ... end`. Scripts only.
 
 ```lua
-local shout = game.ReplicatedStorage.Shout
+local shout = game.SharedStorage.Shout
 shout.OnServerEvent:Connect(function(player, message)
 	print(player.Name, "says", message)
 end)
@@ -39,7 +39,7 @@ Fires when a Script calls `FireClient` or `FireAllClients`. The handler gets the
 
 ```lua
 -- In a LocalScript.
-game.ReplicatedStorage.ShowMessage.OnClientEvent:Connect(function(text)
+game.SharedStorage.ShowMessage.OnClientEvent:Connect(function(text)
 	print("The server says:", text)
 end)
 ```
@@ -56,7 +56,7 @@ Sends the arguments to the server, where `OnServerEvent` fires with this player 
 
 ```lua
 -- In a LocalScript
-local shout = game.ReplicatedStorage.Shout
+local shout = game.SharedStorage.Shout
 shout:FireServer("Hello")
 ```
 
@@ -70,7 +70,7 @@ Sends the arguments to one player, where `OnClientEvent` fires. Scripts only.
 
 ```lua
 -- On the server: tell one player's device to show a message.
-local message = game.ReplicatedStorage.ShowMessage
+local message = game.SharedStorage.ShowMessage
 game:GetService("Players").PlayerAdded:Connect(function(player)
 	message:FireClient(player, "Welcome!")
 end)

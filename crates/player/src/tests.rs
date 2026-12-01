@@ -295,7 +295,7 @@ fn hello_agent_walks_to_destinations_from_properties_lua_and_blocks() {
     assert_eq!(
         game.warnings,
         vec![
-            "Workspace.Guard.NavigationAgent can't reach (0, 0, 50): no walkable route \
+            "World.Guard.NavigationAgent can't reach (0, 0, 50): no walkable route \
              leads there."
                 .to_owned()
         ]
@@ -923,6 +923,11 @@ fn hello_modules_example_builds_stairs_through_two_modules() {
 /// blown out to white. With `AXCENITY_SNAPSHOTS` naming a folder, each is
 /// saved there as `example-<name>.png` to look at. Skipped on machines
 /// without a GPU.
+///
+/// They're drawn on the smallest GPU the engine is checked against
+/// (`adapters::small_gpu`, AXP1-F: WebGPU's default limits, no BC
+/// textures, no timestamps, no ray queries), so a phone's fallbacks run
+/// for every example. wgpu panics on a validation error, failing the test.
 #[test]
 fn every_example_renders() {
     use std::sync::atomic::{AtomicUsize, Ordering};
@@ -931,10 +936,12 @@ fn every_example_renders() {
     else {
         return;
     };
-    let Ok((device, queue)) = pollster::block_on(adapter.request_device(&Default::default()))
-    else {
+    let small_gpu = axcenity_render::adapters::small_gpu();
+    let Ok((device, queue)) = pollster::block_on(adapter.request_device(&small_gpu)) else {
         return;
     };
+    assert_eq!(device.limits(), small_gpu.required_limits);
+    assert_eq!(device.features(), small_gpu.required_features);
     let snapshots = std::env::var_os("AXCENITY_SNAPSHOTS").map(PathBuf::from);
     let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../samples/projects");
     let mut names: Vec<String> = fs::read_dir(&examples)

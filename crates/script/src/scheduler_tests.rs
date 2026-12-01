@@ -266,9 +266,9 @@ fn destroying_an_instance_disconnects_its_handlers_and_its_descendants() {
         &mut runtime,
         &mut world,
         r#"
-        local a = workspace.Holder.Touched:Connect(function() end)
-        local b = workspace.Holder.Child.Touched:Connect(function() end)
-        local c = workspace.Holder.Child.Changed:Connect(function() end)
+        local a = world.Holder.Touched:Connect(function() end)
+        local b = world.Holder.Child.Touched:Connect(function() end)
+        local c = world.Holder.Child.Changed:Connect(function() end)
         task.delay(0.1, function()
             print(a.Connected, b.Connected, c.Connected)
         end)
@@ -289,8 +289,8 @@ fn handlers_on_something_else_stay_connected_when_an_instance_is_destroyed() {
         &mut runtime,
         &mut world,
         r#"
-        local on_doomed = workspace.Doomed.Touched:Connect(function() end)
-        local on_other = workspace.Other.Touched:Connect(function() end)
+        local on_doomed = world.Doomed.Touched:Connect(function() end)
+        local on_other = world.Other.Touched:Connect(function() end)
         task.delay(0.1, function() print(on_doomed.Connected, on_other.Connected) end)
         "#,
     );
@@ -308,8 +308,8 @@ fn a_handler_connected_to_a_destroyed_instance_is_dropped_at_the_next_step() {
         &mut runtime,
         &mut world,
         r#"
-        local signal = workspace.Gone.Touched
-        workspace.Gone:Destroy()
+        local signal = world.Gone.Touched
+        world.Gone:Destroy()
         local connection = signal:Connect(function() end)
         print(connection.Connected)
         task.delay(0.1, function() print(connection.Connected) end)
@@ -330,7 +330,7 @@ fn a_destroyed_bindable_function_loses_its_callback() {
     run(
         &mut runtime,
         &mut world,
-        "workspace.Call.OnInvoke = function() return 1 end",
+        "world.Call.OnInvoke = function() return 1 end",
     );
     assert_eq!(lines(&mut runtime), Vec::<String>::new());
     world.destroy(function).unwrap();
@@ -353,7 +353,7 @@ fn handlers_on_a_streamed_out_instance_survive_until_it_comes_back() {
         script,
         "scripts/test.client.lua",
         r#"
-        local away = workspace.Away
+        local away = world.Away
         connection = away.StreamedIn:Connect(function() print("came back") end)
         task.delay(0.2, function() print(connection.Connected) end)
         "#,
@@ -399,20 +399,20 @@ fn streamed_out_distributed_game_time_network_status_players_and_sound_time() {
         script,
         "scripts/phase4.client.lua",
         r#"
-        local away = workspace.Away
+        local away = world.Away
         away.StreamedOut:Connect(function() print("streamed-out") end)
         away.StreamedIn:Connect(function() print("streamed-in") end)
         local Net = game:GetService("NetworkService")
         print("net", Net.IsHost, Net.IsConnected)
         local Players = game:GetService("Players")
-        local found = Players:GetPlayerFromCharacter(workspace.HeroChar)
-        print("player", found and found.Name, Players:GetPlayerFromCharacter(workspace.Away), Players:GetPlayerFromCharacter(nil))
-        local s = workspace.Theme
+        local found = Players:GetPlayerFromCharacter(world.HeroChar)
+        print("player", found and found.Name, Players:GetPlayerFromCharacter(world.Away), Players:GetPlayerFromCharacter(nil))
+        local s = world.Theme
         s.TimePosition = 2.5
         print("sound", s.TimePosition, s.TimeLength, (pcall(function() s.TimeLength = 1 end)))
-        print("t0", workspace.DistributedGameTime, (pcall(function() workspace.DistributedGameTime = 1 end)))
+        print("t0", world.DistributedGameTime, (pcall(function() world.DistributedGameTime = 1 end)))
         task.delay(0.2, function()
-            print("t1", string.format("%.1f", workspace.DistributedGameTime))
+            print("t1", string.format("%.1f", world.DistributedGameTime))
         end)
         "#,
     );
@@ -450,7 +450,7 @@ fn a_tween_nothing_holds_loses_its_handlers() {
         do
             local info = TweenInfo.new(1)
             local tween = game:GetService("TweenService"):Create(
-                workspace.Moved, info, { Transparency = 1 })
+                world.Moved, info, { Transparency = 1 })
             tween.Completed:Connect(function() end)
         end
         "#,
@@ -527,7 +527,7 @@ fn bench_connections() {
     run(
         &mut runtime,
         &mut world,
-        "for _, part in workspace:GetChildren() do
+        "for _, part in world:GetChildren() do
             part.Touched:Connect(function() end)
         end",
     );
