@@ -813,7 +813,7 @@ impl EditorApp {
                     insert_menu(
                         ui,
                         (icons::PERSON_SIMPLE, "Character"),
-                        "Insert a ready character, or the pieces of one: a Humanoid, a controller, \
+                        "Insert a ready character, or the pieces of one: an Avatar, a controller, \
                      Health, Tools and an Inventory, or an agent that walks it.",
                         &[
                             &Insertable::HUMANOIDS,
@@ -836,7 +836,7 @@ impl EditorApp {
                     insert_menu(
                         ui,
                         (icons::FLAG, "Spawn"),
-                        "Insert a SpawnLocation, a Team, a Checkpoint or a Camera viewpoint.",
+                        "Insert a SpawnPoint, a Team, a Checkpoint or a Camera viewpoint.",
                         &[
                             &Insertable::SPAWNING,
                             &Insertable::CHECKPOINTS,
