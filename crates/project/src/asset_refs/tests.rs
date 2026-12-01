@@ -371,3 +371,26 @@ fn a_merge_points_every_reference_at_the_kept_file_and_deletes_the_copy() {
     let refused = plan_merge(&folder, &world, None, copy, WOOD).unwrap_err();
     assert!(refused.contains("aren't the same"), "{refused}");
 }
+
+/// Files bigger than one read are compared all the way through: two that
+/// differ only in their last byte aren't copies (EA04-02, streamed).
+#[test]
+fn big_files_that_differ_only_at_the_end_are_not_copies() {
+    let folder = scratch("duplicates-big");
+    let mut sound = vec![7u8; 300 * 1024 + 5];
+    let path = |name: &str| folder.join(format!("assets/audio/{name}"));
+    std::fs::create_dir_all(path("")).unwrap();
+    std::fs::write(path("rain.wav"), &sound).unwrap();
+    std::fs::write(path("rain copy.wav"), &sound).unwrap();
+    *sound.last_mut().unwrap() = 8;
+    std::fs::write(path("drizzle.wav"), &sound).unwrap();
+    let found = crate::find_duplicates(&folder);
+    assert_eq!(
+        found,
+        [crate::Duplicates {
+            keep: "assets/audio/rain.wav".to_owned(),
+            copies: vec!["assets/audio/rain copy.wav".to_owned()],
+            bytes: sound.len() as u64,
+        }]
+    );
+}
