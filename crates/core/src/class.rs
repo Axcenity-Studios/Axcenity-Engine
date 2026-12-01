@@ -333,9 +333,11 @@ pub enum ClassName {
     /// one active with `SaveService:SetCheckpoint`, which captures the game
     /// there, and `SaveService:RestoreCheckpoint` returns to it.
     Checkpoint,
-    /// A named viewpoint in the world, which scripts cut to with
-    /// `workspace.CurrentCamera.CFrame = viewpoint.CFrame`. Not drawn and
-    /// not a body.
+    /// A named viewpoint in the world: a shot for a Sequence's camera
+    /// cuts, and what `workspace.CurrentCamera = viewpoint` looks through
+    /// in the game (following it as it moves or tweens). Its Position and
+    /// Orientation are in the world, even inside a part. The editor shows
+    /// it as an icon with its view's frustum; the game doesn't draw it.
     Camera,
     /// A point and a direction on the part it's parented to, which moves
     /// with the part. `Position` and `Orientation` are relative to the
@@ -493,6 +495,11 @@ pub enum ClassName {
     /// the editor flattens and paints the ground under it, and Route lays
     /// its points over the terrain within `MaxGrade`.
     TerrainPath,
+    /// Inside a Terrain: wild ground cover the GPU grows over the ground
+    /// around the camera each frame (foliage plan G1): grass tufts with
+    /// broadleaf weeds, flowers, seed heads and dead brush, in natural
+    /// patches. Never saved per blade; nothing collides with it.
+    GrassLayer,
     /// A building made from a footprint (procedural worlds PW6): its own
     /// `Size` box, or the corners of the Spline it's in. Floors of walls,
     /// windows and a door from built-in parts or your module models,
@@ -659,6 +666,7 @@ impl ClassName {
         ClassName::ScatterRule,
         ClassName::Biome,
         ClassName::TerrainPath,
+        ClassName::GrassLayer,
         ClassName::BuildingGenerator,
     ];
 
@@ -806,6 +814,7 @@ impl ClassName {
             ClassName::ScatterRule => "ScatterRule",
             ClassName::Biome => "Biome",
             ClassName::TerrainPath => "TerrainPath",
+            ClassName::GrassLayer => "GrassLayer",
             ClassName::BuildingGenerator => "BuildingGenerator",
         }
     }
@@ -879,9 +888,11 @@ impl ClassName {
 
     /// A light or a ParticleEmitter: inside a part it works from the part,
     /// and elsewhere from its own `Position` and `Orientation`
-    /// ([`free_standing_properties`]).
+    /// ([`free_standing_properties`]). A Camera too, but it always works
+    /// from its own, even inside a part: it's placed, moved and turned the
+    /// same way in the editor.
     pub fn can_stand_free(self) -> bool {
-        self.is_light() || self == ClassName::ParticleEmitter
+        self.is_light() || matches!(self, ClassName::ParticleEmitter | ClassName::Camera)
     }
 
     /// A MeshPart or UnionOperation: drawn and collided as the model its
@@ -1726,6 +1737,11 @@ impl ClassName {
             ClassName::ScreenGui => vec![
                 ("Class", Value::String(String::new())),
                 ("Id", Value::String(String::new())),
+                // A UI kit theme preset ("Axcenity", "Daylight", "Ember"…, or
+                // a project's own `.theme-name` rule): it and everything in
+                // it take the kit's component classes in that look. Empty
+                // uses no kit unless an ancestor has a Theme.
+                ("Theme", Value::String(String::new())),
                 ("Enabled", Value::Bool(true)),
                 // "Fixed" uses the viewport as it is. "Fit" lays the GUI out
                 // at DesignWidth by DesignHeight, then scales it uniformly
@@ -1742,6 +1758,11 @@ impl ClassName {
             ClassName::Frame => vec![
                 ("Class", Value::String(String::new())),
                 ("Id", Value::String(String::new())),
+                // A UI kit theme preset ("Axcenity", "Daylight", "Ember"…, or
+                // a project's own `.theme-name` rule): it and everything in
+                // it take the kit's component classes in that look. Empty
+                // uses no kit unless an ancestor has a Theme.
+                ("Theme", Value::String(String::new())),
                 ("Position", Value::UDim2(UDim2::default())),
                 ("Size", Value::UDim2(UDim2::new(0.0, 200.0, 0.0, 100.0))),
                 (
@@ -1914,6 +1935,11 @@ impl ClassName {
             ClassName::ScrollingFrame => vec![
                 ("Class", Value::String(String::new())),
                 ("Id", Value::String(String::new())),
+                // A UI kit theme preset ("Axcenity", "Daylight", "Ember"…, or
+                // a project's own `.theme-name` rule): it and everything in
+                // it take the kit's component classes in that look. Empty
+                // uses no kit unless an ancestor has a Theme.
+                ("Theme", Value::String(String::new())),
                 ("Position", Value::UDim2(UDim2::default())),
                 ("Size", Value::UDim2(UDim2::new(0.0, 300.0, 0.0, 200.0))),
                 (
@@ -1998,12 +2024,24 @@ impl ClassName {
                     // "Horizontal" (fills from the left) or "Vertical"
                     // (fills from the bottom).
                     ("Orientation", Value::String("Horizontal".to_owned())),
+                    // "Bar" (a filled track) or "Ring" (a circle filled
+                    // clockwise from the top, in the middle of its box).
+                    ("Shape", Value::String("Bar".to_owned())),
+                    // On, it shows work going on without saying how far:
+                    // a piece of fill slides along the bar, or spins round
+                    // the ring, whatever Value is.
+                    ("Indeterminate", Value::Bool(false)),
                 ]);
                 properties
             }
             ClassName::BillboardGui => vec![
                 ("Class", Value::String(String::new())),
                 ("Id", Value::String(String::new())),
+                // A UI kit theme preset ("Axcenity", "Daylight", "Ember"…, or
+                // a project's own `.theme-name` rule): it and everything in
+                // it take the kit's component classes in that look. Empty
+                // uses no kit unless an ancestor has a Theme.
+                ("Theme", Value::String(String::new())),
                 ("Enabled", Value::Bool(true)),
                 ("Size", Value::UDim2(UDim2::new(0.0, 200.0, 0.0, 80.0))),
                 // Added to the parent part's position, in world studs.
@@ -2393,6 +2431,12 @@ impl ClassName {
                 ];
                 properties.extend(collision_properties());
                 properties.extend(body_properties());
+                if self == ClassName::NegateOperation {
+                    // Negated from a MeshPart or a union: the model it's
+                    // drawn and cut as (`csg::negated_model`), in place of
+                    // its Shape. Empty for a negated Part.
+                    properties.push(("MeshId", Value::String(String::new())));
+                }
                 if self.is_seat() {
                     properties.extend([
                         // The character controller sitting on it, or none.
@@ -2787,6 +2831,56 @@ impl ClassName {
                 // 0 to 1: breaks its edges up with noise NoiseScale studs across.
                 ("EdgeNoise", Value::Number(0.3)),
                 ("NoiseScale", Value::Number(48.0)),
+            ],
+            ClassName::GrassLayer => vec![
+                ("Enabled", Value::Bool(true)),
+                // A tuft's height and a blade's width at its foot, in
+                // studs, and tufts a square stud where it grows fully.
+                ("BladeHeight", Value::Number(1.4)),
+                ("BladeWidth", Value::Number(0.045)),
+                ("Density", Value::Number(12.0)),
+                // 0 to 1: gathers it into thick patches with bare ground
+                // between, ClumpSize studs across.
+                ("Clumping", Value::Number(0.45)),
+                ("ClumpSize", Value::Number(6.0)),
+                // 0 to 1: how far blades lean out, and how much they bend over.
+                ("Lean", Value::Number(0.45)),
+                ("Curvature", Value::Number(0.5)),
+                // How far it gives in the wind: 1 is grass, 0 still.
+                ("WindResponse", Value::Number(1.0)),
+                ("RootColor", Value::Color3(Color3::new(0.16, 0.22, 0.08))),
+                ("TipColor", Value::Color3(Color3::new(0.42, 0.52, 0.2))),
+                // Dead and dry blades' colour.
+                ("DryColor", Value::Color3(Color3::new(0.66, 0.58, 0.4))),
+                // 0 to 1: how much each patch's tone and hue drift.
+                ("ColorVariation", Value::Number(0.5)),
+                // 0 to 1: how much of it has dried (dead blades, browned
+                // tips), more in some patches than others.
+                ("Dryness", Value::Number(0.15)),
+                // 0 to 1: how much light comes through a blade.
+                ("Translucency", Value::Number(0.35)),
+                // 0 to 1 each: shares of the tufts that are broadleaf weeds
+                // (rosettes, docks, clover), flowers, seed heads and dead
+                // brush, each gathered in patches of its own.
+                ("Weeds", Value::Number(0.08)),
+                ("Flowers", Value::Number(0.04)),
+                ("SeedHeads", Value::Number(0.04)),
+                ("DeadBrush", Value::Number(0.04)),
+                // The flowers that aren't white or yellow.
+                ("FlowerColor", Value::Color3(Color3::new(0.55, 0.38, 0.72))),
+                // Only on ground this TerrainLayer (by name) covers at least
+                // LayerThreshold of, thinning out below it. Empty for any ground.
+                ("Layer", Value::String(String::new())),
+                ("LayerThreshold", Value::Number(0.3)),
+                // Steeper than MaxSlope degrees, it thins out over SlopeFade.
+                ("MaxSlope", Value::Number(40.0)),
+                ("SlopeFade", Value::Number(8.0)),
+                // Whether it grows under the terrain's water.
+                ("Underwater", Value::Bool(false)),
+                // The farthest it's drawn, in studs.
+                ("MaxDistance", Value::Number(150.0)),
+                // The same seed gives the same layout.
+                ("Seed", Value::Number(1.0)),
             ],
             ClassName::TerrainPath => vec![
                 ("Enabled", Value::Bool(true)),
@@ -3470,6 +3564,7 @@ impl ClassName {
             | ClassName::ScatterRule
             | ClassName::Biome
             | ClassName::TerrainPath
+            | ClassName::GrassLayer
             | ClassName::BuildingGenerator
             | ClassName::Checkpoint
             | ClassName::Spline

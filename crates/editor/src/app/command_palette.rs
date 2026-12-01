@@ -222,6 +222,8 @@ pub(super) enum Command {
     Play,
     /// Run without a player (roadmap G14).
     Run,
+    /// The Play menu: where Play shows the game, then Play.
+    PlayIn(crate::play::window::PlayWindow),
     Stop,
     Tool(Tool),
     EditPivot,
@@ -238,8 +240,12 @@ pub(super) enum Command {
     Constraint(Option<ClassName>),
     InsertScript(ClassName),
     InsertControls,
+    InsertGameMenu,
     TerrainStudio,
     ModelStudio,
+    TreeStudio,
+    /// Insert ▸ Nature's species: a tree grown from that species' recipe.
+    InsertTree(axcenity_procedural::tree::Preset),
     /// The Scatter pane (the ribbon's Models group).
     Scatter,
     TerrainTool(TerrainTool),
@@ -999,6 +1005,32 @@ impl EditorApp {
             None,
             when(!playing && project, "Open a project, and press Stop."),
         );
+        for mode in crate::play::window::PlayWindow::ALL {
+            let title = match mode {
+                crate::play::window::PlayWindow::Viewport => "Play in the Scene View",
+                crate::play::window::PlayWindow::Windowed => "Play in a Window",
+                crate::play::window::PlayWindow::Fullscreen => "Play Fullscreen",
+                crate::play::window::PlayWindow::WindowedFullscreen => {
+                    "Play in Windowed Fullscreen"
+                }
+            };
+            add(
+                Command::PlayIn(mode),
+                title,
+                &ribbon("Game"),
+                &[
+                    mode.label(),
+                    mode.short_label(),
+                    "Play in",
+                    "Separate window",
+                ],
+                None,
+                when(
+                    project && !(playing && self.running()),
+                    "Open a project, and stop Run.",
+                ),
+            );
+        }
         add(
             Command::Stop,
             "Stop",
@@ -1176,6 +1208,30 @@ impl EditorApp {
             when(project, "Open a project first."),
         );
         add(
+            Command::TreeStudio,
+            "Tree Studio",
+            &ribbon("Models"),
+            &[
+                "Tree Studio",
+                "Tree Studio…",
+                "tree generator",
+                "foliage",
+                "species",
+            ],
+            None,
+            when(project, "Open a project first."),
+        );
+        for species in axcenity_procedural::tree::Preset::ALL {
+            add(
+                Command::InsertTree(species),
+                &format!("Insert {}", species.name()),
+                &ribbon("Gameplay"),
+                &[species.name(), "tree"],
+                None,
+                when(!playing, "Press Stop to edit."),
+            );
+        }
+        add(
             Command::Scatter,
             "Scatter",
             &ribbon("Models"),
@@ -1188,6 +1244,14 @@ impl EditorApp {
             "Insert Controls Menu",
             &ribbon("UI"),
             &["Controls"],
+            None,
+            when(editing, "Open a project, and press Stop to edit."),
+        );
+        add(
+            Command::InsertGameMenu,
+            "Insert Game Menu",
+            &ribbon("UI"),
+            &["Game Menu", "pause", "settings", "escape"],
             None,
             when(editing, "Open a project, and press Stop to edit."),
         );
@@ -1432,6 +1496,11 @@ impl EditorApp {
                     self.run();
                 }
             }
+            Command::PlayIn(mode) => {
+                if self.project.is_some() {
+                    self.play_in(mode);
+                }
+            }
             Command::Stop => self.stop(),
             Command::Tool(tool) => self.toggle_tool(tool),
             Command::EditPivot if !playing => self.edit_pivot = !self.edit_pivot,
@@ -1446,6 +1515,10 @@ impl EditorApp {
                 let near = self.selected;
                 self.act(Action::Insert { what, near });
             }
+            Command::InsertTree(species) if !playing => {
+                let near = self.selected;
+                self.insert_tree_species(species, near);
+            }
             Command::BakeProbes if !playing => self.bake_probes_asked = true,
             Command::FillProbes if !playing => {
                 self.fill_with_probes();
@@ -1459,8 +1532,10 @@ impl EditorApp {
             }
             Command::InsertScript(class) if !playing => self.act(Action::InsertScript(class)),
             Command::InsertControls if !playing => self.insert_controls_ui(),
+            Command::InsertGameMenu if !playing => self.insert_game_menu(),
             Command::TerrainStudio => self.layout.open(Pane::Terrain),
             Command::ModelStudio => self.layout.open(Pane::ModelStudio),
+            Command::TreeStudio => self.open_tree_studio(),
             Command::Scatter => self.open_scatter(),
             Command::TerrainTool(tool) if !playing => self.pick_terrain_tool(tool),
             Command::PluginButton { plugin, button } if !playing => {
@@ -1473,12 +1548,14 @@ impl EditorApp {
             Command::QuickOpen | Command::Search => self.palette.toggle(),
             Command::FindInScripts => self.find.show_and_focus(),
             Command::Insert(_)
+            | Command::InsertTree(_)
             | Command::BakeProbes
             | Command::FillProbes
             | Command::Solid(_)
             | Command::Weld
             | Command::InsertScript(_)
             | Command::InsertControls
+            | Command::InsertGameMenu
             | Command::TerrainTool(_)
             | Command::PluginButton { .. }
             | Command::PluginAction { .. } => {

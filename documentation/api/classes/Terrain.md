@@ -126,3 +126,217 @@ Terrain.WaveVariation: number
 
 How much the waves differ from place to place, 0 to 1: 0 makes every crest alike and straight; more gathers them into drifting patches of higher and calmer water with bent crests.
 
+### Functions
+
+#### GetHeightAt
+
+```luau
+Terrain:GetHeightAt(position: Vector3): number?
+```
+
+The ground's height (world Y) under `position`'s X and Z, blended between samples as it's drawn and collided with. nil off the terrain or over a hole.
+
+```lua
+local ground = workspace.Terrain
+local spot = Vector3.new(40, 0, -25)
+local height = ground:GetHeightAt(spot)
+if height then
+	workspace.Chest:PivotTo(CFrame.new(spot.X, height + 1, spot.Z))
+end
+```
+
+#### GetNormalAt
+
+```luau
+Terrain:GetNormalAt(position: Vector3): Vector3?
+```
+
+The way the ground faces under `position`'s X and Z: one stud long, pointing up out of it. nil off the terrain or over a hole.
+
+#### GetSlopeAt
+
+```luau
+Terrain:GetSlopeAt(position: Vector3): number?
+```
+
+How steep the ground is under `position`'s X and Z, in degrees: 0 is flat, 90 a wall. The same slope TerrainLayer, Biome and ScatterRule conditions read. nil off the terrain or over a hole.
+
+#### IsHoleAt
+
+```luau
+Terrain:IsHoleAt(position: Vector3): boolean
+```
+
+Whether the ground under `position`'s X and Z is cut out (the Terrain Studio's Holes tool). False off the terrain.
+
+#### GetMaterialAt
+
+```luau
+Terrain:GetMaterialAt(position: Vector3): TerrainLayer?
+```
+
+The TerrainLayer covering the most of the ground at the sample nearest `position`'s X and Z, painted or placed by its automatic rule: such as a footstep sound's material. nil off the terrain or with no TerrainLayer.
+
+```lua
+local ground = workspace.Terrain
+local root = script.Parent:WaitForChild("HumanoidRootPart")
+local layer = ground:GetMaterialAt(root.Position)
+if layer and layer.Name == "Sand" then
+	print("Footsteps on sand")
+end
+```
+
+#### GetMaterialWeightsAt
+
+```luau
+Terrain:GetMaterialWeightsAt(position: Vector3): { [TerrainLayer]: number }
+```
+
+How much of each TerrainLayer covers the ground at the sample nearest `position`'s X and Z, from 0 to 1 and adding up to 1, keyed by the layer. Layers with none there are left out; empty off the terrain.
+
+#### GetBiomeAt
+
+```luau
+Terrain:GetBiomeAt(position: Vector3): Biome?
+```
+
+The Biome covering the most of the ground at the sample nearest `position`'s X and Z. nil off the terrain, or where no Biome is.
+
+#### GetWaterLevelAt
+
+```luau
+Terrain:GetWaterLevelAt(position: Vector3): number?
+```
+
+The world Y of the water's surface at rest over the ground under `position`'s X and Z: water painted there, or the Terrain's own Water where the ground is below WaterLevel, whichever is higher. nil where there's no water (or off the terrain). Waves rise and fall up to WaveHeight about it.
+
+#### IsUnderwater
+
+```luau
+Terrain:IsUnderwater(position: Vector3): boolean
+```
+
+Whether `position` is below the water's surface at rest there (GetWaterLevelAt), such as for a swimming check.
+
+```lua
+local ground = workspace.Terrain
+local head = script.Parent:WaitForChild("Head")
+while true do
+	head.Parent.Humanoid.WalkSpeed = if ground:IsUnderwater(head.Position) then 8 else 16
+	task.wait(0.25)
+end
+```
+
+#### Raise
+
+```luau
+Terrain:Raise(position: Vector3, radius: number, studs: number): ()
+```
+
+Raises the ground round `position` (its X and Z) by `studs` at the middle, fading out to `radius` studs away: one stamp of the Terrain Studio's Raise brush. A negative `studs` lowers it. Edits from server Scripts reach every player; a LocalScript's stay on its device.
+
+#### Lower
+
+```luau
+Terrain:Lower(position: Vector3, radius: number, studs: number): ()
+```
+
+Lowers the ground round `position` by `studs` at the middle, fading out to `radius` studs away (the Terrain Studio's Lower brush).
+
+```lua
+-- A crater where the meteor lands.
+local ground = workspace.Terrain
+local at = workspace.Meteor.Position
+ground:Lower(at, 12, 4)
+ground:PaintMaterial(at, 10, "Rock")
+ground:RemoveFoliage(at, 14)
+```
+
+#### Smooth
+
+```luau
+Terrain:Smooth(position: Vector3, radius: number, amount: number?): ()
+```
+
+Evens out bumps within `radius` studs of `position`; `amount` from 0 to 1 (default 0.5) is how far, as the Terrain Studio's Smooth brush.
+
+#### Flatten
+
+```luau
+Terrain:Flatten(position: Vector3, radius: number, height: number?, amount: number?): ()
+```
+
+Moves the ground within `radius` studs of `position` toward world Y `height` (default `position`'s Y), all the way at the middle with `amount` 1 (the default), fading out to the edge.
+
+#### PaintMaterial
+
+```luau
+Terrain:PaintMaterial(position: Vector3, radius: number, layer: TerrainLayer | string, amount: number?): ()
+```
+
+Paints TerrainLayer `layer` (the Instance or its name, one of the Terrain's first eight) within `radius` studs of `position`; `amount` from 0 to 1 (default 1) is how much at the middle.
+
+#### ErasePaint
+
+```luau
+Terrain:ErasePaint(position: Vector3, radius: number): ()
+```
+
+Takes paint away within `radius` studs of `position`, back to the TerrainLayers' and Biomes' automatic rules.
+
+#### CutHole
+
+```luau
+Terrain:CutHole(position: Vector3, radius: number): ()
+```
+
+Cuts the ground out within `radius` studs of `position`, for a cave mouth or a pit: nothing is drawn or collided with there.
+
+#### FillHole
+
+```luau
+Terrain:FillHole(position: Vector3, radius: number): ()
+```
+
+Fills holes back in within `radius` studs of `position`.
+
+#### SetWater
+
+```luau
+Terrain:SetWater(position: Vector3, radius: number, level: number?): ()
+```
+
+Fills water to world Y `level` (default `position`'s Y) within `radius` studs of `position`, as the Terrain Studio's Water brush paints it.
+
+#### RemoveWater
+
+```luau
+Terrain:RemoveWater(position: Vector3, radius: number): ()
+```
+
+Takes painted water away within `radius` studs of `position`. The Terrain's own Water (below WaterLevel) is a property.
+
+#### AddFoliage
+
+```luau
+Terrain:AddFoliage(source: string, position: Vector3, options: { Yaw: number?, Scale: number?, CanCollide: boolean?, Lean: number?, Sink: number?, CastShadow: boolean? }?): ()
+```
+
+Places one plant, prop or model on the ground under `position`: `source` is "plant:<name>", "prop:<name>" or a model's path, as in a ScatterRule's Models. `options` may set Yaw (degrees), Scale, CanCollide, Lean (0 to 1, toward the slope), Sink (studs) and CastShadow.
+
+```lua
+local ground = workspace.Terrain
+for i = 1, 10 do
+	local at = Vector3.new(math.random(-50, 50), 0, math.random(-50, 50))
+	ground:AddFoliage("plant:Bush", at, { Yaw = math.random(0, 359), Scale = 1 + math.random() })
+end
+```
+
+#### RemoveFoliage
+
+```luau
+Terrain:RemoveFoliage(position: Vector3, radius: number): number
+```
+
+Removes the painted plants, props and models within `radius` studs of `position` (not what ScatterRules place) and returns how many.
+

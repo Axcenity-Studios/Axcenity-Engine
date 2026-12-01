@@ -30,6 +30,7 @@ mod draw_list;
 mod fog;
 mod foliage;
 mod graphics_volumes;
+mod grass;
 mod lens;
 mod light_probes;
 mod material;

@@ -358,6 +358,31 @@ impl EditorApp {
     /// apart from its children, with fresh `Id`s and copies of their own
     /// rules, as one undo step, and are selected.
     pub(super) fn paste_ui(&mut self, parent: InstanceId, clipboard: UiClipboard) {
+        self.paste_ui_as(parent, clipboard, None, None);
+    }
+
+    /// Puts a UI kit component from the UI Designer's Components in
+    /// `parent`: a paste named "Insert <name>", and with `theme`, that
+    /// ScreenGui themed in the same undo step (nothing above had a theme).
+    pub(super) fn insert_ui_component(
+        &mut self,
+        parent: InstanceId,
+        name: &str,
+        clipboard: UiClipboard,
+        theme: Option<(InstanceId, String)>,
+    ) {
+        self.paste_ui_as(parent, clipboard, Some(format!("Insert {name}")), theme);
+    }
+
+    /// Pastes `clipboard` into `parent` as one undo step named `label` (or
+    /// "Paste ..."), setting `theme`'s ScreenGui Theme in the same step.
+    fn paste_ui_as(
+        &mut self,
+        parent: InstanceId,
+        clipboard: UiClipboard,
+        label: Option<String>,
+        theme: Option<(InstanceId, String)>,
+    ) {
         if self.playing() || self.project.is_none() {
             return;
         }
@@ -403,9 +428,32 @@ impl EditorApp {
             })
             .collect();
         let texts = self.give_fresh_ids(copies);
-        let label = format!("Paste {}", named(&self.world, &added));
-        self.history
-            .record_files_and_tree(&mut self.world, label, texts, moves);
+        let mut properties = Vec::new();
+        if let Some((gui, theme)) = theme {
+            let before = self
+                .world
+                .get(gui)
+                .and_then(|instance| instance.property("Theme").cloned());
+            let after = Value::String(theme);
+            if let Some(before) = before
+                && self.world.set_property(gui, "Theme", after.clone()).is_ok()
+            {
+                properties.push(history::PropertyEdit {
+                    id: gui,
+                    field: Field::Property("Theme"),
+                    before,
+                    after,
+                });
+            }
+        }
+        let label = label.unwrap_or_else(|| format!("Paste {}", named(&self.world, &added)));
+        self.history.record_files_tree_and_properties(
+            &mut self.world,
+            label,
+            texts,
+            moves,
+            properties,
+        );
         self.history.seal();
         self.select_many(added);
     }

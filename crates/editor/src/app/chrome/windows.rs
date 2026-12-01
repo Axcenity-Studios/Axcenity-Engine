@@ -513,6 +513,9 @@ impl EditorApp {
             || self.behavior.has_pointer()
             || self.dialogues.has_pointer();
         let animating = self.animation.wants_keys(ctx) || studio || blocks;
+        // Over the Animation tab's outline, Delete is its own (the open
+        // Animation's), not the selection's.
+        let outline = self.animation.outline_has_pointer(ctx);
         // With no Scene View showing, a tool picked by its key would act on
         // a scene the user can't see, as its ribbon button would.
         let scene = self.scene_shown(ctx);
@@ -549,7 +552,10 @@ impl EditorApp {
                 // also fly the camera right.
                 duplicate: !graph && shortcuts::consume(input, Action::Duplicate),
                 rename: !blocks && shortcuts::consume(input, Action::Rename),
-                delete: !animating && !graph && shortcuts::consume(input, Action::Delete),
+                delete: !animating
+                    && !graph
+                    && !outline
+                    && shortcuts::consume(input, Action::Delete),
             }
         });
         if keys.redo {

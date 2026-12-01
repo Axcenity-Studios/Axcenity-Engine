@@ -66,6 +66,9 @@ pub fn script_hover(class: ClassName) -> &'static str {
         }
     }
 }
+/// The hover text of Insert ▸ All Objects.
+const ALL_OBJECTS_HOVER: &str = "Everything that can be inserted. What doesn't belong in this row \
+     goes where it works instead, such as the Workspace, Lighting or ReplicatedStorage.";
 /// The hover text of Insert ▸ RemoteEvent.
 const REMOTE_EVENT_HOVER: &str = "Make a RemoteEvent, for sending messages between Scripts and \
      LocalScripts. It goes in ReplicatedStorage, where both can find it, unless a Model or \
@@ -524,7 +527,7 @@ impl Explorer {
             return;
         };
         let expanded = self.expanded.contains(&id);
-        let hides_children = hides_children(instance.class());
+        let hides_children = hides_children(instance);
         rows.push(Row {
             id,
             name: instance.name().to_string(),
@@ -1057,10 +1060,14 @@ fn step(
 }
 
 /// A UnionOperation's parts are kept inside it for Separate, out of sight
-/// (Phase 50), and what a SplineMesh or SplineScatter makes is made again
-/// from its settings (Phase 74), so their children have no rows.
-fn hides_children(class: ClassName) -> bool {
-    class == ClassName::UnionOperation || axcenity_core::spline::is_generator(class)
+/// (Phase 50), as are a negated union's, and what a SplineMesh or
+/// SplineScatter makes is made again from its settings (Phase 74), so
+/// their children have no rows.
+fn hides_children(instance: &axcenity_core::Instance) -> bool {
+    let class = instance.class();
+    class == ClassName::UnionOperation
+        || axcenity_core::csg::negated_model(instance).is_some()
+        || axcenity_core::spline::is_generator(class)
 }
 
 /// What the rows are narrowed to: text in the name or class (none when
@@ -1104,7 +1111,7 @@ fn add_matching_rows(
         matches,
     });
     let mut below = false;
-    if !hides_children(instance.class()) {
+    if !hides_children(instance) {
         for &child in instance.children() {
             below |= add_matching_rows(world, child, depth + 1, filter, rows);
         }
@@ -1326,6 +1333,8 @@ pub(crate) enum Opens {
     StateMachine,
     /// Something in the scene: selected and framed in the viewport.
     View,
+    /// A Camera: selected, and the Scene view looks through it.
+    Camera,
     /// Nothing of its own, such as a Folder or a service.
     Nothing,
 }
@@ -1333,7 +1342,7 @@ pub(crate) enum Opens {
 impl Opens {
     /// Whether it opens a tab of its own (rather than showing in the scene).
     pub(crate) fn is_editor(&self) -> bool {
-        !matches!(self, Opens::View | Opens::Nothing)
+        !matches!(self, Opens::View | Opens::Camera | Opens::Nothing)
     }
 }
 
@@ -1363,6 +1372,7 @@ pub(crate) fn opens_with(world: &World, id: InstanceId) -> Opens {
     match class {
         ClassName::Animation => return text("Clip").map_or(Opens::Nothing, Opens::Clip),
         ClassName::Animator if text("StateMachine").is_some() => return Opens::StateMachine,
+        ClassName::Camera => return Opens::Camera,
         _ => {}
     }
     if scene_bounds(world, id).is_some() {
@@ -1451,125 +1461,24 @@ fn row_menu(
         }
     }
     crate::widgets::menu_button(ui, Some(icons::PLUS), "Insert", |ui| {
-        // Buttons for `items`, noting the one clicked in `chosen`.
-        let items = |ui: &mut egui::Ui,
-                     chosen: &mut Option<RowCommand>,
-                     items: &mut dyn Iterator<Item = Insertable>| {
-            for what in items {
-                if ui
-                    .button(insert_item(ui, what))
-                    .on_hover_text(insert_hint(what))
-                    .clicked()
-                {
-                    *chosen = Some(RowCommand::Insert(what));
-                }
-            }
-        };
-        // Parts and groups are used most, so they're first and one click
-        // away; everything else is in a submenu by kind.
-        items(ui, &mut chosen, &mut Insertable::PARTS.into_iter());
-        ui.separator();
-        items(
-            ui,
-            &mut chosen,
-            &mut Insertable::GROUPS
-                .into_iter()
-                .chain(Insertable::CONSTRAINTS),
-        );
-        ui.separator();
-        crate::widgets::menu_button(ui, Some(icons::SUN), "Lighting & Sky", |ui| {
-            items(
-                ui,
-                &mut chosen,
-                &mut Insertable::LIGHTS
-                    .into_iter()
-                    .chain(Insertable::PROBES)
-                    .chain(Insertable::SKY),
-            );
-            ui.separator();
-            items(ui, &mut chosen, &mut Insertable::LENS.into_iter());
-            ui.separator();
-            items(ui, &mut chosen, &mut Insertable::VOLUMES.into_iter());
-        });
-        crate::widgets::menu_button(ui, Some(icons::SPARKLE), "Effects", |ui| {
-            items(
-                ui,
-                &mut chosen,
-                &mut Insertable::EFFECTS
-                    .into_iter()
-                    .chain(Insertable::BREAKING)
-                    .chain(Insertable::ANIMATION),
-            );
-        });
-        crate::widgets::menu_button(ui, Some(icons::SPEAKER_HIGH), "Audio", |ui| {
-            items(ui, &mut chosen, &mut Insertable::AUDIO.into_iter());
-            crate::widgets::menu_button(ui, None, "Sound effect", |ui| {
-                items(ui, &mut chosen, &mut Insertable::SOUND_EFFECTS.into_iter());
-            });
-        });
-        crate::widgets::menu_button(ui, Some(icons::GAME_CONTROLLER), "Gameplay", |ui| {
-            items(
-                ui,
-                &mut chosen,
-                &mut Insertable::HUMANOIDS
-                    .into_iter()
-                    .chain(Insertable::CHARACTERS)
-                    .chain(Insertable::HEALTH)
-                    .chain(Insertable::INTERACTION)
-                    .chain(Insertable::SEATS),
-            );
-            ui.separator();
-            items(
-                ui,
-                &mut chosen,
-                &mut Insertable::SPAWNING
-                    .into_iter()
-                    .chain(Insertable::TOOLS)
-                    .chain(Insertable::VEHICLES)
-                    .chain(Insertable::NATURE)
-                    .chain(Insertable::AGENTS)
-                    .chain(Insertable::SPLINES)
-                    .chain(Insertable::CHECKPOINTS)
-                    .chain(Insertable::CAMERAS),
-            );
-        });
-        crate::widgets::menu_button(ui, Some(icons::LAYOUT), "UI", |ui| {
-            items(ui, &mut chosen, &mut Insertable::UI.into_iter());
-        });
-        crate::widgets::menu_button(ui, Some(icons::HASH), "Value", |ui| {
-            items(ui, &mut chosen, &mut Insertable::VALUES.into_iter());
-        });
-        ui.separator();
-        for class in SCRIPT_CLASSES {
-            let icon = egui::RichText::new(theme::class_icon(class))
-                .color(theme::class_color(class, ui.visuals()));
-            if ui
-                .button((icon, class.as_str()))
-                .on_hover_text(script_hover(class))
-                .clicked()
-            {
-                chosen = Some(RowCommand::InsertScript(class));
-            }
+        // Only what goes inside this row (`tree::FITS`); the rest is under
+        // All Objects, so nothing is out of reach.
+        let fitting = insert_menu::plan(&insert_menu::Filter::In(tree::place_of(world, id)));
+        if fitting.is_empty() {
+            ui.weak("Nothing is inserted in here");
+        } else {
+            insert_menu::draw(ui, &fitting, &mut chosen);
         }
-        crate::widgets::menu_button(ui, Some(icons::BROADCAST), "Events", |ui| {
-            let remote = Insertable::RemoteEvent;
-            if ui
-                .button(insert_item(ui, remote))
-                .on_hover_text(REMOTE_EVENT_HOVER)
-                .clicked()
-            {
-                chosen = Some(RowCommand::Insert(remote));
-            }
-            for what in Insertable::MESSENGERS {
-                if ui
-                    .button(insert_item(ui, what))
-                    .on_hover_text(messenger_hover(what.class()))
-                    .clicked()
-                {
-                    chosen = Some(RowCommand::Insert(what));
-                }
-            }
-        });
+        ui.separator();
+        crate::widgets::menu_button(ui, Some(icons::LIST), "All Objects", |ui| {
+            insert_menu::draw(
+                ui,
+                &insert_menu::plan(&insert_menu::Filter::All),
+                &mut chosen,
+            );
+        })
+        .response
+        .on_hover_text(ALL_OBJECTS_HOVER);
     });
     if ui
         .add_enabled(
@@ -1757,6 +1666,7 @@ pub(crate) fn insert_item(ui: &egui::Ui, what: Insertable) -> egui::Atoms<'stati
     )
 }
 
+mod insert_menu;
 #[cfg(test)]
 mod key_tests;
 #[cfg(test)]

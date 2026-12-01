@@ -426,6 +426,7 @@ impl EditorApp {
         self.dialogues = crate::dialogue_editor::DialogueStudio::default();
         self.data_tables = DataTableStudio::default();
         self.materials = Default::default();
+        *self.tree_studio = Default::default();
         self.asset_check.clear();
         self.advisor.clear();
         self.replace_world(project.world);
@@ -557,6 +558,8 @@ impl EditorApp {
             return;
         }
         self.start_session(None);
+        // Play in a window of its own, if the Play menu says so.
+        self.open_game_window();
     }
     /// Starts the game on a copy of the edit world, or on `resumed`: a game
     /// world carried over from before a relaunch (see `engine.rs`), whose
@@ -847,6 +850,9 @@ impl EditorApp {
     /// values kept from Play, which are copied in as one undo step.
     pub(super) fn stop(&mut self) {
         self.tabs.paused = None;
+        // Its window closes: egui closes a viewport that isn't shown.
+        self.game_window = None;
+        self.game_window_keys = None;
         self.pause_pressed = false;
         if let Some(session) = self.play.take() {
             // The Scripts tab keeps everything recorded up to Stop.
@@ -940,11 +946,15 @@ impl EditorApp {
     /// Escape while something is. Not while a game text box or one of the
     /// editor's own widgets has the keyboard.
     pub(super) fn take_nav_keys(&mut self, ctx: &egui::Context, input: &mut egui::RawInput) {
-        if !self.playing()
-            || self.paused()
-            || self.focused_text.is_some()
-            || ctx.memory(|memory| memory.focused().is_some())
-        {
+        let widget_focused = ctx.memory(|memory| memory.focused().is_some());
+        self.take_nav_events(widget_focused, &mut input.events);
+    }
+    /// [`take_nav_keys`](Self::take_nav_keys) from a window's `events`
+    /// (the game's own window's too, which egui gives no input hook).
+    /// `widget_focused`: one of the editor's widgets in that window has
+    /// the keyboard.
+    pub(super) fn take_nav_events(&mut self, widget_focused: bool, events: &mut Vec<egui::Event>) {
+        if !self.playing() || self.paused() || self.focused_text.is_some() || widget_focused {
             return;
         }
         let Some(session) = &self.play else {
@@ -954,7 +964,7 @@ impl EditorApp {
         let map = session.input_map();
         let mut taken = Vec::new();
         let mut heard = Vec::new();
-        input.events.retain(|event| {
+        events.retain(|event| {
             let egui::Event::Key {
                 key,
                 pressed: true,
@@ -1121,6 +1131,7 @@ impl EditorApp {
         self.mixer.record(&levels, seconds);
         session.set_audio_monitor(self.mixer.monitor.clone());
         let kicked = session.server_mut().take_kicked();
+        let leaves = session.server_mut().take_leave_request();
         match frame {
             Ok(Some(moved)) => self
                 .viewport
@@ -1132,6 +1143,13 @@ impl EditorApp {
         if let Some(reason) = kicked {
             self.output
                 .warning(format!("The game kicked the player: {reason}"));
+            self.stop();
+            return;
+        }
+        // `GuiService:LeaveGame()` (the game menu's Leave) ends Play, as
+        // the game would close.
+        if leaves {
+            self.output.info("The game menu's Leave ended Play.");
             self.stop();
             return;
         }
@@ -1153,6 +1171,7 @@ impl EditorApp {
         let Some(line) = &mut self.chat_typing else {
             let opens = !editing
                 && self.focused_text.is_none()
+                && !session.menu_open()
                 && events.iter().any(|event| {
                     matches!(
                         event,

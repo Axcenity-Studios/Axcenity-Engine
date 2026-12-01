@@ -114,6 +114,12 @@ The choices of `Enum.MotionBlur`.
 
 Items: `Off`, `Low`, `High`
 
+## Enum.DisplayMode
+
+The choices of `Enum.DisplayMode`.
+
+Items: `Windowed`, `Fullscreen`, `Borderless`
+
 ## Enum.UserInputType
 
 The choices of `Enum.UserInputType`.
@@ -323,4 +329,10 @@ Items: `Off`, `Low`, `Medium`, `High`
 The choices of `Enum.RayTracedReflections`.
 
 Items: `Off`, `Low`, `Medium`, `High`
+
+## Enum.RayTracedShadowResolution
+
+The choices of `Enum.RayTracedShadowResolution`.
+
+Items: `Full`, `Half`
 

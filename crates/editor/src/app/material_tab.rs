@@ -8,11 +8,13 @@ use axcenity_assets::{MATERIALS_FOLDER, is_material_file};
 use eframe::egui;
 use eframe::egui_wgpu::RenderState;
 
+use super::openers::{Editor, unique_name};
 use super::*;
 use crate::asset_browser::{AssetKind, display_name};
 use crate::material_editor::{
     MaterialAction, MaterialScene, SelectedLook, material_path, new_material,
 };
+use crate::opener::{Create, Picked};
 
 impl EditorApp {
     /// The Material tab, then what was asked for in it.
@@ -50,6 +52,28 @@ impl EditorApp {
         self.hand_over_materials();
         for action in actions {
             self.material_action(action);
+        }
+        let open = self.materials.current().map(|doc| doc.path.clone());
+        self.note_opened(Editor::Material, 0, open.clone());
+        if open.is_none() {
+            let creates = [Create::new(
+                icons::PLUS,
+                "New material",
+                "A new material in assets/materials, opened here",
+            )];
+            match self.opener(ui, Editor::Material, &files, &creates) {
+                Some(Picked::Open(path)) => self.open_material(&path),
+                Some(Picked::Create(_)) => {
+                    let folder = self.project.as_ref().map(|project| project.folder.clone());
+                    let name = unique_name("Material", |name| {
+                        let path = material_path(name);
+                        folder.as_ref().is_some_and(|f| f.join(&path).exists())
+                            || self.materials.document(&path).is_some()
+                    });
+                    self.new_material(&name);
+                }
+                None => {}
+            }
         }
     }
 

@@ -28,6 +28,33 @@ pub struct RayHit {
     /// False when the hit is a sensor (`CanCollide` off). The ray still
     /// reports it. A kinematic character ignores those hits.
     pub can_collide: bool,
+    /// Where it stands, when it's a plant's crown (a MeshPart or a
+    /// Terrain's colliding plant whose model has leaves,
+    /// `Model::has_leaves`): the middle of the bottom of its box, the foot
+    /// of its trunk. Rain and snow fall partly through a crown, so it's no
+    /// whole roof to what's under it, and snow drifts against its trunk.
+    pub plant: Option<Vector3>,
+}
+
+/// Marks a Terrain's colliding plant with leaves among the query colliders
+/// kept in [`TerrainColliders`] (their `user_data`, which nothing else
+/// reads there: a simulated collider's weights are set in another copy).
+const LEAVES_MARK: u128 = 1 << 127;
+
+/// Where `collider`, found for `state`, stands if it's a plant's crown (a
+/// MeshPart's model with leaves, or a Terrain's plant marked
+/// [`LEAVES_MARK`]): the middle of the bottom of its box.
+fn leafy(state: &PartState, collider: &Collider) -> Option<Vector3> {
+    let plant = match &state.shape {
+        Form::Mesh(Some(model), _) => model.has_leaves(),
+        Form::Terrain(_) => collider.user_data == LEAVES_MARK,
+        _ => false,
+    };
+    plant.then(|| {
+        let aabb = collider.compute_aabb();
+        let middle = aabb.center();
+        Vector3::new(middle.x, aabb.mins.y, middle.z)
+    })
 }
 
 /// Which parts a query finds: scripts' `RaycastParams` and
@@ -194,9 +221,16 @@ fn terrain_colliders(
         data: data.clone(),
         foliage_models: Vec::new(),
     });
-    let foliage = shapes::foliage_colliders(data, size, assets)
+    // As `shapes::foliage_colliders` builds them, each plant with leaves
+    // marked.
+    let foliage = shapes::foliage_forms(data, size, assets)
         .into_iter()
-        .map(|collider| {
+        .map(|(pose, form, form_size)| {
+            let mut collider = shapes::collider(&form, form_size);
+            collider.set_position(pose);
+            if matches!(&form, Form::Mesh(Some(model), _) if model.has_leaves()) {
+                collider.user_data = LEAVES_MARK;
+            }
             let aabb = collider.compute_aabb();
             (aabb.center(), aabb.half_extents().length(), collider)
         })
@@ -670,7 +704,7 @@ fn raycast_in(
         &filter,
         reach,
         rewound,
-        |id, _, collider, solid| {
+        |id, state, collider, solid| {
             let Some(hit) =
                 collider
                     .shape()
@@ -688,6 +722,7 @@ fn raycast_in(
                 normal: to_vector3(hit.normal),
                 distance: hit.time_of_impact,
                 can_collide: solid,
+                plant: leafy(state, collider),
             });
         },
     );
@@ -730,11 +765,18 @@ pub fn surface_hits(
     };
     let filter = Filter::new(world, &params);
     let mut near = Vec::new();
-    candidates(world, assets, &filter, reach, |id, _, collider, solid| {
-        if solid {
-            near.push((id, collider.clone(), collider.compute_aabb()));
-        }
-    });
+    candidates(
+        world,
+        assets,
+        &filter,
+        reach,
+        |id, state, collider, solid| {
+            if solid {
+                let plant = leafy(state, collider);
+                near.push((id, collider.clone(), collider.compute_aabb(), plant));
+            }
+        },
+    );
     if near.is_empty() {
         return hits;
     }
@@ -746,7 +788,7 @@ pub fn surface_hits(
         }
         let ray = Ray::new(from, (to - from) / length);
         let (path_low, path_high) = (from.min(to), from.max(to));
-        for (id, collider, aabb) in &near {
+        for (id, collider, aabb, plant) in &near {
             if aabb.mins.cmpgt(path_high).any() || aabb.maxs.cmplt(path_low).any() {
                 continue;
             }
@@ -757,8 +799,13 @@ pub fn surface_hits(
             else {
                 continue;
             };
-            // Started inside: no surface to stop on, so it passes out.
-            if found.normal.length_squared() < 0.5 {
+            // Started inside: no surface to stop on, so it passes out. A
+            // convex hull says so with a zero normal, or with a hit right
+            // where the ray starts.
+            if found.normal.length_squared() < 0.5
+                || (found.time_of_impact <= f32::EPSILON
+                    && collider.shape().contains_point(collider.position(), from))
+            {
                 continue;
             }
             if hit
@@ -773,6 +820,7 @@ pub fn surface_hits(
                 normal: to_vector3(found.normal),
                 distance: found.time_of_impact,
                 can_collide: true,
+                plant: *plant,
             });
         }
     }
@@ -817,35 +865,42 @@ pub fn shapecast(
     let filter = Filter::new(world, params);
     let reach = Reach::swept(cast.as_ref(), &pose, dir);
     let mut best: Option<RayHit> = None;
-    candidates(world, assets, &filter, reach, |id, _, collider, solid| {
-        if Some(id) == itself {
-            return;
-        }
-        let other = collider.position();
-        let Ok(Some(hit)) = query::cast_shapes(
-            &pose,
-            velocity,
-            cast.as_ref(),
-            other,
-            Vec3::ZERO,
-            collider.shape(),
-            options,
-        ) else {
-            return;
-        };
-        if hit.status == ShapeCastStatus::PenetratingOrWithinTargetDist
-            || best.is_some_and(|best| hit.time_of_impact >= best.distance)
-        {
-            return;
-        }
-        best = Some(RayHit {
-            instance: id,
-            position: to_vector3(*other * hit.witness2),
-            normal: to_vector3(other.rotation * hit.normal2),
-            distance: hit.time_of_impact,
-            can_collide: solid,
-        });
-    });
+    candidates(
+        world,
+        assets,
+        &filter,
+        reach,
+        |id, state, collider, solid| {
+            if Some(id) == itself {
+                return;
+            }
+            let other = collider.position();
+            let Ok(Some(hit)) = query::cast_shapes(
+                &pose,
+                velocity,
+                cast.as_ref(),
+                other,
+                Vec3::ZERO,
+                collider.shape(),
+                options,
+            ) else {
+                return;
+            };
+            if hit.status == ShapeCastStatus::PenetratingOrWithinTargetDist
+                || best.is_some_and(|best| hit.time_of_impact >= best.distance)
+            {
+                return;
+            }
+            best = Some(RayHit {
+                instance: id,
+                position: to_vector3(*other * hit.witness2),
+                normal: to_vector3(other.rotation * hit.normal2),
+                distance: hit.time_of_impact,
+                can_collide: solid,
+                plant: leafy(state, collider),
+            });
+        },
+    );
     best
 }
 

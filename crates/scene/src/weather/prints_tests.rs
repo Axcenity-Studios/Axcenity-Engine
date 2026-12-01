@@ -17,6 +17,7 @@ fn ground(_skip: Option<InstanceId>, paths: &[(Vector3, Vector3)]) -> Vec<Option
             (from.y >= 0.0 && to.y <= 0.0).then(|| SurfaceHit {
                 position: Vector3::new(from.x, 0.0, from.z),
                 normal: Vector3::new(0.0, 1.0, 0.0),
+                plant: None,
             })
         })
         .collect()
@@ -402,18 +403,69 @@ fn a_posed_characters_feet_print_where_they_are_down() {
     place_foot(&mut world, right, [3.0, 0.25, -3.0], 90.0);
     update(&mut state, &world, 0.016);
     let at = |x: f32, z: f32| state.prints.pressed_at(x, z);
-    assert!(at(3.0 - 0.17, -3.0) > 0.8);
+    assert!(at(3.0 - 0.17, -3.0) > 0.6);
     assert!(at(3.0 - 0.45, -3.0) > 0.0, "its toes, toward -X");
     assert_eq!(at(3.0 - 0.17, -3.0 + 0.3), 0.0, "narrow across");
     assert_eq!(at(3.0 - 0.17, -3.0 - 0.3), 0.0);
     // The left foot's print is still there, and nothing lies between them.
-    assert!(at(-0.4, -0.17) > 0.8);
+    assert!(at(-0.4, -0.17) > 0.6);
     assert_eq!(at(1.3, -1.5), 0.0);
 
     // Lifted again, the print stays behind.
     place_foot(&mut world, right, [3.0, 1.5, -3.0], 90.0);
     update(&mut state, &world, 0.016);
-    assert!(state.prints.pressed_at(3.0 - 0.17, -3.0) > 0.8);
+    assert!(state.prints.pressed_at(3.0 - 0.17, -3.0) > 0.6);
+}
+
+#[test]
+fn a_walk_through_deep_snow_leaves_separate_steps_and_no_furrow() {
+    // Snow a stud deep: a foot swinging half a stud over the ground is
+    // still in it.
+    let (mut world, _) = snowy_world(1.0);
+    let (_, [left, right]) = posed_character(&mut world);
+    place_foot(&mut world, left, [-0.4, 0.25, 0.0], 0.0);
+    place_foot(&mut world, right, [0.4, 0.25, 1.5], 0.0);
+    let mut state = state_at(Vec3::new(0.0, 5.0, 0.0));
+    update(&mut state, &world, 0.016);
+    let kept = state.prints.kept();
+
+    // The right foot swings forward low through the snow, and the left one
+    // stays planted: nothing is pressed along the swing.
+    for step in 1..=10 {
+        let z = 1.5 - 0.3 * step as f32;
+        place_foot(&mut world, right, [0.4, 0.75, z], 0.0);
+        update(&mut state, &world, 0.016);
+    }
+    let at = |state: &WeatherState, x: f32, z: f32| state.prints.pressed_at(x, z);
+    for z in [0.6, 0.0, -0.6] {
+        assert_eq!(at(&state, 0.4, z), 0.0, "no furrow at z = {z}");
+    }
+    assert_eq!(state.prints.kept(), kept, "nor any print");
+
+    // It comes down at z = -1.5 and rolls a little forward on it: one
+    // print there, pressed where it was planted, not smeared ahead.
+    place_foot(&mut world, right, [0.4, 0.25, -1.5], 0.0);
+    update(&mut state, &world, 0.016);
+    assert_eq!(state.prints.kept(), kept + 1);
+    for nudge in 1..=3 {
+        place_foot(
+            &mut world,
+            right,
+            [0.4, 0.25, -1.5 - 0.04 * nudge as f32],
+            0.0,
+        );
+        update(&mut state, &world, 0.016);
+    }
+    assert_eq!(state.prints.kept(), kept + 1, "the same step");
+    assert!(at(&state, 0.4, -1.67) > 0.6);
+    // A foot is about 0.78 studs long, most of it ahead of the ankle.
+    assert_eq!(at(&state, 0.4, -2.35), 0.0, "not dragged out ahead");
+    // Between the two steps the snow is untouched.
+    assert_eq!(at(&state, 0.4, 0.6), 0.0);
+    assert!(
+        at(&state, -0.4, -0.17) > 0.8,
+        "the planted left foot's print"
+    );
 }
 
 #[test]
@@ -439,8 +491,9 @@ fn a_block_characters_steps_print_at_its_legs_in_turn() {
     update(&mut state, &world, 0.016);
 
     // Standing: a print under each leg, and none between them.
-    assert!(state.prints.pressed_at(-0.5, 0.0) > 0.99);
-    assert!(state.prints.pressed_at(0.5, 0.0) > 0.99);
+    // (Each step sinks 0.8 to 1.1 times as deep as the foot is in: STEP_DEPTH.)
+    assert!(state.prints.pressed_at(-0.5, 0.0) > 0.79);
+    assert!(state.prints.pressed_at(0.5, 0.0) > 0.79);
     assert_eq!(state.prints.pressed_at(0.0, 0.0), 0.0);
     assert_eq!(state.prints.kept(), 2);
 
@@ -601,6 +654,7 @@ fn what_stands_in_the_snow_is_no_roof_to_the_ground_under_it() {
                     (from.y >= top && to.y <= top).then(|| SurfaceHit {
                         position: Vector3::new(from.x, top, from.z),
                         normal: Vector3::new(0.0, 1.0, 0.0),
+                        plant: None,
                     })
                 })
                 .collect()
@@ -721,4 +775,42 @@ fn prints_cost() {
         rows * row_bytes / 1024.0,
         row_bytes * axcenity_render::WEATHER_PRINT_SIZE as f64 / 1024.0
     );
+}
+
+/// A boot's print tells the shaders which way its tread runs: the field's
+/// channel 3 carries the sole's heading in 16384s over the ground's bank
+/// and hollow (`tread_code`), where a crate's print carries none.
+#[test]
+fn a_boots_print_carries_the_way_its_tread_runs_and_a_crates_does_not() {
+    let (mut world, _) = snowy_world(0.5);
+    let (_, [left, right]) = posed_character(&mut world);
+    // The left foot planted facing -X (a quarter turn left), the right one
+    // lifted.
+    place_foot(&mut world, left, [-0.4, 0.25, 0.0], 90.0);
+    place_foot(&mut world, right, [0.4, 1.25, 0.3], 0.0);
+    part(
+        &mut world,
+        PartType::Block,
+        [1.0, 1.0, 1.0],
+        [6.5, 0.5, 6.5],
+    );
+    let mut state = state_at(Vec3::new(0.0, 5.0, 0.0));
+    update(&mut state, &world, 0.016);
+    let field = state.field().unwrap();
+    let tread = |x: f32, z: f32| {
+        let (gx, gz) = (
+            (x - field.origin[0]).floor() as usize,
+            (z - field.origin[1]).floor() as usize,
+        );
+        (field.cells[gz * field.size as usize + gx][3] / prints::TREAD_STEP).floor()
+    };
+    let code = tread(-0.6, -0.1);
+    assert!(code > 0.0, "the boot's print has a tread");
+    // Its way round from +X toward +Z: -X is half way round.
+    let turn = (code - 1.0) / prints::TREAD_WAYS * std::f32::consts::TAU;
+    assert!(
+        (turn - std::f32::consts::PI).abs() < 0.11,
+        "it runs toward -X: {turn}"
+    );
+    assert_eq!(tread(6.5, 6.5), 0.0, "a crate's print has none");
 }

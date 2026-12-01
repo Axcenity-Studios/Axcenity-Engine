@@ -5,8 +5,10 @@
 
 use axcenity_anim::sequence::SequenceFile;
 
+use super::openers::{Editor, unique_name};
 use super::*;
 use crate::asset_browser::AssetKind;
+use crate::opener::{self, Create};
 use crate::sequencer::{Picked, SequencerAction, SequencerScene, sequence_name, sequence_path};
 
 impl EditorApp {
@@ -59,6 +61,35 @@ impl EditorApp {
             }
         }
         self.flush_sequence(ui.ctx());
+        self.sequencer_opener(ui, &files);
+    }
+
+    /// Notes the open sequence as recent, and with none open draws the
+    /// start screen (also inside the Animation window's Sequencer view).
+    pub(in crate::app) fn sequencer_opener(&mut self, ui: &mut egui::Ui, files: &[String]) {
+        let open = self.sequencer.doc.as_ref().map(|doc| doc.path.clone());
+        self.note_opened(Editor::Sequencer, 0, open.clone());
+        if open.is_some() {
+            return;
+        }
+        let creates = [Create::new(
+            icons::PLUS,
+            "New sequence",
+            "A new cutscene in assets/sequences, opened here",
+        )];
+        match self.opener(ui, Editor::Sequencer, files, &creates) {
+            Some(opener::Picked::Open(path)) => self.open_sequence(&path),
+            Some(opener::Picked::Create(_)) => {
+                let folder = self.project.as_ref().map(|project| project.folder.clone());
+                let name = unique_name("Sequence", |name| {
+                    folder
+                        .as_ref()
+                        .is_some_and(|f| f.join(sequence_path(name)).exists())
+                });
+                self.new_sequence(&name);
+            }
+            None => {}
+        }
     }
 
     /// Writes the open sequence once the mouse is let go, as one undo step.

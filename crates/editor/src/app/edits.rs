@@ -181,6 +181,10 @@ impl EditorApp {
                 self.route_terrain_path(id);
                 return;
             }
+            Edit::OpenInTreeStudio => {
+                self.open_tree_of(id);
+                return;
+            }
             Edit::OpenInModelStudio | Edit::OpenInBlender => {
                 let mesh_id = self
                     .world
@@ -426,6 +430,20 @@ impl EditorApp {
             })
             .collect();
         self.change_many(Field::Property(property), label, edits);
+    }
+    /// Escape stopped a drag in the viewport: what it moved goes back where
+    /// it was, with nothing left to undo or redo for it.
+    pub(super) fn cancel_drag(&mut self) {
+        self.dragged_parts.clear();
+        self.ui_drag_baselines.clear();
+        if self.playing() {
+            return;
+        }
+        if let Some(restored) = self.history.cancel_open(&mut self.world) {
+            self.apply_history_texts(restored.texts);
+            self.write_package_files(&restored.blobs);
+            self.report_skipped(restored.skipped);
+        }
     }
     /// The parts the building tools act on: the selected parts and those
     /// inside selected Models, the last selected last.
@@ -927,6 +945,73 @@ impl EditorApp {
         }
         self.refresh_stylesheet(path, updated);
     }
+    /// Shows the stylesheet at `id`'s own rule (else the project's first
+    /// stylesheet), in front: the UI Designer's **CSS** button. Edits in
+    /// the designer never do this; they change the stylesheet behind it.
+    pub(super) fn show_ui_css(&mut self, id: Option<InstanceId>) {
+        let Some(project) = &self.project else {
+            return;
+        };
+        let selector = id
+            .and_then(|id| crate::ui_designer::arrange::element_id(&self.world, id))
+            .map(style_panel::own_selector);
+        let found = selector
+            .as_deref()
+            .and_then(|selector| {
+                project.stylesheets.iter().find_map(|sheet| {
+                    Some((sheet.path().to_owned(), Some(sheet.rule_line(selector)?)))
+                })
+            })
+            .or_else(|| {
+                project
+                    .stylesheets
+                    .first()
+                    .map(|sheet| (sheet.path().to_owned(), None))
+            });
+        let Some((path, line)) = found else {
+            self.output.info(
+                "This project has no stylesheet yet. Pick a look under Styles, or change \
+                 one under Style (CSS), and ui.css is made for it.",
+            );
+            return;
+        };
+        let source = self.stylesheet_text(&path).unwrap_or_default();
+        self.tabs.open(&path, &source, line);
+    }
+    /// Ctrl+Shift+C: from the UI Designer, shows the selected element's CSS
+    /// ([`Self::show_ui_css`]); from a stylesheet's tab, goes back to the
+    /// UI Designer. Run before the designer's own keys, since egui counts
+    /// Ctrl+Shift+C as its Ctrl+C (Copy) too.
+    pub(super) fn css_shortcut(&mut self, ctx: &egui::Context) {
+        if self.project.is_none() {
+            return;
+        }
+        let front = self
+            .layout
+            .dock
+            .find_active_focused()
+            .map(|(_, pane)| *pane);
+        let stylesheet_in_front = match front {
+            Some(Pane::Script(id)) => self
+                .tabs
+                .path_of(id)
+                .is_some_and(axcenity_project::is_stylesheet),
+            _ => false,
+        };
+        if front != Some(Pane::UiDesigner) && !stylesheet_in_front {
+            return;
+        }
+        if !ctx
+            .input_mut(|input| crate::shortcuts::consume(input, crate::shortcuts::Action::ShowCss))
+        {
+            return;
+        }
+        if stylesheet_in_front {
+            self.layout.open(Pane::UiDesigner);
+        } else {
+            self.show_ui_css(self.selected);
+        }
+    }
     /// Does what was done in the Style section for the UI element `id`.
     pub(super) fn apply_style(&mut self, id: InstanceId, edit: StyleEdit) {
         if self.playing() {
@@ -1029,11 +1114,20 @@ impl EditorApp {
         report: bool,
     ) -> Option<history::TextChange> {
         let project = self.project.as_ref()?;
+        // Into the rule for `selector`; else nested in the rule it's a state
+        // or part of (`&:hover` inside `#play`, as s&box writes them); else
+        // a new rule at the end of the first stylesheet.
         let target = project
             .stylesheets
             .iter()
-            .find_map(|sheet| Some((sheet.path().to_owned(), sheet.rule_end(selector)?)))
-            .map(|(path, end)| (path, Some(end)))
+            .find_map(|sheet| Some((sheet.path().to_owned(), sheet.declarations_end(selector)?)))
+            .map(|(path, end)| (path, Some((end, None))))
+            .or_else(|| {
+                project.stylesheets.iter().find_map(|sheet| {
+                    let (end, nested) = sheet.nest_point(selector)?;
+                    Some((sheet.path().to_owned(), Some((end, Some(nested)))))
+                })
+            })
             .or_else(|| {
                 project
                     .stylesheets
@@ -1043,7 +1137,18 @@ impl EditorApp {
         match target {
             Some((path, end)) => {
                 let source = self.stylesheet_text(&path)?;
-                let updated = style_panel::add_declaration(&source, end, selector, property, value);
+                let updated = match end {
+                    Some((end, Some(nested))) => {
+                        style_panel::add_nested_rule(&source, end, &nested, property, value)
+                    }
+                    end => style_panel::add_declaration(
+                        &source,
+                        end.map(|(end, _)| end),
+                        selector,
+                        property,
+                        value,
+                    ),
+                };
                 self.set_stylesheet_text(&path, &updated);
                 if report {
                     self.output.info(format!(
@@ -1292,6 +1397,10 @@ impl EditorApp {
         if self.model_studio.has_pointer() && self.model_studio.undo() {
             return;
         }
+        // So does the Tree Studio: its recipe's edits.
+        if self.tree_studio.has_pointer() && !self.playing() && self.tree_studio.undo() {
+            return;
+        }
         if !self.viewport.is_dragging() && !self.ui_designer.is_dragging() && !self.playing() {
             if self.team_refuses_world_swap(false) {
                 return;
@@ -1351,6 +1460,9 @@ impl EditorApp {
             return;
         }
         if self.model_studio.has_pointer() && self.model_studio.redo() {
+            return;
+        }
+        if self.tree_studio.has_pointer() && !self.playing() && self.tree_studio.redo() {
             return;
         }
         if !self.viewport.is_dragging() && !self.ui_designer.is_dragging() && !self.playing() {
@@ -1487,8 +1599,10 @@ impl EditorApp {
     }
 
     /// Records clip, controller or prefab file changes as one undo step.
-    /// `rebind_controller` updates every Animator's `Controller` from the old
-    /// path to the new one in that same step.
+    /// `rebind_controller` is a moved file's old and new path: for a state
+    /// machine every Animator's `StateMachine`, for a clip every
+    /// Animation's `Clip` (and the name of one named after the clip), is
+    /// pointed at the new path in that same step.
     pub(super) fn record_asset_files(
         &mut self,
         label: String,
@@ -1497,35 +1611,53 @@ impl EditorApp {
     ) {
         let mut properties = Vec::new();
         if let Some((from, to)) = rebind_controller {
+            let clip = from.ends_with(axcenity_anim::CLIP_EXTENSION);
+            let (class, property) = if clip {
+                (ClassName::Animation, "Clip")
+            } else {
+                (ClassName::Animator, "StateMachine")
+            };
+            let (old_name, new_name) = (
+                axcenity_anim::files::clip_name(&from).to_owned(),
+                axcenity_anim::files::clip_name(&to).to_owned(),
+            );
             for id in self.world.descendants(self.world.root()) {
                 let Some(instance) = self.world.get(id) else {
                     continue;
                 };
-                if instance.class() != ClassName::Animator {
+                if instance.class() != class {
                     continue;
                 }
-                let Some(current) = instance.property("StateMachine").and_then(Value::as_str)
-                else {
+                let Some(current) = instance.property(property).and_then(Value::as_str) else {
                     continue;
                 };
                 if current != from {
                     continue;
                 }
+                let named_after = clip && instance.name() == old_name;
                 let before = Value::String(from.clone());
                 let after = Value::String(to.clone());
                 if self
                     .world
-                    .set_property(id, "StateMachine", after.clone())
+                    .set_property(id, property, after.clone())
                     .is_err()
                 {
                     continue;
                 }
                 properties.push(history::PropertyEdit {
                     id,
-                    field: Field::Property("StateMachine"),
+                    field: Field::Property(property),
                     before,
                     after,
                 });
+                if named_after && self.world.set_name(id, new_name.clone()).is_ok() {
+                    properties.push(history::PropertyEdit {
+                        id,
+                        field: Field::Name,
+                        before: Value::String(old_name.clone()),
+                        after: Value::String(new_name.clone()),
+                    });
+                }
             }
         }
         let texts = files
@@ -1610,6 +1742,7 @@ pub(super) fn set(world: &mut World, id: InstanceId, edit: Edit) -> anyhow::Resu
         | Edit::RouteTerrainPath
         | Edit::OpenInModelStudio
         | Edit::OpenInBlender
+        | Edit::OpenInTreeStudio
         | Edit::PreviewSound(_)
         | Edit::Keep(..)
         | Edit::Attribute(..)

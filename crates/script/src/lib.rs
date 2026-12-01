@@ -92,6 +92,7 @@ mod ownership;
 mod physical;
 mod players;
 mod profile;
+mod progress;
 mod prompt;
 mod query;
 mod random;
@@ -109,11 +110,13 @@ mod spec;
 mod spline;
 pub mod system;
 mod task;
+mod terrain;
 mod tree;
 mod tween;
 mod types;
 mod user_settings;
 mod watchdog;
+mod weather;
 
 use std::cell::Ref;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -162,6 +165,8 @@ pub use sequence::sound_actions as sequence_sound_actions;
 pub use sides::{SIDE_ONLY_APIS, Side, SideOnlyApi, side_only};
 pub use spec::{FoundTest, TestReport, TestRequest};
 pub use system::GameSystem;
+pub use terrain::TerrainChunk;
+pub use user_settings::DisplayMode;
 pub use watchdog::DEFAULT_LIMIT as WATCHDOG_LIMIT;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -904,6 +909,18 @@ impl ScriptRuntime {
         self.client.take_graphics_change()
     }
 
+    /// Hands LocalScripts the game window's mode (`UserGameSettings.DisplayMode`)
+    /// and whether this host can change it (it has a window of its own).
+    pub fn set_display(&mut self, mode: DisplayMode, supported: bool) {
+        self.client.set_display(mode, supported);
+    }
+
+    /// The display mode a LocalScript picked, if one changed it since the
+    /// last call.
+    pub fn take_display_change(&mut self) -> Option<DisplayMode> {
+        self.client.take_display_change()
+    }
+
     /// Removes and returns the output produced since the last call.
     pub fn take_output(&mut self) -> Vec<OutputLine> {
         std::mem::take(&mut self.output)
@@ -1183,7 +1200,11 @@ mod seat_tests;
 #[cfg(test)]
 mod spline_tests;
 #[cfg(test)]
+mod terrain_tests;
+#[cfg(test)]
 mod utilities_tests;
+#[cfg(test)]
+mod weather_tests;
 
 /// Whether `event` presses something bound to the action `name`.
 fn presses(map: &InputMap, name: &str, event: &InputEvent) -> bool {

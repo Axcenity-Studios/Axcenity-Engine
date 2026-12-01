@@ -1,5 +1,5 @@
 ---
-description: "A Part made negative by Negate (Model ▸ Solid Modeling): shown pink and see-through, and when it's unioned with other parts it cuts itself out of them, as a doorway out of a wall."
+description: "A part made negative by Negate (Model ▸ Solid Modeling): shown pink and see-through, and when it's unioned with other parts it cuts itself out of them, as a doorway out of a wall."
 ---
 
 # NegateOperation
@@ -8,7 +8,7 @@ description: "A Part made negative by Negate (Model ▸ Solid Modeling): shown p
 Instance.new("NegateOperation")
 ```
 
-A Part made negative by Negate (Model ▸ Solid Modeling): shown pink and see-through, and when it's unioned with other parts it cuts itself out of them, as a doorway out of a wall. Negate it again to turn it back into a Part. Everything a Part has.
+A part made negative by Negate (Model ▸ Solid Modeling): shown pink and see-through, and when it's unioned with other parts it cuts itself out of them, as a doorway out of a wall. A Part, a MeshPart or a union can be negated (a MeshPart or union is cut as its model, MeshId, and kept inside it); negate it again to turn it back into what it was. Everything a Part has.
 
 It also has every member of [Instance](Instance.md).
 
@@ -246,6 +246,14 @@ NegateOperation.RollingFriction: number
 
 Extra spin slowing while its assembly touches anything, so a ball rolls to a stop on the ground but spins on in the air. 0 at first. Welded parts use their root part's.
 
+#### MeshId
+
+```luau
+NegateOperation.MeshId: string
+```
+
+For a MeshPart or union that was negated: its model, which the negated part is drawn and cut as in place of its Shape. Empty for a negated Part.
+
 #### Locked
 
 ```luau
@@ -320,7 +328,7 @@ Fires when another part stops touching this one: once they've been apart for a f
 NegateOperation:UnionAsync(parts: {Instance}, options: {[string]: any}?): UnionOperation
 ```
 
-Joins the part and `parts` into one solid and returns it as a new UnionOperation (its Parent is nil), with this part's look and physics. NegateOperations among `parts` are cut out. The work runs in the background and the script waits for it. Errors, saying why, if a part isn't a closed solid (a Capsule, or a model with holes). `options.CollisionFidelity` sets the union's.
+Joins the part and `parts` into one solid and returns it as a new UnionOperation (its Parent is nil), with this part's look and physics. NegateOperations among `parts` are cut out. The work runs in the background and the script waits for it. Parts, MeshParts and unions can be mixed, imported models with holes included; each face keeps its part's look. Errors, saying why, if a part's model can't be loaded. `options.CollisionFidelity` sets the union's.
 
 #### SubtractAsync
 

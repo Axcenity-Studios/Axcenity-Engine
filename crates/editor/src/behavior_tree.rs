@@ -361,17 +361,8 @@ impl BehaviorTreeStudio {
         if let Some(problem) = &self.problem {
             ui.colored_label(palette.error, problem);
         }
+        // With none open, the app draws the start screen below (`app/openers.rs`).
         let Some(path) = self.current.clone() else {
-            ui.add_space(8.0);
-            ui.label(
-                "A behavior tree decides where a NavigationAgent walks during Play. For a \
-                 guard: a Selector with Sees Player? then Chase Player under 1, and a patrol \
-                 of Move To and Wait under 2.",
-            );
-            ui.weak(
-                "Select an agent and press New tree, or double-click a tree in the Assets \
-                 panel.",
-            );
             return actions;
         };
         let Some(doc) = self.documents.iter_mut().find(|doc| doc.path == path) else {

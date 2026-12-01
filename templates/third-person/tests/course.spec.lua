@@ -44,15 +44,15 @@ describe("Course", function()
 			return Test.find("Workspace.Hud.Coins").Text == "Coins: 1"
 		end)
 		Test.press("Menu")
-		Test.click(menu.Pause.Save)
+		Test.click(menu.Pause.Buttons.Save)
 		Test.wait(function()
 			return menu.Pause.Status.Text == "Saved to slot 1"
 		end)
-		Test.click(menu.Pause.Resume)
+		Test.click(menu.Pause.Buttons.Resume)
 		standAt(Test.find("Workspace.Coins.Coin2").Position)
 		expect(player.leaderstats.Coins.Value).toBe(2)
 		Test.press("Menu")
-		Test.click(menu.Pause.Load)
+		Test.click(menu.Pause.Buttons.Load)
 		Test.wait(function()
 			return player.leaderstats.Coins.Value == 1
 		end)

@@ -17,6 +17,15 @@
 //!
 //! The work is in f64 with the meshes moved and scaled into a unit box, so
 //! one tolerance fits a pebble and a castle alike.
+//!
+//! That's for two clean solids ([`Mesh::is_clean_solid`]). Anything else,
+//! such as an imported model with holes or overlapping pieces, goes through
+//! [`open`], which cuts with the same trees but asks a winding number
+//! ([`winding`]) what's inside.
+
+mod open;
+mod tidy;
+mod winding;
 
 use std::collections::HashMap;
 
@@ -63,12 +72,91 @@ impl Mesh {
             .filter(|&(&(from, to), &count)| count != 1 || edges.get(&(to, from)) != Some(&1))
             .count()
     }
+
+    /// True when it's closed and its separate pieces (shells) don't
+    /// overlap, so a BSP tree of it knows its inside exactly. A mesh of two
+    /// boxes apart is clean; one box inside another, or two crossing, or
+    /// any hole, isn't.
+    pub fn is_clean_solid(&self) -> bool {
+        if self.open_edges() != 0 {
+            return false;
+        }
+        let shells = self.shell_bounds();
+        shells.iter().enumerate().all(|(i, (min_a, max_a))| {
+            shells[i + 1..]
+                .iter()
+                .all(|(min_b, max_b)| min_a.cmpgt(*max_b).any() || min_b.cmpgt(*max_a).any())
+        })
+    }
+
+    /// The box around each piece of triangles joined edge to edge (matched
+    /// by position), in the order their first triangles come.
+    fn shell_bounds(&self) -> Vec<(glam::Vec3, glam::Vec3)> {
+        let shells = self.shells();
+        let mut boxes: Vec<(glam::Vec3, glam::Vec3)> = Vec::new();
+        let mut index_of: HashMap<u32, usize> = HashMap::new();
+        for (triangle, &shell) in self.triangles.iter().zip(&shells) {
+            let at = *index_of.entry(shell).or_insert_with(|| {
+                boxes.push((glam::Vec3::INFINITY, glam::Vec3::NEG_INFINITY));
+                boxes.len() - 1
+            });
+            for corner in triangle.corners {
+                let p = self.positions[corner as usize];
+                boxes[at].0 = boxes[at].0.min(p);
+                boxes[at].1 = boxes[at].1.max(p);
+            }
+        }
+        boxes
+    }
+
+    /// Which shell each triangle is in: the triangles joined edge to edge,
+    /// matched by position, share a number (one of theirs).
+    pub(crate) fn shells(&self) -> Vec<u32> {
+        let mut parent: Vec<u32> = (0..self.triangles.len() as u32).collect();
+        fn root(parent: &mut [u32], mut k: u32) -> u32 {
+            while parent[k as usize] != k {
+                parent[k as usize] = parent[parent[k as usize] as usize];
+                k = parent[k as usize];
+            }
+            k
+        }
+        let key = |corner: u32| crate::position_key(self.positions[corner as usize]);
+        let mut by_edge: HashMap<([u32; 3], [u32; 3]), u32> = HashMap::new();
+        for (index, triangle) in self.triangles.iter().enumerate() {
+            let [a, b, c] = triangle.corners.map(key);
+            for (from, to) in [(a, b), (b, c), (c, a)] {
+                if from == to {
+                    continue;
+                }
+                let edge = if from < to { (from, to) } else { (to, from) };
+                match by_edge.get(&edge) {
+                    Some(&other) => {
+                        let (x, y) = (root(&mut parent, other), root(&mut parent, index as u32));
+                        if x != y {
+                            parent[x.max(y) as usize] = x.min(y);
+                        }
+                    }
+                    None => {
+                        by_edge.insert(edge, index as u32);
+                    }
+                }
+            }
+        }
+        (0..self.triangles.len() as u32)
+            .map(|k| root(&mut parent, k))
+            .collect()
+    }
 }
 
-/// `a` and `b` combined by `operation`. Each must be closed (see
-/// [`Mesh::open_edges`]); the result is too, with every triangle keeping
-/// the surface of the one it came from. An empty mesh when nothing is left
+/// `a` and `b` combined by `operation`, with every triangle keeping the
+/// surface of the one it came from. An empty mesh when nothing is left
 /// (two that don't touch, intersected).
+///
+/// Two clean solids ([`Mesh::is_clean_solid`]) give a closed result, so it
+/// can be combined again the same way. Any other mesh works too: an open
+/// sheet has no inside, so it cuts nothing, but its pieces inside the other
+/// go (see [`open`]); a closed mesh with a few holes is still inside where
+/// it plainly wraps round. The result then has the holes it had.
 pub fn boolean(a: &Mesh, b: &Mesh, operation: Operation) -> Mesh {
     let (min_a, max_a) = a.bounds();
     let (min_b, max_b) = b.bounds();
@@ -82,6 +170,10 @@ pub fn boolean(a: &Mesh, b: &Mesh, operation: Operation) -> Mesh {
         center: ((min + max) / 2.0).as_dvec3(),
         scale: (max - min).max_element().max(1e-9) as f64,
     };
+    if !(a.is_clean_solid() && b.is_clean_solid()) {
+        let kept = open::boolean(polygons(a, &unit), polygons(b, &unit), operation);
+        return finish(to_mesh(kept, &unit));
+    }
     let mut first = Node::new(polygons(a, &unit));
     let mut second = Node::new(polygons(b, &unit));
     match operation {
@@ -113,14 +205,19 @@ pub fn boolean(a: &Mesh, b: &Mesh, operation: Operation) -> Mesh {
             first.invert();
         }
     }
-    let result = to_mesh(first.all_polygons(), &unit);
+    finish(to_mesh(first.all_polygons(), &unit))
+}
+
+/// `result` with its flat faces filled again without needless corners.
+fn finish(result: Mesh) -> Mesh {
     if result.is_empty() {
         return result;
     }
     let merged = merge_flat_faces(&result, &|_| false);
     // Merging only ever leaves out corners both sides agree on; should it
-    // open the mesh anyway, the unmerged one is kept.
-    if merged.open_edges() == 0 {
+    // open the mesh anyway (or open it more, for one with holes), the
+    // unmerged one is kept.
+    if merged.open_edges() <= result.open_edges() {
         merged
     } else {
         result
@@ -494,6 +591,37 @@ impl Node {
         if let Some(back) = &mut self.back {
             back.clip_to(other);
         }
+    }
+
+    /// `polygons` cut by every plane they meet going down the tree, all
+    /// kept: no piece crosses one of the tree's polygons.
+    fn fragment(&self, polygons: Vec<Polygon>) -> Vec<Polygon> {
+        let Some(plane) = &self.plane else {
+            return polygons;
+        };
+        let (mut front, mut back) = (Vec::new(), Vec::new());
+        for polygon in polygons {
+            let (mut coplanar_front, mut coplanar_back) = (Vec::new(), Vec::new());
+            split_polygon(
+                plane,
+                polygon,
+                &mut coplanar_front,
+                &mut coplanar_back,
+                &mut front,
+                &mut back,
+            );
+            front.append(&mut coplanar_front);
+            back.append(&mut coplanar_back);
+        }
+        let mut pieces = match &self.front {
+            Some(node) => node.fragment(front),
+            None => front,
+        };
+        pieces.extend(match &self.back {
+            Some(node) => node.fragment(back),
+            None => back,
+        });
+        pieces
     }
 
     fn all_polygons(&self) -> Vec<Polygon> {

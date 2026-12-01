@@ -73,6 +73,7 @@ mod gpu;
 mod gpu_particles;
 mod gpu_timer;
 mod grading;
+mod grass;
 mod grid;
 mod lamp_shadows;
 mod latency;

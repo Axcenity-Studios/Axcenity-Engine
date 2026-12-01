@@ -21,6 +21,7 @@ axcenity-release.workspace = true
 # `debug-views` for the Developer Console's `wireframe` (Phase 71).
 axcenity-perf-report.workspace = true
 axcenity-render = { workspace = true, features = ["debug-views"] }
+axcenity-platform.workspace = true
 axcenity-save.workspace = true
 axcenity-scene.workspace = true
 axcenity-script.workspace = true
