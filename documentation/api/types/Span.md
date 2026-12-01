@@ -2,7 +2,7 @@
 description: "One UI axis as a scale and pixel offset."
 ---
 
-# UDim
+# Span
 
 One UI axis as a scale and pixel offset.
 
@@ -11,7 +11,7 @@ One UI axis as a scale and pixel offset.
 #### Scale
 
 ```luau
-UDim.Scale: number
+Span.Scale: number
 ```
 
 The fraction of the parent size.
@@ -19,7 +19,7 @@ The fraction of the parent size.
 #### Offset
 
 ```luau
-UDim.Offset: number
+Span.Offset: number
 ```
 
 The pixel offset.

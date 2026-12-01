@@ -29,15 +29,23 @@ const KEYWORDS: [&str; 19] = [
 ];
 const LITERALS: [&str; 3] = ["true", "false", "nil"];
 /// The globals a script can use (see `crates/script/src/sandbox.rs` and `api.rs`).
-const BUILTINS: [&str; 35] = [
+/// Old names (`workspace`, `Color3`, `CFrame`, `UDim2`) still work, so they
+/// are coloured too.
+const BUILTINS: [&str; 41] = [
     "game",
+    "world",
     "workspace",
     "script",
     "print",
     "warn",
     "Instance",
     "Vector3",
+    "Color",
     "Color3",
+    "Transform",
+    "CFrame",
+    "Span2",
+    "UDim2",
     "Enum",
     "task",
     "math",

@@ -1,5 +1,5 @@
 ---
-description: "Turns Attachment0's part so Attachment0 faces the way Attachment1 does (TwoAttachment Mode) or CFrame's rotation (OneAttachment), smoothly, in about 1/Responsiveness seconds, with at most MaxTorque and MaxAngularVelocity."
+description: "Turns Attachment0's part so Attachment0 faces the way Attachment1 does (TwoAttachment Mode) or Transform's rotation (OneAttachment), smoothly, in about 1/Responsiveness seconds, with at most MaxTorque and MaxAngularVelocity."
 ---
 
 # AlignOrientation
@@ -8,7 +8,7 @@ description: "Turns Attachment0's part so Attachment0 faces the way Attachment1 
 Instance.new("AlignOrientation")
 ```
 
-Turns Attachment0's part so Attachment0 faces the way Attachment1 does (TwoAttachment Mode) or CFrame's rotation (OneAttachment), smoothly, in about 1/Responsiveness seconds, with at most MaxTorque and MaxAngularVelocity. A level CFrame keeps a drone level.
+Turns Attachment0's part so Attachment0 faces the way Attachment1 does (TwoAttachment Mode) or Transform's rotation (OneAttachment), smoothly, in about 1/Responsiveness seconds, with at most MaxTorque and MaxAngularVelocity. A level Transform keeps a drone level.
 
 It also has every member of [Instance](Instance.md).
 
@@ -44,12 +44,12 @@ On (the default), it acts. Off, it does nothing.
 AlignOrientation.Mode: EnumOrientationAlignmentMode | "OneAttachment" | "TwoAttachment"
 ```
 
-`Enum.OrientationAlignmentMode.TwoAttachment` (the default) turns Attachment0 to face the way Attachment1 does; `OneAttachment` turns it to CFrame's rotation.
+`Enum.OrientationAlignmentMode.TwoAttachment` (the default) turns Attachment0 to face the way Attachment1 does; `OneAttachment` turns it to Transform's rotation.
 
-#### CFrame
+#### Transform
 
 ```luau
-AlignOrientation.CFrame: CFrame
+AlignOrientation.Transform: Transform
 ```
 
 The rotation it turns Attachment0 to in OneAttachment Mode, in the world. Its position is ignored.
