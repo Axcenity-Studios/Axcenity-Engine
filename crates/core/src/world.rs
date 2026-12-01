@@ -151,8 +151,12 @@ impl Instance {
         &self.children
     }
 
+    /// The property `name`, or one with an old name for it
+    /// (`renames::MEMBERS`, such as `CFrame` for `Transform`).
     pub fn property(&self, name: &str) -> Option<&Value> {
-        self.properties.get(name)
+        self.properties.get(name).or_else(|| {
+            crate::renames::member(self.class, name).and_then(|now| self.properties.get(now))
+        })
     }
 
     /// All properties, sorted by name.
@@ -1562,8 +1566,9 @@ impl World {
     /// Sets an existing property. The new value must have the same type as the old one.
     /// Setting the value it already has isn't a [`Change`].
     ///
-    /// Setting `Material` also resets `Metalness` and `Roughness` to the
-    /// material's preset, so set those afterwards to adjust them.
+    /// Setting `Material` to another material also resets `Metalness` and
+    /// `Roughness` to its preset, so set those afterwards to adjust them;
+    /// setting the material a part already has changes nothing.
     pub fn set_property(
         &mut self,
         id: InstanceId,
@@ -1574,7 +1579,12 @@ impl World {
         let class = instance.class;
         // `get_key_value` also returns the stored `&'static str` key, which the
         // error needs because `name` only lives as long as this call.
-        let Some((&key, _)) = instance.properties.get_key_value(name) else {
+        // An old name (`renames::MEMBERS`) sets the property it is now.
+        let found = instance.properties.get_key_value(name).or_else(|| {
+            crate::renames::member(class, name)
+                .and_then(|now| instance.properties.get_key_value(now))
+        });
+        let Some((&key, _)) = found else {
             return Err(PropertyError::Unknown {
                 class,
                 name: name.to_owned(),
@@ -1634,8 +1644,10 @@ impl World {
                 replaced.push((key, slot.clone()));
             }
         }
-        // Read before `value` moves into the slot below.
-        let material = value.as_material();
+        // Read before `value` moves into the slot below. Only a new
+        // Material brings its preset: setting the one a part has keeps the
+        // Metalness and Roughness someone tuned (EA01-11).
+        let material = if count > 0 { value.as_material() } else { None };
         *slot = value;
         if count > 0 {
             instance.revision += 1;

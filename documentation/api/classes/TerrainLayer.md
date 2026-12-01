@@ -17,7 +17,7 @@ It also has every member of [Instance](Instance.md).
 #### Color
 
 ```luau
-TerrainLayer.Color: Color3
+TerrainLayer.Color: Color
 ```
 
 Tints the layer's color map, or is its color without one.

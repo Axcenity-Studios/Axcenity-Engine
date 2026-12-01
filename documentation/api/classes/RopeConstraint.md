@@ -49,7 +49,7 @@ On, the game draws it in Color: a coil for a spring, a line for a rope or rod, a
 #### Color
 
 ```luau
-RopeConstraint.Color: Color3
+RopeConstraint.Color: Color
 ```
 
 The color it's drawn in while Visible.
