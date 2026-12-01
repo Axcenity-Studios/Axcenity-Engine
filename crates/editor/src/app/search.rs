@@ -154,7 +154,7 @@ impl Default for SearchIndex {
 }
 
 /// A hash of anything, as a stamp.
-fn stamp_of(value: impl Hash) -> u64 {
+pub(super) fn stamp_of(value: impl Hash) -> u64 {
     let mut hasher = DefaultHasher::new();
     value.hash(&mut hasher);
     hasher.finish()
