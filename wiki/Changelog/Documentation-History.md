@@ -18,6 +18,7 @@ Every change to this wiki, newest first: one line each. Keep the five newest als
 | 2026-12-01 | Engine-Systems/Networking | Protocol 18: RemoteFunction questions capped at 32 a player (flagged past it), `InvokeClient` gives up after `InvokeTimeout` or when the player leaves (EA07-5) | Claude |
 | 2026-12-01 | Engine-Systems/Networking | Reliable messages wait for room in the channel, big updates go in parts; a too-big world refuses with a reason (EA07-14) | Claude |
 | 2026-12-01 | Engine-Systems/Networking | Reliable messages wait for room in the channel, big updates go in parts; a too-big world refuses with a reason (EA07-14) | Claude |
+| 2026-12-01 | Development/Testing-Strategy | Coverage: `scripts/coverage.py` and the first per-crate line-coverage table with the audit's floors; `editor-ui-designer` is under its floor (QA-030) (R22.8) | Claude |
 | 2026-12-01 | Development/Testing-Strategy | Time limits in tests: `timing_budget` is ten times looser in a full run; the nextest `timing` profile holds them, one at a time, and the platform checks run it (R22.6) | Claude |
 | 2026-12-01 | Architecture/System-Dependencies | `scripts/check-crates.py` checks every forbidden edge transitively and `crates.md` against the manifests (EA01-6); rows added for `platform`, `samples`, `steam` and stale rows fixed | Claude |
 | 2026-12-01 | Development/Testing-Strategy | Platform checks add format and workspace-hack steps; the player's forbidden crates in one file shared with `ci.yml` (EA08-5) | Claude |
