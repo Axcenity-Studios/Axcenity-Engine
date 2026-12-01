@@ -1,10 +1,10 @@
--- A LocalScript: graphics settings belong to the player's computer, so only
--- LocalScripts can change them. Press G to step through the presets: Low,
+-- A ClientScript: graphics settings belong to the player's computer, so only
+-- ClientScripts can change them. Press G to step through the presets: Low,
 -- Medium, High, Ultra, then Automatic (what suits this computer). The player
 -- saves the choice in its graphics.json, so it's still there next time; in
 -- the editor's Play it lasts until Stop.
 
-local UserInputService = game:GetService("UserInputService")
+local InputService = game:GetService("InputService")
 local UserGameSettings = game:GetService("UserGameSettings")
 
 local order = {
@@ -15,7 +15,7 @@ local order = {
     Enum.GraphicsQuality.Automatic,
 }
 
-UserInputService.InputBegan:Connect(function(input)
+InputService.InputBegan:Connect(function(input)
     if input.KeyCode ~= Enum.KeyCode.G then
         return
     end

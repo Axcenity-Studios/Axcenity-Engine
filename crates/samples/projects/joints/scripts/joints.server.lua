@@ -8,9 +8,9 @@
 --   Rod, Socket: two pendulums. Elevator: a lift a servo raises.
 --   Drill: a bit that slides out and spins.
 
-local door = workspace.Door
-local servo = workspace.ArmPost.Servo
-local winch = workspace.Beam.Winch
+local door = world.Door
+local servo = world.ArmPost.Servo
+local winch = world.Beam.Winch
 
 -- Lift the arm 45 degrees: the servo turns it there and holds it up.
 task.wait(0.5)
@@ -28,8 +28,8 @@ print("winch on")
 task.wait(4)
 print(string.format(
 	"door %d, arm %d, spring %.1f, rope %.1f",
-	math.round(workspace.DoorPost.DoorHinge.CurrentAngle),
+	math.round(world.DoorPost.DoorHinge.CurrentAngle),
 	math.round(servo.CurrentAngle),
-	workspace.SpringTop.Spring.CurrentLength,
+	world.SpringTop.Spring.CurrentLength,
 	winch.CurrentLength
 ))
