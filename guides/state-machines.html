@@ -63,7 +63,7 @@
 
 <ol class="guide-steps">
   <li>Open the <strong>animation</strong> sample and select <strong>Noodle</strong> in the Explorer.
-    <figure class="doc-figure guide-step"><a href="images/state-machines/steps/select.webp"><img src="images/state-machines/steps/select.webp" alt="Noodle circled in the Explorer." width="880" height="495" loading="lazy"></a></figure>
+    <figure class="doc-figure guide-step"><a href="images/state-machines/steps/select.webp"><img src="images/state-machines/steps/select.webp" alt="Noodle circled in the Explorer." width="880" height="494" loading="lazy"></a></figure>
   </li>
   <li>Open the <strong>Animation</strong> tab and switch to <strong>Logic</strong> at the top left. You'll see three states: <strong>Locomotion</strong> (the default), <strong>Wave</strong> and <strong>Hop</strong>, reached from <strong>Any State</strong>.
     <figure class="doc-figure guide-step"><a href="images/state-machines/steps/logic.webp"><img src="images/state-machines/steps/logic.webp" alt="The Animation tab and its Logic button, circled and numbered." width="880" height="495" loading="lazy"></a></figure>
@@ -91,13 +91,13 @@
 <ol class="guide-steps">
   <li>Select your character and, on the Animation tab, choose <strong>New ▾ ▸ State machine…</strong>. Name it, untick <strong>Add a state for each … clip</strong> to start empty, and press <strong>Make state machine</strong>. It's made, saved as <code>assets/animations/…/&lt;name&gt;.statemachine.json</code>, and named in the Animator's <strong>StateMachine</strong> property.
     <figure class="doc-figure guide-step"><a href="images/state-machines/steps/new.webp"><img src="images/state-machines/steps/new.webp" alt="The New menu open, with New and State machine… circled and numbered." width="880" height="495" loading="lazy"></a></figure>
-    <figure class="doc-figure guide-step"><a href="images/state-machines/steps/make.webp"><img src="images/state-machines/steps/make.webp" alt="The New state machine window: its Name, the Add a state for each clip box (unticked to start empty) and Make state machine, circled and numbered." width="880" height="494" loading="lazy"></a></figure>
+    <figure class="doc-figure guide-step"><a href="images/state-machines/steps/make.webp"><img src="images/state-machines/steps/make.webp" alt="The New state machine window: its Name, the Add a state for each clip box (unticked to start empty) and Make state machine, circled and numbered." width="880" height="496" loading="lazy"></a></figure>
   </li>
   <li><strong>Add parameters.</strong> Click the graph's empty background to see the state machine's settings, then add a <strong>Number</strong> parameter called <strong>Speed</strong> (default 0).
-    <figure class="doc-figure guide-step"><a href="images/state-machines/steps/parameters.webp"><img src="images/state-machines/steps/parameters.webp" alt="The state machine&#x27;s settings with the Number button circled." width="880" height="495" loading="lazy"></a></figure>
+    <figure class="doc-figure guide-step"><a href="images/state-machines/steps/parameters.webp"><img src="images/state-machines/steps/parameters.webp" alt="The state machine&#x27;s settings with the Number button circled." width="880" height="494" loading="lazy"></a></figure>
   </li>
   <li><strong>Add states.</strong> Right-click the graph and choose <strong>Add Empty State</strong> twice (or <strong>Add State with Clip</strong>). Rename them <strong>Idle</strong> and <strong>Walk</strong>, and pick each one's <strong>Clip</strong> in its settings. Right-click Idle ▸ <strong>Set as default state</strong>.
-    <figure class="doc-figure guide-step"><a href="images/state-machines/steps/add-state.webp"><img src="images/state-machines/steps/add-state.webp" alt="The graph&#x27;s right-click menu with Add Empty State circled." width="880" height="496" loading="lazy"></a></figure>
+    <figure class="doc-figure guide-step"><a href="images/state-machines/steps/add-state.webp"><img src="images/state-machines/steps/add-state.webp" alt="The graph&#x27;s right-click menu with Add Empty State circled." width="880" height="495" loading="lazy"></a></figure>
   
     <figure class="doc-figure guide-step"><a href="images/state-machines/steps/state.webp"><img src="images/state-machines/steps/state.webp" alt="The graph with the new state, circled." width="1182" height="665" loading="lazy"></a></figure>
   </li>
@@ -146,13 +146,13 @@ animator.StateChanged:Connect(<span class="luau-keyword">function</span>(state, 
 
 <ol class="guide-steps">
   <li>Select a state and change what it plays from a clip to <strong>A blend tree</strong>.
-    <figure class="doc-figure guide-step"><a href="images/state-machines/steps/plays.webp"><img src="images/state-machines/steps/plays.webp" alt="The Locomotion state picked, with its Plays setting circled." width="880" height="496" loading="lazy"></a></figure>
+    <figure class="doc-figure guide-step"><a href="images/state-machines/steps/plays.webp"><img src="images/state-machines/steps/plays.webp" alt="The Locomotion state picked, with its Plays setting circled." width="880" height="495" loading="lazy"></a></figure>
   </li>
   <li>Pick the Number parameter it follows (Speed), then add clips with a <strong>Threshold</strong> each. <strong>Add Locomotion</strong> fills in Idle at 0, Walk at 2 and Run at 6 from the project's clips of those names.
-    <figure class="doc-figure guide-step"><a href="images/state-machines/steps/thresholds.webp"><img src="images/state-machines/steps/thresholds.webp" alt="Add Locomotion and a Threshold, circled and numbered." width="880" height="494" loading="lazy"></a></figure>
+    <figure class="doc-figure guide-step"><a href="images/state-machines/steps/thresholds.webp"><img src="images/state-machines/steps/thresholds.webp" alt="Add Locomotion and a Threshold, circled and numbered." width="880" height="495" loading="lazy"></a></figure>
   </li>
   <li>Set each clip's <strong>Speed</strong> (1.00× is as recorded) so its stride keeps up with its threshold, which stops feet sliding. <strong>Share</strong> shows how much each clip counts right now.
-    <figure class="doc-figure guide-step"><a href="images/state-machines/steps/clip-speed.webp"><img src="images/state-machines/steps/clip-speed.webp" alt="The blend tree&#x27;s Speed and Share columns, circled and numbered." width="880" height="494" loading="lazy"></a></figure>
+    <figure class="doc-figure guide-step"><a href="images/state-machines/steps/clip-speed.webp"><img src="images/state-machines/steps/clip-speed.webp" alt="The blend tree&#x27;s Speed and Share columns, circled and numbered." width="880" height="495" loading="lazy"></a></figure>
   </li>
   <li>The line under the clips marks each clip's threshold and the parameter's value now. Drag the parameter's slider under <strong>Parameters</strong> and the corner preview plays the mix, no Play needed.
     <figure class="doc-figure guide-step"><a href="images/state-machines/steps/blend-preview.webp"><img src="images/state-machines/steps/blend-preview.webp" alt="The Speed parameter&#x27;s slider and the corner preview, circled and numbered." width="905" height="509" loading="lazy"></a></figure>

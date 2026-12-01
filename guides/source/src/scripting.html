@@ -55,7 +55,7 @@ sample: script, object-scripts
   </tbody>
 </table>
 </div>
-<p>Make one with the <strong>Script</strong>, <strong>ClientScript</strong> or <strong>ModuleScript</strong> buttons on the ribbon's <strong>Script</strong> tab, or right-click a row in the Explorer and choose <strong>Insert ▸ Script</strong>. A new Script goes in <strong>ServerScripts</strong>, a ClientScript in <strong>PlayerScripts</strong> and a ModuleScript in <strong>SharedStorage</strong>.</p>
+<p>Make one with the <strong>Script</strong>, <strong>ClientScript</strong> or <strong>ModuleScript</strong> buttons on the ribbon's <strong>Code</strong> tab, or right-click a row in the Explorer and choose <strong>Insert ▸ Script</strong>. A new Script goes in <strong>ServerScripts</strong>, a ClientScript in <strong>PlayerScripts</strong> and a ModuleScript in <strong>SharedStorage</strong>.</p>
 
 <h3>Scripts inside objects</h3>
 <p>A script can also live <em>inside</em> a part or model. Then it travels with the object: copy the object and its script is copied too, which is handy for things like a coin that spins or a pad that bounces players. Select the object first, then insert the script, or drag a script onto the object in the Explorer. Inside such a script, <code>script.Parent</code> is the object it lives in.</p>
@@ -66,8 +66,8 @@ sample: script, object-scripts
 <p>Make a Script in ServerScripts and type this. Each line is explained underneath.</p>
 <pre class="luau">
 local part = Instance.new("Part")      -- make a new part
-part.Size = Vector3.new(4, 1, 4)       -- 4 studs wide, 1 tall, 4 deep
-part.Position = Vector3.new(0, 10, 0)  -- 10 studs up in the air
+part.Size = Vector3.new(4, 1, 4)       -- 4 units wide, 1 tall, 4 deep
+part.Position = Vector3.new(0, 10, 0)  -- 10 units up in the air
 part.Color = Color.fromRGB(255, 170, 0)
 part.Anchored = true                   -- don't fall
 part.Parent = world                -- put it in the world
@@ -77,7 +77,7 @@ print("Made a part called " .. part.Name)
 <ul>
   <li><code>local part = ...</code> makes a <strong>variable</strong>: a name for something so you can use it again. Always write <code>local</code> the first time.</li>
   <li><code>Instance.new("Part")</code> makes a new object of the class Part. It isn't in the world yet.</li>
-  <li><code>Vector3.new(x, y, z)</code> is a position or size in 3D. <strong>Y is up.</strong> Distances are in <strong>studs</strong>.</li>
+  <li><code>Vector3.new(x, y, z)</code> is a position or size in 3D. <strong>Y is up.</strong> Distances are in <strong>units</strong>.</li>
   <li>Setting <code>Parent</code> to <code>world</code> is what makes the part appear. Set the other properties first.</li>
   <li><code>print</code> writes to the <strong>Output</strong> panel. Use it to check what your script is doing. <code>..</code> joins text together.</li>
 </ul>
