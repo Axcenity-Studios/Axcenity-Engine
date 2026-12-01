@@ -10,14 +10,17 @@ use crate::PROTOCOL_VERSION;
 use crate::handshake::{Admission, GameInfo, Message, Peer, admit, unique_name};
 use crate::limits::{Kind, Limits};
 use crate::replicate::Update;
-use crate::transport::{
-    CHANNEL_MEMORY, Channel, Client, ConnectionId, LinkStats, Server, ServerEvent,
-};
+use crate::transport::{Channel, Client, ConnectionId, LinkStats, Server, ServerEvent};
 use crate::wire::WireMessage;
 
 /// The most an [`Message::Update`] holds on the wire before it's sent in
 /// parts: a fifth of a channel, so parts flow as acknowledgements come.
 pub const PART_BYTES: usize = 1024 * 1024;
+
+/// The biggest join snapshot sent (in parts): a world bigger than this
+/// without StreamingEnabled refuses players with a reason. Below the
+/// transport's backlog limit, so the parts all fit.
+pub const MAX_SNAPSHOT_BYTES: usize = 48 * 1024 * 1024;
 
 /// How long a connection may take to say who it is, and a joining player
 /// to hear back, before giving up.
@@ -422,10 +425,10 @@ impl Host {
     }
 
     /// Sends `message` to connection `id`, in order with the rest. An
-    /// [`Message::Update`] over [`PART_BYTES`] goes as several, so a burst
-    /// of changes fits the channel (engineering audit EA07-14). A join
-    /// snapshot too big for the channel at all refuses the player with a
-    /// reason.
+    /// [`Message::Update`] or join snapshot over [`PART_BYTES`] goes as
+    /// several, so a burst of changes or a big world fits the channel
+    /// (engineering audit EA07-14). A snapshot over [`MAX_SNAPSHOT_BYTES`]
+    /// refuses the player with a reason.
     fn send(&mut self, id: ConnectionId, message: &Message) {
         let bytes = message.to_bytes();
         if bytes.len() <= PART_BYTES {
@@ -439,17 +442,33 @@ impl Host {
                     self.server.send(id, Channel::ReliableOrdered, part);
                 }
             }
-            Message::Snapshot { .. } if bytes.len() > CHANNEL_MEMORY => {
+            Message::Snapshot { you, update } if bytes.len() <= MAX_SNAPSHOT_BYTES => {
+                // In parts the device holds until the last, the Snapshot,
+                // so it starts on the whole world at once.
+                let mut parts = update.clone().split(PART_BYTES);
+                let last = parts.pop().expect("never empty");
+                for update in parts {
+                    let part = Message::SnapshotPart { update }.to_bytes();
+                    self.server.send(id, Channel::ReliableOrdered, part);
+                }
+                let last = Message::Snapshot {
+                    you: *you,
+                    update: last,
+                }
+                .to_bytes();
+                self.server.send(id, Channel::ReliableOrdered, last);
+            }
+            Message::Snapshot { .. } => {
                 let megabytes = bytes.len() as f64 / (1024.0 * 1024.0);
                 let who = self
                     .players
                     .get(&id)
                     .map_or_else(|| "a player".to_owned(), |peer| peer.name.clone());
                 log::warn!(
-                    "{who} can't join: the world is {megabytes:.1} MB, too big to send at once. Turn on Workspace.StreamingEnabled, or make the world smaller"
+                    "{who} can't join: the world is {megabytes:.1} MB, too big to send. Turn on Workspace.StreamingEnabled, or make the world smaller"
                 );
                 let reason = format!(
-                    "This game's world is too big to send at once ({megabytes:.1} MB). Its maker can turn on StreamingEnabled."
+                    "This game's world is too big to send ({megabytes:.1} MB). Its maker can turn on StreamingEnabled."
                 );
                 self.server.send(
                     id,
@@ -547,6 +566,9 @@ pub struct Join {
     clock: Duration,
     /// The key the host gave this player to rejoin with.
     rejoin_key: u64,
+    /// The parts of a join snapshot so far, waiting for its last
+    /// ([`Message::SnapshotPart`]).
+    snapshot_parts: Vec<crate::replicate::Op>,
 }
 
 impl Join {
@@ -575,6 +597,7 @@ impl Join {
             state: JoinState::Asking,
             clock: Duration::ZERO,
             rejoin_key: 0,
+            snapshot_parts: Vec::new(),
         }
     }
 
@@ -657,7 +680,15 @@ impl Join {
                 }
                 Some(Message::Joined { player }) => events.push(SessionEvent::Joined(player)),
                 Some(Message::Left { id }) => events.push(SessionEvent::Left(id)),
-                Some(Message::Snapshot { you, update }) => {
+                Some(Message::SnapshotPart { update }) => {
+                    self.snapshot_parts.extend(update.ops);
+                }
+                Some(Message::Snapshot { you, mut update }) => {
+                    if !self.snapshot_parts.is_empty() {
+                        let mut ops = std::mem::take(&mut self.snapshot_parts);
+                        ops.append(&mut update.ops);
+                        update.ops = ops;
+                    }
                     events.push(SessionEvent::Snapshot { you, update });
                 }
                 Some(Message::Update { update }) => events.push(SessionEvent::Update(update)),
