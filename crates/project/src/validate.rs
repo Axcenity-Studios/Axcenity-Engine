@@ -63,6 +63,10 @@ pub enum FindingKind {
     /// An asset file that is byte-for-byte another one (roadmap R12). Its
     /// `owner` is the extra copy and its `path` the copy to keep.
     DuplicateFile,
+    /// An asset ID sidecar (`*.import.json`) whose file isn't there
+    /// (EA04-13): left behind when the file was moved or deleted outside
+    /// the editor, so its ID names nothing.
+    OrphanedSidecar,
 }
 
 impl FindingKind {
@@ -75,6 +79,7 @@ impl FindingKind {
             Self::BrokenDependency => "broken-dependency",
             Self::UnusedFile => "unused-file",
             Self::DuplicateFile => "duplicate-file",
+            Self::OrphanedSidecar => "orphaned-sidecar",
         }
     }
 
@@ -86,6 +91,7 @@ impl FindingKind {
             Self::BrokenDependency => "Broken dependency",
             Self::UnusedFile => "Unused file",
             Self::DuplicateFile => "Duplicate file",
+            Self::OrphanedSidecar => "Orphaned sidecar",
         }
     }
 }
@@ -274,6 +280,7 @@ pub fn check_assets_in_level(folder: &Path, world: &World, open: Option<&str>) -
     scan.unreferenced_models();
     scan.unused_object_files();
     scan.duplicates();
+    scan.orphaned_sidecars();
     scan.findings.sort();
     scan.findings.dedup();
     Report {
@@ -292,6 +299,28 @@ struct Scan {
 }
 
 impl Scan {
+    /// Each asset ID sidecar under `assets/` whose file is gone (EA04-13).
+    /// A file moved without its sidecar takes it back on the next cook
+    /// pass when its bytes are the same as when it was last seen; one that
+    /// changed, or two alike, leave it here.
+    fn orphaned_sidecars(&mut self) {
+        for sidecar in files_under(&self.folder, "assets") {
+            if !axcenity_assets::is_import_file(&sidecar) {
+                continue;
+            }
+            let file = &sidecar[..sidecar.len() - axcenity_assets::IMPORT_SUFFIX.len()];
+            if self.folder.join(file).exists() {
+                continue;
+            }
+            let message = format!(
+                "the asset ID sidecar of `{file}`, which isn't there, so its ID names nothing. \
+                 If the file was moved without it, move it beside the file (as \
+                 `<file>.import.json`) to keep references by ID; otherwise delete it."
+            );
+            self.push_file(FindingKind::OrphanedSidecar, sidecar, message);
+        }
+    }
+
     /// Each extra copy of a file that's the same as another (R12).
     fn duplicates(&mut self) {
         for set in crate::duplicates::find_duplicates(&self.folder) {
