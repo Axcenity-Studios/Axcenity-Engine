@@ -13,7 +13,7 @@ Lua plugins that extend the editor (Phase 54). Editor-only: built games and the 
 
 ## Creating and sharing
 
-- A shared plugin is a zip of the plugin folder with the suffix `.axcenity-plugin` (`plugins::bundle`: `pack`, `preview`, `install`, `scaffold`). It may only contain `plugin.json`, `.lua` and `.css` (flat in the zip, or under one top folder). Unsafe paths and other file kinds are refused.
+- A shared plugin is a zip of the plugin folder with the suffix `.axcenity-plugin` (`plugins::bundle`: `pack`, `preview`, `install`, `scaffold`). It may only contain `plugin.json`, `.lua` and `.css` (flat in the zip, or under one top folder). Unsafe paths and other file kinds are refused. A package may have at most 2,000 entries, each file unpacking to at most 16 MB and the whole plugin to 64 MB (counted as it unpacks); a link entry is refused (REM-P1-02).
 - **Export** on a plugin in the Plugins panel writes that package. Creators send the file (or put it beside asset packs); there is no hosted plugin store yet.
 - **Import** is in the Plugins panel and in the Depot's **Packs ▸ Import plugin…** menu: the package unpacks into the open project's `plugins/` (or the user's `Plugins` with no project), then the editor rescans and opens the Plugins panel. A folder that already exists is left alone.
 - `crates/samples/projects/plugins` remains the worked reference; New Plugin… writes the same shape of starter.
