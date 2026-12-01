@@ -54,6 +54,11 @@ pub(super) struct CutOutRaw {
 }
 
 impl CutOutRaw {
+    /// Whether rays pass through this slot's holes.
+    pub(super) fn has_holes(&self) -> bool {
+        self.mesh[1] != 0
+    }
+
     /// This slot casting `share` of its shadow (`Draw::shadow`): shadow
     /// rays pass through it the rest of the time, pixel by pixel. A slot
     /// without holes casts all of it or none (its instance mask).
@@ -262,6 +267,11 @@ impl CutOuts {
             }
         }
         taken
+    }
+
+    /// How many layers the alpha array holds (one a texture).
+    pub(super) fn layers(&self) -> u32 {
+        self.layers.len() as u32
     }
 
     /// How many textures' alphas are being shrunk away from the frame.

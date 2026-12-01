@@ -1790,6 +1790,18 @@ impl App {
                     u64::from(stats.ray_tracing.meshes_built),
                 ),
                 ("TLAS rebuilt", u64::from(stats.ray_tracing.rebuilt)),
+                (
+                    "ray textures waiting",
+                    u64::from(stats.ray_tracing.textures_waiting),
+                ),
+                (
+                    "ray slots with holes",
+                    u64::from(stats.ray_tracing.slots_with_holes),
+                ),
+                (
+                    "ray alpha layers",
+                    u64::from(stats.ray_tracing.alpha_layers),
+                ),
                 ("command buffers", u64::from(stats.command_buffers)),
             ]);
             let (width, height) = renderer.size();
