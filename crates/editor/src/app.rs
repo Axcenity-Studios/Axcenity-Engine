@@ -450,6 +450,11 @@ pub struct EditorApp {
     /// The probe bake in progress, a little each frame
     /// (`app/probe_bake.rs`).
     probe_bake: Option<Box<probe_bake::ProbeBake>>,
+    /// File > Build Game running in the background (`app/files/export.rs`).
+    build_job: Option<Box<crate::build_game::job::BuildJob>>,
+    /// Whether its progress window is shown (closing it leaves the build
+    /// going, in the status bar).
+    build_window_open: bool,
     /// The baked LightProbeVolumes out of date, as of a history revision
     /// (`app/probes.rs`).
     stale_light_probes: Option<((u64, bool), Vec<InstanceId>)>,
@@ -1199,6 +1204,8 @@ impl EditorApp {
             bake_probes_asked: false,
             bake_and_close: probe_bake::BakeAndClose::Off,
             probe_bake: None,
+            build_job: None,
+            build_window_open: false,
             constraint_tool: None,
             importing: None,
             import_queue: VecDeque::new(),
@@ -2455,7 +2462,8 @@ impl EditorApp {
                 fraction: progress.done as f32 / progress.total.max(1) as f32,
             }
         });
-        let busy = self.engine_busy().or(textures);
+        let building = self.build_game_frame(ctx);
+        let busy = building.or_else(|| self.engine_busy()).or(textures);
         self.place_busy(busy);
         let offer = self.toasts.show(ctx);
         self.follow_offer(offer);

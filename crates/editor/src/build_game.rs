@@ -22,6 +22,8 @@ use axcenity_project as project;
 use project::{BuildProfile, BuildReport};
 
 mod icons;
+pub mod job;
+pub mod player;
 
 /// The command-line flag that builds a game and exits.
 pub const BUILD_FLAG: &str = "--build-game";
@@ -287,6 +289,7 @@ pub fn build_game(
 /// [`build_game`] with a build profile (R13): its packing options, Asset
 /// Check first (stopping on problems if the profile says so), and a report
 /// written beside the game.
+#[cfg(test)]
 pub fn build_game_with(
     folder: &Path,
     destination: &Path,
@@ -295,6 +298,58 @@ pub fn build_game_with(
     archive: bool,
     profile: &Profile,
 ) -> Result<BuiltGame, String> {
+    build_game_reporting(
+        folder,
+        destination,
+        target,
+        player,
+        archive,
+        profile,
+        &AtomicBool::new(false),
+        &mut |_| {},
+    )
+}
+
+/// How far a build of one game has got, for a progress bar.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Progress {
+    /// What it's doing, in words.
+    pub text: String,
+    /// How far along, 0 to 1.
+    pub fraction: f32,
+}
+
+impl Progress {
+    fn new(text: impl Into<String>, fraction: f32) -> Progress {
+        Progress {
+            text: text.into(),
+            fraction,
+        }
+    }
+}
+
+/// [`build_game_with`], telling `progress` what it's doing as it goes, and
+/// stopping between steps (and between textures being cooked) once `stop`
+/// is set.
+#[allow(clippy::too_many_arguments)]
+pub fn build_game_reporting(
+    folder: &Path,
+    destination: &Path,
+    target: ExportTarget,
+    player: &Path,
+    archive: bool,
+    profile: &Profile,
+    stop: &AtomicBool,
+    progress: &mut dyn FnMut(Progress),
+) -> Result<BuiltGame, String> {
+    use std::sync::atomic::Ordering;
+    let stopped = || {
+        if stop.load(Ordering::Relaxed) {
+            Err("stopped".to_owned())
+        } else {
+            Ok(())
+        }
+    };
     let started = std::time::Instant::now();
     if !player.is_file() {
         return Err(format!(
@@ -305,6 +360,7 @@ pub fn build_game_with(
         ));
     }
     // Missing dependencies are said before packing (R13).
+    progress(Progress::new("Checking the project's assets", 0.0));
     let problems = asset_problems(folder, profile.world);
     if profile.settings.stop_on_problems && !problems.is_empty() {
         const LISTED: usize = 5;
@@ -321,12 +377,41 @@ pub fn build_game_with(
     }
     // Textures the background cooking hasn't reached yet are cooked now,
     // so the game ships every texture ready for the GPU.
-    let report = axcenity_cook::cook_project(folder, &AtomicBool::new(false), |_, _| {});
+    stopped()?;
+    progress(Progress::new("Cooking textures", 0.05));
+    let mut cooked = 0usize;
+    let report = axcenity_cook::cook_project(folder, stop, |path, _| {
+        cooked += 1;
+        let name = path.rsplit('/').next().unwrap_or(path);
+        // Cooking's total isn't known ahead: the bar creeps toward the
+        // packing step.
+        let fraction = 0.05 + 0.25 * (1.0 - 1.0 / (1.0 + cooked as f32 / 20.0));
+        progress(Progress::new(
+            format!("Cooking textures ({cooked} so far): {name}"),
+            fraction,
+        ));
+    });
+    stopped()?;
     // Texture sources with a cooked copy are left out (G12) unless the
     // profile keeps them: the game uses the copies, which is about half
     // the size of shipping both.
-    let (game, packed) = project::pack_game_reporting(folder, profile.settings.pack_options())
-        .map_err(|err| format!("could not pack the project: {err}"))?;
+    progress(Progress::new("Packing the game", 0.3));
+    let (game, packed) = project::pack_game_with_progress(
+        folder,
+        profile.settings.pack_options(),
+        &mut |done, total| {
+            // Every 16th file: a big project has thousands.
+            if done % 16 == 0 {
+                progress(Progress::new(
+                    format!("Packing the game: {done} of {total} files"),
+                    0.3 + 0.55 * done as f32 / total.max(1) as f32,
+                ));
+            }
+        },
+    )
+    .map_err(|err| format!("could not pack the project: {err}"))?;
+    stopped()?;
+    progress(Progress::new("Writing the game's files", 0.85));
     let mut build_report = BuildReport::new(
         folder,
         profile.name,
@@ -502,12 +587,14 @@ pub fn build_game_with(
     // has no resources but signature indicates they must be present").
     // Signing the whole bundle seals Info.plist and the game with it.
     let unsigned = if cfg!(target_os = "macos") && target == ExportTarget::MacOS {
+        progress(Progress::new("Signing the app", 0.9));
         sign_app(&app).err()
     } else {
         None
     };
 
     let archive = if archive {
+        progress(Progress::new("Zipping the game", 0.92));
         let path = destination.join(format!("AxcenityPlayer-{}.zip", target.directory()));
         write_archive(destination, &written, &path)
             .map_err(|err| format!("could not write `{}`: {err}", path.display()))?;
@@ -663,28 +750,41 @@ pub fn build_from_command_line(mut args: impl Iterator<Item = OsString>) -> bool
     let target = target
         .or_else(|| settings.target.as_deref().and_then(ExportTarget::from_name))
         .unwrap_or_else(ExportTarget::current);
-    let player = match std::env::current_exe() {
-        Ok(editor) => target.player_beside(&editor),
+    let editor = match std::env::current_exe() {
+        Ok(editor) => editor,
         Err(err) => {
             eprintln!("could not locate the editor program: {err}");
             return false;
         }
     };
-    let (folder, destination) = (PathBuf::from(folder), PathBuf::from(destination));
-    let profile = Profile {
-        name: &profile_name,
-        settings: &settings,
+    let request = job::Request {
+        folder: PathBuf::from(folder),
+        destination: PathBuf::from(destination),
+        target,
+        profile_name: profile_name.clone(),
+        settings,
         world: None,
         steam_sdk: None,
+        editor,
     };
-    match build_game_with(
-        &folder,
-        &destination,
-        target,
-        &player,
-        needs_archive(target),
-        &profile,
-    ) {
+    // The steps on stderr, one line each, as they change.
+    let mut said = String::new();
+    let finished = job::run(request, &AtomicBool::new(false), &mut |progress| {
+        let step = progress
+            .text
+            .split(':')
+            .next()
+            .unwrap_or_default()
+            .to_owned();
+        if step != said {
+            eprintln!("{step}…");
+            said = step;
+        }
+    });
+    if let Some(note) = &finished.player_note {
+        println!("{note}");
+    }
+    match finished.result {
         Ok(built) => {
             for problem in &built.report.problems {
                 println!("Asset Check: {problem}");
