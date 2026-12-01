@@ -132,7 +132,7 @@ fn a_handler_that_fires_another_event_runs_both_in_order() {
     start(
         &mut runtime,
         &mut world,
-        "local inner = Instance.new('BindableEvent')
+        "local inner = Instance.new('ScriptEvent')
         inner.Event:Connect(function(x) print('inner', x) end)
         game:GetService('RunService').Update:Connect(function()
             print('outer start')

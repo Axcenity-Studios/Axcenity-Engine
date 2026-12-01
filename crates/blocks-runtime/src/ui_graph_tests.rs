@@ -245,7 +245,7 @@ fn every_frame_screen_shown_focus_lost_tween_sound_and_remote_events() {
     objects.push(GraphObject {
         root: ObjectRoot::ReplicatedStorage,
         path: "Named".to_owned(),
-        class: "RemoteEvent".to_owned(),
+        class: "NetworkEvent".to_owned(),
     });
     let mut graph = NodeGraph::default();
     let frame = add(&mut graph, "every_frame", &[]);
@@ -257,7 +257,7 @@ fn every_frame_screen_shown_focus_lost_tween_sound_and_remote_events() {
     wire(&mut graph, (shown, ""), (tween, ""));
     let typed = add(&mut graph, "focus_lost", &[("TextBox", "Name Box")]);
     let chime = add(&mut graph, "play_sound", &[("Sound", "Pad/Chime")]);
-    let fire = add(&mut graph, "fire_remote", &[("RemoteEvent", "Named")]);
+    let fire = add(&mut graph, "fire_remote", &[("NetworkEvent", "Named")]);
     wire(&mut graph, (typed, ""), (chime, ""));
     wire(&mut graph, (chime, ""), (fire, ""));
     wire(&mut graph, (typed, "Text"), (fire, "Value"));

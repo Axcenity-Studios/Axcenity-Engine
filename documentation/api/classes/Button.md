@@ -246,10 +246,10 @@ The name navigation and scripts use for it, such as one a screen reader would sa
 Button.Activated: Signal
 ```
 
-Fires when the player clicks or taps this button. The handler gets no arguments; LocalScripts only.
+Fires when the player clicks or taps this button. The handler gets no arguments; ClientScripts only.
 
 ```lua
--- In a LocalScript
+-- In a ClientScript
 local menu = world.MainMenu
 menu.Buttons.Play.Activated:Connect(function()
 	menu.Enabled = false
@@ -262,7 +262,7 @@ end)
 Button.MouseEnter: Signal
 ```
 
-Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; LocalScripts only.
+Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; ClientScripts only.
 
 #### MouseLeave
 
@@ -270,5 +270,5 @@ Fires when the pointer comes onto this element: the topmost visible, interactabl
 Button.MouseLeave: Signal
 ```
 
-Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; LocalScripts only.
+Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; ClientScripts only.
 
