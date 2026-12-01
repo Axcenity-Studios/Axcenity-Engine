@@ -17,6 +17,7 @@ Every change to this wiki, newest first: one line each. Keep the five newest als
 | 2026-12-01 | Engine-Systems/Networking | Protocol 18: RemoteFunction questions capped at 32 a player (flagged past it), `InvokeClient` gives up after `InvokeTimeout` or when the player leaves (EA07-5) | Claude |
 | 2026-12-01 | Engine-Systems/Networking | Reliable messages wait for room in the channel, big updates go in parts; a too-big world refuses with a reason (EA07-14) | Claude |
 | 2026-12-01 | Engine-Systems/Networking | Reliable messages wait for room in the channel, big updates go in parts; a too-big world refuses with a reason (EA07-14) | Claude |
+| 2026-12-01 | (repo root) | CONTRIBUTING, Code of Conduct, a real SECURITY.md, issue forms and a PR template (R22.12, EA09-02); `check-wiki.py` fails when CONTRIBUTING names a command CLAUDE.md doesn't | Claude |
 | 2026-12-01 | Architecture/System-Dependencies | `scripts/check-crates.py` checks every forbidden edge transitively and `crates.md` against the manifests (EA01-6); rows added for `platform`, `samples`, `steam` and stale rows fixed | Claude |
 | 2026-12-01 | Development/Testing-Strategy | Platform checks add format and workspace-hack steps; the player's forbidden crates in one file shared with `ci.yml` (EA08-5) | Claude |
 | 2026-12-01 | Architecture/System-Dependencies | `render` no longer reaches `core`: frame timing is the std-only `bench` crate, re-exported as `axcenity_core::bench` (EA01-5) | Claude |
