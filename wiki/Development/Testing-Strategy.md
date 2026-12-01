@@ -19,7 +19,7 @@ Testing is **local**: GitHub Actions runs only for release tags and CI only by h
 |---|---|---|
 | Unit tests | `#[test]` beside the code (`foo_tests.rs`, `tests.rs`) in every crate; about 3,150 | `cargo nextest run --workspace` |
 | Real-path integration | Player tests stepping loaded samples (`crates/samples/projects/`, from `crates/player/src/*_tests.rs`), scripts through the real runtime, block scripts translated and run, projects saved and reloaded | same |
-| GPU and image tests | `render` and `player` (`gpu` test group, max 8 at once); `every_example_renders` compares `graphics` with `reference.png` per preset | same (needs a GPU) |
+| GPU and image tests | `render` and `player` (`gpu` test group, max 8 at once); `every_example_renders` compares `graphics` with `reference.png` per preset; with no adapter they skip, unless `AXCENITY_REQUIRE_GPU=1` (set by `scripts/check-platform.*`) makes them fail (EA08-3) | same (needs a GPU) |
 | Editor drawing tests | egui harness with `theme::test_context()`; PNGs to `AXCENITY_SNAPSHOTS` for inspection | same |
 | Golden and drift tests | Frame order (`sim/src/golden.rs`), definitions file up to date, frame-loop doc table, example round trips | same |
 | Game tests | `tests/**/*.spec.lua` in projects, each `it` in a fresh headless `TestGame` | `axcenity-test <project>` (JUnit with `--junit`), editor Tests panel |
