@@ -1,7 +1,7 @@
 ---
-title: "ADR-0057: The repository ships only content it may redistribute"
+title: "ADR-0058: The repository ships only content it may redistribute"
 type: adr
-adr: 57
+adr: 58
 adr_status: Accepted
 date: 2026-12-01
 supersedes:
@@ -12,7 +12,7 @@ docs: [docs/project/samples.md, docs/editor/model-studio.md]
 tags: [adr, assets, licensing, samples, animation]
 ---
 
-# ADR-0057: The repository ships only content it may redistribute
+# ADR-0058: The repository ships only content it may redistribute
 
 - **Status:** Accepted (Paul, 2026-12-01: he read a character service's terms, which forbid shipping its animations and characters on their own, and asked for everything from it to leave the repository; he chose to keep generic bone-name matching and to purge the files from git history after the change merges)
 - **Date:** 2026-12-01
