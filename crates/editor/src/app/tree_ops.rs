@@ -758,7 +758,7 @@ impl EditorApp {
                 ));
             }
             None => self.output.warning(
-                "There's no Health in the Workspace, so the HUD bar follows nothing and no \
+                "There's no Health in the World, so the HUD bar follows nothing and no \
                  billboard was made. Insert a Health into a character, then set the Value of \
                  the ObjectValue named Health inside the bar.",
             ),
