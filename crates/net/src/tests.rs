@@ -479,6 +479,11 @@ fn the_release_files_list_this_network_protocol() {
 }
 
 #[test]
+fn the_release_files_list_this_replay_format() {
+    assert_eq!(released_format("replay"), crate::replay::REPLAY_VERSION);
+}
+
+#[test]
 fn a_secured_host_keeps_its_certificate_and_its_join_link_joins_it() {
     let folder = std::env::temp_dir().join(format!("axcenity-net-cert-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&folder);
