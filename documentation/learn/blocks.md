@@ -10,7 +10,7 @@ Blocks let you script without typing: snap blocks together like puzzle pieces. T
 
 ## Three views of one script
 
-The bar above a Script or LocalScript tab picks the view:
+The bar above a Script or ClientScript tab picks the view:
 
 - **Code**: the Lua, typed.
 - **Blocks**: stacks of blocks under an event block. A palette by category is on the left; each category has its own colour and icon, and event blocks start with the same icon.
