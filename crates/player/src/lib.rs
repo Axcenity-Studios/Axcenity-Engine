@@ -398,6 +398,13 @@ pub fn run(launch: Launch) -> Result<()> {
         name: project.manifest.name.clone(),
         version: project.manifest.version.clone(),
     });
+    // The game's Shield policy, for when this player hosts (ADR-0057). A
+    // file that doesn't read is said, and hosting uses the Standard
+    // profile (the dedicated server refuses to start instead).
+    match axcenity_net::shield::Policy::load(&project.folder) {
+        Ok(policy) => network.set_shield_policy(policy),
+        Err(err) => log::error!("{err}; hosting uses Shield's Standard profile"),
+    }
     // Joined, the LocalScripts start again on the server's world.
     network.set_client_scripts(client_scripts(&world, &project.scripts));
     // `ReplayService:StopRecording` saves in the player's data (Phase 81).

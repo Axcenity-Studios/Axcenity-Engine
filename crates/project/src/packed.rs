@@ -605,6 +605,7 @@ fn include_runtime_file(root: &Path, path: &Path) -> bool {
         || relative == Path::new(crate::WORLD_FILE)
         || relative == Path::new(crate::STRINGS_FILE)
         || relative == Path::new(crate::INPUT_FILE)
+        || relative == Path::new(crate::SHIELD_FILE)
         || relative == Path::new(crate::COLLISION_GROUPS_FILE)
         || relative.extension().is_some_and(|extension| {
             let extension = extension.to_ascii_lowercase();
@@ -722,6 +723,8 @@ mod tests {
             root,
             &root.join("assets/models/textures/Head_Head_Skin_BaseColor.png")
         ));
+        // The game's Shield policy goes with it: the server reads it.
+        assert!(include_runtime_file(root, &root.join("shield.json")));
         // Asset IDs' sidecars stay behind too.
         assert!(!include_runtime_file(
             root,

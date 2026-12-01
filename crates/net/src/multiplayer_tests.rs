@@ -398,3 +398,80 @@ fn a_player_whose_questions_pile_up_is_answered_with_errors_and_flagged() {
         "{refused:?}"
     );
 }
+
+/// Axcenity Shield Phase 1: the same spam under a game's `shield.json`.
+fn policy(text: &str) -> axcenity_shield::Policy {
+    axcenity_shield::Policy::parse(text).unwrap()
+}
+
+#[test]
+fn a_games_shield_policy_sets_the_remote_budget_and_when_flags_kick() {
+    // A game that fires many NetworkEvents on purpose raises the budget:
+    // the same client is never flagged.
+    let (mut server, mut players) = game(COUNTING_SERVER, SPAM_CLIENT, &[1.0], None);
+    server.network.set_shield_policy(policy(
+        r#"{ "format_version": 1, "network": { "budgets": { "remote": { "per_second": 5000, "burst": 10000 } } } }"#,
+    ));
+    frames(&mut server, &mut players, 240);
+    assert_eq!(server.network.flag_count(), 0, "{:?}", server.output);
+    assert!(
+        heard(&mut server) > 600.0 + 2.25 * 240.0,
+        "more than Standard lets through"
+    );
+
+    // A strict game kicks at the second flag.
+    let (mut server, mut players) = game(COUNTING_SERVER, SPAM_CLIENT, &[1.0], None);
+    server.network.set_shield_policy(policy(
+        r#"{ "format_version": 1, "enforcement": { "kick_after_flags": 2 } }"#,
+    ));
+    frames(&mut server, &mut players, 240);
+    assert!(
+        saw(&server, "Kicked Player: flagged 2 times in a minute"),
+        "{:?}",
+        server.output
+    );
+    assert_eq!(server.network.flag_count(), 2);
+}
+
+#[test]
+fn every_flag_is_kept_as_shield_evidence_with_its_rule_and_player() {
+    let (mut server, mut players) = game(COUNTING_SERVER, SPAM_CLIENT, &[1.0], None);
+    frames(&mut server, &mut players, 200);
+    let shield = server.network.shield();
+    assert!(!shield.session().id.is_empty());
+    assert_eq!(
+        shield.session().transport,
+        axcenity_shield::Transport::Loopback
+    );
+    let events: Vec<_> = shield.evidence().recent().collect();
+    assert_eq!(events.len() as u64, server.network.flag_count());
+    let event = events[0];
+    assert_eq!(event.rule.name, "net.rate.remote");
+    assert_eq!(event.category, axcenity_shield::Category::Network);
+    assert_eq!(event.player.name, "Player");
+    assert_eq!(event.player.user_id, 1);
+    // In the same process as the server: what it says is the host's word.
+    assert_eq!(event.player.identity, axcenity_shield::Identity::Host);
+    assert_eq!(event.session, shield.session().id);
+    assert_eq!(
+        event.reason,
+        "fired remote events faster than a game client does"
+    );
+}
+
+#[test]
+fn a_profile_asking_for_more_than_phase_1_does_says_so_in_the_log() {
+    let (mut server, mut players) = game(COUNTING_SERVER, SPAM_CLIENT, &[1.0], None);
+    server
+        .network
+        .set_shield_policy(policy(r#"{ "format_version": 1, "profile": "Strict" }"#));
+    frames(&mut server, &mut players, 1);
+    assert!(
+        saw(
+            &server,
+            "Shield's Strict profile asks for refusing unverified players"
+        ),
+        "{:?}",
+        server.output
+    );
+}
