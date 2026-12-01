@@ -35,7 +35,7 @@ Generate and Erosion run in the background with a progress bar and Cancel. A see
 
 ## Materials
 
-A terrain is painted with **layers** (TerrainLayer objects inside it), each with its own textures and a rule for where it shows. Open a layer in the Terrain Studio and pick **Use texture set** to fill all its maps from a texture in your project, or **From Toolbox…** to download one.
+A terrain is painted with **layers** (TerrainLayer objects inside it), each with its own textures and a rule for where it shows. Open a layer in the Terrain Studio and pick **Use texture set** to fill all its maps from a texture in your project, or **From Depot…** to download one.
 
 ## Foliage
 
@@ -77,8 +77,8 @@ A **world preset** sets up a whole landscape at once: its shape, materials, biom
 
 - A **SplineMesh** lays a road or fence along a spline, and **Flatten Terrain Along** levels the ground under it. See the **roads** sample.
 - A **Terrain Path** (Insert ▸ Terrain Path, into the selected spline) makes the spline a road on the terrain. Scatter rules keep off it straight away, wherever you drag its points. In its Properties, set its **Width**, the **Layer** to paint it with and how far it blends in (**Falloff**), then click **Apply to Terrain** to flatten and paint the ground under it. To keep the road from ending in a clean line, type a second layer's name (gravel or dust) into **Shoulder Layer**: Apply paints it from the road's edge out over the Falloff, so make the Falloff 8 studs or more. **Edge Noise** makes that outer edge ragged (0 is even, 1 very ragged) and **Noise Scale** sets how long its bulges are. Apply also takes painted foliage off the road and thins it over **Clear Falloff** beside it, and scatter rules thin out over the same distance. **Route** lays the spline's points over the terrain from its first point to its last without climbing steeper than **Max Grade**, so the road winds round or up a hill. Both are one undo step each.
-- **Solid Modeling ▸ To Terrain** turns a selected part into ground: the terrain under it is raised to its top and painted.
-- **Solid Modeling ▸ Conform to Terrain** sets the selected parts or models down on the ground (or up out of it), and **Blend into Terrain** levels the ground under them to their bottom and paints it with the Terrain Studio's Paint layer, fading into the slope around. Each is one undo step.
+- **Combine ▸ To Terrain** turns a selected part into ground: the terrain under it is raised to its top and painted.
+- **Combine ▸ Conform to Terrain** sets the selected parts or models down on the ground (or up out of it), and **Blend into Terrain** levels the ground under them to their bottom and paints it with the Terrain Studio's Paint layer, fading into the slope around. Each is one undo step.
 
 ## Caves and cliffs
 

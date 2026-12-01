@@ -1,4 +1,4 @@
-//! The ribbon's UI ▸ Controls: a ready-made controls menu. It inserts a
+//! The ribbon's Interface ▸ Controls: a ready-made controls menu. It inserts a
 //! ScreenGui named `Controls` listing the input map's actions, each with a
 //! button showing what it's bound to, and a LocalScript
 //! (`scripts/Controls.client.lua`) that shows the menu on the `Menu`

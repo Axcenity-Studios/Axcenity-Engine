@@ -584,7 +584,7 @@ pub enum BlockKind {
         cooldown: Option<Expression>,
         body: Vec<Block>,
     },
-    /// When `command` is typed in the Developer Console (Phase 71):
+    /// When `command` is typed in the Game Console (Phase 71):
     /// `ConsoleService:RegisterCommand(command, help, function() ... end)`.
     /// A LocalScript's runs on that device, a Script's on the server.
     WhenCommandRun {

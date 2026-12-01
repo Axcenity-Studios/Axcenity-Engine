@@ -1,4 +1,4 @@
-//! The player's side of the Developer Console (Phase 71): F9 and the keys
+//! The player's side of the Game Console (Phase 71): F9 and the keys
 //! while it's open, running what's typed, the built-in commands' effects,
 //! the Stats tab's measurements, and the console, `fps` readout and
 //! `collisions` outlines over the frame. The console itself (its tabs,
@@ -318,7 +318,7 @@ impl App {
                 let text = format!("teleported to {}, {}, {}", to.x, to.y, to.z);
                 logs::line(LogLevel::Info, None, &text);
             }
-            BuiltIn::Crash => panic!("forced from the Developer Console (`crash`)"),
+            BuiltIn::Crash => panic!("forced from the Game Console (`crash`)"),
         }
     }
 

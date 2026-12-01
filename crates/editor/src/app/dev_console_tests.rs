@@ -1,4 +1,4 @@
-//! The Developer Console during Play (Phase 71): F9 opens it over the
+//! The Game Console during Play (Phase 71): F9 opens it over the
 //! viewport, it has the keys while open, and its commands reach the game.
 
 use super::tests::{copy_of_example, play_for};

@@ -22,7 +22,7 @@ use crate::USAGE;
 
 /// The flag that turns live reload on.
 pub const WATCH_FLAG: &str = "--watch";
-/// The flag that turns the Developer Console on in a built game.
+/// The flag that turns the Game Console on in a built game.
 pub const DEV_FLAG: &str = "--dev";
 
 /// What the player was started with.
@@ -46,7 +46,7 @@ pub struct Arguments {
     /// `--no-port-map` with `--host`: don't ask the router to forward the
     /// port (MP5b).
     pub no_port_map: bool,
-    /// `--dev`: the F9 Developer Console, even in a built game whose
+    /// `--dev`: the F9 Game Console, even in a built game whose
     /// project setting has it off (Phase 71).
     pub dev: bool,
     /// `--bench <frames>`: measure that many frames' steps after a warm-up,

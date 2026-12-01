@@ -93,7 +93,7 @@ impl AssetSource for Openverse {
                 .get("results")
                 .and_then(Value::as_array)
                 .ok_or(SourceError::BadResponse(
-                    "Openverse sent back results the Toolbox couldn't read",
+                    "Openverse sent back results the Depot couldn't read",
                 ))?;
         let records: Vec<AssetRecord> = results.iter().filter_map(summary).collect();
         let total = json::count(answer.get("result_count"));
@@ -113,7 +113,7 @@ impl AssetSource for Openverse {
         }
         let answer = json::parse(&http::get_text(http, &record_url(id), JSON_LIMIT)?)?;
         let mut record = summary(&answer).ok_or(SourceError::BadResponse(
-            "Openverse sent back a sound the Toolbox couldn't read",
+            "Openverse sent back a sound the Depot couldn't read",
         ))?;
         record.variants = variants(&answer, &record.id);
         Ok(record)

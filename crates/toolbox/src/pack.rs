@@ -165,13 +165,13 @@ pub fn parse(text: &str) -> Result<Manifest, SourceError> {
         .map_err(|_| SourceError::BadResponse("the pack isn't valid JSON"))?;
     if value.get("format").and_then(|f| f.as_str()) != Some(FORMAT) {
         return Err(SourceError::Refused(
-            "the file isn't an Axcenity Toolbox pack",
+            "the file isn't an Axcenity Depot pack",
         ));
     }
     let version = value.get("version").and_then(|v| v.as_u64()).unwrap_or(0);
     if version > u64::from(VERSION) {
         return Err(SourceError::Refused(
-            "the pack is from a newer Toolbox; update the editor to import it",
+            "the pack is from a newer Depot; update the editor to import it",
         ));
     }
     serde_json::from_value(value).map_err(|_| SourceError::BadResponse("the pack is damaged"))
