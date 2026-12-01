@@ -52,7 +52,7 @@ Each of these defaults to what the desktop always did. Until a target's own phas
 
 - Hosts call `set_host_folders` before anything asks for a folder, and give the game as bytes from the app's package; the player unpacks it to the temp folder.
 - A test cannot prove a target runs: `check-targets` proves it compiles. A platform is called supported only after its phase's device checks (the initiative's rule: no untested platform claims).
-- Shaders must fit WebGPU's default limits (`renderer/tests/gpu_limits.rs`); the lit passes read 6 to 8 storage buffers a stage, over wgpu's downlevel 4, which AXP2 checks against the reference phones (D6).
+- Shaders must fit WebGPU's default limits (`renderer/tests/gpu_limits.rs`); the lit passes read 6 to 8 storage buffers a stage, over wgpu's downlevel 4, which AXP2 checks against the reference phone, the Samsung Galaxy A52s 5G (D6).
 - `--!native` scripts are interpreted on iOS (D8): same results, slower.
 - Revisit if a platform's host needs to own the frame loop (a VR runtime that must drive frames itself), or if wgpu gains a portable way to share a device between hosts.
 
