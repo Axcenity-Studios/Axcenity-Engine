@@ -738,3 +738,16 @@ Every significant optimization: the problem, its root cause, the fix, and what i
 | **Hardware** | Container (lavapipe) |
 | **Trade-offs** | The 10 maps are now block-compressed like the other 510 (BC7's usual small error, and a stretch of at most 3 pixels in thousands); indices and sharing draw exactly the same. Tried and left out: dropping the mip levels no pixel can read (`vram/texture-need`): bounded per item from its distance and its mesh's texture density, it saved nothing here, since from the spawn nearly every texture has some item near enough to read its top level, and a look at 116,000 items costs milliseconds whenever the camera moves. Sun shadows (4 × 4096², 256 MB) were left alone for the picture |
 | **Detail** | `docs/rendering/performance.md`, "Video memory (2026-11-29)" |
+
+### Cooked copies restamped after a hash match (EA04-08)
+
+| | |
+|---|---|
+| **Roadmap item / PR** | Engineering audit EA04-08 (R26) |
+| **Evidence** | Tested (a counting hook on source reads), not timed |
+| **Problem** | A source with a new modified time and the same bytes (a branch switched and back, a sync tool, an unpacked zip) was read and hashed in full on every load and every cook pass, for good: about 650 ms for a 4K JPEG each time |
+| **Solution** | `cooked::is_current_at` writes the new time over the stamp's 8-byte `modified` word in place after the hash matches, for cooked textures, embedded-image notes, whole cooked models and their simpler copies |
+| **Affected components** | `crates/assets/src/cooked.rs`, `crates/assets/src/model/cooked_model.rs`, `crates/assets/src/model/stamped.rs` |
+| **Before → after** | Source reads per touched file: one per load and cook pass → one in all |
+| **Trade-offs** | A reader meeting the word half written finds the time different and hashes once more; a read-only folder keeps hashing as before |
+| **Detail** | `docs/rendering/textures.md` |

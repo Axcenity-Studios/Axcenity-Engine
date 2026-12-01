@@ -53,9 +53,10 @@ fn path(project: &Path, relative: &str, pick: &str) -> std::path::PathBuf {
 /// The cooked copy of the project model `relative` with objects `pick`
 /// (what follows `#` in its MeshId, or ""), if it has a current one.
 pub(crate) fn read(project: &Path, relative: &str, pick: &str) -> Option<Model> {
-    let bytes = fs::read(path(project, relative, pick)).ok()?;
+    let at = path(project, relative, pick);
+    let bytes = fs::read(&at).ok()?;
     let stamp = CACHE.stamp(&bytes)?;
-    if !cooked::is_current(project, relative, stamp) {
+    if !cooked::is_current_at(project, relative, stamp, &at) {
         return None;
     }
     let mut input = Input {
@@ -74,8 +75,8 @@ pub(crate) fn read(project: &Path, relative: &str, pick: &str) -> Option<Model> 
 pub(crate) fn is_cooked(project: &Path, relative: &str, pick: &str) -> bool {
     use std::io::Read;
     let mut start = vec![0u8; CACHE.header_len() + 8];
-    let read = fs::File::open(path(project, relative, pick))
-        .and_then(|mut file| file.read_exact(&mut start));
+    let at = path(project, relative, pick);
+    let read = fs::File::open(&at).and_then(|mut file| file.read_exact(&mut start));
     if read.is_err() {
         return false;
     }
@@ -87,7 +88,7 @@ pub(crate) fn is_cooked(project: &Path, relative: &str, pick: &str) -> bool {
     );
     CACHE
         .stamp(&start)
-        .is_some_and(|stamp| cooked::is_current(project, relative, stamp))
+        .is_some_and(|stamp| cooked::is_current_at(project, relative, stamp, &at))
         && made_by == build()
 }
 
@@ -1267,6 +1268,23 @@ mod tests {
         let again = read(&project, model, "").expect("cooked");
         assert_eq!(again.primitives[0].regions, vec![1, 4, 14]);
         assert_eq!(describe(&again), describe(&first));
+        let _ = fs::remove_dir_all(project);
+    }
+
+    #[test]
+    fn a_touched_model_file_is_hashed_once_and_its_cooked_copy_restamped() {
+        // EA04-08: only the time changed, so the cooked model stays good
+        // and takes the new time.
+        let project = project("restamp");
+        let model = "assets/models/tree.glb";
+        Assets::new(&project).model_blocking(model).unwrap();
+        cooked::tests::touch_later(&project.join(model), 60);
+        let before = cooked::tests::source_reads();
+        assert!(read(&project, model, "").is_some());
+        assert_eq!(cooked::tests::source_reads(), before + 1);
+        assert!(read(&project, model, "").is_some());
+        assert!(is_cooked(&project, model, ""));
+        assert_eq!(cooked::tests::source_reads(), before + 1);
         let _ = fs::remove_dir_all(project);
     }
 
