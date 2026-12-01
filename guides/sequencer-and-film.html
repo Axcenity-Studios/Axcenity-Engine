@@ -58,11 +58,25 @@
 
 <h2 id="step-1-place-cameras">Step 1: place cameras<a class="doc-anchor" href="#step-1-place-cameras" aria-label="Link to this section">#</a></h2>
 <p>A film is a series of shots, and each shot needs a camera. Place them first.</p>
+
+<figure class="doc-figure guide-wide guide-video">
+  <video controls muted playsinline preload="none" poster="videos/sequencer-and-film/cameras.webp" width="1600" height="900" aria-label="Placing a camera: the World tab, Spawn, Camera, renaming it CloseUp and finding FieldOfView in Properties."><source src="videos/sequencer-and-film/cameras.mp4" type="video/mp4"></video>
+  <figcaption class="doc-caption"><span class="doc-caption-label">Video</span> Placing and naming a camera, then finding its lens.</figcaption>
+</figure>
+
 <ol class="guide-steps">
-  <li>Fly the Scene view to where you want a shot to be, looking at what it should see.</li>
-  <li>Choose <strong>Insert ▸ Camera</strong>. A Camera is placed exactly at your view, and shows in the Scene as an icon with its view cone.</li>
-  <li>Name it after the shot (<kbd>F2</kbd>): <em>ShotWide</em>, <em>ShotDoor</em>, <em>CloseUp</em>.</li>
-  <li>Move and turn it with the usual Move and Rotate handles. Its <strong>FieldOfView</strong> in Properties is the lens: smaller is more zoomed in (telephoto), larger is wider.</li>
+  <li>Fly the Scene view to where you want a shot to be, looking at what it should see.
+    <figure class="doc-figure guide-step"><a href="images/sequencer-and-film/steps/fly.webp"><img src="images/sequencer-and-film/steps/fly.webp" alt="The Scene view of the cutscene sample, circled: fly it to where the shot should be." width="1448" height="815" loading="lazy"></a></figure>
+  </li>
+  <li>On the <strong>World</strong> tab of the ribbon, open <strong>Spawn ▾</strong> in the Gameplay group and choose <strong>Camera</strong>. A Camera is placed exactly at your view, and shows in the Scene as an icon with its view cone.
+    <figure class="doc-figure guide-step"><a href="images/sequencer-and-film/steps/insert-camera.webp"><img src="images/sequencer-and-film/steps/insert-camera.webp" alt="The World tab with the Spawn menu open, and the World tab, Spawn and Camera circled and numbered 1 to 3." width="880" height="495" loading="lazy"></a></figure>
+  </li>
+  <li>Name it after the shot (<kbd>F2</kbd>): <em>ShotWide</em>, <em>ShotDoor</em>, <em>CloseUp</em>.
+    <figure class="doc-figure guide-step"><a href="images/sequencer-and-film/steps/rename.webp"><img src="images/sequencer-and-film/steps/rename.webp" alt="The new camera renamed CloseUp in the Explorer, its name circled." width="880" height="496" loading="lazy"></a></figure>
+  </li>
+  <li>Move and turn it with the usual Move and Rotate handles. Its <strong>FieldOfView</strong> in Properties is the lens: smaller is more zoomed in (telephoto), larger is wider.
+    <figure class="doc-figure guide-step"><a href="images/sequencer-and-film/steps/move-and-lens.webp"><img src="images/sequencer-and-film/steps/move-and-lens.webp" alt="The Home tab&#x27;s Move and Rotate buttons and the FieldOfView row in Properties, circled and numbered." width="1292" height="727" loading="lazy"></a></figure>
+  </li>
 </ol>
 
 <figure class="doc-figure guide-wide">
@@ -80,10 +94,24 @@
 </figure>
 
 <h2 id="step-2-make-a-sequence">Step 2: make a sequence<a class="doc-anchor" href="#step-2-make-a-sequence" aria-label="Link to this section">#</a></h2>
+
+<figure class="doc-figure guide-wide guide-video">
+  <video controls muted playsinline preload="none" poster="videos/sequencer-and-film/new.webp" width="1600" height="900" aria-label="Opening the Sequencer from the View menu, typing Chase as a new sequence&#x27;s name, creating it, and inserting a Sequence object."><source src="videos/sequencer-and-film/new.mp4" type="video/mp4"></video>
+  <figcaption class="doc-caption"><span class="doc-caption-label">Video</span> Making a sequence and the Sequence object that plays it.</figcaption>
+</figure>
+
 <ol class="guide-steps">
-  <li>Open the <strong>Sequencer</strong> tab (<strong>View ▸ Panels</strong>, or double-click a sequence in the Assets panel).</li>
-  <li>Type a name for a new sequence (<em>Intro</em>) and create it. Or open the <strong>cutscene</strong> sample, which has a finished one called <strong>Intro</strong>.</li>
-  <li><strong>Insert</strong> puts a Sequence object that plays it into the World. Tick its <strong>AutoPlay</strong> to play it when the game starts.</li>
+  <li>Open the <strong>Sequencer</strong> tab: <strong>View ▸ Animation &amp; UI ▸ Sequencer</strong> (or double-click a sequence in the Assets panel).
+    <figure class="doc-figure guide-step"><a href="images/sequencer-and-film/steps/open-tab.webp"><img src="images/sequencer-and-film/steps/open-tab.webp" alt="The View menu open at Animation &amp; UI, with Sequencer circled." width="880" height="495" loading="lazy"></a></figure>
+  </li>
+  <li>Type a name for a new sequence (<em>Intro</em>) and create it. Or open the <strong>cutscene</strong> sample, which has a finished one called <strong>Intro</strong>.
+    <figure class="doc-figure guide-step"><a href="images/sequencer-and-film/steps/name.webp"><img src="images/sequencer-and-film/steps/name.webp" alt="The Sequencer&#x27;s New sequence field with Chase typed in, and the plus button beside it, circled." width="880" height="495" loading="lazy"></a></figure>
+  </li>
+  <li><strong>Insert</strong> puts a Sequence object that plays it into the World. Tick its <strong>AutoPlay</strong> to play it when the game starts.
+    <figure class="doc-figure guide-step"><a href="images/sequencer-and-film/steps/insert.webp"><img src="images/sequencer-and-film/steps/insert.webp" alt="The Sequencer&#x27;s Insert button circled." width="880" height="495" loading="lazy"></a></figure>
+  
+    <figure class="doc-figure guide-step"><a href="images/sequencer-and-film/steps/autoplay.webp"><img src="images/sequencer-and-film/steps/autoplay.webp" alt="The new Sequence object in the Explorer and its AutoPlay box in Properties, circled." width="880" height="496" loading="lazy"></a></figure>
+  </li>
 </ol>
 
 <figure class="doc-figure guide-wide">
@@ -92,11 +120,27 @@
 </figure>
 
 <h2 id="step-3-cut-between-cameras">Step 3: cut between cameras<a class="doc-anchor" href="#step-3-cut-between-cameras" aria-label="Link to this section">#</a></h2>
+
+<figure class="doc-figure guide-wide guide-video">
+  <video controls muted playsinline preload="none" poster="videos/sequencer-and-film/cuts.webp" width="1600" height="900" aria-label="Selecting ShotWide, adding a camera cut at 0 s, selecting ShotDoor and adding a cut at 4 s, scrubbing, then adding Evening and Storm environment keys."><source src="videos/sequencer-and-film/cuts.mp4" type="video/mp4"></video>
+  <figcaption class="doc-caption"><span class="doc-caption-label">Video</span> Camera cuts and environment keys on the Intro sequence.</figcaption>
+</figure>
+
 <ol class="guide-steps">
-  <li>Select a Camera in the Explorer (ShotWide).</li>
-  <li>Move the playhead to where the shot should start (0 s) and press <strong>Add section ▸ Camera cut (the selected Camera)</strong>. From the playhead on, the view is that camera's.</li>
-  <li>Select the next camera, move the playhead to 4 s, and add another cut. From each cut to the next, the view is that camera's.</li>
-  <li>Scrub the playhead. With <strong>Preview</strong> on (it is when a sequence opens), the Scene view shows the sequence at the playhead, through the current cut's camera, without pressing Play.</li>
+  <li>Select a Camera in the Explorer (ShotWide).
+    <figure class="doc-figure guide-step"><a href="images/sequencer-and-film/steps/select-camera.webp"><img src="images/sequencer-and-film/steps/select-camera.webp" alt="The ShotWide camera circled in the Explorer." width="880" height="495" loading="lazy"></a></figure>
+  </li>
+  <li>Move the playhead to where the shot should start (0 s) and press <strong>Add section ▸ Camera cut (the selected Camera)</strong>. From the playhead on, the view is that camera's.
+    <figure class="doc-figure guide-step"><a href="images/sequencer-and-film/steps/camera-cut.webp"><img src="images/sequencer-and-film/steps/camera-cut.webp" alt="The Add section menu open, with Camera cut circled." width="880" height="495" loading="lazy"></a></figure>
+  </li>
+  <li>Select the next camera, move the playhead to 4 s, and add another cut. From each cut to the next, the view is that camera's.
+    <figure class="doc-figure guide-step"><a href="images/sequencer-and-film/steps/next-camera.webp"><img src="images/sequencer-and-film/steps/next-camera.webp" alt="ShotDoor circled in the Explorer." width="880" height="495" loading="lazy"></a></figure>
+  
+    <figure class="doc-figure guide-step"><a href="images/sequencer-and-film/steps/next-cut.webp"><img src="images/sequencer-and-film/steps/next-cut.webp" alt="The playhead&#x27;s time at 0:04.00 and Add section, circled and numbered." width="929" height="522" loading="lazy"></a></figure>
+  </li>
+  <li>Scrub the playhead. With <strong>Preview</strong> on (it is when a sequence opens), the Scene view shows the sequence at the playhead, through the current cut's camera, without pressing Play.
+    <figure class="doc-figure guide-step"><a href="images/sequencer-and-film/steps/scrub.webp"><img src="images/sequencer-and-film/steps/scrub.webp" alt="The Preview button and the playhead&#x27;s time, 0:10.00, circled and numbered." width="880" height="495" loading="lazy"></a></figure>
+  </li>
 </ol>
 <h3 id="transitions-between-shots">Transitions between shots<a class="doc-anchor" href="#transitions-between-shots" aria-label="Link to this section">#</a></h3>
 <p>Pick a camera cut and set its <strong>Transition</strong>, and how long it <strong>Lasts</strong> (half before the cut, half after):</p>
@@ -151,9 +195,15 @@
 <h3 id="the-environment-track-a-whole-look-in-one-key">The Environment track: a whole look in one key<a class="doc-anchor" href="#the-environment-track-a-whole-look-in-one-key" aria-label="Link to this section">#</a></h3>
 <p>Instead of a track per property, the <strong>Environment</strong> row blends between whole <strong>environment presets</strong> (time of day, haze, clouds, rain or snow, wet ground, wind).</p>
 <ol class="guide-steps">
-  <li>Move the playhead to where a look should be reached and choose <strong>Add section ▸ Environment key</strong>. Pick a preset: <strong>Clear</strong>, <strong>Evening</strong>, <strong>Overcast</strong>, <strong>Storm</strong>, <strong>SnowDay</strong>, <strong>SnowNight</strong>, or one of your own.</li>
-  <li>Add another key later. Between two keys the sky and weather blend; scrub to watch it.</li>
-  <li>Pick a key to set its <strong>Blend</strong> to the next key (Linear, an Ease, or Hold) and which way the <strong>Clock</strong> turns. For a day to pass from morning to evening, choose <strong>Forward</strong>: the short way from 6 to 20 is back through midnight.</li>
+  <li>Move the playhead to where a look should be reached and choose <strong>Add section ▸ Environment key</strong>. Pick a preset: <strong>Clear</strong>, <strong>Evening</strong>, <strong>Overcast</strong>, <strong>Storm</strong>, <strong>SnowDay</strong>, <strong>SnowNight</strong>, or one of your own.
+    <figure class="doc-figure guide-step"><a href="images/sequencer-and-film/steps/environment-key.webp"><img src="images/sequencer-and-film/steps/environment-key.webp" alt="The Add section menu with Environment key circled." width="880" height="495" loading="lazy"></a></figure>
+  </li>
+  <li>Add another key later. Between two keys the sky and weather blend; scrub to watch it.
+    <figure class="doc-figure guide-step"><a href="images/sequencer-and-film/steps/environment-keys.webp"><img src="images/sequencer-and-film/steps/environment-keys.webp" alt="An Evening key on the Environment row, and the next key&#x27;s Preset set to Storm, circled and numbered." width="880" height="494" loading="lazy"></a></figure>
+  </li>
+  <li>Pick a key to set its <strong>Blend</strong> to the next key (Linear, an Ease, or Hold) and which way the <strong>Clock</strong> turns. For a day to pass from morning to evening, choose <strong>Forward</strong>: the short way from 6 to 20 is back through midnight.
+    <figure class="doc-figure guide-step"><a href="images/sequencer-and-film/steps/environment-blend.webp"><img src="images/sequencer-and-film/steps/environment-blend.webp" alt="A picked environment key&#x27;s Blend and Clock settings, circled." width="880" height="495" loading="lazy"></a></figure>
+  </li>
 </ol>
 <p>Make your own preset: set the world up how you like it, select Lighting, and in Properties' <strong>Environment presets</strong> section type a name and press <strong>Save current as</strong>.</p>
 
@@ -227,12 +277,24 @@ rise:Play()</code></pre></div>
 </figure>
 
 <ol class="guide-steps">
-  <li>Open the sequence in the Sequencer. To render only part, mark it with <strong>In</strong> and <strong>Out</strong>.</li>
-  <li>Press <strong>Render Movie</strong> at the end of the row under the play buttons.</li>
-  <li>Choose the <strong>Resolution</strong> (up to 3840 × 2160), the <strong>Shape</strong> (16:9, or the cinema's 2.39:1) and the <strong>Frame rate</strong> (24 looks like film).</li>
-  <li>Choose the <strong>Format</strong>: <strong>H.264 video (.mp4)</strong> plays everywhere; <strong>PNG image sequence</strong> writes one picture per frame for a video editor.</li>
-  <li>Set the look: <strong>Graphics</strong> quality, <strong>Ray tracing</strong> (if your graphics card supports it), <strong>Motion blur</strong>, and a few <strong>Warm-up</strong> frames so light and textures settle before the first kept frame.</li>
-  <li>Press <strong>Render</strong>. A bar shows progress and the last frame; keep working or <strong>Cancel</strong>. The file goes in the project's <code>movies</code> folder; <strong>Open folder</strong> shows it.</li>
+  <li>Open the sequence in the Sequencer. To render only part, mark it with <strong>In</strong> and <strong>Out</strong>.
+    <figure class="doc-figure guide-step"><a href="images/sequencer-and-film/steps/in-out.webp"><img src="images/sequencer-and-film/steps/in-out.webp" alt="The In and Out buttons circled." width="880" height="495" loading="lazy"></a></figure>
+  </li>
+  <li>Press <strong>Render Movie</strong> at the end of the row under the play buttons.
+    <figure class="doc-figure guide-step"><a href="images/sequencer-and-film/steps/render-movie.webp"><img src="images/sequencer-and-film/steps/render-movie.webp" alt="The Render Movie button circled at the end of the transport row." width="880" height="495" loading="lazy"></a></figure>
+  </li>
+  <li>Choose the <strong>Resolution</strong> (up to 3840 × 2160), the <strong>Shape</strong> (16:9, or the cinema's 2.39:1) and the <strong>Frame rate</strong> (24 looks like film).
+    <figure class="doc-figure guide-step"><a href="images/sequencer-and-film/steps/picture.webp"><img src="images/sequencer-and-film/steps/picture.webp" alt="The Render Movie window with Resolution, Shape and Frame rate circled and numbered." width="880" height="495" loading="lazy"></a></figure>
+  </li>
+  <li>Choose the <strong>Format</strong>: <strong>H.264 video (.mp4)</strong> plays everywhere; <strong>PNG image sequence</strong> writes one picture per frame for a video editor.
+    <figure class="doc-figure guide-step"><a href="images/sequencer-and-film/steps/format.webp"><img src="images/sequencer-and-film/steps/format.webp" alt="The Format setting in the Render Movie window, circled." width="880" height="495" loading="lazy"></a></figure>
+  </li>
+  <li>Set the look: <strong>Graphics</strong> quality, <strong>Ray tracing</strong> (if your graphics card supports it), <strong>Motion blur</strong>, and a few <strong>Warm-up</strong> frames so light and textures settle before the first kept frame.
+    <figure class="doc-figure guide-step"><a href="images/sequencer-and-film/steps/quality.webp"><img src="images/sequencer-and-film/steps/quality.webp" alt="Graphics, Ray tracing, Motion blur and Warm-up in the Render Movie window, circled and numbered." width="880" height="495" loading="lazy"></a></figure>
+  </li>
+  <li>Press <strong>Render</strong>. A bar shows progress and the last frame; keep working or <strong>Cancel</strong>. The file goes in the project's <code>movies</code> folder; <strong>Open folder</strong> shows it.
+    <figure class="doc-figure guide-step"><a href="images/sequencer-and-film/steps/render.webp"><img src="images/sequencer-and-film/steps/render.webp" alt="The Render button circled." width="880" height="495" loading="lazy"></a></figure>
+  </li>
 </ol>
 <aside class="guide-note">
   <p class="guide-note-title">Good to know</p>
