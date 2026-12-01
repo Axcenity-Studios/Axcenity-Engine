@@ -25,7 +25,7 @@ How the Model streams. Default: a Model with no Models inside loads and unloads 
 #### PivotOffset
 
 ```luau
-Model.PivotOffset: CFrame
+Model.PivotOffset: Transform
 ```
 
 Where the Model's pivot is, from the middle of the box round its parts, and how it's turned: the point the editor's Move and Rotate tools hold the Model by and turn it about (set with the Pivot tool). At the middle, unturned, at first.
@@ -51,27 +51,27 @@ Scripts only: puts a copy of the Effect `effect` on this Model and returns it, o
 #### GetPivot
 
 ```luau
-Model:GetPivot(): CFrame
+Model:GetPivot(): Transform
 ```
 
-Where it turns and moves from: a part's own CFrame, or for a Model the centre of the box around its parts, unturned.
+Where it turns and moves from: a part's own Transform, or for a Model the centre of the box around its parts, unturned.
 
 ```lua
 local house = world.House
 local where = house:GetPivot()
-house:PivotTo(where * CFrame.new(0, 0, -10)) -- move it 10 units forward
+house:PivotTo(where * Transform.new(0, 0, -10)) -- move it 10 units forward
 ```
 
 #### PivotTo
 
 ```luau
-Model:PivotTo(target: CFrame): ()
+Model:PivotTo(target: Transform): ()
 ```
 
 Moves and turns it so its pivot is at `target`. A Model's parts all move together and keep their places relative to each other.
 
 ```lua
 local house = world.House
-house:PivotTo(CFrame.new(0, 0, 50) * CFrame.Angles(0, math.rad(90), 0))
+house:PivotTo(Transform.new(0, 0, 50) * Transform.Angles(0, math.rad(90), 0))
 ```
 
