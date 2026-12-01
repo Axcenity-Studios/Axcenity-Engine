@@ -17,6 +17,8 @@ Every change to this wiki, newest first: one line each. Keep the five newest als
 | 2026-12-01 | Engine-Systems/Networking | Protocol 18: RemoteFunction questions capped at 32 a player (flagged past it), `InvokeClient` gives up after `InvokeTimeout` or when the player leaves (EA07-5) | Claude |
 | 2026-12-01 | Engine-Systems/Networking | Reliable messages wait for room in the channel, big updates go in parts; a too-big world refuses with a reason (EA07-14) | Claude |
 | 2026-12-01 | Engine-Systems/Networking | Reliable messages wait for room in the channel, big updates go in parts; a too-big world refuses with a reason (EA07-14) | Claude |
+| 2026-12-01 | Development/Testing-Strategy | QA-029 fixed and off the known-failures list: the relay retries when its TCP port is taken; net tests answer LAN searches on OS-picked ports (R22.6) | Claude |
+| 2026-12-01 | Engine-Systems/Navigation-and-AI | NavigationAgents sense every Player's character; `PlayerSensed(sense, player)` and `PlayerLost(sense, player)` name the Player, and Chase Player chases the nearest sensed one (EA05-02) | Claude |
 | 2026-12-01 | (repo root) | CONTRIBUTING, Code of Conduct, a real SECURITY.md, issue forms and a PR template (R22.12, EA09-02); `check-wiki.py` fails when CONTRIBUTING names a command CLAUDE.md doesn't | Claude |
 | 2026-12-01 | Architecture/System-Dependencies | `scripts/check-crates.py` checks every forbidden edge transitively and `crates.md` against the manifests (EA01-6); rows added for `platform`, `samples`, `steam` and stale rows fixed | Claude |
 | 2026-12-01 | Development/Testing-Strategy | Platform checks add format and workspace-hack steps; the player's forbidden crates in one file shared with `ci.yml` (EA08-5) | Claude |

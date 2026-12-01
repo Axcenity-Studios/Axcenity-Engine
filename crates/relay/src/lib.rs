@@ -198,12 +198,33 @@ struct Player {
     punched: Option<Instant>,
 }
 
+/// How many free UDP ports [`bind_udp_and_tcp`] tries when port 0's pick
+/// is already taken on TCP.
+const ANY_PORT_TRIES: u32 = 16;
+
+/// Binds UDP and TCP on the same port. For port 0 the OS picks the UDP
+/// port, and another program may already hold that number on TCP; then it
+/// tries another (QA-029: parallel tests met this).
+fn bind_udp_and_tcp(port: u16) -> io::Result<(UdpSocket, TcpListener)> {
+    let mut tries = if port == 0 { ANY_PORT_TRIES } else { 1 };
+    loop {
+        let udp = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, port))?;
+        let picked = udp.local_addr()?.port();
+        tries -= 1;
+        match TcpListener::bind((Ipv4Addr::UNSPECIFIED, picked)) {
+            Ok(tcp) => return Ok((udp, tcp)),
+            Err(err) if tries > 0 && err.kind() == io::ErrorKind::AddrInUse => continue,
+            Err(err) => return Err(err),
+        }
+    }
+}
+
 impl Relay {
-    /// Listens on TCP and UDP `settings.port` of every address.
+    /// Listens on TCP and UDP `settings.port` of every address. Port 0
+    /// picks one free for both.
     pub fn start(settings: RelaySettings) -> io::Result<Relay> {
-        let udp = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, settings.port))?;
+        let (udp, tcp) = bind_udp_and_tcp(settings.port)?;
         let port = udp.local_addr()?.port();
-        let tcp = TcpListener::bind((Ipv4Addr::UNSPECIFIED, port))?;
         tcp.set_nonblocking(true)?;
         udp.set_read_timeout(Some(Duration::from_millis(100)))?;
         let shared = Arc::new(Shared {
