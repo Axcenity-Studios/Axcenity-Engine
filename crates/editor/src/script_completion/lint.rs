@@ -404,7 +404,8 @@ print(door.Name, script.Parent, Players.LocalPlayer, ...)
         assert_eq!(found.len(), 0, "{:?}", found.first());
         // A debug build; a release build is many times faster. It runs once
         // the tab has been still for 0.4 s, not on every key.
-        assert!(elapsed.as_millis() < 1_000, "{elapsed:?}");
+        let budget = axcenity_core::bench::timing_budget(std::time::Duration::from_secs(1));
+        assert!(elapsed < budget, "{elapsed:?}");
     }
 
     /// The API Reference's examples (shown on hover and inserted into
