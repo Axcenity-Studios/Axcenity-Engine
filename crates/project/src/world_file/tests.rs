@@ -1343,3 +1343,47 @@ fn particle_sequences_are_written_as_keypoint_rows_and_read_back() {
         "{message}"
     );
 }
+
+#[test]
+fn a_file_with_old_type_and_member_names_reads() {
+    // Written before 2026-12-01 (`core::renames`): old attribute type tags,
+    // classes and property names.
+    let world = parse_world(
+        r#"{ "format_version": 1, "workspace": { "children": [
+            { "class": "Part", "name": "Lava", "properties": {}, "attributes": {
+                "Tint": { "Color3": [1, 0.5, 0] },
+                "Box": { "UDim2": [0.5, 4, 1, 0] },
+                "Pivot": { "CFrame": [1, 2, 3, 0, 0, 0, 1] } },
+              "children": [ { "class": "Decal", "properties": { "Color3": [0, 1, 0] } } ] },
+            { "class": "CFrameValue", "name": "Pivot", "properties": {} },
+            { "class": "AlignOrientation", "properties": { "CFrame": [0, 5, 0, 0, 0, 0, 1] } }
+        ] } }"#,
+    )
+    .unwrap();
+    let lava = world.find_first_child(world.workspace(), "Lava").unwrap();
+    let part = world.get(lava).unwrap();
+    assert_eq!(
+        part.attribute("Tint"),
+        Some(&Value::Color3(Color3::new(1.0, 0.5, 0.0)))
+    );
+    assert!(matches!(part.attribute("Box"), Some(Value::UDim2(_))));
+    assert!(matches!(part.attribute("Pivot"), Some(Value::CFrame(_))));
+    let decal = world.get(part.children()[0]).unwrap();
+    assert_eq!(
+        decal.property("Color"),
+        Some(&Value::Color3(Color3::new(0.0, 1.0, 0.0)))
+    );
+    let pivot = world.find_first_child(world.workspace(), "Pivot").unwrap();
+    assert_eq!(world.get(pivot).unwrap().class(), ClassName::CFrameValue);
+    let text = write_world(&world);
+    assert!(
+        text.contains(r#""Tint": { "Color": [1, 0.5, 0] }"#),
+        "{text}"
+    );
+    assert!(text.contains(r#""class": "TransformValue""#), "{text}");
+    assert!(text.contains(r#""Transform": [0, 5, 0"#), "{text}");
+    assert!(
+        !text.contains("Color3") && !text.contains("CFrame"),
+        "{text}"
+    );
+}
