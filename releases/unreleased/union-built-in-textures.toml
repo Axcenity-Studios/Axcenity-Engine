@@ -1,0 +1,5 @@
+category = "fix"
+subsystem = "editor"
+title = "Union and Group as Mesh keep a model's built-in textures"
+details = "Unioning (or grouping as a mesh) a MeshPart whose .glb carries its textures inside it linked them as files next to the model that were never there, so the new mesh failed to load and showed as a grey box. Textures with no file of their own are now embedded in the new mesh, and ones with a file are still linked."
+features = []

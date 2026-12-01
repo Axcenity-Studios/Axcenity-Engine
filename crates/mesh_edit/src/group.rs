@@ -344,7 +344,11 @@ pub(crate) fn part_source(
                         variant_look(standard, variant_path.unwrap_or_default(), None)
                     }
                     (None, None) => {
-                        let (look, problem) = model_primitive_look(&primitive.material, folder);
+                        let (look, problem) = model_primitive_look(
+                            &primitive.material,
+                            folder,
+                            assets.folder().as_deref(),
+                        );
                         if let Some(problem) = problem {
                             notes.push(format!(
                                 "`{name}`'s material `{}` {problem}",
@@ -532,6 +536,7 @@ fn tile_part_uvs(mesh: &mut Mesh, tile: f32) {
 fn model_primitive_look(
     material: &ModelMaterial,
     folder: &str,
+    project: Option<&Path>,
 ) -> (GroupLook, Option<&'static str>) {
     let within = |file: &str| {
         if folder.is_empty() {
@@ -540,19 +545,47 @@ fn model_primitive_look(
             format!("{folder}/{file}")
         }
     };
-    let maps = MaterialMaps::of(material).map(within);
-    let encode_if_embedded = |img: Option<&std::sync::Arc<Image>>| -> Option<EmbeddedImage> {
-        let img = img?;
-        if img.file.is_some() {
-            return None;
-        }
-        EmbeddedImage::from_rgba(img.width, img.height, img.rgba())
+    // An image only inside its model (a `.glb`'s own, never copied out by
+    // an import) names where importing would put it, but there's no file
+    // there to link: its pixels are embedded instead.
+    let on_disk = |img: Option<&std::sync::Arc<Image>>| {
+        img.and_then(|img| img.file.as_deref())
+            .is_some_and(|file| project.is_none_or(|project| project.join(within(file)).is_file()))
     };
     let metal_rough_img = [&material.metalness_texture, &material.roughness_texture]
         .into_iter()
         .flatten()
         .map(|c| &c.image)
         .next();
+    let images = [
+        material.base_color_texture.as_ref(),
+        metal_rough_img,
+        material.normal_texture.as_ref(),
+        material.occlusion_texture.as_ref().map(|c| &c.image),
+        material.emissive_texture.as_ref(),
+    ];
+    let mut maps = MaterialMaps::of(material).map(within);
+    for (map, image) in [
+        &mut maps.base_color,
+        &mut maps.metal_rough,
+        &mut maps.normal,
+        &mut maps.occlusion,
+        &mut maps.emissive,
+    ]
+    .into_iter()
+    .zip(images)
+    {
+        if !on_disk(image) {
+            *map = None;
+        }
+    }
+    let encode_if_embedded = |img: Option<&std::sync::Arc<Image>>| -> Option<EmbeddedImage> {
+        if on_disk(img) {
+            return None;
+        }
+        let img = img?;
+        EmbeddedImage::from_rgba(img.width, img.height, img.rgba())
+    };
     let embedded = EmbeddedMaps {
         base_color: encode_if_embedded(material.base_color_texture.as_ref()),
         metal_rough: encode_if_embedded(metal_rough_img),
