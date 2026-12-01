@@ -31,7 +31,8 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
 use axcenity_assets::{
-    Assets, FaceProfiles, LiveIdentity, Model, ModelFormat, Posed, Rig, RigDefinitions, Slot, Take,
+    Assets, BoneTransform, FaceProfiles, LiveIdentity, Model, ModelFormat, Posed, Rig,
+    RigDefinitions, Slot, Take,
 };
 use axcenity_core::{
     ClassName, InstanceId, LayerWeight, Parameter, PlayRequest, Value, Vector3, World,
@@ -169,6 +170,8 @@ pub struct Animators {
     /// Motion Sets' databases, shared by every Animator that plays them
     /// on the same model (MM3, MM4).
     motion_sets: crate::motion_db::MotionDatabases,
+    /// Poses given in place of what plays, by MeshPart ([`Self::hold`]).
+    held: HashMap<InstanceId, axcenity_assets::Pose>,
 }
 
 /// A pose to work out off the calling thread: everything it needs from
@@ -189,6 +192,8 @@ struct PoseJob {
     shape: Option<BodyShape>,
     /// The identity it wears live, if any.
     live: Option<Arc<LiveIdentity>>,
+    /// A pose given in place of the clips' ([`Animators::hold`]).
+    held: Option<axcenity_assets::Pose>,
 }
 
 /// A face's layers this frame (shared with the frames that reuse them
@@ -475,6 +480,24 @@ impl Animators {
         self.identities.clear();
     }
 
+    /// Poses the skinned MeshPart `part` with `pose` (one transform per
+    /// bone of its rig, as clips' `Bone` keys give them) in place of what
+    /// its Animator plays, from the next update, or goes back to that
+    /// with `None`. Everything after the clips still goes on (its
+    /// identity, body sliders, twist bones, its face) and the parts inside
+    /// it follow, so an editor's preview shows a pose as Play would. The
+    /// MeshPart needs an Animator.
+    pub fn hold(&mut self, part: InstanceId, pose: Option<axcenity_assets::Pose>) {
+        match pose {
+            Some(pose) => {
+                self.held.insert(part, pose);
+            }
+            None => {
+                self.held.remove(&part);
+            }
+        }
+    }
+
     /// Plays the new version of the clip, state machine or model file at
     /// `path` from the next update, after it changed on disk (other files
     /// are ignored). Each Animator using it stays in the state it was in,
@@ -626,13 +649,16 @@ impl Animators {
             let machine = running
                 .get(&job.owner)
                 .and_then(|running| running.machine.as_ref());
-            let mut pose = pose_of(
-                machine,
-                &job.rig,
-                &job.parameters,
-                &job.layer_weights,
-                &job.bone_layers,
-            );
+            let mut pose = match &job.held {
+                Some(held) => fitted(held, &job.rig),
+                None => pose_of(
+                    machine,
+                    &job.rig,
+                    &job.parameters,
+                    &job.layer_weights,
+                    &job.bone_layers,
+                ),
+            };
             // A character's identity moves its bones after the clips, so
             // every clip plays on every character: a baked one's (a
             // derived model) or one worn live.
@@ -1073,8 +1099,10 @@ impl Animators {
                             .is_some_and(|child| child.class() == ClassName::MeshPart)
                     })
                 });
+            let held = self.held.get(&owner).map(|held| fitted(held, rig));
             if running.machine.is_some()
                 || leads
+                || held.is_some()
                 || !bone_layers.is_empty()
                 || parts.ragdoll.is_some()
                 || !parts.ik.is_empty()
@@ -1118,16 +1146,19 @@ impl Animators {
                         face,
                         shape: BodyShape::read(world, owner),
                         live: worn.clone(),
+                        held,
                     });
                     posed = true;
                 } else {
-                    let mut pose = pose_of(
-                        running.machine.as_ref(),
-                        rig,
-                        &parameters,
-                        &layer_weights,
-                        &bone_layers,
-                    );
+                    let mut pose = held.unwrap_or_else(|| {
+                        pose_of(
+                            running.machine.as_ref(),
+                            rig,
+                            &parameters,
+                            &layer_weights,
+                            &bone_layers,
+                        )
+                    });
                     model.settle(&mut pose);
                     if let Some(worn) = &worn {
                         worn.settle(&mut pose);
@@ -1917,6 +1948,16 @@ fn settings(world: &World, id: InstanceId) -> (bool, f64) {
 /// the ones under it, at `layer_weights`), or the rest pose without one,
 /// then each of `bone_layers` over that. Reads nothing but its arguments,
 /// so it runs on any thread.
+/// `pose` with one transform per bone of `rig`: bones it hasn't got are
+/// at rest, and any past the rig's are left out.
+fn fitted(pose: &[BoneTransform], rig: &Rig) -> axcenity_assets::Pose {
+    let mut fitted = rig.rest_pose();
+    for (slot, transform) in fitted.iter_mut().zip(pose) {
+        *slot = *transform;
+    }
+    fitted
+}
+
 fn pose_of(
     machine: Option<&RunningMachine>,
     rig: &Rig,
