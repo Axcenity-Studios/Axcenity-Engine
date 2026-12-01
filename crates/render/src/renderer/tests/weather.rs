@@ -342,15 +342,10 @@ fn snow_under_a_crown_lies_in_patches_and_not_as_a_grey_coat() {
     assert!(grey(&west) < 0.3, "{} of it is grey", grey(&west));
 }
 
-/// On the ground (a terrain), the bare ground between the patches of snow
-/// under a crown is winter ground: dark mud and dead leaves, browner than
-/// the grey-green ground is without snow. In the open it's snow.
-#[test]
-fn bare_ground_under_a_crown_in_snow_is_mud_and_dead_leaves() {
-    let Some((device, queue)) = test_device() else {
-        eprintln!("skipped: no graphics adapter on this machine");
-        return;
-    };
+/// A wide terrain of grey-green ground seen from straight above, 16 studs
+/// across, with a weather field whose cell at each `x` (the cell's middle)
+/// is `cell(x)`.
+fn terrain_ground_with(cell: impl Fn(f32) -> [f32; 4]) -> DrawList {
     let layers = std::sync::Arc::new(crate::TerrainLayers {
         id: 47,
         key: 47,
@@ -391,10 +386,7 @@ fn bare_ground_under_a_crown_in_snow_is_mud_and_dead_leaves() {
     list.ambient.intensity = 0.4;
     let size = 64u32;
     let cells = (0..size * size)
-        .map(|i| {
-            let x = (i % size) as f32 - 32.0 + 0.5;
-            [0.0, if x < 0.0 { 0.45 } else { 0.0 }, 0.0, 0.0]
-        })
+        .map(|i| cell((i % size) as f32 - 32.0 + 0.5))
         .collect();
     list.weather_field = Some(std::sync::Arc::new(crate::WeatherField {
         origin: [-32.0, -32.0],
@@ -403,6 +395,19 @@ fn bare_ground_under_a_crown_in_snow_is_mud_and_dead_leaves() {
         cells,
         prints: None,
     }));
+    list
+}
+
+/// On the ground (a terrain), the bare ground between the patches of snow
+/// under a crown is winter ground: dark mud and dead leaves, browner than
+/// the grey-green ground is without snow. In the open it's snow.
+#[test]
+fn bare_ground_under_a_crown_in_snow_is_mud_and_dead_leaves() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let mut list = terrain_ground_with(|x| [0.0, if x < 0.0 { 0.45 } else { 0.0 }, 0.0, 0.0]);
     let mut renderer = TextureRenderer::new(&device, &queue, SIZE, SIZE);
     let side = SIZE as usize;
     let west = |pixels: &[u8]| -> Vec<[u8; 4]> {
@@ -443,6 +448,136 @@ fn bare_ground_under_a_crown_in_snow_is_mud_and_dead_leaves() {
         "the bare ground is brown, not green: {} against {}",
         warmth(&bare),
         warmth(&summer)
+    );
+}
+
+/// Soaked ground isn't one sheet of water: rain stands in the ground's
+/// hollows (the field's, half a stud deep in the west half here) as murky
+/// puddles in brown mud, darker and browner than the level ground beside
+/// them, which is only wet.
+#[test]
+fn rain_stands_in_the_hollows_of_the_ground_and_not_over_it_all() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    // The hollow's depth is the field's fourth number's 256s, in 63rds of
+    // a stud (`pack_ground` in the scene's weather).
+    let hollow = 256.0 * (0.5f32 * 63.0).round();
+    let mut list = terrain_ground_with(|x| [0.0, 0.0, 0.0, if x < 0.0 { hollow } else { 0.0 }]);
+    list.weather = Weather {
+        wetness: 1.0,
+        ..Weather::default()
+    };
+    let mut renderer = TextureRenderer::new(&device, &queue, SIZE, SIZE);
+    without_screen_reflections(&mut renderer);
+    renderer.render(&list).unwrap();
+    let pixels = renderer.read_pixels();
+    let side = SIZE as usize;
+    let half = |west: bool| -> Vec<[u8; 4]> {
+        (0..side * side)
+            .filter(|i| {
+                let x = i % side;
+                if west {
+                    x < side / 2 - 6
+                } else {
+                    x > side / 2 + 6
+                }
+            })
+            .map(|i| pixels[i * 4..][..4].try_into().unwrap())
+            .collect()
+    };
+    let (west, east) = (half(true), half(false));
+    let lit = |pixels: &[[u8; 4]]| median(pixels.iter().map(|&p| brightness(p)).collect());
+    let warmth = |pixels: &[[u8; 4]]| {
+        pixels
+            .iter()
+            .map(|p| i32::from(p[0]) - i32::from(p[1]))
+            .sum::<i32>()
+            / pixels.len() as i32
+    };
+    // Most of the hollow is darker than the darkest tenth of the level
+    // ground (the rest is the sun's glint on its rougher patches and bits
+    // of leaf floating on it).
+    let mut level_ground: Vec<u32> = east.iter().map(|&p| brightness(p)).collect();
+    level_ground.sort_unstable();
+    let darkest_tenth = level_ground[level_ground.len() / 10];
+    let darker = west
+        .iter()
+        .filter(|&&p| brightness(p) < darkest_tenth)
+        .count() as f32
+        / west.len() as f32;
+    assert!(
+        darker > 0.5,
+        "the hollow's murky water is darker than the wet level ground: {darker} of it is"
+    );
+    assert!(
+        warmth(&west) > warmth(&east),
+        "and browner: {} against {}",
+        warmth(&west),
+        warmth(&east)
+    );
+    // The level ground is wet, not under water: as bright as wet ground
+    // with no hollows in it anywhere.
+    let level = terrain_ground_with(|_| [0.0; 4]);
+    renderer
+        .render(&DrawList {
+            weather: list.weather,
+            ..level
+        })
+        .unwrap();
+    let flat = renderer.read_pixels();
+    let flat_east: Vec<[u8; 4]> = (0..side * side)
+        .filter(|i| i % side > side / 2 + 6)
+        .map(|i| flat[i * 4..][..4].try_into().unwrap())
+        .collect();
+    assert!(
+        lit(&east).abs_diff(lit(&flat_east)) * 10 < lit(&flat_east),
+        "level ground beside a hollow is as wet as level ground anywhere: {} against {}",
+        lit(&east),
+        lit(&flat_east)
+    );
+}
+
+/// Rain runs down a trunk from its crown (stemflow): a wall under a canopy
+/// is as dark with rain as one in the open, though the crown keeps some
+/// rain off the ground under it.
+#[test]
+fn rain_runs_down_a_trunk_under_its_crown() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let mut renderer = TextureRenderer::new(&device, &queue, SIZE, SIZE);
+    without_screen_reflections(&mut renderer);
+    let field = |canopy: f32| {
+        let size = 64u32;
+        Some(std::sync::Arc::new(crate::WeatherField {
+            origin: [-32.0, -32.0],
+            cell_size: 1.0,
+            size,
+            cells: vec![[-1.0e9, canopy, 0.0, 0.0]; (size * size) as usize],
+            prints: None,
+        }))
+    };
+    let mut list = block_on_floor();
+    let mut wall = |list: &DrawList| brightness(pixel_at(&mut renderer, list, WALL));
+    list.weather_field = field(0.0);
+    let dry = wall(&list);
+    list.weather = Weather {
+        wetness: 1.0,
+        ..Weather::default()
+    };
+    let open = wall(&list);
+    list.weather_field = field(0.45);
+    let under = wall(&list);
+    assert!(
+        open < dry,
+        "a wall in the rain is darker: {open} against {dry}"
+    );
+    assert!(
+        under.abs_diff(open) * 10 < dry - open,
+        "and as dark under a crown: {under}, {open} in the open, {dry} dry"
     );
 }
 

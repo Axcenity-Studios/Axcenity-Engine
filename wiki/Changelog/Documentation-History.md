@@ -13,6 +13,8 @@ Every change to this wiki, newest first: one line each. Keep the five newest als
 | Date | Pages | Change | By |
 |---|---|---|---|
 | 2026-12-01 | Architecture/Execution-Lifecycle, Engine-Systems/Frame-Schedule, ADR-0052 | The player is a library, `run(Launch)`, with a thin desktop `main.rs`; a game from a folder, a file or bytes (AXP1-C) | Claude |
+| 2026-11-30 | Engine-Systems/UI | ProgressBars that follow work: `Track`, `Bind`, `Watch` and `ProgressTracker`; the Designer writes tracking code | Claude |
+| 2026-11-30 | Editor/Specialized-Editors | The UI Designer's Components list: theme picker with swatches, tone and size, 32 ready-made kit components | Claude |
 | 2026-11-30 | Engine-Systems/UI | Ring and indeterminate ProgressBars (`Shape`, `Indeterminate`) on the UI's running clock | Claude |
 | 2026-11-30 | Engine-Systems/UI | The UI kit: `Theme` presets and component classes as a built-in stylesheet that applies only inside themed UI, indexed by class (no cost on the inventory bench) | Claude |
 | 2026-11-30 | Editor/Editor-Architecture | Explorer Insert ▸ offers only what goes in the row (`tree::FITS`), with All Objects ▸ for the rest | Claude |

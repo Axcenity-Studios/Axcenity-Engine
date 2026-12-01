@@ -339,14 +339,8 @@ impl DialogueStudio {
         if let Some(problem) = &self.problem {
             ui.colored_label(palette.error, problem);
         }
+        // With none open, the app draws the start screen below (`app/openers.rs`).
         let Some(path) = self.current.clone() else {
-            ui.add_space(8.0);
-            ui.label(
-                "A dialogue is lines, choices, conditions and actions wired from a Start. Give \
-                 a ProximityPrompt one in its Dialogue property and it runs when the prompt is \
-                 triggered, with no script; or call DialogueService:Start.",
-            );
-            ui.weak("Select a ProximityPrompt and press New dialogue.");
             return actions;
         };
         let Some(doc) = self.documents.iter_mut().find(|doc| doc.path == path) else {
