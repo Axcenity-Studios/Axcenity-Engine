@@ -83,11 +83,15 @@ pub struct Health {
 }
 
 impl Health {
-    /// Listens on `address` and answers on a thread of its own.
-    pub fn start(address: SocketAddr) -> std::io::Result<Self> {
+    /// Listens on `address` and answers on a thread of its own; until the
+    /// first frame it reports no players at `tick_rate`.
+    pub fn start(address: SocketAddr, tick_rate: u32) -> std::io::Result<Self> {
         let listener = TcpListener::bind(address)?;
         let address = listener.local_addr()?;
-        let shared = Arc::new(Mutex::new(Snapshot::default()));
+        let shared = Arc::new(Mutex::new(Snapshot {
+            tick_rate,
+            ..Snapshot::default()
+        }));
         let answering = shared.clone();
         std::thread::Builder::new()
             .name("health".to_owned())
@@ -210,7 +214,7 @@ mod tests {
 
     #[test]
     fn it_answers_over_tcp_from_its_own_thread() {
-        let mut health = Health::start(parse_address("0").unwrap()).unwrap();
+        let mut health = Health::start(parse_address("0").unwrap(), 60).unwrap();
         health.frame(Duration::from_millis(3), 2, 60);
         let mut stream = TcpStream::connect(health.address()).unwrap();
         stream
