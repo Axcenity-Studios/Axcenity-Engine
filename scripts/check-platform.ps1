@@ -9,6 +9,9 @@
 # saved to target\platform-check-windows.txt; the exit code is 1 if any failed.
 
 Set-Location (Join-Path $PSScriptRoot "..")
+# GPU tests fail instead of skipping when they find no graphics adapter
+# (EA08-3). On a machine with no GPU, run with AXCENITY_REQUIRE_GPU=0.
+if (-not $env:AXCENITY_REQUIRE_GPU) { $env:AXCENITY_REQUIRE_GPU = "1" }
 $summary = "target\platform-check-windows.txt"
 $results = @()
 $failed = 0
@@ -71,7 +74,7 @@ Step "axcenity-server headless" { cargo test -p axcenity-server --test headless 
 
 New-Item -ItemType Directory -Force target | Out-Null
 $commit = git rev-parse --short HEAD
-$lines = @("Platform check on Windows $([Environment]::OSVersion.Version), commit $commit, $(Get-Date)") + $results
+$lines = @("Platform check on Windows $([Environment]::OSVersion.Version), commit $commit, $(Get-Date)", "GPU tests required: AXCENITY_REQUIRE_GPU=$env:AXCENITY_REQUIRE_GPU") + $results
 $lines | Tee-Object -FilePath $summary
 Write-Host "Saved to $summary"
 exit $failed
