@@ -332,7 +332,10 @@ impl Schedule {
         })
     }
 
-    /// The probe as the shaders read it, once a whole cube is in its layer.
+    /// The probe as the shaders read it, once a whole cube is in its layer,
+    /// marked as the camera's (lighting.wgsl's `reflected_open` evens its
+    /// reflection out by the light around a surface: painted plants aren't
+    /// drawn in it, so it doesn't know a forest's canopy).
     pub(super) fn raw(&self) -> Option<ProbeRaw> {
         self.shown.map(|(layer, center)| {
             box_raw(
@@ -341,6 +344,7 @@ impl Schedule {
                 CAMERA_PROBE_BLEND,
                 layer,
             )
+            .camera()
         })
     }
 }

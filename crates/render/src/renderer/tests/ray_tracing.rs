@@ -1857,6 +1857,90 @@ mod global_illumination {
         renderer
     }
 
+    /// A grey floor under a roof of leaves (a green cut-out card with no
+    /// holes, letting `through` of the light behind it through), the sun
+    /// high over it, with the volume's probes under the roof starting dark.
+    fn under_leaves(through: f32) -> DrawList {
+        let mut roof = block(
+            Vec3::new(0.0, 6.0, 0.0),
+            Vec3::new(30.0, 0.05, 30.0),
+            [0.25, 0.6, 0.12],
+        );
+        roof.material.alpha_cutoff = 0.5;
+        roof.material.translucency = through;
+        roof.material.base_color_texture = Some(std::sync::Arc::new(
+            super::sun_shadows::AlphaTexture::new(41, 255),
+        ));
+        let mut list = yard(Vec3::new(0.2, 1.0, 0.1));
+        list.items[1] = roof;
+        with_volume(&list, vec![[[0.0; 3]; 4]; PROBES as usize])
+    }
+
+    /// Light that comes through leaves reaches the probes under them, green:
+    /// a canopy is lit from above by the sun and the sky and lets some of
+    /// it through, so the shade under trees isn't black and grey.
+    #[test]
+    fn light_through_a_roof_of_leaves_reaches_the_probes_under_it_green() {
+        let Some((device, queue)) = ray_test_device() else {
+            return skipped();
+        };
+        let held = |through: f32| {
+            let mut renderer = TextureRenderer::new(&device, &queue, 64, 64);
+            renderer.set_graphics(&traced(RayTracedGlobalIllumination::Medium));
+            let world = under_leaves(through);
+            for _ in 0..48 {
+                renderer.render(&world).unwrap();
+            }
+            // The probes' light from straight overhead: band 0 plus band
+            // 1's Y coefficient, summed over the eight.
+            probes_held(&renderer)
+                .iter()
+                .fold([0.0f32; 3], |sum, [c0, c1, _, _]| {
+                    [0, 1, 2].map(|i| sum[i] + c0[i] * 0.282_095 + c1[i] * 0.488_603)
+                })
+        };
+        let opaque = held(0.0);
+        let leaves = held(0.42);
+        assert!(
+            leaves[1] > opaque[1] * 1.3,
+            "more light from above through the leaves: {leaves:?} vs {opaque:?}"
+        );
+        let added = [0, 1, 2].map(|i| leaves[i] - opaque[i]);
+        assert!(
+            added[1] > added[0] && added[1] > added[2] * 2.0,
+            "and what they let through is green: {added:?}"
+        );
+    }
+
+    /// A leaf atlas's see-through background isn't counted in the color
+    /// rays find on it: a green leaf on a black ground is green, not dark
+    /// grey.
+    #[test]
+    fn a_textures_average_color_leaves_out_its_see_through_pixels() {
+        use crate::renderer::ray_tracing::average_color;
+        let mut rgba = Vec::new();
+        for i in 0..64 {
+            rgba.extend_from_slice(&if i % 4 == 0 {
+                [60, 160, 40, 255]
+            } else {
+                [0, 0, 0, 0]
+            });
+        }
+        let leaf = average_color(&rgba);
+        let alone = average_color(&[60, 160, 40, 255]);
+        for (a, b) in leaf.iter().zip(alone) {
+            assert!((a - b).abs() < 1e-4, "{leaf:?} vs {alone:?}");
+        }
+        assert_eq!(
+            average_color(&[9, 9, 9, 0]),
+            [0.5; 3],
+            "nothing to see: mid grey"
+        );
+        // An opaque picture is averaged as it was.
+        let opaque = average_color(&[0, 0, 0, 255, 255, 255, 255, 255]);
+        assert!((opaque[0] - 0.5).abs() < 1e-4, "{opaque:?}");
+    }
+
     /// The yard with no light probe volume, seen from `camera`, with a
     /// solid block of 4 studs around `(-4.5, 4.5, 1.5)`: one of the
     /// camera's probes from (-8, 3, 0), whose grid's middle is (-9, 3, 0).
