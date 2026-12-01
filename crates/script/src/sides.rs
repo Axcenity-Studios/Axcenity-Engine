@@ -86,19 +86,19 @@ pub const SIDE_ONLY_APIS: &[SideOnlyApi] = &[
         name: "InputService",
         side: Side::Client,
         because: "input comes from the player's keyboard",
-        instead: "read the input in a LocalScript, and send it to the server with a RemoteEvent's FireServer",
+        instead: "read the input in a ClientScript, and send it to the server with a NetworkEvent's FireServer",
     },
     SideOnlyApi {
         name: "ActionService",
         side: Side::Client,
         because: "its actions come from the player's keyboard, mouse and controllers",
-        instead: "bind the action in a LocalScript, and send it to the server with a RemoteEvent's FireServer",
+        instead: "bind the action in a ClientScript, and send it to the server with a NetworkEvent's FireServer",
     },
     SideOnlyApi {
         name: "CurrentCamera",
         side: Side::Client,
         because: "each player has their own camera",
-        instead: "move the camera from a LocalScript",
+        instead: "move the camera from a ClientScript",
     },
     SideOnlyApi {
         name: "LocalPlayer",
@@ -110,31 +110,31 @@ pub const SIDE_ONLY_APIS: &[SideOnlyApi] = &[
         name: "GetMouse",
         side: Side::Client,
         because: "the mouse belongs to the player's device",
-        instead: "read the mouse in a LocalScript, and send what it points at to the server with a RemoteEvent's FireServer",
+        instead: "read the mouse in a ClientScript, and send what it points at to the server with a NetworkEvent's FireServer",
     },
     SideOnlyApi {
         name: "FireServer",
         side: Side::Client,
         because: "it sends a message from the player's side to the server",
-        instead: "to reach LocalScripts, use FireClient or FireAllClients",
+        instead: "to reach ClientScripts, use FireClient or FireAllClients",
     },
     SideOnlyApi {
         name: "OnClientEvent",
         side: Side::Client,
         because: "it receives what Scripts send to the player",
-        instead: "use OnServerEvent to receive what LocalScripts send",
+        instead: "use OnServerEvent to receive what ClientScripts send",
     },
     SideOnlyApi {
         name: "InvokeServer",
         side: Side::Client,
         because: "it asks the server from the player's side",
-        instead: "a Script can call a function on its own side directly, or use a BindableFunction's Invoke",
+        instead: "a Script can call a function on its own side directly, or use a ScriptFunction's Invoke",
     },
     SideOnlyApi {
         name: "OnClientInvoke",
         side: Side::Client,
         because: "it answers what Scripts ask the player with InvokeClient",
-        instead: "set OnServerInvoke to answer what LocalScripts ask",
+        instead: "set OnServerInvoke to answer what ClientScripts ask",
     },
     SideOnlyApi {
         name: "BeforeRender",
@@ -158,13 +158,13 @@ pub const SIDE_ONLY_APIS: &[SideOnlyApi] = &[
         name: "UserGameSettings",
         side: Side::Client,
         because: "graphics settings belong to the player's computer",
-        instead: "change them from a LocalScript, such as one behind a settings menu",
+        instead: "change them from a ClientScript, such as one behind a settings menu",
     },
     SideOnlyApi {
         name: "MenuIsOpen",
         side: Side::Client,
         because: "the game menu is on the player's screen",
-        instead: "send a RemoteEvent to the player with FireClient, and open or close the menu from a LocalScript that listens",
+        instead: "send a NetworkEvent to the player with FireClient, and open or close the menu from a ClientScript that listens",
     },
     SideOnlyApi {
         name: "LeaveGame",
@@ -176,7 +176,7 @@ pub const SIDE_ONLY_APIS: &[SideOnlyApi] = &[
         name: "RemoveDefaultLoadingScreen",
         side: Side::Client,
         because: "the loading screen is on the player's screen",
-        instead: "send a RemoteEvent to the player with FireClient, and call it from a LocalScript that listens",
+        instead: "send a NetworkEvent to the player with FireClient, and call it from a ClientScript that listens",
     },
     SideOnlyApi {
         name: "FireClient",
@@ -194,19 +194,19 @@ pub const SIDE_ONLY_APIS: &[SideOnlyApi] = &[
         name: "InvokeClient",
         side: Side::Server,
         because: "it asks a player's device from the server",
-        instead: "a LocalScript can call a function on its own side directly, or use a BindableFunction's Invoke",
+        instead: "a ClientScript can call a function on its own side directly, or use a ScriptFunction's Invoke",
     },
     SideOnlyApi {
         name: "OnServerInvoke",
         side: Side::Server,
-        because: "it answers what LocalScripts ask with InvokeServer",
-        instead: "call InvokeServer from a LocalScript to ask the server",
+        because: "it answers what ClientScripts ask with InvokeServer",
+        instead: "call InvokeServer from a ClientScript to ask the server",
     },
     SideOnlyApi {
         name: "LoadCharacter",
         side: Side::Server,
         because: "the server gives each player their character",
-        instead: "ask the server with a RemoteEvent's FireServer, and call it there",
+        instead: "ask the server with a NetworkEvent's FireServer, and call it there",
     },
     SideOnlyApi {
         name: "SendMessage",
@@ -224,36 +224,36 @@ pub const SIDE_ONLY_APIS: &[SideOnlyApi] = &[
         name: "Kick",
         side: Side::Server,
         because: "only the server can take a player out of the game",
-        instead: "ask the server with a RemoteEvent's FireServer, and call it there",
+        instead: "ask the server with a NetworkEvent's FireServer, and call it there",
     },
     SideOnlyApi {
         name: "SetNetworkOwner",
         side: Side::Server,
         because: "the server decides which device simulates each part",
-        instead: "ask the server with a RemoteEvent's FireServer, and call it there",
+        instead: "ask the server with a NetworkEvent's FireServer, and call it there",
     },
     SideOnlyApi {
         name: "GetNetworkOwner",
         side: Side::Server,
         because: "the server decides which device simulates each part",
-        instead: "ask the server with a RemoteFunction's InvokeServer",
+        instead: "ask the server with a NetworkFunction's InvokeServer",
     },
     SideOnlyApi {
         name: "SetNetworkOwnershipAuto",
         side: Side::Server,
         because: "the server decides which device simulates each part",
-        instead: "ask the server with a RemoteEvent's FireServer, and call it there",
+        instead: "ask the server with a NetworkEvent's FireServer, and call it there",
     },
     SideOnlyApi {
         name: "GetNetworkOwnershipAuto",
         side: Side::Server,
         because: "the server decides which device simulates each part",
-        instead: "ask the server with a RemoteFunction's InvokeServer",
+        instead: "ask the server with a NetworkFunction's InvokeServer",
     },
     SideOnlyApi {
         name: "OnServerEvent",
         side: Side::Server,
-        because: "it receives what LocalScripts send to the server",
+        because: "it receives what ClientScripts send to the server",
         instead: "use OnClientEvent to receive what Scripts send",
     },
 ];
@@ -291,14 +291,14 @@ mod tests {
         let message = side_only("InputService").unwrap().message();
         assert_eq!(
             message,
-            "InputService only works in a LocalScript, because input comes from the \
+            "InputService only works in a ClientScript, because input comes from the \
              player's keyboard. This is a Script, which runs on the server: read the input in \
-             a LocalScript, and send it to the server with a RemoteEvent's FireServer."
+             a ClientScript, and send it to the server with a NetworkEvent's FireServer."
         );
         let message = side_only("OnServerEvent").unwrap().message();
         assert!(
             message.starts_with("OnServerEvent only works in a Script")
-                && message.contains("This is a LocalScript, which runs on the player's side"),
+                && message.contains("This is a ClientScript, which runs on the player's side"),
             "{message}"
         );
     }

@@ -68,12 +68,12 @@ pub(super) const GROUPS: [(&str, &[&str]); 37] = [
         ],
     ),
     // A Decal's or ProjectedDecal's picture, and a ProjectedDecal's box.
+    // Its Color is under Appearance, with its Transparency.
     (
         "Decal",
         &[
             "Texture",
             "Face",
-            "Color3",
             "StudsPerTileU",
             "StudsPerTileV",
             "FadeAngle",
@@ -166,12 +166,12 @@ pub(super) const GROUPS: [(&str, &[&str]); 37] = [
             "Position",
             "Size",
             "Rotation",
-            "BackgroundColor3",
+            "BackgroundColor",
             "BackgroundTransparency",
             "Text",
             "TextKey",
             "Placeholder",
-            "TextColor3",
+            "TextColor",
             "TextTransparency",
             "TextSize",
             "TextScaled",

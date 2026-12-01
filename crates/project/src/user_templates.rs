@@ -255,7 +255,7 @@ pub fn create_project_from_template_file(
     read_info(&mut archive, file)?;
     // The new folder, named the way built-in templates name theirs.
     let folder = crate::templates::make_project_folder(parent, name)?;
-    let unpacked = unpack(&mut archive, file, &folder).and_then(|()| {
+    let unpacked = unpack(&mut archive, file, &folder, LIMITS).and_then(|()| {
         // The new project's own name and engine record; the rest of the
         // template's manifest (start level, branding, settings) stays.
         let path = folder.join(MANIFEST_FILE);
@@ -311,13 +311,58 @@ fn read_info(
         .map_err(|err| TemplateError::invalid(file, format!("`{INFO_FILE}`: {err}")))
 }
 
+/// Reads or copies one archive entry, refusing it once it passes `limit`
+/// bytes: an entry's stated size isn't trusted (a zip bomb lies), so the
+/// count is of what really comes out (REM-P1-02).
+fn copy_capped(
+    from: &mut impl std::io::Read,
+    to: &mut impl std::io::Write,
+    limit: u64,
+) -> std::io::Result<u64> {
+    let copied = std::io::copy(&mut std::io::Read::take(&mut *from, limit + 1), to)?;
+    if copied > limit {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::FileTooLarge,
+            format!("a file in it unpacks to more than {} MB", limit >> 20),
+        ));
+    }
+    Ok(copied)
+}
+
+/// How much an archive may unpack to: a crafted one can't fill the
+/// memory or the disk (REM-P1-02).
+#[derive(Clone, Copy)]
+struct Limits {
+    /// The most entries.
+    entries: usize,
+    /// The most one file may unpack to.
+    file: u64,
+    /// The most all its files may.
+    total: u64,
+}
+
+/// A template's: enough for a big project.
+const LIMITS: Limits = Limits {
+    entries: 100_000,
+    file: 2 << 30,
+    total: 8 << 30,
+};
+
 /// Writes the template's project files into the new, empty `folder`. Paths that would leave the folder are refused.
 fn unpack(
     archive: &mut zip::ZipArchive<fs::File>,
     file: &Path,
     folder: &Path,
+    limits: Limits,
 ) -> Result<(), TemplateError> {
     let mut found_manifest = false;
+    if archive.len() > limits.entries {
+        return Err(TemplateError::invalid(
+            file,
+            format!("it has more than {} entries", limits.entries),
+        ));
+    }
+    let mut total = 0;
     for index in 0..archive.len() {
         let mut entry = archive
             .by_index(index)
@@ -328,9 +373,11 @@ fn unpack(
         if relative.is_empty() || entry.is_dir() {
             continue;
         }
-        let safe = Path::new(relative)
-            .components()
-            .all(|part| matches!(part, Component::Normal(_)));
+        let safe = !relative.contains('\\')
+            && !entry.is_symlink()
+            && Path::new(relative)
+                .components()
+                .all(|part| matches!(part, Component::Normal(_)));
         if !safe
             || relative
                 .split('/')
@@ -347,11 +394,20 @@ fn unpack(
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent).map_err(TemplateError::io(parent))?;
         }
-        let mut bytes = Vec::new();
-        entry
-            .read_to_end(&mut bytes)
-            .map_err(TemplateError::io(file))?;
-        fs::write(&path, bytes).map_err(TemplateError::io(&path))?;
+        let mut out = fs::File::create(&path).map_err(TemplateError::io(&path))?;
+        total += copy_capped(&mut entry, &mut out, limits.file).map_err(|err| {
+            if err.kind() == std::io::ErrorKind::FileTooLarge {
+                TemplateError::invalid(file, err.to_string())
+            } else {
+                TemplateError::io(file)(err)
+            }
+        })?;
+        if total > limits.total {
+            return Err(TemplateError::invalid(
+                file,
+                format!("it unpacks to more than {} MB", limits.total >> 20),
+            ));
+        }
     }
     if !found_manifest {
         return Err(TemplateError::invalid(
@@ -495,6 +551,58 @@ mod tests {
             names.iter().filter(|n| n.starts_with(FILES_PREFIX)).count()
         );
         fs::remove_dir_all(parent).unwrap();
+    }
+
+    /// A template entry past the limit, one with a backslash and one
+    /// that's a link are refused (REM-P1-02).
+    #[test]
+    fn a_zip_bomb_a_backslash_or_a_link_in_a_template_is_refused() {
+        let parent = temp_folder("bomb");
+        let write = |name: &str, entry: &str, size: usize, link: bool| {
+            let file = parent.join(name);
+            let mut writer = zip::ZipWriter::new(fs::File::create(&file).unwrap());
+            let options = zip::write::SimpleFileOptions::default()
+                .compression_method(zip::CompressionMethod::Deflated);
+            writer
+                .start_file(format!("{FILES_PREFIX}{MANIFEST_FILE}"), options)
+                .unwrap();
+            writer.write_all(b"{}").unwrap();
+            if link {
+                writer.add_symlink(entry, "/etc/passwd", options).unwrap();
+            } else {
+                writer.start_file(entry, options).unwrap();
+                writer.write_all(&vec![0u8; size]).unwrap();
+            }
+            writer.finish().unwrap();
+            file
+        };
+        let small = Limits {
+            entries: 10,
+            file: 1 << 20,
+            total: 2 << 20,
+        };
+        let unpack_into = |file: &Path, folder: &str| {
+            let folder = parent.join(folder);
+            fs::create_dir_all(&folder).unwrap();
+            let mut archive = open(file).unwrap();
+            unpack(&mut archive, file, &folder, small)
+        };
+        let fine = write("fine.axtemplate", "project/assets/a.bin", 1 << 20, false);
+        assert!(unpack_into(&fine, "fine").is_ok());
+        let bomb = write(
+            "bomb.axtemplate",
+            "project/assets/a.bin",
+            (1 << 20) + 1,
+            false,
+        );
+        let error = unpack_into(&bomb, "bomb").unwrap_err().to_string();
+        assert!(error.contains("MB"), "{error}");
+        let slash = write("slash.axtemplate", "project/a\\..\\..\\x.txt", 1, false);
+        assert!(unpack_into(&slash, "slash").is_err());
+        let link = write("link.axtemplate", "project/assets/link.txt", 0, true);
+        assert!(unpack_into(&link, "link").is_err());
+        assert!(!parent.join("link/assets/link.txt").exists());
+        let _ = fs::remove_dir_all(&parent);
     }
 
     /// Files that aren't templates, newer templates and ones holding paths
