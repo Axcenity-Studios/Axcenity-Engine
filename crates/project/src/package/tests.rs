@@ -501,3 +501,72 @@ fn a_package_without_its_scripts_leaves_out_their_files_and_their_script_nodes()
     // A package with no scripts is the same without them.
     assert_eq!(without_scripts(&plain), plain);
 }
+
+/// A package whose file unpacks past the limit, whose files together do,
+/// or that holds a link is refused (REM-P1-02).
+#[test]
+fn a_zip_bomb_or_a_link_in_a_package_is_refused() {
+    use std::io::Write;
+    let folder = std::env::temp_dir().join(format!("axcenity-package-bomb-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&folder);
+    fs::create_dir_all(&folder).unwrap();
+    let write = |name: &str, files: &[(&str, usize)], link: bool| {
+        let path = folder.join(name);
+        let mut writer = zip::ZipWriter::new(fs::File::create(&path).unwrap());
+        let options = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Deflated);
+        let mut listed: Vec<&str> = files.iter().map(|(name, _)| *name).collect();
+        if link {
+            listed.push("assets/models/link.glb");
+        }
+        let manifest = serde_json::json!({"format": PACKAGE_FORMAT, "name": "Bomb", "roots": [], "files": listed});
+        writer.start_file(MANIFEST_FILE, options).unwrap();
+        writer.write_all(manifest.to_string().as_bytes()).unwrap();
+        for (name, size) in files {
+            writer.start_file(*name, options).unwrap();
+            writer.write_all(&vec![0u8; *size]).unwrap();
+        }
+        if link {
+            writer
+                .add_symlink("assets/models/link.glb", "/etc/passwd", options)
+                .unwrap();
+        }
+        writer.finish().unwrap();
+        path
+    };
+    let small = Limits {
+        entries: 10,
+        file: 1 << 20,
+        total: 3 << 20,
+    };
+    let fine = write("fine.axpkg", &[("assets/models/a.glb", 1 << 20)], false);
+    assert!(read_package_within(&fine, small).is_ok());
+
+    let bomb = write(
+        "bomb.axpkg",
+        &[("assets/models/a.glb", (1 << 20) + 1)],
+        false,
+    );
+    let error = read_package_within(&bomb, small).unwrap_err().to_string();
+    assert!(error.contains("MB"), "{error}");
+
+    let many = write(
+        "many.axpkg",
+        &[
+            ("assets/models/a.glb", 1 << 20),
+            ("assets/models/b.glb", 1 << 20),
+            ("assets/models/c.glb", 1 << 20),
+            ("assets/models/d.glb", 1 << 20),
+        ],
+        false,
+    );
+    let error = read_package_within(&many, small).unwrap_err().to_string();
+    assert!(error.contains("more than 3 MB"), "{error}");
+
+    let linked = write("link.axpkg", &[], true);
+    assert!(matches!(
+        read_package_within(&linked, small),
+        Err(PackageError::UnsafePath(_))
+    ));
+    let _ = fs::remove_dir_all(&folder);
+}

@@ -68,7 +68,7 @@ pub fn methods(lua: &Lua) -> mlua::Result<Vec<(ClassName, &'static str, Function
             };
             let cframe = LuaCFrame::from_lua(cframe.clone(), lua).map_err(|_| {
                 mlua::Error::runtime(format!(
-                    "SpawnDecal takes a CFrame second (where the decal is, facing \
+                    "SpawnDecal takes a Transform second (where the decal is, facing \
                      its LookVector), not a {}",
                     type_name(lua, &cframe)
                 ))
