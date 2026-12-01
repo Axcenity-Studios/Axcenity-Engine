@@ -74,12 +74,19 @@ fn name_now(name: &str) -> String {
     let owner = renames::class(owner)
         .map(axcenity_core::ClassName::as_str)
         .or_else(|| renames::service(owner))
+        .or_else(|| renames::value_type(owner))
         .unwrap_or(owner);
     match member {
         Some(member) if owner == "RunService" => {
             format!("{owner}.{}", renames::run_service(member).unwrap_or(member))
         }
-        Some(member) => format!("{owner}.{member}"),
+        Some(member) => {
+            // `Part.CFrame` is `Part.Transform`.
+            let member = axcenity_core::ClassName::from_name(owner)
+                .and_then(|class| renames::member(class, member))
+                .unwrap_or(member);
+            format!("{owner}.{member}")
+        }
         None => owner.to_owned(),
     }
 }
