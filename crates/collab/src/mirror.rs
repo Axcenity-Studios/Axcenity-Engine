@@ -200,6 +200,11 @@ impl Mirror {
             if self.in_flight.contains_key(&path) {
                 continue;
             }
+            // Only paths inside the project are ever read, written or
+            // deleted, whatever the session or the saved state lists.
+            if files::check_path(&path).is_err() {
+                continue;
+            }
             let here = disk.get(&path).copied();
             let there = session.get(&path).copied();
             let known = self.known.get(&path).copied();
@@ -285,6 +290,12 @@ impl Mirror {
         there: Option<FileHash>,
         want: &mut Vec<FileHash>,
     ) -> io::Result<Option<Change>> {
+        if let Err(reason) = files::check_path(path) {
+            return Ok(Some(Change::Failed {
+                path: path.to_owned(),
+                reason: Refusal::Invalid(reason),
+            }));
+        }
         let full = self.root.join(path);
         let Some(hash) = there else {
             match std::fs::remove_file(&full) {

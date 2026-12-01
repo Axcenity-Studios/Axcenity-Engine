@@ -1,0 +1,125 @@
+//! The names Axcenity used before it took names of its own (2026-12-01,
+//! `docs/research/naming.md`, ADR-0055), and what each is called now.
+//!
+//! Every old name keeps working: world files, scripts and paths that use one
+//! find the same thing by its new name. Nothing writes an old name.
+
+use crate::ClassName;
+
+/// Old class names and the classes they name now. `ClassName::from_name`
+/// reads these, so world files, `Instance.new`, `IsA` and `GetService` take
+/// either name.
+pub const CLASSES: &[(&str, ClassName)] = &[
+    ("DataModel", ClassName::DataModel),
+    ("Workspace", ClassName::Workspace),
+    ("ReplicatedStorage", ClassName::ReplicatedStorage),
+    ("ServerScriptService", ClassName::ServerScriptService),
+    ("StarterPlayer", ClassName::StarterPlayer),
+    ("StarterPlayerScripts", ClassName::StarterPlayerScripts),
+    ("TextChatService", ClassName::TextChatService),
+];
+
+/// Old names of the engine's services that aren't Instances, and their
+/// names now, for `GetService` and `game.<name>`.
+pub const SERVICES: &[(&str, &str)] = &[
+    ("ReplicatedFirst", "LoadFirst"),
+    ("UserInputService", "InputService"),
+    ("ContextActionService", "ActionService"),
+    ("CollectionService", "TagService"),
+    ("Debris", "Cleanup"),
+];
+
+/// Old names of script globals, and their names now.
+pub const GLOBALS: &[(&str, &str)] = &[("workspace", "world")];
+
+/// Old names of members (properties, events and methods) of one class, and
+/// their names now. `None` for the class means every class that has it.
+pub const MEMBERS: &[(Option<ClassName>, &str, &str)] = &[];
+
+/// Old names of `RunService`'s events and methods, and their names now.
+pub const RUN_SERVICE: &[(&str, &str)] = &[
+    ("Heartbeat", "Update"),
+    ("Stepped", "BeforePhysics"),
+    ("RenderStepped", "BeforeRender"),
+    ("IsStudio", "IsEditor"),
+];
+
+/// The class an old class name stands for.
+pub fn class(old: &str) -> Option<ClassName> {
+    CLASSES
+        .iter()
+        .find(|(name, _)| *name == old)
+        .map(|&(_, class)| class)
+}
+
+/// The name now of an engine service (not an Instance) called `old`.
+pub fn service(old: &str) -> Option<&'static str> {
+    lookup(SERVICES, old)
+}
+
+/// The name now of a script global called `old`.
+pub fn global(old: &str) -> Option<&'static str> {
+    lookup(GLOBALS, old)
+}
+
+/// The name now of `RunService` member `old`.
+pub fn run_service(old: &str) -> Option<&'static str> {
+    lookup(RUN_SERVICE, old)
+}
+
+/// The name now of `class`'s member `old`.
+pub fn member(class: ClassName, old: &str) -> Option<&'static str> {
+    MEMBERS
+        .iter()
+        .find(|(on, name, _)| *name == old && on.is_none_or(|on| on == class))
+        .map(|&(_, _, new)| new)
+}
+
+/// What an old service's name is now, for finding a service child of the
+/// game (or of PlayerSetup) by an old name: `"Workspace"` is `"World"`.
+pub fn service_child(old: &str) -> Option<&'static str> {
+    class(old).map(ClassName::as_str).or_else(|| service(old))
+}
+
+fn lookup(table: &[(&'static str, &'static str)], old: &str) -> Option<&'static str> {
+    table
+        .iter()
+        .find(|(name, _)| *name == old)
+        .map(|&(_, new)| new)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_old_name_differs_from_every_name_now() {
+        for (old, class) in CLASSES {
+            assert_ne!(*old, class.as_str(), "{old} wasn't renamed");
+            assert_eq!(ClassName::from_name(old), Some(*class), "{old}");
+            assert!(
+                ClassName::ALL.iter().all(|other| other.as_str() != *old),
+                "{old} is a class's name now too"
+            );
+        }
+        for (old, new) in SERVICES.iter().chain(GLOBALS).chain(RUN_SERVICE) {
+            assert_ne!(old, new);
+        }
+    }
+
+    #[test]
+    fn old_service_names_find_the_service_now() {
+        assert_eq!(service_child("Workspace"), Some("World"));
+        assert_eq!(service_child("ReplicatedStorage"), Some("SharedStorage"));
+        assert_eq!(service_child("UserInputService"), Some("InputService"));
+        assert_eq!(service_child("Players"), None);
+    }
+
+    #[test]
+    fn old_class_names_answer_is_a_and_class_lookups() {
+        assert!(ClassName::Workspace.is_a("Workspace"));
+        assert!(ClassName::Workspace.is_a("World"));
+        assert!(ClassName::Workspace.is_named("Workspace"));
+        assert!(!ClassName::Players.is_named("Workspace"));
+    }
+}

@@ -234,15 +234,15 @@ fn the_change_view_names_a_moved_part_and_an_edited_script() {
     let changes = version_changes(&folder, &second).unwrap();
     let sentences = changes.sentences();
     assert!(
-        sentences.contains(&"Moved Part \"Block\" in Workspace".to_owned()),
+        sentences.contains(&"Moved Part \"Block\" in World".to_owned()),
         "{sentences:#?}"
     );
     assert!(
         sentences.contains(&"Edited scripts/door.server.lua".to_owned()),
         "{sentences:#?}"
     );
-    assert!(sentences.contains(&"Removed Part \"Wheel\" from Workspace/Car".to_owned()));
-    assert!(sentences.contains(&"Added PointLight \"Lamp\" to Workspace".to_owned()));
+    assert!(sentences.contains(&"Removed Part \"Wheel\" from World/Car".to_owned()));
+    assert!(sentences.contains(&"Added PointLight \"Lamp\" to World".to_owned()));
     assert!(sentences.contains(&"Added asset assets/images/sky.png".to_owned()));
     // Nothing else: the Wall, the first Wheel and Lighting didn't change,
     // nor did the stylesheet.
@@ -269,8 +269,8 @@ fn the_change_view_names_a_moved_part_and_an_edited_script() {
 
     // The oldest version: everything in it is new.
     let oldest = version_changes(&folder, &first).unwrap().sentences();
-    assert!(oldest.contains(&"Added Part \"Block\" to Workspace".to_owned()));
-    assert!(oldest.contains(&"Added Part \"Wheel\" to Workspace/Car".to_owned()));
+    assert!(oldest.contains(&"Added Part \"Block\" to World".to_owned()));
+    assert!(oldest.contains(&"Added Part \"Wheel\" to World/Car".to_owned()));
     assert!(oldest.contains(&"Changed Lighting: ClockTime".to_owned()));
     assert!(oldest.contains(&"Added scripts/door.server.lua".to_owned()));
     assert!(oldest.contains(&"Added asset assets/images/logo.png".to_owned()));
@@ -283,16 +283,16 @@ fn instance_sentences_name_what_changed() {
         change: Change::Changed,
         class: "Part".into(),
         name: "Door".into(),
-        parent: "Workspace/House".into(),
+        parent: "World/House".into(),
         properties: properties.iter().map(|p| (*p).to_owned()).collect(),
     };
     assert_eq!(
         change(&["Orientation", "Position"]).describe(),
-        "Moved Part \"Door\" in Workspace/House"
+        "Moved Part \"Door\" in World/House"
     );
     assert_eq!(
         change(&["Size"]).describe(),
-        "Resized Part \"Door\" in Workspace/House"
+        "Resized Part \"Door\" in World/House"
     );
     assert_eq!(
         change(&[
@@ -304,7 +304,7 @@ fn instance_sentences_name_what_changed() {
             "tags"
         ])
         .describe(),
-        "Changed Part \"Door\" in Workspace/House: Color, Material, Position, Size and 2 more"
+        "Changed Part \"Door\" in World/House: Color, Material, Position, Size and 2 more"
     );
 }
 

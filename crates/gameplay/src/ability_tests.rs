@@ -163,8 +163,8 @@ fn fireball(game: &mut Game) -> InstanceId {
         &mut game.world,
         &mut game.runtime,
         r#"
-workspace.Character.Fireball.Activated:Connect(function()
-    workspace.Target.Health:TakeDamage(25)
+world.Character.Fireball.Activated:Connect(function()
+    world.Target.Health:TakeDamage(25)
 end)
 "#,
     );
@@ -246,12 +246,12 @@ fn can_activate_says_why_not_and_events_fire_with_cooldown_changes() {
         &mut game.world,
         &mut game.runtime,
         r#"
-local fireball = workspace.Character.Fireball
+local fireball = world.Character.Fireball
 fireball.Activated:Connect(function(player) print("activated", player and player.Name or "nil") end)
 fireball.Ended:Connect(function(cancelled) print("ended", cancelled) end)
 fireball.CooldownChanged:Connect(function(left) print("cooldown", left) end)
 print(fireball:CanActivate())
-print(fireball:Activate(), workspace.Character:HasTag("Casting"), fireball.Active)
+print(fireball:Activate(), world.Character:HasTag("Casting"), fireball.Active)
 print(fireball:CanActivate())
 print(pcall(function() fireball.CooldownLeft = 0 end))
 "#,
@@ -279,7 +279,7 @@ print(pcall(function() fireball.CooldownLeft = 0 end))
     start(
         &mut game.world,
         &mut game.runtime,
-        "workspace.Character.Fireball:Cancel()",
+        "world.Character.Fireball:Cancel()",
     );
     game.runtime.fire_changes(&mut game.world);
     assert_eq!(
@@ -297,7 +297,7 @@ fn a_local_script_asks_the_server_which_activates_for_its_player() {
         &mut game.world,
         &mut game.runtime,
         r#"
-local fireball = workspace.Character.Fireball
+local fireball = world.Character.Fireball
 print("asked", fireball:Activate())
 "#,
     );
@@ -337,8 +337,8 @@ fn a_ten_second_poison_damages_every_second_stacks_to_three_and_stops_once_remov
         &mut game.world,
         &mut game.runtime,
         r#"
-local poison = game.ReplicatedStorage.Poison
-local target = workspace.Target
+local poison = game.SharedStorage.Poison
+local target = world.Target
 local applied
 for _ = 1, 4 do
     applied = target:ApplyEffect(poison)
@@ -376,7 +376,7 @@ print(applied.Stacks, applied.Parent.Name, target:HasTag("Poisoned"), #target:Ge
     start(
         &mut game.world,
         &mut game.runtime,
-        "workspace.Target:ApplyEffect(game.ReplicatedStorage.Poison)",
+        "world.Target:ApplyEffect(game.SharedStorage.Poison)",
     );
     game.seconds(5.0);
     let time_left = number(
@@ -413,10 +413,10 @@ local function effect(name, attribute, operation, amount, duration)
     e.Operation = operation
     e.Amount = amount
     e.Duration = duration
-    e.Parent = game.ReplicatedStorage
+    e.Parent = game.SharedStorage
     return e
 end
-local target = workspace.Target
+local target = world.Target
 local tough = target:ApplyEffect(effect("Tough", "MaxHealth", Enum.EffectOperation.Add, 50, -1))
 local haste = target:ApplyEffect(effect("Haste", "WalkSpeed", Enum.EffectOperation.Multiply, 1.5, 4))
 target:SetAttribute("Gold", 5)

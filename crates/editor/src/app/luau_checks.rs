@@ -540,8 +540,8 @@ mod tests {
             .sourcemap
             .children
             .iter()
-            .find(|child| child.name == "ReplicatedStorage")
-            .expect("ReplicatedStorage leads to modules");
+            .find(|child| child.name == "SharedStorage")
+            .expect("SharedStorage leads to modules");
         assert!(storage.children.iter().any(|module| {
             module.name == "Builder"
                 && module.class_name == "ModuleScript"

@@ -65,7 +65,7 @@ fn explorer_starts_with_game_and_workspace_open() {
     assert_eq!(rows[0].name, "Game");
     assert_eq!(rows[0].class, ClassName::DataModel);
     assert!(rows[0].expanded);
-    assert_eq!(rows[1].name, "Workspace");
+    assert_eq!(rows[1].name, "World");
     assert_eq!(rows[1].depth, 1);
     assert!(rows[1].expanded);
     // Every part in the Workspace is listed right under it.
@@ -85,13 +85,13 @@ fn explorer_starts_with_game_and_workspace_open() {
         [
             "Players",
             "Lighting",
-            "ReplicatedStorage",
-            "ServerScriptService",
+            "SharedStorage",
+            "ServerScripts",
             "ServerStorage",
-            "StarterPlayer",
+            "PlayerSetup",
             "Teams",
             "SoundService",
-            "TextChatService",
+            "ChatService",
             "DataLayerService"
         ]
     );
@@ -158,18 +158,18 @@ fn closing_a_branch_hides_everything_inside_it_and_reopening_restores_it() {
     explorer.toggle(car);
     let open = [
         "Game",
-        "  Workspace",
+        "  World",
         "    Car",
         "      Wheel",
         "  Players",
         "  Lighting",
-        "  ReplicatedStorage",
-        "  ServerScriptService",
+        "  SharedStorage",
+        "  ServerScripts",
         "  ServerStorage",
-        "  StarterPlayer",
+        "  PlayerSetup",
         "  Teams",
         "  SoundService",
-        "  TextChatService",
+        "  ChatService",
         "  DataLayerService",
     ];
     assert_eq!(outline(&explorer, &world), open);
@@ -431,7 +431,7 @@ fn the_filter_shows_what_matches_and_the_branches_above_it() {
     explorer.filter = " frontwheel ".to_owned();
     assert_eq!(
         outline(&explorer, &world),
-        ["Game", "  Workspace", "    Car", "      Front Wheel"].map(str::to_owned)
+        ["Game", "  World", "    Car", "      Front Wheel"].map(str::to_owned)
     );
     // Only the match is drawn bright; the branches above it are dimmed.
     let bright: Vec<bool> = explorer
@@ -677,10 +677,7 @@ fn double_clicking_a_row_asks_to_open_what_has_somewhere_to_open() {
         .filter_map(|output| output.open)
         .collect();
     assert!(opened.is_empty());
-    assert!(
-        outline(&explorer, &world).len() < rows,
-        "the Workspace closed"
-    );
+    assert!(outline(&explorer, &world).len() < rows, "the World closed");
 }
 
 #[test]
@@ -704,19 +701,19 @@ fn a_quick_filter_shows_only_its_kind_and_narrows_the_text_filter() {
     assert!(explorer.filtering());
     assert_eq!(
         outline(&explorer, &world),
-        ["Game", "  Workspace", "    Car", "      Drive"].map(str::to_owned)
+        ["Game", "  World", "    Car", "      Drive"].map(str::to_owned)
     );
     explorer.kind = Some(KindFilter::Ui);
     assert_eq!(
         outline(&explorer, &world),
-        ["Game", "  Workspace", "    Hud", "      Speed"].map(str::to_owned)
+        ["Game", "  World", "    Hud", "      Speed"].map(str::to_owned)
     );
     // With text too, only what matches both.
     explorer.kind = Some(KindFilter::Parts);
     explorer.filter = "door".to_owned();
     assert_eq!(
         outline(&explorer, &world),
-        ["Game", "  Workspace", "    Car", "      Door"].map(str::to_owned)
+        ["Game", "  World", "    Car", "      Door"].map(str::to_owned)
     );
     explorer.filter.clear();
     explorer.kind = None;

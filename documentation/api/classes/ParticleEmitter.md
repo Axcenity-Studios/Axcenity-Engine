@@ -100,7 +100,7 @@ How quickly particles slow down: 0 never, higher sooner.
 ParticleEmitter.WindAffectsDrag: boolean
 ```
 
-If true, Drag slows particles toward workspace.GlobalWind instead of to a stop, so the wind carries them. Needs a Drag above 0.
+If true, Drag slows particles toward world.GlobalWind instead of to a stop, so the wind carries them. Needs a Drag above 0.
 
 #### Size
 
@@ -377,6 +377,6 @@ ParticleEmitter:Emit(count: number): ()
 Gives off this many particles at once (up to 1000), even while Enabled is false, such as a burst of sparks when something breaks.
 
 ```lua
-workspace.Fireworks.ParticleEmitter:Emit(50)
+world.Fireworks.ParticleEmitter:Emit(50)
 ```
 

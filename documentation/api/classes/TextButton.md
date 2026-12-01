@@ -250,7 +250,7 @@ Fires when the player clicks or taps this button. The handler gets no arguments;
 
 ```lua
 -- In a LocalScript
-local menu = workspace.MainMenu
+local menu = world.MainMenu
 menu.Buttons.Play.Activated:Connect(function()
 	menu.Enabled = false
 end)

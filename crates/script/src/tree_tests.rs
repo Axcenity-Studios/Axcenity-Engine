@@ -78,13 +78,13 @@ fn a_cloned_model_runs_its_script_and_destroying_it_stops_the_script() {
         &mut runtime,
         &mut world,
         r#"
-        local copy = workspace.Coin:Clone()
+        local copy = world.Coin:Clone()
         print("parent", copy.Parent)
         copy.Name = "Copy"
         copy.Destroying:Connect(function()
             print("destroying " .. copy.Name)
         end)
-        copy.Parent = workspace
+        copy.Parent = world
         task.wait(2.5)
         copy:Destroy()
         copy:Destroy() -- twice is harmless
@@ -131,19 +131,16 @@ fn a_cloned_script_waits_until_it_is_somewhere_scripts_run() {
         &mut runtime,
         &mut world,
         r#"
-        local copy = game.ReplicatedStorage.Template:Clone()
+        local copy = game.SharedStorage.Template:Clone()
         copy.Name = "Held"
-        copy.Parent = game.ReplicatedStorage
+        copy.Parent = game.SharedStorage
         task.wait(1)
-        copy.Parent = workspace
+        copy.Parent = world
         "#,
     );
-    assert_eq!(
-        lines(&mut runtime),
-        ["hello from ReplicatedStorage.Template"]
-    );
+    assert_eq!(lines(&mut runtime), ["hello from SharedStorage.Template"]);
     step(&mut runtime, &mut world, 1.0, 1);
-    assert_eq!(lines(&mut runtime), ["hello from Workspace.Held"]);
+    assert_eq!(lines(&mut runtime), ["hello from World.Held"]);
 }
 
 /// Adds a Script inside `parent` whose code is in `objects/Coin/Spin.server.lua`
@@ -188,10 +185,7 @@ fn scripts_inside_objects_run_per_copy_and_templates_wait_until_placed() {
         start_object_script(&mut runtime, &mut world, coin, code);
     }
     // The template in ServerStorage doesn't run.
-    assert_eq!(
-        lines(&mut runtime),
-        ["spin Workspace.A", "spin Workspace.B"]
-    );
+    assert_eq!(lines(&mut runtime), ["spin World.A", "spin World.B"]);
 
     start(
         &mut runtime,
@@ -199,15 +193,15 @@ fn scripts_inside_objects_run_per_copy_and_templates_wait_until_placed() {
         r#"
         local copy = game.ServerStorage.Template:Clone()
         copy.Name = "C"
-        copy.Parent = workspace
+        copy.Parent = world
         task.wait(1)
-        game.ServerStorage.Template.Parent = workspace
+        game.ServerStorage.Template.Parent = world
         "#,
     );
-    assert_eq!(lines(&mut runtime), ["spin Workspace.C"]);
+    assert_eq!(lines(&mut runtime), ["spin World.C"]);
     // Moved where scripts run, the template itself starts.
     step(&mut runtime, &mut world, 1.0, 1);
-    assert_eq!(lines(&mut runtime), ["spin Workspace.Template"]);
+    assert_eq!(lines(&mut runtime), ["spin World.Template"]);
 }
 
 #[test]
@@ -218,7 +212,7 @@ fn a_script_that_destroys_itself_stops_after_its_current_run() {
         &mut runtime,
         &mut world,
         r#"
-        workspace.ChildAdded:Connect(function() print("never: handler") end)
+        world.ChildAdded:Connect(function() print("never: handler") end)
         script:Destroy()
         print("still running")
         task.wait(1)
@@ -242,18 +236,18 @@ fn wait_for_child_returns_a_late_child_and_nil_after_its_timeout() {
         task.delay(2, function()
             local part = Instance.new("Part")
             part.Name = "Late"
-            part.Parent = workspace
+            part.Parent = world
         end)
-        local found = workspace:WaitForChild("Late")
+        local found = world:WaitForChild("Late")
         print("found " .. found:GetFullName())
-        local missing = workspace:WaitForChild("Never", 1)
+        local missing = world:WaitForChild("Never", 1)
         print("missing", missing)
         "#,
     );
     step(&mut runtime, &mut world, 0.5, 3);
     assert!(lines(&mut runtime).is_empty());
     step(&mut runtime, &mut world, 0.5, 2);
-    assert_eq!(lines(&mut runtime), ["found Workspace.Late"]);
+    assert_eq!(lines(&mut runtime), ["found World.Late"]);
     step(&mut runtime, &mut world, 0.5, 1);
     assert!(lines(&mut runtime).is_empty());
     step(&mut runtime, &mut world, 0.5, 1);
@@ -269,9 +263,9 @@ fn wait_for_child_without_a_timeout_warns_once_after_five_seconds() {
         &mut runtime,
         &mut world,
         r#"
-        local ok, err = pcall(function() return workspace:WaitForChild(5) end)
+        local ok, err = pcall(function() return world:WaitForChild(5) end)
         print(err)
-        workspace:WaitForChild("Ghost")
+        world:WaitForChild("Ghost")
         "#,
     );
     assert_eq!(
@@ -286,7 +280,7 @@ fn wait_for_child_without_a_timeout_warns_once_after_five_seconds() {
     assert_eq!(
         lines(&mut runtime),
         [
-            "warning: WaitForChild has waited 5 seconds for \"Ghost\" in Workspace, and keeps \
+            "warning: WaitForChild has waited 5 seconds for \"Ghost\" in World, and keeps \
              waiting. Give it a timeout to stop, such as WaitForChild(\"Ghost\", 10)."
         ]
     );
@@ -328,12 +322,12 @@ fn a_destroyed_instance_has_its_parent_locked_and_services_cant_be_destroyed() {
         &mut world,
         r#"
         local part = Instance.new("Part")
-        part.Parent = workspace
+        part.Parent = world
         part:Destroy()
-        print(pcall(function() part.Parent = workspace end))
-        print(pcall(function() workspace:Destroy() end))
-        print(pcall(function() workspace:Clone() end))
-        print(pcall(function() workspace.Block.Parent = part end))
+        print(pcall(function() part.Parent = world end))
+        print(pcall(function() world:Destroy() end))
+        print(pcall(function() world:Clone() end))
+        print(pcall(function() world.Block.Parent = part end))
         "#,
     );
     let prefix = "false\tscripts/main.server.lua";
@@ -343,8 +337,8 @@ fn a_destroyed_instance_has_its_parent_locked_and_services_cant_be_destroyed() {
             format!(
                 "{prefix}:5: can't set Parent: this Instance has been destroyed, so its Parent is locked"
             ),
-            format!("{prefix}:6: Workspace is a service, so it can't be destroyed"),
-            format!("{prefix}:7: Workspace is a service, so it can't be cloned"),
+            format!("{prefix}:6: World is a service, so it can't be destroyed"),
+            format!("{prefix}:7: World is a service, so it can't be cloned"),
             format!("{prefix}:8: can't set Parent: the new Parent has been destroyed"),
         ]
     );
@@ -368,17 +362,17 @@ fn finding_and_listing_instances() {
         local knob = Instance.new("Part")
         knob.Name = "Knob"
         knob.Parent = door
-        house.Parent = workspace
+        house.Parent = world
 
         print(#house:GetChildren(), #house:GetDescendants(), house:GetDescendants()[2] == knob)
         print(house:FindFirstChildOfClass("MeshPart"), house:FindFirstChildOfClass("Part"))
         print(house:FindFirstChildWhichIsA("BasePart"), house:FindFirstChildWhichIsA("Part", true))
         print(knob:FindFirstAncestor("House"), knob:FindFirstAncestorOfClass("Model"))
-        print(knob:FindFirstAncestorWhichIsA("BasePart"), knob:FindFirstAncestorOfClass("Workspace"))
-        print(knob:IsDescendantOf(workspace), workspace:IsAncestorOf(knob), knob:IsAncestorOf(house))
+        print(knob:FindFirstAncestorWhichIsA("BasePart"), knob:FindFirstAncestorOfClass("World"))
+        print(knob:IsDescendantOf(world), world:IsAncestorOf(knob), knob:IsAncestorOf(house))
         print(knob:GetFullName())
         house:ClearAllChildren()
-        print(#house:GetChildren(), #workspace:GetChildren())
+        print(#house:GetChildren(), #world:GetChildren())
         "#,
     );
     assert_eq!(
@@ -388,9 +382,9 @@ fn finding_and_listing_instances() {
             "Door\tnil",
             "Door\tKnob",
             "House\tHouse",
-            "Door\tWorkspace",
+            "Door\tWorld",
             "true\ttrue\tfalse",
-            "Workspace.House.Door.Knob",
+            "World.House.Door.Knob",
             "0\t1",
         ]
     );
@@ -405,9 +399,9 @@ fn tree_events_fire_for_descendants_and_ancestry() {
         &mut world,
         r#"
         local folder = Instance.new("Folder")
-        folder.Parent = workspace
-        workspace.DescendantAdded:Connect(function(d) print("added", d.Name) end)
-        workspace.DescendantRemoving:Connect(function(d) print("removing", d.Name) end)
+        folder.Parent = world
+        world.DescendantAdded:Connect(function(d) print("added", d.Name) end)
+        world.DescendantRemoving:Connect(function(d) print("removing", d.Name) end)
 
         local box = Instance.new("Model")
         box.Name = "Box"
@@ -423,7 +417,7 @@ fn tree_events_fire_for_descendants_and_ancestry() {
         task.wait()
         box.Parent = nil
         task.wait()
-        box.Parent = workspace
+        box.Parent = world
         task.wait()
         box:Destroy()
         "#,
@@ -440,7 +434,7 @@ fn tree_events_fire_for_descendants_and_ancestry() {
             "ancestry\tBox\tnil",
             "added\tBox",
             "added\tLid",
-            "ancestry\tBox\tWorkspace",
+            "ancestry\tBox\tWorld",
             "destroying\tLid",
             "removing\tBox",
             "removing\tLid",
@@ -468,8 +462,8 @@ fn a_cloned_module_can_be_required_at_once() {
         &mut runtime,
         &mut world,
         r#"
-        local copy = game.ReplicatedStorage.Config:Clone()
-        print(require(copy).speed, require(copy) ~= require(game.ReplicatedStorage.Config))
+        local copy = game.SharedStorage.Config:Clone()
+        print(require(copy).speed, require(copy) ~= require(game.SharedStorage.Config))
         "#,
     );
     assert_eq!(lines(&mut runtime), ["4\ttrue"]);

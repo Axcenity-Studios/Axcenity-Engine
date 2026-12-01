@@ -119,7 +119,7 @@ fn parent_links_both_ways() {
     assert_eq!(world.get(part).unwrap().parent(), Some(workspace));
     assert_eq!(world.get(workspace).unwrap().children(), &[part]);
     assert_eq!(world.find_first_child(workspace, "Block"), Some(part));
-    assert_eq!(world.full_name(part).as_deref(), Some("Workspace.Block"));
+    assert_eq!(world.full_name(part).as_deref(), Some("World.Block"));
 }
 
 #[test]

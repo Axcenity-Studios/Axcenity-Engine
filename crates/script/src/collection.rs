@@ -179,7 +179,7 @@ impl UserData for LuaCollectionService {
                 event: Event::TagRemoved(events::name_id(lua, &tag)),
             })
         });
-        methods.add_meta_method(MetaMethod::ToString, |_, _, ()| Ok("CollectionService"));
+        methods.add_meta_method(MetaMethod::ToString, |_, _, ()| Ok("TagService"));
     }
 }
 
