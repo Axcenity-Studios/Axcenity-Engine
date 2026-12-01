@@ -421,12 +421,7 @@ impl EditorApp {
             self.layer_view = crate::layers::LayerView::load(&project.folder);
         }
         self.layer_sets = Default::default();
-        *self.animation = AnimationStudio::default();
-        self.behavior = BehaviorTreeStudio::default();
-        self.dialogues = crate::dialogue_editor::DialogueStudio::default();
-        self.data_tables = DataTableStudio::default();
-        self.materials = Default::default();
-        *self.tree_studio = Default::default();
+        self.close_studio_documents();
         self.asset_check.clear();
         self.advisor.clear();
         self.replace_world(project.world);
@@ -1411,7 +1406,7 @@ impl EditorApp {
     pub(super) fn finish_closing_project(&mut self) {
         // Saved or let go by now: nothing to recover.
         self.autorecover_done();
-        *self.animation = AnimationStudio::default();
+        self.close_studio_documents();
         self.layer_view = Default::default();
         self.asset_check.clear();
         self.advisor.clear();
