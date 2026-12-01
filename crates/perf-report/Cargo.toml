@@ -7,7 +7,7 @@ license.workspace = true
 authors.workspace = true
 
 [dependencies]
-axcenity-core.workspace = true
+axcenity-bench.workspace = true
 axcenity-release.workspace = true
 chrono.workspace = true
 memory-stats.workspace = true
