@@ -40,7 +40,7 @@ Every `Finding` has a `Basis`. **Measured** findings come from a measurement on 
 
 ## The Play watcher
 
-`PlayWatch::start` takes the game's unanchored BaseParts in the Workspace, groups them into assemblies with `physics::assembly`, and leaves out what something could move later without this test showing it: characters (a Model with a Humanoid or a character controller), Tools, seats, parts out of the world, parts with a script, mover, joint, ProximityPrompt or ClickDetector inside, parts a joint or mover holds through an Attachment, parts of a weld that can break or is off, and assemblies welded to a part that isn't watched. Each frame it looks at a sixtieth of the parts (each about once a second), skipping a part whose `Instance::motion_revision` hasn't changed; `finish` looks at all of them once more. A part 0.05 units or 1° from where it started has moved; a destroyed one counts as moved.
+`PlayWatch::start` takes the game's unanchored BaseParts in the Workspace, groups them into assemblies with `physics::assembly`, and leaves out what something could move later without this test showing it: characters (a Model with an Avatar or a character controller), Tools, seats, parts out of the world, parts with a script, mover, joint, InteractPrompt or Clickable inside, parts a joint or mover holds through an Attachment, parts of a weld that can break or is off, and assemblies welded to a part that isn't watched. Each frame it looks at a sixtieth of the parts (each about once a second), skipping a part whose `Instance::motion_revision` hasn't changed; `finish` looks at all of them once more. A part 0.05 units or 1° from where it started has moved; a destroyed one counts as moved.
 
 ## Fixes
 

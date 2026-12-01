@@ -35,7 +35,7 @@ use rustls::{
 };
 use serde::{Deserialize, Serialize};
 
-use crate::handshake::{Admission, GameInfo, Message, admit, password_matches};
+use crate::handshake::{Admission, GameInfo, Message, admit, check_bounds, password_matches};
 use crate::identity::{self, PlayerKey};
 
 /// How long a connect token may wait before it's used.
@@ -496,7 +496,10 @@ impl Issuer {
                 "Too many wrong passwords from your address: wait a minute.".to_owned(),
             );
         }
-        if let Err(refusal) = admit(Some(&hello), &admission) {
+        // Its password within bounds (EA07-7); its size the token port
+        // already bounds (`MOST_BYTES`).
+        let admitted = check_bounds(Some(&hello), 0).and_then(|()| admit(Some(&hello), &admission));
+        if let Err(refusal) = admitted {
             if !password_matches(admission.password, request.password.as_deref()) {
                 self.wrong.add(from, now);
             }
