@@ -187,6 +187,17 @@ fn encode(file: &ImportFile) -> Vec<u8> {
     text.into_bytes()
 }
 
+/// A sidecar's bytes with a new ID in place of its own, keeping the rest
+/// of it, and the old and new IDs: for a copy of a file brought in beside
+/// the project's own (a package's Keep both), which mustn't share its ID.
+/// `None` when `bytes` isn't a sidecar.
+pub fn renew_import_file(bytes: &[u8]) -> Option<(AssetId, AssetId, Vec<u8>)> {
+    let mut file: ImportFile = serde_json::from_slice(bytes).ok()?;
+    let old = file.uid;
+    file.uid = AssetId::new();
+    Some((old, file.uid, encode(&file)))
+}
+
 fn read_import_file(project: &Path, relative: &str) -> Option<ImportFile> {
     #[cfg(test)]
     SIDECAR_READS.with(|reads| reads.set(reads.get() + 1));
