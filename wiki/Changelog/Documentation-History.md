@@ -14,6 +14,7 @@ Every change to this wiki, newest first: one line each. Keep the five newest als
 |---|---|---|---|
 | 2026-12-01 | Engine-Systems/Networking | `axcenity-server --emulate`: latency, jitter and loss on the UDP socket for real-process runs (EA07-10) | Claude |
 | 2026-12-01 | Engine-Systems/Networking | Server console `kick` and `say`; systemd and Docker samples in `packaging/server/` (EA07-12) | Claude |
+| 2026-12-01 | Reference/File-Formats | `releases/formats.toml` tracks 23 formats, each pinned by a test beside its constant (EA01-9) | Claude |
 | 2026-12-01 | Engine-Systems/Networking | `axcenity-server --log-format json`: one JSON object a line with time, level, source and join/leave/kick/flag/refusal events by player (EA07-12) | Claude |
 | 2026-12-01 | Engine-Systems/Networking | `axcenity-server --health` answers `GET /health` with players, frame p99, tick rate and uptime (EA07-12) | Claude |
 | 2026-12-01 | Engine-Systems/Networking | The dedicated server stops cleanly on SIGTERM, Ctrl+C or `quit`: players are told "The server is shutting down.", their data is saved and the port mapping removed; console `status` and `players` (EA07-12) | Claude |
