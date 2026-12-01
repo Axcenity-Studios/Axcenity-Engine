@@ -548,7 +548,7 @@ fn a_fade_through_covers_the_screen_at_the_cut_like_two_fades() {
         Value::Number(0.5)
     );
     assert_eq!(
-        property(&world, "World/Cutscene/Fade", "BackgroundColor3"),
+        property(&world, "World/Cutscene/Fade", "BackgroundColor"),
         Value::Color3(Color3::new(1.0, 1.0, 1.0))
     );
     // The cut itself is still at its time, behind the cover.
