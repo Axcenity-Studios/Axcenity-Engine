@@ -909,6 +909,71 @@ Frames a second, median of three runs, 1% low in brackets.
 - **Video memory at 2160p**: Axcenity 3.5 GB, Unity 5.6 GB, Unreal 3.4 GB at 100% (2.8 GB at the default); at 720p Axcenity 2.8 to 2.9 GB, Unity 3.5 GB, Unreal 2.3 GB.
 - The full tables (GPU ms, CPU, video memory, RAM and passes) are on the owner's desktop: `target/r1-collect.md`, `target/three-2160-collect.md` and `target/three-1440-matched-collect.md`.
 
+## Ray tracing against Unreal 5.9, and the three engines again (2026-12-01)
+
+The owner asked for a whole-engine benchmark pass against the other engines, then a ray traced comparison with Unreal on identical scenes (Unity traces no rays on Linux). Same machine and method as 2026-11-29: the RX 9070 XT on Fedora (RADV 26.2.7), pinned to CPUs 0-7 and 16-23, three runs each, the engines taking turns, exact sizes through headless mutter virtual monitors. Axcenity at `52f3fe0` (main c35022b1 plus this harness).
+
+**Unreal's ray traced build.** `unreal/setup.sh rt` builds a second project (`Desert Homestead UE RT`) with `Config/RayTracing.ini` merged in (`merge_ini.py`). It turns on ray tracing, the path tracer and mesh distance fields, and makes the read-only `r.RayTracing.AmbientOcclusion.Supported=1` true. The import, given `-HomesteadRayTracing`, keeps distance fields and Lumen cards for the parts. `HomesteadBench` takes `-hs-cvars=name=value;...`, and its JSON reports every cvar asked for as the engine read it back, `null` for one 5.9 doesn't have, and a `missing` list (a Shipping build writes no log). Its `-hs-set` keys: `gi`, `refl`, `rtspp` (the sun's samples a pixel), `sunangle`, `rtao` (the post-process volume's RTAO, radius 1.5 studs) and `pathtrace` (the path tracer's samples).
+
+What Unreal 5.9 really does, from its source:
+- RTAO is deprecated. It needs the read-only switch above, the post-process volume's RayTracingAO with an intensity, and the full RT pipeline, and never runs under Lumen GI.
+- Lumen's hardware rays are one switch, `r.Lumen.HardwareRayTracing`, with `LightingMode` 0 (surface cache), 1 (hit lighting for GI and reflections) or 2 (reflections only). The per-feature cvars older docs name don't exist.
+- Distance-field AO and shadows turn on by themselves once distance fields exist. The ray traced configs turn them off (`r.DistanceFieldAO=0;r.DistanceFieldShadowing=0`), which took the RT build's raster from 125 to 139 at 1080p.
+
+`run.py --rt <config> --engine pair` runs both. Both reach 800 studs (28,000 cm).
+
+| Config | Axcenity (`benchmarks/features/`) | Unreal |
+|---|---|---|
+| raster | `owner-ultra.json` | the RT build, no ray traced pass |
+| shadows | `owner-rt-shadows.json` (4 rays a pixel) | `r.RayTracing.Shadows=1`, `rtspp=4` |
+| shadows-ao | `owner-rt-shadows-ao.json` | and `rtao=2` |
+| reflections | `owner-rt-all.json` | and Lumen hardware reflections (`LightingMode=2`, up to roughness 0.5) |
+| full | `owner-rt-full.json` (and ray traced GI) | Lumen hardware GI and reflections, hardware short-range AO |
+| software-gi | `owner-sw-gi.json` (GI traced in software, no ray queries) | Lumen software GI and reflections |
+
+### Rasterized, all three
+
+Frames a second, median of three runs (P1, `target/rtvu/p1-*.md` on the owner's desktop). Unreal is the 100% build.
+
+| View | Axcenity 1440 | Unity 1440 | Unreal 1440 |
+|---|---|---|---|
+| hero | 124.8 | 163.6 | 130.3 |
+| mailbox | 124.2 | 161.9 | 139.5 |
+| porch | 164 | 166 | 145 |
+| truck | 151 | 159 | 126 |
+| windmill | 183 | 178 | 120 |
+| crane | 129 | 171 | 124 |
+| tour | 142 | 152 | 131 |
+
+At 2160p the hero is 75 / 83 / 78 and the windmill 125 / 90 / 74. At 720p the hero is 205 / 326 / 193.
+
+Unity and Unreal match 2026-11-29. Axcenity is 12 to 14% slower, and that is the engine: e50f0afc, built and run the same day, gave the hero 143.3. Of the hero's 1.00 ms more GPU time:
+- the camera reflection probe (RP5): 0.39 to 0.44 ms, every frame. Resting it while the camera is still is PR #579.
+- RP1 grounding: 0.20 ms.
+- RP6 aerial perspective: 0.17 ms.
+- About 0.22 ms in the scene pass, not yet split (RP3's specular occlusion or RP4's anti-tiling).
+
+### Ray traced, Axcenity and Unreal
+
+2560 × 1440, three runs each (P2, `target/rtvu/p2-<config>.md`). GPU ms a frame, the mean of the five still views (hero, mailbox, porch, windmill, crane), and the tour's frames a second with its 1% low:
+
+| Config | Axcenity GPU ms | Unreal GPU ms | Axcenity tour | Unreal tour |
+|---|---|---|---|---|
+| raster | 6.90 | 7.26 | 141.6 (103) | 129.9 (101) |
+| shadows | 7.49 | 13.35 | 112.3 (55) | 74.4 (60) |
+| shadows-ao | 9.10 | 16.49 | 95.5 (52) | 60.2 (51) |
+| reflections | 9.09 | 17.69 | 95.7 (64) | 56.4 (48) |
+| full | 9.62 | 18.00 | 91.2 (62) | 55.3 (47) |
+| software-gi | 9.50 | 9.17 | 102.2 (59) | 103.9 (79) |
+
+- **With anything traced, Axcenity runs at 1.6 to 2.1 times Unreal's frame rate.** Unreal's ray traced sun shadows add 5 to 7 ms (Axcenity's 0.3 to 1.4: traced shadows let it draw lighter shadow maps). RTAO adds about 3 ms in Unreal and 1 to 2 in Axcenity. Lumen's hit-lit reflections add 1.2 ms (Axcenity's about 0), and changed only 0.6% of the 1080p hero's pixels. Lumen's hardware GI adds about 0.3 ms, Axcenity's 0.4 to 0.5.
+- **With nothing traced, Unreal's ray traced build costs nothing**: hero 129.6 against the plain build's 130.4.
+- **Software GI is where Unreal is ahead.** Lumen's costs 1.9 ms over raster with still-view 1% lows of 95 to 102. Axcenity's costs 2.6 on average (3.9 at hero, mailbox and porch), and its still-view 1% lows are 56 to 64. The per-frame timelines show the GI pass going 1.6 to 7.7 ms and back every 32 frames at the porch: one round of the camera's finest probe grid, taken in index order. PR #607 spreads each frame's probes over the grid.
+- **Axcenity's ray traced tour halves its 1% low** (103 to 52 to 64) while its median drops 20 to 35%. All six shadows and shadows-ao runs stall the frame thread in "Ray traced scene" on the same three frames: 105 to 123 ms, 51 to 64 ms and 32 to 40 ms, as new meshes come into the ray scene. That section's median is 1.87 ms. Which step stalls is still to be timed (`AXCENITY_RAY_STEP_TIMES`).
+- At the 1080p hero, turning ray tracing on took Axcenity's frame thread from 4.2 to about 6.3 ms.
+
+The implementation plan drawn from these runs (RV1 to RV16) is in the owner's report.
+
 ## What these numbers don't cover
 
 - One scene, one machine, one driver. A scene with many lights, characters or indoor views would exercise other parts of the engines.
