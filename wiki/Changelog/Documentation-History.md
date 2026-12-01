@@ -12,6 +12,7 @@ Every change to this wiki, newest first: one line each. Keep the five newest als
 
 | Date | Pages | Change | By |
 |---|---|---|---|
+| 2026-12-01 | Development/Testing-Strategy | `AXCENITY_REQUIRE_GPU=1` (set by the platform checks) makes GPU tests fail instead of skipping without an adapter (EA08-3) | Claude |
 | 2026-12-01 | ADR-0056, ADR-Index, Architecture/Platform-Support, Architecture/System-Dependencies, Architecture/Execution-Lifecycle | The player is a library each platform hosts (ADR-0056); suspend and resume, headset views and the small-GPU profile; the `platform` crate's edges; Milestone 20 superseded (AXP1-D to G) | Claude |
 | 2026-12-01 | Architecture/Execution-Lifecycle, Engine-Systems/Frame-Schedule, ADR-0052 | The player is a library, `run(Launch)`, with a thin desktop `main.rs`; a game from a folder, a file or bytes (AXP1-C) | Claude |
 | 2026-12-01 | Architecture/Platform-Support, Architecture/System-Inventory | The `platform` crate: data, cache and temp folders per OS, or as an Android or iOS host sets them (AXP1-B) | Claude |
