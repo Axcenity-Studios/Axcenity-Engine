@@ -15,7 +15,7 @@
     font-weight: bold;
 }
 
-TextButton {
+Button {
     background-color: #374151;
     color: #f9fafb;
     font-size: 20px;
@@ -23,11 +23,11 @@ TextButton {
     transition: all 0.12s ease;
 }
 
-TextButton:hover {
+Button:hover {
     background-color: #4b5563;
 }
 
-TextButton:focus {
+Button:focus {
     background-color: #2563eb;
     border: 2px solid #bfdbfe;
     transform: scale(1.03);

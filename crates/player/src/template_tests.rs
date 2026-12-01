@@ -330,7 +330,7 @@ fn player(world: &World, name: &str) -> InstanceId {
 
 /// `player`'s leaderboard value `stat`, where this device has it.
 fn stat(world: &World, player: InstanceId, stat: &str) -> Option<f64> {
-    let stats = world.find_first_child(player, "leaderstats")?;
+    let stats = world.find_first_child(player, "scoreboard")?;
     let value = world.find_first_child(stats, stat)?;
     world.get(value)?.property("Value")?.as_number()
 }
@@ -709,7 +709,7 @@ fn write_game_menu_shots() {
         }
         let player = world.get(world.players()).unwrap().children()[0];
         let stats = world.create(ClassName::Folder).unwrap();
-        world.set_name(stats, "leaderstats").unwrap();
+        world.set_name(stats, "scoreboard").unwrap();
         world.set_parent(stats, Some(player)).unwrap();
         for (name, value) in [("Coins", 120.0), ("Wins", 3.0)] {
             let stat = world.create(ClassName::IntValue).unwrap();
