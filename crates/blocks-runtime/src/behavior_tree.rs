@@ -33,6 +33,7 @@ pub fn behavior_tree_name(path: &str) -> &str {
         .unwrap_or(file)
 }
 
+/// A field typed as text: numbers are checked by `nav` when the tree loads.
 const fn number(name: &'static str, default: &'static str) -> FieldSpec {
     FieldSpec {
         name,
@@ -42,6 +43,8 @@ const fn number(name: &'static str, default: &'static str) -> FieldSpec {
 }
 
 const IN: PinSpec = PinSpec::exec("");
+/// A decorator's one child: the step it changes.
+const CHILD: PinSpec = PinSpec::exec("");
 /// A composite's children, tried in this order.
 const CHILDREN: &[PinSpec] = &[
     PinSpec::exec("1"),
@@ -140,6 +143,62 @@ pub const BEHAVIOR_NODES: &[NodeSpec] = &[
         category: "Actions",
         help: "Keeps running for this many seconds, then succeeds.",
         fields: &[number("Seconds", "1")],
+        inputs: &[IN],
+        outputs: &[],
+    },
+    NodeSpec {
+        kind: "inverter",
+        title: "Inverter",
+        category: "Decorators",
+        help: "Runs the step wired to it and turns its answer round: success becomes failure \
+               and failure success. Running stays running. Over a ? node it asks the \
+               opposite (Inverter, Sees Player? is \"doesn't see the player\").",
+        fields: &[],
+        inputs: &[IN],
+        outputs: &[CHILD],
+    },
+    NodeSpec {
+        kind: "cooldown",
+        title: "Cooldown",
+        category: "Decorators",
+        help: "Runs the step wired to it, then fails for this many seconds after that step \
+               finishes, without running it. Use it so an action (a shout, an attack) can't \
+               happen every frame.",
+        fields: &[number("Seconds", "2")],
+        inputs: &[IN],
+        outputs: &[CHILD],
+    },
+    NodeSpec {
+        kind: "repeat",
+        title: "Repeat",
+        category: "Decorators",
+        help: "Runs the step wired to it again each time it succeeds, Count times in all, \
+               then succeeds. Fails as soon as it fails. A Count of 0 repeats for as long as \
+               it keeps succeeding.",
+        fields: &[number("Count", "3")],
+        inputs: &[IN],
+        outputs: &[CHILD],
+    },
+    NodeSpec {
+        kind: "attribute_is",
+        title: "Attribute Is?",
+        category: "Conditions",
+        help: "Succeeds while the NavigationAgent has the attribute Name set to Value, and \
+               fails otherwise. Value is compared as written: true, false, a number or text. \
+               Scripts set attributes with SetAttribute, so this is how a script steers the \
+               tree.",
+        fields: &[number("Name", ""), number("Value", "true")],
+        inputs: &[IN],
+        outputs: &[],
+    },
+    NodeSpec {
+        kind: "set_attribute",
+        title: "Set Attribute",
+        category: "Actions",
+        help: "Sets the attribute Name on the NavigationAgent to Value (true, false, a number \
+               or text) and succeeds at once. Scripts see it with GetAttribute and \
+               GetAttributeChangedSignal.",
+        fields: &[number("Name", ""), number("Value", "true")],
         inputs: &[IN],
         outputs: &[],
     },

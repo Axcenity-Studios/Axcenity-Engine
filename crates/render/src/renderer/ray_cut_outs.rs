@@ -16,7 +16,9 @@
 //!   from its vertex and index buffers once, when its BLAS is built
 //!   (`ray_cut_out_uvs.wgsl`);
 //! - the texture's alpha, shrunk to [`ALPHA_SIZE`] texels a side on the CPU
-//!   from the base color texture, one layer of an array per texture.
+//!   from the base color texture, one layer of an array per texture. A
+//!   renderer whose frames are shown shrinks it on a thread of its own
+//!   (`texture_jobs.rs`) and traces the item solid until it's done.
 //!
 //! Items whose texture coordinates are tiled by their size (`uv_tile`) and
 //! cut-outs without a texture are traced as solid, as before.
@@ -25,6 +27,7 @@ use bytemuck::{Pod, Zeroable};
 use rustc_hash::FxHashMap;
 use wgpu::util::DeviceExt;
 
+use super::texture_jobs::TextureJobs;
 use super::{GpuMesh, MeshKey};
 use crate::draw_list::{DrawItem, Material};
 
@@ -88,6 +91,11 @@ pub(super) struct CutOuts {
     layers: Vec<Vec<u8>>,
     /// Each base color texture's layer, by its key.
     textures: FxHashMap<u64, u32>,
+    /// Alphas being shrunk away from the frame.
+    shrinking: TextureJobs<Vec<u8>>,
+    /// Whether new textures' alphas are shrunk away from the frame (a
+    /// renderer whose frames are shown), not in it.
+    pub(super) in_background: bool,
     pub(super) sampler: wgpu::Sampler,
     extract: wgpu::ComputePipeline,
     extract_layout: wgpu::BindGroupLayout,
@@ -159,6 +167,11 @@ impl CutOuts {
             alpha_capacity,
             layers: Vec::new(),
             textures: FxHashMap::default(),
+            shrinking: TextureJobs::new("ray traced cut-outs: alpha", |texture| {
+                let (width, height) = texture.size();
+                shrunk_alpha(texture.rgba(), width, height)
+            }),
+            in_background: false,
             sampler: device.create_sampler(&wgpu::SamplerDescriptor {
                 label: Some("ray traced cut-outs"),
                 address_mode_u: wgpu::AddressMode::Repeat,
@@ -238,48 +251,66 @@ impl CutOuts {
         pass.dispatch_workgroups((triangles * 3).div_ceil(64), 1, 1);
     }
 
+    /// Puts the alphas shrunk away from the frame since the last into the
+    /// array. Returns how many.
+    pub(super) fn take_shrunk(&mut self, device: &wgpu::Device, queue: &wgpu::Queue) -> usize {
+        let mut taken = 0;
+        for (key, alpha) in self.shrinking.done() {
+            if !self.textures.contains_key(&key) {
+                self.add_layer(device, queue, key, alpha);
+                taken += 1;
+            }
+        }
+        taken
+    }
+
+    /// How many textures' alphas are being shrunk away from the frame.
+    pub(super) fn shrinking(&self) -> usize {
+        self.shrinking.waiting()
+    }
+
     /// What a slot holding `item` (drawn with the mesh `key`, at `version`)
     /// tells the shaders: its holes, or nothing for an item traced as solid.
+    /// With it, whether the item waits for its texture's alpha (traced
+    /// solid meanwhile, [`CutOuts::in_background`]).
     pub(super) fn slot(
         &mut self,
         (device, queue): (&wgpu::Device, &wgpu::Queue),
         item: &DrawItem,
         key: MeshKey,
         version: u64,
-    ) -> CutOutRaw {
+    ) -> (CutOutRaw, bool) {
         let material = &item.material;
         let tiled = item.uv_tile.is_finite() && item.uv_tile > 0.0;
         let (Some(&first), Some(texture)) = (
             self.meshes.get(&(key, version)),
             material.base_color_texture.as_ref(),
         ) else {
-            return CutOutRaw::default();
+            return (CutOutRaw::default(), false);
         };
         if !has_holes(material) || tiled {
-            return CutOutRaw::default();
+            return (CutOutRaw::default(), false);
         }
         let layer = match self.textures.get(&texture.key()) {
             Some(&layer) => layer,
+            None if self.in_background || self.shrinking.waits_for(texture.key()) => {
+                self.shrinking.start(texture);
+                return (CutOutRaw::default(), true);
+            }
             None => {
                 let (width, height) = texture.size();
                 let alpha = shrunk_alpha(texture.rgba(), width, height);
-                let layer = self.layers.len() as u32;
-                if layer >= self.alpha_capacity {
-                    self.grow_alpha(device, queue, (layer + 1).next_power_of_two());
-                }
-                write_layer(queue, &self.alpha, layer, &alpha);
-                self.layers.push(alpha);
-                self.textures.insert(texture.key(), layer);
-                layer
+                self.add_layer(device, queue, texture.key(), alpha)
             }
         };
         let cutoff = material.alpha_cutoff.clamp(0.0, 1.0);
         let [ox, oy] = material.uv_offset;
-        CutOutRaw {
+        let raw = CutOutRaw {
             mesh: [first, layer + 1, cutoff.to_bits(), 0],
             uv_matrix: super::lighting::uv_matrix(material),
             uv_offset: [ox, oy, 0.0, 0.0],
-        }
+        };
+        (raw, false)
     }
 
     /// Writes `raw` (one a TLAS slot) if it changed, growing the buffer.
@@ -304,6 +335,24 @@ impl CutOuts {
             queue.write_buffer(&self.info, 0, bytemuck::cast_slice(&raw));
         }
         self.written = raw;
+    }
+
+    /// Gives the texture `key` the next layer, holding `alpha`.
+    fn add_layer(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        key: u64,
+        alpha: Vec<u8>,
+    ) -> u32 {
+        let layer = self.layers.len() as u32;
+        if layer >= self.alpha_capacity {
+            self.grow_alpha(device, queue, (layer + 1).next_power_of_two());
+        }
+        write_layer(queue, &self.alpha, layer, &alpha);
+        self.layers.push(alpha);
+        self.textures.insert(key, layer);
+        layer
     }
 
     /// Makes the alpha array `capacity` layers deep, with the layers so far.

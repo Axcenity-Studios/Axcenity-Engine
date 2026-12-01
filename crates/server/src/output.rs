@@ -1,0 +1,193 @@
+//! What the server prints, as text or (`--log-format json`, EA07-12) as one
+//! JSON object a line on standard output, for a log collector:
+//!
+//! ```json
+//! {"time":"2026-12-01T12:00:00.000Z","level":"info","source":"network","event":"join","player":"Ada","message":"Ada joined."}
+//! ```
+//!
+//! `level` is `info`, `warning` or `error`; `source` is `server`,
+//! `network`, `script` or `log` (libraries' logging, with its `target`). Network lines that are a join, leave, kick, flag
+//! or refusal carry `event`, and `player` and `reason` where they have
+//! them. Console replies stay plain text: someone typed for them.
+
+use std::sync::OnceLock;
+
+use serde_json::{Map, Value, json};
+
+static JSON: OnceLock<bool> = OnceLock::new();
+
+/// Sets the format once, before anything is printed.
+pub fn set_json(json: bool) {
+    let _ = JSON.set(json);
+}
+
+fn is_json() -> bool {
+    JSON.get().copied().unwrap_or(false)
+}
+
+/// The levels a line can have.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Level {
+    Info,
+    Warning,
+    Error,
+}
+
+impl Level {
+    fn as_str(self) -> &'static str {
+        match self {
+            Level::Info => "info",
+            Level::Warning => "warning",
+            Level::Error => "error",
+        }
+    }
+}
+
+/// One of the server's own lines.
+pub fn server(level: Level, message: &str) {
+    if is_json() {
+        println!("{}", line(level, "server", message, Map::new()));
+    } else {
+        match level {
+            Level::Info => println!("{message}"),
+            Level::Warning => eprintln!("warning: {message}"),
+            Level::Error => eprintln!("error: {message}"),
+        }
+    }
+}
+
+/// A script's `print`, warning or error, with its traceback.
+pub fn script(level: Level, message: &str, trace: &[String]) {
+    if is_json() {
+        let mut fields = Map::new();
+        if !trace.is_empty() {
+            fields.insert("trace".to_owned(), json!(trace));
+        }
+        println!("{}", line(level, "script", message, fields));
+        return;
+    }
+    match level {
+        Level::Info => println!("{message}"),
+        Level::Warning => eprintln!("warning: {message}"),
+        Level::Error => {
+            eprintln!("error: {message}");
+            for frame in trace {
+                eprintln!("    {frame}");
+            }
+        }
+    }
+}
+
+/// A line of the network's log (`Network::take_log`).
+pub fn network(text: &str) {
+    if is_json() {
+        println!("{}", network_json(text));
+    } else {
+        eprintln!("{text}");
+    }
+}
+
+/// A network log line as JSON: its level from a `warning: ` or `error: `
+/// start, and what happened in it.
+pub fn network_json(text: &str) -> Value {
+    let (level, message) = if let Some(rest) = text.strip_prefix("warning: ") {
+        (Level::Warning, rest)
+    } else if let Some(rest) = text.strip_prefix("error: ") {
+        (Level::Error, rest)
+    } else {
+        (Level::Info, text)
+    };
+    let mut fields = Map::new();
+    let mut put = |event: &str, player: Option<&str>, reason: Option<&str>| {
+        fields.insert("event".to_owned(), json!(event));
+        if let Some(player) = player {
+            fields.insert("player".to_owned(), json!(player));
+        }
+        if let Some(reason) = reason {
+            fields.insert("reason".to_owned(), json!(reason));
+        }
+    };
+    if let Some(player) = message.strip_suffix(" joined.") {
+        put("join", Some(player), None);
+    } else if let Some(player) = message.strip_suffix(" left.") {
+        put("leave", Some(player), None);
+    } else if let Some((player, reason)) = message
+        .strip_prefix("Kicked ")
+        .and_then(|rest| rest.split_once(": "))
+    {
+        put("kick", Some(player), Some(reason));
+    } else if let Some((player, reason)) = message.split_once(" was flagged: ") {
+        put("flag", Some(player), Some(reason));
+    } else if let Some(reason) = message.strip_prefix("refused ") {
+        put("refusal", None, Some(reason));
+    }
+    line(level, "network", message, fields)
+}
+
+/// A `log` record (the network crate's and its libraries' logging) as
+/// JSON, with its target.
+pub fn record_json(record: &log::Record) -> Value {
+    let level = match record.level() {
+        log::Level::Error => Level::Error,
+        log::Level::Warn => Level::Warning,
+        _ => Level::Info,
+    };
+    let mut fields = Map::new();
+    fields.insert("target".to_owned(), json!(record.target()));
+    line(level, "log", &record.args().to_string(), fields)
+}
+
+fn line(level: Level, source: &str, message: &str, fields: Map<String, Value>) -> Value {
+    let mut object = Map::new();
+    object.insert("time".to_owned(), json!(now()));
+    object.insert("level".to_owned(), json!(level.as_str()));
+    object.insert("source".to_owned(), json!(source));
+    object.extend(fields);
+    object.insert("message".to_owned(), json!(message));
+    Value::Object(object)
+}
+
+/// The time now, in UTC, to the millisecond (RFC 3339).
+fn now() -> String {
+    chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn joins_leaves_kicks_flags_and_refusals_carry_what_happened() {
+        let join = network_json("Ada joined.");
+        assert_eq!(
+            (&join["level"], &join["event"], &join["player"]),
+            (&json!("info"), &json!("join"), &json!("Ada"))
+        );
+        assert_eq!(network_json("Ada Lovelace left.")["player"], "Ada Lovelace");
+        let kick = network_json("Kicked Bot2: flagged 5 times in a minute (junk)");
+        assert_eq!(kick["event"], "kick");
+        assert_eq!(kick["player"], "Bot2");
+        assert_eq!(kick["reason"], "flagged 5 times in a minute (junk)");
+        let flag = network_json("warning: Bot1 was flagged: their device sent too much");
+        assert_eq!(flag["level"], "warning");
+        assert_eq!(flag["event"], "flag");
+        assert_eq!(flag["reason"], "their device sent too much");
+        let refusal = network_json("warning: refused a player with the wrong password");
+        assert_eq!(refusal["event"], "refusal");
+        assert_eq!(refusal["reason"], "a player with the wrong password");
+        let other = network_json("Stopped hosting.");
+        assert_eq!(other["event"], Value::Null);
+        assert_eq!(other["message"], "Stopped hosting.");
+        assert_eq!(other["source"], "network");
+    }
+
+    #[test]
+    fn every_line_has_a_utc_time() {
+        let time = network_json("x")["time"].as_str().unwrap().to_owned();
+        assert!(
+            chrono::DateTime::parse_from_rfc3339(&time).is_ok(),
+            "{time}"
+        );
+        assert!(time.ends_with('Z'), "{time}");
+    }
+}

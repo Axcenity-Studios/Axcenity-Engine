@@ -160,8 +160,9 @@ fn tone_map_neutral(input: vec3<f32>) -> vec3<f32> {
 }
 
 // Filmic: Stephen Hill's ACES fit, after scaling light up by 1 / 0.6 so a
-// mid-grey stays about as bright. WGSL matrices are built from columns, so
-// these are the rows of the usual matrices, transposed.
+// mid-grey stays about as bright, with a soft toe under 0.02 (2026-12-01).
+// WGSL matrices are built from columns, so these are the rows of the usual
+// matrices, transposed.
 fn tone_map_filmic(color: vec3<f32>) -> vec3<f32> {
     let aces_input = mat3x3<f32>(
         vec3<f32>(0.59719, 0.07600, 0.02840),
@@ -174,7 +175,12 @@ fn tone_map_filmic(color: vec3<f32>) -> vec3<f32> {
         vec3<f32>(-0.07367, -0.00605, 1.07602),
     );
     let v = aces_input * (color / 0.6);
-    let fitted = (v * (v + 0.0245786) - 0.000090537) / (v * (0.983729 * v + 0.432951) + 0.238081);
+    let fit = (v * (v + 0.0245786) - 0.000090537) / (v * (0.983729 * v + 0.432951) + 0.238081);
+    // The fit falls below 0 under 0.00325, so the darkest light all came
+    // out pure black. Under 0.02 a power curve takes its place, meeting it
+    // there with the same value and slope (tone_mapping.rs `filmic_toe`).
+    let toe = 0.0032413 * pow(max(v, vec3<f32>(0.0)) / 0.02, vec3<f32>(1.5741567));
+    let fitted = select(fit, toe, v < vec3<f32>(0.02));
     return aces_output * fitted;
 }
 

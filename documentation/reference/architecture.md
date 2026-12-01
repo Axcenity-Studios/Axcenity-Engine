@@ -20,7 +20,7 @@ Axcenity is written in Rust and scripted in Luau. One engine runs in four progra
 
 ![Axcenity architecture diagram illustrating the single-threaded frame loop (Input, Scripts, Physics, World Arena, wgpu Render) and strict binary isolation between axcenity-editor, axcenity-player, and axcenity-server.](../images/engine-architecture.png)
 
-Each frame takes the same steps, in the same order, in every program: receive network messages, move characters and navigation agents, read input, resume scripts, step physics (60 times a second, whatever the frame rate), fire `RunService.Heartbeat`, pose animations, build the list of things to draw, lay out the UI, draw, and send network messages. Programs leave out the steps they don't have: the server never draws. Sound plays on its own thread.
+Each frame takes the same steps, in the same order, in every program: receive network messages, move characters and navigation agents, read input, resume scripts, step physics (60 times a second, whatever the frame rate), fire `RunService.Update`, pose animations, build the list of things to draw, lay out the UI, draw, and send network messages. Programs leave out the steps they don't have: the server never draws. Sound plays on its own thread.
 
 ## The main parts
 
@@ -51,6 +51,6 @@ Each frame takes the same steps, in the same order, in every program: receive ne
 
 The engineering wiki in the source repository describes each system's design, the decisions behind it (with their reasons) and its measured performance:
 
-- [Architecture overview](https://github.com/PaulJanota/Axcenity-Engine/blob/main/wiki/Architecture/Architecture-Overview.md)
-- [System inventory](https://github.com/PaulJanota/Axcenity-Engine/blob/main/wiki/Architecture/System-Inventory.md), with each system's status
-- [Architecture decisions](https://github.com/PaulJanota/Axcenity-Engine/blob/main/wiki/Architecture/Architecture-Decisions/ADR-Index.md)
+- [Architecture overview](https://github.com/Axcenity-Studios/Axcenity-Engine/blob/main/wiki/Architecture/Architecture-Overview.md)
+- [System inventory](https://github.com/Axcenity-Studios/Axcenity-Engine/blob/main/wiki/Architecture/System-Inventory.md), with each system's status
+- [Architecture decisions](https://github.com/Axcenity-Studios/Axcenity-Engine/blob/main/wiki/Architecture/Architecture-Decisions/ADR-Index.md)

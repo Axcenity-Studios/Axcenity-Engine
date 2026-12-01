@@ -148,7 +148,7 @@
             "properties": {
               "Attachment0": ["Workspace", "Drone", "Middle"],
               "Mode": "OrientationAlignmentMode.OneAttachment",
-              "CFrame": [0, 0, 0, 0, 0, 0, 1]
+              "Transform": [0, 0, 0, 0, 0, 0, 1]
             }
           },
           {

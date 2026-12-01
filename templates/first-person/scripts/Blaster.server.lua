@@ -3,12 +3,12 @@
 -- Workspace > Character > Inventory > Blaster and change them in
 -- Properties. Blaster.client.lua sends each shot here, along the camera's
 -- view; this Script, on the server, decides what it hits.
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local remote = ReplicatedStorage.Blaster
+local SharedStorage = game:GetService("SharedStorage")
+local remote = SharedStorage.Blaster
 
 local RANGE = 300
 
-local character = workspace.Character
+local character = world.Character
 local inventory = character.Inventory
 local blaster = inventory.Blaster
 inventory:Equip(blaster)
@@ -43,7 +43,7 @@ remote.OnServerEvent:Connect(function(_player, action, origin, direction)
 	blaster:SetAttribute("Ammo", ammo - 1)
 	task.spawn(flash)
 	local params = RaycastParams.new({ FilterDescendantsInstances = { character } })
-	local hit = workspace:Raycast(origin, direction.Unit * RANGE, params)
+	local hit = world:Raycast(origin, direction.Unit * RANGE, params)
 	local health = hit and healthOf(hit.Instance)
 	if health then
 		health:TakeDamage(blaster:GetAttribute("Damage"), character)

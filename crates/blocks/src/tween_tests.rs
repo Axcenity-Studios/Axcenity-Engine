@@ -127,13 +127,13 @@ fn tween_blocks() -> BlockScript {
 /// The same tweens, as someone would type them.
 const TYPED: &str = r#"
 local TweenService = game:GetService("TweenService")
-local menu = workspace.Hud.Menu
+local menu = world.Hud.Menu
 
 task.spawn(function()
     local info = TweenInfo.new(1, Enum.EasingStyle.Back, Enum.EasingDirection.InOut)
-    TweenService:Create(workspace.Pad, info, {Position = Vector3.new(10, 0, 0)}):Play()
+    TweenService:Create(world.Pad, info, {Position = Vector3.new(10, 0, 0)}):Play()
     local onScreen = menu.Position
-    menu.Position = UDim2.new(onScreen.X.Scale - 1, onScreen.X.Offset, onScreen.Y.Scale, onScreen.Y.Offset)
+    menu.Position = Span2.new(onScreen.X.Scale - 1, onScreen.X.Offset, onScreen.Y.Scale, onScreen.Y.Offset)
     TweenService:Create(menu, TweenInfo.new(0.5), {Position = onScreen}):Play()
     task.wait(1)
     TweenService:Create(menu, TweenInfo.new(0.5), {BackgroundTransparency = 1}):Play()
@@ -238,9 +238,9 @@ fn typed_tweens_become_tween_blocks_and_other_tweens_stay_lua() {
     let typed = r#"local TweenService = game:GetService("TweenService")
 
 task.spawn(function()
-    TweenService:Create(workspace.Pad, TweenInfo.new(2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {Transparency = 1}):Play()
-    TweenService:Create(workspace.Pad, TweenInfo.new(2), {Transparency = 1, Color = Color3.new(1, 0, 0)}):Play()
-    TweenService:Create(workspace.Pad, TweenInfo.new(1, Enum.EasingStyle.Quad), {Transparency = 1}):Play()
+    TweenService:Create(world.Pad, TweenInfo.new(2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {Transparency = 1}):Play()
+    TweenService:Create(world.Pad, TweenInfo.new(2), {Transparency = 1, Color = Color.new(1, 0, 0)}):Play()
+    TweenService:Create(world.Pad, TweenInfo.new(1, Enum.EasingStyle.Quad), {Transparency = 1}):Play()
 end)
 "#;
     let blocks = from_lua(typed).unwrap();
@@ -373,4 +373,33 @@ fn a_clone_placed_at_a_transform_takes_its_turn() {
         "{position:?}"
     );
     assert!((orientation.y - 90.0).abs() < 1e-3, "{orientation:?}");
+}
+
+/// Tween Pivot moves a TransformValue and follows it, so the part glides
+/// to the place and arrives turned as the goal says.
+#[test]
+fn tween_pivot_glides_the_part_to_its_goal() {
+    let script = started(vec![block(
+        2,
+        BlockKind::TweenPivot {
+            target: "Pad".into(),
+            position: Expression::Code {
+                code: "Transform.new(8, 2, 0) * Transform.Angles(0, math.rad(90), 0)".to_owned(),
+            },
+            duration: seconds(1.0),
+            easing: "Linear".to_owned(),
+            direction: "In".to_owned(),
+            wait_until_done: false,
+            completed: Vec::new(),
+        },
+    )]);
+    let lua = translate(&script).unwrap().source;
+    let frames = motion(&lua);
+    let x = |frame: &(Value, Value, Value)| match frame.0 {
+        Value::Vector3(position) => position.x,
+        _ => panic!("not a position"),
+    };
+    // Half way after half a second, there after a second.
+    assert!((x(&frames[29]) - 4.0).abs() < 0.2, "{:?}", frames[29].0);
+    assert!((x(&frames[119]) - 8.0).abs() < 1e-3, "{:?}", frames[119].0);
 }

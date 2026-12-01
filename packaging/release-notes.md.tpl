@@ -10,8 +10,8 @@
 | Any Linux (portable) | `AxcenityEditor-__VERSION__-linux-x86_64.tar.gz` | Extract and run `./axcenity-editor`. |
 | Any Linux (no install) | `AxcenityEditor-__VERSION__-linux-x86_64.AppImage` | `chmod +x` that file, then run it. |
 
-Each editor build includes players for Windows, macOS and Linux, so **File > Build Game** can target any of them. The `-update.zip` file is what the editor's own updater installs; you don't need it. Full steps, including Gatekeeper and Vulkan notes: [docs/project/install.md](https://github.com/MrBearson321/Axcenity-Engine/blob/main/docs/project/install.md).
+Each editor build includes players for Windows, macOS and Linux, so **File > Build Game** can target any of them. The `-update.zip` file is what the editor's own updater installs; you don't need it. Full steps, including Gatekeeper and Vulkan notes: [docs/project/install.md](https://github.com/Axcenity-Studios/Axcenity-Engine/blob/main/docs/project/install.md).
 
 ## Checking the download
 
-`SHA256SUMS.txt` lists every file's SHA-256. `axcenity-release.json` lists them too and is signed with minisign: `minisign -Vm axcenity-release.json -p axcenity-release.pub`, with the key from [packaging/axcenity-release.pub](https://github.com/MrBearson321/Axcenity-Engine/blob/main/packaging/axcenity-release.pub). `axcenity-history.json` is the release history the editor's Version Explorer reads.
+`SHA256SUMS.txt` lists every file's SHA-256. `axcenity-release.json` lists them too and is signed with minisign: `minisign -Vm axcenity-release.json -p axcenity-release.pub`, with the key from [packaging/axcenity-release.pub](https://github.com/Axcenity-Studios/Axcenity-Engine/blob/main/packaging/axcenity-release.pub). `axcenity-history.json` is the release history the editor's Version Explorer reads.

@@ -159,7 +159,7 @@ fn a_player_who_joins_mid_game_sees_the_same_world_with_added_levels() {
     levels.insert("Start".to_owned(), world.clone());
     levels.insert("Cave".to_owned(), cave);
     scripts.set_levels("Start", "Start", levels);
-    let mut network = Network::new(info()).with_discovery_port(47932);
+    let mut network = Network::new(info()).with_discovery_port(0);
     let first = network.host_in_memory(&mut world, &mut scripts, false);
     let mut server = Device {
         world,

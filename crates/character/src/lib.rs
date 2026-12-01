@@ -27,6 +27,7 @@ use axcenity_core::input::{InputMap, InputState};
 use axcenity_core::{ClassName, InstanceId, Value, Vector3, World};
 use axcenity_physics::{GRAVITY, QueryParams, RayHit, gravity, raycast};
 
+pub mod camera;
 mod predict;
 pub mod rig;
 mod seat;
@@ -116,6 +117,8 @@ impl MoveInput {
     /// actions say in `state`, `seconds` after the last frame. `look` is the
     /// mouse look in pixels, which the host decides (while the right button
     /// is held, or the cursor is locked); the `Look` axis's sticks add to it.
+    /// The map's [`LookSettings`](axcenity_core::input::LookSettings) scale
+    /// both, and can turn up and down round.
     pub fn from_actions(
         map: &InputMap,
         state: &InputState,
@@ -128,13 +131,18 @@ impl MoveInput {
         let mut sticks = state.clone();
         sticks.mouse_delta = [0.0, 0.0];
         let [lx, ly] = map.axis("Look", &sticks);
+        // The player's sensitivities scale each, and InvertLook swaps up
+        // and down for both.
+        let settings = map.look;
+        let stick = STICK_LOOK_SPEED * settings.gamepad_sensitivity * seconds;
+        let up_down = if settings.invert { -1.0 } else { 1.0 };
         Self {
             stick: [x, y],
             jump: map.is_pressed("Jump", state),
             crouch: map.is_pressed("Crouch", state),
             run: map.is_pressed("Run", state),
-            look_dx: look[0] + lx * STICK_LOOK_SPEED * seconds,
-            look_dy: look[1] - ly * STICK_LOOK_SPEED * seconds,
+            look_dx: look[0] * settings.mouse_sensitivity + lx * stick,
+            look_dy: up_down * (look[1] * settings.mouse_sensitivity - ly * stick),
             zoom,
             ..Self::default()
         }
@@ -387,6 +395,9 @@ pub struct Controllers {
     player: Option<InstanceId>,
     /// Characters another device moves (other players' own), left alone.
     others: BTreeSet<InstanceId>,
+    /// A dedicated server (EA05-01): no character takes input, so every
+    /// controller no player moves walks its `MoveDirection`, as NPCs do.
+    headless: bool,
     /// The Game Console's `noclip` (Phase 71): the character that
     /// takes input flies through everything, Jump up and Crouch down.
     noclip: bool,
@@ -403,6 +414,10 @@ pub struct Controllers {
     /// posed skeleton ([`Controllers::place_eyes`]): from the middle of its
     /// feet, turned back by the way it faces, so it rides on the body.
     eyes: Option<(InstanceId, Vector3)>,
+    /// How far the third-person camera of the character that takes input
+    /// is from where it looks, while a wall holds it closer than its
+    /// `CameraDistance` or it's easing back out (EA05-03, `camera.rs`).
+    camera_reach: Option<(InstanceId, f32)>,
 }
 
 impl Controllers {
@@ -412,6 +427,17 @@ impl Controllers {
     pub fn set_players(&mut self, player: Option<InstanceId>, others: BTreeSet<InstanceId>) {
         self.player = player;
         self.others = others;
+        self.headless = false;
+    }
+
+    /// On a dedicated server (EA05-01): no character takes input, and
+    /// `others`, the players' characters, are moved by their devices (or
+    /// by `net` from their moves, MP6a). Every other controller, an NPC's,
+    /// walks its `MoveDirection` here, so Humanoid `MoveTo` and agents work.
+    pub fn set_headless(&mut self, others: BTreeSet<InstanceId>) {
+        self.player = None;
+        self.others = others;
+        self.headless = true;
     }
 
     /// Turns the console's `noclip` on or off: the character that takes
@@ -457,6 +483,9 @@ impl Controllers {
     /// The controller that takes input: this device's player's character's
     /// when there's a player set, else the first Player's.
     fn active_of(&self, world: &World) -> Option<InstanceId> {
+        if self.headless {
+            return None;
+        }
         match self.player {
             // Single-player: the player's character, else the first, as
             // before there were several devices.
@@ -527,7 +556,39 @@ impl Controllers {
         let eye = Eye::seen(world, id).unwrap_or(kind);
         let view = Some((orbit.yaw, eye));
         self.move_character(world, assets, id, view, input, dt);
+        self.keep_camera_out_of_walls(world, assets, id, eye, orbit, dt);
         self.view(world)
+    }
+
+    /// Pulls the third-person camera of `id` in to the first wall between
+    /// it and where it looks, and eases it back out when the way clears
+    /// (EA05-03). One ball sweep a frame, for the character that takes
+    /// input only.
+    fn keep_camera_out_of_walls(
+        &mut self,
+        world: &World,
+        assets: &Assets,
+        id: InstanceId,
+        eye: Eye,
+        orbit: Orbit,
+        dt: f32,
+    ) {
+        let standing = self.crouches.get(&id).map(|crouched| crouched.height);
+        let character = world.get(id).and_then(|c| c.parent());
+        let (Eye::Follow, Some(character), Some((look, back))) =
+            (eye, character, follow_look(world, id, orbit, standing))
+        else {
+            self.camera_reach = None;
+            return;
+        };
+        let wanted = camera_distance(world, id);
+        let clear = camera::clear_distance(world, assets, character, look, back, wanted);
+        let current = match self.camera_reach {
+            Some((of, reach)) if of == id => reach,
+            _ => wanted,
+        };
+        let reach = camera::ease(current, clear, wanted, dt);
+        self.camera_reach = (reach < wanted).then_some((id, reach));
     }
 
     /// Where the character controller `id` meant to go at this frame's
@@ -869,7 +930,11 @@ impl Controllers {
             .eyes
             .filter(|&(of, _)| of == id && eye == Eye::Eyes)
             .map(|(_, at)| at);
-        pose_camera(world, id, eye, orbit, standing, eyes)
+        let reach = self
+            .camera_reach
+            .filter(|&(of, _)| of == id)
+            .map(|(_, reach)| reach);
+        pose_camera(world, id, eye, orbit, standing, eyes, reach)
     }
 
     /// Whether the camera is at the eyes of the character that takes input
@@ -1003,6 +1068,32 @@ fn is_driver(world: &World, id: InstanceId) -> bool {
 /// movement and owns the camera. `None` when no controller has a body.
 pub fn player_character(world: &World) -> Option<InstanceId> {
     world.get(active_id(world)?)?.parent()
+}
+
+/// Every Player's character that a controller drives, with its Player, in
+/// `Players` order (EA05-02: agents sense all of them). With no Player's
+/// character, the one [`player_character`] finds, with no Player: a game
+/// before Players or with a character placed in the Workspace.
+pub fn player_characters(world: &World) -> Vec<(Option<InstanceId>, InstanceId)> {
+    let players = world
+        .get(world.players())
+        .map(|players| players.children().to_vec())
+        .unwrap_or_default();
+    let found: Vec<_> = players
+        .into_iter()
+        .filter_map(|player| {
+            let controller = controller_of_player(world, player)?;
+            Some((Some(player), world.get(controller)?.parent()?))
+        })
+        .collect();
+    if found.is_empty() {
+        player_character(world)
+            .map(|character| (None, character))
+            .into_iter()
+            .collect()
+    } else {
+        found
+    }
 }
 
 /// The controller of `player`'s `Character`, if it has a body.
@@ -1838,6 +1929,7 @@ fn pose_camera(
     orbit: Orbit,
     standing: Option<f32>,
     eyes: Option<Vector3>,
+    reach: Option<f32>,
 ) -> Option<CharacterCamera> {
     let body = Body::read(world, id)?;
     let drop = standing.map_or(0.0, |height| (height - body.height).max(0.0));
@@ -1873,6 +1965,8 @@ fn pose_camera(
             _ => (number(world, id, "EyeHeight").unwrap_or(4.5), 0.0),
         },
     };
+    // A wall behind it holds the camera closer (`camera.rs`).
+    let distance = reach.map_or(distance, |reach| distance.min(reach));
     let look_y = body.feet_y + height - drop;
     Some(CharacterCamera {
         position: Vector3::new(
@@ -1882,6 +1976,26 @@ fn pose_camera(
         ),
         orientation,
     })
+}
+
+/// Where a third-person camera looks (above the feet by `CameraHeight`),
+/// and the way back from there to the camera (a unit vector).
+fn follow_look(
+    world: &World,
+    id: InstanceId,
+    orbit: Orbit,
+    standing: Option<f32>,
+) -> Option<(Vector3, Vector3)> {
+    let body = Body::read(world, id)?;
+    let drop = standing.map_or(0.0, |height| (height - body.height).max(0.0));
+    let (sy, cy) = orbit.yaw.sin_cos();
+    let (sp, cp) = orbit.pitch.sin_cos();
+    let look = Vector3::new(
+        body.pivot_x,
+        body.feet_y + camera_height(world, id) - drop,
+        body.pivot_z,
+    );
+    Some((look, Vector3::new(sy * cp, -sp, cy * cp)))
 }
 
 /// `(x, z)` turned `angle` radians about Y, the way [`Controllers::turn`]

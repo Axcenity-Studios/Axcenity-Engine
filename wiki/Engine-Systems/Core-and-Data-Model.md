@@ -47,7 +47,7 @@ flowchart TB
 | `crates/core/src/data_layers.rs` | Data layers in games (R16.4): `set_active` parks a switched-off layer's topmost tagged Instances inside its `DataLayer` (server-only) and puts them back in their old places; `start` applies `ActiveOnStart` |
 | `crates/core/src/streaming.rs` | `Partition`, `Unit`: what loads together (Phase 80); `Settings::reach`, `Partition::summary` for the editor's Streaming overlay (R16) |
 | `crates/core/src/input.rs`, `sound.rs`, `ability.rs`, `dialogue.rs`, `tool.rs`, `csg.rs`, `spline.rs`, `terrain.rs`, `strings.rs`, `ui_settings.rs` | Plain data shared by several crates, kept here to avoid cycles |
-| `crates/core/src/bench.rs` | `Laps`, `StageSamples`, `BenchRun`: shared benchmark plumbing |
+| `crates/bench/src/lib.rs` | `Laps`, `StageSamples`, `BenchRun`: shared benchmark plumbing |
 
 ## Execution flow
 

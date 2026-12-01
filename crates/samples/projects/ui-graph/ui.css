@@ -6,7 +6,7 @@
     border-radius: 16px;
 }
 
-#home TextLabel, #settings TextLabel {
+#home Label, #settings Label {
     color: #f9fafb;
     font-size: 40px;
 }

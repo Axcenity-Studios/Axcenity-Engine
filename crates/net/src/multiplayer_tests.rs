@@ -28,7 +28,7 @@ fn server_running(server: &str, saves: Option<PathBuf>) -> (Device, Client) {
         "scripts/main.server.lua",
         server,
     );
-    let mut network = Network::new(info()).with_discovery_port(47934);
+    let mut network = Network::new(info()).with_discovery_port(0);
     let client = network.host_in_memory(&mut world, &mut scripts, false);
     let device = Device {
         world,

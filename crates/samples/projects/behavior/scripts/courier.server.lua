@@ -1,6 +1,6 @@
 -- The yellow Courier has no behavior tree: this script walks it. Each time
 -- it gets there, it's sent to the other end.
-local agent = workspace.Courier.NavigationAgent
+local agent = world.Courier.NavigationAgent
 local stops = { Vector3.new(30, 0, 30), Vector3.new(-30, 0, 30) }
 local stop = 1
 

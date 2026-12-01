@@ -593,6 +593,32 @@ fn print_shows_engine_values_readably() {
 }
 
 #[test]
+fn warn_writes_a_warning_after_the_line_that_called_it() {
+    let (mut world, _) = world_with_block();
+    let output = output_of(
+        &mut world,
+        r#"print("first")
+warn("low on ammo", 3, world.Block)
+local function tell()
+    warn("from a function")
+end
+tell()
+warn()
+task.spawn(function() warn("in a thread") end)"#,
+    );
+    assert_eq!(
+        output,
+        [
+            "first",
+            "warning: scripts/test.server.lua:2: low on ammo\t3\tBlock",
+            "warning: scripts/test.server.lua:4: from a function",
+            "warning: scripts/test.server.lua:7: ",
+            "warning: scripts/test.server.lua:8: in a thread",
+        ]
+    );
+}
+
+#[test]
 fn vector3_supports_arithmetic_and_components() {
     let mut world = World::new();
     let output = output_of(
@@ -1860,6 +1886,145 @@ fn union_async_explains_itself_without_the_csg_feature() {
     assert!(
         output[0].contains("UnionAsync isn't available"),
         "{output:?}"
+    );
+}
+
+#[test]
+fn a_disabled_script_stops_and_enabling_it_starts_it_from_the_top() {
+    let mut world = World::new();
+    let mut runtime = ScriptRuntime::new();
+    run(
+        &mut runtime,
+        &mut world,
+        "scripts/Ticker.server.lua",
+        r#"print("start")
+local n = 0
+world:SetAttribute("Ticks", 0)
+while true do
+    task.wait(0.1)
+    n += 1
+    world:SetAttribute("Ticks", n)
+end"#,
+    );
+    let ticker = world
+        .find_first_child(world.server_script_service(), "Ticker")
+        .unwrap();
+    let ticks = |world: &World| {
+        world
+            .get(world.workspace())
+            .unwrap()
+            .attribute("Ticks")
+            .and_then(Value::as_number)
+            .unwrap()
+    };
+    step_frames(&mut runtime, &mut world, 0.1, 5);
+    assert_eq!(ticks(&world), 5.0);
+    assert_eq!(lines(&mut runtime), ["start"]);
+
+    // Disabled from another script: its loop stops.
+    run(
+        &mut runtime,
+        &mut world,
+        "scripts/Switch.server.lua",
+        "game:GetService('ServerScriptService').Ticker.Enabled = false",
+    );
+    step_frames(&mut runtime, &mut world, 0.1, 5);
+    let stopped = ticks(&world);
+    step_frames(&mut runtime, &mut world, 0.1, 5);
+    assert_eq!(ticks(&world), stopped, "it ticked while disabled");
+
+    // Enabled again: it starts from the top.
+    world
+        .set_property(ticker, "Enabled", Value::Bool(true))
+        .unwrap();
+    step_frames(&mut runtime, &mut world, 0.1, 3);
+    assert_eq!(lines(&mut runtime), ["start"]);
+    assert!(ticks(&world) <= 3.0, "{}", ticks(&world));
+}
+
+#[test]
+fn a_script_disabled_before_it_starts_waits() {
+    let mut world = World::new();
+    let mut runtime = ScriptRuntime::new();
+    let script = world.create(ClassName::Script).unwrap();
+    world.set_name(script, "Off").unwrap();
+    world
+        .set_parent(script, Some(world.server_script_service()))
+        .unwrap();
+    world
+        .set_property(script, "Enabled", Value::Bool(false))
+        .unwrap();
+    runtime.start_script(&mut world, script, "scripts/Off.server.lua", "print('ran')");
+    step_frames(&mut runtime, &mut world, 0.1, 3);
+    assert!(lines(&mut runtime).is_empty());
+    world
+        .set_property(script, "Enabled", Value::Bool(true))
+        .unwrap();
+    step_frames(&mut runtime, &mut world, 0.1, 1);
+    assert_eq!(lines(&mut runtime), ["ran"]);
+    // A ModuleScript has no Enabled.
+    let module = world.create(ClassName::ModuleScript).unwrap();
+    assert!(world.get(module).unwrap().property("Enabled").is_none());
+}
+
+#[test]
+fn a_host_can_kick_a_player_and_show_a_system_message() {
+    // EA07-12: the dedicated server's console `kick` and `say`.
+    let mut world = World::new();
+    let player = world.create(ClassName::Player).unwrap();
+    world.set_parent(player, Some(world.players())).unwrap();
+    let mut runtime = ScriptRuntime::new();
+    runtime.kick(player, "testing the console");
+    runtime.show_system_message("  Restarting in 5 minutes ");
+    runtime.show_system_message("   ");
+    assert_eq!(
+        runtime.take_kicks(),
+        [(player, "testing the console".to_owned())]
+    );
+    assert_eq!(runtime.take_system_messages(), ["Restarting in 5 minutes"]);
+}
+
+#[test]
+fn player_sensed_and_player_lost_pass_the_sense_and_the_player() {
+    // EA05-02: hosts fire them with the Player whose character it is, or
+    // nil for a character no Player has.
+    let mut world = World::new();
+    let guard = world.create(ClassName::Model).unwrap();
+    world.set_name(guard, "Guard").unwrap();
+    world.set_parent(guard, Some(world.workspace())).unwrap();
+    let agent = world.create(ClassName::NavigationAgent).unwrap();
+    world.set_parent(agent, Some(guard)).unwrap();
+    let player = world.create(ClassName::Player).unwrap();
+    world.set_name(player, "Ada").unwrap();
+    world.set_parent(player, Some(world.players())).unwrap();
+    let mut runtime = ScriptRuntime::new();
+    run(
+        &mut runtime,
+        &mut world,
+        "scripts/guard.server.lua",
+        "local agent = world.Guard.NavigationAgent
+         agent.PlayerSensed:Connect(function(sense, player)
+             print('sensed', sense, player and player.Name)
+         end)
+         agent.PlayerLost:Connect(function(sense, player)
+             print('lost', sense, player and player.Name)
+         end)",
+    );
+    runtime.fire_player_senses(
+        &mut world,
+        &[
+            (agent, "PlayerSensed", "Sight", Some(player)),
+            (agent, "PlayerSensed", "Hearing", None),
+            (agent, "PlayerLost", "Sight", Some(player)),
+        ],
+    );
+    assert_eq!(
+        lines(&mut runtime),
+        [
+            "sensed\tSight\tAda",
+            "sensed\tHearing\tnil",
+            "lost\tSight\tAda"
+        ]
     );
 }
 

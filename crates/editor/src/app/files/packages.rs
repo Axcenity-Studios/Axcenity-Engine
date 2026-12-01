@@ -65,7 +65,7 @@ impl EditorApp {
     ) -> Option<(String, (String, Vec<u8>))> {
         if !tree::can_be_prefab(&self.world, id) {
             self.output.error(
-                "Only parts, Models, Folders and UI in the Workspace can be exported as a package.",
+                "Only parts, Models, Folders and UI in the World can be exported as a package.",
             );
             return None;
         }
@@ -257,12 +257,9 @@ impl EditorApp {
             written += 1;
         }
         // A sidecar moved with its file (Rename, its undo, a package): IDs
-        // name the new places.
-        if blobs[..written]
-            .iter()
-            .any(|blob| axcenity_assets::is_import_file(&blob.path))
-        {
-            self.assets.forget_asset_ids();
+        // name the new places, each sidecar read alone.
+        for blob in &blobs[..written] {
+            self.assets.sidecar_changed(&blob.path);
         }
         self.asset_browser.refresh();
         self.animation.refresh();

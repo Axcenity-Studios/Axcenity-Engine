@@ -981,3 +981,6 @@ pub(crate) fn read(path: &Path) -> Result<String, LoadError> {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod format_pins;

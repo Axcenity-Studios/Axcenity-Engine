@@ -618,6 +618,15 @@ impl Network {
         }
     }
 
+    /// Makes the UDP host's datagrams as bad as `conditions`
+    /// (`axcenity-server --emulate`, engineering audit EA07-10). Nothing
+    /// when not hosting over UDP.
+    pub fn emulate_udp(&mut self, conditions: Conditions) {
+        if let Session::Hosting(host) = &mut self.session {
+            host.server_mut().emulate_udp(conditions);
+        }
+    }
+
     /// How each other player's connection is doing, while hosting; this
     /// device's connection to the server, joined.
     pub fn stats(&self) -> Vec<PeerStats> {
@@ -646,10 +655,16 @@ impl Network {
     }
 
     /// Uses another port for LAN discovery (tests, so they don't meet a
-    /// game running on the same computer).
+    /// game running on the same computer). 0 makes a host answer on a free
+    /// port, which [`Self::discovery_port`] then names.
     pub fn with_discovery_port(mut self, port: u16) -> Network {
         self.discovery_port = port;
         self
+    }
+
+    /// The port LAN searches find this host on, while it answers them.
+    pub fn discovery_port(&self) -> Option<u16> {
+        self.answerer.as_ref().and_then(LanAnswerer::port)
     }
 
     /// The UDP port hosted on, while hosting.
@@ -1364,10 +1379,30 @@ impl Network {
 
     /// Leaves the game or stops hosting; the other players leave `Players`.
     pub fn disconnect(&mut self, world: &mut World, scripts: &mut ScriptRuntime) {
+        self.disconnect_saying(world, scripts, None);
+    }
+
+    /// Like [`disconnect`](Self::disconnect); a host first tells every
+    /// player `reason` (as a refusal), so their devices show it at once and
+    /// don't try to rejoin. The dedicated server says "The server is
+    /// shutting down." when it's stopped (EA07-12).
+    pub fn shut_down(&mut self, world: &mut World, scripts: &mut ScriptRuntime, reason: &str) {
+        self.disconnect_saying(world, scripts, Some(reason));
+    }
+
+    fn disconnect_saying(
+        &mut self,
+        world: &mut World,
+        scripts: &mut ScriptRuntime,
+        reason: Option<&str>,
+    ) {
         match std::mem::replace(&mut self.session, Session::Offline) {
             Session::Offline => {}
             Session::Hosting(mut host) => {
-                host.shut_down();
+                match reason {
+                    Some(reason) => host.shut_down_saying(reason),
+                    None => host.shut_down(),
+                }
                 self.log.push("Stopped hosting.".to_owned());
             }
             Session::Joined(mut join) => {

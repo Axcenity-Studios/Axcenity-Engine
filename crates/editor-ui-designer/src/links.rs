@@ -1,7 +1,7 @@
 //! **Code & animation** in the inspector: where the selected element meets
 //! the script editor and the Animation tab.
 //!
-//! - Its Lua path (`workspace.Menu.Panel.Play`), to copy into a script.
+//! - Its Lua path (`world.Menu.Panel.Play`), to copy into a script.
 //! - **Handlers**: one button per event it fires (a button's `Activated`,
 //!   a text box's `FocusLost`, a widget's `ValueChanged`, `MouseEnter`
 //!   and `MouseLeave`). Each writes `path.Event:Connect(function() end)`
@@ -46,7 +46,7 @@ fn is_identifier(name: &str) -> bool {
         && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
 
-/// `id`'s path from `workspace` in Lua, such as `workspace.Menu.Play`
+/// `id`'s path from `world` in Lua, such as `world.Menu.Play`
 /// (`["My Button"]` for a name that isn't a Lua name). `None` outside the
 /// Workspace.
 pub fn lua_path(world: &World, id: InstanceId) -> Option<String> {
@@ -58,7 +58,7 @@ pub fn lua_path(world: &World, id: InstanceId) -> Option<String> {
         names.push(instance.name().to_owned());
         current = instance.parent()?;
     }
-    let mut path = "workspace".to_owned();
+    let mut path = "world".to_owned();
     for name in names.iter().rev() {
         if is_identifier(name) {
             path.push('.');
@@ -442,16 +442,16 @@ mod tests {
         let button = world.create(ClassName::TextButton).unwrap();
         world.set_name(button, "Play Button").unwrap();
         world.set_parent(button, Some(gui)).unwrap();
-        assert_eq!(lua_path(&world, gui).as_deref(), Some("workspace.Menu"));
+        assert_eq!(lua_path(&world, gui).as_deref(), Some("world.Menu"));
         assert_eq!(
             lua_path(&world, button).as_deref(),
-            Some("workspace.Menu[\"Play Button\"]")
+            Some("world.Menu[\"Play Button\"]")
         );
     }
 
     #[test]
     fn mentions_are_lines_that_name_a_child_outside_comments() {
-        let text = "local panel = workspace.Menu.Panel\n\
+        let text = "local panel = world.Menu.Panel\n\
                     -- Play is the big button\n\
                     panel.Play.Activated:Connect(go)\n\
                     for _, name in { \"Play\", \"Quit\" } do end\n\
@@ -489,10 +489,7 @@ mod tests {
         let snippets = progress_snippets(&world, bar, &path);
         assert_eq!(snippets.len(), 2);
         for (button, _, code, line) in &snippets {
-            assert!(
-                code.contains("workspace.Hud.Loading.Bar:"),
-                "{button}: {code}"
-            );
+            assert!(code.contains("world.Hud.Loading.Bar:"), "{button}: {code}");
             assert_eq!(
                 axcenity_script::syntax_error("ui.client.lua", code),
                 None,
@@ -502,9 +499,9 @@ mod tests {
         }
         let track = &snippets[0];
         assert!(
-            track.2.contains(
-                ":Track({\"Map\", \"Sounds\", \"Players\"}, workspace.Hud.Loading.Status)"
-            )
+            track
+                .2
+                .contains(":Track({\"Map\", \"Sounds\", \"Players\"}, world.Hud.Loading.Status)")
         );
         // The cursor goes on the first step's work.
         assert_eq!(
@@ -522,15 +519,15 @@ mod tests {
         let scripts = [
             ScriptText {
                 path: "scripts/hud.client.lua",
-                text: "local hud = workspace.MenuBar",
+                text: "local hud = world.MenuBar",
             },
             ScriptText {
                 path: "scripts/menu.server.lua",
-                text: "workspace.Menu.Visible = true",
+                text: "world.Menu.Visible = true",
             },
             ScriptText {
                 path: "scripts/menu.client.lua",
-                text: "local menu = workspace.Menu\n",
+                text: "local menu = world.Menu\n",
             },
         ];
         assert_eq!(
@@ -538,10 +535,10 @@ mod tests {
             Some("scripts/menu.client.lua")
         );
         assert_eq!(handler_script(&world, &scripts[..2], gui), None);
-        let (text, line) = handler("workspace.Menu.Volume", "ValueChanged", None);
+        let (text, line) = handler("world.Menu.Volume", "ValueChanged", None);
         assert_eq!(
             text,
-            "\nworkspace.Menu.Volume.ValueChanged:Connect(function(value)\n\t\nend)\n"
+            "\nworld.Menu.Volume.ValueChanged:Connect(function(value)\n\t\nend)\n"
         );
         assert_eq!(text.lines().nth(line - 1), Some("\t"));
     }

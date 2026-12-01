@@ -1,6 +1,6 @@
 # Navigation
 
-Where characters can walk, and agents that walk there. The `nav` crate builds one navigation mesh from the Workspace (unified plan Phase 12), finds paths across it, and walks `NavigationAgent`s along them during Play (Phase 13), steering round obstacles that weren't in the mesh when the path was found (Phase 14). Agents see and hear the player character (Phase 15), and an agent with a behavior tree runs it to decide where to walk (Phase 16).
+Where characters can walk, and agents that walk there. The `nav` crate builds one navigation mesh from the Workspace (unified plan Phase 12), finds paths across it, and walks `NavigationAgent`s along them during Play (Phase 13), steering round obstacles that weren't in the mesh when the path was found (Phase 14). Agents see and hear every player's character (Phase 15, EA05-02), and an agent with a behavior tree runs it to decide where to walk (Phase 16).
 
 ## What it's built from
 
@@ -48,7 +48,13 @@ A build of a 512-unit terrain at 1-unit cells takes about 50 ms. On S10k (a 440-
 
 Errors (`PathError`): the start isn't on walkable ground, the destination isn't, or they're in different regions ("no walkable route leads there").
 
-Two crate-private helpers serve agents' steering: `walkable_line(a, b)` (the straight line crosses only linked cells, beside edges or not, and a line ending exactly on a cell border counts as ending in the cell it reached) and `find_path_within(from, to, max_cost)` (A* that gives up past a cost, in cells, edge cells costing 3).
+Two helpers serve agents' steering: `walkable_line(a, b)` (public: the straight line crosses only linked cells, beside edges or not, and a line ending exactly on a cell border counts as ending in the cell it reached) and the crate-private `find_path_within(from, to, max_cost)` (A* that gives up past a cost, in cells, edge cells costing 3).
+
+### Paths for scripts
+
+`game:GetService("PathService")` (`gameplay/src/path_service.rs`, engineering audit EA05-09) gives scripts on both sides `find_path` over the game's one mesh (`share_nav_mesh` hands it the `SharedNavMesh`; a runtime without one keeps its own and steps its clock from game time). `PathService:CreatePath()` makes a `Path`; `path:Compute(from, to)` runs at once on the mesh as it stands (built on the first call) and returns `Status`: `"Success"`, or `"NoPath"` with `Reason` `"StartOffMesh"`, `"DestinationOffMesh"` or `"NotConnected"`. `GetWaypoints()` is the corners above, as Vector3s. `PathService:IsReachable(from, to)` is `connected`.
+
+While something holds a computed path, the system's step (after the scripts resume, each frame) refreshes the mesh and, when a rebuilt mesh comes in, checks every stretch with `walkable_line`: `path.Blocked` fires once with the number of the first waypoint that can't be reached (from 1), and `path.Unblocked` when a later mesh opens it again. A mesh comes in at most 0.6 s after an anchored part moves (the 0.5 s look plus 0.1 s apply), so that's how late `Blocked` can be. A path Lua collects is dropped with its handlers at the next step; `path:Destroy()` drops one at once. Nothing is checked, and the mesh isn't looked at, while no computed path is held. There's no `PathfindingService` alias: no older Axcenity name existed.
 
 ## Agents
 
@@ -83,15 +89,15 @@ An agent whose feet aren't on the mesh (something landed where it stands) has no
 
 ### Perception
 
-After each agent's step, it looks and listens for the **player character**: the parent of the controller that receives movement and owns the camera (`character::player_character`). With no such character it senses nothing. This is `perception.rs`.
+After each agent's step, it looks and listens for **every player's character**: each Player's `Character` that a controller drives (`character::player_characters`), or, in a game with no such Player, the parent of the controller that receives movement and owns the camera (`character::player_character`). With neither it senses nothing. Each agent keeps what it senses of each character separately, so a guard on a listen or dedicated server notices every player, not only the first. This is `perception.rs`.
 
-- **Eyes**: the middle of the agent's body box, 90% of the way up. The player character is looked at in two places: the middle of its body box and its head (90% up). Seeing either is seeing it.
+- **Eyes**: the middle of the agent's body box, 90% of the way up. A character is looked at in two places: the middle of its body box and its head (90% up). Seeing either is seeing it.
 - **Facing**: the way the agent last moved across (walking or at `Velocity`). Before it has moved in this Play, its body's front: the first part's -Z, turned by its `Orientation`'s Y. It keeps facing that way when it stops.
 - **Sight**: within `SightRange` units of the eyes, and within `SightAngle` degrees across, centred on its facing (the angle is measured across, ignoring height; straight above or below counts as in front; 360 sees all round). Then a ray from the eyes (`physics::cast_ray_excluding`, skipping both bodies) must reach the point with no colliding part in between. Parts with `CanCollide` off don't block it; other characters and agents do.
-- **Hearing**: a `Sound` with `Playing` on anywhere inside the player character's Model or part, within `HearingRange` units of the eyes, measured to the middle of the character's body. Walls don't block it.
+- **Hearing**: a `Sound` with `Playing` on anywhere inside the character's Model or part, within `HearingRange` units of the eyes, measured to the middle of the character's body. Walls don't block it.
 - A range of 0 senses nothing, and so does a `SightAngle` of 0.
 
-`SeesPlayer` and `HearsPlayer` are written when they change (so `Changed` fires). When one turns true, `Agents::take_sensed` returns it, and the host fires the agent's `PlayerSensed` event with `"Sight"` or `"Hearing"`. It fires again only after that sense was lost and found again. The player fires it right after the agents' step, and the editor in `Session::frame`, both before LocalScripts get the frame's input. The block **when *agent* senses the player by *Sight/Hearing*** translates to a `PlayerSensed` handler with one `if sense == ...`.
+`SeesPlayer` and `HearsPlayer` are true while the agent senses any character, and are written when they change (so `Changed` fires). When a sense of one character starts, `Agents::take_sensed` returns it with that character's Player, and the host fires the agent's `PlayerSensed(sense, player)` with `"Sight"` or `"Hearing"` and the Player (`nil` for a character no Player has); `PlayerLost(sense, player)` likewise when it stops (`ScriptRuntime::fire_player_senses`). Each fires again for a character only after that sense of it was lost and found again. Handlers with one parameter still work. The player fires it right after the agents' step, and the editor in `Session::frame`, both before LocalScripts get the frame's input. The block **when *agent* senses the player by *Sight/Hearing*** translates to a `PlayerSensed` handler with one `if sense == ...`.
 
 Sight casts at most two rays (plus one per sensor in the way) for each agent with the player in range and in front, every frame.
 
@@ -111,12 +117,17 @@ Wires go from a parent's child pin to a child's plain input (the white exec pins
 | **Sees Player?**, **Hears Player?** | Succeed while `SeesPlayer` or `HearsPlayer` is true (last frame's perception). |
 | **Move To** X, Y, Z | Sets `Destination` and runs until `Status` is `"Reached"` (success) or `"Unreachable"` or `"Blocked"` (failure). Already there, it succeeds at once. |
 | **Set Destination** X, Y, Z | Sets `Destination` and succeeds. |
-| **Chase Player** | Fails with no player character. Within 2.5 units of them (across), stops the agent where it is and succeeds. Otherwise sets `Destination` to their feet, again whenever they're more than a unit from it (each time finding a path), and runs; fails when that's unreachable or blocked. |
+| **Chase Player** | Chases the nearest character the agent senses, or with none sensed the nearest player's character. Fails with no player character. Within 2.5 units of them (across), stops the agent where it is and succeeds. Otherwise sets `Destination` to their feet, again whenever they're more than a unit from it (each time finding a path), and runs; fails when that's unreachable or blocked. |
 | **Wait** Seconds | Runs for that much game time, then succeeds. It doesn't stop the agent walking. |
+| **Inverter** (one child) | Runs its child and turns success into failure and failure into success; running stays running. An Inverter over a condition is a condition too (asked again every frame in a Sequence). |
+| **Cooldown** Seconds (one child) | Runs its child; once the child succeeds or fails, fails for that many seconds of the tree's game time without running it. The time is kept while the Cooldown isn't reached. |
+| **Repeat** Count (one child) | Runs its child again from the start (next frame) each time it succeeds, until it has succeeded Count times, then succeeds; fails as soon as the child fails. Count 0 repeats for as long as it succeeds. |
+| **Attribute Is?** Name, Value | Succeeds while the NavigationAgent's attribute Name is Value: `true`/`false` (any case) for a bool, a number compared by value, otherwise the text. Missing or another type fails. A script steers the tree with `agent:SetAttribute`. |
+| **Set Attribute** Name, Value | Sets the NavigationAgent's attribute Name to Value (`true`/`false`, a number, else text) and succeeds; written only when it changes, so `GetAttributeChangedSignal` fires once. |
 
-A node stopped (not reached in a frame after it ran) forgets its state: a Wait starts again, a Sequence starts from 1. A Destination is only written when it changes. Velocity still overrides the walk, and a script's Destination is overwritten when the tree sets one.
+A node stopped (not reached in a frame after it ran) forgets its state: a Wait starts again, a Sequence starts from 1, a Repeat starts its count again (a Cooldown's time is the exception). A Destination is only written when it changes. Velocity still overrides the walk, and a script's Destination is overwritten when the tree sets one.
 
-`BehaviorTree::from_json` checks a file and gives every problem with its node: no Root (or a second one), nothing wired to Root, a Selector or Sequence with no children, a field that isn't a number (or Seconds below zero), an unknown kind, two wires out of one pin, a wire into a Root or out of a pin a node doesn't have, a loop, or more than 4096 nodes once a node wired under several parents is copied under each. `BehaviorTree::load` also refuses a path that isn't a `.behaviortree.json` (a state machine says it plays animation on an Animator). A tree that can't run leaves the agent to its scripts, and warns once: `<full name> doesn't run the behavior tree `<path>`: <why>.` Files are read the first time an agent names them and kept for the rest of Play.
+`BehaviorTree::from_json` checks a file and gives every problem with its node: no Root (or a second one), nothing wired to Root, a Selector or Sequence with no children, a decorator with no child, an attribute node with no Name, a field that isn't a number (or Seconds below zero, or a Count that isn't a whole number from 0 to 1,000,000), an unknown kind, two wires out of one pin, a wire into a Root or out of a pin a node doesn't have, a loop, or more than 4096 nodes once a node wired under several parents is copied under each. `BehaviorTree::load` also refuses a path that isn't a `.behaviortree.json` (a state machine says it plays animation on an Animator). A tree that can't run leaves the agent to its scripts, and warns once: `<full name> doesn't run the behavior tree `<path>`: <why>.` Files are read the first time an agent names them and kept for the rest of Play.
 
 Example: `crates/samples/projects/behavior` (a Guard whose tree patrols and chases, and a Courier with no tree walked by a script). Tests: `crates/nav/src/behavior_tests.rs`, the player's `hello_behavior_guard_runs_its_tree_and_the_courier_walks_where_its_script_sends_it`, and `crates/editor/src/app/behavior_tree_tests.rs`.
 
