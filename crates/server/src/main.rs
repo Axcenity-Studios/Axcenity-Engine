@@ -43,10 +43,11 @@ use axcenity_script::{OutputKind, ScriptRuntime};
 use axcenity_sim::{FrameCtx, HostIo, Hosts, Schedule, Sim};
 
 mod console;
+mod health;
 mod rate;
 mod stats;
 
-const USAGE: &str = "usage: axcenity-server <project-folder | game.axgame> [--port <port>] [--password <text>] [--max-players <n>] [--kick-flags <n>] [--insecure] [--data <folder>] [--relay <address:port>] [--no-port-map] [--character-authority client|server] [--tick-rate <hz>] [--idle-tick-rate <hz>] [--stats <seconds> [--stats-file <path>]] [--bench <frames> [--bench-clients <n>] [--bench-report <folder>]]  (or --version [--json])\n\
+const USAGE: &str = "usage: axcenity-server <project-folder | game.axgame> [--port <port>] [--password <text>] [--max-players <n>] [--kick-flags <n>] [--insecure] [--data <folder>] [--relay <address:port>] [--no-port-map] [--health <[address:]port>] [--character-authority client|server] [--tick-rate <hz>] [--idle-tick-rate <hz>] [--stats <seconds> [--stats-file <path>]] [--bench <frames> [--bench-clients <n>] [--bench-report <folder>]]  (or --version [--json])\n\
                      example: cargo run -p axcenity-server -- crates/samples/projects/part --port 47800\n\
                      The server is secured: players get a connect token from TCP on the same port, \
                      and every packet is encrypted. --insecure turns that off (LAN only); \
@@ -57,6 +58,7 @@ const USAGE: &str = "usage: axcenity-server <project-folder | game.axgame> [--po
                      --tick-rate is frames a second (10 to 240, 60 unless given; physics keeps its 1/60 s step); \
                      --idle-tick-rate is a slower rate while nobody is connected or connecting. \
                      --bench-report also saves a --bench run as a performance report (JSON, CSV, Markdown) in that folder. \
+                     --health answers GET /health with JSON (players, frame_p99_ms, tick_rate, uptime_s); a bare port is this machine only, 0.0.0.0:<port> for a container's probe. \
                      SIGTERM, Ctrl+C or `quit` typed on its input stop it cleanly: players are told and their data saved. \
                      Type `help` for the other commands.";
 
@@ -96,6 +98,8 @@ struct Arguments {
     tick_rate: Option<u32>,
     /// `--idle-tick-rate <hz>`: frames a second while nobody is connected.
     idle_tick_rate: Option<u32>,
+    /// `--health <[address:]port>`: answer `GET /health` there (EA07-12).
+    health: Option<std::net::SocketAddr>,
 }
 
 impl Arguments {
@@ -202,6 +206,18 @@ impl Arguments {
                 }
                 "--insecure" => parsed.insecure = true,
                 "--no-port-map" => parsed.no_port_map = true,
+                "--health" => {
+                    let given = arguments
+                        .next()
+                        .map(|a| a.to_string_lossy().into_owned())
+                        .unwrap_or_default();
+                    let Some(address) = health::parse_address(&given) else {
+                        bail!(
+                            "--health takes a port, such as 8080 (this machine only), or an address and port, such as 0.0.0.0:8080\n\n{USAGE}"
+                        );
+                    };
+                    parsed.health = Some(address);
+                }
                 "--character-authority" => {
                     let authority = arguments
                         .next()
@@ -453,6 +469,15 @@ fn main() -> Result<()> {
     if console.is_some() {
         println!("Type `help` for the console's commands.");
     }
+    let mut health = match arguments.health {
+        Some(address) if bench.is_none() => {
+            let health = health::Health::start(address)
+                .with_context(|| format!("couldn't answer health checks on {address}"))?;
+            println!("Health check on http://{}/health", health.address());
+            Some(health)
+        }
+        _ => None,
+    };
     let up = Instant::now();
     let mut last = Instant::now();
     loop {
@@ -509,6 +534,10 @@ fn main() -> Result<()> {
         }
         if let Some(stats) = &mut stats {
             stats.frame(started.elapsed(), &laps, rate, &server.network, &server.sim);
+        }
+        if let Some(health) = &mut health {
+            let players = player_count(&server.sim.world);
+            health.frame(started.elapsed(), players, rate);
         }
         if let Some(console) = &console {
             for command in console.commands() {
@@ -756,7 +785,7 @@ fn obey(
     use console::Command;
     match command {
         Command::Status => {
-            let players = player_names(&server.sim.world).len();
+            let players = player_count(&server.sim.world);
             println!(
                 "{players} player{} connected, up {}, {rate} frames a second",
                 if players == 1 { "" } else { "s" },
@@ -777,6 +806,21 @@ fn obey(
             println!("Unknown command `{text}`. {}", console::HELP);
         }
     }
+}
+
+/// How many players are connected.
+fn player_count(world: &World) -> usize {
+    world.get(world.players()).map_or(0, |players| {
+        players
+            .children()
+            .iter()
+            .filter(|&&id| {
+                world
+                    .get(id)
+                    .is_some_and(|p| p.class() == ClassName::Player)
+            })
+            .count()
+    })
 }
 
 /// The connected players' names, in `Players` order.
@@ -800,7 +844,7 @@ fn player_names(world: &World) -> Vec<String> {
 /// router's port mapping. The unpacked game's folder goes as `main`
 /// returns.
 fn shut_down(server: &mut Server) {
-    let players = player_names(&server.sim.world).len();
+    let players = player_count(&server.sim.world);
     println!(
         "Shutting down: telling {players} player{} and saving.",
         if players == 1 { "" } else { "s" }
@@ -870,11 +914,17 @@ mod tests {
                 character_authority: None,
                 tick_rate: None,
                 idle_tick_rate: None,
+                health: None,
             }
         );
         let insecure = parse(&["castle", "--insecure", "--data", "keys"]).unwrap();
         assert!(insecure.insecure);
         assert!(parse(&["castle", "--no-port-map"]).unwrap().no_port_map);
+        assert_eq!(
+            parse(&["castle", "--health", "8080"]).unwrap().health,
+            "127.0.0.1:8080".parse().ok()
+        );
+        assert!(parse(&["castle", "--health", "0.0.0.0"]).is_err());
         assert_eq!(
             parse(&["castle", "--character-authority", "SERVER"])
                 .unwrap()
