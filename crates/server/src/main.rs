@@ -23,6 +23,10 @@
 //! `--kick-flags <n>` kicks a player whose device is flagged n times in a
 //! minute for sending what a game client doesn't (MP3; 5 unless told, 0
 //! never).
+//! `--shield-evidence <folder|off>` is where Shield writes each session's
+//! evidence (Phase 5); `--shield-replay <file.replay>` checks a recorded
+//! game against the game's Shield policy (or `--shield-policy`'s) and
+//! quits.
 //! `--stats <seconds>` prints a line that often while serving: frame times,
 //! players, and their round trips, loss and bandwidth; `--stats-file
 //! <path>` also writes each as a JSON line.
@@ -49,7 +53,7 @@ mod output;
 mod rate;
 mod stats;
 
-const USAGE: &str = "usage: axcenity-server <project-folder | game.axgame> [--port <port>] [--password <text>] [--max-players <n>] [--kick-flags <n>] [--insecure] [--data <folder>] [--relay <address:port>] [--no-port-map] [--health <[address:]port>] [--log-format text|json] [--emulate <ms>[,<jitter ms>[,<loss %>]]] [--lan-discovery] [--character-authority client|server] [--tick-rate <hz>] [--idle-tick-rate <hz>] [--script-memory <MiB>] [--stats <seconds> [--stats-file <path>]] [--bench <frames> [--bench-clients <n>] [--bench-report <folder>]]  (or --version [--json])\n\
+const USAGE: &str = "usage: axcenity-server <project-folder | game.axgame> [--port <port>] [--password <text>] [--max-players <n>] [--kick-flags <n>] [--insecure] [--data <folder>] [--relay <address:port>] [--no-port-map] [--health <[address:]port>] [--log-format text|json] [--emulate <ms>[,<jitter ms>[,<loss %>]]] [--lan-discovery] [--character-authority client|server] [--tick-rate <hz>] [--idle-tick-rate <hz>] [--script-memory <MiB>] [--shield-evidence <folder|off>] [--stats <seconds> [--stats-file <path>]] [--bench <frames> [--bench-clients <n>] [--bench-report <folder>]]  (or --shield-replay <file.replay> [--shield-policy <shield.json>], or --version [--json])\n\
                      example: cargo run -p axcenity-server -- crates/samples/projects/part --port 47800\n\
                      The server is secured: players get a connect token from TCP on the same port, \
                      and every packet is encrypted. --insecure turns that off (LAN only); \
@@ -66,6 +70,8 @@ const USAGE: &str = "usage: axcenity-server <project-folder | game.axgame> [--po
                      --log-format json prints one JSON object a line (time, level, source, event, player, reason, message). \
                      --emulate makes the network worse for testing: every packet in and out waits that many ms (give or take the jitter) and that share is lost, so --emulate 75,10,2 is about a 150 ms round trip with 2% loss each way. \
                      --lan-discovery answers LAN searches (FindLanGames) from local networks; off unless given. \
+                     --shield-evidence is where the session's Shield evidence is written as JSON lines (shield-evidence beside its saves unless given; off writes none); files older than shield.json's retention_days are removed at start. \
+                     --shield-replay checks a recorded game (ReplayService) against the game's shield.json, or --shield-policy's, prints what it would refuse, flag and kick, and quits. \
                      SIGTERM, Ctrl+C or `quit` typed on its input stop it cleanly: players are told and their data saved. \
                      Type `help` for the other commands.";
 
@@ -144,6 +150,16 @@ struct Arguments {
     lan_discovery: bool,
     /// `--script-memory <MiB>`: instead of `script::MEMORY_LIMIT` (0: none).
     script_memory: Option<usize>,
+    /// `--shield-evidence <folder|off>`: where Shield's evidence files go
+    /// (`Some(None)` writes none); unless given, `shield-evidence` beside
+    /// the server's saves (Shield Phase 5).
+    shield_evidence: Option<Option<PathBuf>>,
+    /// `--shield-replay <file.replay>`: check a recorded game against the
+    /// game's Shield policy, print what it would flag, and quit.
+    shield_replay: Option<PathBuf>,
+    /// `--shield-policy <shield.json>`: the policy `--shield-replay`
+    /// checks with, instead of the game's.
+    shield_policy: Option<PathBuf>,
 }
 
 impl Arguments {
@@ -330,6 +346,30 @@ impl Arguments {
                     };
                     parsed.script_memory = Some(mebibytes);
                 }
+                "--shield-evidence" => {
+                    let Some(folder) = arguments.next() else {
+                        bail!(
+                            "--shield-evidence takes the folder Shield's evidence files go in, or off\n\n{USAGE}"
+                        );
+                    };
+                    parsed.shield_evidence = Some(if folder.eq_ignore_ascii_case("off") {
+                        None
+                    } else {
+                        Some(PathBuf::from(folder))
+                    });
+                }
+                "--shield-replay" | "--shield-policy" => {
+                    let Some(file) = arguments.next() else {
+                        bail!(
+                            "{text} takes a file: --shield-replay a recorded .replay, --shield-policy a shield.json\n\n{USAGE}"
+                        );
+                    };
+                    if text == "--shield-replay" {
+                        parsed.shield_replay = Some(PathBuf::from(file));
+                    } else {
+                        parsed.shield_policy = Some(PathBuf::from(file));
+                    }
+                }
                 "--help" | "-h" => bail!("{USAGE}"),
                 _ if text.starts_with("--") => bail!("unknown option `{text}`\n\n{USAGE}"),
                 _ if parsed.game.is_none() => parsed.game = Some(PathBuf::from(argument)),
@@ -345,6 +385,9 @@ impl Arguments {
         if parsed.bench_report.is_some() && parsed.bench.is_none() {
             bail!("--bench-report only goes with --bench\n\n{USAGE}");
         }
+        if parsed.shield_policy.is_some() && parsed.shield_replay.is_none() {
+            bail!("--shield-policy only goes with --shield-replay\n\n{USAGE}");
+        }
         if let Err(reason) = parsed.rates() {
             bail!("{reason}\n\n{USAGE}");
         }
@@ -356,6 +399,49 @@ impl Arguments {
     fn rates(&self) -> Result<rate::Rates, String> {
         rate::Rates::new(self.tick_rate, self.idle_tick_rate)
     }
+}
+
+/// `--shield-replay`: runs `replay` through the movement checks under the
+/// game's Shield policy (or `policy_file`'s) and prints what it would have
+/// refused, flagged and kicked (Shield Phase 5).
+fn check_replay(
+    replay: &std::path::Path,
+    policy_file: Option<&std::path::Path>,
+    game_folder: &std::path::Path,
+    game_name: &str,
+    world: &World,
+    assets: &Assets,
+) -> Result<()> {
+    let policy = match policy_file {
+        Some(file) => {
+            let text = fs::read_to_string(file)
+                .with_context(|| format!("could not read `{}`", file.display()))?;
+            axcenity_net::shield::Policy::parse(&text)
+                .map_err(|err| anyhow::anyhow!("`{}`: {err}", file.display()))?
+        }
+        None => axcenity_net::shield::Policy::load(game_folder)
+            .map_err(|err| anyhow::anyhow!("{err}"))?,
+    };
+    let bytes =
+        fs::read(replay).with_context(|| format!("could not read `{}`", replay.display()))?;
+    let replay_data = axcenity_net::Replay::from_bytes(&bytes)
+        .map_err(|err| anyhow::anyhow!("`{}`: {err}", replay.display()))?;
+    if replay_data.game != game_name {
+        output::server(
+            Level::Warning,
+            &format!(
+                "`{}` is a replay of \"{}\", not \"{game_name}\": the checks use this game's world",
+                replay.display(),
+                replay_data.game
+            ),
+        );
+    }
+    let check = axcenity_net::check_replay(replay_data, world, assets, &policy)
+        .map_err(|err| anyhow::anyhow!("`{}`: {err}", replay.display()))?;
+    for line in check.lines() {
+        println!("{line}");
+    }
+    Ok(())
 }
 
 /// A `.axgame` unpacked for the run, removed afterwards.
@@ -434,6 +520,17 @@ fn main() -> Result<()> {
     // Switched-off data layers start set aside (R16.4).
     axcenity_core::data_layers::start(&mut world);
     let assets = Assets::new(&project.folder);
+    // `--shield-replay`: a policy tried on a recorded game, no hosting.
+    if let Some(replay) = &arguments.shield_replay {
+        return check_replay(
+            replay,
+            arguments.shield_policy.as_deref(),
+            &project.folder,
+            &project.manifest.name,
+            &world,
+            &assets,
+        );
+    }
     let mut scripts = axcenity_sim::script_runtime();
     scripts.set_dedicated();
     if let Some(mebibytes) = arguments.script_memory {
@@ -567,6 +664,33 @@ fn main() -> Result<()> {
         }
         BenchClients::default()
     };
+    // Shield's evidence for this session, as JSON lines (Phase 5): beside
+    // the saves unless `--shield-evidence` says where, or off.
+    let evidence_folder = match &arguments.shield_evidence {
+        Some(folder) => folder.clone(),
+        None => save_folder
+            .as_ref()
+            .map(|data| data.join(axcenity_net::shield::EVIDENCE_FOLDER)),
+    };
+    let mut evidence = None;
+    if let Some(folder) = evidence_folder.filter(|_| arguments.bench.is_none()) {
+        match network.write_evidence(&folder) {
+            Ok(path) => {
+                output::server(
+                    Level::Info,
+                    &format!("Shield evidence goes to {}", path.display()),
+                );
+                evidence = Some(path);
+            }
+            Err(err) => output::server(
+                Level::Warning,
+                &format!(
+                    "Shield can't write evidence to {}: {err}; it's kept in memory only",
+                    folder.display()
+                ),
+            ),
+        }
+    }
     print_log(&mut network);
 
     // The physics, and the characters, agents and animators the server
@@ -574,6 +698,7 @@ fn main() -> Result<()> {
     let mut server = Server {
         sim: Sim::new(world, scripts, assets),
         network,
+        evidence,
     };
     let schedule = Schedule::for_host(Hosts::SERVER);
     let mut bench = arguments
@@ -719,6 +844,8 @@ fn main() -> Result<()> {
 struct Server {
     sim: Sim,
     network: Network,
+    /// Where Shield's evidence for this session is written, if anywhere.
+    evidence: Option<PathBuf>,
 }
 
 impl HostIo for Server {
@@ -959,12 +1086,52 @@ fn obey(
             server.sim.scripts.show_system_message(text);
             println!("Said: {text}");
         }
+        Command::Shield => {
+            for line in shield_lines(server) {
+                println!("{line}");
+            }
+        }
         Command::Quit => console.ask_to_stop(),
         Command::Help => println!("{}", console::HELP),
         Command::Unknown(text) => {
             println!("Unknown command `{text}`. {}", console::HELP);
         }
     }
+}
+
+/// The `shield` command's answer: the policy, flags and evidence, and
+/// each flagged player's risk score (Shield Phase 5).
+fn shield_lines(server: &Server) -> Vec<String> {
+    let shield = server.network.shield();
+    let policy = shield.policy();
+    let evidence = shield.evidence();
+    let mut lines = vec![format!(
+        "Shield: {} profile (revision {}), {} flag(s) this session, {} event(s) kept{}, evidence file: {}",
+        policy.profile,
+        policy.revision,
+        server.network.flag_count(),
+        evidence.len(),
+        if evidence.evicted() > 0 {
+            format!(" ({} older dropped)", evidence.evicted())
+        } else {
+            String::new()
+        },
+        server
+            .evidence
+            .as_ref()
+            .map_or_else(|| "none".to_owned(), |path| path.display().to_string()),
+    )];
+    let scores = server.network.player_scores(&server.sim.world);
+    if scores.is_empty() {
+        lines.push("No connected player has a risk score (none was flagged).".to_owned());
+    } else {
+        let each: Vec<String> = scores
+            .iter()
+            .map(|(name, score)| format!("{name} {score:.1}"))
+            .collect();
+        lines.push(format!("Risk scores: {}", each.join(", ")));
+    }
+    lines
 }
 
 /// How many players are connected.
@@ -1121,6 +1288,9 @@ mod tests {
                 json_log: false,
                 lan_discovery: false,
                 script_memory: None,
+                shield_evidence: None,
+                shield_replay: None,
+                shield_policy: None,
             }
         );
         assert_eq!(
@@ -1130,6 +1300,35 @@ mod tests {
             Some(2048)
         );
         assert!(parse(&["castle", "--script-memory", "lots"]).is_err());
+        // Shield Phase 5.
+        assert_eq!(
+            parse(&["castle", "--shield-evidence", "OFF"])
+                .unwrap()
+                .shield_evidence,
+            Some(None)
+        );
+        assert_eq!(
+            parse(&["castle", "--shield-evidence", "logs/shield"])
+                .unwrap()
+                .shield_evidence,
+            Some(Some(PathBuf::from("logs/shield")))
+        );
+        assert!(parse(&["castle", "--shield-evidence"]).is_err());
+        let replay = parse(&[
+            "castle",
+            "--shield-replay",
+            "match.replay",
+            "--shield-policy",
+            "strict.json",
+        ])
+        .unwrap();
+        assert_eq!(replay.shield_replay, Some(PathBuf::from("match.replay")));
+        assert_eq!(replay.shield_policy, Some(PathBuf::from("strict.json")));
+        let err = parse(&["castle", "--shield-policy", "strict.json"]).unwrap_err();
+        assert!(
+            err.to_string().contains("only goes with --shield-replay"),
+            "{err}"
+        );
         assert!(parse(&["castle", "--lan-discovery"]).unwrap().lan_discovery);
         let insecure = parse(&["castle", "--insecure", "--data", "keys"]).unwrap();
         assert!(insecure.insecure);

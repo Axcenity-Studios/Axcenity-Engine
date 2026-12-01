@@ -28,20 +28,17 @@ pub const WALL_DEPTH: f64 = 0.3;
 /// How close to a part's side a character's middle may be inside it: a
 /// character falling past an edge brushes it (MP1's bots, 0.06 units in).
 /// Walls thinner than twice this aren't checked.
-const SHALLOW: f32 = 0.25;
+pub(crate) const SHALLOW: f32 = 0.25;
 
 /// How far below its feet a character is still standing on something.
-const SUPPORT_REACH: f64 = 1.5;
+pub(crate) const SUPPORT_REACH: f64 = 1.5;
 /// Seconds a character may seem in the air before the check starts, for
 /// packets that arrive late.
-const AIR_GRACE: f64 = 0.3;
+pub(crate) const AIR_GRACE: f64 = 0.3;
 /// Units over the highest a jump reaches.
-const AIR_SLACK: f64 = 2.0;
+pub(crate) const AIR_SLACK: f64 = 2.0;
 /// Parts an unanchored part on a path is passed by, at most.
-const SKIPS: usize = 4;
-
-/// Seconds between flags for refused moves.
-const FLAG_EVERY: f64 = 1.0;
+pub(crate) const SKIPS: usize = 4;
 
 /// Whether the path from `was` to `to` (a character's root, where the
 /// server had it and where the device says it went) goes through an
@@ -229,7 +226,7 @@ pub fn highest(
 }
 
 /// Refused moves, forgiven over time: a device that keeps making them is
-/// flagged once a second. How many it may make, and how fast they're
+/// flagged once a second (or the rule's `flag_every_seconds`, Phase 5). How many it may make, and how fast they're
 /// forgiven, is the game's Shield policy (`MovementPolicy`: by default
 /// 40, 4 a second, so a lag spike's round trip of refusals, 18 at 300 ms,
 /// is forgiven and a cheat going twice as fast as it may is flagged within
@@ -244,20 +241,23 @@ pub struct Strikes {
 
 impl Strikes {
     /// A refusal no honest device earns (a seat out of reach) at `now`:
-    /// every strike at once, so it's flagged (at most once a second).
-    pub fn strike_all(&mut self, now: f64, policy: &MovementPolicy) -> bool {
+    /// every strike at once, so it's flagged (at most once every `every`
+    /// seconds).
+    pub fn strike_all(&mut self, now: f64, policy: &MovementPolicy, every: f64) -> bool {
         self.used = f64::from(policy.strikes) - 1.0;
         self.at = now;
-        self.strike(now, policy)
+        self.strike(now, policy, every)
     }
 
-    /// One refused move at `now`: true when the device is to be flagged.
-    pub fn strike(&mut self, now: f64, policy: &MovementPolicy) -> bool {
+    /// One refused move at `now`: true when the device is to be flagged,
+    /// at most once every `every` seconds (the refusing rule's
+    /// `flag_every_seconds`; one count for all of a player's moves, as
+    /// before Shield).
+    pub fn strike(&mut self, now: f64, policy: &MovementPolicy, every: f64) -> bool {
         let forgiven = (now - self.at).max(0.0) * policy.strikes_back_per_second;
         self.used = (self.used - forgiven).max(0.0) + 1.0;
         self.at = now;
-        if self.used < f64::from(policy.strikes)
-            || self.flagged.is_some_and(|at| now - at < FLAG_EVERY)
+        if self.used < f64::from(policy.strikes) || self.flagged.is_some_and(|at| now - at < every)
         {
             return false;
         }
@@ -278,14 +278,14 @@ mod tests {
         // seconds: never flagged.
         for spike in 0..10 {
             for n in 0..18 {
-                assert!(!strikes.strike(spike as f64 * 5.0 + n as f64 / 60.0, &policy));
+                assert!(!strikes.strike(spike as f64 * 5.0 + n as f64 / 60.0, &policy, 1.0));
             }
         }
         // Every update refused for 5 seconds: flagged about once a second
         // once the strikes run out.
         let start = 60.0;
         let flags = (0..300)
-            .filter(|&n| strikes.strike(start + n as f64 / 60.0, &policy))
+            .filter(|&n| strikes.strike(start + n as f64 / 60.0, &policy, 1.0))
             .count();
         assert!((3..=5).contains(&flags), "{flags}");
     }
@@ -299,17 +299,33 @@ mod tests {
             ..MovementPolicy::STANDARD
         };
         let mut strikes = Strikes::default();
-        assert!(!strikes.strike(0.0, &policy));
-        assert!(!strikes.strike(0.0, &policy));
-        assert!(strikes.strike(0.0, &policy), "the third");
+        assert!(!strikes.strike(0.0, &policy, 1.0));
+        assert!(!strikes.strike(0.0, &policy, 1.0));
+        assert!(strikes.strike(0.0, &policy, 1.0), "the third");
         // Two seconds later two are forgiven: the next is the second again.
         let mut strikes = Strikes::default();
         for _ in 0..2 {
-            assert!(!strikes.strike(0.0, &policy));
+            assert!(!strikes.strike(0.0, &policy, 1.0));
         }
-        assert!(!strikes.strike(2.0, &policy));
-        assert!(!strikes.strike(2.0, &policy));
-        assert!(strikes.strike(2.0, &policy));
+        assert!(!strikes.strike(2.0, &policy, 1.0));
+        assert!(!strikes.strike(2.0, &policy, 1.0));
+        assert!(strikes.strike(2.0, &policy, 1.0));
+    }
+
+    #[test]
+    fn a_rules_flag_every_seconds_spaces_its_flags() {
+        // Shield Phase 5: every update refused for 12 seconds, flagged
+        // every 3 seconds instead of every second.
+        let policy = MovementPolicy::STANDARD;
+        let count = |every: f64| {
+            let mut strikes = Strikes::default();
+            (0..720)
+                .filter(|&n| strikes.strike(n as f64 / 60.0, &policy, every))
+                .count()
+        };
+        let (each_second, every_three) = (count(1.0), count(3.0));
+        assert!((11..=12).contains(&each_second), "{each_second}");
+        assert!((3..=4).contains(&every_three), "{every_three}");
     }
 
     /// A floor 60 units deep (its top at y = 0, its edge at z = -30), a

@@ -4,9 +4,28 @@
 
 mod common;
 
+use std::io::Write;
 use std::process::Command;
 
 use common::{bots, copy_folder, example, finish, fresh_saves, scratch, server_with};
+
+/// Every file under `folder` whose name `wanted` takes.
+fn files_in(folder: &std::path::Path, wanted: &dyn Fn(&str) -> bool) -> Vec<std::path::PathBuf> {
+    let mut found = Vec::new();
+    for entry in std::fs::read_dir(folder).into_iter().flatten().flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            found.extend(files_in(&path, wanted));
+        } else if path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(wanted)
+        {
+            found.push(path);
+        }
+    }
+    found
+}
 
 #[test]
 fn the_server_hosts_under_the_games_shield_profile() {
@@ -88,7 +107,9 @@ end)
 /// A modified client (`--cheat forge`) firing "collect a million" and
 /// "copy my sword" at a game that believes it: Shield's ledger holds its
 /// Coins to the rate, removes the copies and kicks it, while two honest
-/// players play on unflagged.
+/// players play on unflagged. Every flag is in the session's evidence
+/// file with the forger's climbing risk score, which the console's
+/// `shield` shows (Phase 5).
 #[test]
 fn a_client_forging_gains_and_copies_is_held_back_and_kicked_while_players_play_on() {
     let folder = scratch("shield-ledger");
@@ -104,7 +125,9 @@ fn a_client_forging_gains_and_copies_is_held_back_and_kicked_while_players_play_
     )
     .unwrap();
     let game = game.to_str().unwrap();
-    let server = server_with(game, 0, &[], &[]);
+    let saves = fresh_saves();
+    let mut server = server_with(game, 0, &[], &[("AXCENITY_SAVE_DIR", saves.as_path())]);
+    server.wait_for("Shield evidence goes to", 10);
     let honest_report = folder.join("honest.jsonl");
     let honest = bots(
         game,
@@ -136,6 +159,10 @@ fn a_client_forging_gains_and_copies_is_held_back_and_kicked_while_players_play_
         ],
         40,
     );
+    // The console shows the session's flags and the forger's score.
+    let mut input = server.process.0.stdin.take().unwrap();
+    writeln!(input, "shield").unwrap();
+    server.wait_for_all(&["Shield: Standard profile", "flag(s) this session"], 10);
     let (_, summary) = finish(forger, &forger_report);
     assert_eq!(summary["joined"], 1, "{summary}");
     let ended = summary["ended"].as_object().unwrap();
@@ -154,7 +181,36 @@ fn a_client_forging_gains_and_copies_is_held_back_and_kicked_while_players_play_
         Some(0),
         "{summary}"
     );
+    // The session's evidence file has every flag, the forger's score
+    // climbing with them, and nothing about the honest players.
+    let files = files_in(&saves, &|name| {
+        name.starts_with("shield-") && name.ends_with(".jsonl")
+    });
+    assert_eq!(files.len(), 1, "{files:?}");
+    let events: Vec<axcenity_net::shield::SecurityEvent> = std::fs::read_to_string(&files[0])
+        .unwrap()
+        .lines()
+        .map(|line| axcenity_net::shield::SecurityEvent::from_json(line).unwrap())
+        .collect();
+    let flags: Vec<_> = events
+        .iter()
+        .filter(|event| event.score.is_some())
+        .collect();
+    assert!(flags.len() >= 5, "{events:?}");
+    assert!(flags.iter().all(|event| event.player.user_id == 9800));
+    assert!(
+        flags
+            .iter()
+            .any(|event| event.rule.name.starts_with("net.ledger.")),
+        "{flags:?}"
+    );
+    let scores: Vec<f64> = flags.iter().filter_map(|event| event.score).collect();
+    assert!(
+        scores.windows(2).all(|pair| pair[1] > pair[0]),
+        "{scores:?}"
+    );
     let _ = std::fs::remove_dir_all(&folder);
+    let _ = std::fs::remove_dir_all(&saves);
 }
 
 /// Shield Phase 3: under the Strict profile a secured server takes bots
@@ -361,4 +417,142 @@ fn under_enhanced_a_flood_of_junk_joins_cools_its_address_off_while_players_play
     assert!(ok, "{summary}");
     assert_eq!(summary["connected"], 2, "{summary}");
     let _ = std::fs::remove_dir_all(&folder);
+}
+
+/// Records a match with ReplayService, then stops.
+const RECORDER: &str = r#"
+local ReplayService = game:GetService("ReplayService")
+ReplayService:StartRecording()
+task.wait(9)
+ReplayService:StopRecording("match")
+print("recorded the match")
+"#;
+
+/// The line `--shield-replay` printed for UserId `user`.
+fn line_for(said: &str, user: u64) -> String {
+    said.lines()
+        .find(|line| line.contains(&format!("(UserId {user})")))
+        .unwrap_or_else(|| panic!("no line for {user}: {said}"))
+        .to_owned()
+}
+
+/// How many of UserId `user`'s moves `--shield-replay` refused, and its
+/// line.
+fn refused_for(said: &str, user: u64) -> (usize, String) {
+    let line = line_for(said, user);
+    let refused = line
+        .split(" moves checked, ")
+        .nth(1)
+        .and_then(|rest| rest.split(' ').next())
+        .and_then(|n| n.parse().ok())
+        .unwrap_or_else(|| panic!("{line}"));
+    (refused, line)
+}
+
+/// Shield Phase 5's replay harness: a match recorded on a server whose
+/// game lets characters go 4 times as far as they may, with a flying
+/// modified client and an honest bot, checked again under the Standard
+/// profile with `--shield-replay`: Standard would have flagged and kicked
+/// the cheat, and refused none of the honest player's moves.
+#[test]
+fn a_recorded_match_shows_what_a_stricter_shield_json_would_have_refused() {
+    let folder = scratch("shield-replay");
+    let game = folder.join("spawn");
+    copy_folder(std::path::Path::new(&example("spawn")), &game);
+    std::fs::write(game.join("scripts/record.server.lua"), RECORDER).unwrap();
+    std::fs::write(
+        game.join("shield.json"),
+        r#"{ "format_version": 1, "movement": { "speed_tolerance": 4, "strikes": 10000 } }"#,
+    )
+    .unwrap();
+    let standard = folder.join("standard.json");
+    std::fs::write(&standard, r#"{ "format_version": 1 }"#).unwrap();
+    let game = game.to_str().unwrap();
+    let saves = fresh_saves();
+    let server = server_with(game, 0, &[], &[("AXCENITY_SAVE_DIR", saves.as_path())]);
+    let honest_report = folder.join("honest.jsonl");
+    let honest = bots(
+        game,
+        server.port,
+        &honest_report,
+        &["--count", "1", "--seconds", "8", "--user-id", "9700"],
+    );
+    let cheat_report = folder.join("flyer.jsonl");
+    let flyer = bots(
+        game,
+        server.port,
+        &cheat_report,
+        &[
+            "--cheat",
+            "fly",
+            "--count",
+            "1",
+            "--seconds",
+            "8",
+            "--user-id",
+            "9800",
+        ],
+    );
+    let said = server.wait_for("recorded the match", 40);
+    let _ = finish(flyer, &cheat_report);
+    let _ = finish(honest, &honest_report);
+    // Saved at the end of the frame that stopped it.
+    let start = std::time::Instant::now();
+    let replays = loop {
+        let replays = files_in(&saves, &|name| name == "match.replay");
+        if !replays.is_empty() || start.elapsed() > std::time::Duration::from_secs(10) {
+            break replays;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    };
+    assert_eq!(replays.len(), 1, "{said:?}");
+    drop(server);
+    let check = |policy: Option<&std::path::Path>| {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_axcenity-server"));
+        command
+            .arg(game)
+            .arg("--shield-replay")
+            .arg(&replays[0])
+            .env("AXCENITY_SAVE_DIR", fresh_saves());
+        if let Some(policy) = policy {
+            command.arg("--shield-policy").arg(policy);
+        }
+        let output = command.output().expect("the server runs");
+        let said = String::from_utf8_lossy(&output.stdout).into_owned();
+        assert!(
+            output.status.success(),
+            "{said}{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        said
+    };
+    let under_standard = check(Some(&standard));
+    assert!(
+        under_standard.contains("Shield replay check:")
+            && under_standard.contains("under the Standard profile"),
+        "{under_standard}"
+    );
+    let (flyer_refused, line) = refused_for(&under_standard, 9800);
+    assert!(flyer_refused > 20, "{line}");
+    let line = line_for(&under_standard, 9800);
+    assert!(line.contains("kept its character in the air"), "{line}");
+    let (honest_refused, line) = refused_for(&under_standard, 9700);
+    assert_eq!(honest_refused, 0, "{line}");
+    // Standard would have flagged it five times and kicked it.
+    assert!(
+        line_for(&under_standard, 9800).contains("5 flag(s), kicked at"),
+        "{under_standard}"
+    );
+    // The game's own policy refused its flight too (the server held it
+    // where it last allowed), but with 10,000 strikes never flagged it.
+    let as_recorded = check(None);
+    let (refused, _) = refused_for(&as_recorded, 9800);
+    assert!(refused > 20, "{as_recorded}");
+    let line = line_for(&as_recorded, 9800);
+    assert!(
+        line.contains(" 0 flag(s)") && !line.contains("kicked"),
+        "{line}"
+    );
+    let _ = std::fs::remove_dir_all(&folder);
+    let _ = std::fs::remove_dir_all(&saves);
 }

@@ -8,7 +8,7 @@
 
 use std::collections::{BTreeMap, VecDeque};
 
-use crate::event::{Category, Confidence, EvidenceValue, Finding, Observation, RuleId, Severity};
+use crate::event::{Category, Confidence, EvidenceValue, Finding, Observation, Severity};
 use crate::policy::HitPolicy;
 
 /// What `Players.PlayerFlagged` gets for a refused hit.
@@ -97,7 +97,7 @@ impl History {
     pub(crate) fn check(&self, policy: &HitPolicy, now: f64, claim: &HitClaim) -> Option<Finding> {
         let finding = |rule: &str| {
             Finding::new(
-                RuleId::new(rule, 1),
+                crate::catalogue::rule_id(rule),
                 Category::Combat,
                 // Lag and loss make an honest device miss now and then.
                 Severity::Low,

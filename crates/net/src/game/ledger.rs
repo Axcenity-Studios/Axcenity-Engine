@@ -142,11 +142,6 @@ impl Network {
                 ITEM_DUPLICATED => ITEM_DUPLICATED,
                 _ => CURRENCY_TOO_FAST,
             };
-            let last = self.event_flags.get(&(connection, reason)).copied();
-            if last.is_some_and(|at| self.clock - at < 1.0) {
-                continue;
-            }
-            self.event_flags.insert((connection, reason), self.clock);
             self.flag_with(world, scripts, connection, finding, reason);
         }
     }

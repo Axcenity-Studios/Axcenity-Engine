@@ -318,6 +318,13 @@ impl Playback {
         &self.world
     }
 
+    /// The world, to change between frames (Shield's replay check puts a
+    /// character back where it was to check its move). The next frame
+    /// overwrites only what it changes.
+    pub(crate) fn world_mut(&mut self) -> &mut World {
+        &mut self.world
+    }
+
     /// Where playback is, in the replay's own seconds.
     pub fn time(&self) -> f64 {
         self.time
