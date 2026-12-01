@@ -42,6 +42,7 @@ use axcenity_net::{Client, GameInfo, Join, Network, SessionEvent};
 use axcenity_script::{OutputKind, ScriptRuntime};
 use axcenity_sim::{FrameCtx, HostIo, Hosts, Schedule, Sim};
 
+mod console;
 mod rate;
 mod stats;
 
@@ -55,7 +56,9 @@ const USAGE: &str = "usage: axcenity-server <project-folder | game.axgame> [--po
                      --character-authority sets Players.CharacterAuthority for this run: server moves players' characters from their input. \
                      --tick-rate is frames a second (10 to 240, 60 unless given; physics keeps its 1/60 s step); \
                      --idle-tick-rate is a slower rate while nobody is connected or connecting. \
-                     --bench-report also saves a --bench run as a performance report (JSON, CSV, Markdown) in that folder.";
+                     --bench-report also saves a --bench run as a performance report (JSON, CSV, Markdown) in that folder. \
+                     SIGTERM, Ctrl+C or `quit` typed on its input stop it cleanly: players are told and their data saved. \
+                     Type `help` for the other commands.";
 
 /// What the server was started with.
 #[derive(Debug, Default, PartialEq)]
@@ -441,6 +444,16 @@ fn main() -> Result<()> {
                 .unwrap_or_default()
         );
     }
+    // Signals and typed commands stop it cleanly (EA07-12); a bench stops
+    // itself.
+    let console = match bench {
+        None => Some(console::Console::start().context("couldn't listen for the stop signals")?),
+        Some(_) => None,
+    };
+    if console.is_some() {
+        println!("Type `help` for the console's commands.");
+    }
+    let up = Instant::now();
     let mut last = Instant::now();
     loop {
         let started = Instant::now();
@@ -496,6 +509,15 @@ fn main() -> Result<()> {
         }
         if let Some(stats) = &mut stats {
             stats.frame(started.elapsed(), &laps, rate, &server.network, &server.sim);
+        }
+        if let Some(console) = &console {
+            for command in console.commands() {
+                obey(&command, console, &server, up.elapsed().as_secs(), rate);
+            }
+            if console.stopping() {
+                shut_down(&mut server);
+                return Ok(());
+            }
         }
         // Resting at the idle rate, a packet or the next timed task wakes
         // the server early (`rate::Rates::rest`). The scripts' clock
@@ -721,6 +743,75 @@ fn bytes_sent(network: &Network) -> u64 {
         .iter()
         .filter_map(|stats| stats.loopback_bytes_sent)
         .sum()
+}
+
+/// Does what was typed on the console.
+fn obey(
+    command: &console::Command,
+    console: &console::Console,
+    server: &Server,
+    seconds_up: u64,
+    rate: u32,
+) {
+    use console::Command;
+    match command {
+        Command::Status => {
+            let players = player_names(&server.sim.world).len();
+            println!(
+                "{players} player{} connected, up {}, {rate} frames a second",
+                if players == 1 { "" } else { "s" },
+                console::uptime(seconds_up),
+            );
+        }
+        Command::Players => {
+            let names = player_names(&server.sim.world);
+            if names.is_empty() {
+                println!("Nobody is connected.");
+            } else {
+                println!("{}", names.join(", "));
+            }
+        }
+        Command::Quit => console.ask_to_stop(),
+        Command::Help => println!("{}", console::HELP),
+        Command::Unknown(text) => {
+            println!("Unknown command `{text}`. {}", console::HELP);
+        }
+    }
+}
+
+/// The connected players' names, in `Players` order.
+fn player_names(world: &World) -> Vec<String> {
+    world
+        .get(world.players())
+        .map(|players| {
+            players
+                .children()
+                .iter()
+                .filter_map(|&id| world.get(id))
+                .filter(|player| player.class() == ClassName::Player)
+                .map(|player| player.name().to_owned())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// Stops when asked (EA07-12): tells every player why, writes their data
+/// as each leaves (`PlayerRemoving`, then SaveService), and removes the
+/// router's port mapping. The unpacked game's folder goes as `main`
+/// returns.
+fn shut_down(server: &mut Server) {
+    let players = player_names(&server.sim.world).len();
+    println!(
+        "Shutting down: telling {players} player{} and saving.",
+        if players == 1 { "" } else { "s" }
+    );
+    let Sim { world, scripts, .. } = &mut server.sim;
+    server
+        .network
+        .shut_down(world, scripts, console::SHUTTING_DOWN);
+    print_output(scripts);
+    print_log(&mut server.network);
+    println!("Stopped.");
 }
 
 fn print_log(network: &mut Network) {

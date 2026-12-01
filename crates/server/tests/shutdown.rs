@@ -1,0 +1,150 @@
+//! Stopping the dedicated server cleanly (EA07-12): a signal or `quit`
+//! tells every player why, saves their data and exits with 0.
+
+mod common;
+
+use std::io::Write;
+use std::path::Path;
+use std::time::{Duration, Instant};
+
+use common::*;
+
+/// Counts visits, and notes in each player's data that they left, which
+/// only a clean stop writes: `PlayerRemoving` runs as the server stops.
+const VISITS: &str = r#"local Players = game:GetService("Players")
+local SaveService = game:GetService("SaveService")
+Players.PlayerAdded:Connect(function(player)
+    local visits = (SaveService:GetPlayerData(player, "Visits") or 0) + 1
+    SaveService:SetPlayerData(player, "Visits", visits)
+    print(player.Name .. " visit " .. visits)
+end)
+Players.PlayerRemoving:Connect(function(player)
+    SaveService:SetPlayerData(player, "SawGoodbye", "yes")
+end)
+"#;
+
+/// Every file under `folder`, read as text.
+fn texts(folder: &Path) -> Vec<String> {
+    let mut found = Vec::new();
+    if let Ok(entries) = std::fs::read_dir(folder) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                found.extend(texts(&path));
+            } else if let Ok(text) = std::fs::read(&path) {
+                found.push(String::from_utf8_lossy(&text).into_owned());
+            }
+        }
+    }
+    found
+}
+
+/// Waits up to `seconds` for the process to exit; its exit status.
+fn exits(run: &mut ServerRun, seconds: u64) -> std::process::ExitStatus {
+    let start = Instant::now();
+    loop {
+        if let Some(status) = run.process.0.try_wait().unwrap() {
+            return status;
+        }
+        assert!(
+            start.elapsed() < Duration::from_secs(seconds),
+            "the server is still running"
+        );
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+/// The game with [`VISITS`], in a folder of its own, and where it saves.
+fn visits_game(name: &str) -> (std::path::PathBuf, String, std::path::PathBuf) {
+    let folder = scratch(name);
+    let game = folder.join("game");
+    copy_folder(Path::new(&example("spawn")), &game);
+    std::fs::write(game.join("scripts/visits.server.lua"), VISITS).unwrap();
+    let saves = folder.join("saves");
+    (folder, game.to_str().unwrap().to_owned(), saves)
+}
+
+#[cfg(unix)]
+#[test]
+fn sigterm_tells_every_player_saves_their_data_and_exits_cleanly() {
+    let (folder, game, saves) = visits_game("sigterm");
+    let mut server = server_with(&game, 0, &[], &[("AXCENITY_SAVE_DIR", saves.as_path())]);
+    let report = folder.join("bots.jsonl");
+    let _bots = bots(
+        &game,
+        server.port,
+        &report,
+        &[
+            "--count",
+            "2",
+            "--seconds",
+            "40",
+            "--idle",
+            "--user-id",
+            "9200",
+        ],
+    );
+    server.wait_for_all(&["Bot1 visit 1", "Bot2 visit 1"], 30);
+
+    // As systemd, Docker and Kubernetes stop a process.
+    let asked = Instant::now();
+    let killed = std::process::Command::new("kill")
+        .args(["-TERM", &server.process.0.id().to_string()])
+        .status()
+        .unwrap();
+    assert!(killed.success());
+    let status = exits(&mut server, 10);
+    assert!(status.success(), "{status}");
+    assert!(
+        asked.elapsed() < Duration::from_secs(5),
+        "{:?}",
+        asked.elapsed()
+    );
+    server.wait_for_all(&["Shutting down: telling 2 players", "Stopped."], 5);
+
+    // Both players were told why, rather than left to time out.
+    let start = Instant::now();
+    loop {
+        let told = json_lines(&report)
+            .last()
+            .and_then(|line| line["ended"]["The server is shutting down."].as_u64());
+        if told == Some(2) {
+            break;
+        }
+        assert!(
+            start.elapsed() < Duration::from_secs(10),
+            "{:?}",
+            json_lines(&report).last()
+        );
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    // What their PlayerRemoving handlers kept was written as they left.
+    let written = texts(&saves);
+    assert_eq!(
+        written
+            .iter()
+            .filter(|text| text.contains("SawGoodbye"))
+            .count(),
+        2,
+        "{written:?}"
+    );
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+#[test]
+fn quit_typed_on_the_console_stops_the_server_cleanly() {
+    let (folder, game, saves) = visits_game("quit");
+    let mut server = server_with(&game, 0, &[], &[("AXCENITY_SAVE_DIR", saves.as_path())]);
+    let mut input = server.process.0.stdin.take().expect("the server's input");
+    writeln!(input, "status").unwrap();
+    server.wait_for("0 players connected, up", 10);
+    writeln!(input, "players").unwrap();
+    server.wait_for("Nobody is connected.", 10);
+    writeln!(input, "dance").unwrap();
+    server.wait_for("Unknown command `dance`", 10);
+    writeln!(input, "quit").unwrap();
+    let status = exits(&mut server, 10);
+    assert!(status.success(), "{status}");
+    server.wait_for("Stopped.", 5);
+    let _ = std::fs::remove_dir_all(&folder);
+}
