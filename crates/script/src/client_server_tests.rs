@@ -60,17 +60,17 @@ fn release(key: KeyCode) -> KeyEvent {
 }
 
 const MOVE_SERVER: &str = r#"
-local remote = game.ReplicatedStorage.Remote
+local remote = game.SharedStorage.Remote
 remote.OnServerEvent:Connect(function(player, direction)
     print(player.Name .. " moves " .. tostring(direction))
-    workspace.Mover.Position = workspace.Mover.Position + direction
+    world.Mover.Position = world.Mover.Position + direction
 end)
 "#;
 
 const MOVE_CLIENT: &str = r#"
-local UserInputService = game:GetService("UserInputService")
-local remote = game.ReplicatedStorage.Remote
-UserInputService.InputBegan:Connect(function(input)
+local InputService = game:GetService("InputService")
+local remote = game.SharedStorage.Remote
+InputService.InputBegan:Connect(function(input)
     if input.KeyCode == Enum.KeyCode.Right then
         remote:FireServer(Vector3.new(1, 0, 0))
     end
@@ -116,13 +116,13 @@ fn ui_button_activation_is_delivered_only_to_local_scripts() {
         &mut runtime,
         &mut world,
         "scripts/button.server.lua",
-        "workspace.Start.Activated:Connect(function() print('server') end)",
+        "world.Start.Activated:Connect(function() print('server') end)",
     );
     start(
         &mut runtime,
         &mut world,
         "scripts/button.client.lua",
-        "workspace.Start.Activated:Connect(function() workspace.Start.Text = 'Started' print('client') end)",
+        "world.Start.Activated:Connect(function() world.Start.Text = 'Started' print('client') end)",
     );
 
     runtime.activate_ui_button(&mut world, button);
@@ -162,17 +162,17 @@ fn input_and_camera_apis_in_a_script_explain_to_use_a_local_script() {
     let wrong_side = [
         (
             "scripts/input.server.lua",
-            "local uis = game:GetService('UserInputService')",
-            "UserInputService only works in a LocalScript",
+            "local uis = game:GetService('InputService')",
+            "InputService only works in a LocalScript",
         ),
         (
             "scripts/input.server.lua",
-            "local uis = game.UserInputService",
-            "UserInputService only works in a LocalScript",
+            "local uis = game.InputService",
+            "InputService only works in a LocalScript",
         ),
         (
             "scripts/camera.server.lua",
-            "local camera = workspace.CurrentCamera",
+            "local camera = world.CurrentCamera",
             "CurrentCamera only works in a LocalScript",
         ),
         (
@@ -182,32 +182,32 @@ fn input_and_camera_apis_in_a_script_explain_to_use_a_local_script() {
         ),
         (
             "scripts/send.server.lua",
-            "game.ReplicatedStorage.Remote:FireServer(1)",
+            "game.SharedStorage.Remote:FireServer(1)",
             "FireServer only works in a LocalScript",
         ),
         (
             "scripts/listen.server.lua",
-            "game.ReplicatedStorage.Remote.OnClientEvent:Connect(print)",
+            "game.SharedStorage.Remote.OnClientEvent:Connect(print)",
             "OnClientEvent only works in a LocalScript",
         ),
         (
             "scripts/send.client.lua",
-            "game.ReplicatedStorage.Remote:FireAllClients(1)",
+            "game.SharedStorage.Remote:FireAllClients(1)",
             "FireAllClients only works in a Script",
         ),
         (
             "scripts/send.client.lua",
-            "game.ReplicatedStorage.Remote:FireClient(game.Players.LocalPlayer, 1)",
+            "game.SharedStorage.Remote:FireClient(game.Players.LocalPlayer, 1)",
             "FireClient only works in a Script",
         ),
         (
             "scripts/listen.client.lua",
-            "game.ReplicatedStorage.Remote.OnServerEvent:Connect(print)",
+            "game.SharedStorage.Remote.OnServerEvent:Connect(print)",
             "OnServerEvent only works in a Script",
         ),
         (
             "scripts/ready.server.lua",
-            "game:GetService('ReplicatedFirst'):RemoveDefaultLoadingScreen()",
+            "game:GetService('LoadFirst'):RemoveDefaultLoadingScreen()",
             "RemoveDefaultLoadingScreen only works in a LocalScript",
         ),
     ];
@@ -228,12 +228,12 @@ fn input_and_camera_apis_in_a_script_explain_to_use_a_local_script() {
     // The message for input says what to do instead.
     let (mut world, _) = world_with_remote();
     let mut runtime = ScriptRuntime::new();
-    let source = "local UserInputService = game:GetService('UserInputService')";
+    let source = "local InputService = game:GetService('InputService')";
     start(&mut runtime, &mut world, "scripts/input.server.lua", source);
     assert_eq!(
         lines(&mut runtime),
         [
-            "error: scripts/input.server.lua:1: UserInputService only works in a LocalScript, \
+            "error: scripts/input.server.lua:1: InputService only works in a LocalScript, \
              because input comes from the player's keyboard. This is a Script, which runs on \
              the server: read the input in a LocalScript, and send it to the server with a \
              RemoteEvent's FireServer."
@@ -250,11 +250,11 @@ fn remove_default_loading_screen_tells_the_host_once() {
         &mut runtime,
         &mut world,
         "scripts/ready.client.lua",
-        "local first = game:GetService('ReplicatedFirst')\n\
-         print(tostring(first), tostring(game.ReplicatedFirst))\n\
+        "local first = game:GetService('LoadFirst')\n\
+         print(tostring(first), tostring(game.LoadFirst))\n\
          first:RemoveDefaultLoadingScreen()",
     );
-    assert_eq!(lines(&mut runtime), ["ReplicatedFirst\tReplicatedFirst"]);
+    assert_eq!(lines(&mut runtime), ["LoadFirst\tLoadFirst"]);
     assert!(runtime.take_loading_screen_removed());
     assert!(!runtime.take_loading_screen_removed());
 }
@@ -363,14 +363,14 @@ fn remote_events_carry_values_to_the_client_and_back() {
         &mut world,
         "scripts/server.server.lua",
         r#"
-        local remote = game.ReplicatedStorage.Remote
+        local remote = game.SharedStorage.Remote
         remote.OnServerEvent:Connect(function(player, text)
             print("server got " .. text .. " from " .. player.Name)
             remote:FireClient(player, "just you")
         end)
         task.wait()
         remote:FireAllClients(1, 2.5, "hi", true, nil, Vector3.new(1, 2, 3),
-            Color3.new(1, 0, 0), Enum.KeyCode.Space, workspace.Mover,
+            Color3.new(1, 0, 0), Enum.KeyCode.Space, world.Mover,
             { list = { "a", "b" }, [10] = false })
         "#,
     );
@@ -379,7 +379,7 @@ fn remote_events_carry_values_to_the_client_and_back() {
         &mut world,
         "scripts/client.client.lua",
         r#"
-        local remote = game.ReplicatedStorage.Remote
+        local remote = game.SharedStorage.Remote
         remote.OnClientEvent:Connect(function(...)
             local values = table.pack(...)
             if values.n == 1 then
@@ -419,13 +419,13 @@ fn sending_something_that_cannot_travel_is_an_error() {
         &mut world,
         "scripts/bad.server.lua",
         r#"
-        local remote = game.ReplicatedStorage.Remote
+        local remote = game.SharedStorage.Remote
         print(pcall(remote.FireAllClients, remote, function() end))
         local loop = {}
         loop.again = loop
         print(pcall(remote.FireAllClients, remote, loop))
         print(pcall(remote.FireAllClients, 5))
-        print(pcall(remote.FireClient, remote, workspace, 1))
+        print(pcall(remote.FireClient, remote, world, 1))
         local function nested(depth)
             local t = {}
             for _ = 2, depth do
@@ -452,7 +452,7 @@ fn sending_something_that_cannot_travel_is_an_error() {
     );
     assert!(output[1].contains("can't send a table that contains itself"));
     assert!(output[2].contains("call FireAllClients with a colon: remote:FireAllClients(...)"));
-    assert!(output[3].contains("FireClient needs the Player to send to first, not a Workspace"));
+    assert!(output[3].contains("FireClient needs the Player to send to first, not a World"));
 }
 
 #[test]
@@ -464,7 +464,7 @@ fn is_key_down_follows_presses_and_releases_and_repeats_fire_once() {
         &mut world,
         "scripts/keys.client.lua",
         r#"
-        local uis = game:GetService("UserInputService")
+        local uis = game:GetService("InputService")
         uis.InputBegan:Connect(function(input, processed)
             print("began", input.KeyCode.Name, processed, uis:IsKeyDown(input.KeyCode))
         end)
@@ -510,7 +510,7 @@ fn a_local_script_reads_and_moves_the_camera() {
         &mut world,
         "scripts/camera.client.lua",
         r#"
-        local camera = workspace.CurrentCamera
+        local camera = world.CurrentCamera
         print(camera.Position, camera.LookVector.X)
         camera.Position = Vector3.new(0, 10, 20)
         camera.Orientation = Vector3.new(-30, 0, 0)
@@ -553,11 +553,12 @@ fn get_service_finds_services_and_lists_them_for_a_wrong_name() {
     assert_eq!(output[0], "true\ttrue");
     assert!(
         output[1].ends_with(
-            "there is no service named \"Teamz\"; choose from Workspace, Players, Lighting, \
-             ReplicatedStorage, ServerScriptService, ServerStorage, StarterPlayer, Teams, SoundService, TextChatService, DataLayerService, CollectionService, \
-             ConsoleService, ContentProvider, ContextActionService, DataService, GuiService, HttpService, LevelService, \
-             LocalizationService, NetworkService, PhysicsService, ReplayService, ReplicatedFirst, RunService, \
-             SaveService, TweenService, UserGameSettings, UserInputService"
+            "there is no service named \"Teamz\"; choose from World, Players, Lighting, \
+             SharedStorage, ServerScripts, ServerStorage, PlayerSetup, Teams, SoundService, ChatService, \
+             DataLayerService, ActionService, ConsoleService, ContentProvider, DataService, GuiService, \
+             HttpService, InputService, LevelService, LoadFirst, LocalizationService, NetworkService, \
+             PhysicsService, ReplayService, RunService, SaveService, TagService, TweenService, \
+             UserGameSettings"
         ),
         "{}",
         output[1]

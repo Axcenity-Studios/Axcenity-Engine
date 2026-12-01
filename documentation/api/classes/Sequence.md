@@ -99,7 +99,7 @@ Sequence:Play(): ()
 Plays it: from its start if it hasn't played, has ended or was stopped; from where it is if it's paused.
 
 ```lua
-local intro = workspace.Intro
+local intro = world.Intro
 intro:Play()
 intro.Completed:Wait()
 print("The intro finished")

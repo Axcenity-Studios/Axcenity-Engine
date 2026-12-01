@@ -71,8 +71,8 @@ fn close(a: f64, b: f64) -> bool {
 const PART_AND_FRAME: &str = r#"
     local TweenService = game:GetService("TweenService")
     local info = TweenInfo.new(1, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-    local move = TweenService:Create(workspace.Block, info, {Position = Vector3.new(10, 0, 0)})
-    local fade = TweenService:Create(workspace.Hud.Menu, info, {BackgroundTransparency = 1})
+    local move = TweenService:Create(world.Block, info, {Position = Vector3.new(10, 0, 0)})
+    local fade = TweenService:Create(world.Hud.Menu, info, {BackgroundTransparency = 1})
     move.Completed:Connect(function(state)
         print("moved", state, move.PlaybackState)
     end)
@@ -145,7 +145,7 @@ fn cancel_stops_a_tween_where_it_is() {
         r#"
         local TweenService = game:GetService("TweenService")
         local info = TweenInfo.new(1, Enum.EasingStyle.Linear)
-        tween = TweenService:Create(workspace.Block, info, {Position = Vector3.new(10, 0, 0)})
+        tween = TweenService:Create(world.Block, info, {Position = Vector3.new(10, 0, 0)})
         tween.Completed:Connect(function(state) print("ended", state) end)
         tween:Play()
         task.wait(0.5)
@@ -175,13 +175,13 @@ fn a_second_tween_on_the_same_property_replaces_the_first() {
         r#"
         local TweenService = game:GetService("TweenService")
         local info = TweenInfo.new(1, Enum.EasingStyle.Linear)
-        local right = TweenService:Create(workspace.Block, info, {Position = Vector3.new(10, 0, 0)})
-        local fade = TweenService:Create(workspace.Hud.Menu, info, {BackgroundTransparency = 1})
+        local right = TweenService:Create(world.Block, info, {Position = Vector3.new(10, 0, 0)})
+        local fade = TweenService:Create(world.Hud.Menu, info, {BackgroundTransparency = 1})
         right.Completed:Connect(function(state) print("right", state) end)
         right:Play()
         fade:Play()
         task.wait(0.5)
-        local left = TweenService:Create(workspace.Block, info, {Position = Vector3.new(-10, 0, 0)})
+        local left = TweenService:Create(world.Block, info, {Position = Vector3.new(-10, 0, 0)})
         left.Completed:Connect(function(state) print("left", state) end)
         left:Play()
         print(right.PlaybackState, fade.PlaybackState)
@@ -221,7 +221,7 @@ fn tweens_repeat_reverse_wait_and_pause() {
         -- Out and back, twice, after half a second.
         local info = TweenInfo.new(1, Enum.EasingStyle.Linear, Enum.EasingDirection.In, 1, true, 0.5)
         print(info.Time, info.EasingStyle, info.EasingDirection, info.RepeatCount, info.Reverses, info.DelayTime)
-        tween = TweenService:Create(workspace.Block, info, {Position = Vector3.new(4, 0, 0)})
+        tween = TweenService:Create(world.Block, info, {Position = Vector3.new(4, 0, 0)})
         tween.Completed:Connect(function(state) print(state) end)
         tween:Play()
         "#,
@@ -243,8 +243,8 @@ fn tweens_repeat_reverse_wait_and_pause() {
         .run_command(
             &mut world,
             r#"
-            workspace.Block.Position = Vector3.new()
-            local t = game:GetService("TweenService"):Create(workspace.Block, TweenInfo.new(1, Enum.EasingStyle.Linear), {Position = Vector3.new(4, 0, 0)})
+            world.Block.Position = Vector3.new()
+            local t = game:GetService("TweenService"):Create(world.Block, TweenInfo.new(1, Enum.EasingStyle.Linear), {Position = Vector3.new(4, 0, 0)})
             t:Play()
             task.wait(0.5)
             t:Pause()
@@ -274,14 +274,14 @@ fn colours_and_ui_positions_tween_and_strings_do_not() {
         r#"
         local TweenService = game:GetService("TweenService")
         local info = TweenInfo.new(1, Enum.EasingStyle.Linear)
-        workspace.Block.Color = Color3.new(0, 0, 0)
-        TweenService:Create(workspace.Block, info, {Color = Color3.new(1, 0.5, 0)}):Play()
-        TweenService:Create(workspace.Hud.Menu, info, {Position = UDim2.new(0.5, 100, 1, -20)}):Play()
-        print(pcall(function() TweenService:Create(workspace.Block, info, {Name = "x"}) end))
-        print(pcall(function() TweenService:Create(workspace.Hud.Menu, info, {Image = "x"}) end))
-        print(pcall(function() TweenService:Create(workspace.Hud.Menu, info, {Position = 3}) end))
+        world.Block.Color = Color3.new(0, 0, 0)
+        TweenService:Create(world.Block, info, {Color = Color3.new(1, 0.5, 0)}):Play()
+        TweenService:Create(world.Hud.Menu, info, {Position = UDim2.new(0.5, 100, 1, -20)}):Play()
+        print(pcall(function() TweenService:Create(world.Block, info, {Name = "x"}) end))
+        print(pcall(function() TweenService:Create(world.Hud.Menu, info, {Image = "x"}) end))
+        print(pcall(function() TweenService:Create(world.Hud.Menu, info, {Position = 3}) end))
         print(pcall(function() TweenInfo.new(1, Enum.Material.Neon) end))
-        print(typeof(TweenService), typeof(info), typeof(TweenService:Create(workspace.Block, info, {})))
+        print(typeof(TweenService), typeof(info), typeof(TweenService:Create(world.Block, info, {})))
         "#,
     );
     let printed = output(&mut runtime);
@@ -324,7 +324,7 @@ fn a_tween_on_a_destroyed_instance_just_stops() {
         &mut runtime,
         &mut world,
         r#"
-        local tween = game:GetService("TweenService"):Create(workspace.Block, TweenInfo.new(1), {Position = Vector3.new(4, 0, 0)})
+        local tween = game:GetService("TweenService"):Create(world.Block, TweenInfo.new(1), {Position = Vector3.new(4, 0, 0)})
         tween:Play()
         task.wait(1.5)
         print(tween.PlaybackState)

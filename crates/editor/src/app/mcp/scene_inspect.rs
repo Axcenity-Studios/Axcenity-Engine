@@ -26,7 +26,7 @@ pub const SPEC: ToolSpec = ToolSpec {
         Param::optional(
             "root",
             Kind::String,
-            "ID or path; default Workspace; game for all",
+            "ID or path; default World; game for all",
         ),
         Param::optional("depth", Kind::Integer, "tree levels, default 2"),
         Param::optional("class", Kind::String, "class or base (BasePart...)"),

@@ -2,10 +2,10 @@
 description: "The service for things Scripts and LocalScripts share, such as RemoteEvents and ModuleScripts."
 ---
 
-# ReplicatedStorage
+# SharedStorage
 
 ```luau
-game.ReplicatedStorage
+game.SharedStorage
 ```
 
 The service for things Scripts and LocalScripts share, such as RemoteEvents and ModuleScripts.

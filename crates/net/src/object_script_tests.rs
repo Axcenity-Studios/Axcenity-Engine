@@ -109,7 +109,7 @@ fn a_local_script_the_server_clones_into_the_workspace_starts_on_a_players_devic
     frames(&mut server, &mut players, 30);
     assert_eq!(
         glows(&players[0]),
-        ["Player glows Workspace.Lamp"],
+        ["Player glows World.Lamp"],
         "{:?}",
         players[0].output
     );
@@ -122,7 +122,7 @@ fn a_clone_placed_before_a_player_joined_starts_when_they_join() {
     frames(&mut server, &mut players, 20);
     assert_eq!(
         glows(&players[0]),
-        ["Player glows Workspace.Lamp"],
+        ["Player glows World.Lamp"],
         "{:?}",
         players[0].output
     );

@@ -23,7 +23,7 @@ Part.Anchored: boolean
 If true, the part stays where it is. If false, it falls and collides with other parts.
 
 ```lua
-local bridge = workspace.Bridge
+local bridge = world.Bridge
 task.wait(3)
 bridge.Anchored = false -- it falls
 ```
@@ -45,7 +45,7 @@ Part.Position: Vector3
 Where the part's center is, in units. Setting it on an unanchored part teleports it and stops it moving.
 
 ```lua
-local platform = workspace.Platform
+local platform = world.Platform
 local start = platform.Position
 while true do
 	platform.Position = start + Vector3.new(0, math.sin(os.clock()) * 5, 0)
@@ -70,7 +70,7 @@ Part.Size: Vector3
 The part's size in units along X, Y and Z.
 
 ```lua
-local balloon = workspace.Balloon
+local balloon = world.Balloon
 for _ = 1, 20 do
 	balloon.Size += Vector3.new(0.2, 0.2, 0.2)
 	task.wait(0.1)
@@ -94,7 +94,7 @@ Part.Color: Color3
 The part's color.
 
 ```lua
-workspace.Wall.Color = Color3.fromRGB(200, 60, 40)
+world.Wall.Color = Color3.fromRGB(200, 60, 40)
 ```
 
 #### Material
@@ -106,7 +106,7 @@ Part.Material: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks
 Plastic, Metal, Glass (see-through) or Neon (glows). Setting it resets Metalness and Roughness.
 
 ```lua
-workspace.Floor.Material = Enum.Material.Wood
+world.Floor.Material = Enum.Material.Wood
 ```
 
 #### MaterialVariant
@@ -158,7 +158,7 @@ Part.Transparency: number
 From 0 (as solid as its material) to 1 (invisible).
 
 ```lua
-local wall = workspace.SecretWall
+local wall = world.SecretWall
 for i = 0, 10 do
 	wall.Transparency = i / 10
 	task.wait(0.05)
@@ -175,7 +175,7 @@ Part.CanCollide: boolean
 If false, other parts pass through it. It still fires Touched. An unanchored part that can't collide falls through the floor.
 
 ```lua
-workspace.GhostDoor.CanCollide = false -- players walk through it
+world.GhostDoor.CanCollide = false -- players walk through it
 ```
 
 #### WindAffected
@@ -184,7 +184,7 @@ workspace.GhostDoor.CanCollide = false -- players walk through it
 Part.WindAffected: boolean
 ```
 
-If true and the part isn't anchored, workspace.GlobalWind pushes it, harder for parts with bigger faces.
+If true and the part isn't anchored, world.GlobalWind pushes it, harder for parts with bigger faces.
 
 #### EmissiveColor
 
@@ -224,7 +224,7 @@ The collision group it's in, `"Default"` at first. Parts in two groups set not t
 Part.CanQuery: boolean
 ```
 
-If false, scripts' raycasts, shape casts and overlap queries (`workspace:Raycast`, `GetPartsInPart`, ...) pass it by. It still collides.
+If false, scripts' raycasts, shape casts and overlap queries (`world:Raycast`, `GetPartsInPart`, ...) pass it by. It still collides.
 
 #### CanTouch
 
@@ -260,7 +260,7 @@ How fast the part moves, in units a second. Physics updates it as the part moves
 
 ```lua
 -- A jump pad: throw whatever touches it upwards.
-workspace.JumpPad.Touched:Connect(function(hit)
+world.JumpPad.Touched:Connect(function(hit)
 	if not hit.Anchored then
 		hit.AssemblyLinearVelocity = Vector3.new(0, 80, 0)
 	end
@@ -358,7 +358,7 @@ Part.Touched: Signal
 Fires when another part starts touching this one, once per new contact (not every frame while they touch). The handler gets the other part: `part.Touched:Connect(function(otherPart) ... end)`.
 
 ```lua
-local pad = workspace.Pad
+local pad = world.Pad
 pad.Touched:Connect(function(other)
 	print(other.Name, "touched the pad")
 end)
@@ -373,7 +373,7 @@ Part.TouchEnded: Signal
 Fires when another part stops touching this one: once they've been apart for a few physics steps, or at once when one of them can't touch the other any more (`CanTouch` off, or set not to collide). The handler gets the other part.
 
 ```lua
-local plate = workspace.PressurePlate
+local plate = world.PressurePlate
 plate.Touched:Connect(function()
 	plate.Color = Color3.fromRGB(0, 255, 0)
 end)
@@ -481,7 +481,7 @@ Part:ApplyImpulse(impulse: Vector3): ()
 Pushes the part through its center of mass: its velocity changes by `impulse` divided by its assembly's mass (`AssemblyMass`, which is `GetMass()` for a part alone). Pushes in one frame add up. Anchored parts don't move.
 
 ```lua
-local ball = workspace.Ball
+local ball = world.Ball
 ball:ApplyImpulse(Vector3.new(0, 500, 0))
 ```
 
@@ -507,7 +507,7 @@ Spins the part: its `AssemblyAngularVelocity` changes by `impulse` (radians a se
 Part:ApplyForce(force: Vector3, seconds: number?): ()
 ```
 
-Pushes the part's assembly with `force` for `seconds` (one physics step, 1/60 s, if left out): its `AssemblyLinearVelocity` changes by force times time over its mass. To push steadily, call it every Heartbeat with that frame's time, or use a VectorForce.
+Pushes the part's assembly with `force` for `seconds` (one physics step, 1/60 s, if left out): its `AssemblyLinearVelocity` changes by force times time over its mass. To push steadily, call it every Update with that frame's time, or use a VectorForce.
 
 #### ApplyTorque
 
@@ -515,7 +515,7 @@ Pushes the part's assembly with `force` for `seconds` (one physics step, 1/60 s,
 Part:ApplyTorque(torque: Vector3, seconds: number?): ()
 ```
 
-Turns the part's assembly with `torque` for `seconds` (one physics step if left out): its `AssemblyAngularVelocity` changes by torque times time through its inertia. To turn steadily, call it every Heartbeat with that frame's time, or use a Torque.
+Turns the part's assembly with `torque` for `seconds` (one physics step if left out): its `AssemblyAngularVelocity` changes by torque times time through its inertia. To turn steadily, call it every Update with that frame's time, or use a Torque.
 
 #### GetMass
 

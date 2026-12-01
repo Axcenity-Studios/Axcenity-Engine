@@ -17,7 +17,7 @@ Signal:Connect(callback: (...any) -> ()): Connection
 Runs `callback` every time the event fires, each time as its own task (so it may `task.wait`). Returns a Connection for stopping it.
 
 ```lua
-local connection = workspace.Button.Touched:Connect(function()
+local connection = world.Button.Touched:Connect(function()
 	print("Pressed")
 end)
 task.wait(10)
@@ -33,7 +33,7 @@ Signal:Once(callback: (...any) -> ()): Connection
 Runs `callback` the next time the event fires, then disconnects it, as its own task. Returns a Connection, so it can be stopped before then.
 
 ```lua
-workspace.Button.Touched:Once(function(hit)
+world.Button.Touched:Once(function(hit)
 	print(hit.Name, "pressed the button first")
 end)
 ```

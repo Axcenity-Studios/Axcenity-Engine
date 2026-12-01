@@ -286,6 +286,7 @@ pub struct ScriptIds {
 const ENGINE_GLOBALS: &[&str] = &[
     "print",
     "game",
+    "world",
     "workspace",
     "script",
     "Instance",

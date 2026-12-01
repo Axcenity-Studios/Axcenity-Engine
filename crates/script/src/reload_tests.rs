@@ -70,8 +70,8 @@ end
 ";
 
 const MOVER: &str = "
-game:GetService('RunService').Heartbeat:Connect(function(dt)
-    workspace.Block.Position = workspace.Block.Position + Vector3.new(dt, 0, 0)
+game:GetService('RunService').Update:Connect(function(dt)
+    world.Block.Position = world.Block.Position + Vector3.new(dt, 0, 0)
 end)
 ";
 
@@ -116,7 +116,7 @@ fn after_a_reload_the_old_touched_connection_and_wait_loop_stop() {
     let (mut world, block) = world_with_block();
     let mut runtime = ScriptRuntime::new();
     let old = "
-        workspace.Block.Touched:Connect(function(other)
+        world.Block.Touched:Connect(function(other)
             print('old touch ' .. other.Name)
         end)
         task.spawn(function()
@@ -142,7 +142,7 @@ fn after_a_reload_the_old_touched_connection_and_wait_loop_stop() {
     );
 
     let new = "
-        workspace.Block.Touched:Connect(function(other)
+        world.Block.Touched:Connect(function(other)
             print('new touch ' .. other.Name)
         end)
     ";
@@ -163,7 +163,7 @@ fn a_reload_leaves_other_scripts_connections_and_waits_alone() {
     let (mut world, block) = world_with_block();
     let mut runtime = ScriptRuntime::new();
     let listener = "
-        workspace.Block.Touched:Connect(function() print('listener heard') end)
+        world.Block.Touched:Connect(function() print('listener heard') end)
         while true do task.wait(1) print('listener tick') end
     ";
     start(
@@ -245,7 +245,7 @@ fn a_changed_module_runs_again_the_scripts_that_required_it() {
         &mut world,
         ClassName::ModuleScript,
         "scripts/Phrases.module.lua",
-        "local Words = require(game.ReplicatedStorage.Words)\n\
+        "local Words = require(game.SharedStorage.Words)\n\
          return { line = Words.greeting .. ', world' }",
     );
     start(
@@ -253,7 +253,7 @@ fn a_changed_module_runs_again_the_scripts_that_required_it() {
         &mut world,
         ClassName::Script,
         "scripts/Speaker.server.lua",
-        "local Phrases = require(game.ReplicatedStorage.Phrases)\n\
+        "local Phrases = require(game.SharedStorage.Phrases)\n\
          while true do print(Phrases.line) task.wait(1) end",
     );
     start(
@@ -261,7 +261,7 @@ fn a_changed_module_runs_again_the_scripts_that_required_it() {
         &mut world,
         ClassName::LocalScript,
         "scripts/Hud.client.lua",
-        "print('client ' .. require(game.ReplicatedStorage.Words).greeting)",
+        "print('client ' .. require(game.SharedStorage.Words).greeting)",
     );
     start(
         &mut runtime,
@@ -297,14 +297,14 @@ fn a_local_script_reloads_on_the_client() {
         &mut world,
         ClassName::LocalScript,
         "scripts/Hud.client.lua",
-        "game:GetService('RunService').Heartbeat:Connect(function() print('old frame') end)",
+        "game:GetService('RunService').Update:Connect(function() print('old frame') end)",
     );
     runtime
         .reload_script(
             &mut world,
             hud,
             "scripts/Hud.client.lua",
-            "game:GetService('RunService').Heartbeat:Connect(function() print('new frame') end)",
+            "game:GetService('RunService').Update:Connect(function() print('new frame') end)",
         )
         .unwrap();
     run_for(&mut runtime, &mut world, 0.2);

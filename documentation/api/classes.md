@@ -9,15 +9,15 @@ Instance classes: everything that can be in the tree.
 | Name | What it is |
 |---|---|
 | [Instance](classes/Instance.md) | Anything in the game tree. |
-| [DataModel](classes/DataModel.md) | The root of the game, called `game` in scripts. |
-| [Workspace](classes/Workspace.md) | The service that holds the 3D world. |
+| [Game](classes/Game.md) | The root of the game, called `game` in scripts. |
+| [World](classes/World.md) | The service that holds the 3D world. |
 | [Players](classes/Players.md) | The service with a Player for everyone in the game. |
 | [Lighting](classes/Lighting.md) | The service for the world's lighting. |
-| [ReplicatedStorage](classes/ReplicatedStorage.md) | The service for things Scripts and LocalScripts share, such as RemoteEvents and ModuleScripts. |
-| [ServerScriptService](classes/ServerScriptService.md) | The service that holds server scripts (`scripts/*.server.lua`). |
-| [ServerStorage](classes/ServerStorage.md) | The service for things only the server uses, such as Models a Script clones into the Workspace. |
-| [StarterPlayer](classes/StarterPlayer.md) | The service with what each player starts with: StarterPlayerScripts, and the StarterCharacter each character is a copy of. |
-| [StarterPlayerScripts](classes/StarterPlayerScripts.md) | Holds the LocalScripts (`scripts/*.client.lua`), which run on the player's side. |
+| [SharedStorage](classes/SharedStorage.md) | The service for things Scripts and LocalScripts share, such as RemoteEvents and ModuleScripts. |
+| [ServerScripts](classes/ServerScripts.md) | The service that holds server scripts (`scripts/*.server.lua`). |
+| [ServerStorage](classes/ServerStorage.md) | The service for things only the server uses, such as Models a Script clones into the World. |
+| [PlayerSetup](classes/PlayerSetup.md) | The service with what each player starts with: PlayerScripts, and the StarterCharacter each character is a copy of. |
+| [PlayerScripts](classes/PlayerScripts.md) | Holds the LocalScripts (`scripts/*.client.lua`), which run on the player's side. |
 | [Part](classes/Part.md) | A solid shape in the world. |
 | [MeshPart](classes/MeshPart.md) | A solid 3D model imported from a glTF or FBX file, drawn with the file's own materials (or its SurfaceAppearances'). |
 | [UnionOperation](classes/UnionOperation.md) | Parts combined into one solid by Union or Intersect (Shape ▸ Combine), or by `UnionAsync`, `SubtractAsync` or `IntersectAsync`. |
@@ -39,7 +39,7 @@ Instance classes: everything that can be in the tree.
 | [Model](classes/Model.md) | Groups the parts of one thing, such as a car or a house. |
 | [Folder](classes/Folder.md) | Groups Instances to keep the tree tidy. |
 | [SurfaceAppearance](classes/SurfaceAppearance.md) | Texture maps for a Part, or for one material of a MeshPart (named by MaterialName, in place of the file's own). |
-| [ScreenGui](classes/ScreenGui.md) | The on-screen UI root, usually inside Workspace. |
+| [ScreenGui](classes/ScreenGui.md) | The on-screen UI root, usually inside the World. |
 | [Frame](classes/Frame.md) | A rectangular UI element that can contain other UI elements. |
 | [TextLabel](classes/TextLabel.md) | A UI element that displays text. |
 | [TextButton](classes/TextButton.md) | A clickable UI element. |
@@ -123,7 +123,7 @@ Instance classes: everything that can be in the tree.
 | [Teams](classes/Teams.md) | The service that holds the Teams players can be on. |
 | [Team](classes/Team.md) | A side players can be on, in Teams. |
 | [SoundService](classes/SoundService.md) | The service that holds the SoundGroups, the game's audio buses. |
-| [TextChatService](classes/TextChatService.md) | The default chat (Phase 67): a chat window at the bottom left that `/` opens, styled with `TextChatService` rules (`TextChatService::key` styles the names). |
+| [ChatService](classes/ChatService.md) | The default chat (Phase 67): a chat window at the bottom left that `/` opens, styled with `ChatService` rules (`ChatService::key` styles the names). |
 | [WeldConstraint](classes/WeldConstraint.md) | Holds `Part0` and `Part1` together where they were when it was made (or enabled). |
 | [HingeConstraint](classes/HingeConstraint.md) | Joins two parts at their attachments so Attachment1's part turns around Attachment0's X axis (its `Axis`), like a door or a wheel. |
 | [BallSocketConstraint](classes/BallSocketConstraint.md) | Holds two attachments together and lets them turn any way, like a shoulder or a pendulum. |
@@ -147,7 +147,7 @@ Instance classes: everything that can be in the tree.
 | [CFrameValue](classes/CFrameValue.md) | Holds one CFrame in Value. |
 | [ObjectValue](classes/ObjectValue.md) | Points at another Instance in Value, or nil. |
 | [DataLayerService](classes/DataLayerService.md) | The service that holds the project's DataLayers (roadmap R16). |
-| [DataLayer](classes/DataLayer.md) | A data layer (roadmap R16): the Instances tagged with its Name (CollectionService), wherever they are in the tree. |
+| [DataLayer](classes/DataLayer.md) | A data layer (roadmap R16): the Instances tagged with its Name (TagService), wherever they are in the tree. |
 | [ScatterRule](classes/ScatterRule.md) | Inside a Terrain: places plants, props or models (Models) over the ground by itself, where its height, slope, layer and water settings allow, about Spacing units apart at Density, gathered into clumps by Clumping and keeping AvoidRadius from what the rules before it placed. |
 | [Biome](classes/Biome.md) | Inside a Terrain: an area of the ground, such as a forest or an alpine meadow (procedural worlds PW2). |
 | [TerrainPath](classes/TerrainPath.md) | Inside a Spline: a road or path on the terrain (procedural worlds PW4), Width units across along the Spline's curve. |

@@ -48,13 +48,13 @@ fn debris_destroys_a_part_about_two_seconds_later_and_ignores_one_already_gone()
         &mut world,
         "scripts/debris.server.lua",
         r#"
-local Debris = game:GetService("Debris")
-workspace.Spark.Destroying:Connect(function() print("spark gone") end)
-Debris:AddItem(workspace.Spark, 2)
-local gone = workspace.Gone
-Debris:AddItem(gone, 1)
+local Cleanup = game:GetService("Cleanup")
+world.Spark.Destroying:Connect(function() print("spark gone") end)
+Cleanup:AddItem(world.Spark, 2)
+local gone = world.Gone
+Cleanup:AddItem(gone, 1)
 gone:Destroy()
-Debris:AddItem(gone, 0)
+Cleanup:AddItem(gone, 0)
 "#,
     );
     // The script that added them stopping doesn't keep them.
@@ -78,20 +78,23 @@ fn game_dot_debris_is_the_service_and_bad_arguments_name_their_type() {
         &mut world,
         "scripts/args.server.lua",
         r#"
+print(tostring(game.Cleanup), tostring(game:GetService("Cleanup")))
 print(tostring(game.Debris), tostring(game:GetService("Debris")))
-print(pcall(function() game.Debris:AddItem(5) end))
-print(pcall(function() game.Debris:AddItem(workspace.Spark, "soon") end))
-game.Debris:AddItem(workspace.Spark)
+print(pcall(function() game.Cleanup:AddItem(5) end))
+print(pcall(function() game.Cleanup:AddItem(world.Spark, "soon") end))
+game.Cleanup:AddItem(world.Spark)
 "#,
     );
     let printed = lines(&mut runtime);
-    assert_eq!(printed[0], "Debris Debris");
+    assert_eq!(printed[0], "Cleanup Cleanup");
+    // Its old name finds it too.
+    assert_eq!(printed[1], "Cleanup Cleanup");
     assert!(
-        printed[1].ends_with("Debris:AddItem takes an Instance to destroy, not a number"),
+        printed[2].ends_with("Cleanup:AddItem takes an Instance to destroy, not a number"),
         "{printed:?}"
     );
     assert!(
-        printed[2].ends_with("Debris:AddItem takes a number of seconds, not a string"),
+        printed[3].ends_with("Cleanup:AddItem takes a number of seconds, not a string"),
         "{printed:?}"
     );
     // Without a time it lasts ten seconds.
@@ -116,7 +119,7 @@ fn both_sides_have_debris_and_each_destroys_its_own_items() {
         &mut world,
         local,
         "scripts/debris.client.lua",
-        r#"game:GetService("Debris"):AddItem(workspace.Spark, 0.5)"#,
+        r#"game:GetService("Cleanup"):AddItem(world.Spark, 0.5)"#,
     );
     for _ in 0..31 {
         runtime.step(&mut world, FRAME);
@@ -133,12 +136,12 @@ fn a_runtime_without_the_systems_has_no_debris_and_says_which_services_exist() {
         &mut runtime,
         &mut world,
         "scripts/none.server.lua",
-        r#"print(pcall(function() return game:GetService("Debris") end))"#,
+        r#"print(pcall(function() return game:GetService("Cleanup") end))"#,
     );
     let printed = lines(&mut runtime);
     assert!(printed[0].starts_with("false"), "{printed:?}");
     assert!(
-        printed[0].contains("no service named \"Debris\""),
+        printed[0].contains("no service named \"Cleanup\""),
         "{printed:?}"
     );
 
@@ -151,5 +154,5 @@ fn a_runtime_without_the_systems_has_no_debris_and_says_which_services_exist() {
         r#"print(pcall(function() return game:GetService("Nope") end))"#,
     );
     let printed = lines(&mut runtime);
-    assert!(printed[0].contains("Debris"), "{printed:?}");
+    assert!(printed[0].contains("Cleanup"), "{printed:?}");
 }

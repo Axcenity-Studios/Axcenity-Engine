@@ -47,7 +47,7 @@ fn changed_fires_with_the_property_name_when_a_script_changes_one() {
         &mut world,
         "scripts/watch.server.lua",
         r#"
-        local block = workspace.Block
+        local block = world.Block
         block.Changed:Connect(function(property)
             print("changed", property, tostring(block[property]))
         end)
@@ -73,7 +73,7 @@ fn a_property_changed_signal_fires_only_for_its_property_with_no_arguments() {
         &mut world,
         "scripts/watch.server.lua",
         r##"
-        local block = workspace.Block
+        local block = world.Block
         block:GetPropertyChangedSignal("Position"):Connect(function(...)
             print("moved", select("#", ...), block.Position)
         end)
@@ -113,7 +113,7 @@ fn changes_made_outside_scripts_fire_changed_at_the_next_call() {
         &mut world,
         "scripts/watch.server.lua",
         r#"
-        workspace.Block.Changed:Connect(function(property)
+        world.Block.Changed:Connect(function(property)
             print("changed", property)
         end)
         "#,
@@ -147,7 +147,7 @@ fn a_handler_does_not_hear_about_changes_from_before_it_was_connected() {
         &mut world,
         "scripts/watch.server.lua",
         r#"
-        local block = workspace.Block
+        local block = world.Block
         block.Name = "Early"
         block.Changed:Connect(function(property)
             print("changed", property, block.Name)
@@ -167,15 +167,15 @@ fn child_added_and_child_removed_fire_on_the_parent_with_the_child() {
         &mut world,
         "scripts/children.server.lua",
         r#"
-        workspace.ChildAdded:Connect(function(child)
-            print("added", child.Name, child.Parent == workspace)
+        world.ChildAdded:Connect(function(child)
+            print("added", child.Name, child.Parent == world)
         end)
-        workspace.ChildRemoved:Connect(function(child)
+        world.ChildRemoved:Connect(function(child)
             print("removed", child.Name, child.Parent)
         end)
         local part = Instance.new("Part")
         part.Name = "Crate"
-        part.Parent = workspace
+        part.Parent = world
         task.wait()
         part.Parent = nil
         "#,
@@ -209,7 +209,7 @@ fn change_events_fire_in_scripts_and_local_scripts() {
     let (mut world, _) = world_with_block();
     let mut runtime = ScriptRuntime::new();
     let watch = r#"
-        workspace.Block.Changed:Connect(function(property)
+        world.Block.Changed:Connect(function(property)
             print(script.ClassName, "saw", property)
         end)
         "#;
@@ -219,7 +219,7 @@ fn change_events_fire_in_scripts_and_local_scripts() {
         &mut runtime,
         &mut world,
         "scripts/change.client.lua",
-        "workspace.Block.Anchored = true",
+        "world.Block.Anchored = true",
     );
     assert_eq!(
         lines(&mut runtime),
@@ -237,13 +237,13 @@ fn a_disconnected_change_handler_stops_running() {
         "scripts/once.server.lua",
         r#"
         local connection
-        connection = workspace.Block.Changed:Connect(function(property)
+        connection = world.Block.Changed:Connect(function(property)
             print("changed", property)
             connection:Disconnect()
         end)
-        workspace.Block.Anchored = true
+        world.Block.Anchored = true
         task.wait()
-        workspace.Block.Anchored = false
+        world.Block.Anchored = false
         "#,
     );
     runtime.step(&mut world, 1.0 / 60.0);
@@ -259,7 +259,7 @@ fn a_handler_that_keeps_changing_what_it_listens_to_is_reported_once_and_does_no
         &mut world,
         "scripts/loop.server.lua",
         r#"
-        local block = workspace.Block
+        local block = world.Block
         block:GetPropertyChangedSignal("Position"):Connect(function()
             block.Position = block.Position + Vector3.new(1, 0, 0)
         end)
@@ -292,7 +292,7 @@ fn heartbeat_fires_once_a_frame_with_the_frame_time_on_both_sides() {
     let source = r#"
         local RunService = game:GetService("RunService")
         print(RunService, game.RunService)
-        RunService.Heartbeat:Connect(function(deltaTime)
+        RunService.Update:Connect(function(deltaTime)
             print(script.ClassName, deltaTime)
         end)
         "#;
@@ -324,7 +324,7 @@ fn assigning_to_a_change_event_explains_how_to_connect() {
         &mut runtime,
         &mut world,
         "scripts/oops.server.lua",
-        "workspace.Block.Changed = print",
+        "world.Block.Changed = print",
     );
     assert_eq!(
         lines(&mut runtime),
@@ -360,7 +360,7 @@ fn value_changed_fires_with_the_new_value_from_scripts_and_the_pointer() {
         &mut world,
         "scripts/settings.client.lua",
         r#"
-        local settings = workspace.Settings
+        local settings = world.Settings
         for _, name in { "Volume", "Fullscreen", "Quality", "Loading" } do
             settings[name].ValueChanged:Connect(function(value)
                 print(name, value, type(value))
@@ -410,7 +410,7 @@ fn once_runs_its_handler_the_next_time_only() {
         &mut world,
         "scripts/once.server.lua",
         r#"
-        local block = workspace.Block
+        local block = world.Block
         local connection = block.Changed:Once(function(property)
             print("once", property)
             block.Name = "Again" -- fires Changed again, from inside
@@ -446,11 +446,11 @@ fn wait_pauses_until_the_event_fires_and_returns_its_values() {
         &mut world,
         "scripts/wait.server.lua",
         r#"
-        local block = workspace.Block
+        local block = world.Block
         task.spawn(function()
             local property = block.Changed:Wait()
             print("changed", property, block.Name)
-            local dt = game:GetService("RunService").Heartbeat:Wait()
+            local dt = game:GetService("RunService").Update:Wait()
             print("heartbeat", dt)
         end)
         print("waiting")
@@ -479,7 +479,7 @@ fn a_wait_ends_with_its_script() {
         script,
         "scripts/wait.server.lua",
         r#"
-        workspace.Block.Changed:Wait()
+        world.Block.Changed:Wait()
         print("never")
         "#,
     );
@@ -500,7 +500,7 @@ fn find_service_gives_nil_for_a_name_that_is_not_a_service() {
         &mut world,
         "scripts/find.server.lua",
         r#"
-        print(game:FindService("Workspace") == workspace)
+        print(game:FindService("World") == world)
         print(game:FindService("RunService") ~= nil)
         print(game:FindService("Nope"))
         print(pcall(game.GetService, game, "Nope"))
@@ -509,7 +509,7 @@ fn find_service_gives_nil_for_a_name_that_is_not_a_service() {
     let output = lines(&mut runtime);
     assert_eq!(output[..3], ["true", "true", "nil"]);
     assert!(
-        output[3].contains("there is no service named \"Nope\"; choose from Workspace"),
+        output[3].contains("there is no service named \"Nope\"; choose from World"),
         "{output:?}"
     );
 }
