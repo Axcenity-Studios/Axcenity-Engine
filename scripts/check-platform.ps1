@@ -63,6 +63,19 @@ Step "Every test" {
         cargo test --workspace --locked --no-fail-fast
     }
 }
+# The tests with a time budget, alone and held to it (.config/nextest.toml,
+# profile `timing`). Local only: ci.yml leaves it out, since shared runners
+# can't keep a frame budget.
+Step "Time budgets, one test at a time" {
+    cargo nextest --version *> $null
+    if ($LASTEXITCODE -eq 0) {
+        cargo nextest run --workspace --locked --profile timing
+    } else {
+        Write-Host "(cargo-nextest isn't installed: skipped)"
+        $script:skip = $true
+        $global:LASTEXITCODE = 0
+    }
+}
 Step "Doc tests" { cargo test --workspace --doc --locked }
 Step "axcenity-test crates/samples/projects/character" {
     cargo run -p axcenity-testing --locked -- crates/samples/projects/character
