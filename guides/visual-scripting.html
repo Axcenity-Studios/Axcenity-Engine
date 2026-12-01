@@ -61,8 +61,12 @@
 <h2 id="open-the-sample">Open the sample<a class="doc-anchor" href="#open-the-sample" aria-label="Link to this section">#</a></h2>
 <ol class="guide-steps">
   <li>Open the <strong>touched-blocks</strong> sample (start screen ▸ <strong>Learn</strong> ▸ <strong>Blocks: visual programming</strong> ▸ <strong>Open sample</strong>).</li>
-  <li>In the Explorer, open <strong>ServerScripts</strong> and double-click <strong>pad</strong>. It opens in the Blocks view.</li>
-  <li>Press <strong>Play</strong>. After three seconds the blue ball drops onto the pad, the pad reacts, and the Output prints what happened. Press <strong>Stop</strong>.</li>
+  <li>In the Explorer, open <strong>ServerScripts</strong> and double-click <strong>pad</strong>. It opens in the Blocks view.
+    <figure class="doc-figure guide-step"><a href="images/visual-scripting/steps/open-pad.webp"><img src="images/visual-scripting/steps/open-pad.webp" alt="ServerScripts open in the Explorer, with the pad script circled." width="880" height="496" loading="lazy"></a></figure>
+  </li>
+  <li>Press <strong>Play</strong>. After three seconds the blue ball drops onto the pad, the pad reacts, and the Output prints what happened. Press <strong>Stop</strong>.
+    <figure class="doc-figure guide-step"><a href="images/visual-scripting/steps/play.webp"><img src="images/visual-scripting/steps/play.webp" alt="The Play button circled." width="880" height="495" loading="lazy"></a></figure>
+  </li>
 </ol>
 
 <h2 id="how-to-read-a-block-script">How to read a block script<a class="doc-anchor" href="#how-to-read-a-block-script" aria-label="Link to this section">#</a></h2>
@@ -77,13 +81,36 @@
 
 <h2 id="build-your-first-block-script">Build your first block script<a class="doc-anchor" href="#build-your-first-block-script" aria-label="Link to this section">#</a></h2>
 <p>Let's make a pad that turns green when something touches it.</p>
+<figure class="doc-figure guide-wide guide-video">
+  <video controls muted playsinline preload="none" poster="videos/visual-scripting/build.webp" width="1600" height="900" aria-label="Inserting a part named Pad, making a Blocks script, dragging a touched event, a set color and a wait onto the canvas, and opening View as Lua."><source src="videos/visual-scripting/build.mp4" type="video/mp4"></video>
+  <figcaption class="doc-caption"><span class="doc-caption-label">Video</span> Building the pad script with blocks, from an empty script to the Lua it becomes.</figcaption>
+</figure>
+
 <ol class="guide-steps">
-  <li>Insert a Part in the world and name it <strong>Pad</strong> (select it, press <kbd>F2</kbd>).</li>
-  <li>On the ribbon's <strong>Script</strong> tab, press <strong>Script</strong>. In the new tab's bar, choose <strong>Blocks</strong>.</li>
-  <li>In the palette, open <strong>Events</strong> and drag <strong>When touched</strong> onto the canvas. In its object slot, pick <strong>Pad</strong>.</li>
-  <li>Open <strong>Looks</strong> and drag <strong>set color</strong> under the hat until it snaps. Pick <strong>Pad</strong> and a green.</li>
-  <li>Open <strong>Control</strong>, drag <strong>wait</strong> under it and type <strong>1</strong>. Then another <strong>set color</strong> back to grey.</li>
-  <li>Press <strong>View as Lua</strong> to see the code your blocks became. Press <strong>Play</strong> and walk onto the pad.</li>
+  <li>On the <strong>Home</strong> tab press <strong>Block</strong> to insert a part, and name it <strong>Pad</strong> (with it selected, press <kbd>F2</kbd>).
+    <figure class="doc-figure guide-step"><a href="images/visual-scripting/steps/name-pad.webp"><img src="images/visual-scripting/steps/name-pad.webp" alt="The Home tab&#x27;s Block button and the new part being renamed Pad in the Explorer, circled and numbered." width="880" height="495" loading="lazy"></a></figure>
+  </li>
+  <li>On the ribbon's <strong>Script</strong> tab, press <strong>Script</strong>. In the new tab's bar, choose <strong>Blocks</strong>.
+    <figure class="doc-figure guide-step"><a href="images/visual-scripting/steps/new-script.webp"><img src="images/visual-scripting/steps/new-script.webp" alt="The ribbon&#x27;s Script tab and its Script button, circled and numbered." width="880" height="495" loading="lazy"></a></figure>
+  
+    <figure class="doc-figure guide-step"><a href="images/visual-scripting/steps/choose-blocks.webp"><img src="images/visual-scripting/steps/choose-blocks.webp" alt="The new script&#x27;s tab with Blocks circled." width="880" height="495" loading="lazy"></a></figure>
+  </li>
+  <li>In the palette, open <strong>Events</strong> and drag <strong>when … is touched</strong> onto the canvas. In its object slot, pick <strong>Pad</strong>.
+    <figure class="doc-figure guide-step"><a href="images/visual-scripting/steps/events.webp"><img src="images/visual-scripting/steps/events.webp" alt="The Events category and the &quot;when Block is touched&quot; block in the palette, circled and numbered." width="880" height="495" loading="lazy"></a></figure>
+  
+    <figure class="doc-figure guide-step"><a href="images/visual-scripting/steps/dropped.webp"><img src="images/visual-scripting/steps/dropped.webp" alt="The touched block dropped on the canvas." width="880" height="496" loading="lazy"></a></figure>
+  </li>
+  <li>Open <strong>Looks</strong> and drag <strong>set color</strong> under the hat until it snaps. Pick <strong>Pad</strong> and a green.
+    <figure class="doc-figure guide-step"><a href="images/visual-scripting/steps/looks.webp"><img src="images/visual-scripting/steps/looks.webp" alt="The Looks category and its set color block, circled and numbered." width="880" height="495" loading="lazy"></a></figure>
+  </li>
+  <li>Open <strong>Control</strong>, drag <strong>wait</strong> under it and type <strong>1</strong>. Then another <strong>set color</strong> back to grey.
+    <figure class="doc-figure guide-step"><a href="images/visual-scripting/steps/control.webp"><img src="images/visual-scripting/steps/control.webp" alt="The Control category and its wait block, circled and numbered." width="880" height="495" loading="lazy"></a></figure>
+  </li>
+  <li>Press <strong>View as Lua</strong> to see the code your blocks became. Press <strong>Play</strong> and walk onto the pad.
+    <figure class="doc-figure guide-step"><a href="images/visual-scripting/steps/view-as-lua.webp"><img src="images/visual-scripting/steps/view-as-lua.webp" alt="The View as Lua button circled." width="880" height="495" loading="lazy"></a></figure>
+  
+    <figure class="doc-figure guide-step"><a href="images/visual-scripting/steps/lua.webp"><img src="images/visual-scripting/steps/lua.webp" alt="The Lua the blocks became, beside the canvas." width="880" height="494" loading="lazy"></a></figure>
+  </li>
 </ol>
 <p>The Lua you'll see is close to this. Recognising it is the first step towards typing it yourself:</p>
 <div class="doc-code"><pre tabindex="0"><code class="language-luau"><span class="luau-builtin">world</span>.Pad.Touched:Connect(<span class="luau-keyword">function</span>(otherPart)
