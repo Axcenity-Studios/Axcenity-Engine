@@ -696,12 +696,12 @@ impl ClassName {
             ClassName::NegateOperation => "NegateOperation",
             ClassName::GroupedParts => "GroupedParts",
             ClassName::Script => "Script",
-            ClassName::LocalScript => "LocalScript",
+            ClassName::LocalScript => "ClientScript",
             ClassName::ModuleScript => "ModuleScript",
-            ClassName::RemoteEvent => "RemoteEvent",
-            ClassName::RemoteFunction => "RemoteFunction",
-            ClassName::BindableEvent => "BindableEvent",
-            ClassName::BindableFunction => "BindableFunction",
+            ClassName::RemoteEvent => "NetworkEvent",
+            ClassName::RemoteFunction => "NetworkFunction",
+            ClassName::BindableEvent => "ScriptEvent",
+            ClassName::BindableFunction => "ScriptFunction",
             ClassName::Player => "Player",
             ClassName::Model => "Model",
             ClassName::Folder => "Folder",
@@ -4002,7 +4002,7 @@ mod tests {
         assert!(!ClassName::Frame.is_a("BasePart"));
         assert!(ClassName::Frame.is_a("GuiObject"));
         assert!(ClassName::LocalScript.is_a("Script"));
-        assert!(!ClassName::Script.is_a("LocalScript"));
+        assert!(!ClassName::Script.is_a("ClientScript"));
         for class in ClassName::ALL {
             assert!(class.is_a("Instance") && class.is_a(class.as_str()));
         }

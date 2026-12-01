@@ -27,6 +27,11 @@ pub const CLASSES: &[(&str, ClassName)] = &[
     ("ImageLabel", ClassName::ImageLabel),
     ("TextBox", ClassName::TextBox),
     ("ScrollingFrame", ClassName::ScrollingFrame),
+    ("LocalScript", ClassName::LocalScript),
+    ("RemoteEvent", ClassName::RemoteEvent),
+    ("RemoteFunction", ClassName::RemoteFunction),
+    ("BindableEvent", ClassName::BindableEvent),
+    ("BindableFunction", ClassName::BindableFunction),
 ];
 
 /// Old names of the engine's services that aren't Instances, and their
@@ -192,5 +197,17 @@ mod tests {
         assert_eq!(ClassName::from_name("Button"), Some(ClassName::TextButton));
         assert_eq!(ClassName::TextButton.as_str(), "Button");
         assert!(ClassName::ScrollingFrame.is_a("ScrollingFrame"));
+    }
+
+    #[test]
+    fn old_script_and_network_class_names_find_the_same_classes() {
+        assert_eq!(ClassName::LocalScript.as_str(), "ClientScript");
+        assert!(ClassName::LocalScript.is_a("LocalScript"));
+        assert!(ClassName::LocalScript.is_a("Script"));
+        assert_eq!(
+            ClassName::from_name("RemoteEvent"),
+            Some(ClassName::RemoteEvent)
+        );
+        assert_eq!(ClassName::BindableFunction.as_str(), "ScriptFunction");
     }
 }

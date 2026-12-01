@@ -381,7 +381,7 @@ impl Insertable {
             Insertable::MeshPart => "MeshPart",
             Insertable::Model => "Model",
             Insertable::Folder => "Folder",
-            Insertable::RemoteEvent => "RemoteEvent",
+            Insertable::RemoteEvent => "NetworkEvent",
             Insertable::Messenger(class) => class.as_str(),
             Insertable::ScreenGui => "Screen",
             Insertable::Frame => "Panel",
@@ -1339,7 +1339,7 @@ pub fn check_attach(world: &World, id: InstanceId, object: InstanceId) -> Result
     }
     if !can_attach(instance) {
         return Err(
-            "A ModuleScript stays where require finds it. Drag a Script or a LocalScript onto an \
+            "A ModuleScript stays where require finds it. Drag a Script or a ClientScript onto an \
              object to attach it.",
         );
     }

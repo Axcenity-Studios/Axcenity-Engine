@@ -280,7 +280,7 @@ pub(super) fn links_section(
                 ui.ctx().copy_text(path.clone());
             }
             ui.add(egui::Label::new(egui::RichText::new(&path).monospace().small()).truncate())
-                .on_hover_text(format!("{path}\nHow a LocalScript finds this element"));
+                .on_hover_text(format!("{path}\nHow a ClientScript finds this element"));
         });
     }
 
@@ -296,7 +296,7 @@ pub(super) fn links_section(
                         egui::Button::new(theme::with_icon(icons::CODE, event)).small(),
                     )
                     .on_hover_text(format!(
-                        "Write `{}:Connect(…)` into this Screen's LocalScript and open it there",
+                        "Write `{}:Connect(…)` into this Screen's ClientScript and open it there",
                         event
                     ))
                     .clicked()
@@ -323,7 +323,7 @@ pub(super) fn links_section(
                         scene.editing,
                         egui::Button::new(theme::with_icon(icons::CODE, button)).small(),
                     )
-                    .on_hover_text(format!("{hover}, in this Screen's LocalScript"))
+                    .on_hover_text(format!("{hover}, in this Screen's ClientScript"))
                     .clicked()
                 {
                     actions.push(DesignerAction::AddCode {
