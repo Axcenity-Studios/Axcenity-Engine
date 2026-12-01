@@ -1,0 +1,5 @@
+category = "fix"
+subsystem = "build"
+title = "Build Game from the source tree builds the real game, with a progress bar"
+details = "An editor run from the engine's source tree (cargo run) used to copy whatever player program sat beside it in target/, often days older than the editor, so the built game opened today's project wrong: no world, only a stand-in character. Build Game now compiles the release player first (cargo skips it when it's current) and runs in the background with a window showing each step, a progress bar and Cancel. An installed editor warns when the player beside it is from another engine build."
+features = ["project.build-game"]

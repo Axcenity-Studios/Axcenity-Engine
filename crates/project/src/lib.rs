@@ -158,7 +158,7 @@ pub use package::{
 };
 pub use packed::{
     PackError, PackOptions, PackReport, PackedEntry, pack_game, pack_game_reporting,
-    pack_game_with, unpack_game,
+    pack_game_with, pack_game_with_progress, unpack_game,
 };
 pub use prefabs::{PrefabError, Prefabs, applied_text, prefab_references, variant_text};
 pub use scatter_palettes::{
