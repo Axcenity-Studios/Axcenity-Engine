@@ -53,8 +53,10 @@
 //! "FrictionWeight": 1, "ElasticityWeight": 1 }`; numbers left out are
 //! Plastic's, and each is kept in its range. An `ObjectValue`'s `Value` is the path of
 //! names to the Instance it points at (`["Workspace", "Door"]`; in a
-//! prefab, from one of the prefab's own Instances), or `null`. A path
-//! through siblings with the same name finds the first.
+//! prefab, from one of the prefab's own Instances), or `null`. Where
+//! earlier saved siblings have the same name, a step says which one:
+//! `["World", "Car", ["Part", 2]]` is the third Part (EA01-1; such a
+//! file is `format_version` 3, so an older engine asks to be updated).
 //!
 //! An Instance can also have `"attributes"` and `"tags"`, both left out
 //! when empty:
@@ -84,13 +86,16 @@ use serde_json::{Map, Value as Json};
 
 /// `world.json` and prefab files. The manifest version is separate: a project
 /// upgrade can leave these files unchanged. This is the newest version read.
-const WORLD_FORMAT_VERSION: u32 = SCRIPTS_FORMAT_VERSION;
+const WORLD_FORMAT_VERSION: u32 = NTH_REFERENCES_FORMAT_VERSION;
 /// What a file without scripts says, so those files stay as they were
 /// before scripts inside objects (G2).
 const PLAIN_FORMAT_VERSION: u32 = 1;
 /// What a file holding a script node says: an older engine then asks to be
 /// updated instead of refusing the script.
 const SCRIPTS_FORMAT_VERSION: u32 = 2;
+/// What a file says when a reference picks one of several same-named
+/// siblings (`["Part", 1]`, EA01-1), which older engines can't read.
+const NTH_REFERENCES_FORMAT_VERSION: u32 = 3;
 /// Editor-only switches that are off nearly everywhere.
 const WRITTEN_ONLY_WHEN_ON: [&str; 2] = ["Locked", "BlueprintTexture"];
 /// Parts' drag and rolling friction (cohesion pass CW6.2), at their
@@ -251,28 +256,53 @@ enum Region<'a> {
 struct Reference {
     id: InstanceId,
     property: String,
-    path: Vec<String>,
+    path: Vec<Segment>,
+}
+
+/// The `nth` (from 0) of `ids` named `name`.
+fn nth_named(world: &World, ids: &[InstanceId], name: &str, nth: usize) -> Option<InstanceId> {
+    ids.iter()
+        .copied()
+        .filter(|&id| world.get(id).is_some_and(|i| i.name() == name))
+        .nth(nth)
+}
+
+/// Where `id` is among `ids` with its name: 0 for the first (or when it
+/// isn't among them).
+fn place_among(world: &World, ids: &[InstanceId], id: InstanceId) -> usize {
+    let Some(name) = world.get(id).map(|i| i.name()) else {
+        return 0;
+    };
+    ids.iter()
+        .take_while(|&&other| other != id)
+        .filter(|&&other| world.get(other).is_some_and(|i| i.name() == name))
+        .count()
 }
 
 /// Points each of `references` at the Instance its path names, starting
-/// from one of `roots` by name. A path that names nothing stays `nil`.
+/// from one of `roots` by name. Each step is a name and which of the
+/// same-named saved children it is (EA01-1). A path that names nothing
+/// stays `nil`.
 fn resolve(world: &mut World, roots: &[InstanceId], references: Vec<Reference>) {
     for reference in references {
         let Some((first, rest)) = reference.path.split_first() else {
             continue;
         };
-        let named = |name: &str| {
-            roots
-                .iter()
-                .copied()
-                .find(|&root| world.get(root).is_some_and(|r| r.name() == name))
-        };
         // A service's old name, such as `["Workspace", "Door"]`, from a file
         // written before 2026-12-01 (`renames`).
-        let mut target =
-            named(first).or_else(|| axcenity_core::renames::service_child(first).and_then(named));
-        for name in rest {
-            target = target.and_then(|parent| world.find_first_child(parent, name));
+        let mut target = nth_named(world, roots, &first.name, first.nth).or_else(|| {
+            axcenity_core::renames::service_child(&first.name)
+                .and_then(|name| nth_named(world, roots, name, first.nth))
+        });
+        for segment in rest {
+            target = target.and_then(|parent| {
+                nth_named(
+                    world,
+                    &saved_children(world, parent),
+                    &segment.name,
+                    segment.nth,
+                )
+            });
         }
         if let Some(target) = target {
             let _ = world.set_property(
@@ -284,23 +314,44 @@ fn resolve(world: &mut World, roots: &[InstanceId], references: Vec<Reference>) 
     }
 }
 
-/// The path of names from one of `roots` (included) down to `target`, as
-/// JSON, or `null` when `target` is none, gone, or not inside any of them.
-fn reference_json(world: &World, target: Option<InstanceId>, roots: &[InstanceId]) -> String {
-    let mut names = Vec::new();
+/// The path from one of `roots` (included) down to `target`: each step's
+/// name, and which of the same-named saved children it is. `None` when
+/// `target` is none, gone, or not inside any of them.
+fn reference_path(
+    world: &World,
+    target: Option<InstanceId>,
+    roots: &[InstanceId],
+) -> Option<Vec<Segment>> {
+    let mut path = Vec::new();
     let mut current = target;
     while let Some(id) = current {
-        let Some(instance) = world.get(id) else {
-            break;
-        };
-        names.push(json_string(instance.name()));
+        let instance = world.get(id)?;
         if roots.contains(&id) {
-            names.reverse();
-            return format!("[{}]", names.join(", "));
+            path.push(Segment::new(instance.name(), place_among(world, roots, id)));
+            path.reverse();
+            return Some(path);
         }
-        current = instance.parent();
+        let parent = instance.parent()?;
+        let siblings = saved_children(world, parent);
+        path.push(Segment::new(
+            instance.name(),
+            place_among(world, &siblings, id),
+        ));
+        current = Some(parent);
     }
-    "null".to_owned()
+    None
+}
+
+/// [`reference_path`] as JSON: `["Workspace", "Door"]`, with `["Part", 2]`
+/// for the third saved child named Part; `null` for none.
+fn reference_json(world: &World, target: Option<InstanceId>, roots: &[InstanceId]) -> String {
+    match reference_path(world, target, roots) {
+        Some(path) => {
+            let steps: Vec<String> = path.iter().map(segment_json).collect();
+            format!("[{}]", steps.join(", "))
+        }
+        None => "null".to_owned(),
+    }
 }
 
 /// The Instances a world file's references start from: the services.
@@ -403,7 +454,7 @@ pub fn write_prefab(world: &World, ids: &[InstanceId]) -> String {
                 .is_some_and(|i| saved(i) && !i.class().is_service())
         })
         .collect();
-    let version = format_version(world, &ids);
+    let version = format_version(world, &ids, &ids);
     let mut out = format!("{{\n  \"format_version\": {version},\n  \"instances\": [\n");
     for (i, &id) in ids.iter().enumerate() {
         out.push_str("    ");
@@ -585,24 +636,23 @@ fn apply_properties(
 
         if current.kind() == ValueKind::Instance {
             // Looked up once every Instance exists (see `resolve`).
-            match json {
-                Json::Null => {}
-                Json::Array(names) if names.iter().all(Json::is_string) => {
-                    references.push(Reference {
-                        id,
-                        property: property.clone(),
-                        path: names
-                            .iter()
-                            .filter_map(Json::as_str)
-                            .map(str::to_owned)
-                            .collect(),
-                    });
-                }
+            let steps = match json {
+                Json::Array(steps) => steps.iter().map(path_segment).collect(),
+                _ => None,
+            };
+            match (json, steps) {
+                (Json::Null, _) => {}
+                (_, Some(path)) => references.push(Reference {
+                    id,
+                    property: property.clone(),
+                    path,
+                }),
                 _ => {
                     return Err(WorldError::InvalidProperty {
                         path,
                         property: property.clone(),
-                        message: "expected a path of names, such as [\"World\", \"Door\"], or null"
+                        message: "expected a path of names, such as [\"World\", \"Door\"] \
+                             or [\"World\", [\"Part\", 1]] for the second Part, or null"
                             .to_owned(),
                     });
                 }
@@ -833,7 +883,19 @@ fn four_numbers(json: &Json) -> Option<[f32; 4]> {
 /// hand: two-space indents, and `[x, y, z]` values on one line.
 pub fn write_world(world: &World) -> String {
     let roots = world_roots(world);
-    let version = format_version(world, &roots);
+    let written = [
+        world.workspace(),
+        world.replicated_storage(),
+        world.server_storage(),
+        world.lighting(),
+        world.players(),
+        world.starter_player(),
+        world.teams(),
+        world.sound_service(),
+        world.text_chat_service(),
+        world.data_layer_service(),
+    ];
+    let version = format_version(world, &written, &roots);
     let mut out = format!("{{\n  \"format_version\": {version},\n  \"workspace\": ");
     write_instance(
         world,
@@ -886,7 +948,7 @@ pub fn write_world(world: &World) -> String {
 /// Workspace only, written as in [`write_world`].
 pub fn write_workspace_only(world: &World) -> String {
     let roots = world_roots(world);
-    let version = format_version(world, &[world.workspace()]);
+    let version = format_version(world, &[world.workspace()], &roots);
     let mut out = format!("{{\n  \"format_version\": {version},\n  \"workspace\": ");
     write_instance(
         world,
@@ -901,16 +963,31 @@ pub fn write_workspace_only(world: &World) -> String {
     out
 }
 
-/// The `format_version` a file holding `ids` (and what's inside them) says:
-/// 2 if it holds a script node, otherwise 1.
-fn format_version(world: &World, ids: &[InstanceId]) -> u32 {
+/// The `format_version` a file holding `ids` (and what's inside them),
+/// with references from `roots`, says: 3 if a reference picks one of
+/// several same-named siblings, 2 if it holds a script node, otherwise 1.
+/// Files stay at the lowest that reads them, so they don't change.
+fn format_version(world: &World, ids: &[InstanceId], roots: &[InstanceId]) -> u32 {
     fn holds_script(world: &World, id: InstanceId) -> bool {
         world.get(id).is_some_and(|i| i.class().is_script())
             || saved_children(world, id)
                 .into_iter()
                 .any(|child| holds_script(world, child))
     }
-    if ids.iter().any(|&id| holds_script(world, id)) {
+    fn picks_a_sibling(world: &World, id: InstanceId, roots: &[InstanceId]) -> bool {
+        world.get(id).is_some_and(|instance| {
+            instance.properties().any(|(_, value)| match value {
+                Value::Instance(target) => reference_path(world, *target, roots)
+                    .is_some_and(|path| path.iter().any(|segment| segment.nth > 0)),
+                _ => false,
+            })
+        }) || saved_children(world, id)
+            .into_iter()
+            .any(|child| picks_a_sibling(world, child, roots))
+    }
+    if ids.iter().any(|&id| picks_a_sibling(world, id, roots)) {
+        NTH_REFERENCES_FORMAT_VERSION
+    } else if ids.iter().any(|&id| holds_script(world, id)) {
         SCRIPTS_FORMAT_VERSION
     } else {
         PLAIN_FORMAT_VERSION
@@ -1114,6 +1191,22 @@ fn write_instance(
             fields.join(",\n"),
             "  ".repeat(depth)
         ));
+    }
+}
+
+/// One step of a reference's path: `"Door"`, or `["Part", 2]` for the
+/// third saved child named Part.
+fn path_segment(json: &Json) -> Option<Segment> {
+    match json {
+        Json::String(name) => Some(Segment::new(name.as_str(), 0)),
+        Json::Array(pair) => match pair.as_slice() {
+            [Json::String(name), Json::Number(nth)] => Some(Segment::new(
+                name.as_str(),
+                usize::try_from(nth.as_u64()?).ok()?,
+            )),
+            _ => None,
+        },
+        _ => None,
     }
 }
 
