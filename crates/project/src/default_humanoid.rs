@@ -506,7 +506,7 @@ pub fn default_character(world: &mut World, position: Vector3) -> InstanceId {
     // so CrouchWalk's steps keep up at about the pace Walk's do.
     let controller_properties = vec![("CrouchSpeedScale", Value::Number(CROUCH_SPEED_SCALE))];
     for (class, name, properties) in [
-        (ClassName::Humanoid, "Humanoid", Vec::new()),
+        (ClassName::Humanoid, "Avatar", Vec::new()),
         (
             ClassName::ThirdPersonController,
             "ThirdPersonController",
@@ -709,7 +709,7 @@ mod tests {
         for name in [
             "HumanoidRootPart",
             "Body",
-            "Humanoid",
+            "Avatar",
             "ThirdPersonController",
             "Health",
             "Inventory",
