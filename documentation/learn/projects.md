@@ -21,8 +21,8 @@ Opening reads the project in the background with a progress screen, so the windo
 | Path | Holds |
 |---|---|
 | `axcenity.json` | The manifest: name, description, format version, start level, loading screen and splash |
-| `world.json` | Every object in the Workspace and the services (Lighting, ReplicatedStorage, StarterPlayer, …) |
-| `scripts/` | Lua scripts: `*.server.lua` (Scripts), `*.client.lua` (LocalScripts), `*.module.lua` (ModuleScripts) and block scripts (`*.blocks.json`) |
+| `world.json` | Every object in the World and the services (Lighting, SharedStorage, PlayerSetup, …) |
+| `scripts/` | Lua scripts: `*.server.lua` (Scripts), `*.client.lua` (ClientScripts), `*.module.lua` (ModuleScripts) and block scripts (`*.blocks.json`) |
 | `objects/` | Scripts that live inside objects, such as a door's own script |
 | `assets/` | Models, textures, materials, sounds, animations, prefabs and data tables |
 | `levels/` | Extra levels, one `*.world.json` each |
@@ -34,15 +34,15 @@ The [project structure reference](../reference/project-files.md) lists every fil
 
 ## Project settings
 
-On the start screen, a project card's **Settings** changes its name, description, whether built games show the Axcenity splash, and which ScreenGui to use as a loading screen instead. **File > Input…** edits the project's input actions (such as Jump or Reload) and their keys and controller buttons.
+On the start screen, a project card's **Settings** changes its name, description, whether built games show the Axcenity splash, and which Screen to use as a loading screen instead. **File > Input…** edits the project's input actions (such as Jump or Reload) and their keys and controller buttons.
 
 ## Levels
 
-A game can have several levels. `world.json` is the start level; every other level is a file in `levels/`. The **Levels** panel adds, opens and renames them. A level is its Workspace: Lighting, ReplicatedStorage, StarterPlayer and the other services belong to the project and stay the same from level to level. Scripts switch levels with `LevelService:LoadLevel("Castle")`. The **levels** sample has three levels (Meadow, Castle and Dungeon) joined by portals.
+A game can have several levels. `world.json` is the start level; every other level is a file in `levels/`. The **Levels** panel adds, opens and renames them. A level is its World: Lighting, SharedStorage, PlayerSetup and the other services belong to the project and stay the same from level to level. Scripts switch levels with `LevelService:LoadLevel("Castle")`. The **levels** sample has three levels (Meadow, Castle and Dungeon) joined by portals.
 
 ## Version history, checkpoints and backups
 
-- Every save also keeps a version of the project in `.axcenity/history` (the newest 40, plus any you pin). **File > Version History…** lists them with what changed in words ("Moved Part Block in Workspace"), and can restore the whole project or one file. Restoring keeps a "Before restore" version first, so it can be undone.
+- Every save also keeps a version of the project in `.axcenity/history` (the newest 40, plus any you pin). **File > Version History…** lists them with what changed in words ("Moved Part Block in World"), and can restore the whole project or one file. Restoring keeps a "Before restore" version first, so it can be undone.
 - **File > Save Checkpoint…** saves with a message and pins that version, so it's kept however many saves follow.
 - **File > Back Up Project** writes a dated `.zip` of the whole project to a backup folder you choose the first time.
 
@@ -54,7 +54,7 @@ Collaborate lets several people edit one project at the same time, each in their
 
 - **Share:** open the project and choose **File > Start Collaborate Session…** (the first time, a short setup comes first: [Collaborate: set up and work together](collaborate.md)). Name the session and choose **Start Session**: your editor hosts it, shows the invite link, and the **Collaborate** panel opens. **Create invite link** makes a link for an **Editor** (can change things) or a **Viewer** (can look, but still receives the whole project). Each link works once; revoke unused ones from the panel. Links made before the rename (`axcenity://teamcreate/…`) still work.
 - **Join:** paste the link into **File > Join Collaborate Session…**, or **Join…** on the start screen with no project open. Your editor fetches the project into its own folder and opens it.
-- **Chat:** the **Collaborate** panel has a **Chat** for everyone in the session, Viewers included. Type a message and press Enter. Writing an object's path, such as Workspace.Door, makes it a link that selects the object; **@** puts the selected object's path in your message. New messages show as a count on the Collaborate chip in the title bar until you look at the chat. The host keeps the last 200 messages while the session runs; they're never saved in the project.
+- **Chat:** the **Collaborate** panel has a **Chat** for everyone in the session, Viewers included. Type a message and press Enter. Writing an object's path, such as World.Door, makes it a link that selects the object; **@** puts the selected object's path in your message. New messages show as a count on the Collaborate chip in the title bar until you look at the chat. The host keeps the last 200 messages while the session runs; they're never saved in the project.
 - **History:** the host keeps checkpoints of the session: when it starts, every hour with changes, and whenever an Editor names one and presses **Save** in the **Collaborate** panel's **History**. Each shows when it was made, who saved it and who changed things since the one before. The owner can restore one for everyone: the whole session goes back to it as one step, and the session as it was is kept as a checkpoint first, so the restore can be taken back the same way. Checkpoints are kept on the host's computer in the project's `.axcenity` folder.
 - **Audit log:** the owner's **Collaborate** panel has an **Audit log**: who joined and who was turned away, invites, role changes and removals, restores, and anyone who asked for something their role doesn't allow or sent far more than an editor does. Only the owner sees it; the host keeps it on its computer, outside the project. On the Collaborate server, type `audit`.
 - **Working together:** edits, undo, imports and saved files reach everyone. Others' selections are outlined in their colour with a name tag, their rows in the Explorer get a colour bar, and **Follow their camera** shows what someone is looking at. In Properties, a bar in someone's colour says which field they're dragging on the object you both have selected. Lua scripts and stylesheets are typed in together: everyone can type in the same script at once, others' typing appears as they type without moving your cursor, and **Undo** takes back only your own typing. Where someone else's cursor is in the script shows as a caret in their colour with their name, and what they've selected is shaded. The script's file is updated a couple of seconds after typing stops. Other documents (block scripts, graphs, materials, data tables, dialogues, behavior trees) are edited by one person at a time: one someone else is editing is read-only for you, with a line saying who has it.

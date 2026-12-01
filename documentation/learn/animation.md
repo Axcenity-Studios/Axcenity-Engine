@@ -43,7 +43,7 @@ On a skinned model the preview shows the skeleton's joints. Click a joint (or a 
 Open the Animator's **State Machine** in the outline to see its graph. Each state plays a clip or a **blend tree** that mixes clips by a number (walk to run by speed, for example). Transitions move between states when their conditions hold. Scripts drive the conditions:
 
 ```lua
-local animator = workspace.Hero.Animator
+local animator = world.Hero.Animator
 animator:SetNumber("Speed", 12)
 animator:SetBool("Grounded", true)
 animator:SetTrigger("Jump")
@@ -77,12 +77,12 @@ Pick a camera cut in the Sequencer and set its **Transition**:
 
 ### Keying the sky, the weather and the lens
 
-A sequence can key more than parts and cameras. Select **Lighting**, something inside it (Clouds, an Atmosphere, a Weather, a DepthOfFieldEffect), a light or the **Workspace** in the Explorer, then press **Add track** and pick a property:
+A sequence can key more than parts and cameras. Select **Lighting**, something inside it (Clouds, an Atmosphere, a Weather, a DepthOfFieldEffect), a light or the **World** in the Explorer, then press **Add track** and pick a property:
 
 - Lighting's **ClockTime** for a time-lapse from dawn to dusk, and **Exposure**.
 - A Weather's **Intensity**, **Wetness** and **SnowCover** for a storm coming in. Set its **TransitionTime** to 0 so the weather follows the keys exactly.
 - A DepthOfFieldEffect's **FocusDistance** to pull focus from one thing to another.
-- A light's **Brightness** and **Color**, and the Workspace's **GlobalWind**.
+- A light's **Brightness** and **Color**, and the World's **GlobalWind**.
 
 Move the playhead, change the property, and press **Key selected** (K) for the next key.
 

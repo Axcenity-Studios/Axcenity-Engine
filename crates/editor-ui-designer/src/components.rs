@@ -881,7 +881,7 @@ impl Builder {
         let workspace = world.workspace();
         world
             .set_parent(gui, Some(workspace))
-            .expect("in the Workspace");
+            .expect("in the World");
         Self { world, gui }
     }
 

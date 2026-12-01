@@ -42,7 +42,7 @@ pub fn call(host: &mut Host, _args: &Args) -> Outcome {
         levels.join(", ")
     ));
     text.push_str(&format!(
-        "objects {objects} ({in_workspace} in Workspace) · scripts {}\n",
+        "objects {objects} ({in_workspace} in World) · scripts {}\n",
         project.scripts.len()
     ));
     let mode = host.session.mode;
