@@ -1,4 +1,4 @@
-//! Humanoid (Phase 46): a Roblox-familiar front for a character's pieces.
+//! Humanoid (Phase 46): one front for a character's pieces.
 //!
 //! A Humanoid finds (or makes) its parent's character controller, Health,
 //! Inventory and Animator, and stores nothing of its own but

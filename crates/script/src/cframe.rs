@@ -235,7 +235,7 @@ impl UserData for LuaCFrame {
         methods.add_meta_method(MetaMethod::Eq, |lua, cf, other: mlua::Value| {
             Ok(LuaCFrame::from_lua(other, lua).is_ok_and(|other| other == *cf))
         });
-        // The position, then the rotation matrix row by row, as in Roblox.
+        // The position, then the rotation matrix row by row.
         methods.add_meta_method(MetaMethod::ToString, |_, cf, ()| {
             let m = Mat3::from_quat(cf.rotation);
             let p = cf.position;

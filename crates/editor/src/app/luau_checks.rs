@@ -590,7 +590,7 @@ print(#steps)
         let _ = std::fs::remove_dir_all(&folder);
     }
 
-    /// Checked as the editor checks them (Roblox's platform, the
+    /// Checked as the editor checks them (luau-lsp's `roblox` platform, the
     /// sourcemap, the definitions without `require`), every example's
     /// scripts have no errors: following requires adds no false ones.
     #[test]

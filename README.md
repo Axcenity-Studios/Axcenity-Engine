@@ -19,7 +19,7 @@
 
 ---
 
-Axcenity™ Engine is a cross-platform 3D game engine and editor inspired by Roblox Studio. Build worlds, script them in **Luau** or with **visual blocks**, test directly in the editor, and export standalone games for **Windows, macOS, and Linux**.
+Axcenity™ Engine is a cross-platform 3D game engine and editor. Build worlds, script them in **Luau** or with **visual blocks**, test directly in the editor, and export standalone games for **Windows, macOS, and Linux**.
 
 > **Status:** Early development (`0.3.0-alpha.1`). Expect bugs and breaking changes between releases. Browse the [Documentation Home](documentation/README.md) right here in the repository (also built into the editor for offline use and published at [axcenity.com/docs](https://axcenity.com/docs)), or join the community on the [forums](https://axcenity.com/discussions).
 
