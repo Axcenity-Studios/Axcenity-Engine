@@ -533,7 +533,7 @@ fn enabled_screen_gui(world: &World, id: InstanceId) -> bool {
             && instance
                 .property("Enabled")
                 .and_then(Value::as_bool)
-                .expect("every ScreenGui has an Enabled property")
+                .expect("every Screen has an Enabled property")
     })
 }
 

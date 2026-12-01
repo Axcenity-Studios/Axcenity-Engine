@@ -220,9 +220,9 @@ end
 local function follow(bar, tracker, label)
 	if
 		label ~= nil
-		and (type(label) ~= "userdata" or not (label:IsA("TextLabel") or label:IsA("TextButton")))
+		and (type(label) ~= "userdata" or not (label:IsA("Label") or label:IsA("Button")))
 	then
-		error("the label to show the step in must be a TextLabel or TextButton", 3)
+		error("the label to show the step in must be a Label or Button", 3)
 	end
 	unbind(bar)
 	local follower = { bar = bar, label = label }
