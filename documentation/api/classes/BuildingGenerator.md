@@ -151,7 +151,7 @@ The walls' Material. Brick by default.
 #### WallColor
 
 ```luau
-BuildingGenerator.WallColor: Color3
+BuildingGenerator.WallColor: Color
 ```
 
 The walls' color.
@@ -159,7 +159,7 @@ The walls' color.
 #### TrimColor
 
 ```luau
-BuildingGenerator.TrimColor: Color3
+BuildingGenerator.TrimColor: Color
 ```
 
 The floors, corners, sills and lintels' color.
@@ -167,7 +167,7 @@ The floors, corners, sills and lintels' color.
 #### RoofColor
 
 ```luau
-BuildingGenerator.RoofColor: Color3
+BuildingGenerator.RoofColor: Color
 ```
 
 The roof's color.

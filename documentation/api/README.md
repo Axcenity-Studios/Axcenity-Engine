@@ -9,7 +9,7 @@ Everything Luau scripts can use: every class, data type, property, event, functi
 These pages are generated from the engine's own API description, the one the editor's **API Reference** page and the VS Code definitions (`definitions/axcenity.d.luau`) come from, so they always match the engine. Don't edit them by hand: run `cargo run -p axcenity-script --bin lua-definitions` after changing the API.
 
 * [Classes](classes.md): parts, models, lights, sounds, UI, scripts and everything else in the tree.
-* [Data types](types.md): Vector3, CFrame, Color3, UDim2, Signal and the services that aren't Instances.
+* [Data types](types.md): Vector3, Transform, Color, Span2, Signal and the services that aren't Instances.
 * [Enums](enums.md): fixed lists of choices.
 * [Libraries](libraries.md): global tables of functions, such as `task`.
 * [Globals](globals.md): `game`, `world`, `script`, `require` and the rest.
