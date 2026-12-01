@@ -13,6 +13,7 @@
 //!   "enforcement": { "kick_after_flags": 5, "flag_window_seconds": 60 },
 //!   "evidence": { "keep_events": 1000, "retention_days": 14 },
 //!   "events": { "SharedStorage.Shop.Buy": { "args": [{ "type": "string" }] } },
+//!   "ledger": { "currencies": { "Coins": { "max_gain_per_minute": 600 } } },
 //!   "rules": { "game.dash": { "enabled": false } }
 //! }
 //! ```
@@ -27,7 +28,7 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
-use crate::authority::EventSchema;
+use crate::authority::{CurrencyLimits, EventSchema};
 use crate::event::check_rule_name;
 
 /// The policy file at a project's root.
@@ -290,6 +291,48 @@ impl Default for HitPolicy {
     }
 }
 
+/// The longest `ledger.starting_seconds`.
+const MOST_STARTING_SECONDS: f64 = 300.0;
+/// The longest currency or attribute name.
+const MOST_NAME: usize = 100;
+
+/// The game's currencies and items (Phase 2c): how its Scripts may change
+/// what players have. Empty (Standard) checks nothing.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LedgerPolicy {
+    /// Each currency's limits, by name: a Player attribute of that name,
+    /// or a Value object of that name in the Player's `scoreboard` (or
+    /// `leaderstats`) Folder.
+    #[serde(default)]
+    pub currencies: BTreeMap<String, CurrencyLimits>,
+    /// The attribute that gives each item its own id (a serial number,
+    /// not its kind): two items players hold with the same id are a copy.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item_id_attribute: Option<String>,
+    /// Seconds after a player's balance first shows in which its first
+    /// gain, however large, is its starting balance (their save loading),
+    /// within `max`. Later gains count against the rate.
+    #[serde(default = "LedgerPolicy::default_starting_seconds")]
+    pub starting_seconds: f64,
+}
+
+impl LedgerPolicy {
+    fn default_starting_seconds() -> f64 {
+        10.0
+    }
+}
+
+impl Default for LedgerPolicy {
+    fn default() -> Self {
+        LedgerPolicy {
+            currencies: BTreeMap::new(),
+            item_id_attribute: None,
+            starting_seconds: LedgerPolicy::default_starting_seconds(),
+        }
+    }
+}
+
 /// When flags turn into a kick (MP3's rule until Phase 6's policies).
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct EnforcementPolicy {
@@ -364,6 +407,8 @@ pub struct Policy {
     /// name (`SharedStorage.Shop.Buy`). One not named is accepted as
     /// before (Phase 2b).
     pub events: BTreeMap<String, EventSchema>,
+    /// Currencies and items (Phase 2c).
+    pub ledger: LedgerPolicy,
 }
 
 impl Default for Policy {
@@ -421,6 +466,7 @@ impl Policy {
             requirements: Requirements::default(),
             rules: BTreeMap::new(),
             events: BTreeMap::new(),
+            ledger: LedgerPolicy::default(),
         };
         match profile {
             Profile::Standard | Profile::Custom => {}
@@ -514,6 +560,7 @@ impl Policy {
                     })
                     .collect()
             }),
+            ledger: Some(self.ledger.clone()),
         };
         let mut text = serde_json::to_string_pretty(&file).expect("a policy is plain data");
         text.push('\n');
@@ -631,11 +678,44 @@ impl Policy {
                 return Err(invalid(format!("events.{path}.{field}"), message));
             }
         }
-        Ok(())
+        self.validate_ledger()
     }
 }
 
 impl Policy {
+    fn validate_ledger(&self) -> Result<(), PolicyError> {
+        let ledger = &self.ledger;
+        for (name, limits) in &ledger.currencies {
+            if name.is_empty() || name.len() > MOST_NAME {
+                return Err(invalid(
+                    format!("ledger.currencies.{name}"),
+                    format!(
+                        "a currency is named by its attribute or Value object, 1 to {MOST_NAME} bytes"
+                    ),
+                ));
+            }
+            if let Some((field, message)) = limits.invalid() {
+                return Err(invalid(format!("ledger.currencies.{name}{field}"), message));
+            }
+        }
+        if let Some(name) = &ledger.item_id_attribute
+            && (name.is_empty() || name.len() > MOST_NAME)
+        {
+            return Err(invalid(
+                "ledger.item_id_attribute",
+                format!("must be an attribute name, 1 to {MOST_NAME} bytes"),
+            ));
+        }
+        let starting = ledger.starting_seconds;
+        if !(starting.is_finite() && (0.0..=MOST_STARTING_SECONDS).contains(&starting)) {
+            return Err(invalid(
+                "ledger.starting_seconds",
+                format!("must be 0 to {MOST_STARTING_SECONDS}, not {starting}"),
+            ));
+        }
+        Ok(())
+    }
+
     fn validate_movement(&self) -> Result<(), PolicyError> {
         let movement = &self.movement;
         let within = |field: &str, value: f64, low: f64, high: f64, low_included: bool| {
@@ -719,6 +799,8 @@ struct PolicyFile {
     /// Read one by one, so an error names the event.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     events: Option<BTreeMap<String, serde_json::Value>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    ledger: Option<LedgerPolicy>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -871,6 +953,9 @@ impl PolicyFile {
             let schema = serde_json::from_value(value)
                 .map_err(|error| invalid(format!("events.{path}"), error.to_string()))?;
             policy.events.insert(path, schema);
+        }
+        if let Some(ledger) = self.ledger {
+            policy.ledger = ledger;
         }
         policy.validate()?;
         Ok(policy)

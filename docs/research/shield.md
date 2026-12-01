@@ -368,6 +368,19 @@ NetworkEvent schemas, cooldowns and hit validation with lag compensation. What i
 - Cost: each hosting frame records one position per player and drops gone targets. With no `events` in the policy, delivering a message costs one emptiness check.
 - Not done: line of sight for hits; checking server-to-client messages. Bots for forged hits and wrong arguments come with Phase 8's Luau API, which games will call.
 
+## 10d. Phase 2c as built (2026-12-01)
+
+Item and currency ledger checks. What it does now: `docs/architecture/shield.md` ("Currencies and items").
+
+- The ledger watches the World rather than asking games to call a ledger API. A modified client can't write a server's values, so a forged gain or copy always comes from a game Script believing an event. Watching the balances and items catches it whichever event the game trusted, and works from `shield.json` with no code. Phase 8's Luau API adds `AllowGain` at run time.
+- Checks run in `Network::send`, before anything is sent, so no device is sent a refused balance or a copy. `send` now takes the World mutably to put balances back and destroy copies.
+- A currency is a Player attribute or a Value in the stats Folder, the two places games keep one. A gain over the rate is cut to what was allowed. A balance over `max` is cut to it. Spending is never limited.
+- `starting_seconds` covers a save that loads a moment after the balance appears. Only the first gain in it is free; the bot test found that letting every gain through for 10 seconds gave a forger 10 free seconds.
+- Items need a game-chosen id attribute (a serial). Copies are found by id among what players hold; the one held before stays.
+- `axcenity-bots --cheat forge` fires every NetworkEvent in SharedStorage with a million and the first Tool it holds. On a game that believes both, it's held back and kicked within seconds, while honest bots are untouched.
+- Cost: with no `ledger`, one emptiness check a frame. With one, a lookup per player and currency, and a walk of each player's and character's descendants for items.
+- Not done: copies outside players' hands; a currency kept somewhere other than the two places above; trades between two players checked as one exchange (each side's balance is checked on its own).
+
 ## 11. Limitations Shield will document
 
 - A listen server's host can do anything; Shield protects them from clients, not clients from them.

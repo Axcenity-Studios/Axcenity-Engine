@@ -29,6 +29,10 @@ An optional file at the project's root. Build Game packs it with the game (`proj
       "cooldown_seconds": 0.5
     }
   },
+  "ledger": {
+    "currencies": { "Coins": { "max_gain_per_minute": 600, "max": 1000000 } },
+    "item_id_attribute": "Serial"
+  },
   "enforcement": { "kick_after_flags": 5, "flag_window_seconds": 60 },
   "evidence": { "keep_events": 1000, "retention_days": 14 },
   "rules": { "game.dash": { "enabled": false } }
@@ -51,6 +55,7 @@ An optional file at the project's root. Build Game packs it with the game (`proj
   - `strikes` (1 to 10,000; Standard 40) and `strikes_back_per_second` (Standard 4): refused moves before the player is flagged, and how fast they're forgiven.
 - `hits` (Phase 2b): `max_rewind_seconds` (more than 0, at most 2; default 0.5) and `tolerance` (0 to 100 units; default 2). See "Hits" below.
 - `events` (Phase 2b): a schema for a NetworkEvent or NetworkFunction, by its full name as `GetFullName` gives it (`SharedStorage.Shop.Buy`, not the old `ReplicatedStorage` alias). See "Network events" below.
+- `ledger` (Phase 2c): `currencies.<name>` with `max_gain_per_minute` and `max`, `item_id_attribute`, and `starting_seconds` (0 to 300; default 10). Empty in every profile. See "Currencies and items" below.
 - `enforcement`: `kick_after_flags` (0 never kicks) and `flag_window_seconds` (more than 0, at most a day).
 - `evidence`: `keep_events` (1 to 1,000,000 kept in memory) and `retention_days` (at most 3650).
 - `requirements`: `secure_connections`, `verified_identity`, `server_moved_characters`.
@@ -126,6 +131,27 @@ The engine already limits a message's size, depth and rate (MP3). A schema also 
 - A refused hit returns false. The player is flagged at most once a second ("claimed a hit where its target wasn't", `net.hit.position` or `net.hit.range`). The evidence has the distance against what was allowed, the target, the hit and how far it was rewound.
 - Not judged yet: line of sight, and hits on parts a player's device owns.
 
+## Currencies and items (Phase 2c)
+
+A modified client can't change a server's values itself. It can fire a NetworkEvent that a game's Script believes ("collect 1000000", "copy this sword"). The ledger watches what that does. Each hosting frame, before anything is sent, `Network::send` checks every player on another device:
+
+- **Currencies.** A currency named in `ledger.currencies` is a Player attribute of that name, or a Value object of that name in the Player's `scoreboard` Folder (`leaderstats` also works).
+  - `max_gain_per_minute`: how much the balance may grow, on average. A minute's worth may come at once. A faster gain is put back to what was allowed.
+  - `max`: the most the balance may be. A balance over it is put back to it.
+  - Spending is never limited.
+  - A balance that isn't a finite number goes back to what it was.
+  - `starting_seconds`: the first gain within this many seconds of the balance first showing is the player's starting balance (their save loading), not counted against the rate. Only the first, so "collect a million" straight after joining is still held to the rate.
+- **Items.** With `item_id_attribute`, every Instance under a Player or their character that has that attribute (a string or a number) is an item with that id. The id must name one item, like a serial number, not a kind of item.
+  - Two items with the same id are a copy. The one held at the last check stays the item; among new ones, the first found does. The copy is destroyed as a Script's `Destroy` would (`ScriptRuntime::destroy`).
+  - An item handed to another player, or destroyed and remade, isn't a copy.
+- **Exceptions.** `Network::allow_gain(world, player, currency, amount, seconds)` lets a balance grow by `amount` beyond the rate within `seconds` (a purchase, a reward given at once). It's recorded as `shield.allow-gain`, Info, and never counts. Errors for anything but a Player, a currency the ledger doesn't name, an amount that isn't more than 0, or seconds out of range. It's Rust now; Phase 8 adds Luau.
+- The player whose balance or item it is gets flagged, at most once a second for each reason: "gained currency faster than the game allows" (`net.ledger.gain`), "held more currency than the game allows" (`net.ledger.max`) and "held a copy of an item that already exists" (`net.ledger.duplicate`). Each is Medium severity and Medium confidence, because a game's own bug can hand a player too much. The evidence gives the gain or balance against what was allowed, or the item id with the original and the copy.
+- The host's own player isn't checked.
+- Limits:
+  - Scripts that run in the same frame as the forged gain see it before the check puts it back. A Script that spends it at once keeps what it bought.
+  - Only items held by players are compared. Copies lying in the Workspace or in ServerStorage aren't items until a player holds one.
+  - Balances are per connection. A player who rejoins starts again with a new starting window.
+
 ## Rules
 
 `Shield::register(Box<dyn Rule>)` adds a check for claims of one category. Names are lowercase dotted words of at most 64 characters (`game.dash`), each with a version of 1 or more. A name can be registered once. `Shield::check(at, player, claim)` runs every enabled rule of the claim's category, in the order they were registered:
@@ -146,4 +172,5 @@ A finding above `Info` counts against its player. Shield's own notes about rules
 - `net`: `shield_rules` (every flag reason has its own rule), `shield_movement_tests` (Phase 2a: the policy's teleport distance, tolerance and owned-part speed decide; a jetpack, an expected teleport and a ghost exception let a character through and run out; owned parts kept out of walls by policy; evidence with what was seen), `movement` (strikes from the policy) and `multiplayer_tests` (a game's policy changes the remote budget and when flags kick; every flag is evidence; an unenforced requirement is logged).
 - `net`: `multiplayer_tests` (Phase 2b: a schema drops wrong arguments and flags once a second, a cooldown holds a stream to its pace, a refused NetworkFunction call errors on the device, a schema naming no event is a warning) and `shield_hit_tests` (a hit where the device showed a walking target is accepted, but only with the rewind; a hit beside it or out of reach is refused, flagged and kept).
 - `cargo test -p axcenity-shield` also covers `event_tests` (schemas, cooldowns, typos) and `hit_tests` (history, rewind limit, range, settings).
-- `crates/server/tests/shield.rs` runs the real server with a policy and with a damaged one. `tests/operations.rs` kicks `axcenity-bots --cheat teleport` as well as MP3b's cheats.
+- `net`: `shield_ledger_tests` (Phase 2c: a forged gain is held to the rate and flagged while an honest player's coins pass; a balance past `max` is held to it; an allowed gain passes once; a copied item is removed and its holder flagged; an item handed on or remade isn't a copy; no ledger, no change). `cargo test -p axcenity-shield` covers `ledger_tests`.
+- `crates/server/tests/shield.rs` runs the real server with a policy and with a damaged one, and kicks `axcenity-bots --cheat forge` (fires every NetworkEvent in SharedStorage with a million and its sword) from a game whose Scripts believe it, while two honest bots play on. `tests/operations.rs` kicks `axcenity-bots --cheat teleport` as well as MP3b's cheats.

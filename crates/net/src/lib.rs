@@ -143,6 +143,8 @@ mod secure_tests;
 #[cfg(test)]
 mod shield_hit_tests;
 #[cfg(test)]
+mod shield_ledger_tests;
+#[cfg(test)]
 mod shield_movement_tests;
 #[cfg(test)]
 mod smoothing_tests;
