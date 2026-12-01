@@ -298,7 +298,11 @@ def axcenity_run(name, project, frames, size, graphics, out):
         {"AXCENITY_BENCH_TIMELINE": str(timeline)},
         log,
     )
-    result = json.loads(log.read_text().strip().splitlines()[-1])
+    # The player's report is the line starting {"host"; other lines (the GPU
+    # allocator's summary) may come after it, so don't take the last line.
+    result = json.loads(
+        next(line for line in log.read_text().splitlines() if line.startswith('{"host"'))
+    )
     with open(f"{timeline.with_suffix('')}.counts.csv") as file:
         counts = list(csv.DictReader(file))
     with open(timeline) as file:
