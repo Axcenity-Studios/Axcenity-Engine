@@ -152,7 +152,11 @@ impl Mount {
 pub fn mount_of(world: &World, instance: &Instance) -> Option<Mount> {
     let parent_id = instance.parent()?;
     let parent = world.get(parent_id)?;
-    if let Some((_, transform)) = part_placement(parent) {
+    // A Camera's Position is in the world wherever it is: that's where
+    // camera cuts and `workspace.CurrentCamera` look from.
+    if instance.class() != ClassName::Camera
+        && let Some((_, transform)) = part_placement(parent)
+    {
         return Some(Mount::Part {
             id: parent_id,
             transform,
@@ -324,11 +328,14 @@ pub enum MarkerKind {
     Spot,
     Rect,
     Emitter,
+    /// A Camera viewpoint.
+    Camera,
 }
 
-/// Where a light or ParticleEmitter in the Workspace is, for the editor to
-/// show it: neither has a shape of its own, so one standing free is drawn
-/// as an icon, and a light's reach as rings, a cone or a rectangle.
+/// Where a light, ParticleEmitter or Camera in the Workspace is, for the
+/// editor to show it: none has a shape of its own, so one standing free is
+/// drawn as an icon, a light's reach as rings, a cone or a rectangle, and a
+/// Camera's view as its frustum.
 #[derive(Clone, Debug, PartialEq)]
 pub struct LightMarker {
     pub id: InstanceId,
@@ -347,10 +354,13 @@ pub struct LightMarker {
     /// For a RectLight: the way it faces and its right (each one stud
     /// long), and its width and height.
     pub rect: Option<(Vec3, Vec3, f32, f32)>,
+    /// For a Camera: which way it's turned (it looks along its -Z, up its
+    /// +Y), and its vertical field of view in degrees.
+    pub view: Option<(Quat, f32)>,
 }
 
-/// Every light and ParticleEmitter in the Workspace, switched on or not,
-/// that has somewhere to be.
+/// Every light, ParticleEmitter and Camera in the Workspace, switched on
+/// or not, that has somewhere to be.
 pub fn light_markers(world: &World) -> Vec<LightMarker> {
     let mut markers = Vec::new();
     for id in world.descendants(world.workspace()) {
@@ -365,6 +375,7 @@ pub fn light_markers(world: &World) -> Vec<LightMarker> {
             ClassName::SpotLight => MarkerKind::Spot,
             ClassName::RectLight => MarkerKind::Rect,
             ClassName::ParticleEmitter => MarkerKind::Emitter,
+            ClassName::Camera => MarkerKind::Camera,
             _ => continue,
         };
         let Some(mount) = mount_of(world, instance) else {
@@ -381,6 +392,21 @@ pub fn light_markers(world: &World) -> Vec<LightMarker> {
             .and_then(Value::as_color3)
             .map_or([1.0; 3], |color| [color.r, color.g, color.b]);
         let enabled = instance.property("Enabled").and_then(Value::as_bool) == Some(true);
+        if let (MarkerKind::Camera, Mount::Free { position, rotation }) = (kind, mount) {
+            markers.push(LightMarker {
+                id,
+                kind,
+                part: None,
+                enabled: true,
+                position,
+                color: [1.0; 3],
+                range: 0.0,
+                cone: None,
+                rect: None,
+                view: Some((rotation, number("FieldOfView").clamp(1.0, 120.0))),
+            });
+            continue;
+        }
         if kind == MarkerKind::Emitter {
             let position = match mount {
                 Mount::Part { transform, .. } => transform.transform_point3(Vec3::ZERO),
@@ -396,6 +422,7 @@ pub fn light_markers(world: &World) -> Vec<LightMarker> {
                 range: 0.0,
                 cone: None,
                 rect: None,
+                view: None,
             });
             continue;
         }
@@ -414,6 +441,7 @@ pub fn light_markers(world: &World) -> Vec<LightMarker> {
             cone: (kind == MarkerKind::Spot).then(|| (direction, number("Angle"))),
             rect: (kind == MarkerKind::Rect)
                 .then(|| (direction, right, number("Width"), number("Height"))),
+            view: None,
         });
     }
     markers
