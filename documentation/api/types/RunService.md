@@ -20,7 +20,7 @@ Fires once every frame, after physics. The handler gets the frame's length in se
 local RunService = game:GetService("RunService")
 local spinner = world.Spinner
 RunService.Update:Connect(function(dt)
-	spinner.CFrame = spinner.CFrame * CFrame.Angles(0, dt, 0)
+	spinner.Transform = spinner.Transform * Transform.Angles(0, dt, 0)
 end)
 ```
 
