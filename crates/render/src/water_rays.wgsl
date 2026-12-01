@@ -10,7 +10,7 @@
 
 // Must match `TracedWaterUniform` in renderer/water.rs.
 struct TracedWater {
-    // x: how far the rays reach in studs, y: how far a hit's shadow rays
+    // x: how far the rays reach in units, y: how far a hit's shadow rays
     // start off it, zw: unused.
     settings: vec4<f32>,
 }

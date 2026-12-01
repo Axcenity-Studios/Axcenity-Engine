@@ -18,7 +18,7 @@
 
 // The grid's cells across, down and along. Must match `GRID` in renderer/fog.rs.
 const GRID: vec3<u32> = vec3<u32>(160u, 90u, 64u);
-// Slices are about this many studs deep near the camera, growing deeper
+// Slices are about this many units deep near the camera, growing deeper
 // further out.
 const NEAR_SLICE: f32 = 2.0;
 // How much of a lamp's light goes forward, as `Fog.sun.w` is the sun's.
@@ -244,8 +244,8 @@ fn openness(around: vec3<f32>) -> f32 {
     return clamp(dot(around, luma) / sky, 0.0, 2.0);
 }
 
-// 1. Each cell's fog and dust (a: the light they take away per stud) and
-// the light they scatter toward the camera per stud (rgb): the sun's where
+// 1. Each cell's fog and dust (a: the light they take away per unit) and
+// the light they scatter toward the camera per unit (rgb): the sun's where
 // it isn't shadowed, the lamps', and the light around (height fog's own
 // color by how open the air is, and for dust the light probes' light).
 // Worked out at this frame's point in the cell, then blended with what

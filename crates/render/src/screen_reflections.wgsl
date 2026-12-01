@@ -33,8 +33,8 @@ struct ScreenReflections {
     // for each way, w: the frame's number (for the steps' offset).
     size: vec4<u32>,
     // x: the roughness from which surfaces aren't traced, y: the farthest
-    // a ray goes in studs, zw: the projection's depth terms, so a depth
-    // `d` is `w / (d + z)` studs in front of the camera.
+    // a ray goes in units, zw: the projection's depth terms, so a depth
+    // `d` is `w / (d + z)` units in front of the camera.
     settings: vec4<f32>,
 }
 
@@ -55,7 +55,7 @@ const SSR_FIRST_STEP: f32 = 1.5;
 const SSR_GROWTH: f32 = 1.14;
 // Halvings that narrow a crossing down to the surface crossed.
 const SSR_REFINE: u32 = 5u;
-// How thick what's on the screen is taken to be: this many studs, or this
+// How thick what's on the screen is taken to be: this many units, or this
 // share of its distance from the camera if more. A ray further behind it
 // than that went behind it, not into it.
 const SSR_THICKNESS: vec2<f32> = vec2<f32>(0.3, 0.035);
@@ -70,7 +70,7 @@ fn ssr_noise(pixel: vec2<f32>, frame_number: u32) -> f32 {
     return fract(52.9829189 * fract(dot(p, vec2<f32>(0.06711056, 0.00583715))));
 }
 
-// How far in front of the camera, in studs along its forward, the surface
+// How far in front of the camera, in units along its forward, the surface
 // at depth `d` is (the sky, at 1, is infinitely far).
 fn ssr_distance(d: f32) -> f32 {
     if d >= 1.0 {
