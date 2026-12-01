@@ -120,7 +120,9 @@ pub enum ColumnType {
     String,
     Boolean,
     Vector3,
-    /// Red, green and blue, 0 to 1.
+    /// Red, green and blue, 0 to 1. Saved as `"color"`; tables saved before
+    /// 2026-12-01 say `"color3"`.
+    #[serde(rename = "color", alias = "color3")]
     Color3,
     /// One of a list of names.
     Enum {
@@ -145,7 +147,7 @@ impl ColumnType {
             ColumnType::String => "String".to_owned(),
             ColumnType::Boolean => "Boolean".to_owned(),
             ColumnType::Vector3 => "Vector3".to_owned(),
-            ColumnType::Color3 => "Color3".to_owned(),
+            ColumnType::Color3 => "Color".to_owned(),
             ColumnType::Enum { .. } => "Enum".to_owned(),
             ColumnType::Asset { asset } => format!("{} path", asset.label()),
             ColumnType::Reference { table } => format!("Row of {table}"),
@@ -661,6 +663,19 @@ mod tests {
         assert!(text.contains("\"Range\": 2"), "{text}");
         assert!(text.contains("\"type\": \"asset\""), "{text}");
         assert!(text.contains("\"asset\": \"texture\""), "{text}");
+    }
+
+    #[test]
+    fn a_colour_column_saved_as_color3_still_reads() {
+        let old = r#"{ "columns": [{ "name": "Tint", "type": "color3" }],
+            "rows": [{ "key": "a", "cells": { "Tint": [1, 0, 0] } }] }"#;
+        let table = DataTable::from_json(old).unwrap();
+        let row = table.row("a").unwrap();
+        assert_eq!(
+            row.cell(table.column("Tint").unwrap()),
+            Cell::Color3([1.0, 0.0, 0.0])
+        );
+        assert!(table.to_json().contains(r#""type": "color""#));
     }
 
     #[test]
