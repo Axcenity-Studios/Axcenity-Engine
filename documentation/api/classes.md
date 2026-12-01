@@ -39,20 +39,20 @@ Instance classes: everything that can be in the tree.
 | [Model](classes/Model.md) | Groups the parts of one thing, such as a car or a house. |
 | [Folder](classes/Folder.md) | Groups Instances to keep the tree tidy. |
 | [SurfaceAppearance](classes/SurfaceAppearance.md) | Texture maps for a Part, or for one material of a MeshPart (named by MaterialName, in place of the file's own). |
-| [ScreenGui](classes/ScreenGui.md) | The on-screen UI root, usually inside the World. |
-| [Frame](classes/Frame.md) | A rectangular UI element that can contain other UI elements. |
-| [TextLabel](classes/TextLabel.md) | A UI element that displays text. |
-| [TextButton](classes/TextButton.md) | A clickable UI element. |
-| [ImageLabel](classes/ImageLabel.md) | A UI element that displays an image from the project. |
-| [TextBox](classes/TextBox.md) | A box the player can type in. |
-| [PageLayout](classes/PageLayout.md) | Shows one child Frame at a time, chosen by CurrentPage (the Frame's Name). |
+| [Screen](classes/Screen.md) | The on-screen UI root, usually inside the World. |
+| [Panel](classes/Panel.md) | A rectangular UI element that can contain other UI elements. |
+| [Label](classes/Label.md) | A UI element that displays text. |
+| [Button](classes/Button.md) | A clickable UI element. |
+| [Image](classes/Image.md) | A UI element that displays an image from the project. |
+| [TextInput](classes/TextInput.md) | A box the player can type in. |
+| [PageLayout](classes/PageLayout.md) | Shows one child Panel at a time, chosen by CurrentPage (the Panel's Name). |
 | [Table](classes/Table.md) | Lays its children out as equal cells, left to right then top to bottom. |
-| [ScrollingFrame](classes/ScrollingFrame.md) | A Frame that scrolls: its children sit on a canvas (CanvasSize) bigger than the frame, moved by CanvasPosition with the wheel, its scroll bars or a drag. |
+| [ScrollPanel](classes/ScrollPanel.md) | A Panel that scrolls: its children sit on a canvas (CanvasSize) bigger than the frame, moved by CanvasPosition with the wheel, its scroll bars or a drag. |
 | [Slider](classes/Slider.md) | A track with a thumb: drag it, or click the track, to pick a number from MinValue to MaxValue (in Steps). |
 | [Toggle](classes/Toggle.md) | An on/off switch or checkbox: a click flips its Value. |
 | [Dropdown](classes/Dropdown.md) | A box showing its chosen Value. |
 | [ProgressBar](classes/ProgressBar.md) | A bar filled as far as Value is from MinValue to MaxValue, for health, loading and the like. |
-| [BillboardGui](classes/BillboardGui.md) | UI that floats in the world, parented to a Part or MeshPart and drawn on the screen UI overlay. |
+| [Billboard](classes/Billboard.md) | UI that floats in the world, parented to a Part or MeshPart and drawn on the screen UI overlay. |
 | [Sound](classes/Sound.md) | A sound effect or music track that scripts can play. |
 | [SoundGroup](classes/SoundGroup.md) | An audio bus: the Sounds whose SoundGroup is it, and the SoundGroups inside it, are mixed together at its Volume, through the sound effects inside it. |
 | [ReverbSoundEffect](classes/ReverbSoundEffect.md) | Inside a Sound or SoundGroup: makes it sound like a room, with DecayTime, Density, DryLevel and WetLevel. |
@@ -86,7 +86,7 @@ Instance classes: everything that can be in the tree.
 | [FogEffect](classes/FogEffect.md) | Inside a GraphicsVolume: distance fog from Start to End units in Color while the camera is in the volume, in place of the world's fog. |
 | [BloomEffect](classes/BloomEffect.md) | Inside a GraphicsVolume: how bright light blooms while the camera is in the volume, in place of Lighting's BloomIntensity and BloomThreshold. |
 | [ParticleEmitter](classes/ParticleEmitter.md) | Gives off particles (sparks, smoke, fire, stars...) from inside its parent part, shown in the editor and the game. |
-| [Animator](classes/Animator.md) | Inside a Part, MeshPart, Model, ScreenGui or UI element: plays animation on its parent while the game runs: its state machine, if it has one, and the AnimationTracks loaded with LoadAnimation. |
+| [Animator](classes/Animator.md) | Inside a Part, MeshPart, Model, Screen or UI element: plays animation on its parent while the game runs: its state machine, if it has one, and the AnimationTracks loaded with LoadAnimation. |
 | [Animation](classes/Animation.md) | Points at a clip (`*.anim.json`). |
 | [AnimationTrack](classes/AnimationTrack.md) | One Animation loaded on an Animator, from `animator:LoadAnimation(animation)`: play, stop and blend it over the state machine. |
 | [Sequence](classes/Sequence.md) | Plays a cutscene: a `*.sequence.json` file made in the editor's Sequencer tab, with camera cuts, keyed properties, clips on Animators, Sounds, events, fades, letterbox bars, subtitles from the string table and levels added for a while. |
