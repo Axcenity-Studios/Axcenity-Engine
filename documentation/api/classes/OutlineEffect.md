@@ -25,7 +25,7 @@ Whether the lines are drawn. Off (or with no OutlineEffect in Lighting) they cos
 #### Color
 
 ```luau
-OutlineEffect.Color: Color3
+OutlineEffect.Color: Color
 ```
 
 The lines' color. Black by default.

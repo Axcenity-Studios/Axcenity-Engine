@@ -101,8 +101,8 @@ fn every_kind_of_attribute_value_round_trips_and_others_are_refused() {
         local p = world.P
         local values = {
             On = true, Count = 3, Label = "hi", Spawn = Vector3.new(1, 2, 3),
-            Size2 = Vector2.new(4, 5), Tint = Color3.new(1, 0, 0),
-            Box = UDim2.new(0.5, 1, 0, 2), Pivot = CFrame.new(1, 2, 3) * CFrame.Angles(0, math.rad(90), 0),
+            Size2 = Vector2.new(4, 5), Tint = Color.new(1, 0, 0),
+            Box = Span2.new(0.5, 1, 0, 2), Pivot = Transform.new(1, 2, 3) * Transform.Angles(0, math.rad(90), 0),
             Mat = Enum.Material.Neon, Key = Enum.KeyCode.E,
         }
         for name, value in values do
@@ -110,7 +110,7 @@ fn every_kind_of_attribute_value_round_trips_and_others_are_refused() {
         end
         local same = 0
         for name, value in p:GetAttributes() do
-            if typeof(value) == "CFrame" then
+            if typeof(value) == "Transform" then
                 if (value.Position - values[name].Position).Magnitude < 1e-5 then same += 1 end
             elseif value == values[name] then
                 same += 1
@@ -236,15 +236,15 @@ fn value_objects_hold_their_value_and_changed_fires_with_the_new_value() {
 
         local kinds = {
             NumberValue = 1.5, StringValue = "s", BoolValue = true,
-            Vector3Value = Vector3.new(1, 2, 3), Color3Value = Color3.new(0, 1, 0),
+            Vector3Value = Vector3.new(1, 2, 3), ColorValue = Color.new(0, 1, 0),
         }
         for class, value in kinds do
             local object = Instance.new(class)
             object.Value = value
             assert(object.Value == value, class)
         end
-        local cf = Instance.new("CFrameValue")
-        cf.Value = CFrame.new(1, 2, 3)
+        local cf = Instance.new("TransformValue")
+        cf.Value = Transform.new(1, 2, 3)
         print(cf.Value.Position)
         print(pcall(function() score.Value = "x" end))
         "#,

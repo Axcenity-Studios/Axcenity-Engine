@@ -147,7 +147,7 @@ description:SetItem("hair", "axcenity/hair-long")
 description:RemoveItem("outerwear")
 local guard = game:GetService("Players"):CreateHumanoidModelFromDescription(description)
 guard.Name = "Guard"
-guard:PivotTo(world.GuardPost.CFrame)
+guard:PivotTo(world.GuardPost.Transform)
 guard.Parent = world
 ```
 

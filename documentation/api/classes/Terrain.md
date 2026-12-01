@@ -73,7 +73,7 @@ The world Y of the water's surface at rest. Ground below it is under water.
 #### WaterColor
 
 ```luau
-Terrain.WaterColor: Color3
+Terrain.WaterColor: Color
 ```
 
 The color deep water shows.
@@ -141,7 +141,7 @@ local ground = world.Terrain
 local spot = Vector3.new(40, 0, -25)
 local height = ground:GetHeightAt(spot)
 if height then
-	world.Chest:PivotTo(CFrame.new(spot.X, height + 1, spot.Z))
+	world.Chest:PivotTo(Transform.new(spot.X, height + 1, spot.Z))
 end
 ```
 
