@@ -451,7 +451,7 @@ impl UserData for LuaMouse {
                 (state.mouse.hit, state.env.clone())
             };
             let env = env.ok_or_else(|| mlua::Error::runtime("the plugin isn't running"))?;
-            let cframe: Table = env.get("CFrame")?;
+            let cframe: Table = env.get("Transform")?;
             let new: Function = cframe.get("new")?;
             new.call::<Value>((hit.x, hit.y, hit.z))
         });
