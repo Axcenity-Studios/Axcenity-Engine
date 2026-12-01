@@ -541,14 +541,14 @@ pub(crate) fn streaming(world: &World) -> Vec<Finding> {
             severity: Severity::Medium,
             title: format!(
                 "{} and streaming is off",
-                count(parts, "part in the Workspace", "parts in the Workspace")
+                count(parts, "part in the World", "parts in the World")
             ),
             evidence: vec![format!(
                 "With StreamingEnabled off, every player loads all {} parts when they join, \
                  and the server sends each one.",
                 thousands(parts as u64)
             )],
-            advice: "Turn on StreamingEnabled on the Workspace, so players get only what's \
+            advice: "Turn on StreamingEnabled on the World, so players get only what's \
                      near them. Scripts on clients then wait for parts with WaitForChild."
                 .to_owned(),
             estimate: None,
