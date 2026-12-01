@@ -31,12 +31,13 @@ const LITERALS: [&str; 3] = ["true", "false", "nil"];
 /// The globals a script can use (see `crates/script/src/sandbox.rs` and `api.rs`).
 /// Old names (`workspace`, `Color3`, `CFrame`, `UDim2`) still work, so they
 /// are coloured too.
-const BUILTINS: [&str; 40] = [
+const BUILTINS: [&str; 41] = [
     "game",
     "world",
     "workspace",
     "script",
     "print",
+    "warn",
     "Instance",
     "Vector3",
     "Color",
