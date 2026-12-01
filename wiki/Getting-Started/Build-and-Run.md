@@ -4,7 +4,7 @@ type: guide
 status: current
 verified: 2026-11-11
 verified_commit: 19c7179d
-source: [Cargo.toml, rust-toolchain.toml, .config/nextest.toml, .config/hakari.toml, scripts/check-platform.ps1, scripts/check-platform.sh]
+source: [Cargo.toml, rust-toolchain.toml, .config/nextest.toml, .config/hakari.toml, scripts/check-platform.ps1, scripts/check-platform.sh, scripts/check-targets.sh, scripts/check-targets.ps1]
 docs: [README.md, docs/development.md, CLAUDE.md]
 tags: [guide, build]
 ---
@@ -38,6 +38,7 @@ The commands, tools and settings for working on the engine. The detailed referen
 | Regenerate Luau definitions after an API change | `cargo run -p axcenity-script --bin lua-definitions` |
 | Cook a project from the command line | `cargo run -p axcenity-editor --release -- --cook <project>` |
 | Whole-platform check | `scripts/check-platform.sh` or `powershell -ExecutionPolicy Bypass -File scripts\check-platform.ps1` |
+| Compile for Android, iOS, ARM64 Linux | `scripts/check-targets.sh` or `powershell -ExecutionPolicy Bypass -File scripts\check-targets.ps1` (targets without a toolchain are skipped) |
 | Packages and Build Game | `python3 scripts/check-packages.py` |
 | Benchmarks | [Benchmarking](../Performance/Benchmarking.md) |
 | Engine version and release checks | `cargo run -p axcenity-release -- check` ([Release process](../Development/Release-Process.md)) |

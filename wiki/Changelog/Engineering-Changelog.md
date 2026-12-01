@@ -11,6 +11,10 @@ tags: [history]
 
 Architecture-level changes, newest first. Not every commit: the ones that changed how the engine is built, how it performs, or a decision. Git history (`git log --first-parent origin/main`) and PR descriptions have the rest.
 
+## 2026-12-01
+
+- **Compile gate for Android, iOS and ARM64 Linux** (cross-platform expansion AXP1-A): `scripts/check-targets.sh` / `check-targets.ps1` run `cargo check` of the player and server for five triples where a toolchain is installed, and always check two features: winit's `android-native-activity` (Android starts through NativeActivity, decision D3) and no Luau code generator on iOS (`luau-jit` moved from the workspace to `crates/script`, for every target but iOS; `script::chunks::set_native`). The five triples are in `.config/hakari.toml`. Desktop builds are unchanged (`docs/architecture/portability.md`, "Other targets").
+
 ## 2026-11-30
 
 - **Placeable cameras**: Camera viewpoints are drawn in the editor as icons with their frustum and moved like free-standing lights; Look through and Move to view in Properties; `workspace.CurrentCamera = camera` (`Camera.Viewpoint`) looks through a Camera live, so tweening or keying it moves the game's view, with a Sequence's cut winning while it holds the camera (`docs/editor/transforms.md`, `docs/scripting/client-server.md`).
