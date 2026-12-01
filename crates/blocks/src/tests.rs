@@ -419,7 +419,7 @@ fn every_statement() -> Vec<(BlockKind, &'static str)> {
                     value: "Hello".to_owned(),
                 },
             },
-            "TextChatService:SendMessage(\"Hello\")",
+            "ChatService:SendMessage(\"Hello\")",
         ),
         (
             BlockKind::ShowSystemMessage {
@@ -427,7 +427,7 @@ fn every_statement() -> Vec<(BlockKind, &'static str)> {
                     value: "Round over".to_owned(),
                 },
             },
-            "TextChatService:DisplaySystemMessage(\"Round over\")",
+            "ChatService:DisplaySystemMessage(\"Round over\")",
         ),
         (
             BlockKind::SetLayerActive {
