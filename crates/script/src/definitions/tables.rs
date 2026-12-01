@@ -563,7 +563,7 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
     },
     ValueType {
         class: "InputService",
-        doc: "The player's keyboard, mouse, touch screen and game controllers, and the input map's actions, from `game:GetService(\"InputService\")`. LocalScripts only.",
+        doc: "The player's keyboard, mouse, touch screen and game controllers, and the input map's actions, from `game:GetService(\"InputService\")`. ClientScripts only.",
         fields: &[
             Field {
                 name: "InputBegan",
@@ -688,7 +688,7 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
     },
     ValueType {
         class: "ActionService",
-        doc: "Functions bound to inputs, from `game:GetService(\"ActionService\")`. When a bound input goes down, changes or comes up, only the highest-priority action bound to it is called (the latest bound, of equal ones), so a menu can take a key from the game until it's unbound. Input the UI took doesn't reach actions. LocalScripts only.",
+        doc: "Functions bound to inputs, from `game:GetService(\"ActionService\")`. When a bound input goes down, changes or comes up, only the highest-priority action bound to it is called (the latest bound, of equal ones), so a menu can take a key from the game until it's unbound. Input the UI took doesn't reach actions. ClientScripts only.",
         fields: &[],
         operators: &[],
         methods: &[
@@ -752,14 +752,14 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
             Field {
                 name: "BeforeRender",
                 ty: "Signal",
-                doc: "Fires once every frame just before it's drawn, after the functions bound with `BindToRenderStep`. The handler gets the frame's length in seconds. LocalScripts only.",
+                doc: "Fires once every frame just before it's drawn, after the functions bound with `BindToRenderStep`. The handler gets the frame's length in seconds. ClientScripts only.",
             },
         ],
         operators: &[],
         methods: &[
             Function {
                 name: "BindToRenderStep",
-                doc: "Runs `callback` with the frame's length every frame just before it's drawn, in `priority` order with the others bound (lowest first; `Enum.RenderPriority.Camera.Value` is 200). Binding a name again replaces it. LocalScripts only.",
+                doc: "Runs `callback` with the frame's length every frame just before it's drawn, in `priority` order with the others bound (lowest first; `Enum.RenderPriority.Camera.Value` is 200). Binding a name again replaces it. ClientScripts only.",
                 params: &[
                     ("name", "string"),
                     ("priority", "number"),
@@ -769,7 +769,7 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
             },
             Function {
                 name: "UnbindFromRenderStep",
-                doc: "Stops what was bound as `name`. LocalScripts only.",
+                doc: "Stops what was bound as `name`. ClientScripts only.",
                 params: &[("name", "string")],
                 returns: "()",
             },
@@ -781,7 +781,7 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
             },
             Function {
                 name: "IsClient",
-                doc: "Whether this is a LocalScript, on the player's side.",
+                doc: "Whether this is a ClientScript, on the player's side.",
                 params: &[],
                 returns: "boolean",
             },
@@ -1103,7 +1103,7 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
     },
     ValueType {
         class: "ConsoleService",
-        doc: "The game's own commands for the Game Console (F9), from `game:GetService(\"ConsoleService\")`. A LocalScript's commands run on that device, a Script's on the server.",
+        doc: "The game's own commands for the Game Console (F9), from `game:GetService(\"ConsoleService\")`. A ClientScript's commands run on that device, a Script's on the server.",
         fields: &[Field {
             name: "AllowedUserIds",
             ty: "{number}",
@@ -1173,7 +1173,7 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
         operators: &[],
         methods: &[Function {
             name: "RemoveDefaultLoadingScreen",
-            doc: "Says the game is ready: the loading screen goes once it has been up for its minimum time. Only waited for when the project's loading screen is set to wait for a script. LocalScripts only.",
+            doc: "Says the game is ready: the loading screen goes once it has been up for its minimum time. Only waited for when the project's loading screen is set to wait for a script. ClientScripts only.",
             params: &[],
             returns: "()",
         }],
@@ -1513,20 +1513,20 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
             Field {
                 name: "MenuIsOpen",
                 ty: "boolean",
-                doc: "Set by a game menu's LocalScript while it's open (the templates' GameMenu does): the cursor is free and shown, the character stands still, ProximityPrompts, the hotbar, chat and leaderboard hide, and input reaches the game's scripts with gameProcessedEvent true. This device only; LocalScripts only.",
+                doc: "Set by a game menu's ClientScript while it's open (the templates' GameMenu does): the cursor is free and shown, the character stands still, ProximityPrompts, the hotbar, chat and leaderboard hide, and input reaches the game's scripts with gameProcessedEvent true. This device only; ClientScripts only.",
             },
         ],
         operators: &[],
         methods: &[Function {
             name: "LeaveGame",
-            doc: "Ends the game on this device, as a menu's Leave or Quit button does: the player closes (a joined player leaves the server), and the editor stops Play. LocalScripts only.",
+            doc: "Ends the game on this device, as a menu's Leave or Quit button does: the player closes (a joined player leaves the server), and the editor stops Play. ClientScripts only.",
             params: &[],
             returns: "()",
         }],
     },
     ValueType {
         class: "UserGameSettings",
-        doc: "This computer's graphics settings, from `game:GetService(\"UserGameSettings\")`, for a settings menu. `GraphicsQuality` picks a preset, and each other field overrides one of its values; reading a field gives the value chosen (its override, or the preset's), and setting it to nil goes back to the preset's. Changing the preset keeps the overrides. Saved on this computer by the player (never in the game); in the editor's Play they start from the editor's Graphics settings and are put back at Stop. The GPU may draw less than was chosen: the player's log and the editor's Settings say why. LocalScripts only.",
+        doc: "This computer's graphics settings, from `game:GetService(\"UserGameSettings\")`, for a settings menu. `GraphicsQuality` picks a preset, and each other field overrides one of its values; reading a field gives the value chosen (its override, or the preset's), and setting it to nil goes back to the preset's. Changing the preset keeps the overrides. Saved on this computer by the player (never in the game); in the editor's Play they start from the editor's Graphics settings and are put back at Stop. The GPU may draw less than was chosen: the player's log and the editor's Settings say why. ClientScripts only.",
         fields: &[
             Field {
                 name: "GraphicsQuality",
@@ -1988,7 +1988,7 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
     },
     ValueType {
         class: "Mouse",
-        doc: "The mouse in the world, from `Players.LocalPlayer:GetMouse()`. LocalScripts only.",
+        doc: "The mouse in the world, from `Players.LocalPlayer:GetMouse()`. ClientScripts only.",
         fields: &[
             Field {
                 name: "X",
@@ -2132,7 +2132,7 @@ pub(super) const INSTANCE_METHODS: &[Function] = &[
     },
     Function {
         name: "Clone",
-        doc: "A copy of this Instance and everything inside it, with no Parent. A copied Script starts once it's put where scripts run (the World or ServerScripts; a LocalScript also in PlayerScripts or Players). Services can't be cloned.",
+        doc: "A copy of this Instance and everything inside it, with no Parent. A copied Script starts once it's put where scripts run (the World or ServerScripts; a ClientScript also in PlayerScripts or Players). Services can't be cloned.",
         params: &[],
         returns: "Instance",
     },
@@ -2297,8 +2297,8 @@ pub(super) const INSTANCE_GLOBALS: &[(&str, &str, &str)] = &[
     ),
     (
         "script",
-        "Script | LocalScript | ModuleScript",
-        "The Script, LocalScript or ModuleScript that is running this code.",
+        "Script | ClientScript | ModuleScript",
+        "The Script, ClientScript or ModuleScript that is running this code.",
     ),
 ];
 
@@ -2364,7 +2364,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         ClassName::TextChatService,
         Function {
             name: "SendMessage",
-            doc: "LocalScripts only (Phase 67): sends `text` as this device's player, as the chat window's Enter does. The server's OnIncomingMessage may change or drop it; then every device's MessageReceived fires.",
+            doc: "ClientScripts only (Phase 67): sends `text` as this device's player, as the chat window's Enter does. The server's OnIncomingMessage may change or drop it; then every device's MessageReceived fires.",
             params: &[("text", "string")],
             returns: "()",
         },
@@ -2373,7 +2373,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         ClassName::TextChatService,
         Function {
             name: "DisplaySystemMessage",
-            doc: "Shows `text` in the chat as the game's, with no player's name: from a Script on every device, from a LocalScript on this one.",
+            doc: "Shows `text` in the chat as the game's, with no player's name: from a Script on every device, from a ClientScript on this one.",
             params: &[("text", "string")],
             returns: "()",
         },
@@ -2526,7 +2526,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         ClassName::Player,
         Function {
             name: "GetMouse",
-            doc: "LocalScripts only: the mouse in the world, with the part under it (`Target`).",
+            doc: "ClientScripts only: the mouse in the world, with the part under it (`Target`).",
             params: &[],
             returns: "Mouse",
         },
@@ -2589,7 +2589,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         ClassName::Ability,
         Function {
             name: "Activate",
-            doc: "From a Script: activates it if it can (spends the cost, starts the cooldown, fires Activated) and returns whether it did. From a LocalScript: asks the server, which checks again, and returns whether it asked; the ability bar's sweep starts at once.",
+            doc: "From a Script: activates it if it can (spends the cost, starts the cooldown, fires Activated) and returns whether it did. From a ClientScript: asks the server, which checks again, and returns whether it asked; the ability bar's sweep starts at once.",
             params: &[],
             returns: "boolean",
         },
@@ -3124,7 +3124,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         ClassName::RemoteFunction,
         Function {
             name: "InvokeServer",
-            doc: "Asks the server: pauses until its `OnServerInvoke` returns (it gets this player first, then the arguments), and returns what it returned. An error there is raised here, with the server script's line. LocalScripts only.",
+            doc: "Asks the server: pauses until its `OnServerInvoke` returns (it gets this player first, then the arguments), and returns what it returned. An error there is raised here, with the server script's line. ClientScripts only.",
             params: &[("...", "any")],
             returns: "...any",
         },
@@ -3133,7 +3133,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         ClassName::RemoteFunction,
         Function {
             name: "InvokeClient",
-            doc: "Asks one player's device: pauses until its `OnClientInvoke` returns (it gets the arguments), and returns what it returned. An error there is raised here, with the LocalScript's line. A player who leaves first never answers, so the Script waits.",
+            doc: "Asks one player's device: pauses until its `OnClientInvoke` returns (it gets the arguments), and returns what it returned. An error there is raised here, with the ClientScript's line. A player who leaves first never answers, so the Script waits.",
             params: &[("player", "Player"), ("...", "any")],
             returns: "...any",
         },
@@ -3788,7 +3788,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         ClassName::Terrain,
         Function {
             name: "Raise",
-            doc: "Raises the ground round `position` (its X and Z) by `units` at the middle, fading out to `radius` units away: one stamp of the Terrain Studio's Raise brush. A negative `units` lowers it. Edits from server Scripts reach every player; a LocalScript's stay on its device.",
+            doc: "Raises the ground round `position` (its X and Z) by `units` at the middle, fading out to `radius` units away: one stamp of the Terrain Studio's Raise brush. A negative `units` lowers it. Edits from server Scripts reach every player; a ClientScript's stay on its device.",
             params: &[
                 ("position", "Vector3"),
                 ("radius", "number"),

@@ -85,7 +85,7 @@ Fires with the old character Model just before it's destroyed to make way for a 
 Player:GetMouse(): Mouse
 ```
 
-LocalScripts only: the mouse in the world, with the part under it (`Target`). LocalScripts only.
+ClientScripts only: the mouse in the world, with the part under it (`Target`). ClientScripts only.
 
 #### Kick
 

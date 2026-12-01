@@ -218,7 +218,7 @@ declare extern type EnumItem with
 	Value: number
 end
 
---- The player's keyboard, mouse, touch screen and game controllers, and the input map's actions, from `game:GetService("InputService")`. LocalScripts only.
+--- The player's keyboard, mouse, touch screen and game controllers, and the input map's actions, from `game:GetService("InputService")`. ClientScripts only.
 declare extern type InputService with
 	--- Fires when a key, mouse button, controller button or finger goes down. The handler gets an InputObject and `gameProcessedEvent`, true when the game's UI took it (a click on a button, typing in a TextInput, a key that moved focus): `function(input, gameProcessedEvent) ... end`.
 	InputBegan: Signal
@@ -264,7 +264,7 @@ declare extern type InputService with
 	function RebindAction(self, name: string, inputs: {any}): ()
 end
 
---- Functions bound to inputs, from `game:GetService("ActionService")`. When a bound input goes down, changes or comes up, only the highest-priority action bound to it is called (the latest bound, of equal ones), so a menu can take a key from the game until it's unbound. Input the UI took doesn't reach actions. LocalScripts only.
+--- Functions bound to inputs, from `game:GetService("ActionService")`. When a bound input goes down, changes or comes up, only the highest-priority action bound to it is called (the latest bound, of equal ones), so a menu can take a key from the game until it's unbound. Input the UI took doesn't reach actions. ClientScripts only.
 declare extern type ActionService with
 	--- Calls `handler(actionName, inputState, inputObject)` for `inputs` (`Enum.KeyCode` or `Enum.UserInputType` items), at the default priority (2000). Binding a name again replaces it. `createTouchButton` is kept, but no touch button is drawn yet.
 	function BindAction(self, name: string, handler: (string, EnumUserInputState, InputObject) -> (), createTouchButton: boolean, ...: EnumItem): ()
@@ -284,15 +284,15 @@ declare extern type RunService with
 	Update: Signal
 	--- Fires once every frame, before physics. The handler gets the game time and the frame's length, in seconds: `function(time, deltaTime) ... end`.
 	BeforePhysics: Signal
-	--- Fires once every frame just before it's drawn, after the functions bound with `BindToRenderStep`. The handler gets the frame's length in seconds. LocalScripts only. LocalScripts only.
+	--- Fires once every frame just before it's drawn, after the functions bound with `BindToRenderStep`. The handler gets the frame's length in seconds. ClientScripts only. ClientScripts only.
 	BeforeRender: Signal
-	--- Runs `callback` with the frame's length every frame just before it's drawn, in `priority` order with the others bound (lowest first; `Enum.RenderPriority.Camera.Value` is 200). Binding a name again replaces it. LocalScripts only. LocalScripts only.
+	--- Runs `callback` with the frame's length every frame just before it's drawn, in `priority` order with the others bound (lowest first; `Enum.RenderPriority.Camera.Value` is 200). Binding a name again replaces it. ClientScripts only. ClientScripts only.
 	function BindToRenderStep(self, name: string, priority: number, callback: (number) -> ()): ()
-	--- Stops what was bound as `name`. LocalScripts only. LocalScripts only.
+	--- Stops what was bound as `name`. ClientScripts only. ClientScripts only.
 	function UnbindFromRenderStep(self, name: string): ()
 	--- Whether this is a Script, on the server.
 	function IsServer(self): boolean
-	--- Whether this is a LocalScript, on the player's side.
+	--- Whether this is a ClientScript, on the player's side.
 	function IsClient(self): boolean
 	--- Whether the game runs in the editor (Play, or the Console), not the player.
 	function IsEditor(self): boolean
@@ -426,7 +426,7 @@ declare extern type QuestService with
 	function GetTitle(self, quest: string): string
 end
 
---- The game's own commands for the Game Console (F9), from `game:GetService("ConsoleService")`. A LocalScript's commands run on that device, a Script's on the server.
+--- The game's own commands for the Game Console (F9), from `game:GetService("ConsoleService")`. A ClientScript's commands run on that device, a Script's on the server.
 declare extern type ConsoleService with
 	--- On the server: the `UserId`s of the players who may run its commands from another device, such as `{123}`. The device that hosts, or plays offline, always may.
 	AllowedUserIds: {number}
@@ -455,7 +455,7 @@ end
 
 --- What loads first on the player's side, from `game:GetService("LoadFirst")`.
 declare extern type LoadFirst with
-	--- Says the game is ready: the loading screen goes once it has been up for its minimum time. Only waited for when the project's loading screen is set to wait for a script. LocalScripts only. LocalScripts only.
+	--- Says the game is ready: the loading screen goes once it has been up for its minimum time. Only waited for when the project's loading screen is set to wait for a script. ClientScripts only. ClientScripts only.
 	function RemoveDefaultLoadingScreen(self): ()
 end
 
@@ -583,13 +583,13 @@ declare extern type GuiService with
 	HighContrast: boolean
 	--- If true, UI motion that's only for looks happens at once: CSS transitions, tweens of UI elements, and the Animations and AnimationTracks playing on them jump to where they end (a looping one holds its first frame). Events such as Completed and Stopped still fire.
 	ReducedMotion: boolean
-	--- Set by a game menu's LocalScript while it's open (the templates' GameMenu does): the cursor is free and shown, the character stands still, ProximityPrompts, the hotbar, chat and leaderboard hide, and input reaches the game's scripts with gameProcessedEvent true. This device only; LocalScripts only. LocalScripts only.
+	--- Set by a game menu's ClientScript while it's open (the templates' GameMenu does): the cursor is free and shown, the character stands still, ProximityPrompts, the hotbar, chat and leaderboard hide, and input reaches the game's scripts with gameProcessedEvent true. This device only; ClientScripts only. ClientScripts only.
 	MenuIsOpen: boolean
-	--- Ends the game on this device, as a menu's Leave or Quit button does: the player closes (a joined player leaves the server), and the editor stops Play. LocalScripts only. LocalScripts only.
+	--- Ends the game on this device, as a menu's Leave or Quit button does: the player closes (a joined player leaves the server), and the editor stops Play. ClientScripts only. ClientScripts only.
 	function LeaveGame(self): ()
 end
 
---- This computer's graphics settings, from `game:GetService("UserGameSettings")`, for a settings menu. `GraphicsQuality` picks a preset, and each other field overrides one of its values; reading a field gives the value chosen (its override, or the preset's), and setting it to nil goes back to the preset's. Changing the preset keeps the overrides. Saved on this computer by the player (never in the game); in the editor's Play they start from the editor's Graphics settings and are put back at Stop. The GPU may draw less than was chosen: the player's log and the editor's Settings say why. LocalScripts only.
+--- This computer's graphics settings, from `game:GetService("UserGameSettings")`, for a settings menu. `GraphicsQuality` picks a preset, and each other field overrides one of its values; reading a field gives the value chosen (its override, or the preset's), and setting it to nil goes back to the preset's. Changing the preset keeps the overrides. Saved on this computer by the player (never in the game); in the editor's Play they start from the editor's Graphics settings and are put back at Stop. The GPU may draw less than was chosen: the player's log and the editor's Settings say why. ClientScripts only.
 declare extern type UserGameSettings with
 	--- The preset: Low, Medium, High or Ultra, or Automatic (High, or Low on a computer without a graphics card).
 	GraphicsQuality: EnumGraphicsQuality
@@ -775,7 +775,7 @@ declare extern type Ray with
 	Unit: Ray
 end
 
---- The mouse in the world, from `Players.LocalPlayer:GetMouse()`. LocalScripts only.
+--- The mouse in the world, from `Players.LocalPlayer:GetMouse()`. ClientScripts only.
 declare extern type Mouse with
 	--- Pixels from the view's left edge.
 	X: number
@@ -1718,7 +1718,7 @@ declare extern type Instance with
 	function IsAncestorOf(self, descendant: Instance): boolean
 	--- The names from the service down to this Instance, joined by dots, such as `"World.Model.Part"`.
 	function GetFullName(self): string
-	--- A copy of this Instance and everything inside it, with no Parent. A copied Script starts once it's put where scripts run (the World or ServerScripts; a LocalScript also in PlayerScripts or Players). Services can't be cloned.
+	--- A copy of this Instance and everything inside it, with no Parent. A copied Script starts once it's put where scripts run (the World or ServerScripts; a ClientScript also in PlayerScripts or Players). Services can't be cloned.
 	function Clone(self): Instance
 	--- Removes this Instance and everything inside it for good, firing `Destroying` first. Its Parent can't be set again, and a script inside it stops. Services can't be destroyed; destroying twice is harmless.
 	function Destroy(self): ()
@@ -1750,7 +1750,7 @@ declare extern type Game extends Instance with
 	Players: Players
 	--- The service for the world's lighting. It sets sun shadows, the sky colors that metal parts reflect, and post-processing (exposure, tone mapping and bloom).
 	Lighting: Lighting
-	--- The service for things Scripts and LocalScripts share, such as RemoteEvents and ModuleScripts.
+	--- The service for things Scripts and ClientScripts share, such as NetworkEvents and ModuleScripts.
 	SharedStorage: SharedStorage
 	--- The service that holds server scripts (`scripts/*.server.lua`). Players' devices never get what's inside.
 	ServerScripts: ServerScripts
@@ -1762,7 +1762,7 @@ declare extern type Game extends Instance with
 	Teams: Teams
 	--- The service that holds the SoundGroups, the game's audio buses. Its groups' volumes are saved with the world in save slots. When a group is UserAdjustable, the game has an AudioSettings Screen in the World (made when it starts, hidden until a script sets its Enabled) with a slider for UserGameSettings.MasterVolume and one for each of those groups.
 	SoundService: SoundService
-	--- The default chat (Phase 67): a chat window at the bottom left that `/` opens, styled with `ChatService` rules (`ChatService::key` styles the names). SendMessage sends from a LocalScript; on the server, OnIncomingMessage sees every message and returns its text, changed or not, or nil to drop it; DisplaySystemMessage shows a message from the game. MessageReceived fires on each device as a message arrives. ChatEnabled off hides the window.
+	--- The default chat (Phase 67): a chat window at the bottom left that `/` opens, styled with `ChatService` rules (`ChatService::key` styles the names). SendMessage sends from a ClientScript; on the server, OnIncomingMessage sees every message and returns its text, changed or not, or nil to drop it; DisplaySystemMessage shows a message from the game. MessageReceived fires on each device as a message arrives. ChatEnabled off hides the window.
 	ChatService: ChatService
 	--- The service that holds the project's DataLayers (roadmap R16). Every level shares them. In a game, a switched-off layer's Instances are set aside inside the layer: not simulated, drawn or sent to players. SetLayerActive (Scripts only) switches a layer, IsLayerActive reads it and LayerChanged reports it on every device. A loaded level's own members of a switched-off layer are set aside too, and save slots keep each layer's state.
 	DataLayerService: DataLayerService
@@ -1794,9 +1794,9 @@ declare extern type Game extends Instance with
 	ContentProvider: ContentProvider
 	--- The project's data tables (same as `game:GetService("DataService")`).
 	DataService: DataService
-	--- The player's keyboard, mouse and controllers (same as `game:GetService("InputService")`). LocalScripts only.
+	--- The player's keyboard, mouse and controllers (same as `game:GetService("InputService")`). ClientScripts only.
 	InputService: InputService
-	--- Functions bound to inputs by priority (same as `game:GetService("ActionService")`). LocalScripts only.
+	--- Functions bound to inputs by priority (same as `game:GetService("ActionService")`). ClientScripts only.
 	ActionService: ActionService
 	--- The game's frame loop, with `BeforePhysics`, `Update` and `BeforeRender` (same as `game:GetService("RunService")`).
 	RunService: RunService
@@ -1820,7 +1820,7 @@ declare extern type Game extends Instance with
 	LocalizationService: LocalizationService
 	--- The player's game UI settings (same as `game:GetService("GuiService")`).
 	GuiService: GuiService
-	--- This computer's graphics settings (same as `game:GetService("UserGameSettings")`). LocalScripts only.
+	--- This computer's graphics settings (same as `game:GetService("UserGameSettings")`). ClientScripts only.
 	UserGameSettings: UserGameSettings
 	--- What loads first on the player's side, with `RemoveDefaultLoadingScreen` (same as `game:GetService("LoadFirst")`).
 	LoadFirst: LoadFirst
@@ -1847,7 +1847,7 @@ declare extern type World extends Instance with
 	StreamingMinRadius: number
 	--- Things load out to this many units, as the network and the machine allow, and unload a bit past it: 1024 by default. Never less than StreamingMinRadius.
 	StreamingTargetRadius: number
-	--- The camera the player sees through. Set it to a Camera object to look through that Camera (its `Viewpoint`), and to nil to go back to the player's own camera. LocalScripts only.
+	--- The camera the player sees through. Set it to a Camera object to look through that Camera (its `Viewpoint`), and to nil to go back to the player's own camera. ClientScripts only.
 	CurrentCamera: Camera
 	--- Seconds of game time elapsed since the session started. Read-only.
 	DistributedGameTime: number
@@ -1882,7 +1882,7 @@ declare extern type Players extends Instance with
 	MaxPlayers: number
 	--- Who moves players' characters in a hosted game. "Client" (the default): each device moves its own player's character at once and the server checks it. "Server": the server moves them from the keys players' devices send, and each device predicts its own character and is corrected when the server disagrees, so a modified client can't move it where the game wouldn't.
 	CharacterAuthority: string
-	--- The player on this device. LocalScripts only.
+	--- The player on this device. ClientScripts only.
 	LocalPlayer: Player
 	--- Fires with the Player when someone joins, after they're put on a team and before their first character spawns.
 	PlayerAdded: Signal
@@ -1958,7 +1958,7 @@ declare extern type Lighting extends Instance with
 	function StopPresetTransition(self): ()
 end
 
---- The service for things Scripts and LocalScripts share, such as RemoteEvents and ModuleScripts.
+--- The service for things Scripts and ClientScripts share, such as NetworkEvents and ModuleScripts.
 declare extern type SharedStorage extends Instance with
 	[string]: any
 end
@@ -1982,7 +1982,7 @@ declare extern type PlayerSetup extends Instance with
 	[string]: any
 end
 
---- Holds the LocalScripts (`scripts/*.client.lua`), which run on the player's side.
+--- Holds the ClientScripts (`scripts/*.client.lua`), which run on the player's side.
 declare extern type PlayerScripts extends Instance with
 	[string]: any
 end
@@ -3059,7 +3059,7 @@ declare extern type Script extends Instance with
 end
 
 --- Lua code that runs on the player's side (input, camera), from a `.client.lua` file.
-declare extern type LocalScript extends Instance with
+declare extern type ClientScript extends Instance with
 	--- For a script inside an object: the project file its code is in, such as `objects/Door/Open.client.lua`, which every copy shares. Empty for a script in the `scripts` folder. Changing it while the game runs doesn't change the code that runs.
 	SourceFile: string
 	[string]: any
@@ -3072,14 +3072,14 @@ declare extern type ModuleScript extends Instance with
 	[string]: any
 end
 
---- Carries messages between Scripts and LocalScripts. Keep it in SharedStorage.
-declare extern type RemoteEvent extends Instance with
-	--- Fires when a LocalScript calls `FireServer`. The handler gets the Player who sent it, then the arguments: `function(player, ...) ... end`. Scripts only.
+--- Carries messages between Scripts and ClientScripts. Keep it in SharedStorage.
+declare extern type NetworkEvent extends Instance with
+	--- Fires when a ClientScript calls `FireServer`. The handler gets the Player who sent it, then the arguments: `function(player, ...) ... end`. Scripts only.
 	OnServerEvent: Signal
-	--- Fires when a Script calls `FireClient` or `FireAllClients`. The handler gets the arguments. LocalScripts only.
+	--- Fires when a Script calls `FireClient` or `FireAllClients`. The handler gets the arguments. ClientScripts only.
 	OnClientEvent: Signal
 	[string]: any
-	--- Sends the arguments to the server, where `OnServerEvent` fires with this player first. LocalScripts only.
+	--- Sends the arguments to the server, where `OnServerEvent` fires with this player first. ClientScripts only.
 	function FireServer(self, ...: any): ()
 	--- Sends the arguments to one player, where `OnClientEvent` fires. Scripts only.
 	function FireClient(self, player: Player, ...: any): ()
@@ -3087,21 +3087,21 @@ declare extern type RemoteEvent extends Instance with
 	function FireAllClients(self, ...: any): ()
 end
 
---- Asks the server and waits for the answer: a LocalScript's `InvokeServer(...)` pauses until the server's `OnServerInvoke` returns, and returns what it returned. An error there is raised in the LocalScript. Keep it in SharedStorage.
-declare extern type RemoteFunction extends Instance with
+--- Asks the server and waits for the answer: a ClientScript's `InvokeServer(...)` pauses until the server's `OnServerInvoke` returns, and returns what it returned. An error there is raised in the ClientScript. Keep it in SharedStorage.
+declare extern type NetworkFunction extends Instance with
 	--- The function that answers `InvokeServer`: `remote.OnServerInvoke = function(player, ...) return ... end`. Setting it replaces the one before; it can be set, not read. Questions asked before it's set wait for it. Scripts only.
 	OnServerInvoke: (Player, ...any) -> ...any
-	--- The function that answers a Script's `InvokeClient`: `remote.OnClientInvoke = function(...) return ... end`. Setting it replaces the one before; it can be set, not read. Questions asked before it's set wait for it. LocalScripts only.
+	--- The function that answers a Script's `InvokeClient`: `remote.OnClientInvoke = function(...) return ... end`. Setting it replaces the one before; it can be set, not read. Questions asked before it's set wait for it. ClientScripts only.
 	OnClientInvoke: (...any) -> ...any
 	[string]: any
-	--- Asks the server: pauses until its `OnServerInvoke` returns (it gets this player first, then the arguments), and returns what it returned. An error there is raised here, with the server script's line. LocalScripts only. LocalScripts only.
+	--- Asks the server: pauses until its `OnServerInvoke` returns (it gets this player first, then the arguments), and returns what it returned. An error there is raised here, with the server script's line. ClientScripts only. ClientScripts only.
 	function InvokeServer(self, ...: any): ...any
-	--- Asks one player's device: pauses until its `OnClientInvoke` returns (it gets the arguments), and returns what it returned. An error there is raised here, with the LocalScript's line. A player who leaves first never answers, so the Script waits. Scripts only.
+	--- Asks one player's device: pauses until its `OnClientInvoke` returns (it gets the arguments), and returns what it returned. An error there is raised here, with the ClientScript's line. A player who leaves first never answers, so the Script waits. Scripts only.
 	function InvokeClient(self, player: Player, ...: any): ...any
 end
 
---- An event scripts on the same side fire for each other: `Fire(...)` fires `Event` with the same values. It doesn't cross between Scripts and LocalScripts.
-declare extern type BindableEvent extends Instance with
+--- An event scripts on the same side fire for each other: `Fire(...)` fires `Event` with the same values. It doesn't cross between Scripts and ClientScripts.
+declare extern type ScriptEvent extends Instance with
 	--- Fires when a script on the same side calls `Fire`. The handler gets the same arguments (tables aren't copied).
 	Event: Signal
 	[string]: any
@@ -3109,8 +3109,8 @@ declare extern type BindableEvent extends Instance with
 	function Fire(self, ...: any): ()
 end
 
---- A function scripts on the same side call for each other: `Invoke(...)` calls `OnInvoke` and returns what it returns. It doesn't cross between Scripts and LocalScripts.
-declare extern type BindableFunction extends Instance with
+--- A function scripts on the same side call for each other: `Invoke(...)` calls `OnInvoke` and returns what it returns. It doesn't cross between Scripts and ClientScripts.
+declare extern type ScriptFunction extends Instance with
 	--- The function `Invoke` calls: `func.OnInvoke = function(...) return ... end`. Setting it replaces the one before; it can be set, not read. Each side has its own.
 	OnInvoke: (...any) -> ...any
 	[string]: any
@@ -3135,7 +3135,7 @@ declare extern type Player extends Instance with
 	--- Fires with the old character Model just before it's destroyed to make way for a new one. It's already out of the World (its Parent is nil).
 	CharacterRemoving: Signal
 	[string]: any
-	--- LocalScripts only: the mouse in the world, with the part under it (`Target`). LocalScripts only.
+	--- ClientScripts only: the mouse in the world, with the part under it (`Target`). ClientScripts only.
 	function GetMouse(self): Mouse
 	--- Scripts only (Phase 67): takes the player out of the game. Their device's NetworkService.ConnectionFailed fires with `reason` ("You were kicked from the game." without one), and PlayerRemoving fires here. Kicking the player on this device ends the game, with the reason. Scripts only.
 	function Kick(self, reason: string?): ()
@@ -3279,9 +3279,9 @@ declare extern type Panel extends Instance with
 	NextSelectionRight: string
 	--- The name navigation and scripts use for it, such as one a screen reader would say. Empty uses its Name; reading it from a script gives the name in use.
 	AccessibleName: string
-	--- Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; LocalScripts only.
+	--- Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; ClientScripts only.
 	MouseEnter: Signal
-	--- Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; LocalScripts only.
+	--- Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; ClientScripts only.
 	MouseLeave: Signal
 	[string]: any
 	--- @deprecated Use `BackgroundColor`.
@@ -3338,9 +3338,9 @@ declare extern type Label extends Instance with
 	NextSelectionRight: string
 	--- The name navigation and scripts use for it, such as one a screen reader would say. Empty uses its Name; reading it from a script gives the name in use.
 	AccessibleName: string
-	--- Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; LocalScripts only.
+	--- Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; ClientScripts only.
 	MouseEnter: Signal
-	--- Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; LocalScripts only.
+	--- Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; ClientScripts only.
 	MouseLeave: Signal
 	[string]: any
 	--- @deprecated Use `BackgroundColor`.
@@ -3407,11 +3407,11 @@ declare extern type Button extends Instance with
 	NextSelectionRight: string
 	--- The name navigation and scripts use for it, such as one a screen reader would say. Empty uses its Name; reading it from a script gives the name in use.
 	AccessibleName: string
-	--- Fires when the player clicks or taps this button. The handler gets no arguments; LocalScripts only.
+	--- Fires when the player clicks or taps this button. The handler gets no arguments; ClientScripts only.
 	Activated: Signal
-	--- Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; LocalScripts only.
+	--- Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; ClientScripts only.
 	MouseEnter: Signal
-	--- Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; LocalScripts only.
+	--- Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; ClientScripts only.
 	MouseLeave: Signal
 	[string]: any
 	--- @deprecated Use `BackgroundColor`.
@@ -3460,9 +3460,9 @@ declare extern type Image extends Instance with
 	NextSelectionRight: string
 	--- The name navigation and scripts use for it, such as one a screen reader would say. Empty uses its Name; reading it from a script gives the name in use.
 	AccessibleName: string
-	--- Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; LocalScripts only.
+	--- Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; ClientScripts only.
 	MouseEnter: Signal
-	--- Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; LocalScripts only.
+	--- Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; ClientScripts only.
 	MouseLeave: Signal
 	[string]: any
 	--- @deprecated Use `BackgroundColor`.
@@ -3521,11 +3521,11 @@ declare extern type TextInput extends Instance with
 	NextSelectionRight: string
 	--- The name navigation and scripts use for it, such as one a screen reader would say. Empty uses its Name; reading it from a script gives the name in use.
 	AccessibleName: string
-	--- Fires when the player finishes typing: Enter on a one-line box, or clicking away (or Escape) on any box. The handler gets no arguments; LocalScripts only.
+	--- Fires when the player finishes typing: Enter on a one-line box, or clicking away (or Escape) on any box. The handler gets no arguments; ClientScripts only.
 	FocusLost: Signal
-	--- Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; LocalScripts only.
+	--- Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; ClientScripts only.
 	MouseEnter: Signal
-	--- Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; LocalScripts only.
+	--- Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; ClientScripts only.
 	MouseLeave: Signal
 	[string]: any
 	--- @deprecated Use `BackgroundColor`.
@@ -3572,9 +3572,9 @@ declare extern type PageLayout extends Instance with
 	NextSelectionRight: string
 	--- The name navigation and scripts use for it, such as one a screen reader would say. Empty uses its Name; reading it from a script gives the name in use.
 	AccessibleName: string
-	--- Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; LocalScripts only.
+	--- Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; ClientScripts only.
 	MouseEnter: Signal
-	--- Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; LocalScripts only.
+	--- Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; ClientScripts only.
 	MouseLeave: Signal
 	[string]: any
 	--- @deprecated Use `BackgroundColor`.
@@ -3619,9 +3619,9 @@ declare extern type Table extends Instance with
 	NextSelectionRight: string
 	--- The name navigation and scripts use for it, such as one a screen reader would say. Empty uses its Name; reading it from a script gives the name in use.
 	AccessibleName: string
-	--- Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; LocalScripts only.
+	--- Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; ClientScripts only.
 	MouseEnter: Signal
-	--- Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; LocalScripts only.
+	--- Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; ClientScripts only.
 	MouseLeave: Signal
 	[string]: any
 	--- @deprecated Use `BackgroundColor`.
@@ -3676,9 +3676,9 @@ declare extern type ScrollPanel extends Instance with
 	NextSelectionRight: string
 	--- The name navigation and scripts use for it, such as one a screen reader would say. Empty uses its Name; reading it from a script gives the name in use.
 	AccessibleName: string
-	--- Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; LocalScripts only.
+	--- Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; ClientScripts only.
 	MouseEnter: Signal
-	--- Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; LocalScripts only.
+	--- Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; ClientScripts only.
 	MouseLeave: Signal
 	[string]: any
 	--- @deprecated Use `BackgroundColor`.
@@ -3733,9 +3733,9 @@ declare extern type Slider extends Instance with
 	AccessibleName: string
 	--- Fires each time Value changes, from the pointer or a script, with the new Value.
 	ValueChanged: Signal
-	--- Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; LocalScripts only.
+	--- Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; ClientScripts only.
 	MouseEnter: Signal
-	--- Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; LocalScripts only.
+	--- Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; ClientScripts only.
 	MouseLeave: Signal
 	[string]: any
 	--- @deprecated Use `BackgroundColor`.
@@ -3784,9 +3784,9 @@ declare extern type Toggle extends Instance with
 	AccessibleName: string
 	--- Fires each time Value changes, from the pointer or a script, with the new Value.
 	ValueChanged: Signal
-	--- Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; LocalScripts only.
+	--- Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; ClientScripts only.
 	MouseEnter: Signal
-	--- Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; LocalScripts only.
+	--- Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; ClientScripts only.
 	MouseLeave: Signal
 	[string]: any
 	--- @deprecated Use `BackgroundColor`.
@@ -3841,9 +3841,9 @@ declare extern type Dropdown extends Instance with
 	AccessibleName: string
 	--- Fires each time Value changes, from the pointer or a script, with the new Value.
 	ValueChanged: Signal
-	--- Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; LocalScripts only.
+	--- Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; ClientScripts only.
 	MouseEnter: Signal
-	--- Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; LocalScripts only.
+	--- Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; ClientScripts only.
 	MouseLeave: Signal
 	[string]: any
 	--- @deprecated Use `BackgroundColor`.
@@ -3902,9 +3902,9 @@ declare extern type ProgressBar extends Instance with
 	AccessibleName: string
 	--- Fires each time Value changes, from the pointer or a script, with the new Value.
 	ValueChanged: Signal
-	--- Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; LocalScripts only.
+	--- Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; ClientScripts only.
 	MouseEnter: Signal
-	--- Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; LocalScripts only.
+	--- Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; ClientScripts only.
 	MouseLeave: Signal
 	[string]: any
 	--- Makes the bar follow work and returns its ProgressTracker: `steps` is a total (`bar:Track(10)`), a list of step names (`bar:Track({"Map", "Sounds", "Players"})`), nothing while the total isn't known (the bar is Indeterminate until it is), or another tracker, to follow that one too. `label`, a Label or Button, shows the step and how far ("Sounds… 50%"), then Done, or why it failed. The bar's Value goes from its MinValue to its MaxValue. It stops following whatever it followed before.
@@ -5101,7 +5101,7 @@ declare extern type Terrain extends Instance with
 	function GetWaterLevelAt(self, position: Vector3): number?
 	--- Whether `position` is below the water's surface at rest there (GetWaterLevelAt), such as for a swimming check.
 	function IsUnderwater(self, position: Vector3): boolean
-	--- Raises the ground round `position` (its X and Z) by `units` at the middle, fading out to `radius` units away: one stamp of the Terrain Studio's Raise brush. A negative `units` lowers it. Edits from server Scripts reach every player; a LocalScript's stay on its device.
+	--- Raises the ground round `position` (its X and Z) by `units` at the middle, fading out to `radius` units away: one stamp of the Terrain Studio's Raise brush. A negative `units` lowers it. Edits from server Scripts reach every player; a ClientScript's stay on its device.
 	function Raise(self, position: Vector3, radius: number, units: number): ()
 	--- Lowers the ground round `position` by `units` at the middle, fading out to `radius` units away (the Terrain Studio's Lower brush).
 	function Lower(self, position: Vector3, radius: number, units: number): ()
@@ -5328,7 +5328,7 @@ declare extern type Checkpoint extends Instance with
 	[string]: any
 end
 
---- A view of the world. `world.CurrentCamera` (LocalScripts only) is the one the player sees through: its `CameraType` says who moves it, and it turns screen points into rays and back. Camera objects placed in the world are named viewpoints (shown as icons in the editor, not drawn in the game): `world.CurrentCamera = world.Overlook` looks through one, following it as it moves or tweens, and `world.CurrentCamera = nil` comes back. Sequences cut between them.
+--- A view of the world. `world.CurrentCamera` (ClientScripts only) is the one the player sees through: its `CameraType` says who moves it, and it turns screen points into rays and back. Camera objects placed in the world are named viewpoints (shown as icons in the editor, not drawn in the game): `world.CurrentCamera = world.Overlook` looks through one, following it as it moves or tweens, and `world.CurrentCamera = nil` comes back. Sequences cut between them.
 declare extern type Camera extends Instance with
 	--- Where the camera is, in units.
 	Position: Vector3
@@ -5503,7 +5503,7 @@ declare extern type FaceControls extends Instance with
 	ProceduralEnabled: boolean
 	--- Units from the camera where the face starts costing less: beyond it the face updates 15 times a second without idle motion, beyond twice it only its expressions 4 times a second, and beyond four times it (or out of view) it rests. 0 keeps it whole at any distance.
 	LodDistance: number
-	--- In multiplayer, whether expressions set on the server (`SetExpression`, `ClearExpression`) show on players' devices. Off, each device's own LocalScripts set them.
+	--- In multiplayer, whether expressions set on the server (`SetExpression`, `ClearExpression`) show on players' devices. Off, each device's own ClientScripts set them.
 	ReplicateExpressions: boolean
 	--- In multiplayer, whether overrides and layer settings set on the server (`SetOverride`, `ClearOverrides`, `SetLayer`) go to players' devices.
 	ReplicateOverrides: boolean
@@ -5754,7 +5754,7 @@ declare extern type Tool extends Instance with
 	TextureId: string
 	--- The data-table row it is, as "table:key" (such as "weapons:sword"), for scripts to read with DataService. Save slots keep it. Empty for none.
 	Item: string
-	--- If true, the server's `world:Raycast` calls in handlers of a RemoteEvent inside this Tool are lag compensated for the Player who fired it, until the handler first waits (see RaycastParams.CompensateFor).
+	--- If true, the server's `world:Raycast` calls in handlers of a NetworkEvent inside this Tool are lag compensated for the Player who fired it, until the handler first waits (see RaycastParams.CompensateFor).
 	LagCompensated: boolean
 	--- Fires when it goes into the hand: Equip, the hotbar, or a save slot loading with it in hand.
 	Equipped: Signal
@@ -5905,7 +5905,7 @@ declare extern type Ability extends Instance with
 	[string]: any
 	--- Whether it can activate now, and if not, why: it's cooling down, it's active, its holder has one of its BlockedByTags, or hasn't CostAmount of its CostAttribute.
 	function CanActivate(self): (boolean, string?)
-	--- From a Script: activates it if it can (spends the cost, starts the cooldown, fires Activated) and returns whether it did. From a LocalScript: asks the server, which checks again, and returns whether it asked; the ability bar's sweep starts at once.
+	--- From a Script: activates it if it can (spends the cost, starts the cooldown, fires Activated) and returns whether it did. From a ClientScript: asks the server, which checks again, and returns whether it asked; the ability bar's sweep starts at once.
 	function Activate(self): boolean
 	--- Scripts only: ends it early if it's active, taking off its GrantsTags and firing Ended with true. The cooldown carries on.
 	function Cancel(self): ()
@@ -5962,7 +5962,7 @@ declare extern type SoundService extends Instance with
 	[string]: any
 end
 
---- The default chat (Phase 67): a chat window at the bottom left that `/` opens, styled with `ChatService` rules (`ChatService::key` styles the names). SendMessage sends from a LocalScript; on the server, OnIncomingMessage sees every message and returns its text, changed or not, or nil to drop it; DisplaySystemMessage shows a message from the game. MessageReceived fires on each device as a message arrives. ChatEnabled off hides the window.
+--- The default chat (Phase 67): a chat window at the bottom left that `/` opens, styled with `ChatService` rules (`ChatService::key` styles the names). SendMessage sends from a ClientScript; on the server, OnIncomingMessage sees every message and returns its text, changed or not, or nil to drop it; DisplaySystemMessage shows a message from the game. MessageReceived fires on each device as a message arrives. ChatEnabled off hides the window.
 declare extern type ChatService extends Instance with
 	--- If false, the default chat window isn't drawn and `/` doesn't open it, for a game with its own chat or none. Scripts can still send and hear messages.
 	ChatEnabled: boolean
@@ -5971,9 +5971,9 @@ declare extern type ChatService extends Instance with
 	--- Fires on each device as a chat message arrives there, with the message: `message.Text`, and `message.Player` (nil for a system message). On both sides, after the server's OnIncomingMessage.
 	MessageReceived: Signal
 	[string]: any
-	--- LocalScripts only (Phase 67): sends `text` as this device's player, as the chat window's Enter does. The server's OnIncomingMessage may change or drop it; then every device's MessageReceived fires. LocalScripts only.
+	--- ClientScripts only (Phase 67): sends `text` as this device's player, as the chat window's Enter does. The server's OnIncomingMessage may change or drop it; then every device's MessageReceived fires. ClientScripts only.
 	function SendMessage(self, text: string): ()
-	--- Shows `text` in the chat as the game's, with no player's name: from a Script on every device, from a LocalScript on this one.
+	--- Shows `text` in the chat as the game's, with no player's name: from a Script on every device, from a ClientScript on this one.
 	function DisplaySystemMessage(self, text: string): ()
 end
 
@@ -6694,8 +6694,8 @@ declare game: Game
 --- The service that holds the 3D world (same as `game.World`).
 declare world: World
 
---- The Script, LocalScript or ModuleScript that is running this code.
-declare script: Script | LocalScript | ModuleScript
+--- The Script, ClientScript or ModuleScript that is running this code.
+declare script: Script | ClientScript | ModuleScript
 
 --- @deprecated Use `world`.
 declare workspace: World
@@ -6720,12 +6720,12 @@ declare extern type InstanceLibrary with
 		& ((className: "ReverbZone") -> ReverbZone)
 		& ((className: "SpawnLocation") -> SpawnLocation)
 		& ((className: "Script") -> Script)
-		& ((className: "LocalScript") -> LocalScript)
+		& ((className: "ClientScript") -> ClientScript)
 		& ((className: "ModuleScript") -> ModuleScript)
-		& ((className: "RemoteEvent") -> RemoteEvent)
-		& ((className: "RemoteFunction") -> RemoteFunction)
-		& ((className: "BindableEvent") -> BindableEvent)
-		& ((className: "BindableFunction") -> BindableFunction)
+		& ((className: "NetworkEvent") -> NetworkEvent)
+		& ((className: "NetworkFunction") -> NetworkFunction)
+		& ((className: "ScriptEvent") -> ScriptEvent)
+		& ((className: "ScriptFunction") -> ScriptFunction)
 		& ((className: "Model") -> Model)
 		& ((className: "Folder") -> Folder)
 		& ((className: "SurfaceAppearance") -> SurfaceAppearance)
@@ -6849,6 +6849,11 @@ declare extern type InstanceLibrary with
 		& ((className: "ImageLabel") -> Image)
 		& ((className: "TextBox") -> TextInput)
 		& ((className: "ScrollingFrame") -> ScrollPanel)
+		& ((className: "LocalScript") -> ClientScript)
+		& ((className: "RemoteEvent") -> NetworkEvent)
+		& ((className: "RemoteFunction") -> NetworkFunction)
+		& ((className: "BindableEvent") -> ScriptEvent)
+		& ((className: "BindableFunction") -> ScriptFunction)
 		& ((className: string) -> Instance)
 end
 
@@ -7085,6 +7090,16 @@ export type ImageLabel = Image
 export type TextBox = TextInput
 --- @deprecated Use `ScrollPanel`.
 export type ScrollingFrame = ScrollPanel
+--- @deprecated Use `ClientScript`.
+export type LocalScript = ClientScript
+--- @deprecated Use `NetworkEvent`.
+export type RemoteEvent = NetworkEvent
+--- @deprecated Use `NetworkFunction`.
+export type RemoteFunction = NetworkFunction
+--- @deprecated Use `ScriptEvent`.
+export type BindableEvent = ScriptEvent
+--- @deprecated Use `ScriptFunction`.
+export type BindableFunction = ScriptFunction
 --- @deprecated Use `LoadFirst`.
 export type ReplicatedFirst = LoadFirst
 --- @deprecated Use `InputService`.

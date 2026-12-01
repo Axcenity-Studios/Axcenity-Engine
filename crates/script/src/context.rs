@@ -92,7 +92,7 @@ impl Context {
         sandbox::lock_string_metatable(&lua)
             .expect("changing the string metatable only fails when out of memory");
         let mut methods = remote::methods(&lua)
-            .expect("creating the RemoteEvent methods only fails when out of memory");
+            .expect("creating the NetworkEvent methods only fails when out of memory");
         methods.extend(
             bindable::methods(&lua)
                 .expect("creating the Bindable methods only fails when out of memory"),

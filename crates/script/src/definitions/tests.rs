@@ -287,12 +287,12 @@ fn described_fields_and_methods_exist() {
         (ClassName::Workspace, "world"),
         (ClassName::Lighting, "game:GetService('Lighting')"),
         (ClassName::Players, "game.Players"),
-        (ClassName::RemoteEvent, "Instance.new('RemoteEvent')"),
-        (ClassName::RemoteFunction, "Instance.new('RemoteFunction')"),
-        (ClassName::BindableEvent, "Instance.new('BindableEvent')"),
+        (ClassName::RemoteEvent, "Instance.new('NetworkEvent')"),
+        (ClassName::RemoteFunction, "Instance.new('NetworkFunction')"),
+        (ClassName::BindableEvent, "Instance.new('ScriptEvent')"),
         (
             ClassName::BindableFunction,
-            "Instance.new('BindableFunction')",
+            "Instance.new('ScriptFunction')",
         ),
         (ClassName::Sound, "Instance.new('Sound')"),
         (
