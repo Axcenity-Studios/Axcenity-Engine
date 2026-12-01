@@ -3,6 +3,23 @@
 
 use super::*;
 
+/// A comment block's Lua: its text, with `-- ` put in front of each line if
+/// it doesn't start with `--` (so a note typed without one is still a
+/// comment, and an empty one is a bare `--`).
+pub(super) fn comment_lua(text: &str) -> std::borrow::Cow<'_, str> {
+    if text.trim_start().starts_with("--") {
+        return text.into();
+    }
+    if text.trim().is_empty() {
+        return "--".into();
+    }
+    text.lines()
+        .map(|line| format!("-- {line}").trim_end().to_owned())
+        .collect::<Vec<_>>()
+        .join("\n")
+        .into()
+}
+
 /// How tightly unary operators hold their value.
 pub(super) const UNARY: u8 = 12;
 
@@ -156,7 +173,7 @@ impl Writer {
         ids: &mut HashSet<u64>,
     ) -> Result<(), TranslateError> {
         match kind {
-            BlockKind::Comment { text } => self.code(text),
+            BlockKind::Comment { text } => self.code(&comment_lua(text)),
             BlockKind::Local { names, values } if values.is_empty() => {
                 if !self.hoisted_locals.contains(&block_id) {
                     self.line(format!("local {names}"));

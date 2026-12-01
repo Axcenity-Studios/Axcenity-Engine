@@ -30,7 +30,7 @@ pub(super) struct RayShadowUniform {
     /// xyz: toward the sun, w: how wide the sun looks (0: hard shadows).
     sun: [f32; 4],
     /// Rays per pixel, a number changing each frame under TAA, a pixel's
-    /// size per stud away, and how far the fog's grid reaches while its
+    /// size per unit away, and how far the fog's grid reaches while its
     /// air is traced (0 while not).
     settings: [f32; 4],
     /// The scene's width and height in pixels.
@@ -38,14 +38,14 @@ pub(super) struct RayShadowUniform {
     /// 1 to trace lamps' shadows, the light tiles' size in pixels and how
     /// many there are across.
     lamps: [u32; 4],
-    /// How wide a lamp's bulb is in studs (0: hard shadows), rays per lamp
+    /// How wide a lamp's bulb is in units (0: hard shadows), rays per lamp
     /// for soft shadows, and the volumetric fog's turn (`Fog.dust_count.z`),
     /// which shifts the points its air is traced from.
     lamp: [f32; 4],
 }
 
-/// How wide a lamp's bulb is taken to be, in studs, at the world's
-/// `ShadowSoftness` of 1: its shadows' soft edge per stud between caster and
+/// How wide a lamp's bulb is taken to be, in units, at the world's
+/// `ShadowSoftness` of 1: its shadows' soft edge per unit between caster and
 /// receiver, over the distance to the light. A rect light's soft shadows
 /// spread over its own rectangle instead.
 pub(super) const MAX_LAMP_SIZE: f32 = 1.0;
@@ -71,10 +71,10 @@ pub(super) struct Shape {
 /// How the world's shadows are ray traced this frame, if they are.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct RayShadowPlan {
-    /// How far from the camera, in studs: the ray tracing distance, or the
+    /// How far from the camera, in units: the ray tracing distance, or the
     /// world's `ShadowDistance` if that's nearer.
     pub(super) reach: f32,
-    /// How wide the sun looks (a soft edge's width per stud between caster
+    /// How wide the sun looks (a soft edge's width per unit between caster
     /// and receiver), from the world's `ShadowSoftness`: 0 for hard.
     pub(super) sun_size: f32,
     /// Rays per pixel: one for hard shadows.
@@ -703,7 +703,7 @@ pub(super) fn ray_shadow_uniform(
     (turn, air_turn): (f32, u32),
 ) -> RayShadowUniform {
     let sun = list.sun.direction.normalize_or(Vec3::Y);
-    let tan_half = (list.camera.fov_y_degrees.to_radians() * 0.5).tan();
+    let (tan_half, _) = super::lighting::half_extent(list, 1.0);
     RayShadowUniform {
         inv_view_proj: inv_view_proj.to_cols_array_2d(),
         view_to_world: view.inverse().to_cols_array_2d(),

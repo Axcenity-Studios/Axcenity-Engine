@@ -310,8 +310,8 @@ fn adding_an_effect_rebuilds_the_bus_and_the_music_carries_on() {
     assert!(after >= before, "from where it was: {before} then {after}");
 }
 
-/// A spatial noise Sound `distance` studs in front of the listener, rolling
-/// off from 10 studs to 110 by `mode`.
+/// A spatial noise Sound `distance` units in front of the listener, rolling
+/// off from 10 units to 110 by `mode`.
 fn noise_ahead(rig: &mut Rig, mode: &str) -> InstanceId {
     let sound = rig.sound(NOISE, None);
     rig.set(sound, "Spatial", Value::Bool(true));
@@ -328,7 +328,7 @@ fn noise_ahead(rig: &mut Rig, mode: &str) -> InstanceId {
     sound
 }
 
-/// Moves `sound` `distance` studs ahead, lets the volume glide there, then
+/// Moves `sound` `distance` units ahead, lets the volume glide there, then
 /// returns what's heard.
 fn heard_at(rig: &mut Rig, sound: InstanceId, distance: f32) -> Vec<f32> {
     rig.set(

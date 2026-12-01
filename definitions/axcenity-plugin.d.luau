@@ -32,7 +32,7 @@ declare extern type PluginToolbarButton with
 	function SetActive(self, active: boolean): ()
 end
 
---- A plugin's ribbon group, on the ribbon's Plugins tab.
+--- A plugin's ribbon group, on the ribbon's Add-ons tab.
 declare extern type PluginToolbar with
 	--- Adds a button labelled `id`. `icon` is a Phosphor icon name such as "grid-four", or one symbol. Asking again for the same id gives the same button.
 	function CreateButton(self, id: string, tooltip: string?, icon: string?): PluginToolbarButton

@@ -59,7 +59,7 @@ impl PrimitiveShape {
     }
 }
 
-/// A shape and its sizes, in studs.
+/// A shape and its sizes, in units.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PrimitiveSettings {
     pub shape: PrimitiveShape,
@@ -145,7 +145,7 @@ struct Builder {
 
 impl Builder {
     /// The vertex at `point`, made the first time. Points closer than a
-    /// hundred-thousandth of a stud are the same place, so the corners of
+    /// hundred-thousandth of a unit are the same place, so the corners of
     /// a seam or a pole meet whatever `sin` and `cos` round to.
     fn vertex(&mut self, point: Vec3) -> u32 {
         let key = (point * 1e5).round().as_i64vec3().to_array();

@@ -22,7 +22,7 @@ const SELECTED_POINT_COLOR: egui::Color32 = crate::theme::overlay::SELECTED;
 const HANDLE_COLOR: egui::Color32 = crate::theme::overlay::HANDLE;
 /// How near the mouse must be to a point's handle or a curve, in points.
 pub const GRAB_POINTS: f32 = 8.0;
-/// How far apart the curve is sampled for drawing and clicking, in studs.
+/// How far apart the curve is sampled for drawing and clicking, in units.
 const SPACING: f32 = 0.5;
 /// A point handle's radius, in points.
 const POINT_RADIUS: f32 = 5.0;

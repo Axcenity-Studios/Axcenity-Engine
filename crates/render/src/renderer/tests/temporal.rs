@@ -48,7 +48,7 @@ fn pixel(pixels: &[u8], x: u32, y: u32) -> [u8; 3] {
         .unwrap()
 }
 
-/// An unlit box of `color` (sRGB), `size` studs, at `center`, known as `id`.
+/// An unlit box of `color` (sRGB), `size` units, at `center`, known as `id`.
 fn card(color: [f32; 3], center: Vec3, size: Vec3, id: u64) -> DrawItem {
     DrawItem {
         transform: Mat4::from_scale_rotation_translation(size, glam::Quat::IDENTITY, center),
@@ -72,7 +72,7 @@ fn wall(z: f32) -> DrawItem {
     )
 }
 
-/// A white cube `size` studs wide at `center`.
+/// A white cube `size` units wide at `center`.
 fn cube(center: Vec3, size: f32, id: u64) -> DrawItem {
     card([1.0; 3], center, Vec3::splat(size), id)
 }
@@ -193,13 +193,13 @@ fn motion_vectors_hold_how_far_moved_parts_posed_meshes_and_the_camera_went() {
         &queue,
         &settings(AntiAliasing::Taa, MotionBlurQuality::Off),
     );
-    // A part moved half a stud to the right; the wall stays.
+    // A part moved half a unit to the right; the wall stays.
     let at = |x: f32| list_of(vec![wall(-10.0), cube(Vec3::new(x, 0.0, -5.0), 1.0, 2)]);
     let (before, now) = (at(-1.0), at(-0.5));
     renderer.render(&before).unwrap();
     renderer.render(&now).unwrap();
     let motion = read_motion(&renderer);
-    // The middle of its face toward the camera, half a stud in front.
+    // The middle of its face toward the camera, half a unit in front.
     let center = Vec3::new(-0.5, 0.0, -4.5);
     let expected = uv_of(&now, center) - uv_of(&before, Vec3::new(-1.0, 0.0, -4.5));
     let moved = motion_at(&motion, pixel_of(uv_of(&now, center)));
@@ -208,7 +208,7 @@ fn motion_vectors_hold_how_far_moved_parts_posed_meshes_and_the_camera_went() {
     let still = motion_at(&motion, pixel_of(uv_of(&now, Vec3::new(3.0, 3.0, -10.0))));
     assert!(still.length() < 1e-4, "the wall didn't move: {still}");
 
-    // The camera and the part both move another half stud right: the part
+    // The camera and the part both move another half unit right: the part
     // is still on screen, and the wall moves left.
     let mut follow = at(0.0);
     follow.camera.position.x += 0.5;
@@ -252,7 +252,7 @@ fn motion_vectors_hold_how_far_moved_parts_posed_meshes_and_the_camera_went() {
     // A mesh moved by its blend shape alone (joint and transform still)
     // moves with it too: last frame's posed corners are kept (CO8).
     let shaped = |x: f32| {
-        // The shape moves the square 30 studs left at weight 1.
+        // The shape moves the square 30 units left at weight 1.
         let mut item = super::skinning::morphed_skinned_square(1.0 - x / 30.0);
         item.id = 4;
         item.material.shading = Shading::Unlit;
@@ -400,7 +400,7 @@ fn taa_drops_the_history_of_what_a_moving_part_uncovers() {
         ("still", (|_| 0.0) as fn(u32) -> f32),
         ("uneven", uneven_yaw),
     ] {
-        // The part moves a third of a stud (about 6 pixels) a frame.
+        // The part moves a third of a unit (about 6 pixels) a frame.
         let part = |frame: u32| {
             let x = -3.0 + frame as f32 / 3.0;
             card(
@@ -474,7 +474,7 @@ fn leaves_no_ghost(render_scale: f32, margin: f32, yaw: fn(u32) -> f32) {
         eprintln!("skipped: no graphics adapter on this machine");
         return;
     };
-    // A white part crossing a grey wall, a third of a stud (about 6 pixels)
+    // A white part crossing a grey wall, a third of a unit (about 6 pixels)
     // a frame.
     let at = |frame: u32| {
         let x = -3.0 + frame as f32 / 3.0;

@@ -52,7 +52,7 @@ pub(super) fn preset_material(
 }
 
 /// True when `material` samples a texture, so a built-in shape should
-/// tile its coordinates in studs.
+/// tile its coordinates in units.
 pub(super) fn has_texture_maps(material: &Material) -> bool {
     let maps = &material.maps;
     material.base_color_texture.is_some()

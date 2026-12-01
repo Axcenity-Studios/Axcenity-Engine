@@ -140,7 +140,7 @@ impl Subsystem {
             Subsystem::Gameplay => "Gameplay",
             Subsystem::Navigation => "Navigation",
             Subsystem::Build => "Build and export",
-            Subsystem::Toolbox => "Toolbox",
+            Subsystem::Toolbox => "Depot",
             Subsystem::Release => "Versions and updates",
         }
     }

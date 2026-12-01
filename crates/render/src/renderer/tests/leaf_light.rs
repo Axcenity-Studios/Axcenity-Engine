@@ -19,7 +19,7 @@ fn green(pixels: &[u8], (x, y): (usize, usize)) -> f32 {
     lighting::linear_color([level; 3]).x
 }
 
-/// A green leaf, an 8-stud card (a thin block) at the origin facing +Z,
+/// A green leaf, an 8-unit card (a thin block) at the origin facing +Z,
 /// the sun low behind it, and no sky: only the sun's light through it.
 /// Seen from `eye`, its middle's linear green.
 fn through_the_leaf(device: &wgpu::Device, queue: &wgpu::Queue, eye: Vec3) -> f32 {

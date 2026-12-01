@@ -4,7 +4,7 @@
 //! rules before it placed.
 //!
 //! Placement is a **hash grid**. A rule cuts the terrain (from its corner,
-//! in studs) into cells `Spacing` studs across. Each cell has one candidate
+//! in units) into cells `Spacing` units across. Each cell has one candidate
 //! spot, and whether it's used, where exactly, which model, its turn and
 //! its scale come from the rule's seed and the cell's coordinates only
 //! ([`Rng`], drawn in that order). So the result in one chunk never
@@ -39,11 +39,11 @@ use crate::rng::Rng;
 
 /// The rules one terrain reads, at most (later ones are left out).
 pub const MAX_RULES: usize = 16;
-/// The closest a rule's cells can be, in studs.
+/// The closest a rule's cells can be, in units.
 pub const MIN_SPACING: f32 = 1.0;
-/// The farthest a rule keeps from earlier rules' spots, in studs.
+/// The farthest a rule keeps from earlier rules' spots, in units.
 pub const MAX_AVOID_RADIUS: f32 = 32.0;
-/// The deepest a rule sinks what it places, in studs.
+/// The deepest a rule sinks what it places, in units.
 pub const MAX_SINK: f32 = 50.0;
 /// What one chunk can hold, at most, over all its rules.
 pub const MAX_PER_CHUNK: usize = 4096;
@@ -79,9 +79,9 @@ pub struct Rule {
     pub biome: Option<usize>,
     /// 0 to 1: how far what it places leans with the slope (PW5).
     pub lean: f32,
-    /// Studs what it places sinks into the ground at scale 1.
+    /// Units what it places sinks into the ground at scale 1.
     pub sink: f32,
-    /// With `AvoidParts`, the studs it keeps from anchored parts.
+    /// With `AvoidParts`, the units it keeps from anchored parts.
     pub part_margin: Option<f32>,
 }
 
@@ -246,7 +246,7 @@ impl Ground<'_> {
         self.placement.to_world_xz(self.data, Vec2::ZERO)
     }
 
-    /// The strips that reach the box from `min` to `max` (studs from the
+    /// The strips that reach the box from `min` to `max` (units from the
     /// terrain's corner).
     fn strips_in(&self, min: Vec2, max: Vec2) -> Vec<&KeepOff> {
         let corner = self.corner();
@@ -256,7 +256,7 @@ impl Ground<'_> {
             .collect()
     }
 
-    /// The parts within `margin` of the box from `min` to `max` (studs
+    /// The parts within `margin` of the box from `min` to `max` (units
     /// from the terrain's corner).
     fn parts_in(&self, min: Vec2, max: Vec2, margin: f32) -> Vec<&Obstacle> {
         let corner = self.corner();
@@ -267,7 +267,7 @@ impl Ground<'_> {
     }
 }
 
-/// The most studs any of `rules` keeps from parts, or `None` when none
+/// The most units any of `rules` keeps from parts, or `None` when none
 /// avoids them.
 fn part_reach(rules: &[Rule]) -> Option<f32> {
     rules
@@ -276,7 +276,7 @@ fn part_reach(rules: &[Rule]) -> Option<f32> {
         .reduce(f32::max)
 }
 
-/// Studs past a chunk's edge that rules have to be worked out to, so the
+/// Units past a chunk's edge that rules have to be worked out to, so the
 /// rules after them can keep clear near the edge: every rule's
 /// `AvoidRadius` but the first's added up.
 pub fn margin(rules: &[Rule]) -> f32 {
@@ -344,7 +344,7 @@ pub fn chunk(rules: &[Rule], ground: &Ground, cx: usize, cz: usize) -> Vec<Folia
     out
 }
 
-/// One used candidate: where (studs from the terrain's corner), which of
+/// One used candidate: where (units from the terrain's corner), which of
 /// the rule's sources, its turn (radians) and its scale.
 #[derive(Clone, Copy, Debug)]
 struct Spot {
@@ -368,7 +368,7 @@ struct Spots {
 
 impl Spots {
     /// The spots `rule` uses with candidates between `min` and `max`
-    /// (studs from the terrain's corner), keeping `AvoidRadius` from the
+    /// (units from the terrain's corner), keeping `AvoidRadius` from the
     /// spots in `earlier`, out of `strips` and, with `AvoidParts`, away
     /// from `parts`.
     fn of(
@@ -447,7 +447,7 @@ impl Spots {
         spots
     }
 
-    /// Whether any spot is within `radius` studs of `at`.
+    /// Whether any spot is within `radius` units of `at`.
     fn any_within(&self, at: Vec2, radius: f32) -> bool {
         let s = self.spacing;
         let low = (
@@ -472,7 +472,7 @@ impl Spots {
     }
 }
 
-/// 0 to 1: how well `rule` likes the ground at `at` (studs from the
+/// 0 to 1: how well `rule` likes the ground at `at` (units from the
 /// terrain's corner): 0 off the terrain, over a hole, under water it may
 /// not stand in,
 /// outside its height and slope windows, or off its layer; less away from
@@ -534,7 +534,7 @@ fn suitability(rule: &Rule, ground: &Ground, at: Vec2, clumps: &Noise) -> f32 {
 }
 
 /// 0 to 1: how far inside its height and slope windows a spot is. Unlike
-/// a TerrainLayer's rule, an edge at the very bottom (0 studs, flat) or the
+/// a TerrainLayer's rule, an edge at the very bottom (0 units, flat) or the
 /// very top (90 degrees, or no top) is open, so a rule from 0 degrees
 /// covers flat ground fully.
 fn window(window: &LayerRule, height: f32, slope: f32) -> f32 {
@@ -770,7 +770,7 @@ fn mix_in(hash: u64, value: u64) -> u64 {
     })
 }
 
-/// Cells across a chunk (`core::CHUNK_CELLS`), as studs per cell scale it.
+/// Cells across a chunk (`core::CHUNK_CELLS`), as units per cell scale it.
 const CHUNK_STUDS_CELLS: f32 = axcenity_core::CHUNK_CELLS as f32;
 
 /// Each chunk's foliage, in the order asked, on several threads when

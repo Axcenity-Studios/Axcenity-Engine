@@ -120,7 +120,7 @@ pub fn call(host: &mut Host, args: &Args) -> Outcome {
                 label.clone(),
                 vec![(project::level_path(&name), Some(project::new_level_text()))],
             );
-            done = format!("made level {name} (a baseplate); open it to build in it");
+            done = format!("made level {name} (a ground plate); open it to build in it");
         }
         "duplicate" => {
             let source = level(args.str("name"))?;

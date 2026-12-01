@@ -5,11 +5,11 @@ use axcenity_core::{ClassName, Color3, InstanceId, PartType, Value, Vector3, Wor
 use axcenity_render::Camera;
 use axcenity_render::glam::Vec3;
 
-/// The character is 5 studs tall, feet at the origin, facing -Z.
+/// The character is 5 units tall, feet at the origin, facing -Z.
 pub(super) const HEIGHT: f32 = 5.0;
 
 /// Where the camera looks from: turned `yaw` degrees round the character
-/// (0 is in front), `pitch` degrees up, `distance` studs from `target`,
+/// (0 is in front), `pitch` degrees up, `distance` units from `target`,
 /// which panning moves.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Orbit {

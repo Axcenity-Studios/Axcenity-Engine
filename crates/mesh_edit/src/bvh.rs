@@ -405,7 +405,7 @@ pub(crate) fn closest_on_triangle(p: Vec3, [a, b, c]: [Vec3; 3]) -> (Vec3, [f32;
 }
 
 /// How far along the ray it hits `a b c`, from either side. Worked out in
-/// f64: from a few studs away, f32 loses enough that a ray along the edge
+/// f64: from a few units away, f32 loses enough that a ray along the edge
 /// between two small triangles would miss both.
 pub(crate) fn hit(origin: Vec3, direction: Vec3, [a, b, c]: [Vec3; 3]) -> Option<f32> {
     // Möller–Trumbore: solve origin + t·direction = a + u·(b−a) + v·(c−a).

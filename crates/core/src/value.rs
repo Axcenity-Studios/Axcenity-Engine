@@ -7,7 +7,7 @@ use crate::enums::{Material, PartType, ParticleType, TextureChannel, ToneMapping
 use crate::sequence::{ColorSequence, NumberSequence};
 use crate::world::InstanceId;
 
-/// A position, size or direction in studs. Y is up.
+/// A position, size or direction in units. Y is up.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Vector3 {
     pub x: f32,
@@ -120,7 +120,7 @@ impl Default for CFrame {
 /// [`Material::physical`]: crate::Material::physical
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PhysicalProperties {
-    /// Mass per cubic stud.
+    /// Mass per cubic unit.
     pub density: f32,
     /// 0 slides like ice; 2 grips.
     pub friction: f32,

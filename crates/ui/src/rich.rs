@@ -1,5 +1,5 @@
 //! Rich text: the tags a text element with `RichText` on reads in its
-//! `Text`, with Roblox-familiar names. `<b>`, `<i>`, `<u>`, `<s>`,
+//! `Text`, with HTML-like names. `<b>`, `<i>`, `<u>`, `<s>`,
 //! `<font color size face weight transparency>`, `<stroke color thickness
 //! transparency>`, `<uc>` (or `<uppercase>`) and `<br/>`, with `&lt;`,
 //! `&gt;`, `&amp;`, `&quot;` and `&apos;` for the characters tags use.
@@ -276,7 +276,7 @@ fn read_stroke(attributes: &[(String, String)], style: &mut RichStyle) -> Result
                 stroke.thickness = number(value).filter(|n| *n >= 0.0).ok_or_else(bad)?;
             }
             "transparency" => stroke.opacity *= 1.0 - fraction(value).ok_or_else(bad)?,
-            // Roblox's corner styles: every outline here is round.
+            // Corner styles: every outline here is round.
             "joins" => {}
             _ => return Err(format!("<stroke> has no `{name}` attribute")),
         }
@@ -298,7 +298,7 @@ fn fraction(value: &str) -> Option<f32> {
     number(value).filter(|n| (0.0..=1.0).contains(n))
 }
 
-/// A weight by name (as Roblox's `Enum.FontWeight` and CSS say them) or
+/// A weight by name (as `Enum.FontWeight` and CSS say them) or
 /// from 100 to 900.
 fn weight(value: &str) -> Option<u16> {
     let value = value.trim().to_ascii_lowercase();

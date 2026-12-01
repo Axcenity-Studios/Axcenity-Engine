@@ -14,14 +14,14 @@ use crate::MeshSource;
 pub struct Water {
     /// The color the water itself scatters, which deep water shows.
     pub deep_color: [f32; 3],
-    /// How many studs of water light crosses before only about a third of
+    /// How many units of water light crosses before only about a third of
     /// what's under it still shows (e⁻¹). Bigger is clearer.
     pub clarity: f32,
-    /// How high the biggest wave rises above the surface at rest, in studs,
+    /// How high the biggest wave rises above the surface at rest, in units,
     /// at no variation; with variation the waves share it more evenly
     /// (`water.wgsl`, `water_waves`).
     pub wave_height: f32,
-    /// How long the biggest wave is from crest to crest, in studs. Smaller
+    /// How long the biggest wave is from crest to crest, in units. Smaller
     /// waves of shorter lengths ride on it.
     pub wave_length: f32,
     /// How fast the waves roll, as a share of how fast real waves of their
@@ -34,9 +34,9 @@ pub struct Water {
     /// drifting patches of higher and calmer water and their crests bend.
     pub wave_variation: f32,
     /// How far from where the water meets something the foam reaches, in
-    /// studs of depth. 0 is none.
+    /// units of depth. 0 is none.
     pub foam: f32,
-    /// How far the waves bend what's seen under them, in studs.
+    /// How far the waves bend what's seen under them, in units.
     pub refraction: f32,
 }
 

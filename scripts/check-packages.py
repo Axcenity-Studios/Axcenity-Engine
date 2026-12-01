@@ -182,39 +182,50 @@ def copy_example(into: Path) -> Path:
     return project
 
 
+# The example's game name, and each system's folder in a build: Build Game
+# writes `<out>/<game>/<OS>/` (`crates/editor/src/build_game.rs`, `Layout`).
+GAME = "Hello Part"
+LABELS = {"windows": "Windows", "linux": "Linux", "macos": "macOS"}
+
+
 def build_game(editor: Path, os_name: str, work: Path) -> Path:
-    """Runs the packaged editor's Build Game for `os_name`; checks the files."""
-    out = work / f"game-{os_name}"
-    shutil.rmtree(out, ignore_errors=True)
+    """Runs the packaged editor's Build Game for `os_name`; checks the files.
+    Returns the system's folder."""
+    root = work / f"game-{os_name}"
+    shutil.rmtree(root, ignore_errors=True)
     project = work / "project"
     if not project.exists():
         copy_example(work)
-    run([editor, "--build-game", project, out, "--target", os_name])
+    run([editor, "--build-game", project, root, "--target", os_name])
+    out = root / GAME / LABELS[os_name]
     if os_name == "windows":
-        check_binary(out / "AxcenityPlayer.exe", "windows")
-        files = ["game.axgame", "LICENSES.txt"]
+        check_binary(out / f"{GAME}.exe", "windows")
+        files = ["data/game.axgame", "data/LICENSES.txt"]
     elif os_name == "linux":
-        check_binary(out / "AxcenityPlayer", "linux")
-        files = ["game.axgame", "LICENSES.txt", "AxcenityPlayer.desktop"]
-        check_desktop_entry(out / "AxcenityPlayer.desktop")
+        check_binary(out / GAME, "linux")
+        files = ["data/game.axgame", "data/LICENSES.txt", f"{GAME}.desktop"]
+        check_desktop_entry(out / f"{GAME}.desktop")
     else:
-        contents = out / "AxcenityPlayer.app" / "Contents"
-        check_binary(contents / "MacOS" / "AxcenityPlayer", "macos")
+        app = out / f"{GAME}.app"
+        contents = app / "Contents"
+        check_binary(contents / "MacOS" / GAME, "macos")
         files = [
-            "AxcenityPlayer.app/Contents/Resources/game.axgame",
-            "AxcenityPlayer.app/Contents/Resources/LICENSES.txt",
+            f"{GAME}.app/Contents/Resources/game.axgame",
+            f"{GAME}.app/Contents/Resources/LICENSES.txt",
         ]
         with open(contents / "Info.plist", "rb") as file:
             info = plistlib.load(file)
-        need(info.get("CFBundleExecutable") == "AxcenityPlayer", "Info.plist names another program")
+        need(info.get("CFBundleExecutable") == GAME, "Info.plist names another program")
         need(info.get("CFBundlePackageType") == "APPL", "Info.plist isn't an application's")
         if HOST == "macos":
             run(["plutil", "-lint", contents / "Info.plist"])
-            run(["codesign", "--verify", "--deep", "--strict", "--verbose=2", out / "AxcenityPlayer.app"])
+            run(["codesign", "--verify", "--deep", "--strict", "--verbose=2", app])
     for name in files:
         need((out / name).is_file(), f"the build has no `{name}`")
+    need((root / GAME / "Build reports" / LABELS[os_name] / "build-report.txt").is_file(),
+         "the build wrote no report")
     if HOST == "windows" and os_name != "windows":
-        check_zip(out / f"AxcenityPlayer-{os_name}.zip", os_name)
+        check_zip(root / GAME / f"{GAME}-{os_name}.zip", os_name)
     return out
 
 
@@ -229,8 +240,8 @@ def check_zip(path: Path, os_name: str) -> None:
     """Built on Windows, the zip must mark the player as a program."""
     need(path.is_file(), f"`{path.name}` is missing")
     player = {
-        "linux": "AxcenityPlayer",
-        "macos": "AxcenityPlayer.app/Contents/MacOS/AxcenityPlayer",
+        "linux": f"{GAME}/{GAME}",
+        "macos": f"{GAME}/{GAME}.app/Contents/MacOS/{GAME}",
     }[os_name]
     with zipfile.ZipFile(path) as archive:
         mode = archive.getinfo(player).external_attr >> 16
@@ -240,17 +251,17 @@ def check_zip(path: Path, os_name: str) -> None:
 def run_game(out: Path, host: str) -> None:
     """Starts the built game for this OS and has it draw 30 frames."""
     if host == "macos":
-        player = out / "AxcenityPlayer.app" / "Contents" / "MacOS" / "AxcenityPlayer"
+        player = out / f"{GAME}.app" / "Contents" / "MacOS" / GAME
     else:
-        player = out / exe(host, "AxcenityPlayer")
+        player = out / exe(host, GAME)
     command = [player, "--bench", "30"]
     no_display = not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
     if host == "linux" and no_display:
         if not shutil.which("xvfb-run"):
             raise Skip("no display, and xvfb-run isn't installed")
         command = ["xvfb-run", "-a"] + command
-    # From another folder: a built game finds its game.axgame beside itself
-    # (in Contents/Resources on macOS).
+    # From another folder: a built game finds its game.axgame in `data`
+    # beside itself (in Contents/Resources on macOS).
     done = run(command, cwd=tempfile.gettempdir(), capture_output=True, text=True, timeout=900)
     print(done.stdout[-2000:])
     need("first frame" in done.stdout, "the game didn't report its first frame")

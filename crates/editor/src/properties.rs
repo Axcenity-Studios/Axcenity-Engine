@@ -1,5 +1,5 @@
 //! The Properties panel: the selected Instance's name, class and properties,
-//! in groups like Roblox Studio's, each with a control that fits its type.
+//! in collapsible groups, each with a control that fits its type.
 //!
 //! The panel never changes the world itself. [`show`] returns the [`Edit`]
 //! the user made, and the app applies it, which keeps the panel easy to test
@@ -281,7 +281,7 @@ pub fn show(
                 && ui
                     .button(theme::with_icon(icons::MOUNTAINS, "Flatten Terrain Along"))
                     .tip(
-                        "Flatten a strip of the Terrain under the spline to the curve's height, as wide as its Spline Mesh's road and a stud more each side (8 studs without one). One undo step.",
+                        "Flatten a strip of the Terrain under the spline to the curve's height, as wide as its Spline Mesh's road and a unit more each side (8 units without one). One undo step.",
                     )
                     .clicked()
             {
@@ -354,7 +354,7 @@ pub fn show(
             ui.add_space(2.0);
             // Filter properties: shows only the rows whose names (or whose
             // section's title) match, with their sections open. Kept from
-            // one selection to the next, like Roblox Studio's.
+            // one selection to the next.
             let filter_id = egui::Id::new("properties filter");
             let mut filter: String = ui.data_mut(|d| d.get_temp(filter_id)).unwrap_or_default();
             let width = (ui.available_width() - crate::widgets::SEARCH_FIELD_MARGINS).max(60.0);

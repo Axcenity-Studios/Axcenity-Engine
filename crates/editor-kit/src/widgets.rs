@@ -1401,7 +1401,7 @@ mod tests {
                         &row,
                         egui::WidgetType::SelectableLabel,
                         Some(true),
-                        "Baseplate, Part",
+                        "Ground, Part",
                     );
                     let mut color = [255, 0, 0];
                     crate::color_palette::edit_srgb(ui, &mut color);
@@ -1412,7 +1412,7 @@ mod tests {
         let nodes: Vec<_> = update.nodes.iter().map(|(_, node)| node).collect();
         let row = nodes
             .iter()
-            .find(|node| node.label() == Some("Baseplate, Part"))
+            .find(|node| node.label() == Some("Ground, Part"))
             .expect("the row is labelled");
         // egui passes "selected" on as toggled.
         assert_eq!(row.toggled(), Some(egui::accesskit::Toggled::True));

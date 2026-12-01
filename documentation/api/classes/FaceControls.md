@@ -172,7 +172,7 @@ If false, the face doesn't blink, look about or move by itself: it shows only it
 FaceControls.LodDistance: number
 ```
 
-Studs from the camera where the face starts costing less: beyond it the face updates 15 times a second without idle motion, beyond twice it only its expressions 4 times a second, and beyond four times it (or out of view) it rests. 0 keeps it whole at any distance.
+Units from the camera where the face starts costing less: beyond it the face updates 15 times a second without idle motion, beyond twice it only its expressions 4 times a second, and beyond four times it (or out of view) it rests. 0 keeps it whole at any distance.
 
 #### ReplicateExpressions
 

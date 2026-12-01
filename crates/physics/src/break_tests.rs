@@ -104,7 +104,7 @@ fn shelf(world: &mut World) -> (InstanceId, InstanceId) {
     (weld(world, wall, shelf, 2500.0), shelf)
 }
 
-/// A crate of `size` dropped onto the shelf from a stud above it.
+/// A crate of `size` dropped onto the shelf from a unit above it.
 fn drop_crate(world: &mut World, size: f32) -> InstanceId {
     part(
         world,

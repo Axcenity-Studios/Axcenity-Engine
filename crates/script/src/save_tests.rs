@@ -20,7 +20,7 @@ fn add(world: &mut World, class: ClassName, parent: InstanceId, name: &str) -> I
     id
 }
 
-/// A crate, a checkpoint "Cave" at (20, 0, 10), and a Hero with a 5-stud
+/// A crate, a checkpoint "Cave" at (20, 0, 10), and a Hero with a 5-unit
 /// Body and a ThirdPersonController.
 fn level() -> (World, InstanceId, InstanceId) {
     let mut world = World::new();

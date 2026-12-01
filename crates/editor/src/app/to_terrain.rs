@@ -1,4 +1,4 @@
-//! Solid Modeling ▸ To Terrain: the selected parts become ground.
+//! Combine ▸ To Terrain: the selected parts become ground.
 //!
 //! The Terrain is a heightfield, so each part becomes the ground under its
 //! top: every sample under it rises to the top of the part there (found by

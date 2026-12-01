@@ -5,7 +5,7 @@
 local MoveRequest = game.ReplicatedStorage.MoveRequest
 local block = workspace.Mover
 
-local SPEED = 12 -- studs per second
+local SPEED = 12 -- units per second
 local EDGE = 18 -- how far from the middle the block may go
 
 local function clamp(x)

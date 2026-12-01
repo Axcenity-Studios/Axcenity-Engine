@@ -161,7 +161,7 @@ pub(super) fn paint_lights(
     }
 }
 
-/// How far out a selected Camera's frustum is drawn, in studs, and an
+/// How far out a selected Camera's frustum is drawn, in units, and an
 /// unselected one's (a stub that shows which way it looks).
 const CAMERA_FRUSTUM_STUDS: f32 = 10.0;
 const CAMERA_STUB_STUDS: f32 = 1.5;
@@ -808,7 +808,7 @@ pub(crate) fn paint_physics(
                 continue;
             };
             painter.circle_filled(dot, 3.0, CONTACT_COLOR);
-            // Half a stud for a resting touch, up to 3 for a hard hit.
+            // Half a unit for a resting touch, up to 3 for a hard hit.
             let length = (0.5 + contact.impulse.sqrt() * 0.1).min(3.0);
             if let Some(line) = screen.line(at, at + v3(contact.normal) * length) {
                 painter.line_segment(line, stroke);

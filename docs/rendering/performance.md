@@ -28,14 +28,14 @@ Each prints its last frame's counts (items drawn, batches, draw calls, triangles
 |---|---|
 | `bench_10000_parts` | 100 × 100 grid of blocks, balls, cylinders and wedges on a floor, drawn twice: an overview with all in view, and from one edge with most out of view (culling is measured against both) |
 | `bench_2000_mesh_parts` | 2,000 copies of the `pbr` sample's textured helmet (about 15,500 triangles each, drawn in five views: three cascades, the prepass and the scene) |
-| `bench_terrain_with_foliage` | A 2,048-stud terrain of 1,025² samples with hills, two layers and 20,000 plants (grass, flowers, bushes, trees) |
+| `bench_terrain_with_foliage` | A 2,048-unit terrain of 1,025² samples with hills, two layers and 20,000 plants (grass, flowers, bushes, trees) |
 | `bench_20_animated_characters` | 20 copies of the `animation` sample's Noodle (about 200 triangles each), each with an Animator, posed every frame |
 | `bench_20_walking_characters` | 20 copies of the `character` sample's walking character (about 76,000 triangles and 8 primitives each), each with an Animator, posed every frame (added in graphics Phase 14) |
 | `bench_500_bullet_holes_in_the_graphics_reference_scene` | the `graphics` sample from (12, 8, 16), drawn without decals, then with 500 bullet holes spawned by `workspace:SpawnDecal` from a grid of raycasts (its cap raised to keep them all); fails if the GPU frame with them is over 16.7 ms (added in Phase 75, see [decals.md](decals.md)) |
 | `bench_build_2000_mesh_parts` (in `scene/tests/bench_mesh_parts.rs`, no GPU) | The same 2,000 helmets, timing only `build_draw_list_posed` with a `TerrainCache` kept across frames, so it runs on machines with no graphics adapter: `cargo test -p axcenity-scene --release --test bench_mesh_parts -- --ignored --nocapture` (added with I8) |
-| `bench_2000_mesh_parts_behind_a_wall` | The 2,000 helmets in view but hidden behind an 80-stud wall the camera stands 40 studs from, then the same view with no helmets (added in graphics Phase 15, for occlusion culling) |
+| `bench_2000_mesh_parts_behind_a_wall` | The 2,000 helmets in view but hidden behind an 80-unit wall the camera stands 40 units from, then the same view with no helmets (added in graphics Phase 15, for occlusion culling) |
 | `bench_scaling_parts` | Grids of still parts at several sizes (`BENCH_SIZES`, 10k, 50k, 100k and 200k unless set) from a street-level camera at one edge, at 320 × 180 so the GPU is out of it: the draw list and every renderer section that costs 0.05 ms or more, with batches, draw calls and casters (performance initiative PI-13; results in `docs/research/performance-initiative/baselines.md`) |
-| `bench_project` | A project of your own: set `AXCENITY_BENCH_PROJECT` to its folder. Drawn from its SpawnLocation at eye height looking ahead, then from an overview 120 studs up and 250 back. Skipped when the variable isn't set. Use it to find what a slow project costs before changing it or the engine (see Planning draws below) |
+| `bench_project` | A project of your own: set `AXCENITY_BENCH_PROJECT` to its folder. Drawn from its SpawnLocation at eye height looking ahead, then from an overview 120 units up and 250 back. Skipped when the variable isn't set. Use it to find what a slow project costs before changing it or the engine (see Planning draws below) |
 
 ## Baseline
 
@@ -85,7 +85,7 @@ Measured at the commit that added culling, against the commit before it, both on
 What it says:
 
 - **The edge view, with most parts out of view, now costs a third of the GPU time** (2.3 ms to 0.8 ms): 9,081 items are culled, and the cascades draw only the casters that reach them. Its CPU time is unchanged.
-- **Shadows were the biggest win everywhere.** Each cascade used to draw every caster. Now it draws only those whose spheres reach its box, which already reaches 500 studs back toward the sun, so casters out of view that shade what's in view still draw.
+- **Shadows were the biggest win everywhere.** Each cascade used to draw every caster. Now it draws only those whose spheres reach its box, which already reaches 500 units back toward the sun, so casters out of view that shade what's in view still draw.
 - **The overview costs more CPU** (about 0.5 to 0.9 ms; `build_draw_list`, which this phase didn't change, also read about 10% higher in those runs, so part of it is noise). Every cascade copies its casters' instance data after the scene's (7,555 copies), and the instance upload grows from 4.6 to 6.9 MB. Planning was made cheaper to pay for most of it: each item's mesh and material keys are worked out once, and items are sorted as indexes instead of by recomputed keys. If a scene with many casters in every cascade shows this cost, drawing each cascade from the scene's instances where a whole batch is inside would avoid the copies.
 - **The terrain scene is still CPU-bound** (13 ms in `ScenePipeline::draw`), even with a third of its draw calls. The time goes to planning and recording its 37,691 items. A foliage cull distance and LOD (Phase 13) are next.
 - **Characters are unchanged**: all 41 items are in view.
@@ -110,8 +110,8 @@ Measured at the commit that added levels of detail, against the commit before it
 
 What it says:
 
-- **The helmets draw a quarter of the triangles** (93.4 M to 23.3 M) and the GPU frame drops by a third (6.4 ms to 4.4 ms). Seen from 200 studs, every copy draws its second simpler copy (a quarter of the helmet's 15,500 triangles). Only the levels drawn are uploaded, so mesh memory drops too.
-- **The terrain scene is no longer CPU-bound.** Plants past their cull distance aren't planned, uploaded or drawn: 35,950 of the 37,691 items are left out (the camera is 900 studs from the middle of a 2,048-stud terrain), so `ScenePipeline::draw` takes 3.7 ms, not 14, and the GPU frame 1.3 ms, not 3 to 4.5. `build_draw_list` (6.2 ms) still builds every plant; culling them in `scene` would save most of that.
+- **The helmets draw a quarter of the triangles** (93.4 M to 23.3 M) and the GPU frame drops by a third (6.4 ms to 4.4 ms). Seen from 200 units, every copy draws its second simpler copy (a quarter of the helmet's 15,500 triangles). Only the levels drawn are uploaded, so mesh memory drops too.
+- **The terrain scene is no longer CPU-bound.** Plants past their cull distance aren't planned, uploaded or drawn: 35,950 of the 37,691 items are left out (the camera is 900 units from the middle of a 2,048-unit terrain), so `ScenePipeline::draw` takes 3.7 ms, not 14, and the GPU frame 1.3 ms, not 3 to 4.5. `build_draw_list` (6.2 ms) still builds every plant; culling them in `scene` would save most of that.
 - **Characters are unchanged**: the noodle's primitives are too small to simplify (under 256 triangles each).
 - **Plain parts cost about 5% more in the scene pass** (0.71 ms to 0.76 ms for the overview): each instance is 4 bytes wider (the fade) and the fragment shader checks the dither. Nothing else changed for them.
 
@@ -238,7 +238,7 @@ Viewport > View Mode in the editor (`editor/src/viewport/view_mode.rs`) shows th
 
 A debug view draws after the frame's own passes, over the finished picture and under the UI, at the output's size, with its own depth target and the camera's view (without TAA's jitter). Each batch is drawn again with its material, posed and swayed as in the scene, reading its corners from the mesh's buffers ("vertex pulling"). See-through items draw as solid. Terrain chunks show their shape and normals with the plain white material, and a material's own surface shader is left out: its maps and values show as the standard material reads them. Sprites and the sky aren't drawn.
 
-The debug views are built only with `render`'s `debug-views` feature, which the editor turns on, and the player too since Phase 71 for its Developer Console's `wireframe` (`Renderer::set_debug_view`). With the feature, mesh buffers can also be read as storage buffers. While the lit view is shown, nothing is kept for the debug views: their pipelines, depth target and uniforms are freed when the mode goes back to Lit.
+The debug views are built only with `render`'s `debug-views` feature, which the editor turns on, and the player too since Phase 71 for its Game Console's `wireframe` (`Renderer::set_debug_view`). With the feature, mesh buffers can also be read as storage buffers. While the lit view is shown, nothing is kept for the debug views: their pipelines, depth target and uniforms are freed when the mode goes back to Lit.
 
 ## Decals (Phase 75)
 
@@ -255,7 +255,7 @@ So 500 projected decals cost about 0.1 ms of GPU time, well inside a 60 frames a
 
 ## A dense painted terrain (`bench_project`)
 
-The first project measured with `bench_project` was a 960 × 1,260-stud terrain with 8,339 models painted as foliage (grass, ferns, pebbles, bushes and 10-stud clumps of trees from a model pack, 20 to 550 triangles each) and 600 MeshParts (trees, boulders and a store), on the machine above (AMD Radeon RX 9070 XT, Vulkan), release build, 1280 × 720 on High. Times are milliseconds; the GPU frame was 2.8 to 3.0 ms throughout, so every number that mattered was CPU time.
+The first project measured with `bench_project` was a 960 × 1,260-unit terrain with 8,339 models painted as foliage (grass, ferns, pebbles, bushes and 10-unit clumps of trees from a model pack, 20 to 550 triangles each) and 600 MeshParts (trees, boulders and a store), on the machine above (AMD Radeon RX 9070 XT, Vulkan), release build, 1280 × 720 on High. Times are milliseconds; the GPU frame was 2.8 to 3.0 ms throughout, so every number that mattered was CPU time.
 
 | | At the spawn, before | At the spawn, after | Overview, before | Overview, after |
 |---|---|---|---|---|
@@ -266,9 +266,9 @@ The first project measured with `bench_project` was a 960 × 1,260-stud terrain 
 
 What it said, and what changed:
 
-- **Painted models had no cull distance.** Built-in plants are left out past a distance by their kind, but a model painted from the Assets panel was drawn everywhere, so 8,339 of them became 17,600 draw items a frame across the whole terrain, ferns a third of a stud tall included. Now a painted model's cull distance comes from its size as placed, 120 studs per stud of its largest extent from 60 to 1,500 (`scene::foliage::model_cull_distance`, the built-in plants' rate), and `scene` skips a plant or model past it before building its items, looking each model up once per frame rather than once per instance (`docs/terrain.md`).
+- **Painted models had no cull distance.** Built-in plants are left out past a distance by their kind, but a model painted from the Assets panel was drawn everywhere, so 8,339 of them became 17,600 draw items a frame across the whole terrain, ferns a third of a unit tall included. Now a painted model's cull distance comes from its size as placed, 120 units per unit of its largest extent from 60 to 1,500 (`scene::foliage::model_cull_distance`, the built-in plants' rate), and `scene` skips a plant or model past it before building its items, looking each model up once per frame rather than once per instance (`docs/terrain.md`).
 - **Planning cost 11 to 15 ms of the 19.5**, timed inside `plan_draws`: 2 to 3 ms working out each draw's `MaterialKey` (330 bytes of texture keys and map settings), 2 to 5 ms sorting 22,000 indexes by comparing those keys and re-deriving each item's shader key per comparison, and 6 to 7 ms in the loop, where `instance_raw` converted six sRGB channels with `powf` per item. `upload_new` worked out every `MaterialKey` a second time. Now `ScenePipeline::draw` works the keys out once per draw and hands them to both; `plan_draws` sorts by a small `SortKey` (mesh, the material's index among the frame's distinct keys, with the plain material at index 0 without a lookup, shader, sidedness, shadow) and batches by it; and `LinearColors` keeps the last base and glow colors converted, since a batch's items share them.
-- **What's left is the count.** 16,000 items still reach the renderer from the spawn, which stands in a forest: clumps of trees are drawn to 1,200 studs, as their size says, and each is three to nine draw items. The next savings there are fewer primitives per painted model (one material per clump) and coarser levels of detail, which are the project's to make, or combining a terrain's painted instances of one model into one draw item each (the renderer already batches them into one instanced draw).
+- **What's left is the count.** 16,000 items still reach the renderer from the spawn, which stands in a forest: clumps of trees are drawn to 1,200 units, as their size says, and each is three to nine draw items. The next savings there are fewer primitives per painted model (one material per clump) and coarser levels of detail, which are the project's to make, or combining a terrain's painted instances of one model into one draw item each (the renderer already batches them into one instanced draw).
 - **The texture budget was full for another reason.** The project's `realistic/` models embed 2048² textures (21) and three 4096² ones, 540 MB with mips of the 1,012 MB on the GPU, so High's 1,024 MB budget had shrunk one. Nothing in the frame times came from that (the budget check costs 0.2 ms and nothing was replaced), but it's the first thing to downsize in such a pack.
 - **Debug builds pay more.** `scene`, `physics` and `terrain` are among the crates `[profile.dev.package]` optimizes, since the debug editor spends each frame in them (`build_draw_list` 13.4 ms unoptimized, 6.8 ms optimized, on this project). The engine's other crates stay unoptimized, so measure in release before blaming a project.
 
@@ -292,7 +292,7 @@ In a debug build the same frame is 8.5 ms and the box 0.5 to 1.4 ms.
 
 ## A painted forest (`shoot_project`)
 
-A 600-stud forest with 30,296 painted models (a project called Abandoned Farmhouse, all models in `.glb` packs with 4K embedded textures) was a slideshow: each of its 36,000 items was listed again and walked through the renderer every frame though only 5,700 were on screen. Pictures and timings come from `shoot_project` (`player/src/bench_tests.rs`), which draws named cameras and saves a PNG of each; `bake_project_probes`, beside it, bakes a project's light probe volumes without the editor:
+A 600-unit forest with 30,296 painted models (a project called Abandoned Farmhouse, all models in `.glb` packs with 4K embedded textures) was a slideshow: each of its 36,000 items was listed again and walked through the renderer every frame though only 5,700 were on screen. Pictures and timings come from `shoot_project` (`player/src/bench_tests.rs`), which draws named cameras and saves a PNG of each; `bake_project_probes`, beside it, bakes a project's light probe volumes without the editor:
 
 ```text
 AXCENITY_BENCH_PROJECT=<folder> AXCENITY_SHOT_DIR=<folder> AXCENITY_SHOT_VIEWS='front:2.7,4.3,63:-0.6,11.5,0' \
@@ -309,7 +309,7 @@ AXCENITY_BENCH_PROJECT=<folder> AXCENITY_SHOT_DIR=<folder> AXCENITY_SHOT_VIEWS='
 
 At 2560 × 1440 on Ultra, the GPU's frame was 40.1 ms before distance bands and is 29.0 ms now, and the CPU is 36 ms (it draws twice the items, and a fourth shadow cascade).
 
-- **`DrawList::chunks` (`ItemChunk`)**: `scene` builds a terrain's foliage once (`foliage::PaintedFoliage`), in 48-stud squares with short-reach plants apart from trees, and hands the list `Arc`s of them. It's rebuilt only when the terrain or a painted model changes.
+- **`DrawList::chunks` (`ItemChunk`)**: `scene` builds a terrain's foliage once (`foliage::PaintedFoliage`), in 48-unit squares with short-reach plants apart from trees, and hands the list `Arc`s of them. It's rebuilt only when the terrain or a painted model changes.
 - **`Reach` (`renderer/culling.rs`)**: every view the frame draws (the camera, the sun's cascades and the lamps' shadow views). `LodStates::resolve` passes over a group that touches none of them, or that's past its farthest cull distance, before any per-item work; a kept group's items are checked one by one. A frozen view keeps everything.
 - **`upload_new`** looks up each mesh and each set of textures once per frame, by address, rather than once per draw.
 - **Real-time GI in the editor.** The editor was at 2 frames a second with Ultra and `realtime_gi` on: 434 of each 474 ms went to tracing probes (12 whole draws of a 36,000-item scene each frame, on one CPU thread, at 16² so the GPU had little to do). `light_state` saw the sky picture finish loading as the light changing, so all 1,472 probes were traced after every open, about six minutes. See Real-time GI in [sky.md](sky.md) for what a heavy scene does now.
@@ -413,7 +413,7 @@ Cloud container (4 vCPU Xeon at 2.1 GHz, release build), times in milliseconds. 
 
 ## Small dense patches (biome test projects)
 
-Nine 72 × 72-stud projects, about 35,000 painted models each (pebbles, litter, grass tufts) and two trees of 0.7 to 1 million triangles. Measured with `shoot_project` at 2560 × 1440, on the machine above (AMD Radeon RX 9070 XT, Vulkan), release build. The cells are the range over five of the projects and two cameras. Times are milliseconds; two runs of one view can differ by about 1.5 ms of GPU.
+Nine 72 × 72-unit projects, about 35,000 painted models each (pebbles, litter, grass tufts) and two trees of 0.7 to 1 million triangles. Measured with `shoot_project` at 2560 × 1440, on the machine above (AMD Radeon RX 9070 XT, Vulkan), release build. The cells are the range over five of the projects and two cameras. Times are milliseconds; two runs of one view can differ by about 1.5 ms of GPU.
 
 | Ultra | Before | After |
 |---|---|---|
@@ -430,7 +430,7 @@ At High, after these changes, the GPU frame is 10.0 to 15.9.
 
 ## Temperate Dry Patch at Ultra, 2560 × 1440 (2026-11-11)
 
-The owner's primary benchmark: a 72 × 72-stud biome patch (see Small dense patches above) on the desktop above (Ryzen 9 9950X3D, RX 9070 XT, Vulkan), release builds, pinned to the V-cache CCD.
+The owner's primary benchmark: a 72 × 72-unit biome patch (see Small dense patches above) on the desktop above (Ryzen 9 9950X3D, RX 9070 XT, Vulkan), release builds, pinned to the V-cache CCD.
 
 **The player** (`axcenity-bench-check`'s `dry-patch-ultra-1440p`: `--size 2560x1440 --quality Ultra`, vertical sync off, 400 frames from the project's demo camera): **frame median 11.3–11.5 ms (about 88 FPS), 1% low 72–75 FPS, GPU-bound**: the GPU's frame is 11.3 ms of it. Game logic is under 0.3 ms (Draw list 0.1 ms); the CPU's drawing work (`Render`) is 4.8 ms and the rest is Present wait. GPU passes: shadows 3.8 ms, depth prepass 1.6, ambient occlusion 0.2, scene 5.6, post-processing 0.1. So the 20–30% CPU and 70% GPU utilization the owner saw with vertical sync on is a GPU-bound frame waiting on the display, not idle headroom on the CPU's side.
 
@@ -472,7 +472,7 @@ What it says:
 | Oak bark | under 1% | 2.4% |
 | Shrubs, rocks, thistles and the rest | the remainder | the remainder |
 
-So the bright bands in the overdraw view are grass seen at a low angle, 6 to 12 layers where each grass model covers anything and 40 to 50 where they all overlap along the horizon. The canopy is a small share. What a grass layer costs is its corners and the depth tests (the alpha sample of the depth fill and the prepass), not lighting; leaving all painted foliage out saved 1.7–2.9 ms of GPU, a third of it their shadows. Fewer layers there means fewer tufts far away (density by distance). That was built and measured as a graphics setting (small painted plants thinning out past 35% of their cull distance) and dropped: on all three projects the GPU frame moved by −0.12 to +0.05 ms, since a grass tuft's cull distance (about 290 studs) puts its thinning far beyond the grass that costs. The code and numbers are on the branch `claude/project-thread-92jjy2-grass`.
+So the bright bands in the overdraw view are grass seen at a low angle, 6 to 12 layers where each grass model covers anything and 40 to 50 where they all overlap along the horizon. The canopy is a small share. What a grass layer costs is its corners and the depth tests (the alpha sample of the depth fill and the prepass), not lighting; leaving all painted foliage out saved 1.7–2.9 ms of GPU, a third of it their shadows. Fewer layers there means fewer tufts far away (density by distance). That was built and measured as a graphics setting (small painted plants thinning out past 35% of their cull distance) and dropped: on all three projects the GPU frame moved by −0.12 to +0.05 ms, since a grass tuft's cull distance (about 290 units) puts its thinning far beyond the grass that costs. The code and numbers are on the branch `claude/project-thread-92jjy2-grass`.
 
 ### Shadows on the patch, cascade by cascade
 
@@ -491,7 +491,7 @@ What was checked and left as it is:
 
 - **The implementation does what it should.** Casters are culled per cascade by their spheres against each cascade's box, the far two cascades take turns past 12,000 casters, painted foliage casts only to 35% of its cull distance, cut-outs cast from their depth-only pipeline (no alpha test, so no fragment shader in the shadow pass), and a cascade is snapped to texels. Nothing is drawn twice or for nothing.
 - **Big meshes cut into spatial clusters** (tried, not kept). Cutting every primitive over 65,536 triangles into pieces of at most 32,768 by where its triangles are, so each cascade and the camera cull pieces instead of whole trees, took the first cascade from 2.35 to 1.76 M triangles and the shadow pass from 3.58 to 3.37 ms, but the scene pass got 0.15–0.5 ms slower (2,427 to 2,799 draw calls; the pieces share one distance band, so they lose the sort's near-first order) and the frame didn't get faster (10.81 ms against 10.79–10.88). It would pay for one huge mesh seen partly; the oaks are seen whole.
-- **Shadow-specific LOD** was tried before (Small dense patches, above) and rejected for changing how the trees shade themselves. A tree's simplified copy may move its surface up to 2% and 5% of its size, which at the near cascades' texel size (under 0.05 studs) is visible.
+- **Shadow-specific LOD** was tried before (Small dense patches, above) and rejected for changing how the trees shade themselves. A tree's simplified copy may move its surface up to 2% and 5% of its size, which at the near cascades' texel size (under 0.05 units) is visible.
 - **Caching cascades between frames** isn't worth it here: every plant sways, so its shadow moves every frame, and a moving camera moves the cascades. A scene with no wind and a still camera could keep them; no game benchmark is like that.
 - **Lowering Ultra** (fewer or smaller maps) is the one big saving (2.7 ms) and it's a quality choice, which the High preset already offers.
 
@@ -590,7 +590,7 @@ About 3 µs of GPU time and 5 µs of the frame's thread a plant. A stand-alone p
 
 1. **Bundles**: bent copies are geometries of shared BLASes, bent where they stand in the world, and a hit's item is its instance's first slot plus the geometry hit. Acceleration structures 12.8 → 2.5 ms; Render 33.8 → 24.0.
 2. **One buffer, one dispatch a mesh.** The frame's thread was still at 23.5 ms in the renderer's draw: 8.5 preparing the ray scene (a uniform written and a bind group set for each plant), 6.2 in `finish` (4,100 dispatches), 1.5 in `submit`. With every copy bent into one buffer by one dispatch a mesh (about 60): 3.2, 3.7 and 1.2 of 14.1.
-3. **By the square, and only what shows.** Rays traced slower against one BLAS a kind than against a BLAS a plant (ambient occlusion 3.8 → 5.0, ray traced shadows 5.4 → 6.8). Bundling by squares of the ground brought most of it back (16 bundles: 4.39 and 6.44; 100: 4.13 and 5.92; 280: 4.00 and 5.59, with the builds at 2.8, 3.2 and 3.6); `PREFER_FAST_TRACE` bundles traced as before but built 1.7 ms slower, no better in sum. Leaving out plants the wind moves less than a pixel bends 3,030 instead of 4,118 here (and reaches farther, to 345 studs, the budget no longer full): the GPU frame 24.5 → 23.8.
+3. **By the square, and only what shows.** Rays traced slower against one BLAS a kind than against a BLAS a plant (ambient occlusion 3.8 → 5.0, ray traced shadows 5.4 → 6.8). Bundling by squares of the ground brought most of it back (16 bundles: 4.39 and 6.44; 100: 4.13 and 5.92; 280: 4.00 and 5.59, with the builds at 2.8, 3.2 and 3.6); `PREFER_FAST_TRACE` bundles traced as before but built 1.7 ms slower, no better in sum. Leaving out plants the wind moves less than a pixel bends 3,030 instead of 4,118 here (and reaches farther, to 345 units, the budget no longer full): the GPU frame 24.5 → 23.8.
 
 | 1996 × 998, the editor's settings | Before | After |
 |---|---|---|
@@ -729,7 +729,7 @@ The clusters took what was per material out of the walk. What is left is mostly 
 
 | Reader | Uses the traced result |
 |---|---|
-| Solid surfaces the prepass drew (`sun_visibility`) | Within 85% of the reach, blending into the cascades to the reach (here the reach is the shadow distance, 300 studs, so the far band always reads them) |
+| Solid surfaces the prepass drew (`sun_visibility`) | Within 85% of the reach, blending into the cascades to the reach (here the reach is the shadow distance, 300 units, so the far band always reads them) |
 | Leaves and thin cloth lit from behind (`through_thin` → `soft_sun_visibility`) | Never: always the cascades |
 | See-through surfaces and water | Never (not in the prepass) |
 | Volumetric fog's cells | Where a cell was traced and near; the cascades past that |
@@ -861,7 +861,7 @@ The debug editor at its start camera and default window: 26.7 at the start of th
 
 ## Overgrown Street with ray tracing: still groups, distances and cascades (2026-11-27)
 
-The owner's editor ran Overgrown Street at 16 to 18 frames a second with every ray traced effect on (Ultra, TAA, real-time GI, ray traced shadows, ambient occlusion and reflections at High) in his 1996 × 703 viewport. The release player at the same settings and size was 19 frames a second, so it was the scene, not the editor: about 113,000 items within the ray tracing distance (98,000 of them under 256 triangles), each a TLAS instance, cost 14.5 ms of the ray scene's work, 6.3 ms of wgpu's submit and 3.8 ms of its encoding a frame; on the GPU ray traced shadows took 16.5 ms and the shadow maps 11.3 more. What changed ([ray-tracing.md](ray-tracing.md)): small still items grouped into BLASes by the square of ground (one instance a group), swaying plants bent only within 32 studs, the ray scene's item loop and the groups' fingerprints on the renderer's threads, the nearest cascades left out where traced shadows are used whole, and (the owner's choice) small plants' traced shadows to 55 studs and cut-outs' holes to 60.
+The owner's editor ran Overgrown Street at 16 to 18 frames a second with every ray traced effect on (Ultra, TAA, real-time GI, ray traced shadows, ambient occlusion and reflections at High) in his 1996 × 703 viewport. The release player at the same settings and size was 19 frames a second, so it was the scene, not the editor: about 113,000 items within the ray tracing distance (98,000 of them under 256 triangles), each a TLAS instance, cost 14.5 ms of the ray scene's work, 6.3 ms of wgpu's submit and 3.8 ms of its encoding a frame; on the GPU ray traced shadows took 16.5 ms and the shadow maps 11.3 more. What changed ([ray-tracing.md](ray-tracing.md)): small still items grouped into BLASes by the square of ground (one instance a group), swaying plants bent only within 32 units, the ray scene's item loop and the groups' fingerprints on the renderer's threads, the nearest cascades left out where traced shadows are used whole, and (the owner's choice) small plants' traced shadows to 55 units and cut-outs' holes to 60.
 
 Release player, `--bench 300` at 1996 × 703 with the owner's graphics (`ray_tracing` on), pinned to the V-cache cores, the old rules by the switches (`AXCENITY_NO_RAY_GROUPS=1 AXCENITY_NO_RAY_REACHES=1 AXCENITY_NO_CASCADE_SKIP=1`) and the new ones alternating, two rounds each (they agreed within 0.7 ms):
 
@@ -996,7 +996,7 @@ The container is 5 to 9 times slower than the desktop and varies about 5% betwee
 
 Request R6 put 100,000 still parts (`stress parts high`) at 33 frames a second on the desktop at 1440p: the frame's thread took 27.1 ms (the draw list 17.4, the renderer 9.3) against a GPU frame of 5.3 ms. The kept items were still copied into every frame's list (about 0.5 µs a part with nothing changing), and the renderer worked out each one's level of detail, material and upload needs again.
 
-Now a part whose items haven't changed for 30 frames (`SETTLE_FRAMES`) joins the group of its 32-stud square of space (`scene/src/still_groups.rs`), and each group goes into the list as one `ItemChunk` (`DrawList::chunks`), the same shared `Arc` from frame to frame, so a frame copies none of its items and the renderer's `Cluster` keeps what never changes about them, as for painted plants. A member isn't looked at again until something says it may have changed: the World's revision log names it (`World::revised_since`; when the log can't say, every member is checked as the cache checks anything), the tree walk finds its entry out of date or gone, streaming hides it, or it is blended between physics steps or posed. It then leaves its group, which is made again without it, and draws as its own items until it settles again. Another World, other Assets or a glow change empty every group. Only parts that read nothing from other Instances join (no SurfaceAppearance or light children, not a Decal, not carried by a Tool), and never water, terrain or skinned items. A group's items are in tree order and groups in the order of their squares, so a frame is the same whatever order parts joined in.
+Now a part whose items haven't changed for 30 frames (`SETTLE_FRAMES`) joins the group of its 32-unit square of space (`scene/src/still_groups.rs`), and each group goes into the list as one `ItemChunk` (`DrawList::chunks`), the same shared `Arc` from frame to frame, so a frame copies none of its items and the renderer's `Cluster` keeps what never changes about them, as for painted plants. A member isn't looked at again until something says it may have changed: the World's revision log names it (`World::revised_since`; when the log can't say, every member is checked as the cache checks anything), the tree walk finds its entry out of date or gone, streaming hides it, or it is blended between physics steps or posed. It then leaves its group, which is made again without it, and draws as its own items until it settles again. Another World, other Assets or a glow change empty every group. Only parts that read nothing from other Instances join (no SurfaceAppearance or light children, not a Decal, not carried by a Tool), and never water, terrain or skinned items. A group's items are in tree order and groups in the order of their squares, so a frame is the same whatever order parts joined in.
 
 - **Motion vectors**: a part leaving a group moves from where the group drew it (`History::note_groups` remembers the items of last frame's groups that are gone).
 - **The renderer forgets** a group's `Cluster` as soon as no list holds its items (checked every frame), so a group made again doesn't keep the old one for 60 frames.

@@ -17,7 +17,7 @@ use crate::rig::{
 
 const HEIGHT: f32 = 5.0;
 
-/// The template fitted 5 studs tall, and a body round it.
+/// The template fitted 5 units tall, and a body round it.
 pub(crate) fn humanoid() -> (Armature, EditMesh) {
     let arm = Armature::humanoid(Vec3::new(-2.6, 0.0, -0.5), Vec3::new(2.6, HEIGHT, 0.5));
     let body = arm.stand_in_body(HEIGHT / 90.0).unwrap();

@@ -1,5 +1,5 @@
 //! Conform to Terrain and Blend into Terrain (procedural worlds PW5, in
-//! the ribbon's Solid Modeling group): the selected parts and models set
+//! the ribbon's Combine group): the selected parts and models set
 //! on the ground, or the ground levelled under them. One undo step each.
 
 use std::sync::Arc;
@@ -10,7 +10,7 @@ use axcenity_render::glam::Vec2;
 
 use super::*;
 
-/// Studs around a footprint over which Blend into Terrain fades out.
+/// Units around a footprint over which Blend into Terrain fades out.
 pub(super) const BLEND_FALLOFF: f32 = 6.0;
 
 impl EditorApp {
@@ -107,7 +107,7 @@ impl EditorApp {
 
     /// Blend into Terrain: the ground under each selected part or model
     /// levelled to its bottom and painted with the Terrain Studio's Paint
-    /// layer, fading out over [`BLEND_FALLOFF`] studs around.
+    /// layer, fading out over [`BLEND_FALLOFF`] units around.
     pub(super) fn blend_into_terrain(&mut self) {
         let groups = self.terrain_groups();
         let terrains = self.terrains();

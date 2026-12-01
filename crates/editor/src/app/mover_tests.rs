@@ -17,7 +17,7 @@ fn v(x: f32, y: f32, z: f32) -> Value {
     Value::Vector3(Vector3::new(x, y, z))
 }
 
-/// Two blocks 6 studs apart and a pick on the facing side of each.
+/// Two blocks 6 units apart and a pick on the facing side of each.
 fn two_blocks(app: &mut EditorApp) -> (SurfacePick, SurfacePick) {
     let a = inserted(app, Insertable::Part(PartType::Block), None);
     let b = inserted(app, Insertable::Part(PartType::Block), None);

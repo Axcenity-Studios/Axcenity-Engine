@@ -285,13 +285,13 @@ pub struct WaterFile {
     /// sRGB, 0 to 1: the color deep water shows.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub deep_color: Option<[f32; 3]>,
-    /// Studs of water before only about a third of what's under shows.
+    /// Units of water before only about a third of what's under shows.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub clarity: Option<f32>,
-    /// How high the biggest wave rises, in studs.
+    /// How high the biggest wave rises, in units.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub wave_height: Option<f32>,
-    /// How long the biggest wave is, crest to crest, in studs.
+    /// How long the biggest wave is, crest to crest, in units.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub wave_length: Option<f32>,
     /// 1 rolls at the speed of real waves of that length, 0 stills them.
@@ -303,11 +303,11 @@ pub struct WaterFile {
     /// 0 to 1: how much the waves differ from place to place.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub wave_variation: Option<f32>,
-    /// Studs of depth the foam reaches from where the water meets
+    /// Units of depth the foam reaches from where the water meets
     /// something; 0 is none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub foam: Option<f32>,
-    /// How far the waves bend what's under, in studs.
+    /// How far the waves bend what's under, in units.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub refraction: Option<f32>,
 }

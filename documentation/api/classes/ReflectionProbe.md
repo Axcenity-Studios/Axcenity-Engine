@@ -28,5 +28,5 @@ The bake the editor saved for it (Lighting > Bake Probes), such as "assets/probe
 ReflectionProbe.BlendDistance: number
 ```
 
-How far inside the part's faces, in studs, its reflection fades in from what's around it.
+How far inside the part's faces, in units, its reflection fades in from what's around it.
 

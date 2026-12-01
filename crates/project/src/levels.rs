@@ -81,10 +81,10 @@ pub fn write_level(world: &World) -> String {
     write_workspace_only(world)
 }
 
-/// The text of a new level: the Baseplate template's Workspace, a grey
-/// baseplate to build on.
+/// The text of a new level: the Ground template's Workspace, a grey
+/// ground plate to build on.
 pub fn new_level_text() -> String {
-    let world = parse_world(crate::templates::BASEPLATE_WORLD).expect("the template loads");
+    let world = parse_world(crate::templates::GROUND_WORLD).expect("the template loads");
     write_level(&world)
 }
 

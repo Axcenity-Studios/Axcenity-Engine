@@ -65,7 +65,7 @@ impl HandleDrag {
     }
 
     /// Where the handle goes for `ray`, its move from the start snapped to
-    /// `step` studs.
+    /// `step` units.
     fn dragged_to(&self, ray: Ray, step: Option<f32>) -> Option<Vec3> {
         let offset = self.meet(ray)? - self.grab;
         let snap = |v: f32| match step {
@@ -251,7 +251,7 @@ mod tests {
             origin: Vec3::new(x, y, 10.0),
             direction: Vec3::new(0.0, 0.0, -1.0),
         };
-        // Grabbed half a stud right of its middle: it doesn't jump there.
+        // Grabbed half a unit right of its middle: it doesn't jump there.
         drag.grab = drag.meet(ray(0.5, 1.0)).unwrap();
         assert_eq!(
             drag.dragged_to(ray(2.5, 4.0), None),

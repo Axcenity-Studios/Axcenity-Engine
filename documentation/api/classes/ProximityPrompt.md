@@ -61,7 +61,7 @@ end)
 ProximityPrompt.MaxActivationDistance: number
 ```
 
-Studs from the middle of the player character (or the camera, with no character) it shows within.
+Units from the middle of the player character (or the camera, with no character) it shows within.
 
 #### RequiresLineOfSight
 

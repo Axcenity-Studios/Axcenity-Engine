@@ -40,7 +40,7 @@ use axcenity_terrain::{CHUNK_CELLS, Placement};
 use crate::draw_list::image_texture;
 use crate::streaming::Streaming;
 
-/// Chunks nearer the camera than this many studs are drawn at full detail;
+/// Chunks nearer the camera than this many units are drawn at full detail;
 /// each doubling of the distance past it halves the detail.
 pub const DEFAULT_DETAIL_DISTANCE: f32 = 160.0;
 
@@ -258,7 +258,7 @@ impl TerrainCache {
     }
 
     /// Draws `data` in place of the Terrain `id`'s own (or its own again
-    /// for `None`), at `size` studs if given, without changing the world:
+    /// for `None`), at `size` units if given, without changing the world:
     /// for previews.
     pub fn set_override(
         &mut self,
@@ -848,7 +848,7 @@ impl TextureSource for WeightTexture {
 }
 
 /// Where `ray` first hits a Workspace Terrain: the Terrain, how far along
-/// the ray (studs), and which way the ground faces there.
+/// the ray (units), and which way the ground faces there.
 pub fn terrain_hit(
     world: &World,
     origin: Vec3,
@@ -978,7 +978,7 @@ mod tests {
         let (world, _) = world_with_terrain();
         let mut cache = TerrainCache::new();
         let mut items = Vec::new();
-        // Low over one corner of the 512-stud terrain.
+        // Low over one corner of the 512-unit terrain.
         cache.draw_all(
             &world,
             &Assets::default(),
@@ -1086,7 +1086,7 @@ mod tests {
         cache.detail_distance = 40.0;
         let assets = Assets::default();
         let mut levels_seen = HashSet::new();
-        // Low over the 512-stud terrain from one corner to the other: the
+        // Low over the 512-unit terrain from one corner to the other: the
         // chunks change level as the camera passes.
         for step in 0..=40 {
             let along = -300.0 + step as f32 * 15.0;
@@ -1217,7 +1217,7 @@ mod tests {
         let water = water_items(&items);
         assert_eq!(water.len(), 1);
         assert_eq!(water[0].material.water.unwrap().wave_height, 1.5);
-        // 32 cells of 2 studs, from x = z = -256 + 64; its top at the level.
+        // 32 cells of 2 units, from x = z = -256 + 64; its top at the level.
         let (scale, _, middle) = water[0].transform.to_scale_rotation_translation();
         assert_eq!(scale, Vec3::new(64.0, 1.0, 64.0));
         assert_eq!(middle, Vec3::new(-160.0, ground - 4.5, -160.0));
@@ -1251,7 +1251,7 @@ mod tests {
             let data = world.terrain(terrain).unwrap();
             -32.0 + data.height(48, 48) * 128.0
         };
-        // Four cells in chunk (1, 1), 3 studs over the ground, and one in
+        // Four cells in chunk (1, 1), 3 units over the ground, and one in
         // chunk (0, 0) far under it.
         let level = (ground + 3.0 + 32.0) / 128.0;
         let data = world.terrain_mut(terrain).unwrap();
@@ -1324,7 +1324,7 @@ mod tests {
             let data = world.terrain(terrain).unwrap();
             -32.0 + data.height(48, 48) * 128.0
         };
-        // Three cells 3 studs over the ground and one 1 stud over it.
+        // Three cells 3 units over the ground and one 1 unit over it.
         let height_of = |y: f32| (y + 32.0) / 128.0;
         let data = world.terrain_mut(terrain).unwrap();
         let all = data.bounds();
