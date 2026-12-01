@@ -61,7 +61,7 @@ sequenceDiagram
 
 ## Performance
 
-**Measured** (M7, cloud container, S10k with 8 loopback players): snapshot 14.4 MB JSON → 1.02 MB postcard (players can now join S10k at all: the 5 MiB reliable channel dropped them); network send 45.2 → 5.06 ms; server frame 57.4 → 14.9 ms; 10,324 → 5,464 bytes per frame. 92% of the old send was `MotionSender::frame` re-reading 10,000 parts by name per player; it now re-reads a part only when its `motion_revision` moved. See [Optimization log](../Performance/Optimization-Log.md#m7-replication-wire). Since EA07-14 a reliable message that doesn't fit the channel waits in a per-connection backlog and big `Update`s go in 1 MiB parts, so a burst of script changes no longer drops players; a join snapshot over 5 MiB still can't be sent and refuses the player with a reason.
+**Measured** (M7, cloud container, S10k with 8 loopback players): snapshot 14.4 MB JSON → 1.02 MB postcard (players can now join S10k at all: the 5 MiB reliable channel dropped them); network send 45.2 → 5.06 ms; server frame 57.4 → 14.9 ms; 10,324 → 5,464 bytes per frame. 92% of the old send was `MotionSender::frame` re-reading 10,000 parts by name per player; it now re-reads a part only when its `motion_revision` moved. See [Optimization log](../Performance/Optimization-Log.md#m7-replication-wire). Since EA07-14 a reliable message that doesn't fit the channel waits in a per-connection backlog and big `Update`s go in 1 MiB parts, so a burst of script changes no longer drops players; a join snapshot over 1 MiB goes as `SnapshotPart`s the device applies together with the `Snapshot` (protocol 19), and only one over 48 MiB refuses the player with a reason.
 
 ## Configuration
 
