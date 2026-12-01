@@ -1536,6 +1536,117 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
         ],
     },
     ValueType {
+        class: "ShieldService",
+        doc: "The game's side of Axcenity Shield, its multiplayer protection, from `game:GetService(\"ShieldService\")` in a Script (a ClientScript gets an error: a player's device is never trusted with it). Exceptions let a player do more for a while without being flagged; orders warn, restrict, kick or ban through the same safeguards as the game's enforcement ladder (a ban needs a proved identity, a ban for good needs sure evidence from two rules, the cap on actions a minute, a dry run), and each is kept as evidence, decided by `script`. Nothing here lowers protection: turning Shield off, changing evidence and lifting bans stay with the game's `shield.json` and the server's console. Calls are carried out at the end of the frame; a call Shield refuses (such as a restriction longer than a day) is a warning in the server's log.",
+        fields: &[
+            Field {
+                name: "PlayerFlagged",
+                ty: "Signal",
+                doc: "Fires when the server caught what a player's device sent breaking a rule: `function(player, reason, rule) ... end`, `rule` being the Shield rule's name, such as `\"net.rate.remote\"`. `Players.PlayerFlagged` fires too, without the rule.",
+            },
+            Field {
+                name: "ActionTaken",
+                ty: "Signal",
+                doc: "Fires when Shield warned, restricted, kicked or banned a player: `function(player, action, reason, decidedBy) ... end`, `action` being `\"warn\"`, `\"restrict\"`, `\"kick\"` or `\"ban\"` and `decidedBy` the ladder's step (such as `\"enforcement.steps[0]\"`) or `\"script\"`. Nothing fires in a dry run or past the cap.",
+            },
+        ],
+        operators: &[],
+        methods: &[
+            Function {
+                name: "AllowMovement",
+                doc: "Lets `player`'s character do more than its controller's limits for `seconds` (a jetpack, a dash, a ghost power): `limits` is a table of `Speed` (units a second), `Fly` and `ThroughWalls`, such as `{ Speed = 40, Fly = true }`. Kept as evidence; it never counts against them. The host's own player is never checked, so it needs none.",
+                params: &[
+                    ("player", "Player"),
+                    (
+                        "limits",
+                        "{ Speed: number?, Fly: boolean?, ThroughWalls: boolean? }",
+                    ),
+                    ("seconds", "number"),
+                ],
+                returns: "()",
+            },
+            Function {
+                name: "ExpectTeleport",
+                doc: "Lets `player`'s character go further than a teleport once within `seconds` (5 if left out, at most 60): call it when the game teleports them on their device.",
+                params: &[("player", "Player"), ("seconds", "number?")],
+                returns: "()",
+            },
+            Function {
+                name: "AllowGain",
+                doc: "Lets `player`'s balance in `currency` grow by `amount` beyond the policy's ledger rate within `seconds` (5 if left out): a purchase or a reward given at once. The currency must be one the game's `shield.json` ledger names.",
+                params: &[
+                    ("player", "Player"),
+                    ("currency", "string"),
+                    ("amount", "number"),
+                    ("seconds", "number?"),
+                ],
+                returns: "()",
+            },
+            Function {
+                name: "ValidateHit",
+                doc: "Whether a hit `shooter` claims on `target` (a part) at `hitPosition` stands: judged against where the target was as the shooter's device showed it, and within `maxRange` of their character if given. It pauses the script until the end of the frame. A refused hit flags the shooter and is kept as evidence.",
+                params: &[
+                    ("shooter", "Player"),
+                    ("target", "BasePart"),
+                    ("hitPosition", "Vector3"),
+                    ("maxRange", "number?"),
+                ],
+                returns: "boolean",
+            },
+            Function {
+                name: "Warn",
+                doc: "Shows `message` (1 to 200 characters on one line) in `player`'s chat, as Shield.",
+                params: &[("player", "Player"), ("message", "string")],
+                returns: "()",
+            },
+            Function {
+                name: "Restrict",
+                doc: "Refuses what `player`'s device sends in `category`, `\"Movement\"` (their character is held where the server has it) or `\"Network\"` (their NetworkEvents and NetworkFunctions), for `seconds` (1 to 86400), for `reason`.",
+                params: &[
+                    ("player", "Player"),
+                    ("category", "string"),
+                    ("seconds", "number"),
+                    ("reason", "string"),
+                ],
+                returns: "()",
+            },
+            Function {
+                name: "Kick",
+                doc: "Takes `player` out of the game, telling them `reason` (1 to 500 characters), and keeps it as evidence. Unlike `Player:Kick`, it counts toward the policy's cap on actions a minute.",
+                params: &[("player", "Player"), ("reason", "string")],
+                returns: "()",
+            },
+            Function {
+                name: "Ban",
+                doc: "Bans `player` for `days` (at most 3650), or for good if left out, for `reason`, and takes them out. A player nothing proved (no key or Steam) is kicked instead, and a ban for good needs High-confidence evidence from two rules in the flag window, or it's a kick too: the same safeguards as the policy's ladder. The ban is kept in the server's ban file; only its console lifts it.",
+                params: &[
+                    ("player", "Player"),
+                    ("reason", "string"),
+                    ("days", "number?"),
+                ],
+                returns: "()",
+            },
+            Function {
+                name: "GetRiskScore",
+                doc: "`player`'s risk score: their flags weighted by severity and confidence, fading by half every 5 minutes; 0 for none. As the server last shared it (each frame something new was recorded, else every second).",
+                params: &[("player", "Player")],
+                returns: "number",
+            },
+            Function {
+                name: "GetEvidence",
+                doc: "The newest security events about `player`, at most 20, newest first: `{ Rule, Category, Severity, Confidence, Reason, Outcome, Time }` each (`Time` in game seconds). A copy: changing it changes nothing Shield keeps.",
+                params: &[("player", "Player")],
+                returns: "{ { Rule: string, Category: string, Severity: string, Confidence: string, Reason: string, Outcome: string, Time: number } }",
+            },
+            Function {
+                name: "IsRestricted",
+                doc: "Whether `player` is restricted in `category` (`\"Movement\"` or `\"Network\"`) now.",
+                params: &[("player", "Player"), ("category", "string")],
+                returns: "boolean",
+            },
+        ],
+    },
+    ValueType {
         class: "LocalizationService",
         doc: "The language UI text shows, from `game:GetService(\"LocalizationService\")`. A Label or Button with a `TextKey` shows that key's value from the project's string table (`strings.json`, edited in the UI Designer's Strings tab) in `Language`, or its own Text when there's none. Both sides share it.",
         fields: &[
@@ -3196,7 +3307,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         ClassName::DataModel,
         Function {
             name: "GetService",
-            doc: "The service with this class name, such as `\"Players\"`, `\"LoadFirst\"`, `\"RunService\"`, `\"SaveService\"`, `\"LevelService\"`, `\"NetworkService\"`, `\"ReplayService\"`, `\"LocalizationService\"`, `\"GuiService\"`, `\"Cleanup\"`, `\"HttpService\"`, `\"ContentProvider\"`, `\"DataService\"`, `\"DialogueService\"`, `\"QuestService\"`, `\"PathService\"`, `\"ConsoleService\"`, `\"PhysicsService\"`, `\"TweenService\"`, `\"TagService\"`, `\"UserGameSettings\"`, `\"InputService\"` or `\"ActionService\"`.",
+            doc: "The service with this class name, such as `\"Players\"`, `\"LoadFirst\"`, `\"RunService\"`, `\"SaveService\"`, `\"LevelService\"`, `\"NetworkService\"`, `\"ReplayService\"`, `\"ShieldService\"` (Scripts only), `\"LocalizationService\"`, `\"GuiService\"`, `\"Cleanup\"`, `\"HttpService\"`, `\"ContentProvider\"`, `\"DataService\"`, `\"DialogueService\"`, `\"QuestService\"`, `\"PathService\"`, `\"ConsoleService\"`, `\"PhysicsService\"`, `\"TweenService\"`, `\"TagService\"`, `\"UserGameSettings\"`, `\"InputService\"` or `\"ActionService\"`.",
             params: &[("className", "string")],
             returns: "Instance",
         },
@@ -4481,6 +4592,14 @@ pub(super) const CLASS_FIELDS: &[(ClassName, Field)] = &[
             name: "ReplayService",
             ty: "ReplayService",
             doc: "Replays and kill cams (same as `game:GetService(\"ReplayService\")`).",
+        },
+    ),
+    (
+        ClassName::DataModel,
+        Field {
+            name: "ShieldService",
+            ty: "ShieldService",
+            doc: "The game's side of Axcenity Shield, in Scripts only (same as `game:GetService(\"ShieldService\")`).",
         },
     ),
     (

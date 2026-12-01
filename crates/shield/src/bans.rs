@@ -29,7 +29,7 @@ pub const MOST_BANS: usize = 100_000;
 /// The most events a ban carries as its evidence.
 pub const MOST_BAN_EVIDENCE: usize = 10;
 /// The longest reason.
-const MOST_REASON: usize = 500;
+pub(crate) const MOST_REASON: usize = 500;
 /// The widest ranges: an IPv4 /16 or an IPv6 /32. Wider takes in whole
 /// providers.
 const WIDEST_V4: u8 = 16;

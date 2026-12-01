@@ -456,6 +456,7 @@ fn described_fields_and_methods_exist() {
         ("LevelService", "game:GetService('LevelService')"),
         ("NetworkService", "game:GetService('NetworkService')"),
         ("ReplayService", "game:GetService('ReplayService')"),
+        ("ShieldService", "game:GetService('ShieldService')"),
         (
             "LocalizationService",
             "game:GetService('LocalizationService')",

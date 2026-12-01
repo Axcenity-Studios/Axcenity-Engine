@@ -444,6 +444,18 @@ Content hash, signed builds, handshake. What it does now: `docs/architecture/shi
 - Cost: hashing the scripts and data once at load (text files; milliseconds for the samples); one string compare per join.
 - Not done: the editor's switch for signing (Phase 9); media in the hash; a server checking a player's signature (it would be the device's claim, like the hash).
 
+## 10j. Phase 8 as built (2026-12-01)
+
+`ShieldService` for server Scripts. What it does now: `docs/architecture/shield.md` ("Scripts: ShieldService").
+
+- The audit found `Network::allow_movement`, `expect_teleport`, `allow_gain`, `validate_hit`, `restrict_player` and `ban` with no Script callers; services that change the host queue requests in Lua app data for the host's network step (`NetworkService`, `ReplayService`); side-only APIs refused by `sides::check`; `Players.PlayerFlagged` fired from `Network::flag_with`, the one place ladder actions are carried out.
+- One implementation: the service queues `ShieldRequest`s and the host calls the existing `Network` methods. Orders go to a new `Shield::order`, which builds the same `Decided` the ladder does (by `script`) and runs `carry_out`, so the identity, two-rule, cap and dry-run safeguards are the ladder's code, not a copy. The proposal's "through the enforcement policy and its safeguards" is read that way: a Script decides the step, Shield decides whether it may be taken.
+- `ValidateHit` judges against the host's position history, which lives in `Network`, so it can't answer inside the call: it pauses the script until the frame's network send, as `FindLanGames` and `RequestStreamAroundAsync` do. The proposal had it synchronous.
+- Standing is shared into the Scripts' interpreter rather than read live (the interpreter can't reach `Network`), only once a Script has asked for the service, and then on new evidence or once a second: zero cost for games without it, and at most a player count of small copies a second for games with it.
+- ClientScripts get nothing, not even the read-only `IsRestricted` the proposal allowed: it would mean replicating a player's restriction to their device, and their own device learning it gains them nothing a ClientScript needs.
+- Nothing that lowers protection exists in the API; unknown members and any assignment are errors that say so.
+- Not done: a Script's own rules registered with Shield (custom rule IDs from Luau); a Script reading other sessions' history.
+
 ## 11. Limitations Shield will document
 
 - A listen server's host can do anything; Shield protects them from clients, not clients from them.

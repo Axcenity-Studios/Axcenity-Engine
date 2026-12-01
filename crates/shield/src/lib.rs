@@ -47,7 +47,7 @@ pub use bans::{
 };
 pub use catalogue::{ENGINE_RULES, EngineRule, engine_rule, rule_id};
 pub use context::{Hosting, Identity, PlayerRef, SessionRef, Transport};
-pub use enforcement::Action;
+pub use enforcement::{Action, Order};
 pub use event::{
     Category, Confidence, EvidenceValue, Finding, Moment, Observation, Outcome, Retention, RuleId,
     SecurityEvent, Severity,
@@ -101,6 +101,9 @@ pub const JOIN_BANNED: &str = "shield.join.banned";
 /// The rule the host's own game's signature check is recorded under
 /// (Phase 7).
 pub const CONTENT_SIGNATURE: &str = "shield.content.signature";
+/// Who decided an order a game's server Script gave (`ShieldService`,
+/// Phase 8), as its evidence and its ban say.
+pub const SCRIPT: &str = "script";
 /// The most lines [`Shield::take_notes`] keeps waiting.
 const MOST_NOTES: usize = 256;
 
@@ -804,6 +807,13 @@ impl Shield {
         let now = at.game_seconds;
         let dry_run = self.policy.enforcement.dry_run;
         let decided_by = decided.decided_by();
+        // An order's reason is its giver's own words; a flag's finishes
+        // "their device …".
+        let said = if decided.by.is_some() {
+            reason.to_owned()
+        } else {
+            format!("their device {reason}")
+        };
         let step = decided.step.clone();
         let mut penalty = decided.penalty;
         let mut instead = None;
@@ -880,7 +890,7 @@ impl Shield {
                         name: player.name.clone(),
                         identity: player.identity,
                     },
-                    reason: format!("their device {reason}"),
+                    reason: said.clone(),
                     decided_by: decided_by.clone(),
                     at,
                     days,
@@ -925,13 +935,13 @@ impl Shield {
         self.enforcement
             .taken(player.connection, penalty, now, !dry_run);
         let (verb, detail) = in_words(&action, decided.count);
-        let mut words = format!("{verb}{detail}: their device {reason}");
+        let mut words = format!("{verb}{detail}: {said}");
         if let Some(instead) = instead {
             words = format!("{words} ({instead})");
         }
         if dry_run {
             self.note(format!(
-                "Shield (dry run) would have {verb} {}{detail}: their device {reason}",
+                "Shield (dry run) would have {verb} {}{detail}: {said}",
                 player.name
             ));
         }
@@ -950,6 +960,102 @@ impl Shield {
         note = describe_action(note, &action);
         self.record(at, player, note, Outcome::Reported);
         (!dry_run).then_some(action)
+    }
+
+    /// Carries out what a game's server Script (`ShieldService`, Phase 8)
+    /// or another caller `by` ordered about `player` at `at`, for `reason`
+    /// (the caller's own words): through the same safeguards as the
+    /// ladder's steps (a ban needs a proved identity, a ban for good sure
+    /// evidence from two rules, the cap, a dry run), kept as evidence. The
+    /// action for the host, `None` in a dry run or past the cap, or why the
+    /// order can't be given.
+    pub fn order(
+        &mut self,
+        at: Moment,
+        player: &PlayerRef,
+        order: Order,
+        reason: &str,
+        by: &str,
+    ) -> Result<Option<Action>, ShieldError> {
+        let refuse = |why: String| Err(ShieldError::Enforcement(why));
+        let reason = reason.trim();
+        let length = reason.chars().count();
+        if length == 0 || length > bans::MOST_REASON || reason.chars().any(char::is_control) {
+            return refuse(format!(
+                "an order needs a reason, 1 to {} characters on one line",
+                bans::MOST_REASON
+            ));
+        }
+        let penalty = order.penalty();
+        let mut step = Step {
+            flags: None,
+            score: None,
+            category: None,
+            action: penalty,
+            seconds: None,
+            days: None,
+            message: None,
+        };
+        match order {
+            Order::Warn { message } => {
+                if !policy::fine_message(&message) {
+                    return refuse(format!(
+                        "a warning's message is 1 to {} characters on one line",
+                        policy::MOST_MESSAGE
+                    ));
+                }
+                step.message = Some(message.trim().to_owned());
+            }
+            Order::Restrict { category, seconds } => {
+                if !matches!(category, Category::Movement | Category::Network) {
+                    return refuse("a restriction is of movement or network".to_owned());
+                }
+                if !(seconds.is_finite() && (1.0..=MOST_RESTRICT_SECONDS).contains(&seconds)) {
+                    return refuse(format!(
+                        "a restriction lasts 1 to {MOST_RESTRICT_SECONDS} seconds, not {seconds}"
+                    ));
+                }
+                step.category = Some(category);
+                step.seconds = Some(seconds);
+            }
+            Order::Kick => {}
+            Order::Ban { days } => {
+                if let Some(days) = days
+                    && !(days.is_finite() && days > 0.0 && days <= MOST_BAN_DAYS)
+                {
+                    return refuse(format!(
+                        "a ban lasts more than 0 and at most {MOST_BAN_DAYS} days, not {days} \
+                         (none for good)"
+                    ));
+                }
+                step.days = days;
+            }
+        }
+        let (count, evidence, sure_rules) = self.enforcement.standing(
+            self.policy.enforcement.flag_window_seconds,
+            player.connection,
+            at.game_seconds,
+        );
+        let decided = Decided {
+            penalty,
+            step: Some(step),
+            index: None,
+            by: Some(by.to_owned()),
+            count,
+            evidence,
+            sure_rules,
+        };
+        Ok(self.carry_out(at, player, decided, reason))
+    }
+
+    /// The events about the player on `connection`, newest first, at most
+    /// `most` (a Script's `ShieldService:GetEvidence`, Phase 8).
+    pub fn player_evidence(&self, connection: u32, most: usize) -> Vec<&SecurityEvent> {
+        self.evidence
+            .recent()
+            .filter(|event| event.player.connection == connection)
+            .take(most)
+            .collect()
     }
 
     /// An action held back by the cap: said once a minute.
@@ -1280,3 +1386,6 @@ mod enforcement_tests;
 
 #[cfg(test)]
 mod integrity_tests;
+
+#[cfg(test)]
+mod order_tests;

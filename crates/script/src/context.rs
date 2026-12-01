@@ -69,6 +69,10 @@ impl Context {
         lua.set_app_data(crate::players::Spawned::default());
         lua.set_app_data(crate::players::Spawning::default());
         lua.set_app_data(crate::players::Kicks::default());
+        // Made now: `GetService` may first reach them while the World is
+        // lent, when app data can't be added.
+        lua.set_app_data(crate::shield::ShieldState::default());
+        lua.set_app_data(crate::shield::HitChecks::default());
         lua.set_app_data(crate::DebugRays::default());
         lua.set_app_data(Assets::default());
         lua.set_app_data(crate::content_provider::PreloadJobs::default());
@@ -362,6 +366,9 @@ impl Context {
         }
         if let Some(mut searches) = self.lua.app_data_mut::<crate::network::LanSearches>() {
             searches.forget_script(script);
+        }
+        if let Some(mut checks) = self.lua.app_data_mut::<crate::shield::HitChecks>() {
+            checks.forget_script(script);
         }
         if let Some(mut commands) = self
             .lua
@@ -754,8 +761,16 @@ impl Context {
         remote::take_flags(&self.lua)
     }
 
-    /// `Players.PlayerFlagged(player, reason)` (multiplayer readiness MP3).
-    pub fn fire_player_flagged(&self, world: &mut World, player: InstanceId, reason: &str) {
+    /// `Players.PlayerFlagged(player, reason)` (multiplayer readiness MP3)
+    /// and `ShieldService.PlayerFlagged(player, reason, rule)` (Shield
+    /// Phase 8).
+    pub fn fire_player_flagged(
+        &self,
+        world: &mut World,
+        player: InstanceId,
+        reason: &str,
+        rule: &str,
+    ) {
         let players = world.players();
         with_world(&self.lua, world, || {
             events::fire(
@@ -764,7 +779,65 @@ impl Context {
                 "PlayerFlagged",
                 (instance::LuaInstance(player), reason.to_owned()),
             );
+            events::fire(
+                &self.lua,
+                events::Owner::Service(crate::shield::SHIELD_SERVICE),
+                "PlayerFlagged",
+                (
+                    instance::LuaInstance(player),
+                    reason.to_owned(),
+                    rule.to_owned(),
+                ),
+            );
         });
+    }
+
+    /// `ShieldService.ActionTaken(player, action, reason, decidedBy)`
+    /// (Shield Phase 8).
+    pub fn fire_shield_action(
+        &self,
+        world: &mut World,
+        player: InstanceId,
+        action: &str,
+        reason: &str,
+        decided_by: &str,
+    ) {
+        with_world(&self.lua, world, || {
+            events::fire(
+                &self.lua,
+                events::Owner::Service(crate::shield::SHIELD_SERVICE),
+                "ActionTaken",
+                (
+                    instance::LuaInstance(player),
+                    action.to_owned(),
+                    reason.to_owned(),
+                    decided_by.to_owned(),
+                ),
+            );
+        });
+    }
+
+    /// Resumes the script waiting on `ShieldService:ValidateHit` call
+    /// `call` with whether the hit stands.
+    pub fn finish_hit_check(&self, world: &mut World, call: u64, valid: bool) {
+        with_world(&self.lua, world, || {
+            crate::shield::finish_hit_check(&self.lua, call, valid);
+        });
+    }
+
+    /// The `ShieldService` calls made on this side since the last take.
+    pub fn take_shield_requests(&self) -> Vec<crate::shield::ShieldRequest> {
+        crate::shield::take_requests(&self.lua)
+    }
+
+    /// Whether a Script on this side asked for `ShieldService`.
+    pub fn uses_shield(&self) -> bool {
+        crate::shield::used(&self.lua)
+    }
+
+    /// Each player's standing with Shield, as the host shares it.
+    pub fn set_shield_standing(&self, standing: Vec<(InstanceId, crate::shield::ShieldStanding)>) {
+        crate::shield::set_standing(&self.lua, standing);
     }
 
     /// `player:LoadCharacter()` from the runtime (server): a join or a
