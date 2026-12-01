@@ -42,7 +42,7 @@ How thick the clouds are, from 0 (none) to 1: thicker clouds are whiter on top, 
 #### Color
 
 ```luau
-Clouds.Color: Color3
+Clouds.Color: Color
 ```
 
 The clouds' own color, which the sun and sky light. White by default.
