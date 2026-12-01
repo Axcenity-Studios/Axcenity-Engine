@@ -101,7 +101,7 @@ pub fn call(host: &mut Host, args: &Args) -> Outcome {
         }
     );
     if found.is_empty() {
-        out.push_str(" · assets are files under assets/; asset_import or the Toolbox adds them");
+        out.push_str(" · assets are files under assets/; asset_import or the Depot adds them");
         return Ok(out);
     }
     for entry in found.iter().take(limit) {

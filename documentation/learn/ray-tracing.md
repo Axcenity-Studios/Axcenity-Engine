@@ -77,7 +77,7 @@ if settings.RayTracingSupported then
 end
 ```
 
-- **Check it.** The Developer Console's Stats tab (F9) has a Ray tracing line while anything is traced: the items and triangles traced, and how far shadows reach.
+- **Check it.** The Game Console's Stats tab (F9) has a Ray tracing line while anything is traced: the items and triangles traced, and how far shadows reach.
 
 ## What to look for
 

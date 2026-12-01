@@ -133,7 +133,7 @@ impl RibbonGroup {
             RibbonGroup::Clients => "Clients",
             RibbonGroup::Tools => "Tools",
             RibbonGroup::Build => "Build",
-            RibbonGroup::Solid => "Solid Modeling",
+            RibbonGroup::Solid => "Combine",
             RibbonGroup::Snapping => "Snapping",
             RibbonGroup::Parts => "Parts",
             RibbonGroup::Lights => "Lights & Sky",
@@ -186,7 +186,9 @@ impl RibbonGroup {
     }
 }
 
-/// The tabs every editor has.
+/// The tabs every editor has. Their names on screen (`label`) are Create,
+/// Shape, World, Interface, Code, Playtest and Add-ons; the variants keep
+/// their first names because saved tab choices use them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum BuiltInTab {
     Home,
@@ -215,20 +217,20 @@ impl BuiltInTab {
 
     pub fn label(self) -> &'static str {
         match self {
-            BuiltInTab::Home => "Home",
-            BuiltInTab::Model => "Model",
+            BuiltInTab::Home => "Create",
+            BuiltInTab::Model => "Shape",
             BuiltInTab::World => "World",
-            BuiltInTab::Ui => "UI",
-            BuiltInTab::Script => "Script",
-            BuiltInTab::Test => "Test",
-            BuiltInTab::Plugins => "Plugins",
+            BuiltInTab::Ui => "Interface",
+            BuiltInTab::Script => "Code",
+            BuiltInTab::Test => "Playtest",
+            BuiltInTab::Plugins => "Add-ons",
         }
     }
 
     /// The icon in front of its name on the tab.
     pub fn icon(self) -> &'static str {
         match self {
-            BuiltInTab::Home => icons::HOUSE,
+            BuiltInTab::Home => icons::HAMMER,
             BuiltInTab::Model => icons::CUBE,
             BuiltInTab::World => icons::GLOBE_HEMISPHERE_WEST,
             BuiltInTab::Ui => icons::LAYOUT,

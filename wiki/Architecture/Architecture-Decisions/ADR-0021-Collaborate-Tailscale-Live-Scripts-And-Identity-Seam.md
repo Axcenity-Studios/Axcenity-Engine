@@ -47,7 +47,7 @@ See `docs/research/collaborate.md` §2–§6.
 ## Consequences
 
 - `collab` gains documents (`yrs`), a Tailscale module and an identity provider trait; the wire gains message kinds for documents and chat.
-- Script tabs in a session no longer show "Alex is editing"; conflict copies remain only for structured documents and for files changed outside a session.
+- Code tabs in a session no longer show "Alex is editing"; conflict copies remain only for structured documents and for files changed outside a session.
 - The five-minute target depends on Tailscale's sign-in and sharing pages, which Axcenity can open but not automate.
 - Revisit if Tailscale's terms or sharing model change, if a hosted service becomes worth running, or when the Django website exists (then add a second `IdentityProvider`).
 

@@ -1,5 +1,5 @@
 ---
-description: Output and errors, changing scripts while the game runs, breakpoints, the Developer Console (F9), the Profiler's Game, Graphics, Memory and Reports tabs, visual overlays, game tests and keeping a game fast.
+description: Output and errors, changing scripts while the game runs, breakpoints, the Game Console (F9), the Profiler's Game, Graphics, Memory and Reports tabs, visual overlays, game tests and keeping a game fast.
 icon: bug
 samples: [script, character]
 ---
@@ -20,15 +20,15 @@ Save a script during Play and it runs its new code at once, without Stop. The ga
 
 Click a line number in a script tab to set a breakpoint (a red dot). When a script reaches that line during Play, the whole game **pauses** there: the tab opens at the line, and a panel under the code lists the call stack with each function's local variables. **Continue** (or **F5**) carries on. Breakpoints work in Play in the editor only, never in a built game.
 
-## The Developer Console
+## The Game Console
 
-Press **F9** during Play for the Developer Console, drawn over the game:
+Press **F9** during Play for the Game Console, drawn over the game:
 
 - **Log**: everything printed, filtered by level (**L**) and side (**S**).
 - **Stats**: the frame rate and how long each part of the frame took.
 - **Commands**: type Lua to run it, or a built-in command: `help`, `clear`, and `fps` for a frame-time readout that says whether the game is waiting on the CPU or the GPU.
 
-Games can add their own commands with `ConsoleService:RegisterCommand()`. Built games have the console only when **File > Build Game > Developer Console (F9)** is ticked.
+Games can add their own commands with `ConsoleService:RegisterCommand()`. Built games have the console only when **File > Build Game > Game Console (F9)** is ticked.
 
 ## The Profiler
 

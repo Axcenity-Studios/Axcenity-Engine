@@ -250,7 +250,7 @@ pub struct EditorApp {
     version_history: version_history::VersionHistory,
     /// File ▸ Input…: the project's input map.
     input_settings: input_settings::InputWindow,
-    /// Model ▸ Build ▸ Collision Groups.
+    /// Shape ▸ Build ▸ Collision Groups.
     collision_groups: collision_groups::CollisionGroupsWindow,
     /// Debug › Animator Inspector… (AP6).
     animator_inspector: animator_inspector::AnimatorInspector,
@@ -380,7 +380,7 @@ pub struct EditorApp {
     focused_text: Option<InstanceId>,
     /// The line being typed in the game's chat during Play (`/`, Phase 67).
     chat_typing: Option<String>,
-    /// The F9 Developer Console during Play (Phase 71).
+    /// The F9 Game Console during Play (Phase 71).
     dev: dev_console::DevPlay,
     pending_focus_lost: Option<InstanceId>,
     /// UI layout warnings already shown, so a PageLayout problem is not
@@ -606,7 +606,7 @@ pub struct EditorApp {
     /// built-in, then the project's, read for the project folder named.
     world_presets: terrain::WorldPresets,
     light_cones: bool,
-    /// Whether the viewport shows the view cube (Test > View, View > View
+    /// Whether the viewport shows the view cube (Playtest > View, View > View
     /// Cube). On unless turned off; saved between runs.
     view_cube: bool,
     /// Whether the viewport bar shows over the Scene View's top left
@@ -673,16 +673,16 @@ pub struct EditorApp {
 struct RibbonClicks {
     insert: Option<Insertable>,
     insert_script: Option<ClassName>,
-    /// UI ▸ Controls: the ready-made controls menu.
+    /// Interface ▸ Controls: the ready-made controls menu.
     insert_controls: bool,
-    /// UI ▸ Game Menu: the templates' game menu kit.
+    /// Interface ▸ Game Menu: the templates' game menu kit.
     insert_game_menu: bool,
     import: bool,
-    /// Model ▸ Constraints ▸ Weld.
+    /// Shape ▸ Constraints ▸ Weld.
     weld: bool,
-    /// Model ▸ Solid Modeling: Union, Negate, Intersect or Separate.
+    /// Shape ▸ Combine: Union, Negate, Intersect or Separate.
     solid: Option<crate::app::solid::SolidAction>,
-    /// Model ▸ Constraints ▸ Constraint: the joint picked, or `Some(None)`
+    /// Shape ▸ Constraints ▸ Constraint: the joint picked, or `Some(None)`
     /// to stop the tool.
     constraint: Option<Option<ClassName>>,
     /// Bake Probes, beside Reflection Probe.
@@ -1042,7 +1042,7 @@ struct OpenProject {
     /// (Phase 48). Saving writes its Workspace there.
     level: Option<String>,
     show_splash: bool,
-    /// Whether built games have the F9 Developer Console (File > Build
+    /// Whether built games have the F9 Game Console (File > Build
     /// Game, Phase 71).
     developer_console: bool,
     /// Whether built games start with the ray traced look on GPUs that can
@@ -2033,7 +2033,7 @@ impl EditorApp {
                         (events, modifiers, focused, ctx.egui_wants_keyboard_input())
                     }
                 };
-            // F9 opens the Developer Console, which then has the keys.
+            // F9 opens the Game Console, which then has the keys.
             let console = self.type_dev_console(&events, widget_keyboard);
             self.type_chat(&events, widget_keyboard || console);
             let typing = self.focused_text.is_some()

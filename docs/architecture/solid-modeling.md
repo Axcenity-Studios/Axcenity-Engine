@@ -27,7 +27,7 @@ Union, Negate, Intersect and Separate (Phase 50): parts combined into one solid,
 - `Grouped::glb(folder)` writes one object `Group`, a primitive per look (`File::add_material_with`: values, textures linked relative to `folder`, `KHR_texture_transform`, wind `extras`), and each collision piece as `Group_COL1`, `Group_COL2`, … (not drawn; the MeshPart's Default fidelity collides as them). `save_group` writes `<folder>/<name>.group.glb` (numbered if taken), where `folder` is `assets/models` or, when a look links textures elsewhere, the folder holding them all (a model's textures must be inside its own folder; `assets` for SurfaceAppearance textures in `assets/textures`).
 - Measured (debug test build): 290 parts and 101,740 triangles optimize in 0.2 s, 5,000 parts and 60,000 triangles meeting on one plane in 0.44 s (`optimize_tests`, ignored measurements), so it runs on the UI thread.
 
-## The editor (Model ▸ Solid Modeling)
+## The editor (Shape ▸ Combine)
 
 `SolidAction`: each is one `History::record_world` step, disabled during Play. The parts are the selected parts and the parts in selected Models (`solid_parts`, not ones already inside a union).
 

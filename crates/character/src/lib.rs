@@ -387,7 +387,7 @@ pub struct Controllers {
     player: Option<InstanceId>,
     /// Characters another device moves (other players' own), left alone.
     others: BTreeSet<InstanceId>,
-    /// The Developer Console's `noclip` (Phase 71): the character that
+    /// The Game Console's `noclip` (Phase 71): the character that
     /// takes input flies through everything, Jump up and Crouch down.
     noclip: bool,
     /// The last step of the character that takes input, for prediction

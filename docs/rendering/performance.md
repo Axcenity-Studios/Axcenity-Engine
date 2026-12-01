@@ -238,7 +238,7 @@ Viewport > View Mode in the editor (`editor/src/viewport/view_mode.rs`) shows th
 
 A debug view draws after the frame's own passes, over the finished picture and under the UI, at the output's size, with its own depth target and the camera's view (without TAA's jitter). Each batch is drawn again with its material, posed and swayed as in the scene, reading its corners from the mesh's buffers ("vertex pulling"). See-through items draw as solid. Terrain chunks show their shape and normals with the plain white material, and a material's own surface shader is left out: its maps and values show as the standard material reads them. Sprites and the sky aren't drawn.
 
-The debug views are built only with `render`'s `debug-views` feature, which the editor turns on, and the player too since Phase 71 for its Developer Console's `wireframe` (`Renderer::set_debug_view`). With the feature, mesh buffers can also be read as storage buffers. While the lit view is shown, nothing is kept for the debug views: their pipelines, depth target and uniforms are freed when the mode goes back to Lit.
+The debug views are built only with `render`'s `debug-views` feature, which the editor turns on, and the player too since Phase 71 for its Game Console's `wireframe` (`Renderer::set_debug_view`). With the feature, mesh buffers can also be read as storage buffers. While the lit view is shown, nothing is kept for the debug views: their pipelines, depth target and uniforms are freed when the mode goes back to Lit.
 
 ## Decals (Phase 75)
 
