@@ -60,10 +60,10 @@ Who moves players' characters in a hosted game. "Client" (the default): each dev
 Players.LocalPlayer: Player
 ```
 
-The player on this device. LocalScripts only.
+The player on this device. ClientScripts only.
 
 ```lua
--- In a LocalScript: the player on this device.
+-- In a ClientScript: the player on this device.
 local player = game:GetService("Players").LocalPlayer
 print("Hello,", player.DisplayName)
 ```

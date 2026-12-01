@@ -3790,7 +3790,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::FaceControls,
         "ReplicateExpressions",
-        "In multiplayer, whether expressions set on the server (`SetExpression`, `ClearExpression`) show on players' devices. Off, each device's own LocalScripts set them.",
+        "In multiplayer, whether expressions set on the server (`SetExpression`, `ClearExpression`) show on players' devices. Off, each device's own ClientScripts set them.",
     ),
     (
         ClassName::FaceControls,
@@ -4060,7 +4060,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::Tool,
         "LagCompensated",
-        "If true, the server's `world:Raycast` calls in handlers of a RemoteEvent inside this Tool are lag compensated for the Player who fired it, until the handler first waits (see RaycastParams.CompensateFor).",
+        "If true, the server's `world:Raycast` calls in handlers of a NetworkEvent inside this Tool are lag compensated for the Player who fired it, until the handler first waits (see RaycastParams.CompensateFor).",
     ),
     (
         ClassName::Tool,
@@ -5816,7 +5816,7 @@ pub(super) const EVENT_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::RemoteEvent,
         "OnServerEvent",
-        "Fires when a LocalScript calls `FireServer`. The handler gets the Player who sent it, then the arguments: `function(player, ...) ... end`.",
+        "Fires when a ClientScript calls `FireServer`. The handler gets the Player who sent it, then the arguments: `function(player, ...) ... end`.",
     ),
     (
         ClassName::RemoteEvent,
@@ -5831,82 +5831,82 @@ pub(super) const EVENT_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::TextButton,
         "Activated",
-        "Fires when the player clicks or taps this button. The handler gets no arguments; LocalScripts only.",
+        "Fires when the player clicks or taps this button. The handler gets no arguments; ClientScripts only.",
     ),
     (
         ClassName::TextBox,
         "FocusLost",
-        "Fires when the player finishes typing: Enter on a one-line box, or clicking away (or Escape) on any box. The handler gets no arguments; LocalScripts only.",
+        "Fires when the player finishes typing: Enter on a one-line box, or clicking away (or Escape) on any box. The handler gets no arguments; ClientScripts only.",
     ),
     (
         ClassName::Frame,
         "MouseEnter",
-        "Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; LocalScripts only.",
+        "Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; ClientScripts only.",
     ),
     (
         ClassName::Frame,
         "MouseLeave",
-        "Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; LocalScripts only.",
+        "Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; ClientScripts only.",
     ),
     (
         ClassName::TextLabel,
         "MouseEnter",
-        "Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; LocalScripts only.",
+        "Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; ClientScripts only.",
     ),
     (
         ClassName::TextLabel,
         "MouseLeave",
-        "Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; LocalScripts only.",
+        "Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; ClientScripts only.",
     ),
     (
         ClassName::TextButton,
         "MouseEnter",
-        "Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; LocalScripts only.",
+        "Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; ClientScripts only.",
     ),
     (
         ClassName::TextButton,
         "MouseLeave",
-        "Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; LocalScripts only.",
+        "Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; ClientScripts only.",
     ),
     (
         ClassName::ImageLabel,
         "MouseEnter",
-        "Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; LocalScripts only.",
+        "Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; ClientScripts only.",
     ),
     (
         ClassName::ImageLabel,
         "MouseLeave",
-        "Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; LocalScripts only.",
+        "Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; ClientScripts only.",
     ),
     (
         ClassName::TextBox,
         "MouseEnter",
-        "Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; LocalScripts only.",
+        "Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; ClientScripts only.",
     ),
     (
         ClassName::TextBox,
         "MouseLeave",
-        "Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; LocalScripts only.",
+        "Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; ClientScripts only.",
     ),
     (
         ClassName::PageLayout,
         "MouseEnter",
-        "Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; LocalScripts only.",
+        "Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; ClientScripts only.",
     ),
     (
         ClassName::PageLayout,
         "MouseLeave",
-        "Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; LocalScripts only.",
+        "Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; ClientScripts only.",
     ),
     (
         ClassName::Table,
         "MouseEnter",
-        "Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; LocalScripts only.",
+        "Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; ClientScripts only.",
     ),
     (
         ClassName::Table,
         "MouseLeave",
-        "Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; LocalScripts only.",
+        "Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; ClientScripts only.",
     ),
     (
         ClassName::Sound,
@@ -6146,12 +6146,12 @@ pub(super) const EVENT_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::ScrollingFrame,
         "MouseEnter",
-        "Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; LocalScripts only.",
+        "Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; ClientScripts only.",
     ),
     (
         ClassName::ScrollingFrame,
         "MouseLeave",
-        "Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; LocalScripts only.",
+        "Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; ClientScripts only.",
     ),
     (
         ClassName::Slider,
@@ -6161,12 +6161,12 @@ pub(super) const EVENT_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::Slider,
         "MouseEnter",
-        "Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; LocalScripts only.",
+        "Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; ClientScripts only.",
     ),
     (
         ClassName::Slider,
         "MouseLeave",
-        "Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; LocalScripts only.",
+        "Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; ClientScripts only.",
     ),
     (
         ClassName::Toggle,
@@ -6176,12 +6176,12 @@ pub(super) const EVENT_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::Toggle,
         "MouseEnter",
-        "Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; LocalScripts only.",
+        "Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; ClientScripts only.",
     ),
     (
         ClassName::Toggle,
         "MouseLeave",
-        "Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; LocalScripts only.",
+        "Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; ClientScripts only.",
     ),
     (
         ClassName::Dropdown,
@@ -6191,12 +6191,12 @@ pub(super) const EVENT_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::Dropdown,
         "MouseEnter",
-        "Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; LocalScripts only.",
+        "Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; ClientScripts only.",
     ),
     (
         ClassName::Dropdown,
         "MouseLeave",
-        "Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; LocalScripts only.",
+        "Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; ClientScripts only.",
     ),
     (
         ClassName::ProgressBar,
@@ -6206,12 +6206,12 @@ pub(super) const EVENT_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::ProgressBar,
         "MouseEnter",
-        "Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; LocalScripts only.",
+        "Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; ClientScripts only.",
     ),
     (
         ClassName::ProgressBar,
         "MouseLeave",
-        "Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; LocalScripts only.",
+        "Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; ClientScripts only.",
     ),
 ];
 
@@ -6226,7 +6226,7 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
             "The service for the world's lighting. It sets sun shadows, the sky colors that metal parts reflect, and post-processing (exposure, tone mapping and bloom)."
         }
         ClassName::ReplicatedStorage => {
-            "The service for things Scripts and LocalScripts share, such as RemoteEvents and ModuleScripts."
+            "The service for things Scripts and ClientScripts share, such as NetworkEvents and ModuleScripts."
         }
         ClassName::ServerScriptService => {
             "The service that holds server scripts (`scripts/*.server.lua`). Players' devices never get what's inside."
@@ -6263,7 +6263,7 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
             "A data layer (roadmap R16): the Instances tagged with its Name (TagService), wherever they are in the tree. The editor's Layers panel shows, hides and locks them together; renaming the layer renames the tag."
         }
         ClassName::TextChatService => {
-            "The default chat (Phase 67): a chat window at the bottom left that `/` opens, styled with `ChatService` rules (`ChatService::key` styles the names). SendMessage sends from a LocalScript; on the server, OnIncomingMessage sees every message and returns its text, changed or not, or nil to drop it; DisplaySystemMessage shows a message from the game. MessageReceived fires on each device as a message arrives. ChatEnabled off hides the window."
+            "The default chat (Phase 67): a chat window at the bottom left that `/` opens, styled with `ChatService` rules (`ChatService::key` styles the names). SendMessage sends from a ClientScript; on the server, OnIncomingMessage sees every message and returns its text, changed or not, or nil to drop it; DisplaySystemMessage shows a message from the game. MessageReceived fires on each device as a message arrives. ChatEnabled off hides the window."
         }
         ClassName::SoundGroup => {
             "An audio bus: the Sounds whose SoundGroup is it, and the SoundGroups inside it, are mixed together at its Volume, through the sound effects inside it. Put them in SoundService, such as Master with Music and SFX inside."
@@ -6320,7 +6320,7 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
             "Keeps the Health of the Model it's in from losing any: TakeDamage, DamageZones and falls do nothing. A SpawnLocation puts one in each character it spawns, for its Duration seconds."
         }
         ClassName::StarterPlayerScripts => {
-            "Holds the LocalScripts (`scripts/*.client.lua`), which run on the player's side."
+            "Holds the ClientScripts (`scripts/*.client.lua`), which run on the player's side."
         }
         ClassName::Part => "A solid shape in the world.",
         ClassName::Seat => {
@@ -6388,16 +6388,16 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
             "Lua code that scripts load with `require`, from a `.module.lua` file. It runs once per side and returns one value."
         }
         ClassName::RemoteEvent => {
-            "Carries messages between Scripts and LocalScripts. Keep it in SharedStorage."
+            "Carries messages between Scripts and ClientScripts. Keep it in SharedStorage."
         }
         ClassName::RemoteFunction => {
-            "Asks the server and waits for the answer: a LocalScript's `InvokeServer(...)` pauses until the server's `OnServerInvoke` returns, and returns what it returned. An error there is raised in the LocalScript. Keep it in SharedStorage."
+            "Asks the server and waits for the answer: a ClientScript's `InvokeServer(...)` pauses until the server's `OnServerInvoke` returns, and returns what it returned. An error there is raised in the ClientScript. Keep it in SharedStorage."
         }
         ClassName::BindableEvent => {
-            "An event scripts on the same side fire for each other: `Fire(...)` fires `Event` with the same values. It doesn't cross between Scripts and LocalScripts."
+            "An event scripts on the same side fire for each other: `Fire(...)` fires `Event` with the same values. It doesn't cross between Scripts and ClientScripts."
         }
         ClassName::BindableFunction => {
-            "A function scripts on the same side call for each other: `Invoke(...)` calls `OnInvoke` and returns what it returns. It doesn't cross between Scripts and LocalScripts."
+            "A function scripts on the same side call for each other: `Invoke(...)` calls `OnInvoke` and returns what it returns. It doesn't cross between Scripts and ClientScripts."
         }
         ClassName::Player => "Someone playing the game, in Players. Made when they join.",
         ClassName::Model => "Groups the parts of one thing, such as a car or a house.",
@@ -6577,7 +6577,7 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
             "Points at another Instance in Value, or nil. Its `Changed` fires with the new value. `Clone` points a copy at the same place inside the copy; saving keeps the path of names to it."
         }
         ClassName::Camera => {
-            "A view of the world. `world.CurrentCamera` (LocalScripts only) is the one the player sees through: its `CameraType` says who moves it, and it turns screen points into rays and back. Camera objects placed in the world are named viewpoints (shown as icons in the editor, not drawn in the game): `world.CurrentCamera = world.Overlook` looks through one, following it as it moves or tweens, and `world.CurrentCamera = nil` comes back. Sequences cut between them."
+            "A view of the world. `world.CurrentCamera` (ClientScripts only) is the one the player sees through: its `CameraType` says who moves it, and it turns screen points into rays and back. Camera objects placed in the world are named viewpoints (shown as icons in the editor, not drawn in the game): `world.CurrentCamera = world.Overlook` looks through one, following it as it moves or tweens, and `world.CurrentCamera = nil` comes back. Sequences cut between them."
         }
         ClassName::Attachment => {
             "A point and a direction on the part it's parented to, for things that need a spot on a part. `Position` and `Orientation` (and `Transform`) are relative to the part, so it moves with it; `WorldTransform`, `WorldPosition` and `WorldOrientation` are where it is in the world. `Axis` and `SecondaryAxis` are the ways its X and Y point on the part (`WorldAxis` and `WorldSecondaryAxis` in the world). Not drawn in the game; the editor shows it as a small gizmo."

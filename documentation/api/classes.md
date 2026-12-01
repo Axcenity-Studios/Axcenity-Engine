@@ -13,11 +13,11 @@ Instance classes: everything that can be in the tree.
 | [World](classes/World.md) | The service that holds the 3D world. |
 | [Players](classes/Players.md) | The service with a Player for everyone in the game. |
 | [Lighting](classes/Lighting.md) | The service for the world's lighting. |
-| [SharedStorage](classes/SharedStorage.md) | The service for things Scripts and LocalScripts share, such as RemoteEvents and ModuleScripts. |
+| [SharedStorage](classes/SharedStorage.md) | The service for things Scripts and ClientScripts share, such as NetworkEvents and ModuleScripts. |
 | [ServerScripts](classes/ServerScripts.md) | The service that holds server scripts (`scripts/*.server.lua`). |
 | [ServerStorage](classes/ServerStorage.md) | The service for things only the server uses, such as Models a Script clones into the World. |
 | [PlayerSetup](classes/PlayerSetup.md) | The service with what each player starts with: PlayerScripts, and the StarterCharacter each character is a copy of. |
-| [PlayerScripts](classes/PlayerScripts.md) | Holds the LocalScripts (`scripts/*.client.lua`), which run on the player's side. |
+| [PlayerScripts](classes/PlayerScripts.md) | Holds the ClientScripts (`scripts/*.client.lua`), which run on the player's side. |
 | [Part](classes/Part.md) | A solid shape in the world. |
 | [MeshPart](classes/MeshPart.md) | A solid 3D model imported from a glTF or FBX file, drawn with the file's own materials (or its SurfaceAppearances'). |
 | [UnionOperation](classes/UnionOperation.md) | Parts combined into one solid by Union or Intersect (Shape ▸ Combine), or by `UnionAsync`, `SubtractAsync` or `IntersectAsync`. |
@@ -29,12 +29,12 @@ Instance classes: everything that can be in the tree.
 | [ReverbZone](classes/ReverbZone.md) | A Part the camera walks into: while the camera is inside it, its ReverbType blends onto every spatial Sound over FadeTime seconds, and out again on leaving. |
 | [SpawnLocation](classes/SpawnLocation.md) | A Part characters spawn on: a player's character goes on top of an Enabled SpawnLocation of their team's TeamColor (or a Neutral one when the team has none), chosen at random. |
 | [Script](classes/Script.md) | Lua code that runs on the server, from a `.server.lua` file. |
-| [LocalScript](classes/LocalScript.md) | Lua code that runs on the player's side (input, camera), from a `.client.lua` file. |
+| [ClientScript](classes/ClientScript.md) | Lua code that runs on the player's side (input, camera), from a `.client.lua` file. |
 | [ModuleScript](classes/ModuleScript.md) | Lua code that scripts load with `require`, from a `.module.lua` file. |
-| [RemoteEvent](classes/RemoteEvent.md) | Carries messages between Scripts and LocalScripts. |
-| [RemoteFunction](classes/RemoteFunction.md) | Asks the server and waits for the answer: a LocalScript's `InvokeServer(...)` pauses until the server's `OnServerInvoke` returns, and returns what it returned. |
-| [BindableEvent](classes/BindableEvent.md) | An event scripts on the same side fire for each other: `Fire(...)` fires `Event` with the same values. |
-| [BindableFunction](classes/BindableFunction.md) | A function scripts on the same side call for each other: `Invoke(...)` calls `OnInvoke` and returns what it returns. |
+| [NetworkEvent](classes/NetworkEvent.md) | Carries messages between Scripts and ClientScripts. |
+| [NetworkFunction](classes/NetworkFunction.md) | Asks the server and waits for the answer: a ClientScript's `InvokeServer(...)` pauses until the server's `OnServerInvoke` returns, and returns what it returned. |
+| [ScriptEvent](classes/ScriptEvent.md) | An event scripts on the same side fire for each other: `Fire(...)` fires `Event` with the same values. |
+| [ScriptFunction](classes/ScriptFunction.md) | A function scripts on the same side call for each other: `Invoke(...)` calls `OnInvoke` and returns what it returns. |
 | [Player](classes/Player.md) | Someone playing the game, in Players. |
 | [Model](classes/Model.md) | Groups the parts of one thing, such as a car or a house. |
 | [Folder](classes/Folder.md) | Groups Instances to keep the tree tidy. |

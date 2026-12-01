@@ -195,7 +195,7 @@ end)"#,
     ),
     (
         "InputService.InputBegan",
-        r#"-- In a LocalScript
+        r#"-- In a ClientScript
 local InputService = game:GetService("InputService")
 InputService.InputBegan:Connect(function(input)
 	if input.KeyCode == Enum.KeyCode.E then
@@ -225,13 +225,13 @@ Players.PlayerAdded:Connect(function(player)
 end)"#,
     ),
     (
-        "RemoteEvent.FireServer",
-        r#"-- In a LocalScript
+        "NetworkEvent.FireServer",
+        r#"-- In a ClientScript
 local shout = game.SharedStorage.Shout
 shout:FireServer("Hello")"#,
     ),
     (
-        "RemoteEvent.OnServerEvent",
+        "NetworkEvent.OnServerEvent",
         r#"local shout = game.SharedStorage.Shout
 shout.OnServerEvent:Connect(function(player, message)
 	print(player.Name, "says", message)
@@ -259,7 +259,7 @@ wave:Play(0.2)"#,
     ),
     (
         "Button.Activated",
-        r#"-- In a LocalScript
+        r#"-- In a ClientScript
 local menu = world.MainMenu
 menu.Buttons.Play.Activated:Connect(function()
 	menu.Enabled = false
@@ -423,7 +423,7 @@ end)"#,
     ),
     (
         "RunService.BeforeRender",
-        r#"-- In a LocalScript: runs before each frame is drawn.
+        r#"-- In a ClientScript: runs before each frame is drawn.
 local RunService = game:GetService("RunService")
 RunService.BeforeRender:Connect(function(deltaTime)
 	world.Compass.Orientation += Vector3.new(0, 90 * deltaTime, 0)
@@ -669,7 +669,7 @@ end"#,
     ),
     (
         "Players.LocalPlayer",
-        r#"-- In a LocalScript: the player on this device.
+        r#"-- In a ClientScript: the player on this device.
 local player = game:GetService("Players").LocalPlayer
 print("Hello,", player.DisplayName)"#,
     ),
@@ -683,7 +683,7 @@ Players.PlayerAdded:Connect(function(player)
 end)"#,
     ),
     (
-        "RemoteEvent.FireClient",
+        "NetworkEvent.FireClient",
         r#"-- On the server: tell one player's device to show a message.
 local message = game.SharedStorage.ShowMessage
 game:GetService("Players").PlayerAdded:Connect(function(player)
@@ -691,26 +691,26 @@ game:GetService("Players").PlayerAdded:Connect(function(player)
 end)"#,
     ),
     (
-        "RemoteEvent.OnClientEvent",
-        r#"-- In a LocalScript.
+        "NetworkEvent.OnClientEvent",
+        r#"-- In a ClientScript.
 game.SharedStorage.ShowMessage.OnClientEvent:Connect(function(text)
 	print("The server says:", text)
 end)"#,
     ),
     (
-        "RemoteFunction.InvokeServer",
-        r#"-- In a LocalScript: ask the server and wait for its answer.
+        "NetworkFunction.InvokeServer",
+        r#"-- In a ClientScript: ask the server and wait for its answer.
 local coins = game.SharedStorage.GetCoins:InvokeServer()
 print("I have", coins, "coins")"#,
     ),
     (
-        "RemoteFunction.OnServerInvoke",
+        "NetworkFunction.OnServerInvoke",
         r#"game.SharedStorage.GetCoins.OnServerInvoke = function(player)
 	return player:GetAttribute("Coins") or 0
 end"#,
     ),
     (
-        "BindableEvent.Fire",
+        "ScriptEvent.Fire",
         r#"local roundEnded = game.ServerStorage.RoundEnded
 roundEnded.Event:Connect(function(winner)
 	print(winner, "won the round")
@@ -771,7 +771,7 @@ Lighting:TransitionToPreset("Clear", 60)"#,
     ),
     (
         "World.CurrentCamera",
-        r#"-- In a LocalScript.
+        r#"-- In a ClientScript.
 local camera = world.CurrentCamera
 camera.FieldOfView = 90"#,
     ),
@@ -794,7 +794,7 @@ end"#,
     ),
     (
         "Camera.WorldToScreenPoint",
-        r#"-- In a LocalScript: where the treasure is on screen.
+        r#"-- In a ClientScript: where the treasure is on screen.
 local camera = world.CurrentCamera
 local point, visible = camera:WorldToScreenPoint(world.Treasure.Position)
 if visible then
@@ -1026,7 +1026,7 @@ network:Host(47800, "secret")"#,
     ),
     (
         "UserGameSettings.GraphicsQuality",
-        r#"-- In a LocalScript: this player's own graphics.
+        r#"-- In a ClientScript: this player's own graphics.
 local settings = game:GetService("UserGameSettings")
 settings.GraphicsQuality = Enum.GraphicsQuality.High
 settings.ShadowLOD = true"#,
