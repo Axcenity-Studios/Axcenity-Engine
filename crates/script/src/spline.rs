@@ -65,8 +65,8 @@ pub fn methods(lua: &Lua) -> mlua::Result<Vec<(ClassName, &'static str, Function
     })?;
     let cframe_at_fn =
         lua.create_function(|lua, (this, distance): (LuaInstance, mlua::Value)| {
-            let distance = number(lua, distance, "GetCFrameAt(distance)")?;
-            let curve = curve(&*world(lua)?, this.0, "GetCFrameAt")?;
+            let distance = number(lua, distance, "GetTransformAt(distance)")?;
+            let curve = curve(&*world(lua)?, this.0, "GetTransformAt")?;
             Ok(cframe_at(&curve, distance))
         })?;
     let closest = lua.create_function(|lua, (this, position): (LuaInstance, mlua::Value)| {
@@ -109,7 +109,7 @@ pub fn methods(lua: &Lua) -> mlua::Result<Vec<(ClassName, &'static str, Function
     })?;
     Ok(vec![
         (ClassName::Spline, "GetPositionAt", position_at),
-        (ClassName::Spline, "GetCFrameAt", cframe_at_fn),
+        (ClassName::Spline, "GetTransformAt", cframe_at_fn),
         (ClassName::Spline, "GetClosestDistance", closest),
         (ClassName::NavigationAgent, "Patrol", patrol),
     ])

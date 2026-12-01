@@ -140,15 +140,15 @@ Takes it out of its Inventory (and the hand) and puts its Handle on the ground i
 #### GetPivot
 
 ```luau
-Tool:GetPivot(): CFrame
+Tool:GetPivot(): Transform
 ```
 
-Where it turns and moves from: a part's own CFrame, or for a Model the centre of the box around its parts, unturned.
+Where it turns and moves from: a part's own Transform, or for a Model the centre of the box around its parts, unturned.
 
 #### PivotTo
 
 ```luau
-Tool:PivotTo(target: CFrame): ()
+Tool:PivotTo(target: Transform): ()
 ```
 
 Moves and turns it so its pivot is at `target`. A Model's parts all move together and keep their places relative to each other.
