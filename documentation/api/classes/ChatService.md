@@ -8,7 +8,7 @@ description: "The default chat (Phase 67): a chat window at the bottom left that
 game.ChatService
 ```
 
-The default chat (Phase 67): a chat window at the bottom left that `/` opens, styled with `ChatService` rules (`ChatService::key` styles the names). SendMessage sends from a LocalScript; on the server, OnIncomingMessage sees every message and returns its text, changed or not, or nil to drop it; DisplaySystemMessage shows a message from the game. MessageReceived fires on each device as a message arrives. ChatEnabled off hides the window.
+The default chat (Phase 67): a chat window at the bottom left that `/` opens, styled with `ChatService` rules (`ChatService::key` styles the names). SendMessage sends from a ClientScript; on the server, OnIncomingMessage sees every message and returns its text, changed or not, or nil to drop it; DisplaySystemMessage shows a message from the game. MessageReceived fires on each device as a message arrives. ChatEnabled off hides the window.
 
 It also has every member of [Instance](Instance.md).
 
@@ -48,7 +48,7 @@ Fires on each device as a chat message arrives there, with the message: `message
 ChatService:SendMessage(text: string): ()
 ```
 
-LocalScripts only (Phase 67): sends `text` as this device's player, as the chat window's Enter does. The server's OnIncomingMessage may change or drop it; then every device's MessageReceived fires. LocalScripts only.
+ClientScripts only (Phase 67): sends `text` as this device's player, as the chat window's Enter does. The server's OnIncomingMessage may change or drop it; then every device's MessageReceived fires. ClientScripts only.
 
 #### DisplaySystemMessage
 
@@ -56,5 +56,5 @@ LocalScripts only (Phase 67): sends `text` as this device's player, as the chat 
 ChatService:DisplaySystemMessage(text: string): ()
 ```
 
-Shows `text` in the chat as the game's, with no player's name: from a Script on every device, from a LocalScript on this one.
+Shows `text` in the chat as the game's, with no player's name: from a Script on every device, from a ClientScript on this one.
 

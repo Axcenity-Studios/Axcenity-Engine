@@ -20,7 +20,7 @@ use std::collections::HashMap;
 use std::io::{self, Write};
 use std::net::{IpAddr, Ipv4Addr, Shutdown, SocketAddr, TcpListener, TcpStream, UdpSocket};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::mpsc::{self, Sender};
+use std::sync::mpsc::{self, Receiver, Sender, SyncSender, TrySendError};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -54,6 +54,17 @@ const JOINS_PER_MINUTE: u32 = 30;
 /// The biggest UDP packet passed on (netcode's are at most 1,400 bytes, and
 /// `Data` adds 8).
 const MOST_PACKET_BYTES: usize = 1500;
+/// Lines waiting for one host's connection; more are dropped (and noted),
+/// so a host that stops reading never holds anyone else up (EA07-8).
+const CONTROL_LINES: usize = 256;
+/// How long a write to a host's connection may take before the relay
+/// gives up on that host.
+const CONTROL_WRITE: Duration = Duration::from_secs(10);
+/// New players one address may bind in a second (not this computer's),
+/// and to one game from anywhere: a `Bind` from a new address makes the
+/// host punch towards it, and a UDP source can be forged (EA07-8).
+const NEW_PLAYERS_PER_ADDRESS: u32 = 10;
+const NEW_PLAYERS_PER_GAME: u32 = 64;
 
 /// How a relay runs.
 #[derive(Clone, Debug)]
@@ -104,6 +115,8 @@ struct State {
     waiting: HashMap<u64, (String, Sender<TcpStream>)>,
     next_open: u64,
     joins: HashMap<IpAddr, (u32, Instant)>,
+    /// New players bound from each address in the second since.
+    new_players: HashMap<IpAddr, (u32, Instant)>,
 }
 
 struct Game {
@@ -113,12 +126,69 @@ struct Game {
     host: Option<SocketAddr>,
     host_seen: Instant,
     /// The host's connection, for the relay's requests.
-    control: Option<TcpStream>,
+    control: Option<Control>,
+    /// New players bound in the second since.
+    new_players: (u32, Instant),
     /// When the host went away, if it has.
     orphaned: Option<Instant>,
     players: HashMap<SocketAddr, Player>,
     by_id: HashMap<u32, SocketAddr>,
     next_id: u32,
+}
+
+/// A host's connection: lines for it go through a bounded queue to a
+/// thread of its own that writes them, one whole line at a time, so lines
+/// from the UDP and join threads never mix (REM-P0-13) and none of them
+/// waits on a slow host.
+struct Control {
+    lines: SyncSender<FromRelay>,
+    /// For closing it.
+    stream: TcpStream,
+}
+
+impl Control {
+    /// Starts the writer for `stream`, with `first` as its first line.
+    fn start(stream: &TcpStream, first: FromRelay) -> io::Result<Control> {
+        let (lines, queue) = mpsc::sync_channel(CONTROL_LINES);
+        let _ = lines.try_send(first);
+        let writer = stream.try_clone()?;
+        writer.set_write_timeout(Some(CONTROL_WRITE))?;
+        std::thread::Builder::new()
+            .name("relay host writer".to_owned())
+            .spawn(move || write_lines(writer, &queue))?;
+        Ok(Control {
+            lines,
+            stream: stream.try_clone()?,
+        })
+    }
+
+    fn shutdown(&self) {
+        let _ = self.stream.shutdown(Shutdown::Both);
+    }
+}
+
+/// Writes each line from `queue` to a host's connection, until the relay
+/// forgets the host or a write fails.
+fn write_lines(mut stream: TcpStream, queue: &Receiver<FromRelay>) {
+    while let Ok(line) = queue.recv() {
+        if send_line(&mut stream, &line).is_err() {
+            let _ = stream.shutdown(Shutdown::Both);
+            return;
+        }
+    }
+}
+
+/// Whether `count` events in the window that began at `since` leave room
+/// for one more at `now`, `most` a second; counts it if so.
+fn allow_per_second(window: &mut (u32, Instant), now: Instant, most: u32) -> bool {
+    if now.duration_since(window.1) >= Duration::from_secs(1) {
+        *window = (0, now);
+    }
+    if window.0 >= most {
+        return false;
+    }
+    window.0 += 1;
+    true
 }
 
 struct Player {
@@ -214,7 +284,7 @@ impl Drop for Relay {
         // Hosts' connections end, so their links notice.
         for game in self.shared.state().games.values() {
             if let Some(control) = &game.control {
-                let _ = control.shutdown(Shutdown::Both);
+                control.shutdown();
             }
         }
         for thread in self.threads.drain(..) {
@@ -262,11 +332,16 @@ impl Shared {
     }
 }
 
-/// Sends `message` on a host's connection, outside the lock.
-fn tell(control: Option<TcpStream>, message: &FromRelay) {
-    if let Some(mut control) = control {
-        let _ = control.set_write_timeout(Some(Duration::from_secs(1)));
-        let _ = send_line(&mut control, message);
+/// Queues `message` for a host's connection, never waiting: a host whose
+/// queue is full misses it, and the relay's log says so.
+fn tell(shared: &Shared, control: Option<SyncSender<FromRelay>>, message: FromRelay) {
+    let Some(control) = control else {
+        return;
+    };
+    if let Err(TrySendError::Full(message)) = control.try_send(message) {
+        shared.note(format!(
+            "A host isn't reading its relay connection; dropped {message:?}"
+        ));
     }
 }
 
@@ -364,12 +439,26 @@ fn bind(shared: &Shared, code: &[u8; CODE_LENGTH], from: SocketAddr) {
     let now = Instant::now();
     let answer;
     let mut punch = None;
+    let new = state
+        .games
+        .get(&code)
+        .is_some_and(|game| !game.players.contains_key(&from));
+    if new && !from.ip().is_loopback() {
+        let window = state.new_players.entry(from.ip()).or_insert((0, now));
+        if !allow_per_second(window, now, NEW_PLAYERS_PER_ADDRESS) {
+            return;
+        }
+    }
     match state.games.get_mut(&code) {
         None => answer = Bound::NoGame,
-        Some(game) if !game.players.contains_key(&from) && game.players.len() >= max_players => {
+        Some(game) if new && game.players.len() >= max_players => {
             answer = Bound::Full;
         }
         Some(game) => {
+            if new && !allow_per_second(&mut game.new_players, now, NEW_PLAYERS_PER_GAME) {
+                // Too many new players this second: it binds on its next try.
+                return;
+            }
             let next_id = game.next_id;
             let player = game.players.entry(from).or_insert_with(|| Player {
                 id: next_id,
@@ -387,7 +476,7 @@ fn bind(shared: &Shared, code: &[u8; CODE_LENGTH], from: SocketAddr) {
                     .is_none_or(|at| now.duration_since(at) > Duration::from_secs(2))
             {
                 player.punched = Some(now);
-                punch = game.control.as_ref().and_then(|c| c.try_clone().ok());
+                punch = game.control.as_ref().map(|control| control.lines.clone());
             }
             answer = Bound::To {
                 host: game.host,
@@ -404,7 +493,7 @@ fn bind(shared: &Shared, code: &[u8; CODE_LENGTH], from: SocketAddr) {
     }
     drop(state);
     shared.send_to(&Packet::Bound(answer).to_bytes(), from);
-    tell(punch, &FromRelay::Punch { to: from });
+    tell(shared, punch, FromRelay::Punch { to: from });
 }
 
 /// Forgets quiet players, and hosts gone for good.
@@ -426,7 +515,7 @@ fn sweep(shared: &Shared) {
         if game.orphaned.is_none() && now.duration_since(game.host_seen) > HOST_QUIET {
             game.orphaned = Some(now);
             if let Some(control) = game.control.take() {
-                let _ = control.shutdown(Shutdown::Both);
+                control.shutdown();
             }
             shared.note(format!(
                 "Game {}'s host went quiet; keeping its code for {ORPHAN_SECONDS} s",
@@ -462,6 +551,9 @@ fn sweep(shared: &Shared) {
     state
         .joins
         .retain(|_, (_, since)| now.duration_since(*since) < Duration::from_secs(60));
+    state
+        .new_players
+        .retain(|_, (_, since)| now.duration_since(*since) < Duration::from_secs(1));
 }
 
 fn accept_loop(listener: TcpListener, shared: Arc<Shared>) {
@@ -549,6 +641,7 @@ fn host(
                     host: None,
                     host_seen: Instant::now(),
                     control: None,
+                    new_players: (0, Instant::now()),
                     orphaned: None,
                     players: HashMap::new(),
                     by_id: HashMap::new(),
@@ -559,22 +652,20 @@ fn host(
         }
     };
     let game = state.games.get_mut(&code).expect("just found or made");
-    game.control = Some(stream.try_clone()?);
+    // `Hosted` is the writer's first line, so it goes before anything the
+    // other threads queue once the lock is let go.
+    let hosted = FromRelay::Hosted {
+        code: code.clone(),
+        secret: to_hex(&game.secret),
+    };
+    game.control = Some(Control::start(&stream, hosted)?);
     game.orphaned = None;
     game.host_seen = Instant::now();
-    let secret = to_hex(&game.secret);
     drop(state);
     shared.note(format!(
         "Hosting \"{name}\" from {from} as {}",
         display_code(&code)
     ));
-    send_line(
-        &mut stream,
-        &FromRelay::Hosted {
-            code: code.clone(),
-            secret,
-        },
-    )?;
     // The connection stays open until the host leaves; nothing more comes
     // from it.
     stream.set_read_timeout(Some(Duration::from_secs(1)))?;
@@ -633,7 +724,7 @@ fn join(mut player: TcpStream, from: SocketAddr, shared: &Shared, code: &str) ->
     }
     let control = match state.games.get(&code) {
         None => None,
-        Some(game) => game.control.as_ref().and_then(|c| c.try_clone().ok()),
+        Some(game) => game.control.as_ref().map(|control| control.lines.clone()),
     };
     let Some(control) = control else {
         drop(state);
@@ -654,7 +745,7 @@ fn join(mut player: TcpStream, from: SocketAddr, shared: &Shared, code: &str) ->
     let (send, receive) = mpsc::channel();
     state.waiting.insert(id, (code.clone(), send));
     drop(state);
-    tell(Some(control), &FromRelay::Open { id, from });
+    tell(shared, Some(control), FromRelay::Open { id, from });
     let host = receive.recv_timeout(OPEN_WAIT);
     shared.state().waiting.remove(&id);
     let Ok(host) = host else {
