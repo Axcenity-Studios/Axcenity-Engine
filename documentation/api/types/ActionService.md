@@ -4,7 +4,7 @@ description: "Functions bound to inputs, from game:GetService(\"ActionService\")
 
 # ActionService
 
-Functions bound to inputs, from `game:GetService("ActionService")`. When a bound input goes down, changes or comes up, only the highest-priority action bound to it is called (the latest bound, of equal ones), so a menu can take a key from the game until it's unbound. Input the UI took doesn't reach actions. LocalScripts only.
+Functions bound to inputs, from `game:GetService("ActionService")`. When a bound input goes down, changes or comes up, only the highest-priority action bound to it is called (the latest bound, of equal ones), so a menu can take a key from the game until it's unbound. Input the UI took doesn't reach actions. ClientScripts only.
 
 ### Functions
 
