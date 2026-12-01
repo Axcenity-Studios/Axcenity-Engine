@@ -46,6 +46,9 @@ pub enum Owner {
     /// A game system's service, by name (`QuestService`'s quest events;
     /// see `system`).
     Service(&'static str),
+    /// One of a game system's objects, by its kind and number (a `Path`'s
+    /// `Blocked`; see `system::object_signal`).
+    Object(&'static str, u64),
 }
 
 /// Which event of its owner.
@@ -318,7 +321,7 @@ fn event_label(lua: &Lua, (owner, event): EventKey) -> String {
         Owner::CollectionService => "TagService".to_owned(),
         Owner::LevelService => "LevelService".to_owned(),
         Owner::NetworkService => "NetworkService".to_owned(),
-        Owner::Service(name) => name.to_owned(),
+        Owner::Service(name) | Owner::Object(name, _) => name.to_owned(),
     };
     let event = match event {
         Event::Named(name) => name.to_owned(),

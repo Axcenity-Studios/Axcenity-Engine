@@ -248,11 +248,13 @@ pub fn step_humanoids(
 
 /// Has Humanoids' `MoveTo` plan on `nav`, the game's one navigation mesh,
 /// which its NavigationAgents walk on too (`axcenity_nav::Agents::nav_mesh`),
-/// instead of building a second one (roadmap item M13).
+/// instead of building a second one (roadmap item M13). Scripts' paths
+/// (`PathService`) are found on it too.
 pub fn share_nav_mesh(runtime: &ScriptRuntime, nav: SharedNavMesh) {
     if let Some(system) = runtime.system::<CharacterSystem>() {
-        system.humanoids.borrow_mut().share_nav_mesh(nav);
+        system.humanoids.borrow_mut().share_nav_mesh(nav.clone());
     }
+    crate::path_service::share_nav_mesh(runtime, nav);
 }
 
 /// Frame step 4, after `fire_breaks` and before `Heartbeat`, on the device

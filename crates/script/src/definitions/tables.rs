@@ -1102,6 +1102,73 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
         ],
     },
     ValueType {
+        class: "PathService",
+        doc: "Paths across the game's navigation mesh, the one NavigationAgents and Humanoids' `MoveTo` walk on, from `game:GetService(\"PathService\")`: plan a patrol, check that a target can be reached, or move an NPC of your own. Both sides have it.",
+        fields: &[],
+        operators: &[],
+        methods: &[
+            Function {
+                name: "CreatePath",
+                doc: "A new Path, not computed yet. Call `path:Compute(from, to)` on it.",
+                params: &[],
+                returns: "Path",
+            },
+            Function {
+                name: "IsReachable",
+                doc: "True when a character standing at `from` could walk to `to`: both are on walkable ground joined by a route. Cheaper than computing a path.",
+                params: &[("from", "Vector3"), ("to", "Vector3")],
+                returns: "boolean",
+            },
+        ],
+    },
+    ValueType {
+        class: "Path",
+        doc: "A walk across the navigation mesh, from `PathService:CreatePath()`. While a computed path is kept, every rebuild of the mesh checks it again, so `Blocked` fires when something moves across it. A path nothing holds is forgotten with its handlers; `Destroy` forgets one sooner.",
+        fields: &[
+            Field {
+                name: "Status",
+                ty: "string",
+                doc: "`\"NotComputed\"` before `Compute`, `\"Success\"` when it found a walk, or `\"NoPath\"` when it didn't (`Reason` says why).",
+            },
+            Field {
+                name: "Reason",
+                ty: "string?",
+                doc: "Why there's no path: `\"StartOffMesh\"` (the start isn't on walkable ground), `\"DestinationOffMesh\"`, or `\"NotConnected\"` (no walkable route joins them). nil when there's a path.",
+            },
+            Field {
+                name: "Blocked",
+                ty: "Signal",
+                doc: "Fires when a rebuilt mesh cuts the computed path, with the number of the first waypoint that can't be reached any more (from 1): `function(index) ... end`. Compute again to go round. A mesh is rebuilt about 0.6 s after an anchored part moves.",
+            },
+            Field {
+                name: "Unblocked",
+                ty: "Signal",
+                doc: "Fires when a rebuilt mesh opens a blocked path again.",
+            },
+        ],
+        operators: &[],
+        methods: &[
+            Function {
+                name: "Compute",
+                doc: "Finds the walk from `from` to `to` on the mesh as it stands, at once (the first call builds the mesh), and returns `Status`. Each point is moved onto the ground under it.",
+                params: &[("from", "Vector3"), ("to", "Vector3")],
+                returns: "string",
+            },
+            Function {
+                name: "GetWaypoints",
+                doc: "The corners of the walk, from the start to the destination, both on the ground. A character can walk straight from each to the next. Empty without a path.",
+                params: &[],
+                returns: "{ Vector3 }",
+            },
+            Function {
+                name: "Destroy",
+                doc: "Forgets the path: it stops being checked, its handlers are dropped and `Status` goes back to `\"NotComputed\"`.",
+                params: &[],
+                returns: "()",
+            },
+        ],
+    },
+    ValueType {
         class: "ConsoleService",
         doc: "The game's own commands for the Game Console (F9), from `game:GetService(\"ConsoleService\")`. A LocalScript's commands run on that device, a Script's on the server.",
         fields: &[Field {
@@ -3106,7 +3173,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         ClassName::DataModel,
         Function {
             name: "GetService",
-            doc: "The service with this class name, such as `\"Players\"`, `\"LoadFirst\"`, `\"RunService\"`, `\"SaveService\"`, `\"LevelService\"`, `\"NetworkService\"`, `\"ReplayService\"`, `\"LocalizationService\"`, `\"GuiService\"`, `\"Cleanup\"`, `\"HttpService\"`, `\"ContentProvider\"`, `\"DataService\"`, `\"DialogueService\"`, `\"QuestService\"`, `\"ConsoleService\"`, `\"PhysicsService\"`, `\"TweenService\"`, `\"TagService\"`, `\"UserGameSettings\"`, `\"InputService\"` or `\"ActionService\"`.",
+            doc: "The service with this class name, such as `\"Players\"`, `\"LoadFirst\"`, `\"RunService\"`, `\"SaveService\"`, `\"LevelService\"`, `\"NetworkService\"`, `\"ReplayService\"`, `\"LocalizationService\"`, `\"GuiService\"`, `\"Cleanup\"`, `\"HttpService\"`, `\"ContentProvider\"`, `\"DataService\"`, `\"DialogueService\"`, `\"QuestService\"`, `\"PathService\"`, `\"ConsoleService\"`, `\"PhysicsService\"`, `\"TweenService\"`, `\"TagService\"`, `\"UserGameSettings\"`, `\"InputService\"` or `\"ActionService\"`.",
             params: &[("className", "string")],
             returns: "Instance",
         },

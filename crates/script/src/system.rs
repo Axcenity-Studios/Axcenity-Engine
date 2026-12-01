@@ -159,7 +159,14 @@ pub trait GameSystem: Any {
 /// `ScriptRuntime::new` lacks them, so `script`'s definition tests skip
 /// them and the `gameplay` crate's tests check them instead.
 #[doc(hidden)]
-pub const DESCRIBED_SYSTEM_SERVICES: &[&str] = &["Cleanup", "DialogueService", "QuestService"];
+pub const DESCRIBED_SYSTEM_SERVICES: &[&str] =
+    &["Cleanup", "DialogueService", "QuestService", "PathService"];
+
+/// Value types the API definitions describe that game systems make (a
+/// PathService's `Path`), skipped and checked as
+/// [`DESCRIBED_SYSTEM_SERVICES`] are.
+#[doc(hidden)]
+pub const DESCRIBED_SYSTEM_TYPES: &[&str] = &["Path"];
 
 /// Instance methods the API definitions describe that game systems add
 /// ([`GameSystem::methods`]), skipped and checked as
@@ -390,6 +397,47 @@ pub fn signal(service: &'static str, event: &'static str) -> impl mlua::UserData
 /// lent.
 pub fn fire(lua: &Lua, service: &'static str, event: &'static str, args: impl IntoLuaMulti) {
     crate::events::fire(lua, crate::events::Owner::Service(service), event, args);
+}
+
+/// The signal `event` of one of a system's objects, `kind` number `id`
+/// (a `Path`'s `Blocked`), for that object's field. The system numbers
+/// its objects, fires with [`fire_object`] and calls [`forget_object`]
+/// when one goes, so its handlers can be freed.
+pub fn object_signal(
+    kind: &'static str,
+    id: u64,
+    event: &'static str,
+) -> impl mlua::UserData + 'static {
+    crate::events::LuaSignal::named(crate::events::Owner::Object(kind, id), event)
+}
+
+/// Fires `event` of the object `kind` number `id` on `lua`'s side with
+/// `args`. The World must be lent.
+pub fn fire_object(
+    lua: &Lua,
+    kind: &'static str,
+    id: u64,
+    event: &'static str,
+    args: impl IntoLuaMulti,
+) {
+    crate::events::fire(lua, crate::events::Owner::Object(kind, id), event, args);
+}
+
+/// Drops every handler connected to the object `kind` number `id`'s
+/// signals on `lua`'s side, once it's gone.
+pub fn forget_object(lua: &Lua, kind: &'static str, id: u64) {
+    if let Some(mut connections) = lua.app_data_mut::<crate::events::Connections>() {
+        connections.forget_owner(crate::events::Owner::Object(kind, id));
+    }
+}
+
+/// The project's files on `lua`'s side (`ScriptRuntime::set_assets`), or
+/// none.
+pub fn assets(lua: &Lua) -> axcenity_assets::Assets {
+    lua.app_data_ref::<axcenity_assets::Assets>()
+        .as_deref()
+        .cloned()
+        .unwrap_or_default()
 }
 
 /// SaveService's player data, settings and checkpoint, which both sides

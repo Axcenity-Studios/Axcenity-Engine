@@ -252,6 +252,8 @@
     * [DataService](api/types/DataService.md)
     * [DialogueService](api/types/DialogueService.md)
     * [QuestService](api/types/QuestService.md)
+    * [PathService](api/types/PathService.md)
+    * [Path](api/types/Path.md)
     * [ConsoleService](api/types/ConsoleService.md)
     * [DataTable](api/types/DataTable.md)
     * [DataRow](api/types/DataRow.md)
