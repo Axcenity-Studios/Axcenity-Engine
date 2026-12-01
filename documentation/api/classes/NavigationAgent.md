@@ -8,7 +8,7 @@ description: "Walks the Model or Part it is parented to during Play: along the n
 Instance.new("NavigationAgent")
 ```
 
-Walks the Model or Part it is parented to during Play: along the navigation mesh to its Destination, round walls and gaps, or straight at its Velocity. It sees and hears the player character within its SightRange, SightAngle and HearingRange, and fires PlayerSensed. Its BehaviorTree, if it has one, decides where it walks. It is not a physics body. View > Overlays > Agent Paths draws the path it is walking.
+Walks the Model or Part it is parented to during Play: along the navigation mesh to its Destination, round walls and gaps, or straight at its Velocity. It sees and hears every player's character within its SightRange, SightAngle and HearingRange, and fires PlayerSensed with the Player. Its BehaviorTree, if it has one, decides where it walks, and chases the nearest character it senses. It is not a physics body. View > Overlays > Agent Paths draws the path it is walking.
 
 It also has every member of [Instance](Instance.md).
 
@@ -76,7 +76,7 @@ How far the agent hears the player character, in units, through walls. It hears 
 NavigationAgent.SeesPlayer: boolean
 ```
 
-True while the agent sees the player character (the one whose controller owns the camera). Set by the game during Play; PlayerSensed fires when it turns true.
+True while the agent sees any player's character (every Player's, or with no Players the one whose controller owns the camera). Set by the game during Play; PlayerSensed fires for each character it starts seeing.
 
 #### HearsPlayer
 
@@ -84,7 +84,7 @@ True while the agent sees the player character (the one whose controller owns th
 NavigationAgent.HearsPlayer: boolean
 ```
 
-True while the agent hears a Sound playing in the player character. Set by the game during Play; PlayerSensed fires when it turns true.
+True while the agent hears a Sound playing in any player's character. Set by the game during Play; PlayerSensed fires for each character it starts hearing.
 
 #### BehaviorTree
 
@@ -110,7 +110,7 @@ A Spline whose points the agent walks to in order during Play, with no script: r
 NavigationAgent.PlayerSensed: Signal
 ```
 
-Fires when the agent starts seeing or hearing the player character. The handler gets the sense: "Sight" or "Hearing".
+Fires when the agent starts seeing or hearing a player's character. The handler gets the sense ("Sight" or "Hearing") and the Player, or nil for a character no Player has.
 
 #### PlayerLost
 
@@ -118,7 +118,7 @@ Fires when the agent starts seeing or hearing the player character. The handler 
 NavigationAgent.PlayerLost: Signal
 ```
 
-Fires when the agent stops seeing or hearing the player character. The handler gets the sense: "Sight" or "Hearing".
+Fires when the agent stops seeing or hearing a player's character. The handler gets the sense ("Sight" or "Hearing") and the Player, or nil for a character no Player has.
 
 #### DestinationReached
 
