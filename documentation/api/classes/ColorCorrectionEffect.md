@@ -49,7 +49,7 @@ Above 0 makes colors more vivid; below it greys them, down to -1 (black and whit
 #### TintColor
 
 ```luau
-ColorCorrectionEffect.TintColor: Color3
+ColorCorrectionEffect.TintColor: Color
 ```
 
 Multiplies every color. White (the default) changes nothing.
@@ -57,7 +57,7 @@ Multiplies every color. White (the default) changes nothing.
 #### ShadowTint
 
 ```luau
-ColorCorrectionEffect.ShadowTint: Color3
+ColorCorrectionEffect.ShadowTint: Color
 ```
 
 Split toning: tints the dark colors, keeping their brightness (a pale blue cools the shadows). White (the default) changes nothing.
@@ -65,7 +65,7 @@ Split toning: tints the dark colors, keeping their brightness (a pale blue cools
 #### HighlightTint
 
 ```luau
-ColorCorrectionEffect.HighlightTint: Color3
+ColorCorrectionEffect.HighlightTint: Color
 ```
 
 Split toning: tints the light colors, keeping their brightness. White (the default) changes nothing.
