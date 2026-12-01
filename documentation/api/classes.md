@@ -39,20 +39,20 @@ Instance classes: everything that can be in the tree.
 | [Model](classes/Model.md) | Groups the parts of one thing, such as a car or a house. |
 | [Folder](classes/Folder.md) | Groups Instances to keep the tree tidy. |
 | [SurfaceAppearance](classes/SurfaceAppearance.md) | Texture maps for a Part, or for one material of a MeshPart (named by MaterialName, in place of the file's own). |
-| [ScreenGui](classes/ScreenGui.md) | The on-screen UI root, usually inside the World. |
-| [Frame](classes/Frame.md) | A rectangular UI element that can contain other UI elements. |
-| [TextLabel](classes/TextLabel.md) | A UI element that displays text. |
-| [TextButton](classes/TextButton.md) | A clickable UI element. |
-| [ImageLabel](classes/ImageLabel.md) | A UI element that displays an image from the project. |
-| [TextBox](classes/TextBox.md) | A box the player can type in. |
-| [PageLayout](classes/PageLayout.md) | Shows one child Frame at a time, chosen by CurrentPage (the Frame's Name). |
+| [Screen](classes/Screen.md) | The on-screen UI root, usually inside the World. |
+| [Panel](classes/Panel.md) | A rectangular UI element that can contain other UI elements. |
+| [Label](classes/Label.md) | A UI element that displays text. |
+| [Button](classes/Button.md) | A clickable UI element. |
+| [Image](classes/Image.md) | A UI element that displays an image from the project. |
+| [TextInput](classes/TextInput.md) | A box the player can type in. |
+| [PageLayout](classes/PageLayout.md) | Shows one child Panel at a time, chosen by CurrentPage (the Panel's Name). |
 | [Table](classes/Table.md) | Lays its children out as equal cells, left to right then top to bottom. |
-| [ScrollingFrame](classes/ScrollingFrame.md) | A Frame that scrolls: its children sit on a canvas (CanvasSize) bigger than the frame, moved by CanvasPosition with the wheel, its scroll bars or a drag. |
+| [ScrollPanel](classes/ScrollPanel.md) | A Panel that scrolls: its children sit on a canvas (CanvasSize) bigger than the frame, moved by CanvasPosition with the wheel, its scroll bars or a drag. |
 | [Slider](classes/Slider.md) | A track with a thumb: drag it, or click the track, to pick a number from MinValue to MaxValue (in Steps). |
 | [Toggle](classes/Toggle.md) | An on/off switch or checkbox: a click flips its Value. |
 | [Dropdown](classes/Dropdown.md) | A box showing its chosen Value. |
 | [ProgressBar](classes/ProgressBar.md) | A bar filled as far as Value is from MinValue to MaxValue, for health, loading and the like. |
-| [BillboardGui](classes/BillboardGui.md) | UI that floats in the world, parented to a Part or MeshPart and drawn on the screen UI overlay. |
+| [Billboard](classes/Billboard.md) | UI that floats in the world, parented to a Part or MeshPart and drawn on the screen UI overlay. |
 | [Sound](classes/Sound.md) | A sound effect or music track that scripts can play. |
 | [SoundGroup](classes/SoundGroup.md) | An audio bus: the Sounds whose SoundGroup is it, and the SoundGroups inside it, are mixed together at its Volume, through the sound effects inside it. |
 | [ReverbSoundEffect](classes/ReverbSoundEffect.md) | Inside a Sound or SoundGroup: makes it sound like a room, with DecayTime, Density, DryLevel and WetLevel. |
@@ -86,7 +86,7 @@ Instance classes: everything that can be in the tree.
 | [FogEffect](classes/FogEffect.md) | Inside a GraphicsVolume: distance fog from Start to End units in Color while the camera is in the volume, in place of the world's fog. |
 | [BloomEffect](classes/BloomEffect.md) | Inside a GraphicsVolume: how bright light blooms while the camera is in the volume, in place of Lighting's BloomIntensity and BloomThreshold. |
 | [ParticleEmitter](classes/ParticleEmitter.md) | Gives off particles (sparks, smoke, fire, stars...) from inside its parent part, shown in the editor and the game. |
-| [Animator](classes/Animator.md) | Inside a Part, MeshPart, Model, ScreenGui or UI element: plays animation on its parent while the game runs: its state machine, if it has one, and the AnimationTracks loaded with LoadAnimation. |
+| [Animator](classes/Animator.md) | Inside a Part, MeshPart, Model, Screen or UI element: plays animation on its parent while the game runs: its state machine, if it has one, and the AnimationTracks loaded with LoadAnimation. |
 | [Animation](classes/Animation.md) | Points at a clip (`*.anim.json`). |
 | [AnimationTrack](classes/AnimationTrack.md) | One Animation loaded on an Animator, from `animator:LoadAnimation(animation)`: play, stop and blend it over the state machine. |
 | [Sequence](classes/Sequence.md) | Plays a cutscene: a `*.sequence.json` file made in the editor's Sequencer tab, with camera cuts, keyed properties, clips on Animators, Sounds, events, fades, letterbox bars, subtitles from the string table and levels added for a while. |
@@ -95,7 +95,7 @@ Instance classes: everything that can be in the tree.
 | [SplineFollower](classes/SplineFollower.md) | Moves the Part (with the parts welded to it) or the Model it's parented to along its Spline at Speed during Play: moving platforms, trains and gondolas. |
 | [SplineMesh](classes/SplineMesh.md) | Inside a Spline: bends the model MeshId names along the curve, repeated to fill it with no gaps, for roads, pipes, fences and rails. |
 | [SplineScatter](classes/SplineScatter.md) | Inside a Spline: places the models Models names along the curve every Spacing units, or inside a Closed spline at Density, each turned, scaled and moved at random from Seed and stood on the surface below (none where it's steeper than MaxSlope). |
-| [Decal](classes/Decal.md) | Inside a part: a picture (Texture) on one of its faces (Face), tinted by Color3 and faded by Transparency. |
+| [Decal](classes/Decal.md) | Inside a part: a picture (Texture) on one of its faces (Face), tinted by Color and faded by Transparency. |
 | [ProjectedDecal](classes/ProjectedDecal.md) | A box that lays its picture (Texture) onto whatever solid surfaces are inside it, following their shape: bullet holes, puddles, road markings and dirt. |
 | [Terrain](classes/Terrain.md) | A landscape: a heightfield shaped in the editor's Terrain Studio, drawn with its TerrainLayers and colliding as its ground. |
 | [TerrainLayer](classes/TerrainLayer.md) | Inside a Terrain: one material it's painted with (a tint, texture maps and tiling), and an optional rule that lays it down by height and slope. |
@@ -137,14 +137,14 @@ Instance classes: everything that can be in the tree.
 | [VectorForce](classes/VectorForce.md) | Pushes Attachment0's part with a constant Force every physics step, at Attachment0 or (ApplyAtCenterOfMass) its center of mass. |
 | [Torque](classes/Torque.md) | Turns Attachment0's part with a constant Torque every physics step. |
 | [AlignPosition](classes/AlignPosition.md) | Moves Attachment0's part so Attachment0 reaches Attachment1 (TwoAttachment Mode) or Position (OneAttachment), smoothly, closing most of the gap in about 1/Responsiveness seconds, with at most MaxForce and MaxVelocity. |
-| [AlignOrientation](classes/AlignOrientation.md) | Turns Attachment0's part so Attachment0 faces the way Attachment1 does (TwoAttachment Mode) or CFrame's rotation (OneAttachment), smoothly, in about 1/Responsiveness seconds, with at most MaxTorque and MaxAngularVelocity. |
+| [AlignOrientation](classes/AlignOrientation.md) | Turns Attachment0's part so Attachment0 faces the way Attachment1 does (TwoAttachment Mode) or Transform's rotation (OneAttachment), smoothly, in about 1/Responsiveness seconds, with at most MaxTorque and MaxAngularVelocity. |
 | [IntValue](classes/IntValue.md) | Holds one whole number in Value (other numbers are rounded). |
 | [NumberValue](classes/NumberValue.md) | Holds one number in Value. |
 | [StringValue](classes/StringValue.md) | Holds one string in Value. |
 | [BoolValue](classes/BoolValue.md) | Holds one boolean in Value. |
 | [Vector3Value](classes/Vector3Value.md) | Holds one Vector3 in Value. |
-| [Color3Value](classes/Color3Value.md) | Holds one Color3 in Value. |
-| [CFrameValue](classes/CFrameValue.md) | Holds one CFrame in Value. |
+| [ColorValue](classes/ColorValue.md) | Holds one Color in Value. |
+| [TransformValue](classes/TransformValue.md) | Holds one Transform in Value. |
 | [ObjectValue](classes/ObjectValue.md) | Points at another Instance in Value, or nil. |
 | [DataLayerService](classes/DataLayerService.md) | The service that holds the project's DataLayers (roadmap R16). |
 | [DataLayer](classes/DataLayer.md) | A data layer (roadmap R16): the Instances tagged with its Name (TagService), wherever they are in the tree. |

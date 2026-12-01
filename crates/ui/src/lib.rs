@@ -533,7 +533,7 @@ fn enabled_screen_gui(world: &World, id: InstanceId) -> bool {
             && instance
                 .property("Enabled")
                 .and_then(Value::as_bool)
-                .expect("every ScreenGui has an Enabled property")
+                .expect("every Screen has an Enabled property")
     })
 }
 
@@ -1838,7 +1838,7 @@ fn ui_property(instance: &Instance, name: &str) -> UDim2 {
     instance
         .property(name)
         .and_then(Value::as_udim2)
-        .expect("every UI element has UDim2 position and size properties")
+        .expect("every UI element has Span2 position and size properties")
 }
 
 fn color_property(instance: &Instance, name: &str) -> Color3 {
