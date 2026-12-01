@@ -55,11 +55,25 @@
 </dl>
 
 <h2 id="open-the-samples-state-machine">Open the sample's state machine<a class="doc-anchor" href="#open-the-samples-state-machine" aria-label="Link to this section">#</a></h2>
+
+<figure class="doc-figure guide-wide guide-video">
+  <video controls muted playsinline preload="none" poster="videos/state-machines/sample.webp" width="1600" height="900" aria-label="Selecting Noodle, opening the Animation tab and its Logic view, where the Locomotion, Wave and Hop states show."><source src="videos/state-machines/sample.mp4" type="video/mp4"></video>
+  <figcaption class="doc-caption"><span class="doc-caption-label">Video</span> Opening the noodle's state machine.</figcaption>
+</figure>
+
 <ol class="guide-steps">
-  <li>Open the <strong>animation</strong> sample and select <strong>Noodle</strong> in the Explorer.</li>
-  <li>Open the <strong>Animation</strong> tab and switch to <strong>Logic</strong> at the top left. You'll see three states: <strong>Locomotion</strong> (the default), <strong>Wave</strong> and <strong>Hop</strong>, reached from <strong>Any State</strong>.</li>
-  <li>To keep the graph calm, it draws only the wires of the state under the mouse or selected; a badge such as <strong>→ 1 | ← 1</strong> counts the rest. The eye button above the graph shows every wire.</li>
-  <li>Press <strong>Play</strong> and use the keys: <kbd>W</kbd> walks (hold <kbd>Shift</kbd> too to run), <kbd>E</kbd> waves, <kbd>Space</kbd> hops. A small block script, <em>Keys</em>, sets the parameters; the state machine picks the clips.</li>
+  <li>Open the <strong>animation</strong> sample and select <strong>Noodle</strong> in the Explorer.
+    <figure class="doc-figure guide-step"><a href="images/state-machines/steps/select.webp"><img src="images/state-machines/steps/select.webp" alt="Noodle circled in the Explorer." width="880" height="495" loading="lazy"></a></figure>
+  </li>
+  <li>Open the <strong>Animation</strong> tab and switch to <strong>Logic</strong> at the top left. You'll see three states: <strong>Locomotion</strong> (the default), <strong>Wave</strong> and <strong>Hop</strong>, reached from <strong>Any State</strong>.
+    <figure class="doc-figure guide-step"><a href="images/state-machines/steps/logic.webp"><img src="images/state-machines/steps/logic.webp" alt="The Animation tab and its Logic button, circled and numbered." width="880" height="495" loading="lazy"></a></figure>
+  </li>
+  <li>To keep the graph calm, it draws only the wires of the state under the mouse or selected; a badge such as <strong>→ 1 | ← 1</strong> counts the rest. The eye button above the graph shows every wire.
+    <figure class="doc-figure guide-step"><a href="images/state-machines/steps/wires.webp"><img src="images/state-machines/steps/wires.webp" alt="The mouse over the Locomotion state, which shows its wires, circled." width="880" height="495" loading="lazy"></a></figure>
+  </li>
+  <li>Press <strong>Play</strong> and use the keys: <kbd>W</kbd> walks (hold <kbd>Shift</kbd> too to run), <kbd>E</kbd> waves, <kbd>Space</kbd> hops. A small block script, <em>Keys</em>, sets the parameters; the state machine picks the clips.
+    <figure class="doc-figure guide-step"><a href="images/state-machines/steps/play.webp"><img src="images/state-machines/steps/play.webp" alt="The Play button circled." width="880" height="495" loading="lazy"></a></figure>
+  </li>
 </ol>
 
 <figure class="doc-figure guide-wide">
@@ -68,10 +82,25 @@
 </figure>
 
 <h2 id="build-one-from-scratch-idle-and-walk">Build one from scratch: idle and walk<a class="doc-anchor" href="#build-one-from-scratch-idle-and-walk" aria-label="Link to this section">#</a></h2>
+
+<figure class="doc-figure guide-wide guide-video">
+  <video controls muted playsinline preload="none" poster="videos/state-machines/build.webp" width="1600" height="900" aria-label="Making a state machine for the default character, adding a Number parameter, and right-clicking the graph to add an empty state."><source src="videos/state-machines/build.mp4" type="video/mp4"></video>
+  <figcaption class="doc-caption"><span class="doc-caption-label">Video</span> Starting a state machine: the machine, a parameter and a state.</figcaption>
+</figure>
+
 <ol class="guide-steps">
-  <li>Select your character and, on the empty Animation tab, choose <strong>State machine…</strong>. It's made, saved as <code>assets/animations/…/&lt;name&gt;.statemachine.json</code>, and named in the Animator's <strong>StateMachine</strong> property.</li>
-  <li><strong>Add parameters.</strong> Click the graph's empty background to see the state machine's settings, then add a <strong>Number</strong> parameter called <strong>Speed</strong> (default 0).</li>
-  <li><strong>Add states.</strong> Right-click the graph and add two states. Rename them <strong>Idle</strong> and <strong>Walk</strong>, and pick each one's <strong>Clip</strong> in its settings. Right-click Idle ▸ <strong>Set as default state</strong>.</li>
+  <li>Select your character and, on the Animation tab, choose <strong>New ▾ ▸ State machine…</strong>. Name it, untick <strong>Add a state for each … clip</strong> to start empty, and press <strong>Make state machine</strong>. It's made, saved as <code>assets/animations/…/&lt;name&gt;.statemachine.json</code>, and named in the Animator's <strong>StateMachine</strong> property.
+    <figure class="doc-figure guide-step"><a href="images/state-machines/steps/new.webp"><img src="images/state-machines/steps/new.webp" alt="The New menu open, with New and State machine… circled and numbered." width="880" height="495" loading="lazy"></a></figure>
+    <figure class="doc-figure guide-step"><a href="images/state-machines/steps/make.webp"><img src="images/state-machines/steps/make.webp" alt="The New state machine window: its Name, the Add a state for each clip box (unticked to start empty) and Make state machine, circled and numbered." width="880" height="494" loading="lazy"></a></figure>
+  </li>
+  <li><strong>Add parameters.</strong> Click the graph's empty background to see the state machine's settings, then add a <strong>Number</strong> parameter called <strong>Speed</strong> (default 0).
+    <figure class="doc-figure guide-step"><a href="images/state-machines/steps/parameters.webp"><img src="images/state-machines/steps/parameters.webp" alt="The state machine&#x27;s settings with the Number button circled." width="880" height="495" loading="lazy"></a></figure>
+  </li>
+  <li><strong>Add states.</strong> Right-click the graph and choose <strong>Add Empty State</strong> twice (or <strong>Add State with Clip</strong>). Rename them <strong>Idle</strong> and <strong>Walk</strong>, and pick each one's <strong>Clip</strong> in its settings. Right-click Idle ▸ <strong>Set as default state</strong>.
+    <figure class="doc-figure guide-step"><a href="images/state-machines/steps/add-state.webp"><img src="images/state-machines/steps/add-state.webp" alt="The graph&#x27;s right-click menu with Add Empty State circled." width="880" height="496" loading="lazy"></a></figure>
+  
+    <figure class="doc-figure guide-step"><a href="images/state-machines/steps/state.webp"><img src="images/state-machines/steps/state.webp" alt="The graph with the new state, circled." width="1182" height="665" loading="lazy"></a></figure>
+  </li>
   <li><strong>Wire them.</strong> Drag from Idle's right-hand pin to Walk. A transition appears. Drag the <strong>Speed</strong> badge onto the wire, then click the wire's label and set it to <strong>Speed &gt; 0.1</strong>.</li>
   <li>Drag a second wire from Walk back to Idle with <strong>Speed &lt; 0.1</strong>.</li>
   <li><strong>Test it live.</strong> The corner preview plays the machine. Drag the <strong>Speed</strong> slider in the live preview: under 0.1 it idles, above it walks. No Play needed.</li>
@@ -110,11 +139,24 @@ animator.StateChanged:Connect(<span class="luau-keyword">function</span>(state, 
 
 <h2 id="blend-trees-smooth-idle-walk-and-run">Blend trees: smooth idle, walk and run<a class="doc-anchor" href="#blend-trees-smooth-idle-walk-and-run" aria-label="Link to this section">#</a></h2>
 <p>Switching between Idle, Walk and Run with wires gives visible steps. A <strong>blend tree</strong> mixes them by a Number instead: at Speed 0 it's all idle, at 2 all walk, at 4 half walk and half run, at 6 all run.</p>
+<figure class="doc-figure guide-wide guide-video">
+  <video controls muted playsinline preload="none" poster="videos/state-machines/blend.webp" width="1600" height="900" aria-label="Picking the noodle&#x27;s Locomotion state, its blend tree&#x27;s clips and thresholds, then dragging the Speed parameter while the corner preview plays the mix."><source src="videos/state-machines/blend.mp4" type="video/mp4"></video>
+  <figcaption class="doc-caption"><span class="doc-caption-label">Video</span> A blend tree: its clips, and the mix following the Speed parameter.</figcaption>
+</figure>
+
 <ol class="guide-steps">
-  <li>Select a state and change what it plays from a clip to <strong>A blend tree</strong>.</li>
-  <li>Pick the Number parameter it follows (Speed), then add clips with a <strong>Threshold</strong> each. <strong>Add Locomotion</strong> fills in Idle at 0, Walk at 2 and Run at 6 from the project's clips of those names.</li>
-  <li>Turn on <strong>Keep up</strong> so a clip plays a little faster or slower to match the character's speed, which stops feet sliding.</li>
-  <li>Use <strong>Preview the blend</strong> to scrub the parameter and watch the mix.</li>
+  <li>Select a state and change what it plays from a clip to <strong>A blend tree</strong>.
+    <figure class="doc-figure guide-step"><a href="images/state-machines/steps/plays.webp"><img src="images/state-machines/steps/plays.webp" alt="The Locomotion state picked, with its Plays setting circled." width="880" height="496" loading="lazy"></a></figure>
+  </li>
+  <li>Pick the Number parameter it follows (Speed), then add clips with a <strong>Threshold</strong> each. <strong>Add Locomotion</strong> fills in Idle at 0, Walk at 2 and Run at 6 from the project's clips of those names.
+    <figure class="doc-figure guide-step"><a href="images/state-machines/steps/thresholds.webp"><img src="images/state-machines/steps/thresholds.webp" alt="Add Locomotion and a Threshold, circled and numbered." width="880" height="494" loading="lazy"></a></figure>
+  </li>
+  <li>Set each clip's <strong>Speed</strong> (1.00× is as recorded) so its stride keeps up with its threshold, which stops feet sliding. <strong>Share</strong> shows how much each clip counts right now.
+    <figure class="doc-figure guide-step"><a href="images/state-machines/steps/clip-speed.webp"><img src="images/state-machines/steps/clip-speed.webp" alt="The blend tree&#x27;s Speed and Share columns, circled and numbered." width="880" height="494" loading="lazy"></a></figure>
+  </li>
+  <li>The line under the clips marks each clip's threshold and the parameter's value now. Drag the parameter's slider under <strong>Parameters</strong> and the corner preview plays the mix, no Play needed.
+    <figure class="doc-figure guide-step"><a href="images/state-machines/steps/blend-preview.webp"><img src="images/state-machines/steps/blend-preview.webp" alt="The Speed parameter&#x27;s slider and the corner preview, circled and numbered." width="905" height="509" loading="lazy"></a></figure>
+  </li>
 </ol>
 <p>A <strong>blend space</strong> is the same with two Numbers, for strafing: forward speed and sideways speed. <strong>Add 8 directions</strong> lays out Walk Forward, Walk Back, Strafe Left, Strafe Right and the four diagonals.</p>
 
@@ -168,7 +210,7 @@ animator.StateChanged:Connect(<span class="luau-keyword">function</span>(state, 
     <tr><td>It flickers between two states</td><td>The two wires' conditions overlap (Speed &gt; 0.1 and Speed &lt; 0.2). Make them exclusive, or raise one's priority.</td></tr>
     <tr><td>A one-shot gets stuck</td><td>Give it <strong>Auto-Return</strong>, or a wire back with Exit time on.</td></tr>
     <tr><td>The states change but nothing moves</td><td>A state has no clip yet: <em>This state plays no clip</em>. Pick one in its settings.</td></tr>
-    <tr><td>Feet slide in a blend tree</td><td>Turn on <strong>Keep up</strong>, and set thresholds to the clips' real speeds.</td></tr>
+    <tr><td>Feet slide in a blend tree</td><td>Set the thresholds to the clips' real speeds, and each clip's <strong>Speed</strong> so its stride keeps up.</td></tr>
   </tbody>
 </table>
 </div>

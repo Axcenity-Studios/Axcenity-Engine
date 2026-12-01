@@ -62,10 +62,27 @@
 </aside>
 
 <h2 id="open-the-sample">Open the sample<a class="doc-anchor" href="#open-the-sample" aria-label="Link to this section">#</a></h2>
+
+<figure class="doc-figure guide-wide guide-video">
+  <video controls muted playsinline preload="none" poster="videos/scripting/sample.webp" width="1600" height="900" aria-label="Opening ServerScripts in the Explorer, double-clicking the build script, and pressing Play to watch the block move and the balls appear."><source src="videos/scripting/sample.mp4" type="video/mp4"></video>
+  <figcaption class="doc-caption"><span class="doc-caption-label">Video</span> Opening the build script and running it.</figcaption>
+</figure>
+
 <ol class="guide-steps">
-  <li>On the start screen, open <strong>Learn</strong>, then the <strong>Scripting and the API</strong> chapter, and press <strong>Open sample</strong> beside <strong>script</strong> under <em>Try it in a sample</em>. (Samples come with an editor built from source. With an installed editor, follow along in any project of your own.)</li>
-  <li>In the <strong>Explorer</strong> (the tree on the left), open <strong>ServerScripts</strong> and double-click <strong>build</strong>. The script opens in a tab beside the Scene.</li>
-  <li>Press <strong>Play</strong> (<kbd>F5</kbd>). The block moves and five glowing balls appear: that's this script running. Press <strong>Stop</strong> to go back to editing. Nothing a script changed during Play is kept.</li>
+  <li>On the start screen, open <strong>Learn</strong>, then the <strong>Scripting and the API</strong> chapter, and press <strong>Open sample</strong> beside <strong>script</strong> under <em>Try it in a sample</em>. (Samples come with an editor built from source. With an installed editor, follow along in any project of your own.)
+    <figure class="doc-figure guide-step"><a href="images/scripting/steps/learn.webp"><img src="images/scripting/steps/learn.webp" alt="The start screen with Learn circled." width="880" height="495" loading="lazy"></a></figure>
+    <figure class="doc-figure guide-step"><a href="images/scripting/steps/chapter.webp"><img src="images/scripting/steps/chapter.webp" alt="The Learn page with the Scripting and the API chapter circled." width="880" height="495" loading="lazy"></a></figure>
+  
+    <figure class="doc-figure guide-step"><a href="images/scripting/steps/open-sample.webp"><img src="images/scripting/steps/open-sample.webp" alt="The chapter&#x27;s Try it in a sample list, with Open sample under Hello Script circled." width="880" height="495" loading="lazy"></a></figure>
+  </li>
+  <li>In the <strong>Explorer</strong> (the tree on the left), open <strong>ServerScripts</strong> and double-click <strong>build</strong>. The script opens in a tab beside the Scene.
+    <figure class="doc-figure guide-step"><a href="images/scripting/steps/double-click.webp"><img src="images/scripting/steps/double-click.webp" alt="ServerScripts open in the Explorer, with the build script circled." width="880" height="495" loading="lazy"></a></figure>
+  </li>
+  <li>Press <strong>Play</strong> (<kbd>F5</kbd>). The block moves and five glowing balls appear: that's this script running. Press <strong>Stop</strong> to go back to editing. Nothing a script changed during Play is kept.
+    <figure class="doc-figure guide-step"><a href="images/scripting/steps/play.webp"><img src="images/scripting/steps/play.webp" alt="The Play button circled." width="880" height="495" loading="lazy"></a></figure>
+  
+    <figure class="doc-figure guide-step"><a href="images/scripting/steps/playing.webp"><img src="images/scripting/steps/playing.webp" alt="The game running in the Scene, with the Stop button circled." width="880" height="495" loading="lazy"></a></figure>
+  </li>
 </ol>
 
 <figure class="doc-figure guide-wide">
@@ -207,11 +224,25 @@ openDoor.OnServerEvent:Connect(<span class="luau-keyword">function</span>(player
 <h3 id="change-scripts-while-the-game-runs">Change scripts while the game runs<a class="doc-anchor" href="#change-scripts-while-the-game-runs" aria-label="Link to this section">#</a></h3>
 <p>You don't have to Stop to fix something. Save a script during Play and its new code runs at once. Its top-level <code>local</code> values are kept, so a score or a counter carries on. End a line with <code>-- @reset</code> to make that variable start fresh each time.</p>
 <h3 id="breakpoints-pause-the-game-on-a-line">Breakpoints: pause the game on a line<a class="doc-anchor" href="#breakpoints-pause-the-game-on-a-line" aria-label="Link to this section">#</a></h3>
+
+<figure class="doc-figure guide-wide guide-video">
+  <video controls muted playsinline preload="none" poster="videos/scripting/breakpoint.webp" width="1600" height="900" aria-label="Clicking line 11 to set a breakpoint, pressing Play, the game pausing on that line with the call stack, then Continue and Stop."><source src="videos/scripting/breakpoint.mp4" type="video/mp4"></video>
+  <figcaption class="doc-caption"><span class="doc-caption-label">Video</span> A breakpoint, from setting it to carrying on.</figcaption>
+</figure>
+
 <ol class="guide-steps">
-  <li>Click a line number in the script tab. A red dot appears: that's a <strong>breakpoint</strong>.</li>
-  <li>Press Play. When the script reaches that line, the whole game pauses and the tab opens there.</li>
-  <li>The panel under the code lists the <strong>call stack</strong> (which function called which) and each function's <strong>local variables</strong> with their current values. Expand tables to look inside them.</li>
-  <li>Press <strong>Continue</strong> (<kbd>F5</kbd>) to carry on. Click the dot again to remove it.</li>
+  <li>Click a line number in the script tab. A red dot appears: that's a <strong>breakpoint</strong>.
+    <figure class="doc-figure guide-step"><a href="images/scripting/steps/line.webp"><img src="images/scripting/steps/line.webp" alt="Line number 11 circled in the build script&#x27;s gutter." width="880" height="495" loading="lazy"></a></figure>
+  </li>
+  <li>Press Play. When the script reaches that line, the whole game pauses and the tab opens there.
+    <figure class="doc-figure guide-step"><a href="images/scripting/steps/paused.webp"><img src="images/scripting/steps/paused.webp" alt="The script paused on line 11, circled." width="880" height="495" loading="lazy"></a></figure>
+  </li>
+  <li>The panel under the code lists the <strong>call stack</strong> (which function called which) and each function's <strong>local variables</strong> with their current values. Expand tables to look inside them. <strong>Step Over</strong>, <strong>Step Into</strong> and <strong>Step Out</strong> run one line, go into a function, or finish it.
+    <figure class="doc-figure guide-step"><a href="images/scripting/steps/stack.webp"><img src="images/scripting/steps/stack.webp" alt="&quot;Paused before line 11&quot; and the call stack&#x27;s build.server.lua:11 entry, circled and numbered." width="880" height="495" loading="lazy"></a></figure>
+  </li>
+  <li>Press <strong>Continue</strong> (<kbd>F5</kbd>) to carry on. Click the dot again to remove it.
+    <figure class="doc-figure guide-step"><a href="images/scripting/steps/continue.webp"><img src="images/scripting/steps/continue.webp" alt="The Continue button circled." width="880" height="494" loading="lazy"></a></figure>
+  </li>
 </ol>
 <p>Breakpoints can also have a condition (stop only when <code>score &gt; 10</code>), count hits, or just log a message without stopping: right-click the dot. They work in editor Play only, never in a built game.</p>
 <h3 id="common-errors-and-what-they-mean">Common errors and what they mean<a class="doc-anchor" href="#common-errors-and-what-they-mean" aria-label="Link to this section">#</a></h3>
