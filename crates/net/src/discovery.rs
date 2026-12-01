@@ -51,8 +51,8 @@ pub struct LanAnswerer {
 }
 
 impl LanAnswerer {
-    /// Listens for searches on `port` of every address. An error when
-    /// another host on this computer has it.
+    /// Listens for searches on `port` of every address (0 picks a free one,
+    /// for tests). An error when another host on this computer has it.
     pub fn bind(port: u16) -> io::Result<LanAnswerer> {
         let socket = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, port))?;
         socket.set_nonblocking(true)?;
@@ -62,6 +62,11 @@ impl LanAnswerer {
             .as_nanos() as u64
             ^ u64::from(std::process::id());
         Ok(LanAnswerer { socket, host })
+    }
+
+    /// The port it listens on (the one picked, when bound to port 0).
+    pub fn port(&self) -> Option<u16> {
+        self.socket.local_addr().ok().map(|address| address.port())
     }
 
     /// Answers every question that arrived.
