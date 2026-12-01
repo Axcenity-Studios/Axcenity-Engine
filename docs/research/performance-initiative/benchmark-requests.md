@@ -233,3 +233,18 @@ The 2026-11-28 runs had Axcenity and Unity at 2560 × 1405 (GNOME's window) and 
 - **Runs**: as above
 - **Metrics**: the frame thread's total and its sections (Motion history and Ray traced scene above all), GPU frame, fps, 1% low, bound
 - **Output**: a before/after table per scene; pass when the frame thread drops and fps or 1% low get no worse than the thresholds (3% median, 5% 1% low)
+
+### R17: still groups taken whole (PI-18)
+
+- **Asked by**: performance initiative (PI-18), 2026-12-01; **for**: [README.md](README.md) PI-18
+- **Why**: Paul chose to build the still-group cache (2026-11-30). A still group nothing about has changed is taken from the last frame whole and none of its items is worked out again; on the cloud's field bench the Ray traced scene section went from 7.35 to 2.46 ms with the camera standing, and within 1% walking. Only the desktop has Overgrown Street (113,893 traced items, section 9.0 to 9.4 ms in R13) and the tour.
+- **Commit or branch**: `perf/ray-group-cache` (record its sha); one build serves both, `AXCENITY_NO_RAY_GROUP_CACHE=1` turns the cache off
+- **Build**: `cargo build --release -p axcenity-player`
+- **Command**: R13's run for Overgrown Street at the spawn (camera standing) and R10's Homestead tour (camera moving), `gi-high-hw.json`, with `AXCENITY_NO_RAY_GROUP_CACHE=1` and unset, alternated, three runs each; once more each way for Overgrown with `AXCENITY_RAY_STEP_TIMES=1`
+- **Scene and camera**: Overgrown Street at the spawn; Desert Homestead's tour
+- **Resolution**: 2560 × 1373 in a headless mutter, as R9
+- **Graphics settings**: RP2's `gi-high-hw.json`
+- **Warm-up**: `--bench`'s own
+- **Runs**: as above
+- **Metrics**: the frame thread's total and its Ray traced scene section (and its steps in the step-timed run), `ray groups taken whole`, `traced groups`, GPU frame, fps, 1% low, bound
+- **Output**: a before/after table per scene; pass when the section drops in Overgrown and the tour's frame thread, fps and 1% low get no worse than the thresholds (3% median, 5% 1% low)
