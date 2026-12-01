@@ -1,0 +1,6 @@
+category = "improvement"
+subsystem = "editor"
+title = "The editor is drawn in Axcenity Sans, Axcenity's own typeface"
+details = "Axcenity Sans keeps Inter's spacing and coverage, with stem tops cut at the angle of the Axcenity mark, octagon dots and the mark's single-storey a. Its Display cut draws page and dialog titles. Inter, with Plus Jakarta Sans titles, is still in Settings > Text & density > Interface font. An interface font chosen before this update goes back to the default once."
+features = []
+prs = []
