@@ -13,46 +13,46 @@ Instance classes: everything that can be in the tree.
 | [World](classes/World.md) | The service that holds the 3D world. |
 | [Players](classes/Players.md) | The service with a Player for everyone in the game. |
 | [Lighting](classes/Lighting.md) | The service for the world's lighting. |
-| [SharedStorage](classes/SharedStorage.md) | The service for things Scripts and LocalScripts share, such as RemoteEvents and ModuleScripts. |
+| [SharedStorage](classes/SharedStorage.md) | The service for things Scripts and ClientScripts share, such as NetworkEvents and ModuleScripts. |
 | [ServerScripts](classes/ServerScripts.md) | The service that holds server scripts (`scripts/*.server.lua`). |
 | [ServerStorage](classes/ServerStorage.md) | The service for things only the server uses, such as Models a Script clones into the World. |
 | [PlayerSetup](classes/PlayerSetup.md) | The service with what each player starts with: PlayerScripts, and the StarterCharacter each character is a copy of. |
-| [PlayerScripts](classes/PlayerScripts.md) | Holds the LocalScripts (`scripts/*.client.lua`), which run on the player's side. |
+| [PlayerScripts](classes/PlayerScripts.md) | Holds the ClientScripts (`scripts/*.client.lua`), which run on the player's side. |
 | [Part](classes/Part.md) | A solid shape in the world. |
 | [MeshPart](classes/MeshPart.md) | A solid 3D model imported from a glTF or FBX file, drawn with the file's own materials (or its SurfaceAppearances'). |
-| [UnionOperation](classes/UnionOperation.md) | Parts combined into one solid by Union or Intersect (Shape ▸ Combine), or by `UnionAsync`, `SubtractAsync` or `IntersectAsync`. |
-| [NegateOperation](classes/NegateOperation.md) | A part made negative by Negate (Shape ▸ Combine): shown pink and see-through, and when it's unioned with other parts it cuts itself out of them, as a doorway out of a wall. |
+| [UnionPart](classes/UnionPart.md) | Parts combined into one solid by Union or Intersect (Shape ▸ Combine), or by `UnionAsync`, `SubtractAsync` or `IntersectAsync`. |
+| [CutterPart](classes/CutterPart.md) | A part made negative by Negate (Shape ▸ Combine): shown pink and see-through, and when it's unioned with other parts it cuts itself out of them, as a doorway out of a wall. |
 | [GroupedParts](classes/GroupedParts.md) | The parts a MeshPart made by Group as Mesh (Shape ▸ Combine) was made of, kept inside it for Ungroup Mesh. |
 | [Seat](classes/Seat.md) | A Part that characters sit on. |
 | [VehicleSeat](classes/VehicleSeat.md) | A Seat that drives the car it's welded into: the body made of every part welded to it, the chassis. |
 | [DamageZone](classes/DamageZone.md) | A Part that hurts: every Health whose Model has a part inside it loses DamagePerSecond a second, with the zone as the source. |
 | [ReverbZone](classes/ReverbZone.md) | A Part the camera walks into: while the camera is inside it, its ReverbType blends onto every spatial Sound over FadeTime seconds, and out again on leaving. |
-| [SpawnLocation](classes/SpawnLocation.md) | A Part characters spawn on: a player's character goes on top of an Enabled SpawnLocation of their team's TeamColor (or a Neutral one when the team has none), chosen at random. |
+| [SpawnPoint](classes/SpawnPoint.md) | A Part characters spawn on: a player's character goes on top of an Enabled SpawnPoint of their team's TeamColor (or a Neutral one when the team has none), chosen at random. |
 | [Script](classes/Script.md) | Lua code that runs on the server, from a `.server.lua` file. |
-| [LocalScript](classes/LocalScript.md) | Lua code that runs on the player's side (input, camera), from a `.client.lua` file. |
+| [ClientScript](classes/ClientScript.md) | Lua code that runs on the player's side (input, camera), from a `.client.lua` file. |
 | [ModuleScript](classes/ModuleScript.md) | Lua code that scripts load with `require`, from a `.module.lua` file. |
-| [RemoteEvent](classes/RemoteEvent.md) | Carries messages between Scripts and LocalScripts. |
-| [RemoteFunction](classes/RemoteFunction.md) | Asks the server and waits for the answer: a LocalScript's `InvokeServer(...)` pauses until the server's `OnServerInvoke` returns, and returns what it returned. |
-| [BindableEvent](classes/BindableEvent.md) | An event scripts on the same side fire for each other: `Fire(...)` fires `Event` with the same values. |
-| [BindableFunction](classes/BindableFunction.md) | A function scripts on the same side call for each other: `Invoke(...)` calls `OnInvoke` and returns what it returns. |
+| [NetworkEvent](classes/NetworkEvent.md) | Carries messages between Scripts and ClientScripts. |
+| [NetworkFunction](classes/NetworkFunction.md) | Asks the server and waits for the answer: a ClientScript's `InvokeServer(...)` pauses until the server's `OnServerInvoke` returns, and returns what it returned. |
+| [ScriptEvent](classes/ScriptEvent.md) | An event scripts on the same side fire for each other: `Fire(...)` fires `Event` with the same values. |
+| [ScriptFunction](classes/ScriptFunction.md) | A function scripts on the same side call for each other: `Invoke(...)` calls `OnInvoke` and returns what it returns. |
 | [Player](classes/Player.md) | Someone playing the game, in Players. |
 | [Model](classes/Model.md) | Groups the parts of one thing, such as a car or a house. |
 | [Folder](classes/Folder.md) | Groups Instances to keep the tree tidy. |
 | [SurfaceAppearance](classes/SurfaceAppearance.md) | Texture maps for a Part, or for one material of a MeshPart (named by MaterialName, in place of the file's own). |
-| [ScreenGui](classes/ScreenGui.md) | The on-screen UI root, usually inside the World. |
-| [Frame](classes/Frame.md) | A rectangular UI element that can contain other UI elements. |
-| [TextLabel](classes/TextLabel.md) | A UI element that displays text. |
-| [TextButton](classes/TextButton.md) | A clickable UI element. |
-| [ImageLabel](classes/ImageLabel.md) | A UI element that displays an image from the project. |
-| [TextBox](classes/TextBox.md) | A box the player can type in. |
-| [PageLayout](classes/PageLayout.md) | Shows one child Frame at a time, chosen by CurrentPage (the Frame's Name). |
+| [Screen](classes/Screen.md) | The on-screen UI root, usually inside the World. |
+| [Panel](classes/Panel.md) | A rectangular UI element that can contain other UI elements. |
+| [Label](classes/Label.md) | A UI element that displays text. |
+| [Button](classes/Button.md) | A clickable UI element. |
+| [Image](classes/Image.md) | A UI element that displays an image from the project. |
+| [TextInput](classes/TextInput.md) | A box the player can type in. |
+| [PageLayout](classes/PageLayout.md) | Shows one child Panel at a time, chosen by CurrentPage (the Panel's Name). |
 | [Table](classes/Table.md) | Lays its children out as equal cells, left to right then top to bottom. |
-| [ScrollingFrame](classes/ScrollingFrame.md) | A Frame that scrolls: its children sit on a canvas (CanvasSize) bigger than the frame, moved by CanvasPosition with the wheel, its scroll bars or a drag. |
+| [ScrollPanel](classes/ScrollPanel.md) | A Panel that scrolls: its children sit on a canvas (CanvasSize) bigger than the frame, moved by CanvasPosition with the wheel, its scroll bars or a drag. |
 | [Slider](classes/Slider.md) | A track with a thumb: drag it, or click the track, to pick a number from MinValue to MaxValue (in Steps). |
 | [Toggle](classes/Toggle.md) | An on/off switch or checkbox: a click flips its Value. |
 | [Dropdown](classes/Dropdown.md) | A box showing its chosen Value. |
 | [ProgressBar](classes/ProgressBar.md) | A bar filled as far as Value is from MinValue to MaxValue, for health, loading and the like. |
-| [BillboardGui](classes/BillboardGui.md) | UI that floats in the world, parented to a Part or MeshPart and drawn on the screen UI overlay. |
+| [Billboard](classes/Billboard.md) | UI that floats in the world, parented to a Part or MeshPart and drawn on the screen UI overlay. |
 | [Sound](classes/Sound.md) | A sound effect or music track that scripts can play. |
 | [SoundGroup](classes/SoundGroup.md) | An audio bus: the Sounds whose SoundGroup is it, and the SoundGroups inside it, are mixed together at its Volume, through the sound effects inside it. |
 | [ReverbSoundEffect](classes/ReverbSoundEffect.md) | Inside a Sound or SoundGroup: makes it sound like a room, with DecayTime, Density, DryLevel and WetLevel. |
@@ -86,7 +86,7 @@ Instance classes: everything that can be in the tree.
 | [FogEffect](classes/FogEffect.md) | Inside a GraphicsVolume: distance fog from Start to End units in Color while the camera is in the volume, in place of the world's fog. |
 | [BloomEffect](classes/BloomEffect.md) | Inside a GraphicsVolume: how bright light blooms while the camera is in the volume, in place of Lighting's BloomIntensity and BloomThreshold. |
 | [ParticleEmitter](classes/ParticleEmitter.md) | Gives off particles (sparks, smoke, fire, stars...) from inside its parent part, shown in the editor and the game. |
-| [Animator](classes/Animator.md) | Inside a Part, MeshPart, Model, ScreenGui or UI element: plays animation on its parent while the game runs: its state machine, if it has one, and the AnimationTracks loaded with LoadAnimation. |
+| [Animator](classes/Animator.md) | Inside a Part, MeshPart, Model, Screen or UI element: plays animation on its parent while the game runs: its state machine, if it has one, and the AnimationTracks loaded with LoadAnimation. |
 | [Animation](classes/Animation.md) | Points at a clip (`*.anim.json`). |
 | [AnimationTrack](classes/AnimationTrack.md) | One Animation loaded on an Animator, from `animator:LoadAnimation(animation)`: play, stop and blend it over the state machine. |
 | [Sequence](classes/Sequence.md) | Plays a cutscene: a `*.sequence.json` file made in the editor's Sequencer tab, with camera cuts, keyed properties, clips on Animators, Sounds, events, fades, letterbox bars, subtitles from the string table and levels added for a while. |
@@ -95,7 +95,7 @@ Instance classes: everything that can be in the tree.
 | [SplineFollower](classes/SplineFollower.md) | Moves the Part (with the parts welded to it) or the Model it's parented to along its Spline at Speed during Play: moving platforms, trains and gondolas. |
 | [SplineMesh](classes/SplineMesh.md) | Inside a Spline: bends the model MeshId names along the curve, repeated to fill it with no gaps, for roads, pipes, fences and rails. |
 | [SplineScatter](classes/SplineScatter.md) | Inside a Spline: places the models Models names along the curve every Spacing units, or inside a Closed spline at Density, each turned, scaled and moved at random from Seed and stood on the surface below (none where it's steeper than MaxSlope). |
-| [Decal](classes/Decal.md) | Inside a part: a picture (Texture) on one of its faces (Face), tinted by Color3 and faded by Transparency. |
+| [Decal](classes/Decal.md) | Inside a part: a picture (Texture) on one of its faces (Face), tinted by Color and faded by Transparency. |
 | [ProjectedDecal](classes/ProjectedDecal.md) | A box that lays its picture (Texture) onto whatever solid surfaces are inside it, following their shape: bullet holes, puddles, road markings and dirt. |
 | [Terrain](classes/Terrain.md) | A landscape: a heightfield shaped in the editor's Terrain Studio, drawn with its TerrainLayers and colliding as its ground. |
 | [TerrainLayer](classes/TerrainLayer.md) | Inside a Terrain: one material it's painted with (a tint, texture maps and tiling), and an optional rule that lays it down by height and slope. |
@@ -111,14 +111,14 @@ Instance classes: everything that can be in the tree.
 | [FaceControls](classes/FaceControls.md) | The face of the MeshPart it's in: one number property per standard facial control, 0 to 1 (Blink_Left, Brow_Raise_Left, Mouth_Smile_Left, Jaw_Open …). |
 | [Fracture](classes/Fracture.md) | Breaks the Part or MeshPart it's in into pieces. |
 | [Health](classes/Health.md) | How much a Model can take: Health out of MaxHealth, put in any Model. |
-| [ProximityPrompt](classes/ProximityPrompt.md) | A prompt to do something, under a part or an Attachment. |
-| [ClickDetector](classes/ClickDetector.md) | Makes the part it's in clickable. |
+| [InteractPrompt](classes/InteractPrompt.md) | A prompt to do something, under a part or an Attachment. |
+| [Clickable](classes/Clickable.md) | Makes the part it's in clickable. |
 | [Tool](classes/Tool.md) | Something a character carries: a Model of parts with a Handle. |
 | [Inventory](classes/Inventory.md) | The Tools a character carries, put in the character's Model: up to Capacity Tools as its children, in hotbar order, and Equipped, the one in hand. |
-| [Humanoid](classes/Humanoid.md) | One front for a character, in its Model. |
-| [HumanoidDescription](classes/HumanoidDescription.md) | A character's look as data: its base model, body and face values, what it wears and its material values. |
+| [Avatar](classes/Avatar.md) | One front for a character, in its Model. |
+| [AvatarLook](classes/AvatarLook.md) | A character's look as data: its base model, body and face values, what it wears and its material values. |
 | [Ability](classes/Ability.md) | Something a character can do, in its Model or its Player: a Fireball, a dash, a heal. |
-| [Effect](classes/Effect.md) | A change to the Model it's in: to an attribute, or a Health or Humanoid property. |
+| [Effect](classes/Effect.md) | A change to the Model it's in: to an attribute, or a Health or Avatar property. |
 | [ForceField](classes/ForceField.md) | Keeps the Health of the Model it's in from losing any: TakeDamage, DamageZones and falls do nothing. |
 | [Teams](classes/Teams.md) | The service that holds the Teams players can be on. |
 | [Team](classes/Team.md) | A side players can be on, in Teams. |
@@ -137,14 +137,14 @@ Instance classes: everything that can be in the tree.
 | [VectorForce](classes/VectorForce.md) | Pushes Attachment0's part with a constant Force every physics step, at Attachment0 or (ApplyAtCenterOfMass) its center of mass. |
 | [Torque](classes/Torque.md) | Turns Attachment0's part with a constant Torque every physics step. |
 | [AlignPosition](classes/AlignPosition.md) | Moves Attachment0's part so Attachment0 reaches Attachment1 (TwoAttachment Mode) or Position (OneAttachment), smoothly, closing most of the gap in about 1/Responsiveness seconds, with at most MaxForce and MaxVelocity. |
-| [AlignOrientation](classes/AlignOrientation.md) | Turns Attachment0's part so Attachment0 faces the way Attachment1 does (TwoAttachment Mode) or CFrame's rotation (OneAttachment), smoothly, in about 1/Responsiveness seconds, with at most MaxTorque and MaxAngularVelocity. |
+| [AlignOrientation](classes/AlignOrientation.md) | Turns Attachment0's part so Attachment0 faces the way Attachment1 does (TwoAttachment Mode) or Transform's rotation (OneAttachment), smoothly, in about 1/Responsiveness seconds, with at most MaxTorque and MaxAngularVelocity. |
 | [IntValue](classes/IntValue.md) | Holds one whole number in Value (other numbers are rounded). |
 | [NumberValue](classes/NumberValue.md) | Holds one number in Value. |
 | [StringValue](classes/StringValue.md) | Holds one string in Value. |
 | [BoolValue](classes/BoolValue.md) | Holds one boolean in Value. |
 | [Vector3Value](classes/Vector3Value.md) | Holds one Vector3 in Value. |
-| [Color3Value](classes/Color3Value.md) | Holds one Color3 in Value. |
-| [CFrameValue](classes/CFrameValue.md) | Holds one CFrame in Value. |
+| [ColorValue](classes/ColorValue.md) | Holds one Color in Value. |
+| [TransformValue](classes/TransformValue.md) | Holds one Transform in Value. |
 | [ObjectValue](classes/ObjectValue.md) | Points at another Instance in Value, or nil. |
 | [DataLayerService](classes/DataLayerService.md) | The service that holds the project's DataLayers (roadmap R16). |
 | [DataLayer](classes/DataLayer.md) | A data layer (roadmap R16): the Instances tagged with its Name (TagService), wherever they are in the tree. |

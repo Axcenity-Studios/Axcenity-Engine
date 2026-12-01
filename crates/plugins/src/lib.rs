@@ -19,6 +19,7 @@ mod draw;
 pub mod files;
 mod manifest;
 mod rows;
+mod trust;
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -42,6 +43,7 @@ pub use manifest::{
 };
 pub use rows::{MAX_ROWS, PropertyRow, RowKind};
 pub use serde_json::Value as Json;
+pub use trust::content_hash;
 
 use api::{PluginState, SignalKey};
 

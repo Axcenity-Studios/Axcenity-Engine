@@ -664,7 +664,7 @@ fn paint_mover(painter: &egui::Painter, screen: &Screen, world: &World, mover: &
         ClassName::AlignOrientation => {
             let goal = if one_attachment {
                 mover
-                    .property("CFrame")
+                    .property("Transform")
                     .and_then(Value::as_cframe)
                     .map(|cframe| Quat::from_array(cframe.rotation).normalize())
             } else {

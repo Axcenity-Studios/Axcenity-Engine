@@ -215,7 +215,7 @@ pub fn world() -> World {
         &mut world,
         ClassName::SpawnLocation,
         workspace,
-        "SpawnLocation",
+        "SpawnPoint",
         &[
             ("Anchored", Value::Bool(true)),
             ("Position", vector(205.0, 0.5, 205.0)),
@@ -360,7 +360,7 @@ pub fn script_files() -> Vec<(String, String)> {
                  \x20   if count % 2 == 0 and height > 0 then\n\
                  \x20       part.Color = base\n\
                  \x20   else\n\
-                 \x20       part.Color = Color3.new(1, 0.5, 0)\n\
+                 \x20       part.Color = Color.new(1, 0.5, 0)\n\
                  \x20   end\n\
                  end\n"
             ),

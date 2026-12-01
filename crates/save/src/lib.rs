@@ -16,6 +16,7 @@
 //!   `players/<UserId>/`, in the server's own data for the game.
 
 mod identity;
+mod lock;
 mod migrate;
 mod state;
 
@@ -29,9 +30,10 @@ use axcenity_core::{
 use serde::{Deserialize, Serialize};
 
 pub use identity::{user_id, user_id_in};
+pub use lock::{FolderLock, LOCK_FILE, LockError, lock_game_folder};
 pub use migrate::migrate;
 pub use state::{
-    Properties, SavedInstance, SavedParent, SavedValue, WorldState, restore, snapshot,
+    Properties, SavedInstance, SavedParent, SavedValue, WorldState, restore, saveable, snapshot,
 };
 
 /// The version of the save files this engine writes. An older file is moved
@@ -136,6 +138,9 @@ pub struct Saves {
     /// Each player's data on a server, by their `UserId` (Phase 67), read
     /// from their file the first time it's asked for.
     players: BTreeMap<u64, PlayerData>,
+    /// What went wrong that the game's output should say, such as a
+    /// player's data file that couldn't be read ([`take_warnings`](Self::take_warnings)).
+    warnings: Vec<String>,
 }
 
 /// One player's data on a server, and whether it changed since written.
@@ -143,6 +148,10 @@ pub struct Saves {
 struct PlayerData {
     values: BTreeMap<String, Value>,
     dirty: bool,
+    /// Their file couldn't be read. It was set aside, and their data isn't
+    /// written this run, so nothing they had is overwritten by an empty
+    /// start (EA07-2).
+    damaged: bool,
 }
 
 /// A player's data file.
@@ -184,22 +193,39 @@ impl Saves {
     }
 
     /// The player `user_id`'s data, read from their file the first time.
+    /// A file that's there but can't be read is renamed
+    /// `<UserId>.damaged-<seconds>.json` and the player starts empty, with
+    /// nothing written for them this run and a warning to say so.
     fn player(&mut self, user_id: u64) -> &mut PlayerData {
-        let path = self
-            .player_folder(user_id)
-            .ok()
-            .map(|folder| folder.with_extension("json"));
-        self.players.entry(user_id).or_insert_with(|| {
-            let values = path
-                .and_then(|path| fs::read_to_string(path).ok())
-                .and_then(|text| serde_json::from_str::<PlayerFile>(&text).ok())
-                .map(|file| from_properties(&file.player_data))
-                .unwrap_or_default();
-            PlayerData {
-                values,
-                dirty: false,
-            }
-        })
+        if !self.players.contains_key(&user_id) {
+            let path = self
+                .player_folder(user_id)
+                .ok()
+                .map(|folder| folder.with_extension("json"));
+            let player = match path.as_deref().map(read_player_file) {
+                None | Some(Ok(None)) => PlayerData::default(),
+                Some(Ok(Some(values))) => PlayerData {
+                    values,
+                    ..PlayerData::default()
+                },
+                Some(Err(problem)) => {
+                    let path = path.expect("only a file that's there can't be read");
+                    self.warnings.push(set_aside(&path, &problem));
+                    PlayerData {
+                        damaged: true,
+                        ..PlayerData::default()
+                    }
+                }
+            };
+            self.players.insert(user_id, player);
+        }
+        self.players.get_mut(&user_id).expect("inserted above")
+    }
+
+    /// What went wrong since the last call that the game's output should
+    /// show, such as a player's data file that couldn't be read.
+    pub fn take_warnings(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.warnings)
     }
 
     /// The value `name` of the player `user_id`'s data (multiplayer).
@@ -257,6 +283,9 @@ impl Saves {
         let Some(player) = self.players.get(&user_id) else {
             return Ok(());
         };
+        if player.damaged {
+            return Ok(());
+        }
         let file = PlayerFile {
             version: SAVE_VERSION,
             player_data: to_properties(&player.values),
@@ -280,6 +309,7 @@ impl Saves {
             checkpoint: None,
             levels: self.levels.clone(),
             players: BTreeMap::new(),
+            warnings: Vec::new(),
         }
     }
 
@@ -487,13 +517,55 @@ impl Drop for Saves {
 
 /// Writes `text` beside `path` and renames it over it, so a crash halfway
 /// through leaves the previous file as it was, making its folder first.
+/// The new file is on the disk before the rename, so a power cut can't
+/// leave an empty file in its place.
 fn write_atomically(path: &Path, text: &str) -> std::io::Result<()> {
+    use std::io::Write;
     if let Some(folder) = path.parent() {
         fs::create_dir_all(folder)?;
     }
     let temporary = path.with_extension("json.tmp");
-    fs::write(&temporary, text)?;
+    let mut file = fs::File::create(&temporary)?;
+    file.write_all(text.as_bytes())?;
+    file.sync_all()?;
+    drop(file);
     fs::rename(&temporary, path)
+}
+
+/// A player's data from their file at `path`: `None` if there's no file,
+/// an error if it's there but can't be read or isn't player data.
+fn read_player_file(path: &Path) -> Result<Option<BTreeMap<String, Value>>, String> {
+    let text = match fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(err) => return Err(err.to_string()),
+    };
+    serde_json::from_str::<PlayerFile>(&text)
+        .map(|file| Some(from_properties(&file.player_data)))
+        .map_err(|err| err.to_string())
+}
+
+/// Renames the player data file at `path` that couldn't be read to
+/// `<UserId>.damaged-<seconds>.json` beside it, so it's kept as it was, and
+/// returns the warning that says so.
+fn set_aside(path: &Path, problem: &str) -> String {
+    let seconds = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |time| time.as_secs());
+    let stem = path
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .unwrap_or("player");
+    let kept = path.with_file_name(format!("{stem}.damaged-{seconds}.json"));
+    let moved = match fs::rename(path, &kept) {
+        Ok(()) => format!("it was kept as {}", kept.display()),
+        Err(err) => format!("it couldn't be set aside ({err}) and was left as it is"),
+    };
+    format!(
+        "player data {} couldn't be read ({problem}); {moved}. \
+         This player starts with no data, and none is saved for them until the game restarts.",
+        path.display()
+    )
 }
 
 /// The save version of a slot file's text, if it has one.
@@ -522,9 +594,11 @@ pub fn slot_number(number: f64) -> Result<u32, SaveError> {
     }
 }
 
+/// The values a save can hold (see [`saveable`]) as saved properties.
 fn to_properties(values: &BTreeMap<String, Value>) -> Properties {
     values
         .iter()
+        .filter(|(_, value)| saveable(value))
         .map(|(name, value)| (name.clone(), SavedValue(value.clone())))
         .collect()
 }
@@ -594,6 +668,12 @@ pub fn place_character(world: &mut World, parts: &[InstanceId], position: Vector
 /// `None` when none of those can be found.
 pub fn game_folder(game: &str) -> Option<PathBuf> {
     Some(saves_folder()?.join(folder_name(game)))
+}
+
+/// `game`'s save folder under a server's own data folder `root` (its
+/// `--data`): `<root>/saves/<game>`, named as [`game_folder`] names it.
+pub fn game_folder_in(root: &Path, game: &str) -> PathBuf {
+    root.join("saves").join(folder_name(game))
 }
 
 /// The folder every game's save folder is in (see [`game_folder`]). The

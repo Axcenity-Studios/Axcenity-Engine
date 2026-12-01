@@ -121,7 +121,7 @@ How many units across a particle is when it dies; it grows or shrinks smoothly.
 #### Color
 
 ```luau
-ParticleEmitter.Color: Color3
+ParticleEmitter.Color: Color
 ```
 
 A particle's color when it's born. It tints the picture.
@@ -129,7 +129,7 @@ A particle's color when it's born. It tints the picture.
 #### ColorEnd
 
 ```luau
-ParticleEmitter.ColorEnd: Color3
+ParticleEmitter.ColorEnd: Color
 ```
 
 A particle's color when it dies; it fades smoothly from Color.

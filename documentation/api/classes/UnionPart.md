@@ -1,14 +1,14 @@
 ---
-description: "A part made negative by Negate (Shape ▸ Combine): shown pink and see-through, and when it's unioned with other parts it cuts itself out of them, as a doorway out of a wall."
+description: "Parts combined into one solid by Union or Intersect (Shape ▸ Combine), or by UnionAsync, SubtractAsync or IntersectAsync."
 ---
 
-# NegateOperation
+# UnionPart
 
 ```luau
-Instance.new("NegateOperation")
+Instance.new("UnionPart")
 ```
 
-A part made negative by Negate (Shape ▸ Combine): shown pink and see-through, and when it's unioned with other parts it cuts itself out of them, as a doorway out of a wall. A Part, a MeshPart or a union can be negated (a MeshPart or union is cut as its model, MeshId, and kept inside it); negate it again to turn it back into what it was. Everything a Part has.
+Parts combined into one solid by Union or Intersect (Shape ▸ Combine), or by `UnionAsync`, `SubtractAsync` or `IntersectAsync`. Drawn and collided as its model, which the editor saves as `<name>.union.glb` in `assets/models`; each face keeps the color and material of the part it came from unless UsePartColor is on. The editor keeps the parts it was made of inside it, hidden, so Separate can give them back.
 
 It also has every member of [Instance](Instance.md).
 
@@ -17,31 +17,31 @@ It also has every member of [Instance](Instance.md).
 #### Anchored
 
 ```luau
-NegateOperation.Anchored: boolean
+UnionPart.Anchored: boolean
 ```
 
 If true, the part stays where it is. If false, it falls and collides with other parts.
 
-#### Shape
+#### MeshId
 
 ```luau
-NegateOperation.Shape: EnumPartType | "Block" | "Ball" | "Cylinder" | "Wedge" | "Capsule" | "CornerWedge"
+UnionPart.MeshId: string
 ```
 
-Block, Ball, Cylinder (along X), Wedge, Capsule (along X, with round ends) or CornerWedge (rising to a point over its back right corner).
+The model's glTF or FBX file, inside the project folder, such as "assets/models/chair.glb"; `#` after it picks objects in the file ("assets/models/props.fbx#Bench"). The editor's Import Model sets it.
 
 #### Position
 
 ```luau
-NegateOperation.Position: Vector3
+UnionPart.Position: Vector3
 ```
 
-Where the part's center is, in units. Setting it on an unanchored part teleports it and stops it moving.
+Where the center of the model's box is, in units. Setting it on an unanchored part teleports it and stops it moving.
 
 #### Orientation
 
 ```luau
-NegateOperation.Orientation: Vector3
+UnionPart.Orientation: Vector3
 ```
 
 Rotation in degrees around X, Y and Z, applied Z first, then X, then Y.
@@ -49,71 +49,47 @@ Rotation in degrees around X, Y and Z, applied Z first, then X, then Y.
 #### Size
 
 ```luau
-NegateOperation.Size: Vector3
+UnionPart.Size: Vector3
 ```
 
-The part's size in units along X, Y and Z.
+The size of the model's box in units along X, Y and Z. The model stretches to fill it.
 
 #### PivotOffset
 
 ```luau
-NegateOperation.PivotOffset: CFrame
+UnionPart.PivotOffset: Transform
 ```
 
 Where the part's pivot is, from its center, and how it's turned: the point the editor's Move and Rotate tools hold it by and turn it about (set with the Pivot tool). At the center, unturned, at first.
 
+#### UsePartColor
+
+```luau
+UnionPart.UsePartColor: boolean
+```
+
+If true, the whole solid is drawn in Color. If false (the default), each face keeps the color and material of the part it came from.
+
 #### Color
 
 ```luau
-NegateOperation.Color: Color3
+UnionPart.Color: Color
 ```
 
-The part's color.
+The color the whole solid is drawn in while UsePartColor is on. Union sets it to the first part's.
 
-#### Material
+#### CollisionFidelity
 
 ```luau
-NegateOperation.Material: EnumMaterial | "Plastic" | "SmoothPlastic" | "Wood" | "WoodPlanks" | "Marble" | "Granite" | "Concrete" | "Slate" | "Brick" | "Fabric" | "Sand" | "Metal" | "Glass" | "Neon" | "Ice" | "Rubber"
+UnionPart.CollisionFidelity: EnumCollisionFidelity | "Default" | "Box" | "Hull" | "PreciseConvexDecomposition"
 ```
 
-Plastic, Metal, Glass (see-through) or Neon (glows). Setting it resets Metalness and Roughness.
-
-#### MaterialVariant
-
-```luau
-NegateOperation.MaterialVariant: string
-```
-
-A material file in the project, such as "assets/materials/brick.material.json", drawn in place of Material, Metalness, Roughness and Emission; Color tints it and Transparency fades it. A SurfaceAppearance inside the part wins over it. Empty for none.
-
-#### BlueprintTexture
-
-```luau
-NegateOperation.BlueprintTexture: boolean
-```
-
-If true, a plain Plastic part is drawn in a prototype grid texture while editing, to build by. It never shows in Play or in a built game.
-
-#### Metalness
-
-```luau
-NegateOperation.Metalness: number
-```
-
-From 0 (not metal) to 1 (metal).
-
-#### Roughness
-
-```luau
-NegateOperation.Roughness: number
-```
-
-From 0 (mirror-smooth) to 1 (matte).
+What it collides as: `Enum.CollisionFidelity.Default` (a MeshPart's default: the model's own collision pieces, its objects named `<name>_COL`, when it has any, else its hull), `Box` (its box), `Hull` (a UnionPart's default: the convex hull of its corners, hollows filled in) or `PreciseConvexDecomposition` (convex pieces that follow its hollows, so a character walks through a doorway and a ball rolls into a crater). Precise takes longer to build, which is slow for a big model. A union has no pieces, so Default is its hull.
 
 #### CastShadow
 
 ```luau
-NegateOperation.CastShadow: boolean
+UnionPart.CastShadow: boolean
 ```
 
 If false, the part casts no sun shadow. It's still shaded by other parts' shadows.
@@ -121,55 +97,31 @@ If false, the part casts no sun shadow. It's still shaded by other parts' shadow
 #### Transparency
 
 ```luau
-NegateOperation.Transparency: number
+UnionPart.Transparency: number
 ```
 
-From 0 (as solid as its material) to 1 (invisible).
+From 0 (as solid as its model) to 1 (invisible).
 
 #### CanCollide
 
 ```luau
-NegateOperation.CanCollide: boolean
+UnionPart.CanCollide: boolean
 ```
 
-If false, other parts pass through it. It still fires Touched. An unanchored part that can't collide falls through the floor.
+If false, other parts pass through it. It still fires Touched.
 
 #### WindAffected
 
 ```luau
-NegateOperation.WindAffected: boolean
+UnionPart.WindAffected: boolean
 ```
 
 If true and the part isn't anchored, world.GlobalWind pushes it, harder for parts with bigger faces.
 
-#### EmissiveColor
-
-```luau
-NegateOperation.EmissiveColor: Color3
-```
-
-The color the part glows in when Emission is above 0.
-
-#### Emission
-
-```luau
-NegateOperation.Emission: number
-```
-
-How brightly the part glows in EmissiveColor: 0 is no glow, 1 as bright as a white surface in full light, higher values bloom.
-
-#### TileSize
-
-```luau
-NegateOperation.TileSize: number
-```
-
-Units one copy of a SurfaceAppearance's textures covers. 0 leaves the shape's own coordinates unscaled.
-
 #### CollisionGroup
 
 ```luau
-NegateOperation.CollisionGroup: string
+UnionPart.CollisionGroup: string
 ```
 
 The collision group it's in, `"Default"` at first. Parts in two groups set not to collide (the Collision Groups window, or `PhysicsService:CollisionGroupSetCollidable`) pass through each other and don't touch. A name that isn't registered counts as Default.
@@ -177,7 +129,7 @@ The collision group it's in, `"Default"` at first. Parts in two groups set not t
 #### CanQuery
 
 ```luau
-NegateOperation.CanQuery: boolean
+UnionPart.CanQuery: boolean
 ```
 
 If false, scripts' raycasts, shape casts and overlap queries (`world:Raycast`, `GetPartsInPart`, ...) pass it by. It still collides.
@@ -185,7 +137,7 @@ If false, scripts' raycasts, shape casts and overlap queries (`world:Raycast`, `
 #### CanTouch
 
 ```luau
-NegateOperation.CanTouch: boolean
+UnionPart.CanTouch: boolean
 ```
 
 If false, it fires no Touched or TouchEnded, and touching it fires neither on other parts. It still collides.
@@ -193,7 +145,7 @@ If false, it fires no Touched or TouchEnded, and touching it fires neither on ot
 #### Massless
 
 ```luau
-NegateOperation.Massless: boolean
+UnionPart.Massless: boolean
 ```
 
 If true, the part adds no mass to an assembly it shares with other parts. A part on its own (every part, until welds exist) keeps its own mass.
@@ -201,15 +153,15 @@ If true, the part adds no mass to an assembly it shares with other parts. A part
 #### CustomPhysicalProperties
 
 ```luau
-NegateOperation.CustomPhysicalProperties: PhysicalProperties?
+UnionPart.CustomPhysicalProperties: PhysicalProperties?
 ```
 
-Its own density, friction, elasticity and their weights (`PhysicalProperties.new(...)`), or nil for its Material's. Read `CurrentPhysicalProperties` for the ones in use.
+Its own density, friction, elasticity and their weights (`PhysicalProperties.new(...)`), or nil for Plastic's. Read `CurrentPhysicalProperties` for the ones in use.
 
 #### AssemblyLinearVelocity
 
 ```luau
-NegateOperation.AssemblyLinearVelocity: Vector3
+UnionPart.AssemblyLinearVelocity: Vector3
 ```
 
 How fast the part moves, in units a second. Physics updates it as the part moves; setting it throws the part. Anchored parts don't move.
@@ -217,7 +169,7 @@ How fast the part moves, in units a second. Physics updates it as the part moves
 #### AssemblyAngularVelocity
 
 ```luau
-NegateOperation.AssemblyAngularVelocity: Vector3
+UnionPart.AssemblyAngularVelocity: Vector3
 ```
 
 How fast the part spins, in radians a second around each world axis. Physics updates it; setting it spins the part.
@@ -225,7 +177,7 @@ How fast the part spins, in radians a second around each world axis. Physics upd
 #### LinearDrag
 
 ```luau
-NegateOperation.LinearDrag: number
+UnionPart.LinearDrag: number
 ```
 
 Air resistance on its speed: each second its assembly loses about that share of it (1 takes away about 63%). 0 at first. Welded parts use their root part's.
@@ -233,7 +185,7 @@ Air resistance on its speed: each second its assembly loses about that share of 
 #### AngularDrag
 
 ```luau
-NegateOperation.AngularDrag: number
+UnionPart.AngularDrag: number
 ```
 
 Air resistance on its spin, like LinearDrag. 0.5 at first, so a spinning part slows by itself; 0 spins on.
@@ -241,39 +193,31 @@ Air resistance on its spin, like LinearDrag. 0.5 at first, so a spinning part sl
 #### RollingFriction
 
 ```luau
-NegateOperation.RollingFriction: number
+UnionPart.RollingFriction: number
 ```
 
 Extra spin slowing while its assembly touches anything, so a ball rolls to a stop on the ground but spins on in the air. 0 at first. Welded parts use their root part's.
 
-#### MeshId
-
-```luau
-NegateOperation.MeshId: string
-```
-
-For a MeshPart or union that was negated: its model, which the negated part is drawn and cut as in place of its Shape. Empty for a negated Part.
-
 #### Locked
 
 ```luau
-NegateOperation.Locked: boolean
+UnionPart.Locked: boolean
 ```
 
 If true, the editor's viewport can't select or change it, and the building tools leave it alone. It has no effect in a running game.
 
-#### CFrame
+#### Transform
 
 ```luau
-NegateOperation.CFrame: CFrame
+UnionPart.Transform: Transform
 ```
 
-Its Position and Orientation as one CFrame. Setting it sets both; it isn't saved itself.
+Its Position and Orientation as one Transform. Setting it sets both; it isn't saved itself.
 
 #### AssemblyMass
 
 ```luau
-NegateOperation.AssemblyMass: number
+UnionPart.AssemblyMass: number
 ```
 
 The mass of everything moving with it: the parts welded into its assembly, except Massless ones (a part alone keeps its own mass). Read-only.
@@ -281,7 +225,7 @@ The mass of everything moving with it: the parts welded into its assembly, excep
 #### AssemblyCenterOfMass
 
 ```luau
-NegateOperation.AssemblyCenterOfMass: Vector3
+UnionPart.AssemblyCenterOfMass: Vector3
 ```
 
 Where its mass is centered, in the world: the middle of a block or ball. Read-only.
@@ -289,7 +233,7 @@ Where its mass is centered, in the world: the middle of a block or ball. Read-on
 #### AssemblyLinearMomentum
 
 ```luau
-NegateOperation.AssemblyLinearMomentum: Vector3
+UnionPart.AssemblyLinearMomentum: Vector3
 ```
 
 Its assembly's mass times its `AssemblyLinearVelocity`: how hard it is to stop. Read-only.
@@ -297,7 +241,7 @@ Its assembly's mass times its `AssemblyLinearVelocity`: how hard it is to stop. 
 #### CurrentPhysicalProperties
 
 ```luau
-NegateOperation.CurrentPhysicalProperties: PhysicalProperties
+UnionPart.CurrentPhysicalProperties: PhysicalProperties
 ```
 
 The physical properties in use: `CustomPhysicalProperties`, or its Material's when that's nil. Read-only.
@@ -307,7 +251,7 @@ The physical properties in use: `CustomPhysicalProperties`, or its Material's wh
 #### Touched
 
 ```luau
-NegateOperation.Touched: Signal
+UnionPart.Touched: Signal
 ```
 
 Fires when another part starts touching this one, once per new contact (not every frame while they touch). The handler gets the other part: `part.Touched:Connect(function(otherPart) ... end)`.
@@ -315,7 +259,7 @@ Fires when another part starts touching this one, once per new contact (not ever
 #### TouchEnded
 
 ```luau
-NegateOperation.TouchEnded: Signal
+UnionPart.TouchEnded: Signal
 ```
 
 Fires when another part stops touching this one: once they've been apart for a few physics steps, or at once when one of them can't touch the other any more (`CanTouch` off, or set not to collide). The handler gets the other part.
@@ -325,31 +269,31 @@ Fires when another part stops touching this one: once they've been apart for a f
 #### UnionAsync
 
 ```luau
-NegateOperation:UnionAsync(parts: {Instance}, options: {[string]: any}?): UnionOperation
+UnionPart:UnionAsync(parts: {Instance}, options: {[string]: any}?): UnionPart
 ```
 
-Joins the part and `parts` into one solid and returns it as a new UnionOperation (its Parent is nil), with this part's look and physics. NegateOperations among `parts` are cut out. The work runs in the background and the script waits for it. Parts, MeshParts and unions can be mixed, imported models with holes included; each face keeps its part's look. Errors, saying why, if a part's model can't be loaded. `options.CollisionFidelity` sets the union's.
+Joins the part and `parts` into one solid and returns it as a new UnionPart (its Parent is nil), with this part's look and physics. CutterParts among `parts` are cut out. The work runs in the background and the script waits for it. Parts, MeshParts and unions can be mixed, imported models with holes included; each face keeps its part's look. Errors, saying why, if a part's model can't be loaded. `options.CollisionFidelity` sets the union's.
 
 #### SubtractAsync
 
 ```luau
-NegateOperation:SubtractAsync(parts: {Instance}, options: {[string]: any}?): UnionOperation
+UnionPart:SubtractAsync(parts: {Instance}, options: {[string]: any}?): UnionPart
 ```
 
-Cuts every one of `parts` out of the part and returns what's left as a new UnionOperation (its Parent is nil), with this part's look and physics: a crater where a ball was. The work runs in the background and the script waits for it. Errors, saying why, if a part isn't a closed solid or nothing is left. `options.CollisionFidelity` sets the union's.
+Cuts every one of `parts` out of the part and returns what's left as a new UnionPart (its Parent is nil), with this part's look and physics: a crater where a ball was. The work runs in the background and the script waits for it. Errors, saying why, if a part isn't a closed solid or nothing is left. `options.CollisionFidelity` sets the union's.
 
 #### IntersectAsync
 
 ```luau
-NegateOperation:IntersectAsync(parts: {Instance}, options: {[string]: any}?): UnionOperation
+UnionPart:IntersectAsync(parts: {Instance}, options: {[string]: any}?): UnionPart
 ```
 
-Keeps only where the part and all of `parts` overlap, as a new UnionOperation (its Parent is nil), with this part's look and physics. The work runs in the background and the script waits for it. Errors, saying why, if a part isn't a closed solid or they don't overlap. `options.CollisionFidelity` sets the union's.
+Keeps only where the part and all of `parts` overlap, as a new UnionPart (its Parent is nil), with this part's look and physics. The work runs in the background and the script waits for it. Errors, saying why, if a part isn't a closed solid or they don't overlap. `options.CollisionFidelity` sets the union's.
 
 #### GetConnectedParts
 
 ```luau
-NegateOperation:GetConnectedParts(recursive: boolean?): {Instance}
+UnionPart:GetConnectedParts(recursive: boolean?): {Instance}
 ```
 
 The part, then the parts welded to it by an enabled WeldConstraint; with `recursive` true, every part in its assembly.
@@ -357,7 +301,7 @@ The part, then the parts welded to it by an enabled WeldConstraint; with `recurs
 #### GetRootPart
 
 ```luau
-NegateOperation:GetRootPart(): Instance
+UnionPart:GetRootPart(): Instance
 ```
 
 The root of its assembly: an anchored part if there is one, then one that isn't Massless, then the largest. A part alone is its own root.
@@ -365,15 +309,15 @@ The root of its assembly: an anchored part if there is one, then one that isn't 
 #### GetPivot
 
 ```luau
-NegateOperation:GetPivot(): CFrame
+UnionPart:GetPivot(): Transform
 ```
 
-Where it turns and moves from: a part's own CFrame, or for a Model the centre of the box around its parts, unturned.
+Where it turns and moves from: a part's own Transform, or for a Model the centre of the box around its parts, unturned.
 
 #### PivotTo
 
 ```luau
-NegateOperation:PivotTo(target: CFrame): ()
+UnionPart:PivotTo(target: Transform): ()
 ```
 
 Moves and turns it so its pivot is at `target`. A Model's parts all move together and keep their places relative to each other.
@@ -381,7 +325,7 @@ Moves and turns it so its pivot is at `target`. A Model's parts all move togethe
 #### SetNetworkOwner
 
 ```luau
-NegateOperation:SetNetworkOwner(player: Instance?): ()
+UnionPart:SetNetworkOwner(player: Instance?): ()
 ```
 
 Scripts only (Phase 66): `player`'s device simulates this part's whole assembly from now on, so it responds at once for them, and the server sees what it does; nil gives it back to the server. An anchored part has no owner (an error). Scripts only.
@@ -389,7 +333,7 @@ Scripts only (Phase 66): `player`'s device simulates this part's whole assembly 
 #### GetNetworkOwner
 
 ```luau
-NegateOperation:GetNetworkOwner(): Instance?
+UnionPart:GetNetworkOwner(): Instance?
 ```
 
 Scripts only: the Player whose device simulates this part's assembly now, or nil for the server. An anchored part has no owner (an error). Scripts only.
@@ -397,7 +341,7 @@ Scripts only: the Player whose device simulates this part's assembly now, or nil
 #### SetNetworkOwnershipAuto
 
 ```luau
-NegateOperation:SetNetworkOwnershipAuto(): ()
+UnionPart:SetNetworkOwnershipAuto(): ()
 ```
 
 Scripts only: the engine chooses who simulates this part's assembly: the player driving a VehicleSeat in it, else the nearest player within 40 units, else the server. Scripts only.
@@ -405,7 +349,7 @@ Scripts only: the engine chooses who simulates this part's assembly: the player 
 #### GetNetworkOwnershipAuto
 
 ```luau
-NegateOperation:GetNetworkOwnershipAuto(): boolean
+UnionPart:GetNetworkOwnershipAuto(): boolean
 ```
 
 Scripts only: true after SetNetworkOwnershipAuto, until SetNetworkOwner. Scripts only.
@@ -413,7 +357,7 @@ Scripts only: true after SetNetworkOwnershipAuto, until SetNetworkOwner. Scripts
 #### ApplyImpulse
 
 ```luau
-NegateOperation:ApplyImpulse(impulse: Vector3): ()
+UnionPart:ApplyImpulse(impulse: Vector3): ()
 ```
 
 Pushes the part through its center of mass: its velocity changes by `impulse` divided by its assembly's mass (`AssemblyMass`, which is `GetMass()` for a part alone). Pushes in one frame add up. Anchored parts don't move.
@@ -421,7 +365,7 @@ Pushes the part through its center of mass: its velocity changes by `impulse` di
 #### ApplyImpulseAtPosition
 
 ```luau
-NegateOperation:ApplyImpulseAtPosition(impulse: Vector3, position: Vector3): ()
+UnionPart:ApplyImpulseAtPosition(impulse: Vector3, position: Vector3): ()
 ```
 
 Pushes the part at `position` in the world: it speeds up as `ApplyImpulse` would, and an impulse off its center of mass also spins it.
@@ -429,7 +373,7 @@ Pushes the part at `position` in the world: it speeds up as `ApplyImpulse` would
 #### ApplyAngularImpulse
 
 ```luau
-NegateOperation:ApplyAngularImpulse(impulse: Vector3): ()
+UnionPart:ApplyAngularImpulse(impulse: Vector3): ()
 ```
 
 Spins the part: its `AssemblyAngularVelocity` changes by `impulse` (radians a second times inertia) through its inertia.
@@ -437,7 +381,7 @@ Spins the part: its `AssemblyAngularVelocity` changes by `impulse` (radians a se
 #### ApplyForce
 
 ```luau
-NegateOperation:ApplyForce(force: Vector3, seconds: number?): ()
+UnionPart:ApplyForce(force: Vector3, seconds: number?): ()
 ```
 
 Pushes the part's assembly with `force` for `seconds` (one physics step, 1/60 s, if left out): its `AssemblyLinearVelocity` changes by force times time over its mass. To push steadily, call it every Update with that frame's time, or use a VectorForce.
@@ -445,7 +389,7 @@ Pushes the part's assembly with `force` for `seconds` (one physics step, 1/60 s,
 #### ApplyTorque
 
 ```luau
-NegateOperation:ApplyTorque(torque: Vector3, seconds: number?): ()
+UnionPart:ApplyTorque(torque: Vector3, seconds: number?): ()
 ```
 
 Turns the part's assembly with `torque` for `seconds` (one physics step if left out): its `AssemblyAngularVelocity` changes by torque times time through its inertia. To turn steadily, call it every Update with that frame's time, or use a Torque.
@@ -453,7 +397,7 @@ Turns the part's assembly with `torque` for `seconds` (one physics step if left 
 #### GetMass
 
 ```luau
-NegateOperation:GetMass(): number
+UnionPart:GetMass(): number
 ```
 
 Its density times its volume: a 1×1×1 Plastic block weighs 1. MeshParts weigh their collision shape.

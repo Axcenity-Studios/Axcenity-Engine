@@ -480,7 +480,7 @@ fn ask(
 
 fn functions_mut(lua: &Lua) -> mlua::Result<mlua::AppDataRefMut<'_, RemoteFunctions>> {
     lua.app_data_mut::<RemoteFunctions>()
-        .ok_or_else(|| mlua::Error::runtime("RemoteFunctions aren't ready"))
+        .ok_or_else(|| mlua::Error::runtime("NetworkFunctions aren't ready"))
 }
 
 /// A question arrived: runs the RemoteFunction's `OnServerInvoke` with the
@@ -662,7 +662,7 @@ fn to_remote(
 fn cannot_send(lua: &Lua, method: &str, value: &Value) -> mlua::Error {
     mlua::Error::runtime(format!(
         "{method} can't send a {}; send numbers, strings, booleans, tables, Vector3s, \
-         Color3s, enum items or Instances",
+         Colors, enum items or Instances",
         type_name(lua, value)
     ))
 }
