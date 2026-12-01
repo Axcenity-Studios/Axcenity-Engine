@@ -663,7 +663,7 @@ Develop Model Studio into a stronger integrated asset-authoring environment.
 
 **Priority:** High
 **Existing reference:** G16
-**Status:** Implemented, stage 1 (#244). A take made for another humanoid skeleton plays through 22 roles found by bone name (Mixamo, Unreal, Blender/Rigify, Biped and similar), with rest-pose correction between the skeletons' worlds and hip travel scaled by leg length (`anim/src/retarget.rs`). Later: a hand-edited role map, retargeting profiles and fingers.
+**Status:** Implemented, stage 1 (#244). A take made for another humanoid skeleton plays through 22 roles found by bone name (Unreal, Blender/Rigify, Biped, namespaced rigs and similar), with rest-pose correction between the skeletons' worlds and hip travel scaled by leg length (`anim/src/retarget.rs`). Later: a hand-edited role map, retargeting profiles and fingers.
 
 Implement a general-purpose animation retargeting system.
 

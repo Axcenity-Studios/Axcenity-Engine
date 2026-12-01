@@ -3,7 +3,7 @@
 //! a BallSocketConstraint, or a HingeConstraint for elbows and knees.
 //!
 //! - [`build`] makes them from the humanoid preset: bones are found by name
-//!   (Mixamo's `mixamorig:LeftArm`, Blender's `upper_arm.L`, and the like),
+//!   (`LeftUpperArm`, `rig:LeftArm`, Blender's `upper_arm.L`, and the like),
 //!   each body is a capsule from its bone to the next, and each joint's
 //!   limits come from the preset ([`JOINTS`]). Elbows and knees are hinges,
 //!   since a ball socket's cone can't hold a limb that bends one way only
@@ -119,7 +119,7 @@ fn joint_of(limb: Limb) -> Option<JointPreset> {
     Some(JOINTS[index])
 }
 
-/// A bone name without its namespace (`mixamorig:`), lowercase, letters and
+/// A bone name without its namespace (`rig:`), lowercase, letters and
 /// digits only, and which side it's on, if it says: `LeftArm`, `upper_arm.L`
 /// and `Arm_R` all work.
 pub(crate) fn bone_kind(name: &str) -> (String, Option<Side>) {
@@ -159,7 +159,7 @@ pub(crate) fn bone_kind(name: &str) -> (String, Option<Side>) {
 }
 
 /// The right hand's bone in `rig` (Phase 45, where Tools are held):
-/// `RightHand`, `mixamorig:RightHand`, `hand.R`, `Hand_R` and the like.
+/// `RightHand`, `rig:RightHand`, `hand.R`, `Hand_R` and the like.
 pub fn right_hand(rig: &Rig) -> Option<usize> {
     rig.bones
         .iter()
@@ -307,7 +307,7 @@ fn find_limbs(rig: &Rig) -> Result<HashMap<Limb, usize>, String> {
     }
     if !missing.is_empty() {
         return Err(format!(
-            "its skeleton has no bone for the {} (bones are found by names such as Mixamo's `LeftArm` or `upper_arm.L`)",
+            "its skeleton has no bone for the {} (bones are found by names such as `LeftUpperArm`, `LeftArm` or `upper_arm.L`)",
             missing.join(", ")
         ));
     }
@@ -465,7 +465,7 @@ pub fn ragdoll_of(world: &World, part: InstanceId) -> Option<InstanceId> {
 }
 
 /// The body of `ragdoll` for the bone `bone`: named exactly that, or that
-/// without its namespace (`Head` finds `mixamorig:Head`).
+/// without its namespace (`Head` finds `rig:Head`).
 pub fn body_of(world: &World, ragdoll: InstanceId, bone: &str) -> Option<InstanceId> {
     let parts: Vec<InstanceId> = world
         .descendants_iter(ragdoll)
@@ -847,9 +847,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn bones_are_found_by_mixamo_and_blender_names() {
+    fn bones_are_found_by_namespaced_and_blender_names() {
         assert_eq!(
-            bone_kind("mixamorig:LeftForeArm"),
+            bone_kind("rig:LeftForeArm"),
             ("forearm".into(), Some(Side::Left))
         );
         assert_eq!(
@@ -857,10 +857,10 @@ mod tests {
             ("upperarm".into(), Some(Side::Right))
         );
         assert_eq!(bone_kind("thigh_L"), ("thigh".into(), Some(Side::Left)));
-        assert_eq!(bone_kind("mixamorig:Head"), ("head".into(), None));
+        assert_eq!(bone_kind("rig:Head"), ("head".into(), None));
         assert_eq!(bone_kind("Leg"), ("leg".into(), None));
         assert_eq!(
-            bone_kind("mixamorig:RightHand"),
+            bone_kind("rig:RightHand"),
             ("hand".into(), Some(Side::Right))
         );
         assert_eq!(bone_kind("hand.R"), ("hand".into(), Some(Side::Right)));

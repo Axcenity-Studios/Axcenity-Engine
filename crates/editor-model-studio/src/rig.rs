@@ -221,7 +221,7 @@ impl ModelStudio {
             self.rig.pose.clear();
             self.rig.version += 1;
             self.rig.status = Some(
-                "The Humanoid rig, in Mixamo's bone names. Move its bones to fit, then Automatic Weights."
+                "The Humanoid rig, in the default humanoid's bone names. Move its bones to fit, then Automatic Weights."
                     .to_owned(),
             );
         }
@@ -1341,7 +1341,7 @@ impl ModelStudio {
             if ui
                 .button(theme::with_icon(icons::PERSON_ARMS_SPREAD, "Add Humanoid"))
                 .on_hover_text(
-                    "The Humanoid template rig (Mixamo's bone names), fitted to the active object",
+                    "The Humanoid template rig (the default humanoid's skeleton), fitted to the active object",
                 )
                 .clicked()
             {

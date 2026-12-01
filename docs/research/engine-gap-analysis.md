@@ -148,7 +148,7 @@ Renderer performance work (#83, #88, vegetation phases 1–6, L4, M4) is not rev
 | State machines and controllers | Mecanim, Animation Blueprints | State machines with Any State, conditions, exit times, priorities; layers with masks | A | Done |
 | Blending | Blend trees, blend spaces | 1D blend trees and 2D Delaunay blend spaces with matched pass lengths | A | Done |
 | Inverse kinematics | Control Rig, Animation Rigging, Roblox IKControl | `IKControl` Position/Rotation/Transform/LookAt with pole and smoothing, foot placement (Phase 79) | A | Comparison doc said "behind"; it isn't |
-| Retargeting | Unreal IK Retargeter, Humanoid Avatars | Mixamo-named template only; clips bind by bone name | F, **G16** | P3 |
+| Retargeting | Unreal IK Retargeter, Humanoid Avatars | One named template only; clips bind by bone name | F, **G16** | P3 |
 | Procedural | Physical animation, Control Rig | IK, LookAt, ragdolls with get-up blending, root motion | A | Active ragdolls P4 |
 | Events | Animation events, notifies | Clip events, `AnimationEvent`, `KeyframeReached`, markers | A | Done |
 
@@ -311,7 +311,7 @@ Each entry gives the brief's Phase 4 fields and the Phase 2 questions (where it 
 | G10 | Plugin API additions (C7) | Viewport drawing (lines, boxes, handles), custom property rows, importer hooks; each added when a real plugin or Toolbox provider needs it | B | M |
 | G14 | Run without a player | Roblox-style Run: Play with physics and Scripts but no character, camera stays the fly camera | F | S |
 | G15 | Physics debug views | Contacts, sleeping bodies, centers of mass and assemblies in the Overlays menu | B | S |
-| G16 | Humanoid retargeting | A bone map plus rest-pose correction so clips play across rigs other than Mixamo's | F | M |
+| G16 | Humanoid retargeting | A bone map plus rest-pose correction so clips play across rigs other than the template's | F | M |
 
 The vegetation thread's open LOD items (per-category thresholds, leaf-card LOD) and the physics thread's global-pool cap are theirs and not repeated.
 

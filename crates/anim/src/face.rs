@@ -5,7 +5,7 @@
 //! A profile ([`FaceProfile`], `assets/faces/*.face.json` or a built-in
 //! one) says which blend shapes each control drives. The eyes and the jaw
 //! are bones when the model has them, found by name (`LeftEye`, `eye.L`,
-//! `mixamorig:LeftEye`, `Jaw` …) or named by the profile: Eye_Look_* turn
+//! `rig:LeftEye`, `Jaw` …) or named by the profile: Eye_Look_* turn
 //! the eye bones (and then not the look shapes), and Jaw_Open, Jaw_Left
 //! and Jaw_Right turn the jaw bone as well as their shapes. Turns are
 //! about the body's own axes (its left, up and forward, from the resting

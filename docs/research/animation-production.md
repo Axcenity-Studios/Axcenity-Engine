@@ -16,7 +16,7 @@ Paul's 2026-11-14 list, Priority 4: Axcenity has animation authoring, skeletal m
 
 | ID | Stage | Content |
 | --- | --- | --- |
-| AP1 | Rig definitions, fingers, rig checks | `assets/rigs/*.rig.json` (role → bone name, reusable: applies to every skeleton that has all the bones it names); 30 finger roles matched by name (Mixamo, Unreal, Rigify, Unity/VRM, DAZ, Biped); `check_rig` / `check_pair` reports; `LoadedClip` carries the definitions to `Clip::bind_with` |
+| AP1 | Rig definitions, fingers, rig checks | `assets/rigs/*.rig.json` (role → bone name, reusable: applies to every skeleton that has all the bones it names); 30 finger roles matched by name (namespaced rigs, Unreal, Rigify, Unity/VRM, DAZ, Biped); `check_rig` / `check_pair` reports; `LoadedClip` carries the definitions to `Clip::bind_with` |
 | AP2 | Retarget profiles | `*.retarget.json` picked by a clip's link (`"retarget"`): Match rest poses (T-pose take on an A-pose model), hips travel (scaled, unscaled, in place), plant feet and reach hands with IK, finger strength, per-role weight and turn offset |
 | AP3 | Retarget panel | Animation tab: a model's bone map (role → bone, picked from its bones; save as a rig definition), the check report, a clip's profile settings, preview with the take's own skeleton beside it |
 | AP4 | Cleanup and editing | Mirror (left ↔ right through the humanoid map), smooth, reduce keys on keyed clips, fix the loop seam, re-time a range |

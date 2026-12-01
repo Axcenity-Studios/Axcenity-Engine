@@ -1,4 +1,4 @@
-//! Phase 62: rigging. The Humanoid template's bones as Mixamo's, bone
+//! Phase 62: rigging. The Humanoid template's bones as the default humanoid's, bone
 //! heat on a stand-in body bending cleanly at the elbows and knees, the
 //! weight tools, armature edits, and a skinned `.glb` saved and read back.
 
@@ -25,7 +25,7 @@ pub(crate) fn humanoid() -> (Armature, EditMesh) {
 }
 
 fn bone(arm: &Armature, name: &str) -> usize {
-    arm.bone(&format!("mixamorig:{name}")).unwrap()
+    arm.bone(name).unwrap()
 }
 
 /// `turns` (a bone and how it's turned from rest) as one per bone.
@@ -71,46 +71,54 @@ fn bend_quality(mesh: &EditMesh, posed: &[Vec3]) -> (f32, f32) {
     (flipped as f32 / total as f32, stretch)
 }
 
-/// The Walking character's skeleton from `character`: Mixamo's own.
-fn mixamo_rig() -> axcenity_assets::Rig {
-    let folder = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../samples/projects/character/assets/models/Walking");
-    let bytes = std::fs::read(folder.join("Walking.fbx")).unwrap();
-    let model = load_model(&bytes, &folder, ModelFormat::Fbx).unwrap();
+/// The default humanoid's skeleton (`assets/characters/human`): the
+/// engine's own, which the template copies.
+fn default_humanoid_rig() -> axcenity_assets::Rig {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/characters/human");
+    let bytes = std::fs::read(folder.join("Humanoid.glb")).unwrap();
+    let model = load_model(&bytes, &folder, ModelFormat::Gltf).unwrap();
     model.rig.as_deref().unwrap().clone()
 }
 
 #[test]
-fn the_humanoid_template_rests_with_mixamos_own_bone_names_offsets_and_turns() {
+fn the_humanoid_template_rests_with_the_default_humanoids_bone_names_offsets_and_turns() {
     let (arm, _) = humanoid();
     let (rig, place) = arm.to_rig();
     assert_eq!(rig.bones[0].name, ROOT_NAME);
     assert_eq!(rig.joints.len(), arm.bones.len());
-    let mixamo = mixamo_rig();
+    let humanoid = default_humanoid_rig();
+    let mut compared = 0;
     for (index, bone) in arm.bones.iter().enumerate() {
         let saved = &rig.bones[place[index]];
-        let theirs = &mixamo.bones[mixamo.bone(&bone.name).expect("a Mixamo bone")];
+        // The template's own tip has no bone in the file.
+        let Some(theirs) = humanoid.bone(&bone.name).map(|b| &humanoid.bones[b]) else {
+            assert_eq!(bone.name, "HeadTop");
+            continue;
+        };
         let parent = |rig: &axcenity_assets::Rig, b: &axcenity_assets::Bone| {
             b.parent.map(|p| rig.bones[p].name.clone())
         };
-        // Mixamo's top bone is unnamed; the template's is the Armature.
+        // The file's top bone hangs from its armature; the template's from
+        // the saved Armature.
         if bone.parent.is_some() {
             assert_eq!(
                 parent(&rig, saved),
-                parent(&mixamo, theirs),
+                parent(&humanoid, theirs),
                 "{}",
                 bone.name
             );
         }
-        // A take keys these, so they have to be Mixamo's (centimetres).
+        // A take keys these, so they have to be the default humanoid's.
         let gap = saved.rest.translation.distance(theirs.rest.translation);
-        assert!(gap < 0.01, "{}: {gap} cm off", bone.name);
+        assert!(gap < 1e-4, "{}: {gap} m off", bone.name);
         let turn = saved.rest.rotation.angle_between(theirs.rest.rotation);
         assert!(turn < 1e-3, "{}: {turn} rad off", bone.name);
         assert!(saved.rest.scale.abs_diff_eq(Vec3::ONE, 1e-4));
+        compared += 1;
     }
+    assert_eq!(compared, arm.bones.len() - 1);
     // Fitted to the box: the head's tip at its top, the ground at its foot.
-    let top = arm.bones[bone(&arm, "HeadTop_End")].head;
+    let top = arm.bones[bone(&arm, "HeadTop")].head;
     assert!((top.y - HEIGHT).abs() < 1e-3, "{top}");
     assert!(arm.origin.y.abs() < 1e-6);
 }
@@ -129,7 +137,7 @@ fn automatic_weights_bend_a_humanoid_cleanly_at_its_elbows_and_knees() {
         assert!((total - 1.0).abs() < 1e-4, "vertex {vertex}: {total}");
     }
     // A tip that doesn't deform has no weights.
-    let tip = bone(&arm, "HeadTop_End");
+    let tip = bone(&arm, "HeadTop");
     assert!(
         skin.weights
             .iter()
@@ -138,8 +146,8 @@ fn automatic_weights_bend_a_humanoid_cleanly_at_its_elbows_and_knees() {
     );
 
     for (joint, child, above) in [
-        ("LeftForeArm", "LeftHand", "LeftArm"),
-        ("LeftLeg", "LeftFoot", "LeftUpLeg"),
+        ("LeftLowerArm", "LeftHand", "LeftUpperArm"),
+        ("LeftLowerLeg", "LeftFoot", "LeftUpperLeg"),
     ] {
         let b = bone(&arm, joint);
         let turn = Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2);
@@ -424,8 +432,8 @@ fn armature_edits_extrude_parent_rename_roll_delete_and_symmetrize() {
     assert_eq!(mirror_name("hand.R.001").as_deref(), Some("hand.L.001"));
     assert_eq!(mirror_name("Foot_l").as_deref(), Some("Foot_r"));
     assert_eq!(
-        mirror_name("mixamorig:LeftArm").as_deref(),
-        Some("mixamorig:RightArm")
+        mirror_name("Armature:LeftUpperArm").as_deref(),
+        Some("Armature:RightUpperArm")
     );
     assert_eq!(mirror_name("Spine"), None);
 
@@ -542,8 +550,8 @@ fn a_skinned_humanoid_saves_as_a_glb_the_game_poses_as_the_studio_does_and_reope
     let rig = model.rig.as_deref().expect("a skinned .glb has a rig");
     assert_eq!(rig.bones[0].name, ROOT_NAME);
     assert_eq!(rig.bones.len(), arm.bones.len() + 1);
-    let elbow = bone(&arm, "LeftForeArm");
-    let knee = bone(&arm, "RightLeg");
+    let elbow = bone(&arm, "LeftLowerArm");
+    let knee = bone(&arm, "RightLowerLeg");
     let turns = [
         (elbow, Quat::from_rotation_x(-1.2)),
         (knee, Quat::from_rotation_x(0.9)),
