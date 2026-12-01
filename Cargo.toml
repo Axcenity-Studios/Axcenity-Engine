@@ -392,6 +392,15 @@ lto = "fat"
 codegen-units = 1
 strip = "debuginfo"
 
+# The player Build Game compiles from the source tree (`build_game/player.rs`):
+# release without debug info (release's line tables made a 345 MB player).
+# Symbol names stay for backtraces. Its own folder, `target/game`, so it never
+# rebuilds what `--release` built.
+[profile.game]
+inherits = "release"
+debug = false
+strip = "debuginfo"
+
 # rapier with one Axcenity fix: pairs whose contact hook only sets friction
 # and restitution keep their contacts between steps (vendor/README.md).
 [patch.crates-io]

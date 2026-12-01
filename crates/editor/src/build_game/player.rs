@@ -7,8 +7,9 @@
 //! `axcenity-player` sat beside it in `target/<profile>/`, which nothing
 //! keeps up to date: a player days older than the editor opened today's
 //! projects wrong (the world missing, a stand-in character). From the
-//! source tree a build now compiles the release player first with
-//! `cargo build --release -p axcenity-player`, which does nothing when it's
+//! source tree a build now compiles the player first with
+//! `cargo build --profile game -p axcenity-player` (release without debug
+//! info, in its own `target/game` folder), which does nothing when it's
 //! already current.
 
 use std::io::{BufRead, BufReader};
@@ -210,7 +211,13 @@ fn no_window(command: &mut Command) {
     let _ = command;
 }
 
-/// Compiles the release player for `target` in `workspace` (cargo does
+/// The workspace's Cargo profile a game's player is compiled with: release
+/// without debug info, so the program players get is about a quarter of its
+/// size (83 MB, not 345 MB with release's line tables), in a folder of its own so it
+/// never makes `cargo build --release` start again.
+const PLAYER_PROFILE: &str = "game";
+
+/// Compiles the game player for `target` in `workspace` (cargo does
 /// nothing when it's current), telling `progress` as crates finish, and
 /// returns the program. Stops (killing cargo) once `stop` is set.
 pub fn compile_player(
@@ -230,7 +237,7 @@ pub fn compile_player(
     let mut command = Command::new(&cargo);
     command
         .current_dir(workspace)
-        .args(["build", "--release", "-p", PLAYER_PACKAGE])
+        .args(["build", "--profile", PLAYER_PROFILE, "-p", PLAYER_PACKAGE])
         .args(["--message-format", "json-render-diagnostics"])
         .arg("--target-dir")
         .arg(target_dir)
