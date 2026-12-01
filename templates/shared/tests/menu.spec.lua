@@ -84,10 +84,10 @@ describe("Game menu", function()
 		expect(chat.Value).toBe(true)
 		chat.Value = false
 		Test.step()
-		expect(game:GetService("TextChatService").ChatEnabled).toBe(false)
+		expect(game:GetService("ChatService").ChatEnabled).toBe(false)
 		chat.Value = true
 		Test.step()
-		expect(game:GetService("TextChatService").ChatEnabled).toBe(true)
+		expect(game:GetService("ChatService").ChatEnabled).toBe(true)
 	end)
 
 	it("rebinds Jump on the Controls page", function()
@@ -128,11 +128,11 @@ describe("Game menu", function()
 		local probe = Instance.new("Part")
 		probe.Name = "MadeAfterSaving"
 		probe.Anchored = true
-		probe.Parent = workspace
+		probe.Parent = world
 		Test.click(menu.Pause.Buttons.Load)
 		Test.wait(function()
 			return menu.Pause.Status.Text == "Loaded slot 1"
 		end)
-		expect(workspace:FindFirstChild("MadeAfterSaving")).toBe(nil)
+		expect(world:FindFirstChild("MadeAfterSaving")).toBe(nil)
 	end)
 end)
