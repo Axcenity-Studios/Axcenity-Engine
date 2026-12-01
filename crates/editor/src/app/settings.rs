@@ -145,7 +145,7 @@ use appearance::*;
 use graphics::*;
 pub(crate) use multiplayer::MultiplayerDraft;
 use search::*;
-pub(super) use search::{SEARCHABLE, find_setting, section};
+pub(super) use search::{SEARCHABLE, find_setting, found, section};
 
 /// Whether Settings is open, on which page, and transient Shortcuts UI state.
 #[derive(Default)]
