@@ -76,10 +76,10 @@ pub fn chat_items(
     let opacity = css_number(&window_styles, "opacity")
         .unwrap_or(1.0)
         .clamp(0.0, 1.0);
-    let padding = box_pixels(&window_styles, [8.0, 12.0, 8.0, 12.0]);
+    let padding = padding_pixels(&window_styles, [8.0, 12.0, 8.0, 12.0], width as f32);
     let font_size = pixels(&window_styles, "font-size", 14.0).max(1.0) * scale;
-    let left = pixels(&window_styles, "margin-left", 16.0);
-    let mut bottom = height as f32 - pixels(&window_styles, "margin-bottom", 16.0);
+    let left = margin_pixels(&window_styles, "margin-left", 16.0, width);
+    let mut bottom = height as f32 - margin_pixels(&window_styles, "margin-bottom", 16.0, width);
     let window_width = pixels(&window_styles, "width", 380.0)
         .min(width as f32 - left * 2.0)
         .max(0.0);
@@ -97,7 +97,7 @@ pub fn chat_items(
                 ("font-family", look::FONT.to_owned()),
             ],
         );
-        let input_padding = box_pixels(&input_styles, [0.0, 12.0, 0.0, 12.0]);
+        let input_padding = padding_pixels(&input_styles, [0.0, 12.0, 0.0, 12.0], width as f32);
         let bar_height = pixels(&input_styles, "height", line_height + 14.0).max(1.0);
         let bar = UiRect {
             x: left,
@@ -235,16 +235,6 @@ fn input_text(
 
 /// What the input bar shows before anything's typed.
 pub const PLACEHOLDER: &str = "Say something...";
-
-/// A box property's four sides (`padding`) in pixels, or `default`.
-fn box_pixels(styles: &ResolvedStyles, default: [f32; 4]) -> [f32; 4] {
-    css_box_values(styles, "padding").map_or(default, |sides| {
-        sides.map(|side| match side {
-            taffy::LengthPercentage::Length(pixels) => pixels.max(0.0),
-            taffy::LengthPercentage::Percent(_) => 0.0,
-        })
-    })
-}
 
 #[cfg(test)]
 mod tests {
