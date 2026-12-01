@@ -161,7 +161,7 @@ pub static SPECS: &[NodeSpec] = &[
         "world_position",
         "World Position",
         "Inputs",
-        "Where the pixel is in the world, in studs.",
+        "Where the pixel is in the world, in units.",
         &[],
         &[],
         &[out("Position", VECTOR3)],

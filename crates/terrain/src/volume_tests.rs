@@ -83,7 +83,7 @@ fn ground_against_the_edge_of_the_volume_is_closed_there() {
     volume.fill(|p| p.y - 8.0);
     let meshes = mesh_all(&volume);
     assert_closed(&meshes);
-    // The top is at y = 8 voxels, half a stud apart.
+    // The top is at y = 8 voxels, half a unit apart.
     let top = meshes
         .values()
         .flat_map(|m| &m.positions)

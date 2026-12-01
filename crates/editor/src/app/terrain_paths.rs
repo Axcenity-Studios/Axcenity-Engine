@@ -144,7 +144,7 @@ impl EditorApp {
             n => format!(" and cleared {n} painted items off it"),
         };
         self.output.info(format!(
-            "Applied {name} to {} terrain samples, {} studs wide{cleared}.",
+            "Applied {name} to {} terrain samples, {} units wide{cleared}.",
             changed.samples, settings.width
         ));
     }
@@ -241,7 +241,7 @@ impl EditorApp {
             .map(|pair| pair[0].distance(pair[1]))
             .sum::<f32>();
         self.output.info(format!(
-            "Routed {name}: {} points, {length:.0} studs, no steeper than {} degrees.",
+            "Routed {name}: {} points, {length:.0} units, no steeper than {} degrees.",
             route.len(),
             settings.max_grade
         ));

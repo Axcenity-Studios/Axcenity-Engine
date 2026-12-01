@@ -97,7 +97,7 @@ fn build(args: &Args, tools: &[&'static ToolSpec]) -> String {
     format!(
         "Build this in the open Axcenity project: {goal}\n\n\
          Follow these steps, one tool call at a time:\n{}\n\n\
-         Sizes are in studs: a door is about 4 wide and 7 tall, a character about 5 tall. \
+         Sizes are in units: a door is about 4 wide and 7 tall, a character about 5 tall. \
          Y is up and a part's Position is its centre, so a part of height h sits on the ground at y = h/2. \
          Reuse the IDs results give you instead of searching again.",
         steps(

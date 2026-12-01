@@ -5,10 +5,10 @@
 use super::*;
 use crate::draw_list::{LightProbeGrid, LightProbeVolume};
 
-/// The room's inside: 12 studs wide and deep, 6 high, its floor at 0.
+/// The room's inside: 12 units wide and deep, 6 high, its floor at 0.
 const ROOM_MIDDLE: Vec3 = Vec3::new(0.0, 3.0, 0.0);
 const ROOM_HALF: Vec3 = Vec3::new(6.0, 3.0, 6.0);
-/// A probe every 3 studs.
+/// A probe every 3 units.
 const COUNTS: [u32; 3] = [4, 2, 4];
 
 fn block(middle: Vec3, size: Vec3, base_color: [f32; 3]) -> DrawItem {
@@ -115,7 +115,7 @@ fn with_volume(list: &DrawList, probes: Vec<[[f32; 3]; 4]>) -> DrawList {
     list
 }
 
-/// `list` with a white block at `at`, seen from 3 studs toward +Z: the
+/// `list` with a white block at `at`, seen from 3 units toward +Z: the
 /// middle pixel, on the block's face toward the camera.
 fn white_block_at(renderer: &mut TextureRenderer, list: &DrawList, at: Vec3) -> [i32; 3] {
     let mut list = list.clone();
@@ -278,7 +278,7 @@ fn a_probe_marked_inside_a_wall_no_longer_lights_the_room() {
     assert!(most <= 2, "{neither:?} against the sky's {sky:?}");
 }
 
-/// The light a reflection probe at `at` + 3 studs toward +Z sees in the
+/// The light a reflection probe at `at` + 3 units toward +Z sees in the
 /// middle of its -Z face (a white block at `at`, lit by `list`'s volume),
 /// in linear light, so shares of light add up as they do in the shader.
 fn linear_block_light(

@@ -20,7 +20,7 @@
 //!   balls, and Move arrows reaching out past the rings.
 //!
 //! With snapping on, moves and size changes go in steps of `Snap::move_step`
-//! studs and turns in steps of `Snap::rotate_step` degrees, counted from
+//! units and turns in steps of `Snap::rotate_step` degrees, counted from
 //! where the drag started (like Studio), so a part off the grid stays off it.
 //! With Surfaces on, a move or resize that comes near a face of a part in
 //! its way lands flush with it instead; with Collisions on, parts stop at
@@ -181,7 +181,7 @@ impl Tool {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Snap {
     pub move_on: bool,
-    /// In studs.
+    /// In units.
     pub move_step: f32,
     pub rotate_on: bool,
     /// In degrees.
@@ -201,7 +201,7 @@ pub struct Snap {
 }
 
 impl Default for Snap {
-    /// Studio's defaults: 1 stud and 15 degrees, both on, and parts snap
+    /// Studio's defaults: 1 unit and 15 degrees, both on, and parts snap
     /// to each other's faces; Collisions and Join Surfaces start off.
     fn default() -> Self {
         Self {
@@ -237,7 +237,7 @@ impl Snap {
         if self.move_on { self.move_step } else { 1.0 }
     }
 
-    pub fn studs(&self, distance: f32) -> f32 {
+    pub fn units(&self, distance: f32) -> f32 {
         snap(distance, self.move_on, self.move_step)
     }
 
@@ -913,7 +913,7 @@ pub struct Drag {
     follow: Option<Follow>,
     /// The other parts, for Surfaces and Collisions (see [`Drag::among`]).
     obstacles: Vec<Obstacle>,
-    /// How far (studs) a part is pulled to line up with a face.
+    /// How far (units) a part is pulled to line up with a face.
     reach: f32,
     /// With Collisions, the last turn (radians) that didn't go into a
     /// solid part: each turn sweeps from here, so it can't pass through one.
@@ -938,7 +938,7 @@ struct DragPivots {
 struct Follow {
     /// Where around the ring the mouse was last frame, in radians.
     last_angle: f32,
-    /// How close to the ring's middle (studs) is too close to count.
+    /// How close to the ring's middle (units) is too close to count.
     dead_zone: f32,
 }
 
@@ -1101,7 +1101,7 @@ impl Drag {
 
     /// The drag with the other parts around it (see `snapping::obstacles`),
     /// for Surfaces and Collisions, pulling faces into line from up to
-    /// `reach` studs away.
+    /// `reach` units away.
     pub fn among(mut self, obstacles: Vec<Obstacle>, reach: f32) -> Self {
         self.obstacles = obstacles;
         self.reach = reach;
@@ -1136,7 +1136,7 @@ impl Drag {
         Some((raw + link.shift.dot(direction), link.to))
     }
 
-    /// Clicks the face of `last` being pulled `raw` studs to the nearest
+    /// Clicks the face of `last` being pulled `raw` units to the nearest
     /// snap point in reach. Gives the new pull and the point.
     fn click_face_to_point(
         &self,
@@ -1274,7 +1274,7 @@ impl Drag {
             Handle::Move(axis) => {
                 let (origin, direction) = handle_line(self.handle, frame);
                 let raw = along_line(origin, direction, ray)? - self.grabbed;
-                let mut moved = snap.studs(raw);
+                let mut moved = snap.units(raw);
                 // Each part's own way along the axis.
                 let directions: Vec<Vec3> = self
                     .parts
@@ -1342,8 +1342,8 @@ impl Drag {
             Handle::Scale(axis, side) => {
                 let (origin, direction) = handle_line(self.handle, frame);
                 let raw = along_line(origin, direction, ray)? - self.grabbed;
-                // Holding Shift disables stud snapping for smooth fine-grained scaling.
-                let mut pulled = if pointer.fine { raw } else { snap.studs(raw) };
+                // Holding Shift disables unit snapping for smooth fine-grained scaling.
+                let mut pulled = if pointer.fine { raw } else { snap.units(raw) };
                 let mut link = None;
                 if snap.surfaces
                     && modes.directions == ResizeDirections::Normal
@@ -1626,7 +1626,7 @@ impl PivotDrag {
     }
 }
 
-/// `start` with its face on `side` of `axis` pulled `pulled` studs out
+/// `start` with its face on `side` of `axis` pulled `pulled` units out
 /// (both opposite faces, with Both directions), as a Resize drag does.
 fn resize(start: Pose, axis: Axis, side: Side, pulled: f32, modes: Modes) -> Pose {
     let i = axis.index();
@@ -1652,7 +1652,7 @@ fn resize(start: Pose, axis: Axis, side: Side, pulled: f32, modes: Modes) -> Pos
 }
 
 /// The line a Move or Scale handle drags along: through the part's center,
-/// pointing the way the handle points (one stud long).
+/// pointing the way the handle points (one unit long).
 fn handle_line(handle: Handle, pose: Pose) -> (Vec3, Vec3) {
     let direction = match handle {
         Handle::Move(axis) | Handle::Rotate(axis) => pose.rotation * axis.vector(),
@@ -1663,11 +1663,11 @@ fn handle_line(handle: Handle, pose: Pose) -> (Vec3, Vec3) {
     (pose.position, direction)
 }
 
-/// How far along the line (from `origin`, going `direction`, one stud long)
+/// How far along the line (from `origin`, going `direction`, one unit long)
 /// is the point closest to `ray`. `None` if the ray is nearly parallel to it.
 fn along_line(origin: Vec3, direction: Vec3, ray: Ray) -> Option<f32> {
     // The standard closest-points-of-two-lines formula, with both directions
-    // one stud long: solve for where the line between them is at right
+    // one unit long: solve for where the line between them is at right
     // angles to both.
     let between = origin - ray.origin;
     let cos = direction.dot(ray.direction);
@@ -1692,7 +1692,7 @@ pub fn ring_point(screen: &Screen, frame: Pose, axis: Axis, angle: f32) -> egui:
 
 /// Where around the ring for `axis` at `frame` the `ray` points, in radians
 /// from its first direction, positive the way the ring turns forward. `None`
-/// if the ray misses the ring's plane or lands within `dead_zone` studs of
+/// if the ray misses the ring's plane or lands within `dead_zone` units of
 /// its middle.
 fn ring_angle(frame: Pose, axis: Axis, ray: Ray, dead_zone: f32) -> Option<f32> {
     let normal = frame.rotation * axis.vector();

@@ -33,7 +33,7 @@ fn the_example_passes_and_exits_with_success() {
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(output.status.success(), "{stdout}");
     assert!(stdout.contains(
-        "PASS tests/walk.spec.lua > Character > walks more than 5 studs while W is held for a second"
+        "PASS tests/walk.spec.lua > Character > walks more than 5 units while W is held for a second"
     ));
     assert!(stdout.contains("3 passed, 0 failed"), "{stdout}");
 }

@@ -31,7 +31,7 @@ What it **costs** belongs to each computer: the **graphics quality** preset (Low
 | Setting | Low | Medium | High | Ultra |
 |---|---|---|---|---|
 | Shadow maps | sun only | + 2 spot, 1 point | + 4 spot, 2 point | + 8 spot, 4 point |
-| Shadow distance | 75 studs | 100 | 150 | 300 |
+| Shadow distance | 75 units | 100 | 150 | 300 |
 | Post-processing | off | on | on | on |
 | Render scale | 75% | 100% | 100% | 100% |
 | Texture quality | quarter | half | full | full |

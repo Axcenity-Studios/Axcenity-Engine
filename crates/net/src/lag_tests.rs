@@ -9,7 +9,7 @@ use axcenity_script::ScriptRuntime;
 use super::*;
 use crate::replication_tests::{Device, castle, frames, info};
 
-/// The server moves a 4-stud target along X at 10 studs a second. A shot
+/// The server moves a 4-unit target along X at 10 units a second. A shot
 /// is a ray straight down Z through the X its sender sent.
 const SERVER: &str = r#"
 local target = Instance.new("Part")
@@ -80,7 +80,7 @@ fn a_shot_at_a_moving_part_hits_where_the_player_saw_it_only_when_compensated() 
     let mut network = Network::new(info()).with_discovery_port(47935);
     let link = network.host_in_memory(&mut world, &mut scripts, false);
     // 150 ms each way: the player sees the target about 0.4 s late, 4
-    // studs behind where it is when their shot arrives.
+    // units behind where it is when their shot arrives.
     network.emulate(Conditions {
         latency: Duration::from_millis(150),
         ..Conditions::default()

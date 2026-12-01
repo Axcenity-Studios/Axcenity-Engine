@@ -200,7 +200,7 @@ impl PropertyDoc {
                         .range(0.0..=10.0)
                         .max_decimals(4),
                 )
-                .on_hover_text("How far a value may move (studs, colour, scale)");
+                .on_hover_text("How far a value may move (units, colour, scale)");
                 ui.add(
                     egui::DragValue::new(&mut self.cleanup.tolerance.angle)
                         .speed(0.01)

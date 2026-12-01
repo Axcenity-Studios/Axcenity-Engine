@@ -52,7 +52,7 @@ struct Scene {
 
 /// A 100×100 floor with its top at Y = 0, a wall 8 wide, 8 tall and 2 thick
 /// across Z = -10, a Guard agent standing at the origin facing -Z (sight 30
-/// studs and 90° across, hearing 25 studs), and the player character behind
+/// units and 90° across, hearing 25 units), and the player character behind
 /// the wall at (0, 0, -20).
 fn guard_and_player() -> Scene {
     let mut world = World::new();
@@ -189,7 +189,7 @@ fn an_agent_hears_a_sound_playing_in_the_player_through_a_wall_and_only_within_r
     let mut agents = Agents::default();
     let footsteps = sound(&mut world, player, false);
 
-    // Behind the wall, 20 studs away: a Sound that isn't playing is silent.
+    // Behind the wall, 20 units away: a Sound that isn't playing is silent.
     assert_eq!(step(&mut agents, &mut world), vec![]);
     assert!(!flag(&world, agent, "HearsPlayer"));
 
@@ -233,7 +233,7 @@ fn sight_range_sight_angle_and_hearing_range_change_what_it_notices() {
     } = guard_and_player();
     let mut agents = Agents::default();
     sound(&mut world, player, true);
-    // In the open, 15 studs out and 30° off its front.
+    // In the open, 15 units out and 30° off its front.
     put(&mut world, player, at(-8.66, 0.0, -15.0));
     step(&mut agents, &mut world);
     assert!(flag(&world, agent, "SeesPlayer"));

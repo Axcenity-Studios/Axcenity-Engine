@@ -10,7 +10,7 @@
 //! so the carriage itself is untouched):
 //! - **Lamps** under the carriage's ceiling lamps: [`LAMPS`] PointLights
 //!   with `Shadows` on (shadow maps, or ray traced shadows with LE1).
-//! - **A pond**: a 128-stud Terrain beside the forest with `Water` on
+//! - **A pond**: a 128-unit Terrain beside the forest with `Water` on
 //!   (LE4; ray traced reflections with LE5 at reflection quality High or
 //!   Ultra), ringed by [`POND_TREES`] copies of the forest's own trees and
 //!   bushes at their own sizes.
@@ -39,8 +39,8 @@ pub const VIEWS: [&str; 4] = ["interior", "exterior", "pond", "tour"];
 pub const LAMPS: usize = 6;
 pub const POND_TREES: usize = 24;
 
-/// The pond's terrain: its middle (X, Z), its footprint in studs and its
-/// samples a side (one a stud).
+/// The pond's terrain: its middle (X, Z), its footprint in units and its
+/// samples a side (one a unit).
 const POND_CENTER: (f32, f32) = (-184.0, -21.0);
 const POND_SIZE: f32 = 128.0;
 const POND_SAMPLES: usize = 129;

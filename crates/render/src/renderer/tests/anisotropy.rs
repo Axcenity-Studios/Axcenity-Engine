@@ -13,7 +13,7 @@ const FOUR_TIMES: f32 = 8.0;
 
 /// How much the far band of a wide floor striped along its length varies
 /// across the picture (the mean absolute difference between neighbouring
-/// pixels, in levels), seen level from 4 studs up.
+/// pixels, in levels), seen level from 4 units up.
 fn far_stripes(renderer: &mut TextureRenderer) -> f32 {
     // Stripes four texels wide down the texture's Y (the floor's length),
     // the same across its X. In the cloud (lavapipe) the far band varies

@@ -421,7 +421,7 @@ pub fn zone_at(world: &World, point: Vector3) -> Option<Zone> {
     best.map(|(_, zone)| zone)
 }
 
-/// The part's volume in cubic studs when `point` is inside it.
+/// The part's volume in cubic units when `point` is inside it.
 fn inside_volume(part: &Instance, point: Vector3) -> Option<f64> {
     let vector = |name| {
         part.property(name)

@@ -81,7 +81,7 @@ fn hello_character_walks_more_than_five_studs_while_w_is_held_for_a_second() {
     assert_eq!(
         titles,
         [
-            "Character > walks more than 5 studs while W is held for a second",
+            "Character > walks more than 5 units while W is held for a second",
             "Character > stands still on the floor without input",
             "Character > runs while Shift is held",
         ]

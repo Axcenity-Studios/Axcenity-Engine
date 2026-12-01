@@ -432,7 +432,7 @@ mod tests {
         let eye = Vec3::ZERO;
         let kept = kept_decals(&decals, limits, eye, &everywhere());
         let indexes: Vec<usize> = kept.iter().map(|&(index, _)| index).collect();
-        // 0, 5 and 10 studs away, in the list's order.
+        // 0, 5 and 10 units away, in the list's order.
         assert_eq!(indexes, [1, 2, 4]);
         assert!(kept.iter().all(|&(_, fade)| fade == 1.0));
 
@@ -441,11 +441,11 @@ mod tests {
             count: 10,
             distance: 20.0,
         };
-        // A unit box reaches 1.5 studs (half its sides' sum) from its middle.
+        // A unit box reaches 1.5 units (half its sides' sum) from its middle.
         let kept = kept_decals(&decals, limits, eye, &everywhere());
-        assert!(kept.iter().all(|&(index, _)| index != 0), "30 studs away");
+        assert!(kept.iter().all(|&(index, _)| index != 0), "30 units away");
         let (_, fade) = kept.iter().find(|&&(index, _)| index == 3).unwrap();
-        assert!((fade - 0.75).abs() < 1e-4, "18.5 of 20 studs: {fade}");
+        assert!((fade - 0.75).abs() < 1e-4, "18.5 of 20 units: {fade}");
         let fades = kept_decals(&[decal_at(20.5)], limits, eye, &everywhere());
         assert!((fades[0].1 - 0.5).abs() < 1e-4, "{fades:?}");
     }

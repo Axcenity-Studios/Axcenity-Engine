@@ -114,7 +114,7 @@ impl TreeLevel {
 /// How finely one copy is meshed.
 #[derive(Clone, Copy, Debug)]
 struct Detail {
-    /// The least studs between two rings (0: every point of the limb), and
+    /// The least units between two rings (0: every point of the limb), and
     /// between the trunk base's.
     spacing: f32,
     base_spacing: f32,
@@ -165,14 +165,14 @@ impl Detail {
 }
 
 /// How far out a side limb's weld flares onto its parent (the slope of
-/// its edge, sideways per stud back along the limb), widest first: a limb
+/// its edge, sideways per unit back along the limb), widest first: a limb
 /// whose wide flare would fold tries the next.
 const FLARES: [f32; 3] = [0.7, 0.35, 0.0];
 
 /// The simpler copies the renderer can draw.
 const MAX_COPIES: usize = 3;
 
-/// How many corners go round a limb that starts `radius` studs thick.
+/// How many corners go round a limb that starts `radius` units thick.
 pub fn ring_corners(recipe: &TreeRecipe, radius: f32) -> u32 {
     corners(recipe, radius, 1.0)
 }
@@ -478,7 +478,7 @@ fn sides(stem: &Stem) -> Vec<Vec3> {
 
 /// The points of `stem` a copy has rings at: its first and last, `keep`
 /// (where the trunk's base ends), and between them each point at least
-/// `spacing` studs on from the last one taken (`base_spacing` up to
+/// `spacing` units on from the last one taken (`base_spacing` up to
 /// `keep`).
 fn picks(stem: &Stem, spacing: f32, base_spacing: f32, keep: usize) -> Vec<usize> {
     let last = stem.points.len() - 1;

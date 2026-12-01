@@ -259,7 +259,7 @@ pub fn pack_islands(
 }
 
 /// Average Island Scale: each island of `faces` scaled round its middle so
-/// a stud of surface takes the same room in the texture on all of them.
+/// a unit of surface takes the same room in the texture on all of them.
 pub fn average_island_scale(
     mesh: &mut EditMesh,
     faces: &[u32],

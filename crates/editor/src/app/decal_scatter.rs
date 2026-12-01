@@ -8,7 +8,7 @@
 //! The brush follows the terrain under the mouse, through parts, so it
 //! reaches under a vehicle or a porch. Each decal lies on that terrain,
 //! or, with Land on parts, on the first terrain or colliding part under a
-//! point 20 studs above it. The renderer draws only the nearest projected
+//! point 20 units above it. The renderer draws only the nearest projected
 //! decals (`docs/rendering/decals.md`), so the brush has a budget
 //! (`ScatterPane::decal_budget`) and says in Output what it left out.
 
@@ -134,7 +134,7 @@ impl EditorApp {
                     .collect(),
                 radius: self.scatter.radius,
                 falloff: super::FALLOFF,
-                // The pane's density is per 100 square studs.
+                // The pane's density is per 100 square units.
                 density: palette.decal_density / 100.0,
                 spacing: palette.decal_spacing,
                 seed: self.scatter.seed,
@@ -262,13 +262,13 @@ impl EditorApp {
         if active.over_budget > 0 {
             let budget = self.scatter.decal_budget();
             let advice = if self.scatter.decals_for_medium {
-                " Untick the Limit, For Medium quality, to lay up to 1,024 within 600 studs \
+                " Untick the Limit, For Medium quality, to lay up to 1,024 within 600 units \
                  (Ultra's), or lay fewer, larger decals."
             } else {
                 " That's the most any quality draws: lay fewer, larger decals."
             };
             self.output.warning(format!(
-                "Left out {} decals: {} projected decals already lie within {} studs there, \
+                "Left out {} decals: {} projected decals already lie within {} units there, \
                  the most the renderer would draw.{advice}",
                 active.over_budget, budget.count, budget.distance
             ));
@@ -289,7 +289,7 @@ impl EditorApp {
 
 /// Where a decal at `spot` (world X, Z) lies and which way the surface
 /// faces: on the terrain, or with `surfaces` on the first terrain or
-/// colliding part under a point 20 studs above the terrain there (above
+/// colliding part under a point 20 units above the terrain there (above
 /// the brush's middle `center`, off the terrain).
 fn lie_on(
     data: &TerrainData,

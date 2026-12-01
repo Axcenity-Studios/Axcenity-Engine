@@ -112,7 +112,7 @@ impl SolidAction {
             }
             SolidAction::BlendIntoTerrain => {
                 "Level the Terrain under each selected part or model to its bottom and paint \
-                 it with the Terrain Studio's Paint layer, fading into the ground 6 studs \
+                 it with the Terrain Studio's Paint layer, fading into the ground 6 units \
                  around, so it neither floats nor sinks. One undo step."
             }
         }

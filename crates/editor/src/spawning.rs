@@ -2,10 +2,10 @@
 //! the middle of the view looks at, and not inside anything already there.
 //!
 //! 1. A ray from the camera straight ahead finds the surface the view is
-//!    centred on (a part, the baseplate or terrain), up to [`REACH`] studs
+//!    centred on (a part, the baseplate or terrain), up to [`REACH`] units
 //!    away. The new part rests on it, on the side facing the camera.
 //! 2. Looking at the sky, at a wall or at something too far away, the part
-//!    goes [`COMFORTABLE`] studs ahead instead, and drops onto whatever is
+//!    goes [`COMFORTABLE`] units ahead instead, and drops onto whatever is
 //!    under that point if the landing spot is still in view, so it doesn't
 //!    fall the moment Play starts.
 //! 3. If it would be inside another solid part there, it's lifted along the
@@ -21,12 +21,12 @@ use axcenity_scene::{CameraView, Ray};
 use crate::gizmo::Pose;
 use crate::snapping::{self, Obb};
 
-/// How far ahead a surface can be and still be built on, in studs.
+/// How far ahead a surface can be and still be built on, in units.
 pub const REACH: f32 = 120.0;
-/// How far ahead a part goes with nothing to rest on, in studs: close
+/// How far ahead a part goes with nothing to rest on, in units: close
 /// enough to see and grab, far enough not to fill the view.
 pub const COMFORTABLE: f32 = 16.0;
-/// How far below that point it can drop onto something, in studs.
+/// How far below that point it can drop onto something, in units.
 const DROP_REACH: f32 = 48.0;
 /// A surface facing up at least this much (cos of about 45°) is ground a
 /// part can rest on; anything steeper is a wall.
@@ -49,7 +49,7 @@ pub struct Spot {
 }
 
 /// The spot in front of a camera at `eye` looking along `forward` (one
-/// stud long). `view` is the camera's view, to keep a dropped spot on the
+/// unit long). `view` is the camera's view, to keep a dropped spot on the
 /// screen; without one, any drop is taken.
 pub fn spot(world: &World, eye: Vec3, forward: Vec3, view: Option<&CameraView>) -> Spot {
     let ray = Ray {
@@ -105,7 +105,7 @@ fn on_screen(view: &CameraView, point: Vec3) -> bool {
 
 /// Where the middle of a part sized `size` (not turned) goes at `spot`:
 /// resting on the surface, with the two directions along it on the grid of
-/// `snap` (a function rounding studs) when the surface is square to an axis.
+/// `snap` (a function rounding units) when the surface is square to an axis.
 pub fn center(spot: Spot, size: Vec3, snap: impl Fn(f32) -> f32) -> Vec3 {
     if spot.floating {
         return spot.point.map(&snap);
@@ -271,17 +271,17 @@ mod tests {
     fn a_far_surface_is_too_far_to_build_on() {
         let world = baseplate();
         let eye = Vec3::new(0.0, 100.0, 0.0);
-        // Hits the baseplate 200 studs away.
+        // Hits the baseplate 200 units away.
         let ahead = Vec3::new(0.0, -100.0, -173.2).normalize();
         let spot = spot(&world, eye, ahead, None);
         let distance = (spot.point - eye).length();
-        assert!(distance <= REACH, "{distance} studs away: {spot:?}");
+        assert!(distance <= REACH, "{distance} units away: {spot:?}");
     }
 
     #[test]
     fn at_a_wall_it_goes_on_the_floor_in_front_of_it() {
         let mut world = baseplate();
-        // A wall 10 studs ahead, 8 high.
+        // A wall 10 units ahead, 8 high.
         part(
             &mut world,
             Vec3::new(0.0, 4.0, -10.0),

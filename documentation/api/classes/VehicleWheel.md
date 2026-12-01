@@ -20,7 +20,7 @@ It also has every member of [Instance](Instance.md).
 VehicleWheel.Position: Vector3
 ```
 
-The wheel's middle with its spring at rest length, in studs from the middle of its part, along the part's own axes.
+The wheel's middle with its spring at rest length, in units from the middle of its part, along the part's own axes.
 
 #### Orientation
 
@@ -36,7 +36,7 @@ How the wheel is turned relative to its part, in degrees like a Part's Orientati
 VehicleWheel.Radius: number
 ```
 
-The wheel's radius in studs. Its bottom is this far below its middle.
+The wheel's radius in units. Its bottom is this far below its middle.
 
 #### SuspensionRestLength
 
@@ -44,7 +44,7 @@ The wheel's radius in studs. Its bottom is this far below its middle.
 VehicleWheel.SuspensionRestLength: number
 ```
 
-Studs of spring above the wheel's middle. The car's weight squashes it; a wheel off the ground hangs at this length.
+Units of spring above the wheel's middle. The car's weight squashes it; a wheel off the ground hangs at this length.
 
 #### SuspensionStiffness
 
@@ -52,7 +52,7 @@ Studs of spring above the wheel's middle. The car's weight squashes it; a wheel 
 VehicleWheel.SuspensionStiffness: number
 ```
 
-How hard the spring pushes back for each stud it's squashed, whatever the car weighs. With four wheels, the default 100 squashes each half a stud at rest.
+How hard the spring pushes back for each unit it's squashed, whatever the car weighs. With four wheels, the default 100 squashes each half a unit at rest.
 
 #### SuspensionDamping
 

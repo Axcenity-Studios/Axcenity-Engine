@@ -121,7 +121,7 @@ const EMITTER_ICON_RADIUS: f32 = 11.0;
 const NAV_FILL_DISTANCE: f32 = 80.0;
 const NAV_EDGE_COLOR: egui::Color32 = egui::Color32::from_rgb(40, 230, 210);
 /// The culling overlay: bounds drawn (green) and culled (red), and the
-/// frozen view's edges out to `FROZEN_VIEW_LENGTH` studs.
+/// frozen view's edges out to `FROZEN_VIEW_LENGTH` units.
 const CULL_DRAWN_COLOR: egui::Color32 = egui::Color32::from_rgb(110, 230, 120);
 const CULL_CULLED_COLOR: egui::Color32 = crate::theme::overlay::WARNING;
 const FROZEN_VIEW_COLOR: egui::Color32 = egui::Color32::from_rgb(255, 220, 80);
@@ -233,7 +233,7 @@ pub struct ViewportOutput {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TerrainBrush {
     pub terrain: InstanceId,
-    /// Studs from the middle to the rim.
+    /// Units from the middle to the rim.
     pub radius: f32,
     /// 0 to 1: how much of the radius fades.
     pub falloff: f32,
@@ -286,7 +286,7 @@ struct SplineDrag {
 pub struct SurfacePick {
     pub part: InstanceId,
     pub point: Vec3,
-    /// Which way the surface faces there, one stud long.
+    /// Which way the surface faces there, one unit long.
     pub normal: Vec3,
 }
 
@@ -296,7 +296,7 @@ pub struct DropTarget {
     /// The point on the surface under the mouse: a part, or the ground
     /// (the plane at Y = 0), or the camera's focus point if neither.
     pub point: Vec3,
-    /// The way that surface faces, one stud long.
+    /// The way that surface faces, one unit long.
     pub normal: Vec3,
     /// The part under the mouse.
     pub part: Option<InstanceId>,
@@ -549,9 +549,9 @@ impl IconDrag {
         }
         let moved = ray.at(distance) + self.grab_offset - self.start;
         let moved = Vec3::new(
-            snap.studs(moved.x),
-            snap.studs(moved.y),
-            snap.studs(moved.z),
+            snap.units(moved.x),
+            snap.units(moved.y),
+            snap.units(moved.z),
         );
         Some(self.start + moved)
     }
@@ -1073,7 +1073,7 @@ impl Viewport {
         self.ui = axcenity_ui::UiInteraction::default();
     }
 
-    /// The flying speed, in studs a second.
+    /// The flying speed, in units a second.
     pub fn camera_speed(&self) -> f32 {
         self.camera.speed()
     }
@@ -2246,9 +2246,9 @@ fn popup_opacity(age: f64) -> f32 {
 /// The pop-up text, with a decimal only for slow speeds where it matters.
 fn speed_label(speed: f32) -> String {
     if speed < 10.0 {
-        format!("Fly speed: {speed:.1} studs/s")
+        format!("Fly speed: {speed:.1} units/s")
     } else {
-        format!("Fly speed: {speed:.0} studs/s")
+        format!("Fly speed: {speed:.0} units/s")
     }
 }
 

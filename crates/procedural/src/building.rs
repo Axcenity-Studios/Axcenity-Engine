@@ -26,9 +26,9 @@ use crate::{rotation_from_orientation, v3};
 pub const MAX_BLOCKS: usize = 6000;
 /// Storeys, at most.
 pub const MAX_FLOORS: usize = 50;
-/// Studs a gable roof reaches past the walls.
+/// Units a gable roof reaches past the walls.
 const OVERHANG: f32 = 1.0;
-/// Studs thick: floor slabs and a flat roof.
+/// Units thick: floor slabs and a flat roof.
 const SLAB: f32 = 1.0;
 
 /// A roof's shape.
@@ -363,8 +363,8 @@ struct Bay {
 }
 
 impl Bay {
-    /// The point `side` studs along the wall from the bay's middle and
-    /// `up` studs above its floor.
+    /// The point `side` units along the wall from the bay's middle and
+    /// `up` units above its floor.
     fn at(&self, side: f32, up: f32) -> Vec3 {
         let p = self.middle + self.along * side;
         Vec3::new(p.x, self.y + up, p.y)
@@ -511,8 +511,8 @@ impl Plan<'_> {
         self.opening("Door", bay, wide, 0.0, tall);
     }
 
-    /// A slab from `bottom` up `thickness` studs over `corners`, brought
-    /// in by `inset` studs (out, when negative).
+    /// A slab from `bottom` up `thickness` units over `corners`, brought
+    /// in by `inset` units (out, when negative).
     #[allow(clippy::too_many_arguments)]
     fn slab(
         &mut self,
@@ -629,7 +629,7 @@ fn area(corners: &[Vec2]) -> f32 {
         .sum()
 }
 
-/// `corners` moved `by` studs inward (outward when negative), each corner
+/// `corners` moved `by` units inward (outward when negative), each corner
 /// along its bisector, mitred and limited to 4 times `by`.
 fn shrink(corners: &[Vec2], by: f32) -> Vec<Vec2> {
     if by.abs() < 1e-6 {
@@ -685,7 +685,7 @@ fn triangulate(corners: &[Vec2]) -> Vec<[Vec2; 3]> {
 }
 
 /// Two wedges filling the flat triangle `a`, `b`, `c` (at their height)
-/// `thickness` studs thick: split at the foot of the height onto its
+/// `thickness` units thick: split at the foot of the height onto its
 /// longest side, each half is a right triangle, a wedge's side.
 fn triangle_wedges(a: Vec3, b: Vec3, c: Vec3, thickness: f32) -> Vec<(Vec3, Quat, Vec3)> {
     // Make `a`-`b` the longest side.

@@ -20,7 +20,7 @@ use crate::{
     translate,
 };
 
-/// How close a body's box comes to a seat's to touch it, in studs: more
+/// How close a body's box comes to a seat's to touch it, in units: more
 /// than the gap walls leave, so walking into a seat touches it.
 const TOUCH_REACH: f32 = 0.1;
 /// The gap between the seat and the box of a character that stands up.

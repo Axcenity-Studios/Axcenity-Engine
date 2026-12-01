@@ -307,7 +307,7 @@ fn the_explorer_hides_the_parts_kept_inside_a_union() {
 
 #[test]
 fn to_terrain_raises_the_ground_to_a_part_s_top_and_removes_it_as_one_step() {
-    // part has a 512-stud Terrain from y = -32 to 96, with Grass,
+    // part has a 512-unit Terrain from y = -32 to 96, with Grass,
     // Dirt and Rock layers.
     let folder = copy_of_example("part", "solid-to-terrain");
     let mut app = EditorApp::new(Some(&folder));

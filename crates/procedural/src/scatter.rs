@@ -1,8 +1,8 @@
 //! A SplineScatter's layout: which model goes where, turned and scaled how.
 //!
-//! Spots go along the curve every `Spacing` studs, or, with `FillInside`
+//! Spots go along the curve every `Spacing` units, or, with `FillInside`
 //! on a Closed spline, at random inside it, `Density` per 100 square
-//! studs. Each spot draws from its own generator, seeded by `Seed` and the
+//! units. Each spot draws from its own generator, seeded by `Seed` and the
 //! spot's number, in a fixed order: (inside, its place,) the model, the
 //! turn, the scale, then the sideways offset. Then it's stood on the
 //! surface below, upright or along the surface, and left out where that's
@@ -16,7 +16,7 @@ use crate::rng::Rng;
 
 /// Models one scatter places, at most.
 pub const MAX_MODELS: usize = 5000;
-/// The smallest spacing along the curve, in studs.
+/// The smallest spacing along the curve, in units.
 const MIN_SPACING: f32 = 0.5;
 /// Tries at a random place inside before a spot is given up.
 const TRIES: usize = 32;
@@ -94,7 +94,7 @@ pub fn layout(
         .collect()
 }
 
-/// Spots every `spacing` studs along the curve (a closed curve's end is
+/// Spots every `spacing` units along the curve (a closed curve's end is
 /// its start, so it isn't used twice), with the curve's flat right.
 fn along(curve: &SplineCurve, settings: &Settings) -> Vec<(Rng, Vec3, Vec3)> {
     let spacing = settings.spacing.max(MIN_SPACING);
@@ -115,7 +115,7 @@ fn along(curve: &SplineCurve, settings: &Settings) -> Vec<(Rng, Vec3, Vec3)> {
 }
 
 /// Random spots inside a closed curve, seen from above, at `density` per
-/// 100 square studs, at the curve's average height.
+/// 100 square units, at the curve's average height.
 fn inside(curve: &SplineCurve, settings: &Settings) -> Vec<(Rng, Vec3, Vec3)> {
     let outline: Vec<Vec3> = curve
         .polyline(1.0)

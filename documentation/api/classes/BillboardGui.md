@@ -8,7 +8,7 @@ description: "UI that floats in the world, parented to a Part or MeshPart and dr
 Instance.new("BillboardGui")
 ```
 
-UI that floats in the world, parented to a Part or MeshPart and drawn on the screen UI overlay. Size is on-screen; StudsOffset moves it in world studs.
+UI that floats in the world, parented to a Part or MeshPart and drawn on the screen UI overlay. Size is on-screen; StudsOffset moves it in world units.
 
 It also has every member of [Instance](Instance.md).
 
@@ -60,7 +60,7 @@ The on-screen size, in scale of the viewport plus a pixel offset.
 BillboardGui.StudsOffset: Vector3
 ```
 
-World studs added to the parent part's position. The offset is not rotated with the part.
+World units added to the parent part's position. The offset is not rotated with the part.
 
 #### MaxDistance
 
@@ -68,5 +68,5 @@ World studs added to the parent part's position. The offset is not rotated with 
 BillboardGui.MaxDistance: number
 ```
 
-The billboard hides past this many studs from the camera. 0 shows it at any distance.
+The billboard hides past this many units from the camera. 0 shows it at any distance.
 

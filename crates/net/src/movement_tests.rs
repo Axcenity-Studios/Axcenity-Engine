@@ -14,8 +14,8 @@ use crate::character_tests::{Device, forward, frames, game_in, position, spawn_a
 use crate::motion::{Motion, PartState};
 use crate::replication_tests::SECONDS;
 
-/// The spawn arena with a wall a stud thick across the way characters
-/// face (-Z), 10 studs ahead.
+/// The spawn arena with a wall a unit thick across the way characters
+/// face (-Z), 10 units ahead.
 fn walled() -> World {
     let mut world = spawn_arena();
     part(
@@ -104,7 +104,7 @@ fn a_modified_client_that_walks_through_a_wall_is_held_on_its_side_and_flagged()
         Vector3::new(at.x, at.y, at.z - step)
     });
     let server_at = server.character_at(me).unwrap();
-    // The wall's face is at z = -9.5: a quarter stud in is allowed.
+    // The wall's face is at z = -9.5: a quarter unit in is allowed.
     assert!(
         server_at.z > -9.5 - 0.3,
         "the server never has it past the wall: {server_at:?}"
@@ -124,7 +124,7 @@ fn a_modified_client_that_flies_is_held_to_a_jumps_height_and_flagged() {
     let (mut server, mut players) = game_in(spawn_arena, 1, Duration::ZERO);
     let me = players[0].scripts.local_player().unwrap();
     let start = server.character_at(me).unwrap();
-    // Up at 24 studs a second (slower than a jump's launch) to 30 studs
+    // Up at 24 units a second (slower than a jump's launch) to 30 units
     // over the ground, then hovering there.
     let top = start.y + 30.0;
     let step = (24.0 * SECONDS) as f32;
@@ -135,11 +135,11 @@ fn a_modified_client_that_flies_is_held_to_a_jumps_height_and_flagged() {
         });
         highest = highest.max(server.character_at(me).unwrap().y);
     }
-    // JumpHeight 7.2, with 15% and 2 studs to spare, from as high as it
-    // still stood (its feet within 1.5 studs of the ground).
+    // JumpHeight 7.2, with 15% and 2 units to spare, from as high as it
+    // still stood (its feet within 1.5 units of the ground).
     assert!(
         highest < start.y + 1.5 + 7.2 * 1.15 + 2.5,
-        "the server let it rise {} studs",
+        "the server let it rise {} units",
         highest - start.y
     );
     assert!(players[0].network.corrections() > 0);
@@ -206,7 +206,7 @@ fn an_owned_part_may_go_as_fast_as_physics_takes_it_but_not_faster() {
         check.receive(world, &assets, &sender, &owned, now);
         f64::from(position(world, car).unwrap().x)
     };
-    // 300 studs a second: a fast car.
+    // 300 units a second: a fast car.
     assert_eq!(send(&mut world, &mut check, 5.0, 1.0 / 60.0), 5.0);
     assert_eq!(send(&mut world, &mut check, 10.0, 2.0 / 60.0), 10.0);
     // 1,200: not by physics.

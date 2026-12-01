@@ -50,7 +50,7 @@ Measured, from the same recording. It lists the pieces of work that took a quart
 
 ## Unanchored parts that never moved
 
-Measured. During Play the Advisor watches unanchored parts. When you stop, it lists the parts that moved less than 0.05 studs and 1 degree the whole time. The Play test must last at least 5 seconds. Characters, Tools, seats, and parts with scripts, prompts, click detectors, joints or movers aren't watched, because something could move them later.
+Measured. During Play the Advisor watches unanchored parts. When you stop, it lists the parts that moved less than 0.05 units and 1 degree the whole time. The Play test must last at least 5 seconds. Characters, Tools, seats, and parts with scripts, prompts, click detectors, joints or movers aren't watched, because something could move them later.
 
 The fix anchors them. Anchored parts never fall, roll or get pushed, so check that nothing should move them later, such as an explosion, a script or a player bumping into them.
 
@@ -62,7 +62,7 @@ Rule of thumb. A model in the world has 10,000 triangles or more with no simpler
 
 Rule of thumb. More than 8 enabled lamps have **Shadows** on, and it is High above 24. Each one draws the objects around it again into its own shadow views when something near it moves. Keep shadows for a few big lamps the player notices.
 
-The fix turns shadows off only on lamps that reach 8 studs or less. This changes the look: their light will pass through walls and objects nearby.
+The fix turns shadows off only on lamps that reach 8 units or less. This changes the look: their light will pass through walls and objects nearby.
 
 ## A big world without streaming
 
