@@ -5,7 +5,8 @@
 //! evidence says what found it. `Players.PlayerFlagged` still gets the
 //! reason in words.
 
-use axcenity_shield::{Category, Confidence, Finding, RuleId, Severity, Traffic};
+use axcenity_core::{InstanceId, World};
+use axcenity_shield::{Arg, Category, Confidence, Finding, RuleId, Severity, Traffic};
 
 use crate::movement::{
     IN_THE_AIR, PART_THROUGH_WALL, PART_TOO_FAST, SEAT_REFUSED, THROUGH_WALL, TOO_FAST,
@@ -128,6 +129,45 @@ pub(crate) fn finding(reason: &str) -> Finding {
             reason,
         ),
     }
+}
+
+/// A remote message's arguments as Shield's event schemas see them
+/// (Phase 2b): an Instance the player can't `reach` is nil, as Scripts
+/// get it.
+pub(crate) fn args(
+    world: &World,
+    args: &[crate::wire::WireArg],
+    reach: &dyn Fn(InstanceId) -> bool,
+) -> Vec<Arg> {
+    use crate::wire::WireArg;
+    args.iter()
+        .map(|arg| match arg {
+            WireArg::Nil => Arg::Nil,
+            WireArg::Bool(b) => Arg::Bool(*b),
+            WireArg::Integer(n) => Arg::Number(*n as f64),
+            WireArg::Number(n) => Arg::Number(*n),
+            WireArg::String(bytes) => Arg::String(String::from_utf8_lossy(bytes).into_owned()),
+            WireArg::Vector3([x, y, z]) => {
+                Arg::Vector3([f64::from(*x), f64::from(*y), f64::from(*z)])
+            }
+            WireArg::Color3(_) => Arg::Other,
+            WireArg::EnumItem { enum_name, item } => Arg::EnumItem {
+                enum_name: enum_name.clone(),
+                item: item.clone(),
+            },
+            WireArg::Instance(bits) => {
+                let id = InstanceId::from_bits(*bits);
+                Arg::Instance {
+                    class: reach(id)
+                        .then(|| world.get(id).map(|i| i.class().as_str().to_owned()))
+                        .flatten(),
+                }
+            }
+            WireArg::Table(pairs) => Arg::Table {
+                entries: pairs.len(),
+            },
+        })
+        .collect()
 }
 
 #[cfg(test)]

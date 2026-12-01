@@ -475,3 +475,141 @@ fn a_profile_asking_for_more_than_phase_1_does_says_so_in_the_log() {
         server.output
     );
 }
+
+// ---- Shield Phase 2b: NetworkEvent and NetworkFunction schemas ----------
+
+const MIXED_CLIENT: &str = r#"
+while true do
+    game.ReplicatedStorage.Shout:FireServer("ok")
+    game.ReplicatedStorage.Shout:FireServer(12345)
+    task.wait()
+end
+"#;
+
+/// The newest Shield event under `rule` on the server.
+fn shield_event(server: &Device, rule: &str) -> Option<axcenity_shield::SecurityEvent> {
+    server
+        .network
+        .shield()
+        .evidence()
+        .recent()
+        .find(|event| event.rule.name == rule)
+        .cloned()
+}
+
+#[test]
+fn a_network_event_its_schema_refuses_never_reaches_scripts_and_flags_the_player() {
+    let (mut server, mut players) = game(COUNTING_SERVER, MIXED_CLIENT, &[1.0], None);
+    server.network.set_shield_policy(policy(
+        r#"{ "format_version": 1, "events": { "SharedStorage.Shout": { "args": [{ "type": "string", "max_length": 8 }] } } }"#,
+    ));
+    let before = heard(&mut server);
+    frames(&mut server, &mut players, 60);
+    // One good fire a frame got through; none of the numbers did.
+    let got = heard(&mut server) - before;
+    assert!((50.0..=62.0).contains(&got), "{got}");
+    let event = shield_event(&server, "net.event.schema").expect("kept as evidence");
+    assert_eq!(event.reason, axcenity_shield::EVENT_REFUSED);
+    assert_eq!(
+        event.context.get("event"),
+        Some(&axcenity_shield::EvidenceValue::Text(
+            "SharedStorage.Shout".to_owned()
+        ))
+    );
+    let Some(axcenity_shield::EvidenceValue::Text(detail)) = event.context.get("detail") else {
+        panic!("{event:?}");
+    };
+    assert!(detail.contains("argument 1"), "{detail}");
+    // Scripts hear it as a flag, at most once a second for each reason.
+    assert!(
+        saw(&server, "flagged Player sent a network event"),
+        "{:?}",
+        server.output
+    );
+    assert!(
+        (1..=2).contains(&server.network.flag_count()),
+        "{}",
+        server.network.flag_count()
+    );
+}
+
+#[test]
+fn a_network_event_fired_faster_than_its_cooldown_is_dropped_and_flagged_once_a_second() {
+    let (mut server, mut players) = game(COUNTING_SERVER, SPAM_CLIENT, &[1.0], None);
+    // A budget that lets the spam through, so only the cooldown holds it.
+    server.network.set_shield_policy(policy(
+        r#"{ "format_version": 1,
+             "network": { "budgets": { "remote": { "per_second": 5000, "burst": 10000 } } },
+             "events": { "SharedStorage.Shout": { "args": [{ "type": "string" }], "cooldown_seconds": 0.5 } } }"#,
+    ));
+    let before = heard(&mut server);
+    frames(&mut server, &mut players, 120);
+    // Two at once, then one each half second: about 6 in two seconds of
+    // 1,200 fires.
+    let got = heard(&mut server) - before;
+    assert!((4.0..=7.0).contains(&got), "{got}");
+    let event = shield_event(&server, "net.event.cooldown").expect("flagged");
+    assert_eq!(event.reason, axcenity_shield::EVENT_TOO_FAST);
+    assert!(
+        (2..=3).contains(&server.network.flag_count()),
+        "{}",
+        server.network.flag_count()
+    );
+}
+
+const DOUBLING_SERVER: &str = r#"
+game.ReplicatedStorage.Ask.OnServerInvoke = function(player, n)
+    return n * 2
+end
+"#;
+
+const DOUBLING_CLIENT: &str = r#"
+local Ask = game.ReplicatedStorage.Ask
+print("doubled", Ask:InvokeServer(2))
+local ok, err = pcall(function()
+    return Ask:InvokeServer("two")
+end)
+print("asked", ok, err)
+"#;
+
+#[test]
+fn a_network_function_call_its_schema_refuses_errors_on_the_device_instead_of_hanging() {
+    // The policy is the server's from the start: the client asks at once.
+    let (mut server, mut players) = {
+        let (mut server, first) = server_running(DOUBLING_SERVER, None);
+        server.network.set_shield_policy(policy(
+            r#"{ "format_version": 1, "events": { "SharedStorage.Ask": { "args": [{ "type": "number", "min": 0, "max": 100 }] } } }"#,
+        ));
+        let players = vec![player_running(first, 1.0, DOUBLING_CLIENT)];
+        (server, players)
+    };
+    frames(&mut server, &mut players, 60);
+    assert!(saw(&players[0], "doubled 4"), "{:?}", players[0].output);
+    assert!(
+        players[0]
+            .output
+            .iter()
+            .any(|line| line.contains("asked false") && line.contains("refused")),
+        "{:?}",
+        players[0].output
+    );
+    assert!(shield_event(&server, "net.event.schema").is_some());
+}
+
+#[test]
+fn a_schema_naming_no_event_in_the_game_is_a_warning() {
+    let (mut server, mut players) = game(COUNTING_SERVER, MIXED_CLIENT, &[1.0], None);
+    server.network.set_shield_policy(policy(
+        r#"{ "format_version": 1, "events": {
+              "SharedStorage.Shuot": { "args": [] },
+              "SharedStorage.Shout": { "args": [{ "type": "string" }] } } }"#,
+    ));
+    frames(&mut server, &mut players, 2);
+    let warned: Vec<&String> = server
+        .output
+        .iter()
+        .filter(|line| line.contains("its schema checks nothing"))
+        .collect();
+    assert_eq!(warned.len(), 1, "{:?}", server.output);
+    assert!(warned[0].contains("SharedStorage.Shuot"));
+}
