@@ -374,3 +374,32 @@ fn a_clone_placed_at_a_transform_takes_its_turn() {
     );
     assert!((orientation.y - 90.0).abs() < 1e-3, "{orientation:?}");
 }
+
+/// Tween Pivot moves a TransformValue and follows it, so the part glides
+/// to the place and arrives turned as the goal says.
+#[test]
+fn tween_pivot_glides_the_part_to_its_goal() {
+    let script = started(vec![block(
+        2,
+        BlockKind::TweenPivot {
+            target: "Pad".into(),
+            position: Expression::Code {
+                code: "Transform.new(8, 2, 0) * Transform.Angles(0, math.rad(90), 0)".to_owned(),
+            },
+            duration: seconds(1.0),
+            easing: "Linear".to_owned(),
+            direction: "In".to_owned(),
+            wait_until_done: false,
+            completed: Vec::new(),
+        },
+    )]);
+    let lua = translate(&script).unwrap().source;
+    let frames = motion(&lua);
+    let x = |frame: &(Value, Value, Value)| match frame.0 {
+        Value::Vector3(position) => position.x,
+        _ => panic!("not a position"),
+    };
+    // Half way after half a second, there after a second.
+    assert!((x(&frames[29]) - 4.0).abs() < 0.2, "{:?}", frames[29].0);
+    assert!((x(&frames[119]) - 8.0).abs() < 1e-3, "{:?}", frames[119].0);
+}

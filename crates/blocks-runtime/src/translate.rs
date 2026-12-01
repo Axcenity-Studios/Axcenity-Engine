@@ -3180,6 +3180,9 @@ impl Writer {
                 ));
                 let done_close = self.open_connect(format!("{var}.Completed:Once(function()"));
                 self.indent += 1;
+                // The last step's Changed comes after Completed, so the
+                // object takes the proxy's place itself before letting go.
+                self.line("_t:PivotTo(_proxy.Value)");
                 self.line("_conn:Disconnect()");
                 self.line("_proxy:Destroy()");
                 if !completed.is_empty() {
