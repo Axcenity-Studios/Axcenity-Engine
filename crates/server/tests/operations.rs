@@ -311,7 +311,8 @@ fn junk_is_refused_and_spammers_are_kicked_while_players_play_on() {
 }
 
 /// MP3b: modified clients that move their characters too fast, through
-/// the floor or into the air are held back, flagged and kicked, each for
+/// the floor, into the air or (Shield Phase 2a) further than a teleport
+/// are held back, flagged and kicked, each for
 /// what it did, while two honest players walk and jump about untouched.
 #[test]
 fn cheating_clients_are_held_back_and_kicked_while_players_play_on() {
@@ -330,6 +331,8 @@ fn cheating_clients_are_held_back_and_kicked_while_players_play_on() {
         ("speed", "moved its character faster than it can go"),
         ("noclip", "moved its character through a wall"),
         ("fly", "kept its character in the air"),
+        // Shield Phase 2a: further than a teleport, ten times a second.
+        ("teleport", "moved its character faster than it can go"),
     ];
     let cheating: Vec<_> = cheats
         .iter()

@@ -11,6 +11,9 @@
 //!   too fast, so only the wall check catches it.
 //! - `fly`: rises at 24 units a second (slower than a jump's launch) to
 //!   30 units over where it started, and hovers there.
+//! - `teleport`: jumps 40 units along X (further than Shield's Standard
+//!   teleport distance, 30) ten times a second, back and forth (Shield
+//!   Phase 2a).
 //! - `seat`: stands still and, every other half second, claims the seat
 //!   in the Workspace furthest from it (sets its `Occupant` to its own
 //!   controller on its device), to take a car across the map (EA07-4).
@@ -24,6 +27,7 @@ pub enum Cheat {
     Noclip,
     Fly,
     Seat,
+    Teleport,
 }
 
 impl Cheat {
@@ -33,7 +37,8 @@ impl Cheat {
             "noclip" => Cheat::Noclip,
             "fly" => Cheat::Fly,
             "seat" => Cheat::Seat,
-            _ => bail!("--cheat takes speed, noclip, fly or seat, not `{text}`"),
+            "teleport" => Cheat::Teleport,
+            _ => bail!("--cheat takes speed, noclip, fly, seat or teleport, not `{text}`"),
         })
     }
 
@@ -81,6 +86,16 @@ impl Cheat {
             }
             Cheat::Noclip => (0.0, -walk, 0.0),
             Cheat::Seat => unreachable!("handled above"),
+            Cheat::Teleport => {
+                let tick = (time / 0.1) as u64;
+                if tick == ((time - seconds).max(0.0) / 0.1) as u64 {
+                    (0.0, 0.0, 0.0)
+                } else if tick.is_multiple_of(2) {
+                    (40.0, 0.0, 0.0)
+                } else {
+                    (-40.0, 0.0, 0.0)
+                }
+            }
             Cheat::Fly => {
                 let top = start.y + 30.0;
                 (

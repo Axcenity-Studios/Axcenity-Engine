@@ -16,7 +16,7 @@ use crate::replication_tests::SECONDS;
 
 /// The spawn arena with a wall a unit thick across the way characters
 /// face (-Z), 10 units ahead.
-fn walled() -> World {
+pub(crate) fn walled() -> World {
     let mut world = spawn_arena();
     part(
         &mut world,
@@ -28,7 +28,13 @@ fn walled() -> World {
     world
 }
 
-fn part(world: &mut World, name: &str, at: Vector3, size: Vector3, anchored: bool) -> InstanceId {
+pub(crate) fn part(
+    world: &mut World,
+    name: &str,
+    at: Vector3,
+    size: Vector3,
+    anchored: bool,
+) -> InstanceId {
     let id = world.create(ClassName::Part).unwrap();
     world.set_name(id, name).unwrap();
     world.set_parent(id, Some(world.workspace())).unwrap();
@@ -45,7 +51,7 @@ fn part(world: &mut World, name: &str, at: Vector3, size: Vector3, anchored: boo
 /// The modified client: its controller gives up its character (a custom
 /// `Movement` on its device only), and each frame `step` says where each
 /// of the character's parts goes next.
-fn cheat(
+pub(crate) fn cheat(
     server: &mut Device,
     players: &mut [Device],
     count: usize,
@@ -87,7 +93,7 @@ fn cheat(
     }
 }
 
-fn flagged(server: &Device, reason: &str) -> bool {
+pub(crate) fn flagged(server: &Device, reason: &str) -> bool {
     server
         .log
         .iter()
@@ -189,6 +195,9 @@ fn an_owned_part_may_go_as_fast_as_physics_takes_it_but_not_faster() {
         player: world.players(),
         assemblies: &assemblies,
         characters: &[],
+        movement: &axcenity_shield::MovementPolicy::STANDARD,
+        allowance: axcenity_shield::MovementAllowance::NONE,
+        teleport: false,
     };
     let mut check = CharacterCheck::default();
     let send = |world: &mut World, check: &mut CharacterCheck, x: f32, now: f64| {
@@ -245,6 +254,7 @@ fn an_owned_part_may_go_as_fast_as_physics_takes_it_but_not_faster() {
             };
             check
                 .receive(&mut world, &assets, &sender, &owned, n as f64 / 60.0)
+                .flag
                 .is_some()
         })
         .count();
@@ -309,6 +319,9 @@ fn a_seat_claimed_out_of_reach_or_disabled_is_refused_and_flagged() {
         player,
         assemblies: &assemblies,
         characters: &[],
+        movement: &axcenity_shield::MovementPolicy::STANDARD,
+        allowance: axcenity_shield::MovementAllowance::NONE,
+        teleport: false,
     };
     let mut check = CharacterCheck::default();
     let mut claim = |world: &mut World, seat: Option<InstanceId>, now: f64| {
@@ -316,7 +329,10 @@ fn a_seat_claimed_out_of_reach_or_disabled_is_refused_and_flagged() {
             seat: seat.map(InstanceId::to_bits),
             ..Owned::default()
         };
-        check.receive(world, &assets, &sender, &owned, now)
+        check
+            .receive(world, &assets, &sender, &owned, now)
+            .flag
+            .map(|refusal| refusal.reason)
     };
 
     // The car across the map: refused, and flagged at once.
