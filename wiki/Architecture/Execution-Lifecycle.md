@@ -4,7 +4,7 @@ type: architecture
 status: current
 verified: 2026-11-11
 verified_commit: 19c7179d
-source: [crates/player/src/main.rs, crates/server/src/main.rs, crates/editor/src/main.rs, crates/editor/src/play.rs, crates/testing/src/game.rs, crates/sim/src/steps.rs, crates/sim/src/host.rs, crates/project/src/lib.rs]
+source: [crates/player/src/lib.rs, crates/player/src/main.rs, crates/server/src/main.rs, crates/editor/src/main.rs, crates/editor/src/play.rs, crates/testing/src/game.rs, crates/sim/src/steps.rs, crates/sim/src/host.rs, crates/project/src/lib.rs]
 docs: [docs/architecture/frame-loop.md, docs/architecture/play-mode.md, docs/project/export.md]
 tags: [architecture, lifecycle]
 ---
@@ -35,17 +35,17 @@ flowchart TD
 
 ## Player (`axcenity-player`)
 
-From `crates/player/src/main.rs`, `main`:
+From `crates/player/src/lib.rs`, `run(Launch)`. The desktop program (`main.rs`) calls it with its command line; an Android or iOS host will call it with the game's bytes and its own event loop (`Launch::game`, `Launch::event_loop`, AXP1-C):
 
 1. Install the logger and panic hook (`logs.rs`); parse `--host`, `--join`, `--password`, `--watch`, `--dev`, `--bench` (`watch.rs`).
-2. Find the game: a folder argument, a `.axgame` file, or `game.axgame` next to the executable. Packed games unpack to a temporary folder (`PackedProjectFolder`, removed on drop). Version 2 packs restore modified times and unpack on several threads (M9).
+2. Find the game (`open_game`): the host's `Game` (a folder, a file or a packed game's bytes), else a folder argument, a `.axgame` file, or `game.axgame` next to the executable. Packed games unpack to a temporary folder (`PackedProjectFolder`, removed on drop). Version 2 packs restore modified times and unpack on several threads (M9).
 3. `project::load`. A project from an older format is migrated; the player logs where the previous files were kept.
 4. Start the game's log in the player's data folder (`save::game_folder`), decide whether the F9 console is allowed, report project problems, parse stylesheets.
 5. Start the project's loading screen (`LoadingGui`) or the Axcenity splash.
 6. `Assets::new`, then **`preload::Preload::start`** (I11): a thread reads the Workspace's models and textures while the window and GPU start.
 7. Build the runtime with `axcenity_sim::script_runtime()` (the `ScriptRuntime` with every gameplay system, [Gameplay systems](../Engine-Systems/Gameplay-Systems.md)) and configure it (assets, save folder, user ID, saved graphics settings), pose Animators once, load the starter character, hand the levels over, **start scripts**.
 8. Host or join if asked.
-9. Create the winit event loop (`ControlFlow::Poll`) and `App`; each redraw calls `App::frame`, which runs the `PLAYER` schedule and renders.
+9. Take the host's winit event loop or create one (`ControlFlow::Poll`) and `App`; each redraw calls `App::frame`, which runs the `PLAYER` schedule and renders.
 10. On exit, disconnect from the network; report a loop error through the error path.
 
 The loading screen holds until the preload is done; the first frame then uploads what it needs. Startup is measured as "launch to first frame" and "launch to assets in" ([Benchmarking](../Performance/Benchmarking.md)).

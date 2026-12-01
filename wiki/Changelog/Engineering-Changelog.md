@@ -11,6 +11,10 @@ tags: [history]
 
 Architecture-level changes, newest first. Not every commit: the ones that changed how the engine is built, how it performs, or a decision. Git history (`git log --first-parent origin/main`) and PR descriptions have the rest.
 
+## 2026-12-01
+
+- **The player is a library** (cross-platform expansion AXP1-C, Milestone 20 Phase 84's first step): `crates/player/src/main.rs` became `lib.rs` with `axcenity_player::run(Launch)`; the desktop program is a few lines that pass its command line. `Launch` can name the game (`Game::Folder`, `Game::File`, or `Game::Bytes` for an Android or iOS host reading it from the app's package) and hand over the event loop. Flags, logs and exit codes are unchanged (`docs/architecture/portability.md`, "The player as a library").
+
 ## 2026-11-30
 
 - **Placeable cameras**: Camera viewpoints are drawn in the editor as icons with their frustum and moved like free-standing lights; Look through and Move to view in Properties; `workspace.CurrentCamera = camera` (`Camera.Viewpoint`) looks through a Camera live, so tweening or keying it moves the game's view, with a Sequence's cut winning while it holds the camera (`docs/editor/transforms.md`, `docs/scripting/client-server.md`).
