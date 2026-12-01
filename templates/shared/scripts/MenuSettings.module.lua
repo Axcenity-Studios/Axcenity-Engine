@@ -1,8 +1,8 @@
 -- START HERE to change the game menu (Menu: Escape, or Start on a
--- controller). The menu itself is the GameMenu ScreenGui: open it in the UI
+-- controller). The menu itself is the GameMenu Screen: open it in the UI
 -- Designer (it's a prefab, assets/prefabs/GameMenu.prefab.json) to move,
 -- restyle or delete parts, and change its colours in menu.css. Its
--- LocalScript is GameMenu.client.lua.
+-- ClientScript is GameMenu.client.lua.
 return {
 	-- The name at the top of the menu.
 	Title = "My Game",

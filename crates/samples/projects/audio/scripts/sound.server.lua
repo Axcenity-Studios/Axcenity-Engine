@@ -1,6 +1,6 @@
-local pad = workspace.Pad
-local chime = workspace.Chime
-local music = workspace.Music
+local pad = world.Pad
+local chime = world.Chime
+local music = world.Music
 
 music:Play()
 pad.Touched:Connect(function()
