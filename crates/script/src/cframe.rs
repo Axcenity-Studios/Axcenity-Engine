@@ -221,7 +221,7 @@ impl UserData for LuaCFrame {
                     return LuaVector3(from_vec3(cf.point(to_vec3(v.0)))).into_lua(lua);
                 }
                 Err(mlua::Error::runtime(format!(
-                    "a CFrame multiplies by a CFrame or a Vector3, not a {}",
+                    "a Transform multiplies by a Transform or a Vector3, not a {}",
                     type_name(lua, &other)
                 )))
             },
@@ -254,7 +254,7 @@ fn vector_arg(lua: &Lua, value: mlua::Value, function: &str, what: &str) -> mlua
         .map(|v| to_vec3(v.0))
         .map_err(|_| {
             mlua::Error::runtime(format!(
-                "CFrame.{function} needs {what} as a Vector3, not a {}",
+                "Transform.{function} needs {what} as a Vector3, not a {}",
                 type_name(lua, &value)
             ))
         })
@@ -329,7 +329,7 @@ pub fn library(lua: &Lua) -> mlua::Result<Table> {
             let axis = vector_arg(lua, axis, "fromAxisAngle", "the axis")?.normalize_or_zero();
             if axis == Vec3::ZERO {
                 return Err(mlua::Error::runtime(
-                    "CFrame.fromAxisAngle needs an axis that isn't zero",
+                    "Transform.fromAxisAngle needs an axis that isn't zero",
                 ));
             }
             Ok(LuaCFrame::new(
@@ -352,7 +352,7 @@ pub fn pivot_methods(lua: &Lua) -> mlua::Result<Vec<(ClassName, &'static str, ml
     let pivot_to = lua.create_function(|lua, (this, target): (LuaInstance, mlua::Value)| {
         let target = LuaCFrame::from_lua(target.clone(), lua).map_err(|_| {
             mlua::Error::runtime(format!(
-                "PivotTo needs a CFrame, such as model:PivotTo(CFrame.new(0, 5, 0)), not a {}",
+                "PivotTo needs a Transform, such as model:PivotTo(Transform.new(0, 5, 0)), not a {}",
                 type_name(lua, &target)
             ))
         })?;
