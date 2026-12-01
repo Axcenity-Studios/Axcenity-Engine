@@ -203,7 +203,7 @@ impl EditorApp {
                 ui.label(
                     egui::RichText::new(
                         "What each action is bound to, for the built-in characters, UI \
-                         navigation and scripts (UserInputService:IsActionPressed). Saved \
+                         navigation and scripts (InputService:IsActionPressed). Saved \
                          in input.json; players can rebind with RebindAction or the \
                          Controls menu (Interface > Controls).",
                     )
