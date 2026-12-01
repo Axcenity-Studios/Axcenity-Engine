@@ -683,3 +683,77 @@ fn imported_models_combine_with_parts_measured() {
         }
     }
 }
+
+/// A ball of `segments` × `rings` (about 2 × segments × rings triangles),
+/// as `Mesh::ball` makes one, finer.
+fn fine_ball(radius: f32, segments: u32, rings: u32) -> Mesh {
+    let mut mesh = Mesh::default();
+    for ring in 0..=rings {
+        let down = PI * ring as f32 / rings as f32;
+        for segment in 0..=segments {
+            let around = 2.0 * PI * (segment % segments) as f32 / segments as f32;
+            let normal = match ring {
+                0 => Vec3::Y,
+                r if r == rings => Vec3::NEG_Y,
+                _ => Vec3::new(
+                    down.sin() * around.cos(),
+                    down.cos(),
+                    down.sin() * around.sin(),
+                ),
+            };
+            mesh.push_vertex(normal * radius, normal, glam::Vec2::ZERO);
+        }
+    }
+    let row = segments + 1;
+    for ring in 0..rings {
+        for segment in 0..segments {
+            let top = ring * row + segment;
+            let bottom = top + row;
+            if ring > 0 {
+                mesh.triangles.push(Triangle {
+                    corners: [top, top + 1, bottom + 1],
+                    surface: Surface::Outer(0),
+                });
+            }
+            if ring < rings - 1 {
+                mesh.triangles.push(Triangle {
+                    corners: [top, bottom + 1, bottom],
+                    surface: Surface::Outer(0),
+                });
+            }
+        }
+    }
+    mesh
+}
+
+/// REM-P1-07: a convex mesh's tree went one plane deep per polygon, and
+/// every walk of it (and dropping it) recursed that deep, so two fine
+/// balls overflowed a worker thread's stack.
+#[test]
+fn fine_balls_combine_on_a_small_stack() {
+    let a = fine_ball(1.0, 46, 23);
+    assert!(a.triangles.len() >= 2_000, "{}", a.triangles.len());
+    assert!(a.is_clean_solid());
+    let b = moved(fine_ball(1.0, 46, 23), Vec3::new(0.7, 0.1, 0.05));
+    let worker = std::thread::Builder::new()
+        // Far less than a spawned thread's 2 MiB: the tree is about 2,000
+        // nodes deep, which overflowed this before.
+        .stack_size(128 * 1024)
+        .spawn(move || {
+            [Operation::Union, Operation::Subtract, Operation::Intersect]
+                .map(|operation| boolean(&a, &b, operation))
+        })
+        .unwrap();
+    let [union, subtract, intersect] = worker.join().expect("no stack overflow");
+    for mesh in [&union, &subtract, &intersect] {
+        assert!(!mesh.is_empty());
+    }
+    // Only the intersection comes out closed at this fineness (the union
+    // has 20 open edges, the difference 12, as before this change: corners
+    // a hair apart that aren't made one); the volumes still add up.
+    assert_eq!(intersect.open_edges(), 0);
+    // The parts add up: (A − B) + (A ∩ B) = A, and A ∪ B = A + B − (A ∩ B).
+    let ball = fine_ball(1.0, 46, 23).volume();
+    assert!(close(subtract.volume() + intersect.volume(), ball, 1e-3));
+    assert!(close(union.volume(), 2.0 * ball - intersect.volume(), 1e-3));
+}
