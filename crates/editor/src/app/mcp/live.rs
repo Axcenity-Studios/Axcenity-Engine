@@ -783,30 +783,38 @@ impl EditorApp {
              read the project's files can connect.",
         );
         ui.add_space(4.0);
-        ui.horizontal_wrapped(|ui| {
-            ui.label("The most a client may do");
-            widgets::segmented(
-                ui,
-                &mut self.ai.most_mode,
-                &[
-                    (Mode::Read, None, "Read"),
-                    (Mode::Edit, None, "Edit"),
-                    (Mode::Full, None, "Full"),
-                ],
-            );
-        })
-        .response
-        .on_hover_text(
-            "A client asks for a mode (--mode); it gets no more than this. Edit asks before \
+        let row = ui
+            .horizontal_wrapped(|ui| {
+                ui.label("The most a client may do");
+                widgets::segmented(
+                    ui,
+                    &mut self.ai.most_mode,
+                    &[
+                        (Mode::Read, None, "Read"),
+                        (Mode::Edit, None, "Edit"),
+                        (Mode::Full, None, "Full"),
+                    ],
+                );
+            })
+            .response
+            .on_hover_text(
+                "A client asks for a mode (--mode); it gets no more than this. Edit asks before \
              anything destructive; Full doesn't.",
-        );
-        ui.checkbox(
-            &mut self.ai.allow_imports,
-            "Let clients import from the folders they name (--allow-import)",
-        )
-        .on_hover_text(
-            "Off: clients can't copy files from outside the project into it, whatever folders \
-             they were started with.",
+            );
+        settings::found(ui, &row, "The most a client may do");
+        let imports = ui
+            .checkbox(
+                &mut self.ai.allow_imports,
+                "Let clients import from the folders they name (--allow-import)",
+            )
+            .on_hover_text(
+                "Off: clients can't copy files from outside the project into it, whatever \
+                 folders they were started with.",
+            );
+        settings::found(
+            ui,
+            &imports,
+            "Let clients import from the folders they name",
         );
         ui.add_space(4.0);
         match (&self.ai.live, &self.ai.error, &self.project) {
