@@ -7,12 +7,12 @@ The order is one table, `STANDARD` in `crates/sim/src/steps.rs` (roadmap M1): ev
 | Step | Stage | Player | Editor Play | Server | Test runner |
 |---|---|:-:|:-:|:-:|:-:|
 | `net.receive` | NetReceive | ✓ | ✓ | ✓ |  |
-| `characters.step` | Input | ✓ | ✓ |  | ✓ |
-| `characters.landed` | Input | ✓ | ✓ |  | ✓ |
-| `humanoids` | Input | ✓ | ✓ |  | ✓ |
+| `characters.step` | Input | ✓ | ✓ | ✓ | ✓ |
+| `characters.landed` | Input | ✓ | ✓ | ✓ | ✓ |
+| `humanoids` | Input | ✓ | ✓ | ✓ | ✓ |
 | `players` | Input | ✓ | ✓ | ✓ | ✓ |
-| `agents.step` | Input | ✓ | ✓ |  | ✓ |
-| `agents.sensed` | Input | ✓ | ✓ |  | ✓ |
+| `agents.step` | Input | ✓ | ✓ | ✓ | ✓ |
+| `agents.sensed` | Input | ✓ | ✓ | ✓ | ✓ |
 | `input.events` | Input | ✓ | ✓ |  | ✓ |
 | `prompts` | Input | ✓ | ✓ |  | ✓ |
 | `tools` | Input | ✓ | ✓ |  | ✓ |
@@ -20,7 +20,7 @@ The order is one table, `STANDARD` in `crates/sim/src/steps.rs` (roadmap M1): ev
 | `scripts.step` | PreSimulation | ✓ | ✓ | ✓ | ✓ |
 | `scripts.stepped` | PreSimulation | ✓ | ✓ | ✓ | ✓ |
 | `physics.hold` | PreSimulation | ✓ | ✓ | ✓ |  |
-| `physics.kinematic` | PreSimulation | ✓ | ✓ |  | ✓ |
+| `physics.kinematic` | PreSimulation | ✓ | ✓ | ✓ | ✓ |
 | `physics.shatters` | PreSimulation | ✓ | ✓ | ✓ | ✓ |
 | `physics.step` | Simulation | ✓ | ✓ | ✓ | ✓ |
 | `touches.began` | PostSimulation | ✓ | ✓ | ✓ | ✓ |
@@ -71,7 +71,7 @@ A game keeps stepping in every state, because a host has other players to answer
 
 **A policy that can be set (considered 2026-11-25, not built).** What each state does is fixed in code. Paul asked for a background rendering policy to be considered for later. What it would take: one value for each of three states (focused, without focus, hidden: minimized or covered) out of *full pace*, *the display's pace*, *a frame rate cap*, *steps only* and, for a game alone on its device, *paused*; a place for a game to say what it needs (a multiplayer host must not pause; a film render must not slow down) and a place for the person at the machine to say what they want (`UserGameSettings`, the editor's Settings), the stricter of the two winning for power and the game's need winning for stepping. It belongs with a frame rate cap, which doesn't exist either: both are "draw less than you could, on purpose". Nothing above needs it to work; it is noted in ADR-0052 under what to revisit.
 
-`axcenity-server` runs the schedule's server steps (step 0, steps 2-4 without characters, agents or animation, then network send), with its own network, printing and far-physics sleep as its `HostIo` (`crates/server/src/main.rs`). The game test runner's `TestGame::frame` (`crates/testing/src/game.rs`, Phase 53) runs the schedule's test-runner steps at a fixed 1/60 second: steps 1-4, then the render step's scripts and the game camera, with no audio or drawing. Visual-debug overlays (colliders, raycasts, bounds, emitters, the navigation mesh, agent paths) are painted in the editor viewport after the scene texture; they do not change this order, and the player never draws them.
+`axcenity-server` runs the schedule's server steps (step 0; step 1's characters, Humanoids and agents without input, tools or prompts; steps 2-4; then network send; no animation, audio or drawing), with its own network, printing and far-physics sleep as its `HostIo` (`crates/server/src/main.rs`). No character takes input there (`Controllers::set_headless`): players' characters are left to their devices (or to `Network::step_characters` under server authority), and every other controller, an NPC's, walks its `MoveDirection`, so Humanoid `MoveTo`, NavigationAgents, behavior trees and perception work in a game the dedicated server hosts as they do in Play (EA05-01, `crates/server/src/npc_tests.rs`). Animators still run only on players' devices, so server scripts don't get animation marker events. The game test runner's `TestGame::frame` (`crates/testing/src/game.rs`, Phase 53) runs the schedule's test-runner steps at a fixed 1/60 second: steps 1-4, then the render step's scripts and the game camera, with no audio or drawing. Visual-debug overlays (colliders, raycasts, bounds, emitters, the navigation mesh, agent paths) are painted in the editor viewport after the scene texture; they do not change this order, and the player never draws them.
 
 Since Phase 16, change events (`Changed`, `ChildAdded`, ...) for whatever changed fire at every step that runs scripts, before and after it, so physics' changes fire at the start of step 4 (see `docs/scripting/execution.md`).
 
