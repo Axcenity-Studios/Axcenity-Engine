@@ -35,6 +35,7 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail};
 use axcenity_assets::Assets;
+use axcenity_character::MoveInput;
 use axcenity_core::bench::{BenchRun, Laps};
 use axcenity_core::{ClassName, World};
 use axcenity_net::{Client, GameInfo, Join, Network, SessionEvent};
@@ -520,8 +521,8 @@ fn main() -> Result<()> {
 /// What the server does differently from the shared frame: it has the
 /// network and prints to the console. Each player's device moves their
 /// character (Phase 66), which physics holds still here, as it does what
-/// they own; agents, animation and everything drawn belong to players'
-/// devices.
+/// they own. The server moves NPCs, Humanoids and agents (EA05-01);
+/// animation and everything drawn belong to players' devices.
 struct Server {
     sim: Sim,
     network: Network,
@@ -551,8 +552,23 @@ impl HostIo for Server {
         ControlFlow::Continue(())
     }
 
+    /// No character takes input here: NPCs walk their `MoveDirection`, and
+    /// players' characters are left to their devices (or to `net`, under
+    /// server authority) (EA05-01).
+    fn character_motion(&mut self, _seconds: f32) -> MoveInput {
+        let others = self
+            .network
+            .other_characters(&self.sim.world, &self.sim.scripts);
+        self.sim.characters.set_headless(others);
+        MoveInput::default()
+    }
+
     fn flush_output(&mut self) {
         print_output(&mut self.sim.scripts);
+    }
+
+    fn agent_warning(&mut self, warning: String) {
+        eprintln!("warning: {warning}");
     }
 
     fn prepare_physics(&mut self) {
@@ -728,6 +744,9 @@ fn print_output(scripts: &mut ScriptRuntime) {
         }
     }
 }
+
+#[cfg(test)]
+mod npc_tests;
 
 #[cfg(test)]
 mod tests {
