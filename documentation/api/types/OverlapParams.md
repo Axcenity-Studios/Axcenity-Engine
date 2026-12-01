@@ -1,10 +1,10 @@
 ---
-description: "Which parts workspace:GetPartBoundsInBox, GetPartBoundsInRadius and GetPartsInPart list, from OverlapParams.new()."
+description: "Which parts world:GetPartBoundsInBox, GetPartBoundsInRadius and GetPartsInPart list, from OverlapParams.new()."
 ---
 
 # OverlapParams
 
-Which parts `workspace:GetPartBoundsInBox`, `GetPartBoundsInRadius` and `GetPartsInPart` list, from `OverlapParams.new()`.
+Which parts `world:GetPartBoundsInBox`, `GetPartBoundsInRadius` and `GetPartsInPart` list, from `OverlapParams.new()`.
 
 ### Properties
 

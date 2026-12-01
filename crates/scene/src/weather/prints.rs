@@ -10,7 +10,7 @@
 //! its lowest point is into the snow as a share of the snow's depth.
 //!
 //! That outline, swept from where it was last update, is stamped into a fine
-//! grid round the camera ([`Map`], [`WeatherPrintCells`]: an eighth of a stud
+//! grid round the camera ([`Map`], [`WeatherPrintCells`]: an eighth of a unit
 //! a cell) with a soft wall, deepest in its middle, and a rim of pushed-out
 //! snow round a deep one. The shaders read it (lighting.wgsl's
 //! `weather_print`). The outlines are kept too ([`Stamp`]), so prints the
@@ -35,24 +35,24 @@ use axcenity_render::{
 use crate::orientation::rotation_from_orientation;
 use crate::particles::Surfaces;
 
-/// The map's side in cells and in studs, and its cells to a stud.
+/// The map's side in cells and in units, and its cells to a unit.
 const SIDE: i32 = WEATHER_PRINT_SIZE as i32;
 const CELLS: f32 = WEATHER_PRINT_CELLS_PER_STUD;
 const STUDS: i32 = SIDE / CELLS as i32;
-/// The map follows the camera in steps of this many studs, so it's moved
+/// The map follows the camera in steps of this many units, so it's moved
 /// (and uploaded whole) only that often.
 const SNAP: i32 = 8;
-/// Prints fade out over this many studs from the map's edge. Must match
+/// Prints fade out over this many units from the map's edge. Must match
 /// `PRINT_FADE` in lighting.wgsl.
 const EDGE_FADE: f32 = 4.0;
-/// Things further from the camera than this (studs, level) press nothing.
+/// Things further from the camera than this (units, level) press nothing.
 const RANGE: f32 = 48.0;
 /// The most outlines kept at once; the oldest go first.
 const MOST_STAMPS: usize = 4096;
 /// The most things whose ground is found in one update (a ray each, or two
 /// for a character's feet; each is a query of the whole Workspace). The
 /// rest wait for the next. The ground found under a thing is kept while
-/// the thing stays within [`GROUND_KEEPS`] studs (level) of where it was
+/// the thing stays within [`GROUND_KEEPS`] units (level) of where it was
 /// found: the plane it lies in stands in for it that far.
 const GROUNDS_AN_UPDATE: usize = 32;
 const GROUND_KEEPS: f32 = 0.75;
@@ -62,21 +62,21 @@ const LOOKS_AN_UPDATE: usize = 256;
 /// The list of the Workspace's parts is read again at most this often
 /// (seconds) while parts come and go.
 const PARTS_EVERY: f32 = 0.25;
-/// How wide a print's wall is, in studs, where its shape allows: the snow
+/// How wide a print's wall is, in units, where its shape allows: the snow
 /// slopes from the outline's edge down to the print's floor over it.
 const WALL: f32 = 0.15;
 /// Snow pushed out of a print stands in a rim this wide round it, in
-/// studs, from prints this deep (a share of the snow's depth: none below
+/// units, from prints this deep (a share of the snow's depth: none below
 /// the first, whole from the second).
 const RIM_WIDTH: f32 = 0.3;
 const RIM_FROM: (f32, f32) = (0.2, 0.7);
-/// Snow counts as at least this deep (studs), so a dusting still takes the
+/// Snow counts as at least this deep (units), so a dusting still takes the
 /// print of what stands on the ground.
 const THIN: f32 = 0.03;
 /// A thing that sinks in less than this share of the snow's depth leaves
 /// nothing.
 const LIGHTEST: f32 = 0.03;
-/// A thing that moved further than this in one update (studs) was put
+/// A thing that moved further than this in one update (units) was put
 /// there, not dragged: no trail between.
 const SWEEP_MOST: f32 = 6.0;
 /// A foot is down (bearing weight) while its bone is within this share of
@@ -96,8 +96,8 @@ const STEP_DEPTH: (f32, f32) = (0.8, 1.1);
 /// A foot's print narrows toward its heel: at the heel it's this share of
 /// its width at the ball (a sole, not a box).
 const HEEL_NARROW: f32 = 0.72;
-/// One kept outline covers at most this many studs of a trail, and a trail
-/// that leaves the straight line by this many studs, or turns its thing by
+/// One kept outline covers at most this many units of a trail, and a trail
+/// that leaves the straight line by this many units, or turns its thing by
 /// more than about 8 degrees, starts another.
 const STAMP_LONGEST: f32 = 3.0;
 const STAMP_STRAIGHT: f32 = 0.08;
@@ -140,7 +140,7 @@ pub(super) struct Snow<'a> {
 }
 
 impl Snow<'_> {
-    /// How deep the snow lies at its whole share, in studs: the thickness,
+    /// How deep the snow lies at its whole share, in units: the thickness,
     /// eased in with the cover as the shaders ease it (`vs_terrain`,
     /// `snow_cap`). The long drifts (`snow_drift`, 0.7 to 1.3 of it on
     /// terrain) and the 0.7 of it that stays on parts aren't counted.
@@ -157,7 +157,7 @@ struct Shape {
     /// Its corners, counter-clockwise: one for a disc, two for a capsule.
     points: Vec<Vec2>,
     radius: f32,
-    /// The studs from its edge over which it reaches its whole depth.
+    /// The units from its edge over which it reaches its whole depth.
     soft: f32,
     depth: f32,
     /// The way a boot's sole points (level, a unit long), for a foot's
@@ -222,7 +222,7 @@ impl Shape {
     }
 }
 
-/// The studs from `p` to the convex outline `points` (counter-clockwise):
+/// The units from `p` to the convex outline `points` (counter-clockwise):
 /// negative inside it.
 fn outline_distance(points: &[Vec2], p: Vec2) -> f32 {
     match points {
@@ -325,7 +325,7 @@ fn hull(mut points: Vec<Vec2>) -> Vec<Vec2> {
 struct Plane {
     point: Vec3,
     normal: Vec3,
-    /// How deep the snow lies there, in studs.
+    /// How deep the snow lies there, in units.
     deep: f32,
 }
 
@@ -356,7 +356,7 @@ struct Found {
 impl Found {
     /// Whether it still stands for the ground under a thing whose low
     /// point is now at `low`. No ground in reach is only as true as the
-    /// thing is high: one that has dropped a quarter stud is looked under
+    /// thing is high: one that has dropped a quarter unit is looked under
     /// again.
     fn holds(&self, low: Vec3) -> bool {
         self.at.distance(level(low)) <= GROUND_KEEPS
@@ -437,16 +437,16 @@ fn low_and_top(corners: &[Vec3; 8]) -> (Vec3, f32) {
     (Vec3::new(middle.x, lowest, middle.z), top)
 }
 
-/// How deep a thing whose lowest point is `sunk` studs into the snow
+/// How deep a thing whose lowest point is `sunk` units into the snow
 /// presses it, as a share of the snow's depth: `None` if it barely touches.
 fn pressed(sunk: f32, plane: &Plane) -> Option<f32> {
-    // A hundredth of a stud of slack, so a thing resting on the ground
+    // A hundredth of a unit of slack, so a thing resting on the ground
     // presses the snow right through whatever the ray's rounding.
     let depth = ((sunk + 0.01) / plane.deep).min(1.0);
     (depth >= LIGHTEST).then_some(depth)
 }
 
-/// A foot's `contact` (a box `half_long` studs from its middle at `middle`
+/// A foot's `contact` (a box `half_long` units from its middle at `middle`
 /// to its toe and heel), narrowed toward the heel as a sole is
 /// ([`HEEL_NARROW`]).
 fn sole(mut contact: Contact, middle: Vec2, half_long: f32) -> Contact {
@@ -715,10 +715,10 @@ const WHOLE: Cells = Cells {
 /// The fine grid round the camera the prints are stamped into.
 #[derive(Debug)]
 struct Map {
-    /// The world X and Z of cell (0, 0)'s corner, in studs.
+    /// The world X and Z of cell (0, 0)'s corner, in units.
     origin: [i32; 2],
     cells: Arc<WeatherPrintCells>,
-    /// For each stud of it (8 by 8 cells), the most any of its cells holds:
+    /// For each unit of it (8 by 8 cells), the most any of its cells holds:
     /// one that holds no more than everything has filled in is empty.
     blocks: Vec<u16>,
     /// And how deep its cells were pressed in all, when last added up.
@@ -732,7 +732,7 @@ struct Map {
     changed: bool,
 }
 
-/// How deep a stud of the map's cells were pressed in all (`pressed`, in
+/// How deep a unit of the map's cells were pressed in all (`pressed`, in
 /// levels) when everything had filled in by `at` (NaN: add it up again),
 /// and how many of them were pressed at all. Until a cell fills in right
 /// up, the sum goes down by a level for each of those as they fill in by
@@ -749,7 +749,7 @@ const STALE: Sum = Sum {
     pressed: 0.0,
     cells: 0.0,
 };
-/// A stud's cells are added up again when they've filled in by this much.
+/// A unit's cells are added up again when they've filled in by this much.
 const SUM_AGAIN: f32 = 0.03;
 
 impl Map {
@@ -782,7 +782,7 @@ impl Map {
         [start(camera.x), start(camera.z)]
     }
 
-    /// The cells the box from `low` to `high` (world studs) touches, inside
+    /// The cells the box from `low` to `high` (world units) touches, inside
     /// `within`.
     fn cells_in(&self, low: Vec2, high: Vec2, within: Cells) -> Cells {
         let cell = |at: f32, origin: i32| ((at - origin as f32) * CELLS).floor() as i32;
@@ -874,7 +874,7 @@ impl Map {
     fn scroll(&mut self, origin: [i32; 2], stamps: &VecDeque<Stamp>, fill: f32) {
         let dx = (origin[0] - self.origin[0]) * CELLS as i32;
         let dz = (origin[1] - self.origin[1]) * CELLS as i32;
-        // The boots' ways move with their studs.
+        // The boots' ways move with their units.
         let (bx, bz) = (origin[0] - self.origin[0], origin[1] - self.origin[1]);
         let old_treads = std::mem::replace(&mut self.treads, vec![0; (STUDS * STUDS) as usize]);
         for z in 0..STUDS {
@@ -1002,9 +1002,9 @@ impl Map {
         }
     }
 
-    /// How deep each stud of the map is pressed on average, with `fill`
+    /// How deep each unit of the map is pressed on average, with `fill`
     /// filled in, into channel 2 of the weather field's `cells` (`side`
-    /// cells a side, a stud each, from `origin`), fading out toward the
+    /// cells a side, a unit each, from `origin`), fading out toward the
     /// map's edge. That's what the terrain's corners are pressed down by,
     /// and what tells the shading that a print is near.
     fn average_into(&mut self, fill: f32, origin: [i32; 2], side: usize, cells: &mut [[f32; 4]]) {
@@ -1116,7 +1116,7 @@ impl Passer {
 
     /// Whether a ray straight down at (`x`, `z`) that landed at height `y`
     /// may have landed on it (it has moved a little since its box was
-    /// read, so half a stud round it counts).
+    /// read, so half a unit round it counts).
     pub(super) fn stops(&self, x: f32, z: f32, y: f32) -> bool {
         x >= self.low.x - 0.5
             && x <= self.high.x + 0.5
@@ -1823,7 +1823,7 @@ impl Prints {
     /// What one foot (`key`) presses now: `contact` while it's down, or
     /// nothing. A foot prints where it was planted, as a foot does, and is
     /// never dragged as a part is ([`Self::press`]): while it stays within
-    /// `slip` studs of where it was planted, its print there is pressed
+    /// `slip` units of where it was planted, its print there is pressed
     /// deeper; further away it starts a print of its own.
     fn press_foot(&mut self, key: (InstanceId, u8), contact: Option<Contact>, slip: f32) {
         let Some(mut contact) = contact else {

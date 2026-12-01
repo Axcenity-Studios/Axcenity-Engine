@@ -1,5 +1,5 @@
 ---
-description: "Parts combined into one solid by Union or Intersect (Model ▸ Solid Modeling), or by UnionAsync, SubtractAsync or IntersectAsync."
+description: "Parts combined into one solid by Union or Intersect (Shape ▸ Combine), or by UnionAsync, SubtractAsync or IntersectAsync."
 ---
 
 # UnionOperation
@@ -8,7 +8,7 @@ description: "Parts combined into one solid by Union or Intersect (Model ▸ Sol
 Instance.new("UnionOperation")
 ```
 
-Parts combined into one solid by Union or Intersect (Model ▸ Solid Modeling), or by `UnionAsync`, `SubtractAsync` or `IntersectAsync`. Drawn and collided as its model, which the editor saves as `<name>.union.glb` in `assets/models`; each face keeps the color and material of the part it came from unless UsePartColor is on. The editor keeps the parts it was made of inside it, hidden, so Separate can give them back.
+Parts combined into one solid by Union or Intersect (Shape ▸ Combine), or by `UnionAsync`, `SubtractAsync` or `IntersectAsync`. Drawn and collided as its model, which the editor saves as `<name>.union.glb` in `assets/models`; each face keeps the color and material of the part it came from unless UsePartColor is on. The editor keeps the parts it was made of inside it, hidden, so Separate can give them back.
 
 It also has every member of [Instance](Instance.md).
 
@@ -36,7 +36,7 @@ The model's glTF or FBX file, inside the project folder, such as "assets/models/
 UnionOperation.Position: Vector3
 ```
 
-Where the center of the model's box is, in studs. Setting it on an unanchored part teleports it and stops it moving.
+Where the center of the model's box is, in units. Setting it on an unanchored part teleports it and stops it moving.
 
 #### Orientation
 
@@ -52,7 +52,7 @@ Rotation in degrees around X, Y and Z, applied Z first, then X, then Y.
 UnionOperation.Size: Vector3
 ```
 
-The size of the model's box in studs along X, Y and Z. The model stretches to fill it.
+The size of the model's box in units along X, Y and Z. The model stretches to fill it.
 
 #### PivotOffset
 
@@ -116,7 +116,7 @@ If false, other parts pass through it. It still fires Touched.
 UnionOperation.WindAffected: boolean
 ```
 
-If true and the part isn't anchored, workspace.GlobalWind pushes it, harder for parts with bigger faces.
+If true and the part isn't anchored, world.GlobalWind pushes it, harder for parts with bigger faces.
 
 #### CollisionGroup
 
@@ -132,7 +132,7 @@ The collision group it's in, `"Default"` at first. Parts in two groups set not t
 UnionOperation.CanQuery: boolean
 ```
 
-If false, scripts' raycasts, shape casts and overlap queries (`workspace:Raycast`, `GetPartsInPart`, ...) pass it by. It still collides.
+If false, scripts' raycasts, shape casts and overlap queries (`world:Raycast`, `GetPartsInPart`, ...) pass it by. It still collides.
 
 #### CanTouch
 
@@ -164,7 +164,7 @@ Its own density, friction, elasticity and their weights (`PhysicalProperties.new
 UnionOperation.AssemblyLinearVelocity: Vector3
 ```
 
-How fast the part moves, in studs a second. Physics updates it as the part moves; setting it throws the part. Anchored parts don't move.
+How fast the part moves, in units a second. Physics updates it as the part moves; setting it throws the part. Anchored parts don't move.
 
 #### AssemblyAngularVelocity
 
@@ -344,7 +344,7 @@ Scripts only: the Player whose device simulates this part's assembly now, or nil
 UnionOperation:SetNetworkOwnershipAuto(): ()
 ```
 
-Scripts only: the engine chooses who simulates this part's assembly: the player driving a VehicleSeat in it, else the nearest player within 40 studs, else the server. Scripts only.
+Scripts only: the engine chooses who simulates this part's assembly: the player driving a VehicleSeat in it, else the nearest player within 40 units, else the server. Scripts only.
 
 #### GetNetworkOwnershipAuto
 
@@ -384,7 +384,7 @@ Spins the part: its `AssemblyAngularVelocity` changes by `impulse` (radians a se
 UnionOperation:ApplyForce(force: Vector3, seconds: number?): ()
 ```
 
-Pushes the part's assembly with `force` for `seconds` (one physics step, 1/60 s, if left out): its `AssemblyLinearVelocity` changes by force times time over its mass. To push steadily, call it every Heartbeat with that frame's time, or use a VectorForce.
+Pushes the part's assembly with `force` for `seconds` (one physics step, 1/60 s, if left out): its `AssemblyLinearVelocity` changes by force times time over its mass. To push steadily, call it every Update with that frame's time, or use a VectorForce.
 
 #### ApplyTorque
 
@@ -392,7 +392,7 @@ Pushes the part's assembly with `force` for `seconds` (one physics step, 1/60 s,
 UnionOperation:ApplyTorque(torque: Vector3, seconds: number?): ()
 ```
 
-Turns the part's assembly with `torque` for `seconds` (one physics step if left out): its `AssemblyAngularVelocity` changes by torque times time through its inertia. To turn steadily, call it every Heartbeat with that frame's time, or use a Torque.
+Turns the part's assembly with `torque` for `seconds` (one physics step if left out): its `AssemblyAngularVelocity` changes by torque times time through its inertia. To turn steadily, call it every Update with that frame's time, or use a Torque.
 
 #### GetMass
 

@@ -285,7 +285,7 @@ pub fn corner_wedge() -> MeshData {
         }
         let [a, b, c] = corners;
         let normal = (b - a).cross(c - a).normalize();
-        // Texture coordinates in studs across the face, from its first corner.
+        // Texture coordinates in units across the face, from its first corner.
         let u_dir = (b - a).normalize();
         let v_dir = normal.cross(u_dir);
         let uv = |point: Vec3| [(point - a).dot(u_dir), (point - a).dot(v_dir)];

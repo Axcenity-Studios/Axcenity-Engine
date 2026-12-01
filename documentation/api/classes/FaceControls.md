@@ -172,7 +172,7 @@ If false, the face doesn't blink, look about or move by itself: it shows only it
 FaceControls.LodDistance: number
 ```
 
-Studs from the camera where the face starts costing less: beyond it the face updates 15 times a second without idle motion, beyond twice it only its expressions 4 times a second, and beyond four times it (or out of view) it rests. 0 keeps it whole at any distance.
+Units from the camera where the face starts costing less: beyond it the face updates 15 times a second without idle motion, beyond twice it only its expressions 4 times a second, and beyond four times it (or out of view) it rests. 0 keeps it whole at any distance.
 
 #### ReplicateExpressions
 
@@ -601,7 +601,7 @@ FaceControls:SetExpression(name: string, intensity: number?, duration: number?, 
 Shows the expression `name` (a built-in one such as `"Happy"`, `"Sad"` or `"Sleepy"`, or a `*.expression.json` file's name or path) at `intensity` (0 to 1, 1 if left out), blending in over `duration` seconds (the expression's own time if left out). `options` may set `Weight` (0 to 1, how much it counts over the expressions under it), `Priority` (higher goes over lower; equal ones go in the order they were set) and `Asymmetry` (-1 shows only the left side, 1 only the right). Setting a shown expression again changes it.
 
 ```lua
-local face = workspace.Guide.Head.FaceControls
+local face = world.Guide.Head.FaceControls
 face:SetExpression("Happy", 1, 0.3)
 task.wait(2)
 face:ClearExpression("Happy")

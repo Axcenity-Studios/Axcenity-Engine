@@ -44,11 +44,11 @@ If true (the default), the biome covers ground by itself wherever its height, sl
 Biome.MinHeight: number
 ```
 
-Studs above the terrain's bottom where the biome starts. 0 by default.
+Units above the terrain's bottom where the biome starts. 0 by default.
 
 ```lua
 -- Raise the snow line as the season warms.
-local snow = workspace.Terrain.Snowline
+local snow = world.Terrain.Snowline
 snow.MinHeight = snow.MinHeight + 10
 ```
 
@@ -58,7 +58,7 @@ snow.MinHeight = snow.MinHeight + 10
 Biome.MaxHeight: number
 ```
 
-Studs above the terrain's bottom where the biome ends. 10000 by default.
+Units above the terrain's bottom where the biome ends. 10000 by default.
 
 #### HeightFade
 
@@ -66,7 +66,7 @@ Studs above the terrain's bottom where the biome ends. 10000 by default.
 Biome.HeightFade: number
 ```
 
-Studs over which each height edge fades. 8 by default.
+Units over which each height edge fades. 8 by default.
 
 #### MinSlope
 
@@ -122,7 +122,7 @@ How much of the moisture range each moisture edge fades over. 0.1 by default.
 Biome.MoistureScale: number
 ```
 
-Studs across one dry or wet patch. 400 by default.
+Units across one dry or wet patch. 400 by default.
 
 #### EdgeNoise
 
@@ -138,5 +138,5 @@ Biome.EdgeNoise: number
 Biome.NoiseScale: number
 ```
 
-Studs across the edge noise's patches. 48 by default.
+Units across the edge noise's patches. 48 by default.
 

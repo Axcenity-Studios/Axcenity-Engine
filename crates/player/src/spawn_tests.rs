@@ -45,7 +45,7 @@ fn vector(world: &World, id: InstanceId, name: &str) -> Vector3 {
         .unwrap()
 }
 
-/// A 120-stud floor.
+/// A 120-unit floor.
 fn floor(world: &mut World) {
     let workspace = world.workspace();
     make(
@@ -319,10 +319,7 @@ fn with_no_script_play_spawns_the_starter_character_on_a_spawn_location_and_resp
     assert_ne!(second, first);
     assert!(!game.world.contains(first), "the old one is destroyed");
     assert_eq!(game.standing_on(), Some(pad));
-    assert_eq!(
-        game.printed,
-        ["removing Player nil", "added Player Workspace"]
-    );
+    assert_eq!(game.printed, ["removing Player nil", "added Player World"]);
 }
 
 #[test]

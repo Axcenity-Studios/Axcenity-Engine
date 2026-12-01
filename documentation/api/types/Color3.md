@@ -75,7 +75,7 @@ Color3.fromRGB(r: number?, g: number?, b: number?): Color3
 A color from channels between 0 and 255, as in most paint programs.
 
 ```lua
-workspace.Sign.Color = Color3.fromRGB(255, 200, 0)
+world.Sign.Color = Color3.fromRGB(255, 200, 0)
 ```
 
 #### fromHSV
@@ -91,7 +91,7 @@ A color from hue, saturation and value, each from 0 to 1. Hue goes round the col
 local hue = 0
 while true do
 	hue = (hue + 0.01) % 1
-	workspace.Disco.Color = Color3.fromHSV(hue, 1, 1)
+	world.Disco.Color = Color3.fromHSV(hue, 1, 1)
 	task.wait()
 end
 ```

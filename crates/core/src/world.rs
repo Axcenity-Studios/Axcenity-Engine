@@ -198,7 +198,7 @@ impl Instance {
     }
 }
 
-/// The longest attribute name, as in Roblox.
+/// The longest attribute name.
 pub const MAX_ATTRIBUTE_NAME: usize = 100;
 
 /// The name of the Model in StarterPlayer each player's character is a
@@ -220,7 +220,7 @@ pub enum AttributeError {
 
 /// Whether `name` can name an attribute: 1 to [`MAX_ATTRIBUTE_NAME`]
 /// letters, digits and underscores, not starting with `RBX` (kept for the
-/// engine, as in Roblox).
+/// engine).
 pub fn is_attribute_name(name: &str) -> bool {
     !name.is_empty()
         && name.len() <= MAX_ATTRIBUTE_NAME
@@ -449,9 +449,9 @@ impl std::iter::FusedIterator for Descendants<'_> {}
 
 impl World {
     /// Creates a world with `game` and its services, in the order the
-    /// Explorer shows them: `Workspace`, `Players`, `Lighting`, `ReplicatedStorage`,
-    /// `ServerScriptService`, `StarterPlayer` (with `StarterPlayerScripts`
-    /// inside), `Teams` and `SoundService`.
+    /// Explorer shows them: `World`, `Players`, `Lighting`, `SharedStorage`,
+    /// `ServerScripts`, `PlayerSetup` (with `PlayerScripts` inside), `Teams`
+    /// and `SoundService`.
     pub fn new() -> Self {
         let mut instances = Arena::new();
         let mut game = Instance::new(ClassName::DataModel);
@@ -707,7 +707,7 @@ impl World {
         self.animation_tracks.get_mut(&id)
     }
 
-    /// Makes an AnimationTrack (unparented, like Roblox's) for `animation`
+    /// Makes an AnimationTrack (unparented) for `animation`
     /// on `animator`, and lists it on the animator. `None` if `animator`
     /// isn't an Animator or `animation` isn't an Animation.
     pub fn load_animation(
@@ -1383,7 +1383,7 @@ impl World {
             copies.insert(old, new);
         }
         // An ObjectValue in the copy that points inside the original points
-        // at the same place in the copy, as `Clone` does in Roblox.
+        // at the same place in the copy.
         for &copy in copies.values() {
             let instance = self.instances.get_mut(copy.0).expect("copied above");
             for value in instance.properties.values_mut() {
@@ -1915,6 +1915,20 @@ impl World {
 
     /// The first child of `parent` with this name, in child order.
     pub fn find_first_child(&self, parent: InstanceId, name: &str) -> Option<InstanceId> {
+        let found = self.child_named(parent, name);
+        if found.is_some() {
+            return found;
+        }
+        // A service by its name from before Axcenity's own names
+        // (`renames.rs`): `game.Workspace` is the World service.
+        let holds_services = self
+            .get(parent)
+            .is_some_and(|p| matches!(p.class(), ClassName::DataModel | ClassName::StarterPlayer));
+        let new = crate::renames::service_child(name).filter(|_| holds_services)?;
+        self.child_named(parent, new)
+    }
+
+    fn child_named(&self, parent: InstanceId, name: &str) -> Option<InstanceId> {
         let parent = self.get(parent)?;
         parent
             .children

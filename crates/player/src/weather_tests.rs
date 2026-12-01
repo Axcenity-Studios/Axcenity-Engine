@@ -207,8 +207,8 @@ fn step_against_the_world(particles: &mut Particles, world: &World, assets: &Ass
     });
 }
 
-/// [`floor_under_weather`] under half a stud of old snow, and an unanchored
-/// crate (2 studs a side) standing on the floor at the origin.
+/// [`floor_under_weather`] under half a unit of old snow, and an unanchored
+/// crate (2 units a side) standing on the floor at the origin.
 fn crate_in_the_snow() -> (World, InstanceId, InstanceId) {
     let (mut world, weather) = floor_under_weather(0.0);
     for (name, value) in [("SnowCover", 1.0), ("SnowThickness", 0.5)] {
@@ -240,7 +240,7 @@ fn a_crate_leaves_its_own_print_in_the_snow_on_a_floor() {
     std::fs::create_dir_all(&folder).unwrap();
     let assets = Assets::new(&folder);
     let mut particles = Particles::new();
-    // Looking straight down on where the crate stands, from 9 studs up.
+    // Looking straight down on where the crate stands, from 9 units up.
     let camera = FlyCamera::looking_at(Vec3::new(0.0, 9.0, 0.3), Vec3::ZERO);
     let mut draw = |world: &World, particles: &mut Particles| {
         let mut list = axcenity_scene::build_draw_list(world, &assets, camera.to_render_camera());
@@ -275,26 +275,26 @@ fn a_crate_leaves_its_own_print_in_the_snow_on_a_floor() {
             .map(|&c| u32::from(c))
             .sum()
     };
-    // A stud is about 11.5 pixels. The print's floor is the middle of the
-    // frame, and the snow 3 studs east and west of it is untrodden.
-    let stud = 11.5;
+    // A unit is about 11.5 pixels. The print's floor is the middle of the
+    // frame, and the snow 3 units east and west of it is untrodden.
+    let unit = 11.5;
     let untrodden = brightness(80 - 34, 45).min(brightness(80 + 34, 45));
     let floor = brightness(80, 45);
     assert!(
         floor + 12 < untrodden,
         "the print's packed floor is darker: {floor} against {untrodden}"
     );
-    // It's the crate's square, a stud each way from its middle: packed 0.6
-    // of a stud out and untrodden 1.5 out, along x and along z.
+    // It's the crate's square, a unit each way from its middle: packed 0.6
+    // of a unit out and untrodden 1.5 out, along x and along z.
     for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
-        let at = |studs: f32| {
-            let pixels = (studs * stud) as i32;
+        let at = |units: f32| {
+            let pixels = (units * unit) as i32;
             brightness(80 + dx * pixels, 45 + dy * pixels)
         };
         assert!(at(0.6) + 8 < untrodden, "inside, {dx} {dy}: {}", at(0.6));
         assert!(at(1.5) + 25 > untrodden, "outside, {dx} {dy}: {}", at(1.5));
     }
-    // And a hollow: the wall away from the sun, a stud east of the middle,
+    // And a hollow: the wall away from the sun, a unit east of the middle,
     // is in its own shade.
     let wall = (88..=94).map(|x| brightness(x, 45)).min().unwrap();
     assert!(

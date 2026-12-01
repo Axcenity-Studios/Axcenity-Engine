@@ -9,20 +9,20 @@ Instance classes: everything that can be in the tree.
 | Name | What it is |
 |---|---|
 | [Instance](classes/Instance.md) | Anything in the game tree. |
-| [DataModel](classes/DataModel.md) | The root of the game, called `game` in scripts. |
-| [Workspace](classes/Workspace.md) | The service that holds the 3D world. |
+| [Game](classes/Game.md) | The root of the game, called `game` in scripts. |
+| [World](classes/World.md) | The service that holds the 3D world. |
 | [Players](classes/Players.md) | The service with a Player for everyone in the game. |
 | [Lighting](classes/Lighting.md) | The service for the world's lighting. |
-| [ReplicatedStorage](classes/ReplicatedStorage.md) | The service for things Scripts and LocalScripts share, such as RemoteEvents and ModuleScripts. |
-| [ServerScriptService](classes/ServerScriptService.md) | The service that holds server scripts (`scripts/*.server.lua`). |
-| [ServerStorage](classes/ServerStorage.md) | The service for things only the server uses, such as Models a Script clones into the Workspace. |
-| [StarterPlayer](classes/StarterPlayer.md) | The service with what each player starts with: StarterPlayerScripts, and the StarterCharacter each character is a copy of. |
-| [StarterPlayerScripts](classes/StarterPlayerScripts.md) | Holds the LocalScripts (`scripts/*.client.lua`), which run on the player's side. |
+| [SharedStorage](classes/SharedStorage.md) | The service for things Scripts and LocalScripts share, such as RemoteEvents and ModuleScripts. |
+| [ServerScripts](classes/ServerScripts.md) | The service that holds server scripts (`scripts/*.server.lua`). |
+| [ServerStorage](classes/ServerStorage.md) | The service for things only the server uses, such as Models a Script clones into the World. |
+| [PlayerSetup](classes/PlayerSetup.md) | The service with what each player starts with: PlayerScripts, and the StarterCharacter each character is a copy of. |
+| [PlayerScripts](classes/PlayerScripts.md) | Holds the LocalScripts (`scripts/*.client.lua`), which run on the player's side. |
 | [Part](classes/Part.md) | A solid shape in the world. |
 | [MeshPart](classes/MeshPart.md) | A solid 3D model imported from a glTF or FBX file, drawn with the file's own materials (or its SurfaceAppearances'). |
-| [UnionOperation](classes/UnionOperation.md) | Parts combined into one solid by Union or Intersect (Model ▸ Solid Modeling), or by `UnionAsync`, `SubtractAsync` or `IntersectAsync`. |
-| [NegateOperation](classes/NegateOperation.md) | A part made negative by Negate (Model ▸ Solid Modeling): shown pink and see-through, and when it's unioned with other parts it cuts itself out of them, as a doorway out of a wall. |
-| [GroupedParts](classes/GroupedParts.md) | The parts a MeshPart made by Group as Mesh (Model ▸ Solid Modeling) was made of, kept inside it for Ungroup Mesh. |
+| [UnionOperation](classes/UnionOperation.md) | Parts combined into one solid by Union or Intersect (Shape ▸ Combine), or by `UnionAsync`, `SubtractAsync` or `IntersectAsync`. |
+| [NegateOperation](classes/NegateOperation.md) | A part made negative by Negate (Shape ▸ Combine): shown pink and see-through, and when it's unioned with other parts it cuts itself out of them, as a doorway out of a wall. |
+| [GroupedParts](classes/GroupedParts.md) | The parts a MeshPart made by Group as Mesh (Shape ▸ Combine) was made of, kept inside it for Ungroup Mesh. |
 | [Seat](classes/Seat.md) | A Part that characters sit on. |
 | [VehicleSeat](classes/VehicleSeat.md) | A Seat that drives the car it's welded into: the body made of every part welded to it, the chassis. |
 | [DamageZone](classes/DamageZone.md) | A Part that hurts: every Health whose Model has a part inside it loses DamagePerSecond a second, with the zone as the source. |
@@ -39,7 +39,7 @@ Instance classes: everything that can be in the tree.
 | [Model](classes/Model.md) | Groups the parts of one thing, such as a car or a house. |
 | [Folder](classes/Folder.md) | Groups Instances to keep the tree tidy. |
 | [SurfaceAppearance](classes/SurfaceAppearance.md) | Texture maps for a Part, or for one material of a MeshPart (named by MaterialName, in place of the file's own). |
-| [ScreenGui](classes/ScreenGui.md) | The on-screen UI root, usually inside Workspace. |
+| [ScreenGui](classes/ScreenGui.md) | The on-screen UI root, usually inside the World. |
 | [Frame](classes/Frame.md) | A rectangular UI element that can contain other UI elements. |
 | [TextLabel](classes/TextLabel.md) | A UI element that displays text. |
 | [TextButton](classes/TextButton.md) | A clickable UI element. |
@@ -65,25 +65,25 @@ Instance classes: everything that can be in the tree.
 | [HighPassSoundEffect](classes/HighPassSoundEffect.md) | Inside a Sound or SoundGroup: lets through only what's above Cutoff, so it sounds thin, as through a radio. |
 | [PointLight](classes/PointLight.md) | A light that shines in all directions from just above its parent part. |
 | [SpotLight](classes/SpotLight.md) | A light that shines in a cone from just above its parent part. |
-| [RectLight](classes/RectLight.md) | A light that shines from a rectangle Width by Height studs, out of its front only, like a window or a softbox: on the side of its parent part its Direction points out of, or anywhere else from its own Position, turned by its Orientation (the editor shows it as an icon you can drag). |
+| [RectLight](classes/RectLight.md) | A light that shines from a rectangle Width by Height units, out of its front only, like a window or a softbox: on the side of its parent part its Direction points out of, or anywhere else from its own Position, turned by its Orientation (the editor shows it as an icon you can drag). |
 | [ReflectionProbe](classes/ReflectionProbe.md) | Inside a Part: shiny surfaces in the part's box reflect the world as the editor baked it from the part's middle (Lighting > Bake Probes), lined up with the box's walls, in place of the sky. |
 | [LightProbeVolume](classes/LightProbeVolume.md) | Inside a Part: a grid of light probes filling the part's box, baked in the editor (Lighting > Bake Probes) with the light from the sun, lamps and sky and what it bounces off. |
 | [Atmosphere](classes/Atmosphere.md) | Inside Lighting: the sky is drawn as sunlight scattered by air in place of the sky colors: blue by day, red and orange toward sunset, dark and starry at night as ClockTime goes round. |
-| [Clouds](classes/Clouds.md) | Inside Lighting: a layer of cloud high in the sky (800 to 1200 studs up), lit by the sun and sky, whose shadows fall on the world beneath. |
+| [Clouds](classes/Clouds.md) | Inside Lighting: a layer of cloud high in the sky (800 to 1200 units up), lit by the sun and sky, whose shadows fall on the world beneath. |
 | [Weather](classes/Weather.md) | Inside Lighting: rain or snow falling around the camera, and how wet and snow-covered surfaces are (parts, models and terrain). |
 | [OutlineEffect](classes/OutlineEffect.md) | Inside Lighting: lines drawn along the edges of everything solid, around each silhouette and along creases where a surface turns sharply, found on screen from what's drawn, so no part needs any setup. |
 | [ColorCorrectionEffect](classes/ColorCorrectionEffect.md) | Inside Lighting: changes the colors of the finished picture, after tone mapping. |
-| [DepthOfFieldEffect](classes/DepthOfFieldEffect.md) | Inside Lighting: blurs what's nearer or farther than the distance in focus, as a camera's lens does: sharp from FocusDistance - InFocusRadius to FocusDistance + InFocusRadius studs away, blurring toward the camera by NearIntensity and away from it by FarIntensity. |
+| [DepthOfFieldEffect](classes/DepthOfFieldEffect.md) | Inside Lighting: blurs what's nearer or farther than the distance in focus, as a camera's lens does: sharp from FocusDistance - InFocusRadius to FocusDistance + InFocusRadius units away, blurring toward the camera by NearIntensity and away from it by FarIntensity. |
 | [VignetteEffect](classes/VignetteEffect.md) | Inside Lighting: darkens the picture toward its corners, or tints them with its Color. |
 | [FilmGrainEffect](classes/FilmGrainEffect.md) | Inside Lighting: moving noise over the picture, as on film, changing every frame. |
 | [ChromaticAberrationEffect](classes/ChromaticAberrationEffect.md) | Inside Lighting: red and blue drift apart toward the picture's edges, as through a cheap lens. |
 | [SharpenEffect](classes/SharpenEffect.md) | Inside Lighting: makes the edges between colors crisper (useful with a render scale below 100%). |
 | [SunRaysEffect](classes/SunRaysEffect.md) | Inside Lighting: shafts of light streaming from the sun past whatever is in front of it, such as bright sky between leaves or a window, worked out on screen from what's drawn (so they show only while the sun is in or near the view). |
 | [MotionBlurEffect](classes/MotionBlurEffect.md) | Inside Lighting: streaks what moves across the view along its motion, as a camera's shutter does: parts that move, posed characters, and everything when the camera moves. |
-| [GraphicsVolume](classes/GraphicsVolume.md) | A Part that changes the look while the camera is inside it, fading in over BlendDistance studs outside it and out again on leaving. |
+| [GraphicsVolume](classes/GraphicsVolume.md) | A Part that changes the look while the camera is inside it, fading in over BlendDistance units outside it and out again on leaving. |
 | [WeatherVolume](classes/WeatherVolume.md) | A Part that sets the weather inside its box by hand, wherever the camera is: whether rain and snow fall there (Precipitation), how much of the world's snow lies (Snow) and how wet surfaces are (Wetness), in place of the shelter the engine finds from roofs. |
 | [ExposureEffect](classes/ExposureEffect.md) | Inside a GraphicsVolume: the exposure while the camera is in the volume, in place of Lighting's Exposure. |
-| [FogEffect](classes/FogEffect.md) | Inside a GraphicsVolume: distance fog from Start to End studs in Color while the camera is in the volume, in place of the world's fog. |
+| [FogEffect](classes/FogEffect.md) | Inside a GraphicsVolume: distance fog from Start to End units in Color while the camera is in the volume, in place of the world's fog. |
 | [BloomEffect](classes/BloomEffect.md) | Inside a GraphicsVolume: how bright light blooms while the camera is in the volume, in place of Lighting's BloomIntensity and BloomThreshold. |
 | [ParticleEmitter](classes/ParticleEmitter.md) | Gives off particles (sparks, smoke, fire, stars...) from inside its parent part, shown in the editor and the game. |
 | [Animator](classes/Animator.md) | Inside a Part, MeshPart, Model, ScreenGui or UI element: plays animation on its parent while the game runs: its state machine, if it has one, and the AnimationTracks loaded with LoadAnimation. |
@@ -94,7 +94,7 @@ Instance classes: everything that can be in the tree.
 | [SplinePoint](classes/SplinePoint.md) | One point of the Spline it's in: where the curve passes (Position), and how it bends there (TangentMode, InTangent and OutTangent). |
 | [SplineFollower](classes/SplineFollower.md) | Moves the Part (with the parts welded to it) or the Model it's parented to along its Spline at Speed during Play: moving platforms, trains and gondolas. |
 | [SplineMesh](classes/SplineMesh.md) | Inside a Spline: bends the model MeshId names along the curve, repeated to fill it with no gaps, for roads, pipes, fences and rails. |
-| [SplineScatter](classes/SplineScatter.md) | Inside a Spline: places the models Models names along the curve every Spacing studs, or inside a Closed spline at Density, each turned, scaled and moved at random from Seed and stood on the surface below (none where it's steeper than MaxSlope). |
+| [SplineScatter](classes/SplineScatter.md) | Inside a Spline: places the models Models names along the curve every Spacing units, or inside a Closed spline at Density, each turned, scaled and moved at random from Seed and stood on the surface below (none where it's steeper than MaxSlope). |
 | [Decal](classes/Decal.md) | Inside a part: a picture (Texture) on one of its faces (Face), tinted by Color3 and faded by Transparency. |
 | [ProjectedDecal](classes/ProjectedDecal.md) | A box that lays its picture (Texture) onto whatever solid surfaces are inside it, following their shape: bullet holes, puddles, road markings and dirt. |
 | [Terrain](classes/Terrain.md) | A landscape: a heightfield shaped in the editor's Terrain Studio, drawn with its TerrainLayers and colliding as its ground. |
@@ -115,7 +115,7 @@ Instance classes: everything that can be in the tree.
 | [ClickDetector](classes/ClickDetector.md) | Makes the part it's in clickable. |
 | [Tool](classes/Tool.md) | Something a character carries: a Model of parts with a Handle. |
 | [Inventory](classes/Inventory.md) | The Tools a character carries, put in the character's Model: up to Capacity Tools as its children, in hotbar order, and Equipped, the one in hand. |
-| [Humanoid](classes/Humanoid.md) | A Roblox-familiar front for a character, in its Model. |
+| [Humanoid](classes/Humanoid.md) | One front for a character, in its Model. |
 | [HumanoidDescription](classes/HumanoidDescription.md) | A character's look as data: its base model, body and face values, what it wears and its material values. |
 | [Ability](classes/Ability.md) | Something a character can do, in its Model or its Player: a Fireball, a dash, a heal. |
 | [Effect](classes/Effect.md) | A change to the Model it's in: to an attribute, or a Health or Humanoid property. |
@@ -123,7 +123,7 @@ Instance classes: everything that can be in the tree.
 | [Teams](classes/Teams.md) | The service that holds the Teams players can be on. |
 | [Team](classes/Team.md) | A side players can be on, in Teams. |
 | [SoundService](classes/SoundService.md) | The service that holds the SoundGroups, the game's audio buses. |
-| [TextChatService](classes/TextChatService.md) | The default chat (Phase 67): a chat window at the bottom left that `/` opens, styled with `TextChatService` rules (`TextChatService::key` styles the names). |
+| [ChatService](classes/ChatService.md) | The default chat (Phase 67): a chat window at the bottom left that `/` opens, styled with `ChatService` rules (`ChatService::key` styles the names). |
 | [WeldConstraint](classes/WeldConstraint.md) | Holds `Part0` and `Part1` together where they were when it was made (or enabled). |
 | [HingeConstraint](classes/HingeConstraint.md) | Joins two parts at their attachments so Attachment1's part turns around Attachment0's X axis (its `Axis`), like a door or a wheel. |
 | [BallSocketConstraint](classes/BallSocketConstraint.md) | Holds two attachments together and lets them turn any way, like a shoulder or a pendulum. |
@@ -147,9 +147,9 @@ Instance classes: everything that can be in the tree.
 | [CFrameValue](classes/CFrameValue.md) | Holds one CFrame in Value. |
 | [ObjectValue](classes/ObjectValue.md) | Points at another Instance in Value, or nil. |
 | [DataLayerService](classes/DataLayerService.md) | The service that holds the project's DataLayers (roadmap R16). |
-| [DataLayer](classes/DataLayer.md) | A data layer (roadmap R16): the Instances tagged with its Name (CollectionService), wherever they are in the tree. |
-| [ScatterRule](classes/ScatterRule.md) | Inside a Terrain: places plants, props or models (Models) over the ground by itself, where its height, slope, layer and water settings allow, about Spacing studs apart at Density, gathered into clumps by Clumping and keeping AvoidRadius from what the rules before it placed. |
+| [DataLayer](classes/DataLayer.md) | A data layer (roadmap R16): the Instances tagged with its Name (TagService), wherever they are in the tree. |
+| [ScatterRule](classes/ScatterRule.md) | Inside a Terrain: places plants, props or models (Models) over the ground by itself, where its height, slope, layer and water settings allow, about Spacing units apart at Density, gathered into clumps by Clumping and keeping AvoidRadius from what the rules before it placed. |
 | [Biome](classes/Biome.md) | Inside a Terrain: an area of the ground, such as a forest or an alpine meadow (procedural worlds PW2). |
-| [TerrainPath](classes/TerrainPath.md) | Inside a Spline: a road or path on the terrain (procedural worlds PW4), Width studs across along the Spline's curve. |
+| [TerrainPath](classes/TerrainPath.md) | Inside a Spline: a road or path on the terrain (procedural worlds PW4), Width units across along the Spline's curve. |
 | [GrassLayer](classes/GrassLayer.md) | Inside a Terrain: wild grass drawn over the ground on the graphics card, with weeds, flowers, seed heads and dead brush among it. |
 | [BuildingGenerator](classes/BuildingGenerator.md) | A building made from a footprint (procedural worlds PW6). |

@@ -35,7 +35,7 @@ impl From<KeyEvent> for InputEvent {
     }
 }
 
-/// `ContextActionService`'s default priority, as in Roblox
+/// `ContextActionService`'s default priority
 /// (`Enum.ContextActionPriority.Default`).
 const DEFAULT_PRIORITY: f64 = 2000.0;
 
@@ -316,7 +316,7 @@ fn follow(lua: &Lua, event: &InputEvent) -> Option<(LuaInputObject, [f32; 2], bo
             delta: at(delta),
             ..input
         },
-        // Roblox puts the wheel's notches in Position.Z.
+        // The wheel's notches go in Position.Z.
         InputKind::Wheel { position, notches } => LuaInputObject {
             kind: UserInputType::MouseWheel,
             position: Vector3::new(position[0], position[1], notches),
@@ -637,7 +637,7 @@ impl UserData for LuaUserInputService {
                 Ok(())
             },
         );
-        methods.add_meta_method(MetaMethod::ToString, |_, _, ()| Ok("UserInputService"));
+        methods.add_meta_method(MetaMethod::ToString, |_, _, ()| Ok("InputService"));
     }
 }
 
@@ -824,6 +824,6 @@ impl UserData for LuaContextActionService {
             table.set("inputTypes", action.inputs.clone())?;
             Ok(table)
         });
-        methods.add_meta_method(MetaMethod::ToString, |_, _, ()| Ok("ContextActionService"));
+        methods.add_meta_method(MetaMethod::ToString, |_, _, ()| Ok("ActionService"));
     }
 }

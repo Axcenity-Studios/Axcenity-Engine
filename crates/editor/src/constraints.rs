@@ -32,7 +32,7 @@ use crate::gizmo::{PartValues, Pose};
 use crate::screen::Screen;
 use crate::viewport::SurfacePick;
 
-/// How big an Attachment counts as for the transform tools' handles, in studs.
+/// How big an Attachment counts as for the transform tools' handles, in units.
 const ATTACHMENT_SIZE: f32 = 0.5;
 /// How far an Attachment's gizmo axes reach, in points on screen.
 const AXIS_POINTS: f32 = 18.0;

@@ -41,7 +41,7 @@ use tree::{OPEN_LEVELS, TreeRow, named_parents};
 const PICK: f32 = 9.0;
 /// A joint's radius, in points.
 const JOINT: f32 = 4.0;
-/// The Turn snap steps, in degrees, and the Move snap steps, in studs.
+/// The Turn snap steps, in degrees, and the Move snap steps, in units.
 pub const TURN_STEPS: [f32; 4] = [1.0, 5.0, 15.0, 45.0];
 pub const MOVE_STEPS: [f32; 4] = [0.01, 0.05, 0.1, 0.5];
 /// How many bones above a moved joint can turn.
@@ -76,7 +76,7 @@ pub struct PoseSettings {
 }
 
 impl Default for PoseSettings {
-    /// Turns in 5° steps and moves in 0.05-stud steps, on the world's axes,
+    /// Turns in 5° steps and moves in 0.05-unit steps, on the world's axes,
     /// turning a moved joint's parent and grandparent.
     fn default() -> Self {
         Self {
@@ -127,7 +127,7 @@ impl PoseSettings {
             "Move snap: joints move in steps of this. Hold Ctrl to flip it while dragging.",
             (&mut snap.move_on, &mut snap.move_step),
             &MOVE_STEPS,
-            |step| format!("{step} studs"),
+            |step| format!("{step} units"),
         );
         let (text, hover) = match self.axes {
             Axes::World => (

@@ -24,13 +24,13 @@ use axcenity_core::{Value, World};
 /// How long one physics step is: physics always runs at 60 steps a second.
 pub const STEP_SECONDS: f64 = 1.0 / 60.0;
 
-/// Downward pull in studs per second squared (about 1 stud = 0.28 m): the
+/// Downward pull in units per second squared (about 1 unit = 0.28 m): the
 /// default of the Workspace's `Gravity`, which [`gravity`] reads.
 pub const GRAVITY: f32 = 196.2;
 
 /// How hard the wind pushes: the force on a part is this times its average
 /// face area times how much faster the wind moves than the part. With
-/// density 1, a 50 studs/s wind blows a thin 2×0.2×2 sheet along the
+/// density 1, a 50 units/s wind blows a thin 2×0.2×2 sheet along the
 /// ground, while a 4×1×2 block stays put there and only drifts in the air.
 pub const WIND_DRAG: f32 = 2.0;
 
@@ -51,7 +51,7 @@ pub struct SyncStats {
     pub parts_looked: usize,
 }
 
-/// The Workspace's `Gravity` in studs a second squared, or [`GRAVITY`] if
+/// The Workspace's `Gravity` in units a second squared, or [`GRAVITY`] if
 /// it isn't a finite number. The character controllers fall by it too.
 pub fn gravity(world: &World) -> f32 {
     world

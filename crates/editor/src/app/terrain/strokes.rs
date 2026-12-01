@@ -1,8 +1,8 @@
 use super::*;
 use crate::shortcuts::{self, Action};
 
-/// The samples along a side `length` studs long that keep cells square
-/// with `samples` across `width` studs.
+/// The samples along a side `length` units long that keep cells square
+/// with `samples` across `width` units.
 pub(super) fn samples_along(samples: usize, width: f32, length: f32) -> usize {
     if width <= 0.0 || !width.is_finite() || !length.is_finite() {
         return samples;

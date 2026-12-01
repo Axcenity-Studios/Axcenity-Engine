@@ -24,8 +24,8 @@ fn run(runtime: &mut ScriptRuntime, world: &mut World, source: &str) -> Vec<Stri
         .collect()
 }
 
-/// A 64 × 64 stud Terrain named Ground in the Workspace, 9 × 9 samples (8
-/// studs apart), its bottom at Y 0 and its height range 100 studs: a slope
+/// A 64 × 64 unit Terrain named Ground in the Workspace, 9 × 9 samples (8
+/// units apart), its bottom at Y 0 and its height range 100 units: a slope
 /// rising along +X from height 0.1 (Y 10) at its west edge to 0.5 (Y 50)
 /// at its east edge.
 fn ground(world: &mut World) -> InstanceId {
@@ -65,14 +65,14 @@ fn a_script_reads_the_grounds_height_normal_and_slope() {
         &mut runtime,
         &mut world,
         r#"
-        local ground = workspace.Ground
+        local ground = world.Ground
         local function f(n) return n and string.format("%.2f", n) or "nil" end
         -- The middle is half way up the slope; a quarter in from the west
         -- edge, at X -16, a quarter of the way.
         print(f(ground:GetHeightAt(Vector3.new(0, 500, 0))), f(ground:GetHeightAt(Vector3.new(-16, 0, 5))))
         local n = ground:GetNormalAt(Vector3.new(0, 0, 0))
         print(f(n.X), f(n.Y), f(n.Z + 0))
-        -- 40 studs up over 64 across: about 32 degrees.
+        -- 40 units up over 64 across: about 32 degrees.
         print(f(ground:GetSlopeAt(Vector3.new(0, 0, 0))))
         -- Off the terrain there's no ground.
         print(ground:GetHeightAt(Vector3.new(100, 0, 0)), ground:GetNormalAt(Vector3.new(0, 0, -40)))
@@ -107,7 +107,7 @@ fn a_hole_has_no_ground() {
         &mut runtime,
         &mut world,
         r#"
-        local ground = workspace.Ground
+        local ground = world.Ground
         local inside = Vector3.new(-4, 0, 4)
         print(ground:IsHoleAt(inside), ground:GetHeightAt(inside), ground:GetSlopeAt(inside))
         print(ground:GetHeightAt(Vector3.new(-4, 0, -4)) ~= nil)
@@ -141,7 +141,7 @@ fn a_script_finds_the_material_layer_and_its_weights() {
         &mut runtime,
         &mut world,
         r#"
-        local ground = workspace.Ground
+        local ground = world.Ground
         print(ground:GetMaterialAt(Vector3.new(0, 0, 0)), ground:GetMaterialAt(Vector3.new(-30, 0, -30)))
         local weights = ground:GetMaterialWeightsAt(Vector3.new(0, 0, 0))
         print(string.format("%.2f", weights[ground.Rock]), weights[ground.Grass])
@@ -176,7 +176,7 @@ fn water_is_the_terrains_own_and_what_was_painted() {
         &mut runtime,
         &mut world,
         r#"
-        local ground = workspace.Ground
+        local ground = world.Ground
         local west, east, middle = Vector3.new(-28, 0, 0), Vector3.new(28, 0, -28), Vector3.new(0, 0, 0)
         print(ground:GetWaterLevelAt(west), ground:GetWaterLevelAt(middle))
         print(string.format("%.1f", ground:GetWaterLevelAt(east)))
@@ -199,10 +199,10 @@ fn a_script_raises_lowers_flattens_and_smooths_the_ground() {
         &mut runtime,
         &mut world,
         r#"
-        local ground = workspace.Ground
+        local ground = world.Ground
         local middle = Vector3.new(0, 0, 0)
         local function h() return string.format("%.2f", ground:GetHeightAt(middle)) end
-        -- The middle of the brush moves by as many studs as asked.
+        -- The middle of the brush moves by as many units as asked.
         ground:Raise(middle, 16, 5)
         print(h())
         ground:Lower(middle, 16, 2)
@@ -227,10 +227,10 @@ fn a_script_raises_lowers_flattens_and_smooths_the_ground() {
     assert_eq!(printed[..5], ["35.00", "33.00", "30.00", "40.00", "12.00"]);
     assert_eq!(printed[5], "true");
     assert!(
-        printed[6].contains("radius in studs greater than 0"),
+        printed[6].contains("radius in units greater than 0"),
         "{printed:?}"
     );
-    assert!(printed[7].contains("how many studs"), "{printed:?}");
+    assert!(printed[7].contains("how many units"), "{printed:?}");
     // Every chunk the edits touched is noted once for the host to send,
     // and kept for players who join later.
     assert_eq!(runtime.take_terrain_edits().len(), 1);
@@ -252,7 +252,7 @@ fn a_script_paints_cuts_holes_and_floods_the_ground() {
         &mut runtime,
         &mut world,
         r#"
-        local ground = workspace.Ground
+        local ground = world.Ground
         local middle = Vector3.new(0, 0, 0)
         ground:PaintMaterial(middle, 4, "Rock")
         print(ground:GetMaterialAt(middle))
@@ -295,7 +295,7 @@ fn a_script_places_and_clears_foliage() {
         &mut runtime,
         &mut world,
         r#"
-        local ground = workspace.Ground
+        local ground = world.Ground
         ground:AddFoliage("plant:Bush", Vector3.new(2, 0, 2), { Scale = 2, Yaw = 90, CanCollide = true })
         ground:AddFoliage("prop:Lamp", Vector3.new(-20, 0, -20))
         print(ground:RemoveFoliage(Vector3.new(0, 0, 0), 6))
@@ -328,7 +328,7 @@ fn plugins_cant_edit_terrain_in_the_editor() {
         .load(
             &env,
             "plugin.lua",
-            "print(pcall(function() workspace.Ground:Raise(Vector3.new(0, 0, 0), 8, 1) end))",
+            "print(pcall(function() world.Ground:Raise(Vector3.new(0, 0, 0), 8, 1) end))",
         )
         .unwrap();
     let before = world.terrain(terrain).unwrap().heights().to_vec();

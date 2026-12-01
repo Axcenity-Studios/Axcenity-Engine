@@ -13,8 +13,8 @@ use super::*;
 use crate::graphics::{AmbientOcclusion, AntiAliasing, Quality};
 use crate::{GraphicsSettings, GrassField, GrassGround, GrassLook};
 
-/// Flat ground at Y 0 from -`half` to `half` studs on X and Z, a sample a
-/// stud, with `grows(x, z)` (world studs) saying how much grows there and
+/// Flat ground at Y 0 from -`half` to `half` units on X and Z, a sample a
+/// unit, with `grows(x, z)` (world units) saying how much grows there and
 /// holes where it's below 0.
 fn flat_ground(key: u64, half: f32, grows: impl Fn(f32, f32) -> f32) -> Arc<GrassGround> {
     let samples = (2.0 * half) as u32 + 1;
@@ -37,7 +37,7 @@ fn flat_ground(key: u64, half: f32, grows: impl Fn(f32, f32) -> f32) -> Arc<Gras
     })
 }
 
-/// A field of terrain ground 200 studs across, soil-coloured.
+/// A field of terrain ground 200 units across, soil-coloured.
 fn soil() -> DrawItem {
     let layers = Arc::new(crate::TerrainLayers {
         id: 77,
@@ -165,13 +165,13 @@ fn grass_grows_only_where_its_ground_says() {
     let size = (96, 96);
     let before = draw(&device, &queue, &bare, size);
     let after = draw(&device, &queue, &grassy, size);
-    // The frame shows about 34 studs across: the left quarter is grass, the
+    // The frame shows about 34 units across: the left quarter is grass, the
     // right quarter bare, and the hole round (-10, 0) is about 8 pixels across.
     let grass = changed(&before, &after, size.0, (4, 30), (24, 66));
     let bare_ground = changed(&before, &after, size.0, (72, 30), (92, 66));
     let hole = changed(&before, &after, size.0, (20, 46), (22, 50));
     eprintln!("changed: grass {grass}, bare {bare_ground}, hole {hole}");
-    // Seen from 30 studs up, past its first reach, the grass has thinned to
+    // Seen from 30 units up, past its first reach, the grass has thinned to
     // a quarter of its tufts: about a third of the ground shows blades.
     assert!(grass > 0.2, "grass on its ground: {grass}");
     assert!(bare_ground < 0.02, "none on bare ground: {bare_ground}");

@@ -60,7 +60,7 @@ Foliage meshes carry their per-corner data in a storage table read by `vertex_in
 ## As built (grass G1, G2, 2026-11-30)
 
 - A `GrassLayer` inside a Terrain becomes a `render::GrassField`: its look and a shared grid of ground samples (height, how much grows, holes), which the scene keeps and remakes chunk by chunk (`scene/src/grass.rs`). The renderer uploads the grid only when its key changes.
-- The compute pass places tufts (not single blades: several blades a tuft, or a weed, flower or seed-head stalk, or dead brush) on a world-anchored grid by 8-stud tiles, thinning by whole levels with distance. They're drawn in 8 buckets (4 kinds × a near and a far shape), so a pass has 8 indirect draws rather than the 2 first planned: each kind keeps its own corner count without wasted corners.
+- The compute pass places tufts (not single blades: several blades a tuft, or a weed, flower or seed-head stalk, or dead brush) on a world-anchored grid by 8-unit tiles, thinning by whole levels with distance. They're drawn in 8 buckets (4 kinds × a near and a far shape), so a pass has 8 indirect draws rather than the 2 first planned: each kind keeps its own corner count without wasted corners.
 - No shadow-map shadow, not in the ray traced scene, nothing collides, as decided. Grass is lit through `lit_leaf`, so the leaf weather path covers its snow and wetness.
 
 ## Implementation references

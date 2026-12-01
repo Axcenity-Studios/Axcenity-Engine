@@ -1160,6 +1160,15 @@ The following is the recommended order for execution. **Status** is on main `514
 | 18 | Global illumination improvements | New (R18) | Stages R18.1–R18.4 done; options and stages in [global-illumination.md](global-illumination.md) | PC numbers from `bench_light_probes`; probe visibility only if leaks remain; RT2 in the ray tracing thread |
 | 19 | Online services architecture | New (R19) | Designed in [online-services.md](online-services.md) | Build only when Paul says; O1 and O2 need no website |
 | 20 | Platform expansion | New (R20) | Deferred; researched in [platform-expansion.md](platform-expansion.md) | Spikes (Android, OpenXR) only when Paul lifts the deferral |
+| 21 | Trust boundaries and data safety | New (R21), keeps REM-P0/P1 IDs | Proposed by the [engineering audit](engineering-audit/README.md#r21--trust-boundaries-and-data-safety-first) (2026-12-01): ten P0 items of the 2026-11-22 remediation plan still open | Tasks 21.1–21.20 after Paul approves |
+| 22 | Verification you can trust | New (R22) | Proposed ([audit](engineering-audit/README.md#r22--verification-you-can-trust)) | GPU tests that fail without a GPU, known failures in the repo, one local check, crash logs, crate and format checks |
+| 23 | Dedicated server parity and operations | New (R23); G13, MP7 | Proposed ([audit](engineering-audit/README.md#r23--dedicated-server-parity-and-operations)): the server runs no NPCs; no networking run between two real computers yet | Server steps, server as a service, real-network runs |
+| 24 | Editor documents and undo | New (R24); reopens G11 with a ceiling | Proposed ([audit](engineering-audit/README.md#r24--editor-documents-and-undo)) | The `Document` trait CW3.1 planned, one undo router, undo memory budget |
+| 25 | One source of truth for API and class metadata | New (R25); L1 step 0 | Proposed ([audit](engineering-audit/README.md#r25--one-source-of-truth-for-api-and-class-metadata)) | Schema table in `core`; class aliases at one choke point (naming thread first) |
+| 26 | Asset pipeline at project scale | New (R26); extends R12, L2 | Proposed ([audit](engineering-audit/README.md#r26--asset-pipeline-at-project-scale)) | Large-project benchmark first |
+| 27 | Game feel and gameplay depth | New (R27) | Proposed ([audit](engineering-audit/README.md#r27--game-feel-and-gameplay-depth)) | Camera collision and look settings first |
+| 28 | First launch to shipped game | New (R28); extends C8, R13, R19 O1 | Proposed ([audit](engineering-audit/README.md#r28--first-launch-to-shipped-game)) | Learn samples in packages; Build Game and guides threads own their parts |
+| 29 | Renderer frame structure | New (R29); ADR-0009 revisit | Proposed ([audit](engineering-audit/README.md#r29--renderer-frame-structure)) | Frame phases with one bindings key, after PI-18 settles |
 
 Also done: G14 (Run without a player, #245) and G15 (physics debug views, #253). Still open: G13 (LAN scale test) when Paul's machines are free.
 

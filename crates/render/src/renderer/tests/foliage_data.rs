@@ -20,7 +20,7 @@ fn leaning(sway: f32) -> [f32; 4] {
     [1.0, sway, 0.0, 0.0]
 }
 
-/// The wind tests' plant (a pole 8 studs tall, item 0 of `list`, or
+/// The wind tests' plant (a pole 8 units tall, item 0 of `list`, or
 /// `item`), as a box whose every corner carries `foliage`.
 fn painted(list: &mut DrawList, item: usize, foliage: [f32; 4]) {
     list.items[item].shape = Shape::Mesh(Arc::new(PaintedFoliage::every_corner(
@@ -37,7 +37,7 @@ fn a_plants_own_sway_weights_bend_it_in_place_of_its_height() {
     };
     let mut renderer = TextureRenderer::new(&device, &queue, SIZE, SIZE);
     let gale = Vec3::new(40.0, 0.0, 0.0);
-    // How far `from`..`to` studs up the plant moves in the gale, in pixels.
+    // How far `from`..`to` units up the plant moves in the gale, in pixels.
     let mut shift = |foliage: Option<[f32; 4]>, from: f32, to: f32| {
         let mut columns = [Vec3::ZERO, gale].map(|wind| {
             let mut list = plant_seen_side_on(true, wind);
@@ -76,7 +76,7 @@ fn a_plants_own_sway_weights_bend_it_in_place_of_its_height() {
     );
 }
 
-/// How far the end of the plant's shadow moves in a gale, in studs, drawn
+/// How far the end of the plant's shadow moves in a gale, in units, drawn
 /// by `renderer` with `foliage` on the plant.
 fn shadow_shift(renderer: &mut TextureRenderer, foliage: Option<[f32; 4]>) -> f32 {
     let gale = Vec3::new(40.0, 0.0, 0.0);
@@ -110,10 +110,10 @@ fn a_plants_shadow_bends_by_its_own_weights() {
     let mut renderer = TextureRenderer::new(&device, &queue, SIZE, SIZE);
     let loose = shadow_shift(&mut renderer, Some(leaning(1.0)));
     let stiff = shadow_shift(&mut renderer, Some(leaning(0.0)));
-    assert!(loose > 0.5, "a loose plant's shadow moved {loose} studs");
+    assert!(loose > 0.5, "a loose plant's shadow moved {loose} units");
     assert!(
         stiff.abs() < 0.1,
-        "a stiff plant's shadow moved {stiff} studs"
+        "a stiff plant's shadow moved {stiff} units"
     );
 }
 
@@ -133,15 +133,15 @@ fn a_plants_ray_traced_shadow_bends_by_its_own_weights() {
     let stiff = shadow_shift(&mut renderer, Some(leaning(0.0)));
     assert!(
         loose > 0.5,
-        "a loose plant's traced shadow moved {loose} studs"
+        "a loose plant's traced shadow moved {loose} units"
     );
     assert!(
         stiff.abs() < 0.1,
-        "a stiff plant's traced shadow moved {stiff} studs"
+        "a stiff plant's traced shadow moved {stiff} units"
     );
 }
 
-/// A square 4 studs across, 10 studs in front of the camera, facing it,
+/// A square 4 units across, 10 units in front of the camera, facing it,
 /// under an overcast sky with no sun, in `material`, with `foliage` on
 /// every corner (or none): its middle pixel's linear colour.
 fn square_lit(

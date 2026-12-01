@@ -35,7 +35,7 @@ pub struct BotSample {
     /// `"relayed"`; `None` before it has a token.
     pub route: Option<&'static str>,
     /// With server-moved characters (MP6a): moves predicted, the
-    /// server's answers that differed (and the largest, in studs), and the
+    /// server's answers that differed (and the largest, in units), and the
     /// time taking moves again took, in ms.
     pub predicted: u64,
     pub predict_corrections: u64,
@@ -181,7 +181,7 @@ impl Summary {
         }
         if self.predicted > 0 {
             line.push_str(&format!(
-                "; {} moves predicted, {} answers differed (largest {:.2} studs), {:.1} ms taking moves again",
+                "; {} moves predicted, {} answers differed (largest {:.2} units), {:.1} ms taking moves again",
                 self.predicted, self.predict_corrections, self.predict_largest, self.replay_ms
             ));
         }

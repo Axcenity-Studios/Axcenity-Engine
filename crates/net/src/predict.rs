@@ -213,7 +213,7 @@ pub struct PredictionStats {
     /// The time those took, in seconds, and the longest one frame's did.
     pub replay_seconds: f64,
     pub longest_replay: f64,
-    /// The largest correction, and how far all of them went (studs), so
+    /// The largest correction, and how far all of them went (units), so
     /// a mean is `total / corrections`.
     pub largest: f32,
     pub total: f64,

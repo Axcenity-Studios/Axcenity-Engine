@@ -60,7 +60,7 @@ How many seconds each particle lives (each one a little more or less).
 ParticleEmitter.Speed: number
 ```
 
-How fast particles leave, in studs a second, along Direction.
+How fast particles leave, in units a second, along Direction.
 
 #### Direction
 
@@ -84,7 +84,7 @@ How wide the cone particles leave in is, in degrees: 0 is a straight line, 360 e
 ParticleEmitter.Acceleration: Vector3
 ```
 
-Added to every particle's speed each second, in world studs (gravity is Vector3.new(0, -196.2, 0)).
+Added to every particle's speed each second, in world units (gravity is Vector3.new(0, -196.2, 0)).
 
 #### Drag
 
@@ -100,7 +100,7 @@ How quickly particles slow down: 0 never, higher sooner.
 ParticleEmitter.WindAffectsDrag: boolean
 ```
 
-If true, Drag slows particles toward workspace.GlobalWind instead of to a stop, so the wind carries them. Needs a Drag above 0.
+If true, Drag slows particles toward world.GlobalWind instead of to a stop, so the wind carries them. Needs a Drag above 0.
 
 #### Size
 
@@ -108,7 +108,7 @@ If true, Drag slows particles toward workspace.GlobalWind instead of to a stop, 
 ParticleEmitter.Size: number
 ```
 
-How many studs across a particle is when it's born.
+How many units across a particle is when it's born.
 
 #### SizeEnd
 
@@ -116,7 +116,7 @@ How many studs across a particle is when it's born.
 ParticleEmitter.SizeEnd: number
 ```
 
-How many studs across a particle is when it dies; it grows or shrinks smoothly.
+How many units across a particle is when it dies; it grows or shrinks smoothly.
 
 #### Color
 
@@ -156,7 +156,7 @@ From 0 (solid) to 1 (invisible) when a particle dies.
 ParticleEmitter.SizeOverLife: NumberSequence?
 ```
 
-A NumberSequence of studs across over each particle's life, from birth (0) to death (1), in place of Size and SizeEnd. nil (the default) uses them.
+A NumberSequence of units across over each particle's life, from birth (0) to death (1), in place of Size and SizeEnd. nil (the default) uses them.
 
 #### ColorOverLife
 
@@ -348,7 +348,7 @@ How brightly particles glow: 1 is their color as it is; higher values bloom.
 ParticleEmitter.Position: Vector3
 ```
 
-Where it is in the world when it isn't inside a part, in studs. Inside a part it works from the part and this isn't used.
+Where it is in the world when it isn't inside a part, in units. Inside a part it works from the part and this isn't used.
 
 #### Orientation
 
@@ -377,6 +377,6 @@ ParticleEmitter:Emit(count: number): ()
 Gives off this many particles at once (up to 1000), even while Enabled is false, such as a burst of sparks when something breaks.
 
 ```lua
-workspace.Fireworks.ParticleEmitter:Emit(50)
+world.Fireworks.ParticleEmitter:Emit(50)
 ```
 

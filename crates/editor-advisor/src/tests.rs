@@ -106,8 +106,8 @@ fn a_script_that_holds_up_frames_is_measured_with_where_it_is() {
     let scripts = Scripts {
         rows: vec![
             ScriptCost {
-                what: "Spawner.Heartbeat".to_owned(),
-                path: "ServerScriptService/Spawner.lua".to_owned(),
+                what: "Spawner.Update".to_owned(),
+                path: "ServerScripts/Spawner.lua".to_owned(),
                 line: 12,
                 calls: 600,
                 time: Duration::from_millis(900),
@@ -116,7 +116,7 @@ fn a_script_that_holds_up_frames_is_measured_with_where_it_is() {
             },
             ScriptCost {
                 what: "Door.Touched".to_owned(),
-                path: "Workspace/Door.lua".to_owned(),
+                path: "World/Door.lua".to_owned(),
                 line: 3,
                 calls: 4,
                 time: Duration::from_millis(2),
@@ -175,7 +175,7 @@ fn many_shadow_lamps_offer_to_turn_off_only_the_short_reach_ones() {
     let lamps = &findings[0];
     assert_eq!(lamps.basis, Basis::Heuristic);
     assert_eq!(lamps.instances.len(), 10);
-    let fix = lamps.fix.as_ref().expect("three reach 8 studs or less");
+    let fix = lamps.fix.as_ref().expect("three reach 8 units or less");
     assert_eq!(fix.label, "Turn off shadows on 3 short-reach lamps");
     let changed: Vec<InstanceId> = fix.changes.iter().map(|c| c.id).collect();
     assert_eq!(changed, short);
@@ -450,7 +450,7 @@ fn the_panel_draws_and_names_each_change() {
     };
     assert_eq!(
         panel::describe(&world, &change),
-        "Workspace.PointLight.Shadows: true → false"
+        "World.PointLight.Shadows: true → false"
     );
     let stats = RenderStats {
         draw_calls: 6_000,

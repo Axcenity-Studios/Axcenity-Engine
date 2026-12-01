@@ -34,8 +34,8 @@ fn red_at(pixels: &[u8], (x, y): (usize, usize)) -> u8 {
     pixels[(y * SIZE as usize + x) * 4]
 }
 
-/// A point light at the middle, a 2-stud block 3 studs from it along
-/// `side`, and a wall 8 studs out that way, seen from just beside the
+/// A point light at the middle, a 2-unit block 3 units from it along
+/// `side`, and a wall 8 units out that way, seen from just beside the
 /// block looking at the wall. Lit by the light alone.
 fn wall_behind_a_block(side: Vec3) -> (DrawList, Vec3) {
     // Across the wall, and a different way for the camera to stand.
@@ -191,7 +191,7 @@ fn only_the_nearest_shadow_casting_point_lights_get_shadow_faces() {
     // Medium gives one point light its faces: the nearest that casts.
     assert_eq!(places, [(-5.0, -1.0), (-10.0, 0.0), (-15.0, -1.0)]);
     assert_eq!(planned.point_shadows.len(), 1);
-    assert!(planned.lights[1].shadow[1] > 0.0, "texel width per stud");
+    assert!(planned.lights[1].shadow[1] > 0.0, "texel width per unit");
 
     let high = plan_lights(&list, 1.0, (64, 64), ShadowQuality::High);
     assert_eq!(high.point_shadows.len(), 2);
@@ -250,7 +250,7 @@ fn low_shadows_allocate_no_point_shadow_map() {
     }
 }
 
-/// A 1-stud block resting on a wide floor, in sun from the right (+X) and
+/// A 1-unit block resting on a wide floor, in sun from the right (+X) and
 /// above at 45°, seen from the left (the shaded side) and above.
 fn block_resting_on_a_floor() -> DrawList {
     let floor = block(Vec3::new(0.0, -0.5, 0.0), Vec3::new(40.0, 1.0, 40.0));
@@ -291,11 +291,11 @@ fn contact_shadows_darken_the_gap_by_a_resting_part_and_off_removes_only_that() 
     };
     let list = block_resting_on_a_floor();
     let mut renderer = TextureRenderer::new(&device, &queue, SIZE, SIZE);
-    // The floor a quarter of a stud from the block's shaded side, and far
+    // The floor a quarter of a unit from the block's shaded side, and far
     // from it.
     let gap = screen_of(&list, Vec3::new(-0.75, 0.0, 0.0));
     let open = screen_of(&list, Vec3::new(-1.5, 0.0, -2.0));
-    // Around the block and its gap: a contact shadow reaches 1 stud toward
+    // Around the block and its gap: a contact shadow reaches 1 unit toward
     // the sun, so nothing changes past this box.
     let corners = (0..8).map(|corner| {
         let pick = |bit: i32, low: f32, high: f32| if corner & bit == 0 { low } else { high };

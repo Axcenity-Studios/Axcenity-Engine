@@ -36,7 +36,7 @@ Block, Ball, Cylinder (along X), Wedge, Capsule (along X, with round ends) or Co
 WeatherVolume.Position: Vector3
 ```
 
-Where the part's center is, in studs. Setting it on an unanchored part teleports it and stops it moving.
+Where the part's center is, in units. Setting it on an unanchored part teleports it and stops it moving.
 
 #### Orientation
 
@@ -52,7 +52,7 @@ Rotation in degrees around X, Y and Z, applied Z first, then X, then Y.
 WeatherVolume.Size: Vector3
 ```
 
-The part's size in studs along X, Y and Z.
+The part's size in units along X, Y and Z.
 
 #### PivotOffset
 
@@ -140,7 +140,7 @@ If false, other parts pass through it. It still fires Touched. An unanchored par
 WeatherVolume.WindAffected: boolean
 ```
 
-If true and the part isn't anchored, workspace.GlobalWind pushes it, harder for parts with bigger faces.
+If true and the part isn't anchored, world.GlobalWind pushes it, harder for parts with bigger faces.
 
 #### EmissiveColor
 
@@ -164,7 +164,7 @@ How brightly the part glows in EmissiveColor: 0 is no glow, 1 as bright as a whi
 WeatherVolume.TileSize: number
 ```
 
-Studs one copy of a SurfaceAppearance's textures covers. 0 leaves the shape's own coordinates unscaled.
+Units one copy of a SurfaceAppearance's textures covers. 0 leaves the shape's own coordinates unscaled.
 
 #### CollisionGroup
 
@@ -180,7 +180,7 @@ The collision group it's in, `"Default"` at first. Parts in two groups set not t
 WeatherVolume.CanQuery: boolean
 ```
 
-If false, scripts' raycasts, shape casts and overlap queries (`workspace:Raycast`, `GetPartsInPart`, ...) pass it by. It still collides.
+If false, scripts' raycasts, shape casts and overlap queries (`world:Raycast`, `GetPartsInPart`, ...) pass it by. It still collides.
 
 #### CanTouch
 
@@ -212,7 +212,7 @@ Its own density, friction, elasticity and their weights (`PhysicalProperties.new
 WeatherVolume.AssemblyLinearVelocity: Vector3
 ```
 
-How fast the part moves, in studs a second. Physics updates it as the part moves; setting it throws the part. Anchored parts don't move.
+How fast the part moves, in units a second. Physics updates it as the part moves; setting it throws the part. Anchored parts don't move.
 
 #### AssemblyAngularVelocity
 
@@ -282,10 +282,10 @@ How much of the world's wetness is inside it, from 0 to 2 (0 by default): 0 dry,
 -- A porch that stays dry and bare whatever the sky does.
 local porch = Instance.new("WeatherVolume")
 porch.Size = Vector3.new(12, 8, 6)
-porch.Position = workspace.House.Porch.Position
+porch.Position = world.House.Porch.Position
 porch.Wetness = 0
 porch.Snow = 0
-porch.Parent = workspace
+porch.Parent = world
 ```
 
 #### BlendDistance
@@ -294,7 +294,7 @@ porch.Parent = workspace
 WeatherVolume.BlendDistance: number
 ```
 
-Studs over which its snow and wetness fade across its faces, half outside them and half inside (1 by default). 0 switches at the faces. Rain and snow stop at the faces whatever it is.
+Units over which its snow and wetness fade across its faces, half outside them and half inside (1 by default). 0 switches at the faces. Rain and snow stop at the faces whatever it is.
 
 #### Priority
 
@@ -450,7 +450,7 @@ Scripts only: the Player whose device simulates this part's assembly now, or nil
 WeatherVolume:SetNetworkOwnershipAuto(): ()
 ```
 
-Scripts only: the engine chooses who simulates this part's assembly: the player driving a VehicleSeat in it, else the nearest player within 40 studs, else the server. Scripts only.
+Scripts only: the engine chooses who simulates this part's assembly: the player driving a VehicleSeat in it, else the nearest player within 40 units, else the server. Scripts only.
 
 #### GetNetworkOwnershipAuto
 
@@ -490,7 +490,7 @@ Spins the part: its `AssemblyAngularVelocity` changes by `impulse` (radians a se
 WeatherVolume:ApplyForce(force: Vector3, seconds: number?): ()
 ```
 
-Pushes the part's assembly with `force` for `seconds` (one physics step, 1/60 s, if left out): its `AssemblyLinearVelocity` changes by force times time over its mass. To push steadily, call it every Heartbeat with that frame's time, or use a VectorForce.
+Pushes the part's assembly with `force` for `seconds` (one physics step, 1/60 s, if left out): its `AssemblyLinearVelocity` changes by force times time over its mass. To push steadily, call it every Update with that frame's time, or use a VectorForce.
 
 #### ApplyTorque
 
@@ -498,7 +498,7 @@ Pushes the part's assembly with `force` for `seconds` (one physics step, 1/60 s,
 WeatherVolume:ApplyTorque(torque: Vector3, seconds: number?): ()
 ```
 
-Turns the part's assembly with `torque` for `seconds` (one physics step if left out): its `AssemblyAngularVelocity` changes by torque times time through its inertia. To turn steadily, call it every Heartbeat with that frame's time, or use a Torque.
+Turns the part's assembly with `torque` for `seconds` (one physics step if left out): its `AssemblyAngularVelocity` changes by torque times time through its inertia. To turn steadily, call it every Update with that frame's time, or use a Torque.
 
 #### GetMass
 

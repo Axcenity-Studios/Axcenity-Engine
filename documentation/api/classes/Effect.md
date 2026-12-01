@@ -8,7 +8,7 @@ description: "A change to the Model it's in: to an attribute, or a Health or Hum
 Instance.new("Effect")
 ```
 
-A change to the Model it's in: to an attribute, or a Health or Humanoid property. It's instant, lasts Duration seconds, or repeats every Period (poison, a heal over time); it adds or multiplies, stacks to MaxStacks, and gives GrantsTags while active. Removing it undoes a lasting change. Keep templates out of Models (in ReplicatedStorage, ServerStorage or an Ability) and put copies on with `model:ApplyEffect(effect)`.
+A change to the Model it's in: to an attribute, or a Health or Humanoid property. It's instant, lasts Duration seconds, or repeats every Period (poison, a heal over time); it adds or multiplies, stacks to MaxStacks, and gives GrantsTags while active. Removing it undoes a lasting change. Keep templates out of Models (in SharedStorage, ServerStorage or an Ability) and put copies on with `model:ApplyEffect(effect)`.
 
 It also has every member of [Instance](Instance.md).
 

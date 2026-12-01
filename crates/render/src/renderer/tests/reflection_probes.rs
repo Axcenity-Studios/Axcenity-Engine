@@ -5,7 +5,7 @@ use super::*;
 use crate::draw_list::{ProbeImage, ReflectionProbe};
 use crate::graphics::ReflectionQuality;
 
-/// The room's inside: 12 studs wide and deep, 6 high, its floor at 0.
+/// The room's inside: 12 units wide and deep, 6 high, its floor at 0.
 const ROOM_MIDDLE: Vec3 = Vec3::new(0.0, 3.0, 0.0);
 const ROOM_HALF: Vec3 = Vec3::new(6.0, 3.0, 6.0);
 

@@ -20,7 +20,7 @@ It also has every member of [Instance](Instance.md).
 ClickDetector.MaxActivationDistance: number
 ```
 
-Studs from the middle of the player character (or the camera, with no character) to the point clicked. Farther clicks, and pointing from farther, do nothing.
+Units from the middle of the player character (or the camera, with no character) to the point clicked. Farther clicks, and pointing from farther, do nothing.
 
 #### CursorIcon
 
@@ -41,10 +41,10 @@ ClickDetector.MouseClick: Signal
 Fires with the Player when the left button is pressed and let go on the part, from within MaxActivationDistance.
 
 ```lua
-workspace.Lever.ClickDetector.MouseClick:Connect(function(player)
+world.Lever.ClickDetector.MouseClick:Connect(function(player)
 	print(player.Name, "pulled the lever")
-	workspace.Gate.Transparency = 1
-	workspace.Gate.CanCollide = false
+	world.Gate.Transparency = 1
+	world.Gate.CanCollide = false
 end)
 ```
 

@@ -417,7 +417,7 @@ fn the_sequencer_keys_the_sky_and_what_is_under_lighting() {
     let wind = |x: f32| Value::Vector3(Vector3::new(x, 0.0, 0.0));
     assert_eq!(
         key(&mut app, workspace, 0.0, &[("GlobalWind", wind(0.0))]),
-        "Workspace"
+        "World"
     );
     key(&mut app, workspace, 10.0, &[("GlobalWind", wind(20.0))]);
 

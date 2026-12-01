@@ -230,7 +230,7 @@ pub(super) fn light_of(world: &World, instance: &Instance) -> Option<Light> {
     let position = placed.position;
     let color = instance.property("Color").and_then(Value::as_color3)?;
     let number = |name| instance.property(name).and_then(Value::as_number);
-    // Studs from the light before anything casts its shadows, every way
+    // Units from the light before anything casts its shadows, every way
     // (`ShadowStart`): a fixture it sits inside, as a lamp in a lantern
     // that's part of a larger model, doesn't shadow its light.
     let start = number("ShadowStart")
@@ -348,10 +348,10 @@ pub struct LightMarker {
     pub position: Vec3,
     pub color: [f32; 3],
     pub range: f32,
-    /// For a SpotLight: the way it points (one stud long), and its cone's
+    /// For a SpotLight: the way it points (one unit long), and its cone's
     /// whole angle in degrees.
     pub cone: Option<(Vec3, f32)>,
-    /// For a RectLight: the way it faces and its right (each one stud
+    /// For a RectLight: the way it faces and its right (each one unit
     /// long), and its width and height.
     pub rect: Option<(Vec3, Vec3, f32, f32)>,
     /// For a Camera: which way it's turned (it looks along its -Z, up its

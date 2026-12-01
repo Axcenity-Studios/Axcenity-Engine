@@ -9,7 +9,7 @@ use super::*;
 
 const SIZE: (u32, u32) = (240, 135);
 
-/// A grey floor with a 10-stud pole in the middle, under an Atmosphere, 40
+/// A grey floor with a 10-unit pole in the middle, under an Atmosphere, 40
 /// degrees north.
 fn pole_world() -> World {
     let mut world = World::new();
@@ -69,7 +69,7 @@ fn frame(renderer: &mut TextureRenderer, world: &World, camera: &FlyCamera) -> (
 /// How many pixels are darker than 94% of the floor's usual (its median),
 /// seen from straight above: the pole's shadow (and its top). A low sun's
 /// shadow is faint, since the sky lights the floor about as much as it,
-/// and the Atmosphere's fog over the 70 studs down lightens it a little.
+/// and the Atmosphere's fog over the 70 units down lightens it a little.
 fn shadowed_pixels(pixels: &[u8]) -> usize {
     let mut brightness: Vec<u32> = pixels
         .chunks(4)

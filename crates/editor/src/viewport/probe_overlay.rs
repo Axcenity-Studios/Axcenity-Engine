@@ -31,7 +31,7 @@ const MISSING_COLOR: Color32 = Color32::from_rgb(240, 80, 80);
 const INVALID_COLOR: Color32 = Color32::from_rgb(230, 70, 220);
 /// At most this many probes are drawn, the nearest first.
 const MAX_PROBES: usize = 4000;
-/// A probe's disc, in studs across, before it's projected.
+/// A probe's disc, in units across, before it's projected.
 const PROBE_SIZE: f32 = 0.6;
 /// The renderer keeps the nearest this many volumes' probes
 /// (`render`'s `MAX_VOLUMES`).

@@ -89,9 +89,9 @@ local v = Vector3.new(1, 2, 3) + Vector3.new(0.5, 0.5, 0.5) * 2
 local part = Instance.new("Part")
 part.Name = "Native"
 part.Position = v
-part.Parent = workspace
+part.Parent = world
 print(fib(20), string.format("%.4f", total), table.concat(words, ","), counter)
-print(typeof(v), v.X, v.Y, v.Z, part.Position.Z, workspace.Native.Name)
+print(typeof(v), v.X, v.Y, v.Z, part.Position.Z, world.Native.Name)
 local ok, message = pcall(function() local t = nil return t.field end)
 print(ok, message)
 for step = 1, 3 do
@@ -157,7 +157,7 @@ fn a_native_module_works_from_a_plain_script() {
         &mut runtime,
         &mut world,
         "scripts/uses.server.lua",
-        "print(require(game.ReplicatedStorage.Maths).sum(100))",
+        "print(require(game.SharedStorage.Maths).sum(100))",
     );
     assert_eq!(lines(&mut runtime), vec!["5050"]);
 }

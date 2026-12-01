@@ -8,7 +8,7 @@ use crate::Weather;
 /// The frame size [`pixel_at`] reads.
 const SIZE: u32 = 64;
 
-/// A 4-stud green block standing on a wide grey floor, under a high sun
+/// A 4-unit green block standing on a wide grey floor, under a high sun
 /// beyond it, placed so the floor between the camera and the block
 /// mirrors it (at (4, 0, 4)). Seen from above and to the side, so the
 /// block's top and its +X wall both show.
@@ -131,7 +131,7 @@ fn snow_whitens_the_tops_of_things_but_not_their_walls() {
         };
         tops.push(pixel_at(&mut renderer, &list, TOP));
         // Not whitened: within a level or two, since ambient occlusion,
-        // reaching 4 studs since RP1, sees the snow lift the top above it.
+        // reaching 4 units since RP1, sees the snow lift the top above it.
         let wall = pixel_at(&mut renderer, &list, WALL);
         assert!(
             wall.iter().zip(bare_wall).all(|(&a, b)| a.abs_diff(b) <= 2),
@@ -244,7 +244,7 @@ fn weather_field_shelters_roof_and_manual_interior_from_snow() {
     );
 }
 
-/// A dark floor seen straight down, 16 studs across, under snow, with a
+/// A dark floor seen straight down, 16 units across, under snow, with a
 /// weather field whose cells west of x = 0 are under a whole canopy (the
 /// field's channel 1 at `CANOPY_CODE`) and east of it open.
 fn floor_half_under_a_crown(renderer: &mut TextureRenderer, snow: f32) -> Vec<u8> {
@@ -342,7 +342,7 @@ fn snow_under_a_crown_lies_in_patches_and_not_as_a_grey_coat() {
     assert!(grey(&west) < 0.3, "{} of it is grey", grey(&west));
 }
 
-/// A wide terrain of grey-green ground seen from straight above, 16 studs
+/// A wide terrain of grey-green ground seen from straight above, 16 units
 /// across, with a weather field whose cell at each `x` (the cell's middle)
 /// is `cell(x)`.
 fn terrain_ground_with(cell: impl Fn(f32) -> [f32; 4]) -> DrawList {
@@ -452,7 +452,7 @@ fn bare_ground_under_a_crown_in_snow_is_mud_and_dead_leaves() {
 }
 
 /// Soaked ground isn't one sheet of water: rain stands in the ground's
-/// hollows (the field's, half a stud deep in the west half here) as murky
+/// hollows (the field's, half a unit deep in the west half here) as murky
 /// puddles in brown mud, darker and browner than the level ground beside
 /// them, which is only wet.
 #[test]
@@ -462,7 +462,7 @@ fn rain_stands_in_the_hollows_of_the_ground_and_not_over_it_all() {
         return;
     };
     // The hollow's depth is the field's fourth number's 256s, in 63rds of
-    // a stud (`pack_ground` in the scene's weather).
+    // a unit (`pack_ground` in the scene's weather).
     let hollow = 256.0 * (0.5f32 * 63.0).round();
     let mut list = terrain_ground_with(|x| [0.0, 0.0, 0.0, if x < 0.0 { hollow } else { 0.0 }]);
     list.weather = Weather {
@@ -783,7 +783,7 @@ fn thick_snow_stands_on_a_block_as_a_slab_with_sides() {
     let (bare, sky) = above_the_block(&mut renderer, &list);
     assert_eq!(bare, sky, "nothing stands on the bare block");
 
-    // A stud of snow: 0.7 of it lies on things. The +X wall's top edge is
+    // A unit of snow: 0.7 of it lies on things. The +X wall's top edge is
     // at y 4; 0.3 above it is the side of the slab, white, and not the sky
     // seen through a slit between the lifted top and the wall.
     list.weather = Weather {
@@ -1047,8 +1047,8 @@ fn a_weather_box_with_twice_the_snow_lifts_the_slab_twice_as_high() {
     };
     let mut renderer = TextureRenderer::new(&device, &queue, SIZE, SIZE);
     let mut list = block_on_floor();
-    // The camera `above_the_block` uses, and the pixel a stud over the
-    // block's far edge: over the slab a stud of snow leaves on it (0.7
+    // The camera `above_the_block` uses, and the pixel a unit over the
+    // block's far edge: over the slab a unit of snow leaves on it (0.7
     // deep), inside the one twice the snow does (1.4).
     let mut over_the_slab = |list: &DrawList| {
         let mut list = list.clone();
@@ -1065,7 +1065,7 @@ fn a_weather_box_with_twice_the_snow_lifts_the_slab_twice_as_high() {
         snow_thickness: 1.0,
         ..Weather::default()
     };
-    assert_eq!(over_the_slab(&list), sky, "a stud of snow ends below it");
+    assert_eq!(over_the_slab(&list), sky, "a unit of snow ends below it");
     list.weather_boxes = vec![box_over_the_block(1.0, 1.0)];
     assert_eq!(over_the_slab(&list), sky, "and so does a box's whole share");
 
@@ -1083,7 +1083,7 @@ fn a_weather_box_with_twice_the_snow_lifts_the_slab_twice_as_high() {
 fn the_frame_takes_the_nearest_weather_boxes_in_order_and_none_in_clear_weather() {
     let mut list = block_on_floor();
     list.camera.position = Vec3::new(0.0, 5.0, 0.0);
-    // Ten boxes in a row along x, 100 studs apart, each with its place in
+    // Ten boxes in a row along x, 100 units apart, each with its place in
     // the row as its wetness; the camera is inside the first.
     let row = |count: usize| -> Vec<crate::WeatherBox> {
         (0..count)
@@ -1140,9 +1140,9 @@ fn the_frame_takes_the_nearest_weather_boxes_in_order_and_none_in_clear_weather(
     );
 }
 
-/// A field of open sky over the block (16 studs a side, from -8), whose
+/// A field of open sky over the block (16 units a side, from -8), whose
 /// four cells round the origin say prints are near, and a whole print map
-/// (from -32) with a square pressed right through the snow in it: a stud a
+/// (from -32) with a square pressed right through the snow in it: a unit a
 /// side, round the origin. `fill` is how far prints have filled in: the
 /// cells are stamped that much higher, so the square is a whole depth deep
 /// whatever it is.
@@ -1202,7 +1202,7 @@ fn trodden_snow_is_lumpy_and_a_boots_print_has_a_tread() {
         snow_thickness: 0.5,
         ..Weather::default()
     };
-    // Straight down onto the print's floor from five studs.
+    // Straight down onto the print's floor from five units.
     list.camera = Camera {
         position: Vec3::new(0.0, 9.5, 0.01),
         look_at: Vec3::new(0.0, 4.35, 0.0),
@@ -1261,14 +1261,14 @@ fn a_print_shows_as_its_own_shape_and_not_a_quarter_stud_outside_it() {
         ..Weather::default()
     };
     // Looking down on the block's top from close by: a pixel is about a
-    // twentieth of a stud. The snow stands 0.35 on it.
+    // twentieth of a unit. The snow stands 0.35 on it.
     list.camera = Camera {
         position: Vec3::new(0.0, 9.5, 0.6),
         look_at: Vec3::new(0.0, 4.35, 0.0),
         fov_y_degrees: 30.0,
     };
     let on_top = |x: f32, z: f32| Vec3::new(x, 4.35, z);
-    // Inside the square, on its east and west walls, and a quarter stud
+    // Inside the square, on its east and west walls, and a quarter unit
     // outside it on each side.
     let places = [
         on_top(0.0, 0.0),
@@ -1328,8 +1328,8 @@ fn a_print_shows_as_its_own_shape_and_not_a_quarter_stud_outside_it() {
             printed[2]
         );
         assert!(brightness(printed[2]) + 20 < brightness(untrodden[2]));
-        // A quarter of a stud outside it the snow is as it was. (The field's
-        // one-stud cells say a print is near all the way out there.)
+        // A quarter of a unit outside it the snow is as it was. (The field's
+        // one-unit cells say a print is near all the way out there.)
         for outside in 3..7 {
             let (was, is) = (untrodden[outside], printed[outside]);
             assert!(
@@ -1352,7 +1352,7 @@ fn a_print_shows_as_its_own_shape_and_not_a_quarter_stud_outside_it() {
     assert!(brightness(filled[0]).abs_diff(brightness(untrodden[0])) <= 3);
 
     // Without the print map the field's cell is all there is: the old,
-    // one-stud prints, which darken the snow a quarter stud outside too.
+    // one-unit prints, which darken the snow a quarter unit outside too.
     let mut coarse = field_with_a_square_print(0.0, 4);
     coarse.prints = None;
     list.weather_field = Some(std::sync::Arc::new(coarse));

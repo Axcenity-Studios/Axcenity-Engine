@@ -21,7 +21,7 @@ print("servo turning to", servo.TargetAngle)
 task.wait(0.5)
 door.AssemblyAngularVelocity = Vector3.new(0, 6, 0)
 
--- Reel the crate up to 4 studs under the beam.
+-- Reel the crate up to 4 units under the beam.
 winch.WinchEnabled = true
 print("winch on")
 

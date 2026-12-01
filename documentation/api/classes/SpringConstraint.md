@@ -60,7 +60,7 @@ The color it's drawn in while Visible.
 SpringConstraint.BreakForce: number
 ```
 
-How much force (mass times studs a second squared: a 1×1×1 plastic block weighs 196.2) holds it together before it breaks, turns off and fires Broken. 0 (the default) never breaks. A weld with a BreakForce or BreakTorque holds its parts as two bodies joined by a joint, so its parts aren't one assembly.
+How much force (mass times units a second squared: a 1×1×1 plastic block weighs 196.2) holds it together before it breaks, turns off and fires Broken. 0 (the default) never breaks. A weld with a BreakForce or BreakTorque holds its parts as two bodies joined by a joint, so its parts aren't one assembly.
 
 #### BreakTorque
 
@@ -76,7 +76,7 @@ How much torque holds it together before it breaks, turns off and fires Broken; 
 SpringConstraint.Stiffness: number
 ```
 
-How hard it pulls or pushes toward FreeLength: force per stud it's stretched or squashed.
+How hard it pulls or pushes toward FreeLength: force per unit it's stretched or squashed.
 
 #### Damping
 
@@ -84,7 +84,7 @@ How hard it pulls or pushes toward FreeLength: force per stud it's stretched or 
 SpringConstraint.Damping: number
 ```
 
-How much it resists moving, so it stops bouncing: force per stud a second of stretching.
+How much it resists moving, so it stops bouncing: force per unit a second of stretching.
 
 #### FreeLength
 
@@ -92,7 +92,7 @@ How much it resists moving, so it stops bouncing: force per stud a second of str
 SpringConstraint.FreeLength: number
 ```
 
-The length it settles at with nothing pulling on it, in studs.
+The length it settles at with nothing pulling on it, in units.
 
 #### MinLength
 
@@ -100,7 +100,7 @@ The length it settles at with nothing pulling on it, in studs.
 SpringConstraint.MinLength: number
 ```
 
-The shortest it can be squashed, in studs.
+The shortest it can be squashed, in units.
 
 #### MaxLength
 
@@ -108,7 +108,7 @@ The shortest it can be squashed, in studs.
 SpringConstraint.MaxLength: number
 ```
 
-The longest it can be stretched, in studs.
+The longest it can be stretched, in units.
 
 #### Coils
 
@@ -124,7 +124,7 @@ How many turns the drawn coil has.
 SpringConstraint.Radius: number
 ```
 
-The drawn coil's radius, in studs.
+The drawn coil's radius, in units.
 
 #### Thickness
 
@@ -132,7 +132,7 @@ The drawn coil's radius, in studs.
 SpringConstraint.Thickness: number
 ```
 
-How thick it's drawn while Visible, in studs.
+How thick it's drawn while Visible, in units.
 
 #### CurrentLength
 
@@ -140,7 +140,7 @@ How thick it's drawn while Visible, in studs.
 SpringConstraint.CurrentLength: number
 ```
 
-How far apart the attachments are now, in studs (read-only).
+How far apart the attachments are now, in units (read-only).
 
 ### Events
 

@@ -169,7 +169,7 @@ pub fn import_blender_library(
             .map_err(|_| SourceError::BadResponse("the library's registry.json is damaged"))?;
         if registry.version > 1 {
             return Err(SourceError::Refused(
-                "the library's registry is newer than this Toolbox reads",
+                "the library's registry is newer than this Depot reads",
             ));
         }
         for (key, entry) in registry.assets {

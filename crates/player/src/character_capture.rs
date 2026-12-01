@@ -50,7 +50,7 @@
 //!   and cameras, by name, separated by `,` (from [`LIGHTS`] and
 //!   [`MORE_LIGHTS`]: `studio`, `hard`, `warm`, `cool`, `outdoor`; from
 //!   [`VIEWS`] and [`MORE_VIEWS`]: the six above and `face-three-quarter`,
-//!   `face-side`, `skin-close`, `hand`, `far`, `farther`; from [`HAIR_VIEWS`], R6: `hair-back`,
+//!   `face-side`, `skin-close`, `hand`, `chest`, `hips`, `far`, `farther`; from [`HAIR_VIEWS`], R6: `hair-back`,
 //!   `hair-top`, `hair-hairline`, `hair-temple`, `hair-crown`,
 //!   `hair-nape`). The sheet has a row per light and a column per view,
 //!   as before.
@@ -113,7 +113,7 @@ use axcenity_scene::TerrainCache;
 use super::*;
 
 /// A camera of the set: its name, where it is and what it looks at
-/// (studs; the character stands at the origin, 5 studs tall, facing -Z)
+/// (units; the character stands at the origin, 5 units tall, facing -Z)
 /// and its vertical field of view in degrees.
 pub(crate) struct View {
     pub name: &'static str,
@@ -165,16 +165,16 @@ pub(crate) const VIEWS: [View; 6] = [
 ];
 
 /// Where the head's joint is on the body the head's views were set for
-/// (the default body standing at rest), in studs above the floor.
+/// (the default body standing at rest), in units above the floor.
 const HEAD_HEIGHT: f32 = 4.567;
-/// A view aimed above this (studs) is a view of the head.
+/// A view aimed above this (units) is a view of the head.
 const HEAD_VIEWS_ABOVE: f32 = 4.0;
 
 /// How far the character's head is above [`HEAD_HEIGHT`] as it is posed
-/// (studs; negative below it). The views of the head (the face's, the
+/// (units; negative below it). The views of the head (the face's, the
 /// skin's close-up, the hair's) move up and down by it, so the face of a
 /// shorter body, or of one that crouches, is in the picture: the human
-/// base's feminine frame stands 0.6 studs shorter, and those views
+/// base's feminine frame stands 0.6 units shorter, and those views
 /// showed its forehead. 0 where there is no head to find.
 fn head_lift(world: &World, assets: &Assets, animators: &Animators) -> f32 {
     let body = world
@@ -227,7 +227,7 @@ fn head_lift(world: &World, assets: &Assets, animators: &Animators) -> f32 {
 /// Cameras beside [`VIEWS`] (refinement R1, brief §17.2's face and skin
 /// tests), drawn only when named (`AXCENITY_CAPTURE_VIEWS`) or by a suite,
 /// so the default run and its sheet stay as they were.
-pub(crate) const MORE_VIEWS: [View; 6] = [
+pub(crate) const MORE_VIEWS: [View; 8] = [
     // The whole character from three and from six times `front`'s
     // distance: about a third and a sixth of the picture's height, where
     // a part is small enough on screen to be drawn from a simpler copy if
@@ -259,7 +259,7 @@ pub(crate) const MORE_VIEWS: [View; 6] = [
     },
     // A close crop of the left cheek and the nose at about 3/4, for the
     // skin's grain, gloss and shadow edges. Aimed between the two realistic
-    // frames' faces (the masculine eyes sit about 0.2 studs above the
+    // frames' faces (the masculine eyes sit about 0.2 units above the
     // feminine ones), so both show the nose from bridge to tip and the
     // cheek below the eye.
     View {
@@ -277,13 +277,28 @@ pub(crate) const MORE_VIEWS: [View; 6] = [
         target: [-0.75, 2.65, 0.0],
         fov: 30.0,
     },
+    // The chest and the hips from the front, for underwear and how tops
+    // and bottoms sit (2026-11-30: the bralette showed the nipples
+    // through it, and the briefs stood off the hips).
+    View {
+        name: "chest",
+        eye: [0.0, 3.4, -2.6],
+        target: [0.0, 3.35, 0.0],
+        fov: 30.0,
+    },
+    View {
+        name: "hips",
+        eye: [0.0, 2.4, -2.8],
+        target: [0.0, 2.35, 0.0],
+        fov: 30.0,
+    },
 ];
 
 /// Cameras for hair (Character Studio R6, asset-quality.md §4: scalp
 /// coverage from the back and the top, and close crops of the hairline,
 /// a temple, the crown and the nape), drawn only when named, like
 /// [`MORE_VIEWS`]. Aimed between the two realistic frames' heads (the
-/// feminine head is about 0.16 studs lower).
+/// feminine head is about 0.16 units lower).
 pub(crate) const HAIR_VIEWS: [View; 6] = [
     View {
         name: "hair-back",

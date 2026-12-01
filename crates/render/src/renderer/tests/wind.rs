@@ -7,7 +7,7 @@ use glam::Vec2;
 
 /// The frame size, square.
 pub(super) const SIZE: u32 = 128;
-/// How tall the plant is, in studs. It stands on the ground at the origin.
+/// How tall the plant is, in units. It stands on the ground at the origin.
 const HEIGHT: f32 = 8.0;
 
 /// A thin pole standing on the ground at the origin, swaying like grass.
@@ -85,7 +85,7 @@ pub(super) fn pixel_on(renderer: &mut TextureRenderer, list: &DrawList, point: V
         .unwrap()
 }
 
-/// How many pixels one stud along X covers around `point`.
+/// How many pixels one unit along X covers around `point`.
 pub(super) fn pixels_per_stud(list: &DrawList, point: Vec3) -> f32 {
     on_screen(list, point + Vec3::X).x - on_screen(list, point).x
 }
@@ -112,7 +112,7 @@ pub(super) fn mean_column(
     (total > 0.0).then(|| sum / total)
 }
 
-/// The rows the plant's height from `from` to `to` studs is drawn on, side on.
+/// The rows the plant's height from `from` to `to` units is drawn on, side on.
 fn rows_of_heights(list: &DrawList, from: f32, to: f32) -> (f32, f32) {
     (
         on_screen(list, Vec3::new(0.0, to, 0.0)).y,
@@ -124,7 +124,7 @@ fn brightness([r, ..]: [u8; 4]) -> f32 {
     f32::from(r)
 }
 
-/// Where the plant is drawn between `from` and `to` studs up, as the mean
+/// Where the plant is drawn between `from` and `to` units up, as the mean
 /// column of its pixels.
 pub(super) fn plant_column(
     renderer: &mut TextureRenderer,
@@ -206,7 +206,7 @@ fn a_swaying_plants_shadow_moves_as_far_as_the_plant() {
     let gale = Vec3::new(40.0, 0.0, 0.0);
 
     // The sun is at 45°, so the shadow of the plant's height `h` falls `h`
-    // studs toward -Z: its top part, from 6 studs up, is the end of it.
+    // units toward -Z: its top part, from 6 units up, is the end of it.
     let shadow_column = |renderer: &mut TextureRenderer, sway, wind| {
         let list = plant_and_its_shadow(sway, wind);
         // The floor in the sun, well clear of the shadow.
@@ -231,19 +231,19 @@ fn a_swaying_plants_shadow_moves_as_far_as_the_plant() {
     let plant_studs = (plant_column(&mut renderer, &plant_seen_side_on(true, gale), 6.0, 7.8)
         - plant_column(&mut renderer, &side_on, 6.0, 7.8))
         / pixels_per_stud(&side_on, Vec3::new(0.0, 7.0, 0.0));
-    assert!(plant_studs > 0.5, "the plant leaned {plant_studs} studs");
+    assert!(plant_studs > 0.5, "the plant leaned {plant_studs} units");
     assert!(
         (shadow_studs - plant_studs).abs() < 0.35 * plant_studs,
-        "the shadow moved {shadow_studs} studs, the plant {plant_studs}"
+        "the shadow moved {shadow_studs} units, the plant {plant_studs}"
     );
 }
 
 #[test]
 fn a_swaying_plant_is_culled_by_how_far_it_can_reach() {
     let mut list = plant_seen_side_on(true, Vec3::new(40.0, 0.0, 0.0));
-    // Just out of view to the right (its bounding sphere half a stud past
+    // Just out of view to the right (its bounding sphere half a unit past
     // the edge of the view), but near enough for the wind to lean it back
-    // in. The view is 70° across, 20 studs from the camera.
+    // in. The view is 70° across, 20 units from the camera.
     let half_angle = 35f32.to_radians();
     let radius = Vec3::new(0.5, HEIGHT, 0.5).length() / 2.0;
     let just_out = 20.0 * half_angle.tan() + (radius + 0.5) / half_angle.cos();
@@ -375,7 +375,7 @@ fn a_swaying_plants_ray_traced_shadow_moves_with_it() {
     let shadow_studs = (swayed - still) / pixels_per_stud(&list, Vec3::new(0.0, 0.0, -7.0));
     assert!(
         shadow_studs > 0.5,
-        "the ray traced shadow moved {shadow_studs} studs with the plant"
+        "the ray traced shadow moved {shadow_studs} units with the plant"
     );
 }
 
@@ -446,10 +446,10 @@ fn swaying_plants_bent_together_each_cast_their_own_moving_shadow() {
         "all three are bent, and still an item each: {stats:?}"
     );
     for ((x, still), swayed) in ACROSS.into_iter().zip(still).zip(swayed) {
-        let studs = (swayed - still) / pixels_per_stud(&list, Vec3::new(x, 0.0, -7.0));
+        let units = (swayed - still) / pixels_per_stud(&list, Vec3::new(x, 0.0, -7.0));
         assert!(
-            studs > 0.5,
-            "the shadow of the plant at {x} moved {studs} studs with it"
+            units > 0.5,
+            "the shadow of the plant at {x} moved {units} units with it"
         );
     }
 }
@@ -475,8 +475,8 @@ fn a_plant_whose_sway_is_under_a_pixel_is_traced_at_rest() {
         renderer.render(&list).unwrap();
         renderer.stats().ray_tracing.bent
     };
-    // About 30 studs away, a stud is about 4.5 pixels: a full sway is 2.3
-    // studs, a hundredth of it a tenth of a pixel.
+    // About 30 units away, a unit is about 4.5 pixels: a full sway is 2.3
+    // units, a hundredth of it a tenth of a pixel.
     assert_eq!(bent_with(1.0), 1);
     assert_eq!(bent_with(0.01), 0);
     assert_eq!(bent_with(1.0), 1);

@@ -57,9 +57,9 @@ use effects::{AddEffects, EffectChain, Level, Meter, ZoneReverb};
 use mix::{Effect, EffectShape, Group, Reverb, RollOff};
 pub use mix::{Monitor, REVERB_TYPES};
 
-/// Full volume within this many studs, unless a Sound says otherwise.
+/// Full volume within this many units, unless a Sound says otherwise.
 const DEFAULT_MIN_DISTANCE: f64 = 10.0;
-/// Silent from this many studs out, unless a Sound says otherwise.
+/// Silent from this many units out, unless a Sound says otherwise.
 const DEFAULT_MAX_DISTANCE: f64 = 150.0;
 /// Distances past this are clamped. Far enough that a level never needs more.
 const MAX_ROLLOFF: f64 = 100_000.0;
@@ -95,7 +95,7 @@ pub struct AudioUpdate {
     pub ended: Vec<InstanceId>,
 }
 
-/// Where the listener is and which way it faces, in studs.
+/// Where the listener is and which way it faces, in units.
 ///
 /// `from_view` takes the same position and orientation as
 /// `workspace.CurrentCamera`: orientation is degrees, X looks up and down,
@@ -383,7 +383,7 @@ fn rolloff(min: f64, max: f64) -> (f32, f32) {
     (min, max)
 }
 
-/// Where a spatial Sound is heard from, in studs: the nearest ancestor
+/// Where a spatial Sound is heard from, in units: the nearest ancestor
 /// Part, MeshPart or Terrain, or the Sound's own `Position`.
 pub fn source_position(world: &World, sound: InstanceId) -> Vector3 {
     mix::emitter_position(world, sound)

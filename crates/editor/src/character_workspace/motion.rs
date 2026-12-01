@@ -15,7 +15,7 @@
 //! it shows at once. **Walk is the Walk take at its own speed** (the
 //! library's walk, 1.33 s a cycle), in place: the game's Walk state plays
 //! the Run take faster, because the controller's default `WalkSpeed` (16
-//! studs/s, 5.6 m/s) is a jog (decided at the R1 merge), so the true walk
+//! units/s, 5.6 m/s) is a jog (decided at the R1 merge), so the true walk
 //! is only seen here. Run is the Run take (the library's jog) at its own
 //! speed. The takes are in place (their hips end where they start), so
 //! the character stays on its floor.

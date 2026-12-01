@@ -84,7 +84,7 @@ If true, the sound is placed in the world and panned as the camera moves. If fal
 Sound.Position: Vector3
 ```
 
-Where a spatial sound plays from, in studs, when it is not inside a Part, MeshPart or Terrain. Inside one of those, that ancestor's Position is used instead.
+Where a spatial sound plays from, in units, when it is not inside a Part, MeshPart or Terrain. Inside one of those, that ancestor's Position is used instead.
 
 #### RollOffMinDistance
 
@@ -92,7 +92,7 @@ Where a spatial sound plays from, in studs, when it is not inside a Part, MeshPa
 Sound.RollOffMinDistance: number
 ```
 
-A spatial sound stays at full volume within this many studs of the camera. 10 by default. Not used while Spatial is false.
+A spatial sound stays at full volume within this many units of the camera. 10 by default. Not used while Spatial is false.
 
 #### RollOffMaxDistance
 
@@ -100,7 +100,7 @@ A spatial sound stays at full volume within this many studs of the camera. 10 by
 Sound.RollOffMaxDistance: number
 ```
 
-A spatial sound is silent from this many studs out. 150 by default. Kept at least as large as RollOffMinDistance.
+A spatial sound is silent from this many units out. 150 by default. Kept at least as large as RollOffMinDistance.
 
 #### RollOffMode
 
@@ -129,7 +129,7 @@ Sound.Ended: Signal
 Fires when the sound plays to its end. Looped sounds, and sounds stopped with Stop, don't fire it.
 
 ```lua
-local music = workspace.Music
+local music = world.Music
 music.Ended:Connect(function()
 	print("The song finished")
 end)
@@ -147,7 +147,7 @@ Sound:Play(): ()
 Plays this sound from the start, with its SoundId, Volume, PlaybackSpeed, Looped and Spatial, and sets Playing to true. Playing it again restarts it; stopping the game session stops all sounds.
 
 ```lua
-local chime = workspace.Bell.Chime
+local chime = world.Bell.Chime
 chime:Play()
 chime.Ended:Connect(function()
 	print("Done")

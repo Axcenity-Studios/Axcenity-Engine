@@ -5,7 +5,7 @@
 //! `TangentMode` decides its handles: `Auto` makes the curve pass smoothly
 //! through it (Catmull-Rom, from its neighbours), `Linear` points them at
 //! its neighbours (two Linear points are joined by a straight line), and
-//! `Free` uses its own `InTangent` and `OutTangent`, offsets in studs from
+//! `Free` uses its own `InTangent` and `OutTangent`, offsets in units from
 //! the point to each handle.
 //!
 //! Distances are measured along the curve from the first point. A table of
@@ -17,7 +17,7 @@
 use crate::{ClassName, InstanceId, Value, Vector3, World};
 
 /// Samples a stretch is measured with. Enough that the midpoint of a
-/// known curve is within a hundredth of a stud.
+/// known curve is within a hundredth of a unit.
 pub const SAMPLES: usize = 64;
 
 /// How a point's handles are made.
@@ -51,9 +51,9 @@ impl TangentMode {
 pub struct ControlPoint {
     pub position: Vector3,
     pub mode: TangentMode,
-    /// From the point to its incoming handle, in studs (`Free` only).
+    /// From the point to its incoming handle, in units (`Free` only).
     pub in_tangent: Vector3,
-    /// From the point to its outgoing handle, in studs (`Free` only).
+    /// From the point to its outgoing handle, in units (`Free` only).
     pub out_tangent: Vector3,
 }
 
@@ -219,7 +219,7 @@ impl SplineCurve {
         })
     }
 
-    /// How long the curve is, in studs (`Length`).
+    /// How long the curve is, in units (`Length`).
     pub fn length(&self) -> f32 {
         self.length
     }
@@ -252,7 +252,7 @@ impl SplineCurve {
         Some((segment, segment.parameter_at(distance - segment.start)))
     }
 
-    /// The point `distance` studs along the curve.
+    /// The point `distance` units along the curve.
     pub fn position_at_distance(&self, distance: f32) -> Vector3 {
         match self.locate(distance) {
             Some((segment, u)) => segment.point(u),
@@ -266,7 +266,7 @@ impl SplineCurve {
         self.position_at_distance(t * self.length)
     }
 
-    /// Which way the curve goes `distance` studs along it, at length 1.
+    /// Which way the curve goes `distance` units along it, at length 1.
     /// Forward (-Z) where it has no direction.
     pub fn direction_at_distance(&self, distance: f32) -> Vector3 {
         let Some((segment, u)) = self.locate(distance) else {
@@ -285,7 +285,7 @@ impl SplineCurve {
         normalize(direction).unwrap_or(Vector3::new(0.0, 0.0, -1.0))
     }
 
-    /// The `Orientation` (degrees) facing along the curve `distance` studs
+    /// The `Orientation` (degrees) facing along the curve `distance` units
     /// along it, upright (`GetCFrameAt`'s rotation).
     pub fn orientation_at_distance(&self, distance: f32) -> Vector3 {
         facing(self.direction_at_distance(distance))
@@ -333,7 +333,7 @@ impl SplineCurve {
         best.1
     }
 
-    /// Points along the curve no further than `spacing` studs apart, from
+    /// Points along the curve no further than `spacing` units apart, from
     /// its start to its end (back at the start when closed), for drawing.
     pub fn polyline(&self, spacing: f32) -> Vec<Vector3> {
         if self.segments.is_empty() {

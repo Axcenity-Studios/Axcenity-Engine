@@ -44,26 +44,26 @@ mod prints_tests;
 /// The most raindrops and snowflakes falling at once, at Intensity 1.
 const MOST_DROPS: usize = 7000;
 const MOST_FLAKES: usize = 8000;
-/// The box around the camera they fall in, in studs. A drop leaving one
+/// The box around the camera they fall in, in units. A drop leaving one
 /// side comes back in the other, so the camera never runs out of them.
 const BOX: Vec3 = Vec3::new(64.0, 48.0, 64.0);
-/// How fast rain and snow fall in still air, in studs a second.
+/// How fast rain and snow fall in still air, in units a second.
 const RAIN_SPEED: f32 = 60.0;
 const SNOW_SPEED: f32 = 5.0;
-/// How far snowflakes sway from side to side as they fall, in studs a
+/// How far snowflakes sway from side to side as they fall, in units a
 /// second.
 const SNOW_SWAY: f32 = 1.5;
-/// A drop this near the camera (in studs) isn't drawn, and it fades in out
+/// A drop this near the camera (in units) isn't drawn, and it fades in out
 /// to the second distance: one a hand's width from the lens would cross
 /// the whole picture as a bar (rain) or a disc (snow).
 const RAIN_NEAR: (f32, f32) = (2.0, 10.0);
 const SNOW_NEAR: (f32, f32) = (2.5, 9.0);
 /// The most a thing counts as standing over the ground for the snow that
-/// drifts against it (studs), and how many cells round a cell are searched
+/// drifts against it (units), and how many cells round a cell are searched
 /// for the ground it stands on ([`bank_heights`]).
 const BANK_MOST: f32 = 3.0;
 const BANK_REACH: i32 = 3;
-/// How deep a hollow in the ground can be (studs) for the water gathering
+/// How deep a hollow in the ground can be (units) for the water gathering
 /// in it ([`hollow_depths`]), how many cells round a cell the ground it lies
 /// in is averaged over, and how far a cell may stand over the lowest
 /// within two cells and still be ground (higher, it's something standing
@@ -72,16 +72,16 @@ const HOLLOW_MOST: f32 = 1.0;
 const HOLLOW_REACH: i32 = 5;
 const HOLLOW_GROUND_STEP: f32 = 0.75;
 /// Spindrift: lying snow the wind picks up and runs along the ground. The
-/// most streaks of it at once; the wind (level, studs a second) from which
+/// most streaks of it at once; the wind (level, units a second) from which
 /// it starts and by which there's all of it; and how high over the snow
-/// the highest run, in studs.
+/// the highest run, in units.
 const MOST_SPINDRIFT: usize = 2600;
 const SPINDRIFT_WIND: (f32, f32) = (2.0, 13.0);
 const SPINDRIFT_HEIGHT: f32 = 0.55;
-/// A snowflake's picture is this many studs across (the clump in it about
+/// A snowflake's picture is this many units across (the clump in it about
 /// a third of that), times 0.6 to 1.8: most are small, a few are clumps.
 const FLAKE_SIZE: f32 = 0.2;
-/// Nearer the camera than this many studs a flake is out of focus: up to
+/// Nearer the camera than this many units a flake is out of focus: up to
 /// this many times as wide right at the lens, and as much fainter as it
 /// is wider, so the nearest drift past as soft blurs and not as discs.
 const FLAKE_BLUR: (f32, f32) = (14.0, 2.6);
@@ -94,47 +94,47 @@ const WEATHER_LIGHT: f32 = 0.75;
 /// Side length of the sky-visibility / surface-mask / footprint grid around the
 /// camera, in cells.
 const FIELD_SIZE: usize = WEATHER_FIELD_SIZE as usize;
-/// World studs per weather field cell.
+/// World units per weather field cell.
 const FIELD_CELL_SIZE: f32 = 1.0;
 /// Sentinel `roof_y` meaning open sky (no solid blocker above).
 const OPEN_SKY_Y: f32 = -1.0e9;
 /// Maximum top-down sky-visibility rays cast per frame.
 const ROOF_RAYS_PER_FRAME: usize = 512;
-/// How high above the camera sky-visibility rays start, in studs.
+/// How high above the camera sky-visibility rays start, in units.
 const SKY_RAY_HEIGHT: f32 = 128.0;
-/// How far below the camera sky-visibility rays reach, in studs.
+/// How far below the camera sky-visibility rays reach, in units.
 const SKY_RAY_DEPTH: f32 = 64.0;
 /// How many raindrops a second splash on what's under them at Intensity 1,
-/// within [`SPLASH_REACH`] studs in front of the camera, and the most that
+/// within [`SPLASH_REACH`] units in front of the camera, and the most that
 /// land in one update (each is a ray against the world's solid surfaces).
 const SPLASHES_A_SECOND: f32 = 900.0;
 const SPLASHES_AN_UPDATE: usize = 64;
 const SPLASH_REACH: f32 = 34.0;
 /// How long a splash lasts, in seconds, and how wide its crown of spray
-/// gets, in studs (each ±30%).
+/// gets, in units (each ±30%).
 const SPLASH_LIFE: f32 = 0.16;
 const SPLASH_SIZE: f32 = 0.24;
 /// Rain runs off the edges of roofs and ledges: where the ground under the
-/// sky drops by more than this many studs from one field cell to the next,
+/// sky drops by more than this many units from one field cell to the next,
 /// drips fall from the higher one's edge.
 const DRIP_LEDGE: f32 = 1.5;
-/// How many drips a second fall from each stud of such an edge at Intensity
+/// How many drips a second fall from each unit of such an edge at Intensity
 /// 1, the most that start in one update, and the most falling at once.
 const DRIPS_A_SECOND: f32 = 7.0;
-/// How many drips a second fall from the leaves over each stud of ground
+/// How many drips a second fall from the leaves over each unit of ground
 /// under a whole canopy at Intensity 1: big drops gathered on the leaves,
 /// falling from inside the crown.
 const CANOPY_DRIPS_A_SECOND: f32 = 1.2;
 const DRIPS_AN_UPDATE: usize = 48;
 const MOST_DRIPS: usize = 900;
-/// How fast a drip gains speed, in studs a second each second (gravity on
-/// a 0.35 m stud), and how long its streak is at most, in studs.
+/// How fast a drip gains speed, in units a second each second (gravity on
+/// a 0.35 m unit), and how long its streak is at most, in units.
 const DRIP_GRAVITY: f32 = 28.0;
 const DRIP_LENGTH: f32 = 0.7;
 /// The most things in the snow whose sky-visibility rays are cast again
 /// past them in one update (a query each).
 const PASSERS_AN_UPDATE: usize = 4;
-/// How far over the ground (studs) what's above it starts to shelter it, and
+/// How far over the ground (units) what's above it starts to shelter it, and
 /// from where it shelters it wholly: lighting.wgsl's `SHELTER_LOW`.
 const SHELTER_LOW: (f32, f32) = (2.5, 4.5);
 /// A plant's crown is no roof: rain and snow fall partly through it. A
@@ -152,15 +152,15 @@ const CANOPY_DROPS: f32 = 0.6;
 /// below the 0.5 the shaders read as painted. Matches lighting.wgsl's
 /// `CANOPY_CODE`.
 const CANOPY_CODE: f32 = 0.45;
-/// How many cells (studs) each way a crown's canopy is softened over in the
+/// How many cells (units) each way a crown's canopy is softened over in the
 /// field, so the ground under a tree shades off into the open round it
-/// rather than stopping at the crown's 1-stud cells.
+/// rather than stopping at the crown's 1-unit cells.
 const CANOPY_SPREAD: i32 = 2;
 /// How high a plant's trunk stands over the ground for the snow drifting
-/// against it ([`bank_heights`]), in studs.
+/// against it ([`bank_heights`]), in units.
 const TRUNK_STANDS: f32 = 3.0;
 
-/// Manual interior/exterior surface override painted on a 1-stud world XZ cell.
+/// Manual interior/exterior surface override painted on a 1-unit world XZ cell.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SurfaceMaskKind {
     /// Forces the cell to stay dry and snow-free and blocks precipitation.
@@ -223,7 +223,7 @@ pub fn format_surface_mask(mask: &BTreeMap<(i32, i32), SurfaceMaskKind>) -> Stri
 }
 
 /// Paints (or erases when `kind` is `None`) all integer XZ cells within
-/// `radius` studs of `(world_x, world_z)`. Returns `true` if the mask changed.
+/// `radius` units of `(world_x, world_z)`. Returns `true` if the mask changed.
 pub fn paint_surface_mask(
     mask: &mut BTreeMap<(i32, i32), SurfaceMaskKind>,
     world_x: f32,
@@ -273,7 +273,7 @@ struct Target {
     /// much as what's falling.
     wetness: f32,
     cover: f32,
-    /// Snow layer thickness in studs (0..2).
+    /// Snow layer thickness in units (0..2).
     snow_thickness: f32,
     /// How often lightning flashes (0 to 1).
     lightning: f32,
@@ -424,7 +424,7 @@ struct Splash {
     /// Seconds since it landed, and how long it lasts.
     age: f32,
     life: f32,
-    /// How wide its crown gets, in studs.
+    /// How wide its crown gets, in units.
     size: f32,
 }
 
@@ -432,7 +432,7 @@ struct Splash {
 #[derive(Clone, Copy, Debug)]
 struct Drip {
     position: Vec3,
-    /// How fast it falls now, in studs a second.
+    /// How fast it falls now, in units a second.
     speed: f32,
     /// The height of what it lands on.
     floor: f32,
@@ -1586,7 +1586,7 @@ struct Look {
     color: [f32; 3],
     opacity: f32,
     texture: Arc<dyn TextureSource>,
-    /// Where it starts to show and where it's fully shown, in studs from
+    /// Where it starts to show and where it's fully shown, in units from
     /// the camera.
     near: (f32, f32),
     /// Whether its picture is a streak, laid along its fall.
@@ -1617,7 +1617,7 @@ fn spread(canopy: &[f32]) -> Vec<f32> {
 }
 
 /// A field cell's channel 3: how high the snow banks there (`bank`, 0 to
-/// [`BANK_MOST`], in 64ths of a stud) and how deep a hollow in the ground
+/// [`BANK_MOST`], in 64ths of a unit) and how deep a hollow in the ground
 /// it lies in (`hollow`, 0 to [`HOLLOW_MOST`], in 63 steps), as one `f32`
 /// (`bank + 256 × hollow`, whole numbers well inside an `f32`'s exact
 /// range). The prints add the way a boot's tread runs in 16384s over it
@@ -1630,7 +1630,7 @@ fn pack_ground(bank: f32, hollow: f32) -> f32 {
 }
 
 /// How deep each cell of a field of roof heights (`FIELD_SIZE` a side,
-/// [`OPEN_SKY_Y`] for none) lies under the ground around it, in studs and
+/// [`OPEN_SKY_Y`] for none) lies under the ground around it, in units and
 /// at most [`HOLLOW_MOST`]: the average height of the ground within
 /// [`HOLLOW_REACH`] cells less its own, where water gathers in the rain.
 /// Only the ground counts, not the tops of what stands on it (a cell more
@@ -1695,7 +1695,7 @@ fn hollow_depths(roof_y: &[f32]) -> Vec<f32> {
 }
 
 /// How far what stands in each cell of a field of roof heights (`FIELD_SIZE`
-/// a side, [`OPEN_SKY_Y`] for none) rises over the ground round it, in studs
+/// a side, [`OPEN_SKY_Y`] for none) rises over the ground round it, in units
 /// and at most [`BANK_MOST`], spread a couple of cells outward: where the
 /// ground's snow drifts against it (lighting.wgsl's `SNOW_BANK`). The ground
 /// round a cell is the lowest height within [`BANK_REACH`] cells of it, so
@@ -1720,12 +1720,12 @@ fn bank_heights(roof_y: &[f32]) -> Vec<f32> {
                     }
                 }
             }
-            // A step under a quarter of a stud is the ground's own slope.
+            // A step under a quarter of a unit is the ground's own slope.
             rise[(z * side + x) as usize] = (here - ground - 0.25).clamp(0.0, BANK_MOST);
         }
     }
     // Spread: each cell takes its neighbours' rise, falling off with the
-    // distance, so the drift climbs over a couple of studs.
+    // distance, so the drift climbs over a couple of units.
     let mut bank = vec![0.0f32; roof_y.len()];
     for z in 0..side {
         for x in 0..side {
@@ -2149,8 +2149,8 @@ mod tests {
         let mut random = Random::default();
         let mut state = WeatherState::default();
         state.note_camera(view(Vec3::new(0.0, 5.0, 0.0)));
-        // Level ground at y = 0 with a bowl 0.6 studs deep round (-10, 0),
-        // and a wall 5 studs high at x = 12 to 14.
+        // Level ground at y = 0 with a bowl 0.6 units deep round (-10, 0),
+        // and a wall 5 units high at x = 12 to 14.
         let mut ground = |_skip: Option<InstanceId>, paths: &[(Vector3, Vector3)]| {
             paths
                 .iter()
@@ -2344,7 +2344,7 @@ mod tests {
         assert!(streaks(&world).is_empty());
     }
 
-    /// A WeatherVolume in the Workspace, `size` studs around `at`.
+    /// A WeatherVolume in the Workspace, `size` units around `at`.
     fn weather_volume(world: &mut World, at: [f32; 3], size: [f32; 3]) -> InstanceId {
         let volume = world.create(ClassName::WeatherVolume).unwrap();
         world.set_parent(volume, Some(world.workspace())).unwrap();
@@ -2478,9 +2478,9 @@ mod tests {
             }
             state
         };
-        // West of x = 0 a volume that keeps the rain out, 20 studs high
+        // West of x = 0 a volume that keeps the rain out, 20 units high
         // from the ground. The rain thins out across its faces, over its
-        // BlendDistance (1 stud), half outside them and half inside.
+        // BlendDistance (1 unit), half outside them and half inside.
         let dry = weather_volume(&mut world, [-20.0, 10.0, 0.0], [40.0, 20.0, 80.0]);
         let in_the_dry = |p: Vec3| p.x < -0.5 && (0.5..19.5).contains(&p.y);
 
@@ -2524,7 +2524,7 @@ mod tests {
         };
         let shed = weather_volume(&mut world, [14.0, 5.0, 0.0], [20.0, 10.0, 80.0]);
         set(&mut world, shed, "Precipitation", Value::Bool(true));
-        // (Its faces, blended over a stud, half outside them, count.)
+        // (Its faces, blended over a unit, half outside them, count.)
         let in_the_shed = |p: Vec3| p.x > 3.5 && p.x < 24.5 && (-0.5..10.5).contains(&p.y);
         let state = rain_in(&world, &mut roof, &mut random);
         assert!(state.is_drop_occluded(Vec3::new(0.0, 3.0, 0.0)));

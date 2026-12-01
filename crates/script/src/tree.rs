@@ -111,7 +111,7 @@ fn check_wait(
     timeout: &Value,
 ) -> Result<Option<LuaInstance>, String> {
     let instance = mlua::FromLua::from_lua(instance.clone(), lua).map_err(|_: mlua::Error| {
-        "WaitForChild is a method: call it with a colon, such as workspace:WaitForChild(\"Door\")"
+        "WaitForChild is a method: call it with a colon, such as world:WaitForChild(\"Door\")"
             .to_owned()
     })?;
     let LuaInstance(id) = instance;
@@ -164,7 +164,7 @@ pub fn add_methods<M: UserDataMethods<LuaInstance>>(methods: &mut M) {
         Ok(first(
             &world,
             instance.children().iter().copied(),
-            |found| found.as_str() == class,
+            |found| found.is_named(&class),
         ))
     });
     methods.add_method(
@@ -190,7 +190,7 @@ pub fn add_methods<M: UserDataMethods<LuaInstance>>(methods: &mut M) {
     methods.add_method("FindFirstAncestorOfClass", |lua, this, class: String| {
         let world = world(lua)?;
         let found = ancestors(&world, this.0)?;
-        Ok(first(&world, found, |found| found.as_str() == class))
+        Ok(first(&world, found, |found| found.is_named(&class)))
     });
     methods.add_method("FindFirstAncestorWhichIsA", |lua, this, class: String| {
         let world = world(lua)?;

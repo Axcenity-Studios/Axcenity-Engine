@@ -117,7 +117,7 @@ fn extrude_keeps_a_cube_and_a_cylinder_closed_in_every_mode() {
     assert_closed(&out, "cube extruded");
     assert_eq!((out.vertex_count(), out.face_count()), (12, 10));
     assert!((volume(&out) - 12.0).abs() < 1e-4);
-    // The pushed-out face is still picked, a stud higher.
+    // The pushed-out face is still picked, a unit higher.
     let [top] = picked.faces.iter().copied().collect::<Vec<_>>()[..] else {
         panic!("one face picked");
     };

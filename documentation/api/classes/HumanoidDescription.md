@@ -81,7 +81,7 @@ HumanoidDescription:SetMaterialValue(slot: string, name: string, value: number |
 Sets the value `name` of the base model's material `slot` (`Skin`, `Iris`, `Brow`, ...): a number such as the skin's `melanin`, or a Color3 such as its `tint`. Values change the material as it was made, they don't replace its maps, and the neutral value changes nothing. An error for a material the base model hasn't, a value its shading model hasn't, the wrong kind of value, or a number outside the value's range.
 
 ```lua
-local humanoid = workspace.Hero.Humanoid
+local humanoid = world.Hero.Humanoid
 local description = humanoid:GetAppliedDescription() or Instance.new("HumanoidDescription")
 description:SetMaterialValue("Skin", "melanin", 0.4)
 description:SetMaterialValue("Iris", "iris_tint", Color3.fromRGB(90, 122, 154))

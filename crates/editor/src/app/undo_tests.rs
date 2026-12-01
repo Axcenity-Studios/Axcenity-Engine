@@ -79,12 +79,12 @@ fn each_gizmo_drag_is_one_undo_step() {
         property(&app, pad, "Orientation"),
     );
 
-    // Move 5 studs right in 5 frames.
+    // Move 5 units right in 5 frames.
     let steps: Vec<(f32, f32)> = (0..=5).map(|x| (x as f32, 0.25)).collect();
     drag(&mut app, pad, Handle::Move(Axis::X), &rays_along_z(&steps));
     assert_eq!(property(&app, pad, "Position"), vector(5.0, 0.25, 0.0));
     assert_eq!(app.history.undo_label(), Some("Move Pad"));
-    // Pull the top face up 2 studs.
+    // Pull the top face up 2 units.
     let steps = [(5.0, 0.5), (5.0, 1.5), (5.0, 2.5)];
     drag(
         &mut app,
@@ -125,7 +125,7 @@ fn dragging_a_part_onto_another_stacks_it_in_one_undo_step() {
     let mut app = EditorApp::new(Some(&example("touched")));
     let ball = part(&app, "Ball");
     let start = property(&app, ball, "Position");
-    // Grab the ball (2 studs across, at (0, 10, 0)) on top, then drag it
+    // Grab the ball (2 units across, at (0, 10, 0)) on top, then drag it
     // across the floor and onto the pad (8×0.5×8 at (0, 0.25, 0)).
     let grabbed = Vec3::new(0.0, 11.0, 0.0);
     let mut place = PlaceDrag::start(&app.world, ball, grabbed).unwrap();

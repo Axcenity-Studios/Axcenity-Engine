@@ -20,7 +20,7 @@ const SELECTED_BONE_COLOR: egui::Color32 = egui::Color32::from_rgb(255, 230, 120
 const PATH_COLOR: egui::Color32 = egui::Color32::from_rgb(90, 200, 255);
 /// The matched frame's path (MM5), drawn against the predicted one.
 const MATCHED_COLOR: egui::Color32 = egui::Color32::from_rgb(140, 235, 120);
-/// How long a predicted path's facing ticks are, in studs.
+/// How long a predicted path's facing ticks are, in units.
 const FACING_TICK: f32 = 0.6;
 /// Skeletons farther than this from the camera aren't drawn.
 const SKELETON_DISTANCE: f32 = 250.0;
