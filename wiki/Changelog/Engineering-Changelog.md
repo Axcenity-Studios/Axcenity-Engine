@@ -36,6 +36,8 @@ Architecture-level changes, newest first. Not every commit: the ones that change
 - **Editor start screens**: Animation, Material, Sequencer, Model Studio, Behavior Tree, Dialogue, Data Table, Effect and Character Studio show what they can open (found in the place and project), what was edited there lately and New buttons while nothing is open; the UI Designer reopens the ScreenGui designed last (kit `opener.rs`, `app/openers.rs`; `docs/editor/shell.md`).
 - **SCSS-style nesting in stylesheets, and the UI Designer's CSS stays out of the way**: `parse_stylesheet` reads nested rules (`&:hover`, `&::thumb`, descendants) as the flat rules they stand for, and states and parts the designer writes go nested in the element's `#Id` rule, as s&box writes them. A stylesheet tab opened by an edit now stays behind the tab in front (`Layout::sync_scripts`), so picking a look or changing a style no longer pops the CSS over the designer; the toolbar's **CSS** button and Ctrl+Shift+C show it (`docs/ui.md`).
 
+- **Rain that stands in the ground's hollows**: the weather field carries how deep each cell's ground lies below its surroundings (`hollow_depths`, packed with the snow bank), so on terrain puddles fill real hollows from the deepest, murky with silt, rough in patches and strewn with bits of leaf, with mud round them, and soaked ground is no longer one sheet of glass; rain runs down trunks under crowns (`stemflow`); the Storm preset's clouds are darker (`docs/rendering/weather.md`).
+
 ## 2026-11-29
 
 - **Specular occlusion and specular anti-aliasing** (realism pass RP3): Lagarde's specular occlusion in place of multiplying reflections by AO; roughness widened by the normals' spread (Kaplanyan, Toksvig) (`docs/rendering/reflections.md`).

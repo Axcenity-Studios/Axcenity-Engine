@@ -495,11 +495,13 @@ pub fn built_in(name: &str) -> Option<EnvironmentPreset> {
             wind: [8.0, 0.0, 3.0],
             saturation: -0.15,
         },
+        // A storm's light is low: the sky's clouds are dark and the
+        // exposure is lowered too, but less than the dusk it once gave.
         "Storm" => Look {
             clock: 15.0,
-            exposure: 1.0,
+            exposure: 0.8,
             air: (0.6, 1.0),
-            clouds: (0.85, 0.55, [0.5, 0.52, 0.58], 45.0),
+            clouds: (0.85, 0.55, [0.36, 0.38, 0.43], 45.0),
             falling: ("Rain", 0.9),
             wetness: 0.9,
             snow_cover: 0.0,
