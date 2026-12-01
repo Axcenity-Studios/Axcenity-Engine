@@ -32,7 +32,7 @@ pub const SPEC: ToolSpec = ToolSpec {
         ID,
         IDS,
         Param::optional("path", Kind::String, "place: the .prefab.json"),
-        Param::optional("parent", Kind::String, "place: default Workspace"),
+        Param::optional("parent", Kind::String, "place: default World"),
         Param::optional("position", Kind::Vector3, "place: centre"),
         CONFIRM,
     ],
@@ -74,7 +74,7 @@ pub fn call(host: &mut Host, args: &Args) -> Outcome {
                     Code::BadValue,
                     format!("{} can't be in a prefab", label(world, wrong)),
                 )
-                .with_fix("parts, Models and Folders in the Workspace can"));
+                .with_fix("parts, Models and Folders in the World can"));
             }
             checkpoint(host, &folder);
             let selection = std::mem::replace(&mut host.app.selection, ids.clone());

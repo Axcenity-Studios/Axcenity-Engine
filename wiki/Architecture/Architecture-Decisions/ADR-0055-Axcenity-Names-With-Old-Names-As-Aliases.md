@@ -48,3 +48,7 @@ Rename the distinctive names to Axcenity's own (the table in `docs/research/nami
 ## Implementation references
 
 - `docs/research/naming.md` (the names, the migration and the pull-request order)
+- `crates/core/src/renames.rs`: every old name and its name now (classes, services, globals, value types, members, `RunService` events), which the script runtime, world and save readers and CSS selectors look up
+- `crates/core/src/renames/lua.rs`, `crates/project/src/update_scripts.rs`, `crates/editor/src/app/update_scripts.rs`: **Edit ▸ Update Scripts…**, which rewrites a project's Lua and block scripts to the names now
+- Blocks and UI Event Graphs write the names now (`crates/blocks-runtime/src/translate.rs`, `ui_graph.rs`); old-name Lua opens in the Blocks view as code blocks
+- Samples, templates, the Learn and reference pages (`documentation/`) and the guides use the names now; `documentation/reference/scripting.md` ("Older names") lists the old ones for game makers

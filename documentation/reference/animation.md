@@ -31,8 +31,8 @@ One clip format animates skeletons and properties alike. Each frame, every **Ani
 `Animator:LoadAnimation()` returns an **AnimationTrack** that plays a clip over the state machine, as in many familiar APIs: `AnimationTrack:Play()`, `AnimationTrack:Stop()`, `AnimationTrack:AdjustSpeed()` and `AnimationTrack:AdjustWeight()`, with fade times. The latest started wins where tracks overlap. `AnimationTrack.Stopped` and `AnimationTrack:GetMarkerReachedSignal()` report progress.
 
 ```lua
-local animator = workspace.Hero.Animator
-local wave = animator:LoadAnimation(workspace.Hero.Wave)
+local animator = world.Hero.Animator
+local wave = animator:LoadAnimation(world.Hero.Wave)
 wave:Play(0.2)
 wave.Stopped:Connect(function()
 	print("Done waving")
@@ -45,7 +45,7 @@ An **Animation** Instance plays a property clip on its parent: a door's Position
 
 ## Environment presets
 
-A preset holds values of Lighting, the Atmosphere, Clouds, Weather and ColorCorrectionEffect in it, and the Workspace's GlobalWind. A value it leaves out isn't changed.
+A preset holds values of Lighting, the Atmosphere, Clouds, Weather and ColorCorrectionEffect in it, and the World's GlobalWind. A value it leaves out isn't changed.
 
 | Preset | ClockTime | Clouds' Cover | What falls | Wetness | SnowCover | GlobalWind |
 |---|---|---|---|---|---|---|
