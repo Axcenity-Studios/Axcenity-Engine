@@ -463,7 +463,7 @@ mod tests {
         };
         let places = [
             ("Part", Place::Part),
-            ("Frame", Place::Ui),
+            ("Panel", Place::Ui),
             ("Lighting", Place::Lighting),
             ("StarterPlayer", Place::PlayerScripts),
             ("Workspace", Place::Workspace),

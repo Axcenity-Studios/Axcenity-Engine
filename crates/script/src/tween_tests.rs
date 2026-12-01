@@ -291,11 +291,11 @@ fn colours_and_ui_positions_tween_and_strings_do_not() {
         "{printed:?}"
     );
     assert!(
-        printed[1].contains("Image is not a property of Frame"),
+        printed[1].contains("Image is not a property of Panel"),
         "{printed:?}"
     );
     assert!(
-        printed[2].contains("Frame.Position must be a Span2, not a number"),
+        printed[2].contains("Panel.Position must be a Span2, not a number"),
         "{printed:?}"
     );
     assert!(
