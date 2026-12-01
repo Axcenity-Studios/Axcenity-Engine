@@ -2744,6 +2744,19 @@ impl ScenePipeline {
                 bytemuck::bytes_of(&frame_uniform.lights),
                 bytemuck::cast_slice(&planned_lights.lights),
             ]);
+            // The Path Traced view through the frame's own exposure and
+            // tone mapping, so it's on the lit picture's scale.
+            if let Some(tracer) = debug.path_tracer.as_mut() {
+                let tone_mapping = post_settings.flags[1] > 0.5;
+                tracer.look = [
+                    post_settings.values[2],
+                    if tone_mapping {
+                        post_settings.flags[2]
+                    } else {
+                        -1.0
+                    },
+                ];
+            }
             debug.draw(
                 self,
                 &mut encoder,
