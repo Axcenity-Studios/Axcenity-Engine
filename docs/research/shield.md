@@ -1,6 +1,6 @@
 # Axcenity Shield: audit and security design (Phase 0)
 
-Paul's brief of 2026-12-01 asks for **Axcenity Shield**, a built-in multiplayer security and anti-cheat subsystem, in phases 0 to 11, with a review after each. This file is **Phase 0**: the audit of what the engine has today, the threat model, the trust boundaries of each hosting model, and the proposed design. Nothing is implemented until Paul has reviewed it. The proposed decision is [ADR-0057](../../wiki/Architecture/Architecture-Decisions/ADR-0057-Shield-Is-A-Policy-Layer-Over-The-Existing-Server-Authority.md).
+Paul's brief of 2026-12-01 asks for **Axcenity Shield**, a built-in multiplayer security and anti-cheat subsystem, in phases 0 to 11, with a review after each. This file is **Phase 0**: the audit of what the engine has today, the threat model, the trust boundaries of each hosting model, and the proposed design. **Paul approved it on 2026-12-01** with every recommendation in §9 (Q1: peer-to-peer means the P2P transports under one host; Q2: host migration stays out of Shield; Q3–Q8 as recommended). The decision is [ADR-0057](../../wiki/Architecture/Architecture-Decisions/ADR-0057-Shield-Is-A-Policy-Layer-Over-The-Existing-Server-Authority.md).
 
 Audited at `f48c8b9` (main, 2026-12-01). File references are to that commit.
 
@@ -307,7 +307,7 @@ Nothing in `render`, `physics`, `core`'s data model or the Lua sandbox needs to 
 
 ## 9. Open questions
 
-Each has my recommendation. Q1 and Q2 change what the brief delivers, so they're for Paul.
+Each has my recommendation. Q1 and Q2 change what the brief delivers, so they were Paul's: he approved all eight recommendations on 2026-12-01.
 
 1. **Q1. What does "peer-to-peer" mean for Shield?** (a) The existing P2P transports with one player as host: Shield's peer items become authenticated peers (exists), sequence and replay checks (netcode has them; Shield records failures), and documented limits. (b) A new host-less mode where every device simulates. **Recommend (a)**: (b) is a second networking model, against D1 of the player-hosted plan and the brief's own rule 5, and it can't be made secure without a trusted party.
 2. **Q2. Host migration.** It doesn't exist for games. Building it means moving the server's whole state, including running Scripts, to another device. **Recommend**: out of Shield's scope; Shield's Phase 3 defines what it would need (evidence and bans handed over, a new host re-checked) so it's ready if host migration is built later as its own project.
