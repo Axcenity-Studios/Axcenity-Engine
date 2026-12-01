@@ -1,9 +1,18 @@
-//! The watchdog limit and the debugger's host side: breakpoints, pausing,
+//! The watchdog and memory limits, and the debugger's host side: breakpoints, pausing,
 //! continuing and evaluating in a paused frame (`debugger.rs`).
 
 use crate::*;
 
 impl ScriptRuntime {
+    /// How many bytes each side's scripts may hold at once:
+    /// [`MEMORY_LIMIT`] (1 GiB) unless changed, 0 for no limit. A script
+    /// that needs more gets Luau's "not enough memory" error, which Output
+    /// shows with the script's name; the other scripts carry on.
+    pub fn set_memory_limit(&mut self, bytes: usize) {
+        self.server.set_memory_limit(bytes);
+        self.client.set_memory_limit(bytes);
+    }
+
     /// How long a script may run without pausing before the watchdog stops
     /// it with an error. [`WATCHDOG_LIMIT`] (3 seconds) unless changed;
     /// tests use a shorter one.

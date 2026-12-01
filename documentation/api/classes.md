@@ -95,7 +95,7 @@ Instance classes: everything that can be in the tree.
 | [SplineFollower](classes/SplineFollower.md) | Moves the Part (with the parts welded to it) or the Model it's parented to along its Spline at Speed during Play: moving platforms, trains and gondolas. |
 | [SplineMesh](classes/SplineMesh.md) | Inside a Spline: bends the model MeshId names along the curve, repeated to fill it with no gaps, for roads, pipes, fences and rails. |
 | [SplineScatter](classes/SplineScatter.md) | Inside a Spline: places the models Models names along the curve every Spacing units, or inside a Closed spline at Density, each turned, scaled and moved at random from Seed and stood on the surface below (none where it's steeper than MaxSlope). |
-| [Decal](classes/Decal.md) | Inside a part: a picture (Texture) on one of its faces (Face), tinted by Color3 and faded by Transparency. |
+| [Decal](classes/Decal.md) | Inside a part: a picture (Texture) on one of its faces (Face), tinted by Color and faded by Transparency. |
 | [ProjectedDecal](classes/ProjectedDecal.md) | A box that lays its picture (Texture) onto whatever solid surfaces are inside it, following their shape: bullet holes, puddles, road markings and dirt. |
 | [Terrain](classes/Terrain.md) | A landscape: a heightfield shaped in the editor's Terrain Studio, drawn with its TerrainLayers and colliding as its ground. |
 | [TerrainLayer](classes/TerrainLayer.md) | Inside a Terrain: one material it's painted with (a tint, texture maps and tiling), and an optional rule that lays it down by height and slope. |
@@ -137,14 +137,14 @@ Instance classes: everything that can be in the tree.
 | [VectorForce](classes/VectorForce.md) | Pushes Attachment0's part with a constant Force every physics step, at Attachment0 or (ApplyAtCenterOfMass) its center of mass. |
 | [Torque](classes/Torque.md) | Turns Attachment0's part with a constant Torque every physics step. |
 | [AlignPosition](classes/AlignPosition.md) | Moves Attachment0's part so Attachment0 reaches Attachment1 (TwoAttachment Mode) or Position (OneAttachment), smoothly, closing most of the gap in about 1/Responsiveness seconds, with at most MaxForce and MaxVelocity. |
-| [AlignOrientation](classes/AlignOrientation.md) | Turns Attachment0's part so Attachment0 faces the way Attachment1 does (TwoAttachment Mode) or CFrame's rotation (OneAttachment), smoothly, in about 1/Responsiveness seconds, with at most MaxTorque and MaxAngularVelocity. |
+| [AlignOrientation](classes/AlignOrientation.md) | Turns Attachment0's part so Attachment0 faces the way Attachment1 does (TwoAttachment Mode) or Transform's rotation (OneAttachment), smoothly, in about 1/Responsiveness seconds, with at most MaxTorque and MaxAngularVelocity. |
 | [IntValue](classes/IntValue.md) | Holds one whole number in Value (other numbers are rounded). |
 | [NumberValue](classes/NumberValue.md) | Holds one number in Value. |
 | [StringValue](classes/StringValue.md) | Holds one string in Value. |
 | [BoolValue](classes/BoolValue.md) | Holds one boolean in Value. |
 | [Vector3Value](classes/Vector3Value.md) | Holds one Vector3 in Value. |
-| [Color3Value](classes/Color3Value.md) | Holds one Color3 in Value. |
-| [CFrameValue](classes/CFrameValue.md) | Holds one CFrame in Value. |
+| [ColorValue](classes/ColorValue.md) | Holds one Color in Value. |
+| [TransformValue](classes/TransformValue.md) | Holds one Transform in Value. |
 | [ObjectValue](classes/ObjectValue.md) | Points at another Instance in Value, or nil. |
 | [DataLayerService](classes/DataLayerService.md) | The service that holds the project's DataLayers (roadmap R16). |
 | [DataLayer](classes/DataLayer.md) | A data layer (roadmap R16): the Instances tagged with its Name (TagService), wherever they are in the tree. |
