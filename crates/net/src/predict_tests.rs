@@ -155,6 +155,35 @@ fn a_server_moved_character_moves_at_once_and_ends_where_the_server_has_it() {
 }
 
 #[test]
+fn moves_numbered_round_past_u32_max_are_taken_in_order() {
+    let (mut server, mut players) = game_with(server_arena, 1, conditions(50, 0, 0.0));
+    let me = players[0].scripts.local_player().unwrap();
+    let start = players[0].character_at(me).expect("a character");
+    // Counting on as a long game would (each jump less than half the
+    // numbers, so it's ahead), to a little before the numbers count round:
+    // they pass 0 while walking.
+    players[0].network.number_moves_from(1 << 31);
+    frames(&mut server, &mut players, 20, &[]);
+    players[0].network.number_moves_from(u32::MAX - 60);
+    frames(&mut server, &mut players, 20, &[]);
+    players[0].network.reset_prediction();
+    walk_about(&mut server, &mut players, 1);
+    let device = players[0].character_at(me).unwrap();
+    let authority = server.character_at(me).unwrap();
+    assert!(
+        gap(device, start) > 20.0,
+        "it walked: {start:?} to {device:?}"
+    );
+    assert!(
+        gap(device, authority) < 0.05,
+        "device {device:?}, server {authority:?}"
+    );
+    let stats = players[0].network.prediction();
+    assert!(stats.moves > 100, "{stats:?}");
+    assert_eq!(stats.corrections, 0, "{stats:?}");
+}
+
+#[test]
 fn with_jitter_and_loss_the_prediction_still_lands_where_the_server_has_it() {
     for (latency, jitter, loss) in [(100, 20, 0.05), (200, 40, 0.1)] {
         let (mut server, mut players) =
