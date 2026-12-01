@@ -1271,6 +1271,26 @@ mod sun_shadows {
         let kept = renderer.stats().ray_tracing;
         assert_eq!(kept.groups_built, 0, "{kept:?}");
         assert!(!kept.rebuilt, "{kept:?}");
+        // Its BLAS is compacted a few frames on (unless
+        // `AXCENITY_NO_BLAS_COMPACTION` is set): rays find exactly the same.
+        let before = renderer.read_pixels();
+        for _ in 0..8 {
+            renderer.render(&list).unwrap();
+            let now = renderer.stats().ray_tracing;
+            if now.groups_compacted == now.groups {
+                break;
+            }
+        }
+        if crate::renderer::ray_tracing::compaction_on() {
+            let compacted = renderer.stats().ray_tracing;
+            assert_eq!(
+                compacted.groups_compacted, compacted.groups,
+                "{compacted:?}"
+            );
+        }
+        renderer.render(&list).unwrap();
+        assert!(!renderer.stats().ray_tracing.rebuilt);
+        assert_eq!(renderer.read_pixels(), before);
         // One moves a little: its group is built again.
         list.items[5].transform = Mat4::from_translation(Vec3::new(4.5, 12.0, -6.0));
         renderer.render(&list).unwrap();
