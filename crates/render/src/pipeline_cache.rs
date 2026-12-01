@@ -89,30 +89,21 @@ pub struct CacheStats {
 /// platform's cache folder (`%LOCALAPPDATA%\Axcenity\Cache\Pipelines` on
 /// Windows, `~/Library/Caches/Axcenity/Pipelines` on macOS,
 /// `$XDG_CACHE_HOME/axcenity/pipelines` or `~/.cache/axcenity/pipelines`
-/// on Linux). `None` when [`ENV`] is `off` or nothing says where.
+/// on Linux; the cache folder is `axcenity_platform`'s, which an Android or
+/// iOS host sets). `None` when [`ENV`] is `off` or nothing says where.
 pub fn folder() -> Option<PathBuf> {
-    folder_with(|name| std::env::var_os(name))
+    folder_with(std::env::var_os(ENV), axcenity_platform::cache_folder)
 }
 
-fn folder_with(var: impl Fn(&str) -> Option<std::ffi::OsString>) -> Option<PathBuf> {
-    let set = |name: &str| {
-        var(name)
-            .filter(|value| !value.is_empty())
-            .map(PathBuf::from)
-    };
-    if let Some(dir) = set(ENV) {
-        return (dir.as_os_str() != "off").then_some(dir);
+/// [`folder`], from [`ENV`]'s value and the platform's cache folder.
+fn folder_with(
+    env: Option<std::ffi::OsString>,
+    cache_folder: impl FnOnce() -> Option<PathBuf>,
+) -> Option<PathBuf> {
+    if let Some(dir) = env.filter(|value| !value.is_empty()) {
+        return (dir != "off").then(|| PathBuf::from(dir));
     }
-    if cfg!(windows) {
-        set("LOCALAPPDATA").map(|dir| dir.join("Axcenity").join("Cache").join("Pipelines"))
-    } else if cfg!(target_os = "macos") {
-        set("HOME").map(|home| home.join("Library/Caches/Axcenity/Pipelines"))
-    } else {
-        set("XDG_CACHE_HOME")
-            .filter(|dir| dir.is_absolute())
-            .map(|dir| dir.join("axcenity").join("pipelines"))
-            .or_else(|| set("HOME").map(|home| home.join(".cache/axcenity/pipelines")))
-    }
+    Some(cache_folder()?.join(axcenity_platform::folder_name("Pipelines")))
 }
 
 /// Who wrote a cache: a file whose identity differs is started again.
