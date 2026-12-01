@@ -51,19 +51,19 @@
   <dt>Terrain</dt><dd>A <strong>heightmap</strong> landscape: a grid of heights, smooth hills and valleys. Parts and characters stand and roll on it like any ground. One surface, so it can't overhang (see <a href="#caves-and-cliffs">Caves and cliffs</a>).</dd>
   <dt>Layer</dt><dd>A material painted on the ground (grass, rock, sand), with its own textures and a rule for where it shows.</dd>
   <dt>Biome</dt><dd>An area such as a forest or a meadow, with its own ground layer and its own planting rules.</dd>
-  <dt>Scatter rule</dt><dd>A rule that plants things for you everywhere its conditions hold: "pines on slopes under 25°, between heights 10 and 80, at least 6 studs apart".</dd>
+  <dt>Scatter rule</dt><dd>A rule that plants things for you everywhere its conditions hold: "pines on slopes under 25°, between heights 10 and 80, at least 6 units apart".</dd>
   <dt>Foliage</dt><dd>Plants, props and models painted onto the terrain by hand with the Scatter pane.</dd>
 </dl>
 
 <h2 id="open-the-terrain-studio">Open the Terrain Studio<a class="doc-anchor" href="#open-the-terrain-studio" aria-label="Link to this section">#</a></h2>
 <ol class="guide-steps">
   <li>On the ribbon's <strong>World</strong> tab, press <strong>Terrain</strong> in the Terrain group. The Terrain Studio panel opens. With no terrain yet, pick its size and press <strong>Create terrain</strong>.
-    <figure class="doc-figure guide-step"><a href="images/terrain/steps/terrain-group.webp"><img src="images/terrain/steps/terrain-group.webp" alt="The World tab and its Terrain button, circled and numbered." width="944" height="531" loading="lazy"></a></figure>
+    <figure class="doc-figure guide-step"><a href="images/terrain/steps/terrain-group.webp"><img src="images/terrain/steps/terrain-group.webp" alt="The World tab and its Terrain button, circled and numbered." width="941" height="529" loading="lazy"></a></figure>
   
     <figure class="doc-figure guide-step"><a href="images/terrain/steps/create.webp"><img src="images/terrain/steps/create.webp" alt="The Terrain Studio&#x27;s No terrain yet page with Create terrain circled." width="880" height="495" loading="lazy"></a></figure>
   </li>
   <li>The panel has three tabs: <strong>Sculpt</strong> (shaping brushes), <strong>Materials</strong> (painting, layers, biomes, scatter rules) and <strong>Terrain</strong> (generate, erode, masks, water, resolution).
-    <figure class="doc-figure guide-step"><a href="images/terrain/steps/tabs.webp"><img src="images/terrain/steps/tabs.webp" alt="The Sculpt, Materials and Terrain tabs, circled and numbered." width="880" height="495" loading="lazy"></a></figure>
+    <figure class="doc-figure guide-step"><a href="images/terrain/steps/tabs.webp"><img src="images/terrain/steps/tabs.webp" alt="The Sculpt, Materials and Terrain tabs, circled and numbered." width="880" height="494" loading="lazy"></a></figure>
   </li>
   <li>Pick a tool by its key, the ribbon's <strong>Brush ▾</strong> menu, or the panel. With a brush picked, the left mouse button paints in the Scene, <kbd>[</kbd> and <kbd>]</kbd> change its size, and <kbd>Esc</kbd> puts it down.</li>
 </ol>
@@ -85,13 +85,13 @@
     <figure class="doc-figure guide-step"><a href="images/terrain/steps/generate-tool.webp"><img src="images/terrain/steps/generate-tool.webp" alt="The Terrain tab and the Generate tool&#x27;s planet icon, circled and numbered." width="880" height="495" loading="lazy"></a></figure>
   </li>
   <li>Under <strong>World Presets</strong>, choose one: Temperate Forest, Alpine, Desert, Tropical Island, Tundra or Meadow. Press <strong>Generate with it</strong>. It runs in the background with a progress bar, then shows as a preview: the terrain isn't changed until you apply it, and <strong>Hold to compare</strong> shows the old one.
-    <figure class="doc-figure guide-step"><a href="images/terrain/steps/presets.webp"><img src="images/terrain/steps/presets.webp" alt="The Temperate Forest preset and Generate with it, circled and numbered." width="880" height="496" loading="lazy"></a></figure>
+    <figure class="doc-figure guide-step"><a href="images/terrain/steps/presets.webp"><img src="images/terrain/steps/presets.webp" alt="The Temperate Forest preset and Generate with it, circled and numbered." width="880" height="494" loading="lazy"></a></figure>
   </li>
   <li>Not right? Change the <strong>Seed</strong> and generate again: each seed is a different landscape, and the same seed always gives the same one.
-    <figure class="doc-figure guide-step"><a href="images/terrain/steps/seed.webp"><img src="images/terrain/steps/seed.webp" alt="The Seed row circled." width="880" height="495" loading="lazy"></a></figure>
+    <figure class="doc-figure guide-step"><a href="images/terrain/steps/seed.webp"><img src="images/terrain/steps/seed.webp" alt="The Seed row circled." width="880" height="496" loading="lazy"></a></figure>
   </li>
   <li>Press <strong>Apply</strong> to keep it. Shape, materials, biomes, scatter rules and water arrive in one undo step.
-    <figure class="doc-figure guide-step"><a href="images/terrain/steps/apply.webp"><img src="images/terrain/steps/apply.webp" alt="The generated terrain shown as a preview, with Apply circled." width="880" height="494" loading="lazy"></a></figure>
+    <figure class="doc-figure guide-step"><a href="images/terrain/steps/apply.webp"><img src="images/terrain/steps/apply.webp" alt="The generated terrain shown as a preview, with Apply circled." width="880" height="495" loading="lazy"></a></figure>
   </li>
 </ol>
 
@@ -127,7 +127,7 @@
 <ul>
   <li><strong>Paint</strong> (<kbd>7</kbd>) paints the picked layer by hand: a path, a patch of dirt.</li>
   <li><strong>Auto Materials</strong> (<kbd>8</kbd>) paints by rules: grass on flat ground, rock on cliffs, snow up high. Faster and more natural than painting a mountain by hand.</li>
-  <li>Open a layer to change its look. <strong>Use texture set</strong> fills every map from a texture in your project; <strong>From Toolbox…</strong> downloads one. See <a href="materials.html#texture-maps-explained-simply">texture maps</a>.</li>
+  <li>Open a layer to change its look. <strong>Use texture set</strong> fills every map from a texture in your project; <strong>From Depot…</strong> downloads one. See <a href="materials.html#texture-maps-explained-simply">texture maps</a>.</li>
   <li>The <strong>Water</strong> brush paints ponds, lakes and rivers at a level of their own. For a sea, turn on the terrain's <strong>Water</strong> and set <strong>WaterLevel</strong>: everything below floods.</li>
 </ul>
 
@@ -162,7 +162,7 @@
   </li>
   <li>Give each a <strong>Weight</strong> (its share of the mix), <strong>Size</strong> range, <strong>Rotation</strong>, <strong>Align to slope</strong> and <strong>Sink</strong>. Untick <strong>Casts shadow</strong> for small grass and weeds (it saves drawing time). Tick <strong>Collide</strong> only for things players should bump into.</li>
   <li>Set the brush's <strong>Size</strong>, <strong>Density</strong> and <strong>Spacing</strong>, press <strong>Paint</strong> and drag. <kbd>Shift</kbd>-drag erases. Each stroke is one undo step.
-    <figure class="doc-figure guide-step"><a href="images/terrain/steps/brush.webp"><img src="images/terrain/steps/brush.webp" alt="The brush&#x27;s Size, Density and Spacing and the Paint button, circled and numbered." width="880" height="495" loading="lazy"></a></figure>
+    <figure class="doc-figure guide-step"><a href="images/terrain/steps/brush.webp"><img src="images/terrain/steps/brush.webp" alt="The brush&#x27;s Size, Density and Spacing and the Paint button, circled and numbered." width="880" height="494" loading="lazy"></a></figure>
   </li>
   <li>Open <strong>Masks</strong> on an item to break up the even spread: <strong>Noise</strong> gathers it into patches, <strong>Slope</strong> and <strong>Height</strong> limit where it goes, <strong>Moisture</strong> sends it into hollows or onto ridges.</li>
 </ol>
@@ -180,7 +180,7 @@
 
 <h2 id="performance-briefly">Performance, briefly<a class="doc-anchor" href="#performance-briefly" aria-label="Link to this section">#</a></h2>
 <ul>
-  <li>Grass draws to about 120 studs from the camera and trees to 800, so big painted forests stay fast.</li>
+  <li>Grass draws to about 120 units from the camera and trees to 800, so big painted forests stay fast.</li>
   <li>Untick shadows on small ground cover, both on painted items and on rules (<strong>Cast Shadow</strong>).</li>
   <li>Use <strong>Collide</strong> only where it matters.</li>
 </ul>

@@ -26,7 +26,7 @@ Seven PRs, in merge order, all testable on the desktop and in the cloud: **B0** 
 
 ## Decisions for Paul
 
-Paul approved AXP1 as proposed on 2026-11-30, with the recommended options for D1 (a), D3 (a), D4 (a), D7 (a) and D9 (a); [ADR-0056](../../../wiki/Architecture/Architecture-Decisions/ADR-0056-The-Player-Is-A-Library-Each-Platform-Hosts.md) records them. D6 (reference hardware) is still open and is needed before AXP2.
+Paul approved AXP1 as proposed on 2026-11-30, with the recommended options for D1 (a), D3 (a), D4 (a), D7 (a) and D9 (a); [ADR-0056](../../../wiki/Architecture/Architecture-Decisions/ADR-0056-The-Player-Is-A-Library-Each-Platform-Hosts.md) records them. Paul named the reference hardware and his owned test devices (D6) on 2026-12-01; see [Reference hardware](#reference-hardware).
 
 | # | Decision | Options | Recommendation |
 |---|---|---|---|
@@ -35,10 +35,29 @@ Paul approved AXP1 as proposed on 2026-11-30, with the recommended options for D
 | D3 | Android activity type | (a) NativeActivity: no Java, no Gradle (Milestone 20's choice); (b) GameActivity: better soft keyboard and input, but needs Gradle and Java | **(a)**; revisit if the JNI keyboard proves poor in AXP2 |
 | D4 | Graphics floor | (a) Vulkan 1.1 on Android (API 29+), Metal on iOS, no GLES; (b) also GLES 3 | **(a)**: skinning, grass and particles need compute and vertex-stage storage buffers; GLES would need a second renderer path |
 | D5 | PC VR graphics API on Windows | (a) Vulkan through OpenXR (one interop path, shared with Quest; but wgpu 30's Vulkan measured 25–75% slower than DirectX 12 on the RX 9070 XT in M12); (b) DirectX 12 interop (keeps the faster backend; a second interop path) | Spike on **(a)**, measure both in AXP4, decide with numbers |
-| D6 | Reference hardware | Which Android phone (a mid-range 2021–2023 Vulkan 1.1 device as Milestone 20 says), iPhone/iPad, PC VR headset and standalone headset does Paul have or want to buy? | Name them before AXP2; benchmarks and criteria use exactly these |
+| D6 | Reference hardware | Which Android phone, iPhone/iPad, PC VR headset and standalone headset to measure on | **Decided 2026-12-01**: the matrix in [Reference hardware](#reference-hardware) |
 | D7 | Building mobile players | (a) local scripts on Paul's PC/Mac only (policy); (b) also `release.yml` jobs (Actions minutes, macOS runners cost most) | **(a)** until AXP7; then a release-only job, told to Paul first |
 | D8 | Luau speed on iOS | Interpreter only (forced by App Store rules) | Accept; `--!native` scripts run interpreted there |
 | D9 | Milestone 20 | (a) AXP supersedes it, its criteria folded into AXP phases; (b) keep both | **(a)**, marked in the plan by AXP1-G |
+
+## Reference hardware
+
+Paul's matrix (D6, 2026-12-01). Benchmarks and acceptance criteria use exactly these devices. The devices Paul owns are where each phase is built and tested from its start. The proposed devices are older, slower ones chosen as the floor: a performance criterion that names the reference device passes only on that device, once it is at hand. No phase claims a result on a device that isn't at hand.
+
+| Platform | Device | Status | Used by |
+|---|---|---|---|
+| Desktop PC | Ryzen 9 9950X3D, RX 9070 XT, 64 GB RAM | Owned | B0 and every desktop check |
+| Android | Google Pixel 10 Pro XL | Owned | AXP2, AXP3: development and first device runs |
+| Android | Samsung Galaxy A52s 5G | Proposed | AXP2, AXP3: the reference phone (performance floor) |
+| iPhone | Apple iPhone 15 Pro Max | Owned | AXP6: development and first device runs |
+| iPhone | Apple iPhone 13 | Proposed | AXP6: the reference iPhone (performance floor) |
+| iPad | Apple iPad 10th generation (2022) | Proposed | AXP6: iPad sizes, safe areas and the iPad floor |
+| PC VR | Meta Quest 3 over Link | Owned | AXP4: development and first headset runs |
+| PC VR | Valve Index | Proposed | AXP4: a second runtime (SteamVR's OpenXR) |
+| Standalone VR | Meta Quest 3 | Owned | AXP5: development and first headset runs |
+| Standalone VR | Meta Quest 2 | Proposed | AXP5: the reference headset (performance floor) |
+
+The MacBook (laptop-mbp-arm64) stays the machine that builds and runs the iOS simulator in AXP6 and gives B0's Mac record.
 
 ## Progress
 
