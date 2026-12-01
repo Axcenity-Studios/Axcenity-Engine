@@ -115,6 +115,9 @@ struct Cycle {
 impl Cycle {
     /// Up to `count` of the `len` numbers from `start` that `wanted` takes,
     /// going round from where it left off, looking at each at most once.
+    /// The grids' own order is the cheapest to trace: neighbouring probes'
+    /// rays share the card's caches, and spreading a frame's probes over the
+    /// grid made software GI slower (`docs/rendering/ray-tracing.md`).
     fn take_where(
         &mut self,
         (start, len): (u32, u32),
