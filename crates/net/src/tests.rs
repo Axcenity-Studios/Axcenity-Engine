@@ -951,3 +951,150 @@ fn a_host_refuses_a_huge_name_and_cleans_the_others() {
         a.players().contains(&"Bob2".to_owned())
     });
 }
+
+// ---- Axcenity Shield Phase 3: hosting requirements -------------------------
+
+fn shield_profile(game: &mut Game, profile: &str) {
+    let text = format!(r#"{{ "format_version": 1, "profile": "{profile}" }}"#);
+    game.network
+        .set_shield_policy(axcenity_shield::Policy::parse(&text).unwrap());
+}
+
+fn join_udp(joiner: &mut Game, port: u16) {
+    joiner.start(
+        "scripts/menu.client.lua",
+        r#"game:GetService("NetworkService").ConnectionFailed:Connect(function(reason)
+            print("failed: " .. reason)
+        end)"#,
+    );
+    joiner
+        .network
+        .join(
+            &mut joiner.world,
+            &mut joiner.scripts,
+            &format!("127.0.0.1:{port}"),
+            None,
+        )
+        .unwrap();
+}
+
+#[test]
+fn under_strict_a_secured_server_takes_a_player_whose_key_proves_them_and_moves_characters() {
+    let mut host = Game::new("1.0");
+    shield_profile(&mut host, "Strict");
+    let port = host.host_udp();
+    assert!(host.network.fingerprint().is_some(), "secured by default");
+    let mut joiner = Game::new("1.0");
+    join_udp(&mut joiner, port);
+    run_until(&mut host, &mut joiner, "the join", |a, b| {
+        a.players().len() == 2 && b.players().len() == 2
+    });
+    // The profile says what it does, and does it.
+    host.output.extend(host.network.take_log());
+    assert!(
+        host.said("Shield's Strict profile: refusing unsecured joins from outside the local network, refusing players whose identity nothing proved, moving players' characters on the server"),
+        "{:?}",
+        host.output
+    );
+    assert!(server_moves_characters(&host.world));
+    // A Script can't turn it back off while the policy requires it.
+    let players = host.world.players();
+    host.world
+        .set_property(
+            players,
+            "CharacterAuthority",
+            Value::String("Client".to_owned()),
+        )
+        .unwrap();
+    host.frame();
+    assert!(server_moves_characters(&host.world));
+    assert!(host.said("CharacterAuthority"), "{:?}", host.output);
+    assert!(host.network.shield().evidence().is_empty());
+}
+
+#[test]
+fn under_strict_an_unproved_player_is_refused_with_why_on_both_sides_and_kept_as_evidence() {
+    let mut host = Game::new("1.0");
+    host.network.set_secure(false);
+    shield_profile(&mut host, "Strict");
+    let port = host.host_udp();
+    let mut joiner = Game::new("1.0");
+    join_udp(&mut joiner, port);
+    run_until(&mut host, &mut joiner, "the refusal", |a, b| {
+        b.said("failed:") && a.said("verified_identity")
+    });
+    assert!(
+        joiner.said("failed: This game only takes players whose identity is proved"),
+        "{:?}",
+        joiner.output
+    );
+    // The host was told up front that this would happen.
+    assert!(
+        host.said("this server isn't secured, so nothing proves who players are and Shield's Strict profile refuses everyone who joins over the network"),
+        "{:?}",
+        host.output
+    );
+    assert_eq!(host.players(), ["Player"]);
+    assert!(!joiner.network.is_joined());
+    let event = host
+        .network
+        .shield()
+        .evidence()
+        .recent()
+        .find(|event| event.rule.name == axcenity_shield::JOIN_UNVERIFIED)
+        .expect("kept as evidence");
+    assert_eq!(event.outcome, axcenity_shield::Outcome::Rejected);
+    assert_eq!(event.player.identity, axcenity_shield::Identity::Unverified);
+    assert_eq!(host.network.flag_count(), 0);
+}
+
+#[test]
+fn under_enhanced_an_unsecured_server_takes_players_on_its_local_network_and_says_so() {
+    let mut host = Game::new("1.0");
+    host.network.set_secure(false);
+    shield_profile(&mut host, "Enhanced");
+    let port = host.host_udp();
+    host.output.extend(host.network.take_log());
+    assert!(
+        host.said("this server isn't secured, so Shield's Enhanced profile lets in only players on its local network"),
+        "{:?}",
+        host.output
+    );
+    let mut joiner = Game::new("1.0");
+    join_udp(&mut joiner, port);
+    run_until(&mut host, &mut joiner, "the join", |a, b| {
+        a.players().len() == 2 && b.players().len() == 2
+    });
+    // Enhanced recommends server-moved characters; it doesn't require them.
+    assert!(!server_moves_characters(&host.world));
+}
+
+#[test]
+fn an_unsecured_connection_is_local_only_from_a_local_address_never_through_the_relay() {
+    use crate::transport::unsecured_link;
+    use axcenity_shield::Link;
+    for local in [
+        "127.0.0.1:5000",
+        "192.168.1.20:5000",
+        "10.0.0.3:5000",
+        "[fe80::1]:5000",
+    ] {
+        assert_eq!(
+            unsecured_link(Some(local.parse().unwrap())),
+            Link::LocalNetwork,
+            "{local}"
+        );
+    }
+    for far in [
+        "8.8.8.8:5000",
+        "[2001:db8::1]:5000",
+        "[fd61:7872::1:2]:5000",
+    ] {
+        assert_eq!(
+            unsecured_link(Some(far.parse().unwrap())),
+            Link::Internet,
+            "{far}"
+        );
+    }
+    assert_eq!(unsecured_link(None), Link::Internet);
+}

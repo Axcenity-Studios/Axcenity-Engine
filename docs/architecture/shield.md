@@ -43,7 +43,7 @@ An optional file at the project's root. Build Game packs it with the game (`proj
 - `profile`: `Basic`, `Standard` (the default), `Enhanced`, `Strict` or `Custom`. The developer's own fields always win over the profile's.
   - **Basic** never kicks for flags. Budgets still drop what's over them, because they keep the server safe.
   - **Standard**: MP3's budgets and 5 flags in 60 s kick.
-  - **Enhanced** and **Strict** keep owned parts out of walls (`movement.owned_part_walls`) and add `requirements` (secure connections; Strict also verified identities and server-moved characters). Phase 1 doesn't enforce requirements yet. A host that loads such a policy says so in its log, so the policy never claims more than it does.
+  - **Enhanced** and **Strict** keep owned parts out of walls (`movement.owned_part_walls`) and add `requirements` (secure connections; Strict also verified identities and server-moved characters). See "Hosting requirements" below. A host that loads such a policy says what it requires in its log.
   - **Custom** is Standard's numbers, marked as the developer's own.
 - `revision`: the developer's own number for this version of the policy. Every event records it.
 - `network.budgets.<kind>`: `bytes`, `remote`, `chat`, `console`, `stream` and `datagram`, each `{ per_second, burst }`. Both must be positive and finite, and `burst` must be at least `per_second`.
@@ -58,7 +58,7 @@ An optional file at the project's root. Build Game packs it with the game (`proj
 - `ledger` (Phase 2c): `currencies.<name>` with `max_gain_per_minute` and `max`, `item_id_attribute`, and `starting_seconds` (0 to 300; default 10). Empty in every profile. See "Currencies and items" below.
 - `enforcement`: `kick_after_flags` (0 never kicks) and `flag_window_seconds` (more than 0, at most a day).
 - `evidence`: `keep_events` (1 to 1,000,000 kept in memory) and `retention_days` (at most 3650).
-- `requirements`: `secure_connections`, `verified_identity`, `server_moved_characters`.
+- `requirements` (Phase 3): `secure_connections`, `verified_identity`, `server_moved_characters`. Off in Basic, Standard and Custom. See "Hosting requirements" below.
 - `rules.<name>.enabled`: turns a rule off by name.
 - **A typo is an error, not a default.** Unknown fields, profiles and traffic kinds are refused, and so are values out of range.
   - `axcenity-server` doesn't start, and says which field is wrong.
@@ -152,6 +152,28 @@ A modified client can't change a server's values itself. It can fire a NetworkEv
   - Only items held by players are compared. Copies lying in the Workspace or in ServerStorage aren't items until a player holds one.
   - Balances are per connection. A player who rejoins starts again with a new starting window.
 
+## Hosting requirements (Phase 3)
+
+A host checks every player who joins against the policy's `requirements`, once it knows who they say they are and before it welcomes them. How they came decides:
+
+| How the player came | `secure_connections` | `verified_identity` |
+| --- | --- | --- |
+| The host's own process (editor Play, `--host`'s own player) | joins | joins (counts as proved) |
+| Steam | joins | joins (Steam proved the account) |
+| A secured server (token from the TLS port, directly or through the relay) | joins | joins if their key proved their `UserId` |
+| Unsecured, from this computer or a private, link-local or Tailscale address | joins | refused: nothing proves who they are |
+| Unsecured from anywhere else, or through the relay | refused | refused |
+
+- `secure_connections` (Enhanced, Strict) refuses unsecured joins from outside the local network. A LAN party with `--host --lan` still works. A relayed player has a private-looking address but could be anyone, so they count as the internet.
+- `verified_identity` (Strict) refuses a player nothing proved: an unsecured connection, or an engine with no player key. When both apply, the connection is what's refused.
+- `server_moved_characters` (Strict) sets `Players.CharacterAuthority` to `"Server"` when hosting and puts it back if a Script changes it, so players' devices send moves the server runs (MP6a). The host logs it once.
+- A refused player is told why and what would work: "This game only takes secured connections from outside the host's local network, and this server isn't secured." or "This game only takes players whose identity is proved: join with its join link or through Steam, with the same Axcenity version."
+- The host logs "Refused {name} from {address}: {why} (Shield's {requirement})" and keeps the refusal as evidence: `shield.join.unsecured` (Network) or `shield.join.unverified` (Identity), outcome Rejected, Info. It never counts towards a kick, because the player never got in.
+- The host logs what its profile requires when the policy is set ("Shield's Strict profile: refusing unsecured joins from outside the local network, …"). An unsecured host warns when its profile will refuse players: Enhanced "lets in only players on its local network", Strict "refuses everyone who joins over the network".
+- Limits:
+  - A player key is made on first join and can be made again, so `verified_identity` proves a player is who they were last time on this host, not who they are. Steam proves the account.
+  - Requirements apply to joins. A player already in when the policy changes stays.
+
 ## Rules
 
 `Shield::register(Box<dyn Rule>)` adds a check for claims of one category. Names are lowercase dotted words of at most 64 characters (`game.dash`), each with a version of 1 or more. A name can be registered once. `Shield::check(at, player, claim)` runs every enabled rule of the claim's category, in the order they were registered:
@@ -169,8 +191,9 @@ A finding above `Info` counts against its player. Shield's own notes about rules
 ## Tests
 
 - `cargo test -p axcenity-shield`: policy files, invalid policies, profiles (`standard_profile_is_todays_behaviour` pins every Standard number), events and their JSON, evidence, rules, enforcement, telemetry and start-up.
-- `net`: `shield_rules` (every flag reason has its own rule), `shield_movement_tests` (Phase 2a: the policy's teleport distance, tolerance and owned-part speed decide; a jetpack, an expected teleport and a ghost exception let a character through and run out; owned parts kept out of walls by policy; evidence with what was seen), `movement` (strikes from the policy) and `multiplayer_tests` (a game's policy changes the remote budget and when flags kick; every flag is evidence; an unenforced requirement is logged).
+- `net`: `shield_rules` (every flag reason has its own rule), `shield_movement_tests` (Phase 2a: the policy's teleport distance, tolerance and owned-part speed decide; a jetpack, an expected teleport and a ghost exception let a character through and run out; owned parts kept out of walls by policy; evidence with what was seen), `movement` (strikes from the policy) and `multiplayer_tests` (a game's policy changes the remote budget and when flags kick; every flag is evidence; a Strict profile says what it requires and in-process players stay).
 - `net`: `multiplayer_tests` (Phase 2b: a schema drops wrong arguments and flags once a second, a cooldown holds a stream to its pace, a refused NetworkFunction call errors on the device, a schema naming no event is a warning) and `shield_hit_tests` (a hit where the device showed a walking target is accepted, but only with the rewind; a hit beside it or out of reach is refused, flagged and kept).
 - `cargo test -p axcenity-shield` also covers `event_tests` (schemas, cooldowns, typos) and `hit_tests` (history, rewind limit, range, settings).
 - `net`: `shield_ledger_tests` (Phase 2c: a forged gain is held to the rate and flagged while an honest player's coins pass; a balance past `max` is held to it; an allowed gain passes once; a copied item is removed and its holder flagged; an item handed on or remade isn't a copy; no ledger, no change). `cargo test -p axcenity-shield` covers `ledger_tests`.
-- `crates/server/tests/shield.rs` runs the real server with a policy and with a damaged one, and kicks `axcenity-bots --cheat forge` (fires every NetworkEvent in SharedStorage with a million and its sword) from a game whose Scripts believe it, while two honest bots play on. `tests/operations.rs` kicks `axcenity-bots --cheat teleport` as well as MP3b's cheats.
+- Phase 3: `cargo test -p axcenity-shield` covers `hosting_tests` (who each profile lets join, the wording for both ends, the evidence, the requirements in words). `net`'s `tests` host for real over UDP: under Strict a secured server takes a key-proved player and moves characters, an unsecured one refuses an unproved player with why on both sides and keeps it, Enhanced takes a LAN player and warns, and an unsecured link is local only from a local address and never through the relay.
+- `crates/server/tests/shield.rs` runs the real server with a policy and with a damaged one, and kicks `axcenity-bots --cheat forge` (fires every NetworkEvent in SharedStorage with a million and its sword) from a game whose Scripts believe it, while two honest bots play on. Under a Strict `shield.json`, two bots join a secured server while a bot is refused by the same game hosted `--insecure`, with why in its report and the server's log. `tests/operations.rs` kicks `axcenity-bots --cheat teleport` as well as MP3b's cheats.

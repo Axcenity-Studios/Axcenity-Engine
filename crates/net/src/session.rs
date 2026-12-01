@@ -15,7 +15,7 @@ use crate::limits::{Kind, Limits};
 use crate::replicate::Update;
 use crate::transport::{Channel, Client, ConnectionId, LinkStats, Server, ServerEvent};
 use crate::wire::WireMessage;
-use axcenity_shield::{Identity, NetworkPolicy};
+use axcenity_shield::{Identity, JoinFacts, JoinRefusal, Link, NetworkPolicy, Requirements};
 
 /// The most an [`Message::Update`] holds on the wire before it's sent in
 /// parts: a fifth of a channel, so parts flow as acknowledgements come.
@@ -63,6 +63,15 @@ pub enum SessionEvent {
     Lost(String),
     /// The host turned a player away (logged on the host).
     Refused(String),
+    /// The game's Shield requirements turned a player away (Phase 3): who
+    /// they said they were, how they came, and why.
+    JoinRefused {
+        name: String,
+        user_id: u64,
+        identity: Identity,
+        refusal: JoinRefusal,
+        from: String,
+    },
     /// The server's world, for this player, whose Player is `you`.
     Snapshot { you: u64, update: Update },
     /// What changed in the server's world.
@@ -133,6 +142,8 @@ pub struct Host {
     verified: BTreeSet<ConnectionId>,
     /// Each kind of traffic's budget (Axcenity Shield's network policy).
     budgets: NetworkPolicy,
+    /// Who may join (Axcenity Shield's requirements, Phase 3).
+    requirements: Requirements,
 }
 
 /// A secret no one can guess: a player's rejoin key. Never 0, which
@@ -182,7 +193,14 @@ impl Host {
             keys: KeyStore::default(),
             verified: BTreeSet::new(),
             budgets: NetworkPolicy::STANDARD,
+            requirements: Requirements::default(),
         }
+    }
+
+    /// Who may join from now on (the game's Shield requirements; none
+    /// until set).
+    pub fn set_requirements(&mut self, requirements: Requirements) {
+        self.requirements = requirements;
     }
 
     /// The budgets players' devices are held to from now on (the game's
@@ -479,6 +497,29 @@ impl Host {
                 (who.user_id, who.verified)
             }
         };
+        let link = self.server.link_of(id);
+        if let Some(refusal) = self.requirements.check_join(&JoinFacts { link, verified }) {
+            self.send(
+                id,
+                &Message::Refused {
+                    reason: refusal.to_player.clone(),
+                },
+            );
+            self.refused.insert(id, self.clock);
+            let identity = match link {
+                Link::Host => Identity::Host,
+                Link::Steam => Identity::Steam,
+                _ if verified => Identity::Key,
+                _ => Identity::Unverified,
+            };
+            return vec![SessionEvent::JoinRefused {
+                name: clean_name(&name),
+                user_id,
+                identity,
+                refusal,
+                from,
+            }];
+        }
         let mut events = Vec::new();
         if let Some(old) = stale {
             self.rejoin_keys.remove(&old);
