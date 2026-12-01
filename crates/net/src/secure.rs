@@ -268,6 +268,9 @@ impl Secured {
 pub struct TokenRules {
     pub game: GameInfo,
     pub password: Option<String>,
+    /// Addresses cooling off and the bans in force, which the host keeps
+    /// (Shield Phase 6): no token for them.
+    pub turn_away: crate::TurnAway,
 }
 
 /// A server's token port: answers requests on threads of its own until
@@ -479,6 +482,25 @@ impl Issuer {
             players: 0,
             max_players: 1,
         };
+        // An address the host turned away gets no token either (Shield
+        // Phase 6): a cool-off, or a banned range.
+        if let Some(seconds) = self.rules.turn_away.cooling(from) {
+            let minutes = (seconds / 60.0).ceil().max(1.0);
+            self.note(format!(
+                "Token port refused {from}: cooling off (Shield's network.cool_off)"
+            ));
+            return refused(format!(
+                "Too many join requests from your address were refused: try again in {minutes} minute{}.",
+                if minutes == 1.0 { "" } else { "s" }
+            ));
+        }
+        if let Some(ban) = self.rules.turn_away.address_ban(from) {
+            self.note(format!(
+                "Token port refused {from}: a banned address range (ban {})",
+                ban.id
+            ));
+            return refused(ban.to_player());
+        }
         // Every request counts, refused ones too, and the limits come
         // before the password is looked at, so guessing it is slow.
         let now = Instant::now();

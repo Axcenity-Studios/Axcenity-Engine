@@ -14,6 +14,7 @@ use crate::identity::{KeyStore, identify};
 use crate::limits::{Kind, Limits};
 use crate::replicate::Update;
 use crate::transport::{Channel, Client, ConnectionId, LinkStats, Server, ServerEvent};
+use crate::turn_away::TurnAway;
 use crate::wire::WireMessage;
 use axcenity_shield::{
     AddressGuard, Category, CoolOff, CoolOffPolicy, Identity, JoinFacts, JoinRefusal, Link,
@@ -156,6 +157,8 @@ pub struct Host {
     /// Addresses refused too often, turned away (Shield Phase 4).
     guard: AddressGuard,
     cool_off: CoolOffPolicy,
+    /// Cool-offs and bans, shared with the token port (Shield Phase 6).
+    turn_away: TurnAway,
 }
 
 /// A secret no one can guess: a player's rejoin key. Never 0, which
@@ -207,7 +210,20 @@ impl Host {
             requirements: Requirements::default(),
             guard: AddressGuard::default(),
             cool_off: CoolOffPolicy::OFF,
+            turn_away: TurnAway::default(),
         }
+    }
+
+    /// Cool-offs and bans this host shares with its token port (Shield
+    /// Phase 6): the host's `Network` keeps the bans in it.
+    pub fn set_turn_away(&mut self, turn_away: TurnAway) {
+        self.turn_away = turn_away;
+    }
+
+    /// The address player `peer` connected from.
+    pub fn address_of_player(&self, peer: u32) -> Option<std::net::IpAddr> {
+        let connection = self.connection_of(peer)?;
+        Some(self.server.address_of(connection)?.ip())
     }
 
     /// When an address refused too often is turned away (the game's
@@ -227,9 +243,10 @@ impl Host {
     fn note_refusal(&mut self, id: ConnectionId) -> Option<SessionEvent> {
         let address = self.server.address_of(id)?.ip();
         let now = self.clock.as_secs_f64();
-        self.guard
-            .refused(&self.cool_off, address, now)
-            .map(SessionEvent::CooledOff)
+        let cool_off = self.guard.refused(&self.cool_off, address, now)?;
+        // The token port turns it away too (Phase 6).
+        self.turn_away.cool_off(address, cool_off.seconds);
+        Some(SessionEvent::CooledOff(cool_off))
     }
 
     /// Who may join from now on (the game's Shield requirements; none
@@ -349,6 +366,34 @@ impl Host {
                             },
                         );
                         self.refused.insert(id, self.clock);
+                        continue;
+                    }
+                    // From a banned address range (Shield Phase 6).
+                    let banned = self
+                        .server
+                        .address_of(id)
+                        .and_then(|address| self.turn_away.address_ban(address.ip()));
+                    if let Some(ban) = banned {
+                        self.send(
+                            id,
+                            &Message::Refused {
+                                reason: ban.to_player(),
+                            },
+                        );
+                        self.refused.insert(id, self.clock);
+                        events.push(SessionEvent::Refused {
+                            why: format!(
+                                "Refused a connection from a banned address range (ban {}{})",
+                                ban.id,
+                                self.server
+                                    .describe(id)
+                                    .map(|address| format!(", {address}"))
+                                    .unwrap_or_default()
+                            ),
+                            rule: axcenity_shield::JOIN_BANNED,
+                            category: Category::Identity,
+                            address: self.server.address_of(id).map(|address| address.ip()),
+                        });
                         continue;
                     }
                     self.arrivals += 1;
@@ -577,7 +622,16 @@ impl Host {
             }
         };
         let link = self.server.link_of(id);
-        if let Some(refusal) = self.requirements.check_join(&JoinFacts { link, verified }) {
+        // A banned player (Shield Phase 6), then the game's requirements.
+        let banned = self.turn_away.player_ban(user_id).map(|ban| JoinRefusal {
+            rule: axcenity_shield::JOIN_BANNED,
+            category: Category::Identity,
+            to_player: ban.to_player(),
+            for_host: format!("banned (ban {}): {}", ban.id, ban.reason),
+        });
+        if let Some(refusal) =
+            banned.or_else(|| self.requirements.check_join(&JoinFacts { link, verified }))
+        {
             self.send(
                 id,
                 &Message::Refused {

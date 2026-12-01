@@ -42,8 +42,9 @@ use stats::{BotSample, Summary};
 
 const USAGE: &str = "usage: axcenity-bots <project-folder> --join <address:port> [--count <n>] [--seconds <s>] \
                      [--threads <n>] [--stagger <ms>] [--password <text>] [--no-scripts] [--idle] [--roam <units>] \
-                     [--report <s>] [--report-file <path>] [--user-id <first>] [--churn <s>] [--flood tokenless|silent|junk|spam|deep] [--cheat speed|noclip|fly|seat|teleport|forge|rejoin] [--relay <address:port>] [--no-punch]\n\
-                     --join takes an address, a join link, or a join code with --relay; --no-punch always goes through the relay\n\
+                     [--report <s>] [--report-file <path>] [--user-id <first>] [--churn <s>] [--flood tokenless|silent|junk|spam|deep] [--cheat speed|noclip|fly|seat|teleport|forge|rejoin] [--relay <address:port>] [--no-punch] [--key-folder <folder>]\n\
+                     --join takes an address, a join link, or a join code with --relay; --no-punch always goes through the relay; \
+                     --key-folder keeps the bots' player key there, so another run proves the same UserIds\n\
                      example: cargo run -p axcenity-server --bin axcenity-bots -- crates/samples/projects/character --join 127.0.0.1:47800 --count 16";
 
 /// Each frame is this long.
@@ -72,6 +73,8 @@ struct Arguments {
     cheat: Option<Cheat>,
     relay: Option<String>,
     punch: bool,
+    /// Where the bots keep their player key (`--key-folder`).
+    key_folder: Option<PathBuf>,
 }
 
 impl Default for Arguments {
@@ -95,6 +98,7 @@ impl Default for Arguments {
             cheat: None,
             relay: None,
             punch: true,
+            key_folder: None,
         }
     }
 }
@@ -170,6 +174,12 @@ impl Arguments {
                 }
                 "--relay" => parsed.relay = Some(value("--relay", "the relay's address and port")?),
                 "--no-punch" => parsed.punch = false,
+                "--key-folder" => {
+                    parsed.key_folder = Some(PathBuf::from(value(
+                        "--key-folder",
+                        "the folder the bots' player key is kept in",
+                    )?));
+                }
                 "--cheat" => {
                     parsed.cheat = Some(Cheat::parse(&value("--cheat", "a kind")?)?);
                 }
@@ -226,6 +236,7 @@ fn main() -> Result<()> {
         first_user_id,
         relay: arguments.relay.clone(),
         punch: arguments.punch,
+        key_folder: arguments.key_folder.clone(),
     };
     // A flood's connections only need the game's name and version.
     let flood = match arguments.flood {

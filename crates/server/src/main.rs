@@ -26,7 +26,10 @@
 //! `--shield-evidence <folder|off>` is where Shield writes each session's
 //! evidence (Phase 5); `--shield-replay <file.replay>` checks a recorded
 //! game against the game's Shield policy (or `--shield-policy`'s) and
-//! quits.
+//! quits. `--shield-dry-run` records what Shield's enforcement would do
+//! and does none of it (Phase 6). Shield's bans are kept in
+//! `shield-bans.json` beside the saves, and the console's `ban`, `unban`,
+//! `bans` and `history` manage them.
 //! `--stats <seconds>` prints a line that often while serving: frame times,
 //! players, and their round trips, loss and bandwidth; `--stats-file
 //! <path>` also writes each as a JSON line.
@@ -53,7 +56,7 @@ mod output;
 mod rate;
 mod stats;
 
-const USAGE: &str = "usage: axcenity-server <project-folder | game.axgame> [--port <port>] [--password <text>] [--max-players <n>] [--kick-flags <n>] [--insecure] [--data <folder>] [--relay <address:port>] [--no-port-map] [--health <[address:]port>] [--log-format text|json] [--emulate <ms>[,<jitter ms>[,<loss %>]]] [--lan-discovery] [--character-authority client|server] [--tick-rate <hz>] [--idle-tick-rate <hz>] [--script-memory <MiB>] [--shield-evidence <folder|off>] [--stats <seconds> [--stats-file <path>]] [--bench <frames> [--bench-clients <n>] [--bench-report <folder>]]  (or --shield-replay <file.replay> [--shield-policy <shield.json>], or --version [--json])\n\
+const USAGE: &str = "usage: axcenity-server <project-folder | game.axgame> [--port <port>] [--password <text>] [--max-players <n>] [--kick-flags <n>] [--insecure] [--data <folder>] [--relay <address:port>] [--no-port-map] [--health <[address:]port>] [--log-format text|json] [--emulate <ms>[,<jitter ms>[,<loss %>]]] [--lan-discovery] [--character-authority client|server] [--tick-rate <hz>] [--idle-tick-rate <hz>] [--script-memory <MiB>] [--shield-evidence <folder|off>] [--shield-dry-run] [--stats <seconds> [--stats-file <path>]] [--bench <frames> [--bench-clients <n>] [--bench-report <folder>]]  (or --shield-replay <file.replay> [--shield-policy <shield.json>], or --version [--json])\n\
                      example: cargo run -p axcenity-server -- crates/samples/projects/part --port 47800\n\
                      The server is secured: players get a connect token from TCP on the same port, \
                      and every packet is encrypted. --insecure turns that off (LAN only); \
@@ -71,6 +74,7 @@ const USAGE: &str = "usage: axcenity-server <project-folder | game.axgame> [--po
                      --emulate makes the network worse for testing: every packet in and out waits that many ms (give or take the jitter) and that share is lost, so --emulate 75,10,2 is about a 150 ms round trip with 2% loss each way. \
                      --lan-discovery answers LAN searches (FindLanGames) from local networks; off unless given. \
                      --shield-evidence is where the session's Shield evidence is written as JSON lines (shield-evidence beside its saves unless given; off writes none); files older than shield.json's retention_days are removed at start. \
+                     --shield-dry-run records what Shield's enforcement (shield.json's kicks, steps and bans) would do, and does none of it; bans are kept in shield-bans.json beside the saves. \
                      --shield-replay checks a recorded game (ReplayService) against the game's shield.json, or --shield-policy's, prints what it would refuse, flag and kick, and quits. \
                      SIGTERM, Ctrl+C or `quit` typed on its input stop it cleanly: players are told and their data saved. \
                      Type `help` for the other commands.";
@@ -160,6 +164,9 @@ struct Arguments {
     /// `--shield-policy <shield.json>`: the policy `--shield-replay`
     /// checks with, instead of the game's.
     shield_policy: Option<PathBuf>,
+    /// `--shield-dry-run`: Shield records what it would do, and does
+    /// none of it (Phase 6).
+    shield_dry_run: bool,
 }
 
 impl Arguments {
@@ -358,6 +365,7 @@ impl Arguments {
                         Some(PathBuf::from(folder))
                     });
                 }
+                "--shield-dry-run" => parsed.shield_dry_run = true,
                 "--shield-replay" | "--shield-policy" => {
                     let Some(file) = arguments.next() else {
                         bail!(
@@ -611,6 +619,34 @@ fn main() -> Result<()> {
     if let Some(flags) = arguments.kick_flags {
         network.set_kick_flags(flags);
     }
+    if arguments.shield_dry_run {
+        network.shield_mut().policy_mut().enforcement.dry_run = true;
+    }
+    if network.shield().policy().enforcement.dry_run {
+        output::server(
+            Level::Warning,
+            "Shield is in a dry run: it records what it would warn, restrict, kick and ban for, and does none of it",
+        );
+    }
+    // Shield's bans, beside the saves (Phase 6): a file that doesn't read
+    // stops the server, since an empty list would let banned players in.
+    let ban_file = save_folder
+        .as_ref()
+        .map(|data| data.join(axcenity_net::shield::BAN_FILE));
+    let in_force = network
+        .set_ban_file(ban_file.as_deref())
+        .map_err(|err| anyhow::anyhow!("{err}"))?;
+    output::server(
+        Level::Info,
+        &match (&ban_file, in_force) {
+            (None, _) => {
+                "Shield: no bans in force (kept in memory only: no data folder)".to_owned()
+            }
+            (Some(path), 0) => format!("Shield: no bans in force ({})", path.display()),
+            (Some(path), 1) => format!("Shield: 1 ban in force ({})", path.display()),
+            (Some(path), n) => format!("Shield: {n} bans in force ({})", path.display()),
+        },
+    );
     network.set_lan_discovery(arguments.lan_discovery);
     // Secured unless `--insecure` (MP4); the certificate stays in the
     // engine's data folder (or `--data`), never in the game.
@@ -1091,11 +1127,105 @@ fn obey(
                 println!("{line}");
             }
         }
+        Command::Ban { who, days, reason } => {
+            let banned = server
+                .network
+                .ban_target(&server.sim.world, who)
+                .and_then(|target| server.network.ban(target, *days, reason, "console"));
+            match banned {
+                Ok(id) => {
+                    let ban = server
+                        .network
+                        .shield()
+                        .bans()
+                        .get(id)
+                        .map(|ban| ban.describe());
+                    println!("Banned: {}", ban.unwrap_or_default());
+                }
+                Err(why) => println!("Can't ban {who}: {why}."),
+            }
+        }
+        Command::Unban { ban, reason } => match server.network.lift_ban(*ban, reason, "console") {
+            Ok(()) => println!("Lifted ban {ban}: {reason}"),
+            Err(why) => println!("Can't lift ban {ban}: {why}."),
+        },
+        Command::Bans => {
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |since| since.as_millis() as u64);
+            let bans: Vec<String> = server
+                .network
+                .shield()
+                .bans()
+                .in_force(now)
+                .map(|ban| ban.describe())
+                .collect();
+            if bans.is_empty() {
+                println!("No bans in force.");
+            }
+            for line in bans {
+                println!("{line}");
+            }
+        }
+        Command::History(who) => history(server, who),
+        Command::Usage(usage) => println!("Usage: {usage}"),
         Command::Quit => console.ask_to_stop(),
         Command::Help => println!("{}", console::HELP),
         Command::Unknown(text) => {
             println!("Unknown command `{text}`. {}", console::HELP);
         }
+    }
+}
+
+/// The `history` command: `who`'s Shield record across the sessions in
+/// the evidence files, read on a thread of its own so the frame never
+/// waits for the disk, and printed when it's done.
+fn history(server: &Server, who: &str) {
+    use axcenity_net::shield::{PlayerHistory, player_history};
+    let user_id = player_named(&server.sim.world, who)
+        .and_then(|player| {
+            server
+                .sim
+                .world
+                .get(player)?
+                .property("UserId")?
+                .as_number()
+        })
+        .map(|id| id as u64)
+        .or_else(|| who.parse().ok());
+    let Some(user_id) = user_id.filter(|&id| id != 0) else {
+        println!("Nobody called `{who}` is connected, and it isn't a UserId.");
+        return;
+    };
+    let Some(folder) = server
+        .evidence
+        .as_ref()
+        .and_then(|file| file.parent())
+        .map(std::path::Path::to_path_buf)
+    else {
+        // No evidence files: what this session kept in memory.
+        let mut history = PlayerHistory::new(user_id);
+        for event in server.network.shield().evidence().recent() {
+            history.add(event);
+        }
+        for line in history.lines() {
+            println!("{line}");
+        }
+        println!("(this session only: no evidence files are written)");
+        return;
+    };
+    let spawned = std::thread::Builder::new()
+        .name("shield history".to_owned())
+        .spawn(move || match player_history(&folder, user_id) {
+            Ok(history) => {
+                for line in history.lines() {
+                    println!("{line}");
+                }
+            }
+            Err(err) => println!("Can't read the evidence in {}: {err}", folder.display()),
+        });
+    if let Err(err) = spawned {
+        println!("Can't read the history now: {err}");
     }
 }
 
@@ -1291,7 +1421,13 @@ mod tests {
                 shield_evidence: None,
                 shield_replay: None,
                 shield_policy: None,
+                shield_dry_run: false,
             }
+        );
+        assert!(
+            parse(&["castle", "--shield-dry-run"])
+                .unwrap()
+                .shield_dry_run
         );
         assert_eq!(
             parse(&["castle", "--script-memory", "2048"])

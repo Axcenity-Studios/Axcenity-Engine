@@ -19,6 +19,7 @@
 
 pub mod abuse;
 pub mod authority;
+pub mod bans;
 pub mod catalogue;
 pub mod context;
 pub mod enforcement;
@@ -40,6 +41,10 @@ pub use authority::{
     EVENT_REFUSED, EVENT_TOO_FAST, EventSchema, HIT_REFUSED, HitClaim, ITEM_DUPLICATED,
     MovementAllowance,
 };
+pub use bans::{
+    AddressRange, BAN_FILE, BAN_FORMAT_VERSION, Ban, BanError, BanList, BanTarget, Lifted,
+    MOST_BAN_EVIDENCE, MOST_BANS, NewBan, utc_text,
+};
 pub use catalogue::{ENGINE_RULES, EngineRule, engine_rule, rule_id};
 pub use context::{Hosting, Identity, PlayerRef, SessionRef, Transport};
 pub use enforcement::Action;
@@ -51,21 +56,22 @@ pub use evidence::Evidence;
 pub use hosting::{JOIN_UNSECURED, JOIN_UNVERIFIED, JoinFacts, JoinRefusal, Link};
 pub use policy::{
     Budget, DEFAULT_FLAG_EVERY_SECONDS, EnforcementPolicy, EvidencePolicy, FORMAT_VERSION,
-    HitPolicy, LedgerPolicy, MovementPolicy, NetworkPolicy, POLICY_FILE, Policy, PolicyError,
-    Profile, Requirements, RuleSetting, Traffic,
+    HitPolicy, LedgerPolicy, MOST_BAN_DAYS, MOST_RESTRICT_SECONDS, MOST_STEPS, MovementPolicy,
+    NetworkPolicy, POLICY_FILE, Penalty, Policy, PolicyError, Profile, Requirements, RuleSetting,
+    Step, Traffic,
 };
 pub use rules::{Claim, Failure, Rule, RuleInput, ShieldError, Verdict};
 pub use score::{SCORE_HALF_LIFE_SECONDS, weight};
 pub use telemetry::{
-    EVIDENCE_FOLDER, EventSink, EvidenceFile, MOST_EVIDENCE_FILE_BYTES, ThreadSink,
-    remove_expired_evidence,
+    EVIDENCE_FOLDER, EventSink, EvidenceFile, MOST_EVIDENCE_FILE_BYTES, PlayerHistory, ThreadSink,
+    player_history, remove_expired_evidence,
 };
 
 use authority::{
     Allowances, Cooldowns, History, Kept, Ledger, MOST_ALLOWANCE_SECONDS, MOST_GAIN,
     MOST_TELEPORT_WAIT,
 };
-use enforcement::Enforcement;
+use enforcement::{Decided, Enforcement, Flagged};
 use rules::Registry;
 use score::{Score, Scores};
 
@@ -81,6 +87,16 @@ pub const ALLOW_GAIN: &str = "shield.allow-gain";
 pub const REJOIN_CARRIED: &str = "shield.rejoin";
 /// The most players who left a host keeps carry-over for.
 pub const MOST_DEPARTED: usize = 4096;
+/// The rule each action Shield takes (or would, in a dry run) is
+/// recorded under, and a ban lifted (Phase 6).
+pub const ACTION: &str = "shield.action";
+/// The rule an action held back by `most_actions_per_minute` is recorded
+/// under.
+pub const ACTION_CAP: &str = "shield.action-cap";
+/// The rule a join refused for a ban is recorded under.
+pub const JOIN_BANNED: &str = "shield.join.banned";
+/// The most lines [`Shield::take_notes`] keeps waiting.
+const MOST_NOTES: usize = 256;
 
 const DAY_MS: u64 = 24 * 60 * 60 * 1000;
 
@@ -107,7 +123,7 @@ pub struct Carried {
 /// What a player who left takes with them, for when they rejoin.
 struct Departed {
     left_at: f64,
-    flags: Vec<f64>,
+    record: enforcement::Record,
     balances: Vec<(String, Kept)>,
     score: Option<Score>,
 }
@@ -137,6 +153,12 @@ pub struct Shield {
     flagged: std::collections::BTreeMap<(u32, String), f64>,
     /// Actions from [`Shield::check`]s, until the host takes them.
     actions: Vec<Action>,
+    /// Who is banned (Phase 6).
+    bans: BanList,
+    /// Raised at each change to `bans`, so a host knows to save them.
+    ban_revision: u64,
+    /// Lines for the host's log: dry runs and the cap (Phase 6).
+    notes: Vec<String>,
     sink: Option<ThreadSink>,
     next_event: u64,
 }
@@ -288,7 +310,7 @@ impl Shield {
     /// balances are kept for when they rejoin, so leaving doesn't start
     /// their count again (Phase 4). Their exceptions go either way.
     pub fn player_left(&mut self, at: Moment, connection: u32, carry: Option<u64>) {
-        let flags = self.enforcement.take(connection);
+        let record = self.enforcement.take(connection);
         let balances = self.ledger.take(connection);
         let score = self.scores.take(connection);
         self.forget_player(connection);
@@ -309,7 +331,7 @@ impl Shield {
             key,
             Departed {
                 left_at: at.game_seconds,
-                flags,
+                record,
                 balances,
                 score,
             },
@@ -329,7 +351,7 @@ impl Shield {
             flags: self.enforcement.restore(
                 &self.policy.enforcement,
                 player.connection,
-                departed.flags,
+                departed.record,
                 at.game_seconds,
             ),
             balances: departed.balances.len(),
@@ -413,13 +435,7 @@ impl Shield {
         if let Some(address) = address {
             note = note.with("address", EvidenceValue::Text(address.to_string()));
         }
-        let nobody = PlayerRef {
-            connection: 0,
-            user_id: 0,
-            name: String::new(),
-            identity: Identity::Unverified,
-        };
-        self.record(at, &nobody, note, Outcome::Rejected);
+        self.record(at, &nobody(), note, Outcome::Rejected);
     }
 
     /// Notes where `target` (the host's key for it) is at `game_seconds`,
@@ -713,26 +729,479 @@ impl Shield {
         // Information, and Shield's notes about its own rules, never count
         // against a player.
         let counts = event.severity > Severity::Info && event.category != Category::Shield;
+        let mut score = 0.0;
         if counts {
-            event.score = Some(self.scores.add(
+            score = self.scores.add(
                 player.connection,
                 weight(event.severity, event.confidence),
                 at.game_seconds,
-            ));
+            );
+            event.score = Some(score);
         }
         if let Some(sink) = &self.sink {
             sink.send(&event);
         }
-        let action = counts.then(|| {
-            self.enforcement.flag(
-                &self.policy.enforcement,
-                player.connection,
-                at.game_seconds,
-                &event.reason,
-            )
+        let flagged = counts.then(|| Flagged {
+            at: at.game_seconds,
+            category: event.category,
+            event: event.id,
+            rule: event.rule.name.clone(),
+            sure: event.confidence >= Confidence::High,
         });
+        let reason = event.reason.clone();
         self.evidence.push(event, self.policy.evidence.keep_events);
-        action.flatten()
+        let decided =
+            self.enforcement
+                .flag(&self.policy.enforcement, player.connection, flagged?, score)?;
+        self.carry_out(at, player, decided, &reason)
+    }
+
+    /// Carries out a step that's due, within the safeguards, and records
+    /// it: the action for the host, or none in a dry run or past the cap.
+    fn carry_out(
+        &mut self,
+        at: Moment,
+        player: &PlayerRef,
+        decided: Decided,
+        reason: &str,
+    ) -> Option<Action> {
+        let now = at.game_seconds;
+        let dry_run = self.policy.enforcement.dry_run;
+        let decided_by = decided.decided_by();
+        let step = decided.step.clone();
+        let mut penalty = decided.penalty;
+        let mut instead = None;
+        let days = step.as_ref().and_then(|step| step.days);
+        if penalty == Penalty::Ban {
+            if !proved(player) {
+                penalty = Penalty::Kick;
+                instead = Some(
+                    "nothing proved who they are (anyone can say a UserId), so they were kicked, \
+                     not banned",
+                );
+            } else if days.is_none() && decided.sure_rules < 2 {
+                penalty = Penalty::Kick;
+                instead = Some(
+                    "a ban for good needs High-confidence evidence from two rules, so they were \
+                     kicked instead",
+                );
+            }
+        }
+        if !dry_run
+            && !self
+                .enforcement
+                .within_cap(self.policy.enforcement.most_actions_per_minute, now)
+        {
+            self.held_by_cap(at, player, penalty);
+            return None;
+        }
+        let action = match penalty {
+            Penalty::Warn => Action::Warn {
+                connection: player.connection,
+                message: step
+                    .as_ref()
+                    .and_then(|step| step.message.clone())
+                    .unwrap_or_else(|| {
+                        format!(
+                            "Shield: your device {reason}. If it carries on, the game will act."
+                        )
+                    }),
+            },
+            Penalty::Restrict => {
+                let step = step.as_ref().expect("only a step restricts");
+                let category = step.category.expect("a restrict step has a category");
+                let seconds = step.seconds.expect("a restrict step lasts seconds");
+                if !dry_run {
+                    self.enforcement
+                        .restrict(player.connection, category, now + seconds);
+                }
+                Action::Restrict {
+                    connection: player.connection,
+                    category,
+                    seconds,
+                    reason: reason.to_owned(),
+                }
+            }
+            Penalty::Kick => Action::Kick {
+                connection: player.connection,
+                count: decided.count,
+                reason: reason.to_owned(),
+            },
+            Penalty::Ban => {
+                let evidence: Vec<SecurityEvent> = self
+                    .evidence
+                    .recent()
+                    .filter(|event| decided.evidence.contains(&event.id))
+                    .take(MOST_BAN_EVIDENCE)
+                    .cloned()
+                    .collect::<Vec<_>>()
+                    .into_iter()
+                    .rev()
+                    .collect();
+                let new = NewBan {
+                    target: BanTarget::Player {
+                        user_id: player.user_id,
+                        name: player.name.clone(),
+                        identity: player.identity,
+                    },
+                    reason: format!("their device {reason}"),
+                    decided_by: decided_by.clone(),
+                    at,
+                    days,
+                    session: self.session.id.clone(),
+                    evidence,
+                };
+                let added = if dry_run {
+                    BanList::default().add(new).map(|_| 0)
+                } else {
+                    self.bans.add(new)
+                };
+                match added {
+                    Ok(ban) => {
+                        if !dry_run {
+                            self.ban_revision += 1;
+                        }
+                        Action::Ban {
+                            connection: player.connection,
+                            ban,
+                            until_unix_ms: days.map(|days| {
+                                at.unix_ms
+                                    .saturating_add((days * DAY_MS as f64).round() as u64)
+                            }),
+                            reason: reason.to_owned(),
+                        }
+                    }
+                    Err(why) => {
+                        penalty = Penalty::Kick;
+                        self.note(format!(
+                            "Shield couldn't ban {}: {why}; kicked instead",
+                            player.name
+                        ));
+                        Action::Kick {
+                            connection: player.connection,
+                            count: decided.count,
+                            reason: reason.to_owned(),
+                        }
+                    }
+                }
+            }
+        };
+        self.enforcement
+            .taken(player.connection, penalty, now, !dry_run);
+        let (verb, detail) = in_words(&action, decided.count);
+        let mut words = format!("{verb}{detail}: their device {reason}");
+        if let Some(instead) = instead {
+            words = format!("{words} ({instead})");
+        }
+        if dry_run {
+            self.note(format!(
+                "Shield (dry run) would have {verb} {}{detail}: their device {reason}",
+                player.name
+            ));
+        }
+        let cited: Vec<String> = decided.evidence.iter().map(u64::to_string).collect();
+        let mut note = Finding::new(
+            crate::catalogue::rule_id(ACTION),
+            Category::Shield,
+            Severity::Info,
+            Confidence::Certain,
+            &words,
+        )
+        .with("action", EvidenceValue::Text(penalty.name().to_owned()))
+        .with("decided_by", EvidenceValue::Text(decided_by))
+        .with("dry_run", EvidenceValue::Bool(dry_run))
+        .with("evidence", EvidenceValue::Text(cited.join(",")));
+        note = describe_action(note, &action);
+        self.record(at, player, note, Outcome::Reported);
+        (!dry_run).then_some(action)
+    }
+
+    /// An action held back by the cap: said once a minute.
+    fn held_by_cap(&mut self, at: Moment, player: &PlayerRef, penalty: Penalty) {
+        let now = at.game_seconds;
+        if self
+            .enforcement
+            .capped_said_at
+            .is_some_and(|said| now - said < 60.0)
+        {
+            return;
+        }
+        self.enforcement.capped_said_at = Some(now);
+        let most = self.policy.enforcement.most_actions_per_minute;
+        let words = format!(
+            "held back a {} and every action after it: {most} actions in a minute is the most \
+             (enforcement.most_actions_per_minute); a rule may be wrong",
+            penalty.name()
+        );
+        self.note(format!("warning: Shield {words}"));
+        let note = Finding::new(
+            crate::catalogue::rule_id(ACTION_CAP),
+            Category::Shield,
+            Severity::Info,
+            Confidence::Certain,
+            &words,
+        );
+        self.record(at, player, note, Outcome::Reported);
+    }
+
+    fn note(&mut self, line: String) {
+        if self.notes.len() < MOST_NOTES {
+            self.notes.push(line);
+        }
+    }
+
+    /// Lines for the host's log since the last call: what a dry run would
+    /// have done, actions the cap held back, bans that couldn't be made.
+    pub fn take_notes(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.notes)
+    }
+
+    /// Whether the player on `connection` is restricted in `category` at
+    /// `now` (game seconds): the host refuses what they send in it.
+    pub fn restricted(&self, connection: u32, category: Category, now: f64) -> bool {
+        self.enforcement.restricted(connection, category, now)
+    }
+
+    /// Restricts `player` in `category` (movement or network) for
+    /// `seconds` from `at`, as `by` (the console, a Script) decided.
+    /// Recorded as evidence.
+    pub fn restrict(
+        &mut self,
+        at: Moment,
+        player: &PlayerRef,
+        category: Category,
+        seconds: f64,
+        by: &str,
+    ) -> Result<(), ShieldError> {
+        if !matches!(category, Category::Movement | Category::Network) {
+            return Err(ShieldError::Enforcement(
+                "a restriction is of movement or network".to_owned(),
+            ));
+        }
+        if !(seconds.is_finite() && (1.0..=MOST_RESTRICT_SECONDS).contains(&seconds)) {
+            return Err(ShieldError::Enforcement(format!(
+                "a restriction lasts 1 to {MOST_RESTRICT_SECONDS} seconds, not {seconds}"
+            )));
+        }
+        self.enforcement
+            .restrict(player.connection, category, at.game_seconds + seconds);
+        let action = Action::Restrict {
+            connection: player.connection,
+            category,
+            seconds,
+            reason: String::new(),
+        };
+        let note = Finding::new(
+            crate::catalogue::rule_id(ACTION),
+            Category::Shield,
+            Severity::Info,
+            Confidence::Certain,
+            &format!("restricted their {category:?} by hand").to_lowercase(),
+        )
+        .with("action", EvidenceValue::Text("restrict".to_owned()))
+        .with("decided_by", EvidenceValue::Text(by.to_owned()))
+        .with("dry_run", EvidenceValue::Bool(false));
+        let note = describe_action(note, &action);
+        self.record(at, player, note, Outcome::Reported);
+        Ok(())
+    }
+
+    /// Every ban, lifted and ended ones too.
+    pub fn bans(&self) -> &BanList {
+        &self.bans
+    }
+
+    /// The host's bans (read from its ban file).
+    pub fn set_bans(&mut self, bans: BanList) {
+        self.bans = bans;
+        self.ban_revision += 1;
+    }
+
+    /// Raised at each change to the bans: a host saves them when it moves.
+    pub fn ban_revision(&self) -> u64 {
+        self.ban_revision
+    }
+
+    /// Bans `target` from `at`, for `days` or for good, as `by` (the
+    /// console, a Script) decided, for `reason`: its number. A player's
+    /// recent counted events go with it as its evidence. Recorded as
+    /// evidence. The host takes out whoever it covers who's connected.
+    pub fn ban(
+        &mut self,
+        at: Moment,
+        target: BanTarget,
+        reason: &str,
+        by: &str,
+        days: Option<f64>,
+    ) -> Result<u64, ShieldError> {
+        let evidence: Vec<SecurityEvent> = match &target {
+            BanTarget::Player { user_id, .. } => {
+                let mut events: Vec<SecurityEvent> = self
+                    .evidence
+                    .for_user(*user_id)
+                    .filter(|event| event.score.is_some())
+                    .take(MOST_BAN_EVIDENCE)
+                    .cloned()
+                    .collect();
+                events.reverse();
+                events
+            }
+            BanTarget::Addresses { .. } => Vec::new(),
+        };
+        let who = match &target {
+            BanTarget::Player {
+                user_id,
+                name,
+                identity,
+            } => PlayerRef {
+                connection: 0,
+                user_id: *user_id,
+                name: name.clone(),
+                identity: *identity,
+            },
+            BanTarget::Addresses { .. } => nobody(),
+        };
+        let id = self
+            .bans
+            .add(NewBan {
+                target: target.clone(),
+                reason: reason.to_owned(),
+                decided_by: by.to_owned(),
+                at,
+                days,
+                session: self.session.id.clone(),
+                evidence,
+            })
+            .map_err(|why| ShieldError::Enforcement(why.to_string()))?;
+        self.ban_revision += 1;
+        let ban = self.bans.get(id).expect("just added");
+        let mut note = Finding::new(
+            crate::catalogue::rule_id(ACTION),
+            Category::Shield,
+            Severity::Info,
+            Confidence::Certain,
+            &format!("banned {target} by hand: {}", ban.reason),
+        )
+        .with("action", EvidenceValue::Text("ban".to_owned()))
+        .with("decided_by", EvidenceValue::Text(by.to_owned()))
+        .with("dry_run", EvidenceValue::Bool(false))
+        .with("ban", EvidenceValue::Number(id as f64));
+        if let Some(until) = ban.until_unix_ms {
+            note = note.with("until_unix_ms", EvidenceValue::Number(until as f64));
+        }
+        if let BanTarget::Addresses { range } = &target {
+            note = note.with("addresses", EvidenceValue::Text(range.to_string()));
+        }
+        self.record(at, &who, note, Outcome::Reported);
+        Ok(id)
+    }
+
+    /// Lifts ban `id` at `at`, for `reason`, as `by` decided. The ban is
+    /// kept, with its lifting, and the lifting is recorded as evidence.
+    pub fn lift_ban(
+        &mut self,
+        at: Moment,
+        id: u64,
+        reason: &str,
+        by: &str,
+    ) -> Result<(), ShieldError> {
+        let ban = self
+            .bans
+            .lift(id, by, reason, at)
+            .map_err(|why| ShieldError::Enforcement(why.to_string()))?;
+        let who = match &ban.target {
+            BanTarget::Player {
+                user_id,
+                name,
+                identity,
+            } => PlayerRef {
+                connection: 0,
+                user_id: *user_id,
+                name: name.clone(),
+                identity: *identity,
+            },
+            BanTarget::Addresses { .. } => nobody(),
+        };
+        let words = format!("lifted ban {id} on {}: {}", ban.target, reason.trim());
+        self.ban_revision += 1;
+        let note = Finding::new(
+            crate::catalogue::rule_id(ACTION),
+            Category::Shield,
+            Severity::Info,
+            Confidence::Certain,
+            &words,
+        )
+        .with("action", EvidenceValue::Text("lift".to_owned()))
+        .with("decided_by", EvidenceValue::Text(by.to_owned()))
+        .with("dry_run", EvidenceValue::Bool(false))
+        .with("ban", EvidenceValue::Number(id as f64));
+        self.record(at, &who, note, Outcome::Reported);
+        Ok(())
+    }
+}
+
+/// Whether `player`'s identity is proved enough to ban: a key or Steam
+/// proved their UserId, or they're in the host's own process.
+fn proved(player: &PlayerRef) -> bool {
+    player.user_id != 0
+        && matches!(
+            player.identity,
+            Identity::Key | Identity::Steam | Identity::Host
+        )
+}
+
+/// A player-less event's player.
+fn nobody() -> PlayerRef {
+    PlayerRef {
+        connection: 0,
+        user_id: 0,
+        name: String::new(),
+        identity: Identity::Unverified,
+    }
+}
+
+/// `action` in a few words: its verb, and what's to say of it
+/// ("kicked", " (5 flags in the window)").
+fn in_words(action: &Action, count: usize) -> (&'static str, String) {
+    match action {
+        Action::Warn { .. } => ("warned", String::new()),
+        Action::Restrict {
+            category, seconds, ..
+        } => (
+            "restricted",
+            format!(" ({category:?} for {seconds} s)").to_lowercase(),
+        ),
+        Action::Kick { .. } => ("kicked", format!(" ({count} flags in the window)")),
+        Action::Ban {
+            until_unix_ms: Some(until),
+            ..
+        } => ("banned", format!(" (until {})", utc_text(*until))),
+        Action::Ban { .. } => ("banned", " (for good)".to_owned()),
+    }
+}
+
+/// Adds what `action` was to its evidence.
+fn describe_action(note: Finding, action: &Action) -> Finding {
+    match action {
+        Action::Warn { message, .. } => note.with("message", EvidenceValue::Text(message.clone())),
+        Action::Restrict {
+            category, seconds, ..
+        } => note
+            .with(
+                "category",
+                EvidenceValue::Text(format!("{category:?}").to_lowercase()),
+            )
+            .with("seconds", EvidenceValue::Number(*seconds)),
+        Action::Kick { count, .. } => note.with("flags", EvidenceValue::Number(*count as f64)),
+        Action::Ban {
+            ban, until_unix_ms, ..
+        } => {
+            let note = note.with("ban", EvidenceValue::Number(*ban as f64));
+            match until_unix_ms {
+                Some(until) => note.with("until_unix_ms", EvidenceValue::Number(*until as f64)),
+                None => note,
+            }
+        }
     }
 }
 
@@ -769,3 +1238,6 @@ mod hosting_tests;
 
 #[cfg(test)]
 mod detection_tests;
+
+#[cfg(test)]
+mod enforcement_tests;
