@@ -13,6 +13,7 @@ Every change to this wiki, newest first: one line each. Keep the five newest als
 | Date | Pages | Change | By |
 |---|---|---|---|
 | 2026-12-01 | Performance/Optimization-Log | One changed sidecar patches the asset ID index instead of a reread of every sidecar (EA04-07) | Claude |
+| 2026-12-01 | Reference/File-Formats | World files: references say which of several same-named siblings they mean (`["Part", 2]`), world format 3 (R21.11) | Claude |
 | 2026-12-01 | Engine-Systems/Networking, Reference/File-Formats | Players prove their UserId with a key per install, pinned by each server on first sight; only verified players run console commands (R21.3) | Claude |
 | 2026-12-01 | ADR-0056, ADR-Index, Architecture/Platform-Support, Architecture/System-Dependencies, Architecture/Execution-Lifecycle | The player is a library each platform hosts (ADR-0056); suspend and resume, headset views and the small-GPU profile; the `platform` crate's edges; Milestone 20 superseded (AXP1-D to G) | Claude |
 | 2026-12-01 | Architecture/Execution-Lifecycle, Engine-Systems/Frame-Schedule, ADR-0052 | The player is a library, `run(Launch)`, with a thin desktop `main.rs`; a game from a folder, a file or bytes (AXP1-C) | Claude |
