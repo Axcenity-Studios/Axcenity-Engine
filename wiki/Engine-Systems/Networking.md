@@ -74,6 +74,7 @@ LAN discovery answers only local networks (loopback, private, link-local, 100.64
 
 ## Limitations
 
+- **Player identity is per server, trust on first use** (R21.3): a server keeps the first key that proves each `UserId`; a player who loses their `player-key.p8` gets a new `UserId` on servers that knew the old key, and there is no account to move it with. Unsecured (LAN) games can't verify anyone, so console commands from other devices are refused there.
 - **Secure connections trust on first use** for a typed address (as SSH does); a join link pins the fingerprint. Engines from before MP4 can't join a secured server. A bare join code trusts the relay (a link pins the host). A router that answers unasked packets to itself can defeat hole punching (the relay still works). Port mapping can't help behind a provider's router (carrier-grade NAT, which the log warns about), and a host that's killed (not stopped with SIGTERM or `quit`, which remove it) leaves its mapping until the 30-minute lease ends; IPv6 pinholes aren't asked for.
 - A connection that sends junk at renet's full rate costs other players some packets for the ~3 s until it's kicked; silent connections can hold the spare slots for 10 s until MP4's connect tokens.
 - No matchmaking, and no public relay (Axcenity runs none; anyone can run `axcenity-relay`). Replays don't record animation poses, sounds, particles or screen GUIs, and the timeline isn't clickable. Lag compensation covers `workspace:Raycast` only, and a part's pose between two recorded frames is interpolated linearly.
