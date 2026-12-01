@@ -59,6 +59,7 @@ use eframe::egui;
 use eframe::egui_wgpu::RenderState;
 
 use crate::block_editor::NameKind;
+use crate::opener;
 use crate::output::Output;
 use crate::responsive;
 use crate::theme::{self, AnimKind, icons};
@@ -253,6 +254,9 @@ impl Subject {
 pub enum StudioAction {
     /// Import…, as in the File menu.
     Import,
+    /// Select the object with this start screen key (`object:` and its
+    /// path), so the tab follows it.
+    SelectObject(String),
     /// Animate this object: an Animator if it has none, a new clip and an
     /// Animation playing it, as one undo step, then open it with Record on.
     Animate(InstanceId),
@@ -471,6 +475,9 @@ pub struct AnimationStudio {
     /// ([`AnimationStudio::take_written`]), so the history and "Don't Save"
     /// know about them.
     written: Vec<StudioAction>,
+    /// What the start screen lists while nothing is open, given by the
+    /// app each frame (`app/openers.rs`).
+    pub start: StartItems,
     files: AnimationFiles,
     scanned: Option<Instant>,
     clip: ClipView,
@@ -1196,52 +1203,82 @@ fn file_name(path: &str) -> &str {
     path.rsplit('/').next().unwrap_or(path)
 }
 
-/// The tab with nothing open: Animate what's selected (or followed), and
-/// Import…. Returns which was pressed.
-fn empty_state(ui: &mut egui::Ui, animatable: Option<&(InstanceId, String)>) -> Option<Go> {
-    let palette = theme::palette(ui.ctx());
-    let visuals = ui.visuals().clone();
-    let mut go = None;
-    ui.add_space(8.0);
-    ui.heading(theme::with_icon(AnimKind::Animator.icon(), "Animation"));
-    match animatable {
+/// What the Animation tab's start screen lists: what was open lately, and
+/// the place's animated objects and the project's clips and state machines.
+#[derive(Default)]
+pub struct StartItems {
+    pub recent: Vec<opener::Item>,
+    pub found: Vec<opener::Item>,
+}
+
+/// What the start screen asked for.
+enum Started {
+    Go(Go),
+    New(New),
+    /// Open the clip or state machine at this path.
+    Open(String),
+    /// Select the object with this key.
+    Object(String),
+}
+
+/// The tab with nothing open: its start screen (the kit's `opener`), with
+/// Animate for what's selected (or followed), New keyed clip and Import…
+/// at the top, then the clips, state machines and animated objects opened
+/// lately and all of them. Returns what was asked for.
+fn empty_state(
+    ui: &mut egui::Ui,
+    animatable: Option<&(InstanceId, String)>,
+    start: &StartItems,
+) -> Option<Started> {
+    let mut creates = Vec::new();
+    let sentence = match animatable {
         Some((_, name)) => {
-            ui.label(format!(
-                "Animate {name} to give it an Animator and a clip, then move it in the preview with Record on."
+            creates.push(opener::Create::new(
+                AnimKind::Animator.icon(),
+                format!("Animate {name}"),
+                "An Animator, a clip and an Animation playing it, as one undo step",
             ));
-            ui.add_space(4.0);
-            let button = egui::Button::new((
-                AnimKind::Animator.rich_icon(&visuals),
-                egui::RichText::new(format!("  Animate {name}")).strong(),
-            ))
-            .truncate();
-            if ui
-                .add(button)
-                .on_hover_text("An Animator, a clip and an Animation playing it, as one undo step")
-                .clicked()
-            {
-                go = Some(Go::Animate);
-            }
+            format!(
+                "Animate {name} to give it an Animator and a clip, then move it in the preview \
+                 with Record on. Or pick up something below."
+            )
         }
-        None => {
-            ui.label(
-                egui::RichText::new(
-                    "Select a Part, Model or UI element to animate it, or an Animator to see what it plays.",
-                )
-                .color(palette.text_weak),
-            );
-        }
-    }
-    ui.add_space(6.0);
-    if ui
-        .button(format!("{} Import…", icons::DOWNLOAD_SIMPLE))
-        .on_hover_text("Import an animated FBX: its takes become clips")
-        .clicked()
-    {
-        go = Some(Go::Import);
-    }
-    ui.weak("Or open a clip or state machine with Open above.");
-    go
+        None => "Pick up a clip, a state machine or an animated object below, or select a \
+                 Part, Model or UI element in the Explorer to animate it."
+            .to_owned(),
+    };
+    creates.push(opener::Create::new(
+        AnimKind::Clip.icon(),
+        "New keyed clip…",
+        "Make a clip that keys Parts, Models and UI elements (doors, props, menus)",
+    ));
+    creates.push(opener::Create::new(
+        icons::DOWNLOAD_SIMPLE,
+        "Import…",
+        "Import an animated FBX: its takes become clips",
+    ));
+    let screen = opener::Opener {
+        id: "animation",
+        icon: AnimKind::Animator.icon(),
+        title: "Animation",
+        sentence: &sentence,
+        creates: &creates,
+        recent: &start.recent,
+        found: &start.found,
+        found_title: "In this place and project",
+        nothing_found: "Nothing is animated yet: no Animators in this place, and no clips or \
+                        state machines in the project.",
+        editable: true,
+    };
+    let picked = opener::body(ui, &screen)?;
+    let offset = usize::from(animatable.is_some());
+    Some(match picked {
+        opener::Picked::Create(index) if index < offset => Started::Go(Go::Animate),
+        opener::Picked::Create(index) if index == offset => Started::New(New::PropertyClip),
+        opener::Picked::Create(_) => Started::Go(Go::Import),
+        opener::Picked::Open(key) if key.starts_with("object:") => Started::Object(key),
+        opener::Picked::Open(path) => Started::Open(path),
+    })
 }
 
 #[cfg(test)]
