@@ -306,7 +306,7 @@ Ray traced against Unreal 5.9's own ray traced build, with the configs matched f
 
 With anything traced, Axcenity is 1.6 to 2.1 times Unreal's frame rate. Its weak spots are frame pacing:
 - The ray traced tour's 1% low is 52 to 64, against 103 rasterized, from 50 to 120 ms frame-thread stalls in "Ray traced scene".
-- Software GI's still-view 1% lows are 56 to 64, from a 32-frame probe-order saw-tooth. Spreading single probes over the grid removed it but made every frame slower (porch 100.6 to 75.0 FPS); #607 was merged in that form; #668 takes runs of neighbours instead, A/B pending.
+- Software GI's still-view 1% lows are 56 to 64, from a 32-frame probe-order saw-tooth. Spreading single probes over the grid removed it but made every frame slower (porch 100.6 to 75.0 FPS); #607 was merged in that form; runs of neighbours (#668) were slower too (porch 89.6 FPS), so #670 puts the plain order back.
 
 Details: `benchmarks/cross-engine/homestead/results.md`, "Ray tracing against Unreal 5.9".
 
