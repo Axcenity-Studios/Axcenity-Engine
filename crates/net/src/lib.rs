@@ -28,6 +28,7 @@ mod face_sync;
 mod game;
 mod handshake;
 mod host_socket;
+mod identity;
 pub mod limits;
 mod motion;
 mod movement;
