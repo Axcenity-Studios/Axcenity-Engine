@@ -1737,6 +1737,11 @@ impl ClassName {
             ClassName::ScreenGui => vec![
                 ("Class", Value::String(String::new())),
                 ("Id", Value::String(String::new())),
+                // A UI kit theme preset ("Axcenity", "Daylight", "Ember"…, or
+                // a project's own `.theme-name` rule): it and everything in
+                // it take the kit's component classes in that look. Empty
+                // uses no kit unless an ancestor has a Theme.
+                ("Theme", Value::String(String::new())),
                 ("Enabled", Value::Bool(true)),
                 // "Fixed" uses the viewport as it is. "Fit" lays the GUI out
                 // at DesignWidth by DesignHeight, then scales it uniformly
@@ -1753,6 +1758,11 @@ impl ClassName {
             ClassName::Frame => vec![
                 ("Class", Value::String(String::new())),
                 ("Id", Value::String(String::new())),
+                // A UI kit theme preset ("Axcenity", "Daylight", "Ember"…, or
+                // a project's own `.theme-name` rule): it and everything in
+                // it take the kit's component classes in that look. Empty
+                // uses no kit unless an ancestor has a Theme.
+                ("Theme", Value::String(String::new())),
                 ("Position", Value::UDim2(UDim2::default())),
                 ("Size", Value::UDim2(UDim2::new(0.0, 200.0, 0.0, 100.0))),
                 (
@@ -1925,6 +1935,11 @@ impl ClassName {
             ClassName::ScrollingFrame => vec![
                 ("Class", Value::String(String::new())),
                 ("Id", Value::String(String::new())),
+                // A UI kit theme preset ("Axcenity", "Daylight", "Ember"…, or
+                // a project's own `.theme-name` rule): it and everything in
+                // it take the kit's component classes in that look. Empty
+                // uses no kit unless an ancestor has a Theme.
+                ("Theme", Value::String(String::new())),
                 ("Position", Value::UDim2(UDim2::default())),
                 ("Size", Value::UDim2(UDim2::new(0.0, 300.0, 0.0, 200.0))),
                 (
@@ -2009,12 +2024,24 @@ impl ClassName {
                     // "Horizontal" (fills from the left) or "Vertical"
                     // (fills from the bottom).
                     ("Orientation", Value::String("Horizontal".to_owned())),
+                    // "Bar" (a filled track) or "Ring" (a circle filled
+                    // clockwise from the top, in the middle of its box).
+                    ("Shape", Value::String("Bar".to_owned())),
+                    // On, it shows work going on without saying how far:
+                    // a piece of fill slides along the bar, or spins round
+                    // the ring, whatever Value is.
+                    ("Indeterminate", Value::Bool(false)),
                 ]);
                 properties
             }
             ClassName::BillboardGui => vec![
                 ("Class", Value::String(String::new())),
                 ("Id", Value::String(String::new())),
+                // A UI kit theme preset ("Axcenity", "Daylight", "Ember"…, or
+                // a project's own `.theme-name` rule): it and everything in
+                // it take the kit's component classes in that look. Empty
+                // uses no kit unless an ancestor has a Theme.
+                ("Theme", Value::String(String::new())),
                 ("Enabled", Value::Bool(true)),
                 ("Size", Value::UDim2(UDim2::new(0.0, 200.0, 0.0, 80.0))),
                 // Added to the parent part's position, in world studs.

@@ -633,6 +633,19 @@ impl History {
         texts: Vec<TextChange>,
         moves: Vec<Move>,
     ) {
+        self.record_files_tree_and_properties(world, label, texts, moves, Vec::new());
+    }
+
+    /// [`Self::record_files_and_tree`], with property changes made in the
+    /// same action (already done) in the same step.
+    pub fn record_files_tree_and_properties(
+        &mut self,
+        world: &mut World,
+        label: String,
+        texts: Vec<TextChange>,
+        moves: Vec<Move>,
+        properties: Vec<PropertyEdit>,
+    ) {
         let texts: Vec<_> = texts
             .into_iter()
             .filter(|text| text.before != text.after)
@@ -641,7 +654,11 @@ impl History {
             .into_iter()
             .filter(|step| step.before != step.after)
             .collect();
-        if texts.is_empty() && moves.is_empty() {
+        let properties: Vec<_> = properties
+            .into_iter()
+            .filter(|edit| edit.before != edit.after)
+            .collect();
+        if texts.is_empty() && moves.is_empty() && properties.is_empty() {
             return;
         }
         self.seal();
@@ -650,7 +667,7 @@ impl History {
             label,
             StepKind::Files {
                 texts,
-                properties: Vec::new(),
+                properties,
                 moves,
             },
         );
