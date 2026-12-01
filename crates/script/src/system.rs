@@ -193,7 +193,7 @@ pub const DESCRIBED_SYSTEM_METHODS: &[(ClassName, &str)] = &[
     (ClassName::HumanoidDescription, "SetMaterialValue"),
     (ClassName::Humanoid, "ApplyDescription"),
     (ClassName::Humanoid, "GetAppliedDescription"),
-    (ClassName::Players, "CreateHumanoidModelFromDescription"),
+    (ClassName::Players, "CreateAvatarFromLook"),
     (ClassName::Inventory, "GetItems"),
     (ClassName::Inventory, "Add"),
     (ClassName::Inventory, "Remove"),

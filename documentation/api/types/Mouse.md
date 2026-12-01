@@ -4,7 +4,7 @@ description: "The mouse in the world, from Players.LocalPlayer:GetMouse()."
 
 # Mouse
 
-The mouse in the world, from `Players.LocalPlayer:GetMouse()`. LocalScripts only.
+The mouse in the world, from `Players.LocalPlayer:GetMouse()`. ClientScripts only.
 
 ### Properties
 

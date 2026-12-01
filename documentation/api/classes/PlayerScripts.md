@@ -1,5 +1,5 @@
 ---
-description: "Holds the LocalScripts (scripts/*.client.lua), which run on the player's side."
+description: "Holds the ClientScripts (scripts/*.client.lua), which run on the player's side."
 ---
 
 # PlayerScripts
@@ -8,7 +8,7 @@ description: "Holds the LocalScripts (scripts/*.client.lua), which run on the pl
 game.PlayerScripts
 ```
 
-Holds the LocalScripts (`scripts/*.client.lua`), which run on the player's side.
+Holds the ClientScripts (`scripts/*.client.lua`), which run on the player's side.
 
 It also has every member of [Instance](Instance.md).
 
