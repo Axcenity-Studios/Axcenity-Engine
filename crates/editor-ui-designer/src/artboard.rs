@@ -11,6 +11,7 @@ use eframe::egui;
 use eframe::egui_wgpu::RenderState;
 
 use super::anchor_handles::{AnchorDrag, AnchorHandles};
+use super::component_palette::{self, ComponentItem};
 use super::group::{GroupBox, GroupDrag};
 use super::navigation::{self, FocusArrows, FocusDrag};
 use super::rich_text::{self, Format};
@@ -808,6 +809,24 @@ impl UiDesigner {
                 parent,
                 at,
             });
+        }
+        if scene.editing
+            && let Some(item) = response.dnd_release_payload::<ComponentItem>()
+            && let Some(pointer) = over
+        {
+            let pixel = pixel_of(pointer);
+            let parent = container_for(world, gui, layout.hit(pixel[0], pixel[1]));
+            let corner = origin + view.unit_origin * scale;
+            let at = drop_offset(
+                &layout,
+                parent,
+                pixel,
+                [corner.x, corner.y],
+                view.unit * scale,
+            );
+            actions.extend(component_palette::insert_action(
+                scene, gui, parent, *item, at,
+            ));
         }
 
         self.paint_ui(ui, visible, screen_rect, &layout, scene, render_state);

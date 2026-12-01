@@ -26,6 +26,15 @@ describe("Game menu", function()
 		expect(menu.Backdrop.Visible).toBe(false)
 	end)
 
+	it("opens from the Menu button, which hides while it's open", function()
+		expect(menu.MenuButton.Visible).toBe(true)
+		Test.click(menu.MenuButton)
+		expect(menu.Pause.Visible).toBe(true)
+		expect(menu.MenuButton.Visible).toBe(false)
+		Test.click(menu.Pause.Buttons.Resume)
+		expect(menu.MenuButton.Visible).toBe(true)
+	end)
+
 	it("holds the character still while it's open", function()
 		Test.press("Menu")
 		local character = game.Players:GetPlayers()[1].Character
@@ -53,6 +62,11 @@ describe("Game menu", function()
 		local quality = menu.Settings.Pages.Graphics.List.GraphicsQuality.Control
 		expect(quality.Options).toBe("Automatic\nLow\nMedium\nHigh\nUltra")
 		expect(quality.Value ~= "").toBe(true)
+		-- The display mode is the built game's: the editor's Play button
+		-- picks its window, so the row hides there.
+		local display = menu.Settings.Pages.Graphics.List.DisplayMode
+		expect(display.Control.Options).toBe("Windowed\nFullscreen\nBorderless")
+		expect(display.Visible).toBe(false)
 	end)
 
 	it("changes the text size and turns the chat off and on", function()

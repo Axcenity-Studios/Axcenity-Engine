@@ -1,4 +1,5 @@
-//! Phase 69: a project made from each genre template loads without
+//! Phase 69: a project made from each genre template (and Baseplate, for
+//! its game menu kit) loads without
 //! problems and passes its own game tests (`tests/*.spec.lua`), through
 //! `Runner` (which the editor's Tests panel uses too) and the
 //! `axcenity-test` binary, so the templates keep working as the engine
@@ -13,7 +14,7 @@ use axcenity_testing::{Runner, Selection};
 fn new_project(template: Template) -> PathBuf {
     let parent = std::env::temp_dir().join(format!(
         "axcenity-template-tests-{}-{}",
-        template.folder().unwrap(),
+        template.folder().unwrap_or("baseplate"),
         std::process::id()
     ));
     let _ = std::fs::remove_dir_all(&parent);
@@ -55,9 +56,10 @@ fn passes_its_game_tests(template: Template) {
         results.len(),
         failures.join("\n")
     );
-    // The shared menu tests and the template's own.
+    // The shared menu tests and a genre template's own.
     let files: std::collections::BTreeSet<_> = results.iter().map(|r| r.file.as_str()).collect();
-    assert!(files.len() >= 2, "{}: only {files:?}", template.name());
+    let wanted = if template.folder().is_some() { 2 } else { 1 };
+    assert!(files.len() >= wanted, "{}: only {files:?}", template.name());
     let errors: Vec<_> = results
         .iter()
         .flat_map(|result| &result.output)
@@ -100,4 +102,10 @@ fn the_top_down_template_passes_its_game_tests() {
 #[test]
 fn the_arena_template_passes_its_game_tests() {
     passes_its_game_tests(Template::Arena);
+}
+
+/// Baseplate has the game menu kit too, with its game test.
+#[test]
+fn the_baseplate_template_passes_its_game_tests() {
+    passes_its_game_tests(Template::Baseplate);
 }

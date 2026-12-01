@@ -639,6 +639,10 @@ declare extern type UserGameSettings with
 	SunRays: boolean
 	--- How a MotionBlurEffect streaks what moves: Off, Low (8 samples per pixel) or High (16). Off at Low, Low at Medium, High above.
 	MotionBlur: EnumMotionBlur
+	--- How the game's window shows: Windowed (a window with a title bar), Fullscreen (the whole screen, in the display's own mode where the system allows it) or Borderless (a borderless window filling the screen, so switching away is instant). The player applies a change at once and keeps it for this computer. Nil goes back to Windowed. Only where DisplayModeSupported.
+	DisplayMode: EnumDisplayMode
+	--- Read only. Whether DisplayMode does anything here: true in a built game's player, false in the editor's Play, whose window the editor's Play button chooses.
+	DisplayModeSupported: boolean
 	--- Whether the GPU is opened with hardware ray tracing, which every RayTraced setting needs. Off unless the player or the game turned it on (a project can make it the default on GPUs that can, in Settings > This project). A change is saved at once but takes effect at the game's next start: compare with RayTracingActive to tell the player to restart. Nil goes back to the default.
 	HardwareRayTracing: boolean
 	--- Read only. Whether this GPU can trace rays in hardware, whether or not it was opened with them: offer HardwareRayTracing only where this is true.
@@ -675,6 +679,40 @@ declare extern type Tween with
 	function Pause(self): ()
 	--- Stops it where it is, and fires Completed with `Enum.PlaybackState.Cancelled`. Playing it again starts over from there.
 	function Cancel(self): ()
+end
+
+--- Work being done, counted out of a total or as named steps, from a ProgressBar's `Track` or `Watch`. Every bar following it shows how far it's got by itself, and a TextLabel given to `Track` says the step: `local loading = bar:Track({"Map", "Sounds"}, status)`. Pass it to another bar's `Track` for both to follow it.
+declare extern type ProgressTracker with
+	--- How much is done (read-only: use Set, Advance or Begin).
+	Done: number
+	--- How much there is to do; 0 while it isn't known, and the bars following it show an indeterminate animation (read-only).
+	Total: number
+	--- Done over Total, from 0 to 1 (read-only).
+	Fraction: number
+	--- The name of the step under way, or "" (read-only).
+	Step: string
+	--- True once it's completed or failed; after that, Set, Advance and Begin do nothing (read-only).
+	Finished: boolean
+	--- Why it failed, or "" (read-only).
+	Error: string
+	--- Fires each time it moves, with how far and the step: `function(fraction, step) ... end`.
+	Changed: Signal
+	--- Fires once, when Done reaches Total or Complete is called.
+	Completed: Signal
+	--- Fires once, when Fail is called or a step of Run errors, with why: `function(message) ... end`.
+	Failed: Signal
+	--- Sets how much is done, and the total if given. Reaching the total completes it.
+	function Set(self, done: number, total: number?): ()
+	--- Counts `amount` more done (1 if left out). Reaching the total completes it.
+	function Advance(self, amount: number?): ()
+	--- Starts the step named `step`: it's shown on the label, and when it's one of the names given to Track, the steps before it count as done.
+	function Begin(self, step: string): ()
+	--- Finishes it: the bars fill, the label says Done and Completed fires. Does nothing once finished.
+	function Complete(self): ()
+	--- Stops it where it is: the label shows `message` and Failed fires. Does nothing once finished.
+	function Fail(self, message: string?): ()
+	--- Runs `work` in order, each function given the tracker, counting one step done after each: a function, a list of functions, or a list of `{name, function}` pairs whose names are shown as each starts. A step that errors fails the tracker and stops there. Returns true when every step ran, else false and why: `local ok, why = loading:Run({{"Map", loadMap}, {"Sounds", loadSounds}})`.
+	function Run(self, work: ((ProgressTracker) -> ()) | {any}): (boolean, string?)
 end
 
 --- How a tween plays, from `TweenInfo.new`. Read-only.
@@ -1061,6 +1099,18 @@ declare extern type EnumMotionBlurItems with
 	Low: EnumMotionBlur
 	High: EnumMotionBlur
 	function GetEnumItems(self): { EnumMotionBlur }
+end
+
+--- One choice of `Enum.DisplayMode`.
+declare extern type EnumDisplayMode extends EnumItem with
+end
+
+--- The choices of `Enum.DisplayMode`.
+declare extern type EnumDisplayModeItems with
+	Windowed: EnumDisplayMode
+	Fullscreen: EnumDisplayMode
+	Borderless: EnumDisplayMode
+	function GetEnumItems(self): { EnumDisplayMode }
 end
 
 --- One choice of `Enum.UserInputType`.
@@ -1542,6 +1592,7 @@ declare extern type EnumLibrary with
 	CloudQuality: EnumCloudQualityItems
 	DepthOfField: EnumDepthOfFieldItems
 	MotionBlur: EnumMotionBlurItems
+	DisplayMode: EnumDisplayModeItems
 	UserInputType: EnumUserInputTypeItems
 	UserInputState: EnumUserInputStateItems
 	AssetFetchStatus: EnumAssetFetchStatusItems
@@ -3125,6 +3176,8 @@ declare extern type ScreenGui extends Instance with
 	Class: string
 	--- The CSS identifier used to style this UI Instance.
 	Id: string
+	--- The UI kit theme it and everything inside it are drawn in: a built-in preset (Axcenity, Daylight, Midnight, Ember, Forest, Ocean, Candy, Arcade, Parchment, Terminal, Frost, Royal) or the name of a project's own `.theme-name` rule (`"Night Sky"` is `.theme-night-sky`). Inside it, the kit's component classes (`btn primary`, `card`, `progress`…) style elements. Empty uses the theme of the nearest ancestor that has one, and with none the kit doesn't apply. Set it from a script to switch the look at once.
+	Theme: string
 	--- If true, the UI in this ScreenGui is drawn.
 	Enabled: boolean
 	--- Fixed keeps positions and sizes as authored. Fit lays this ScreenGui out at DesignWidth by DesignHeight, then scales it uniformly so it stays proportional and inside the screen. Scale scales it the same way but lays it out over the whole screen, so elements anchored to an edge stay there.
@@ -3146,6 +3199,8 @@ declare extern type Frame extends Instance with
 	Class: string
 	--- The CSS identifier used to style this UI Instance.
 	Id: string
+	--- The UI kit theme it and everything inside it are drawn in: a built-in preset (Axcenity, Daylight, Midnight, Ember, Forest, Ocean, Candy, Arcade, Parchment, Terminal, Frost, Royal) or the name of a project's own `.theme-name` rule (`"Night Sky"` is `.theme-night-sky`). Inside it, the kit's component classes (`btn primary`, `card`, `progress`…) style elements. Empty uses the theme of the nearest ancestor that has one, and with none the kit doesn't apply. Set it from a script to switch the look at once.
+	Theme: string
 	--- The top-left position relative to the parent, in scale and pixel offsets.
 	Position: UDim2
 	--- The size relative to the parent, in scale and pixel offsets.
@@ -3511,6 +3566,8 @@ declare extern type ScrollingFrame extends Instance with
 	Class: string
 	--- The CSS identifier used to style this UI Instance.
 	Id: string
+	--- The UI kit theme it and everything inside it are drawn in: a built-in preset (Axcenity, Daylight, Midnight, Ember, Forest, Ocean, Candy, Arcade, Parchment, Terminal, Frost, Royal) or the name of a project's own `.theme-name` rule (`"Night Sky"` is `.theme-night-sky`). Inside it, the kit's component classes (`btn primary`, `card`, `progress`…) style elements. Empty uses the theme of the nearest ancestor that has one, and with none the kit doesn't apply. Set it from a script to switch the look at once.
+	Theme: string
 	--- The top-left position relative to the parent, in scale and pixel offsets.
 	Position: UDim2
 	--- The size of the window onto the canvas, relative to the parent, in scale and pixel offsets.
@@ -3749,6 +3806,10 @@ declare extern type ProgressBar extends Instance with
 	MaxValue: number
 	--- "Horizontal" (fills from the left) or "Vertical" (fills from the bottom). Style the filled part with CSS ProgressBar::fill, which can be a linear-gradient.
 	Orientation: string
+	--- "Bar" (a filled track) or "Ring" (a circle that fills clockwise from the top). A ring's track is the ProgressBar's background colour and its thickness is the width of CSS ProgressBar::fill.
+	Shape: string
+	--- On, it shows work going on without saying how far: a piece of fill slides along the bar or spins round the ring, whatever Value is. Turn it off and set Value once you know how far along the work is.
+	Indeterminate: boolean
 	--- If true, keyboard and controller navigation can focus it (CSS :focus). On by default for buttons, text boxes, sliders, toggles and dropdowns.
 	Selectable: boolean
 	--- The Id of the element focus moves to when up is pressed while this is focused. Empty picks the nearest selectable element that way.
@@ -3768,6 +3829,14 @@ declare extern type ProgressBar extends Instance with
 	--- Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; LocalScripts only.
 	MouseLeave: Signal
 	[string]: any
+	--- Makes the bar follow work and returns its ProgressTracker: `steps` is a total (`bar:Track(10)`), a list of step names (`bar:Track({"Map", "Sounds", "Players"})`), nothing while the total isn't known (the bar is Indeterminate until it is), or another tracker, to follow that one too. `label`, a TextLabel or TextButton, shows the step and how far ("Sounds… 50%"), then Done, or why it failed. The bar's Value goes from its MinValue to its MaxValue. It stops following whatever it followed before.
+	function Track(self, steps: (number | {string} | ProgressTracker)?, label: Instance?): ProgressTracker
+	--- Makes the bar show a number property of `instance` and keep showing it as it changes, and with `maxProperty` take its MaxValue from another: `bar:Bind(humanoid, "Health", "MaxHealth")`, `bar:Bind(player.leaderstats.XP, "Value")`. It stops following whatever it followed before.
+	function Bind(self, instance: Instance, property: string, maxProperty: string?): ()
+	--- Makes the bar fill a step each time `event` fires, full after `count` times, and returns the ProgressTracker counting them: `bar:Watch(remote.OnClientEvent, 5)`. `label` shows how far, as with Track. It stops listening once full.
+	function Watch(self, event: Signal, count: number, label: Instance?): ProgressTracker
+	--- Stops the bar following what Track, Bind or Watch gave it; it stays where it is.
+	function Unbind(self): ()
 end
 
 --- UI that floats in the world, parented to a Part or MeshPart and drawn on the screen UI overlay. Size is on-screen; StudsOffset moves it in world studs.
@@ -3776,6 +3845,8 @@ declare extern type BillboardGui extends Instance with
 	Class: string
 	--- The CSS identifier used to style this billboard.
 	Id: string
+	--- The UI kit theme it and everything inside it are drawn in: a built-in preset (Axcenity, Daylight, Midnight, Ember, Forest, Ocean, Candy, Arcade, Parchment, Terminal, Frost, Royal) or the name of a project's own `.theme-name` rule (`"Night Sky"` is `.theme-night-sky`). Inside it, the kit's component classes (`btn primary`, `card`, `progress`…) style elements. Empty uses the theme of the nearest ancestor that has one, and with none the kit doesn't apply. Set it from a script to switch the look at once.
+	Theme: string
 	--- If false, this billboard is not drawn.
 	Enabled: boolean
 	--- The on-screen size, in scale of the viewport plus a pixel offset.
