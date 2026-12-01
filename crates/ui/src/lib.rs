@@ -46,7 +46,7 @@ pub use interact::{
     FOCUS_RING_COLOR, NavKey, SCROLL_DRAG_SLOP, TOOLTIP_DELAY, UiCursor, UiEvent, UiInput,
     UiInteraction, UiNavigated, UiScrolled, UiState,
 };
-pub use leaderboard::{LEADERSTATS, leaderboard_items};
+pub use leaderboard::{LEADERSTATS, SCOREBOARD, leaderboard_items};
 pub use loading::LoadingGui;
 pub use overlay::{OverlayView, overlay_items};
 use paint::*;
@@ -533,7 +533,7 @@ fn enabled_screen_gui(world: &World, id: InstanceId) -> bool {
             && instance
                 .property("Enabled")
                 .and_then(Value::as_bool)
-                .expect("every ScreenGui has an Enabled property")
+                .expect("every Screen has an Enabled property")
     })
 }
 
@@ -1735,7 +1735,7 @@ fn layout_billboards(
             continue;
         };
         let offset = instance
-            .property("StudsOffset")
+            .property("UnitsOffset")
             .and_then(Value::as_vector3)
             .unwrap_or(axcenity_core::Vector3::new(0.0, 0.0, 0.0));
         let anchor = Vec3::new(
@@ -1838,7 +1838,7 @@ fn ui_property(instance: &Instance, name: &str) -> UDim2 {
     instance
         .property(name)
         .and_then(Value::as_udim2)
-        .expect("every UI element has UDim2 position and size properties")
+        .expect("every UI element has Span2 position and size properties")
 }
 
 fn color_property(instance: &Instance, name: &str) -> Color3 {

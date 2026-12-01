@@ -685,7 +685,7 @@ for i = 0, 24 do
         local aim = Vector3.new(-9 + i * 0.75, -1, -8 + j * 0.8)
         local hit = workspace:Raycast(eye, (aim - eye).Unit * 300)
         if hit then
-            workspace:SpawnDecal("", CFrame.lookAt(hit.Position, hit.Position + hit.Normal),
+            workspace:SpawnDecal("", Transform.lookAt(hit.Position, hit.Position + hit.Normal),
                 0.6, 600)
             spawned += 1
         end

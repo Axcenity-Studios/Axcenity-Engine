@@ -186,9 +186,11 @@ fn long_bracket_close(text: &str) -> Option<String> {
 /// read `path:line: message`.
 ///
 /// A `--!native` script ([`wants_native`]) is compiled to machine code as
-/// it loads, unless the debugger is installed (the debugger steps through
-/// lines with Luau's hooks, which only the interpreter runs) or the build is
-/// for iOS (no code generator there, see [`set_native`]).
+/// it loads, unless the build is for iOS (no code generator there, see
+/// [`set_native`]). With the debugger installed too: a coroutine the
+/// debugger single-steps (while there's a breakpoint, a step or a pause)
+/// runs in the interpreter, which Luau falls back to for native functions,
+/// and any other runs the machine code (`debugger::Debugger::needs_hook`).
 /// [`load`], with `script`'s top-level locals wrapped for hot reload when
 /// it's on (`hot_reload`). Wrapped code that doesn't compile (a wrapper bug;
 /// the source itself was checked) loads as written instead.
@@ -208,14 +210,21 @@ pub fn load_hot(
 }
 
 pub fn load(lua: &Lua, path: &str, source: &str, env: Table) -> mlua::Result<Function> {
-    let native = wants_native(source) && !crate::debugger::is_installed(lua);
-    if !native {
+    if !wants_native(source) {
         return load_with(lua, path, source, env);
     }
     set_native(lua, true);
+    #[cfg(test)]
+    NATIVE_LOADS.with(|loads| loads.set(loads.get() + 1));
     let function = load_with(lua, path, source, env);
     set_native(lua, false);
     function
+}
+
+#[cfg(test)]
+thread_local! {
+    /// How many chunks this thread compiled to native code, for tests.
+    pub(crate) static NATIVE_LOADS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 /// Turns Luau's native code generation on or off for chunks loaded next.

@@ -63,7 +63,7 @@ local function tour(player)
 		player:RequestStreamAroundAsync(there)
 		local character = player.Character
 		if character then
-			character:PivotTo(CFrame.new(there))
+			character:PivotTo(Transform.new(there))
 		end
 	end
 end
@@ -213,7 +213,7 @@ pub fn world() -> World {
         &mut world,
         ClassName::SpawnLocation,
         workspace,
-        "SpawnLocation",
+        "SpawnPoint",
         &[
             ("Anchored", Value::Bool(true)),
             ("Position", vector(0.0, 0.5, 0.0)),
