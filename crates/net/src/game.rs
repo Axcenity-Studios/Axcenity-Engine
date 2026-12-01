@@ -9,6 +9,7 @@
 //! server's, and only its LocalScripts run, again from the start.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 use std::time::Duration;
 
 use axcenity_core::streaming::Settings;
@@ -17,6 +18,7 @@ use axcenity_script::{ConsoleRun, JoinInfo, LanGame, NetworkRequest, ScriptRunti
 
 use crate::discovery::{HostInfo, LanAnswerer, LanSearch};
 use crate::handshake::{GameInfo, Message};
+use crate::identity::PlayerKey;
 use crate::motion::{MOTION_BUDGET, Motion, MotionSender, Smoother};
 use crate::ownership::{
     CharacterCheck, OWNED_TAG, Owned, OwnedSender, Sender, character_of, character_parts,
@@ -194,6 +196,8 @@ pub struct Network {
     /// player has joined (`None`: a new certificate each time, and any
     /// server is trusted).
     data_folder: Option<std::path::PathBuf>,
+    /// This install's player key, once a join needed it.
+    player_key: Option<Arc<PlayerKey>>,
     /// The relay hosts register with and codes are joined through (MP5).
     relay: Option<String>,
     /// Joining by code: try a direct path first.
@@ -303,6 +307,7 @@ impl Network {
             joined_to: None,
             secure: true,
             data_folder: None,
+            player_key: None,
             relay: None,
             punch: true,
             join_code: None,
@@ -753,7 +758,7 @@ impl Network {
         self.lan_address = Some(std::net::SocketAddr::from((ip, port)));
         let fingerprint = server.fingerprint().map(str::to_owned);
         let own_player = own_player.then(|| self.local_name(world, scripts));
-        let host = Host::new(
+        let mut host = Host::new(
             server,
             HostSettings {
                 game: self.game.clone(),
@@ -762,6 +767,7 @@ impl Network {
                 own_player,
             },
         );
+        host.set_key_folder(self.data_folder.as_deref());
         self.session = Session::Hosting(Box::new(host));
         let answerer = self
             .lan_discovery
@@ -821,7 +827,7 @@ impl Network {
             .start_steam(steam, max_players + SPARE_CONNECTIONS)
             .map_err(|err| format!("Can't host on Steam: {err}."))?;
         let own_player = own_player.then(|| self.local_name(world, scripts));
-        let host = Host::new(
+        let mut host = Host::new(
             server,
             HostSettings {
                 game: self.game.clone(),
@@ -830,6 +836,7 @@ impl Network {
                 own_player,
             },
         );
+        host.set_key_folder(self.data_folder.as_deref());
         self.session = Session::Hosting(Box::new(host));
         self.lan_address = None;
         self.log.push(format!(
@@ -1062,6 +1069,7 @@ impl Network {
     /// player joined: the engine's data folder, never a project.
     pub fn set_data_folder(&mut self, folder: Option<std::path::PathBuf>) {
         self.data_folder = folder;
+        self.player_key = None;
     }
 
     /// While hosting secured: the certificate's fingerprint, which join
@@ -1079,6 +1087,16 @@ impl Network {
             Session::Hosting(host) => host.server().tokens_issued(),
             _ => 0,
         }
+    }
+
+    /// This install's player key (R21.3), which proves its `UserId` to
+    /// secured servers: the one in the data folder, made there the first
+    /// time it's needed.
+    fn player_key(&mut self) -> Option<Arc<PlayerKey>> {
+        if self.player_key.is_none() {
+            self.player_key = PlayerKey::load_or_create(self.data_folder.as_deref()).map(Arc::new);
+        }
+        self.player_key.clone()
     }
 
     /// This install's server certificate: the one in the data folder (made
@@ -1112,7 +1130,7 @@ impl Network {
     }
 
     /// A client joining `to`, secured when the server is.
-    fn client_for(&self, to: &JoinedTo) -> std::io::Result<Client> {
+    fn client_for(&mut self, to: &JoinedTo, user_id: u64) -> std::io::Result<Client> {
         if let Some(host) = steam_host(&to.address) {
             let Some(steam) = self.steam.clone() else {
                 return Err(std::io::Error::other(
@@ -1123,7 +1141,9 @@ impl Network {
         }
         let game = self.game.clone();
         let password = to.password.clone();
-        let request = move |address| TokenRequest::new(&game, password, address);
+        let key = self.player_key();
+        let request =
+            move |address| TokenRequest::new(&game, password, address).signed_by(user_id, key);
         match &to.code {
             Some(code) => {
                 Client::join_code(&to.address, code, request, to.trust.clone(), self.punch)
@@ -1236,7 +1256,7 @@ impl Network {
         }
         let to = self.join_target(address, password)?;
         let client = self
-            .client_for(&to)
+            .client_for(&to, scripts.user_id() as u64)
             .map_err(|err| format!("Can't join {}: {err}.", to.address))?;
         self.join_through(world, scripts, client, to.password.clone());
         self.log.push(match &to.code {
@@ -1322,7 +1342,7 @@ impl Network {
         let Some(to) = self.joined_to.clone() else {
             return;
         };
-        match self.client_for(&to) {
+        match self.client_for(&to, scripts.user_id() as u64) {
             Ok(client) => {
                 let join = self
                     .start_join(world, scripts, client, to.password)
@@ -1970,6 +1990,19 @@ impl Network {
                     .get(player)
                     .map(|p| p.name().to_owned())
                     .unwrap_or_default();
+                // AllowedUserIds means something only for a UserId the
+                // player proved (R21.3): anyone can say anyone's.
+                let verified = match &self.session {
+                    Session::Hosting(host) => host.is_verified(from),
+                    _ => false,
+                };
+                if !verified {
+                    self.log.push(format!(
+                        "warning: {name} may not run `{line}`: their UserId isn't verified \
+                         (join a secured server with this version or later, or over Steam)"
+                    ));
+                    return;
+                }
                 match scripts.run_remote_console_command(world, player, &line) {
                     ConsoleRun::Ran => self.log.push(format!("{name} ran `{line}`")),
                     ConsoleRun::NotAllowed => self.log.push(format!(
