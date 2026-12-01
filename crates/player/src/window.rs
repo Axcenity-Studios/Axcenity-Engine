@@ -562,6 +562,31 @@ impl ApplicationHandler for App {
     }
 }
 
+impl App {
+    /// `AXCENITY_TEST_SUSPEND_EVERY` ([`suspend_every`]): after every so
+    /// many frames shown, the same `suspended` and `resumed` a phone sends.
+    fn soak_suspend(&mut self, event_loop: &ActiveEventLoop) {
+        let Some(every) =
+            suspend_every(std::env::var("AXCENITY_TEST_SUSPEND_EVERY").ok().as_deref())
+        else {
+            return;
+        };
+        let Some(renderer) = &self.renderer else {
+            return;
+        };
+        // The frame count last soaked at: a frame that isn't shown keeps the
+        // count, and mustn't soak again.
+        static SOAKED_AT: AtomicU32 = AtomicU32::new(0);
+        let shown = renderer.frames_drawn();
+        if shown == 0 || shown % every != 0 || SOAKED_AT.swap(shown, Ordering::Relaxed) == shown {
+            return;
+        }
+        log::info!("AXCENITY_TEST_SUSPEND_EVERY: suspending and resuming after frame {shown}");
+        self.suspended(event_loop);
+        self.resumed(event_loop);
+    }
+}
+
 // A test module of the crate's, declared here so the player's root file
 // doesn't change (it lives beside this file).
 #[cfg(all(test, target_os = "linux"))]
@@ -737,30 +762,5 @@ mod pacing_tests {
         assert!(bench_as_played(Some("on")));
         assert!(bench_as_played(Some(" On ")));
         assert!(bench_as_played(Some("1")));
-    }
-}
-
-impl App {
-    /// `AXCENITY_TEST_SUSPEND_EVERY` ([`suspend_every`]): after every so
-    /// many frames shown, the same `suspended` and `resumed` a phone sends.
-    fn soak_suspend(&mut self, event_loop: &ActiveEventLoop) {
-        let Some(every) =
-            suspend_every(std::env::var("AXCENITY_TEST_SUSPEND_EVERY").ok().as_deref())
-        else {
-            return;
-        };
-        let Some(renderer) = &self.renderer else {
-            return;
-        };
-        // The frame count last soaked at: a frame that isn't shown keeps the
-        // count, and mustn't soak again.
-        static SOAKED_AT: AtomicU32 = AtomicU32::new(0);
-        let shown = renderer.frames_drawn();
-        if shown == 0 || shown % every != 0 || SOAKED_AT.swap(shown, Ordering::Relaxed) == shown {
-            return;
-        }
-        log::info!("AXCENITY_TEST_SUSPEND_EVERY: suspending and resuming after frame {shown}");
-        self.suspended(event_loop);
-        self.resumed(event_loop);
     }
 }
