@@ -3638,7 +3638,8 @@ impl ClassName {
             // and ends.
             ClassName::Ability => &["Activated", "Ended", "CooldownChanged"],
             // `PlayerSensed` / `PlayerLost` fire with "Sight" or "Hearing"
-            // when it starts or stops seeing/hearing the player character;
+            // and the Player when it starts or stops seeing/hearing a
+            // player's character;
             // `DestinationReached` fires when it arrives at its Destination.
             ClassName::NavigationAgent => &["PlayerSensed", "PlayerLost", "DestinationReached"],
             // Fires once when it breaks past its BreakForce or BreakTorque.
