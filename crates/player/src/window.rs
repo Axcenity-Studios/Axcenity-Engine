@@ -383,7 +383,7 @@ impl ApplicationHandler for App {
                     PhysicalKey::Code(code) => Some(code),
                     PhysicalKey::Unidentified(_) => None,
                 };
-                // F9, and every key while the Developer Console is open
+                // F9, and every key while the Game Console is open
                 // (Phase 71).
                 if self.console_key(key, pressed, event.repeat, event.text.as_deref()) {
                     return;

@@ -1521,7 +1521,7 @@ fn row_menu(
     if let Some(action) = crate::prefab_menu::row_menu(ui, world, id) {
         chosen = Some(RowCommand::Prefab(action));
     }
-    // Group as Mesh and Ungroup Mesh (Model ▸ Solid Modeling), on the
+    // Group as Mesh and Ungroup Mesh (Shape ▸ Combine), on the
     // selection the right-click joined.
     let groupable = world.get(id).is_some_and(|instance| {
         let class = instance.class();

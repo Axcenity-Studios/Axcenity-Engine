@@ -44,7 +44,7 @@ In multiplayer the character rides the lift as its device shows it, and the serv
 
 - While editing, every Spline in the Workspace is drawn as its curve with a dot at each point; in Play and in the game it isn't drawn.
 - **Point editing**: clicking a curve selects its Spline, and while a Spline or one of its points is selected its points get handles (`EditorApp::spline_editing`). Dragging a point puts it on the surface under the mouse (`scene::pick_hit`), one "Move" undo step per drag. **Alt**-drag on a point adds a point after it where it's let go ("Add Spline Point", one step); Alt+left-drag elsewhere still orbits the camera. **Delete** removes the selected point, as for anything selected. A Free point's handles are drawn as lines; set them in Properties.
-- **Insert ▸ Vehicle** (and the Explorer's and Model tab's menus) has **Spline** (two points either side of the camera's focus, one undo step, selected for editing) and **Spline Follower** (into the selected part or Model, following the first Spline).
+- **Insert ▸ Vehicle** (and the Explorer's and Shape tab's menus) has **Spline** (two points either side of the camera's focus, one undo step, selected for editing) and **Spline Follower** (into the selected part or Model, following the first Spline).
 - Tests: `a_spline_point_drags_onto_the_surface_under_the_mouse_and_alt_drag_adds_one` (`viewport/tests.rs`), `dragging_a_point_adding_one_and_deleting_one_are_each_one_undo_step` and `insert_spline_makes_two_points_in_one_step_and_selects_it_for_editing` (`app/spline_tests.rs`).
 
 ## Spline meshes and scatter

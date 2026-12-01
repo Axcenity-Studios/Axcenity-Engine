@@ -1,0 +1,5 @@
+category = "improvement"
+subsystem = "editor"
+title = "The editor uses words of its own: Create, Shape, Interface, Code, Playtest and Add-ons tabs, the Depot and the Game Console"
+details = "The ribbon's tabs are now Create (was Home), Shape (Model), World, Interface (UI), Code (Script), Playtest (Test) and Add-ons (Plugins); the groups on each tab are the same, and custom tabs and the last tab chosen carry over. Solid Modeling is now the Combine group. The Toolbox panel is now the Depot, and the in-game Developer Console (F9) is the Game Console. Searching for the old names still finds them."
+features = ["editor.developer-console", "editor.asset-browser"]

@@ -2038,7 +2038,7 @@ fn translated_blocks_run_in_the_scheduler_like_typed_lua() {
     assert_eq!(output, [(OutputKind::Print, "moves: 3".to_owned())]);
 }
 
-/// The When Command Run block registers a Developer Console command that
+/// The When Command Run block registers a Game Console command that
 /// runs its blocks when typed (Phase 71).
 #[test]
 fn a_when_command_run_block_runs_its_blocks_when_the_command_is_typed() {

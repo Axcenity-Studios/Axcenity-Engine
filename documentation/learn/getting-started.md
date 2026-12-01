@@ -38,7 +38,7 @@ With no project open, the editor shows the start screen. Its sidebar has:
 
 1. Press **New Project**. Pick a template: **Baseplate** (a grey floor), **Empty**, or a playable genre template (**First Person**, **Third Person**, **Vehicle**, **Top Down**, **Multiplayer Arena**). Give it a name and a folder, then create it.
 2. The project opens. The 3D **Scene** is in the middle, the **Explorer** (every object in the game) and **Properties** (the selected object's settings) are on the right, and the **Console** is at the bottom.
-3. On the **Home** tab of the ribbon, press **Block**. A new part appears in front of the camera and is selected.
+3. On the **Create** tab of the ribbon, press **Block**. A new part appears in front of the camera and is selected.
 4. Press **2** for the Move tool and drag an arrow to move the block. **3** resizes and **4** rotates. **1** goes back to Select.
 5. Press **F5** (or **Play**) to run the game. Scripts run, anything they `print` appears in the Console, and your block falls: new parts are unanchored. Tick **Anchored** in Properties to hold a part in place. Press **Shift+F5** (or **Stop**) and the world goes back exactly as it was before Play.
 6. Press **Ctrl+S** (**Cmd+S** on macOS) to save. A project is a folder of readable text files, so it works well with Git.

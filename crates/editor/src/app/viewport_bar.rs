@@ -469,7 +469,7 @@ impl EditorApp {
         // Move snapping, the Snapping group's Move.
         let step = self.snap.move_step;
         let tip = format!(
-            "Grid snap: move and scale in steps of {step} studs (the Home tab's Snapping \
+            "Grid snap: move and scale in steps of {step} studs (the Create tab's Snapping \
              sets the step)."
         );
         if crate::widgets::icon_button(ui, icons::GRID_FOUR, &tip, self.snap.move_on).clicked() {

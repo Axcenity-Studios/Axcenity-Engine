@@ -16,7 +16,7 @@ Source and tests win when a doc is wrong. Update the topic file you used.
 | The navigation mesh, agents, or behavior trees | [architecture/navigation.md](architecture/navigation.md) |
 | Splines, SplinePoints, SplineFollowers, riding moving parts, patrols, the Spline camera cut, SplineMesh and SplineScatter (the `procedural` crate), Bake, Flatten Terrain Along | [architecture/splines.md](architecture/splines.md) |
 | Play and Stop | [architecture/play-mode.md](architecture/play-mode.md) |
-| The F9 Developer Console, `ConsoleService`, the player's log files and crash message | [developer-console.md](developer-console.md) |
+| The F9 Game Console, `ConsoleService`, the player's log files and crash message | [developer-console.md](developer-console.md) |
 | Save slots, checkpoints, `SaveService` | [architecture/saves.md](architecture/saves.md) |
 | Multiplayer: the `net` crate, `axcenity-server`, `NetworkService`, hosting, joining, LAN discovery, lag compensation, replays (`ReplayService`) | [architecture/networking.md](architecture/networking.md) |
 | World streaming: `StreamingEnabled`, `ModelStreamingMode`, `RequestStreamAroundAsync`, `StreamingState`, `Instance.StreamedIn`, unloading from the GPU, far physics sleeping | [architecture/streaming.md](architecture/streaming.md) |
@@ -60,7 +60,7 @@ Source and tests win when a doc is wrong. Update the topic file you used.
 | Move, scale, rotate, or undo | [editor/transforms.md](editor/transforms.md) |
 | The Explorer tree | [editor/tree.md](editor/tree.md) |
 | Data layers: `DataLayerService`, `DataLayer`, the Layers panel, hidden and locked layers (`.axcenity/layers.json`) | [editor/layers.md](editor/layers.md) |
-| Script tabs, file watching, hot reload of scripts with their state kept, or rebuilding the engine | [editor/scripts.md](editor/scripts.md) |
+| Code tabs, file watching, hot reload of scripts with their state kept, or rebuilding the engine | [editor/scripts.md](editor/scripts.md) |
 | Model import or the Animation panel | [editor/import.md](editor/import.md) |
 | Character Studio: the workspace from the start screen (presets, body, hair, clothing, stage, character files) and the Game Editor's tab for a character's face (profile, controls, mapping shapes, expressions, lip-sync timeline) | [editor/character-studio.md](editor/character-studio.md) |
 | The Model Studio tab, editable meshes (`EditMesh`, `ModelDoc`), modeling operations (`MeshOp`), modifiers and the `.meshedit.json` sidecar, Generate LODs, saving `.glb` | [editor/model-studio.md](editor/model-studio.md) |
@@ -83,7 +83,7 @@ Source and tests win when a doc is wrong. Update the topic file you used.
 | Team Create (real-time collaboration): the proposed architecture, sync model, identity and phases TC0–TC8 | [research/team-create.md](research/team-create.md) |
 | Collaborate (Team Create's new name, brief of 2026-11-12): audit of what exists, Tailscale setup, live shared scripts, identity seam, phases C1–C12 | [research/collaborate.md](research/collaborate.md) |
 | Collaborate accounts (C12, document only): how a future Django account manager would plug in (tokens bound to device keys, linking members, ownership, the website's API, threat model) | [research/collaborate-accounts.md](research/collaborate-accounts.md) |
-| Axcenity Online (R19, document only): optional accounts, publishing with signed game manifests and delta updates, self-hosting then managed hosting, opt-in analytics, the marketplace as a Toolbox provider, the dashboard, the one `online` client crate, threats and order O1–O9 | [research/online-services.md](research/online-services.md) |
+| Axcenity Online (R19, document only): optional accounts, publishing with signed game manifests and delta updates, self-hosting then managed hosting, opt-in analytics, the marketplace as a Depot provider, the dashboard, the one `online` client crate, threats and order O1–O9 | [research/online-services.md](research/online-services.md) |
 | Collaborate 2.0 (brief of 2026-11-12): persistent projects without a fixed host, Git/GitHub sync and checkpoints, automatic host election and handoff, phases P0–P7 | [research/collaborate-persistent.md](research/collaborate-persistent.md) |
 | Teamwork (Paul's request of 2026-11-12): the shared Team Board of tasks and assignments, bug tracking, goals, and each person's history, phases T1–T4 | [research/teamwork.md](research/teamwork.md) |
 | The Team Board tab: `team/board/` files, sharing, the panel and item window | [editor/team-board.md](editor/team-board.md) |

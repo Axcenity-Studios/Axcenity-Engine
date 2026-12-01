@@ -112,7 +112,7 @@ pub enum Message {
         player: u64,
         text: String,
     },
-    /// A line the player typed in their Developer Console for the
+    /// A line the player typed in their Game Console for the
     /// server's commands (Phase 71).
     Console {
         line: String,

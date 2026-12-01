@@ -45,7 +45,7 @@ Third-party crates pinned in the root `Cargo.toml` `[workspace.dependencies]` (v
 | Collaborate live scripts | `yrs` 0.28 (with `sync`; brings `arc-swap`, `dashmap`, `smallstr`) | collab | MIT (`yrs`); MIT or Apache-2.0 | A text CRDT for scripts and stylesheets typed in together (C7, ADR-0021) |
 | Utilities | `anyhow`, `thiserror` 2, `bytemuck`, `log`, `env_logger`, `pollster`, `regex`, `memory-stats` 1.2 | various | MIT/Apache | |
 | MCP (editor only) | `rmcp` 3.9 (server, stdio), `tokio` 1.53 (rt, sync, io) | mcp | MIT/Apache | Never in the player or server |
-| Toolbox (editor only) | `rusqlite` 0.41 (bundled SQLite), `md-5` 0.11 | toolbox | MIT | `metadata.db` |
+| Depot (editor only) | `rusqlite` 0.41 (bundled SQLite), `md-5` 0.11 | toolbox | MIT | `metadata.db` |
 | Release and updates | `semver` 1, `sha2` 0.11, `toml` 1, `minisign-verify` 0.2, `tar` 0.4, `flate2` 1 | release, updater | MIT/Apache | `release` is light (player and server link it); `updater` only the editor and its own binary |
 
 ## Rules
