@@ -3,7 +3,7 @@
   "workspace": {
     "children": [
       {
-        "class": "ScreenGui",
+        "class": "Screen",
         "name": "Settings",
         "properties": {
           "ScaleMode": "Scale",
@@ -12,7 +12,7 @@
         },
         "children": [
           {
-            "class": "Frame",
+            "class": "Panel",
             "name": "Panel",
             "properties": {
               "Id": "panel",
@@ -31,7 +31,7 @@
             },
             "children": [
               {
-                "class": "TextLabel",
+                "class": "Label",
                 "name": "Title",
                 "properties": {
                   "Id": "title",
@@ -53,7 +53,7 @@
                 "children": []
               },
               {
-                "class": "TextLabel",
+                "class": "Label",
                 "name": "VolumeLabel",
                 "properties": {
                   "Position": [
@@ -99,7 +99,7 @@
                 "children": []
               },
               {
-                "class": "TextLabel",
+                "class": "Label",
                 "name": "FullscreenLabel",
                 "properties": {
                   "Position": [
@@ -141,7 +141,7 @@
                 "children": []
               },
               {
-                "class": "TextLabel",
+                "class": "Label",
                 "name": "QualityLabel",
                 "properties": {
                   "Position": [
@@ -185,7 +185,7 @@
                 "children": []
               },
               {
-                "class": "TextLabel",
+                "class": "Label",
                 "name": "LoadingLabel",
                 "properties": {
                   "Position": [
@@ -228,7 +228,7 @@
                 "children": []
               },
               {
-                "class": "TextLabel",
+                "class": "Label",
                 "name": "Status",
                 "properties": {
                   "Id": "status",
