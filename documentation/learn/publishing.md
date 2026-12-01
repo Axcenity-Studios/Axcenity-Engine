@@ -12,11 +12,13 @@ samples: [part, loading]
 
 1. Save the project.
 2. Choose **File > Build Game ▸ For this OS** (or **Windows**, **macOS** or **Linux**).
-3. Pick an empty output folder.
+3. Pick where builds go. The build makes a folder named after your game there, with one folder per system inside.
 
-The build writes two things: the **player** (`AxcenityPlayer.exe` on Windows, `AxcenityPlayer` on Linux, `AxcenityPlayer.app` on macOS) and **`game.axgame`**, an archive with your world, levels, scripts, styles and assets. Block scripts are translated to Lua, and textures and models go in already compressed. Editor-only files stay behind. Zip the folder and share it.
+A Windows build is `<Your Game>/Windows/`, holding **`<Your Game>.exe`** (the game's program, with your icon) and a **`data`** folder with `game.axgame`, an archive with your world, levels, scripts, styles and assets. Linux is the same with the program `<Your Game>` and a launcher, `<Your Game>.desktop`; macOS is one app, **`<Your Game>.app`**. Block scripts are translated to Lua, and textures and models go in already compressed. Editor-only files stay behind. Zip the system's folder and share it. Build reports (what went in, sizes, problems) go in `<Your Game>/Build reports/`, not in what players get. Building again replaces that system's earlier build.
 
-With an icon, the game's window and taskbar show it, and the build adds it for each system: `game.ico` beside the Windows player (for shortcuts and installers; the `.exe` file itself keeps Axcenity's icon), `game.icns` in the macOS app (Finder and the Dock show it), and `icon.png` beside the Linux player. The macOS app and the Linux launcher carry your game's name.
+While it builds, a window shows each step with a progress bar, and Cancel stops it. You can close the window and keep working: the status bar keeps the progress.
+
+With an icon, the game's window and taskbar show it, and the build adds it for each system: on the Windows program itself and as `game.ico` in `data` (for shortcuts and installers), `game.icns` in the macOS app (Finder and the Dock show it), and `icon.png` in the Linux `data` folder. The programs, the macOS app and the Linux launcher carry your game's name.
 
 Every build also writes `LICENSES.txt` (the engine's notices) and, when you used Toolbox assets, `CREDITS.txt` with the credits their licences ask for.
 

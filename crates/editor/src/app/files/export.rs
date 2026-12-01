@@ -131,7 +131,7 @@ impl EditorApp {
         ctx.request_repaint_after(std::time::Duration::from_millis(100));
         let palette = theme::palette(ctx);
         let elapsed = job.started.elapsed().as_secs();
-        let title = format!("Building for {}", target_name(job.target));
+        let title = format!("Building for {}", job.target.label());
         let mut open = self.build_window_open;
         widgets::tool_window(icons::FILE_ARROW_UP, &title)
             .fit(420.0)
@@ -167,11 +167,7 @@ impl EditorApp {
             });
         self.build_window_open = open;
         Some(toast::Busy {
-            text: format!(
-                "Building for {}: {}",
-                target_name(job.target),
-                job.progress.text
-            ),
+            text: format!("Building for {}: {}", job.target.label(), job.progress.text),
             fraction: job.progress.fraction,
         })
     }
@@ -180,7 +176,6 @@ impl EditorApp {
     fn report_build(&mut self, finished: Finished) {
         let Finished {
             target,
-            destination,
             profile_name,
             result,
             player_note,
@@ -229,12 +224,16 @@ impl EditorApp {
             ));
         }
         self.output.info(format!(
-            "Built the game for {} with the {} profile to `{}` (run `{}`): game.axgame is {} \
+            "Built the game for {} with the {} profile in `{}` (run `{}`): game.axgame is {} \
              in {} files. Build report: `{}`.",
-            target.directory(),
+            target.label(),
             profile_name,
-            destination.display(),
-            target.output_name(),
+            built.folder.display(),
+            built
+                .run
+                .file_name()
+                .map(|name| name.to_string_lossy().into_owned())
+                .unwrap_or_default(),
             project::file_size_text(built.report.game_file_bytes),
             built.report.files,
             built.report_path.display()
@@ -248,16 +247,7 @@ impl EditorApp {
             ));
         }
         self.toasts
-            .success(format!("Built the game for {}.", target_name(target)));
-    }
-}
-
-/// The OS's name for people.
-pub(in crate::app) fn target_name(target: ExportTarget) -> &'static str {
-    match target {
-        ExportTarget::Windows => "Windows",
-        ExportTarget::MacOS => "macOS",
-        ExportTarget::Linux => "Linux",
+            .success(format!("Built the game for {}.", target.label()));
     }
 }
 
