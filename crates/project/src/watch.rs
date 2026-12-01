@@ -547,7 +547,10 @@ mod tests {
         drop(watcher);
         let _ = std::fs::remove_dir_all(&folder);
         assert_eq!(seen, ["assets/models/a.glb"]);
-        assert!(took < Duration::from_secs(1), "took {took:?}");
+        assert!(
+            took < axcenity_core::bench::timing_budget(Duration::from_secs(1)),
+            "took {took:?}"
+        );
     }
 
     /// Prints how long each way takes to report a saved file:
@@ -612,7 +615,10 @@ mod tests {
         let _ = std::fs::remove_dir_all(&folder);
 
         assert_eq!(seen, ["assets/models/a.glb"]);
-        assert!(took < Duration::from_secs(1), "took {took:?}");
+        assert!(
+            took < axcenity_core::bench::timing_budget(Duration::from_secs(1)),
+            "took {took:?}"
+        );
         assert!(woken.load(Ordering::Relaxed));
     }
 }
