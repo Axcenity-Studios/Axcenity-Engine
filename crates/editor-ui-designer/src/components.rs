@@ -877,7 +877,7 @@ struct Builder {
 impl Builder {
     fn new() -> Self {
         let mut world = World::new();
-        let gui = world.create(ClassName::ScreenGui).expect("a ScreenGui");
+        let gui = world.create(ClassName::ScreenGui).expect("a Screen");
         let workspace = world.workspace();
         world
             .set_parent(gui, Some(workspace))
