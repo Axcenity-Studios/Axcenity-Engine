@@ -57,7 +57,7 @@ The part's size in units along X, Y and Z.
 #### PivotOffset
 
 ```luau
-VehicleSeat.PivotOffset: CFrame
+VehicleSeat.PivotOffset: Transform
 ```
 
 Where the part's pivot is, from its center, and how it's turned: the point the editor's Move and Rotate tools hold it by and turn it about (set with the Pivot tool). At the center, unturned, at first.
@@ -65,7 +65,7 @@ Where the part's pivot is, from its center, and how it's turned: the point the e
 #### Color
 
 ```luau
-VehicleSeat.Color: Color3
+VehicleSeat.Color: Color
 ```
 
 The part's color.
@@ -145,7 +145,7 @@ If true and the part isn't anchored, world.GlobalWind pushes it, harder for part
 #### EmissiveColor
 
 ```luau
-VehicleSeat.EmissiveColor: Color3
+VehicleSeat.EmissiveColor: Color
 ```
 
 The color the part glows in when Emission is above 0.
@@ -334,13 +334,13 @@ VehicleSeat.Locked: boolean
 
 If true, the editor's viewport can't select or change it, and the building tools leave it alone. It has no effect in a running game.
 
-#### CFrame
+#### Transform
 
 ```luau
-VehicleSeat.CFrame: CFrame
+VehicleSeat.Transform: Transform
 ```
 
-Its Position and Orientation as one CFrame. Setting it sets both; it isn't saved itself.
+Its Position and Orientation as one Transform. Setting it sets both; it isn't saved itself.
 
 #### AssemblyMass
 
@@ -445,15 +445,15 @@ The root of its assembly: an anchored part if there is one, then one that isn't 
 #### GetPivot
 
 ```luau
-VehicleSeat:GetPivot(): CFrame
+VehicleSeat:GetPivot(): Transform
 ```
 
-Where it turns and moves from: a part's own CFrame, or for a Model the centre of the box around its parts, unturned.
+Where it turns and moves from: a part's own Transform, or for a Model the centre of the box around its parts, unturned.
 
 #### PivotTo
 
 ```luau
-VehicleSeat:PivotTo(target: CFrame): ()
+VehicleSeat:PivotTo(target: Transform): ()
 ```
 
 Moves and turns it so its pivot is at `target`. A Model's parts all move together and keep their places relative to each other.
