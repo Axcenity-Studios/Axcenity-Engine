@@ -149,6 +149,36 @@ impl<'de> Deserialize<'de> for SavedValue {
     }
 }
 
+/// True if a save can hold `value`: every number in it is finite. JSON has
+/// no NaN or infinity (`json!` writes them as `null`, which can't be read
+/// back), so a value with one is never written, and SaveService refuses it
+/// from scripts (REM-P0-12).
+pub fn saveable(value: &Value) -> bool {
+    fn all(numbers: &[f32]) -> bool {
+        numbers.iter().all(|n| n.is_finite())
+    }
+    match value {
+        Value::Number(n) => n.is_finite(),
+        Value::Vector3(v) => all(&[v.x, v.y, v.z]),
+        Value::Vector2(v) => all(&[v.x, v.y]),
+        Value::UDim2(u) => all(&[u.x.scale, u.x.offset, u.y.scale, u.y.offset]),
+        Value::Color3(c) => all(&[c.r, c.g, c.b]),
+        Value::CFrame(c) => all(&[c.position.x, c.position.y, c.position.z]) && all(&c.rotation),
+        Value::PhysicalProperties(p) => p.is_none_or(|p| all(&p.to_array())),
+        Value::NumberSequence(sequence) => sequence.to_rows().iter().all(|row| all(row)),
+        Value::ColorSequence(sequence) => sequence.to_rows().iter().all(|row| all(row)),
+        Value::Bool(_)
+        | Value::String(_)
+        | Value::PartType(_)
+        | Value::Material(_)
+        | Value::TextureChannel(_)
+        | Value::ParticleType(_)
+        | Value::ToneMapping(_)
+        | Value::EnumItem(_)
+        | Value::Instance(_) => true,
+    }
+}
+
 fn to_json(value: &Value) -> serde_json::Value {
     use serde_json::json;
     match value {
@@ -311,7 +341,7 @@ pub(crate) fn snapshot_with_ids(world: &World) -> (WorldState, Vec<InstanceId>) 
                 attributes: instance
                     .attributes()
                     .iter()
-                    .filter(|(_, value)| value.as_number().is_none_or(f64::is_finite))
+                    .filter(|(_, value)| saveable(value))
                     .map(|(name, value)| (name.clone(), SavedValue(value.clone())))
                     .collect(),
                 tags: instance.tags().to_vec(),
@@ -361,8 +391,8 @@ fn children(world: &World, id: InstanceId) -> Vec<InstanceId> {
         .unwrap_or_default()
 }
 
-/// The properties of `id` that differ from its class's defaults. A number
-/// that isn't finite isn't saved: JSON can't hold it.
+/// The properties of `id` that differ from its class's defaults. A value
+/// with a number that isn't finite isn't saved: JSON can't hold it.
 fn changed_properties(world: &World, id: InstanceId) -> Properties {
     let Some(instance) = world.get(id) else {
         return Properties::new();
@@ -372,7 +402,7 @@ fn changed_properties(world: &World, id: InstanceId) -> Properties {
     instance
         .properties()
         .filter(|(name, value)| defaults.get(name) != Some(*value))
-        .filter(|(_, value)| value.as_number().is_none_or(f64::is_finite))
+        .filter(|(_, value)| saveable(value))
         .filter(|(_, value)| value.kind() != ValueKind::Instance)
         .map(|(name, value)| (name.to_owned(), SavedValue(value.clone())))
         .collect()
