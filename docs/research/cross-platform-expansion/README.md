@@ -26,7 +26,7 @@ Seven PRs, in merge order, all testable on the desktop and in the cloud: **B0** 
 
 ## Decisions for Paul
 
-Paul approved AXP1 as proposed on 2026-11-30, with the recommended options for D1 (a), D3 (a), D4 (a), D7 (a) and D9 (a); [ADR-0056](../../../wiki/Architecture/Architecture-Decisions/ADR-0056-The-Player-Is-A-Library-Each-Platform-Hosts.md) records them. Paul named the reference hardware (D6) on 2026-12-01; see [Reference hardware](#reference-hardware).
+Paul approved AXP1 as proposed on 2026-11-30, with the recommended options for D1 (a), D3 (a), D4 (a), D7 (a) and D9 (a); [ADR-0056](../../../wiki/Architecture/Architecture-Decisions/ADR-0056-The-Player-Is-A-Library-Each-Platform-Hosts.md) records them. Paul named the reference hardware and his owned test devices (D6) on 2026-12-01; see [Reference hardware](#reference-hardware).
 
 | # | Decision | Options | Recommendation |
 |---|---|---|---|
@@ -42,17 +42,20 @@ Paul approved AXP1 as proposed on 2026-11-30, with the recommended options for D
 
 ## Reference hardware
 
-Paul's matrix (D6, 2026-12-01). Benchmarks and acceptance criteria use exactly these devices. "Proposed" means the device is chosen but not yet at hand, so no phase claims a result on it until it is.
+Paul's matrix (D6, 2026-12-01). Benchmarks and acceptance criteria use exactly these devices. The devices Paul owns are where each phase is built and tested from its start. The proposed devices are older, slower ones chosen as the floor: a performance criterion that names the reference device passes only on that device, once it is at hand. No phase claims a result on a device that isn't at hand.
 
-| Platform | Reference hardware | Status | Used by |
+| Platform | Device | Status | Used by |
 |---|---|---|---|
 | Desktop PC | Ryzen 9 9950X3D, RX 9070 XT, 64 GB RAM | Owned | B0 and every desktop check |
-| Android | Samsung Galaxy A52s 5G | Proposed | AXP2, AXP3 |
-| iPhone | Apple iPhone 13 | Proposed | AXP6 |
-| iPad | Apple iPad 10th generation (2022) | Proposed | AXP6 |
-| PC VR | Valve Index | Proposed | AXP4 (SteamVR's OpenXR runtime) |
-| PC VR / standalone VR | Meta Quest 3 | Ownership unconfirmed | AXP4 over Link and AXP5, once confirmed |
-| Standalone VR | Meta Quest 2 | Proposed | AXP5 (the slower standalone headset, so its numbers are the floor) |
+| Android | Google Pixel 10 Pro XL | Owned | AXP2, AXP3: development and first device runs |
+| Android | Samsung Galaxy A52s 5G | Proposed | AXP2, AXP3: the reference phone (performance floor) |
+| iPhone | Apple iPhone 15 Pro Max | Owned | AXP6: development and first device runs |
+| iPhone | Apple iPhone 13 | Proposed | AXP6: the reference iPhone (performance floor) |
+| iPad | Apple iPad 10th generation (2022) | Proposed | AXP6: iPad sizes, safe areas and the iPad floor |
+| PC VR | Meta Quest 3 over Link | Owned | AXP4: development and first headset runs |
+| PC VR | Valve Index | Proposed | AXP4: a second runtime (SteamVR's OpenXR) |
+| Standalone VR | Meta Quest 3 | Owned | AXP5: development and first headset runs |
+| Standalone VR | Meta Quest 2 | Proposed | AXP5: the reference headset (performance floor) |
 
 The MacBook (laptop-mbp-arm64) stays the machine that builds and runs the iOS simulator in AXP6 and gives B0's Mac record.
 
