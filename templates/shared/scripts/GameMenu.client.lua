@@ -24,6 +24,7 @@ local LocalGui = require(ReplicatedStorage:WaitForChild("LocalGui"))
 local settings = require(ReplicatedStorage:WaitForChild("MenuSettings"))
 
 local gui = LocalGui.claim("GameMenu")
+local menuButton = gui:WaitForChild("MenuButton")
 local backdrop = gui:WaitForChild("Backdrop")
 local pause = gui:WaitForChild("Pause")
 local buttons = pause:WaitForChild("Buttons")
@@ -151,6 +152,13 @@ if rayTracing and not UserGameSettings.RayTracingSupported then
 	rayTracing.Visible = false
 end
 
+-- The display mode only where the game has a window of its own to change
+-- (a built game, not the editor's Play).
+local displayMode = pages.Graphics.List:FindFirstChild("DisplayMode")
+if displayMode and not UserGameSettings.DisplayModeSupported then
+	displayMode.Visible = false
+end
+
 -- Sound: a slider per SoundGroup players may set (UserAdjustable), copied
 -- from the hidden GroupRow. The engine keeps a slider with an ObjectValue
 -- named SoundGroup in step with that group's Volume.
@@ -273,6 +281,7 @@ end
 local function setOpen(open: boolean)
 	backdrop.Visible = open
 	pause.Visible = open
+	menuButton.Visible = not open and on("MenuButton")
 	confirm.Visible = false
 	showCard(nil)
 	if waiting then
@@ -296,6 +305,11 @@ buttons.Settings.Visible = on("SettingsButton")
 buttons.Players.Visible = on("PlayersButton")
 buttons.Reset.Visible = on("ResetCharacter")
 pause.Leave.Visible = on("LeaveButton")
+
+menuButton.Visible = on("MenuButton")
+menuButton.Activated:Connect(function()
+	setOpen(true)
+end)
 
 buttons.Resume.Activated:Connect(function()
 	setOpen(false)

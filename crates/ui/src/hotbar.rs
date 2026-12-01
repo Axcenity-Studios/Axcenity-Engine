@@ -14,6 +14,7 @@
 //! Inventory's `HotbarEnabled` off, it isn't drawn.
 
 use super::*;
+use crate::hud_look as look;
 use crate::prompt::{text_item, text_width};
 use crate::style::{PseudoElement, resolve_part_styles};
 use crate::widget::{paint_part, px, with_defaults};
@@ -72,7 +73,8 @@ pub fn hotbar_items(
     let bar_styles = with_defaults(
         resolve_styles(world, inventory, stylesheets, pseudo),
         &[
-            ("color", "#ffffff".to_owned()),
+            ("color", look::TEXT.to_owned()),
+            ("font-family", look::FONT.to_owned()),
             ("font-weight", "600".to_owned()),
         ],
     );
@@ -92,17 +94,19 @@ pub fn hotbar_items(
         .iter()
         .map(|&tool| {
             let in_hand = axcenity_core::tool::equipped(world, inventory) == Some(tool);
-            let (background, color) = if in_hand {
-                ("rgba(255, 255, 255, 0.9)", "#111114")
+            let (background, color, edge) = if in_hand {
+                (look::ACCENT, "#ffffff", look::ACCENT_EDGE)
             } else {
-                ("rgba(17, 17, 20, 0.75)", "#ffffff")
+                (look::SURFACE, look::TEXT, look::EDGE)
             };
             let styles = with_defaults(
                 resolve_styles(world, tool, stylesheets, pseudo),
                 &[
                     ("background-color", background.to_owned()),
                     ("color", color.to_owned()),
-                    ("border-radius", px(8.0)),
+                    ("border", edge.to_owned()),
+                    ("border-radius", px(look::RADIUS)),
+                    ("font-family", look::FONT.to_owned()),
                     ("font-weight", "600".to_owned()),
                 ],
             );
@@ -231,7 +235,10 @@ fn paint_slot(
             PseudoClasses::default(),
             PseudoElement::Key,
         ),
-        &[("font-weight", "700".to_owned())],
+        &[
+            ("font-weight", "700".to_owned()),
+            ("font-family", look::FONT.to_owned()),
+        ],
     );
     let key_styles = match css_property(&key_styles, "color") {
         Some(_) => key_styles,
@@ -239,7 +246,7 @@ fn paint_slot(
             key_styles,
             &[(
                 "color",
-                css_property(styles, "color").unwrap_or_else(|| "#ffffff".to_owned()),
+                css_property(styles, "color").unwrap_or_else(|| look::TEXT.to_owned()),
             )],
         ),
     };
