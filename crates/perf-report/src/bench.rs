@@ -6,7 +6,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use axcenity_core::bench::BenchRun;
+use axcenity_bench::BenchRun;
 
 use crate::{Context, Count, Measured, Report, Resolution, Scaling, Source, Timing};
 
@@ -125,7 +125,7 @@ pub fn from_bench(
 mod tests {
     use std::time::Instant;
 
-    use axcenity_core::bench::Laps;
+    use axcenity_bench::Laps;
 
     use super::*;
     use crate::Source;

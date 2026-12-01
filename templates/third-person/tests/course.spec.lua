@@ -11,7 +11,7 @@ describe("Course", function()
 	end)
 
 	local function standAt(position)
-		character:PivotTo(CFrame.new(position + Vector3.new(0, 3, 0)))
+		character:PivotTo(Transform.new(position + Vector3.new(0, 3, 0)))
 		Test.step(0.3)
 	end
 
@@ -20,7 +20,7 @@ describe("Course", function()
 	end)
 
 	it("spawns a Humanoid character on the spawn", function()
-		expect(character:FindFirstChildWhichIsA("Humanoid")).toBeTruthy()
+		expect(character:FindFirstChildWhichIsA("Avatar")).toBeTruthy()
 		local spawn = Test.find("Workspace.Spawn")
 		local at = character:GetPivot().Position
 		expect((at - spawn.Position).Magnitude).toBeLessThan(6)
@@ -39,7 +39,7 @@ describe("Course", function()
 	it("collects a coin and keeps it in the save slot", function()
 		local menu = Test.find("Workspace.GameMenu")
 		standAt(Test.find("Workspace.Coins.Coin1").Position)
-		expect(player.leaderstats.Coins.Value).toBe(1)
+		expect(player.scoreboard.Coins.Value).toBe(1)
 		Test.wait(function()
 			return Test.find("Workspace.Hud.Coins").Text == "Coins: 1"
 		end)
@@ -50,11 +50,11 @@ describe("Course", function()
 		end)
 		Test.click(menu.Pause.Buttons.Resume)
 		standAt(Test.find("Workspace.Coins.Coin2").Position)
-		expect(player.leaderstats.Coins.Value).toBe(2)
+		expect(player.scoreboard.Coins.Value).toBe(2)
 		Test.press("Menu")
 		Test.click(menu.Pause.Buttons.Load)
 		Test.wait(function()
-			return player.leaderstats.Coins.Value == 1
+			return player.scoreboard.Coins.Value == 1
 		end)
 		expect(Test.find("Workspace.Coins.Coin2").Transparency).toBe(0)
 		expect(Test.find("Workspace.Coins.Coin1").Transparency).toBe(1)

@@ -7,6 +7,12 @@
 #                             saves and quits: the landscapes need a rendering editor)
 #   unreal/setup.sh package   the packaged Shipping build in Build/ (cooks every shader)
 #   unreal/setup.sh all       the three
+#   unreal/setup.sh rt        the ray traced build: its own project
+#                             (HOMESTEAD_UNREAL_RT, ~/Projects/Unreal Projects/
+#                             Desert Homestead UE RT) with Config/RayTracing.ini
+#                             merged into its DefaultEngine.ini, imported with
+#                             distance fields (-HomesteadRayTracing) and packaged
+#                             into its Build/. The raster project is not touched.
 #
 # The project lives outside the repository, beside the Unity port:
 # HOMESTEAD_UNREAL (~/Projects/Unreal Projects/Desert Homestead UE), with the
@@ -17,24 +23,41 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 PROJECT="${HOMESTEAD_UNREAL:-$HOME/Projects/Unreal Projects/Desert Homestead UE}"
 ENGINE="${UNREAL_ENGINE:-$HOME/Downloads/Linux_Unreal_Engine_5.9.0_preview-2}"
 DUMP="${HOMESTEAD_DUMP:-$HOME/Projects/Unity Projects/Desert Homestead HDRP/Dump}"
+if [ "${1:-all}" = rt ]; then
+	PROJECT="${HOMESTEAD_UNREAL_RT:-$HOME/Projects/Unreal Projects/Desert Homestead UE RT}"
+	IMPORT_FLAGS=(-HomesteadRayTracing)
+else
+	IMPORT_FLAGS=()
+fi
 UPROJECT="$PROJECT/HomesteadUE.uproject"
+
+# Copies the port's sources and config into the project; for the ray traced
+# build, RayTracing.ini's keys replace (or join) DefaultEngine.ini's.
+copy_in() {
+	mkdir -p "$PROJECT"
+	cp -r "$HERE/HomesteadUE.uproject" "$HERE/Source" "$HERE/Config" "$PROJECT/"
+	rm -f "$PROJECT/Config/RayTracing.ini"
+	if [ ${#IMPORT_FLAGS[@]} -gt 0 ]; then
+		python3 -I "$HERE/merge_ini.py" "$PROJECT/Config/DefaultEngine.ini" "$HERE/Config/RayTracing.ini"
+	fi
+}
 
 prepare() {
 	python3 -I "$HERE/prepare.py" "$DUMP"
 }
 
 import() {
-	mkdir -p "$PROJECT"
-	cp -r "$HERE/HomesteadUE.uproject" "$HERE/Source" "$HERE/Config" "$PROJECT/"
+	copy_in
 	"$ENGINE/Engine/Build/BatchFiles/Linux/Build.sh" HomesteadUEEditor Linux Development -Project="$UPROJECT" -WaitMutex
 	# What an earlier import made goes, so nothing of it is kept by name.
 	rm -rf "$PROJECT/Content/Homestead"
-	"$ENGINE/Engine/Binaries/Linux/UnrealEditor" "$UPROJECT" -HomesteadImport="$DUMP" \
+	mkdir -p "$PROJECT/Saved"
+	"$ENGINE/Engine/Binaries/Linux/UnrealEditor" "$UPROJECT" -HomesteadImport="$DUMP" "${IMPORT_FLAGS[@]}" \
 		-unattended -nosplash -nopause -stdout -FullStdOutLogOutput | tee "$PROJECT/Saved/import.log" | grep HOMESTEAD_IMPORT
 }
 
 package() {
-	cp -r "$HERE/Source" "$HERE/Config" "$PROJECT/"
+	copy_in
 	"$ENGINE/Engine/Build/BatchFiles/RunUAT.sh" BuildCookRun -project="$UPROJECT" -noP4 -platform=Linux \
 		-clientconfig=Shipping -build -cook -stage -pak -archive -archivedirectory="$PROJECT/Build" -unattended -utf8output
 }
@@ -44,5 +67,6 @@ case "${1:-all}" in
 	import) import ;;
 	package) package ;;
 	all) prepare; import; package ;;
-	*) echo "unreal/setup.sh prepare|import|package|all" >&2; exit 2 ;;
+	rt) import; package ;;
+	*) echo "unreal/setup.sh prepare|import|package|all|rt" >&2; exit 2 ;;
 esac

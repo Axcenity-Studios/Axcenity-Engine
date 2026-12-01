@@ -512,6 +512,7 @@ impl Renderer {
             .request_device(&descriptor)
             .await
             .context("could not open the graphics device")?;
+        crate::adapters::watch_device(&device, "renderer");
         log::debug!(
             "graphics device open {} ms since the instance",
             starting.elapsed().as_millis()

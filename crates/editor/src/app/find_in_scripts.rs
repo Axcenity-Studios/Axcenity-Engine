@@ -15,7 +15,7 @@ use super::*;
 use axcenity_project as project;
 
 /// One script as the editor has it.
-enum Source {
+pub(super) enum Source {
     Code(String),
     Blocks(BlockScript),
 }
@@ -23,7 +23,7 @@ enum Source {
 impl EditorApp {
     /// Every script and block script, by path, as the editor has it now. A
     /// UI Event Graph's LocalScript is made from its graph, so it's left out.
-    fn script_sources(&self) -> Vec<(String, Source)> {
+    pub(super) fn script_sources(&self) -> Vec<(String, Source)> {
         let Some(project) = &self.project else {
             return Vec::new();
         };

@@ -1226,6 +1226,25 @@ impl World {
 
     /// Creates an Instance with default properties and no parent, like
     /// `Instance.new` in scripts. Its name starts as the class name.
+    ///
+    /// ```
+    /// use axcenity_core::{ClassName, Value, World};
+    ///
+    /// let mut world = World::new();
+    /// let part = world.create(ClassName::Part).unwrap();
+    /// assert_eq!(world.get(part).unwrap().name(), "Part");
+    ///
+    /// // Into the Workspace, then found by name and changed.
+    /// world.set_parent(part, Some(world.workspace())).unwrap();
+    /// world.set_name(part, "Door").unwrap();
+    /// let door = world.find_first_child(world.workspace(), "Door");
+    /// assert_eq!(door, Some(part));
+    /// world.set_property(part, "Anchored", Value::Bool(true)).unwrap();
+    /// assert_eq!(
+    ///     world.get(part).unwrap().property("Anchored"),
+    ///     Some(&Value::Bool(true))
+    /// );
+    /// ```
     pub fn create(&mut self, class: ClassName) -> Result<InstanceId, TreeError> {
         if class.is_service() {
             return Err(TreeError::Service(class));

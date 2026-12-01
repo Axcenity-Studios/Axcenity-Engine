@@ -301,7 +301,7 @@ pub(in crate::app) const SEARCHABLE: &[SearchableSetting] = {
             Viewport,
             "Show streaming",
             &["Streaming diagnostics", "Streaming radius", "Large worlds"],
-            "What streams around the camera, with Workspace streaming on.",
+            "What streams around the camera, with World streaming on.",
         ),
         setting(
             Viewport,
@@ -312,7 +312,7 @@ pub(in crate::app) const SEARCHABLE: &[SearchableSetting] = {
                 "Editor performance",
                 "World partition",
             ],
-            "With Workspace streaming on, leave out what's out of range of the camera while editing, as in Play. What's selected always shows.",
+            "With World streaming on, leave out what's out of range of the camera while editing, as in Play. What's selected always shows.",
         ),
         setting(
             Viewport,
@@ -778,7 +778,7 @@ pub(super) fn sought_setting(ctx: &egui::Context) -> Option<&'static str> {
 
 /// If search asked for the row `name` (drawn as `row`), scrolls to it once
 /// and outlines it in the accent, fading.
-pub(super) fn found(ui: &egui::Ui, row: &egui::Response, name: &str) {
+pub(in crate::app) fn found(ui: &egui::Ui, row: &egui::Response, name: &str) {
     let Some(mut finding) = ui.data(|data| data.get_temp::<Finding>(finding_id())) else {
         return;
     };

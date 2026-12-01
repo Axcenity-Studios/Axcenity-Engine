@@ -456,3 +456,46 @@ fn a_ui_prefab_keeps_its_elements_script_and_each_copys_own_layout() {
         assert_eq!(world.get(script).unwrap().source_file(), Some(MENU_SCRIPT));
     }
 }
+
+#[test]
+fn a_prefab_saved_with_old_class_and_member_names_places_the_same_objects() {
+    // Written now, then given the names it would have had before the
+    // rename (ADR-0055).
+    let mut world = World::new();
+    let enemy = world.create(ClassName::Model).unwrap();
+    world.set_name(enemy, "Enemy").unwrap();
+    world.set_parent(enemy, Some(world.workspace())).unwrap();
+    let avatar = world.create(ClassName::Humanoid).unwrap();
+    world.set_name(avatar, "Humanoid").unwrap();
+    world.set_parent(avatar, Some(enemy)).unwrap();
+    let sign = world.create(ClassName::BillboardGui).unwrap();
+    world.set_name(sign, "Sign").unwrap();
+    world.set_parent(sign, Some(enemy)).unwrap();
+    let offset = Value::Vector3(Vector3::new(0.0, 3.0, 0.0));
+    world
+        .set_property(sign, "UnitsOffset", offset.clone())
+        .unwrap();
+    let now = write_prefab(&world, &[enemy]);
+    let old = now
+        .replace("\"Avatar\"", "\"Humanoid\"")
+        .replace("\"Billboard\"", "\"BillboardGui\"")
+        .replace("\"UnitsOffset\"", "\"StudsOffset\"");
+    assert_ne!(old, now);
+
+    let files = Files::from([(ENEMY.to_owned(), old)]);
+    let mut placed_world = World::new();
+    let workspace = placed_world.workspace();
+    let placed = prefabs(&files)
+        .instantiate(ENEMY, &mut placed_world, workspace)
+        .unwrap();
+    let children = placed_world.get(placed[0]).unwrap().children().to_vec();
+    let class_of = |id: InstanceId| placed_world.get(id).unwrap().class();
+    assert_eq!(
+        children.iter().map(|&id| class_of(id)).collect::<Vec<_>>(),
+        [ClassName::Humanoid, ClassName::BillboardGui]
+    );
+    assert_eq!(property(&placed_world, children[1], "UnitsOffset"), offset);
+    // Saved again, it has the names now.
+    placed_world.set_prefab(placed[0], None).unwrap();
+    assert_eq!(write_prefab(&placed_world, &placed), now);
+}

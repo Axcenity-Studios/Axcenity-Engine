@@ -202,7 +202,7 @@ fn install_in_place(
     target: &Path,
 ) -> Result<(), String> {
     if kind == InstallKind::AppImage {
-        package::replace_appimage(download, target).map_err(|error| {
+        package::replace_appimage(download, target, sha256).map_err(|error| {
             format!(
                 "couldn't replace {}: {error}. Download the new AppImage from the release page \
                  instead",

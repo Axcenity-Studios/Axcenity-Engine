@@ -96,6 +96,20 @@ pub struct Version {
 }
 
 impl Version {
+    /// Reads a version and the channel its pre-release tag puts it on.
+    ///
+    /// ```
+    /// use axcenity_release::{Channel, Version};
+    ///
+    /// let alpha = Version::parse("0.2.0-alpha.1").unwrap();
+    /// assert_eq!(alpha.channel(), Channel::Development);
+    /// assert_eq!(Version::parse("0.2.0-rc.1").unwrap().channel(), Channel::Beta);
+    /// assert!(alpha < Version::parse("0.2.0").unwrap());
+    ///
+    /// // Only alpha, beta and rc tags, numbered from 1.
+    /// assert!(Version::parse("0.2.0-nightly.1").is_err());
+    /// assert!(Version::parse("0.2.0-alpha.0").is_err());
+    /// ```
     pub fn parse(text: &str) -> Result<Version, VersionError> {
         let semver = semver::Version::parse(text)
             .map_err(|err| VersionError::Syntax(text.to_owned(), err.to_string()))?;

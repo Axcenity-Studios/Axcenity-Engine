@@ -1299,6 +1299,11 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         "How hard unanchored parts and the characters are pulled down, in units a second squared: 196.2 by default. Halve it and things fall slower and characters jump higher.",
     ),
     (
+        ClassName::RemoteFunction,
+        "InvokeTimeout",
+        "How long a Script's `InvokeClient` waits for the player's answer, in seconds: 30 by default. Past it, or when the player leaves first, `InvokeClient` raises an error the Script can catch with `pcall`. 0 waits for ever.",
+    ),
+    (
         ClassName::Workspace,
         "MaxSpawnedDecals",
         "The most decals `world:SpawnDecal` keeps at once on each side: 200 by default. Past it, the oldest goes first.",
@@ -4115,7 +4120,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::HumanoidDescription,
         "Data",
-        "The description: the text of a character file (`*.character.json`), with the base model, parameter values, items worn and material values. Empty is the base model's default character. The methods read and write it, and setting it to a saved character's text loads that character. Changing the Data of the one inside a Humanoid changes that character by the next frame.",
+        "The description: the text of a character file (`*.character.json`), with the base model, parameter values, items worn and material values. Empty is the base model's default character. The methods read and write it, and setting it to a saved character's text loads that character. Changing the Data of the one inside an Avatar changes that character by the next frame.",
     ),
     (
         ClassName::Players,
@@ -4141,6 +4146,16 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
         ClassName::LocalScript,
         "SourceFile",
         "For a script inside an object: the project file its code is in, such as `objects/Door/Open.client.lua`, which every copy shares. Empty for a script in the `scripts` folder. Changing it while the game runs doesn't change the code that runs.",
+    ),
+    (
+        ClassName::Script,
+        "Enabled",
+        "False stops the script as Destroy would (its handlers disconnected, its waits dropped) after the code running now; true starts it again from the top. A script disabled before the game starts waits until it's enabled. A Script in the `scripts` folder is made again from its file each load, so only a script inside an object keeps Enabled false in the world file.",
+    ),
+    (
+        ClassName::LocalScript,
+        "Enabled",
+        "False stops the script as Destroy would (its handlers disconnected, its waits dropped) after the code running now; true starts it again from the top. A script disabled before the game starts waits until it's enabled. A LocalScript in the `scripts` folder is made again from its file each load, so only a script inside an object keeps Enabled false in the world file.",
     ),
     (
         ClassName::ModuleScript,
@@ -4180,7 +4195,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::StarterPlayer,
         "StarterCharacter",
-        "The prefab (`assets/prefabs/*.prefab.json`) each player's character is a copy of. Empty uses the character Insert > Character makes: six welded parts with a Humanoid, a ThirdPersonController, a Health, an Inventory and an Animator.",
+        "The prefab (`assets/prefabs/*.prefab.json`) each player's character is a copy of. Empty uses the character Insert > Character makes: six welded parts with an Avatar, a ThirdPersonController, a Health, an Inventory and an Animator.",
     ),
     (
         ClassName::Player,
@@ -4285,12 +4300,12 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::NavigationAgent,
         "SeesPlayer",
-        "True while the agent sees the player character (the one whose controller owns the camera). Set by the game during Play; PlayerSensed fires when it turns true.",
+        "True while the agent sees any player's character (every Player's, or with no Players the one whose controller owns the camera). Set by the game during Play; PlayerSensed fires for each character it starts seeing.",
     ),
     (
         ClassName::NavigationAgent,
         "HearsPlayer",
-        "True while the agent hears a Sound playing in the player character. Set by the game during Play; PlayerSensed fires when it turns true.",
+        "True while the agent hears a Sound playing in any player's character. Set by the game during Play; PlayerSensed fires for each character it starts hearing.",
     ),
     (
         ClassName::NavigationAgent,
@@ -6101,12 +6116,12 @@ pub(super) const EVENT_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::NavigationAgent,
         "PlayerSensed",
-        "Fires when the agent starts seeing or hearing the player character. The handler gets the sense: \"Sight\" or \"Hearing\".",
+        "Fires when the agent starts seeing or hearing a player's character. The handler gets the sense (\"Sight\" or \"Hearing\") and the Player, or nil for a character no Player has.",
     ),
     (
         ClassName::NavigationAgent,
         "PlayerLost",
-        "Fires when the agent stops seeing or hearing the player character. The handler gets the sense: \"Sight\" or \"Hearing\".",
+        "Fires when the agent stops seeing or hearing a player's character. The handler gets the sense (\"Sight\" or \"Hearing\") and the Player, or nil for a character no Player has.",
     ),
     (
         ClassName::NavigationAgent,
@@ -6357,7 +6372,7 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
             "One front for a character, in its Model. It finds the Model's character controller, Health, Inventory and Animator, making each one that's missing during Play, and its WalkSpeed, RunSpeed, JumpHeight, Sit, PlatformStand, AutoRotate and MoveDirection are the controller's, and Health, MaxHealth, DisplayName and HealthDisplayDistance the Health's: there's one value, so the pieces work the same with or without it. It stores only BreakJointsOnDeath and RagdollOnDeath. Its Animator plays its Idle, Walk, Run, Jump and Fall states, if it has them."
         }
         ClassName::HumanoidDescription => {
-            "A character's look as data: its base model, body and face values, what it wears and its material values. Data is the text of a character file (`*.character.json`, as Character Studio saves it) and Base its base model's ID. Humanoid:ApplyDescription makes a character look like it. The one inside a Humanoid is what that character has applied; it's applied again when the world is loaded or replicated, so every device builds the character's meshes itself."
+            "A character's look as data: its base model, body and face values, what it wears and its material values. Data is the text of a character file (`*.character.json`, as Character Studio saves it) and Base its base model's ID. Avatar:ApplyDescription makes a character look like it. The one inside an Avatar is what that character has applied; it's applied again when the world is loaded or replicated, so every device builds the character's meshes itself."
         }
         ClassName::DamageZone => {
             "A Part that hurts: every Health whose Model has a part inside it loses DamagePerSecond a second, with the zone as the source. Anchored, half see-through and walked through (CanCollide off) by default. Everything a Part has, and DamagePerSecond."
@@ -6550,7 +6565,7 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
             "Moves the character model it is parented to just like a ThirdPersonController, with the camera at the character's eyes during Play, looking where the player looks. A character has one controller or the other."
         }
         ClassName::NavigationAgent => {
-            "Walks the Model or Part it is parented to during Play: along the navigation mesh to its Destination, round walls and gaps, or straight at its Velocity. It sees and hears the player character within its SightRange, SightAngle and HearingRange, and fires PlayerSensed. Its BehaviorTree, if it has one, decides where it walks. It is not a physics body. View > Overlays > Agent Paths draws the path it is walking."
+            "Walks the Model or Part it is parented to during Play: along the navigation mesh to its Destination, round walls and gaps, or straight at its Velocity. It sees and hears every player's character within its SightRange, SightAngle and HearingRange, and fires PlayerSensed with the Player. Its BehaviorTree, if it has one, decides where it walks, and chases the nearest character it senses. It is not a physics body. View > Overlays > Agent Paths draws the path it is walking."
         }
         ClassName::IntValue => {
             "Holds one whole number in Value (other numbers are rounded). Its `Changed` fires with the new value."

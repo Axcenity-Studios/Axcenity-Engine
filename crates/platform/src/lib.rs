@@ -65,6 +65,15 @@ pub fn temp_folder() -> PathBuf {
 
 /// `name` as a subfolder name on this OS: as written on Windows and macOS
 /// (`Saves`), lower case elsewhere (`saves`), as each OS's own apps do.
+///
+/// ```
+/// let saves = axcenity_platform::folder_name("Saves");
+/// if cfg!(any(windows, target_os = "macos")) {
+///     assert_eq!(saves, "Saves");
+/// } else {
+///     assert_eq!(saves, "saves");
+/// }
+/// ```
 pub fn folder_name(name: &str) -> String {
     folder_name_on(Os::CURRENT, name)
 }

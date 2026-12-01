@@ -71,7 +71,7 @@ fn game(latency: Duration) -> (Device, Device, InstanceId) {
     let mut scripts = axcenity_gameplay::script_runtime();
     scripts.set_dedicated();
     scripts.start_script(&mut world, script, "scripts/abilities.server.lua", SERVER);
-    let mut network = Network::new(info()).with_discovery_port(47935);
+    let mut network = Network::new(info()).with_discovery_port(0);
     let client = network.host_in_memory(&mut world, &mut scripts, false);
     network.emulate(Conditions {
         latency,

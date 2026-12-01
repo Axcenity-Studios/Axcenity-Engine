@@ -60,7 +60,7 @@ flowchart TD
 
 - **Player**: `App::frame` runs `Schedule::for_host(PLAYER)` then renders (`crates/player/src/lib.rs`).
 - **Editor Play**: `Session::frame` (`crates/editor/src/play.rs`) runs `EDITOR_PLAY` without drawing; the viewport draws.
-- **Server**: `Schedule::for_host(SERVER)` in `crates/server/src/main.rs`.
+- **Server**: `Schedule::for_host(SERVER)` in `crates/server/src/main.rs`. Since EA05-01 it also runs `characters.step`, `characters.landed`, `humanoids`, `agents.step`, `agents.sensed` and `physics.kinematic`, with no character taking input (`Controllers::set_headless`): NPCs, Humanoid `MoveTo`, behavior trees and perception work on the dedicated server as in Play; players' characters stay their devices'. Animators still run only on players' devices (`crates/server/src/npc_tests.rs`).
 - **Test runner**: `TestGame::frame` (`crates/testing/src/game.rs`) at a fixed 1/60 s.
 - Every step is timed (`lap`) and named in a profiler span; bench step names (`LAPS`) stay as `docs/benchmarks.md` lists them.
 

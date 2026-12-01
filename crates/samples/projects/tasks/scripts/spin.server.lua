@@ -2,7 +2,7 @@
 -- `task.wait()` with no time waits one frame and returns how long that took,
 -- so the spinner turns at the same speed at any frame rate.
 
-local spinner = workspace.Spinner
+local spinner = world.Spinner
 local DEGREES_PER_SECOND = 90
 
 task.spawn(function()
@@ -19,10 +19,10 @@ task.delay(3, function()
     ball.Name = "Ball"
     ball.Shape = Enum.PartType.Ball
     ball.Material = Enum.Material.Metal
-    ball.Color = Color3.fromRGB(230, 230, 240)
+    ball.Color = Color.fromRGB(230, 230, 240)
     ball.Size = Vector3.new(2, 2, 2)
     ball.Position = Vector3.new(3, 4, 0)
-    ball.Parent = workspace
+    ball.Parent = world
     print("a ball appeared after 3 seconds")
 end)
 

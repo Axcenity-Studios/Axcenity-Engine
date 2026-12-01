@@ -1140,18 +1140,25 @@ impl ClassName {
             | ClassName::DataLayerService
             | ClassName::ForceField
             | ClassName::RemoteEvent
-            | ClassName::RemoteFunction
             | ClassName::BindableEvent
             | ClassName::BindableFunction
             | ClassName::Folder
             | ClassName::AnimationTrack => Vec::new(),
+            // Seconds a server's `InvokeClient` waits for the player before
+            // it raises an error; 0 waits for ever (EA07-5).
+            ClassName::RemoteFunction => vec![("InvokeTimeout", Value::Number(30.0))],
             // The project file holding its code, such as
             // "objects/Door/Open.server.lua", for a script inside an object
             // (G2, `docs/project/world.md`). Empty for the scripts made from
             // `scripts/`, which world files never hold.
-            ClassName::Script | ClassName::LocalScript | ClassName::ModuleScript => {
-                vec![("SourceFile", Value::String(String::new()))]
-            }
+            // `Enabled` false stops a Script or LocalScript, and true starts
+            // it again from the top (EA06-16). A ModuleScript runs when
+            // it's required, so it has none.
+            ClassName::Script | ClassName::LocalScript => vec![
+                ("SourceFile", Value::String(String::new())),
+                ("Enabled", Value::Bool(true)),
+            ],
+            ClassName::ModuleScript => vec![("SourceFile", Value::String(String::new()))],
             // How it streams (Phase 80): Default, Atomic or Persistent.
             ClassName::Model => vec![
                 (
@@ -3631,7 +3638,8 @@ impl ClassName {
             // and ends.
             ClassName::Ability => &["Activated", "Ended", "CooldownChanged"],
             // `PlayerSensed` / `PlayerLost` fire with "Sight" or "Hearing"
-            // when it starts or stops seeing/hearing the player character;
+            // and the Player when it starts or stops seeing/hearing a
+            // player's character;
             // `DestinationReached` fires when it arrives at its Destination.
             ClassName::NavigationAgent => &["PlayerSensed", "PlayerLost", "DestinationReached"],
             // Fires once when it breaks past its BreakForce or BreakTorque.

@@ -7,17 +7,17 @@
 -- with the coins you've picked up (they're see-through), and Load brings
 -- both back.
 local Players = game:GetService("Players")
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local SharedStorage = game:GetService("SharedStorage")
 local RunService = game:GetService("RunService")
 local SaveService = game:GetService("SaveService")
 
 local PICK_UP_DISTANCE = 3
 local FALL_HEIGHT = -15
 
--- The leaderboard (Tab) and the HUD show leaderstats.Coins.
+-- The leaderboard (Tab) and the HUD show scoreboard.Coins.
 local function showCoins()
 	for _, player in Players:GetPlayers() do
-		local stats = player:FindFirstChild("leaderstats")
+		local stats = player:FindFirstChild("scoreboard")
 		if stats then
 			stats.Coins.Value = SaveService:GetPlayerData("Coins") or 0
 		end
@@ -26,14 +26,14 @@ end
 
 Players.PlayerAdded:Connect(function(player)
 	local stats = Instance.new("Folder")
-	stats.Name = "leaderstats"
+	stats.Name = "scoreboard"
 	local coins = Instance.new("IntValue")
 	coins.Name = "Coins"
 	coins.Parent = stats
 	stats.Parent = player
 	showCoins()
 end)
-ReplicatedStorage:WaitForChild("GameLoaded").Event:Connect(showCoins)
+SharedStorage:WaitForChild("GameLoaded").Event:Connect(showCoins)
 
 local function collect(coin)
 	coin.Transparency = 1
@@ -41,24 +41,24 @@ local function collect(coin)
 	showCoins()
 end
 
-RunService.Heartbeat:Connect(function()
+RunService.Update:Connect(function()
 	for _, player in Players:GetPlayers() do
 		local character = player.Character
 		if not character or not character.Parent then
 			continue
 		end
 		local at = character:GetPivot().Position
-		for _, coin in workspace.Coins:GetChildren() do
+		for _, coin in world.Coins:GetChildren() do
 			if coin.Transparency < 1 and (coin.Position - at).Magnitude < PICK_UP_DISTANCE then
 				collect(coin)
 			end
 		end
-		local pad = workspace.Pad
+		local pad = world.Pad
 		local onPad = math.abs(at.X - pad.Position.X) < pad.Size.X / 2
 			and math.abs(at.Z - pad.Position.Z) < pad.Size.Z / 2
 			and at.Y < pad.Position.Y + 5
-		if onPad and SaveService:GetCheckpoint() ~= workspace.Checkpoint then
-			SaveService:SetCheckpoint(workspace.Checkpoint)
+		if onPad and SaveService:GetCheckpoint() ~= world.Checkpoint then
+			SaveService:SetCheckpoint(world.Checkpoint)
 			print("Checkpoint!")
 		end
 		if at.Y < FALL_HEIGHT then

@@ -850,7 +850,7 @@ fn script_refs(folder: &Path, found: &mut dyn FnMut(Reference)) {
 
 /// The scripts in `scripts/`, then the code of scripts inside objects in
 /// `objects/` (G2).
-fn script_files(folder: &Path) -> Vec<String> {
+pub(crate) fn script_files(folder: &Path) -> Vec<String> {
     let mut files = crate::find_scripts(folder, &mut Vec::new());
     files.extend(
         files_under(folder, crate::OBJECTS_FOLDER)

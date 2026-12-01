@@ -316,7 +316,7 @@ fn every_statement() -> Vec<(BlockKind, &'static str)> {
                     z: 3.0,
                 },
             },
-            "workspace.Pad:PivotTo(CFrame.new(Vector3.new(1, 2, 3)) * workspace.Pad:GetPivot().Rotation)",
+            "world.Pad:PivotTo(Transform.new(Vector3.new(1, 2, 3)) * world.Pad:GetPivot().Rotation)",
         ),
         (
             BlockKind::MoveBy {
@@ -327,7 +327,7 @@ fn every_statement() -> Vec<(BlockKind, &'static str)> {
                     z: 0.0,
                 },
             },
-            "workspace.Pad:PivotTo(workspace.Pad:GetPivot() + Vector3.new(0, 1, 0))",
+            "world.Pad:PivotTo(world.Pad:GetPivot() + Vector3.new(0, 1, 0))",
         ),
         (
             BlockKind::TurnTo {
@@ -338,7 +338,7 @@ fn every_statement() -> Vec<(BlockKind, &'static str)> {
                     z: 0.0,
                 },
             },
-            "workspace.Pad.Orientation = Vector3.new(0, 90, 0)",
+            "world.Pad.Orientation = Vector3.new(0, 90, 0)",
         ),
         (
             BlockKind::TurnBy {
@@ -350,7 +350,7 @@ fn every_statement() -> Vec<(BlockKind, &'static str)> {
                 },
                 space: "Local".to_owned(),
             },
-            "workspace.Pad:PivotTo(workspace.Pad:GetPivot() * CFrame.Angles(math.rad(0), math.rad(5), math.rad(0)))",
+            "world.Pad:PivotTo(world.Pad:GetPivot() * Transform.Angles(math.rad(0), math.rad(5), math.rad(0)))",
         ),
         (
             BlockKind::LookAt {
@@ -360,7 +360,7 @@ fn every_statement() -> Vec<(BlockKind, &'static str)> {
                     property: "Position".to_owned(),
                 },
             },
-            "workspace.Pad.CFrame = CFrame.lookAt(workspace.Pad.Position, workspace.Goal.Position)",
+            "world.Pad.Transform = Transform.lookAt(world.Pad.Position, world.Goal.Position)",
         ),
         (
             BlockKind::MoveForward {
@@ -371,14 +371,14 @@ fn every_statement() -> Vec<(BlockKind, &'static str)> {
                     right: boxed(number(2.0)),
                 },
             },
-            "workspace.Pad.Position = workspace.Pad.Position + workspace.Pad.CFrame.LookVector * (speed * 2)",
+            "world.Pad.Position = world.Pad.Position + world.Pad.Transform.LookVector * (speed * 2)",
         ),
         (
             BlockKind::SetAnchored {
                 target: pad(),
                 anchored: Expression::Boolean { value: false },
             },
-            "workspace.Pad.Anchored = false",
+            "world.Pad.Anchored = false",
         ),
         (
             BlockKind::SetNetworkOwner {
@@ -387,11 +387,11 @@ fn every_statement() -> Vec<(BlockKind, &'static str)> {
                 // script sets.
                 owner: variable("score"),
             },
-            "workspace.Pad:SetNetworkOwner(score)",
+            "world.Pad:SetNetworkOwner(score)",
         ),
         (
             BlockKind::SetNetworkOwnershipAuto { target: pad() },
-            "workspace.Pad:SetNetworkOwnershipAuto()",
+            "world.Pad:SetNetworkOwnershipAuto()",
         ),
         (
             BlockKind::KickPlayer {
@@ -419,7 +419,7 @@ fn every_statement() -> Vec<(BlockKind, &'static str)> {
                     value: "Hello".to_owned(),
                 },
             },
-            "TextChatService:SendMessage(\"Hello\")",
+            "ChatService:SendMessage(\"Hello\")",
         ),
         (
             BlockKind::ShowSystemMessage {
@@ -427,7 +427,7 @@ fn every_statement() -> Vec<(BlockKind, &'static str)> {
                     value: "Round over".to_owned(),
                 },
             },
-            "TextChatService:DisplaySystemMessage(\"Round over\")",
+            "ChatService:DisplaySystemMessage(\"Round over\")",
         ),
         (
             BlockKind::SetLayerActive {
@@ -445,7 +445,7 @@ fn every_statement() -> Vec<(BlockKind, &'static str)> {
                     z: 0.0,
                 },
             },
-            "workspace.Pad:ApplyImpulse(Vector3.new(0, 50, 0))",
+            "world.Pad:ApplyImpulse(Vector3.new(0, 50, 0))",
         ),
         (
             BlockKind::SetPartVelocity {
@@ -456,14 +456,14 @@ fn every_statement() -> Vec<(BlockKind, &'static str)> {
                     z: 0.0,
                 },
             },
-            "workspace.Pad.AssemblyLinearVelocity = Vector3.new(10, 0, 0)",
+            "world.Pad.AssemblyLinearVelocity = Vector3.new(10, 0, 0)",
         ),
         (
             BlockKind::SetFriction {
                 target: pad(),
                 friction: number(0.1),
             },
-            "workspace.Pad.CustomPhysicalProperties = PhysicalProperties.new(physical.Density, \
+            "world.Pad.CustomPhysicalProperties = PhysicalProperties.new(physical.Density, \
              friction, physical.Elasticity, physical.FrictionWeight, physical.ElasticityWeight)",
         ),
         (
@@ -475,22 +475,22 @@ fn every_statement() -> Vec<(BlockKind, &'static str)> {
                     b: 0.0,
                 },
             },
-            "local _t, _c = workspace.Pad, Color3.new(1, 0, 0)",
+            "local _t, _c = world.Pad, Color.new(1, 0, 0)",
         ),
         (
             BlockKind::SetText {
                 target: "Hud.Score".to_owned().into(),
                 text: variable("score"),
             },
-            "workspace.Hud.Score.Text = tostring(score)",
+            "world.Hud.Score.Text = tostring(score)",
         ),
         (
             BlockKind::Show { target: pad() },
-            "workspace.Pad.Visible = true",
+            "world.Pad.Visible = true",
         ),
         (
             BlockKind::Hide { target: pad() },
-            "workspace.Pad.Visible = false",
+            "world.Pad.Visible = false",
         ),
         (
             BlockKind::SetProperty {
@@ -498,7 +498,7 @@ fn every_statement() -> Vec<(BlockKind, &'static str)> {
                 property: "Roughness".to_owned(),
                 value: number(0.25),
             },
-            "workspace.Pad.Roughness = 0.25",
+            "world.Pad.Roughness = 0.25",
         ),
         (
             BlockKind::PlaySound {
@@ -506,32 +506,32 @@ fn every_statement() -> Vec<(BlockKind, &'static str)> {
                 pitch: None,
                 wait_until_done: false,
             },
-            "workspace.Pad.Chime:Play()",
+            "world.Pad.Chime:Play()",
         ),
         (
             BlockKind::StopSound {
                 target: "Music".to_owned().into(),
             },
-            "workspace.Music:Stop()",
+            "world.Music:Stop()",
         ),
         (
             BlockKind::PauseSound {
                 target: "Music".to_owned().into(),
             },
-            "workspace.Music:Pause()",
+            "world.Music:Pause()",
         ),
         (
             BlockKind::ResumeSound {
                 target: "Music".to_owned().into(),
             },
-            "workspace.Music:Resume()",
+            "world.Music:Resume()",
         ),
         (
             BlockKind::SetVolume {
                 target: "Music".to_owned().into(),
                 volume: number(0.5),
             },
-            "workspace.Music.Volume = 0.5",
+            "world.Music.Volume = 0.5",
         ),
         (
             BlockKind::SetVariable {
@@ -559,7 +559,7 @@ fn every_statement() -> Vec<(BlockKind, &'static str)> {
             BlockKind::Destroy {
                 target: "Red Ball".to_owned().into(),
             },
-            "workspace[\"Red Ball\"]:Destroy()",
+            "world[\"Red Ball\"]:Destroy()",
         ),
         (
             BlockKind::ForEachChild {
@@ -567,7 +567,7 @@ fn every_statement() -> Vec<(BlockKind, &'static str)> {
                 variable: "coin".to_owned(),
                 body: Vec::new(),
             },
-            "for _, coin in workspace.Coins:GetChildren() do",
+            "for _, coin in world.Coins:GetChildren() do",
         ),
         (
             BlockKind::ForEachPartInRadius {
@@ -582,7 +582,7 @@ fn every_statement() -> Vec<(BlockKind, &'static str)> {
                 ignore: None,
                 body: Vec::new(),
             },
-            "for _, nearby in workspace:GetPartBoundsInRadius(Vector3.new(0, 5, 0), 12) do",
+            "for _, nearby in world:GetPartBoundsInRadius(Vector3.new(0, 5, 0), 12) do",
         ),
         (
             BlockKind::ForEachPartTouching {
@@ -592,7 +592,7 @@ fn every_statement() -> Vec<(BlockKind, &'static str)> {
                 ignore: None,
                 body: Vec::new(),
             },
-            "for _, inside in workspace:GetPartsInPart(workspace.Zone) do",
+            "for _, inside in world:GetPartsInPart(world.Zone) do",
         ),
         (
             BlockKind::WaitForChild {
@@ -600,7 +600,7 @@ fn every_statement() -> Vec<(BlockKind, &'static str)> {
                 name: "Door".to_owned(),
                 timeout: None,
             },
-            "workspace:WaitForChild(\"Door\")",
+            "world:WaitForChild(\"Door\")",
         ),
         (
             BlockKind::CloneInto {
@@ -611,7 +611,7 @@ fn every_statement() -> Vec<(BlockKind, &'static str)> {
                 offset_per_clone: None,
                 per_clone_positions: None,
             },
-            "workspace.Coin:Clone().Parent = workspace.Coins",
+            "world.Coin:Clone().Parent = world.Coins",
         ),
         (
             BlockKind::ListCreate {
@@ -672,7 +672,7 @@ fn every_statement() -> Vec<(BlockKind, &'static str)> {
                     value: "Home".to_owned(),
                 },
             },
-            "workspace.Menu.CurrentPage = \"Home\"",
+            "world.Menu.CurrentPage = \"Home\"",
         ),
         (
             BlockKind::ScrollTo {
@@ -680,14 +680,14 @@ fn every_statement() -> Vec<(BlockKind, &'static str)> {
                 x: number(0.0),
                 y: number(120.0),
             },
-            "workspace.List.CanvasPosition = Vector2.new(0, 120)",
+            "world.List.CanvasPosition = Vector2.new(0, 120)",
         ),
         (
             BlockKind::SetValue {
                 target: "Settings.Volume".to_owned().into(),
                 value: number(75.0),
             },
-            "workspace.Settings.Volume.Value = 75",
+            "world.Settings.Volume.Value = 75",
         ),
         (
             BlockKind::SetDestination {
@@ -698,13 +698,13 @@ fn every_statement() -> Vec<(BlockKind, &'static str)> {
                     z: -5.0,
                 },
             },
-            "workspace.Guard.NavigationAgent.Destination = Vector3.new(20, 0, -5)",
+            "world.Guard.NavigationAgent.Destination = Vector3.new(20, 0, -5)",
         ),
         (
             BlockKind::LeaveSeat {
                 controller: "Character.ThirdPersonController".to_owned().into(),
             },
-            "workspace.Character.ThirdPersonController.Sit = false",
+            "world.Character.ThirdPersonController.Sit = false",
         ),
         (
             BlockKind::SetVelocity {
@@ -715,7 +715,7 @@ fn every_statement() -> Vec<(BlockKind, &'static str)> {
                     z: 8.0,
                 },
             },
-            "workspace.Guard.NavigationAgent.Velocity = Vector3.new(0, 0, 8)",
+            "world.Guard.NavigationAgent.Velocity = Vector3.new(0, 0, 8)",
         ),
         (
             BlockKind::SaveSlot { slot: number(1.0) },
@@ -729,7 +729,7 @@ fn every_statement() -> Vec<(BlockKind, &'static str)> {
             BlockKind::SetCheckpoint {
                 checkpoint: "Checkpoints.Cave".to_owned().into(),
             },
-            "SaveService:SetCheckpoint(workspace.Checkpoints.Cave)",
+            "SaveService:SetCheckpoint(world.Checkpoints.Cave)",
         ),
         (
             BlockKind::RestoreCheckpoint,
@@ -775,7 +775,7 @@ fn every_statement() -> Vec<(BlockKind, &'static str)> {
             BlockKind::PlayCutscene {
                 sequence: "Intro".to_owned().into(),
             },
-            "workspace.Intro:Play()",
+            "world.Intro:Play()",
         ),
         (
             BlockKind::PlaceOnSpline {
@@ -783,14 +783,14 @@ fn every_statement() -> Vec<(BlockKind, &'static str)> {
                 spline: "Track".to_owned().into(),
                 distance: number(12.5),
             },
-            "workspace.Cart:PivotTo(workspace.Track:GetCFrameAt(12.5))",
+            "world.Cart:PivotTo(world.Track:GetTransformAt(12.5))",
         ),
         (
             BlockKind::Patrol {
                 agent: "Guard.NavigationAgent".to_owned().into(),
                 spline: "Route".to_owned().into(),
             },
-            "workspace.Guard.NavigationAgent:Patrol(workspace.Route)",
+            "world.Guard.NavigationAgent:Patrol(world.Route)",
         ),
         (
             BlockKind::SetToneMapping {
@@ -838,7 +838,7 @@ fn every_statement() -> Vec<(BlockKind, &'static str)> {
                 radius: number(12.0),
                 amount: number(4.0),
             },
-            "workspace:FindFirstChildOfClass(\"Terrain\"):Lower(Vector3.new(10, 0, -4), 12, 4)",
+            "world:FindFirstChildOfClass(\"Terrain\"):Lower(Vector3.new(10, 0, -4), 12, 4)",
         ),
         (
             BlockKind::EditTerrainArea {
@@ -850,7 +850,7 @@ fn every_statement() -> Vec<(BlockKind, &'static str)> {
                 },
                 radius: number(14.0),
             },
-            "workspace:FindFirstChildOfClass(\"Terrain\"):RemoveFoliage(Vector3.new(10, 0, -4), 14)",
+            "world:FindFirstChildOfClass(\"Terrain\"):RemoveFoliage(Vector3.new(10, 0, -4), 14)",
         ),
         (
             BlockKind::SetLanguage {
@@ -893,7 +893,7 @@ fn every_statement() -> Vec<(BlockKind, &'static str)> {
                 parameter: "IsGrounded".to_owned(),
                 value: truth(),
             },
-            "workspace.Hero.Animator:SetBool(\"IsGrounded\", true)",
+            "world.Hero.Animator:SetBool(\"IsGrounded\", true)",
         ),
         (
             BlockKind::SetAnimatorNumber {
@@ -901,7 +901,7 @@ fn every_statement() -> Vec<(BlockKind, &'static str)> {
                 parameter: "Speed".to_owned(),
                 value: number(4.0),
             },
-            "workspace.Hero.Animator:SetNumber(\"Speed\", 4)",
+            "world.Hero.Animator:SetNumber(\"Speed\", 4)",
         ),
         (
             BlockKind::SetAnimatorLayerWeight {
@@ -910,28 +910,28 @@ fn every_statement() -> Vec<(BlockKind, &'static str)> {
                 weight: number(1.0),
                 seconds: number(0.25),
             },
-            "workspace.Hero.Animator:SetLayerWeight(\"UpperBody\", 1, 0.25)",
+            "world.Hero.Animator:SetLayerWeight(\"UpperBody\", 1, 0.25)",
         ),
         (
             BlockKind::SetAnimatorTrigger {
                 animator: animator().into(),
                 parameter: "Jump".to_owned(),
             },
-            "workspace.Hero.Animator:SetTrigger(\"Jump\")",
+            "world.Hero.Animator:SetTrigger(\"Jump\")",
         ),
         (
             BlockKind::ResetAnimatorTrigger {
                 animator: animator().into(),
                 parameter: "Jump".to_owned(),
             },
-            "workspace.Hero.Animator:ResetTrigger(\"Jump\")",
+            "world.Hero.Animator:ResetTrigger(\"Jump\")",
         ),
         (
             BlockKind::PlayAnimatorState {
                 animator: animator().into(),
                 state: "Jump".to_owned(),
             },
-            "workspace.Hero.Animator:Play(\"Jump\")",
+            "world.Hero.Animator:Play(\"Jump\")",
         ),
         (
             BlockKind::PlayAnimation {
@@ -942,7 +942,7 @@ fn every_statement() -> Vec<(BlockKind, &'static str)> {
                 weight: None,
                 wait_until_done: false,
             },
-            "workspace.Hero.Animator:LoadAnimation(workspace.Hero.Wave):Play()",
+            "world.Hero.Animator:LoadAnimation(world.Hero.Wave):Play()",
         ),
         (
             BlockKind::Tween {
@@ -961,7 +961,7 @@ fn every_statement() -> Vec<(BlockKind, &'static str)> {
                 wait_until_done: false,
                 completed: Vec::new(),
             },
-            "TweenService:Create(workspace.Pad, TweenInfo.new(1, Enum.EasingStyle.Quad, \
+            "TweenService:Create(world.Pad, TweenInfo.new(1, Enum.EasingStyle.Quad, \
              Enum.EasingDirection.Out), {Position = Vector3.new(0, 5, 0)}):Play()",
         ),
         (
@@ -972,7 +972,7 @@ fn every_statement() -> Vec<(BlockKind, &'static str)> {
                 wait_until_done: false,
                 completed: Vec::new(),
             },
-            "workspace.Hud.Menu.Position = goal - UDim2.fromScale(1, 0)",
+            "world.Hud.Menu.Position = goal - Span2.fromScale(1, 0)",
         ),
         (
             BlockKind::FadeIn {
@@ -996,7 +996,7 @@ fn every_statement() -> Vec<(BlockKind, &'static str)> {
             BlockKind::SetCameraType {
                 camera_type: "Scriptable".to_owned(),
             },
-            "workspace.CurrentCamera.CameraType = Enum.CameraType.Scriptable",
+            "world.CurrentCamera.CameraType = Enum.CameraType.Scriptable",
         ),
         (
             BlockKind::PointCameraAt {
@@ -1006,22 +1006,22 @@ fn every_statement() -> Vec<(BlockKind, &'static str)> {
                     z: 0.0,
                 },
             },
-            "workspace.CurrentCamera.CFrame = \
-             CFrame.lookAt(workspace.CurrentCamera.Position, Vector3.new(0, 2, 0))",
+            "world.CurrentCamera.Transform = \
+             Transform.lookAt(world.CurrentCamera.Position, Vector3.new(0, 2, 0))",
         ),
         (
             BlockKind::ShakeCamera {
                 intensity: number(1.5),
                 seconds: number(0.5),
             },
-            "workspace.CurrentCamera:Shake(1.5, 0.5)",
+            "world.CurrentCamera:Shake(1.5, 0.5)",
         ),
         (
             BlockKind::DestroyAfter {
                 target: "Spark".to_owned().into(),
                 seconds: number(2.0),
             },
-            "Debris:AddItem(workspace.Spark, 2)",
+            "Cleanup:AddItem(world.Spark, 2)",
         ),
         (
             BlockKind::SpawnDecal {
@@ -1043,14 +1043,14 @@ fn every_statement() -> Vec<(BlockKind, &'static str)> {
                 size: number(0.5),
                 seconds: number(20.0),
             },
-            "workspace:SpawnDecal(\"assets/textures/hole.png\", CFrame.lookAt(_dpos, _dpos + _dfacing, _dup), 0.5, 20)",
+            "world:SpawnDecal(\"assets/textures/hole.png\", Transform.lookAt(_dpos, _dpos + _dfacing, _dup), 0.5, 20)",
         ),
         (
             BlockKind::FireEvent {
                 event: "Events.Scored".to_owned(),
                 data: None,
             },
-            "game.ReplicatedStorage.Events.Scored:Fire()",
+            "game.SharedStorage.Events.Scored:Fire()",
         ),
         (
             BlockKind::Disconnect {
@@ -1084,7 +1084,7 @@ fn every_statement() -> Vec<(BlockKind, &'static str)> {
                 tag: text("Enemy"),
                 body: Vec::new(),
             },
-            "CollectionService:GetTagged(\"Enemy\") do",
+            "TagService:GetTagged(\"Enemy\") do",
         ),
         (
             BlockKind::Sequence {
@@ -1223,14 +1223,14 @@ fn every_statement() -> Vec<(BlockKind, &'static str)> {
                 attribute: "Points".to_owned(),
                 value: number(10.0),
             },
-            "workspace.Pad:SetAttribute(\"Points\", 10)",
+            "world.Pad:SetAttribute(\"Points\", 10)",
         ),
         (
             BlockKind::WaitForEvent {
                 target: pad(),
                 event: "Touched".to_owned(),
             },
-            "workspace.Pad.Touched:Wait()",
+            "world.Pad.Touched:Wait()",
         ),
         (
             BlockKind::SlideTo {
@@ -1245,7 +1245,7 @@ fn every_statement() -> Vec<(BlockKind, &'static str)> {
                 wait_until_done: false,
                 completed: Vec::new(),
             },
-            "TweenService:Create(workspace.Pad, TweenInfo.new(1, Enum.EasingStyle.Quad), { CFrame = CFrame.new(Vector3.new(0, 10, 0)) * workspace.Pad:GetPivot().Rotation }):Play()",
+            "TweenService:Create(world.Pad, TweenInfo.new(1, Enum.EasingStyle.Quad), { Transform = Transform.new(Vector3.new(0, 10, 0)) * world.Pad:GetPivot().Rotation }):Play()",
         ),
         (
             BlockKind::RotateTo {
@@ -1260,14 +1260,14 @@ fn every_statement() -> Vec<(BlockKind, &'static str)> {
                 wait_until_done: false,
                 completed: Vec::new(),
             },
-            "TweenService:Create(workspace.Pad, TweenInfo.new(0.5, Enum.EasingStyle.Linear), { CFrame = CFrame.new(workspace.Pad:GetPivot().Position) * CFrame.Angles(math.rad(0), math.rad(90), math.rad(0)) }):Play()",
+            "TweenService:Create(world.Pad, TweenInfo.new(0.5, Enum.EasingStyle.Linear), { Transform = Transform.new(world.Pad:GetPivot().Position) * Transform.Angles(math.rad(0), math.rad(90), math.rad(0)) }):Play()",
         ),
         (
             BlockKind::SetGravity {
                 target: pad(),
                 multiplier: number(0.0),
             },
-            "_vf.Force = Vector3.new(0, workspace.Pad.AssemblyMass * workspace.Gravity * (1 - 0), 0)",
+            "_vf.Force = Vector3.new(0, world.Pad.AssemblyMass * world.Gravity * (1 - 0), 0)",
         ),
         (
             BlockKind::SetAngularVelocity {
@@ -1278,7 +1278,7 @@ fn every_statement() -> Vec<(BlockKind, &'static str)> {
                     z: 0.0,
                 },
             },
-            "workspace.Pad.AssemblyAngularVelocity = Vector3.new(0, 10, 0)",
+            "world.Pad.AssemblyAngularVelocity = Vector3.new(0, 10, 0)",
         ),
         (
             BlockKind::LaunchPart {
@@ -1290,41 +1290,41 @@ fn every_statement() -> Vec<(BlockKind, &'static str)> {
                 },
                 speed: number(50.0),
             },
-            "workspace.Pad.AssemblyLinearVelocity = _dir.Unit * 50",
+            "world.Pad.AssemblyLinearVelocity = _dir.Unit * 50",
         ),
         (
             BlockKind::FollowTarget {
                 agent: ObjectRef::path("Guard.Agent"),
                 target: pad(),
             },
-            "workspace.Guard.Agent.Destination = workspace.Pad:GetPivot().Position",
+            "world.Guard.Agent.Destination = world.Pad:GetPivot().Position",
         ),
         (
             BlockKind::StopAgent {
                 agent: ObjectRef::path("Guard.Agent"),
             },
-            "workspace.Guard.Agent.Velocity = Vector3.new(0, 0, 0)",
+            "world.Guard.Agent.Velocity = Vector3.new(0, 0, 0)",
         ),
         (
             BlockKind::SitInSeat {
                 seat: ObjectRef::path("Car.DriverSeat"),
                 controller: ObjectRef::path("Hero.Controller"),
             },
-            "workspace.Car.DriverSeat:Sit(workspace.Hero.Controller)",
+            "world.Car.DriverSeat:Sit(world.Hero.Controller)",
         ),
         (
             BlockKind::ControlSpline {
                 follower: ObjectRef::path("Train.Follower"),
                 action: "Reverse".to_owned(),
             },
-            "workspace.Train.Follower.Speed = -workspace.Train.Follower.Speed",
+            "world.Train.Follower.Speed = -world.Train.Follower.Speed",
         ),
         (
             BlockKind::SetSplineSpeed {
                 follower: ObjectRef::path("Train.Follower"),
                 speed: number(20.0),
             },
-            "workspace.Train.Follower.Speed = 20",
+            "world.Train.Follower.Speed = 20",
         ),
         (
             BlockKind::ToggleVisibility { target: pad() },
@@ -1335,28 +1335,28 @@ fn every_statement() -> Vec<(BlockKind, &'static str)> {
                 target: pad(),
                 transparency: number(0.5),
             },
-            "local _t, _v = workspace.Pad, 0.5",
+            "local _t, _v = world.Pad, 0.5",
         ),
         (
             BlockKind::SetMaterial {
                 target: pad(),
                 material: "Neon".to_owned(),
             },
-            "workspace.Pad.Material = Enum.Material.Neon",
+            "world.Pad.Material = Enum.Material.Neon",
         ),
         (
             BlockKind::EmitParticles {
                 target: ObjectRef::path("Pad.Sparks"),
                 count: number(20.0),
             },
-            "workspace.Pad.Sparks:Emit(20)",
+            "world.Pad.Sparks:Emit(20)",
         ),
         (
             BlockKind::SetEffectEnabled {
                 target: ObjectRef::path("Pad.Sparks"),
                 enabled: truth(),
             },
-            "workspace.Pad.Sparks.Enabled = true",
+            "world.Pad.Sparks.Enabled = true",
         ),
         (
             BlockKind::SetLightingProperty {
@@ -1383,7 +1383,7 @@ fn every_statement() -> Vec<(BlockKind, &'static str)> {
                 wait_until_done: false,
                 completed: Vec::new(),
             },
-            "TweenService:Create(workspace.Pad, TweenInfo.new(0.5, Enum.EasingStyle.Sine), { Transparency = 1 }):Play()",
+            "TweenService:Create(world.Pad, TweenInfo.new(0.5, Enum.EasingStyle.Sine), { Transparency = 1 }):Play()",
         ),
         (
             BlockKind::SetImage {
@@ -1403,7 +1403,7 @@ fn every_statement() -> Vec<(BlockKind, &'static str)> {
                 volume: None,
                 pitch: None,
             },
-            "local _s = workspace.Boom:Clone()",
+            "local _s = world.Boom:Clone()",
         ),
         (
             BlockKind::FadeVolume {
@@ -1412,28 +1412,28 @@ fn every_statement() -> Vec<(BlockKind, &'static str)> {
                 duration: number(1.5),
                 wait_until_done: false,
             },
-            "TweenService:Create(workspace.Music, TweenInfo.new(1.5), { Volume = 0 }):Play()",
+            "TweenService:Create(world.Music, TweenInfo.new(1.5), { Volume = 0 }):Play()",
         ),
         (
             BlockKind::SetSoundPitch {
                 target: ObjectRef::path("Music"),
                 pitch: number(1.25),
             },
-            "workspace.Music.PlaybackSpeed = 1.25",
+            "world.Music.PlaybackSpeed = 1.25",
         ),
         (
             BlockKind::SetSoundLooping {
                 target: ObjectRef::path("Music"),
                 looped: truth(),
             },
-            "workspace.Music.Looped = true",
+            "world.Music.Looped = true",
         ),
         (
             BlockKind::SetSoundTime {
                 target: ObjectRef::path("Music"),
                 time: number(12.5),
             },
-            "workspace.Music.TimePosition = 12.5",
+            "world.Music.TimePosition = 12.5",
         ),
         (
             BlockKind::StopAnimation {
@@ -1448,7 +1448,7 @@ fn every_statement() -> Vec<(BlockKind, &'static str)> {
                 animator: animator().into(),
                 speed: number(1.5),
             },
-            "workspace.Hero.Animator.Speed = 1.5",
+            "world.Hero.Animator.Speed = 1.5",
         ),
         (
             BlockKind::SetIkTarget {
@@ -1456,32 +1456,32 @@ fn every_statement() -> Vec<(BlockKind, &'static str)> {
                 target: ObjectRef::path("Lever"),
                 weight: None,
             },
-            "workspace.Hero.RightArmIK.Target = workspace.Lever",
+            "world.Hero.RightArmIK.Target = world.Lever",
         ),
         (
             BlockKind::SetRagdollEnabled {
                 ragdoll: ObjectRef::path("Hero.Ragdoll"),
                 enabled: truth(),
             },
-            "workspace.Hero.Ragdoll.Enabled = true",
+            "world.Hero.Ragdoll.Enabled = true",
         ),
         (
             BlockKind::PauseCutscene {
                 sequence: ObjectRef::path("Intro"),
             },
-            "workspace.Intro:Pause()",
+            "world.Intro:Pause()",
         ),
         (
             BlockKind::ResumeCutscene {
                 sequence: ObjectRef::path("Intro"),
             },
-            "workspace.Intro:Play()",
+            "world.Intro:Play()",
         ),
         (
             BlockKind::StopCutscene {
                 sequence: ObjectRef::path("Intro"),
             },
-            "workspace.Intro:Stop()",
+            "world.Intro:Stop()",
         ),
         (
             BlockKind::SlideOut {
@@ -1491,7 +1491,7 @@ fn every_statement() -> Vec<(BlockKind, &'static str)> {
                 wait_until_done: false,
                 completed: Vec::new(),
             },
-            "workspace.Hud.Menu.Visible = false",
+            "world.Hud.Menu.Visible = false",
         ),
         (
             BlockKind::TweenPivot {
@@ -1507,7 +1507,7 @@ fn every_statement() -> Vec<(BlockKind, &'static str)> {
                 wait_until_done: false,
                 completed: Vec::new(),
             },
-            "Instance.new(\"CFrameValue\")",
+            "Instance.new(\"TransformValue\")",
         ),
         (
             BlockKind::PulseScale {
@@ -1522,7 +1522,7 @@ fn every_statement() -> Vec<(BlockKind, &'static str)> {
             BlockKind::CancelTween {
                 tween: ObjectRef::path("ActiveTween"),
             },
-            "workspace.ActiveTween:Cancel()",
+            "world.ActiveTween:Cancel()",
         ),
         (
             BlockKind::DeleteSlot { slot: number(2.0) },
@@ -1747,39 +1747,39 @@ fn translation_covers_every_event_block() {
     let source = translate(&script(blocks)).unwrap().source;
     for lua in [
         "local RunService = game:GetService(\"RunService\")",
-        "local UserInputService = game:GetService(\"UserInputService\")",
+        "local InputService = game:GetService(\"InputService\")",
         "task.spawn(function()",
-        "workspace.Pad.Touched:Connect(function(otherPart)",
+        "world.Pad.Touched:Connect(function(otherPart)",
         "    print(otherPart)",
-        "UserInputService.InputBegan:Connect(function(input)",
+        "InputService.InputBegan:Connect(function(input)",
         "    if input.KeyCode == Enum.KeyCode.Space then",
-        "workspace.Menu.Start.Activated:Connect(function()",
-        "RunService.Heartbeat:Connect(function(deltaTime)",
-        "workspace.Music.Ended:Connect(function()",
-        "workspace.Intro.Completed:Connect(function()",
-        "workspace.Hero.Animator.StateChanged:Connect(function(state, previous)",
-        "workspace.Hero.Animator.AnimationEvent:Connect(function(name)",
+        "world.Menu.Start.Activated:Connect(function()",
+        "RunService.Update:Connect(function(deltaTime)",
+        "world.Music.Ended:Connect(function()",
+        "world.Intro.Completed:Connect(function()",
+        "world.Hero.Animator.StateChanged:Connect(function(state, previous)",
+        "world.Hero.Animator.AnimationEvent:Connect(function(name)",
         "    if name == \"Footstep\" then",
-        "workspace.Menu.Start.MouseEnter:Connect(function()",
-        "workspace.Menu.Start.MouseLeave:Connect(function()",
-        "workspace.Settings.Volume.ValueChanged:Connect(function()",
-        "workspace.Guard.NavigationAgent.PlayerSensed:Connect(function(sense)",
+        "world.Menu.Start.MouseEnter:Connect(function()",
+        "world.Menu.Start.MouseLeave:Connect(function()",
+        "world.Settings.Volume.ValueChanged:Connect(function()",
+        "world.Guard.NavigationAgent.PlayerSensed:Connect(function(sense)",
         "    if sense == \"Sight\" then",
-        "workspace.Chair:GetPropertyChangedSignal(\"Occupant\"):Connect(function()",
-        "    if workspace.Chair.Occupant then",
-        "workspace.Door.ProximityPrompt.Triggered:Connect(function()",
-        "workspace.Button.ClickDetector.MouseClick:Connect(function()",
+        "world.Chair:GetPropertyChangedSignal(\"Occupant\"):Connect(function()",
+        "    if world.Chair.Occupant then",
+        "world.Door.ProximityPrompt.Triggered:Connect(function()",
+        "world.Button.ClickDetector.MouseClick:Connect(function()",
         "local ConsoleService = game:GetService(\"ConsoleService\")",
         "ConsoleService:RegisterCommand(\"heal\", \"Heals the player\", function()",
-        "RunService.Stepped:Connect(function(time, deltaTime)",
-        "RunService.RenderStepped:Connect(function(deltaTime)",
-        "game.ReplicatedStorage.Scored.Event:Connect(function()",
+        "RunService.BeforePhysics:Connect(function(time, deltaTime)",
+        "RunService.BeforeRender:Connect(function(deltaTime)",
+        "game.SharedStorage.Scored.Event:Connect(function()",
         "local NetworkService = game:GetService(\"NetworkService\")",
         "NetworkService.ConnectionFailed:Connect(function(reason)",
-        "workspace.Lift.SplineFollower.Reached:Connect(function(which)",
+        "world.Lift.SplineFollower.Reached:Connect(function(which)",
         "    if which == \"End\" then",
-        "workspace.Door:GetPropertyChangedSignal(\"Transparency\"):Connect(function()",
-        "workspace.Player1:GetAttributeChangedSignal(\"Health\"):Connect(function()",
+        "world.Door:GetPropertyChangedSignal(\"Transparency\"):Connect(function()",
+        "world.Player1:GetAttributeChangedSignal(\"Health\"):Connect(function()",
         "local DataLayerService = game:GetService(\"DataLayerService\")",
         "DataLayerService.LayerChanged:Connect(function(layerName, active)",
         "    if layerName == \"Night\" then",
@@ -1837,7 +1837,7 @@ fn reporters_translate_with_brackets_where_the_blocks_nest() {
                 to: boxed(variable("a")),
                 alpha: boxed(number(0.25)),
             },
-            "Color3.new(1, 0, 0):Lerp(a, 0.25)",
+            "Color.new(1, 0, 0):Lerp(a, 0.25)",
         ),
         (
             Expression::Lerp {
@@ -1874,14 +1874,14 @@ fn reporters_translate_with_brackets_where_the_blocks_nest() {
                     }),
                 }),
             },
-            "not (a > 1 and UserInputService:IsKeyDown(Enum.KeyCode.W))",
+            "not (a > 1 and InputService:IsKeyDown(Enum.KeyCode.W))",
         ),
         (
             Expression::Property {
                 target: "Pad".to_owned().into(),
                 property: "Position".to_owned(),
             },
-            "workspace.Pad.Position",
+            "world.Pad.Position",
         ),
     ];
     for (expression, lua) in cases {
@@ -2571,10 +2571,10 @@ fn the_animation_examples_blocks_drive_its_animator() {
     let blocks: BlockScript = serde_json::from_str(&text).unwrap();
     let source = translate(&blocks).unwrap().source;
     for lua in [
-        "workspace.Noodle.Animator:SetNumber(\"Speed\", 2)",
-        "workspace.Noodle.Animator:SetTrigger(\"Hop\")",
-        "workspace.Noodle.Animator:Play(\"Wave\")",
-        "workspace.Noodle.Animator.StateChanged:Connect(function(state, previous)",
+        "world.Noodle.Animator:SetNumber(\"Speed\", 2)",
+        "world.Noodle.Animator:SetTrigger(\"Hop\")",
+        "world.Noodle.Animator:Play(\"Wave\")",
+        "world.Noodle.Animator.StateChanged:Connect(function(state, previous)",
     ] {
         assert!(source.contains(lua), "missing `{lua}`:\n{source}");
     }
@@ -3080,12 +3080,12 @@ fn instance_tree_blocks_give_the_same_lua_as_the_typed_calls() {
     // As "when game starts" writes it.
     let typed = "\
 task.spawn(function()
-    workspace.Coin:Clone().Parent = workspace.Bank
-    for _, child in workspace.Bank:GetChildren() do
+    world.Coin:Clone().Parent = world.Bank
+    for _, child in world.Bank:GetChildren() do
         print(child:IsA(\"BasePart\"), child:IsA(\"Model\"))
     end
-    print(workspace.Bank:WaitForChild(\"Coin\"))
-    workspace.Coin:Destroy()
+    print(world.Bank:WaitForChild(\"Coin\"))
+    world.Coin:Destroy()
 end)
 ";
     let blocks = from_lua(typed).unwrap();
@@ -3165,14 +3165,14 @@ end)
     assert!(
         hand.starts_with(
             "task.spawn(function()\n    \
-             workspace.Coin:Clone().Parent = workspace.Bank\n    \
-             for _, child in workspace.Bank:GetChildren() do\n"
+             world.Coin:Clone().Parent = world.Bank\n    \
+             for _, child in world.Bank:GetChildren() do\n"
         ),
         "{hand}"
     );
     assert!(
         hand.contains(
-            "\n        print(child:IsA(\"Part\"))\n    end\n    workspace.Bank:WaitForChild(\"Coin\")\n"
+            "\n        print(child:IsA(\"Part\"))\n    end\n    world.Bank:WaitForChild(\"Coin\")\n"
         ),
         "{hand}"
     );
@@ -3269,7 +3269,7 @@ local function double(x)
     return x * 2
 end
 
-workspace.Pad.Touched:Connect(function(hit)
+world.Pad.Touched:Connect(function(hit)
     count = (tonumber(count) or 0) + 1
     for i = 1, 2 do
         print(i)
@@ -3395,7 +3395,7 @@ print(label, double(count :: number), 0b101 + 1_000)
     );
 
     // A handler with type annotations keeps them.
-    let typed = "workspace.Pad.Touched:Connect(function(hit: BasePart)\n    print(hit)\nend)\n";
+    let typed = "world.Pad.Touched:Connect(function(hit: BasePart)\n    print(hit)\nend)\n";
     let blocks = from_lua(typed).unwrap();
     assert!(
         matches!(&blocks.blocks[..], [Block { kind: BlockKind::OnSignal { params, .. }, .. }] if params == "hit: BasePart"),
@@ -3404,7 +3404,7 @@ print(label, double(count :: number), 0b101 + 1_000)
     assert_eq!(translate(&blocks).unwrap().source, typed);
     // `+=` keeps its own block: "move by" would write it another way.
     let blocks = from_lua(
-        "workspace.Pad.Touched:Connect(function()\n    workspace.Pad.Position += Vector3.new(0, 1, 0)\nend)\n",
+        "world.Pad.Touched:Connect(function()\n    world.Pad.Position += Vector3.new(0, 1, 0)\nend)\n",
     )
     .unwrap();
     let [
@@ -3567,12 +3567,9 @@ fn set_property_blocks_turn_a_frame_and_fade_a_labels_text() {
         },
     )];
     let source = translate(&script(blocks)).unwrap().source;
+    assert!(source.contains("world.Hud.Panel.Rotation = 30"), "{source}");
     assert!(
-        source.contains("workspace.Hud.Panel.Rotation = 30"),
-        "{source}"
-    );
-    assert!(
-        source.contains("workspace.Hud.Panel.Title.TextTransparency = 0.5"),
+        source.contains("world.Hud.Panel.Title.TextTransparency = 0.5"),
         "{source}"
     );
 
@@ -4106,10 +4103,10 @@ fn streaming_blocks_become_lua_and_come_back() {
     use crate::{BlockKind, Expression};
 
     let source = "\
-workspace.Castle.StreamedIn:Connect(function()
-    print(workspace.Castle.StreamingState == Enum.StreamingState.StreamedIn)
+world.Castle.StreamedIn:Connect(function()
+    print(world.Castle.StreamingState == Enum.StreamingState.StreamedIn)
 end)
-workspace.Castle.Touched:Connect(function(otherPart)
+world.Castle.Touched:Connect(function(otherPart)
     local player = game.Players:GetPlayerFromCharacter(otherPart.Parent)
     if player then
         player:RequestStreamAroundAsync(Vector3.new(0, 0, 500))

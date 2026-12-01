@@ -12,7 +12,9 @@
 pub mod ability;
 mod animation;
 mod arena;
-pub mod bench;
+/// Frame-stage timing, in a std-only crate of its own so the renderer can
+/// use it without linking `core` (EA01-5); this path still works.
+pub use axcenity_bench as bench;
 mod class;
 mod collision_groups;
 pub mod csg;

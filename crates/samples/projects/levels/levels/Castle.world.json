@@ -13,14 +13,14 @@
         }
       },
       {
-        "class": "SpawnLocation",
+        "class": "SpawnPoint",
         "name": "Courtyard",
         "properties": {
           "Position": [-30, 0.5, 0]
         }
       },
       {
-        "class": "SpawnLocation",
+        "class": "SpawnPoint",
         "name": "Gate",
         "properties": {
           "Position": [30, 0.5, 30]

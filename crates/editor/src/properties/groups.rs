@@ -12,7 +12,7 @@ pub struct Section {
 
 /// The groups, in panel order, and which properties go in each. Name and
 /// ClassName come first, under "Data", and aren't in the property map.
-pub(super) const GROUPS: [(&str, &[&str]); 37] = [
+pub(super) const GROUPS: [(&str, &[&str]); 38] = [
     (
         "Appearance",
         &[
@@ -220,6 +220,11 @@ pub(super) const GROUPS: [(&str, &[&str]); 37] = [
             "Speed",
             "Looped",
         ],
+    ),
+    // AutoPlay is also the Animation group's: a Sequence needs its own.
+    (
+        "Sequence",
+        &["SequenceId", "AutoPlay", "Skippable", "LockPlayerInput"],
     ),
     ("Time of Day", &["ClockTime", "GeographicLatitude"]),
     (
@@ -487,6 +492,7 @@ pub fn sections(instance: &Instance) -> Vec<Section> {
             "Placement" => instance.class().can_stand_free(),
             "Emitter" | "Particles" => instance.class() == ClassName::ParticleEmitter,
             "Animation" => matches!(instance.class(), ClassName::Animator | ClassName::Animation),
+            "Sequence" => instance.class() == ClassName::Sequence,
             "Movement" => instance.class().is_character_controller(),
             // A lens effect's Color is in its own section.
             "Appearance" | "Behavior" => {

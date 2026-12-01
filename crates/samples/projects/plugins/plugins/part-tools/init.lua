@@ -5,11 +5,11 @@
 
 local widget = plugin:CreateDockWidget("PartTools", { Title = "Part Tools" })
 
-local panel = Instance.new("Frame")
+local panel = Instance.new("Panel")
 panel.Class = "panel"
 panel.Parent = widget
 
-local label = Instance.new("TextLabel")
+local label = Instance.new("Label")
 label.Class = "caption"
 label.Parent = panel
 
@@ -21,7 +21,7 @@ slider.Step = 5
 slider.Value = plugin:GetSetting("transparency") or 50
 slider.Parent = panel
 
-local apply = Instance.new("TextButton")
+local apply = Instance.new("Button")
 apply.Class = "apply"
 apply.Text = "Apply"
 apply.Parent = panel
@@ -61,7 +61,7 @@ local function placeHandle()
 	end
 	local bottom = part.Position.Y - part.Size.Y / 2
 	local top = part.Position + Vector3.new(0, part.Size.Y / 2, 0)
-	heightHandle = plugin:CreateHandle(top, { Axis = Vector3.new(0, 1, 0), Color = Color3.fromRGB(120, 220, 120) })
+	heightHandle = plugin:CreateHandle(top, { Axis = Vector3.new(0, 1, 0), Color = Color.fromRGB(120, 220, 120) })
 	heightHandle.Dragged:Connect(function(at)
 		local height = math.max(0.2, at.Y - bottom)
 		part.Size = Vector3.new(part.Size.X, height, part.Size.Z)

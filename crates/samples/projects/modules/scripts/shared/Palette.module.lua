@@ -6,10 +6,10 @@
 local Palette = {}
 
 Palette.colors = {
-    Color3.fromRGB(239, 71, 111),
-    Color3.fromRGB(255, 209, 102),
-    Color3.fromRGB(6, 214, 160),
-    Color3.fromRGB(17, 138, 178),
+    Color.fromRGB(239, 71, 111),
+    Color.fromRGB(255, 209, 102),
+    Color.fromRGB(6, 214, 160),
+    Color.fromRGB(17, 138, 178),
 }
 
 -- The color for step number `n`, going round the list.

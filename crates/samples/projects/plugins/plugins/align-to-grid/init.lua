@@ -9,8 +9,8 @@ local function snap(value)
 	return math.floor(value / GRID + 0.5) * GRID
 end
 
-local GUIDE = { Color = Color3.fromRGB(80, 200, 255) }
-local GUIDE_LINE = { Color = Color3.fromRGB(80, 200, 255), Thickness = 1 }
+local GUIDE = { Color = Color.fromRGB(80, 200, 255) }
+local GUIDE_LINE = { Color = Color.fromRGB(80, 200, 255), Thickness = 1 }
 
 -- Drawings stay until they're cleared, so redraw only when something changes.
 local function showTargets()
@@ -21,7 +21,7 @@ local function showTargets()
 			local target = Vector3.new(snap(position.X), snap(position.Y), snap(position.Z))
 			local offset = target - position
 			if offset.Magnitude > 0.001 then
-				plugin:DrawBox(instance.CFrame + offset, instance.Size, GUIDE)
+				plugin:DrawBox(instance.Transform + offset, instance.Size, GUIDE)
 				plugin:DrawLine(position, target, GUIDE_LINE)
 			end
 		end

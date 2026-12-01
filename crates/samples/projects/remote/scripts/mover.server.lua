@@ -1,9 +1,9 @@
 -- A Script: it runs on the server, which decides what really happens. When
--- a player's LocalScript fires MoveRequest, this moves the block. Anything
+-- a player's ClientScript fires MoveRequest, this moves the block. Anything
 -- a player sends could be wrong (or, later, a cheat), so check it first.
 
-local MoveRequest = game.ReplicatedStorage.MoveRequest
-local block = workspace.Mover
+local MoveRequest = game.SharedStorage.MoveRequest
+local block = world.Mover
 
 local SPEED = 12 -- units per second
 local EDGE = 18 -- how far from the middle the block may go

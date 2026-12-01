@@ -37,7 +37,7 @@ KEYWORDS = set(
 )
 LITERALS = {"true", "false", "nil"}
 BUILTINS = set(
-    "print warn error assert pcall xpcall type typeof tostring tonumber pairs ipairs next select unpack require game workspace script task math string table coroutine os Instance Vector3 Vector2 CFrame Color3 UDim2 UDim Enum TweenInfo BrickColor NumberSequence ColorSequence Ray RaycastParams".split()
+    "print warn error assert pcall xpcall type typeof tostring tonumber pairs ipairs next select unpack require game world workspace script task math string table coroutine os Instance Vector3 Vector2 Transform Color Span2 Span CFrame Color3 UDim2 UDim Enum TweenInfo BrickColor NumberSequence ColorSequence Ray RaycastParams".split()
 )
 
 
@@ -122,6 +122,38 @@ def expand(body: str, slug: str) -> tuple[str, list]:
         )
 
     body = re.sub(r"\[\[shot (.+?)\]\]", shot, body, flags=re.S)
+
+    def step(m):
+        name, alt = [p.strip() for p in m.group(1).split("|")]
+        path = OUT / "images" / f"{name}.webp"
+        if not path.exists():
+            print("  no picture for step", name)
+            return ""
+        w, h = Image.open(path).size
+        return (
+            f'<figure class="doc-figure guide-step">'
+            f'<a href="images/{name}.webp"><img src="images/{name}.webp" alt="{html.escape(alt)}" width="{w}" height="{h}" loading="lazy"></a>'
+            f"</figure>"
+        )
+
+    body = re.sub(r"\[\[step (.+?)\]\]", step, body, flags=re.S)
+
+    def video(m):
+        name, alt, caption = [p.strip() for p in m.group(1).split("|")]
+        poster = OUT / "videos" / f"{name}.webp"
+        if not poster.exists():
+            print("  no video", name)
+            return ""
+        w, h = Image.open(poster).size
+        return (
+            f'<figure class="doc-figure guide-wide guide-video">\n'
+            f'  <video controls muted playsinline preload="none" poster="videos/{name}.webp" width="{w}" height="{h}" aria-label="{html.escape(alt)}">'
+            f'<source src="videos/{name}.mp4" type="video/mp4"></video>\n'
+            f'  <figcaption class="doc-caption"><span class="doc-caption-label">Video</span> {caption}</figcaption>\n'
+            f"</figure>"
+        )
+
+    body = re.sub(r"\[\[video (.+?)\]\]", video, body, flags=re.S)
 
     def luau(m):
         return f'<div class="doc-code"><pre tabindex="0"><code class="language-luau">{highlight(html.unescape(m.group(1)).strip(chr(10)))}</code></pre></div>'

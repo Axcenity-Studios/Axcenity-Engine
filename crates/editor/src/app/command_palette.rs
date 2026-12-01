@@ -265,6 +265,8 @@ pub(super) enum Command {
     /// Universal search (Ctrl+K).
     Search,
     FindInScripts,
+    /// Update Scripts: old names in scripts changed to the names now.
+    UpdateScripts,
 }
 
 /// A command and its row in the palette.
@@ -731,6 +733,17 @@ impl EditorApp {
             &["Search", "Replace"],
             None,
             when(project, "Open a project first."),
+        );
+        add(
+            Command::UpdateScripts,
+            "Update Scripts…",
+            "Edit",
+            &["Rename", "Old names", "Upgrade"],
+            None,
+            when(
+                project && !self.playing(),
+                "Open a project, and press Stop first.",
+            ),
         );
 
         // View.
@@ -1547,6 +1560,7 @@ impl EditorApp {
             Command::Palette => self.palette.toggle_commands(),
             Command::QuickOpen | Command::Search => self.palette.toggle(),
             Command::FindInScripts => self.find.show_and_focus(),
+            Command::UpdateScripts => self.ask_update_scripts(),
             Command::Insert(_)
             | Command::InsertTree(_)
             | Command::BakeProbes

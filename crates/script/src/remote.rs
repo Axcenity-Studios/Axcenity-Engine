@@ -15,6 +15,13 @@
 //! which resumes the caller. `remote:InvokeClient(player, ...)` asks a
 //! player's `OnClientInvoke` the same way (Phase 64).
 //!
+//! Neither side keeps questions without bound (engineering audit EA07-5):
+//! at most [`MAX_UNANSWERED`] wait for each RemoteFunction and player
+//! before its callback is set, the oldest is answered with an error past
+//! that, and a player who sent too many is flagged. A server's
+//! `InvokeClient` gives up after the RemoteFunction's `InvokeTimeout`, and
+//! as soon as the player leaves.
+//!
 //! Both sides in one process talk through [`Loopback`]: two queues.
 //! Messages for another device (a Player who joined from elsewhere, or the
 //! server a replica follows) leave through the runtime's
@@ -161,6 +168,109 @@ pub fn deliver(lua: &Lua, messages: Vec<Message>) {
             push_error(lua, &err);
         }
     }
+    if let Err(err) = give_up(lua) {
+        push_error(lua, &err);
+    }
+}
+
+/// How many questions may wait for one RemoteFunction's callback from one
+/// player (or, on a client, from the server) before the oldest is answered
+/// with an error. A game client asks a few at a time; only a device that
+/// keeps asking a RemoteFunction nothing answers runs into it.
+pub const MAX_UNANSWERED: usize = 32;
+
+/// How long a server's `InvokeClient` waits for the player by default, in
+/// seconds: `RemoteFunction.InvokeTimeout`.
+pub const INVOKE_TIMEOUT: f64 = 30.0;
+
+/// Why a player is flagged (`Players.PlayerFlagged`) when their questions
+/// pile up past [`MAX_UNANSWERED`].
+pub const BACKLOG_REASON: &str = "asked a RemoteFunction more questions than a game client does";
+
+/// Resumes, with an error, each `InvokeClient` whose time ran out.
+fn give_up(lua: &Lua) -> mlua::Result<()> {
+    let now = scheduler::now(lua);
+    let expired: Vec<(u64, Waiting)> = {
+        let mut functions = functions_mut(lua)?;
+        let calls: Vec<u64> = functions
+            .waiting
+            .iter()
+            .filter(|(_, waiting)| waiting.deadline.is_some_and(|at| now >= at))
+            .map(|(&call, _)| call)
+            .collect();
+        calls
+            .into_iter()
+            .filter_map(|call| functions.waiting.remove(&call).map(|w| (call, w)))
+            .collect()
+    };
+    for (_, waiting) in expired {
+        let why = match waiting.client {
+            Some((remote, player, seconds)) => format!(
+                "InvokeClient: no answer from {} in {} s ({}.InvokeTimeout)",
+                name_of(lua, player)?,
+                seconds,
+                name_of(lua, remote)?,
+            ),
+            None => "InvokeClient: no answer in time".to_owned(),
+        };
+        fail(lua, waiting, why)?;
+    }
+    Ok(())
+}
+
+/// Resumes a waiting `InvokeServer` or `InvokeClient` with the error `why`.
+fn fail(lua: &Lua, waiting: Waiting, why: String) -> mlua::Result<()> {
+    let values = vec![Value::Boolean(false), why.into_lua(lua)?];
+    scheduler::resume_as(
+        lua,
+        &waiting.thread,
+        MultiValue::from_vec(values),
+        waiting.script,
+    );
+    Ok(())
+}
+
+fn name_of(lua: &Lua, id: InstanceId) -> mlua::Result<String> {
+    Ok(world(lua)?
+        .get(id)
+        .map_or_else(|| "a player who left".to_owned(), |i| i.name().to_owned()))
+}
+
+/// Player `player` left (the server's `PlayerRemoving`): their questions
+/// are dropped, and each `InvokeClient` waiting for them raises an error.
+pub fn forget_player(lua: &Lua, player: InstanceId, name: &str) {
+    let gone: Vec<Waiting> = {
+        let Some(mut functions) = lua.app_data_mut::<RemoteFunctions>() else {
+            return;
+        };
+        functions
+            .unanswered
+            .retain(|message| message.player != player);
+        functions.last_flag.remove(&player);
+        let calls: Vec<u64> = functions
+            .waiting
+            .iter()
+            .filter(|(_, waiting)| waiting.client.is_some_and(|(_, p, _)| p == player))
+            .map(|(&call, _)| call)
+            .collect();
+        calls
+            .into_iter()
+            .filter_map(|call| functions.waiting.remove(&call))
+            .collect()
+    };
+    for waiting in gone {
+        let why = format!("InvokeClient: {name} left before answering");
+        if let Err(err) = fail(lua, waiting, why) {
+            push_error(lua, &err);
+        }
+    }
+}
+
+/// The players flagged for piling up questions since the last call.
+pub fn take_flags(lua: &Lua) -> Vec<InstanceId> {
+    lua.app_data_mut::<RemoteFunctions>()
+        .map(|mut functions| std::mem::take(&mut functions.flagged))
+        .unwrap_or_default()
 }
 
 fn deliver_one(lua: &Lua, message: &Message) -> mlua::Result<()> {
@@ -355,9 +465,28 @@ pub struct RemoteFunctions {
     invoke_client: Function,
     serve: Function,
     next_call: u64,
-    /// Each waiting call's coroutine and the script it belongs to.
-    waiting: BTreeMap<u64, (Thread, Option<InstanceId>)>,
+    /// Each call this side waits on.
+    waiting: BTreeMap<u64, Waiting>,
+    /// Questions that came before their callback was set, oldest first.
     unanswered: Vec<Message>,
+    /// Players whose questions piled up past [`MAX_UNANSWERED`], for the
+    /// host to flag.
+    flagged: Vec<InstanceId>,
+    /// When each player was last flagged, by the game clock: once a second
+    /// at most, as the host flags.
+    last_flag: BTreeMap<InstanceId, f64>,
+}
+
+/// A coroutine paused in `InvokeServer` or `InvokeClient`.
+struct Waiting {
+    thread: Thread,
+    /// The script it belongs to.
+    script: Option<InstanceId>,
+    /// `InvokeClient`: the RemoteFunction, the Player asked and the
+    /// RemoteFunction's `InvokeTimeout`.
+    client: Option<(InstanceId, InstanceId, f64)>,
+    /// When it gives up, by the game clock; `None` waits until the answer.
+    deadline: Option<f64>,
 }
 
 impl RemoteFunctions {
@@ -447,12 +576,15 @@ impl RemoteFunctions {
             next_call: 0,
             waiting: BTreeMap::new(),
             unanswered: Vec::new(),
+            flagged: Vec::new(),
+            last_flag: BTreeMap::new(),
         })
     }
 
     /// Forgets the calls `script` waits on, so their answers resume nothing.
     pub fn forget_script(&mut self, script: InstanceId) {
-        self.waiting.retain(|_, (_, owner)| *owner != Some(script));
+        self.waiting
+            .retain(|_, waiting| waiting.script != Some(script));
     }
 }
 
@@ -466,16 +598,48 @@ fn ask(
     args: Vec<RemoteValue>,
 ) -> mlua::Result<()> {
     let script = scheduler::running_script(lua);
+    // The server gives up on a player after the RemoteFunction's
+    // `InvokeTimeout` (0 waits for ever). A client waits for the server.
+    let client = match to {
+        Side::Client => Some((remote, player, invoke_timeout(lua, remote)?)),
+        Side::Server => None,
+    };
+    let deadline = client
+        .filter(|&(_, _, seconds)| seconds > 0.0)
+        .map(|(_, _, seconds)| scheduler::now(lua) + seconds);
     let call = {
         let mut functions = functions_mut(lua)?;
         let call = functions.next_call;
         functions.next_call += 1;
-        functions.waiting.insert(call, (thread.clone(), script));
+        functions.waiting.insert(
+            call,
+            Waiting {
+                thread: thread.clone(),
+                script,
+                client,
+                deadline,
+            },
+        );
         call
     };
     crate::debugger::waiting(lua, &thread);
     send_kind(lua, to, remote, player, MessageKind::Invoke { call }, args);
     Ok(())
+}
+
+/// A RemoteFunction's `InvokeTimeout`, in seconds: 0 (for ever) when it
+/// isn't a positive finite number.
+fn invoke_timeout(lua: &Lua, remote: InstanceId) -> mlua::Result<f64> {
+    let seconds = world(lua)?
+        .get(remote)
+        .and_then(|remote| remote.property("InvokeTimeout"))
+        .and_then(axcenity_core::Value::as_number)
+        .unwrap_or(INVOKE_TIMEOUT);
+    Ok(if seconds.is_finite() && seconds > 0.0 {
+        seconds
+    } else {
+        0.0
+    })
 }
 
 fn functions_mut(lua: &Lua) -> mlua::Result<mlua::AppDataRefMut<'_, RemoteFunctions>> {
@@ -496,8 +660,7 @@ fn serve(lua: &Lua, message: &Message, call: u64) -> mlua::Result<()> {
         Side::Client => return Ok(()),
     };
     let Some((callback, script)) = bindable::callback(lua, message.remote, member) else {
-        functions_mut(lua)?.unanswered.push(message.clone());
-        return Ok(());
+        return keep_unanswered(lua, message, member);
     };
     let serve = functions_mut(lua)?.serve.clone();
     let mut args = vec![
@@ -515,13 +678,64 @@ fn serve(lua: &Lua, message: &Message, call: u64) -> mlua::Result<()> {
     Ok(())
 }
 
+/// Keeps a question until `member` is set, as long as fewer than
+/// [`MAX_UNANSWERED`] already wait from the same player. Past that the
+/// oldest is answered with an error, so its asker stops waiting, and the
+/// player (when they asked the server) is flagged.
+fn keep_unanswered(lua: &Lua, message: &Message, member: &str) -> mlua::Result<()> {
+    let now = scheduler::now(lua);
+    let dropped = {
+        let mut functions = functions_mut(lua)?;
+        let same = |m: &Message| m.remote == message.remote && m.player == message.player;
+        let dropped = if functions.unanswered.iter().filter(|m| same(m)).count() >= MAX_UNANSWERED {
+            let oldest = functions.unanswered.iter().position(same);
+            oldest.map(|at| functions.unanswered.remove(at))
+        } else {
+            None
+        };
+        if dropped.is_some() && message.to == Side::Server {
+            let last = functions.last_flag.get(&message.player).copied();
+            if last.is_none_or(|at| now - at >= 1.0) {
+                functions.last_flag.insert(message.player, now);
+                functions.flagged.push(message.player);
+            }
+        }
+        functions.unanswered.push(message.clone());
+        dropped
+    };
+    if let Some(dropped) = dropped
+        && let MessageKind::Invoke { call: oldest } = dropped.kind
+    {
+        let to = match dropped.to {
+            Side::Server => Side::Client,
+            Side::Client => Side::Server,
+        };
+        let error = format!(
+            "{} has no {member}, and {MAX_UNANSWERED} questions were already waiting for it",
+            name_of(lua, dropped.remote)?
+        );
+        send_kind(
+            lua,
+            to,
+            dropped.remote,
+            dropped.player,
+            MessageKind::Reply {
+                call: oldest,
+                error: Some(error),
+            },
+            Vec::new(),
+        );
+    }
+    Ok(())
+}
+
 /// An answer arrived: resumes the script waiting in `InvokeServer` or
 /// `InvokeClient`.
 fn answer(lua: &Lua, message: &Message, call: u64, error: Option<String>) -> mlua::Result<()> {
     if message.to == Side::Client && !is_mine(lua, message) {
         return Ok(());
     }
-    let Some((thread, script)) = functions_mut(lua)?.waiting.remove(&call) else {
+    let Some(Waiting { thread, script, .. }) = functions_mut(lua)?.waiting.remove(&call) else {
         return Ok(());
     };
     let mut values = Vec::new();

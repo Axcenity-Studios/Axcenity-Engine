@@ -1,6 +1,6 @@
 -- Walk up to the door and hold E (X on a controller) for half a second to
 -- open it; again to close it.
-local door = workspace.Door
+local door = world.Door
 local prompt = door.ProximityPrompt
 local open = false
 
@@ -14,7 +14,7 @@ end)
 
 -- The chest is behind the wall: its prompt shows only from where the
 -- chest can be seen, and only once.
-local chest = workspace.Chest.Lid.ProximityPrompt
+local chest = world.Chest.Lid.ProximityPrompt
 chest.Triggered:Connect(function()
 	print("found 10 coins")
 	chest.Enabled = false

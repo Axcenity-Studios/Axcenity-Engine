@@ -859,6 +859,28 @@ fn json_string(text: &str) -> String {
     out
 }
 
+/// A time limit for a test (R22.6, EA08-6). A full `cargo nextest run`
+/// runs hundreds of tests at once, so one test's wall-clock time says more
+/// about its neighbours than about the code: there `budget` only catches a
+/// tenfold slowdown. Under the `timing` profile (`cargo nextest run
+/// --profile timing`, one test at a time) or with `AXCENITY_STRICT_TIMING=1`
+/// it is the real budget.
+///
+/// ```
+/// use std::time::Duration;
+/// let limit = axcenity_bench::timing_budget(Duration::from_millis(250));
+/// assert!(limit >= Duration::from_millis(250));
+/// ```
+pub fn timing_budget(budget: Duration) -> Duration {
+    if strict_timing() { budget } else { budget * 10 }
+}
+
+/// Whether tests hold their real time budgets: see [`timing_budget`].
+pub fn strict_timing() -> bool {
+    std::env::var("NEXTEST_PROFILE").is_ok_and(|profile| profile == "timing")
+        || std::env::var("AXCENITY_STRICT_TIMING").is_ok_and(|value| value == "1")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
