@@ -260,16 +260,16 @@ fn a_script_creates_and_updates_ui_instances_with_udim2() {
     let output = output_of(
         &mut world,
         r#"
-        local gui = Instance.new("ScreenGui")
+        local gui = Instance.new("Screen")
         gui.Name = "Hud"
         gui.Parent = world
 
-        local frame = Instance.new("Frame")
+        local frame = Instance.new("Panel")
         frame.Position = Span2.new(0.5, 12, 0.25, -4)
         frame.Size = Span2.fromScale(0.5, 0.75)
         frame.Parent = gui
 
-        local label = Instance.new("TextLabel")
+        local label = Instance.new("Label")
         label.Text = "Ready"
         label.Parent = frame
         print(frame.Position.X.Scale, frame.Position.X.Offset, frame.Size.Y.Scale)
@@ -278,12 +278,12 @@ fn a_script_creates_and_updates_ui_instances_with_udim2() {
     assert_eq!(output, ["0.5\t12\t0.75"]);
 
     let gui = world.find_first_child(world.workspace(), "Hud").unwrap();
-    let frame = world.find_first_child(gui, "Frame").unwrap();
+    let frame = world.find_first_child(gui, "Panel").unwrap();
     assert_eq!(
         property(&world, frame, "Position"),
         Value::UDim2(axcenity_core::UDim2::new(0.5, 12.0, 0.25, -4.0))
     );
-    let label = world.find_first_child(frame, "TextLabel").unwrap();
+    let label = world.find_first_child(frame, "Label").unwrap();
     assert_eq!(
         property(&world, label, "Text"),
         Value::String("Ready".to_owned())
@@ -296,9 +296,9 @@ fn a_script_reads_and_sets_a_scrolling_frames_canvas_position() {
     let output = output_of(
         &mut world,
         r#"
-        local gui = Instance.new("ScreenGui")
+        local gui = Instance.new("Screen")
         gui.Parent = world
-        local list = Instance.new("ScrollingFrame")
+        local list = Instance.new("ScrollPanel")
         list.Name = "List"
         list.Parent = gui
         print(list.CanvasPosition)
@@ -332,14 +332,14 @@ fn a_script_turns_a_frame_fades_its_text_and_keeps_a_gui_in_the_safe_area() {
     let output = output_of(
         &mut world,
         r#"
-        local gui = Instance.new("ScreenGui")
+        local gui = Instance.new("Screen")
         gui.Parent = world
         print(gui.ScreenInsets)
         gui.ScreenInsets = "DeviceSafeInsets"
-        local panel = Instance.new("Frame")
+        local panel = Instance.new("Panel")
         panel.Name = "Panel"
         panel.Parent = gui
-        local title = Instance.new("TextLabel")
+        local title = Instance.new("Label")
         title.Name = "Title"
         title.Parent = panel
         print(panel.Rotation, title.TextTransparency)
@@ -1887,4 +1887,38 @@ fn union_async_explains_itself_without_the_csg_feature() {
         output[0].contains("UnionAsync isn't available"),
         "{output:?}"
     );
+}
+
+/// `game.<Service>` and `game:GetService("<Service>")` agree for every
+/// service name on the server: the same kind of value, the same Instance,
+/// or the same error (EA06-03). The client-only ones are errors on both.
+#[test]
+fn game_dot_service_and_get_service_agree_for_every_service() {
+    let mut world = World::new();
+    let mut runtime = ScriptRuntime::new();
+    let names = runtime
+        .run_on(Side::Server, &mut world, crate::instance::service_names)
+        .unwrap();
+    assert!(names.iter().any(|name| name == "PhysicsService"));
+    let list = names
+        .iter()
+        .map(|name| format!("{name:?}"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let source = format!(
+        "for _, name in {{ {list} }} do\n\
+         \tlocal okDot, dot = pcall(function() return game[name] end)\n\
+         \tlocal okGet, got = pcall(function() return game:GetService(name) end)\n\
+         \tif okDot ~= okGet then\n\
+         \t\tprint(name .. ': dot ' .. tostring(okDot) .. ', GetService ' .. tostring(okGet))\n\
+         \telseif okDot and typeof(dot) ~= typeof(got) then\n\
+         \t\tprint(name .. ': ' .. typeof(dot) .. ' and ' .. typeof(got))\n\
+         \telseif okDot and typeof(dot) == 'Instance' and dot ~= got then\n\
+         \t\tprint(name .. ': two Instances')\n\
+         \tend\n\
+         end\n\
+         print('checked')"
+    );
+    let output = output_of(&mut world, &source);
+    assert_eq!(output, ["checked"]);
 }
