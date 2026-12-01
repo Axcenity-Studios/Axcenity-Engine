@@ -1880,6 +1880,50 @@ fn a_host_can_kick_a_player_and_show_a_system_message() {
     assert_eq!(runtime.take_system_messages(), ["Restarting in 5 minutes"]);
 }
 
+#[test]
+fn player_sensed_and_player_lost_pass_the_sense_and_the_player() {
+    // EA05-02: hosts fire them with the Player whose character it is, or
+    // nil for a character no Player has.
+    let mut world = World::new();
+    let guard = world.create(ClassName::Model).unwrap();
+    world.set_name(guard, "Guard").unwrap();
+    world.set_parent(guard, Some(world.workspace())).unwrap();
+    let agent = world.create(ClassName::NavigationAgent).unwrap();
+    world.set_parent(agent, Some(guard)).unwrap();
+    let player = world.create(ClassName::Player).unwrap();
+    world.set_name(player, "Ada").unwrap();
+    world.set_parent(player, Some(world.players())).unwrap();
+    let mut runtime = ScriptRuntime::new();
+    run(
+        &mut runtime,
+        &mut world,
+        "scripts/guard.server.lua",
+        "local agent = world.Guard.NavigationAgent
+         agent.PlayerSensed:Connect(function(sense, player)
+             print('sensed', sense, player and player.Name)
+         end)
+         agent.PlayerLost:Connect(function(sense, player)
+             print('lost', sense, player and player.Name)
+         end)",
+    );
+    runtime.fire_player_senses(
+        &mut world,
+        &[
+            (agent, "PlayerSensed", "Sight", Some(player)),
+            (agent, "PlayerSensed", "Hearing", None),
+            (agent, "PlayerLost", "Sight", Some(player)),
+        ],
+    );
+    assert_eq!(
+        lines(&mut runtime),
+        [
+            "sensed\tSight\tAda",
+            "sensed\tHearing\tnil",
+            "lost\tSight\tAda"
+        ]
+    );
+}
+
 /// `game.<Service>` and `game:GetService("<Service>")` agree for every
 /// service name on the server: the same kind of value, the same Instance,
 /// or the same error (EA06-03). The client-only ones are errors on both.
