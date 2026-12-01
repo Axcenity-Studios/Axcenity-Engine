@@ -715,6 +715,13 @@ fn function_type(library: &Library, function: &Function) -> String {
         .filter(|class| !class.is_service() && *class != ClassName::Player)
         .map(|class| format!("((className: \"{class}\") -> {class})"))
         .collect();
+    // Old class names (`renames::CLASSES`) make the class they name now.
+    overloads.extend(
+        renames::CLASSES
+            .iter()
+            .filter(|(_, class)| !class.is_service())
+            .map(|(old, class)| format!("((className: \"{old}\") -> {class})")),
+    );
     overloads.push(format!("({plain})"));
     // One overload per line, so pull requests that add classes in different
     // places don't all rewrite (and conflict on) one long line.
