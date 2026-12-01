@@ -80,11 +80,12 @@ impl ExportTarget {
         }
     }
 
-    /// The player's name in the built game.
-    pub fn output_name(self) -> &'static str {
+    /// The system's name for people, and its folder in a build.
+    pub fn label(self) -> &'static str {
         match self {
-            Self::Windows => "AxcenityPlayer.exe",
-            Self::MacOS | Self::Linux => "AxcenityPlayer",
+            Self::Windows => "Windows",
+            Self::MacOS => "macOS",
+            Self::Linux => "Linux",
         }
     }
 
@@ -117,6 +118,8 @@ impl ExportTarget {
 pub struct BuiltGame {
     /// The file to run (for macOS, the `.app` folder).
     pub run: PathBuf,
+    /// The folder with everything players of that system get.
+    pub folder: PathBuf,
     /// Textures cooked for this build.
     pub cooked: usize,
     /// Textures that ship as they are, and why they couldn't be cooked.
@@ -196,9 +199,9 @@ pub fn needs_archive(target: ExportTarget) -> bool {
     cfg!(windows) && target != ExportTarget::Windows
 }
 
-/// The macOS app's `Info.plist`, naming the game `name`, with
-/// `Resources/game.icns` as its icon when `icon`.
-fn mac_info_plist(name: &str, icon: bool) -> String {
+/// The macOS app's `Info.plist`, naming the game `name` and its program
+/// `program`, with `Resources/game.icns` as its icon when `icon`.
+fn mac_info_plist(name: &str, program: &str, icon: bool) -> String {
     let icon = if icon {
         "  <key>CFBundleIconFile</key><string>game</string>\n"
     } else {
@@ -210,7 +213,7 @@ fn mac_info_plist(name: &str, icon: bool) -> String {
 <plist version=\"1.0\">\n\
 <dict>\n\
   <key>CFBundleDevelopmentRegion</key><string>en</string>\n\
-  <key>CFBundleExecutable</key><string>AxcenityPlayer</string>\n\
+  <key>CFBundleExecutable</key><string>{}</string>\n\
 {icon}\
   <key>CFBundleIdentifier</key><string>com.axcenity.player</string>\n\
   <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>\n\
@@ -222,23 +225,26 @@ fn mac_info_plist(name: &str, icon: bool) -> String {
   <key>NSHighResolutionCapable</key><true/>\n\
 </dict>\n\
 </plist>\n",
+        icons::xml_text(program),
         icons::xml_text(name)
     )
 }
 
-/// The Linux launcher. A desktop entry runs from the user's home folder,
-/// so `Exec` finds the player through `%k`, this file's own path. Desktop
-/// entries quote only with double quotes, and the file format doubles each
-/// backslash: the command is `exec "$(dirname "$0")/AxcenityPlayer"`.
-fn linux_desktop_entry(name: &str) -> String {
+/// The Linux launcher for the program `program` (a [`file_name_for`]
+/// name). A desktop entry runs from the user's home folder, so `Exec` finds
+/// the player through `%k`, this file's own path. Desktop entries quote
+/// only with double quotes, the file format doubles each backslash, and a
+/// `%` is written `%%`: the command is `exec "$(dirname "$0")/<program>"`.
+fn linux_desktop_entry(name: &str, program: &str) -> String {
     format!(
         "[Desktop Entry]\n\
 Type=Application\n\
 Name={}\n\
-Exec=sh -c \"exec \\\\\"\\\\$(dirname \\\\\"\\\\$0\\\\\")/AxcenityPlayer\\\\\"\" %k\n\
+Exec=sh -c \"exec \\\\\"\\\\$(dirname \\\\\"\\\\$0\\\\\")/{}\\\\\"\" %k\n\
 Terminal=false\n\
 Categories=Game;\n",
-        icons::desktop_text(name)
+        icons::desktop_text(name),
+        program.replace('%', "%%")
     )
 }
 
@@ -261,13 +267,13 @@ fn asset_credits(folder: &Path) -> Result<Option<String>, String> {
     Ok(provenance::credits(&name, &snapshot.records()))
 }
 
-/// Builds the game in the project at `folder` into `destination` for
-/// `target`, with the player at `player`: cooks textures that aren't yet,
-/// packs `game.axgame` and copies the player beside it (inside
-/// `AxcenityPlayer.app` for macOS, with the game in `Contents/Resources`),
-/// with `LICENSES.txt` (and `CREDITS.txt` when Toolbox assets need
-/// crediting). With `archive`,
-/// also writes those files as `AxcenityPlayer-<os>.zip` in `destination`.
+/// Builds the game in the project at `folder` for `target` into
+/// `<destination>/<Game>/<OS>/` (see [`Layout`]), with the player at
+/// `player`: cooks textures that aren't yet, packs `game.axgame` and copies
+/// the player as the game's program, with the game, `LICENSES.txt` (and
+/// `CREDITS.txt` when Depot assets need crediting) in its `data` folder
+/// (inside `<Game>.app` for macOS, in `Contents/Resources`). With
+/// `archive`, also zips that folder as `<Game>-<os>.zip` beside it.
 #[cfg(test)]
 pub fn build_game(
     folder: &Path,
@@ -443,16 +449,24 @@ pub fn build_game_reporting(
         read.map_err(|why| notes.push(why)).ok()
     });
 
-    let app = destination.join("AxcenityPlayer.app");
+    // One tidy folder per game and system: `<destination>/<Game>/<OS>/`
+    // holds the program named after the game and a `data` folder (on a
+    // Mac, the app); reports go beside it, not in what players get.
+    let layout = Layout::new(destination, &name, target);
+    layout.clear_previous()?;
+    let program = layout.program_name.clone();
+    let app = layout.folder.join(format!("{program}.app"));
     // In the macOS app, only the player goes in `Contents/MacOS`: codesign
     // treats every file there as code to sign ("code object is not signed
     // at all, in subcomponent game.axgame"), so the game and the notices
     // go in `Contents/Resources`.
-    let (bundle, credits) = match target {
+    let (bundle, data) = match target {
         ExportTarget::MacOS => (app.join("Contents/MacOS"), app.join("Contents/Resources")),
-        _ => (destination.to_owned(), destination.to_owned()),
+        _ => (layout.folder.clone(), layout.folder.join(DATA_FOLDER)),
     };
-    // Every file written, relative to `destination`, and whether it runs.
+    // Every file written, relative to the system's folder, and whether it
+    // runs.
+    let base = layout.folder.clone();
     let mut written: Vec<(PathBuf, bool)> = Vec::new();
     let mut write = |path: PathBuf, contents: Contents, runs: bool| -> Result<(), String> {
         let failed = |err: io::Error| format!("could not write `{}`: {err}", path.display());
@@ -467,23 +481,50 @@ pub fn build_game_reporting(
         if runs {
             mark_executable(&path).map_err(failed)?;
         }
-        let relative = path.strip_prefix(destination).unwrap_or(&path).to_owned();
+        let relative = path.strip_prefix(&base).unwrap_or(&path).to_owned();
         written.push((relative, runs));
         Ok(())
     };
 
-    let run_file = bundle.join(target.output_name());
-    write(
-        run_file.clone(),
-        Contents::Copy(player),
-        target != ExportTarget::Windows,
-    )?;
-    write(credits.join("game.axgame"), Contents::Bytes(&game), false)?;
+    let run_file = match target {
+        ExportTarget::Windows => bundle.join(format!("{program}.exe")),
+        _ => bundle.join(&program),
+    };
+    // The Windows program gets the game's icon in its resources, so
+    // Explorer, shortcuts and the taskbar show it; Axcenity's is kept when
+    // that can't be done (said in the notes).
+    let windows_program = match (&icon, target) {
+        (Some(icon), ExportTarget::Windows) => match icons::with_exe_icon(player, &icon.ico()) {
+            Ok(bytes) => Some(bytes),
+            Err(why) => {
+                notes.push(format!(
+                    "The game's icon couldn't be put on {program}.exe: {why}."
+                ));
+                None
+            }
+        },
+        _ => None,
+    };
+    match &windows_program {
+        Some(bytes) => write(run_file.clone(), Contents::Bytes(bytes), false)?,
+        None => write(
+            run_file.clone(),
+            Contents::Copy(player),
+            target != ExportTarget::Windows,
+        )?,
+    }
+    drop(windows_program);
+    write(data.join("game.axgame"), Contents::Bytes(&game), false)?;
     drop(game);
     // A game on Steam (SH5): Valve's library beside the player, from the
     // developer's own SDK; and for a development build, the App ID file
-    // that lets it start outside Steam (in Resources on a Mac, where
-    // codesign takes every file beside the player for code).
+    // that lets it start outside Steam, beside the program where Steam
+    // looks for it (in Resources on a Mac, where codesign takes every file
+    // beside the player for code).
+    let app_id_folder = match target {
+        ExportTarget::MacOS => data.clone(),
+        _ => layout.folder.clone(),
+    };
     let mut steam_note = None;
     if let Some(steam) = &steam {
         let places: Vec<PathBuf> = match profile.steam_sdk {
@@ -516,7 +557,7 @@ pub fn build_game_reporting(
         }
         if profile.settings.steam_app_id_file {
             write(
-                credits.join(STEAM_APP_ID_FILE),
+                app_id_folder.join(STEAM_APP_ID_FILE),
                 Contents::Bytes(steam.app_id.to_string().as_bytes()),
                 false,
             )?;
@@ -525,15 +566,11 @@ pub fn build_game_reporting(
     match target {
         ExportTarget::MacOS => {
             if let Some(icon) = &icon {
-                write(
-                    credits.join("game.icns"),
-                    Contents::Bytes(&icon.icns()),
-                    false,
-                )?;
+                write(data.join("game.icns"), Contents::Bytes(&icon.icns()), false)?;
             }
             write(
                 app.join("Contents/Info.plist"),
-                Contents::Bytes(mac_info_plist(&name, icon.is_some()).as_bytes()),
+                Contents::Bytes(mac_info_plist(&name, &program, icon.is_some()).as_bytes()),
                 false,
             )?
         }
@@ -541,27 +578,21 @@ pub fn build_game_reporting(
         ExportTarget::Linux => {
             if let Some(icon) = &icon {
                 write(
-                    destination.join("icon.png"),
+                    data.join("icon.png"),
                     Contents::Bytes(&icon.linux_png()),
                     false,
                 )?;
             }
             write(
-                destination.join("AxcenityPlayer.desktop"),
-                Contents::Bytes(linux_desktop_entry(&name).as_bytes()),
+                layout.folder.join(format!("{program}.desktop")),
+                Contents::Bytes(linux_desktop_entry(&name, &program).as_bytes()),
                 true,
             )?
         }
-        // The .exe keeps Axcenity's file icon (changing it means editing its
-        // resources); the window and taskbar show the game's while it runs,
-        // and the .ico is there for shortcuts and installers.
+        // The .ico is there for shortcuts and installers too.
         ExportTarget::Windows => {
             if let Some(icon) = &icon {
-                write(
-                    destination.join("game.ico"),
-                    Contents::Bytes(&icon.ico()),
-                    false,
-                )?;
+                write(data.join("game.ico"), Contents::Bytes(&icon.ico()), false)?;
             }
         }
     }
@@ -570,13 +601,13 @@ pub fn build_game_reporting(
         include_str!("../../../NOTICE")
     );
     write(
-        credits.join("LICENSES.txt"),
+        data.join("LICENSES.txt"),
         Contents::Bytes(notices.as_bytes()),
         false,
     )?;
     if let Some(text) = asset_credits(folder)? {
         write(
-            credits.join("CREDITS.txt"),
+            data.join("CREDITS.txt"),
             Contents::Bytes(text.as_bytes()),
             false,
         )?;
@@ -595,8 +626,10 @@ pub fn build_game_reporting(
 
     let archive = if archive {
         progress(Progress::new("Zipping the game", 0.92));
-        let path = destination.join(format!("AxcenityPlayer-{}.zip", target.directory()));
-        write_archive(destination, &written, &path)
+        let path = layout
+            .game
+            .join(format!("{program}-{}.zip", target.directory()));
+        write_archive(&layout.folder, &written, &program, &path)
             .map_err(|err| format!("could not write `{}`: {err}", path.display()))?;
         Some(path)
     } else {
@@ -617,8 +650,8 @@ pub fn build_game_reporting(
             .push(format!("The app isn't signed (codesign: {reason})."));
     }
     build_report.seconds = started.elapsed().as_secs_f64();
-    build_report
-        .write(destination)
+    fs::create_dir_all(&layout.reports)
+        .and_then(|()| build_report.write(&layout.reports))
         .map_err(|err| format!("could not write the build report: {err}"))?;
     Ok(BuiltGame {
         run: if target == ExportTarget::MacOS {
@@ -626,6 +659,7 @@ pub fn build_game_reporting(
         } else {
             run_file
         },
+        folder: layout.folder.clone(),
         cooked: report.cooked,
         uncooked: report.failed,
         archive,
@@ -633,8 +667,96 @@ pub fn build_game_reporting(
         notes,
         steam_note,
         report: build_report,
-        report_path: destination.join(project::BUILD_REPORT_TEXT_FILE),
+        report_path: layout.reports.join(project::BUILD_REPORT_TEXT_FILE),
     })
+}
+
+/// The folder beside a Windows or Linux game's program that holds the game
+/// and its notices; the player looks there first.
+pub const DATA_FOLDER: &str = "data";
+/// The folder beside the systems' folders that holds the build reports.
+pub const REPORTS_FOLDER: &str = "Build reports";
+
+/// Where one system's build of a game goes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Layout {
+    /// `<destination>/<Game>`: every system's build of this game.
+    pub game: PathBuf,
+    /// `<game>/<OS>`: what players of that system get.
+    pub folder: PathBuf,
+    /// `<game>/Build reports/<OS>`.
+    pub reports: PathBuf,
+    /// The game's name as a file name: the program, launcher and app.
+    pub program_name: String,
+}
+
+impl Layout {
+    pub fn new(destination: &Path, name: &str, target: ExportTarget) -> Layout {
+        let program_name = file_name_for(name);
+        let game = destination.join(&program_name);
+        Layout {
+            folder: game.join(target.label()),
+            reports: game.join(REPORTS_FOLDER).join(target.label()),
+            game,
+            program_name,
+        }
+    }
+
+    /// Empties an earlier build of this system, so files it had and this
+    /// one doesn't don't linger. A folder at that place with anything else
+    /// in it is never touched: the build stops and says so.
+    fn clear_previous(&self) -> Result<(), String> {
+        let Ok(mut entries) = fs::read_dir(&self.folder) else {
+            return Ok(());
+        };
+        if entries.next().is_none() {
+            return Ok(());
+        }
+        let program = &self.program_name;
+        let earlier = self.folder.join(DATA_FOLDER).join("game.axgame").is_file()
+            || fs::read_dir(&self.folder).is_ok_and(|entries| {
+                entries.flatten().any(|entry| {
+                    entry
+                        .path()
+                        .join("Contents/Resources/game.axgame")
+                        .is_file()
+                })
+            });
+        if !earlier {
+            return Err(format!(
+                "`{}` already has files that aren't an earlier build of {program}: choose \
+                 another folder, or move them.",
+                self.folder.display()
+            ));
+        }
+        fs::remove_dir_all(&self.folder).map_err(|err| {
+            format!(
+                "could not replace the earlier build in `{}` (is the game still running?): {err}",
+                self.folder.display()
+            )
+        })
+    }
+}
+
+/// `name` as a file and folder name on every system: without the
+/// characters Windows refuses or a shell would read (`<>:"/\|?*`, `$`,
+/// backquotes, control characters) and the dots and spaces Windows drops
+/// at the end; "Game" when nothing is left.
+pub fn file_name_for(name: &str) -> String {
+    let kept: String = name
+        .chars()
+        .filter(|c| !c.is_control() && !"<>:\"/\\|?*$`".contains(*c))
+        .collect();
+    let trimmed = kept.trim().trim_end_matches(['.', ' ']).trim();
+    // Windows keeps a few names for devices.
+    let reserved = ["CON", "PRN", "AUX", "NUL"]
+        .iter()
+        .any(|word| trimmed.eq_ignore_ascii_case(word));
+    if trimmed.is_empty() || reserved {
+        "Game".to_owned()
+    } else {
+        trimmed.to_owned()
+    }
 }
 
 /// Signs the built macOS app ad hoc (`codesign --sign -`), as
@@ -669,9 +791,14 @@ fn mark_executable(_: &Path) -> io::Result<()> {
     Ok(())
 }
 
-/// Zips `files` (relative to `root`), marking the ones that run as
-/// executable for macOS and Linux.
-fn write_archive(root: &Path, files: &[(PathBuf, bool)], path: &Path) -> io::Result<()> {
+/// Zips `files` (relative to `root`) into the folder `folder` in the zip,
+/// marking the ones that run as executable for macOS and Linux.
+fn write_archive(
+    root: &Path,
+    files: &[(PathBuf, bool)],
+    folder: &str,
+    path: &Path,
+) -> io::Result<()> {
     use zip::write::SimpleFileOptions;
     let zip_error = |err: zip::result::ZipError| io::Error::other(err.to_string());
     let mut writer = zip::ZipWriter::new(fs::File::create(path)?);
@@ -683,9 +810,12 @@ fn write_archive(root: &Path, files: &[(PathBuf, bool)], path: &Path) -> io::Res
             .unix_permissions(if *runs { 0o755 } else { 0o644 })
             .large_file(size >= u64::from(u32::MAX));
         // Zip paths always use `/`.
-        let name = relative
-            .components()
-            .map(|part| part.as_os_str().to_string_lossy())
+        let name = std::iter::once(folder.into())
+            .chain(
+                relative
+                    .components()
+                    .map(|part| part.as_os_str().to_string_lossy()),
+            )
             .collect::<Vec<_>>()
             .join("/");
         writer.start_file(name, options).map_err(zip_error)?;
@@ -869,8 +999,21 @@ mod tests {
             .unwrap()
         }
 
-        fn out(&self, path: &str) -> PathBuf {
-            self.root.join("out").join(path)
+        /// `path` in the build for `target`: `out/Hello Part/<OS>/`.
+        fn out(&self, target: ExportTarget, path: &str) -> PathBuf {
+            self.root
+                .join("out/Hello Part")
+                .join(target.label())
+                .join(path)
+        }
+
+        /// A build report for `target`.
+        fn report(&self, target: ExportTarget, file: &str) -> PathBuf {
+            self.root
+                .join("out/Hello Part")
+                .join(REPORTS_FOLDER)
+                .join(target.label())
+                .join(file)
         }
     }
 
@@ -930,7 +1073,7 @@ mod tests {
             &sdk,
         );
         assert_eq!(built.steam_note, None);
-        let out = scratch.root.join("dev-linux");
+        let out = scratch.root.join("dev-linux/Hello Part/Linux");
         assert_eq!(
             fs::read_to_string(out.join("libsteam_api.so")).unwrap(),
             "Valve's linux64 library"
@@ -947,7 +1090,7 @@ mod tests {
             &release,
             &sdk,
         );
-        let out = scratch.root.join("release-windows");
+        let out = scratch.root.join("release-windows/Hello Part/Windows");
         assert!(out.join("steam_api64.dll").is_file());
         assert!(!out.join(STEAM_APP_ID_FILE).exists());
 
@@ -958,7 +1101,9 @@ mod tests {
             &development,
             &sdk,
         );
-        let app = scratch.root.join("dev-mac/AxcenityPlayer.app/Contents");
+        let app = scratch
+            .root
+            .join("dev-mac/Hello Part/macOS/Hello Part.app/Contents");
         assert!(app.join("MacOS/libsteam_api.dylib").is_file());
         assert!(app.join("Resources").join(STEAM_APP_ID_FILE).is_file());
 
@@ -974,7 +1119,12 @@ mod tests {
         let note = built.steam_note.expect("a note saying what to do");
         assert!(note.contains("libsteam_api.so wasn't found"), "{note}");
         assert!(built.report.notes.contains(&note));
-        assert!(!scratch.root.join("no-sdk-out/libsteam_api.so").exists());
+        assert!(
+            !scratch
+                .root
+                .join("no-sdk-out/Hello Part/Linux/libsteam_api.so")
+                .exists()
+        );
     }
 
     impl Drop for Scratch {
@@ -996,7 +1146,7 @@ mod tests {
         let built = scratch.build(ExportTarget::Linux, false);
         assert_eq!(built.cooked, 1);
 
-        let game = fs::read(scratch.out("game.axgame")).unwrap();
+        let game = fs::read(scratch.out(ExportTarget::Linux, "data/game.axgame")).unwrap();
         let unpacked = scratch.root.join("unpacked");
         project::unpack_game(&game, &unpacked).unwrap();
         assert_eq!(fs::metadata(unpacked.join(texture)).unwrap().len(), 0);
@@ -1054,19 +1204,24 @@ mod tests {
         assert!(built.report.files > 0);
         assert_eq!(
             built.report_path,
-            scratch.out(project::BUILD_REPORT_TEXT_FILE)
+            scratch.report(ExportTarget::Linux, project::BUILD_REPORT_TEXT_FILE)
         );
         assert!(
             fs::read_to_string(&built.report_path)
                 .unwrap()
                 .contains("Development")
         );
-        let written: serde_json::Value =
-            serde_json::from_slice(&fs::read(scratch.out(project::BUILD_REPORT_FILE)).unwrap())
-                .unwrap();
+        let written: serde_json::Value = serde_json::from_slice(
+            &fs::read(scratch.report(ExportTarget::Linux, project::BUILD_REPORT_FILE)).unwrap(),
+        )
+        .unwrap();
         assert_eq!(written["profile"], "Development");
         let unpacked = scratch.root.join("unpacked");
-        project::unpack_game(&fs::read(scratch.out("game.axgame")).unwrap(), &unpacked).unwrap();
+        project::unpack_game(
+            &fs::read(scratch.out(ExportTarget::Linux, "data/game.axgame")).unwrap(),
+            &unpacked,
+        )
+        .unwrap();
         let manifest: serde_json::Value =
             serde_json::from_slice(&fs::read(unpacked.join("axcenity.json")).unwrap()).unwrap();
         assert_eq!(manifest["developer_console"], true);
@@ -1176,7 +1331,8 @@ mod tests {
         }
         snapshot.write(&project).unwrap();
         scratch.build(ExportTarget::Windows, false);
-        let credits = fs::read_to_string(scratch.out("CREDITS.txt")).unwrap();
+        let credits =
+            fs::read_to_string(scratch.out(ExportTarget::Windows, "data/CREDITS.txt")).unwrap();
         assert!(credits.contains("Rock 030"), "{credits}");
         assert!(!credits.contains("Gone"), "{credits}");
     }
@@ -1185,19 +1341,39 @@ mod tests {
     fn a_build_without_toolbox_assets_has_no_credits_file() {
         let scratch = Scratch::new("no-credits");
         scratch.build(ExportTarget::Windows, false);
-        assert!(!scratch.out("CREDITS.txt").exists());
+        assert!(
+            !scratch
+                .out(ExportTarget::Windows, "data/CREDITS.txt")
+                .exists()
+        );
     }
 
     #[test]
     fn a_windows_build_is_the_player_and_the_game_side_by_side() {
         let scratch = Scratch::new("windows");
         let built = scratch.build(ExportTarget::Windows, false);
-        assert_eq!(built.run, scratch.out("AxcenityPlayer.exe"));
+        assert_eq!(
+            built.run,
+            scratch.out(ExportTarget::Windows, "Hello Part.exe")
+        );
+        assert_eq!(built.folder, scratch.out(ExportTarget::Windows, ""));
         assert_eq!(fs::read(&built.run).unwrap(), b"pretend player");
-        let game = fs::read(scratch.out("game.axgame")).unwrap();
+        let game = fs::read(scratch.out(ExportTarget::Windows, "data/game.axgame")).unwrap();
         project::unpack_game(&game, &scratch.root.join("unpacked")).unwrap();
         assert!(scratch.root.join("unpacked/world.json").is_file());
-        assert!(scratch.out("LICENSES.txt").is_file());
+        assert!(
+            scratch
+                .out(ExportTarget::Windows, "data/LICENSES.txt")
+                .is_file()
+        );
+        // Only the program and its data folder: the report is beside.
+        let mut names: Vec<_> = fs::read_dir(&built.folder)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+            .collect();
+        names.sort();
+        assert_eq!(names, ["Hello Part.exe", "data"]);
+        assert!(built.report_path.is_file());
         assert!(built.archive.is_none());
     }
 
@@ -1205,25 +1381,39 @@ mod tests {
     fn a_macos_build_is_an_app_bundle_whose_info_names_the_player() {
         let scratch = Scratch::new("macos");
         let built = scratch.build(ExportTarget::MacOS, false);
-        assert_eq!(built.run, scratch.out("AxcenityPlayer.app"));
+        assert_eq!(
+            built.run,
+            scratch.out(ExportTarget::MacOS, "Hello Part.app")
+        );
         assert!(
             scratch
-                .out("AxcenityPlayer.app/Contents/MacOS/AxcenityPlayer")
+                .out(
+                    ExportTarget::MacOS,
+                    "Hello Part.app/Contents/MacOS/Hello Part"
+                )
                 .is_file()
         );
         assert!(
             scratch
-                .out("AxcenityPlayer.app/Contents/Resources/game.axgame")
+                .out(
+                    ExportTarget::MacOS,
+                    "Hello Part.app/Contents/Resources/game.axgame"
+                )
                 .is_file()
         );
         assert!(
             scratch
-                .out("AxcenityPlayer.app/Contents/Resources/LICENSES.txt")
+                .out(
+                    ExportTarget::MacOS,
+                    "Hello Part.app/Contents/Resources/LICENSES.txt"
+                )
                 .is_file()
         );
-        let info =
-            fs::read_to_string(scratch.out("AxcenityPlayer.app/Contents/Info.plist")).unwrap();
-        assert!(info.contains("<key>CFBundleExecutable</key><string>AxcenityPlayer</string>"));
+        let info = fs::read_to_string(
+            scratch.out(ExportTarget::MacOS, "Hello Part.app/Contents/Info.plist"),
+        )
+        .unwrap();
+        assert!(info.contains("<key>CFBundleExecutable</key><string>Hello Part</string>"));
         assert!(info.contains("<key>LSMinimumSystemVersion</key><string>11.0</string>"));
     }
 
@@ -1233,7 +1423,7 @@ mod tests {
         let project = scratch.root.join("project");
         // No branding: no icon files, and the game's own name.
         scratch.build(ExportTarget::Windows, false);
-        assert!(!scratch.out("game.ico").exists());
+        assert!(!scratch.out(ExportTarget::Windows, "data/game.ico").exists());
         let name = project::read_manifest(&project).unwrap().name;
 
         fs::create_dir_all(project.join("assets/branding")).unwrap();
@@ -1246,23 +1436,36 @@ mod tests {
         };
         project::branding::set_branding(&project, &branding).unwrap();
         let built = scratch.build(ExportTarget::Windows, false);
-        assert!(built.notes.is_empty(), "{:?}", built.notes);
-        let ico = fs::read(scratch.out("game.ico")).unwrap();
+        // The pretend player isn't a Windows program, so the icon can't go
+        // in its resources: said, and the build goes on with the .ico.
+        assert_eq!(built.notes.len(), 1, "{:?}", built.notes);
+        assert!(
+            built.notes[0].contains("couldn't be put on Hello Part.exe"),
+            "{:?}",
+            built.notes
+        );
+        let ico = fs::read(scratch.out(ExportTarget::Windows, "data/game.ico")).unwrap();
         assert_eq!(&ico[..4], &[0, 0, 1, 0]);
 
         scratch.build(ExportTarget::MacOS, false);
-        let icns =
-            fs::read(scratch.out("AxcenityPlayer.app/Contents/Resources/game.icns")).unwrap();
+        let icns = fs::read(scratch.out(
+            ExportTarget::MacOS,
+            "Hello Part.app/Contents/Resources/game.icns",
+        ))
+        .unwrap();
         assert_eq!(&icns[..4], b"icns");
-        let info =
-            fs::read_to_string(scratch.out("AxcenityPlayer.app/Contents/Info.plist")).unwrap();
+        let info = fs::read_to_string(
+            scratch.out(ExportTarget::MacOS, "Hello Part.app/Contents/Info.plist"),
+        )
+        .unwrap();
         assert!(info.contains("<key>CFBundleIconFile</key><string>game</string>"));
         assert!(info.contains(&format!("<key>CFBundleName</key><string>{name}</string>")));
 
         scratch.build(ExportTarget::Linux, false);
-        let png = image::open(scratch.out("icon.png")).unwrap();
+        let png = image::open(scratch.out(ExportTarget::Linux, "data/icon.png")).unwrap();
         assert_eq!((png.width(), png.height()), (128, 128));
-        let entry = fs::read_to_string(scratch.out("AxcenityPlayer.desktop")).unwrap();
+        let entry =
+            fs::read_to_string(scratch.out(ExportTarget::Linux, "Hello Part.desktop")).unwrap();
         assert!(entry.contains(&format!("Name={name}\n")), "{entry}");
 
         // A banner-shaped icon is said, and the build goes on without it.
@@ -1273,14 +1476,15 @@ mod tests {
         let built = scratch.build(ExportTarget::Windows, false);
         assert_eq!(built.notes.len(), 1, "{:?}", built.notes);
         assert!(built.notes[0].contains("300×100"), "{:?}", built.notes);
-        assert!(!scratch.out("game.ico").exists());
+        assert!(!scratch.out(ExportTarget::Windows, "data/game.ico").exists());
     }
 
     #[test]
     fn the_linux_launcher_runs_the_player_beside_it_wherever_it_is_opened_from() {
         let scratch = Scratch::new("linux");
         scratch.build(ExportTarget::Linux, false);
-        let entry = fs::read_to_string(scratch.out("AxcenityPlayer.desktop")).unwrap();
+        let entry =
+            fs::read_to_string(scratch.out(ExportTarget::Linux, "Hello Part.desktop")).unwrap();
         let exec = entry
             .lines()
             .find_map(|line| line.strip_prefix("Exec="))
@@ -1290,17 +1494,17 @@ mod tests {
         let exec = exec.replace("\\\\", "\\");
         assert_eq!(
             exec,
-            r#"sh -c "exec \"\$(dirname \"\$0\")/AxcenityPlayer\"" %k"#
+            r#"sh -c "exec \"\$(dirname \"\$0\")/Hello Part\"" %k"#
         );
         #[cfg(unix)]
         {
-            let script = r#"exec "$(dirname "$0")/AxcenityPlayer""#;
-            let player = scratch.out("AxcenityPlayer");
+            let script = r#"exec "$(dirname "$0")/Hello Part""#;
+            let player = scratch.out(ExportTarget::Linux, "Hello Part");
             fs::write(&player, "#!/bin/sh\necho started from \"$0\"\n").unwrap();
             mark_executable(&player).unwrap();
             let output = std::process::Command::new("sh")
                 .args(["-c", script])
-                .arg(scratch.out("AxcenityPlayer.desktop"))
+                .arg(scratch.out(ExportTarget::Linux, "Hello Part.desktop"))
                 .current_dir(std::env::temp_dir())
                 .output()
                 .unwrap();
@@ -1316,14 +1520,17 @@ mod tests {
         let scratch = Scratch::new("executable");
         // The source player isn't executable (as one from a Windows copy).
         for (target, run) in [
-            (ExportTarget::Linux, "AxcenityPlayer"),
+            (ExportTarget::Linux, "Hello Part"),
             (
                 ExportTarget::MacOS,
-                "AxcenityPlayer.app/Contents/MacOS/AxcenityPlayer",
+                "Hello Part.app/Contents/MacOS/Hello Part",
             ),
         ] {
             scratch.build(target, false);
-            let mode = fs::metadata(scratch.out(run)).unwrap().permissions().mode();
+            let mode = fs::metadata(scratch.out(target, run))
+                .unwrap()
+                .permissions()
+                .mode();
             assert_eq!(mode & 0o111, 0o111, "{run}");
         }
     }
@@ -1331,25 +1538,28 @@ mod tests {
     #[test]
     fn the_zip_keeps_the_executable_mark_and_holds_only_the_build() {
         let scratch = Scratch::new("zip");
-        fs::create_dir_all(scratch.out("")).unwrap();
-        fs::write(scratch.out("someone-elses-file.txt"), "keep out").unwrap();
+        fs::create_dir_all(scratch.root.join("out")).unwrap();
+        fs::write(scratch.root.join("out/someone-elses-file.txt"), "keep out").unwrap();
         let built = scratch.build(ExportTarget::MacOS, true);
         let archive = built.archive.unwrap();
-        assert_eq!(archive, scratch.out("AxcenityPlayer-macos.zip"));
+        assert_eq!(
+            archive,
+            scratch.root.join("out/Hello Part/Hello Part-macos.zip")
+        );
         let mut zip = zip::ZipArchive::new(fs::File::open(&archive).unwrap()).unwrap();
         let mut names: Vec<_> = zip.file_names().map(str::to_owned).collect();
         names.sort();
         assert_eq!(
             names,
             [
-                "AxcenityPlayer.app/Contents/Info.plist",
-                "AxcenityPlayer.app/Contents/MacOS/AxcenityPlayer",
-                "AxcenityPlayer.app/Contents/Resources/LICENSES.txt",
-                "AxcenityPlayer.app/Contents/Resources/game.axgame",
+                "Hello Part/Hello Part.app/Contents/Info.plist",
+                "Hello Part/Hello Part.app/Contents/MacOS/Hello Part",
+                "Hello Part/Hello Part.app/Contents/Resources/LICENSES.txt",
+                "Hello Part/Hello Part.app/Contents/Resources/game.axgame",
             ]
         );
         let mut player = zip
-            .by_name("AxcenityPlayer.app/Contents/MacOS/AxcenityPlayer")
+            .by_name("Hello Part/Hello Part.app/Contents/MacOS/Hello Part")
             .unwrap();
         assert_eq!(player.unix_mode().unwrap() & 0o777, 0o755);
         let mut bytes = Vec::new();
@@ -1357,9 +1567,52 @@ mod tests {
         assert_eq!(bytes, b"pretend player");
         drop(player);
         let game = zip
-            .by_name("AxcenityPlayer.app/Contents/Resources/game.axgame")
+            .by_name("Hello Part/Hello Part.app/Contents/Resources/game.axgame")
             .unwrap();
         assert_eq!(game.unix_mode().unwrap() & 0o777, 0o644);
+        assert!(scratch.root.join("out/someone-elses-file.txt").is_file());
+    }
+
+    /// A rebuild replaces the earlier build of that system (files it no
+    /// longer has go), and never empties a folder that isn't one.
+    #[test]
+    fn a_rebuild_replaces_the_earlier_build_but_not_someone_elses_folder() {
+        let scratch = Scratch::new("rebuild");
+        scratch.build(ExportTarget::Windows, false);
+        let stale = scratch.out(ExportTarget::Windows, "data/old-file.txt");
+        fs::write(&stale, "from an earlier build").unwrap();
+        scratch.build(ExportTarget::Windows, false);
+        assert!(!stale.exists());
+        assert!(
+            scratch
+                .out(ExportTarget::Windows, "Hello Part.exe")
+                .is_file()
+        );
+
+        let theirs = scratch.out(ExportTarget::Linux, "notes.txt");
+        fs::create_dir_all(theirs.parent().unwrap()).unwrap();
+        fs::write(&theirs, "mine").unwrap();
+        let refused = build_game(
+            &scratch.root.join("project"),
+            &scratch.root.join("out"),
+            ExportTarget::Linux,
+            &scratch.root.join("player"),
+            false,
+        )
+        .unwrap_err();
+        assert!(refused.contains("aren't an earlier build"), "{refused}");
+        assert_eq!(fs::read_to_string(&theirs).unwrap(), "mine");
+    }
+
+    #[test]
+    fn a_games_name_becomes_a_file_name_every_system_takes() {
+        assert_eq!(file_name_for("Desert Homestead"), "Desert Homestead");
+        assert_eq!(file_name_for("  What? A <Game>: 2.  "), "What A Game 2");
+        assert_eq!(file_name_for("$100 `fun` \\/"), "100 fun");
+        assert_eq!(file_name_for("..."), "Game");
+        assert_eq!(file_name_for("con"), "Game");
+        assert_eq!(file_name_for("50% off"), "50% off");
+        assert!(linux_desktop_entry("50% off", "50% off").contains("/50%% off"));
     }
 
     #[test]
@@ -1385,7 +1638,7 @@ mod tests {
             err.contains(&format!("players/{}", other.directory())),
             "{err}"
         );
-        assert!(!scratch.out("game.axgame").exists());
+        assert!(!scratch.root.join("out").exists());
         assert_eq!(
             other.player_beside(Path::new("/opt/axcenity/axcenity-editor")),
             Path::new("/opt/axcenity/players")
