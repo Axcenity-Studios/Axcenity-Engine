@@ -13,6 +13,7 @@ Every change to this wiki, newest first: one line each. Keep the five newest als
 | Date | Pages | Change | By |
 |---|---|---|---|
 | 2026-12-01 | Engine-Systems/Navigation-and-AI | Scripts ask for paths: `PathService`, `Path:Compute`/`GetWaypoints`, `Blocked` after mesh rebuilds (EA05-09) | Claude |
+| 2026-12-01 | Engine-Systems/Characters | The third-person camera stops in front of walls and eases back out (EA05-03) | Claude |
 | 2026-12-01 | Engine-Systems/Networking | Server console `kick` and `say`; systemd and Docker samples in `packaging/server/` (EA07-12) | Claude |
 | 2026-12-01 | Development/Testing-Strategy | Coverage: `scripts/coverage.py` and the first per-crate line-coverage table with the audit's floors; `editor-ui-designer` is under its floor (QA-030) (R22.8) | Claude |
 | 2026-12-01 | Development/Testing-Strategy | Time limits in tests: `timing_budget` is ten times looser in a full run; the nextest `timing` profile holds them, one at a time, and the platform checks run it (R22.6) | Claude |
