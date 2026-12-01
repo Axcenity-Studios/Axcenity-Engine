@@ -358,3 +358,63 @@ fn agent_reports_player_lost_and_destination_reached_once() {
     }
     assert_eq!(arrivals, vec![agent]);
 }
+
+/// Makes `character` (the Model holding `body`) a Player's character.
+fn player_of(world: &mut World, body: InstanceId) -> InstanceId {
+    let character = world.get(body).unwrap().parent().unwrap();
+    let player = world.create(ClassName::Player).unwrap();
+    world.set_parent(player, Some(world.players())).unwrap();
+    set(world, player, "Character", Value::Instance(Some(character)));
+    player
+}
+
+#[test]
+fn an_agent_senses_every_players_character_and_names_the_player() {
+    // EA05-02: the first Player stands behind the guard, out of its
+    // angle; the second walks into view in front of it.
+    let Scene {
+        mut world,
+        agent,
+        player: first_body,
+        ..
+    } = guard_and_player();
+    put(&mut world, first_body, at(0.0, 0.0, 15.0));
+    let first = player_of(&mut world, first_body);
+    let (_controller, second_body) = body_with(
+        &mut world,
+        ClassName::ThirdPersonController,
+        at(40.0, 0.0, 40.0),
+    );
+    let second = player_of(&mut world, second_body);
+    let mut agents = Agents::default();
+    agents.step(&mut world, &Assets::default(), 1.0 / 60.0);
+    assert!(agents.take_sensed().is_empty());
+    assert!(!flag(&world, agent, "SeesPlayer"));
+
+    put(&mut world, second_body, at(-15.0, 0.0, -20.0));
+    agents.step(&mut world, &Assets::default(), 1.0 / 60.0);
+    assert_eq!(
+        agents.take_sensed(),
+        vec![Sensed {
+            agent,
+            sense: Sense::Sight,
+            player: Some(second),
+        }]
+    );
+    assert!(flag(&world, agent, "SeesPlayer"));
+
+    // The first walks into view too: sensed on its own, and SeesPlayer
+    // stays true until neither is seen.
+    put(&mut world, first_body, at(15.0, 0.0, -20.0));
+    agents.step(&mut world, &Assets::default(), 1.0 / 60.0);
+    let sensed: Vec<_> = agents.take_sensed().iter().map(|s| s.player).collect();
+    assert_eq!(sensed, vec![Some(first)]);
+    put(&mut world, second_body, at(40.0, 0.0, 40.0));
+    agents.step(&mut world, &Assets::default(), 1.0 / 60.0);
+    let lost: Vec<_> = agents.take_lost().iter().map(|s| s.player).collect();
+    assert_eq!(lost, vec![Some(second)]);
+    assert!(flag(&world, agent, "SeesPlayer"));
+    put(&mut world, first_body, at(0.0, 0.0, -20.0));
+    agents.step(&mut world, &Assets::default(), 1.0 / 60.0);
+    assert!(!flag(&world, agent, "SeesPlayer"));
+}
