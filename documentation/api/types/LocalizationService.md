@@ -4,7 +4,7 @@ description: "The language UI text shows, from game:GetService(\"LocalizationSer
 
 # LocalizationService
 
-The language UI text shows, from `game:GetService("LocalizationService")`. A TextLabel or TextButton with a `TextKey` shows that key's value from the project's string table (`strings.json`, edited in the UI Designer's Strings tab) in `Language`, or its own Text when there's none. Both sides share it.
+The language UI text shows, from `game:GetService("LocalizationService")`. A Label or Button with a `TextKey` shows that key's value from the project's string table (`strings.json`, edited in the UI Designer's Strings tab) in `Language`, or its own Text when there's none. Both sides share it.
 
 ### Properties
 

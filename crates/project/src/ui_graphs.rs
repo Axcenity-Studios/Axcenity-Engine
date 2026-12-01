@@ -128,7 +128,7 @@ pub fn compile_graph_for(
         return Err(vec![GraphError {
             node: None,
             message: format!(
-                "There's no ScreenGui called \"{name}\" in the Workspace for this graph."
+                "There's no Screen called \"{name}\" in the Workspace for this graph."
             ),
         }]);
     };
@@ -168,7 +168,7 @@ pub(super) fn load_ui_graphs(
         let (instance, errors) = match compile_graph_for(world, &path, &graph) {
             Ok(source) => {
                 let gui = screen_gui_named(world, ui_graph_gui_name(&path))
-                    .expect("it compiled for this ScreenGui");
+                    .expect("it compiled for this Screen");
                 let instance = add_graph_script(world, gui);
                 scripts.push(ScriptFile {
                     instance,

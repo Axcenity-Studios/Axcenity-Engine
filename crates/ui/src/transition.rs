@@ -296,9 +296,9 @@ fn default_value(world: &World, id: InstanceId, property: &str) -> Option<String
                 .and_then(Value::as_number)
                 .unwrap_or(0.0)
                 .clamp(0.0, 1.0);
-            color("BackgroundColor3", 1.0 - transparency)
+            color("BackgroundColor", 1.0 - transparency)
         }
-        "color" => color("TextColor3", 1.0),
+        "color" => color("TextColor", 1.0),
         "opacity" => Some("1".to_owned()),
         "width" => pixels(|size| size.x),
         "height" => pixels(|size| size.y),
