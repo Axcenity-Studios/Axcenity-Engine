@@ -51,7 +51,7 @@ pub const SPEC: ToolSpec = ToolSpec {
 const DEFAULT_ROWS: usize = 50;
 
 /// The column types, as `columns` takes them.
-const TYPES: &str = "number, integer, string, boolean, vector3, color3, enum:A,B, \
+const TYPES: &str = "number, integer, string, boolean, vector3, color, enum:A,B, \
 asset:model|texture|audio|material|prefab|clip, row:<table>";
 
 pub fn call(host: &mut Host, args: &Args) -> Outcome {
@@ -326,7 +326,7 @@ fn type_text(kind: &ColumnType) -> String {
         ColumnType::String => "string".to_owned(),
         ColumnType::Boolean => "boolean".to_owned(),
         ColumnType::Vector3 => "vector3".to_owned(),
-        ColumnType::Color3 => "color3".to_owned(),
+        ColumnType::Color3 => "color".to_owned(),
         ColumnType::Enum { options } => format!("enum:{}", options.join(",")),
         ColumnType::Asset { asset } => format!("asset:{}", asset_text(*asset)),
         ColumnType::Reference { table } => format!("row:{table}"),
@@ -351,11 +351,13 @@ fn column_type(name: &str, text: &str) -> Result<Json, ToolError> {
     let (head, rest) = text.split_once(':').unwrap_or((text, ""));
     let rest = rest.trim();
     let kind = match head.to_ascii_lowercase().as_str() {
-        plain @ ("number" | "integer" | "string" | "boolean" | "vector3" | "color3")
+        plain @ ("number" | "integer" | "string" | "boolean" | "vector3" | "color")
             if rest.is_empty() =>
         {
             json!({"type": plain})
         }
+        // Its name before 2026-12-01.
+        "color3" if rest.is_empty() => json!({"type": "color"}),
         "enum" if !rest.is_empty() => {
             let options: Vec<&str> = rest
                 .split([',', '|'])

@@ -113,7 +113,7 @@ The dot product: the lengths multiplied, times the cosine of the angle between t
 ```lua
 local door = world.Door
 local toPlayer = (world.Player.Position - door.Position).Unit
-if door.CFrame.LookVector:Dot(toPlayer) > 0 then
+if door.Transform.LookVector:Dot(toPlayer) > 0 then
 	print("The player is in front of the door")
 end
 ```
