@@ -77,7 +77,7 @@ fn a_layer_switched_on_the_server_comes_and_goes_on_a_joined_device() {
     let mut scripts = ScriptRuntime::new();
     scripts.set_dedicated();
     scripts.start_script(&mut world, server_script, "scripts/main.server.lua", SERVER);
-    let mut network = Network::new(info()).with_discovery_port(47937);
+    let mut network = Network::new(info()).with_discovery_port(0);
     let client = network.host_in_memory(&mut world, &mut scripts, false);
     let mut server = Device {
         world,
