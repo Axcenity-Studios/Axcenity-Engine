@@ -20,6 +20,7 @@ export AXCENITY_REQUIRE_GPU="${AXCENITY_REQUIRE_GPU:-1}"
 os="$(uname -s | tr '[:upper:]' '[:lower:]')"
 summary="target/platform-check-$os.txt"
 results=()
+skipped=()
 failed=0
 
 step() {
@@ -27,17 +28,35 @@ step() {
     shift
     echo
     echo "==> $name"
+    local before=${#skipped[@]}
     if "$@"; then
-        results+=("PASS  $name")
+        if [ "${#skipped[@]}" -gt "$before" ]; then
+            results+=("SKIP  $name")
+        else
+            results+=("PASS  $name")
+        fi
     else
         results+=("FAIL  $name")
         failed=1
     fi
 }
 
+# The crates the player must not link: scripts/player-forbidden-deps.txt,
+# shared with check-platform.ps1 and ci.yml.
 no_editor_code() {
-    ! cargo tree -p axcenity-player -e normal --prefix none --locked |
-        grep -E '^(axcenity-editor|axcenity-blocks|axcenity-plugins|axcenity-cook|axcenity-convert|openusd|axcenity-toolbox|axcenity-mcp|rmcp|intel_tex_2|eframe|egui|subsecond) '
+    local pattern
+    pattern="^($(grep -Ev '^(#|$)' scripts/player-forbidden-deps.txt | paste -sd'|' -)) "
+    ! cargo tree -p axcenity-player -e normal --prefix none --locked | grep -E "$pattern"
+}
+
+# What ci.yml's workspace-hack job runs, when cargo-hakari is installed.
+workspace_hack() {
+    if cargo hakari --version >/dev/null 2>&1; then
+        cargo hakari generate --diff && cargo hakari manage-deps --dry-run
+    else
+        echo "(cargo-hakari isn't installed: skipped; cargo install cargo-hakari --locked)"
+        skipped+=("Workspace hack")
+    fi
 }
 
 all_tests() {
@@ -54,6 +73,8 @@ headless_server() {
     env -u DISPLAY -u WAYLAND_DISPLAY cargo test -p axcenity-server --test headless --locked
 }
 
+step "Format" cargo fmt --all --check
+step "Workspace hack" workspace_hack
 step "Build" cargo build --workspace --all-targets --locked
 step "The player has no editor code" no_editor_code
 step "Clippy" cargo clippy --workspace --all-targets --locked -- -D warnings
