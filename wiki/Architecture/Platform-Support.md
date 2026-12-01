@@ -39,6 +39,7 @@ There is no platform abstraction layer of the engine's own. Each concern goes th
 | Audio | `kira` 0.12 over `cpal` | ALSA on Linux |
 | Game file access | `assets` only (`safe_path`) | Never `std::fs` in gameplay code, so other platforms stay possible |
 | Save files | `save::game_folder` | The player's data folder per OS; the one exception to "files through `assets`" |
+| App folders (data, cache, temp) | `platform` | `%APPDATA%`/`%LOCALAPPDATA%`, `~/Library`, XDG on desktop; an Android or iOS host sets them (`set_host_folders`). Saves, logs, the pipeline cache and the unpacked game read them |
 | Script native code | `mlua` `luau-jit` | x86-64 and AArch64; elsewhere scripts stay interpreted |
 | Texture cooking | `intel_tex_2` prebuilt ISPC kernels | Windows, Linux, macOS on x86-64 and arm64; editor only |
 
