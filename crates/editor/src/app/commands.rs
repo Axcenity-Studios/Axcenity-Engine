@@ -107,7 +107,7 @@ impl EditorApp {
     fn select_by_name(&mut self, text: &str) {
         if text.is_empty() {
             self.output
-                .error("select needs a name or path, such as `select Workspace.Ground`.");
+                .error("select needs a name or path, such as `select World.Ground`.");
             return;
         }
         let world = shown(&self.world, &self.play);

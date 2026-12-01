@@ -12,6 +12,7 @@ Every change to this wiki, newest first: one line each. Keep the five newest als
 
 | Date | Pages | Change | By |
 |---|---|---|---|
+| 2026-12-01 | ADR-0055 | Axcenity's own API names landed (#569–#611), with Update Scripts for old-name projects (#624) and the samples, templates, Blocks, Learn pages and guides moved to them | Claude |
 | 2026-12-01 | Development/Testing-Strategy | QA-029 fixed and off the known-failures list: the relay retries when its TCP port is taken; net tests answer LAN searches on OS-picked ports (R22.6) | Claude |
 | 2026-12-01 | Engine-Systems/Navigation-and-AI | NavigationAgents sense every Player's character; `PlayerSensed(sense, player)` and `PlayerLost(sense, player)` name the Player, and Chase Player chases the nearest sensed one (EA05-02) | Claude |
 | 2026-12-01 | (repo root) | CONTRIBUTING, Code of Conduct, a real SECURITY.md, issue forms and a PR template (R22.12, EA09-02); `check-wiki.py` fails when CONTRIBUTING names a command CLAUDE.md doesn't | Claude |
