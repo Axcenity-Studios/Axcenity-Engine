@@ -41,7 +41,7 @@ Vector3.Magnitude: number
 The length of the vector.
 
 ```lua
-local offset = workspace.Player.Position - workspace.Goal.Position
+local offset = world.Player.Position - world.Goal.Position
 if offset.Magnitude < 10 then
 	print("Almost there!")
 end
@@ -56,8 +56,8 @@ Vector3.Unit: Vector3
 The same direction with length 1 (the zero vector stays zero).
 
 ```lua
-local direction = (workspace.Target.Position - workspace.Cannon.Position).Unit
-workspace.Ball.AssemblyLinearVelocity = direction * 80
+local direction = (world.Target.Position - world.Cannon.Position).Unit
+world.Ball.AssemblyLinearVelocity = direction * 80
 ```
 
 #### zero
@@ -111,8 +111,8 @@ Vector3:Dot(other: Vector3): number
 The dot product: the lengths multiplied, times the cosine of the angle between them.
 
 ```lua
-local door = workspace.Door
-local toPlayer = (workspace.Player.Position - door.Position).Unit
+local door = world.Door
+local toPlayer = (world.Player.Position - door.Position).Unit
 if door.CFrame.LookVector:Dot(toPlayer) > 0 then
 	print("The player is in front of the door")
 end
@@ -137,7 +137,7 @@ The point `alpha` of the way from this vector to `goal` (0 is this one, 1 is `go
 ```lua
 local from = Vector3.new(0, 5, 0)
 local to = Vector3.new(20, 5, 0)
-workspace.Platform.Position = from:Lerp(to, 0.5) -- halfway
+world.Platform.Position = from:Lerp(to, 0.5) -- halfway
 ```
 
 #### Angle

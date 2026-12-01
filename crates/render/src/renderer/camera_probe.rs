@@ -51,6 +51,17 @@ pub(super) const CAMERA_PROBE_BLEND: f32 = 25.0;
 /// the blur reads it filtered by each sample's cone, so more add little;
 /// Ultra's 128 made a face's blur 0.38 ms on an RX 9070 XT.
 pub(super) const CAMERA_PROBE_FILTER_SAMPLES: u32 = 32;
+/// While the camera and the sun stay still and the cube shown was drawn
+/// from where the camera is, a face is drawn (and a face of the last whole
+/// cube filtered) only every this many frames, not every frame: the cube
+/// shown is already this spot's, and what changes in it without the camera
+/// moving (the sky's clouds, moving items, lights) still comes through,
+/// slower. It cost 0.4 ms a frame at Desert Homestead's hero view on an
+/// RX 9070 XT at 1440p, every frame, with nothing to show for it.
+pub(super) const CAMERA_PROBE_REST_EVERY: u32 = 6;
+/// How far the camera may be from where it was the frame before, and from
+/// where the cube shown was drawn, to rest, in units.
+pub(super) const CAMERA_PROBE_REST_DISTANCE: f32 = 0.01;
 /// The smallest an item is drawn in a face: its bounding sphere's radius
 /// over its distance (about a pixel across at its size).
 pub(super) const CAMERA_PROBE_SMALLEST: f32 = 0.012;
@@ -127,6 +138,10 @@ pub(super) struct Schedule {
     /// The layer of the probes' array holding a whole cube, and where that
     /// cube was drawn from.
     shown: Option<(u32, Vec3)>,
+    /// Where the camera was the frame before, and the sun's direction.
+    last: Option<(Vec3, Vec3)>,
+    /// Frames rested in a row ([`CAMERA_PROBE_REST_EVERY`]).
+    rested: u32,
 }
 
 impl CameraProbe {
@@ -275,12 +290,26 @@ impl Schedule {
     /// camera after the sixth), or all six when the layer holds no cube,
     /// filtered at once. Meanwhile the last whole cube is filtered a face
     /// a frame, the same face as is drawn, and shown once its sixth is.
-    /// `None` without a layer.
-    pub(super) fn plan(&mut self, camera: Vec3, layer: Option<(u32, bool)>) -> Option<FacePlan> {
+    /// `None` without a layer, and on the frames it rests: while the camera
+    /// and the sun (`sun`, its direction) stay still and both the cube
+    /// shown and the one being drawn are from where the camera is, it goes
+    /// on only every [`CAMERA_PROBE_REST_EVERY`] frames.
+    pub(super) fn plan(
+        &mut self,
+        camera: Vec3,
+        sun: Vec3,
+        layer: Option<(u32, bool)>,
+    ) -> Option<FacePlan> {
+        let near = |a: Vec3, b: Vec3| a.distance(b) <= CAMERA_PROBE_REST_DISTANCE;
+        let still = self
+            .last
+            .replace((camera, sun))
+            .is_some_and(|(was, sun_was)| near(was, camera) && sun_was == sun);
         let Some((layer, fresh)) = layer else {
             self.shown = None;
             self.whole = None;
             self.next_face = 0;
+            self.rested = 0;
             return None;
         };
         if fresh || self.shown.is_some_and(|(held, _)| held != layer) {
@@ -302,6 +331,16 @@ impl Schedule {
                 publish: false,
                 layer,
             });
+        }
+        let caught_up = self.shown.is_some_and(|(_, center)| near(center, camera))
+            && near(self.cube_center, camera);
+        if still && caught_up {
+            self.rested += 1;
+            if !self.rested.is_multiple_of(CAMERA_PROBE_REST_EVERY) {
+                return None;
+            }
+        } else {
+            self.rested = 0;
         }
         let face = self.next_face;
         if face == 0 {
@@ -669,7 +708,7 @@ mod tests {
     #[test]
     fn a_new_layer_draws_the_whole_cube_then_one_face_a_frame() {
         let mut probe = Schedule::default();
-        let first = probe.plan(Vec3::ZERO, Some((3, true))).unwrap();
+        let first = probe.plan(Vec3::ZERO, Vec3::Y, Some((3, true))).unwrap();
         assert_eq!(
             (first.faces, first.completes, first.at_once),
             (0..6, true, true)
@@ -682,8 +721,10 @@ mod tests {
         // One face a frame, each from where the cube began. Nothing waits
         // to be filtered yet: the whole cube was filtered at once.
         for face in 0..6 {
+            // (The sun moves, so the probe never rests.)
             let at = Vec3::new(face as f32, 0.0, 0.0);
-            let plan = probe.plan(at, Some((3, false))).unwrap();
+            let sun = Vec3::new(1.0, face as f32, 0.0);
+            let plan = probe.plan(at, sun, Some((3, false))).unwrap();
             assert_eq!(plan.faces, face..face + 1);
             assert_eq!(plan.center, Vec3::ZERO, "face {face}");
             assert_eq!((plan.cube, plan.at_once), (0, false));
@@ -694,7 +735,9 @@ mod tests {
         // while the last whole one is filtered a face a frame and shown
         // once its sixth is.
         for face in 0..6 {
-            let plan = probe.plan(Vec3::X * 9.0, Some((3, false))).unwrap();
+            let plan = probe
+                .plan(Vec3::X * 9.0, Vec3::Y, Some((3, false)))
+                .unwrap();
             assert_eq!((plan.faces, plan.center), (face..face + 1, Vec3::X * 9.0));
             assert_eq!((plan.cube, plan.filter_face), (1, Some(face)));
             assert_eq!(plan.publish, face == 5);
@@ -702,19 +745,66 @@ mod tests {
             // once, then again from the same place).
             assert_eq!(probe.shown, Some((3, Vec3::ZERO)), "face {face}");
         }
-        let plan = probe.plan(Vec3::Y * 4.0, Some((3, false))).unwrap();
+        let plan = probe
+            .plan(Vec3::Y * 4.0, Vec3::Y, Some((3, false)))
+            .unwrap();
         assert_eq!((plan.cube, plan.filter_face), (0, Some(0)));
         for _ in 1..6 {
-            probe.plan(Vec3::Y * 4.0, Some((3, false)));
+            probe.plan(Vec3::Y * 4.0, Vec3::Y, Some((3, false)));
         }
         assert_eq!(probe.shown, Some((3, Vec3::X * 9.0)));
         // A layer given afresh (its cube is gone) is drawn whole again, and
         // the cube waiting to be filtered is dropped.
-        let again = probe.plan(Vec3::Y, Some((1, true))).unwrap();
+        let again = probe.plan(Vec3::Y, Vec3::Y, Some((1, true))).unwrap();
         assert_eq!((again.faces, again.center, again.layer), (0..6, Vec3::Y, 1));
-        let next = probe.plan(Vec3::Y, Some((1, false))).unwrap();
+        let next = probe
+            .plan(Vec3::Y * 2.0, Vec3::Y, Some((1, false)))
+            .unwrap();
         assert_eq!(next.filter_face, None);
-        assert!(probe.plan(Vec3::Y, None).is_none());
+        assert!(probe.plan(Vec3::Y, Vec3::Y, None).is_none());
         assert!(probe.shown.is_none());
+    }
+
+    #[test]
+    fn a_still_camera_goes_on_only_every_few_frames_once_its_cube_is_shown() {
+        let mut probe = Schedule::default();
+        let at = Vec3::new(3.0, 1.0, 2.0);
+        let plan = |probe: &mut Schedule, camera, sun| probe.plan(camera, sun, Some((0, false)));
+        assert_eq!(
+            probe.plan(at, Vec3::Y, Some((0, true))).unwrap().faces,
+            0..6
+        );
+        // The whole cube is this spot's: of the next frames only every
+        // sixth goes on, a face each.
+        let drawn: Vec<_> = (0..12)
+            .map(|_| plan(&mut probe, at, Vec3::Y).map(|plan| plan.faces))
+            .collect();
+        let mut expected = vec![None; 12];
+        expected[5] = Some(0..1);
+        expected[11] = Some(1..2);
+        assert_eq!(drawn, expected);
+        // The sun moving, or the camera, goes on every frame.
+        assert_eq!(plan(&mut probe, at, Vec3::X).unwrap().faces, 2..3);
+        assert_eq!(plan(&mut probe, at, Vec3::X).map(|plan| plan.faces), None);
+        let away = at + Vec3::X * 5.0;
+        for face in 3..6 {
+            assert_eq!(
+                plan(&mut probe, away, Vec3::X).unwrap().faces,
+                face..face + 1
+            );
+        }
+        // Once still, it catches up at a face a frame (the cube drawn and
+        // the one shown are from where the camera was), then rests.
+        let mut frames = 0;
+        while plan(&mut probe, away, Vec3::X).is_some() {
+            frames += 1;
+            assert!(frames < 20, "never rested");
+        }
+        assert_eq!(probe.shown, Some((0, away)));
+        // A fresh layer draws the whole cube whatever the camera does.
+        assert_eq!(
+            probe.plan(away, Vec3::X, Some((0, true))).unwrap().faces,
+            0..6
+        );
     }
 }

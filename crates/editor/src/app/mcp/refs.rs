@@ -3,10 +3,10 @@
 //! An ID is the arena slot, with the generation after a dot when it isn't
 //! 0: `"17"`, `"17.2"`. It's stable while the editor runs, also through
 //! delete and undo (deleting only detaches). A path is the names from a
-//! service down, joined by `/`: `"Workspace/House/Door"`. Paths survive
+//! service down, joined by `/`: `"World/House/Door"`. Paths survive
 //! reopening the project; IDs don't (`world.json` has none).
 
-use axcenity_core::{InstanceId, World};
+use axcenity_core::{ClassName, InstanceId, World, renames};
 use axcenity_mcp::{Code, ToolError, closest};
 
 /// `"17"`, or `"17.2"` for generation 2.
@@ -114,12 +114,26 @@ pub fn resolve(world: &World, text: &str) -> Result<InstanceId, ToolError> {
         let Some(instance) = world.get(at) else {
             break;
         };
-        let matches: Vec<InstanceId> = instance
-            .children()
-            .iter()
-            .copied()
-            .filter(|&child| world.get(child).is_some_and(|c| c.name() == name))
-            .collect();
+        let named = |name: &str| -> Vec<InstanceId> {
+            instance
+                .children()
+                .iter()
+                .copied()
+                .filter(|&child| world.get(child).is_some_and(|c| c.name() == name))
+                .collect()
+        };
+        let mut matches = named(name);
+        // A service's old name, such as `Workspace` for `World`.
+        let holds_services = matches!(
+            instance.class(),
+            ClassName::DataModel | ClassName::StarterPlayer
+        );
+        if matches.is_empty()
+            && holds_services
+            && let Some(now) = renames::service_child(name)
+        {
+            matches = named(now);
+        }
         match matches.as_slice() {
             [one] => at = *one,
             [] => {
@@ -191,7 +205,7 @@ fn script_file(world: &World, file: &str) -> ToolError {
     let error = ToolError::not_found(format!("{} is a script file, not an object", quoted(file)));
     match object {
         Some(id) => error.with_fix(format!(
-            "its object is {} (ID {}); scripts stay in their service, so reach a part from the code (workspace.Block)",
+            "its object is {} (ID {}); scripts stay in their service, so reach a part from the code (world.Block)",
             quoted(&path(world, id)),
             id_text(id)
         )),
@@ -225,10 +239,10 @@ mod tests {
     #[test]
     fn ids_and_paths_name_the_same_object() {
         let (world, house, door) = world_with_a_house();
-        assert_eq!(path(&world, door), "Workspace/House/Door");
+        assert_eq!(path(&world, door), "World/House/Door");
         assert_eq!(path(&world, world.root()), "game");
         assert_eq!(resolve(&world, &id_text(door)), Ok(door));
-        assert_eq!(resolve(&world, "Workspace/House/Door"), Ok(door));
+        assert_eq!(resolve(&world, "World/House/Door"), Ok(door));
         assert_eq!(resolve(&world, "/game/Workspace/House/"), Ok(house));
         assert_eq!(resolve(&world, "game"), Ok(world.root()));
         assert_eq!(
@@ -241,17 +255,15 @@ mod tests {
     fn a_wrong_path_says_what_is_there() {
         let (world, _, _) = world_with_a_house();
         assert_eq!(
-            resolve(&world, "Workspace/Hous/Door")
-                .unwrap_err()
-                .to_string(),
-            "error not_found: Workspace has nothing called \"Hous\"\nfix: did you mean \"Workspace/House\"?"
+            resolve(&world, "World/Hous/Door").unwrap_err().to_string(),
+            "error not_found: World has nothing called \"Hous\"\nfix: did you mean \"World/House\"?"
         );
-        let error = resolve(&world, "Workspace/House/Wall").unwrap_err();
+        let error = resolve(&world, "World/House/Wall").unwrap_err();
         assert_eq!(error.code, Code::Ambiguous);
         assert!(
             error
                 .to_string()
-                .contains("2 objects are at \"Workspace/House/Wall\""),
+                .contains("2 objects are at \"World/House/Wall\""),
             "{error}"
         );
         assert!(error.to_string().contains("Part \"Wall\""), "{error}");
@@ -269,7 +281,7 @@ mod tests {
         assert_eq!(
             error.fix,
             Some(format!(
-                "did you mean \"Workspace/House/Door\" (ID {})?",
+                "did you mean \"World/House/Door\" (ID {})?",
                 id_text(door)
             ))
         );

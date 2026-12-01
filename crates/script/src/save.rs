@@ -327,7 +327,7 @@ impl UserData for LuaSaveService {
         methods.add_method("SetCheckpoint", |lua, _, checkpoint: mlua::Value| {
             let Ok(checkpoint) = LuaInstance::from_lua(checkpoint.clone(), lua) else {
                 return Err(mlua::Error::runtime(format!(
-                    "SetCheckpoint needs a Checkpoint, such as SaveService:SetCheckpoint(workspace.Cave), not a {}",
+                    "SetCheckpoint needs a Checkpoint, such as SaveService:SetCheckpoint(world.Cave), not a {}",
                     type_name(lua, &checkpoint)
                 )));
             };

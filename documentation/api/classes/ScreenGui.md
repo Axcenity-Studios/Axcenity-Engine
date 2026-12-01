@@ -1,5 +1,5 @@
 ---
-description: "The on-screen UI root, usually inside Workspace."
+description: "The on-screen UI root, usually inside the World."
 ---
 
 # ScreenGui
@@ -8,7 +8,7 @@ description: "The on-screen UI root, usually inside Workspace."
 Instance.new("ScreenGui")
 ```
 
-The on-screen UI root, usually inside Workspace.
+The on-screen UI root, usually inside the World.
 
 It also has every member of [Instance](Instance.md).
 

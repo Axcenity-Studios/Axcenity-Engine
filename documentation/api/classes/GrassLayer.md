@@ -84,7 +84,7 @@ GrassLayer.Curvature: number
 GrassLayer.WindResponse: number
 ```
 
-How far it gives in the Workspace's GlobalWind: 1 is grass, 0 stands still. 1 by default.
+How far it gives in the World's GlobalWind: 1 is grass, 0 stands still. 1 by default.
 
 #### RootColor
 

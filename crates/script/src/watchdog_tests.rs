@@ -266,8 +266,8 @@ fn endless_loops_in_handlers_and_tasks_are_stopped_and_reported_once() {
         task.spawn(function() while true do end end)
         print("after spawn")
         task.delay(0.5, function() while true do end end)
-        workspace.Pad.Touched:Connect(function() while true do end end)
-        workspace.Pad.Touched:Connect(function() print("other handler") end)
+        world.Pad.Touched:Connect(function() while true do end end)
+        world.Pad.Touched:Connect(function() print("other handler") end)
         "#,
     );
     let output = lines(&mut runtime);
@@ -340,7 +340,7 @@ fn an_endless_loop_in_a_module_is_stopped() {
         &mut runtime,
         &mut world,
         "scripts/main.server.lua",
-        "print(pcall(require, game.ReplicatedStorage.stuck))",
+        "print(pcall(require, game.SharedStorage.stuck))",
     );
     let output = lines(&mut runtime);
     assert_eq!(output.len(), 1, "{output:?}");

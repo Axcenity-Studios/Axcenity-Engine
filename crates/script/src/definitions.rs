@@ -15,10 +15,14 @@
 //! - [`api_reference`] lists the same declarations, with the same
 //!   descriptions, for the editor's searchable API reference.
 //!
+//! - Old names (`axcenity_core::renames`), such as `workspace` for `world`,
+//!   are declared too, marked `@deprecated`, so old scripts still check;
+//!   they're left out of [`api_reference`].
+//!
 //! luau-lsp calls the format unstable and undocumented; it is Luau's own
 //! definition syntax, as in luau-lsp's own bundled definitions.
 
-use axcenity_core::{ClassName, Value, ValueKind, World};
+use axcenity_core::{ClassName, Value, ValueKind, World, renames};
 
 use crate::sides::{Side, side_only};
 
@@ -41,9 +45,9 @@ pub const DEFINITIONS_PATH: &str = "definitions/axcenity.d.luau";
 /// The command that rewrites the file, shown in its header and in test failures.
 const REGENERATE: &str = "cargo run -p axcenity-script --bin lua-definitions";
 
-/// Children found by name, such as `workspace.Pad`. A child could be of any
+/// Children found by name, such as `world.Pad`. A child could be of any
 /// class, and Luau only lets you use a property every member of a union has,
-/// so a union of every class would flag `workspace.Pad.Color = ...`; `any`
+/// so a union of every class would flag `world.Pad.Color = ...`; `any`
 /// lets it through unchecked. Every Instance class needs its own: Luau
 /// doesn't inherit indexers.
 const CHILD_INDEXER: &str = "\t[string]: any";
@@ -295,6 +299,13 @@ impl Writer {
         );
     }
 
+    /// An old name's declaration, `line`, marked deprecated in favor of
+    /// `new` and left out of the reference.
+    fn deprecated(&mut self, indent: &str, new: &str, line: &str) {
+        self.line(&format!("{indent}--- @deprecated Use `{new}`."));
+        self.line(&format!("{indent}{line}"));
+    }
+
     fn heading(&mut self, title: &str) {
         // Sections already end with a blank line.
         if !self.text.ends_with("\n\n") {
@@ -346,6 +357,9 @@ fn write() -> Writer {
         }
         for method in value_type.methods {
             w.method(method);
+        }
+        if class == "RunService" {
+            old_run_service_members(&mut w, value_type);
         }
         // A data row's columns are the project's, so any name reads.
         if class == "DataRow" {
@@ -428,7 +442,7 @@ fn write() -> Writer {
     }
     w.end();
 
-    // The services, as `game` holds them, so `game.Workspace` autocompletes.
+    // The services, as `game` holds them, so `game.World` autocompletes.
     let world = World::new();
     let services: Vec<ClassName> = world
         .get(world.root())
@@ -455,6 +469,15 @@ fn write() -> Writer {
             for &service in &services {
                 let name = service.as_str();
                 w.member(ApiKind::Property, name, name, class_doc(service));
+            }
+            for &(old, service) in renames::CLASSES {
+                if services.contains(&service) {
+                    let new = service.as_str();
+                    w.deprecated("\t", &format!("game.{new}"), &format!("{old}: {new}"));
+                }
+            }
+            for &(old, new) in renames::SERVICES {
+                w.deprecated("\t", &format!("game.{new}"), &format!("{old}: {new}"));
             }
         }
         for (name, default) in class.default_properties() {
@@ -484,6 +507,15 @@ fn write() -> Writer {
         if let Some(global) = w.reference.last_mut() {
             global.value = ty.to_owned();
         }
+    }
+    for &(old, new) in renames::GLOBALS {
+        let ty = INSTANCE_GLOBALS
+            .iter()
+            .find(|(name, _, _)| *name == new)
+            .map(|&(_, ty, _)| ty)
+            .expect("an old global's new name is declared");
+        w.deprecated("", new, &format!("declare {old}: {ty}"));
+        w.line("");
     }
     w.doc("", ENUM_GLOBAL_DOC);
     w.line("declare Enum: EnumLibrary");
@@ -566,6 +598,20 @@ fn write() -> Writer {
         w.line("");
     }
 
+    // Old class and service names, as types, so `local w: Workspace` still
+    // checks.
+    w.heading("Old names");
+    for &(old, class) in renames::CLASSES {
+        let new = class.as_str();
+        w.deprecated("", new, &format!("export type {old} = {new}"));
+    }
+    for &(old, new) in renames::SERVICES {
+        let declared = VALUE_TYPES.iter().any(|value_type| value_type.class == new);
+        if declared {
+            w.deprecated("", new, &format!("export type {old} = {new}"));
+        }
+    }
+
     // One blank line at the end, not two.
     while w.text.ends_with("\n\n") {
         w.text.pop();
@@ -573,7 +619,26 @@ fn write() -> Writer {
     w
 }
 
-/// How scripts reach a class: `game.Workspace` for a service, or
+/// RunService's old member names (`renames::RUN_SERVICE`), each declared
+/// like the member it's an old name for.
+fn old_run_service_members(w: &mut Writer, run_service: &ValueType) {
+    for &(old, new) in renames::RUN_SERVICE {
+        if let Some(field) = run_service.fields.iter().find(|f| f.name == new) {
+            w.deprecated("\t", new, &format!("{old}: {}", field.ty));
+        } else if let Some(method) = run_service.methods.iter().find(|m| m.name == new) {
+            let params = parameters(method, false).join(", ");
+            let with_self = if params.is_empty() {
+                "self".to_owned()
+            } else {
+                format!("self, {params}")
+            };
+            let line = format!("function {old}({with_self}): {}", method.returns);
+            w.deprecated("\t", new, &line);
+        }
+    }
+}
+
+/// How scripts reach a class: `game.World` for a service, or
 /// `Instance.new("Part")` for one they can make.
 fn class_signature(class: ClassName) -> String {
     match class {

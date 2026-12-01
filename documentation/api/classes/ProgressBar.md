@@ -267,7 +267,7 @@ ProgressBar:Watch(event: Signal, count: number, label: Instance?): ProgressTrack
 Makes the bar fill a step each time `event` fires, full after `count` times, and returns the ProgressTracker counting them: `bar:Watch(remote.OnClientEvent, 5)`. `label` shows how far, as with Track. It stops listening once full.
 
 ```lua
-local coinCollected = game.ReplicatedStorage.CoinCollected
+local coinCollected = game.SharedStorage.CoinCollected
 local tracker = script.Parent.Coins:Watch(coinCollected.OnClientEvent, 10)
 tracker.Completed:Connect(function()
 	print("All coins found!")
