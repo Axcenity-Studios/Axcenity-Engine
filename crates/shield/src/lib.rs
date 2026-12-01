@@ -9,7 +9,8 @@
 //! from its policy and report what they find with [`Shield::report`];
 //! claims a registered rule decides go through [`Shield::check`]. A game
 //! grants a player exceptions to the movement checks with
-//! [`Shield::allow_movement`] and [`Shield::expect_teleport`].
+//! [`Shield::allow_movement`] and [`Shield::expect_teleport`], and lets a
+//! player's balance grow past its rate with [`Shield::allow_gain`].
 //!
 //! Nothing here reads a clock, a socket or the World: the host passes the
 //! time and the facts in, so the same inputs always give the same
@@ -26,7 +27,8 @@ pub mod rules;
 pub mod telemetry;
 
 pub use authority::{
-    Arg, ArgSchema, EVENT_REFUSED, EVENT_TOO_FAST, EventSchema, HIT_REFUSED, HitClaim,
+    Arg, ArgSchema, CURRENCY_OVER_MAX, CURRENCY_TOO_FAST, CurrencyCheck, CurrencyLimits,
+    EVENT_REFUSED, EVENT_TOO_FAST, EventSchema, HIT_REFUSED, HitClaim, ITEM_DUPLICATED,
     MovementAllowance,
 };
 pub use context::{Hosting, Identity, PlayerRef, SessionRef, Transport};
@@ -37,13 +39,16 @@ pub use event::{
 };
 pub use evidence::Evidence;
 pub use policy::{
-    Budget, EnforcementPolicy, EvidencePolicy, FORMAT_VERSION, HitPolicy, MovementPolicy,
-    NetworkPolicy, POLICY_FILE, Policy, PolicyError, Profile, Requirements, RuleSetting, Traffic,
+    Budget, EnforcementPolicy, EvidencePolicy, FORMAT_VERSION, HitPolicy, LedgerPolicy,
+    MovementPolicy, NetworkPolicy, POLICY_FILE, Policy, PolicyError, Profile, Requirements,
+    RuleSetting, Traffic,
 };
 pub use rules::{Claim, Failure, Rule, RuleInput, ShieldError, Verdict};
 pub use telemetry::{EventSink, ThreadSink};
 
-use authority::{Allowances, Cooldowns, History, MOST_ALLOWANCE_SECONDS, MOST_TELEPORT_WAIT};
+use authority::{
+    Allowances, Cooldowns, History, Ledger, MOST_ALLOWANCE_SECONDS, MOST_GAIN, MOST_TELEPORT_WAIT,
+};
 use enforcement::Enforcement;
 use rules::Registry;
 
@@ -53,6 +58,8 @@ pub const RULE_ERROR: &str = "shield.rule-error";
 pub const ALLOW_MOVEMENT: &str = "shield.allow-movement";
 /// The rule an expected teleport is recorded under.
 pub const EXPECT_TELEPORT: &str = "shield.expect-teleport";
+/// The rule a game's currency gain allowance is recorded under.
+pub const ALLOW_GAIN: &str = "shield.allow-gain";
 
 const DAY_MS: u64 = 24 * 60 * 60 * 1000;
 
@@ -81,6 +88,8 @@ pub struct Shield {
     cooldowns: Cooldowns,
     /// Where targets were, for hits (Phase 2b).
     history: History,
+    /// Players' balances and the items held (Phase 2c).
+    ledger: Ledger,
     /// Actions from [`Shield::check`]s, until the host takes them.
     actions: Vec<Action>,
     sink: Option<ThreadSink>,
@@ -222,6 +231,7 @@ impl Shield {
         self.enforcement.forget(connection);
         self.allowances.forget(connection);
         self.cooldowns.forget(connection);
+        self.ledger.forget(connection);
     }
 
     /// Notes where `target` (the host's key for it) is at `game_seconds`,
@@ -379,6 +389,78 @@ impl Shield {
         self.allowances.take_teleport(connection, game_seconds)
     }
 
+    /// Checks `value`, the player on `connection`'s balance in `currency`
+    /// at `game_seconds`, against the policy's `ledger`: the balance to
+    /// keep, and why the one seen was refused, if it was. A currency the
+    /// policy doesn't name is kept as it is. Records nothing itself.
+    pub fn check_currency(
+        &mut self,
+        connection: u32,
+        currency: &str,
+        value: f64,
+        game_seconds: f64,
+    ) -> CurrencyCheck {
+        self.ledger.check_currency(
+            &self.policy.ledger,
+            connection,
+            currency,
+            value,
+            game_seconds,
+        )
+    }
+
+    /// Lets `player`'s balance in `currency` grow by `amount` beyond the
+    /// rate within `seconds` from `at` (a purchase, a reward the game
+    /// gives at once). Recorded as evidence.
+    pub fn allow_gain(
+        &mut self,
+        at: Moment,
+        player: &PlayerRef,
+        currency: &str,
+        amount: f64,
+        seconds: f64,
+    ) -> Result<(), ShieldError> {
+        check_seconds(seconds, MOST_ALLOWANCE_SECONDS)?;
+        if !self.policy.ledger.currencies.contains_key(currency) {
+            return Err(ShieldError::InvalidAllowance(format!(
+                "\"{currency}\" isn't a currency in shield.json's ledger"
+            )));
+        }
+        if !(amount.is_finite() && amount > 0.0 && amount <= MOST_GAIN) {
+            return Err(ShieldError::InvalidAllowance(format!(
+                "a gain is more than 0 and at most {MOST_GAIN}, not {amount}"
+            )));
+        }
+        self.ledger.allow_gain(
+            &self.policy.ledger,
+            player.connection,
+            currency,
+            amount,
+            at.game_seconds,
+            at.game_seconds + seconds,
+        );
+        let note = Finding::new(
+            RuleId::new(ALLOW_GAIN, 1),
+            Category::Economy,
+            Severity::Info,
+            Confidence::Certain,
+            "the game allowed this player a gain beyond the rate",
+        )
+        .with("currency", EvidenceValue::Text(currency.to_owned()))
+        .with("amount", EvidenceValue::Number(amount))
+        .with("seconds", EvidenceValue::Number(seconds));
+        self.record(at, player, note, Outcome::Allowed);
+        Ok(())
+    }
+
+    /// The copies among the items players hold now, each given as its
+    /// instance (the host's key) and its id: their places in `carried`,
+    /// and why. The item held at the last check stays the item. Records
+    /// nothing itself.
+    pub fn check_items(&mut self, carried: &[(u64, &str)]) -> Vec<(usize, Finding)> {
+        self.ledger.check_items(carried)
+    }
+
     pub fn evidence(&self) -> &Evidence {
         &self.evidence
     }
@@ -460,3 +542,6 @@ mod event_tests;
 
 #[cfg(test)]
 mod hit_tests;
+
+#[cfg(test)]
+mod ledger_tests;

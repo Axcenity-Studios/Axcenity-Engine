@@ -1237,7 +1237,7 @@ impl HostIo for PlayHost<'_> {
         );
         session
             .network
-            .send(&session.sim.world, &mut session.sim.scripts);
+            .send(&mut session.sim.world, &mut session.sim.scripts);
         session.forward_network_log(self.output);
     }
 }

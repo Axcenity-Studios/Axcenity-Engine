@@ -231,7 +231,8 @@ impl App {
         self.render_step(seconds);
         self.end_camera(seconds);
         problems.extend(self.sim.assets.take_errors());
-        self.network.send(&self.sim.world, &mut self.sim.scripts);
+        self.network
+            .send(&mut self.sim.world, &mut self.sim.scripts);
         for line in self.sim.scripts.take_output() {
             if !matches!(line.kind, OutputKind::Print) {
                 problems.push(line.text);

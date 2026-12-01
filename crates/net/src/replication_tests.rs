@@ -122,7 +122,7 @@ impl Device {
         self.network
             .receive(&mut self.world, &mut self.scripts, SECONDS);
         self.scripts.step(&mut self.world, SECONDS);
-        self.network.send(&self.world, &mut self.scripts);
+        self.network.send(&mut self.world, &mut self.scripts);
         for line in self.scripts.take_output() {
             self.output.push(match line.kind {
                 OutputKind::Print => line.text.replace('\t', " "),
@@ -138,7 +138,7 @@ impl Device {
             .receive(&mut self.world, &mut self.scripts, SECONDS);
         self.scripts.step(&mut self.world, SECONDS);
         self.scripts.heartbeat(&mut self.world, SECONDS);
-        self.network.send(&self.world, &mut self.scripts);
+        self.network.send(&mut self.world, &mut self.scripts);
         self.output.extend(self.network.take_log());
     }
 
@@ -287,7 +287,7 @@ fn players_join_and_leave_with_player_added_player_removing_user_id_and_display_
     // Player 2 leaves.
     let mut gone = players.remove(1);
     gone.network.disconnect(&mut gone.world, &mut gone.scripts);
-    gone.network.send(&gone.world, &mut gone.scripts);
+    gone.network.send(&mut gone.world, &mut gone.scripts);
     frames(&mut server, &mut players, 5);
     assert!(server.said("removing Player2"), "{:?}", server.output);
     assert!(

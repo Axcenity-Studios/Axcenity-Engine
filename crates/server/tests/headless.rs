@@ -108,7 +108,7 @@ fn the_server_runs_headless_and_a_player_joins_it() {
             network.take_log()
         );
         network.receive(&mut world, &mut scripts, 1.0 / 60.0);
-        network.send(&world, &mut scripts);
+        network.send(&mut world, &mut scripts);
         std::thread::sleep(Duration::from_millis(10));
     }
     // A dedicated server has no player of its own.
@@ -213,7 +213,7 @@ fn the_server_runs_slower_while_nobody_is_connected() {
     while player_line.is_none() {
         assert!(joined.elapsed() < Duration::from_secs(20), "never joined");
         network.receive(&mut world, &mut scripts, 1.0 / 60.0);
-        network.send(&world, &mut scripts);
+        network.send(&mut world, &mut scripts);
         std::thread::sleep(Duration::from_millis(10));
         let text = std::fs::read_to_string(&stats).unwrap_or_default();
         // A whole interval with the player in.

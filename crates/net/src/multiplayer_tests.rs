@@ -61,7 +61,7 @@ fn player_running(link: Client, user_id: f64, client: &str) -> Device {
 }
 
 /// A server and a player for each of `users`, joined one after another.
-fn game(
+pub(crate) fn game(
     server: &str,
     client: &str,
     users: &[f64],
@@ -284,7 +284,7 @@ game.Players.PlayerFlagged:Connect(function(player, reason)
 end)
 "#;
 
-fn saw(device: &Device, text: &str) -> bool {
+pub(crate) fn saw(device: &Device, text: &str) -> bool {
     device.output.iter().any(|line| line.contains(text))
 }
 
@@ -400,7 +400,7 @@ fn a_player_whose_questions_pile_up_is_answered_with_errors_and_flagged() {
 }
 
 /// Axcenity Shield Phase 1: the same spam under a game's `shield.json`.
-fn policy(text: &str) -> axcenity_shield::Policy {
+pub(crate) fn policy(text: &str) -> axcenity_shield::Policy {
     axcenity_shield::Policy::parse(text).unwrap()
 }
 
@@ -487,7 +487,7 @@ end
 "#;
 
 /// The newest Shield event under `rule` on the server.
-fn shield_event(server: &Device, rule: &str) -> Option<axcenity_shield::SecurityEvent> {
+pub(crate) fn shield_event(server: &Device, rule: &str) -> Option<axcenity_shield::SecurityEvent> {
     server
         .network
         .shield()

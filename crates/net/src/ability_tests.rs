@@ -46,7 +46,7 @@ impl Device {
         if !self.network.is_following() {
             axcenity_gameplay::step_health(&mut self.scripts, &mut self.world, SECONDS);
         }
-        self.network.send(&self.world, &mut self.scripts);
+        self.network.send(&mut self.world, &mut self.scripts);
         for line in self.scripts.take_output() {
             if line.kind == OutputKind::Print {
                 self.output.push(line.text);
