@@ -47,7 +47,7 @@ fn order_one(primitive: &mut Primitive) {
     let corners = primitive.positions.len();
     let indices = &primitive.indices;
     let worth_it = indices.len() / 3 >= MIN_TRIANGLES
-        && indices.len() % 3 == 0
+        && indices.len().is_multiple_of(3)
         && !matches!(primitive.material.alpha_mode, AlphaMode::Blend)
         // meshoptimizer asserts every index is a corner.
         && indices.iter().all(|&index| (index as usize) < corners);
