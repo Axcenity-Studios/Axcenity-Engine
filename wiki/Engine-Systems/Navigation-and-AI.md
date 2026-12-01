@@ -6,15 +6,15 @@ implementation: implemented
 crates: [nav]
 source: [crates/nav/src/lib.rs, crates/nav/src/builder.rs, crates/nav/src/shared.rs, crates/nav/src/path.rs, crates/nav/src/agents.rs, crates/nav/src/perception.rs, crates/nav/src/behavior.rs]
 docs: [docs/architecture/navigation.md, crates/nav/CLAUDE.md]
-verified: 2026-11-11
-verified_commit: 19c7179d
+verified: 2026-12-01
+verified_commit: 3292d1d
 tags: [system/nav, ai]
 ---
 
 # Navigation and AI
 
 > [!summary]
-> `nav` builds **one navigation mesh per game** from the ground colliders physics would simulate (anchored parts, welded-to-anchored parts, terrain, colliding foliage), finds paths across it, steps `NavigationAgent`s with local avoidance, gives them sight and hearing of the player character, and runs `.behaviortree.json` behavior trees. The mesh is a grid of column cells (default 1 unit) with slope, headroom and step rules matching the character controllers. Agents and Humanoids' `MoveTo` share it (`SharedNavMesh`), and rebuilds are assembled on a `navmesh build` worker (M13). **Implemented.**
+> `nav` builds **one navigation mesh per game** from the ground colliders physics would simulate (anchored parts, welded-to-anchored parts, terrain, colliding foliage), finds paths across it, steps `NavigationAgent`s with local avoidance, gives them sight and hearing of every player's character, and runs `.behaviortree.json` behavior trees. The mesh is a grid of column cells (default 1 unit) with slope, headroom and step rules matching the character controllers. Agents and Humanoids' `MoveTo` share it (`SharedNavMesh`), and rebuilds are assembled on a `navmesh build` worker (M13). **Implemented.**
 
 ## Architecture
 
@@ -32,7 +32,7 @@ flowchart LR
 
 ## Integration
 
-Frame steps `agents.step` and `agents.sensed` (Input stage); hosts fire `PlayerSensed`. Agents write only their own body and `Destination`, `Status`, `SeesPlayer`, `HearsPlayer`, plus the attributes their tree's **Set Attribute** names. Trees read attributes with **Attribute Is?**, so scripts and trees talk through the agent's attributes; **Inverter**, **Cooldown** and **Repeat** decorate one child (EA05-10).
+Frame steps `agents.step` and `agents.sensed` (Input stage); hosts fire `PlayerSensed(sense, player)` with the Player whose character it is (EA05-02). Agents write only their own body and `Destination`, `Status`, `SeesPlayer`, `HearsPlayer`, plus the attributes their tree's **Set Attribute** names. Trees read attributes with **Attribute Is?**, so scripts and trees talk through the agent's attributes; **Inverter**, **Cooldown** and **Repeat** decorate one child (EA05-10).
 
 ## Dependencies
 
