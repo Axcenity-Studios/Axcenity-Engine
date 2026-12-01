@@ -41,7 +41,7 @@ The UI kit theme it and everything inside it are drawn in: a built-in preset (Ax
 #### Position
 
 ```luau
-Frame.Position: UDim2
+Frame.Position: Span2
 ```
 
 The top-left position relative to the parent, in scale and pixel offsets.
@@ -49,7 +49,7 @@ The top-left position relative to the parent, in scale and pixel offsets.
 #### Size
 
 ```luau
-Frame.Size: UDim2
+Frame.Size: Span2
 ```
 
 The size relative to the parent, in scale and pixel offsets.
@@ -57,7 +57,7 @@ The size relative to the parent, in scale and pixel offsets.
 #### BackgroundColor3
 
 ```luau
-Frame.BackgroundColor3: Color3
+Frame.BackgroundColor3: Color
 ```
 
 The frame's background color.
