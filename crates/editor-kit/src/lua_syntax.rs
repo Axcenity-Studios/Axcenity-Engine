@@ -29,11 +29,12 @@ const KEYWORDS: [&str; 19] = [
 ];
 const LITERALS: [&str; 3] = ["true", "false", "nil"];
 /// The globals a script can use (see `crates/script/src/sandbox.rs` and `api.rs`).
-const BUILTINS: [&str; 34] = [
+const BUILTINS: [&str; 35] = [
     "game",
     "workspace",
     "script",
     "print",
+    "warn",
     "Instance",
     "Vector3",
     "Color3",

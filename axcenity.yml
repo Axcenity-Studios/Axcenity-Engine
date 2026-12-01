@@ -4,6 +4,9 @@
 base: luau
 name: axcenity
 globals:
+  warn:
+    args:
+      - type: "..."
   game:
     any: true
   world:
