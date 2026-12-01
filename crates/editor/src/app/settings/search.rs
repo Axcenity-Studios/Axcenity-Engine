@@ -301,7 +301,7 @@ pub(in crate::app) const SEARCHABLE: &[SearchableSetting] = {
             Viewport,
             "Show streaming",
             &["Streaming diagnostics", "Streaming radius", "Large worlds"],
-            "What streams around the camera, with Workspace streaming on.",
+            "What streams around the camera, with World streaming on.",
         ),
         setting(
             Viewport,
@@ -312,7 +312,7 @@ pub(in crate::app) const SEARCHABLE: &[SearchableSetting] = {
                 "Editor performance",
                 "World partition",
             ],
-            "With Workspace streaming on, leave out what's out of range of the camera while editing, as in Play. What's selected always shows.",
+            "With World streaming on, leave out what's out of range of the camera while editing, as in Play. What's selected always shows.",
         ),
         setting(
             Viewport,
