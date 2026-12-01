@@ -76,7 +76,7 @@ The data-table row it is, as "table:key" (such as "weapons:sword"), for scripts 
 Tool.LagCompensated: boolean
 ```
 
-If true, the server's `world:Raycast` calls in handlers of a RemoteEvent inside this Tool are lag compensated for the Player who fired it, until the handler first waits (see RaycastParams.CompensateFor).
+If true, the server's `world:Raycast` calls in handlers of a NetworkEvent inside this Tool are lag compensated for the Player who fired it, until the handler first waits (see RaycastParams.CompensateFor).
 
 ### Events
 
