@@ -260,11 +260,14 @@ fn rotation_and_transform_turn_the_bone_as_the_target_is_turned() {
     let (at_rest, facing) = head_of(&world, &animators, &rig, part, head);
     assert!(facing.angle_between(Vec3::X) < 0.01, "{facing}");
 
-    // Transform also moves it there, with the bones above it.
+    // Transform also moves it there, with the bones above it: a goal the
+    // neck and upper chest can reach (the default humanoid's stand nearly
+    // straight, so a goal further from the chest than the head is now
+    // can't be reached; +Z here is away from it).
     world
         .set_property(ik, "Type", Value::String("Transform".into()))
         .unwrap();
-    let goal = at_rest + Vec3::new(0.2, -0.1, 0.1);
+    let goal = at_rest + Vec3::new(0.2, -0.1, -0.1);
     world
         .set_property(
             target,
