@@ -111,10 +111,19 @@ impl Move {
                 jump: held(JUMP),
                 crouch: held(CROUCH),
                 run: held(RUN),
-                stick: self.stick.unwrap_or_default(),
+                // A modified device's NaN or huge stick, or yaw, would
+                // go into the server's character (BUG-005).
+                stick: self
+                    .stick
+                    .filter(|stick| stick.iter().all(|n| n.is_finite()))
+                    .map_or([0.0; 2], |[x, y]| [x.clamp(-1.0, 1.0), y.clamp(-1.0, 1.0)]),
                 ..MoveInput::default()
             },
-            yaw: self.yaw,
+            yaw: if self.yaw.is_finite() {
+                self.yaw.rem_euclid(std::f32::consts::TAU)
+            } else {
+                0.0
+            },
             eyes: held(EYES),
             seconds: if self.seconds.is_finite() {
                 self.seconds.clamp(0.0, LONGEST)
@@ -255,7 +264,10 @@ impl Predictor {
 
     /// The server's answer arrived (the newest one counts).
     pub fn heard(&mut self, moved: Moved) {
-        if self.answer.is_none_or(|known| moved.seq > known.seq) {
+        if self
+            .answer
+            .is_none_or(|known| seq_before(known.seq, moved.seq))
+        {
             self.answer = Some(moved);
         }
     }
@@ -401,6 +413,67 @@ impl Predictor {
     }
 }
 
+#[cfg(test)]
+impl Predictor {
+    /// Numbers the next move after `seq` (a device that has played long
+    /// enough to count round, or a modified one that starts anywhere).
+    pub fn number_moves_from(&mut self, seq: u32) {
+        self.next = seq;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn numbered(seq: u32) -> Move {
+        Move {
+            seq,
+            seconds: 0.01,
+            yaw: 0.0,
+            keys: 0,
+            stick: None,
+        }
+    }
+
+    fn waiting(driven: &Driven) -> Vec<u32> {
+        driven.waiting.values().map(|m| m.seq).collect()
+    }
+
+    #[test]
+    fn moves_counting_round_past_u32_max_wait_in_the_order_they_were_made() {
+        let mut driven = Driven::default();
+        let around = [u32::MAX - 1, u32::MAX, 0, 1];
+        driven.receive(vec![
+            numbered(1),
+            numbered(u32::MAX),
+            numbered(0),
+            numbered(u32::MAX - 1),
+        ]);
+        assert_eq!(waiting(&driven), around);
+        // Taken up to MAX: the ones before it are old, the rest still come.
+        driven.waiting.pop_first();
+        driven.last = driven.waiting.pop_first().map(|(at, _)| at);
+        driven.receive(vec![numbered(u32::MAX - 1), numbered(2)]);
+        assert_eq!(waiting(&driven), [0, 1, 2]);
+    }
+
+    #[test]
+    fn a_devices_nan_or_huge_yaw_and_stick_drive_nothing_odd() {
+        let mut odd = numbered(1);
+        odd.yaw = f32::NAN;
+        odd.stick = Some([f32::INFINITY, 0.5]);
+        let drive = odd.drive();
+        assert_eq!(drive.yaw, 0.0);
+        assert_eq!(drive.input.stick, [0.0, 0.0]);
+        odd.yaw = 1.0e9;
+        odd.stick = Some([40.0, -40.0]);
+        let drive = odd.drive();
+        assert!((0.0..std::f32::consts::TAU).contains(&drive.yaw));
+        assert_eq!(drive.input.stick, [1.0, -1.0]);
+    }
+}
+
 /// `a` comes before `b`, counting round when the numbers wrap.
 fn seq_before(a: u32, b: u32) -> bool {
     a != b && b.wrapping_sub(a) < u32::MAX / 2
@@ -420,10 +493,15 @@ fn length(a: Vector3) -> f32 {
 
 /// The server's side for one player: their moves waiting, the last one
 /// taken, and how much time they have to spend.
+///
+/// Moves are numbered with a `u32` that wraps round, so the server counts
+/// on past `u32::MAX` (BUG-005): `waiting` and `last` are by where a move
+/// comes, a `u64` whose low 32 bits are its number.
 #[derive(Default)]
 pub(crate) struct Driven {
-    waiting: BTreeMap<u32, Move>,
-    last: Option<u32>,
+    waiting: BTreeMap<u64, Move>,
+    /// The last move taken, or the one before the first.
+    last: Option<u64>,
     allowance: Option<f64>,
     /// The answer to send this frame.
     answer: Option<Moved>,
@@ -432,11 +510,24 @@ pub(crate) struct Driven {
 impl Driven {
     /// Moves that arrived; old ones (taken already) are dropped.
     pub fn receive(&mut self, moves: Vec<Move>) {
+        if self.last.is_none() {
+            let first = moves
+                .iter()
+                .map(|m| m.seq)
+                .reduce(|a, b| if seq_before(b, a) { b } else { a });
+            // Counted from 2^32, so the one before move 0 is still a
+            // number.
+            self.last = first.map(|first| (1 << 32) + u64::from(first) - 1);
+        }
+        let Some(last) = self.last else {
+            return;
+        };
         for m in moves {
-            if self.last.is_some_and(|last| !seq_before(last, m.seq)) {
+            if !seq_before(last as u32, m.seq) {
                 continue;
             }
-            self.waiting.insert(m.seq, m);
+            let at = last + u64::from(m.seq.wrapping_sub(last as u32));
+            self.waiting.insert(at, m);
         }
         while self.waiting.len() > MOST_WAITING {
             self.waiting.pop_first();
@@ -459,7 +550,7 @@ impl Driven {
         let mut allowance = allowance;
         let mut taken = 0;
         while taken < MOST_PER_FRAME {
-            let Some((&seq, m)) = self.waiting.first_key_value() else {
+            let Some((&at, m)) = self.waiting.first_key_value() else {
                 break;
             };
             let drive = m.drive();
@@ -470,14 +561,14 @@ impl Driven {
             allowance -= cost;
             self.waiting.pop_first();
             controllers.drive(world, assets, id, drive);
-            self.last = Some(seq);
+            self.last = Some(at);
             taken += 1;
         }
         self.allowance = Some(allowance);
         if taken > 0
-            && let (Some(seq), Some(state)) = (self.last, controllers.state(world, id))
+            && let (Some(at), Some(state)) = (self.last, controllers.state(world, id))
         {
-            self.answer = Some(Moved::of(seq, &state));
+            self.answer = Some(Moved::of(at as u32, &state));
         }
     }
 
