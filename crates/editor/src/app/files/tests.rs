@@ -101,7 +101,7 @@ fn scripts_switch_to_blocks_and_can_be_edited_saved_and_reloaded() {
         .find(|script| script.path == path)
         .unwrap()
         .source;
-    assert!(source.contains("workspace.Chime:Play()"));
+    assert!(source.contains("world.Chime:Play()"));
     let play_line = source
         .lines()
         .position(|line| line.contains(":Play()"))
@@ -128,7 +128,7 @@ fn scripts_switch_to_blocks_and_can_be_edited_saved_and_reloaded() {
     switch(&mut app, &path);
     assert_eq!(app.tabs.active_path(), Some(code_path.as_str()));
     let code = fs::read_to_string(folder.join(&code_path)).unwrap();
-    assert!(code.contains("workspace.Chime:Play()"), "{code}");
+    assert!(code.contains("world.Chime:Play()"), "{code}");
     assert!(!folder.join(&path).exists());
     assert!(app.project.as_ref().unwrap().block_scripts.is_empty());
     assert!(!app.unsaved());
