@@ -13,6 +13,7 @@ mod anisotropy;
 mod anti_aliasing;
 mod auto_exposure;
 mod camera_probe;
+mod camera_view;
 mod card_set;
 mod character_models_evidence;
 mod cloth;
@@ -33,6 +34,7 @@ mod frame_parts;
 mod frame_planning;
 mod frames_ahead;
 mod frustum_culling;
+mod gpu_limits;
 mod gpu_particles;
 mod grass;
 mod grid;
@@ -156,6 +158,7 @@ pub(super) fn list_of(items: Vec<DrawItem>) -> DrawList {
             look_at: Vec3::NEG_Z,
             fov_y_degrees: 70.0,
         },
+        view: crate::View::default(),
         sun: Sun {
             direction: Vec3::Y,
             color: [1.0; 3],
@@ -426,11 +429,13 @@ fn see_through_items_come_last_and_farthest_first() {
 }
 
 /// A GPU device for tests, or `None` on machines without one (some CI
-/// runners have no graphics adapter at all).
+/// runners have no graphics adapter at all). It's the smallest GPU the
+/// engine is checked against ([`crate::adapters::small_gpu`]), so tests
+/// draw as a phone's GPU would.
 pub(super) fn test_device() -> Option<(wgpu::Device, wgpu::Queue)> {
     let instance = crate::adapters::instance();
     let adapter = pollster::block_on(crate::adapters::adapter(&instance, None)).ok()?;
-    pollster::block_on(adapter.request_device(&Default::default())).ok()
+    pollster::block_on(adapter.request_device(&crate::adapters::small_gpu())).ok()
 }
 
 /// A GPU device with hardware ray tracing (wgpu's ray queries), or `None`
