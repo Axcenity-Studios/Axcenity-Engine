@@ -34,7 +34,6 @@ pub struct Request {
 /// How a build ended.
 pub struct Finished {
     pub target: ExportTarget,
-    pub destination: PathBuf,
     pub profile_name: String,
     pub result: Result<BuiltGame, String>,
     /// Said about the player that went in, such as one from another engine
@@ -113,7 +112,6 @@ impl BuildJob {
                 Err(TryRecvError::Disconnected) => {
                     return Some(Finished {
                         target: self.target,
-                        destination: self.destination.clone(),
                         profile_name: String::new(),
                         result: Err("the build stopped unexpectedly".to_owned()),
                         player_note: None,
@@ -147,7 +145,6 @@ pub fn run(request: Request, stop: &AtomicBool, progress: &mut dyn FnMut(Progres
     } = request;
     let finish = |result, player_note| Finished {
         target,
-        destination: destination.clone(),
         profile_name: profile_name.clone(),
         result,
         player_note,
