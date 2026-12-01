@@ -46,10 +46,10 @@ Dropdown.Size: Span2
 
 The size relative to the parent, in scale and pixel offsets.
 
-#### BackgroundColor3
+#### BackgroundColor
 
 ```luau
-Dropdown.BackgroundColor3: Color
+Dropdown.BackgroundColor: Color
 ```
 
 The background color behind its parts.
@@ -126,10 +126,10 @@ Dropdown.Placeholder: string
 
 Shown faintly while nothing is chosen.
 
-#### TextColor3
+#### TextColor
 
 ```luau
-Dropdown.TextColor3: Color
+Dropdown.TextColor: Color
 ```
 
 The color of the chosen option's text, unless CSS `color` sets it.
