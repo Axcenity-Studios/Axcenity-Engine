@@ -84,7 +84,7 @@ Health lost for each unit a second a landing is over FallDamageThreshold.
 Health.DisplayName: string
 ```
 
-The name a game shows over the character. Empty is the Model's Name. A Humanoid's DisplayName is this.
+The name a game shows over the character. Empty is the Model's Name. An Avatar's DisplayName is this.
 
 #### HealthDisplayDistance
 
@@ -92,7 +92,7 @@ The name a game shows over the character. Empty is the Model's Name. A Humanoid'
 Health.HealthDisplayDistance: number
 ```
 
-How far away, in units, a game shows the character's health over it; 0 never. A Humanoid's HealthDisplayDistance is this.
+How far away, in units, a game shows the character's health over it; 0 never. An Avatar's HealthDisplayDistance is this.
 
 ### Events
 
@@ -118,7 +118,7 @@ Fires when it takes damage, after HealthChanged. The handler gets how much healt
 Health.Died: Signal
 ```
 
-Fires once when Health reaches 0, after HealthChanged, however many hits landed that frame. Nothing else happens to the Model unless it has a Humanoid: scripts decide what dying does. It can fire again only after a script sets Health above 0.
+Fires once when Health reaches 0, after HealthChanged, however many hits landed that frame. Nothing else happens to the Model unless it has an Avatar: scripts decide what dying does. It can fire again only after a script sets Health above 0.
 
 ### Functions
 

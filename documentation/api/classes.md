@@ -13,28 +13,28 @@ Instance classes: everything that can be in the tree.
 | [World](classes/World.md) | The service that holds the 3D world. |
 | [Players](classes/Players.md) | The service with a Player for everyone in the game. |
 | [Lighting](classes/Lighting.md) | The service for the world's lighting. |
-| [SharedStorage](classes/SharedStorage.md) | The service for things Scripts and LocalScripts share, such as RemoteEvents and ModuleScripts. |
+| [SharedStorage](classes/SharedStorage.md) | The service for things Scripts and ClientScripts share, such as NetworkEvents and ModuleScripts. |
 | [ServerScripts](classes/ServerScripts.md) | The service that holds server scripts (`scripts/*.server.lua`). |
 | [ServerStorage](classes/ServerStorage.md) | The service for things only the server uses, such as Models a Script clones into the World. |
 | [PlayerSetup](classes/PlayerSetup.md) | The service with what each player starts with: PlayerScripts, and the StarterCharacter each character is a copy of. |
-| [PlayerScripts](classes/PlayerScripts.md) | Holds the LocalScripts (`scripts/*.client.lua`), which run on the player's side. |
+| [PlayerScripts](classes/PlayerScripts.md) | Holds the ClientScripts (`scripts/*.client.lua`), which run on the player's side. |
 | [Part](classes/Part.md) | A solid shape in the world. |
 | [MeshPart](classes/MeshPart.md) | A solid 3D model imported from a glTF or FBX file, drawn with the file's own materials (or its SurfaceAppearances'). |
-| [UnionOperation](classes/UnionOperation.md) | Parts combined into one solid by Union or Intersect (Shape ▸ Combine), or by `UnionAsync`, `SubtractAsync` or `IntersectAsync`. |
-| [NegateOperation](classes/NegateOperation.md) | A part made negative by Negate (Shape ▸ Combine): shown pink and see-through, and when it's unioned with other parts it cuts itself out of them, as a doorway out of a wall. |
+| [UnionPart](classes/UnionPart.md) | Parts combined into one solid by Union or Intersect (Shape ▸ Combine), or by `UnionAsync`, `SubtractAsync` or `IntersectAsync`. |
+| [CutterPart](classes/CutterPart.md) | A part made negative by Negate (Shape ▸ Combine): shown pink and see-through, and when it's unioned with other parts it cuts itself out of them, as a doorway out of a wall. |
 | [GroupedParts](classes/GroupedParts.md) | The parts a MeshPart made by Group as Mesh (Shape ▸ Combine) was made of, kept inside it for Ungroup Mesh. |
 | [Seat](classes/Seat.md) | A Part that characters sit on. |
 | [VehicleSeat](classes/VehicleSeat.md) | A Seat that drives the car it's welded into: the body made of every part welded to it, the chassis. |
 | [DamageZone](classes/DamageZone.md) | A Part that hurts: every Health whose Model has a part inside it loses DamagePerSecond a second, with the zone as the source. |
 | [ReverbZone](classes/ReverbZone.md) | A Part the camera walks into: while the camera is inside it, its ReverbType blends onto every spatial Sound over FadeTime seconds, and out again on leaving. |
-| [SpawnLocation](classes/SpawnLocation.md) | A Part characters spawn on: a player's character goes on top of an Enabled SpawnLocation of their team's TeamColor (or a Neutral one when the team has none), chosen at random. |
+| [SpawnPoint](classes/SpawnPoint.md) | A Part characters spawn on: a player's character goes on top of an Enabled SpawnPoint of their team's TeamColor (or a Neutral one when the team has none), chosen at random. |
 | [Script](classes/Script.md) | Lua code that runs on the server, from a `.server.lua` file. |
-| [LocalScript](classes/LocalScript.md) | Lua code that runs on the player's side (input, camera), from a `.client.lua` file. |
+| [ClientScript](classes/ClientScript.md) | Lua code that runs on the player's side (input, camera), from a `.client.lua` file. |
 | [ModuleScript](classes/ModuleScript.md) | Lua code that scripts load with `require`, from a `.module.lua` file. |
-| [RemoteEvent](classes/RemoteEvent.md) | Carries messages between Scripts and LocalScripts. |
-| [RemoteFunction](classes/RemoteFunction.md) | Asks the server and waits for the answer: a LocalScript's `InvokeServer(...)` pauses until the server's `OnServerInvoke` returns, and returns what it returned. |
-| [BindableEvent](classes/BindableEvent.md) | An event scripts on the same side fire for each other: `Fire(...)` fires `Event` with the same values. |
-| [BindableFunction](classes/BindableFunction.md) | A function scripts on the same side call for each other: `Invoke(...)` calls `OnInvoke` and returns what it returns. |
+| [NetworkEvent](classes/NetworkEvent.md) | Carries messages between Scripts and ClientScripts. |
+| [NetworkFunction](classes/NetworkFunction.md) | Asks the server and waits for the answer: a ClientScript's `InvokeServer(...)` pauses until the server's `OnServerInvoke` returns, and returns what it returned. |
+| [ScriptEvent](classes/ScriptEvent.md) | An event scripts on the same side fire for each other: `Fire(...)` fires `Event` with the same values. |
+| [ScriptFunction](classes/ScriptFunction.md) | A function scripts on the same side call for each other: `Invoke(...)` calls `OnInvoke` and returns what it returns. |
 | [Player](classes/Player.md) | Someone playing the game, in Players. |
 | [Model](classes/Model.md) | Groups the parts of one thing, such as a car or a house. |
 | [Folder](classes/Folder.md) | Groups Instances to keep the tree tidy. |
@@ -111,14 +111,14 @@ Instance classes: everything that can be in the tree.
 | [FaceControls](classes/FaceControls.md) | The face of the MeshPart it's in: one number property per standard facial control, 0 to 1 (Blink_Left, Brow_Raise_Left, Mouth_Smile_Left, Jaw_Open …). |
 | [Fracture](classes/Fracture.md) | Breaks the Part or MeshPart it's in into pieces. |
 | [Health](classes/Health.md) | How much a Model can take: Health out of MaxHealth, put in any Model. |
-| [ProximityPrompt](classes/ProximityPrompt.md) | A prompt to do something, under a part or an Attachment. |
-| [ClickDetector](classes/ClickDetector.md) | Makes the part it's in clickable. |
+| [InteractPrompt](classes/InteractPrompt.md) | A prompt to do something, under a part or an Attachment. |
+| [Clickable](classes/Clickable.md) | Makes the part it's in clickable. |
 | [Tool](classes/Tool.md) | Something a character carries: a Model of parts with a Handle. |
 | [Inventory](classes/Inventory.md) | The Tools a character carries, put in the character's Model: up to Capacity Tools as its children, in hotbar order, and Equipped, the one in hand. |
-| [Humanoid](classes/Humanoid.md) | One front for a character, in its Model. |
-| [HumanoidDescription](classes/HumanoidDescription.md) | A character's look as data: its base model, body and face values, what it wears and its material values. |
+| [Avatar](classes/Avatar.md) | One front for a character, in its Model. |
+| [AvatarLook](classes/AvatarLook.md) | A character's look as data: its base model, body and face values, what it wears and its material values. |
 | [Ability](classes/Ability.md) | Something a character can do, in its Model or its Player: a Fireball, a dash, a heal. |
-| [Effect](classes/Effect.md) | A change to the Model it's in: to an attribute, or a Health or Humanoid property. |
+| [Effect](classes/Effect.md) | A change to the Model it's in: to an attribute, or a Health or Avatar property. |
 | [ForceField](classes/ForceField.md) | Keeps the Health of the Model it's in from losing any: TakeDamage, DamageZones and falls do nothing. |
 | [Teams](classes/Teams.md) | The service that holds the Teams players can be on. |
 | [Team](classes/Team.md) | A side players can be on, in Teams. |
