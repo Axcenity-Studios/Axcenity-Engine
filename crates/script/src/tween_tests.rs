@@ -396,3 +396,39 @@ fn udim2_values_add_and_subtract() {
     );
     assert_eq!(output(&mut runtime), ["-0.5, 10, 1, -4\t0, 1, 1, 2"]);
 }
+
+#[test]
+fn a_transform_value_tweens_its_position_and_turns_the_short_way() {
+    let (mut world, _, _) = world_with_block_and_menu();
+    let holder = world.create(ClassName::CFrameValue).unwrap();
+    world.set_name(holder, "Spot").unwrap();
+    world.set_parent(holder, Some(world.workspace())).unwrap();
+    let mut runtime = ScriptRuntime::new();
+    start(
+        &mut runtime,
+        &mut world,
+        r#"
+        local TweenService = game:GetService("TweenService")
+        local info = TweenInfo.new(1, Enum.EasingStyle.Linear)
+        local goal = Transform.new(10, 0, 0) * Transform.Angles(0, math.rad(90), 0)
+        TweenService:Create(world.Spot, info, {Value = goal}):Play()
+        "#,
+    );
+    assert_eq!(output(&mut runtime), Vec::<String>::new());
+
+    run_for(&mut runtime, &mut world, 2, 0.25);
+    let Some(Value::CFrame(half)) = world.get(holder).unwrap().property("Value").cloned() else {
+        panic!("not a Transform");
+    };
+    assert!(close(f64::from(half.position.x), 5.0), "{half:?}");
+    // Half of a quarter turn about Y: an eighth of a turn.
+    let [_, y, _, w] = half.rotation;
+    let angle = 2.0 * f64::from(y).atan2(f64::from(w));
+    assert!(close(angle.to_degrees(), 45.0), "{half:?}");
+
+    run_for(&mut runtime, &mut world, 2, 0.25);
+    let Some(Value::CFrame(end)) = world.get(holder).unwrap().property("Value").cloned() else {
+        panic!("not a Transform");
+    };
+    assert!(close(f64::from(end.position.x), 10.0), "{end:?}");
+}
