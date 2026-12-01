@@ -13,7 +13,9 @@
 //!
 //! The connection starts with one line each way: the relay sends
 //! `{"token", "profile", "mode", "allow_import"}`, the editor answers
-//! `ok` or `no <why>`. Then it's MCP, served by `rmcp` on the
+//! `ok` or `no <why>`. The mode and import folders are only asked for:
+//! the editor's settings decide the most a client gets ([`AiConnections`]),
+//! since anything that can read the endpoint file can say anything. Then it's MCP, served by `rmcp` on the
 //! connection's own thread. Calls come to the editor's main thread as
 //! jobs, run between frames within [`BUDGET`] ([`Live::drain`]); a job
 //! wakes an idle window. A long call (`game_run`) holds the window while
@@ -121,6 +123,10 @@ pub(crate) struct ClientInfo {
 struct Client {
     jobs: mpsc::Receiver<Job>,
     session: Session,
+    /// The mode and import folders it asked for; it gets what the
+    /// editor's settings allow of them ([`Limits::apply`]).
+    asked_mode: Mode,
+    asked_folders: Vec<PathBuf>,
     profile: Profile,
     stream: TcpStream,
     /// Its connection ended.
@@ -169,7 +175,7 @@ impl Live {
     pub(crate) fn start(folder: &Path, waker: Waker) -> std::io::Result<Live> {
         let listener = TcpListener::bind(("127.0.0.1", 0))?;
         let port = listener.local_addr()?.port();
-        let token = new_token();
+        let token = new_token()?;
         write_endpoint(folder, port, &token)?;
         let stop = Arc::new(AtomicBool::new(false));
         let incoming = Arc::new(Mutex::new(Vec::new()));
@@ -201,6 +207,12 @@ impl Live {
         self.port
     }
 
+    /// The folders client `index` may import from now (tests).
+    #[cfg(test)]
+    pub(super) fn import_folders(&self, index: usize) -> Vec<PathBuf> {
+        self.clients[index].session.import_folders.clone()
+    }
+
     pub(crate) fn clients(&self) -> Vec<ClientInfo> {
         self.clients
             .iter()
@@ -227,8 +239,7 @@ impl Live {
                 self.changes = ChangeLog::default();
             }
             self.last_me += 1;
-            let mut session = Session::new(incoming.hello.mode, self.last_me);
-            session.import_folders = incoming.hello.import_folders;
+            let mut session = Session::new(Mode::Read, self.last_me);
             session.off_thread = true;
             #[cfg(test)]
             if let Some(prepare) = &self.prepare {
@@ -237,6 +248,8 @@ impl Live {
             self.clients.push(Client {
                 jobs: incoming.jobs,
                 session,
+                asked_mode: incoming.hello.mode,
+                asked_folders: incoming.hello.import_folders,
                 profile: incoming.hello.profile,
                 stream: incoming.stream,
                 gone: false,
@@ -244,6 +257,11 @@ impl Live {
         }
         if self.clients.is_empty() {
             return false;
+        }
+        // The settings may have changed since the last frame.
+        let limits = Limits::of(&app.ai);
+        for client in &mut self.clients {
+            limits.apply(client);
         }
         // What the user did since the last frame.
         self.changes.take(&mut app.world, None);
@@ -466,34 +484,35 @@ fn read_line(stream: &mut TcpStream) -> std::io::Result<String> {
     Ok(String::from_utf8_lossy(&bytes).trim().to_owned())
 }
 
-/// A token nobody else can guess: 128 bits from the standard library's
-/// randomly seeded hasher (the editor has no other random source), mixed
-/// with the time and process.
-fn new_token() -> String {
-    use std::hash::{BuildHasher, Hasher};
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |time| time.as_nanos());
-    (0..2u64)
-        .map(|round| {
-            let mut hasher = std::collections::hash_map::RandomState::new().build_hasher();
-            hasher.write_u64(round);
-            hasher.write_u128(nanos);
-            hasher.write_u32(std::process::id());
-            format!("{:016x}", hasher.finish())
-        })
-        .collect()
+/// A token nobody else can guess: 128 bits from the operating system's
+/// secure random numbers (REM-P0-09).
+pub(super) fn new_token() -> std::io::Result<String> {
+    use ring::rand::SecureRandom;
+    let mut bytes = [0u8; 16];
+    ring::rand::SystemRandom::new()
+        .fill(&mut bytes)
+        .map_err(|_| std::io::Error::other("no secure random numbers for the token"))?;
+    Ok(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
 }
 
-/// Writes the endpoint file whole (a reader never sees half of it).
+/// Writes the endpoint file whole (a reader never sees half of it), and
+/// on Unix readable only by this user, since its token lets a program in.
 fn write_endpoint(folder: &Path, port: u16, token: &str) -> std::io::Result<()> {
+    use std::io::Write as _;
     let path = folder.join(ENDPOINT_FILE);
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
     let text = json!({"port": port, "token": token, "pid": std::process::id()}).to_string();
     let partial = path.with_extension("json.partial");
-    std::fs::write(&partial, text)?;
+    let _ = std::fs::remove_file(&partial);
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    let mut file = options.open(&partial)?;
+    file.write_all(text.as_bytes())?;
+    drop(file);
     std::fs::rename(&partial, &path)
 }
 
@@ -598,11 +617,52 @@ impl Drop for HeadlessMark {
     }
 }
 
+/// What the editor lets AI clients do, from its settings.
+struct Limits {
+    most: Mode,
+    imports: bool,
+}
+
+impl Limits {
+    fn of(ai: &AiConnections) -> Limits {
+        Limits {
+            most: ai.most_mode,
+            imports: ai.allow_imports,
+        }
+    }
+
+    /// Gives `client` the mode it asked for, but no more than the editor
+    /// allows, and its import folders only if the editor allows imports.
+    fn apply(&self, client: &mut Client) {
+        client.session.mode = least(client.asked_mode, self.most);
+        let folders: &[PathBuf] = if self.imports {
+            &client.asked_folders
+        } else {
+            &[]
+        };
+        if client.session.import_folders != folders {
+            client.session.import_folders = folders.to_vec();
+        }
+    }
+}
+
+/// The lesser of two modes: read, then edit, then full.
+pub(super) fn least(a: Mode, b: Mode) -> Mode {
+    let rank = |mode: Mode| Mode::ALL.iter().position(|&m| m == mode).unwrap_or(0);
+    if rank(a) <= rank(b) { a } else { b }
+}
+
 /// The editor's side: Settings > AI connections, and the [`Live`] it runs.
-#[derive(Default)]
 pub(crate) struct AiConnections {
     /// Settings > AI connections (saved between runs; off at first).
     pub allowed: bool,
+    /// The most a client may do, whatever mode it asks for (saved; `edit`
+    /// at first, so destructive calls ask first unless the user chose
+    /// `full` here).
+    pub most_mode: Mode,
+    /// Whether a client's `--allow-import` folders are used (saved; off at
+    /// first): they let it copy files from outside the project.
+    pub allow_imports: bool,
     pub live: Option<Live>,
     /// The project folder last started for (or failed to start for), so a
     /// failure isn't retried every frame.
@@ -611,6 +671,20 @@ pub(crate) struct AiConnections {
     pub error: Option<String>,
     /// The project folder last looked at for a server without a window.
     warned: Option<PathBuf>,
+}
+
+impl Default for AiConnections {
+    fn default() -> Self {
+        AiConnections {
+            allowed: false,
+            most_mode: Mode::Edit,
+            allow_imports: false,
+            live: None,
+            tried: None,
+            error: None,
+            warned: None,
+        }
+    }
 }
 
 impl EditorApp {
@@ -707,6 +781,32 @@ impl EditorApp {
             "Clients started with axcenity-editor --mcp work in this window: you see what they \
              change, and each call is a step in Undo. Only programs on this computer that can \
              read the project's files can connect.",
+        );
+        ui.add_space(4.0);
+        ui.horizontal_wrapped(|ui| {
+            ui.label("The most a client may do");
+            widgets::segmented(
+                ui,
+                &mut self.ai.most_mode,
+                &[
+                    (Mode::Read, None, "Read"),
+                    (Mode::Edit, None, "Edit"),
+                    (Mode::Full, None, "Full"),
+                ],
+            );
+        })
+        .response
+        .on_hover_text(
+            "A client asks for a mode (--mode); it gets no more than this. Edit asks before \
+             anything destructive; Full doesn't.",
+        );
+        ui.checkbox(
+            &mut self.ai.allow_imports,
+            "Let clients import from the folders they name (--allow-import)",
+        )
+        .on_hover_text(
+            "Off: clients can't copy files from outside the project into it, whatever folders \
+             they were started with.",
         );
         ui.add_space(4.0);
         match (&self.ai.live, &self.ai.error, &self.project) {
