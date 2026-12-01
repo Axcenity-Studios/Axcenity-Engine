@@ -7,8 +7,8 @@ use crate::{ParticleEmitter, ParticleLook, SpawnShape};
 
 const SIZE: u32 = 64;
 
-/// An emitter of still particles born in a cube `spread_out` studs across
-/// at `at`, red, 1 stud across, living 10 seconds.
+/// An emitter of still particles born in a cube `spread_out` units across
+/// at `at`, red, 1 unit across, living 10 seconds.
 fn emitter(at: Vec3, spread_out: f32, births: u32, capacity: u32) -> ParticleEmitter {
     ParticleEmitter {
         key: 7,
@@ -233,7 +233,7 @@ fn particles_move_once_per_step_and_drawing_a_step_again_moves_nothing() {
     // Born at x = -3.
     assert!(red_at(&mut renderer, &list, -3.0));
     assert!(!red_at(&mut renderer, &list, 0.0));
-    // A third of a second later, at 10 studs a second: x = 0.
+    // A third of a second later, at 10 units a second: x = 0.
     moving.step = 2;
     moving.born = 20;
     moving.births = 0;
@@ -367,7 +367,7 @@ fn gpu_particles_are_born_in_their_spawn_shape() {
     };
     let at = Vec3::new(0.0, 0.0, -10.0);
     let mut rim = emitter(at, 0.0, 3000, 4096);
-    // A disc 5 studs across, turned to face the camera.
+    // A disc 5 units across, turned to face the camera.
     rim.spawn = Mat4::from_scale_rotation_translation(
         Vec3::splat(5.0),
         glam::Quat::from_rotation_x(std::f32::consts::FRAC_PI_2),
@@ -418,7 +418,7 @@ fn gpu_particles_move_at_their_speed_curve() {
         &list,
         Vec3::new(-3.0, 0.0, -8.0)
     )));
-    // A third of a second at half of 10 studs a second: x = -1.5, not 0.
+    // A third of a second at half of 10 units a second: x = -1.5, not 0.
     moving.step = 2;
     moving.born = 20;
     moving.births = 0;
@@ -451,7 +451,7 @@ fn gpu_particles_head_inward_and_inherit_velocity() {
     };
     let at = Vec3::new(0.0, 0.0, -10.0);
     let mut inward = emitter(at, 0.0, 2000, 4096);
-    // A disc 5 studs across, turned to face the camera.
+    // A disc 5 units across, turned to face the camera.
     inward.spawn = Mat4::from_scale_rotation_translation(
         Vec3::splat(5.0),
         glam::Quat::from_rotation_x(std::f32::consts::FRAC_PI_2),
@@ -469,7 +469,7 @@ fn gpu_particles_head_inward_and_inherit_velocity() {
     let red = |pixel: [u8; 4]| pixel[0] > 100;
     assert!(!red(pixel_at(&mut renderer, &list, at)), "a ring");
     assert!(red(pixel_at(&mut renderer, &list, at + Vec3::X * 2.5)));
-    // A third of a second later, at 2.5 studs in that time: in the middle.
+    // A third of a second later, at 2.5 units in that time: in the middle.
     inward.step = 2;
     inward.born = 2000;
     inward.births = 0;
@@ -478,7 +478,7 @@ fn gpu_particles_head_inward_and_inherit_velocity() {
     assert!(red(pixel_at(&mut renderer, &list, at)), "met in the middle");
     assert!(!red(pixel_at(&mut renderer, &list, at + Vec3::X * 2.5)));
 
-    // Still, but given 10 studs a second along X by the emitter.
+    // Still, but given 10 units a second along X by the emitter.
     let mut carried = emitter(Vec3::new(-3.0, 0.0, -8.0), 0.0, 20, 1024);
     carried.key = 9;
     carried.inherit = Vec3::new(10.0, 0.0, 0.0);
@@ -686,7 +686,7 @@ fn colliding_gpu_particles_land_on_the_wall_in_front_of_them() {
         let mut particles = thrown(collision);
         list.particle_emitters = vec![particles.clone()];
         assert!(red(pixel_at(&mut renderer, &list, start)), "born");
-        // Two steps of 0.3 seconds: 3 studs short of the wall, then 2
+        // Two steps of 0.3 seconds: 3 units short of the wall, then 2
         // past its face.
         for step in 2..=4 {
             particles.step = step;

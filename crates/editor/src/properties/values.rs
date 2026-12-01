@@ -130,7 +130,7 @@ pub(super) fn value_edit(ui: &mut egui::Ui, name: &str, value: Value) -> Option<
             .add(
                 egui::Slider::new(&mut number, 0.0..=2.0)
                     .clamping(egui::SliderClamping::Always)
-                    .suffix(" studs"),
+                    .suffix(" units"),
             )
             .changed()
             .then_some(Value::Number(number)),
@@ -381,7 +381,7 @@ pub(super) fn physical_control(
             "Density ",
             PhysicalProperties::MIN_DENSITY,
             100.0,
-            "Mass per cubic stud.",
+            "Mass per cubic unit.",
         ),
         ("Friction ", 0.0, 2.0, "0 slides like ice; 2 grips."),
         (

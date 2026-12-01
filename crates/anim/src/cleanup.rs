@@ -17,7 +17,7 @@ use crate::property_clip::{
 use crate::retarget::HumanoidMap;
 
 /// How far a dropped key may be from what the keys around it make: `value`
-/// in the property's own units (studs, colour channels, a bone's
+/// in the property's own units (units, colour channels, a bone's
 /// translation and scale), `angle` in degrees for turns (Orientation and a
 /// bone's rotation).
 #[derive(Clone, Copy, Debug, PartialEq)]

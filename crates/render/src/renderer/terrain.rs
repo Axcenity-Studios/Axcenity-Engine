@@ -42,7 +42,7 @@ const KEEP_TERRAIN_GROUPS: u64 = 60;
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, Pod, Zeroable)]
 struct TerrainLayerRaw {
-    /// Linear tint, and studs per copy of the textures.
+    /// Linear tint, and units per copy of the textures.
     tint_tile: [f32; 4],
     /// Metalness, roughness, normal strength (0: none), green's sign.
     surface: [f32; 4],
@@ -61,7 +61,7 @@ struct TerrainUniform {
     layers: [TerrainLayerRaw; TERRAIN_LAYERS],
     /// Layer count, view, and the world Y of heights 0 and 1.
     info: [f32; 4],
-    /// The grid's corner (world X, Z) and the studs between samples.
+    /// The grid's corner (world X, Z) and the units between samples.
     grid: [f32; 4],
 }
 

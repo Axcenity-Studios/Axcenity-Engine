@@ -243,7 +243,7 @@ fn moving_a_spline_point_makes_the_scatter_again_and_the_same_seed_gives_the_sam
     let mut generators = Generators::default();
     assert!(generators.update(&mut world, &assets).is_empty());
     let first = placements(&world, scatter);
-    // Every 8 studs round a loop about 240 long; both models used.
+    // Every 8 units round a loop about 240 long; both models used.
     assert!(first.len() >= 25, "{}", first.len());
     assert!(first.iter().any(|p| p.0.ends_with("tree.glb")));
     assert!(first.iter().any(|p| p.0.ends_with("rock.glb")));
@@ -325,14 +325,14 @@ fn a_scatter_fills_a_closed_spline_and_leaves_out_steep_ground() {
     );
     Generators::default().update(&mut world, &assets);
     let placed = placements(&world, scatter);
-    // 3600 square studs at 1 per 100, less those over the ramp.
+    // 3600 square units at 1 per 100, less those over the ramp.
     assert!(placed.len() > 20 && placed.len() < 36, "{}", placed.len());
     for (_, position, orientation, size) in &placed {
         assert!(
             position.x.abs() < 30.0 && position.z.abs() < 30.0,
             "{position:?}"
         );
-        // The ramp reaches 6.5 studs either side of the middle: nothing on it.
+        // The ramp reaches 6.5 units either side of the middle: nothing on it.
         assert!(position.x.abs() > 6.0, "{position:?} is on the ramp");
         // Upright on the flat ground.
         assert!(
@@ -378,7 +378,7 @@ fn flatten_along_levels_a_road_wide_strip_to_the_curve() {
     assert!(set_count > 500, "{set_count}");
     world.set_terrain(terrain, Arc::new(data));
     let data = world.terrain(terrain).unwrap();
-    // On the curve and 5 studs to its side, the ground is at its height.
+    // On the curve and 5 units to its side, the ground is at its height.
     for d in [10.0, curve.length() / 2.0, curve.length() - 10.0] {
         let (point, right, _, _) = frame(&curve, d);
         for side in [-5.0, 0.0, 5.0] {

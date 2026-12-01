@@ -18,7 +18,7 @@ use crate::cframe::{from_vec3, to_vec3};
 use crate::input::PromptInput;
 use crate::prompt::{Fired, Viewer};
 
-/// How far the mouse's ray looks, in studs: as far as `Mouse.Target`.
+/// How far the mouse's ray looks, in units: as far as `Mouse.Target`.
 const REACH: f32 = 1000.0;
 
 /// What the mouse points at and presses, kept between frames.

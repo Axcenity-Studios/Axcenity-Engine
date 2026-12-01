@@ -548,7 +548,7 @@ mod tests {
         assert!(parse(&["--dev"]).unwrap().dev);
     }
 
-    /// A one-triangle glTF `width` studs wide at `assets/models/tri.gltf`.
+    /// A one-triangle glTF `width` units wide at `assets/models/tri.gltf`.
     fn write_triangle(folder: &Path, width: f32) {
         let corners: [f32; 9] = [0.0, 0.0, 0.0, width, 0.0, 0.0, 0.0, 1.0, 0.0];
         let bytes: Vec<u8> = corners.iter().flat_map(|c| c.to_le_bytes()).collect();

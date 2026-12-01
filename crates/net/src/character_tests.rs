@@ -263,7 +263,7 @@ fn with_150_ms_of_latency_a_players_own_character_moves_at_once_and_others_see_i
     for pair in distances.windows(2) {
         let step = pair[1] - pair[0];
         assert!(step >= -1e-3, "never back: {distances:?}");
-        // WalkSpeed 16: about 0.27 studs a frame.
+        // WalkSpeed 16: about 0.27 units a frame.
         assert!(step < 0.45, "no jumps ({step}): {distances:?}");
     }
     assert!(
@@ -293,7 +293,7 @@ fn a_modified_client_that_moves_at_twice_walk_speed_is_pulled_back_by_the_server
                 .is_some_and(|i| i.class().is_base_part())
         })
         .collect();
-    // The modified client: its character goes 32 studs a second toward -Z,
+    // The modified client: its character goes 32 units a second toward -Z,
     // twice its WalkSpeed, without Run.
     let step = (32.0 * SECONDS) as f32;
     let mut pulled_back = false;
@@ -319,11 +319,11 @@ fn a_modified_client_that_moves_at_twice_walk_speed_is_pulled_back_by_the_server
     }
     let server_at = server.character_at(me).unwrap();
     let went = f64::from(start.z - server_at.z);
-    // It tried 64 studs. The server allows two seconds at WalkSpeed, with
+    // It tried 64 units. The server allows two seconds at WalkSpeed, with
     // the leeway for late packets: 15% faster, and a quarter second saved.
     assert!(
         went < 16.0 * 1.15 * 2.25 + 3.0,
-        "the server let it go {went} studs"
+        "the server let it go {went} units"
     );
     assert!(
         pulled_back,
@@ -424,8 +424,8 @@ fn a_car_owned_by_one_player_steers_at_once_for_them_and_the_others_see_it_drive
 }
 
 /// A floor, and the SpawnLocation players spawn on as a lift: a
-/// SplineFollower, off to start with, carries it 40 studs toward -Z and up
-/// 4, and back, at 30 studs a second, nearly twice a character's WalkSpeed
+/// SplineFollower, off to start with, carries it 40 units toward -Z and up
+/// 4, and back, at 30 units a second, nearly twice a character's WalkSpeed
 /// (Phase 73).
 fn lift_arena() -> World {
     let mut world = World::new();
@@ -512,7 +512,7 @@ fn a_ping_pong_lift_carries_a_joined_players_character_smoothly_without_correcti
         .world
         .set_property(follower, "Enabled", Value::Bool(true))
         .unwrap();
-    // There and back is about 81 studs: under three seconds at 30 a second.
+    // There and back is about 81 units: under three seconds at 30 a second.
     let mut last = players[0].character_at(player).expect("they spawned");
     let mut lowest: f32 = f32::INFINITY;
     let mut highest: f32 = f32::NEG_INFINITY;
@@ -557,7 +557,7 @@ fn a_ping_pong_lift_carries_a_joined_players_character_smoothly_without_correcti
     );
 }
 
-/// A floor with one 12-stud SpawnLocation in the middle.
+/// A floor with one 12-unit SpawnLocation in the middle.
 pub(crate) fn spawn_arena() -> World {
     let mut world = World::new();
     for (class, name, position, size) in [
@@ -607,7 +607,7 @@ fn players_who_spawn_on_one_spawn_location_stand_apart_and_are_never_moved_back(
     for (i, a) in places.iter().enumerate() {
         for b in &places[i + 1..] {
             let apart = (a.x - b.x).hypot(a.z - b.z);
-            assert!(apart >= 2.9, "{a:?} and {b:?} are {apart} studs apart");
+            assert!(apart >= 2.9, "{a:?} and {b:?} are {apart} units apart");
         }
         assert!(
             a.x.abs() <= 6.0 && a.z.abs() <= 6.0,
@@ -619,7 +619,7 @@ fn players_who_spawn_on_one_spawn_location_stand_apart_and_are_never_moved_back(
     }
 }
 
-/// Only a 12-stud SpawnLocation, with nothing around it to stand on.
+/// Only a 12-unit SpawnLocation, with nothing around it to stand on.
 fn ledge() -> World {
     let mut world = spawn_arena();
     let floor = world.find_first_child(world.workspace(), "Floor").unwrap();

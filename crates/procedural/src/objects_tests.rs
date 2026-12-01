@@ -16,8 +16,8 @@ fn set(world: &mut World, id: InstanceId, name: &str, value: Value) {
     world.set_property(id, name, value).unwrap();
 }
 
-/// A 256-stud terrain round the origin (129 samples, 2 studs apart, a
-/// 100-stud height range) with these heights in studs, by world X and Z.
+/// A 256-unit terrain round the origin (129 samples, 2 units apart, a
+/// 100-unit height range) with these heights in units, by world X and Z.
 fn terrain(world: &mut World, height: impl Fn(f32, f32) -> f32) -> InstanceId {
     let workspace = world.workspace();
     let terrain = world.create(ClassName::Terrain).unwrap();
@@ -119,7 +119,7 @@ fn nothing_generated_stands_inside_an_anchored_part_and_moving_it_remakes_only_n
             .filter(|&p| obstacle.distance_from_above(p) <= margin)
             .count()
     };
-    // None under the house or within its 1-stud margin; plenty under the
+    // None under the house or within its 1-unit margin; plenty under the
     // platform, which is far above the ground.
     assert_eq!(inside(&world, house, 0.9), 0);
     assert!(
@@ -148,7 +148,7 @@ fn nothing_generated_stands_inside_an_anchored_part_and_moving_it_remakes_only_n
 #[test]
 fn rules_lean_what_they_place_with_the_slope_and_sink_it() {
     let mut world = World::new();
-    // Ground rising one stud in two along X: about 27 degrees.
+    // Ground rising one unit in two along X: about 27 degrees.
     let land = terrain(&mut world, |x, _| 50.0 + x / 2.0);
     let rule = trees(&mut world, land);
     set(&mut world, rule, "MaxSlope", Value::Number(60.0));

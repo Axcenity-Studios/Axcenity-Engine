@@ -60,7 +60,7 @@ The color it's drawn in while Visible.
 RodConstraint.BreakForce: number
 ```
 
-How much force (mass times studs a second squared: a 1×1×1 plastic block weighs 196.2) holds it together before it breaks, turns off and fires Broken. 0 (the default) never breaks. A weld with a BreakForce or BreakTorque holds its parts as two bodies joined by a joint, so its parts aren't one assembly.
+How much force (mass times units a second squared: a 1×1×1 plastic block weighs 196.2) holds it together before it breaks, turns off and fires Broken. 0 (the default) never breaks. A weld with a BreakForce or BreakTorque holds its parts as two bodies joined by a joint, so its parts aren't one assembly.
 
 #### BreakTorque
 
@@ -76,7 +76,7 @@ How much torque holds it together before it breaks, turns off and fires Broken; 
 RodConstraint.Length: number
 ```
 
-How far apart the attachments are held, in studs.
+How far apart the attachments are held, in units.
 
 #### Thickness
 
@@ -84,7 +84,7 @@ How far apart the attachments are held, in studs.
 RodConstraint.Thickness: number
 ```
 
-How thick it's drawn while Visible, in studs.
+How thick it's drawn while Visible, in units.
 
 #### CurrentLength
 
@@ -92,7 +92,7 @@ How thick it's drawn while Visible, in studs.
 RodConstraint.CurrentLength: number
 ```
 
-How far apart the attachments are now, in studs (read-only).
+How far apart the attachments are now, in units (read-only).
 
 ### Events
 

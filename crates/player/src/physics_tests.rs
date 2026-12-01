@@ -58,11 +58,11 @@ const BEFORE_PHASE_34: [(&str, Vector3); 7] = [
     ),
 ];
 
-/// How far (studs, on any axis) a part may be from [`BEFORE_PHASE_34`].
+/// How far (units, on any axis) a part may be from [`BEFORE_PHASE_34`].
 /// Rapier isn't bit-for-bit the same on every CPU: the positions were
 /// recorded on another computer, and a Mac running that same pre-Phase 34
 /// engine puts the Target 0.002 away. Without the upgrade the parts end
-/// 0.29 (MetalSlider) to 9.5 (Target) studs away, so this still catches it.
+/// 0.29 (MetalSlider) to 9.5 (Target) units away, so this still catches it.
 const BEFORE_PHASE_34_TOLERANCE: f32 = 0.01;
 
 #[test]
@@ -171,7 +171,7 @@ fn hello_joints_door_servo_motor_spring_and_winch_work() {
     assert!((y("Lift") - 7.75).abs() < 0.05, "{}", y("Lift"));
     assert!((position_of(&world, "Bit").x - 60.0).abs() < 0.05);
     assert!((spin_of(&world, "Bit").x - 3.0).abs() < 0.1);
-    // The pendulums hang from their pins, 6 and 2.5 studs out.
+    // The pendulums hang from their pins, 6 and 2.5 units out.
     let weight = position_of(&world, "Weight");
     let from_pin =
         ((weight.x - 20.0).powi(2) + (weight.y - 14.0).powi(2) + weight.z.powi(2)).sqrt();
@@ -199,7 +199,7 @@ fn hello_movers_balloon_hovers_followers_chase_and_the_drone_stays_level() {
     // The balloon hovers where it started.
     let balloon = position_of(&world, "Balloon");
     assert!((balloon.y - 6.0).abs() < 0.01, "{balloon:?}");
-    // The drone flew out 3 seconds at 6 studs a second and is coming back,
+    // The drone flew out 3 seconds at 6 units a second and is coming back,
     // at its height.
     let drone = position_of(&world, "Drone");
     assert!((drone.x - (6.0 + 18.0 - 9.0)).abs() < 0.2, "{drone:?}");

@@ -1,5 +1,5 @@
--- A LocalScript. The grey Guard's NavigationAgent sees 30 studs, 90°
--- across the way it faces (toward you, past the wall), and hears 25 studs,
+-- A LocalScript. The grey Guard's NavigationAgent sees 30 units, 90°
+-- across the way it faces (toward you, past the wall), and hears 25 units,
 -- through walls. You start hidden behind the wall. Walk out to the side
 -- with A or D and it sees you; press F to whistle and it hears you, even
 -- from behind the wall. listen.client.blocks.json hears the whistle from

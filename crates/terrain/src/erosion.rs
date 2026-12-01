@@ -20,9 +20,9 @@ use crate::noise::Rng;
 /// The grid's spacing and height range, so erosion works in real proportions.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Scale {
-    /// Studs between samples along X and Z.
+    /// Units between samples along X and Z.
     pub cell: Vec2,
-    /// Studs from height 0 to height 1.
+    /// Units from height 0 to height 1.
     pub height: f32,
 }
 
@@ -331,7 +331,7 @@ pub fn thermal(
 mod tests {
     use super::*;
 
-    /// A cone 40 studs high in a 64 × 64-stud square, with 1-stud cells.
+    /// A cone 40 units high in a 64 × 64-unit square, with 1-unit cells.
     fn cone() -> (Vec<f32>, (usize, usize), Scale) {
         let size = 65;
         let heights = (0..size * size)

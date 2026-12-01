@@ -238,7 +238,7 @@ fn a_new_baseplate_projects_player_is_the_default_humanoid_and_walks_animated() 
         .unwrap();
     let body = game.world.find_first_child(character, "Body").unwrap();
     let start = game.vector(root, "Position");
-    // On the template's spawn pad, one stud above the baseplate.
+    // On the template's spawn pad, one unit above the baseplate.
     assert!(
         start.y > 3.0 && start.y < 4.0,
         "standing on the spawn pad: {start:?}"
@@ -338,7 +338,7 @@ fn a_part_inside_the_body_follows_its_pose_and_place() {
     let hair_size = game.vector(hair, "Size");
     assert!(
         hair_size.y > 0.2 && hair_size.y < 2.5,
-        "hair is a small part of a 5-stud body: {hair_size:?}"
+        "hair is a small part of a 5-unit body: {hair_size:?}"
     );
     // The head bone is in the same place in the world in both, posed.
     let bone_at = |game: &Game, part: InstanceId, mesh: &str| {
@@ -433,7 +433,7 @@ fn the_default_characters_sockets_follow_their_bones_and_carry_accessories() {
     game.frames(10, MoveInput::default());
     let character = game.character();
     let body = game.world.find_first_child(character, "Body").unwrap();
-    // A hat: a Part whose Attachment named HeadSocket is 0.4 studs below
+    // A hat: a Part whose Attachment named HeadSocket is 0.4 units below
     // its middle.
     let hat = game.world.create(ClassName::Part).unwrap();
     game.world.set_name(hat, "Hat").unwrap();

@@ -807,8 +807,8 @@ fn the_decal_brush_stops_at_the_renderers_limit_and_lands_on_parts_when_asked() 
     let ground = placement
         .ground_y(app.world.terrain(terrain).unwrap(), 0.0, 0.0)
         .unwrap();
-    // Medium quality draws the nearest 128 within 150 studs: on this
-    // 128-stud terrain every decal is within that of every other, so the
+    // Medium quality draws the nearest 128 within 150 units: on this
+    // 128-unit terrain every decal is within that of every other, so the
     // brush lays 128 and no more, and says so.
     let budget = app.scatter.decal_budget();
     assert_eq!((budget.count, budget.distance), (128, 150.0));
@@ -831,7 +831,7 @@ fn the_decal_brush_stops_at_the_renderers_limit_and_lands_on_parts_when_asked() 
         .text
         .clone();
     assert!(
-        said.contains("128 projected decals already lie within 150 studs"),
+        said.contains("128 projected decals already lie within 150 units"),
         "{said}"
     );
     // Full: another stroke adds none and makes no undo step.
@@ -856,7 +856,7 @@ fn the_decal_brush_stops_at_the_renderers_limit_and_lands_on_parts_when_asked() 
     );
     assert!(scattered_decals(&app).len() > 128);
 
-    // A porch: a slab 4 studs over the ground. Decals lie on the ground
+    // A porch: a slab 4 units over the ground. Decals lie on the ground
     // under it, or with Land on parts on its top.
     while !scattered_decals(&app).is_empty() {
         app.undo();

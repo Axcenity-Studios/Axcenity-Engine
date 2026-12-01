@@ -12,7 +12,7 @@ use super::tests::studio_with;
 use super::*;
 use crate::screen::Screen;
 
-/// Looking at the sphere's front (+Z) from 5 studs away.
+/// Looking at the sphere's front (+Z) from 5 units away.
 pub(super) fn front() -> Screen {
     let camera = Camera {
         position: Vec3::new(0.0, 0.0, 5.0),

@@ -14,7 +14,7 @@ tags: [system/nav, ai]
 # Navigation and AI
 
 > [!summary]
-> `nav` builds **one navigation mesh per game** from the ground colliders physics would simulate (anchored parts, welded-to-anchored parts, terrain, colliding foliage), finds paths across it, steps `NavigationAgent`s with local avoidance, gives them sight and hearing of the player character, and runs `.behaviortree.json` behavior trees. The mesh is a grid of column cells (default 1 stud) with slope, headroom and step rules matching the character controllers. Agents and Humanoids' `MoveTo` share it (`SharedNavMesh`), and rebuilds are assembled on a `navmesh build` worker (M13). **Implemented.**
+> `nav` builds **one navigation mesh per game** from the ground colliders physics would simulate (anchored parts, welded-to-anchored parts, terrain, colliding foliage), finds paths across it, steps `NavigationAgent`s with local avoidance, gives them sight and hearing of the player character, and runs `.behaviortree.json` behavior trees. The mesh is a grid of column cells (default 1 unit) with slope, headroom and step rules matching the character controllers. Agents and Humanoids' `MoveTo` share it (`SharedNavMesh`), and rebuilds are assembled on a `navmesh build` worker (M13). **Implemented.**
 
 ## Architecture
 
@@ -46,7 +46,7 @@ Frame steps `agents.step` and `agents.sensed` (Input stage); hosts fire `PlayerS
 |---|---|
 | I7 anchored ground only, incremental `MeshBuilder` (cloud, S10k) | Agents median 4.2–4.6 → 0.36–0.38 ms; worst 120–137 → 26–29 ms (test runner) |
 | M13 build on a worker, one shared mesh | Agents worst 25–36 → 4.0–5.6 ms; mean 0.89–1.07 → 0.33–0.38 ms |
-| Reference | A 512-stud terrain at 1-stud cells builds in about 50 ms; S10k from scratch about 110 ms (cloud) |
+| Reference | A 512-unit terrain at 1-unit cells builds in about 50 ms; S10k from scratch about 110 ms (cloud) |
 | What's left | The worst frame is `MeshBuilder::look` re-reading 100 turning spinners (2.9–3.9 ms); Callgrind put the navmesh refresh at 19% of S10k frame instructions (PR #59) |
 
 ## Testing

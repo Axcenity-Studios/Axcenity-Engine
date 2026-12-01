@@ -52,7 +52,7 @@ const CAPACITIES: [u32; BUCKETS] = [
 const TUFT_BYTES: u64 = 16;
 /// Bytes per bucket's indirect arguments (`DrawArgs` in grass_place.wgsl).
 const ARGS_BYTES: u64 = 20;
-/// Studs a side of a tile, one workgroup of the placing pass.
+/// Units a side of a tile, one workgroup of the placing pass.
 const TILE: f32 = 8.0;
 /// A field not drawn for this many frames is dropped.
 const KEEP_FRAMES: u64 = 120;
@@ -107,7 +107,7 @@ fn shape_indices() -> (Vec<u32>, [(u32, u32); BUCKETS]) {
     (indices, ranges)
 }
 
-/// The distance every tuft of a layer reaching `max_distance` studs is
+/// The distance every tuft of a layer reaching `max_distance` units is
 /// drawn to, before they start thinning out (`level_reach` in
 /// grass_place.wgsl).
 pub(super) fn full_distance(max_distance: f32) -> f32 {

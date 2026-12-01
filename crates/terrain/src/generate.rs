@@ -3,7 +3,7 @@
 //! [`GeneratorSettings`] say what to make: which algorithm, its version, a
 //! seed and the shape controls. A [`HeightGenerator`] turns them into
 //! heights. The same settings give the same landscape at any resolution
-//! (sizes are in studs), and saved terrains keep the settings that made
+//! (sizes are in units), and saved terrains keep the settings that made
 //! them, so a result can be made again or tweaked later.
 //!
 //! The one algorithm so far, `fractal`, mixes several techniques: fractal
@@ -24,7 +24,7 @@ use crate::noise::{Noise, lerp, smoothstep};
 pub const GENERATOR_VERSION: u32 = 1;
 
 /// What the generator is asked to fill: `size_x` × `size_z` samples over
-/// `world_size` studs (X, Z).
+/// `world_size` units (X, Z).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Target {
     pub size_x: usize,
@@ -201,7 +201,7 @@ impl Preset {
 }
 
 /// Everything a generator needs. Heights are fractions of the terrain's
-/// height range (`Size.Y`); `feature_size` is in studs.
+/// height range (`Size.Y`); `feature_size` is in units.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct GeneratorSettings {
@@ -215,7 +215,7 @@ pub struct GeneratorSettings {
     pub base_height: f32,
     /// How much the land rises and falls, 0 to 1.
     pub amplitude: f32,
-    /// Studs across the biggest hills.
+    /// Units across the biggest hills.
     pub feature_size: f32,
     /// Layers of detail, each `lacunarity` times smaller and `persistence`
     /// times weaker.
@@ -248,7 +248,7 @@ pub struct GeneratorSettings {
     /// Heights stay between these, 0 to 1.
     pub min_height: f32,
     pub max_height: f32,
-    /// Studs (X, Z) the landscape is moved along by: a tile beside another
+    /// Units (X, Z) the landscape is moved along by: a tile beside another
     /// samples the noise one tile along, so the two make one landscape.
     /// Island and crater shapes stay each tile's own. Left out when zero,
     /// so a terrain that isn't a tile saves as before.
@@ -424,7 +424,7 @@ impl HeightGenerator for Fractal {
     }
 }
 
-/// The fractal landscape's height at `local` studs from the terrain's
+/// The fractal landscape's height at `local` units from the terrain's
 /// corner. Noise and dunes are sampled `offset` along; the island and
 /// crater shapes are the tile's own.
 fn fractal_height(s: &GeneratorSettings, local: Vec2, world: Vec2) -> f32 {

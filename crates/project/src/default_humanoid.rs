@@ -11,7 +11,7 @@
 //!
 //! The character is a Model holding an invisible `HumanoidRootPart` (the
 //! body the controller measures, walks and collides with: 0.60 m across and
-//! 5 studs tall, 1 stud = 0.35 m) and the visible MeshPart `Body`, welded
+//! 5 units tall, 1 unit = 0.35 m) and the visible MeshPart `Body`, welded
 //! to it and not colliding, whose Animator plays the state machine. The
 //! Humanoid plays the Idle, Walk, Run, Jump and Fall states as it moves,
 //! and Land when it comes down standing still.
@@ -59,7 +59,7 @@ pub const HUMANOID_SOCKETS: [(&str, &str); 7] = [
 pub static DEFAULT_HUMANOID_ANIMATIONS: &[u8] =
     include_bytes!("../../../assets/characters/human/HumanoidAnimations.glb");
 
-/// Studs per metre: the 1.75 m humanoid is 5 studs tall, as Axcenity's
+/// Units per metre: the 1.75 m humanoid is 5 units tall, as Axcenity's
 /// characters are.
 pub const STUDS_PER_METRE: f32 = 5.0 / 1.75;
 
@@ -68,8 +68,8 @@ pub const STUDS_PER_METRE: f32 = 5.0 / 1.75;
 pub(crate) const MODEL_MIN: [f32; 3] = [-0.6672, 0.0, -0.1042];
 pub(crate) const MODEL_MAX: [f32; 3] = [0.6672, 1.75, 0.2133];
 
-/// The root part's size in studs: 0.30 m round (the spec's capsule radius)
-/// and 5 studs tall.
+/// The root part's size in units: 0.30 m round (the spec's capsule radius)
+/// and 5 units tall.
 pub const ROOT_PART_SIZE: [f32; 3] = [0.6 * STUDS_PER_METRE, 5.0, 0.6 * STUDS_PER_METRE];
 
 /// A state of the default state machine: its name, the take it plays,
@@ -118,14 +118,14 @@ const SPRINT_SPEED: f64 = 8.25;
 const CROUCH_WALK_SPEED: f64 = 0.75;
 /// The library's own walk, metres a second (`Stroll`, below).
 const STROLL_SPEED: f64 = 0.97;
-/// Studs per metre, as a `f64` for the speeds below.
+/// Units per metre, as a `f64` for the speeds below.
 const STUDS: f64 = 5.0 / 1.75;
 
 /// The default state machine's states. Walk and Run play the Run and
 /// Sprint takes, a little faster, so the feet keep up with the
-/// controller's default `WalkSpeed` (16 studs a second) and `RunSpeed`
-/// (32): the Run take covers 5.36 m a second (15.3 studs), Sprint 8.25 m
-/// (23.6 studs). The library's own walk (0.97 m a second) is `Stroll`.
+/// controller's default `WalkSpeed` (16 units a second) and `RunSpeed`
+/// (32): the Run take covers 5.36 m a second (15.3 units), Sprint 8.25 m
+/// (23.6 units). The library's own walk (0.97 m a second) is `Stroll`.
 /// After the states the Humanoid and Insert > Character play come one for
 /// every other take of the file, so each can be played by name. A state
 /// whose take doesn't loop says where it goes when the take has played
@@ -311,7 +311,7 @@ fn write_changed(project: &Path, path: &str, bytes: &[u8]) -> Result<(), SaveErr
     fs::write(&file, bytes).map_err(SaveError::new(&file))
 }
 
-/// A MeshPart's `Size` and its middle's offset from the feet, in studs, for
+/// A MeshPart's `Size` and its middle's offset from the feet, in units, for
 /// a model whose box in its file is `min` to `max` (metres): turned 180°
 /// so its front (+Z in the file) faces -Z, which puts its middle at -x, -z.
 fn body_box(min: [f32; 3], max: [f32; 3]) -> (Vector3, Vector3) {
@@ -387,7 +387,7 @@ pub fn default_humanoid_animation_files() -> Vec<(String, String)> {
 
 /// The default Walk's motion: a blend tree by `Speed` (the Humanoid keeps
 /// it at how fast the feet go) from the library's walk (the Stroll state's
-/// take, at its own 2.8 studs a second) through Walk's take at `WalkSpeed`
+/// take, at its own 2.8 units a second) through Walk's take at `WalkSpeed`
 /// (16) to Run's at `RunSpeed` (32), each played as fast as its state is,
 /// so the strides keep up with the ground at every speed between and the
 /// character eases from a walk into a run (2026-11-26). All three put the
@@ -502,7 +502,7 @@ pub fn default_character(world: &mut World, position: Vector3) -> InstanceId {
             ("Part1", Value::Instance(Some(body))),
         ],
     );
-    // A quarter of WalkSpeed crouched (4 studs/s, 1.4 m/s at this scale),
+    // A quarter of WalkSpeed crouched (4 units/s, 1.4 m/s at this scale),
     // so CrouchWalk's steps keep up at about the pace Walk's do.
     let controller_properties = vec![("CrouchSpeedScale", Value::Number(CROUCH_SPEED_SCALE))];
     for (class, name, properties) in [

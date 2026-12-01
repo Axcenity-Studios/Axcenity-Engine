@@ -18,7 +18,7 @@ Setting a part's **Position** or **Orientation** from a script teleports it and 
 
 ## Gravity and materials
 
-`Workspace.Gravity` is 196.2 studs per second² to start. Each part's **Material** gives it a density, friction and bounciness: Metal is heavy, Ice slides and Rubber bounces. **CustomPhysicalProperties** overrides them for one part.
+`Workspace.Gravity` is 196.2 units per second² to start. Each part's **Material** gives it a density, friction and bounciness: Metal is heavy, Ice slides and Rubber bounces. **CustomPhysicalProperties** overrides them for one part.
 
 ## Touches
 

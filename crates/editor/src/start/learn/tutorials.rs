@@ -91,7 +91,7 @@ pub(in crate::start) const TUTORIALS: &[Tutorial] = &[
             Step {
                 title: "Move it",
                 text: "Pick Move (1). Drag the red, green or blue arrow to slide the \
-                       part along X, Y or Z, one stud at a time while Snap is on. You can \
+                       part along X, Y or Z, one unit at a time while Snap is on. You can \
                        also drag the part by its body to drop it onto another surface.",
                 picture: Some(Picture::MoveHandles),
             },

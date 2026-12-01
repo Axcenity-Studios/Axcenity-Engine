@@ -39,7 +39,7 @@ impl Screen {
         Some([to_ui_point(self.rect, a), to_ui_point(self.rect, b)])
     }
 
-    /// How many studs one point covers at `at`'s distance from the camera.
+    /// How many units one point covers at `at`'s distance from the camera.
     pub fn studs_per_point(&self, at: Vec3) -> f32 {
         // Half the screen is half the viewport's height in points.
         self.view.studs_per_half_screen(at) / (self.rect.height().max(1.0) / 2.0)
@@ -171,8 +171,8 @@ mod tests {
 
     #[test]
     fn studs_per_point_matches_what_the_camera_shows() {
-        // Looking down -Z from the origin, a point 10 studs away and
-        // `studs_per_point · 100` studs up shows 100 points above the middle.
+        // Looking down -Z from the origin, a point 10 units away and
+        // `studs_per_point · 100` units up shows 100 points above the middle.
         let camera = Camera {
             position: Vec3::ZERO,
             look_at: Vec3::NEG_Z,

@@ -10,7 +10,7 @@ pub const CHARACTER_STATES: [&str; 6] = ["Idle", "Walk", "Run", "Jump", "Fall", 
 
 /// The character Insert > Character makes, with no parent yet: a Model
 /// named Character whose feet are at `position`, facing -Z, of six parts
-/// (Torso, Head, Left Arm, Right Arm, Left Leg and Right Leg, 5 studs tall)
+/// (Torso, Head, Left Arm, Right Arm, Left Leg and Right Leg, 5 units tall)
 /// welded to the Torso, with a Humanoid, a ThirdPersonController, a Health,
 /// an Inventory and an Animator playing `state_machine` (empty for none).
 pub fn character(world: &mut World, position: Vector3, state_machine: &str) -> InstanceId {

@@ -4,7 +4,7 @@
 //! `--bench` measures it like S10k (the server's `--bench-clients` counts
 //! what streaming each joined player costs).
 //!
-//! - The ground is [`GROUND_TILES`] tiles of 500 studs, each streaming on
+//! - The ground is [`GROUND_TILES`] tiles of 500 units, each streaming on
 //!   its own.
 //! - The towns are Models of 8 anchored parts, each Model a little group in
 //!   its own place, spread over the whole map, as in the player's
@@ -26,7 +26,7 @@ use axcenity_core::{ClassName, Color3, InstanceId, Value, Vector3, World};
 
 /// The scene's name, also its project's name.
 pub const NAME: &str = "Streaming world";
-/// The map is this many studs to a side, centered on the origin.
+/// The map is this many units to a side, centered on the origin.
 pub const SIDE: f32 = 4_000.0;
 pub const TOWN_PARTS: usize = 50_000;
 pub const PARTS_PER_TOWN: usize = 8;
@@ -38,7 +38,7 @@ pub const TOUR_SECONDS: f64 = 5.0;
 
 const TILE: f32 = 500.0;
 const GROUND_TILES: usize = 64;
-/// A town's parts are scattered over a square this many studs wide.
+/// A town's parts are scattered over a square this many units wide.
 const TOWN_WIDTH: f32 = 40.0;
 
 /// The tour, a lap of the map's corners and middle.
@@ -227,7 +227,7 @@ pub fn world() -> World {
 pub fn summary() -> String {
     format!(
         "{NAME}: {TOWN_PARTS} anchored parts in Models of {PARTS_PER_TOWN} and {CRATES} crates \
-         over {} × {} km, streaming on (target radius {TARGET_RADIUS} studs)",
+         over {} × {} km, streaming on (target radius {TARGET_RADIUS} units)",
         SIDE / 1000.0,
         SIDE / 1000.0
     )

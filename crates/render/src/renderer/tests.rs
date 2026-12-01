@@ -540,7 +540,7 @@ fn big_block() -> DrawItem {
     big_block_at(Vec3::new(0.0, 0.0, -5.0))
 }
 
-/// A 4-stud block at `position`.
+/// A 4-unit block at `position`.
 fn big_block_at(position: Vec3) -> DrawItem {
     DrawItem {
         shape: Shape::Block,
@@ -1595,7 +1595,7 @@ fn texture_renderer_never_makes_an_empty_texture() {
     assert_eq!(renderer.size(), (300, 1));
 }
 
-/// Flat ground 20 studs across, as a terrain chunk would be.
+/// Flat ground 20 units across, as a terrain chunk would be.
 struct Ground;
 
 impl MeshSource for Ground {
@@ -1775,7 +1775,7 @@ impl TextureSource for Painted {
 }
 
 /// A wall facing the camera, lit from the front right, with a small block
-/// whose shadow falls on the middle of the wall, about 10 studs away.
+/// whose shadow falls on the middle of the wall, about 10 units away.
 fn shadowed_wall() -> DrawList {
     let block = |size: Vec3, position: Vec3| DrawItem {
         transform: Mat4::from_scale_rotation_translation(size, glam::Quat::IDENTITY, position),
@@ -2417,7 +2417,7 @@ fn colors_across(renderer: &mut TextureRenderer, material: &Material) -> String 
     list.ambient.intensity = 1.0;
     renderer.render(&list).unwrap();
     let pixels = renderer.read_pixels();
-    // The face is 4 studs wide, 3 in front of a 70° camera.
+    // The face is 4 units wide, 3 in front of a 70° camera.
     let face = 64.0 * 4.0 / (2.0 * 3.0 * 35f32.to_radians().tan());
     [0.125, 0.375, 0.625, 0.875]
         .into_iter()
@@ -2532,7 +2532,7 @@ fn with_occlusion(mode: crate::AmbientOcclusion) -> GraphicsSettings {
     }
 }
 
-/// A 4-stud block resting on a wide floor, seen from above and in front,
+/// A 4-unit block resting on a wide floor, seen from above and in front,
 /// lit only by flat ambient light.
 fn block_on_floor() -> DrawList {
     let block = |size: Vec3, position: Vec3| DrawItem {
@@ -2846,7 +2846,7 @@ fn switching_every_setting_and_dropping_renderers_leaves_no_resources_behind() {
                 (fogs, depth_of_field, (motion, taa, motion_blur)),
             ) = counts(&renderer);
             let context = format!("round {round}, step {step}: {settings:?}");
-            // A ceiling of 0 studs draws no sun shadows, so needs no map.
+            // A ceiling of 0 units draws no sun shadows, so needs no map.
             let sun_drawn = used.shadow_quality.map().is_some() && used.shadow_distance > 0.0;
             assert_eq!(sun, usize::from(sun_drawn), "{context}");
             assert_eq!(

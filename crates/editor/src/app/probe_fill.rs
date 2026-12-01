@@ -14,11 +14,11 @@ use crate::history::Place;
 /// KB with the sky's share), an eighth of the most one volume can hold.
 pub(super) const FILL_PROBE_BUDGET: u32 = 512;
 
-/// Studs a filled box reaches past what it fills on every side: a volume's
+/// Units a filled box reaches past what it fills on every side: a volume's
 /// default `BlendDistance`, so its light has faded in by the outer faces.
 const FILL_MARGIN: f32 = 2.0;
 
-/// The closest probes a fill places, in studs, and the step its spacing is
+/// The closest probes a fill places, in units, and the step its spacing is
 /// picked in (tidy numbers in Properties).
 const FILL_SPACING_STEP: f32 = 0.5;
 
@@ -107,7 +107,7 @@ impl EditorApp {
                 as u32;
         let [x, y, z] = points.counts;
         let mut line = format!(
-            "Filled {name} with {probes} light probes ({x} × {y} × {z}, {spacing} studs apart)"
+            "Filled {name} with {probes} light probes ({x} × {y} × {z}, {spacing} units apart)"
         );
         if inside_solids > 0 {
             line.push_str(&format!(
@@ -135,7 +135,7 @@ fn probe_count(size: Vec3, spacing: f32) -> u32 {
         .product()
 }
 
-/// The closest spacing, in steps of [`FILL_SPACING_STEP`] studs, at which a
+/// The closest spacing, in steps of [`FILL_SPACING_STEP`] units, at which a
 /// volume of `size` holds at most `budget` probes.
 pub(super) fn budget_spacing(size: Vec3, budget: u32) -> f32 {
     let mut spacing = FILL_SPACING_STEP;
@@ -152,7 +152,7 @@ mod tests {
 
     #[test]
     fn the_budget_picks_the_closest_spacing_that_fits() {
-        // A 20-stud cube: 8 a side (512) at 2.5 studs; 2 would be 10 a side.
+        // A 20-unit cube: 8 a side (512) at 2.5 units; 2 would be 10 a side.
         assert_eq!(budget_spacing(Vec3::splat(20.0), 512), 2.5);
         assert_eq!(probe_count(Vec3::splat(20.0), 2.5), 512);
         // A small box gets the closest spacing there is.
@@ -211,7 +211,7 @@ mod tests {
         assert_eq!(part.name(), "RoomProbes");
         assert_eq!(part.parent(), Some(app.world.workspace()));
         let vector = |name| part.property(name).and_then(Value::as_vector3).unwrap();
-        // The room's box (20 × 11 × 20) and 2 studs more on every side.
+        // The room's box (20 × 11 × 20) and 2 units more on every side.
         let size = vector("Size");
         assert_eq!((size.x, size.y, size.z), (24.0, 15.0, 24.0));
         let at = vector("Position");

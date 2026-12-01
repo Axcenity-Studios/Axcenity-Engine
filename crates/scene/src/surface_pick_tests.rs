@@ -25,7 +25,7 @@ fn body() -> &'static Model {
     })
 }
 
-/// Where the character stands: 5 studs tall, turned to face -Z, a little
+/// Where the character stands: 5 units tall, turned to face -Z, a little
 /// off the origin (as a game places it).
 fn placement() -> Mat4 {
     Mat4::from_scale_rotation_translation(
@@ -74,7 +74,7 @@ fn a_ray_at_a_known_point_of_the_posed_body_hits_within_a_millimetre() {
     let corner = nose_tip(model);
     let (point, normal) = corner_drawn(model, Some(&posed), placement(), corner).unwrap();
     assert!(normal.length() > 0.99);
-    // From half a stud out along the skin's normal, straight back at it.
+    // From half a unit out along the skin's normal, straight back at it.
     let ray = Ray {
         origin: point + normal * 0.5,
         direction: -normal,

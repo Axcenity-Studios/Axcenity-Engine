@@ -20,7 +20,7 @@ use crate::gizmo::Pose;
 pub mod points;
 
 /// How deep two boxes must go into each other to count as overlapping, in
-/// studs: parts left exactly flush, give or take rounding, don't.
+/// units: parts left exactly flush, give or take rounding, don't.
 pub const PENETRATION: f32 = 0.01;
 /// How close two faces must be to count as touching for Join Surfaces.
 pub const TOUCHING: f32 = 0.02;
@@ -30,10 +30,10 @@ pub const SNAP_POINTS: f32 = 10.0;
 /// count as square to it (about 2.5°).
 const SQUARE: f32 = 0.999;
 /// Along a move, how far apart the places checked for collisions are, in
-/// studs. Between two, a binary search finds the last free place.
+/// units. Between two, a binary search finds the last free place.
 const COLLISION_STEP: f32 = 0.25;
 
-/// A box: its middle, its three axes (one stud long) and how far it
+/// A box: its middle, its three axes (one unit long) and how far it
 /// reaches along each.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Obb {
@@ -59,7 +59,7 @@ impl Obb {
         }
     }
 
-    /// How far the box reaches from its middle along `direction` (one stud long).
+    /// How far the box reaches from its middle along `direction` (one unit long).
     pub fn reach(&self, direction: Vec3) -> f32 {
         (0..3)
             .map(|i| self.axes[i].dot(direction).abs() * self.half[i])
@@ -90,7 +90,7 @@ impl Obb {
             .any(|axis| axis.dot(direction).abs() > SQUARE)
     }
 
-    /// The box stretched `length` studs both ways along its axis nearest
+    /// The box stretched `length` units both ways along its axis nearest
     /// `direction`: everything it could meet moving that way.
     fn swept(self, direction: Vec3, length: f32) -> Obb {
         let nearest = (0..3)
@@ -106,7 +106,7 @@ impl Obb {
     }
 }
 
-/// Whether `a` and `b` overlap once each is grown by `margin` studs on
+/// Whether `a` and `b` overlap once each is grown by `margin` units on
 /// every side (shrunk for a negative margin), by the separating axis test:
 /// two boxes are apart if, along one of their 15 axes (each box's own
 /// three, and the 9 crossings of one's with the other's), their shadows
@@ -172,8 +172,8 @@ pub fn obstacles(world: &World, moving: &[InstanceId]) -> Vec<Obstacle> {
         .collect()
 }
 
-/// How far `moving` can go along `direction` (one stud long), up to
-/// `wanted` studs (either way), before one of them goes into a solid
+/// How far `moving` can go along `direction` (one unit long), up to
+/// `wanted` units (either way), before one of them goes into a solid
 /// obstacle. Obstacles they're already inside are let through, so a stuck
 /// part can always be moved out.
 pub fn limit_travel(moving: &[Obb], direction: Vec3, wanted: f32, obstacles: &[Obstacle]) -> f32 {
@@ -276,8 +276,8 @@ fn face_planes(obb: &Obb, direction: Vec3, obstacles: &[Obstacle]) -> Vec<f32> {
         .collect()
 }
 
-/// For `moving` going `raw` studs along `direction`, the move nearest it
-/// (within `reach` studs) that leaves a face of one of them flush against
+/// For `moving` going `raw` units along `direction`, the move nearest it
+/// (within `reach` units) that leaves a face of one of them flush against
 /// or in line with a face of a part in its way, or `None` if there's none
 /// that close.
 pub fn flush_moves(
@@ -299,7 +299,7 @@ pub fn flush_moves(
         .min_by(|a, b| (a - raw).abs().total_cmp(&(b - raw).abs()))
 }
 
-/// For the face of `obb` facing `outward` pulled `raw` studs out (a
+/// For the face of `obb` facing `outward` pulled `raw` units out (a
 /// resize), the pull nearest it (within `reach`) that leaves the face
 /// flush with a face of a part in its way, or `None`.
 pub fn flush_faces(
@@ -356,7 +356,7 @@ fn welded(world: &World, a: InstanceId, b: InstanceId) -> bool {
     })
 }
 
-/// A box `size` studs big at `center`, turned `rotation`.
+/// A box `size` units big at `center`, turned `rotation`.
 #[cfg(any(test, feature = "test-support"))]
 pub fn obb(center: Vec3, size: Vec3, rotation: Quat) -> Obb {
     Obb::of(Pose {
@@ -452,7 +452,7 @@ mod tests {
     fn a_move_snaps_flush_against_or_in_line_with_a_part_in_its_way() {
         let block = cube(Vec3::ZERO);
         let next = wall(cube(Vec3::new(6.0, 0.0, 0.0)));
-        // Its far face (1) meets the other's near face (5) after 4 studs.
+        // Its far face (1) meets the other's near face (5) after 4 units.
         assert_eq!(flush_moves(&[block], Vec3::X, 3.7, 0.5, &[next]), Some(4.0));
         // Its near face (-1) lines up with the other's (5) after 6.
         assert_eq!(flush_moves(&[block], Vec3::X, 5.8, 0.5, &[next]), Some(6.0));
@@ -467,7 +467,7 @@ mod tests {
     fn a_resized_face_snaps_flush_with_a_face_in_its_way() {
         let block = cube(Vec3::ZERO);
         let next = wall(cube(Vec3::new(6.0, 0.0, 0.0)));
-        // The +X face (1) pulled to the other's near face (5) is 4 studs.
+        // The +X face (1) pulled to the other's near face (5) is 4 units.
         assert_eq!(flush_faces(&block, Vec3::X, 4.2, 0.5, &[next]), Some(4.0));
         assert_eq!(flush_faces(&block, Vec3::X, 1.0, 0.5, &[next]), None);
     }

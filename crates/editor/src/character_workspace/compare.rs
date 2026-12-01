@@ -22,9 +22,9 @@ use crate::widgets;
 /// How many states can be held.
 pub const MAX_HELD: usize = 3;
 
-/// Where the second character stands for side by side, 30 studs along -X.
+/// Where the second character stands for side by side, 30 units along -X.
 /// It shares the preview World, so a camera looking along the X axis (the
-/// Side view) has it 30 studs behind the main character: mostly hidden by
+/// Side view) has it 30 units behind the main character: mostly hidden by
 /// it, but its floor can show near the horizon when zoomed out.
 pub const OTHER_AT: Vec3 = Vec3::new(-30.0, 0.0, 0.0);
 
