@@ -687,6 +687,24 @@ pub(in crate::app) const SEARCHABLE: &[SearchableSetting] = {
             "Let AI clients work in this window instead of a copy without one.",
         ),
         setting(
+            Ai,
+            "The most a client may do",
+            &[
+                "AI mode",
+                "Read only",
+                "Full access",
+                "--mode",
+                "Permissions",
+            ],
+            "Caps the mode an AI client gets in this window, whatever it asks for.",
+        ),
+        setting(
+            Ai,
+            "Let clients import from the folders they name",
+            &["--allow-import", "Import folders", "AI import"],
+            "Whether an AI client may copy files from outside the project.",
+        ),
+        setting(
             TeamCreate,
             "Your name and colour",
             &[
