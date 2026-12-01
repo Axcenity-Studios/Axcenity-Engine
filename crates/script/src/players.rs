@@ -408,8 +408,8 @@ pub fn load_character(lua: &Lua, player: InstanceId) -> mlua::Result<InstanceId>
                 let spot = free_spot_around(&world, Vector3::default(), ORIGIN_REACH, player);
                 stand_at(&mut world, character, spot);
                 warning = Some(format!(
-                    "{name} has no enabled SpawnLocation to spawn on{}, so their character \
-                     is at the origin. Insert > SpawnLocation (with Neutral on, or their \
+                    "{name} has no enabled SpawnPoint to spawn on{}, so their character \
+                     is at the origin. Insert > SpawnPoint (with Neutral on, or their \
                      team's TeamColor) to choose where.",
                     match team_of(&world, player).and_then(|team| world.get(team)) {
                         Some(team) => format!(" for the {} team", team.name()),

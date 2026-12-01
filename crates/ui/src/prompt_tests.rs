@@ -91,9 +91,9 @@ fn css_styles_the_prompt_its_key_and_its_ring_which_fills_with_the_hold() {
     let mut world = World::new();
     let prompt = door(&mut world);
     let sheets = css(
-        "ProximityPrompt { background-color: #ff0000; color: #00ff00; }
-         ProximityPrompt::key { background-color: #0000ff; color: #ffff00; }
-         ProximityPrompt::ring { color: #ff00ff; background-color: #00ffff; width: 4px; }",
+        "InteractPrompt { background-color: #ff0000; color: #00ff00; }
+         InteractPrompt::key { background-color: #0000ff; color: #ffff00; }
+         InteractPrompt::ring { color: #ff00ff; background-color: #00ffff; width: 4px; }",
     );
     let colour = |items: &[UiDrawItem], rgb: [f32; 3]| {
         rectangles(items)
