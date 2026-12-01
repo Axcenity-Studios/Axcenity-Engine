@@ -1022,6 +1022,32 @@ pub fn player_character(world: &World) -> Option<InstanceId> {
     world.get(active_id(world)?)?.parent()
 }
 
+/// Every Player's character that a controller drives, with its Player, in
+/// `Players` order (EA05-02: agents sense all of them). With no Player's
+/// character, the one [`player_character`] finds, with no Player: a game
+/// before Players or with a character placed in the Workspace.
+pub fn player_characters(world: &World) -> Vec<(Option<InstanceId>, InstanceId)> {
+    let players = world
+        .get(world.players())
+        .map(|players| players.children().to_vec())
+        .unwrap_or_default();
+    let found: Vec<_> = players
+        .into_iter()
+        .filter_map(|player| {
+            let controller = controller_of_player(world, player)?;
+            Some((Some(player), world.get(controller)?.parent()?))
+        })
+        .collect();
+    if found.is_empty() {
+        player_character(world)
+            .map(|character| (None, character))
+            .into_iter()
+            .collect()
+    } else {
+        found
+    }
+}
+
 /// The controller of `player`'s `Character`, if it has a body.
 fn controller_of_player(world: &World, player: InstanceId) -> Option<InstanceId> {
     let character = world.get(player)?.property("Character")?.as_instance()?;
