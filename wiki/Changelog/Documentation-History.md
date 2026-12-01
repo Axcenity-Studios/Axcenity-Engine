@@ -13,6 +13,7 @@ Every change to this wiki, newest first: one line each. Keep the five newest als
 | Date | Pages | Change | By |
 |---|---|---|---|
 | 2026-12-01 | (repo root) | CONTRIBUTING, Code of Conduct, a real SECURITY.md, issue forms and a PR template (R22.12, EA09-02); `check-wiki.py` fails when CONTRIBUTING names a command CLAUDE.md doesn't | Claude |
+| 2026-12-01 | Engine-Systems/Networking | Protocol 18: RemoteFunction questions capped at 32 a player (flagged past it), `InvokeClient` gives up after `InvokeTimeout` or when the player leaves (EA07-5) | Claude |
 | 2026-12-01 | Engine-Systems/Networking | Randomized-input tests for every `net` decoder (R21.20, EA08-10) | Claude |
 | 2026-12-01 | Reference/File-Formats | World files: references say which of several same-named siblings they mean (`["Part", 2]`), world format 3 (R21.11) | Claude |
 | 2026-12-01 | Engine-Systems/Networking, Reference/File-Formats | Players prove their UserId with a key per install, pinned by each server on first sight; only verified players run console commands (R21.3) | Claude |
