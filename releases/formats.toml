@@ -8,7 +8,7 @@
 #   network_protocol  axcenity_net::PROTOCOL_VERSION (hosts and clients must match)
 [formats]
 project = 6
-world = 2
+world = 3
 axgame = 2
 save = 2
 network_protocol = 17
