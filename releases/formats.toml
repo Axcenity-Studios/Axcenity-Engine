@@ -6,9 +6,43 @@
 #   axgame            packed.rs VERSION (built games)
 #   save              axcenity_save::SAVE_VERSION (game saves)
 #   network_protocol  axcenity_net::PROTOCOL_VERSION (hosts and clients must match)
+# and the formats projects keep or Axcenitys exchange (EA01-9), each pinned by
+# a `format_pin` test beside its constant:
+#   replay                 net replay.rs REPLAY_VERSION (.replay files)
+#   collaborate_protocol   collab handshake.rs PROTOCOL (Collaborate sessions)
+#   character_description  avatar description.rs DESCRIPTION_VERSION
+#   build_profiles         project build_profiles.rs FORMAT_VERSION
+#   animation_clips        anim files.rs FORMAT_VERSION (clips, state machines)
+#   motion_sets            anim motion_set.rs MOTION_SET_FORMAT
+#   sequences              anim sequence.rs SEQUENCE_FORMAT
+#   environment_presets    anim environment.rs ENVIRONMENT_FORMAT
+#   retarget_profiles      anim retarget/profile.rs FORMAT_VERSION
+#   behavior_trees         nav behavior.rs FORMAT_VERSION
+#   dialogues              gameplay dialogue.rs FORMAT_VERSION
+#   mesh_edits             mesh_edit sidecar.rs VERSION (Model Studio edits)
+#   asset_ids, face_expressions, face_profiles, import_presets, lip_sync,
+#   rig_definitions        assets <name>.rs FORMAT_VERSION
 [formats]
 project = 6
 world = 3
 axgame = 2
 save = 2
 network_protocol = 20
+replay = 1
+collaborate_protocol = 6
+character_description = 2
+build_profiles = 1
+animation_clips = 2
+motion_sets = 1
+sequences = 1
+environment_presets = 1
+retarget_profiles = 1
+behavior_trees = 1
+dialogues = 1
+mesh_edits = 1
+asset_ids = 1
+face_expressions = 1
+face_profiles = 1
+import_presets = 1
+lip_sync = 1
+rig_definitions = 1
