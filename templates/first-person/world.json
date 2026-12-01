@@ -564,7 +564,7 @@
         ]
       },
       {
-        "class": "ScreenGui",
+        "class": "Screen",
         "name": "Hud",
         "properties": {
           "ScaleMode": "Scale",
@@ -573,7 +573,7 @@
         },
         "children": [
           {
-            "class": "Frame",
+            "class": "Panel",
             "name": "Crosshair",
             "properties": {
               "Position": [
@@ -592,7 +592,7 @@
             }
           },
           {
-            "class": "TextLabel",
+            "class": "Label",
             "name": "Ammo",
             "properties": {
               "Position": [
@@ -613,7 +613,7 @@
             }
           },
           {
-            "class": "TextLabel",
+            "class": "Label",
             "name": "Score",
             "properties": {
               "Position": [
@@ -634,7 +634,7 @@
             }
           },
           {
-            "class": "TextLabel",
+            "class": "Label",
             "name": "Hint",
             "properties": {
               "Position": [
@@ -657,7 +657,7 @@
         ]
       },
       {
-        "class": "ScreenGui",
+        "class": "Screen",
         "name": "GameMenu",
         "prefab": "assets/prefabs/GameMenu.prefab.json"
       }
@@ -666,7 +666,7 @@
   "replicated_storage": {
     "children": [
       {
-        "class": "RemoteEvent",
+        "class": "NetworkEvent",
         "name": "Blaster"
       }
     ]
