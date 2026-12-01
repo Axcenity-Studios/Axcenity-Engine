@@ -8,7 +8,7 @@ description: "A view of the world."
 Instance.new("Camera")
 ```
 
-A view of the world. `world.CurrentCamera` (LocalScripts only) is the one the player sees through: its `CameraType` says who moves it, and it turns screen points into rays and back. Camera objects placed in the world are named viewpoints (shown as icons in the editor, not drawn in the game): `world.CurrentCamera = world.Overlook` looks through one, following it as it moves or tweens, and `world.CurrentCamera = nil` comes back. Sequences cut between them.
+A view of the world. `world.CurrentCamera` (ClientScripts only) is the one the player sees through: its `CameraType` says who moves it, and it turns screen points into rays and back. Camera objects placed in the world are named viewpoints (shown as icons in the editor, not drawn in the game): `world.CurrentCamera = world.Overlook` looks through one, following it as it moves or tweens, and `world.CurrentCamera = nil` comes back. Sequences cut between them.
 
 It also has every member of [Instance](Instance.md).
 
@@ -129,7 +129,7 @@ Camera:WorldToScreenPoint(point: Vector3): (Vector3, boolean)
 `CurrentCamera` only: where `point` shows, in pixels from the view's top left (Z: units in front of the camera, negative behind it), and whether it's on screen. Put a UI element there with `Span2.fromOffset(at.X, at.Y)`.
 
 ```lua
--- In a LocalScript: where the treasure is on screen.
+-- In a ClientScript: where the treasure is on screen.
 local camera = world.CurrentCamera
 local point, visible = camera:WorldToScreenPoint(world.Treasure.Position)
 if visible then
