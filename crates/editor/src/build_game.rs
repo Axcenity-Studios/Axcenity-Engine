@@ -467,6 +467,11 @@ pub fn prepare_game(
     )
     .map_err(|err| format!("could not pack the project: {err}"))?;
     stopped()?;
+    let mut game = game;
+    if profile.settings.sign {
+        progress(Progress::new("Signing the game", 0.99));
+        sign_game(folder, &mut game)?;
+    }
     Ok(Prepared {
         problems,
         cooked,
@@ -474,6 +479,25 @@ pub fn prepare_game(
         packed,
         started,
     })
+}
+
+/// Signs the packed `game` made from `folder` with this computer's
+/// developer key (Axcenity Shield Phase 7), made the first time.
+fn sign_game(folder: &Path, game: &mut Vec<u8>) -> Result<(), String> {
+    let keys = axcenity_save::saves_folder()
+        .ok_or("there's no folder to keep a developer key in, so the game can't be signed")?;
+    let key = axcenity_net::DeveloperKey::load_or_create(&keys)
+        .map_err(|err| format!("could not read or make the developer key: {err}"))?;
+    let content = project::content_hash(folder)
+        .map_err(|err| format!("could not hash the game to sign it: {err}"))?;
+    project::add_to_game(game, axcenity_net::SIGNATURE_FILE, &key.sign(&content))
+        .map_err(|err| format!("could not add the signature: {err}"))?;
+    log::info!(
+        "signed the game with developer key {} (axcenity-server --require-signed-by {})",
+        key.fingerprint(),
+        key.public()
+    );
+    Ok(())
 }
 
 /// Writes the [`prepare_game`]d game for `target` into

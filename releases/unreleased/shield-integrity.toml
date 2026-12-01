@@ -1,0 +1,6 @@
+category = "feature"
+subsystem = "networking"
+title = "Axcenity Shield: which build of the game a player runs, and signed builds"
+details = "Players' devices now say which build of a game they loaded: a hash of its scripts and data, the same for a project and every game Build Game makes of it. A game's `shield.json` decides what a host does when a player's copy isn't its own with `requirements.matching_content`: nothing (Standard, as before), keep it as evidence (Enhanced), or refuse them with why (Strict; they're told to download or update the game). Older engines still join under Standard and Enhanced. A build profile with `\"sign\": true` signs the game with your developer key, kept beside your saves and never in the project. `axcenity-server --require-signed-by <key>` serves only games that key signed and that haven't changed since, the server's log says which build it serves and who signed it, and the player warns when a signed game's files have changed."
+features = ["networking.multiplayer", "networking.dedicated-server"]
+prs = []

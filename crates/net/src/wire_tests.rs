@@ -100,6 +100,7 @@ fn every_message() -> Vec<Message> {
             user_id: 42,
             defaults: crate::handshake::class_defaults(),
             rejoin: 0x1234_5678_9abc_def0,
+            content: "ab".repeat(32),
         },
         Message::Welcome {
             you: peer.clone(),
@@ -208,6 +209,7 @@ fn hello_and_refused_stay_the_json_every_engine_reads() {
             user_id: 42,
             defaults: 0,
             rejoin: 0,
+            content: String::new(),
         })
     );
     // From before Phase 64: no user id.
@@ -444,6 +446,7 @@ fn a_player_whose_engine_has_other_class_defaults_is_refused() {
         user_id: 1,
         defaults,
         rejoin: 0,
+        content: String::new(),
     };
     assert_ne!(class_defaults(), 0);
     assert_eq!(admit(Some(&hello(class_defaults())), &admission), Ok(()));

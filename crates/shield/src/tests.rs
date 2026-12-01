@@ -269,7 +269,7 @@ fn basic_never_kicks_and_stricter_profiles_say_what_they_will_require() {
     assert!(strict.requirements.verified_identity);
     assert!(strict.requirements.server_moved_characters);
     // Hosts say what these make them do (Phase 3).
-    assert_eq!(strict.requirements_in_words().len(), 3);
+    assert_eq!(strict.requirements_in_words().len(), 4);
     assert_eq!(Policy::profile(Profile::Custom), {
         let mut custom = Policy::standard();
         custom.profile = Profile::Custom;
