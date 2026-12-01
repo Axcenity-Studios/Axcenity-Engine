@@ -18,6 +18,7 @@ Every change to this wiki, newest first: one line each. Keep the five newest als
 | 2026-12-01 | Engine-Systems/Networking | Protocol 18: RemoteFunction questions capped at 32 a player (flagged past it), `InvokeClient` gives up after `InvokeTimeout` or when the player leaves (EA07-5) | Claude |
 | 2026-12-01 | Engine-Systems/Networking | Reliable messages wait for room in the channel, big updates go in parts; a too-big world refuses with a reason (EA07-14) | Claude |
 | 2026-12-01 | Engine-Systems/Networking | Reliable messages wait for room in the channel, big updates go in parts; a too-big world refuses with a reason (EA07-14) | Claude |
+| 2026-12-01 | Reference/File-Formats | `releases/formats.toml` tracks 23 formats, each pinned by a test beside its constant (EA01-9) | Claude |
 | 2026-12-01 | Engine-Systems/Networking | `axcenity-server --log-format json`: one JSON object a line with time, level, source and join/leave/kick/flag/refusal events by player (EA07-12) | Claude |
 | 2026-12-01 | Engine-Systems/Networking | `axcenity-server --health` answers `GET /health` with players, frame p99, tick rate and uptime (EA07-12) | Claude |
 | 2026-12-01 | Engine-Systems/Networking | The dedicated server stops cleanly on SIGTERM, Ctrl+C or `quit`: players are told "The server is shutting down.", their data is saved and the port mapping removed; console `status` and `players` (EA07-12) | Claude |
