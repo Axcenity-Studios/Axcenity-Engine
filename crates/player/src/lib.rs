@@ -1768,6 +1768,15 @@ impl App {
                     "TLAS instances",
                     u64::from(stats.ray_tracing.tlas_instances),
                 ),
+                ("traced meshes", u64::from(stats.ray_tracing.meshes)),
+                (
+                    "traced meshes compacted",
+                    u64::from(stats.ray_tracing.meshes_compacted),
+                ),
+                (
+                    "traced groups compacted",
+                    u64::from(stats.ray_tracing.groups_compacted),
+                ),
                 ("traced bent", u64::from(stats.ray_tracing.bent)),
                 ("traced posed", u64::from(stats.ray_tracing.posed)),
                 (
@@ -1853,6 +1862,11 @@ impl App {
             && bench.record(&watch)
         {
             print!("{}", bench.finish_text("player", &self.bench_scene));
+            // Acceleration structures and memory taken but unused (BLAS
+            // compaction's saving, if any, shows here).
+            if let Some(note) = self.renderer.as_ref().and_then(|r| r.allocations_note()) {
+                println!("{note}");
+            }
             if let Some(folder) = &self.bench_report {
                 let mut context = axcenity_perf_report::bench_context("player", &self.bench_scene);
                 if let Some(renderer) = &self.renderer {
@@ -1868,6 +1882,9 @@ impl App {
                     );
                     context.notes.push(renderer.pipelines_note());
                     context.notes.push(renderer.stats().memory_note());
+                    if let Some(note) = renderer.allocations_note() {
+                        context.notes.push(note);
+                    }
                 }
                 match axcenity_perf_report::save_bench(bench, folder, context) {
                     Ok(path) => logs::line(

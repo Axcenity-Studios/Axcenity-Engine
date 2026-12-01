@@ -95,6 +95,40 @@ mod ray_hits {
         pixels[(y * size + x) * 4..][..3].try_into().unwrap()
     }
 
+    /// Each mesh's BLAS is copied into a compacted one a few frames after
+    /// it's built (`Compaction` in ray_tracing.rs), which takes its place
+    /// in the TLAS: rays find exactly what they found before.
+    #[test]
+    fn meshes_blases_are_compacted_and_rays_find_the_same() {
+        let Some((device, queue)) = ray_test_device() else {
+            return skipped();
+        };
+        let mut renderer = TextureRenderer::new(&device, &queue, 32, 32);
+        renderer.set_debug_view(Some(DebugView::RayHits));
+        let list = list_of(vec![
+            big_block(),
+            item(Shape::Sphere, Vec3::new(2.0, 0.0, -4.0), 1.0),
+        ]);
+        renderer.render(&list).unwrap();
+        let built = renderer.read_pixels();
+        assert_eq!(renderer.stats().ray_tracing.meshes_compacted, 0);
+        let mut compacted = renderer.stats().ray_tracing;
+        for _ in 0..8 {
+            renderer.render(&list).unwrap();
+            compacted = renderer.stats().ray_tracing;
+            if compacted.meshes_compacted == compacted.meshes {
+                break;
+            }
+        }
+        if crate::renderer::ray_tracing::compaction_on() {
+            assert_eq!(compacted.meshes_compacted, 2, "{compacted:?}");
+        }
+        // Once compacted, nothing is built or swapped again.
+        renderer.render(&list).unwrap();
+        assert!(!renderer.stats().ray_tracing.rebuilt);
+        assert_eq!(renderer.read_pixels(), built);
+    }
+
     #[test]
     fn the_scene_is_rebuilt_only_when_an_item_changes_and_freed_after() {
         let Some((device, queue)) = ray_test_device() else {
@@ -1323,6 +1357,26 @@ mod sun_shadows {
         let kept = renderer.stats().ray_tracing;
         assert_eq!(kept.groups_built, 0, "{kept:?}");
         assert!(!kept.rebuilt, "{kept:?}");
+        // Its BLAS is compacted a few frames on (unless
+        // `AXCENITY_NO_BLAS_COMPACTION` is set): rays find exactly the same.
+        let before = renderer.read_pixels();
+        for _ in 0..8 {
+            renderer.render(&list).unwrap();
+            let now = renderer.stats().ray_tracing;
+            if now.groups_compacted == now.groups {
+                break;
+            }
+        }
+        if crate::renderer::ray_tracing::compaction_on() {
+            let compacted = renderer.stats().ray_tracing;
+            assert_eq!(
+                compacted.groups_compacted, compacted.groups,
+                "{compacted:?}"
+            );
+        }
+        renderer.render(&list).unwrap();
+        assert!(!renderer.stats().ray_tracing.rebuilt);
+        assert_eq!(renderer.read_pixels(), before);
         // One moves a little: its group is built again.
         list.items[5].transform = Mat4::from_translation(Vec3::new(4.5, 12.0, -6.0));
         renderer.render(&list).unwrap();
