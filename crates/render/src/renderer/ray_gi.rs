@@ -139,16 +139,21 @@ impl Cycle {
         taken
     }
 
-    /// As [`Cycle::take_where`], in a spread-out order: each step jumps
-    /// about 0.618 of the way round ([`spread_step`]), so a frame's probes
-    /// lie all over their grids, not in one slab of them. Taken in their
-    /// order, the probes deep in a porch's walls came together and those in
-    /// open air together: in software, Desert Homestead's porch view had
-    /// its GI pass go 1.6 to 7.7 ms and back every 32 frames, one round of
-    /// the camera's finest grid (1% lows of 64 frames a second against a
-    /// median of 98, an RX 9070 XT at 1440p). Every number still comes once
-    /// a round.
-    fn take_spread(
+    /// As [`Cycle::take_where`], in runs from all over the grid: the grid
+    /// is cut into [`RUN_STRIPS`] strips and the round goes through them a
+    /// run of [`RUN_LENGTH`] neighbouring probes at a time, so a frame's
+    /// probes come from each strip, not one slab, while each run's probes
+    /// stand together. Taken in their order, the probes deep in a porch's
+    /// walls came together and those in open air together: in software,
+    /// Desert Homestead's porch view had its GI pass go 1.6 to 7.7 ms and
+    /// back every 32 frames, one round of the camera's finest grid (1% lows
+    /// of 64 frames a second against a median of 98, an RX 9070 XT at
+    /// 1440p). Each probe on its own, spread about 0.618 of the way round a
+    /// step, took that saw-tooth away but made every frame cost near its
+    /// peak (porch median 2.7 to 7.7 ms): neighbouring probes' rays walk
+    /// the same part of the scene, which stays in the card's caches.
+    /// Every number still comes once a round.
+    fn take_runs(
         &mut self,
         (start, len): (u32, u32),
         count: u32,
@@ -158,39 +163,32 @@ impl Cycle {
         if len == 0 {
             return taken;
         }
-        let step = u64::from(spread_step(len));
-        let mut at = self.next % len;
-        for _ in 0..len {
+        // A strip's runs, the last one cut short; the round counts whole
+        // runs in every strip and passes over the places past the grid.
+        let strip = len.div_ceil(RUN_STRIPS);
+        let round = RUN_STRIPS * strip.div_ceil(RUN_LENGTH) * RUN_LENGTH;
+        let mut at = self.next % round;
+        for _ in 0..round {
             if taken.len() as u32 == count {
                 break;
             }
-            let index = start + (u64::from(at) * step % u64::from(len)) as u32;
-            if wanted(index) {
-                taken.push(index);
+            let (run, within_run) = (at / RUN_LENGTH, at % RUN_LENGTH);
+            let within = (run / RUN_STRIPS) * RUN_LENGTH + within_run;
+            let index = (run % RUN_STRIPS) * strip + within;
+            if within < strip && index < len && wanted(start + index) {
+                taken.push(start + index);
             }
-            at = (at + 1) % len;
+            at = (at + 1) % round;
         }
         self.next = at;
         taken
     }
 }
 
-/// The step [`Cycle::take_spread`] goes round `len` numbers by: the nearest
-/// to `len` over the golden ratio with no factor in common with `len`, so
-/// its multiples meet every number once a round, evenly spread.
-fn spread_step(len: u32) -> u32 {
-    let gcd = |mut a: u32, mut b: u32| {
-        while b != 0 {
-            (a, b) = (b, a % b);
-        }
-        a
-    };
-    let mut step = ((f64::from(len) * 0.618_033_988_75).round() as u32).max(1);
-    while gcd(step, len) != 1 {
-        step += 1;
-    }
-    step
-}
+/// The strips [`Cycle::take_runs`] cuts a grid into.
+const RUN_STRIPS: u32 = 4;
+/// The neighbouring probes [`Cycle::take_runs`] takes together.
+const RUN_LENGTH: u32 = 16;
 
 /// The scene a batch's rays are traced through: the hardware's TLAS (with
 /// its items' colors and cut-outs' holes), or the software scene's buffer
@@ -532,7 +530,7 @@ impl RayGlobalIllumination {
         if left > 0 {
             let near_left = if far == 0 { left } else { left / 2 };
             let picked = |cycle: &mut Cycle, run, count, traced: &mut Vec<u32>| {
-                let more = cycle.take_spread(run, count, |index| !traced.contains(&index));
+                let more = cycle.take_runs(run, count, |index| !traced.contains(&index));
                 traced.extend(more);
             };
             picked(&mut self.near, (0, near), near_left.min(near), &mut traced);
@@ -833,34 +831,43 @@ mod tests {
     }
 
     #[test]
-    fn a_spread_cycle_takes_every_probe_once_a_round_from_all_over_the_grid() {
+    fn a_run_cycle_takes_every_probe_once_a_round_in_runs_from_each_strip() {
         // The camera's finest grid at High: 2,048 probes, 64 traced a frame.
         let (len, count) = (2048, 64);
         let mut near = Cycle::default();
         let mut seen = vec![0; len as usize];
         for _ in 0..len / count {
-            let taken = near.take_spread((0, len), count, |_| true);
+            let taken = near.take_runs((0, len), count, |_| true);
             assert_eq!(taken.len() as u32, count);
-            // Each eighth of the grid (two of its 16 slabs) gives about an
-            // eighth of the frame's probes.
-            for eighth in 0..8 {
-                let here = taken.iter().filter(|&&at| at * 8 / len == eighth).count();
-                assert!((6..=10).contains(&here), "eighth {eighth}: {here}");
+            // A run of neighbours from each quarter of the grid.
+            for (quarter, run) in taken.chunks(RUN_LENGTH as usize).enumerate() {
+                assert!(run.iter().all(|&at| at * 4 / len == quarter as u32));
+                assert!(run.windows(2).all(|pair| pair[1] == pair[0] + 1));
             }
             for at in taken {
                 seen[at as usize] += 1;
             }
         }
         assert!(seen.iter().all(|&times| times == 1), "once a round");
+        // Grids that don't split evenly still give each probe once a round.
+        for len in [1, 2, 3, 9, 70, 6144, 6150] {
+            let mut cycle = Cycle::default();
+            let mut seen = vec![0; len as usize];
+            let mut left = len;
+            while left > 0 {
+                let taken = cycle.take_runs((100, len), 7.min(left), |_| true);
+                left -= taken.len() as u32;
+                for at in taken {
+                    seen[(at - 100) as usize] += 1;
+                }
+            }
+            assert!(seen.iter().all(|&times| times == 1), "{len}");
+        }
         let mut far = Cycle::default();
-        let mut taken = far.take_spread((100, 10), 20, |index| index % 2 == 1);
+        let mut taken = far.take_runs((100, 10), 20, |index| index % 2 == 1);
         taken.sort_unstable();
         assert_eq!(taken, [101, 103, 105, 107, 109], "each looked at once");
-        assert!(far.take_spread((100, 0), 6, |_| true).is_empty());
-        for len in [1, 2, 3, 4, 9, 6144] {
-            let step = spread_step(len);
-            assert!((1..=len).contains(&step), "{len}: {step}");
-        }
+        assert!(far.take_runs((100, 0), 6, |_| true).is_empty());
     }
 
     #[test]
