@@ -1,0 +1,6 @@
+category = "feature"
+subsystem = "networking"
+title = "Kick and say from the dedicated server's console, and samples to run it as a service"
+details = "Typed on axcenity-server's console, kick <name> [reason] removes a player with the reason as player:Kick does, and say <text> shows a system message to everyone. packaging/server has a systemd unit and a Dockerfile to start from, with the health check and JSON logs turned on; stopping either tells players and saves their data."
+features = ["networking.dedicated-server"]
+prs = [0]
