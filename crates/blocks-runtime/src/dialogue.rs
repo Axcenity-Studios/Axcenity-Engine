@@ -160,7 +160,7 @@ pub const DIALOGUE_NODES: &[NodeSpec] = &[
         title: "Lua Condition",
         category: "Conditions",
         help: "True when the Lua expression is truthy, such as \
-               `player.leaderstats.Coins.Value >= 10`. It knows `player`, `character` and \
+               `player.scoreboard.Coins.Value >= 10`. It knows `player`, `character` and \
                `speaker`.",
         fields: &[text("Code", "")],
         inputs: &[IN],
