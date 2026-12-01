@@ -22,6 +22,13 @@ platforms = [
     "x86_64-apple-darwin",
     "aarch64-apple-darwin",
     "x86_64-pc-windows-msvc",
+    # Cross-platform expansion (AXP1-A): the targets `scripts/check-targets.sh`
+    # type-checks, so the hack's feature sets match what those builds resolve.
+    "aarch64-linux-android",
+    "x86_64-linux-android",
+    "aarch64-apple-ios",
+    "aarch64-apple-ios-sim",
+    "aarch64-unknown-linux-gnu",
 ]
 
 # Crates name it as `axcenity-workspace-hack.workspace = true`, like every other dependency.

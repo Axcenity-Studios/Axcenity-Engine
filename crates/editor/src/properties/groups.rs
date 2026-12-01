@@ -150,6 +150,7 @@ pub(super) const GROUPS: [(&str, &[&str]); 37] = [
         &[
             "Class",
             "Id",
+            "Theme",
             "Enabled",
             "Visible",
             "Interactable",

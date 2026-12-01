@@ -763,6 +763,10 @@ struct LeftPress {
 
 pub struct Viewport {
     camera: FlyCamera,
+    /// The Camera the view looks through (Look through), and its field of
+    /// view: the editing camera draws with that lens, and the Camera's own
+    /// icon isn't drawn. The app keeps the two cameras in step.
+    looking_through: Option<(InstanceId, f32)>,
     keys: MoveKeys,
     /// True while right-dragging, when the cursor is hidden and held.
     looking: bool,
@@ -810,6 +814,8 @@ pub struct Viewport {
     /// `UserInputService.MouseBehavior` and `MouseIconEnabled` as last
     /// applied to the cursor during Play.
     held_cursor: (axcenity_core::MouseBehavior, bool),
+    /// The OS window `held_cursor` was asked of (`hold_cursor`).
+    cursor_window: egui::ViewportId,
     /// Where the viewport was last drawn, in points.
     last_rect: egui::Rect,
     /// Its size in pixels when last drawn, as the game's UI is laid out.
@@ -921,6 +927,7 @@ impl Viewport {
     pub fn new() -> Self {
         Self {
             camera: start_camera(),
+            looking_through: None,
             keys: MoveKeys::default(),
             looking: false,
             target: None,
@@ -942,6 +949,7 @@ impl Viewport {
             ui_took_press: false,
             ui_mouse_taken: false,
             held_cursor: (axcenity_core::MouseBehavior::Default, true),
+            cursor_window: egui::ViewportId::ROOT,
             last_rect: egui::Rect::NOTHING,
             last_pixels: (0, 0),
             frozen_culling: None,
@@ -995,27 +1003,39 @@ impl Viewport {
     /// asks (`mouse`, with `MouseIconEnabled`): hidden in the middle of the
     /// viewport for LockCenter, hidden where it is for
     /// LockCurrentPosition. Stop passes the defaults, which let it go.
+    /// `window` is the OS window the game shows in: the editor's
+    /// (`ViewportId::ROOT`) or the game's own (Play in a window).
     pub fn hold_cursor(
         &mut self,
         ctx: &egui::Context,
         mouse: (axcenity_core::MouseBehavior, bool),
+        window: egui::ViewportId,
     ) {
         use axcenity_core::MouseBehavior;
         let (behavior, icon) = mouse;
-        if mouse != self.held_cursor {
+        // A game that moved to another window holds the cursor there.
+        if mouse != self.held_cursor || window != self.cursor_window {
+            if window != self.cursor_window && self.held_cursor.0 != MouseBehavior::Default {
+                capture_mouse_in(ctx, self.cursor_window, false);
+            }
             self.held_cursor = mouse;
+            self.cursor_window = window;
             if !self.looking {
-                capture_mouse(ctx, behavior != MouseBehavior::Default);
-                ctx.send_viewport_cmd(egui::ViewportCommand::CursorVisible(
-                    icon && behavior == MouseBehavior::Default,
-                ));
+                capture_mouse_in(ctx, window, behavior != MouseBehavior::Default);
+                ctx.send_viewport_cmd_to(
+                    window,
+                    egui::ViewportCommand::CursorVisible(
+                        icon && behavior == MouseBehavior::Default,
+                    ),
+                );
             }
         }
         // `Confined` (Windows, X11) lets the cursor drift; put it back.
         if behavior == MouseBehavior::LockCenter && self.last_rect.is_positive() {
-            ctx.send_viewport_cmd(egui::ViewportCommand::CursorPosition(
-                self.last_rect.center(),
-            ));
+            ctx.send_viewport_cmd_to(
+                window,
+                egui::ViewportCommand::CursorPosition(self.last_rect.center()),
+            );
         }
     }
 
@@ -1081,9 +1101,24 @@ impl Viewport {
         self.target.as_ref()?.renderer.lod_level_of(id)
     }
 
-    /// The editing camera, as the renderer takes it.
+    /// The editing camera, as the renderer takes it: with the lens of the
+    /// Camera it looks through, if it does.
     pub fn render_camera(&self) -> axcenity_render::Camera {
-        self.camera.to_render_camera()
+        let mut camera = self.camera.to_render_camera();
+        if let Some((_, field_of_view)) = self.looking_through {
+            camera.fov_y_degrees = field_of_view;
+        }
+        camera
+    }
+
+    /// Looks through a Camera (its id and field of view), or stops.
+    pub fn set_looking_through(&mut self, camera: Option<(InstanceId, f32)>) {
+        self.looking_through = camera;
+    }
+
+    /// The Camera the view looks through, if any.
+    pub fn looking_through(&self) -> Option<InstanceId> {
+        self.looking_through.map(|(id, _)| id)
     }
 
     pub fn focus(&self) -> Vec3 {
@@ -1304,7 +1339,7 @@ impl Viewport {
         }
         let camera = match play_camera {
             Some(play) => play.shown.render_camera(),
-            None => self.camera.to_render_camera(),
+            None => self.render_camera(),
         };
         let screen = self.screen(camera, rect);
 
@@ -1422,8 +1457,12 @@ impl Viewport {
 
         // Lights only show as icons while editing (there's a tool), as in
         // Unreal's editor; the game itself doesn't show them.
+        // The Camera looked through is where the eye is: its icon would
+        // cover the view.
         let markers = if tool.is_some() {
-            axcenity_scene::light_markers(world)
+            let mut markers = axcenity_scene::light_markers(world);
+            markers.retain(|marker| Some(marker.id) != self.looking_through());
+            markers
         } else {
             Vec::new()
         };
@@ -1730,8 +1769,15 @@ impl Viewport {
         for marker in &markers {
             let chosen = selection.contains(&marker.id)
                 || marker.part.is_some_and(|part| selection.contains(&part));
-            if marker.kind != MarkerKind::Emitter && (chosen || light_cones) {
-                paint_light_reach(&painter, &screen, world, marker, chosen);
+            match marker.kind {
+                MarkerKind::Emitter => {}
+                MarkerKind::Camera => {
+                    paint_camera_view(&painter, &screen, marker, chosen, rect.aspect_ratio());
+                }
+                _ if chosen || light_cones => {
+                    paint_light_reach(&painter, &screen, world, marker, chosen);
+                }
+                _ => {}
             }
         }
         paint_lights(ui, rect, &lights, selected, pointer);
@@ -2247,6 +2293,11 @@ fn set_move_key(keys: &mut MoveKeys, key: egui::Key, pressed: bool) {
 
 /// While looking around, hides the cursor and keeps it in the window.
 fn capture_mouse(ctx: &egui::Context, captured: bool) {
+    capture_mouse_in(ctx, ctx.viewport_id(), captured);
+}
+
+/// [`capture_mouse`] in the OS window `window`.
+fn capture_mouse_in(ctx: &egui::Context, window: egui::ViewportId, captured: bool) {
     // macOS can only hold the cursor still (`Locked`); Windows and X11 can
     // only keep it inside the window (`Confined`). Wayland can do both.
     let grab = match (captured, cfg!(target_os = "macos")) {
@@ -2254,8 +2305,8 @@ fn capture_mouse(ctx: &egui::Context, captured: bool) {
         (true, true) => egui::CursorGrab::Locked,
         (true, false) => egui::CursorGrab::Confined,
     };
-    ctx.send_viewport_cmd(egui::ViewportCommand::CursorGrab(grab));
-    ctx.send_viewport_cmd(egui::ViewportCommand::CursorVisible(!captured));
+    ctx.send_viewport_cmd_to(window, egui::ViewportCommand::CursorGrab(grab));
+    ctx.send_viewport_cmd_to(window, egui::ViewportCommand::CursorVisible(!captured));
 }
 
 #[cfg(test)]

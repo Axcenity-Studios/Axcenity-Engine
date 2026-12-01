@@ -509,15 +509,9 @@ impl EffectEditor {
                 .filter(|&root| !emitters(world, root).is_empty())
         });
         self.follow(world, root, revision);
+        // With none shown, the app draws the start screen below
+        // (`app/openers.rs`).
         let Some(root) = root else {
-            widgets::empty_state(
-                ui,
-                icons::SPARKLE,
-                "No effect selected",
-                "Select a ParticleEmitter, or the part or model holding one, to play it here \
-                 and edit its modules.",
-                None,
-            );
             // A part without one can start from a preset.
             let part = selected.filter(|&id| {
                 world

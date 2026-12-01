@@ -190,7 +190,6 @@ impl Default for CharacterStudio {
 
 impl CharacterStudio {
     /// The character shown.
-    #[cfg(test)]
     pub fn target(&self) -> Option<Target> {
         self.target
     }
@@ -364,17 +363,9 @@ impl CharacterStudio {
             .last_frame
             .map_or(0.0, |last| now.duration_since(last).as_secs_f64());
         self.last_frame = Some(now);
-        let Some(target) = self.target else {
-            widgets::empty_state(
-                ui,
-                icons::USER_FOCUS,
-                "No character selected",
-                "Select a MeshPart whose model has blend shapes or eye and jaw bones, its \
-                 FaceControls, or the model holding it, to edit its face here.",
-                None,
-            );
-            return None;
-        };
+        // With none shown, the app draws the start screen below
+        // (`app/openers.rs`).
+        let target = self.target?;
         if self.lip_sync.advance(seconds) {
             ui.ctx().request_repaint();
         }

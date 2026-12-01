@@ -588,6 +588,8 @@ pub fn place_character(world: &mut World, parts: &[InstanceId], position: Vector
 /// - macOS: `~/Library/Application Support/Axcenity/Saves/<game>`
 /// - Linux and others: `$XDG_DATA_HOME/axcenity/saves/<game>`, or
 ///   `~/.local/share/axcenity/saves/<game>`
+/// - Android and iOS: `saves/<game>` in the data folder the host set
+///   (`axcenity_platform::set_host_folders`)
 ///
 /// `None` when none of those can be found.
 pub fn game_folder(game: &str) -> Option<PathBuf> {
@@ -602,22 +604,11 @@ pub fn saves_folder() -> Option<PathBuf> {
             .filter(|value| !value.is_empty())
             .map(PathBuf::from)
     };
-    let base = if let Some(folder) = env("AXCENITY_SAVE_DIR") {
-        folder
-    } else if cfg!(windows) {
-        env("APPDATA")?.join("Axcenity").join("Saves")
-    } else if cfg!(target_os = "macos") {
-        env("HOME")?
-            .join("Library/Application Support")
-            .join("Axcenity")
-            .join("Saves")
-    } else {
-        env("XDG_DATA_HOME")
-            .or_else(|| Some(env("HOME")?.join(".local/share")))?
-            .join("axcenity")
-            .join("saves")
-    };
-    Some(base)
+    // The data folder is `axcenity_platform`'s: per OS on desktop, or what
+    // an Android or iOS host set.
+    env("AXCENITY_SAVE_DIR").or_else(|| {
+        Some(axcenity_platform::data_folder()?.join(axcenity_platform::folder_name("Saves")))
+    })
 }
 
 /// `game` as a folder name: letters, digits, spaces, `-`, `_` and `.` stay,
