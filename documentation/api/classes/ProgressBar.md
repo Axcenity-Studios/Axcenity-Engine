@@ -33,7 +33,7 @@ The CSS identifier used to style this UI Instance.
 #### Position
 
 ```luau
-ProgressBar.Position: UDim2
+ProgressBar.Position: Span2
 ```
 
 The top-left position relative to the parent, in scale and pixel offsets.
@@ -41,15 +41,15 @@ The top-left position relative to the parent, in scale and pixel offsets.
 #### Size
 
 ```luau
-ProgressBar.Size: UDim2
+ProgressBar.Size: Span2
 ```
 
 The size relative to the parent, in scale and pixel offsets.
 
-#### BackgroundColor3
+#### BackgroundColor
 
 ```luau
-ProgressBar.BackgroundColor3: Color3
+ProgressBar.BackgroundColor: Color
 ```
 
 The background color behind its parts.
@@ -214,7 +214,7 @@ Fires each time Value changes, from the pointer or a script, with the new Value.
 ProgressBar.MouseEnter: Signal
 ```
 
-Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; LocalScripts only.
+Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; ClientScripts only.
 
 #### MouseLeave
 
@@ -222,7 +222,7 @@ Fires when the pointer comes onto this element: the topmost visible, interactabl
 ProgressBar.MouseLeave: Signal
 ```
 
-Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; LocalScripts only.
+Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; ClientScripts only.
 
 ### Functions
 
@@ -232,7 +232,7 @@ Fires when the pointer goes off this element (or something else comes on top of 
 ProgressBar:Track(steps: (number | {string} | ProgressTracker)?, label: Instance?): ProgressTracker
 ```
 
-Makes the bar follow work and returns its ProgressTracker: `steps` is a total (`bar:Track(10)`), a list of step names (`bar:Track({"Map", "Sounds", "Players"})`), nothing while the total isn't known (the bar is Indeterminate until it is), or another tracker, to follow that one too. `label`, a TextLabel or TextButton, shows the step and how far ("Sounds… 50%"), then Done, or why it failed. The bar's Value goes from its MinValue to its MaxValue. It stops following whatever it followed before.
+Makes the bar follow work and returns its ProgressTracker: `steps` is a total (`bar:Track(10)`), a list of step names (`bar:Track({"Map", "Sounds", "Players"})`), nothing while the total isn't known (the bar is Indeterminate until it is), or another tracker, to follow that one too. `label`, a Label or Button, shows the step and how far ("Sounds… 50%"), then Done, or why it failed. The bar's Value goes from its MinValue to its MaxValue. It stops following whatever it followed before.
 
 ```lua
 local loading = script.Parent.Loading
@@ -251,10 +251,10 @@ loading.Visible = false
 ProgressBar:Bind(instance: Instance, property: string, maxProperty: string?): ()
 ```
 
-Makes the bar show a number property of `instance` and keep showing it as it changes, and with `maxProperty` take its MaxValue from another: `bar:Bind(humanoid, "Health", "MaxHealth")`, `bar:Bind(player.leaderstats.XP, "Value")`. It stops following whatever it followed before.
+Makes the bar show a number property of `instance` and keep showing it as it changes, and with `maxProperty` take its MaxValue from another: `bar:Bind(humanoid, "Health", "MaxHealth")`, `bar:Bind(player.scoreboard.XP, "Value")`. It stops following whatever it followed before.
 
 ```lua
-local humanoid = game.Players.LocalPlayer.Character:WaitForChild("Humanoid")
+local humanoid = game.Players.LocalPlayer.Character:WaitForChild("Avatar")
 script.Parent.HealthBar:Bind(humanoid, "Health", "MaxHealth")
 ```
 

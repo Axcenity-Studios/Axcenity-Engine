@@ -2,10 +2,10 @@
 description: "A UI element that displays an image from the project."
 ---
 
-# ImageLabel
+# Image
 
 ```luau
-Instance.new("ImageLabel")
+Instance.new("Image")
 ```
 
 A UI element that displays an image from the project. It is not clickable.
@@ -17,7 +17,7 @@ It also has every member of [Instance](Instance.md).
 #### Class
 
 ```luau
-ImageLabel.Class: string
+Image.Class: string
 ```
 
 Space-separated CSS class names used to style this UI Instance.
@@ -25,7 +25,7 @@ Space-separated CSS class names used to style this UI Instance.
 #### Id
 
 ```luau
-ImageLabel.Id: string
+Image.Id: string
 ```
 
 The CSS identifier used to style this UI Instance.
@@ -33,7 +33,7 @@ The CSS identifier used to style this UI Instance.
 #### Position
 
 ```luau
-ImageLabel.Position: UDim2
+Image.Position: Span2
 ```
 
 The top-left position relative to the parent, in scale and pixel offsets.
@@ -41,15 +41,15 @@ The top-left position relative to the parent, in scale and pixel offsets.
 #### Size
 
 ```luau
-ImageLabel.Size: UDim2
+Image.Size: Span2
 ```
 
 The size relative to the parent, in scale and pixel offsets.
 
-#### BackgroundColor3
+#### BackgroundColor
 
 ```luau
-ImageLabel.BackgroundColor3: Color3
+Image.BackgroundColor: Color
 ```
 
 The image label's background color.
@@ -57,7 +57,7 @@ The image label's background color.
 #### BackgroundTransparency
 
 ```luau
-ImageLabel.BackgroundTransparency: number
+Image.BackgroundTransparency: number
 ```
 
 The background opacity: 0 is opaque and 1 is transparent.
@@ -65,7 +65,7 @@ The background opacity: 0 is opaque and 1 is transparent.
 #### Image
 
 ```luau
-ImageLabel.Image: string
+Image.Image: string
 ```
 
 The project-relative path of the image to display.
@@ -73,7 +73,7 @@ The project-relative path of the image to display.
 #### ImageTransparency
 
 ```luau
-ImageLabel.ImageTransparency: number
+Image.ImageTransparency: number
 ```
 
 The image opacity: 0 is opaque and 1 is transparent.
@@ -81,7 +81,7 @@ The image opacity: 0 is opaque and 1 is transparent.
 #### Visible
 
 ```luau
-ImageLabel.Visible: boolean
+Image.Visible: boolean
 ```
 
 If false, this image is hidden.
@@ -89,7 +89,7 @@ If false, this image is hidden.
 #### Interactable
 
 ```luau
-ImageLabel.Interactable: boolean
+Image.Interactable: boolean
 ```
 
 If false, it takes no hover or clicks (a button doesn't fire Activated, a text box can't be typed in) and CSS :disabled styles it.
@@ -97,7 +97,7 @@ If false, it takes no hover or clicks (a button doesn't fire Activated, a text b
 #### Tooltip
 
 ```luau
-ImageLabel.Tooltip: string
+Image.Tooltip: string
 ```
 
 Text shown in a small box near the pointer after a short hover. Empty shows none. Style the box with a CSS Tooltip rule, such as #play Tooltip.
@@ -105,7 +105,7 @@ Text shown in a small box near the pointer after a short hover. Empty shows none
 #### ZIndex
 
 ```luau
-ImageLabel.ZIndex: number
+Image.ZIndex: number
 ```
 
 Its place among its siblings: higher is drawn over lower and takes the pointer first, and equal ones keep their order in the tree. CSS `z-index` wins over it. Whole numbers; 1 by default.
@@ -113,7 +113,7 @@ Its place among its siblings: higher is drawn over lower and takes the pointer f
 #### Rotation
 
 ```luau
-ImageLabel.Rotation: number
+Image.Rotation: number
 ```
 
 Degrees clockwise: it and everything in it are drawn turned around its middle, and clicks hit the turned shape. Layout doesn't change, so its Position and Size are those of the upright box. 0 by default.
@@ -121,7 +121,7 @@ Degrees clockwise: it and everything in it are drawn turned around its middle, a
 #### Selectable
 
 ```luau
-ImageLabel.Selectable: boolean
+Image.Selectable: boolean
 ```
 
 If true, keyboard and controller navigation can focus it (CSS :focus). On by default for buttons, text boxes, sliders, toggles and dropdowns.
@@ -129,7 +129,7 @@ If true, keyboard and controller navigation can focus it (CSS :focus). On by def
 #### NextSelectionUp
 
 ```luau
-ImageLabel.NextSelectionUp: string
+Image.NextSelectionUp: string
 ```
 
 The Id of the element focus moves to when up is pressed while this is focused. Empty picks the nearest selectable element that way.
@@ -137,7 +137,7 @@ The Id of the element focus moves to when up is pressed while this is focused. E
 #### NextSelectionDown
 
 ```luau
-ImageLabel.NextSelectionDown: string
+Image.NextSelectionDown: string
 ```
 
 The Id of the element focus moves to when down is pressed while this is focused. Empty picks the nearest selectable element that way.
@@ -145,7 +145,7 @@ The Id of the element focus moves to when down is pressed while this is focused.
 #### NextSelectionLeft
 
 ```luau
-ImageLabel.NextSelectionLeft: string
+Image.NextSelectionLeft: string
 ```
 
 The Id of the element focus moves to when left is pressed while this is focused. Empty picks the nearest selectable element that way.
@@ -153,7 +153,7 @@ The Id of the element focus moves to when left is pressed while this is focused.
 #### NextSelectionRight
 
 ```luau
-ImageLabel.NextSelectionRight: string
+Image.NextSelectionRight: string
 ```
 
 The Id of the element focus moves to when right is pressed while this is focused. Empty picks the nearest selectable element that way.
@@ -161,7 +161,7 @@ The Id of the element focus moves to when right is pressed while this is focused
 #### AccessibleName
 
 ```luau
-ImageLabel.AccessibleName: string
+Image.AccessibleName: string
 ```
 
 The name navigation and scripts use for it, such as one a screen reader would say. Empty uses its Name; reading it from a script gives the name in use.
@@ -171,16 +171,16 @@ The name navigation and scripts use for it, such as one a screen reader would sa
 #### MouseEnter
 
 ```luau
-ImageLabel.MouseEnter: Signal
+Image.MouseEnter: Signal
 ```
 
-Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; LocalScripts only.
+Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; ClientScripts only.
 
 #### MouseLeave
 
 ```luau
-ImageLabel.MouseLeave: Signal
+Image.MouseLeave: Signal
 ```
 
-Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; LocalScripts only.
+Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; ClientScripts only.
 

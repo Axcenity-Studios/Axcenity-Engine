@@ -52,7 +52,7 @@ fn opacity(instance: &Instance) -> f32 {
 
 fn color(instance: &Instance) -> [f32; 3] {
     instance
-        .property("Color3")
+        .property("Color")
         .and_then(Value::as_color3)
         .map_or([1.0; 3], |c| [c.r, c.g, c.b])
 }
@@ -132,7 +132,7 @@ pub(crate) fn face_decal_item(
         roughness: DECAL_ROUGHNESS,
         metalness: 0.0,
         opacity,
-        uv_scale: [tile("StudsPerTileU", width), tile("StudsPerTileV", height)],
+        uv_scale: [tile("UnitsPerTileU", width), tile("UnitsPerTileV", height)],
         ..Material::default()
     };
     Some(DrawItem {
@@ -302,9 +302,9 @@ mod tests {
         let part = part(&mut world, Vector3::new(8.0, 4.0, 1.0));
         let decal = decal_on(&mut world, part, "Front");
         for (name, value) in [
-            ("Color3", Value::Color3(Color3::new(1.0, 0.5, 0.0))),
+            ("Color", Value::Color3(Color3::new(1.0, 0.5, 0.0))),
             ("Transparency", Value::Number(0.25)),
-            ("StudsPerTileU", Value::Number(2.0)),
+            ("UnitsPerTileU", Value::Number(2.0)),
         ] {
             world.set_property(decal, name, value).unwrap();
         }

@@ -209,6 +209,8 @@ print(pcall(function() SaveService:SaveSlot(1) end))
 print(pcall(function() SaveService:SaveSlot(0) end))
 print(pcall(function() SaveService:SaveSlot("one") end))
 print(pcall(function() SaveService:SetPlayerData("Bag", {}) end))
+print(pcall(function() SaveService:SetPlayerData("Ratio", 0/0) end))
+print(pcall(function() SaveService:SetSetting("Spot", Vector3.new(1/0, 0, 0)) end))
 print(pcall(function() SaveService:SetCheckpoint(world.Crate) end))
 print(pcall(function() SaveService:RestoreCheckpoint() end))
 SaveService:SetPlayerData("Coins", 1)
@@ -222,6 +224,8 @@ print(SaveService:GetPlayerData("Coins"), tostring(SaveService))
         "save slots are numbered 1 to 999, so 0 isn't one",
         "SaveSlot needs a slot number, such as SaveService:SaveSlot(1), not a string",
         "SetPlayerData keeps a boolean, number, string",
+        "SetPlayerData can't keep a value with NaN or infinity",
+        "SetSetting can't keep a value with NaN or infinity",
         "Part is not a Checkpoint",
         "no checkpoint is active",
     ];
@@ -231,7 +235,7 @@ print(SaveService:GetPlayerData("Coins"), tostring(SaveService))
             "{line:?} should say {expected:?}"
         );
     }
-    assert_eq!(lines[6], "nil\tSaveService");
+    assert_eq!(lines[8], "nil\tSaveService");
 }
 
 #[test]

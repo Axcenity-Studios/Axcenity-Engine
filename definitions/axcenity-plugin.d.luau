@@ -41,7 +41,7 @@ end
 --- The mouse over the Scene View (`plugin:GetMouse()`).
 declare extern type PluginMouse with
 	--- Where the mouse points in the world: on the part under it, or far along the view.
-	Hit: CFrame
+	Hit: Transform
 	--- The part (or Terrain) under the mouse, or nil.
 	Target: Instance?
 	--- The left button went down over the Scene View.
@@ -57,13 +57,13 @@ declare extern type PluginDrawing with
 	--- Takes the drawing out of the Scene View.
 	function Remove(self): ()
 	--- Draws it in another colour.
-	function SetColor(self, color: Color3): ()
+	function SetColor(self, color: Color): ()
 end
 
 --- How a drawing looks.
 type DrawOptions = {
 	--- Its colour (left out: orange).
-	Color: Color3?,
+	Color: Color?,
 	--- Line width in points, 0.5 to 32 (left out: 2). For `DrawText`, the text size (left out: 14).
 	Thickness: number?,
 }
@@ -83,7 +83,7 @@ end
 --- How a handle looks and moves.
 type HandleOptions = {
 	--- Its colour (left out: orange).
-	Color: Color3?,
+	Color: Color?,
 	--- Its radius in points, 3 to 24 (left out: 7).
 	Size: number?,
 	--- A direction to slide along (left out: it moves in the plane facing the camera).
@@ -104,7 +104,7 @@ end
 type PropertyRowInfo = {
 	--- The attribute it edits.
 	Attribute: string,
-	--- What it shows (and its type) while the attribute isn't set: a boolean, number, string, Vector3, Vector2, Color3, UDim2, CFrame or EnumItem.
+	--- What it shows (and its type) while the attribute isn't set: a boolean, number, string, Vector3, Vector2, Color, Span2, Transform or EnumItem.
 	Default: any,
 	--- It shows for Instances of this class (IsA), such as "BasePart" (left out: every Instance).
 	Class: string?,
@@ -220,8 +220,8 @@ declare extern type Plugin with
 	Unloading: PluginSignal
 	--- A ribbon group named `name` (the same one when asked again).
 	function CreateToolbar(self, name: string): PluginToolbar
-	--- A dock tab: a ScreenGui outside the game for the plugin's UI (Frame, TextButton, Slider and the rest), laid out and styled by the plugin's `.css` files. Its `Enabled` shows or hides the tab; closing the tab turns it off.
-	function CreateDockWidget(self, id: string, info: DockWidgetInfo?): ScreenGui
+	--- A dock tab: a Screen outside the game for the plugin's UI (Frame, Button, Slider and the rest), laid out and styled by the plugin's `.css` files. Its `Enabled` shows or hides the tab; closing the tab turns it off.
+	function CreateDockWidget(self, id: string, info: DockWidgetInfo?): Screen
 	--- A value kept for this plugin in the editor's data (nil, booleans, numbers, strings and tables of them).
 	function GetSetting(self, key: string): any
 	--- Keeps `value` for this plugin; nil removes it.
@@ -240,8 +240,8 @@ declare extern type Plugin with
 	function IsActivated(self): boolean
 	--- Draws a line in the Scene View, over the scene, until it's removed. At most 10000 drawings at once.
 	function DrawLine(self, from: Vector3, to: Vector3, options: DrawOptions?): PluginDrawing
-	--- Draws the edges of a box `size` across, centred on `at` (a CFrame turns it; a Vector3 keeps it lined up with the world).
-	function DrawBox(self, at: CFrame | Vector3, size: Vector3, options: DrawOptions?): PluginDrawing
+	--- Draws the edges of a box `size` across, centred on `at` (a Transform turns it; a Vector3 keeps it lined up with the world).
+	function DrawBox(self, at: Transform | Vector3, size: Vector3, options: DrawOptions?): PluginDrawing
 	--- Draws a sphere as three rings round `center`.
 	function DrawSphere(self, center: Vector3, radius: number, options: DrawOptions?): PluginDrawing
 	--- Draws a label at `position`, the same size however far away (up to 200 characters).

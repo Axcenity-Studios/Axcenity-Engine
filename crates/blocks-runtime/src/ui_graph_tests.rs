@@ -37,13 +37,13 @@ fn gui(path: &str, class: &str) -> GraphObject {
 /// A menu: a ScreenGui with a Play button and a PageLayout of two pages.
 fn menu_objects() -> Vec<GraphObject> {
     vec![
-        gui("", "ScreenGui"),
-        gui("Play", "TextButton"),
+        gui("", "Screen"),
+        gui("Play", "Button"),
         gui("Pages", "PageLayout"),
-        gui("Pages/Home", "Frame"),
-        gui("Pages/Settings", "Frame"),
-        gui("Name Box", "TextBox"),
-        gui("Score", "TextLabel"),
+        gui("Pages/Home", "Panel"),
+        gui("Pages/Settings", "Panel"),
+        gui("Name Box", "TextInput"),
+        gui("Score", "Label"),
     ]
 }
 
@@ -154,12 +154,12 @@ fn objects_that_arent_there_or_are_the_wrong_class_are_errors_on_their_nodes() {
     assert_eq!(
         messages,
         [
-            (Some(unpicked), "Pick a TextButton for Button."),
+            (Some(unpicked), "Pick a Button for Button."),
             (
                 Some(gone),
-                "There's no `Quit` in this ScreenGui now. Pick another TextButton."
+                "There's no `Quit` in this Screen now. Pick another Button."
             ),
-            (Some(label), "`Score` is a TextLabel, not a TextButton."),
+            (Some(label), "`Score` is a Label, not a Button."),
         ]
     );
 }
@@ -245,7 +245,7 @@ fn every_frame_screen_shown_focus_lost_tween_sound_and_remote_events() {
     objects.push(GraphObject {
         root: ObjectRoot::ReplicatedStorage,
         path: "Named".to_owned(),
-        class: "RemoteEvent".to_owned(),
+        class: "NetworkEvent".to_owned(),
     });
     let mut graph = NodeGraph::default();
     let frame = add(&mut graph, "every_frame", &[]);
@@ -257,7 +257,7 @@ fn every_frame_screen_shown_focus_lost_tween_sound_and_remote_events() {
     wire(&mut graph, (shown, ""), (tween, ""));
     let typed = add(&mut graph, "focus_lost", &[("TextBox", "Name Box")]);
     let chime = add(&mut graph, "play_sound", &[("Sound", "Pad/Chime")]);
-    let fire = add(&mut graph, "fire_remote", &[("RemoteEvent", "Named")]);
+    let fire = add(&mut graph, "fire_remote", &[("NetworkEvent", "Named")]);
     wire(&mut graph, (typed, ""), (chime, ""));
     wire(&mut graph, (chime, ""), (fire, ""));
     wire(&mut graph, (typed, "Text"), (fire, "Value"));

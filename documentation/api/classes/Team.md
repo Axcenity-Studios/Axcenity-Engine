@@ -8,7 +8,7 @@ description: "A side players can be on, in Teams."
 Instance.new("Team")
 ```
 
-A side players can be on, in Teams. Its players spawn on SpawnLocations of its TeamColor; players joining go on the AutoAssignable team with the fewest players. `GetPlayers` lists them.
+A side players can be on, in Teams. Its players spawn on SpawnPoints of its TeamColor; players joining go on the AutoAssignable team with the fewest players. `GetPlayers` lists them.
 
 It also has every member of [Instance](Instance.md).
 
@@ -17,10 +17,10 @@ It also has every member of [Instance](Instance.md).
 #### TeamColor
 
 ```luau
-Team.TeamColor: Color3
+Team.TeamColor: Color
 ```
 
-The team's color: its players spawn on SpawnLocations of this TeamColor.
+The team's color: its players spawn on SpawnPoints of this TeamColor.
 
 #### AutoAssignable
 
