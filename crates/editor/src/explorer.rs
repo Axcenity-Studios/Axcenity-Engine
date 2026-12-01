@@ -1694,7 +1694,7 @@ pub fn insert_hint(what: Insertable) -> String {
         }
         Insertable::Decal => {
             "Insert a Decal into the selected part: a picture on one of its faces (Face). \
-             Pick its Texture, and set StudsPerTileU and StudsPerTileV to repeat it."
+             Pick its Texture, and set UnitsPerTileU and UnitsPerTileV to repeat it."
         }
         Insertable::ProjectedDecal => {
             "Insert a Projected Decal at the camera's focus point: a box that lays its picture \
@@ -1833,7 +1833,7 @@ pub fn insert_hint(what: Insertable) -> String {
              does the rest. The ability bar shows it during Play."
         }
         Insertable::Effect => {
-            "Insert an Effect: a change to an attribute, Health or Humanoid property of the \
+            "Insert an Effect: a change to an attribute, Health or Avatar property of the \
              Model it's in, at once, for a Duration or every Period. Keep it in \
              ReplicatedStorage or ServerStorage as a template and put copies on with \
              model:ApplyEffect(effect)."
@@ -1856,7 +1856,7 @@ pub fn insert_hint(what: Insertable) -> String {
              fires MouseClick, and the cursor changes over it."
         }
         Insertable::Character => {
-            "Insert a Character: the human character in its default clothes, with a Humanoid, \
+            "Insert a Character: the human character in its default clothes, with an Avatar, \
              a third-person controller, Health, Inventory and an Animator playing the starter \
              state machine (Idle, Walk, Run, Jump, Fall, Sit, Crouch and more). It stands at \
              rest while editing and animates in Play."
@@ -1867,17 +1867,17 @@ pub fn insert_hint(what: Insertable) -> String {
              assets/trees folder the first time; edit the recipe and insert again to regrow it."
         }
         Insertable::Humanoid => {
-            "Insert a Humanoid into the selected character's Model: one set of properties \
+            "Insert an Avatar into the selected character's Model: one set of properties \
              and methods over its controller, Health, Inventory and Animator."
         }
         Insertable::SpawnLocation => {
-            "Insert a SpawnLocation: a pad players' characters spawn on during Play, and \
+            "Insert a SpawnPoint: a pad players' characters spawn on during Play, and \
              respawn on after dying. Turn Neutral off and set its TeamColor to keep it for one \
              team."
         }
         Insertable::Team => {
             "Insert a Team into Teams: players join the AutoAssignable team with the fewest \
-             players, and spawn on SpawnLocations of its TeamColor."
+             players, and spawn on SpawnPoints of its TeamColor."
         }
         Insertable::Tool => {
             "Insert a Tool: a Handle part with a Grip. During Play, a character with an \

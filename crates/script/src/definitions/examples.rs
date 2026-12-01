@@ -266,17 +266,17 @@ menu.Buttons.Play.Activated:Connect(function()
 end)"#,
     ),
     (
-        "ProximityPrompt.Triggered",
-        r#"local prompt = world.Door.ProximityPrompt
+        "InteractPrompt.Triggered",
+        r#"local prompt = world.Door.InteractPrompt
 prompt.Triggered:Connect(function(player)
 	world.Door.CanCollide = false
 end)"#,
     ),
     (
-        "Humanoid.TakeDamage",
+        "Avatar.TakeDamage",
         r#"local lava = world.Lava
 lava.Touched:Connect(function(other)
-	local humanoid = other.Parent:FindFirstChildOfClass("Humanoid")
+	local humanoid = other.Parent:FindFirstChildOfClass("Avatar")
 	if humanoid then
 		humanoid:TakeDamage(10)
 	end
@@ -490,7 +490,7 @@ end"#,
     (
         "Instance.FindFirstChildOfClass",
         r#"local character = world:FindFirstChild("Hero")
-local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+local humanoid = character and character:FindFirstChildOfClass("Avatar")
 if humanoid then
 	humanoid.WalkSpeed = 24
 end"#,
@@ -594,61 +594,61 @@ local where = house:GetPivot()
 house:PivotTo(where * Transform.new(0, 0, -10)) -- move it 10 units forward"#,
     ),
     (
-        "Humanoid.Died",
-        r#"local humanoid = world.Hero:WaitForChild("Humanoid")
+        "Avatar.Died",
+        r#"local humanoid = world.Hero:WaitForChild("Avatar")
 humanoid.Died:Connect(function()
 	print("Game over")
 end)"#,
     ),
     (
-        "Humanoid.MoveTo",
-        r#"local guard = world.Guard.Humanoid
+        "Avatar.MoveTo",
+        r#"local guard = world.Guard.Avatar
 guard:MoveTo(world.Gate.Position)
 guard.MoveToFinished:Wait()
 print("The guard reached the gate")"#,
     ),
     (
-        "Humanoid.WalkSpeed",
+        "Avatar.WalkSpeed",
         r#"world.SpeedPad.Touched:Connect(function(hit)
-	local humanoid = hit.Parent:FindFirstChildOfClass("Humanoid")
+	local humanoid = hit.Parent:FindFirstChildOfClass("Avatar")
 	if humanoid then
 		humanoid.WalkSpeed = 32
 	end
 end)"#,
     ),
     (
-        "Humanoid.Health",
-        r#"local humanoid = world.Hero.Humanoid
+        "Avatar.Health",
+        r#"local humanoid = world.Hero.Avatar
 humanoid:GetPropertyChangedSignal("Health"):Connect(function()
 	print("Health is now", humanoid.Health, "of", humanoid.MaxHealth)
 end)"#,
     ),
     (
-        "Humanoid.ApplyDescription",
+        "Avatar.ApplyDescription",
         r#"local Players = game:GetService("Players")
 Players.PlayerAdded:Connect(function(player)
 	player.CharacterAdded:Connect(function(character)
-		local description = Instance.new("HumanoidDescription")
+		local description = Instance.new("AvatarLook")
 		description:SetItem("hair", "axcenity/hair-bob")
 		description:SetParameter("height", 1.1)
-		character:WaitForChild("Humanoid"):ApplyDescription(description)
+		character:WaitForChild("Avatar"):ApplyDescription(description)
 	end)
 end)"#,
     ),
     (
-        "HumanoidDescription.SetMaterialValue",
-        r#"local humanoid = world.Hero.Humanoid
-local description = humanoid:GetAppliedDescription() or Instance.new("HumanoidDescription")
+        "AvatarLook.SetMaterialValue",
+        r#"local humanoid = world.Hero.Avatar
+local description = humanoid:GetAppliedDescription() or Instance.new("AvatarLook")
 description:SetMaterialValue("Skin", "melanin", 0.4)
 description:SetMaterialValue("Iris", "iris_tint", Color.fromRGB(90, 122, 154))
 humanoid:ApplyDescription(description)"#,
     ),
     (
-        "Players.CreateHumanoidModelFromDescription",
-        r#"local description = Instance.new("HumanoidDescription")
+        "Players.CreateAvatarFromLook",
+        r#"local description = Instance.new("AvatarLook")
 description:SetItem("hair", "axcenity/hair-long")
 description:RemoveItem("outerwear")
-local guard = game:GetService("Players"):CreateHumanoidModelFromDescription(description)
+local guard = game:GetService("Players"):CreateAvatarFromLook(description)
 guard.Name = "Guard"
 guard:PivotTo(world.GuardPost.Transform)
 guard.Parent = world"#,
@@ -726,8 +726,8 @@ end)
 music:Play()"#,
     ),
     (
-        "ClickDetector.MouseClick",
-        r#"world.Lever.ClickDetector.MouseClick:Connect(function(player)
+        "Clickable.MouseClick",
+        r#"world.Lever.Clickable.MouseClick:Connect(function(player)
 	print(player.Name, "pulled the lever")
 	world.Gate.Transparency = 1
 	world.Gate.CanCollide = false
@@ -746,7 +746,7 @@ loading.Visible = false"#,
     ),
     (
         "ProgressBar.Bind",
-        r#"local humanoid = game.Players.LocalPlayer.Character:WaitForChild("Humanoid")
+        r#"local humanoid = game.Players.LocalPlayer.Character:WaitForChild("Avatar")
 script.Parent.HealthBar:Bind(humanoid, "Health", "MaxHealth")"#,
     ),
     (
@@ -820,7 +820,7 @@ end)"#,
     ),
     (
         "AnimationTrack.Stopped",
-        r#"local animator = world.Hero.Humanoid.Animator
+        r#"local animator = world.Hero.Avatar.Animator
 local wave = animator:LoadAnimation(world.Hero.Wave)
 wave.Stopped:Connect(function()
 	print("Done waving")
@@ -828,8 +828,8 @@ end)
 wave:Play()"#,
     ),
     (
-        "ProximityPrompt.HoldDuration",
-        r#"local prompt = world.Chest.ProximityPrompt
+        "InteractPrompt.HoldDuration",
+        r#"local prompt = world.Chest.InteractPrompt
 prompt.ActionText = "Open"
 prompt.HoldDuration = 1.5 -- hold the key for a second and a half
 prompt.Triggered:Connect(function(player)
@@ -952,7 +952,7 @@ end"#,
         r#"local ground = world.Terrain
 local head = script.Parent:WaitForChild("Head")
 while true do
-	head.Parent.Humanoid.WalkSpeed = if ground:IsUnderwater(head.Position) then 8 else 16
+	head.Parent.Avatar.WalkSpeed = if ground:IsUnderwater(head.Position) then 8 else 16
 	task.wait(0.25)
 end"#,
     ),
@@ -1039,7 +1039,7 @@ layers:SetLayerActive("Day", false)"#,
     ),
     (
         "Animator.SetTrajectory",
-        r#"local animator = script.Parent.Humanoid.Animator
+        r#"local animator = script.Parent.Avatar.Animator
 local root = script.Parent.HumanoidRootPart
 game:GetService("RunService").Update:Connect(function()
 	animator:SetTrajectory(root.AssemblyLinearVelocity, root.Transform.LookVector)
