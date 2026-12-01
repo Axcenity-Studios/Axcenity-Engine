@@ -752,3 +752,16 @@ Every significant optimization: the problem, its root cause, the fix, and what i
 | **Before → after** | Sidecar reads after one changed: every sidecar in the project → 1 |
 | **Trade-offs** | Two files sharing an ID (a copy made outside the editor) resolve to the one changed last until the next cook pass gives the copy its own; a full reread had picked the first by path |
 | **Detail** | `docs/editor/assets.md` |
+
+### Cooked copies restamped after a hash match (EA04-08)
+
+| | |
+|---|---|
+| **Roadmap item / PR** | Engineering audit EA04-08 (R26) |
+| **Evidence** | Tested (a counting hook on source reads), not timed |
+| **Problem** | A source with a new modified time and the same bytes (a branch switched and back, a sync tool, an unpacked zip) was read and hashed in full on every load and every cook pass, for good: about 650 ms for a 4K JPEG each time |
+| **Solution** | `cooked::is_current_at` writes the new time over the stamp's 8-byte `modified` word in place after the hash matches, for cooked textures, embedded-image notes, whole cooked models and their simpler copies |
+| **Affected components** | `crates/assets/src/cooked.rs`, `crates/assets/src/model/cooked_model.rs`, `crates/assets/src/model/stamped.rs` |
+| **Before → after** | Source reads per touched file: one per load and cook pass → one in all |
+| **Trade-offs** | A reader meeting the word half written finds the time different and hashes once more; a read-only folder keeps hashing as before |
+| **Detail** | `docs/rendering/textures.md` |
