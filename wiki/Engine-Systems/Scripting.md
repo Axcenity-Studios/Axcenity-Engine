@@ -41,7 +41,7 @@ flowchart TB
 3. **Events.** Handlers run immediately when an event fires, each in its own coroutine; a coroutine whose handler finished without pausing is reset and reused (M6, `handler_threads.rs`).
 4. **Changes.** World changes are logged and fired by `fire_changes` before and after every entry point that runs scripts, at most 10 rounds per call ([ADR-0005](../Architecture/Architecture-Decisions/ADR-0005-Deferred-Change-Events.md)). Destroyed scripts stop and cloned scripts start there.
 5. **Safety nets.** The watchdog interrupt counts in a `Cell` and checks the clock every 1,000 interrupts; past 3 s it yields the coroutine forever and reports `path:line: this script ran for 3 seconds without pausing`. Errors in one script never stop another.
-6. **Debugger** (editor only): Luau's step hook pauses at breakpoints and steps (Over, Into, Out), and holds the scheduler; a failed coroutine can pause Play too, and watches run in a paused frame (`debugger.rs`, the workspace's only `unsafe`; roadmap G6). Scripts' own coroutines pause too: the sandbox's `coroutine.resume`/`wrap` relay a stop down to the scheduler's coroutine and resume it in order, and a pause lists the waiting coroutines.
+6. **Debugger** (editor only; the hook runs only while a breakpoint, step, pause request or pause on errors needs it): Luau's step hook pauses at breakpoints and steps (Over, Into, Out), and holds the scheduler; a failed coroutine can pause Play too, and watches run in a paused frame (`debugger.rs`, the workspace's only `unsafe`; roadmap G6). Scripts' own coroutines pause too: the sandbox's `coroutine.resume`/`wrap` relay a stop down to the scheduler's coroutine and resume it in order, and a pause lists the waiting coroutines.
 7. **Script profiler** (editor only, off until the Profiler's Scripts tab records): each resume timed by the work it runs (handler, script body, task) and the stack sampled from the watchdog's interrupt for per-function time (`profile.rs`; scripting P2 PR 4).
 
 ## Dependencies
@@ -72,7 +72,7 @@ S10k's 200 scripts cost about 0.02 ms in Scripts and ~1.4 ms in Heartbeat; scrip
 
 ## Configuration
 
-- `--!native` at the top of a script compiles it with Luau's code generator (x86-64, AArch64). Not used while the debugger is on.
+- `--!native` at the top of a script compiles it with Luau's code generator (x86-64, AArch64), in editor Play too. The debugger single-steps a coroutine (interpreter only) just while there's a breakpoint, a step, a pause request or pause on errors.
 - `ScriptRuntime::set_watchdog_limit` (tests).
 
 ## Testing
@@ -81,7 +81,7 @@ S10k's 200 scripts cost about 0.02 ms in Scripts and ~1.4 ms in Heartbeat; scrip
 
 ## Limitations
 
-- No per-script memory limit; long-running C functions (a huge `string.rep`) aren't interrupted by the watchdog (`docs/scripting/sandbox.md`).
+- Memory is capped per side (1 GiB, `ScriptRuntime::set_memory_limit`), not per script; long-running C functions (a huge `string.rep`) aren't interrupted by the watchdog (`docs/scripting/sandbox.md`).
 - `task.defer` runs at the next step, not later in the same frame; a message with no handler is dropped, not queued; `ContextActionResult.Pass` and touch buttons not implemented.
 - Editor actions that aren't properties are reached only where a method exists. As of 2026-11-30 (audit `docs/research/scripting-coverage.md`): every Instance property is scriptable and documented by construction, Terrain can be read (SC2) and edited (SC3; replays don't record the edits), the Weather inspector's presets and the weather at a point are scriptable (SC4: `Weather:ApplyPreset`, `GetWeatherAt`, which doesn't count roofs or painted Interior cells), and the newer classes lack API Reference examples (SC5).
 - `script` is still large; L7 moved the self-contained gameplay systems out ([Gameplay systems](Gameplay-Systems.md)). Hosts must build runtimes with `axcenity_sim::script_runtime()` to get them.
