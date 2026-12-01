@@ -3,4 +3,4 @@ subsystem = "networking"
 title = "NPCs move in games the dedicated server hosts"
 details = "axcenity-server now moves NPCs as Play does: Humanoid MoveTo walks and fires MoveToFinished, NavigationAgents follow their behavior trees and sense players, and a controller no player drives walks its MoveDirection. Before, NPCs stood still in any game hosted by axcenity-server even though they worked in Play and on a player's own hosted game. Players' characters are still moved by their own devices, and animation still plays only on players' devices."
 features = ["networking.dedicated-server", "navigation.behavior-trees"]
-prs = [0]
+prs = [643]
