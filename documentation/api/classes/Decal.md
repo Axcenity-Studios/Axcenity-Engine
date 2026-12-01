@@ -1,5 +1,5 @@
 ---
-description: "Inside a part: a picture (Texture) on one of its faces (Face), tinted by Color3 and faded by Transparency."
+description: "Inside a part: a picture (Texture) on one of its faces (Face), tinted by Color and faded by Transparency."
 ---
 
 # Decal
@@ -8,7 +8,7 @@ description: "Inside a part: a picture (Texture) on one of its faces (Face), tin
 Instance.new("Decal")
 ```
 
-Inside a part: a picture (Texture) on one of its faces (Face), tinted by Color3 and faded by Transparency. It's stretched across the face, or repeated every StudsPerTileU by StudsPerTileV units. It shows at every graphics quality.
+Inside a part: a picture (Texture) on one of its faces (Face), tinted by Color and faded by Transparency. It's stretched across the face, or repeated every StudsPerTileU by StudsPerTileV units. It shows at every graphics quality.
 
 It also has every member of [Instance](Instance.md).
 
@@ -30,10 +30,10 @@ Decal.Face: EnumNormalId | "Right" | "Top" | "Back" | "Left" | "Bottom" | "Front
 
 The face of its part it's on: `Enum.NormalId.Front` (the default, -Z), `Back`, `Left`, `Right`, `Top` or `Bottom`.
 
-#### Color3
+#### Color
 
 ```luau
-Decal.Color3: Color3
+Decal.Color: Color
 ```
 
 Tints the picture: white shows it as it is.
