@@ -4,13 +4,13 @@
 //! flyover plays the same in both.
 
 use axcenity_core::input::{InputEvent, InputKind};
-use axcenity_core::{ClassName, UserInputType, Value, Vector3};
+use axcenity_core::{ClassName, PartType, UserInputType, Value, Vector3};
 use axcenity_render::glam::Vec3;
 use axcenity_scene::CameraView as ScreenView;
 use axcenity_script::{CameraState, CameraView};
 
 use super::EditorApp;
-use super::tests::{copy_of_example, inserted, printed};
+use super::tests::{copy_of_example, inserted, printed, property};
 use crate::tree::Insertable;
 
 const FRAME: f64 = 1.0 / 60.0;
@@ -213,5 +213,166 @@ fn an_inserted_camera_is_a_viewpoint_where_the_editor_looks_from_and_saves_as_a_
         .filter(|&&id| world.get(id).unwrap().class() == ClassName::Camera)
         .collect();
     assert_eq!(cameras.len(), 2, "the example's Overlook and the new one");
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+fn vector(app: &EditorApp, id: axcenity_core::InstanceId, name: &str) -> Vector3 {
+    match property(app, id, name) {
+        Value::Vector3(v) => v,
+        other => panic!("{name} is {other:?}"),
+    }
+}
+
+#[test]
+fn a_camera_shows_as_an_icon_with_its_view_and_moves_like_a_free_light() {
+    let folder = copy_of_example("camera", "camera-icon");
+    let mut app = EditorApp::new(Some(&folder));
+    app.viewport
+        .look_at(Vec3::new(0.0, 5.0, 20.0), Vec3::new(0.0, 5.0, 0.0));
+    let camera = inserted(&mut app, Insertable::Camera, None);
+    let marker = axcenity_scene::light_markers(&app.world)
+        .into_iter()
+        .find(|marker| marker.id == camera)
+        .expect("a Camera has an icon");
+    assert_eq!(marker.kind, axcenity_scene::MarkerKind::Camera);
+    assert_eq!(marker.part, None);
+    assert!(marker.position.abs_diff_eq(Vec3::new(0.0, 5.0, 20.0), 1e-3));
+    let (rotation, field_of_view) = marker.view.unwrap();
+    assert!((rotation * Vec3::NEG_Z).abs_diff_eq(Vec3::NEG_Z, 1e-3));
+    assert_eq!(field_of_view, 50.0);
+    // The Move and Rotate handles take it, as a free-standing light.
+    let movable = crate::viewport::movable_parts(&app.world, &[camera], Some(camera));
+    assert_eq!(movable.len(), 1);
+    assert!(movable[0].1.position.abs_diff_eq(marker.position, 1e-3));
+    assert!(app.world.get(camera).unwrap().class().can_lock());
+
+    // Inside a part, it's still where its Position says: that's where
+    // camera cuts and scripts look from.
+    app.selection.clear();
+    app.selected = None;
+    let part = inserted(&mut app, Insertable::Part(PartType::Block), None);
+    assert!(app.move_into(camera, part));
+    assert_eq!(app.world.get(camera).unwrap().parent(), Some(part));
+    let inside = axcenity_scene::light_markers(&app.world)
+        .into_iter()
+        .find(|marker| marker.id == camera)
+        .unwrap();
+    assert_eq!(inside.part, None);
+    assert!(inside.position.abs_diff_eq(marker.position, 1e-3));
+    assert_eq!(
+        crate::viewport::movable_parts(&app.world, &[camera], Some(camera)).len(),
+        1
+    );
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+#[test]
+fn looking_through_a_camera_takes_its_lens_and_flying_moves_it_as_one_undo_step() {
+    let folder = copy_of_example("camera", "camera-look-through");
+    let mut app = EditorApp::new(Some(&folder));
+    app.viewport
+        .look_at(Vec3::new(4.0, 6.0, 8.0), Vec3::new(4.0, 6.0, 0.0));
+    let camera = inserted(&mut app, Insertable::Camera, None);
+    app.history.seal();
+    app.world
+        .set_property(camera, "FieldOfView", Value::Number(30.0))
+        .unwrap();
+    app.viewport
+        .look_at(Vec3::new(50.0, 50.0, 50.0), Vec3::ZERO);
+
+    // Double-clicking it in the Explorer looks through it.
+    assert_eq!(
+        crate::explorer::opens_with(&app.world, camera),
+        crate::explorer::Opens::Camera
+    );
+    app.open_instance(&eframe::egui::Context::default(), camera);
+    assert_eq!(app.looking_through(), Some(camera));
+    assert_eq!(app.selected, Some(camera));
+    let (position, _) = app.viewport.camera_view();
+    assert_eq!(position, Vector3::new(4.0, 6.0, 8.0));
+    app.look_through_before_drawing();
+    assert_eq!(app.viewport.render_camera().fov_y_degrees, 30.0);
+    assert_eq!(app.viewport.looking_through(), Some(camera));
+
+    // Flying the view (two frames of it) moves the Camera with it.
+    let undo_steps = app.history.undo_labels().len();
+    for x in [5.0, 6.0] {
+        app.look_through_before_drawing();
+        app.viewport
+            .set_camera_view(Vector3::new(x, 6.0, 8.0), Vector3::new(-10.0, 20.0, 0.0));
+        app.look_through_after_drawing();
+    }
+    // A frame the view stays still ends the step.
+    app.look_through_before_drawing();
+    app.look_through_after_drawing();
+    assert_eq!(
+        vector(&app, camera, "Position"),
+        Vector3::new(6.0, 6.0, 8.0)
+    );
+    assert_eq!(
+        vector(&app, camera, "Orientation"),
+        Vector3::new(-10.0, 20.0, 0.0)
+    );
+    assert_eq!(app.history.undo_labels().len(), undo_steps + 1);
+    assert_eq!(app.history.undo_label(), Some("Move Camera"));
+
+    // Undo moves the Camera back, and the view follows it.
+    app.undo();
+    assert_eq!(
+        vector(&app, camera, "Position"),
+        Vector3::new(4.0, 6.0, 8.0)
+    );
+    app.look_through_before_drawing();
+    app.look_through_after_drawing();
+    assert_eq!(app.viewport.camera_view().0, Vector3::new(4.0, 6.0, 8.0));
+    assert_eq!(
+        vector(&app, camera, "Position"),
+        Vector3::new(4.0, 6.0, 8.0)
+    );
+
+    // Stopping leaves the view there with its own lens.
+    app.stop_looking_through();
+    assert_eq!(app.viewport.looking_through(), None);
+    assert_eq!(app.viewport.render_camera().fov_y_degrees, 50.0);
+    assert_eq!(app.viewport.camera_view().0, Vector3::new(4.0, 6.0, 8.0));
+
+    // Deleting the Camera stops looking through it.
+    app.look_through(camera);
+    app.world.destroy(camera).unwrap();
+    app.look_through_before_drawing();
+    assert_eq!(app.looking_through(), None);
+    assert_eq!(app.viewport.looking_through(), None);
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+#[test]
+fn move_to_view_puts_a_camera_where_the_scene_view_is_in_one_undo_step() {
+    let folder = copy_of_example("camera", "camera-move-to-view");
+    let mut app = EditorApp::new(Some(&folder));
+    let camera = inserted(&mut app, Insertable::Camera, None);
+    app.world
+        .set_property(
+            camera,
+            "Orientation",
+            Value::Vector3(Vector3::new(0.0, 0.0, 15.0)),
+        )
+        .unwrap();
+    app.viewport
+        .look_at(Vec3::new(10.0, 3.0, 0.0), Vec3::new(0.0, 3.0, 0.0));
+    let before = vector(&app, camera, "Position");
+    app.move_camera_to_view(camera);
+    assert_eq!(
+        vector(&app, camera, "Position"),
+        Vector3::new(10.0, 3.0, 0.0)
+    );
+    let turned = vector(&app, camera, "Orientation");
+    assert_eq!((turned.x, turned.y), (0.0, 90.0));
+    assert_eq!(
+        turned.z, 15.0,
+        "the Scene view doesn't roll, so the roll stays"
+    );
+    assert_eq!(app.history.undo_label(), Some("Move Camera to view"));
+    app.undo();
+    assert_eq!(vector(&app, camera, "Position"), before);
     let _ = std::fs::remove_dir_all(&folder);
 }

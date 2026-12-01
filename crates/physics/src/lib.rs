@@ -362,7 +362,7 @@ impl PartState {
         let held = carried == Some(Carried::Held);
         let anchored = anchored || held;
         let shape = match instance.class() {
-            class if class.has_model() => {
+            _ if axcenity_core::csg::uses_model(instance) => {
                 let mesh_id = instance.property("MeshId").and_then(Value::as_str)?;
                 let fidelity = match instance.property("CollisionFidelity") {
                     Some(Value::EnumItem(item)) => Fidelity::named(&item.item),
