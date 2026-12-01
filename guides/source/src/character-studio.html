@@ -11,7 +11,7 @@ where: The start screen, or right-click a character in the Explorer
 <dl class="guide-terms">
   <dt>The workspace</dt><dd>Opened from the start screen's <strong>Character Studio</strong> button, with no project open. It's for making and dressing characters and saving them to your own library.</dd>
   <dt>From your game</dt><dd>Right-click a character in the Explorer and choose <strong>Edit in Character Studio</strong>. The same workspace opens on that character; <strong>Done</strong> puts the changes back into your world.</dd>
-  <dt>The face tab</dt><dd>Inside the Game Editor, <strong>View ▸ Character Studio</strong> opens a tab for the selected character's <em>face rig</em>: expressions and lip sync. It's covered at the end.</dd>
+  <dt>The face tab</dt><dd>Inside the Game Editor, <strong>View ▸ Animation &amp; UI ▸ Character Studio</strong> opens a tab for the selected character's <em>face rig</em>: expressions and lip sync. It's covered at the end.</dd>
 </dl>
 
 <h2>The workspace at a glance</h2>
@@ -26,10 +26,19 @@ where: The start screen, or right-click a character in the Explorer
 </ul>
 
 <h2>Step 1: start a character</h2>
+
+[[video character-studio/start | The start screen's Character Studio, New Character, then the Body and Face categories. | Starting a new character and opening Body and Face.]]
+
 <ol class="guide-steps">
-  <li>On the start screen, choose <strong>Character Studio</strong> (after Projects). The first time it copies the character library, so give it a moment.</li>
-  <li>Pick <strong>New Character</strong> for the default person, or a card under <strong>Start from a preset</strong> (Male, Female and others) and <strong>Start from this</strong>.</li>
-  <li>Type a name in the toolbar. The window's title follows it.</li>
+  <li>On the start screen, choose <strong>Character Studio</strong> (after Projects). The first time it copies the character library, so give it a moment.
+    [[step character-studio/steps/start | Character Studio circled in the start screen's sidebar.]]
+  </li>
+  <li>Pick <strong>New Character</strong> for the default person, or a card under <strong>Start from a preset</strong> (Male, Female and others) and <strong>Start from this</strong>.
+    [[step character-studio/steps/new | New Character and a preset's Start from this, circled and numbered.]]
+  </li>
+  <li>Type a name in the toolbar. The window's title follows it.
+    [[step character-studio/steps/name | The character's name in the toolbar, circled.]]
+  </li>
 </ol>
 
 <h2>Step 2: pick a level of detail</h2>
@@ -48,8 +57,12 @@ where: The start screen, or right-click a character in the Explorer
 
 <h2>Step 3: shape the body and face</h2>
 <ol class="guide-steps">
-  <li>Open <strong>Body</strong>. Pick a starting build under <strong>Start from</strong> (Average, Slim, Athletic, Muscular, Heavyset, Elderly), choose the <strong>Body type</strong>, then drag the sliders. Each drag is one undo step (<kbd>Ctrl</kbd>+<kbd>Z</kbd>).</li>
-  <li>Open <strong>Face</strong> and pick a feature: Eyes, Nose, Mouth, Jaw, Brows and so on.</li>
+  <li>Open <strong>Body</strong>. Pick a starting build under <strong>Start from</strong> (Average, Slim, Athletic, Muscular, Heavyset, Elderly), choose the <strong>Body type</strong>, then drag the sliders. Each drag is one undo step (<kbd>Ctrl</kbd>+<kbd>Z</kbd>).
+    [[step character-studio/steps/body | The Body category, the Average build and Body type, circled and numbered.]]
+  </li>
+  <li>Open <strong>Face</strong> and pick a feature: Eyes, Nose, Mouth, Jaw, Brows and so on.
+    [[step character-studio/steps/face | The Face category and its Nose feature, circled and numbered.]]
+  </li>
   <li>Or work on the character itself: with <strong>Edit on character</strong> on, move the mouse over the face. The feature under it lights up and is named at the bottom. Click to pick it: its sliders open and small <strong>handles</strong> appear on the skin.</li>
   <li>Drag a handle to change the feature. The drag means what the view shows: in Side view the nose handle pulls the nose out, in Front view it widens it. Hover a handle to see which way does what. Hold <kbd>Shift</kbd> for fine moves, <kbd>Ctrl</kbd> for big ones, <kbd>Esc</kbd> to cancel a drag.</li>
 </ol>
@@ -85,17 +98,30 @@ where: The start screen, or right-click a character in the Explorer
 
 <h2>Step 7: save and use it in a game</h2>
 <ol class="guide-steps">
-  <li><strong>Save</strong> (<kbd>Ctrl</kbd>+<kbd>S</kbd>) writes the character to your Character Studio library. It never overwrites another character: a clash becomes "Name 2".</li>
+  <li><strong>Save</strong> (<kbd>Ctrl</kbd>+<kbd>S</kbd>) writes the character to your Character Studio library. It never overwrites another character: a clash becomes "Name 2".
+    [[step character-studio/steps/save | The toolbar's Save button circled.]]
+  </li>
   <li>Back on the start screen (<strong>Home</strong>), your characters have cards with <strong>Edit</strong> and <strong>Delete…</strong>.</li>
-  <li>To use several in a game, make a <strong>Pack</strong> (<strong>New Pack…</strong>, tick the characters), then <strong>Add to Project…</strong> and pick your game's folder. The characters and everything they wear are copied into the project.</li>
+  <li>To use several in a game, make a <strong>Pack</strong> (<strong>New Pack…</strong>, tick the characters), then <strong>Add to Project…</strong> and pick your game's folder. The characters and everything they wear are copied into the project.
+    [[step character-studio/steps/packs | New Pack… and Import Pack… on the start page, circled and numbered.]]
+  </li>
   <li><strong>Export…</strong> writes a pack to a single file you can send to a teammate, who uses <strong>Import Pack…</strong>.</li>
 </ol>
 
 <h2>Editing a character that's already in your game</h2>
+
+[[video character-studio/in-game | The World tab's Character menu inserting the default character, then right-clicking it and choosing Edit in Character Studio, which opens with Done and Cancel. | From the game to Character Studio and back.]]
+
 <ol class="guide-steps">
-  <li>In the Game Editor, <strong>Insert ▸ Character</strong> places the default person, dressed.</li>
-  <li>Right-click it (or its body, or one of its parts) in the Explorer and choose <strong>Edit in Character Studio</strong>.</li>
-  <li>Change anything. <strong>Done</strong> puts it back into the world as one undo step; <strong>Cancel</strong> leaves the character as it was.</li>
+  <li>In the Game Editor, the <strong>World</strong> tab's <strong>Character ▾</strong> menu ▸ <strong>Character</strong> places the default person, dressed.
+    [[step character-studio/steps/insert | The World tab, its Character menu and the Character item, circled and numbered.]]
+  </li>
+  <li>Right-click it (or its body, or one of its parts) in the Explorer and choose <strong>Edit in Character Studio</strong>.
+    [[step character-studio/steps/edit | The character's right-click menu with Edit in Character Studio circled.]]
+  </li>
+  <li>Change anything. <strong>Done</strong> puts it back into the world as one undo step; <strong>Cancel</strong> leaves the character as it was.
+    [[step character-studio/steps/done | Done and Cancel in the toolbar, circled and numbered.]]
+  </li>
   <li>Press <strong>Play</strong>: the character wears your edit.</li>
 </ol>
 <aside class="guide-note" data-kind="careful">

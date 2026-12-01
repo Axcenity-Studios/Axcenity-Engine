@@ -17,20 +17,43 @@ sample: animation, character
 </dl>
 
 <h2>Open the sample's state machine</h2>
+
+[[video state-machines/sample | Selecting Noodle, opening the Animation tab and its Logic view, where the Locomotion, Wave and Hop states show. | Opening the noodle's state machine.]]
+
 <ol class="guide-steps">
-  <li>Open the <strong>animation</strong> sample and select <strong>Noodle</strong> in the Explorer.</li>
-  <li>Open the <strong>Animation</strong> tab and switch to <strong>Logic</strong> at the top left. You'll see three states: <strong>Locomotion</strong> (the default), <strong>Wave</strong> and <strong>Hop</strong>, reached from <strong>Any State</strong>.</li>
-  <li>To keep the graph calm, it draws only the wires of the state under the mouse or selected; a badge such as <strong>→ 1 | ← 1</strong> counts the rest. The eye button above the graph shows every wire.</li>
-  <li>Press <strong>Play</strong> and use the keys: <kbd>W</kbd> walks (hold <kbd>Shift</kbd> too to run), <kbd>E</kbd> waves, <kbd>Space</kbd> hops. A small block script, <em>Keys</em>, sets the parameters; the state machine picks the clips.</li>
+  <li>Open the <strong>animation</strong> sample and select <strong>Noodle</strong> in the Explorer.
+    [[step state-machines/steps/select | Noodle circled in the Explorer.]]
+  </li>
+  <li>Open the <strong>Animation</strong> tab and switch to <strong>Logic</strong> at the top left. You'll see three states: <strong>Locomotion</strong> (the default), <strong>Wave</strong> and <strong>Hop</strong>, reached from <strong>Any State</strong>.
+    [[step state-machines/steps/logic | The Animation tab and its Logic button, circled and numbered.]]
+  </li>
+  <li>To keep the graph calm, it draws only the wires of the state under the mouse or selected; a badge such as <strong>→ 1 | ← 1</strong> counts the rest. The eye button above the graph shows every wire.
+    [[step state-machines/steps/wires | The mouse over the Locomotion state, which shows its wires, circled.]]
+  </li>
+  <li>Press <strong>Play</strong> and use the keys: <kbd>W</kbd> walks (hold <kbd>Shift</kbd> too to run), <kbd>E</kbd> waves, <kbd>Space</kbd> hops. A small block script, <em>Keys</em>, sets the parameters; the state machine picks the clips.
+    [[step state-machines/steps/play | The Play button circled.]]
+  </li>
 </ol>
 
 [[shot state-machines/graph | The animation sample's noodle state machine open in the Animation tab: Entry wired to Locomotion, Any State wired to Wave and Hop (labelled Wave and Hop, the triggers that fire them), dashed wires from Wave and Hop back to Locomotion labelled "when Wave finishes" and "when Hop finishes", the Speed, Wave and Hop parameters on the right, and a small live preview of the Noodle character in the corner. | The noodle state machine. Each box is a state, each arrow a transition. Parameters are listed in the state machine's settings; the corner preview plays it live.]]
 
 <h2>Build one from scratch: idle and walk</h2>
+
+[[video state-machines/build | Making a state machine for the default character, adding a Number parameter, and right-clicking the graph to add an empty state. | Starting a state machine: the machine, a parameter and a state.]]
+
 <ol class="guide-steps">
-  <li>Select your character and, on the empty Animation tab, choose <strong>State machine…</strong>. It's made, saved as <code>assets/animations/…/&lt;name&gt;.statemachine.json</code>, and named in the Animator's <strong>StateMachine</strong> property.</li>
-  <li><strong>Add parameters.</strong> Click the graph's empty background to see the state machine's settings, then add a <strong>Number</strong> parameter called <strong>Speed</strong> (default 0).</li>
-  <li><strong>Add states.</strong> Right-click the graph and add two states. Rename them <strong>Idle</strong> and <strong>Walk</strong>, and pick each one's <strong>Clip</strong> in its settings. Right-click Idle ▸ <strong>Set as default state</strong>.</li>
+  <li>Select your character and, on the Animation tab, choose <strong>New ▾ ▸ State machine…</strong>. Name it, untick <strong>Add a state for each … clip</strong> to start empty, and press <strong>Make state machine</strong>. It's made, saved as <code>assets/animations/…/&lt;name&gt;.statemachine.json</code>, and named in the Animator's <strong>StateMachine</strong> property.
+    [[step state-machines/steps/new | The New menu open, with New and State machine… circled and numbered.]]
+    [[step state-machines/steps/make | The New state machine window: its Name, the Add a state for each clip box (unticked to start empty) and Make state machine, circled and numbered.]]
+  </li>
+  <li><strong>Add parameters.</strong> Click the graph's empty background to see the state machine's settings, then add a <strong>Number</strong> parameter called <strong>Speed</strong> (default 0).
+    [[step state-machines/steps/parameters | The state machine's settings with the Number button circled.]]
+  </li>
+  <li><strong>Add states.</strong> Right-click the graph and choose <strong>Add Empty State</strong> twice (or <strong>Add State with Clip</strong>). Rename them <strong>Idle</strong> and <strong>Walk</strong>, and pick each one's <strong>Clip</strong> in its settings. Right-click Idle ▸ <strong>Set as default state</strong>.
+    [[step state-machines/steps/add-state | The graph's right-click menu with Add Empty State circled.]]
+  
+    [[step state-machines/steps/state | The graph with the new state, circled.]]
+  </li>
   <li><strong>Wire them.</strong> Drag from Idle's right-hand pin to Walk. A transition appears. Drag the <strong>Speed</strong> badge onto the wire, then click the wire's label and set it to <strong>Speed &gt; 0.1</strong>.</li>
   <li>Drag a second wire from Walk back to Idle with <strong>Speed &lt; 0.1</strong>.</li>
   <li><strong>Test it live.</strong> The corner preview plays the machine. Drag the <strong>Speed</strong> slider in the live preview: under 0.1 it idles, above it walks. No Play needed.</li>
@@ -71,11 +94,21 @@ end)
 
 <h2>Blend trees: smooth idle, walk and run</h2>
 <p>Switching between Idle, Walk and Run with wires gives visible steps. A <strong>blend tree</strong> mixes them by a Number instead: at Speed 0 it's all idle, at 2 all walk, at 4 half walk and half run, at 6 all run.</p>
+[[video state-machines/blend | Picking the noodle's Locomotion state, its blend tree's clips and thresholds, then dragging the Speed parameter while the corner preview plays the mix. | A blend tree: its clips, and the mix following the Speed parameter.]]
+
 <ol class="guide-steps">
-  <li>Select a state and change what it plays from a clip to <strong>A blend tree</strong>.</li>
-  <li>Pick the Number parameter it follows (Speed), then add clips with a <strong>Threshold</strong> each. <strong>Add Locomotion</strong> fills in Idle at 0, Walk at 2 and Run at 6 from the project's clips of those names.</li>
-  <li>Turn on <strong>Keep up</strong> so a clip plays a little faster or slower to match the character's speed, which stops feet sliding.</li>
-  <li>Use <strong>Preview the blend</strong> to scrub the parameter and watch the mix.</li>
+  <li>Select a state and change what it plays from a clip to <strong>A blend tree</strong>.
+    [[step state-machines/steps/plays | The Locomotion state picked, with its Plays setting circled.]]
+  </li>
+  <li>Pick the Number parameter it follows (Speed), then add clips with a <strong>Threshold</strong> each. <strong>Add Locomotion</strong> fills in Idle at 0, Walk at 2 and Run at 6 from the project's clips of those names.
+    [[step state-machines/steps/thresholds | Add Locomotion and a Threshold, circled and numbered.]]
+  </li>
+  <li>Set each clip's <strong>Speed</strong> (1.00× is as recorded) so its stride keeps up with its threshold, which stops feet sliding. <strong>Share</strong> shows how much each clip counts right now.
+    [[step state-machines/steps/clip-speed | The blend tree's Speed and Share columns, circled and numbered.]]
+  </li>
+  <li>The line under the clips marks each clip's threshold and the parameter's value now. Drag the parameter's slider under <strong>Parameters</strong> and the corner preview plays the mix, no Play needed.
+    [[step state-machines/steps/blend-preview | The Speed parameter's slider and the corner preview, circled and numbered.]]
+  </li>
 </ol>
 <p>A <strong>blend space</strong> is the same with two Numbers, for strafing: forward speed and sideways speed. <strong>Add 8 directions</strong> lays out Walk Forward, Walk Back, Strafe Left, Strafe Right and the four diagonals.</p>
 
@@ -131,7 +164,7 @@ end)
     <tr><td>It flickers between two states</td><td>The two wires' conditions overlap (Speed &gt; 0.1 and Speed &lt; 0.2). Make them exclusive, or raise one's priority.</td></tr>
     <tr><td>A one-shot gets stuck</td><td>Give it <strong>Auto-Return</strong>, or a wire back with Exit time on.</td></tr>
     <tr><td>The states change but nothing moves</td><td>A state has no clip yet: <em>This state plays no clip</em>. Pick one in its settings.</td></tr>
-    <tr><td>Feet slide in a blend tree</td><td>Turn on <strong>Keep up</strong>, and set thresholds to the clips' real speeds.</td></tr>
+    <tr><td>Feet slide in a blend tree</td><td>Set the thresholds to the clips' real speeds, and each clip's <strong>Speed</strong> so its stride keeps up.</td></tr>
   </tbody>
 </table>
 </div>
