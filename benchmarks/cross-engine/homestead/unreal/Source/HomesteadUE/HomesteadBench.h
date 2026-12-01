@@ -110,6 +110,7 @@ private:
 	FString OutPath;
 	FString ShotPath;
 	FString SetText;
+	FString CvarText;
 	int32 Frames = 600;
 	int32 Warmup = 240;
 	int32 Frame = 0;
