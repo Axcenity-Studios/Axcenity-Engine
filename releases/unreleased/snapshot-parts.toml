@@ -3,4 +3,4 @@ subsystem = "networking"
 title = "Players can join big worlds without StreamingEnabled"
 details = "A world whose join snapshot was over 5 MB (tens of thousands of parts) couldn't be joined: the connection dropped. It now goes in parts that wait for room, and the player's device starts on the whole world once they've all arrived. Only a world over 48 MB refuses players, with a reason that says to turn on StreamingEnabled. This changes the network protocol (18 to 19): host and players need the same Axcenity version."
 features = ["networking.multiplayer"]
-prs = []
+prs = [653]
