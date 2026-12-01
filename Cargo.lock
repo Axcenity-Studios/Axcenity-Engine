@@ -1323,6 +1323,8 @@ dependencies = [
  "axcenity-script",
  "axcenity-sim",
  "axcenity-workspace-hack",
+ "chrono",
+ "ctrlc",
  "env_logger",
  "log",
  "memory-stats",
@@ -1496,8 +1498,10 @@ dependencies = [
  "mio",
  "ndk",
  "ndk-sys",
+ "nix",
  "num-complex",
  "num-traits",
+ "objc2 0.6.5",
  "objc2-app-kit 0.2.2",
  "objc2-app-kit 0.3.2",
  "objc2-core-foundation",
@@ -2111,6 +2115,17 @@ name = "ct-codecs"
 version = "1.1.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8fd9f3db6f2cfef61c10613071955154ffdc9e515daebff26de4b54e35038fdd"
+
+[[package]]
+name = "ctrlc"
+version = "3.5.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "11247e6c4f83c2b15748f4873805483deaa2bbc855e773817c07a9f987f55c62"
+dependencies = [
+ "dispatch2",
+ "nix",
+ "windows-sys 0.61.2",
+]
 
 [[package]]
 name = "cursor-icon"
