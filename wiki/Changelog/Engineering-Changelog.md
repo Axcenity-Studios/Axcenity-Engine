@@ -27,6 +27,8 @@ Architecture-level changes, newest first. Not every commit: the ones that change
 
 - **Rain that stands in the ground's hollows**: the weather field carries how deep each cell's ground lies below its surroundings (`hollow_depths`, packed with the snow bank), so on terrain puddles fill real hollows from the deepest, murky with silt, rough in patches and strewn with bits of leaf, with mud round them, and soaked ground is no longer one sheet of glass; rain runs down trunks under crowns (`stemflow`); the Storm preset's clouds are darker (`docs/rendering/weather.md`).
 
+- **Tracks and footprints that look trodden**: prints' outlines crumble, their depth varies along a groove, their floors are lumpy with loose clumps, their rims are higher and lumpy, each step sinks its own depth, and a boot's print carries its sole's heading into the weather field's channel 3 so the shaders draw a tread (`docs/rendering/weather.md`).
+
 ## 2026-11-29
 
 - **Specular occlusion and specular anti-aliasing** (realism pass RP3): Lagarde's specular occlusion in place of multiplying reflections by AO; roughness widened by the normals' spread (Kaplanyan, Toksvig) (`docs/rendering/reflections.md`).
