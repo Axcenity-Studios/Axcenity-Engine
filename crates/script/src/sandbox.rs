@@ -285,6 +285,7 @@ pub struct ScriptIds {
 /// The engine's own globals, which `api::install` and [`environment`] add.
 const ENGINE_GLOBALS: &[&str] = &[
     "print",
+    "warn",
     "game",
     "world",
     "workspace",

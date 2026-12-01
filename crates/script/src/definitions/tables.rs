@@ -2303,14 +2303,22 @@ pub(super) const INSTANCE_GLOBALS: &[(&str, &str, &str)] = &[
 ];
 
 /// Global functions the engine adds or replaces.
-pub(super) const GLOBAL_FUNCTIONS: &[Function] = &[Function {
-    name: "require",
-    doc: "Runs a ModuleScript (a `.module.lua` file, such as `require(game.SharedStorage.Utils)`) the first time, and returns what it returned. Later calls on the same side return the same value.",
-    // `Instance`, not `ModuleScript`: a child found by name could be any
-    // class (see the Instance indexer), and `require` checks it when it runs.
-    params: &[("module", "Instance")],
-    returns: "any",
-}];
+pub(super) const GLOBAL_FUNCTIONS: &[Function] = &[
+    Function {
+        name: "require",
+        doc: "Runs a ModuleScript (a `.module.lua` file, such as `require(game.SharedStorage.Utils)`) the first time, and returns what it returned. Later calls on the same side return the same value.",
+        // `Instance`, not `ModuleScript`: a child found by name could be any
+        // class (see the Instance indexer), and `require` checks it when it runs.
+        params: &[("module", "Instance")],
+        returns: "any",
+    },
+    Function {
+        name: "warn",
+        doc: "Writes its values to the Output as `print` does, but as a warning (amber), after the script and line that called it: `warn(\"low on ammo\")` in line 3 of `scripts/Gun.server.lua` writes `scripts/Gun.server.lua:3: low on ammo`.",
+        params: &[("...", "any")],
+        returns: "()",
+    },
+];
 
 /// Methods only some classes have.
 const PART_CFRAME_DOC: &str =

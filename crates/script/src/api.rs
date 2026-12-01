@@ -1,4 +1,4 @@
-//! The engine's global names in a script: `print`, `game`, `world` (and its
+//! The engine's global names in a script: `print`, `warn`, `game`, `world` (and its
 //! old name `workspace`),
 //! `script`, `Instance`, `Vector3`, `Vector2`, `Color3`, `UDim2`, `CFrame`,
 //! `PhysicalProperties`, `Random`, `TweenInfo`, `RaycastParams`,
@@ -17,6 +17,7 @@ use crate::{OutputKind, push_output};
 
 pub fn install(lua: &Lua, env: &Table, ids: ScriptIds) -> mlua::Result<()> {
     env.raw_set("print", lua.create_function(print)?)?;
+    env.raw_set("warn", lua.create_function(warn)?)?;
     env.raw_set("game", LuaInstance(ids.game))?;
     env.raw_set("world", LuaInstance(ids.workspace))?;
     env.raw_set("script", LuaInstance(ids.script))?;
@@ -57,6 +58,25 @@ pub fn install(lua: &Lua, env: &Table, ids: ScriptIds) -> mlua::Result<()> {
 
 /// Like Lua's own `print`: each value through `tostring`, separated by tabs.
 fn print(lua: &Lua, values: MultiValue) -> mlua::Result<()> {
+    push_output(lua, OutputKind::Print, printed(lua, values)?);
+    Ok(())
+}
+
+/// `print`'s text as a warning (amber in the Console), after the script
+/// line that called it: `scripts/a.server.lua:3: low on ammo`.
+fn warn(lua: &Lua, values: MultiValue) -> mlua::Result<()> {
+    let text = printed(lua, values)?;
+    let text = match caller(lua) {
+        Some((path, line)) => format!("{path}:{line}: {text}"),
+        None => text,
+    };
+    push_output(lua, OutputKind::Warning, text);
+    Ok(())
+}
+
+/// `values` as `print` writes them: each through `tostring`, separated by
+/// tabs.
+fn printed(lua: &Lua, values: MultiValue) -> mlua::Result<String> {
     // The real `tostring`, from Lua's global table rather than the script's,
     // so `print` still works in a script that replaced its own `tostring`.
     let tostring: Function = lua.globals().raw_get("tostring")?;
@@ -65,8 +85,21 @@ fn print(lua: &Lua, values: MultiValue) -> mlua::Result<()> {
         .map(|value| tostring.call::<String>(value))
         // Collecting into `Result<Vec<_>>` stops at the first error, if any.
         .collect::<mlua::Result<Vec<String>>>()?;
-    push_output(lua, OutputKind::Print, texts.join("\t"));
-    Ok(())
+    Ok(texts.join("\t"))
+}
+
+/// The script file and line nearest the top of the call stack: the line
+/// that called a native function such as `warn`.
+fn caller(lua: &Lua) -> Option<(String, usize)> {
+    (0..64)
+        .map_while(|level| {
+            lua.inspect_stack(level, |debug| {
+                let path = debug.source().source?.strip_prefix('@')?.to_owned();
+                Some((path, debug.current_line()?))
+            })
+        })
+        .flatten()
+        .next()
 }
 
 fn instance_library(lua: &Lua) -> mlua::Result<Table> {

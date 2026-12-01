@@ -6638,6 +6638,9 @@ declare Enum: EnumLibrary
 --- Runs a ModuleScript (a `.module.lua` file, such as `require(game.SharedStorage.Utils)`) the first time, and returns what it returned. Later calls on the same side return the same value.
 declare function require(module: Instance): any
 
+--- Writes its values to the Output as `print` does, but as a warning (amber), after the script and line that called it: `warn("low on ammo")` in line 3 of `scripts/Gun.server.lua` writes `scripts/Gun.server.lua:3: low on ammo`.
+declare function warn(...: any): ()
+
 --- Creates Instances.
 declare extern type InstanceLibrary with
 	--- Creates an Instance of this class with default properties and no parent. Set `Parent` to put it in the world.

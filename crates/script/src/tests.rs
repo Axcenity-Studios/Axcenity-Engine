@@ -593,6 +593,32 @@ fn print_shows_engine_values_readably() {
 }
 
 #[test]
+fn warn_writes_a_warning_after_the_line_that_called_it() {
+    let (mut world, _) = world_with_block();
+    let output = output_of(
+        &mut world,
+        r#"print("first")
+warn("low on ammo", 3, world.Block)
+local function tell()
+    warn("from a function")
+end
+tell()
+warn()
+task.spawn(function() warn("in a thread") end)"#,
+    );
+    assert_eq!(
+        output,
+        [
+            "first",
+            "warning: scripts/test.server.lua:2: low on ammo\t3\tBlock",
+            "warning: scripts/test.server.lua:4: from a function",
+            "warning: scripts/test.server.lua:7: ",
+            "warning: scripts/test.server.lua:8: in a thread",
+        ]
+    );
+}
+
+#[test]
 fn vector3_supports_arithmetic_and_components() {
     let mut world = World::new();
     let output = output_of(

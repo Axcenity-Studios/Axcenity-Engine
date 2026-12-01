@@ -1,0 +1,5 @@
+category = "feature"
+subsystem = "scripting"
+title = "Scripts can warn()"
+details = "warn(...) writes its values to the Output as print does, but as an amber warning after the script and line that called it: warn(\"low on ammo\") in line 3 of scripts/Gun.server.lua writes scripts/Gun.server.lua:3: low on ammo. It's in the API Reference, the type definitions, the editor's highlighting and selene's globals."
+features = ["scripting.scripts"]
