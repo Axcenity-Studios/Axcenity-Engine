@@ -13,7 +13,7 @@
         }
       },
       {
-        "class": "SpawnLocation",
+        "class": "SpawnPoint",
         "name": "RedSpawn",
         "properties": {
           "Position": [-20, 0.5, 0],
@@ -24,7 +24,7 @@
         }
       },
       {
-        "class": "SpawnLocation",
+        "class": "SpawnPoint",
         "name": "BlueSpawn",
         "properties": {
           "Position": [20, 0.5, 0],
