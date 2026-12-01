@@ -1405,3 +1405,6 @@ mod tests {
         assert!(assets.take_errors().is_empty());
     }
 }
+
+#[cfg(test)]
+mod format_pins;
