@@ -1,0 +1,5 @@
+category = "improvement"
+subsystem = "scripting"
+title = "Blocks, samples and templates use the new API names"
+details = "Block scripts and UI Event Graphs now write `world`, `Transform`, `Color`, `Span2`, `InputService`, `SharedStorage`, `RunService.Update` and the new UI class names, and the Blocks view reads that code back. Old-name Lua still opens in the Blocks view, as code blocks that write the same code. The samples, templates, the Controls menu and the UI Designer's copied Lua paths use the new names too."
+features = ["scripting.blocks", "scripting.scripts"]

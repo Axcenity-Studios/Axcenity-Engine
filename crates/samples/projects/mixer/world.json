@@ -69,7 +69,7 @@
         }
       },
       {
-        "class": "ScreenGui",
+        "class": "Screen",
         "name": "PauseMenu",
         "properties": {
           "Enabled": false,
@@ -79,7 +79,7 @@
         },
         "children": [
           {
-            "class": "TextLabel",
+            "class": "Label",
             "name": "Paused",
             "properties": {
               "Position": [0, 440, 0, 140],

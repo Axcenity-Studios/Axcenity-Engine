@@ -20,13 +20,13 @@ describe("Arena", function()
 	end)
 
 	it("shows your stats on the leaderboard", function()
-		expect(player.leaderstats.Kills.Value).toBe(0)
-		expect(player.leaderstats.Deaths.Value).toBe(0)
+		expect(player.scoreboard.Kills.Value).toBe(0)
+		expect(player.scoreboard.Deaths.Value).toBe(0)
 	end)
 
 	it("hits the training dummy in reach", function()
 		local dummy = Test.find("Workspace.TrainingDummy")
-		player.Character:PivotTo(CFrame.new(dummy.Body.Position + Vector3.new(0, 0, 4)))
+		player.Character:PivotTo(Transform.new(dummy.Body.Position + Vector3.new(0, 0, 4)))
 		Test.step(0.2)
 		Test.press("Primary")
 		Test.step(0.1)
@@ -39,7 +39,7 @@ describe("Arena", function()
 		expect(Test.find("Workspace.TrainingDummy.Health").Health).toBe(100)
 	end)
 
-	-- A new character has a ForceField for 3 seconds (the SpawnLocation's
+	-- A new character has a ForceField for 3 seconds (the SpawnPoint's
 	-- Duration), and takes no damage while it does.
 	local function unshield()
 		local field = player.Character:FindFirstChildWhichIsA("ForceField")
@@ -51,18 +51,18 @@ describe("Arena", function()
 	it("counts a knockout and respawns you with a new sword", function()
 		unshield()
 		local first = player.Character
-		first.Humanoid:TakeDamage(100)
+		first.Avatar:TakeDamage(100)
 		Test.wait(function()
 			return player.Character ~= first and player.Character ~= nil
 		end, 6)
-		expect(player.leaderstats.Deaths.Value).toBe(1)
+		expect(player.scoreboard.Deaths.Value).toBe(1)
 		Test.step(0.2)
 		expect(player.Character.Inventory.Equipped.Name).toBe("Sword")
 	end)
 
 	it("shows your health on the HUD", function()
 		unshield()
-		player.Character.Humanoid:TakeDamage(30)
+		player.Character.Avatar:TakeDamage(30)
 		Test.step(0.1)
 		expect(Test.find("Workspace.Hud.Health").Text).toBe("Health 70")
 	end)
