@@ -8,7 +8,7 @@ description: "A box that lays its picture (Texture) onto whatever solid surfaces
 Instance.new("ProjectedDecal")
 ```
 
-A box that lays its picture (Texture) onto whatever solid surfaces are inside it, following their shape: bullet holes, puddles, road markings and dirt. The picture faces the box's front (its CFrame's LookVector, -Z), and fades from surfaces turned away from it past half of FadeAngle. With IgnoreCharacters on, characters walking through it stay bare. It isn't drawn at the Low graphics quality, and higher qualities draw more of them, further away. world:SpawnDecal places ones that fade out.
+A box that lays its picture (Texture) onto whatever solid surfaces are inside it, following their shape: bullet holes, puddles, road markings and dirt. The picture faces the box's front (its Transform's LookVector, -Z), and fades from surfaces turned away from it past half of FadeAngle. With IgnoreCharacters on, characters walking through it stay bare. It isn't drawn at the Low graphics quality, and higher qualities draw more of them, further away. world:SpawnDecal places ones that fade out.
 
 It also has every member of [Instance](Instance.md).
 
@@ -22,10 +22,10 @@ ProjectedDecal.Texture: string
 
 The picture, a project path such as "assets/textures/hole.png". Its alpha is its shape. Empty shows a plain square.
 
-#### Color3
+#### Color
 
 ```luau
-ProjectedDecal.Color3: Color3
+ProjectedDecal.Color: Color
 ```
 
 Tints the picture: white shows it as it is.
@@ -52,7 +52,7 @@ The middle of its box, in units.
 ProjectedDecal.Orientation: Vector3
 ```
 
-Its turn in degrees (Z, then X, then Y). The picture faces the box's front, -Z (its CFrame's LookVector); the default, 90 around X, faces up, so it lies on the ground below.
+Its turn in degrees (Z, then X, then Y). The picture faces the box's front, -Z (its Transform's LookVector); the default, 90 around X, faces up, so it lies on the ground below.
 
 #### Size
 

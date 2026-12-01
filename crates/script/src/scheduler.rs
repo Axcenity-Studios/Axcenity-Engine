@@ -49,6 +49,12 @@ pub struct Scheduler {
     /// The script whose coroutine is running now, if any (not the
     /// Console's commands).
     running: Option<InstanceId>,
+    /// Each started script's path, so that an error with no location of
+    /// its own (running out of memory) still names its script.
+    paths: FxHashMap<InstanceId, String>,
+    /// A coroutine failed with "not enough memory" (see
+    /// [`collect_after_out_of_memory`]).
+    out_of_memory: bool,
 }
 
 /// One place in the queue: earliest due first, then first scheduled.
@@ -106,6 +112,11 @@ enum ResumeWith {
 }
 
 impl Scheduler {
+    /// Notes that `script` runs the code at `path` (see `paths`).
+    pub(crate) fn name_script(&mut self, script: InstanceId, path: &str) {
+        self.paths.insert(script, path.to_owned());
+    }
+
     /// True while a coroutine is waiting (`task.wait`, `task.delay`).
     pub fn has_waiting(&self) -> bool {
         !self.waiting.is_empty()
@@ -174,6 +185,7 @@ impl Scheduler {
 
     /// Drops every waiting coroutine of `script`, so they never resume.
     pub fn forget_script(&mut self, script: InstanceId) {
+        self.paths.remove(&script);
         let by_thread = &mut self.by_thread;
         self.waiting.retain(|&order, task| {
             let keep = task.script != Some(script);
@@ -307,6 +319,13 @@ pub fn resume_as(lua: &Lua, thread: &Thread, args: impl IntoLuaMulti, script: Op
     set_running(lua, before);
 }
 
+/// The path of the script whose code is running now, if it was started
+/// as a script.
+fn running_path(lua: &Lua) -> Option<String> {
+    let scheduler = lua.app_data_ref::<Scheduler>()?;
+    scheduler.paths.get(&scheduler.running?).cloned()
+}
+
 /// Sets the running script and returns the one before.
 fn set_running(lua: &Lua, script: Option<InstanceId>) -> Option<InstanceId> {
     match lua.app_data_mut::<Scheduler>() {
@@ -337,6 +356,20 @@ pub fn step(lua: &Lua, seconds: f64) {
             }
             ResumeWith::Arguments(args) => resume_as(lua, &task.thread, args, task.script),
         }
+    }
+    collect_after_out_of_memory(lua);
+}
+
+/// After a coroutine ran out of memory, collects everything it held, once
+/// nothing holds the coroutine itself. Luau doesn't collect when an
+/// allocation fails, so until its next pass every other script would stay
+/// at the limit too. Hosts' resumes call it when they let go of the thread.
+pub(crate) fn collect_after_out_of_memory(lua: &Lua) {
+    let collect = scheduler_mut(lua)
+        .map(|mut scheduler| std::mem::take(&mut scheduler.out_of_memory))
+        .unwrap_or(false);
+    if collect {
+        let _ = lua.gc_collect();
     }
 }
 
@@ -377,7 +410,18 @@ pub fn resume(lua: &Lua, thread: &Thread, args: impl IntoLuaMulti) {
             Err(err) => {
                 let message = error_message(&err);
                 if watchdog::should_report(lua, &message) {
-                    push_error(lua, &err);
+                    match (&err, running_path(lua)) {
+                        // Luau's "not enough memory" has no location: name
+                        // the script that was running (`Context::new`'s limit).
+                        (mlua::Error::MemoryError(_), Some(path)) => {
+                            push_output(lua, OutputKind::Error, format!("{path}: {message}"));
+                        }
+                        _ => push_error(lua, &err),
+                    }
+                }
+                if let (mlua::Error::MemoryError(_), Ok(mut scheduler)) = (&err, scheduler_mut(lua))
+                {
+                    scheduler.out_of_memory = true;
                 }
                 debugger::failed(lua, thread, &message);
             }
