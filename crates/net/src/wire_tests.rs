@@ -118,6 +118,9 @@ fn every_message() -> Vec<Message> {
         Message::Update {
             update: update.clone(),
         },
+        Message::SnapshotPart {
+            update: update.clone(),
+        },
         Message::Remote {
             message: WireMessage {
                 remote: 20,
