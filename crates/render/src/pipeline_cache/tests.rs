@@ -131,6 +131,15 @@ fn a_cache_is_kept_between_runs_and_a_damaged_one_started_again() {
     let mut first = DiskPipelineCache::open_in(&device, &info, &folder).unwrap();
     assert_eq!(first.stats().found, Found::Missing);
     assert!(of(&device).is_some());
+    // A device of another instance, as a TextureRenderer opens, without the
+    // feature: never handed this cache, though it may compare equal (both
+    // the first device of their instance).
+    let instance = crate::adapters::instance();
+    let adapter = pollster::block_on(crate::adapters::adapter(&instance, None)).unwrap();
+    let (plain, _) =
+        pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default())).unwrap();
+    assert!(of(&plain).is_none(), "another instance's device");
+    build_a_pipeline(&plain);
     build_a_pipeline(&device);
     first.save();
     first.finish_saving();
