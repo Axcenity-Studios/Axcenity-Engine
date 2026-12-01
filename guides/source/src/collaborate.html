@@ -23,8 +23,15 @@ where: File ▸ Start Collaborate Session…
 
 <h2>Step 1: set up (once per computer)</h2>
 <p>Everyone needs the same version of Axcenity. If everyone is on the same home or school network, you can skip Tailscale. Otherwise:</p>
+[[video collaborate/setup | The File menu's Set Up Collaborate…, choosing Same network only, then Start Collaborate Session… and its dialog, and Join Collaborate Session…. | Setting up, starting and joining from the File menu.]]
+
 <ol class="guide-steps">
-  <li>Choose <strong>File ▸ Set Up Collaborate…</strong> (or just <strong>Start Collaborate Session…</strong>: the first time, setup comes first). Choose <strong>Set up Tailscale</strong>, or <strong>Same network only</strong>.</li>
+  <li>Choose <strong>File ▸ Set Up Collaborate…</strong> (or just <strong>Start Collaborate Session…</strong>: the first time, setup comes first). Choose <strong>Set up Tailscale</strong>, or <strong>Same network only</strong>.
+    [[step collaborate/steps/setup-menu | The File menu open, with File and Set Up Collaborate… circled and numbered.]]
+  
+    [[step collaborate/steps/setup-choice | The setup window's Set up Tailscale and Same network only, circled and numbered.]]
+    [[step collaborate/steps/ready | The Ready window after choosing Same network only, with Done circled.]]
+  </li>
   <li><strong>Download Tailscale</strong>, run the installer and come back. If it's installed but not running, open the Tailscale app.</li>
   <li><strong>Sign in</strong> with a Google, Microsoft, GitHub or Apple account. Tailscale has no password of its own.</li>
   <li><strong>Checking this computer</strong> shows your Tailscale name and the firewall. If Windows blocks Axcenity, <strong>Allow through the firewall…</strong> fixes it. Then <strong>Continue</strong>.</li>
@@ -33,8 +40,12 @@ where: File ▸ Start Collaborate Session…
 
 <h2>Step 2: host a session</h2>
 <ol class="guide-steps">
-  <li>Open your project and choose <strong>File ▸ Start Collaborate Session…</strong>.</li>
-  <li>Name the session, choose whether the invite lets someone <strong>Edit</strong> or <strong>Only look</strong>, and how long it works (1, 7 or 30 days). Choose <strong>Start Session</strong>.</li>
+  <li>Open your project and choose <strong>File ▸ Start Collaborate Session…</strong>.
+    [[step collaborate/steps/start-menu | The File menu with Start Collaborate Session… circled.]]
+  </li>
+  <li>Name the session, choose whether the invite lets someone <strong>Edit</strong> or <strong>Only look</strong>, and how long it works (1, 7 or 30 days). Choose <strong>Start Session</strong>.
+    [[step collaborate/steps/start-dialog | The Start Session window, with Only look and Start Session circled and numbered.]]
+  </li>
   <li><strong>Copy link</strong> and send it by chat or email. Each link works once; make more in the <strong>Collaborate</strong> panel.</li>
   <li>If someone you didn't expect asks to join, a <strong>Someone wants to join</strong> window lets you <strong>Let in</strong> or <strong>Turn away</strong>.</li>
 </ol>
@@ -47,8 +58,12 @@ where: File ▸ Start Collaborate Session…
 <h2>Step 3: join a session</h2>
 <ol class="guide-steps">
   <li>If the host uses Tailscale, make sure it's running and signed in on your computer.</li>
-  <li>On the start screen choose <strong>Join…</strong> and paste the link, or in an open editor choose <strong>File ▸ Join Collaborate Session…</strong>. On Windows and Linux, clicking an <code>axcenity://</code> link opens the editor with it filled in.</li>
-  <li>The Join window says whose session it is before anything connects. Join only if you expected the invite.</li>
+  <li>On the start screen choose <strong>Join…</strong> and paste the link, or in an open editor choose <strong>File ▸ Join Collaborate Session…</strong>, which opens the Collaborate panel at <strong>Join a session</strong>. On Windows and Linux, clicking an <code>axcenity://</code> link opens the editor with it filled in.
+    [[step collaborate/steps/join-menu | The File menu with Join Collaborate Session… circled.]]
+    [[step collaborate/steps/join | The Collaborate panel's Join a session section and its Join button, circled and numbered.]]
+  </li>
+  <li>The Join window says whose session it is before anything connects. Join only if you expected the invite.
+  </li>
   <li>Your editor downloads the project into a folder of its own and opens it. Later joins fetch only what changed.</li>
 </ol>
 
@@ -73,8 +88,12 @@ where: File ▸ Start Collaborate Session…
 <h2>Keeping the project online</h2>
 <p>Without a repository, the project lives in the host's folder. Connect one so it waits online for whoever opens it next:</p>
 <ol class="guide-steps">
-  <li>In the Collaborate panel's <strong>Project</strong> section, under <strong>Repository</strong>, choose <strong>Connect a repository…</strong>.</li>
-  <li>Sign in to GitHub (type the code shown at github.com/login/device), then pick a repository, create a new private one, or paste any Git address.</li>
+  <li>In the Collaborate panel's <strong>Project</strong> section, under <strong>Repository</strong>, choose <strong>Connect a repository…</strong>.
+    [[step collaborate/steps/connect | Connect a repository… circled in the Collaborate panel.]]
+  </li>
+  <li>Sign in to GitHub (type the code shown at github.com/login/device), then pick a repository, create a new private one, or paste any Git address.
+    [[step collaborate/steps/github | The Repository window with GitHub circled.]]
+  </li>
   <li>If the repository already has files, choose <strong>Upload my version</strong> or <strong>Use the repository's version</strong>. Neither loses anything.</li>
 </ol>
 <p>From then on Axcenity makes <strong>checkpoints</strong> by itself (after saves, when people leave, when the session ends) and uploads each one. The chip in the title bar says <strong>Synced</strong> when it's all up; <strong>History…</strong> lists every checkpoint with <strong>Restore…</strong>. To come back later, use <strong>Rejoin</strong> in the Project section, or open a copy of the repository in Axcenity.</p>
