@@ -79,7 +79,7 @@ fn a_tracked_bar_follows_named_steps_and_its_label_says_where_it_is() {
         &mut runtime,
         &mut world,
         r#"
-        local hud = workspace.Hud
+        local hud = world.Hud
         tracker = hud.Bar:Track({"Terrain", "Sounds", "Players"}, hud.Status)
         tracker.Changed:Connect(function(fraction, step)
             print("changed", fraction, step)
@@ -129,7 +129,7 @@ fn run_goes_through_each_step_and_a_failing_step_fails_the_tracker() {
         &mut runtime,
         &mut world,
         r#"
-        local hud = workspace.Hud
+        local hud = world.Hud
         local seen = {}
         local tracker = hud.Bar:Track(nil, hud.Status)
         print("indeterminate", hud.Bar.Indeterminate)
@@ -173,20 +173,20 @@ fn a_bound_bar_follows_a_number_property_and_unbind_stops_it() {
         &mut runtime,
         &mut world,
         r#"
-        workspace.Coins.Value = 20
-        workspace.Hud.Bar:Bind(workspace.Coins, "Value")
+        world.Coins.Value = 20
+        world.Hud.Bar:Bind(world.Coins, "Value")
         "#,
     );
     runtime.step(&mut world, 0.016);
     assert_eq!(number(&world, bar, "Value"), 20.0);
-    start(&mut runtime, &mut world, "workspace.Coins.Value = 75");
+    start(&mut runtime, &mut world, "world.Coins.Value = 75");
     runtime.step(&mut world, 0.016);
     runtime.step(&mut world, 0.016);
     assert_eq!(number(&world, bar, "Value"), 75.0);
     start(
         &mut runtime,
         &mut world,
-        "workspace.Hud.Bar:Unbind() workspace.Coins.Value = 5",
+        "world.Hud.Bar:Unbind() world.Coins.Value = 5",
     );
     runtime.step(&mut world, 0.016);
     runtime.step(&mut world, 0.016);
@@ -203,7 +203,7 @@ fn a_watching_bar_counts_an_events_fires_and_completes() {
         &mut world,
         r#"
         local loaded = Instance.new("BindableEvent")
-        local tracker = workspace.Hud.Bar:Watch(loaded.Event, 4)
+        local tracker = world.Hud.Bar:Watch(loaded.Event, 4)
         tracker.Completed:Connect(function() print("all loaded") end)
         task.wait(1)
         loaded:Fire()
@@ -231,10 +231,10 @@ fn mistakes_say_what_to_do() {
         &mut runtime,
         &mut world,
         r#"
-        print(pcall(function() workspace.Hud.Bar.Track() end))
-        print(pcall(function() workspace.Hud.Bar:Track("soon") end))
-        print(pcall(function() workspace.Hud.Bar:Track(2, workspace.Coins) end))
-        print(pcall(function() workspace.Hud.Bar:Watch(workspace.Hud.Bar.Changed, 0) end))
+        print(pcall(function() world.Hud.Bar.Track() end))
+        print(pcall(function() world.Hud.Bar:Track("soon") end))
+        print(pcall(function() world.Hud.Bar:Track(2, world.Coins) end))
+        print(pcall(function() world.Hud.Bar:Watch(world.Hud.Bar.Changed, 0) end))
         "#,
     );
     runtime.step(&mut world, 0.016);
@@ -266,7 +266,7 @@ fn run_steps_can_wait_and_the_bar_moves_between_them() {
         &mut runtime,
         &mut world,
         r#"
-        local loading = workspace.Hud.Bar:Track({"Map", "Sounds"}, workspace.Hud.Status)
+        local loading = world.Hud.Bar:Track({"Map", "Sounds"}, world.Hud.Status)
         print("ran", loading:Run({
             {"Map", function() task.wait(1) end},
             {"Sounds", function() task.wait(1) end},

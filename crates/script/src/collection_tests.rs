@@ -49,7 +49,7 @@ fn an_attribute_set_in_the_editor_is_read_in_play_and_its_signal_fires_when_anot
         &mut world,
         "Reader",
         r#"
-        local door = workspace.Door
+        local door = world.Door
         print("speed", door:GetAttribute("Speed"))
         door:GetAttributeChangedSignal("Speed"):Connect(function()
             print("speed now", door:GetAttribute("Speed"))
@@ -64,7 +64,7 @@ fn an_attribute_set_in_the_editor_is_read_in_play_and_its_signal_fires_when_anot
         &mut world,
         "Writer",
         r#"
-        local door = workspace.Door
+        local door = world.Door
         door:SetAttribute("Speed", 20)
         door:SetAttribute("Open", true)
         door:SetAttribute("Open", true) -- the same value: no event
@@ -98,7 +98,7 @@ fn every_kind_of_attribute_value_round_trips_and_others_are_refused() {
         &mut world,
         "Kinds",
         r#"
-        local p = workspace.P
+        local p = world.P
         local values = {
             On = true, Count = 3, Label = "hi", Spawn = Vector3.new(1, 2, 3),
             Size2 = Vector2.new(4, 5), Tint = Color3.new(1, 0, 0),
@@ -150,18 +150,18 @@ fn get_tagged_and_the_added_signal_handle_existing_and_newly_cloned_lava() {
         &mut world,
         "LavaHandler",
         r#"
-        local CollectionService = game:GetService("CollectionService")
+        local TagService = game:GetService("TagService")
         local count = 0
         local function handle(part)
             count += 1
             part:SetAttribute("Handled", count)
             print("lava", part.Name, count)
         end
-        for _, part in CollectionService:GetTagged("Lava") do
+        for _, part in TagService:GetTagged("Lava") do
             handle(part)
         end
-        CollectionService:GetInstanceAddedSignal("Lava"):Connect(handle)
-        CollectionService:GetInstanceRemovedSignal("Lava"):Connect(function(part)
+        TagService:GetInstanceAddedSignal("Lava"):Connect(handle)
+        TagService:GetInstanceRemovedSignal("Lava"):Connect(function(part)
             print("gone", part.Name)
         end)
         "#,
@@ -171,12 +171,12 @@ fn get_tagged_and_the_added_signal_handle_existing_and_newly_cloned_lava() {
         &mut world,
         "Spawner",
         r#"
-        local copy = workspace.Lava:Clone()
+        local copy = world.Lava:Clone()
         copy.Name = "Lava2"
         print("copy tags", table.concat(copy:GetTags(), ","))
-        copy.Parent = workspace
+        copy.Parent = world
         -- A tag added in the game counts too, and the shortcut works.
-        workspace.Floor:AddTag("Lava")
+        world.Floor:AddTag("Lava")
         "#,
     );
     runtime.step(&mut world, 0.1);
@@ -201,9 +201,9 @@ fn get_tagged_and_the_added_signal_handle_existing_and_newly_cloned_lava() {
         &mut world,
         "Remover",
         r#"
-        workspace.Lava2:Destroy()
-        game:GetService("CollectionService"):RemoveTag(workspace.Floor, "Lava")
-        print(workspace.Floor:HasTag("Lava"), #game:GetService("CollectionService"):GetTagged("Lava"))
+        world.Lava2:Destroy()
+        game:GetService("TagService"):RemoveTag(world.Floor, "Lava")
+        print(world.Floor:HasTag("Lava"), #game:GetService("TagService"):GetTagged("Lava"))
         "#,
     );
     runtime.step(&mut world, 0.1);
@@ -226,13 +226,13 @@ fn value_objects_hold_their_value_and_changed_fires_with_the_new_value() {
         &mut world,
         "Values",
         r#"
-        local score = workspace.Score
+        local score = world.Score
         score.Changed:Connect(function(value) print("score", value) end)
-        workspace.Target.Changed:Connect(function(value) print("target", value) end)
+        world.Target.Changed:Connect(function(value) print("target", value) end)
         score.Value = 2.6
         score.Name = "Points" -- not the Value: Changed stays quiet
-        workspace.Target.Value = workspace.Door
-        print(workspace.Target.Value == workspace.Door)
+        world.Target.Value = world.Door
+        print(world.Target.Value == world.Door)
 
         local kinds = {
             NumberValue = 1.5, StringValue = "s", BoolValue = true,
@@ -263,7 +263,7 @@ fn value_objects_hold_their_value_and_changed_fires_with_the_new_value() {
         &mut runtime,
         &mut world,
         "Destroyer",
-        "workspace.Door:Destroy() print(workspace.Target.Value)",
+        "world.Door:Destroy() print(world.Target.Value)",
     );
     assert_eq!(lines(&mut runtime), ["nil"]);
     let _ = Vector3::default();

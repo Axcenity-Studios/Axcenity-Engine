@@ -191,7 +191,14 @@ fn every_engine_global_is_described() {
     described.extend(LIBRARIES.iter().map(|library| library.global.to_owned()));
     described.insert("Enum".to_owned());
     described.extend(GLOBAL_FUNCTIONS.iter().map(|f| f.name.to_owned()));
+    // Old names are declared deprecated, beside the name they stand for.
+    described.extend(renames::GLOBALS.iter().map(|(old, _)| old.to_string()));
     assert_eq!(engine, described);
+    let text = lua_definitions();
+    for (old, new) in renames::GLOBALS {
+        let declared = format!("--- @deprecated Use `{new}`.\ndeclare {old}: ");
+        assert!(text.contains(&declared), "{old} isn't declared deprecated");
+    }
 }
 
 #[test]
@@ -277,7 +284,7 @@ fn described_fields_and_methods_exist() {
     // An Instance of each class with its own methods or fields.
     let instances = [
         (ClassName::DataModel, "game"),
-        (ClassName::Workspace, "workspace"),
+        (ClassName::Workspace, "world"),
         (ClassName::Lighting, "game:GetService('Lighting')"),
         (ClassName::Players, "game.Players"),
         (ClassName::RemoteEvent, "Instance.new('RemoteEvent')"),
@@ -333,10 +340,7 @@ fn described_fields_and_methods_exist() {
         (ClassName::DamageZone, "Instance.new('DamageZone')"),
         (ClassName::SpawnLocation, "Instance.new('SpawnLocation')"),
         (ClassName::Players, "game:GetService('Players')"),
-        (
-            ClassName::TextChatService,
-            "game:GetService('TextChatService')",
-        ),
+        (ClassName::TextChatService, "game:GetService('ChatService')"),
         (ClassName::Team, "Instance.new('Team')"),
         (ClassName::Animation, "Instance.new('Animation')"),
         (ClassName::Sequence, "Instance.new('Sequence')"),
@@ -358,7 +362,7 @@ fn described_fields_and_methods_exist() {
             ClassName::DataLayerService,
             "game:GetService('DataLayerService')",
         ),
-        (ClassName::Camera, "workspace.CurrentCamera"),
+        (ClassName::Camera, "world.CurrentCamera"),
         (ClassName::Player, "game.Players.LocalPlayer"),
     ];
     // `CurrentCamera` and `LocalPlayer` are only on the player's side.
@@ -414,7 +418,7 @@ fn described_fields_and_methods_exist() {
         );
     }
     for (class, field) in CLASS_FIELDS {
-        // `game.Debris` and the like come from game systems, which a bare
+        // `game.Cleanup` and the like come from game systems, which a bare
         // `ScriptRuntime` lacks: the `gameplay` crate's tests check them.
         if *class == ClassName::DataModel
             && crate::system::DESCRIBED_SYSTEM_SERVICES.contains(&field.name)
@@ -443,14 +447,11 @@ fn described_fields_and_methods_exist() {
         ("UDim", "UDim2.new(0, 1, 0, 1).X"),
         ("UDim2", "UDim2.new(0, 1, 0, 1)"),
         ("EnumItem", "Enum.Material.Neon"),
-        ("UserInputService", "game:GetService('UserInputService')"),
-        (
-            "ContextActionService",
-            "game:GetService('ContextActionService')",
-        ),
+        ("InputService", "game:GetService('InputService')"),
+        ("ActionService", "game:GetService('ActionService')"),
         ("RunService", "game:GetService('RunService')"),
         ("TweenService", "game:GetService('TweenService')"),
-        ("CollectionService", "game:GetService('CollectionService')"),
+        ("TagService", "game:GetService('TagService')"),
         ("SaveService", "game:GetService('SaveService')"),
         ("LevelService", "game:GetService('LevelService')"),
         ("NetworkService", "game:GetService('NetworkService')"),
@@ -473,7 +474,7 @@ fn described_fields_and_methods_exist() {
         ),
         ("ContentProvider", "game:GetService('ContentProvider')"),
         ("UserGameSettings", "game:GetService('UserGameSettings')"),
-        ("ReplicatedFirst", "game:GetService('ReplicatedFirst')"),
+        ("LoadFirst", "game:GetService('LoadFirst')"),
         (
             "Tween",
             "game:GetService('TweenService'):Create(part, TweenInfo.new(), {})",
@@ -481,11 +482,11 @@ fn described_fields_and_methods_exist() {
         ("TweenInfo", "TweenInfo.new()"),
         ("ProgressTracker", "Instance.new('ProgressBar'):Track(2)"),
         ("InputObject", "input"),
-        ("Ray", "workspace.CurrentCamera:ScreenPointToRay(1, 1)"),
+        ("Ray", "world.CurrentCamera:ScreenPointToRay(1, 1)"),
         ("Mouse", "game.Players.LocalPlayer:GetMouse()"),
         (
             "RaycastResult",
-            "workspace:Raycast(Vector3.new(0, 10, 0), Vector3.new(0, -20, 0))",
+            "world:Raycast(Vector3.new(0, 10, 0), Vector3.new(0, -20, 0))",
         ),
         ("PhysicalProperties", "PhysicalProperties.new(1, 0.5, 0.25)"),
         ("NumberSequence", "NumberSequence.new(1, 0)"),
@@ -514,7 +515,7 @@ fn described_fields_and_methods_exist() {
             .find(|(class, _)| *class == value_type.class)
             .expect("add a sample value for the new value type");
         // Each line with the member it checks, for members (such as
-        // `RenderStepped`) that only work on one side.
+        // `BeforeRender`) that only work on one side.
         let mut lines = Vec::new();
         for field in value_type.fields {
             lines.push((field.name, read(sample, field, value_type.class)));
@@ -531,7 +532,7 @@ fn described_fields_and_methods_exist() {
         for (member, line) in lines {
             match value_type.class {
                 "InputObject" => on_input.push(line),
-                // Reached through `workspace.CurrentCamera` and
+                // Reached through `world.CurrentCamera` and
                 // `LocalPlayer`, so client only.
                 "Ray" => check("CurrentCamera", line),
                 "Mouse" => check("LocalPlayer", line),
@@ -541,12 +542,12 @@ fn described_fields_and_methods_exist() {
         }
     }
     client.push(format!(
-        "game:GetService('UserInputService').InputBegan:Connect(function(input)\n{}\nprint('checked input')\nend)",
+        "game:GetService('InputService').InputBegan:Connect(function(input)\n{}\nprint('checked input')\nend)",
         on_input.join("\n")
     ));
 
     // Parented, so that every Instance field (including `Parent`) has a value.
-    let start = "local part = Instance.new('Part')\npart.Parent = workspace\n";
+    let start = "local part = Instance.new('Part')\npart.Parent = world\n";
     let mut world = World::new();
     let mut runtime = ScriptRuntime::new();
     // A project with a data table, for the DataTable and DataRow samples.
@@ -594,7 +595,7 @@ fn the_reference_lists_what_the_definitions_declare_in_their_words() {
     let part = find("", "Part");
     assert_eq!(part.kind, ApiKind::Class);
     assert_eq!(part.signature, "Instance.new(\"Part\")");
-    assert_eq!(find("", "Workspace").signature, "game.Workspace");
+    assert_eq!(find("", "World").signature, "game.World");
     assert_eq!(find("Part", "Size").kind, ApiKind::Property);
     assert_eq!(find("Part", "Touched").kind, ApiKind::Event);
     let new = find("Instance", "new");

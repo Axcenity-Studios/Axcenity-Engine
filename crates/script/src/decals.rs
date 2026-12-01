@@ -51,7 +51,7 @@ pub fn methods(lua: &Lua) -> mlua::Result<Vec<(ClassName, &'static str, Function
                 let class = world.get(this.0).ok_or_else(destroyed)?.class();
                 if class != ClassName::Workspace {
                     return Err(mlua::Error::runtime(
-                        "SpawnDecal is a method of the Workspace: workspace:SpawnDecal(...)",
+                        "SpawnDecal is a method of the World: world:SpawnDecal(...)",
                     ));
                 }
                 this.0

@@ -231,6 +231,8 @@ impl ProbeCamera {
         self.list.reflection_probes.clear();
         // A probe reads the scene before the lens: blur would only cost.
         self.list.lens = crate::LensEffects::default();
+        // Its faces are square and centred, whatever the camera's view.
+        self.list.view = crate::View::default();
         if self.light_only {
             self.list.light_probe_volumes.clear();
         }

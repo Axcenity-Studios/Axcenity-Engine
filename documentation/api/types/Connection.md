@@ -28,7 +28,7 @@ Stops the function from running when the event fires again. Calling it twice is 
 
 ```lua
 local connection
-connection = workspace.Lava.Touched:Connect(function(hit)
+connection = world.Lava.Touched:Connect(function(hit)
 	print(hit.Name, "touched the lava")
 	connection:Disconnect() -- only the first touch
 end)

@@ -18,7 +18,7 @@ A Tween that moves each property in `goals` (a table such as `{Position = Vector
 
 ```lua
 local TweenService = game:GetService("TweenService")
-local door = workspace.Door
+local door = world.Door
 local info = TweenInfo.new(1, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 local tween = TweenService:Create(door, info, { Position = door.Position + Vector3.new(0, 8, 0) })
 tween:Play()

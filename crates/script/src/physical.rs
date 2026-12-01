@@ -8,7 +8,7 @@
 //!
 //! `ApplyForce(force, seconds?)` and `ApplyTorque(torque, seconds?)`
 //! (cohesion pass CW6.2) are an impulse of the force times the time it
-//! acts, one physics step (1/60 s) if left out: pass Heartbeat's time to
+//! acts, one physics step (1/60 s) if left out: pass Update's time to
 //! push steadily from a script, or use a VectorForce or Torque. A part's
 //! read-only `AssemblyLinearMomentum` is its assembly's mass times its
 //! velocity.

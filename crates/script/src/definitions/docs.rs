@@ -1301,7 +1301,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::Workspace,
         "MaxSpawnedDecals",
-        "The most decals `workspace:SpawnDecal` keeps at once on each side: 200 by default. Past it, the oldest goes first.",
+        "The most decals `world:SpawnDecal` keeps at once on each side: 200 by default. Past it, the oldest goes first.",
     ),
     (
         ClassName::Workspace,
@@ -1769,7 +1769,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::Clouds,
         "Speed",
-        "How fast the clouds drift on their own, in units a second (20 by default; 0 to hold them still). workspace.GlobalWind adds to it. Their shadows move with them.",
+        "How fast the clouds drift on their own, in units a second (20 by default; 0 to hold them still). world.GlobalWind adds to it. Their shadows move with them.",
     ),
     (
         ClassName::Clouds,
@@ -2134,7 +2134,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::ParticleEmitter,
         "WindAffectsDrag",
-        "If true, Drag slows particles toward workspace.GlobalWind instead of to a stop, so the wind carries them. Needs a Drag above 0.",
+        "If true, Drag slows particles toward world.GlobalWind instead of to a stop, so the wind carries them. Needs a Drag above 0.",
     ),
     (
         ClassName::ParticleEmitter,
@@ -2350,7 +2350,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::Part,
         "WindAffected",
-        "If true and the part isn't anchored, workspace.GlobalWind pushes it, harder for parts with bigger faces.",
+        "If true and the part isn't anchored, world.GlobalWind pushes it, harder for parts with bigger faces.",
     ),
     (
         ClassName::Part,
@@ -2360,7 +2360,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::Part,
         "CanQuery",
-        "If false, scripts' raycasts, shape casts and overlap queries (`workspace:Raycast`, `GetPartsInPart`, ...) pass it by. It still collides.",
+        "If false, scripts' raycasts, shape casts and overlap queries (`world:Raycast`, `GetPartsInPart`, ...) pass it by. It still collides.",
     ),
     (
         ClassName::Part,
@@ -2475,7 +2475,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::MeshPart,
         "WindAffected",
-        "If true and the part isn't anchored, workspace.GlobalWind pushes it, harder for parts with bigger faces.",
+        "If true and the part isn't anchored, world.GlobalWind pushes it, harder for parts with bigger faces.",
     ),
     (
         ClassName::MeshPart,
@@ -2485,7 +2485,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::MeshPart,
         "CanQuery",
-        "If false, scripts' raycasts, shape casts and overlap queries (`workspace:Raycast`, `GetPartsInPart`, ...) pass it by. It still collides.",
+        "If false, scripts' raycasts, shape casts and overlap queries (`world:Raycast`, `GetPartsInPart`, ...) pass it by. It still collides.",
     ),
     (
         ClassName::MeshPart,
@@ -3195,7 +3195,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::GrassLayer,
         "WindResponse",
-        "How far it gives in the Workspace's GlobalWind: 1 is grass, 0 stands still. 1 by default.",
+        "How far it gives in the World's GlobalWind: 1 is grass, 0 stands still. 1 by default.",
     ),
     (
         ClassName::GrassLayer,
@@ -4060,7 +4060,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::Tool,
         "LagCompensated",
-        "If true, the server's `workspace:Raycast` calls in handlers of a RemoteEvent inside this Tool are lag compensated for the Player who fired it, until the handler first waits (see RaycastParams.CompensateFor).",
+        "If true, the server's `world:Raycast` calls in handlers of a RemoteEvent inside this Tool are lag compensated for the Player who fired it, until the handler first waits (see RaycastParams.CompensateFor).",
     ),
     (
         ClassName::Tool,
@@ -4120,7 +4120,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::Players,
         "CharacterAutoLoads",
-        "If true, each player gets a character as they join (unless one is already in the Workspace, which becomes theirs) and a new one RespawnTime seconds after their character's Humanoid dies. If false, characters come only from `LoadCharacter`.",
+        "If true, each player gets a character as they join (unless one is already in the World, which becomes theirs) and a new one RespawnTime seconds after their character's Humanoid dies. If false, characters come only from `LoadCharacter`.",
     ),
     (
         ClassName::Players,
@@ -4185,7 +4185,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::Player,
         "Character",
-        "The character Model the player plays as, or nil. Set by spawning and `LoadCharacter`; a character placed in the Workspace before Play becomes the player's.",
+        "The character Model the player plays as, or nil. Set by spawning and `LoadCharacter`; a character placed in the World before Play becomes the player's.",
     ),
     (
         ClassName::Player,
@@ -5624,7 +5624,7 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::VectorForce,
         "Force",
-        "The force it pushes with every step. Its part's mass times `workspace.Gravity` upward makes the part hover.",
+        "The force it pushes with every step. Its part's mass times `world.Gravity` upward makes the part hover.",
     ),
     (
         ClassName::VectorForce,
@@ -6001,12 +6001,12 @@ pub(super) const EVENT_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::Player,
         "CharacterAdded",
-        "Fires with the character Model once it's in the Workspace: when the player first gets one, after each respawn and after `LoadCharacter`.",
+        "Fires with the character Model once it's in the World: when the player first gets one, after each respawn and after `LoadCharacter`.",
     ),
     (
         ClassName::Player,
         "CharacterRemoving",
-        "Fires with the old character Model just before it's destroyed to make way for a new one. It's already out of the Workspace (its Parent is nil).",
+        "Fires with the old character Model just before it's destroyed to make way for a new one. It's already out of the World (its Parent is nil).",
     ),
     (
         ClassName::ProximityPrompt,
@@ -6232,14 +6232,14 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
             "The service that holds server scripts (`scripts/*.server.lua`). Players' devices never get what's inside."
         }
         ClassName::ServerStorage => {
-            "The service for things only the server uses, such as Models a Script clones into the Workspace. It's saved with the world, and players' devices never get what's inside: to them it's empty."
+            "The service for things only the server uses, such as Models a Script clones into the World. It's saved with the world, and players' devices never get what's inside: to them it's empty."
         }
         ClassName::StarterPlayer => {
-            "The service with what each player starts with: StarterPlayerScripts, and the StarterCharacter each character is a copy of."
+            "The service with what each player starts with: PlayerScripts, and the StarterCharacter each character is a copy of."
         }
         ClassName::Teams => "The service that holds the Teams players can be on.",
         ClassName::SoundService => {
-            "The service that holds the SoundGroups, the game's audio buses. Its groups' volumes are saved with the world in save slots. When a group is UserAdjustable, the game has an AudioSettings ScreenGui in the Workspace (made when it starts, hidden until a script sets its Enabled) with a slider for UserGameSettings.MasterVolume and one for each of those groups."
+            "The service that holds the SoundGroups, the game's audio buses. Its groups' volumes are saved with the world in save slots. When a group is UserAdjustable, the game has an AudioSettings ScreenGui in the World (made when it starts, hidden until a script sets its Enabled) with a slider for UserGameSettings.MasterVolume and one for each of those groups."
         }
         ClassName::DataLayerService => {
             "The service that holds the project's DataLayers (roadmap R16). Every level shares them. In a game, a switched-off layer's Instances are set aside inside the layer: not simulated, drawn or sent to players. SetLayerActive (Scripts only) switches a layer, IsLayerActive reads it and LayerChanged reports it on every device. A loaded level's own members of a switched-off layer are set aside too, and save slots keep each layer's state."
@@ -6260,10 +6260,10 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
             "A building made from a footprint (procedural worlds PW6). Standing free, its footprint is its own box (Position, Size, and its turn round Y from Orientation, front facing -Z), which the editor's Move, Rotate and Scale handles change; inside a Spline, the Spline's points are its corners. On a foundation Size.Y units thick, it stacks Floors storeys FloorHeight units tall of wall bays about BayWidth units wide, each a window (WindowChance of them) or plain wall, with a doorway in the middle of the front, under a Flat or Gable roof. Bays, the door and corners are built-in parts unless WallModel, WindowModel, DoorModel or CornerModel name a model to stretch into place. The same Seed gives the same building. Its parts are made again on every device whenever its settings change and are never saved; Bake in the editor keeps them as a Model."
         }
         ClassName::DataLayer => {
-            "A data layer (roadmap R16): the Instances tagged with its Name (CollectionService), wherever they are in the tree. The editor's Layers panel shows, hides and locks them together; renaming the layer renames the tag."
+            "A data layer (roadmap R16): the Instances tagged with its Name (TagService), wherever they are in the tree. The editor's Layers panel shows, hides and locks them together; renaming the layer renames the tag."
         }
         ClassName::TextChatService => {
-            "The default chat (Phase 67): a chat window at the bottom left that `/` opens, styled with `TextChatService` rules (`TextChatService::key` styles the names). SendMessage sends from a LocalScript; on the server, OnIncomingMessage sees every message and returns its text, changed or not, or nil to drop it; DisplaySystemMessage shows a message from the game. MessageReceived fires on each device as a message arrives. ChatEnabled off hides the window."
+            "The default chat (Phase 67): a chat window at the bottom left that `/` opens, styled with `ChatService` rules (`ChatService::key` styles the names). SendMessage sends from a LocalScript; on the server, OnIncomingMessage sees every message and returns its text, changed or not, or nil to drop it; DisplaySystemMessage shows a message from the game. MessageReceived fires on each device as a message arrives. ChatEnabled off hides the window."
         }
         ClassName::SoundGroup => {
             "An audio bus: the Sounds whose SoundGroup is it, and the SoundGroups inside it, are mixed together at its Volume, through the sound effects inside it. Put them in SoundService, such as Master with Music and SFX inside."
@@ -6388,10 +6388,10 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
             "Lua code that scripts load with `require`, from a `.module.lua` file. It runs once per side and returns one value."
         }
         ClassName::RemoteEvent => {
-            "Carries messages between Scripts and LocalScripts. Keep it in ReplicatedStorage."
+            "Carries messages between Scripts and LocalScripts. Keep it in SharedStorage."
         }
         ClassName::RemoteFunction => {
-            "Asks the server and waits for the answer: a LocalScript's `InvokeServer(...)` pauses until the server's `OnServerInvoke` returns, and returns what it returned. An error there is raised in the LocalScript. Keep it in ReplicatedStorage."
+            "Asks the server and waits for the answer: a LocalScript's `InvokeServer(...)` pauses until the server's `OnServerInvoke` returns, and returns what it returned. An error there is raised in the LocalScript. Keep it in SharedStorage."
         }
         ClassName::BindableEvent => {
             "An event scripts on the same side fire for each other: `Fire(...)` fires `Event` with the same values. It doesn't cross between Scripts and LocalScripts."
@@ -6405,7 +6405,7 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
         ClassName::SurfaceAppearance => {
             "Texture maps for a Part, or for one material of a MeshPart (named by MaterialName, in place of the file's own). Delete it to go back to the part's Color and Material, or the file's maps."
         }
-        ClassName::ScreenGui => "The on-screen UI root, usually inside Workspace.",
+        ClassName::ScreenGui => "The on-screen UI root, usually inside the World.",
         ClassName::Frame => "A rectangular UI element that can contain other UI elements.",
         ClassName::TextLabel => "A UI element that displays text.",
         ClassName::TextButton => {
@@ -6445,7 +6445,7 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
             "A sound effect or music track that scripts can play. Spatial sounds sit on a part and get quieter with distance from the camera."
         }
         ClassName::PointLight => {
-            "A light that shines in all directions from just above its parent part. Anywhere else (in the Workspace, a Model or a Folder) it needs no part: it shines from its own Position, as in Unreal, and the editor shows it as an icon you can drag."
+            "A light that shines in all directions from just above its parent part. Anywhere else (in the World, a Model or a Folder) it needs no part: it shines from its own Position, as in Unreal, and the editor shows it as an icon you can drag."
         }
         ClassName::SpotLight => {
             "A light that shines in a cone from just above its parent part. Anywhere else it needs no part: it shines from its own Position, its Direction turned by its Orientation, and the editor shows it as an icon you can drag."
@@ -6463,10 +6463,10 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
             "Inside Lighting: the sky is drawn as sunlight scattered by air in place of the sky colors: blue by day, red and orange toward sunset, dark and starry at night as ClockTime goes round. The air also colors the sun's light and lights and is reflected by parts. Far parts fade into its fog, the sky's color around the horizon, thickest low down; at Ultra graphics the fog shows the sun's shadows (sun shafts) and lamps' light. Lighting's own FogStart and FogEnd aren't used while it's there. A SkyImage is still drawn in its place, but the sun's light is colored by the air."
         }
         ClassName::Clouds => {
-            "Inside Lighting: a layer of cloud high in the sky (800 to 1200 units up), lit by the sun and sky, whose shadows fall on the world beneath. They drift at their own Speed toward their Direction, and workspace.GlobalWind carries them too; their shadows move with them. The player's graphics settings choose how finely it's drawn (UserGameSettings.CloudQuality); at Low it's a flat sheet."
+            "Inside Lighting: a layer of cloud high in the sky (800 to 1200 units up), lit by the sun and sky, whose shadows fall on the world beneath. They drift at their own Speed toward their Direction, and world.GlobalWind carries them too; their shadows move with them. The player's graphics settings choose how finely it's drawn (UserGameSettings.CloudQuality); at Low it's a flat sheet."
         }
         ClassName::Weather => {
-            "Inside Lighting: rain or snow falling around the camera, and how wet and snow-covered surfaces are (parts, models and terrain). Wet surfaces are darker and glossier; snow covers the tops of things but not walls. workspace.GlobalWind blows the rain and snow. Every change eases in over TransitionTime. With Precipitation None and no Wetness or SnowCover it costs nothing."
+            "Inside Lighting: rain or snow falling around the camera, and how wet and snow-covered surfaces are (parts, models and terrain). Wet surfaces are darker and glossier; snow covers the tops of things but not walls. world.GlobalWind blows the rain and snow. Every change eases in over TransitionTime. With Precipitation None and no Wetness or SnowCover it costs nothing."
         }
         ClassName::ColorCorrectionEffect => {
             "Inside Lighting: changes the colors of the finished picture, after tone mapping. Brightness, Contrast, Saturation and TintColor come first, then the LookupTable, Posterize and the Palette. Several in Lighting add up (their tints multiply). Inside a GraphicsVolume, those in the volume replace Lighting's while the camera is there."
@@ -6520,7 +6520,7 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
             "Something a character can do, in its Model or its Player: a Fireball, a dash, a heal. Activating it (its ActivationKey, or Activate) spends CostAmount of its holder's CostAttribute and starts its Cooldown, unless its holder has one of BlockedByTags; while active it gives GrantsTags. It only activates on the server, which checks again whatever a player's device says. The ability bar shows the player's abilities with their cooldowns."
         }
         ClassName::Effect => {
-            "A change to the Model it's in: to an attribute, or a Health or Humanoid property. It's instant, lasts Duration seconds, or repeats every Period (poison, a heal over time); it adds or multiplies, stacks to MaxStacks, and gives GrantsTags while active. Removing it undoes a lasting change. Keep templates out of Models (in ReplicatedStorage, ServerStorage or an Ability) and put copies on with `model:ApplyEffect(effect)`."
+            "A change to the Model it's in: to an attribute, or a Health or Humanoid property. It's instant, lasts Duration seconds, or repeats every Period (poison, a heal over time); it adds or multiplies, stacks to MaxStacks, and gives GrantsTags while active. Removing it undoes a lasting change. Keep templates out of Models (in SharedStorage, ServerStorage or an Ability) and put copies on with `model:ApplyEffect(effect)`."
         }
         ClassName::SplineFollower => {
             "Moves the Part (with the parts welded to it) or the Model it's parented to along its Spline at Speed during Play: moving platforms, trains and gondolas. It starts at the point of the curve nearest where its parent is, and Loops, PingPongs or stops Once at the end, firing Reached. Characters standing on what it moves ride along."
@@ -6535,7 +6535,7 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
             "Inside a part: a picture (Texture) on one of its faces (Face), tinted by Color3 and faded by Transparency. It's stretched across the face, or repeated every StudsPerTileU by StudsPerTileV units. It shows at every graphics quality."
         }
         ClassName::ProjectedDecal => {
-            "A box that lays its picture (Texture) onto whatever solid surfaces are inside it, following their shape: bullet holes, puddles, road markings and dirt. The picture faces the box's front (its CFrame's LookVector, -Z), and fades from surfaces turned away from it past half of FadeAngle. With IgnoreCharacters on, characters walking through it stay bare. It isn't drawn at the Low graphics quality, and higher qualities draw more of them, further away. workspace:SpawnDecal places ones that fade out."
+            "A box that lays its picture (Texture) onto whatever solid surfaces are inside it, following their shape: bullet holes, puddles, road markings and dirt. The picture faces the box's front (its CFrame's LookVector, -Z), and fades from surfaces turned away from it past half of FadeAngle. With IgnoreCharacters on, characters walking through it stay bare. It isn't drawn at the Low graphics quality, and higher qualities draw more of them, further away. world:SpawnDecal places ones that fade out."
         }
         ClassName::Terrain => {
             "A landscape: a heightfield shaped in the editor's Terrain Studio, drawn with its TerrainLayers and colliding as its ground. Position is the middle of its footprint at the bottom of its height range; Size is its width, height range and length."
@@ -6577,7 +6577,7 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
             "Points at another Instance in Value, or nil. Its `Changed` fires with the new value. `Clone` points a copy at the same place inside the copy; saving keeps the path of names to it."
         }
         ClassName::Camera => {
-            "A view of the world. `workspace.CurrentCamera` (LocalScripts only) is the one the player sees through: its `CameraType` says who moves it, and it turns screen points into rays and back. Camera objects placed in the world are named viewpoints (shown as icons in the editor, not drawn in the game): `workspace.CurrentCamera = workspace.Overlook` looks through one, following it as it moves or tweens, and `workspace.CurrentCamera = nil` comes back. Sequences cut between them."
+            "A view of the world. `world.CurrentCamera` (LocalScripts only) is the one the player sees through: its `CameraType` says who moves it, and it turns screen points into rays and back. Camera objects placed in the world are named viewpoints (shown as icons in the editor, not drawn in the game): `world.CurrentCamera = world.Overlook` looks through one, following it as it moves or tweens, and `world.CurrentCamera = nil` comes back. Sequences cut between them."
         }
         ClassName::Attachment => {
             "A point and a direction on the part it's parented to, for things that need a spot on a part. `Position` and `Orientation` (and `CFrame`) are relative to the part, so it moves with it; `WorldCFrame`, `WorldPosition` and `WorldOrientation` are where it is in the world. `Axis` and `SecondaryAxis` are the ways its X and Y point on the part (`WorldAxis` and `WorldSecondaryAxis` in the world). Not drawn in the game; the editor shows it as a small gizmo."
@@ -6613,7 +6613,7 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
             "Keeps Attachment0's part spinning at AngularVelocity (radians a second), turning it with at most MaxTorque."
         }
         ClassName::VectorForce => {
-            "Pushes Attachment0's part with a constant Force every physics step, at Attachment0 or (ApplyAtCenterOfMass) its center of mass. A force of its mass times `workspace.Gravity` upward makes it hover."
+            "Pushes Attachment0's part with a constant Force every physics step, at Attachment0 or (ApplyAtCenterOfMass) its center of mass. A force of its mass times `world.Gravity` upward makes it hover."
         }
         ClassName::Torque => "Turns Attachment0's part with a constant Torque every physics step.",
         ClassName::AlignPosition => {

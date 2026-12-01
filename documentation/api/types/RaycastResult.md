@@ -1,10 +1,10 @@
 ---
-description: "Where workspace:Raycast (or a shape cast) first met a collider, or nil when it missed."
+description: "Where world:Raycast (or a shape cast) first met a collider, or nil when it missed."
 ---
 
 # RaycastResult
 
-Where `workspace:Raycast` (or a shape cast) first met a collider, or nil when it missed.
+Where `world:Raycast` (or a shape cast) first met a collider, or nil when it missed.
 
 ### Properties
 

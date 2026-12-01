@@ -24,6 +24,15 @@ struct Slot<T> {
 /// [`Arena::make_replica`]); the original never uses them.
 const LOCAL_BASE: u32 = 1 << 31;
 
+/// How far past the number of values it holds [`Arena::insert_at`] grows
+/// the arena. A replica's indices come from another computer (a game
+/// server, a Collaborate host); without a bound, one message naming an
+/// index near 2^31 makes the arena allocate a slot for every index below
+/// it and the process runs out of memory. A streaming client holds fewer
+/// Instances than its server, so the gap is generous: about two million
+/// empty slots (a few hundred MB at most) beyond what it really holds.
+pub const MAX_INDEX_GAP: usize = 1 << 21;
+
 /// `Clone` copies every value and keeps every slot's generation, so each
 /// `Id` points at the same value in the copy as in the original.
 #[derive(Clone)]
@@ -183,12 +192,17 @@ impl<T> Arena<T> {
 
     /// Stores `value` at exactly `id`, as the original arena has it (a
     /// replica following its original). False if that slot holds a value,
-    /// or `id` is a replica's own.
+    /// `id` is a replica's own, or `id` is further past the values held
+    /// than [`MAX_INDEX_GAP`] (another computer chose it, and a slot is
+    /// kept for every index below it).
     pub fn insert_at(&mut self, id: Id, value: T) -> bool {
         if id.is_local() {
             return false;
         }
         let index = id.index as usize;
+        if index >= self.slots.len() && index.saturating_sub(self.len) > MAX_INDEX_GAP {
+            return false;
+        }
         if index >= self.slots.len() {
             self.slots.resize_with(index + 1, || Slot {
                 generation: 0,
@@ -279,6 +293,40 @@ impl<T> Default for Arena<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_far_index_from_another_computer_is_refused_not_allocated() {
+        let mut arena: Arena<u8> = Arena::default();
+        arena.make_replica();
+        let far = Id {
+            index: LOCAL_BASE - 1,
+            generation: 0,
+        };
+        assert!(!arena.insert_at(far, 1));
+        assert!(
+            arena.slots.capacity() < 1 << 20,
+            "no slots were made for it"
+        );
+        assert_eq!(arena.len(), 0);
+        // Indices within the gap still land where the original has them.
+        let near = Id {
+            index: MAX_INDEX_GAP as u32,
+            generation: 3,
+        };
+        assert!(arena.insert_at(near, 2));
+        assert_eq!(arena.get(near), Some(&2));
+        // Each value held lets the arena reach one index further, never more.
+        let next = Id {
+            index: (MAX_INDEX_GAP * 2 + 2) as u32,
+            generation: 0,
+        };
+        assert!(!arena.insert_at(next, 3));
+        let next = Id {
+            index: (MAX_INDEX_GAP + 1) as u32,
+            generation: 0,
+        };
+        assert!(arena.insert_at(next, 3));
+    }
 
     #[test]
     fn insert_then_get() {

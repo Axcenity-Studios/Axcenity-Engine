@@ -1,14 +1,14 @@
 ---
-description: "The service with what each player starts with: StarterPlayerScripts, and the StarterCharacter each character is a copy of."
+description: "The service with what each player starts with: PlayerScripts, and the StarterCharacter each character is a copy of."
 ---
 
-# StarterPlayer
+# PlayerSetup
 
 ```luau
-game.StarterPlayer
+game.PlayerSetup
 ```
 
-The service with what each player starts with: StarterPlayerScripts, and the StarterCharacter each character is a copy of.
+The service with what each player starts with: PlayerScripts, and the StarterCharacter each character is a copy of.
 
 It also has every member of [Instance](Instance.md).
 
@@ -17,7 +17,7 @@ It also has every member of [Instance](Instance.md).
 #### StarterCharacter
 
 ```luau
-StarterPlayer.StarterCharacter: string
+PlayerSetup.StarterCharacter: string
 ```
 
 The prefab (`assets/prefabs/*.prefab.json`) each player's character is a copy of. Empty uses the character Insert > Character makes: six welded parts with a Humanoid, a ThirdPersonController, a Health, an Inventory and an Animator.
@@ -25,7 +25,7 @@ The prefab (`assets/prefabs/*.prefab.json`) each player's character is a copy of
 #### CharacterFootPlacement
 
 ```luau
-StarterPlayer.CharacterFootPlacement: boolean
+PlayerSetup.CharacterFootPlacement: boolean
 ```
 
 If true, each player's character spawns with its controller's FootPlacement on. If false, a StarterCharacter prefab keeps its own setting.

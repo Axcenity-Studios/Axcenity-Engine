@@ -1829,7 +1829,7 @@ fn models_and_folders_save_and_reopen() {
         .unwrap();
     assert_eq!(
         reopened.world.full_name(wedge).as_deref(),
-        Some("Workspace.Folder.Car.Part")
+        Some("World.Folder.Car.Part")
     );
     let _ = std::fs::remove_dir_all(&folder);
 }
@@ -2615,7 +2615,7 @@ RunService.Heartbeat:Connect(spin)
     app.stop();
     let profile = app.profiler.script_profile().clone();
     let top = &profile.work[0];
-    assert_eq!(top.what, "RunService.Heartbeat");
+    assert_eq!(top.what, "RunService.Update");
     assert_eq!(top.function.as_deref(), Some("spin"));
     assert_eq!(
         (top.path.as_str(), top.line),

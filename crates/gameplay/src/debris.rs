@@ -1,4 +1,5 @@
-//! `game:GetService("Debris")`: `Debris:AddItem(instance, seconds)`
+//! `game:GetService("Cleanup")` (called `Debris` before 2026-12-01, which
+//! still finds it): `Cleanup:AddItem(instance, seconds)`
 //! destroys `instance` once `seconds` of game time have passed, without
 //! the script waiting. The items belong to the side, not to a script, so
 //! they're destroyed even if the script that added them has stopped.
@@ -11,12 +12,12 @@ use mlua::{FromLua, IntoLua, Lua, MetaMethod, UserData, UserDataMethods, Value};
 /// How long an item lasts when `AddItem` isn't told.
 const DEFAULT_SECONDS: f64 = 10.0;
 
-/// The Debris system: the `Debris` service and the step that destroys
+/// The Cleanup system: the `Cleanup` service and the step that destroys
 /// items when they're due. Both sides have one.
 #[derive(Clone, Copy)]
 pub struct Debris;
 
-/// The Debris service, as scripts see it.
+/// The Cleanup service, as scripts see it.
 #[derive(Clone, Copy)]
 struct LuaDebris;
 
@@ -31,7 +32,7 @@ impl UserData for LuaDebris {
             |lua, _, (instance, seconds): (Value, Option<Value>)| {
                 let Ok(LuaInstance(id)) = LuaInstance::from_lua(instance.clone(), lua) else {
                     return Err(mlua::Error::runtime(format!(
-                        "Debris:AddItem takes an Instance to destroy, not a {}",
+                        "Cleanup:AddItem takes an Instance to destroy, not a {}",
                         type_name(lua, &instance)
                     )));
                 };
@@ -41,7 +42,7 @@ impl UserData for LuaDebris {
                     Some(Value::Number(n)) => n,
                     Some(other) => {
                         return Err(mlua::Error::runtime(format!(
-                            "Debris:AddItem takes a number of seconds, not a {}",
+                            "Cleanup:AddItem takes a number of seconds, not a {}",
                             type_name(lua, &other)
                         )));
                     }
@@ -57,13 +58,13 @@ impl UserData for LuaDebris {
                 Ok(())
             },
         );
-        methods.add_meta_method(MetaMethod::ToString, |_, _, ()| Ok("Debris"));
+        methods.add_meta_method(MetaMethod::ToString, |_, _, ()| Ok("Cleanup"));
     }
 }
 
 impl GameSystem for Debris {
     fn services(&self) -> &'static [&'static str] {
-        &["Debris"]
+        &["Cleanup"]
     }
 
     fn service(&self, lua: &Lua, _name: &str) -> mlua::Result<Value> {
