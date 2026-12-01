@@ -91,7 +91,7 @@ fn every_kind_of_reference_to_a_texture_is_found() {
     let (folder, world, look) = project("find");
     let found = find_references(&folder, &world, None, WOOD);
     let owners: Vec<&str> = found.iter().map(|r| r.owner.as_str()).collect();
-    assert!(owners.contains(&"Workspace.Crate.Look"), "{owners:?}");
+    assert!(owners.contains(&"World.Crate.Look"), "{owners:?}");
     assert!(
         owners.contains(&"assets/prefabs/Box.prefab.json (Box.Look)"),
         "{owners:?}"
@@ -232,7 +232,7 @@ fn asset_check_follows_an_id_and_reports_one_no_file_has() {
     let look_findings: Vec<_> = report
         .findings
         .iter()
-        .filter(|f| f.owner == "Workspace.Crate.Look")
+        .filter(|f| f.owner == "World.Crate.Look")
         .collect();
     assert!(
         look_findings
@@ -248,7 +248,7 @@ fn asset_check_follows_an_id_and_reports_one_no_file_has() {
     let finding = report
         .findings
         .iter()
-        .find(|f| f.owner == "Workspace.Crate.Look")
+        .find(|f| f.owner == "World.Crate.Look")
         .expect("reported");
     assert_eq!(finding.kind, crate::FindingKind::MissingFile);
     assert!(finding.message.contains(&unknown), "{}", finding.message);

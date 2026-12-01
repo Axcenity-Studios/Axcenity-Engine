@@ -26,9 +26,9 @@ Fires when it reaches its goals, or is cancelled, with how it ended: `function(p
 
 ```lua
 local TweenService = game:GetService("TweenService")
-local tween = TweenService:Create(workspace.Door, TweenInfo.new(1), { Transparency = 1 })
+local tween = TweenService:Create(world.Door, TweenInfo.new(1), { Transparency = 1 })
 tween.Completed:Connect(function()
-	workspace.Door.CanCollide = false
+	world.Door.CanCollide = false
 end)
 tween:Play()
 ```

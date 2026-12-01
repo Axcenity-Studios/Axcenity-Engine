@@ -12,7 +12,7 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::OnceLock;
 
-use axcenity_core::{InstanceId, World};
+use axcenity_core::{ClassName, InstanceId, World};
 use axcenity_script::{ApiEntry, ApiKind};
 
 use crate::lua_syntax::{self, TokenKind};
@@ -333,7 +333,7 @@ pub fn definition_at(source: &str, cursor: usize, world: &World) -> Option<Defin
         }
         return match word {
             "game" => Some(Definition::Instance(world.root())),
-            "workspace" => Some(Definition::Instance(world.workspace())),
+            "world" | "workspace" => Some(Definition::Instance(world.workspace())),
             _ if api.libraries.contains_key(word)
                 || api.globals.iter().any(|entry| entry.name == word) =>
             {
@@ -522,11 +522,11 @@ impl<'a> Resolver<'a> {
         let world = self.world;
         match name {
             "game" => Some(Ty::Instance {
-                class: "DataModel".to_owned(),
+                class: ClassName::DataModel.as_str().to_owned(),
                 id: Some(world.root()),
             }),
-            "workspace" => Some(Ty::Instance {
-                class: "Workspace".to_owned(),
+            "world" | "workspace" => Some(Ty::Instance {
+                class: ClassName::Workspace.as_str().to_owned(),
                 id: Some(world.workspace()),
             }),
             "script" => Some(Ty::Instance {
@@ -566,7 +566,7 @@ impl<'a> Resolver<'a> {
                 }
                 let mut found = parse_type(api, &entry.value)?;
                 // `game.Players` names the service the world has.
-                if class == "DataModel"
+                if class == ClassName::DataModel.as_str()
                     && let Ty::Instance { id: found_id, .. } = &mut found
                 {
                     *found_id = id.and_then(|id| self.world.find_first_child(id, name));

@@ -291,6 +291,25 @@ pub struct Refusal {
     pub for_host: String,
 }
 
+/// Whether `given` is the password a host `wanted` (any, when it wants
+/// none). The bytes are compared in a time that doesn't depend on where
+/// they first differ, so timing answers can't spell the password out.
+pub fn password_matches(wanted: Option<&str>, given: Option<&str>) -> bool {
+    let Some(wanted) = wanted else {
+        return true;
+    };
+    let Some(given) = given else {
+        return false;
+    };
+    let given = given.as_bytes();
+    let wanted = wanted.as_bytes();
+    let differ = wanted
+        .iter()
+        .zip(given)
+        .fold(0u8, |differ, (a, b)| differ | (a ^ b));
+    std::hint::black_box(differ) == 0 && wanted.len() == given.len()
+}
+
 /// What a host lets in.
 pub struct Admission<'a> {
     pub game: &'a GameInfo,
@@ -357,9 +376,7 @@ pub fn admit(hello: Option<&Message>, admission: &Admission) -> Result<(), Refus
             ),
         });
     }
-    if let Some(wanted) = admission.password
-        && password.as_deref() != Some(wanted)
-    {
+    if !password_matches(admission.password, password.as_deref()) {
         let to_player = if password.is_none() {
             "This game needs a password."
         } else {

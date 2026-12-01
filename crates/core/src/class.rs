@@ -672,18 +672,18 @@ impl ClassName {
 
     pub fn as_str(self) -> &'static str {
         match self {
-            ClassName::DataModel => "DataModel",
-            ClassName::Workspace => "Workspace",
+            ClassName::DataModel => "Game",
+            ClassName::Workspace => "World",
             ClassName::Players => "Players",
             ClassName::Lighting => "Lighting",
-            ClassName::ReplicatedStorage => "ReplicatedStorage",
-            ClassName::ServerScriptService => "ServerScriptService",
+            ClassName::ReplicatedStorage => "SharedStorage",
+            ClassName::ServerScriptService => "ServerScripts",
             ClassName::ServerStorage => "ServerStorage",
-            ClassName::StarterPlayer => "StarterPlayer",
-            ClassName::StarterPlayerScripts => "StarterPlayerScripts",
+            ClassName::StarterPlayer => "PlayerSetup",
+            ClassName::StarterPlayerScripts => "PlayerScripts",
             ClassName::Teams => "Teams",
             ClassName::SoundService => "SoundService",
-            ClassName::TextChatService => "TextChatService",
+            ClassName::TextChatService => "ChatService",
             ClassName::Team => "Team",
             ClassName::Part => "Part",
             ClassName::Seat => "Seat",
@@ -827,7 +827,11 @@ impl ClassName {
         if name == "Button" {
             return Some(ClassName::TextButton);
         }
-        Self::ALL.into_iter().find(|class| class.as_str() == name)
+        Self::ALL
+            .into_iter()
+            .find(|class| class.as_str() == name)
+            // A name from before Axcenity's own names (`renames.rs`).
+            .or_else(|| crate::renames::class(name))
     }
 
     /// The abstract classes this one belongs to, nearest first: a
@@ -869,7 +873,17 @@ impl ClassName {
 
     /// Whether this class is `name` or inherits from it (`IsA` in scripts).
     pub fn is_a(self, name: &str) -> bool {
+        // An old class name (`renames::CLASSES`) means the class it names now.
+        if let Some(class) = crate::renames::class(name) {
+            return self.is_a(class.as_str());
+        }
         name == "Instance" || self.as_str() == name || self.superclasses().contains(&name)
+    }
+
+    /// Whether `name` is this class's name, now or before it was renamed
+    /// (`renames::CLASSES`), as `FindFirstChildOfClass` takes it.
+    pub fn is_named(self, name: &str) -> bool {
+        self.as_str() == name || crate::renames::class(name) == Some(self)
     }
 
     /// A Part, MeshPart, UnionOperation, NegateOperation, Seat, VehicleSeat,

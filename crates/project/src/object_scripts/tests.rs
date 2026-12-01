@@ -95,17 +95,14 @@ fn scripts_inside_objects_load_in_start_order_with_each_copy_its_own() {
     // then Scripts, then LocalScripts: the `scripts` folder's by path, then
     // those inside objects in tree order.
     let expected = [
-        ("ReplicatedStorage.shared", "scripts/shared.module.lua"),
-        ("Workspace.Lamp.Colors", "objects/Lamp/Colors.module.lua"),
+        ("SharedStorage.shared", "scripts/shared.module.lua"),
+        ("World.Lamp.Colors", "objects/Lamp/Colors.module.lua"),
         ("ServerStorage.Coin.Spin", "objects/Coin/Spin.server.lua"),
-        ("ServerScriptService.main", "scripts/main.server.lua"),
-        ("Workspace.Door.Open", "objects/Door/Open.server.lua"),
-        ("Workspace.Door.Open", "objects/Door/Open.server.lua"),
-        (
-            "StarterPlayer.StarterPlayerScripts.keys",
-            "scripts/keys.client.lua",
-        ),
-        ("Workspace.Lamp.Glow", "objects/Lamp/Glow.client.lua"),
+        ("ServerScripts.main", "scripts/main.server.lua"),
+        ("World.Door.Open", "objects/Door/Open.server.lua"),
+        ("World.Door.Open", "objects/Door/Open.server.lua"),
+        ("PlayerSetup.PlayerScripts.keys", "scripts/keys.client.lua"),
+        ("World.Lamp.Glow", "objects/Lamp/Glow.client.lua"),
     ];
     let expected: Vec<(String, &str)> = expected
         .iter()
@@ -142,7 +139,7 @@ fn a_missing_or_mismatched_source_file_is_a_problem_and_the_script_stays() {
     assert_eq!(problems.len(), 3, "{problems:?}");
     assert!(problems[0].contains("Gone.server.lua"), "{problems:?}");
     assert!(
-        problems[1].contains("Workspace.Wrong") && problems[1].contains(".server.lua"),
+        problems[1].contains("World.Wrong") && problems[1].contains(".server.lua"),
         "{problems:?}"
     );
     assert!(

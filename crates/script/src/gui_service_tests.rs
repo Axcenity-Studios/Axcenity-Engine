@@ -208,12 +208,12 @@ fn a_script_reads_each_controls_accessible_name_which_defaults_to_its_name() {
         &mut world,
         ClassName::LocalScript,
         r#"
-        local menu = workspace.Hud.Menu
+        local menu = world.Hud.Menu
         print(menu.AccessibleName, menu.Play.AccessibleName)
         menu.AccessibleName = "Main menu"
         menu.Play.AccessibleName = ""
         print(menu.AccessibleName, menu.Play.AccessibleName)
-        print(pcall(function() return workspace.Block.AccessibleName end))
+        print(pcall(function() return world.Block.AccessibleName end))
         "#,
     );
     let output = output(&mut runtime);
@@ -239,9 +239,9 @@ fn reduced_motion_ends_a_ui_tween_at_once_and_leaves_a_part_tween_alone() {
         r#"
         local TweenService = game:GetService("TweenService")
         local info = TweenInfo.new(1, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-        local move = TweenService:Create(workspace.Block, info, {Position = Vector3.new(10, 0, 0)})
-        local fade = TweenService:Create(workspace.Hud.Menu, info, {BackgroundTransparency = 1})
-        local pulse = TweenService:Create(workspace.Hud.Menu.Play, TweenInfo.new(0.5, Enum.EasingStyle.Linear, Enum.EasingDirection.Out, -1, true), {Rotation = 20})
+        local move = TweenService:Create(world.Block, info, {Position = Vector3.new(10, 0, 0)})
+        local fade = TweenService:Create(world.Hud.Menu, info, {BackgroundTransparency = 1})
+        local pulse = TweenService:Create(world.Hud.Menu.Play, TweenInfo.new(0.5, Enum.EasingStyle.Linear, Enum.EasingDirection.Out, -1, true), {Rotation = 20})
         fade.Completed:Connect(function(state) print("faded", state) end)
         pulse.Completed:Connect(function(state) print("pulsed", state) end)
         move:Play()
@@ -298,11 +298,11 @@ fn an_open_game_menu_frees_the_cursor_holds_the_character_and_processes_input() 
         ClassName::LocalScript,
         r#"
         local GuiService = game:GetService("GuiService")
-        local UserInputService = game:GetService("UserInputService")
-        UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
-        UserInputService.MouseIconEnabled = false
+        local InputService = game:GetService("InputService")
+        InputService.MouseBehavior = Enum.MouseBehavior.LockCenter
+        InputService.MouseIconEnabled = false
         print("closed", GuiService.MenuIsOpen)
-        UserInputService.InputBegan:Connect(function(input, processed)
+        InputService.InputBegan:Connect(function(input, processed)
             print(input.KeyCode.Name, processed)
             if input.KeyCode == Enum.KeyCode.M then
                 GuiService.MenuIsOpen = not GuiService.MenuIsOpen

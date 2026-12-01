@@ -9,18 +9,18 @@ The variables and functions every script has.
 ## game
 
 ```luau
-game: DataModel
+game: Game
 ```
 
 The root of the game. Every service is inside it.
 
-## workspace
+## world
 
 ```luau
-workspace: Workspace
+world: World
 ```
 
-The service that holds the 3D world (same as `game.Workspace`).
+The service that holds the 3D world (same as `game.World`).
 
 ## script
 
@@ -40,5 +40,5 @@ Every enum, such as `Enum.Material`, `Enum.PartType` and `Enum.KeyCode`.
 require(module: Instance): any
 ```
 
-Runs a ModuleScript (a `.module.lua` file, such as `require(game.ReplicatedStorage.Utils)`) the first time, and returns what it returned. Later calls on the same side return the same value.
+Runs a ModuleScript (a `.module.lua` file, such as `require(game.SharedStorage.Utils)`) the first time, and returns what it returned. Later calls on the same side return the same value.
 

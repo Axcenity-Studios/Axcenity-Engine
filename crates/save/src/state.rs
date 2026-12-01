@@ -54,7 +54,7 @@ pub type Properties = BTreeMap<String, SavedValue>;
 pub struct WorldState {
     /// Each service's own properties that differ from their defaults, by
     /// the service's class name.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "services_by_name_now")]
     pub services: BTreeMap<String, Properties>,
     /// Every saved Instance, each parent before its children.
     #[serde(default)]
@@ -84,12 +84,48 @@ pub struct SavedInstance {
 
 /// Where a saved Instance was: in a service, or in an earlier entry of
 /// [`WorldState::instances`]. In the file it is the service's class name
-/// (`"Workspace"`) or the entry's number.
-#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+/// (`"World"`; a slot saved before 2026-12-01 says `"Workspace"`, which is
+/// read as its name now) or the entry's number.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize)]
 #[serde(untagged)]
 pub enum SavedParent {
     Index(usize),
     Service(String),
+}
+
+impl<'de> Deserialize<'de> for SavedParent {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum InFile {
+            Index(usize),
+            Service(String),
+        }
+        Ok(match InFile::deserialize(deserializer)? {
+            InFile::Index(index) => SavedParent::Index(index),
+            InFile::Service(name) => SavedParent::Service(service_name_now(name)),
+        })
+    }
+}
+
+/// A service's class name as it is now: an old one (`renames::CLASSES`),
+/// such as `Workspace`, becomes `World`.
+fn service_name_now(name: String) -> String {
+    match axcenity_core::renames::class(&name) {
+        Some(class) => class.as_str().to_owned(),
+        None => name,
+    }
+}
+
+/// [`WorldState::services`] with old service names read as their names now.
+fn services_by_name_now<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<BTreeMap<String, Properties>, D::Error> {
+    let services = BTreeMap::<String, Properties>::deserialize(deserializer)?;
+    Ok(services
+        .into_iter()
+        .map(|(name, properties)| (service_name_now(name), properties))
+        .collect())
 }
 
 /// A property value as a save file holds it: booleans, numbers and strings

@@ -25,7 +25,7 @@ fn the_inspector_follows_the_selected_animator_during_play() {
     app.selection.clear();
     match app.animator_showing() {
         Showing::Choose(animated) => {
-            assert_eq!(animated, [(noodle, "Workspace.Noodle".to_owned())]);
+            assert_eq!(animated, [(noodle, "World.Noodle".to_owned())]);
         }
         _ => panic!("nothing selected offers what's animated"),
     }
@@ -34,7 +34,7 @@ fn the_inspector_follows_the_selected_animator_during_play() {
     let Showing::View(view, name) = app.animator_showing() else {
         panic!("the Animator shows its MeshPart");
     };
-    assert_eq!(name, "Workspace.Noodle");
+    assert_eq!(name, "World.Noodle");
     assert_eq!(view.owner, noodle);
     assert_eq!(view.machine.as_ref().unwrap().state, "Locomotion");
     assert_eq!(view.fired.last().unwrap().what, "Started in Locomotion");
