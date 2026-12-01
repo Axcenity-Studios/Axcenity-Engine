@@ -1184,6 +1184,68 @@ fn field_with_a_square_print(fill: f32, key: u64) -> crate::WeatherField {
     }
 }
 
+/// Trodden snow isn't moulded: a print's floor is lumpier than the
+/// untrodden snow round it (collapsed unevenly, with loose clumps in it),
+/// and a boot's print (the field's channel 3 says which way its sole
+/// pointed) has a tread across it that a crate's print hasn't.
+#[test]
+fn trodden_snow_is_lumpy_and_a_boots_print_has_a_tread() {
+    let Some((device, queue)) = test_device() else {
+        eprintln!("skipped: no graphics adapter on this machine");
+        return;
+    };
+    let mut renderer = TextureRenderer::new(&device, &queue, SIZE, SIZE);
+    let mut list = block_on_floor();
+    list.weather = Weather {
+        wetness: 0.0,
+        snow: 1.0,
+        snow_thickness: 0.5,
+        ..Weather::default()
+    };
+    // Straight down onto the print's floor from five studs.
+    list.camera = Camera {
+        position: Vec3::new(0.0, 9.5, 0.01),
+        look_at: Vec3::new(0.0, 4.35, 0.0),
+        fov_y_degrees: 10.0,
+    };
+    // The spread of brightness over the middle of the picture (the
+    // print's floor), as a standard deviation.
+    let mut spread = |field: crate::WeatherField| {
+        list.weather_field = Some(std::sync::Arc::new(field));
+        renderer.render(&list).unwrap();
+        let pixels = renderer.read_pixels();
+        let side = SIZE as usize;
+        let values: Vec<f32> = (0..side * side)
+            .filter(|i| (i % side).abs_diff(side / 2) < 14 && (i / side).abs_diff(side / 2) < 14)
+            .map(|i| brightness(pixels[i * 4..][..4].try_into().unwrap()) as f32)
+            .collect();
+        let mean = values.iter().sum::<f32>() / values.len() as f32;
+        (values.iter().map(|v| (v - mean) * (v - mean)).sum::<f32>() / values.len() as f32).sqrt()
+    };
+    let mut blank = field_with_a_square_print(0.0, 1);
+    blank.prints = None;
+    for cell in &mut blank.cells {
+        cell[2] = 0.0;
+    }
+    let untrodden = spread(blank);
+    let crate_print = spread(field_with_a_square_print(0.0, 2));
+    // The sole pointed toward +X (code 1: no turn).
+    let mut boot = field_with_a_square_print(0.0, 3);
+    for (x, z) in [(7, 7), (8, 7), (7, 8), (8, 8)] {
+        boot.cells[z * 16 + x][3] = 16384.0;
+    }
+    let boot_print = spread(boot);
+    eprintln!("spread: untrodden {untrodden}, crate {crate_print}, boot {boot_print}");
+    assert!(
+        crate_print > untrodden * 1.15,
+        "a print's floor is lumpier than untrodden snow: {crate_print} against {untrodden}"
+    );
+    assert!(
+        boot_print > crate_print * 1.3,
+        "a boot's print has a tread: {boot_print} against {crate_print}"
+    );
+}
+
 #[test]
 fn a_print_shows_as_its_own_shape_and_not_a_quarter_stud_outside_it() {
     let Some((device, queue)) = test_device() else {
@@ -1216,8 +1278,23 @@ fn a_print_shows_as_its_own_shape_and_not_a_quarter_stud_outside_it() {
         on_top(-0.75, 0.0),
         on_top(0.0, 0.75),
         on_top(0.0, -0.75),
+        // More of its floor: lumpy and strewn with clumps, it's packed
+        // snow on average, not at every point.
+        on_top(0.2, 0.2),
+        on_top(-0.2, 0.2),
+        on_top(0.2, -0.2),
+        on_top(-0.2, -0.2),
     ];
     let mut look = |list: &DrawList| places.map(|place| pixel_at(&mut renderer, list, place));
+    let floor = |pixels: &[[u8; 4]; 11]| {
+        let mut sum = [0u32; 3];
+        for pixel in [0, 7, 8, 9, 10].map(|i| pixels[i]) {
+            for c in 0..3 {
+                sum[c] += u32::from(pixel[c]);
+            }
+        }
+        sum.map(|c| (c / 5) as u8)
+    };
 
     // Untrodden: the same field, with nothing pressed.
     let mut blank = field_with_a_square_print(0.0, 1);
@@ -1232,14 +1309,16 @@ fn a_print_shows_as_its_own_shape_and_not_a_quarter_stud_outside_it() {
         list.weather_field = Some(std::sync::Arc::new(field_with_a_square_print(fill, 2)));
         let printed = look(&list);
         // Its floor is packed snow: darker, and bluer.
-        let blue = |pixel: [u8; 4]| i32::from(pixel[2]) - i32::from(pixel[0]);
+        let blue = |pixel: [u8; 3]| i32::from(pixel[2]) - i32::from(pixel[0]);
+        let (pressed, open) = (floor(&printed), floor(&untrodden));
+        let lit = |pixel: [u8; 3]| brightness([pixel[0], pixel[1], pixel[2], 255]);
+        // (Less than a smooth floor would be: loose clumps of fresh snow
+        // lie in it.)
         assert!(
-            brightness(printed[0]) + 20 < brightness(untrodden[0]),
-            "floor {:?}, untrodden {:?}",
-            printed[0],
-            untrodden[0]
+            lit(pressed) + 12 < lit(open),
+            "floor {pressed:?}, untrodden {open:?}"
         );
-        assert!(blue(printed[0]) > blue(untrodden[0]), "{:?}", printed[0]);
+        assert!(blue(pressed) > blue(open), "{pressed:?}");
         // Its walls tip the snow: the sun is in the west (-X), so the east
         // wall, which faces it, is lit and the west wall is in its own shade.
         assert!(

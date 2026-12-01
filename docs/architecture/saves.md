@@ -44,6 +44,7 @@ A slot is `slot-<n>.json` in the player's data for the game, `save::game_folder(
 - Windows: `%APPDATA%\Axcenity\Saves\<game>`
 - macOS: `~/Library/Application Support/Axcenity/Saves/<game>`
 - Linux: `$XDG_DATA_HOME/axcenity/saves/<game>` or `~/.local/share/axcenity/saves/<game>`
+- Android and iOS: `saves/<game>` in the data folder the app's host sets ([portability](portability.md#folders)).
 - `AXCENITY_SAVE_DIR`, when set, replaces the base folder.
 
 The player and editor Play set it with `ScriptRuntime::set_save_folder` before scripts start, so a script can load at the start. Editor Play uses the same folder as the built game; its tests use a temporary folder (`app/session.rs`, `play_save_folder`). Saving never writes the project folder, and Stop still drops the Play world, so the edit world and project files are as before Play. A slot is written beside itself and renamed over the old one.

@@ -58,7 +58,7 @@ flowchart TD
 
 ## Integration
 
-- **Player**: `App::frame` runs `Schedule::for_host(PLAYER)` then renders (`crates/player/src/main.rs`).
+- **Player**: `App::frame` runs `Schedule::for_host(PLAYER)` then renders (`crates/player/src/lib.rs`).
 - **Editor Play**: `Session::frame` (`crates/editor/src/play.rs`) runs `EDITOR_PLAY` without drawing; the viewport draws.
 - **Server**: `Schedule::for_host(SERVER)` in `crates/server/src/main.rs`.
 - **Test runner**: `TestGame::frame` (`crates/testing/src/game.rs`) at a fixed 1/60 s.
