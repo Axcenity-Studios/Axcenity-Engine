@@ -460,6 +460,14 @@ impl EditorApp {
                 self.find.show_and_focus();
                 self.search_scripts();
             }
+            let update = egui::Button::new(item(ui, icons::ARROWS_CLOCKWISE, "Update Scripts…"));
+            if ui
+                .add_enabled(self.project.is_some() && !busy, update)
+                .tip("Change the old names in every script to the names Axcenity uses now.")
+                .clicked()
+            {
+                self.ask_update_scripts();
+            }
         });
         // View: the editor's own windows and how they're laid out. The
         // look of the whole editor (theme, accent, text size) is in
@@ -858,7 +866,7 @@ impl EditorApp {
             if ui
                 .checkbox(&mut wait, "Wait for a script")
                 .tip(
-                    "Stays up until a LocalScript calls \
+                    "Stays up until a ClientScript calls \
                      game:GetService(\"ReplicatedFirst\"):RemoveDefaultLoadingScreen()",
                 )
                 .changed()

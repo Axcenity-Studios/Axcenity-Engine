@@ -41,12 +41,12 @@ pub fn ui_graph_gui_name(path: &str) -> &str {
 }
 
 const GUI_ELEMENTS: &[&str] = &[];
-const BUTTONS: &[&str] = &["TextButton"];
-const TEXT_BOXES: &[&str] = &["TextBox"];
+const BUTTONS: &[&str] = &["Button"];
+const TEXT_BOXES: &[&str] = &["TextInput"];
 const PAGE_LAYOUTS: &[&str] = &["PageLayout"];
-const TEXT_ELEMENTS: &[&str] = &["TextLabel", "TextButton", "TextBox"];
+const TEXT_ELEMENTS: &[&str] = &["Label", "Button", "TextInput"];
 const SOUNDS: &[&str] = &["Sound"];
-const REMOTES: &[&str] = &["RemoteEvent"];
+const REMOTES: &[&str] = &["NetworkEvent"];
 
 /// The math node's operators.
 pub const MATH_OPERATORS: &[&str] = &["+", "-", "*", "/", "%", "^"];
@@ -123,9 +123,10 @@ pub const UI_NODES: &[NodeSpec] = &[
     },
     NodeSpec {
         kind: "focus_lost",
-        title: "TextBox FocusLost",
+        title: "TextInput FocusLost",
         category: "Events",
-        help: "Runs when the player finishes typing in the TextBox.",
+        help: "Runs when the player finishes typing in the TextInput.",
+        // "TextBox" is the field's key in saved graphs.
         fields: &[object("TextBox", ObjectRoot::Gui, TEXT_BOXES)],
         inputs: &[],
         outputs: &[THEN, PinSpec::value("Text", PinType::Text)],
@@ -134,7 +135,7 @@ pub const UI_NODES: &[NodeSpec] = &[
         kind: "screen_shown",
         title: "Screen Shown",
         category: "Events",
-        help: "Runs when the game starts with this ScreenGui enabled, and each time it's enabled again.",
+        help: "Runs when the game starts with this Screen enabled, and each time it's enabled again.",
         fields: &[],
         inputs: &[],
         outputs: &[THEN],
@@ -153,7 +154,7 @@ pub const UI_NODES: &[NodeSpec] = &[
         kind: "set_property",
         title: "Set Property",
         category: "Actions",
-        help: "Sets a property of an element, such as its Text or BackgroundColor3.",
+        help: "Sets a property of an element, such as its Text or BackgroundColor.",
         fields: &[
             object("Object", ObjectRoot::Gui, GUI_ELEMENTS),
             text_field("Property", "Text"),
@@ -165,7 +166,7 @@ pub const UI_NODES: &[NodeSpec] = &[
         kind: "show_page",
         title: "Show Page",
         category: "Actions",
-        help: "Shows a page of a PageLayout, by the page Frame's name (its CurrentPage).",
+        help: "Shows a page of a PageLayout, by the page Panel's name (its CurrentPage).",
         fields: &[object("Pages", ObjectRoot::Gui, PAGE_LAYOUTS)],
         inputs: &[IN, PinSpec::required("Page", PinType::Text)],
         outputs: &[THEN],
@@ -174,7 +175,7 @@ pub const UI_NODES: &[NodeSpec] = &[
         kind: "set_visible",
         title: "Set Visible",
         category: "Actions",
-        help: "Shows or hides an element (its Visible), or the whole ScreenGui (its Enabled).",
+        help: "Shows or hides an element (its Visible), or the whole Screen (its Enabled).",
         fields: &[object("Element", ObjectRoot::Gui, GUI_ELEMENTS)],
         inputs: &[
             IN,
@@ -211,11 +212,11 @@ pub const UI_NODES: &[NodeSpec] = &[
     },
     NodeSpec {
         kind: "fire_remote",
-        title: "Fire RemoteEvent",
+        title: "Fire NetworkEvent",
         category: "Actions",
-        help: "Tells the server, with a RemoteEvent in ReplicatedStorage (FireServer).",
+        help: "Tells the server, with a NetworkEvent in ReplicatedStorage (FireServer).",
         fields: &[object(
-            "RemoteEvent",
+            "NetworkEvent",
             ObjectRoot::ReplicatedStorage,
             REMOTES,
         )],
@@ -296,7 +297,7 @@ pub const UI_NODES: &[NodeSpec] = &[
         kind: "get_text",
         title: "Get Text",
         category: "Data",
-        help: "The Text of a label, button or TextBox.",
+        help: "The Text of a label, button or TextInput.",
         fields: &[object("Element", ObjectRoot::Gui, TEXT_ELEMENTS)],
         inputs: &[],
         outputs: &[PinSpec::value("Text", PinType::Text)],
@@ -705,7 +706,7 @@ impl<'a> Compiler<'a> {
             "set_visible" => {
                 let target = self.object(node, "Element");
                 let visible = self.input(node, "Visible", event);
-                let property = if self.class_of(node, "Element") == Some("ScreenGui") {
+                let property = if self.class_of(node, "Element") == Some("Screen") {
                     "Enabled"
                 } else {
                     "Visible"
@@ -744,7 +745,7 @@ impl<'a> Compiler<'a> {
                 }
             }
             "fire_remote" => {
-                let remote = self.object(node, "RemoteEvent");
+                let remote = self.object(node, "NetworkEvent");
                 let wired = self
                     .graph
                     .wires_into(&PinRef::new(node.id, "Value"))
@@ -986,7 +987,7 @@ impl<'a> Compiler<'a> {
         // Empty is the ScreenGui itself, where one fits.
         let gui_itself = root == ObjectRoot::Gui
             && path.is_empty()
-            && (classes.is_empty() || classes.contains(&"ScreenGui"));
+            && (classes.is_empty() || classes.contains(&"Screen"));
         if path.is_empty() && !gui_itself {
             self.error(Some(node.id), format!("Pick a {what} for {field}."));
             return None;
@@ -997,7 +998,7 @@ impl<'a> Compiler<'a> {
             .find(|object| object.root == root && object.path == path)
         else {
             let place = match root {
-                ObjectRoot::Gui => "this ScreenGui",
+                ObjectRoot::Gui => "this Screen",
                 ObjectRoot::Workspace => "the Workspace",
                 ObjectRoot::ReplicatedStorage => "ReplicatedStorage",
             };

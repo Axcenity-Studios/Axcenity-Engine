@@ -21,6 +21,10 @@ use crate::widget::{paint_part, px, with_defaults};
 
 /// The name of the child of a Player whose Value objects the leaderboard
 /// shows.
+pub const SCOREBOARD: &str = "scoreboard";
+
+/// [`SCOREBOARD`]'s name before 2026-12-01 (`docs/research/naming.md`),
+/// which the leaderboard still reads.
 pub const LEADERSTATS: &str = "leaderstats";
 
 /// Gap between columns, in pixels at text scale 1.
@@ -76,7 +80,9 @@ fn rows(world: &World) -> Vec<(InstanceId, Vec<Stat>)> {
                 .is_some_and(|p| p.class() == ClassName::Player)
         })
         .filter_map(|player| {
-            let stats = world.find_first_child(player, LEADERSTATS)?;
+            let stats = world
+                .find_first_child(player, SCOREBOARD)
+                .or_else(|| world.find_first_child(player, LEADERSTATS))?;
             let values = world
                 .get(stats)?
                 .children()
@@ -162,16 +168,11 @@ pub fn leaderboard_items(
     let opacity = css_number(&board_styles, "opacity")
         .unwrap_or(1.0)
         .clamp(0.0, 1.0);
-    let padding = css_box_values(&board_styles, "padding").map_or([8.0; 4], |sides| {
-        sides.map(|side| match side {
-            taffy::LengthPercentage::Length(pixels) => pixels.max(0.0),
-            taffy::LengthPercentage::Percent(_) => 0.0,
-        })
-    });
+    let padding = padding_pixels(&board_styles, [8.0; 4], width as f32);
     let font_size = pixels(&board_styles, "font-size", 14.0).max(1.0) * scale;
     let header_size = pixels(&header_styles, "font-size", 13.0).max(1.0) * scale;
-    let top = pixels(&board_styles, "margin-top", 16.0);
-    let right = pixels(&board_styles, "margin-right", 16.0);
+    let top = margin_pixels(&board_styles, "margin-top", 16.0, width);
+    let right = margin_pixels(&board_styles, "margin-right", 16.0, width);
     let gap = COLUMN_GAP * scale;
 
     let row_styles: Vec<ResolvedStyles> = rows
@@ -320,7 +321,7 @@ mod tests {
         let player = world.create(ClassName::Player).unwrap();
         world.set_parent(player, Some(world.players())).unwrap();
         let stats = world.create(ClassName::Folder).unwrap();
-        world.set_name(stats, LEADERSTATS).unwrap();
+        world.set_name(stats, SCOREBOARD).unwrap();
         world.set_parent(stats, Some(player)).unwrap();
         let value = world.create(ClassName::IntValue).unwrap();
         world.set_name(value, "Coins").unwrap();

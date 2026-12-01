@@ -245,7 +245,7 @@ fn script_in_the_world_file_is_an_error() {
 fn local_scripts_and_players_in_the_world_file_are_errors() {
     let err = parse_err(
         r#"{ "format_version": 1, "replicated_storage": { "children": [
-                { "class": "LocalScript", "name": "Keys" } ] } }"#,
+                { "class": "ClientScript", "name": "Keys" } ] } }"#,
     );
     assert!(err.contains("SharedStorage.Keys"), "{err}");
     assert!(err.contains(".client.lua"), "{err}");
@@ -352,9 +352,124 @@ fn levels_and_prefabs_hold_scripts_inside_objects_too() {
 }
 
 #[test]
-fn a_newer_world_format_than_2_asks_for_an_update() {
-    let err = parse_err(r#"{ "format_version": 3, "workspace": {} }"#);
+fn a_newer_world_format_than_3_asks_for_an_update() {
+    let err = parse_err(r#"{ "format_version": 4, "workspace": {} }"#);
     assert!(err.contains("update Axcenity"), "{err}");
+}
+
+/// A Model named Car with three Parts named Part, welded first to second
+/// and second to third. Returns the Car and the Parts.
+fn car_with_same_named_parts(world: &mut World) -> (InstanceId, Vec<InstanceId>) {
+    let car = world.create(ClassName::Model).unwrap();
+    world.set_name(car, "Car").unwrap();
+    world.set_parent(car, Some(world.workspace())).unwrap();
+    let parts: Vec<InstanceId> = (0..3)
+        .map(|_| {
+            let part = world.create(ClassName::Part).unwrap();
+            world.set_parent(part, Some(car)).unwrap();
+            part
+        })
+        .collect();
+    for (a, b) in [(0, 1), (1, 2)] {
+        let weld = world.create(ClassName::WeldConstraint).unwrap();
+        world.set_parent(weld, Some(car)).unwrap();
+        world
+            .set_property(weld, "Part0", Value::Instance(Some(parts[a])))
+            .unwrap();
+        world
+            .set_property(weld, "Part1", Value::Instance(Some(parts[b])))
+            .unwrap();
+    }
+    (car, parts)
+}
+
+/// What each weld under `car` points at, as places among its Parts.
+fn weld_targets(world: &World, car: InstanceId) -> Vec<(usize, usize)> {
+    let children = world.get(car).unwrap().children().to_vec();
+    let parts: Vec<InstanceId> = children
+        .iter()
+        .copied()
+        .filter(|&id| world.get(id).unwrap().class() == ClassName::Part)
+        .collect();
+    let place = |value: Option<&Value>| match value {
+        Some(Value::Instance(Some(id))) => parts.iter().position(|p| p == id).unwrap(),
+        other => panic!("not a Part: {other:?}"),
+    };
+    children
+        .iter()
+        .filter_map(|&id| world.get(id))
+        .filter(|weld| weld.class() == ClassName::WeldConstraint)
+        .map(|weld| (place(weld.property("Part0")), place(weld.property("Part1"))))
+        .collect()
+}
+
+#[test]
+fn welds_between_same_named_parts_keep_their_parts_through_saving() {
+    let mut world = World::new();
+    let (_, parts) = car_with_same_named_parts(&mut world);
+    assert_eq!(world.get(parts[2]).unwrap().name(), "Part");
+
+    // The world file.
+    let written = write_world(&world);
+    assert!(
+        written.starts_with("{\n  \"format_version\": 3,"),
+        "{written}"
+    );
+    assert!(
+        written.contains(r#"["World", "Car", ["Part", 2]]"#),
+        "{written}"
+    );
+    let loaded = parse_world(&written).unwrap();
+    let car = loaded.find_first_child(loaded.workspace(), "Car").unwrap();
+    assert_eq!(weld_targets(&loaded, car), [(0, 1), (1, 2)]);
+    assert_eq!(write_world(&loaded), written);
+
+    // A level.
+    let level = write_workspace_only(&world);
+    let loaded = parse_world(&level).unwrap();
+    let car = loaded.find_first_child(loaded.workspace(), "Car").unwrap();
+    assert_eq!(weld_targets(&loaded, car), [(0, 1), (1, 2)]);
+
+    // A prefab, placed in another world.
+    let car = world.find_first_child(world.workspace(), "Car").unwrap();
+    let prefab = write_prefab(&world, &[car]);
+    assert!(prefab.contains(r#"["Car", ["Part", 1]]"#), "{prefab}");
+    let mut other = World::new();
+    let workspace = other.workspace();
+    let placed = parse_prefab(&prefab, &mut other, workspace).unwrap();
+    assert_eq!(weld_targets(&other, placed[0]), [(0, 1), (1, 2)]);
+}
+
+#[test]
+fn files_without_same_named_targets_keep_their_version_and_old_paths_find_the_first() {
+    let mut world = World::new();
+    let (_, parts) = car_with_same_named_parts(&mut world);
+    for (i, &part) in parts.iter().enumerate() {
+        world.set_name(part, format!("Part{i}")).unwrap();
+    }
+    let written = write_world(&world);
+    assert!(
+        written.starts_with("{\n  \"format_version\": 1,"),
+        "{written}"
+    );
+    assert!(
+        written.contains(r#"["World", "Car", "Part2"]"#),
+        "{written}"
+    );
+
+    // A file from before: a plain name is the first of that name.
+    let mut old = World::new();
+    car_with_same_named_parts(&mut old);
+    let text = write_world(&old).replace(r#"["Part", 1]"#, r#""Part""#);
+    let text = text.replace(r#"["Part", 2]"#, r#""Part""#);
+    let text = text.replace("\"format_version\": 3", "\"format_version\": 1");
+    let loaded = parse_world(&text).unwrap();
+    let car = loaded.find_first_child(loaded.workspace(), "Car").unwrap();
+    assert_eq!(weld_targets(&loaded, car), [(0, 0), (0, 0)]);
+
+    // A step that isn't a name or a [name, number] pair is an error.
+    let bad = text.replacen(r#""Part"]"#, r#"["Part", "two"]]"#, 1);
+    assert!(parse_world(&bad).is_err());
 }
 
 #[test]
@@ -372,7 +487,7 @@ fn remote_events_in_replicated_storage_save_and_load() {
     let written = write_world(&world);
     assert_eq!(
         written,
-        "{\n  \"format_version\": 1,\n  \"workspace\": {},\n  \"replicated_storage\": {\n    \"children\": [\n      {\n        \"class\": \"Folder\",\n        \"name\": \"Remotes\",\n        \"children\": [\n          {\n            \"class\": \"RemoteEvent\",\n            \"name\": \"Jump\"\n          }\n        ]\n      }\n    ]\n  }\n}\n"
+        "{\n  \"format_version\": 1,\n  \"workspace\": {},\n  \"replicated_storage\": {\n    \"children\": [\n      {\n        \"class\": \"Folder\",\n        \"name\": \"Remotes\",\n        \"children\": [\n          {\n            \"class\": \"NetworkEvent\",\n            \"name\": \"Jump\"\n          }\n        ]\n      }\n    ]\n  }\n}\n"
     );
     let loaded = parse_world(&written).unwrap();
     let jump = loaded
@@ -492,7 +607,7 @@ fn a_scrolling_frame_and_layer_order_save_and_load_and_older_worlds_get_defaults
     );
     let loaded = parse_world(&written).unwrap();
     let list = loaded
-        .find_first_descendant(loaded.workspace(), "ScrollingFrame")
+        .find_first_descendant(loaded.workspace(), "ScrollPanel")
         .unwrap();
     let list = loaded.get(list).unwrap();
     assert_eq!(list.property("CanvasPosition"), Some(&Value::Vector2(at)));
@@ -503,8 +618,8 @@ fn a_scrolling_frame_and_layer_order_save_and_load_and_older_worlds_get_defaults
     // ScreenGui without DisplayOrder load with the defaults.
     let old = parse_world(
         r#"{ "format_version": 1, "workspace": { "children": [
-                { "class": "ScreenGui", "name": "Hud", "properties": { "Enabled": true },
-                  "children": [ { "class": "Frame", "name": "Panel" } ] } ] } }"#,
+                { "class": "Screen", "name": "Hud", "properties": { "Enabled": true },
+                  "children": [ { "class": "Panel", "name": "Panel" } ] } ] } }"#,
     )
     .unwrap();
     let panel = old.find_first_descendant(old.workspace(), "Panel").unwrap();
@@ -542,7 +657,7 @@ fn rotation_text_transparency_and_screen_insets_save_and_older_worlds_get_defaul
     let written = write_world(&world);
     let loaded = parse_world(&written).unwrap();
     let label = loaded
-        .find_first_descendant(loaded.workspace(), "TextLabel")
+        .find_first_descendant(loaded.workspace(), "Label")
         .unwrap();
     let label = loaded.get(label).unwrap();
     assert_eq!(label.property("Rotation"), Some(&Value::Number(30.0)));
@@ -554,8 +669,8 @@ fn rotation_text_transparency_and_screen_insets_save_and_older_worlds_get_defaul
 
     let old = parse_world(
         r#"{ "format_version": 1, "workspace": { "children": [
-                { "class": "ScreenGui", "name": "Hud", "properties": { "Enabled": true },
-                  "children": [ { "class": "TextLabel", "name": "Title" } ] } ] } }"#,
+                { "class": "Screen", "name": "Hud", "properties": { "Enabled": true },
+                  "children": [ { "class": "Label", "name": "Title" } ] } ] } }"#,
     )
     .unwrap();
     let title = old.find_first_descendant(old.workspace(), "Title").unwrap();
@@ -600,7 +715,7 @@ fn ui_instances_and_udim2_properties_save_and_load() {
     assert!(written.contains("\"Position\": [0.5, 12, 0.25, -4]"));
     let loaded = parse_world(&written).unwrap();
     let frame = loaded
-        .find_first_descendant(loaded.workspace(), "Frame")
+        .find_first_descendant(loaded.workspace(), "Panel")
         .unwrap();
     assert_eq!(
         loaded.get(frame).unwrap().property("Position"),
@@ -615,7 +730,7 @@ fn ui_instances_and_udim2_properties_save_and_load() {
         Some(&Value::String("main".to_owned()))
     );
     let label = loaded
-        .find_first_descendant(loaded.workspace(), "TextLabel")
+        .find_first_descendant(loaded.workspace(), "Label")
         .unwrap();
     assert_eq!(
         loaded.get(label).unwrap().property("Text"),
@@ -1322,5 +1437,49 @@ fn particle_sequences_are_written_as_keypoint_rows_and_read_back() {
     assert!(
         message.contains("start at time 0 and end at time 1"),
         "{message}"
+    );
+}
+
+#[test]
+fn a_file_with_old_type_and_member_names_reads() {
+    // Written before 2026-12-01 (`core::renames`): old attribute type tags,
+    // classes and property names.
+    let world = parse_world(
+        r#"{ "format_version": 1, "workspace": { "children": [
+            { "class": "Part", "name": "Lava", "properties": {}, "attributes": {
+                "Tint": { "Color3": [1, 0.5, 0] },
+                "Box": { "UDim2": [0.5, 4, 1, 0] },
+                "Pivot": { "CFrame": [1, 2, 3, 0, 0, 0, 1] } },
+              "children": [ { "class": "Decal", "properties": { "Color3": [0, 1, 0] } } ] },
+            { "class": "CFrameValue", "name": "Pivot", "properties": {} },
+            { "class": "AlignOrientation", "properties": { "CFrame": [0, 5, 0, 0, 0, 0, 1] } }
+        ] } }"#,
+    )
+    .unwrap();
+    let lava = world.find_first_child(world.workspace(), "Lava").unwrap();
+    let part = world.get(lava).unwrap();
+    assert_eq!(
+        part.attribute("Tint"),
+        Some(&Value::Color3(Color3::new(1.0, 0.5, 0.0)))
+    );
+    assert!(matches!(part.attribute("Box"), Some(Value::UDim2(_))));
+    assert!(matches!(part.attribute("Pivot"), Some(Value::CFrame(_))));
+    let decal = world.get(part.children()[0]).unwrap();
+    assert_eq!(
+        decal.property("Color"),
+        Some(&Value::Color3(Color3::new(0.0, 1.0, 0.0)))
+    );
+    let pivot = world.find_first_child(world.workspace(), "Pivot").unwrap();
+    assert_eq!(world.get(pivot).unwrap().class(), ClassName::CFrameValue);
+    let text = write_world(&world);
+    assert!(
+        text.contains(r#""Tint": { "Color": [1, 0.5, 0] }"#),
+        "{text}"
+    );
+    assert!(text.contains(r#""class": "TransformValue""#), "{text}");
+    assert!(text.contains(r#""Transform": [0, 5, 0"#), "{text}");
+    assert!(
+        !text.contains("Color3") && !text.contains("CFrame"),
+        "{text}"
     );
 }

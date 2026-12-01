@@ -52,7 +52,7 @@ Measured GPU sizes: one 4096² texture with mips is 85 MiB as RGBA8 and 21 MiB a
 ## Scripts
 
 - Each Luau VM has its own heap; the editor Profiler shows both heaps.
-- **No memory limit per script** (`docs/scripting/sandbox.md`, "Not covered"): a script can allocate until the process runs out. Listed in [Known limitations](../Roadmap/Known-Limitations.md).
+- **Scripts' memory is capped per side, not per script** (EA06-12, `docs/scripting/sandbox.md`): 1 GiB for each side's Lua state by default; past it the allocating script gets "not enough memory" and the rest carry on. One script can still use up the side's whole budget. Listed in [Known limitations](../Roadmap/Known-Limitations.md).
 - Compiled bytecode is cached per thread by source (M6 chunk cache); finished handler coroutines are reset and reused (M6).
 
 ## How to reason about a memory change

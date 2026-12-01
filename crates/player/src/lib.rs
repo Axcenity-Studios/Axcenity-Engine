@@ -321,7 +321,7 @@ pub fn run(launch: Launch) -> Result<()> {
             LogLevel::Warning,
             None,
             &format!(
-                "warning: the loading screen \"{}\" is not a ScreenGui in the Workspace",
+                "warning: the loading screen \"{}\" is not a Screen in the Workspace",
                 loading.screen_gui
             ),
         );
@@ -738,6 +738,9 @@ fn apply_audio(
     let update = audio.update(actions, world, assets, listener);
     for err in update.errors {
         log::error!("audio: {err}");
+    }
+    for warning in update.warnings {
+        log::warn!("audio: {warning}");
     }
     if !update.ended.is_empty() {
         scripts.fire_sounds_ended(world, &update.ended);
