@@ -41,7 +41,7 @@ Where the darkening starts, from the middle (0) to the corners (1). 0.5 by defau
 #### Color
 
 ```luau
-VignetteEffect.Color: Color3
+VignetteEffect.Color: Color
 ```
 
 What the corners turn toward. Black by default.

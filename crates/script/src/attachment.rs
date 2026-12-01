@@ -14,7 +14,7 @@ use crate::types::{LuaVector3, type_name};
 
 /// The fields worked out from an Attachment and its part.
 pub const FIELDS: [&str; 7] = [
-    "WorldCFrame",
+    "WorldTransform",
     "WorldPosition",
     "WorldOrientation",
     "Axis",
@@ -65,7 +65,7 @@ pub fn computed(lua: &Lua, id: InstanceId, key: &str) -> mlua::Result<Option<mlu
     let placed = part * offset;
     let vector = |v: Vec3| LuaVector3(from_vec3(v)).into_lua(lua);
     let value = match key {
-        "WorldCFrame" => placed.into_lua(lua)?,
+        "WorldTransform" => placed.into_lua(lua)?,
         "WorldPosition" => vector(placed.position)?,
         "WorldOrientation" => {
             LuaVector3(orientation_from_rotation(placed.rotation)).into_lua(lua)?
@@ -98,8 +98,8 @@ pub fn set(lua: &Lua, id: InstanceId, key: &str, value: mlua::Value) -> mlua::Re
     };
     let to_offset = |placed: LuaCFrame| part.inverse() * placed;
     let new = match key {
-        "WorldCFrame" => {
-            to_offset(LuaCFrame::from_lua(value.clone(), lua).map_err(|_| wrong("CFrame"))?)
+        "WorldTransform" => {
+            to_offset(LuaCFrame::from_lua(value.clone(), lua).map_err(|_| wrong("Transform"))?)
         }
         "WorldPosition" => LuaCFrame::new(part.inverse().point(vector()?), offset.rotation),
         "WorldOrientation" => {
@@ -124,7 +124,7 @@ pub fn set(lua: &Lua, id: InstanceId, key: &str, value: mlua::Value) -> mlua::Re
         }
         _ => {
             return Err(mlua::Error::runtime(format!(
-                "Attachment.{key} is read-only; set Axis, SecondaryAxis or WorldCFrame instead"
+                "Attachment.{key} is read-only; set Axis, SecondaryAxis or WorldTransform instead"
             )));
         }
     };
