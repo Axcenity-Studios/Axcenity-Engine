@@ -452,9 +452,9 @@ pub struct EditorApp {
     probe_bake: Option<Box<probe_bake::ProbeBake>>,
     /// File > Build Game running in the background (`app/files/export.rs`).
     build_job: Option<Box<crate::build_game::job::BuildJob>>,
-    /// Whether its progress window is shown (closing it leaves the build
-    /// going, in the status bar).
-    build_window_open: bool,
+    /// File > Build Game's window (closing it leaves a build going, in the
+    /// status bar).
+    build_window: files::BuildWindow,
     /// The baked LightProbeVolumes out of date, as of a history revision
     /// (`app/probes.rs`).
     stale_light_probes: Option<((u64, bool), Vec<InstanceId>)>,
@@ -1205,7 +1205,7 @@ impl EditorApp {
             bake_and_close: probe_bake::BakeAndClose::Off,
             probe_bake: None,
             build_job: None,
-            build_window_open: false,
+            build_window: files::BuildWindow::default(),
             constraint_tool: None,
             importing: None,
             import_queue: VecDeque::new(),
