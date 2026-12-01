@@ -644,7 +644,7 @@ fn invoke_timeout(lua: &Lua, remote: InstanceId) -> mlua::Result<f64> {
 
 fn functions_mut(lua: &Lua) -> mlua::Result<mlua::AppDataRefMut<'_, RemoteFunctions>> {
     lua.app_data_mut::<RemoteFunctions>()
-        .ok_or_else(|| mlua::Error::runtime("RemoteFunctions aren't ready"))
+        .ok_or_else(|| mlua::Error::runtime("NetworkFunctions aren't ready"))
 }
 
 /// A question arrived: runs the RemoteFunction's `OnServerInvoke` with the
