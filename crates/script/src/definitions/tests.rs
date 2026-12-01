@@ -287,12 +287,12 @@ fn described_fields_and_methods_exist() {
         (ClassName::Workspace, "world"),
         (ClassName::Lighting, "game:GetService('Lighting')"),
         (ClassName::Players, "game.Players"),
-        (ClassName::RemoteEvent, "Instance.new('RemoteEvent')"),
-        (ClassName::RemoteFunction, "Instance.new('RemoteFunction')"),
-        (ClassName::BindableEvent, "Instance.new('BindableEvent')"),
+        (ClassName::RemoteEvent, "Instance.new('NetworkEvent')"),
+        (ClassName::RemoteFunction, "Instance.new('NetworkFunction')"),
+        (ClassName::BindableEvent, "Instance.new('ScriptEvent')"),
         (
             ClassName::BindableFunction,
-            "Instance.new('BindableFunction')",
+            "Instance.new('ScriptFunction')",
         ),
         (ClassName::Sound, "Instance.new('Sound')"),
         (
@@ -335,10 +335,10 @@ fn described_fields_and_methods_exist() {
         // Its fields are its Model's pieces'.
         (
             ClassName::Humanoid,
-            "(function() local h = Instance.new('Humanoid'); h.Parent = Instance.new('Model'); return h end)()",
+            "(function() local h = Instance.new('Avatar'); h.Parent = Instance.new('Model'); return h end)()",
         ),
         (ClassName::DamageZone, "Instance.new('DamageZone')"),
-        (ClassName::SpawnLocation, "Instance.new('SpawnLocation')"),
+        (ClassName::SpawnLocation, "Instance.new('SpawnPoint')"),
         (ClassName::Players, "game:GetService('Players')"),
         (ClassName::TextChatService, "game:GetService('ChatService')"),
         (ClassName::Team, "Instance.new('Team')"),
