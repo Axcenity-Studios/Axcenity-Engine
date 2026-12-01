@@ -17,7 +17,7 @@ An `Ability` in a Model or a Player. Its **holders** are that parent, plus that 
 | `CooldownLeft`, `Active` | Read-only, kept by the server. |
 
 - `CanActivate()` returns `true`, or `false` and why ("it's cooling down (2.1 s left)", "its holder has the Stunned tag", "its holder hasn't 20 Mana", "it's already active").
-- `Activate()` in a Script activates it if it can and returns whether it did. In a LocalScript it sends a request to the server (if it passes the local check) and returns whether it asked.
+- `Activate()` in a Script activates it if it can and returns whether it did. In a ClientScript it sends a request to the server (if it passes the local check) and returns whether it asked.
 - `Cancel()` (Scripts) ends it early: tags off, `Ended(true)`. The cooldown carries on.
 - Events, on both sides of the device that runs the server: `Activated(player)` (nil for a Script), `Ended(cancelled)`, `CooldownChanged(left)` as a cooldown starts (`Cooldown`) and ends (0). A script on `Activated` does what the ability does (the damage); cost, cooldown and tags need no script.
 - A tag an Ability or Effect gives is taken off when its last giver ends; a tag the holder had from elsewhere is left on.

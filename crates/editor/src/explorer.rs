@@ -55,7 +55,7 @@ pub fn script_hover(class: ClassName) -> &'static str {
              file in the project's scripts folder, and open it."
         }
         ClassName::LocalScript => {
-            "Make a new LocalScript, which runs on the player's side (keyboard, camera), in \
+            "Make a new ClientScript, which runs on the player's side (keyboard, camera), in \
              StarterPlayerScripts, with its .client.lua file in the project's scripts folder, \
              and open it. Switch it between Code, Blocks and Graph at the top of its tab."
         }
@@ -70,23 +70,23 @@ pub fn script_hover(class: ClassName) -> &'static str {
 const ALL_OBJECTS_HOVER: &str = "Everything that can be inserted. What doesn't belong in this row \
      goes where it works instead, such as the Workspace, Lighting or ReplicatedStorage.";
 /// The hover text of Insert ▸ RemoteEvent.
-const REMOTE_EVENT_HOVER: &str = "Make a RemoteEvent, for sending messages between Scripts and \
-     LocalScripts. It goes in ReplicatedStorage, where both can find it, unless a Model or \
+const REMOTE_EVENT_HOVER: &str = "Make a NetworkEvent, for sending messages between Scripts and \
+     ClientScripts. It goes in ReplicatedStorage, where both can find it, unless a Model or \
      Folder is selected.";
 /// The hover text of Insert ▸ RemoteFunction, BindableEvent and BindableFunction.
 fn messenger_hover(class: ClassName) -> &'static str {
     match class {
         ClassName::RemoteFunction => {
-            "Make a RemoteFunction: a LocalScript's InvokeServer waits for what the server's \
+            "Make a NetworkFunction: a ClientScript's InvokeServer waits for what the server's \
              OnServerInvoke returns. It goes in ReplicatedStorage, unless a Model or Folder is \
              selected."
         }
         ClassName::BindableEvent => {
-            "Make a BindableEvent, for scripts on the same side to tell each other something: \
+            "Make a ScriptEvent, for scripts on the same side to tell each other something: \
              Fire it, and its Event fires."
         }
         _ => {
-            "Make a BindableFunction, for scripts on the same side to ask each other: Invoke \
+            "Make a ScriptFunction, for scripts on the same side to ask each other: Invoke \
              calls its OnInvoke and returns what that returns."
         }
     }
@@ -1942,7 +1942,7 @@ pub fn insert_hint(what: Insertable) -> String {
              player character back at."
         }
         Insertable::Camera => {
-            "Insert a Camera where you're looking from: a named viewpoint a LocalScript cuts to \
+            "Insert a Camera where you're looking from: a named viewpoint a ClientScript cuts to \
              with workspace.CurrentCamera.CFrame = viewpoint.CFrame. It isn't drawn in the game."
         }
         Insertable::Attachment => {

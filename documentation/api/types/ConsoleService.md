@@ -4,7 +4,7 @@ description: "The game's own commands for the Game Console (F9), from game:GetSe
 
 # ConsoleService
 
-The game's own commands for the Game Console (F9), from `game:GetService("ConsoleService")`. A LocalScript's commands run on that device, a Script's on the server.
+The game's own commands for the Game Console (F9), from `game:GetService("ConsoleService")`. A ClientScript's commands run on that device, a Script's on the server.
 
 ### Properties
 
