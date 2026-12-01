@@ -31,7 +31,7 @@ The ribbon's tabs group the tools by task:
 | **Shape** | Paint, Material, Anchor, Lighting, Emission and Angular; Combine (Union, Negate, Intersect, Separate); constraints; Import |
 | **World** | Lights and sky, effects (sound, particles, post-processing), gameplay objects (characters, prompts, spawns, vehicles) and terrain |
 | **Interface** | Screens, layouts, UI elements and controls for your game's interface |
-| **Code** | New Script, LocalScript and ModuleScript, and script tools |
+| **Code** | New Script, ClientScript and ModuleScript, and script tools |
 | **Playtest** | Play with several clients, network conditions, Check Assets, and view options such as overlays |
 | **Add-ons** | The buttons your plugins and the project's plugins add |
 
@@ -78,7 +78,7 @@ Click the **Search** box in the header, or press **Ctrl+K** (**Cmd+K** on macOS)
 - **Accessibility**: Reduce motion, Increase contrast and the steady frame rate.
 - **Updates**: the update channel and checks, on official builds.
 
-**Project** settings (**This project**) are saved in the project folder and shared with everyone who opens it: the project's name and folder, **Input…**, **Collision Groups…**, and the Workspace and Lighting settings.
+**Project** settings (**This project**) are saved in the project folder and shared with everyone who opens it: the project's name and folder, **Input…**, **Collision Groups…**, and the World and Lighting settings.
 
 ## Plugins
 
