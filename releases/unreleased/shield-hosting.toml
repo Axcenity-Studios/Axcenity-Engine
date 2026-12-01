@@ -1,0 +1,6 @@
+category = "feature"
+subsystem = "networking"
+title = "Axcenity Shield: hosting requirements are enforced"
+details = "A game whose `shield.json` uses the Enhanced or Strict profile now gets what the profile says. Enhanced and Strict refuse unsecured joins from outside the host's local network, so LAN parties still work. Strict also refuses players whose identity nothing proved, and has the server move players' characters. A refused player is told why and what would work, and the host's log says who was refused and which requirement did it. Basic, Standard and Custom let everyone join as before."
+features = ["networking.multiplayer"]
+prs = [0]

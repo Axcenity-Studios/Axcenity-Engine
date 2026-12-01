@@ -241,6 +241,9 @@ pub struct Network {
     /// Hosting: the policy's event schemas were checked against the
     /// game's remotes (a typo in a name protects nothing).
     events_checked: bool,
+    /// Whether the log said Shield put `Players.CharacterAuthority` back
+    /// to "Server" under this policy (Phase 3).
+    authority_noted: bool,
     /// Hosting: Axcenity Shield (ADR-0057): the game's security policy,
     /// the evidence of every flag, and when flags become a kick.
     shield: Shield,
@@ -332,6 +335,7 @@ impl Network {
             flag_count: 0,
             event_flags: BTreeMap::new(),
             events_checked: false,
+            authority_noted: false,
             shield: Shield::default(),
             hosting_kind: Hosting::Listen,
         }
@@ -513,16 +517,71 @@ impl Network {
     /// from now on. Set it before `--kick-flags` and the like, which
     /// change it.
     pub fn set_shield_policy(&mut self, policy: Policy) {
-        for line in policy.unenforced() {
+        let words = policy.requirements_in_words();
+        if !words.is_empty() {
             self.log.push(format!(
-                "warning: Shield's {} profile asks for {line}, which this version doesn't do yet.",
-                policy.profile
+                "Shield's {} profile: {}.",
+                policy.profile,
+                words.join(", ")
             ));
         }
         self.shield.set_policy(policy);
         self.events_checked = false;
+        self.authority_noted = false;
         if let Session::Hosting(host) = &mut self.session {
             host.set_budgets(self.shield.policy().network);
+            host.set_requirements(self.shield.policy().requirements);
+            self.note_unsecured_hosting();
+        }
+    }
+
+    /// Hosting unsecured under a policy that refuses unsecured joins from
+    /// outside the local network: says who can still join.
+    fn note_unsecured_hosting(&mut self) {
+        let policy = self.shield.policy();
+        if self.shield.session().transport != Transport::Unsecured {
+            return;
+        }
+        let requirements = &policy.requirements;
+        if requirements.verified_identity {
+            // Nothing proves a player over an unsecured connection.
+            self.log.push(format!(
+                "warning: this server isn't secured, so nothing proves who players are and Shield's {} profile refuses everyone who joins over the network. Host it secured.",
+                policy.profile
+            ));
+        } else if requirements.secure_connections {
+            self.log.push(format!(
+                "warning: this server isn't secured, so Shield's {} profile lets in only players on its local network.",
+                policy.profile
+            ));
+        }
+    }
+
+    /// Hosting under a policy that requires server-moved characters
+    /// (Shield Phase 3): `Players.CharacterAuthority` is "Server", and put
+    /// back if a Script changes it.
+    fn require_server_movement(&mut self, world: &mut World) {
+        if !self.is_hosting()
+            || !self.shield.policy().requirements.server_moved_characters
+            || server_moves_characters(world)
+        {
+            return;
+        }
+        let players = world.players();
+        if world
+            .set_property(
+                players,
+                "CharacterAuthority",
+                Value::String("Server".to_owned()),
+            )
+            .is_ok()
+            && !self.authority_noted
+        {
+            self.authority_noted = true;
+            self.log.push(format!(
+                "Shield's {} profile moves players' characters on the server: Players.CharacterAuthority is \"Server\".",
+                self.shield.policy().profile
+            ));
         }
     }
 
@@ -589,9 +648,12 @@ impl Network {
     /// Shield's evidence names the session.
     fn start_shield_session(&mut self, host: &mut Host, transport: Transport) {
         host.set_budgets(self.shield.policy().network);
+        host.set_requirements(self.shield.policy().requirements);
         let id = format!("{:016x}", crate::session::fresh_session_id());
         self.shield
             .set_session(SessionRef::new(&id, self.hosting_kind, transport));
+        self.authority_noted = false;
+        self.note_unsecured_hosting();
     }
 
     /// Hosting: how many times players were flagged since hosting began.
@@ -1572,6 +1634,7 @@ impl Network {
         self.seconds = seconds.max(0.0);
         self.clock += self.seconds;
         self.check_event_names(world);
+        self.require_server_movement(world);
         self.try_rejoin(world, scripts);
         self.port_mapping_events();
         // Players whose RemoteFunction questions piled up last frame
@@ -2030,6 +2093,26 @@ impl Network {
                 ));
             }
             SessionEvent::Refused(why) => self.log.push(format!("warning: {why}")),
+            SessionEvent::JoinRefused {
+                name,
+                user_id,
+                identity,
+                refusal,
+                from,
+            } => {
+                self.log.push(format!(
+                    "warning: Refused {name}{from}: {}",
+                    refusal.for_host
+                ));
+                let who = PlayerRef {
+                    connection: 0,
+                    user_id,
+                    name,
+                    identity,
+                };
+                let at = self.moment();
+                self.shield.record_join_refusal(at, &who, &refusal);
+            }
             SessionEvent::Snapshot { you, update } => {
                 if !self.is_hosting() {
                     self.follow_server(world, scripts, InstanceId::from_bits(you), &update);

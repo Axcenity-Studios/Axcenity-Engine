@@ -241,7 +241,7 @@ fn standard_profile_is_todays_behaviour() {
     assert_eq!(policy.enforcement.kick_after_flags, 5);
     assert_eq!(policy.enforcement.flag_window_seconds, 60.0);
     assert_eq!(policy.requirements, Requirements::default());
-    assert!(policy.unenforced().is_empty());
+    assert!(policy.requirements_in_words().is_empty());
 }
 
 #[test]
@@ -262,8 +262,8 @@ fn basic_never_kicks_and_stricter_profiles_say_what_they_will_require() {
     assert!(strict.requirements.secure_connections);
     assert!(strict.requirements.verified_identity);
     assert!(strict.requirements.server_moved_characters);
-    // Phase 1 can't enforce these yet, and says so rather than pretending.
-    assert!(!strict.unenforced().is_empty());
+    // Hosts say what these make them do (Phase 3).
+    assert_eq!(strict.requirements_in_words().len(), 3);
     assert_eq!(Policy::profile(Profile::Custom), {
         let mut custom = Policy::standard();
         custom.profile = Profile::Custom;

@@ -22,6 +22,7 @@ pub mod context;
 pub mod enforcement;
 pub mod event;
 pub mod evidence;
+pub mod hosting;
 pub mod policy;
 pub mod rules;
 pub mod telemetry;
@@ -38,6 +39,7 @@ pub use event::{
     SecurityEvent, Severity,
 };
 pub use evidence::Evidence;
+pub use hosting::{JOIN_UNSECURED, JOIN_UNVERIFIED, JoinFacts, JoinRefusal, Link};
 pub use policy::{
     Budget, EnforcementPolicy, EvidencePolicy, FORMAT_VERSION, HitPolicy, LedgerPolicy,
     MovementPolicy, NetworkPolicy, POLICY_FILE, Policy, PolicyError, Profile, Requirements,
@@ -461,6 +463,19 @@ impl Shield {
         self.ledger.check_items(carried)
     }
 
+    /// Keeps a join the policy's requirements refused as evidence (Phase
+    /// 3). Info: they never got in, so it counts towards nothing.
+    pub fn record_join_refusal(&mut self, at: Moment, player: &PlayerRef, refusal: &JoinRefusal) {
+        let note = Finding::new(
+            RuleId::new(refusal.rule, 1),
+            refusal.category,
+            Severity::Info,
+            Confidence::Certain,
+            &refusal.for_host,
+        );
+        self.record(at, player, note, Outcome::Rejected);
+    }
+
     pub fn evidence(&self) -> &Evidence {
         &self.evidence
     }
@@ -545,3 +560,6 @@ mod hit_tests;
 
 #[cfg(test)]
 mod ledger_tests;
+
+#[cfg(test)]
+mod hosting_tests;
