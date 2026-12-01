@@ -28,7 +28,7 @@ pub(super) fn paint_instance(
     let css_background = css_color(styles, "background-color");
     let color = css_background
         .map(|(color, _)| color)
-        .unwrap_or_else(|| color_property(instance, "BackgroundColor3"));
+        .unwrap_or_else(|| color_property(instance, "BackgroundColor"));
     let transparency = if css_background.is_some() {
         0.0
     } else {
@@ -67,7 +67,7 @@ pub(super) fn paint_instance(
             fill_end,
             radius,
             opacity,
-            focus_ring: focused.then(|| color_property(instance, "TextColor3")),
+            focus_ring: focused.then(|| color_property(instance, "TextColor")),
             border: border_image.is_none(),
         },
         styles,
@@ -336,7 +336,7 @@ pub(super) fn styled_text(
     let css_text_color = css_color(styles, "color");
     let color = css_text_color
         .map(|(color, _)| color)
-        .unwrap_or_else(|| color_property(instance, "TextColor3"));
+        .unwrap_or_else(|| color_property(instance, "TextColor"));
     let font_family = css_property(styles, "font-family")
         .map(|family| font_family_name(&family))
         .unwrap_or_else(|| "Montserrat".to_owned());

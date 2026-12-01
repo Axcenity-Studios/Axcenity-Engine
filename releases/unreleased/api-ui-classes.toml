@@ -1,0 +1,5 @@
+category = "improvement"
+subsystem = "ui"
+title = "UI elements have Axcenity's own names; the old names still work"
+details = "ScreenGui is Screen, Frame is Panel, TextLabel is Label, TextButton is Button, ImageLabel is Image, TextBox is TextInput, ScrollingFrame is ScrollPanel and BillboardGui is Billboard, and their BackgroundColor3 and TextColor3 are BackgroundColor and TextColor. The Explorer, Insert menus, UI Designer and API reference use the new names. `Instance.new(\"Frame\")`, `IsA(\"TextLabel\")`, world files and stylesheet selectors such as `TextButton:hover` still work, so existing projects run unchanged. A new element is named after its class, so a new Panel is called Panel."
+features = ["ui.game-ui"]
