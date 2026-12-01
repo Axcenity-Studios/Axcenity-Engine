@@ -518,6 +518,12 @@ fn main() -> Result<()> {
     // Secured unless `--insecure` (MP4); the certificate stays in the
     // engine's data folder (or `--data`), never in the game.
     network.set_secure(!arguments.insecure);
+    // Shield's cool-off spares this computer's own addresses, so bots and
+    // tools on it always get in; tests that check it from here turn that
+    // off (Phase 4).
+    if std::env::var_os("AXCENITY_SHIELD_SPARE_THIS_COMPUTER").is_some_and(|value| value == "0") {
+        network.spare_this_computer(false);
+    }
     network.set_data_folder(arguments.data.clone().or_else(axcenity_save::saves_folder));
     // `--relay`, else the relay the game carries (SH1).
     network.set_relay(

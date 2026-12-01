@@ -15,6 +15,6 @@ pub use hits::{HIT_REFUSED, HitClaim};
 pub use ledger::{
     CURRENCY_OVER_MAX, CURRENCY_TOO_FAST, CurrencyCheck, CurrencyLimits, ITEM_DUPLICATED,
 };
-pub(crate) use ledger::{Ledger, MOST_GAIN};
+pub(crate) use ledger::{Kept, Ledger, MOST_GAIN};
 pub use movement::MovementAllowance;
 pub(crate) use movement::{Allowances, MOST_ALLOWANCE_SECONDS, MOST_TELEPORT_WAIT};

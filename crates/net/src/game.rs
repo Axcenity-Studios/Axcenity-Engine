@@ -20,6 +20,7 @@ use crate::discovery::{HostInfo, LanAnswerer, LanSearch};
 use crate::handshake::{GameInfo, Message};
 use crate::identity::PlayerKey;
 use crate::motion::{MOTION_BUDGET, Motion, MotionSender, Smoother};
+use crate::movement::Strikes;
 use crate::ownership::{
     CharacterCheck, OWNED_TAG, Owned, OwnedSender, Refusal, Sender, character_of, character_parts,
 };
@@ -39,8 +40,9 @@ use crate::wire::{WireKind, WireMessage};
 use crate::{DEFAULT_PORT, DISCOVERY_PORT};
 use axcenity_relay::protocol::{display_code, normalize_code};
 use axcenity_shield::{
-    Action, Finding, HIT_REFUSED, HitClaim, Hosting, Identity, Moment, MovementAllowance,
-    PlayerRef, Policy, SessionRef, Shield, ShieldError, Transport,
+    ADDRESS_COOL_OFF, Action, Category, Finding, HIT_REFUSED, HitClaim, Hosting, Identity, Moment,
+    MovementAllowance, PlayerRef, Policy, ProtocolRefusal, SessionRef, Shield, ShieldError,
+    Transport,
 };
 
 mod ledger;
@@ -148,6 +150,14 @@ pub struct Network {
     smoother: Smoother,
     /// Hosting: each player's character check, by their id (Phase 66).
     checks: BTreeMap<u32, CharacterCheck>,
+    /// Each player's key to carry their flags, strikes and balances over a
+    /// rejoin by (Shield Phase 4): a UserId a key or Steam proved.
+    carry_keys: BTreeMap<u32, u64>,
+    /// Whether this computer's addresses are never cooled off (true but
+    /// in tests).
+    spare_this_computer: bool,
+    /// Movement strikes of players who left, by that key.
+    departed_strikes: BTreeMap<u64, Strikes>,
     /// Hosting with `Players.CharacterAuthority` "Server": each player's
     /// moves, by their id (MP6a).
     driven: BTreeMap<u32, Driven>,
@@ -297,6 +307,9 @@ impl Network {
             sent_levels: None,
             smoother: Smoother::default(),
             checks: BTreeMap::new(),
+            carry_keys: BTreeMap::new(),
+            spare_this_computer: true,
+            departed_strikes: BTreeMap::new(),
             driven: BTreeMap::new(),
             predictor: Predictor::default(),
             owned_by: BTreeMap::new(),
@@ -481,6 +494,16 @@ impl Network {
         }
     }
 
+    /// Joined: sends `bytes` to the server on the reliable channel as
+    /// they are, as a modified client's message (tests).
+    #[cfg(test)]
+    pub(crate) fn send_raw_reliable(&mut self, bytes: Vec<u8>) {
+        if let Session::Joined(join) = &mut self.session {
+            join.send_bytes(crate::transport::Channel::ReliableOrdered, bytes);
+            join.flush();
+        }
+    }
+
     /// Whether this device follows a server it joined.
     pub fn is_following(&self) -> bool {
         matches!(self.session, Session::Joined(_)) || self.rejoining.is_some()
@@ -531,6 +554,8 @@ impl Network {
         if let Session::Hosting(host) = &mut self.session {
             host.set_budgets(self.shield.policy().network);
             host.set_requirements(self.shield.policy().requirements);
+            host.set_cool_off(self.shield.policy().cool_off);
+            host.spare_this_computer(self.spare_this_computer);
             self.note_unsecured_hosting();
         }
     }
@@ -649,6 +674,8 @@ impl Network {
     fn start_shield_session(&mut self, host: &mut Host, transport: Transport) {
         host.set_budgets(self.shield.policy().network);
         host.set_requirements(self.shield.policy().requirements);
+        host.set_cool_off(self.shield.policy().cool_off);
+        host.spare_this_computer(self.spare_this_computer);
         let id = format!("{:016x}", crate::session::fresh_session_id());
         self.shield
             .set_session(SessionRef::new(&id, self.hosting_kind, transport));
@@ -1543,6 +1570,14 @@ impl Network {
         }
     }
 
+    /// Whether a host spares this computer's own addresses from Shield's
+    /// cool-off (true, so bots and tools on it always get in). Tests turn
+    /// it off to check the cool-off over the loopback. Takes effect at the
+    /// next [`host`](Self::host).
+    pub fn spare_this_computer(&mut self, spare: bool) {
+        self.spare_this_computer = spare;
+    }
+
     /// Leaves the game or stops hosting; the other players leave `Players`.
     pub fn disconnect(&mut self, world: &mut World, scripts: &mut ScriptRuntime) {
         self.disconnect_saying(world, scripts, None);
@@ -1593,6 +1628,8 @@ impl Network {
         self.script_requests.clear();
         self.finished_requests.clear();
         self.checks.clear();
+        self.carry_keys.clear();
+        self.departed_strikes.clear();
         self.driven.clear();
         self.predictor = Predictor::default();
         self.owned_by.clear();
@@ -2059,10 +2096,20 @@ impl Network {
                 );
                 self.players.insert(peer.id, player);
                 self.need_snapshot.insert(peer.id);
+                self.carry_over(&peer);
             }
             SessionEvent::Left(id) => {
                 self.need_snapshot.remove(&id);
-                self.shield.forget_player(id);
+                // Kept for a rejoin by the same proved player (Phase 4).
+                let carry = self.carry_keys.remove(&id);
+                let at = self.moment();
+                self.shield.player_left(at, id, carry);
+                if let (Some(key), Some(check)) = (carry, self.checks.remove(&id)) {
+                    if self.departed_strikes.len() >= axcenity_shield::MOST_DEPARTED {
+                        self.departed_strikes.pop_first();
+                    }
+                    self.departed_strikes.insert(key, check.strikes());
+                }
                 self.event_flags.retain(|(who, _), _| *who != id);
                 self.streams.remove(id);
                 if let Some(player) = self.players.remove(&id) {
@@ -2092,7 +2139,44 @@ impl Network {
                     self.game.name, you.name
                 ));
             }
-            SessionEvent::Refused(why) => self.log.push(format!("warning: {why}")),
+            SessionEvent::Refused {
+                why,
+                rule,
+                category,
+                address,
+            } => {
+                self.log.push(format!("warning: {why}"));
+                let at = self.moment();
+                self.shield.record_protocol_refusal(
+                    at,
+                    address,
+                    &ProtocolRefusal {
+                        rule,
+                        category,
+                        for_host: why,
+                    },
+                );
+            }
+            SessionEvent::CooledOff(cool_off) => {
+                let why = format!(
+                    "turned {} away for {} seconds: {} join requests from it were refused within {} seconds (Shield's network.cool_off)",
+                    cool_off.address,
+                    cool_off.seconds,
+                    cool_off.refusals,
+                    self.shield.policy().cool_off.window_seconds
+                );
+                self.log.push(format!("warning: Shield {why}."));
+                let at = self.moment();
+                self.shield.record_protocol_refusal(
+                    at,
+                    Some(cool_off.address),
+                    &ProtocolRefusal {
+                        rule: ADDRESS_COOL_OFF,
+                        category: Category::Network,
+                        for_host: why,
+                    },
+                );
+            }
             SessionEvent::JoinRefused {
                 name,
                 user_id,
@@ -2826,6 +2910,41 @@ impl Network {
     }
 
     /// Who the player on connection `from` is, for Shield's evidence.
+    /// A player joined: what they left with last time is theirs again, if
+    /// a key or Steam proved it's them (Shield Phase 4). Unproved players
+    /// could claim anyone's UserId, so nothing carries to them.
+    fn carry_over(&mut self, peer: &crate::handshake::Peer) {
+        let identity = match &self.session {
+            Session::Hosting(host) => host.identity_of(peer.id),
+            _ => return,
+        };
+        let carry = match identity {
+            Identity::Key | Identity::Steam if peer.user_id != 0 => Some(peer.user_id),
+            _ => None,
+        };
+        let Some(key) = carry else {
+            return;
+        };
+        self.carry_keys.insert(peer.id, key);
+        let who = PlayerRef {
+            connection: peer.id,
+            user_id: peer.user_id,
+            name: peer.name.clone(),
+            identity,
+        };
+        let at = self.moment();
+        let carried = self.shield.player_joined(at, &who, carry);
+        if let Some(strikes) = self.departed_strikes.remove(&key) {
+            self.checks.entry(peer.id).or_default().set_strikes(strikes);
+        }
+        if carried.flags > 0 {
+            self.log.push(format!(
+                "{} rejoined: {} flags from their last connection still count (Shield).",
+                peer.name, carried.flags
+            ));
+        }
+    }
+
     fn player_ref(&self, world: &World, from: u32) -> Option<PlayerRef> {
         let player = world.get(*self.players.get(&from)?)?;
         Some(PlayerRef {

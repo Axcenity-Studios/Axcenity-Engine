@@ -87,12 +87,25 @@ struct Balance {
     /// What the game allowed beyond the rate, and until when.
     extra: f64,
     extra_until: f64,
+    /// Rejoined (Phase 4): the starting gain is free only up to the
+    /// balance they left with.
+    free_up_to: Option<f64>,
+}
+
+/// A balance kept for a player who left, for when they rejoin.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Kept {
+    value: f64,
+    budget: f64,
+    at: f64,
 }
 
 /// Players' balances and the items held.
 #[derive(Default)]
 pub(crate) struct Ledger {
     balances: BTreeMap<(u32, String), Balance>,
+    /// Balances a rejoined player left with, until first seen again.
+    rejoined: BTreeMap<(u32, String), Kept>,
     /// Each item id, and the instance that is the item.
     items: BTreeMap<String, u64>,
 }
@@ -126,18 +139,32 @@ impl Ledger {
             };
         };
         let rate = limits.max_gain_per_minute.unwrap_or(f64::INFINITY);
-        let balance = self
-            .balances
-            .entry((connection, currency.to_owned()))
-            .or_insert(Balance {
+        let key = (connection, currency.to_owned());
+        let kept = if self.balances.contains_key(&key) {
+            None
+        } else {
+            self.rejoined.remove(&key)
+        };
+        let balance = self.balances.entry(key).or_insert_with(|| {
+            let (budget, free_up_to) = match kept {
+                // What it had, refilled for the time away.
+                Some(kept) => (
+                    (kept.budget + (now - kept.at).max(0.0) * rate / 60.0).min(rate),
+                    Some(kept.value),
+                ),
+                None => (rate, None),
+            };
+            Balance {
                 value: if value.is_finite() { value } else { 0.0 },
                 since: now,
                 at: now,
                 started: false,
-                budget: rate,
+                budget,
                 extra: 0.0,
                 extra_until: now,
-            });
+                free_up_to,
+            }
+        });
         let elapsed = (now - balance.at).max(0.0);
         balance.at = now;
         if limits.max_gain_per_minute.is_some() {
@@ -157,18 +184,27 @@ impl Ledger {
         if !value.is_finite() {
             kept = balance.value;
             refused = Some(gain_finding(value, 0.0));
-        } else if starting && value > balance.value {
-            // Its first gain, early on: a save loading, not earned.
-            balance.started = true;
         } else if value > balance.value {
             let gained = value - balance.value;
-            let from_extra = gained.min(balance.extra);
+            // Its first gain, early on, is a save loading, not earned: all
+            // of it on a first join, and back to what they left with on a
+            // rejoin.
+            let free = if starting {
+                balance.started = true;
+                match balance.free_up_to {
+                    None => gained,
+                    Some(cap) => (cap - balance.value).clamp(0.0, gained),
+                }
+            } else {
+                0.0
+            };
+            let from_extra = (gained - free).min(balance.extra);
             balance.extra -= from_extra;
-            let rest = gained - from_extra;
+            let rest = gained - free - from_extra;
             if rest <= balance.budget {
                 balance.budget -= rest;
             } else {
-                let allowed = from_extra + balance.budget;
+                let allowed = free + from_extra + balance.budget;
                 kept = balance.value + allowed;
                 balance.budget = 0.0;
                 refused = Some(gain_finding(gained, allowed));
@@ -220,6 +256,7 @@ impl Ledger {
                 budget: rate,
                 extra: 0.0,
                 extra_until: now,
+                free_up_to: None,
             });
         if now > balance.extra_until {
             balance.extra = 0.0;
@@ -259,6 +296,37 @@ impl Ledger {
     }
 
     pub(crate) fn forget(&mut self, connection: u32) {
-        self.balances.retain(|(who, _), _| *who != connection);
+        self.take(connection);
+    }
+
+    /// The player on `connection` left: their balances, to keep.
+    pub(crate) fn take(&mut self, connection: u32) -> Vec<(String, Kept)> {
+        self.rejoined.retain(|(who, _), _| *who != connection);
+        let keys: Vec<(u32, String)> = self
+            .balances
+            .range((connection, String::new())..)
+            .take_while(|((who, _), _)| *who == connection)
+            .map(|(key, _)| key.clone())
+            .collect();
+        keys.into_iter()
+            .filter_map(|key| {
+                let balance = self.balances.remove(&key)?;
+                Some((
+                    key.1,
+                    Kept {
+                        value: balance.value,
+                        budget: balance.budget,
+                        at: balance.at,
+                    },
+                ))
+            })
+            .collect()
+    }
+
+    /// The player who left with `kept` is back on `connection`.
+    pub(crate) fn restore(&mut self, connection: u32, kept: Vec<(String, Kept)>) {
+        for (currency, kept) in kept {
+            self.rejoined.insert((connection, currency), kept);
+        }
     }
 }

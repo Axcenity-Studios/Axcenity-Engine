@@ -26,6 +26,10 @@ use serde::{Deserialize, Serialize};
 use crate::PROTOCOL_VERSION;
 use crate::replicate::Update;
 use crate::wire::WireMessage;
+use axcenity_shield::{
+    Category, JOIN_FULL, JOIN_MISMATCH, JOIN_NOT_A_REQUEST, JOIN_PASSWORD, JOIN_SILENT,
+    JOIN_TOO_BIG,
+};
 
 /// A player in the game, as every end knows them.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -291,10 +295,41 @@ pub struct GameInfo {
 /// Why a host turns a player away, worded for each end.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Refusal {
+    /// The rule it's kept as evidence under (Shield Phase 4): one of
+    /// `axcenity_shield::PROTOCOL_RULES`.
+    pub rule: &'static str,
     /// Sent to the player: their `ConnectionFailed` reason.
     pub to_player: String,
     /// What the host logs.
     pub for_host: String,
+}
+
+impl Refusal {
+    /// What kind of thing it's evidence of.
+    pub fn category(&self) -> Category {
+        match self.rule {
+            JOIN_PASSWORD => Category::Identity,
+            JOIN_FULL => Category::Network,
+            _ => Category::Protocol,
+        }
+    }
+
+    /// Whether it counts towards cooling its address off (Phase 4): every
+    /// refusal but a full game, which an honest player can meet again
+    /// and again.
+    pub fn counts_against_address(&self) -> bool {
+        self.rule != JOIN_FULL
+    }
+
+    /// A connection that never said who it was, dropped after
+    /// `HANDSHAKE_TIMEOUT`.
+    pub fn silent() -> Refusal {
+        Refusal {
+            rule: JOIN_SILENT,
+            to_player: "The server didn't hear a join request in time.".to_owned(),
+            for_host: "dropped a connection that never said who it was".to_owned(),
+        }
+    }
 }
 
 /// Whether `given` is the password a host `wanted` (any, when it wants
@@ -366,6 +401,7 @@ pub fn check_bounds(hello: Option<&Message>, size: usize) -> Result<(), Refusal>
         let length = clean_name(name).chars().count();
         if length > MAX_NAME_CHARS {
             return Err(Refusal {
+                rule: JOIN_TOO_BIG,
                 to_player: format!("That name is too long: {MAX_NAME_CHARS} characters at most."),
                 for_host: format!("refused a player whose name has {length} characters"),
             });
@@ -375,6 +411,7 @@ pub fn check_bounds(hello: Option<&Message>, size: usize) -> Result<(), Refusal>
             .is_some_and(|password| password.len() > MAX_PASSWORD_BYTES)
         {
             return Err(Refusal {
+                rule: JOIN_TOO_BIG,
                 to_player: format!(
                     "That password is too long: {MAX_PASSWORD_BYTES} bytes at most."
                 ),
@@ -384,6 +421,7 @@ pub fn check_bounds(hello: Option<&Message>, size: usize) -> Result<(), Refusal>
     }
     if size > MAX_HELLO_BYTES {
         return Err(Refusal {
+            rule: JOIN_TOO_BIG,
             to_player: "The join request is too big.".to_owned(),
             for_host: format!("refused a join request of {size} bytes"),
         });
@@ -404,6 +442,7 @@ pub fn admit(hello: Option<&Message>, admission: &Admission) -> Result<(), Refus
     }) = hello
     else {
         return Err(Refusal {
+            rule: JOIN_NOT_A_REQUEST,
             to_player: "The server didn't understand the join request.".to_owned(),
             for_host: "refused a player whose first message wasn't a join request".to_owned(),
         });
@@ -411,6 +450,7 @@ pub fn admit(hello: Option<&Message>, admission: &Admission) -> Result<(), Refus
     let ours = admission.game;
     if *protocol != PROTOCOL_VERSION {
         return Err(Refusal {
+            rule: JOIN_MISMATCH,
             to_player: format!(
                 "The server uses network protocol {PROTOCOL_VERSION} and you use {protocol}: \
                  play the game with the same Axcenity version."
@@ -423,6 +463,7 @@ pub fn admit(hello: Option<&Message>, admission: &Admission) -> Result<(), Refus
     }
     if *defaults != class_defaults() {
         return Err(Refusal {
+            rule: JOIN_MISMATCH,
             to_player: "The server's Axcenity makes Instances with other defaults than yours: \
                         play the game with the same Axcenity version."
                 .to_owned(),
@@ -431,6 +472,7 @@ pub fn admit(hello: Option<&Message>, admission: &Admission) -> Result<(), Refus
     }
     if *game != ours.name {
         return Err(Refusal {
+            rule: JOIN_MISMATCH,
             to_player: format!("The server runs \"{}\", not \"{game}\".", ours.name),
             for_host: format!(
                 "refused a player of another game, \"{}\"",
@@ -440,6 +482,7 @@ pub fn admit(hello: Option<&Message>, admission: &Admission) -> Result<(), Refus
     }
     if *version != ours.version {
         return Err(Refusal {
+            rule: JOIN_MISMATCH,
             to_player: format!(
                 "Version mismatch: the server runs version {} of \"{}\" and you have version \
                  {version}.",
@@ -460,12 +503,14 @@ pub fn admit(hello: Option<&Message>, admission: &Admission) -> Result<(), Refus
             "Wrong password."
         };
         return Err(Refusal {
+            rule: JOIN_PASSWORD,
             to_player: to_player.to_owned(),
             for_host: "refused a player with the wrong password".to_owned(),
         });
     }
     if admission.players >= admission.max_players {
         return Err(Refusal {
+            rule: JOIN_FULL,
             to_player: format!(
                 "The game is full ({} of {} players).",
                 admission.players, admission.max_players
