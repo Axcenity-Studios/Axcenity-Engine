@@ -239,6 +239,22 @@ UserGameSettings.MotionBlur: EnumMotionBlur
 
 How a MotionBlurEffect streaks what moves: Off, Low (8 samples per pixel) or High (16). Off at Low, Low at Medium, High above.
 
+#### DisplayMode
+
+```luau
+UserGameSettings.DisplayMode: EnumDisplayMode
+```
+
+How the game's window shows: Windowed (a window with a title bar), Fullscreen (the whole screen, in the display's own mode where the system allows it) or Borderless (a borderless window filling the screen, so switching away is instant). The player applies a change at once and keeps it for this computer. Nil goes back to Windowed. Only where DisplayModeSupported.
+
+#### DisplayModeSupported
+
+```luau
+UserGameSettings.DisplayModeSupported: boolean
+```
+
+Read only. Whether DisplayMode does anything here: true in a built game's player, false in the editor's Play, whose window the editor's Play button chooses.
+
 #### HardwareRayTracing
 
 ```luau
