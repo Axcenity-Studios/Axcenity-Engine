@@ -148,3 +148,43 @@ fn quit_typed_on_the_console_stops_the_server_cleanly() {
     server.wait_for("Stopped.", 5);
     let _ = std::fs::remove_dir_all(&folder);
 }
+
+#[test]
+fn the_health_check_answers_with_json_while_the_server_runs() {
+    use std::io::Read;
+    let (folder, game, saves) = visits_game("health");
+    let mut server = server_with(
+        &game,
+        0,
+        &["--health", "0"],
+        &[("AXCENITY_SAVE_DIR", saves.as_path())],
+    );
+    let said = server.wait_for("Health check on http://", 10);
+    let address = said
+        .iter()
+        .find_map(|line| line.split("http://").nth(1))
+        .and_then(|rest| rest.strip_suffix("/health"))
+        .unwrap()
+        .to_owned();
+    let get = |path: &str| {
+        let mut stream = std::net::TcpStream::connect(&address).unwrap();
+        write!(stream, "GET {path} HTTP/1.1\r\nHost: test\r\n\r\n").unwrap();
+        let mut answer = String::new();
+        stream.read_to_string(&mut answer).unwrap();
+        answer
+    };
+    let answer = get("/health");
+    assert!(answer.starts_with("HTTP/1.1 200 OK"), "{answer}");
+    let body: serde_json::Value =
+        serde_json::from_str(answer.split("\r\n\r\n").nth(1).unwrap()).unwrap();
+    assert_eq!(body["status"], "ok", "{body}");
+    assert_eq!(body["players"], 0, "{body}");
+    assert_eq!(body["tick_rate"], 60, "{body}");
+    assert!(body["frame_p99_ms"].as_f64().unwrap() >= 0.0, "{body}");
+    assert!(get("/").starts_with("HTTP/1.1 404"));
+
+    let mut input = server.process.0.stdin.take().unwrap();
+    writeln!(input, "quit").unwrap();
+    assert!(exits(&mut server, 10).success());
+    let _ = std::fs::remove_dir_all(&folder);
+}
