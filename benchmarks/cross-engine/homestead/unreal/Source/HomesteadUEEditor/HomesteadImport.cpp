@@ -47,7 +47,9 @@
 #include "Materials/MaterialExpressionWorldPosition.h"
 #include "Materials/MaterialInstanceConstant.h"
 #include "MeshDescription.h"
+#include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
+#include "Misc/Parse.h"
 #include "Modules/ModuleManager.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
@@ -57,6 +59,14 @@
 #include "UObject/SavePackage.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogHomesteadImport, Log, All);
+
+/// Whether this import is for the ray traced build (`-HomesteadRayTracing`
+/// on the editor's command line, setup.sh rt): meshes get distance fields
+/// and Lumen cards; everything else is imported as for the raster port.
+static bool RayTracedBuild()
+{
+	return FParse::Param(FCommandLine::Get(), TEXT("HomesteadRayTracing"));
+}
 
 namespace HomesteadImport
 {
@@ -542,7 +552,9 @@ bool Run(const FString& Dump, UWorld*& OutWorld)
 			Source.BuildSettings.bGenerateLightmapUVs = false;
 			Source.BuildSettings.bRemoveDegenerates = false;
 			Source.BuildSettings.bBuildReversedIndexBuffer = false;
-			Source.BuildSettings.DistanceFieldResolutionScale = 0.f;
+			// Distance fields (and Lumen's cards, built with them) only for the
+			// ray traced build (setup.sh rt): Lumen's surface cache needs them.
+			Source.BuildSettings.DistanceFieldResolutionScale = RayTracedBuild() ? 1.f : 0.f;
 			Source.ScreenSize = Sizes[Lod];
 			FMeshDescription* Description = Mesh->CreateMeshDescription(Lod);
 			Describe(*Description, Pieces, Lod / Copies, Raw, Bounds);
@@ -607,7 +619,7 @@ bool Run(const FString& Dump, UWorld*& OutWorld)
 			Part->SetMobility(EComponentMobility::Static);
 			Part->SetCastShadow(Group.Key.Get<1>());
 			Part->bUseGpuLodSelection = true;
-			Part->bAffectDistanceFieldLighting = false;
+			Part->bAffectDistanceFieldLighting = RayTracedBuild();
 			Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 			Part->bEvaluateWorldPositionOffset = false;
 			double Cull = 0.0;
