@@ -8,7 +8,7 @@ mod camera;
 mod dynamic_resolution;
 mod graphics;
 
-pub use camera::Camera;
+pub use camera::{Camera, Projection, View};
 pub use dynamic_resolution::{
     DynamicResolution, FrameReading, ResolutionSteer, SCALE_STEP, Steering, TARGET_FPS_RANGE,
 };
