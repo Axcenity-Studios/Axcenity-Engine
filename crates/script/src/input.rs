@@ -10,7 +10,7 @@
 //! Everything here lives in the client interpreter's app data.
 
 use axcenity_core::input::{
-    Input, InputEvent, InputKind, InputMap, InputState, REBIND_PREFIX, binding_text,
+    Input, InputEvent, InputKind, InputMap, InputState, LookSettings, REBIND_PREFIX, binding_text,
 };
 use axcenity_core::{InstanceId, KeyCode, MouseBehavior, UserInputState, UserInputType, Value};
 use axcenity_core::{Vector2, Vector3};
@@ -150,7 +150,8 @@ pub fn prompt_input(lua: &Lua) -> PromptInput {
     }
 }
 
-/// The input map with the player's rebinds (the `Input/...` settings) applied.
+/// The input map with the player's rebinds (the `Input/...` settings) and
+/// look settings (`Look/...`) applied.
 pub fn input_map(lua: &Lua) -> InputMap {
     let Some(inputs) = lua.app_data_ref::<Inputs>() else {
         return InputMap::default();
@@ -166,7 +167,14 @@ pub fn input_map(lua: &Lua) -> InputMap {
             Value::String(text) => Some((name.as_str(), text.as_str())),
             _ => None,
         });
-    inputs.map.with_rebinds(rebinds)
+    let mut map = inputs.map.with_rebinds(rebinds);
+    map.look = LookSettings::from_settings(
+        saves
+            .settings
+            .iter()
+            .map(|(name, value)| (name.as_str(), value)),
+    );
+    map
 }
 
 /// Follows `events`, in order, and fires `UserInputService`'s events and

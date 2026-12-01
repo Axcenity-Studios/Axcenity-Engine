@@ -116,6 +116,8 @@ impl MoveInput {
     /// actions say in `state`, `seconds` after the last frame. `look` is the
     /// mouse look in pixels, which the host decides (while the right button
     /// is held, or the cursor is locked); the `Look` axis's sticks add to it.
+    /// The map's [`LookSettings`](axcenity_core::input::LookSettings) scale
+    /// both, and can turn up and down round.
     pub fn from_actions(
         map: &InputMap,
         state: &InputState,
@@ -128,13 +130,18 @@ impl MoveInput {
         let mut sticks = state.clone();
         sticks.mouse_delta = [0.0, 0.0];
         let [lx, ly] = map.axis("Look", &sticks);
+        // The player's sensitivities scale each, and InvertLook swaps up
+        // and down for both.
+        let settings = map.look;
+        let stick = STICK_LOOK_SPEED * settings.gamepad_sensitivity * seconds;
+        let up_down = if settings.invert { -1.0 } else { 1.0 };
         Self {
             stick: [x, y],
             jump: map.is_pressed("Jump", state),
             crouch: map.is_pressed("Crouch", state),
             run: map.is_pressed("Run", state),
-            look_dx: look[0] + lx * STICK_LOOK_SPEED * seconds,
-            look_dy: look[1] - ly * STICK_LOOK_SPEED * seconds,
+            look_dx: look[0] * settings.mouse_sensitivity + lx * stick,
+            look_dy: up_down * (look[1] * settings.mouse_sensitivity - ly * stick),
             zoom,
             ..Self::default()
         }
