@@ -14,7 +14,7 @@ Moves properties smoothly to goals over time, from `game:GetService("TweenServic
 TweenService:Create(instance: Instance, tweenInfo: TweenInfo, goals: { [string]: any }): Tween
 ```
 
-A Tween that moves each property in `goals` (a table such as `{Position = Vector3.new(0, 5, 0)}`) of `instance` from where it is to its goal, as `tweenInfo` says. Numbers, Vector3s, Color3s, UDim2s and booleans (which switch at the end) can be tweened. Call `Play` to start it.
+A Tween that moves each property in `goals` (a table such as `{Position = Vector3.new(0, 5, 0)}`) of `instance` from where it is to its goal, as `tweenInfo` says. Numbers, Vector3s, Colors, Span2s and booleans (which switch at the end) can be tweened. Call `Play` to start it.
 
 ```lua
 local TweenService = game:GetService("TweenService")
