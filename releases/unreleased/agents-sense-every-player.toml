@@ -3,4 +3,4 @@ subsystem = "navigation"
 title = "NavigationAgents see and hear every player, and PlayerSensed says which"
 details = "A NavigationAgent used to sense only the first Player's character, so on a listen or dedicated server a guard ignored everyone else. It now senses each Player's character on its own: PlayerSensed and PlayerLost pass the sense and the Player (nil for a character no Player has), SeesPlayer and HearsPlayer are true while it senses anyone, and a behavior tree's Chase Player goes after the nearest character it senses. Handlers that take only the sense keep working."
 features = ["navigation.pathfinding", "navigation.behavior-trees"]
-prs = [0]
+prs = [644]
