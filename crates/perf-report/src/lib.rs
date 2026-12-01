@@ -21,7 +21,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use axcenity_core::bench::{Bound, FramePacing};
+use axcenity_bench::{Bound, FramePacing};
 use serde::{Deserialize, Serialize};
 
 pub use bench::{bench_context, bench_resolution, from_bench, save_bench};
