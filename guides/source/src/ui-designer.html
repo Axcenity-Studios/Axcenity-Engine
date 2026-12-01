@@ -41,21 +41,44 @@ sample: menu, ui-graph, css
 </dl>
 
 <h2>Build a main menu</h2>
+
+[[video ui-designer/menu | Pressing New ScreenGui, renaming it MainMenu, then dragging a Frame and a Button from the palette onto the artboard. | Starting a main menu: a ScreenGui, a panel and a button.]]
+
 <ol class="guide-steps">
-  <li>Open the UI Designer and press <strong>New ScreenGui</strong>. Rename it <strong>MainMenu</strong>.</li>
-  <li>Drag a <strong>Frame</strong> onto the artboard. Anchor it to the centre and give it a Size of about 40% by 60% in Scale. This is the panel.</li>
-  <li>Drag a <strong>Text</strong> label into the panel for the title, and three <strong>Button</strong>s under it: <strong>Play</strong>, <strong>Settings</strong>, <strong>Quit</strong>. Name each one (the name is how scripts find it).</li>
+  <li>Open the UI Designer and press <strong>New ScreenGui</strong>. Rename it <strong>MainMenu</strong> (<kbd>F2</kbd> in the Explorer).
+    [[step ui-designer/steps/new-screengui | The UI Designer's empty page with New ScreenGui circled.]]
+  
+    [[step ui-designer/steps/rename | The new ScreenGui renamed MainMenu in the Explorer, circled.]]
+  </li>
+  <li>Drag a <strong>Frame</strong> onto the artboard. Anchor it to the centre and give it a Size of about 40% by 60% in Scale. This is the panel. Its <strong>Position &amp; anchor</strong> section in Properties has the anchor grid.
+    [[step ui-designer/steps/frame | Frame circled in the palette's Elements.]]
+  
+    [[step ui-designer/steps/dropped | The new Frame on the artboard, and its Position & anchor section circled.]]
+  </li>
+  <li>Drag a <strong>Text</strong> label into the panel for the title, and three <strong>Button</strong>s under it: <strong>Play</strong>, <strong>Settings</strong>, <strong>Quit</strong>. Name each one (the name is how scripts find it).
+    [[step ui-designer/steps/text-and-buttons | Text and Button circled and numbered in the palette.]]
+  </li>
   <li>Select the three buttons and use the align tools to line them up and space them evenly.</li>
-  <li>Open <strong>Preview</strong> and check a phone and an old monitor. Fix anything that falls off with Scale or anchors.</li>
+  <li>Pick other screen sizes in the toolbar's <strong>Preview</strong> menu and check a phone and an old monitor. Fix anything that falls off with Scale or anchors.
+    [[step ui-designer/steps/preview | The toolbar's Preview menu, set to Design size, circled and numbered.]]
+  </li>
   <li>Press Play. The menu shows over the game, but its buttons don't do anything yet. Next: a theme, then logic.</li>
 </ol>
 
 <h2>Themes and ready-made components</h2>
 <p>Styling every button by hand takes a while. Axcenity comes with a <strong>UI kit</strong>: ready-made components in matching <strong>themes</strong>.</p>
+[[video ui-designer/components | Switching the palette to Components in the menu sample, then the Theme row of the ScreenGui and the tone and size menus. | Components, themes and tones.]]
+
 <ol class="guide-steps">
-  <li>In the palette, switch from <strong>Elements</strong> to <strong>Components</strong>.</li>
-  <li>Pick a <strong>Theme</strong> from its menu: Axcenity, Daylight, Midnight, Ember, Forest, Ocean, Candy, Arcade, Parchment, Terminal, Frost or Royal. It's set on the ScreenGui, and every component inside follows it.</li>
-  <li>Pick a <strong>tone</strong> (such as primary) and a <strong>size</strong> (sm, md, lg) for the next component, then click one to add it: buttons (solid, soft, outline, ghost, round), badges, alerts, toasts, progress bars, rings, spinners, loading bars, text fields, switches, checkboxes, sliders, cards, modals, navbars, tabs, menus, stats, steps and more.</li>
+  <li>In the palette, switch from <strong>Elements</strong> to <strong>Components</strong>.
+    [[step ui-designer/steps/components | Components circled beside Elements in the palette.]]
+  </li>
+  <li>Pick a <strong>Theme</strong> from its menu: Axcenity, Daylight, Midnight, Ember, Forest, Ocean, Candy, Arcade, Parchment, Terminal, Frost or Royal. It's set on the ScreenGui, and every component inside follows it.
+    [[step ui-designer/steps/theme | The ScreenGui's Theme row in Properties, circled.]]
+  </li>
+  <li>Pick a <strong>tone</strong> (such as primary) and a <strong>size</strong> (sm, md, lg) for the next component, then click one to add it: buttons (solid, soft, outline, ghost, round), badges, alerts, toasts, progress bars, rings, spinners, loading bars, text fields, switches, checkboxes, sliders, cards, modals, navbars, tabs, menus, stats, steps and more.
+    [[step ui-designer/steps/tone | The tone menu (primary) and size menu (Medium), circled and numbered.]]
+  </li>
   <li>Change the ScreenGui's theme later and the whole UI restyles at once.</li>
 </ol>
 
