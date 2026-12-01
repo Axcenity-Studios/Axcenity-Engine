@@ -124,7 +124,7 @@ fn the_empty_designer_says_what_a_screen_gui_is_and_makes_one() {
                 .world
                 .descendants_iter(app.world.workspace())
                 .all(|id| app.world.get(id).unwrap().class() != ClassName::ScreenGui),
-        "the example has no ScreenGui"
+        "the example has no Screen"
     );
     let ctx = theme::test_context();
     let mut clock = 0.0;
@@ -140,7 +140,7 @@ fn the_empty_designer_says_what_a_screen_gui_is_and_makes_one() {
         .filter_map(|(_, node)| node.value().or(node.label()))
         .any(|text| text.contains("2D interface"));
     assert!(said, "it says what the tab is for");
-    let new = theme::with_icon(icons::PLUS, "New ScreenGui");
+    let new = theme::with_icon(icons::PLUS, "New Screen");
     assert!(widget_named(&output, &new, ppp).is_some());
     click_named(&mut app, &ctx, &mut clock, SIZE, &new);
     let made = app
