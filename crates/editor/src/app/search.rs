@@ -154,7 +154,7 @@ impl Default for SearchIndex {
 }
 
 /// A hash of anything, as a stamp.
-fn stamp_of(value: impl Hash) -> u64 {
+pub(super) fn stamp_of(value: impl Hash) -> u64 {
     let mut hasher = DefaultHasher::new();
     value.hash(&mut hasher);
     hasher.finish()
@@ -435,6 +435,7 @@ fn command_description(command: &Command) -> String {
         Command::Solid(action) => action.hover(),
         Command::TerrainTool(tool) => tool.hint(),
         Command::ViewMode(mode) => mode.hint(),
+        Command::PlayIn(mode) => mode.hint(),
         Command::Tool(tool) => return tool_description(*tool),
         Command::EditPivot => {
             "Move or rotate the selected Part's or Model's pivot point without moving the object."
@@ -553,6 +554,9 @@ fn command_description(command: &Command) -> String {
         Command::Constraint(Some(_)) => "Pick two surfaces to join with this constraint.",
         Command::Constraint(None) => "Stop picking surfaces for a constraint.",
         Command::InsertControls => "Add an on-screen controls menu for touch and gamepad.",
+        Command::InsertGameMenu => {
+            "Add the templates' pause menu with settings, players, save and leave."
+        }
         Command::TerrainStudio => "Sculpt, paint and generate terrain.",
         Command::Scatter => {
             "Paint a mix of plants, props and models onto terrain, each with its size, share and collide."

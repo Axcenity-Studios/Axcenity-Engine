@@ -12,10 +12,12 @@ use axcenity_assets::ModelFormat;
 use axcenity_mesh_edit::{ModelDoc, paint_folder, sidecar_path};
 use eframe::egui_wgpu::RenderState;
 
+use super::openers::Editor;
 use super::*;
 use crate::asset_browser::{AssetKind, AssetPayload};
 use crate::history::BlobChange;
 use crate::model_studio::{MaterialDropTarget, StudioAction, StudioDoc};
+use crate::opener::Picked;
 
 impl EditorApp {
     pub(in crate::app) fn model_studio_pane(
@@ -64,6 +66,17 @@ impl EditorApp {
         }
         for action in actions {
             self.studio_action(action);
+        }
+        let open = self.model_studio.doc.as_ref().map(|doc| doc.path.clone());
+        self.note_opened(
+            Editor::ModelStudio,
+            0,
+            open.clone().filter(|path| !path.is_empty()),
+        );
+        if open.is_none()
+            && let Some(Picked::Open(path)) = self.opener(ui, Editor::ModelStudio, &models, &[])
+        {
+            self.open_in_model_studio(&path);
         }
     }
 

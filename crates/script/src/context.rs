@@ -46,7 +46,7 @@ impl Context {
             .expect("loading Lua's standard libraries only fails when out of memory");
         // Native code only for `--!native` scripts (`chunks::load` turns it
         // on for those); everything else stays in the interpreter.
-        lua.enable_jit(false);
+        crate::chunks::set_native(&lua, false);
         // What `lua.load` compiles with (`chunks` uses the same).
         lua.set_compiler(crate::sandbox::compiler());
         // First, so that every coroutine made from here on is watched.
@@ -78,6 +78,7 @@ impl Context {
             lua.set_app_data(Camera::default());
             lua.set_app_data(LoadingScreenRemoved::default());
             lua.set_app_data(UserGraphics::default());
+            lua.set_app_data(crate::user_settings::UserDisplay::default());
             lua.set_app_data(crate::gui_service::GameMenuState::default());
         }
         sandbox::Shared::install(&lua)
@@ -179,6 +180,10 @@ impl Context {
         methods.extend(
             crate::terrain::methods(&lua)
                 .expect("creating Terrain methods only fails when out of memory"),
+        );
+        methods.extend(
+            crate::progress::methods(&lua)
+                .expect("creating ProgressBar methods only fails when out of memory"),
         );
         methods.extend(
             crate::weather::methods(&lua)
@@ -1041,6 +1046,20 @@ impl Context {
     pub fn take_graphics_change(&self) -> Option<GraphicsSettings> {
         let mut graphics = self.lua.app_data_mut::<UserGraphics>()?;
         std::mem::take(&mut graphics.changed).then(|| graphics.settings.clone())
+    }
+
+    pub fn set_display(&self, mode: crate::user_settings::DisplayMode, supported: bool) {
+        if let Some(mut display) = self.lua.app_data_mut::<crate::user_settings::UserDisplay>() {
+            display.mode = mode;
+            display.supported = supported;
+        }
+    }
+
+    pub fn take_display_change(&self) -> Option<crate::user_settings::DisplayMode> {
+        let mut display = self
+            .lua
+            .app_data_mut::<crate::user_settings::UserDisplay>()?;
+        std::mem::take(&mut display.changed).then_some(display.mode)
     }
 
     pub fn take_loading_screen_removed(&self) -> bool {

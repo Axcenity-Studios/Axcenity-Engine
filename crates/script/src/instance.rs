@@ -344,6 +344,12 @@ pub(crate) fn set(lua: &Lua, id: InstanceId, key: &str, value: mlua::Value) -> m
                 .map_err(|err| mlua::Error::runtime(format!("can't set Parent: {err}")))
         }
         "ClassName" => Err(mlua::Error::runtime("ClassName can't be changed")),
+        // Looks through a Camera Instance, as Roblox's `workspace.CurrentCamera
+        // = camera` switches cameras (see `camera.rs`).
+        "CurrentCamera" if class == Some(ClassName::Workspace) => {
+            sides::check(lua, key)?;
+            crate::camera::set_viewpoint(lua, value)
+        }
         "StreamingState" => Err(mlua::Error::runtime("StreamingState can't be changed")),
         "CFrame"
             if world(lua)?

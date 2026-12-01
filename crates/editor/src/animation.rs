@@ -59,6 +59,7 @@ use eframe::egui;
 use eframe::egui_wgpu::RenderState;
 
 use crate::block_editor::NameKind;
+use crate::opener;
 use crate::output::Output;
 use crate::responsive;
 use crate::theme::{self, AnimKind, icons};
@@ -106,21 +107,40 @@ pub(crate) const MODEL_PICKER_ROOM: f32 = 200.0;
 
 /// The object `id` stands for in the Animation tab: itself if it can
 /// animate, or the parent of an Animator or Animation (an Animation under
-/// an Animator stands for the Animator's parent).
+/// an Animator stands for the Animator's parent). A character's Model
+/// stands for its body ([`character_body`]).
 pub fn animatable_of(world: &World, id: InstanceId) -> Option<InstanceId> {
     let mut id = id;
     for _ in 0..2 {
         let instance = world.get(id)?;
         match instance.class() {
             ClassName::Animation | ClassName::Animator => id = instance.parent()?,
-            class if can_animate(class) => return Some(id),
+            class if can_animate(class) => return Some(character_body(world, id).unwrap_or(id)),
             _ => return None,
         }
     }
     world
         .get(id)
         .filter(|instance| can_animate(instance.class()))
-        .map(|_| id)
+        .map(|_| character_body(world, id).unwrap_or(id))
+}
+
+/// The body of `id` if it's a character's Model (one holding a Humanoid
+/// and a body MeshPart, as `gameplay`'s description applier finds it):
+/// its skeleton and its Animator are there, so that's what the Animation
+/// tab animates. A clip on the Model itself could key the body's place
+/// but never its bones.
+pub fn character_body(world: &World, id: InstanceId) -> Option<InstanceId> {
+    let model = world.get(id).filter(|i| i.class() == ClassName::Model)?;
+    let humanoid = model.children().iter().any(|child| {
+        world
+            .get(*child)
+            .is_some_and(|child| child.class() == ClassName::Humanoid)
+    });
+    if !humanoid {
+        return None;
+    }
+    axcenity_gameplay::description::body_of(world, id).filter(|body| *body != id)
 }
 
 /// A new keyed clip, as Animate and New ▸ Keyed clip make: 1.5 seconds,
@@ -234,6 +254,9 @@ impl Subject {
 pub enum StudioAction {
     /// Import…, as in the File menu.
     Import,
+    /// Select the object with this start screen key (`object:` and its
+    /// path), so the tab follows it.
+    SelectObject(String),
     /// Animate this object: an Animator if it has none, a new clip and an
     /// Animation playing it, as one undo step, then open it with Record on.
     Animate(InstanceId),
@@ -270,6 +293,12 @@ pub enum StudioAction {
         files: Vec<store::FileDiff>,
         rebind_controller: Option<(String, String)>,
     },
+    /// Take this Animation out of the world and delete its clip's file if
+    /// nothing else plays it, as one undo step (Clips & Animations' Delete).
+    DeleteAnimation(InstanceId),
+    /// Copy this Animation's clip to a new file and put an Animation
+    /// playing the copy beside it, as one undo step.
+    DuplicateAnimation(InstanceId),
 }
 
 /// The clip open in the Animation tab.
@@ -446,6 +475,9 @@ pub struct AnimationStudio {
     /// ([`AnimationStudio::take_written`]), so the history and "Don't Save"
     /// know about them.
     written: Vec<StudioAction>,
+    /// What the start screen lists while nothing is open, given by the
+    /// app each frame (`app/openers.rs`).
+    pub start: StartItems,
     files: AnimationFiles,
     scanned: Option<Instant>,
     clip: ClipView,
@@ -477,6 +509,9 @@ pub struct AnimationStudio {
     outline_folds: OutlineFolds,
     /// Search filter at the top of the Left Outliner.
     outline_search: String,
+    /// Where the outline was drawn and in which pass, so Delete over it
+    /// is its own ([`AnimationStudio::outline_has_pointer`]).
+    outline_drawn: Option<(egui::Rect, u64)>,
 }
 
 /// Which of the outline's sections are folded.
@@ -549,6 +584,12 @@ enum Go {
     /// Animate the followed object (again): another clip and Animation.
     Animate,
     Import,
+    /// Rename an Animation's clip (and the Animations playing it).
+    RenameClip(String),
+    /// Delete an Animation and its clip.
+    DeleteAnimation(InstanceId),
+    /// Copy an Animation and its clip.
+    DuplicateAnimation(InstanceId),
 }
 
 /// One step of the breadcrumb.
@@ -1162,52 +1203,82 @@ fn file_name(path: &str) -> &str {
     path.rsplit('/').next().unwrap_or(path)
 }
 
-/// The tab with nothing open: Animate what's selected (or followed), and
-/// Import…. Returns which was pressed.
-fn empty_state(ui: &mut egui::Ui, animatable: Option<&(InstanceId, String)>) -> Option<Go> {
-    let palette = theme::palette(ui.ctx());
-    let visuals = ui.visuals().clone();
-    let mut go = None;
-    ui.add_space(8.0);
-    ui.heading(theme::with_icon(AnimKind::Animator.icon(), "Animation"));
-    match animatable {
+/// What the Animation tab's start screen lists: what was open lately, and
+/// the place's animated objects and the project's clips and state machines.
+#[derive(Default)]
+pub struct StartItems {
+    pub recent: Vec<opener::Item>,
+    pub found: Vec<opener::Item>,
+}
+
+/// What the start screen asked for.
+enum Started {
+    Go(Go),
+    New(New),
+    /// Open the clip or state machine at this path.
+    Open(String),
+    /// Select the object with this key.
+    Object(String),
+}
+
+/// The tab with nothing open: its start screen (the kit's `opener`), with
+/// Animate for what's selected (or followed), New keyed clip and Import…
+/// at the top, then the clips, state machines and animated objects opened
+/// lately and all of them. Returns what was asked for.
+fn empty_state(
+    ui: &mut egui::Ui,
+    animatable: Option<&(InstanceId, String)>,
+    start: &StartItems,
+) -> Option<Started> {
+    let mut creates = Vec::new();
+    let sentence = match animatable {
         Some((_, name)) => {
-            ui.label(format!(
-                "Animate {name} to give it an Animator and a clip, then move it in the preview with Record on."
+            creates.push(opener::Create::new(
+                AnimKind::Animator.icon(),
+                format!("Animate {name}"),
+                "An Animator, a clip and an Animation playing it, as one undo step",
             ));
-            ui.add_space(4.0);
-            let button = egui::Button::new((
-                AnimKind::Animator.rich_icon(&visuals),
-                egui::RichText::new(format!("  Animate {name}")).strong(),
-            ))
-            .truncate();
-            if ui
-                .add(button)
-                .on_hover_text("An Animator, a clip and an Animation playing it, as one undo step")
-                .clicked()
-            {
-                go = Some(Go::Animate);
-            }
+            format!(
+                "Animate {name} to give it an Animator and a clip, then move it in the preview \
+                 with Record on. Or pick up something below."
+            )
         }
-        None => {
-            ui.label(
-                egui::RichText::new(
-                    "Select a Part, Model or UI element to animate it, or an Animator to see what it plays.",
-                )
-                .color(palette.text_weak),
-            );
-        }
-    }
-    ui.add_space(6.0);
-    if ui
-        .button(format!("{} Import…", icons::DOWNLOAD_SIMPLE))
-        .on_hover_text("Import an animated FBX: its takes become clips")
-        .clicked()
-    {
-        go = Some(Go::Import);
-    }
-    ui.weak("Or open a clip or state machine with Open above.");
-    go
+        None => "Pick up a clip, a state machine or an animated object below, or select a \
+                 Part, Model or UI element in the Explorer to animate it."
+            .to_owned(),
+    };
+    creates.push(opener::Create::new(
+        AnimKind::Clip.icon(),
+        "New keyed clip…",
+        "Make a clip that keys Parts, Models and UI elements (doors, props, menus)",
+    ));
+    creates.push(opener::Create::new(
+        icons::DOWNLOAD_SIMPLE,
+        "Import…",
+        "Import an animated FBX: its takes become clips",
+    ));
+    let screen = opener::Opener {
+        id: "animation",
+        icon: AnimKind::Animator.icon(),
+        title: "Animation",
+        sentence: &sentence,
+        creates: &creates,
+        recent: &start.recent,
+        found: &start.found,
+        found_title: "In this place and project",
+        nothing_found: "Nothing is animated yet: no Animators in this place, and no clips or \
+                        state machines in the project.",
+        editable: true,
+    };
+    let picked = opener::body(ui, &screen)?;
+    let offset = usize::from(animatable.is_some());
+    Some(match picked {
+        opener::Picked::Create(index) if index < offset => Started::Go(Go::Animate),
+        opener::Picked::Create(index) if index == offset => Started::New(New::PropertyClip),
+        opener::Picked::Create(_) => Started::Go(Go::Import),
+        opener::Picked::Open(key) if key.starts_with("object:") => Started::Object(key),
+        opener::Picked::Open(path) => Started::Open(path),
+    })
 }
 
 #[cfg(test)]

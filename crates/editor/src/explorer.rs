@@ -527,7 +527,7 @@ impl Explorer {
             return;
         };
         let expanded = self.expanded.contains(&id);
-        let hides_children = hides_children(instance.class());
+        let hides_children = hides_children(instance);
         rows.push(Row {
             id,
             name: instance.name().to_string(),
@@ -1060,10 +1060,14 @@ fn step(
 }
 
 /// A UnionOperation's parts are kept inside it for Separate, out of sight
-/// (Phase 50), and what a SplineMesh or SplineScatter makes is made again
-/// from its settings (Phase 74), so their children have no rows.
-fn hides_children(class: ClassName) -> bool {
-    class == ClassName::UnionOperation || axcenity_core::spline::is_generator(class)
+/// (Phase 50), as are a negated union's, and what a SplineMesh or
+/// SplineScatter makes is made again from its settings (Phase 74), so
+/// their children have no rows.
+fn hides_children(instance: &axcenity_core::Instance) -> bool {
+    let class = instance.class();
+    class == ClassName::UnionOperation
+        || axcenity_core::csg::negated_model(instance).is_some()
+        || axcenity_core::spline::is_generator(class)
 }
 
 /// What the rows are narrowed to: text in the name or class (none when
@@ -1107,7 +1111,7 @@ fn add_matching_rows(
         matches,
     });
     let mut below = false;
-    if !hides_children(instance.class()) {
+    if !hides_children(instance) {
         for &child in instance.children() {
             below |= add_matching_rows(world, child, depth + 1, filter, rows);
         }
@@ -1329,6 +1333,8 @@ pub(crate) enum Opens {
     StateMachine,
     /// Something in the scene: selected and framed in the viewport.
     View,
+    /// A Camera: selected, and the Scene view looks through it.
+    Camera,
     /// Nothing of its own, such as a Folder or a service.
     Nothing,
 }
@@ -1336,7 +1342,7 @@ pub(crate) enum Opens {
 impl Opens {
     /// Whether it opens a tab of its own (rather than showing in the scene).
     pub(crate) fn is_editor(&self) -> bool {
-        !matches!(self, Opens::View | Opens::Nothing)
+        !matches!(self, Opens::View | Opens::Camera | Opens::Nothing)
     }
 }
 
@@ -1366,6 +1372,7 @@ pub(crate) fn opens_with(world: &World, id: InstanceId) -> Opens {
     match class {
         ClassName::Animation => return text("Clip").map_or(Opens::Nothing, Opens::Clip),
         ClassName::Animator if text("StateMachine").is_some() => return Opens::StateMachine,
+        ClassName::Camera => return Opens::Camera,
         _ => {}
     }
     if scene_bounds(world, id).is_some() {

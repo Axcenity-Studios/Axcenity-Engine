@@ -969,7 +969,7 @@ fn weathered_wood(color: vec3<f32>, amount: f32) -> vec3<f32> {
 // gather there as in the deepest crack (`light_surface_low`).
 const WET_CAVITY_FROM_OCCLUSION: f32 = 1.6;
 // The smoothest a film of water leaves a leaf (`lit_leaf`).
-const WET_LEAF_ROUGHNESS: f32 = 0.4;
+const WET_LEAF_ROUGHNESS: f32 = 0.3;
 
 // How much of what a translucent surface passes on it no longer reflects.
 const LEAF_REFLECTION_LOSS: f32 = 0.6;
