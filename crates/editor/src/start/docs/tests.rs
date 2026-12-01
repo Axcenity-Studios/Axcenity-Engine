@@ -201,6 +201,14 @@ fn api_names_link_to_their_entries() {
         markdown::api_name("UserInputService.InputBegan").as_deref(),
         Some("InputService.InputBegan")
     );
+    assert_eq!(
+        markdown::api_name("Part.CFrame").as_deref(),
+        Some("Part.Transform")
+    );
+    assert_eq!(
+        markdown::api_name("Color3.fromRGB(255, 0, 0)").as_deref(),
+        Some("Color.fromRGB")
+    );
     assert!(named_member("Part.NoSuchThing").is_some());
     assert!(named_member("world.json").is_none());
     assert!(named_member("game.axgame").is_none());
