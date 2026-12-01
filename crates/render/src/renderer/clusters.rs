@@ -81,6 +81,9 @@ pub(super) struct Cluster {
     pub(super) stand_ins: Vec<StandInKey>,
     /// Where each item stands.
     pub(super) transforms: Vec<Mat4>,
+    /// The box across the ground (x and z) its items stand in: lowest x
+    /// and z, then highest.
+    pub(super) ground: [f32; 4],
     /// Whether each item is posed by a skin (such an item's bounds follow
     /// its joints, so passes read the item itself).
     pub(super) skinned: Vec<bool>,
@@ -146,6 +149,18 @@ impl Cluster {
                 .map(|item| StandInKey::of(&item.shape))
                 .collect(),
             transforms: items.iter().map(|item| item.transform).collect(),
+            ground: items.iter().fold(
+                [
+                    f32::INFINITY,
+                    f32::INFINITY,
+                    f32::NEG_INFINITY,
+                    f32::NEG_INFINITY,
+                ],
+                |[x0, z0, x1, z1], item| {
+                    let at = item.transform.w_axis;
+                    [x0.min(at.x), z0.min(at.z), x1.max(at.x), z1.max(at.z)]
+                },
+            ),
             skinned: items.iter().map(|item| item.skin.is_some()).collect(),
             ray_kinds: items.iter().map(RayKind::of).collect(),
             surface_shaders,
