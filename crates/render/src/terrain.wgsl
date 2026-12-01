@@ -10,7 +10,7 @@
 
 // One layer's settings. Must match `TerrainLayerRaw` in renderer/terrain.rs.
 struct TerrainLayer {
-    // Linear tint, and studs one copy of the textures covers.
+    // Linear tint, and units one copy of the textures covers.
     tint_tile: vec4<f32>,
     // Metalness, roughness, normal map strength (0: none), 1 or -1 to flip green.
     surface: vec4<f32>,
@@ -28,7 +28,7 @@ struct Terrain {
     // x: how many layers, y: the view (0 shaded, 1 height, 2 slope,
     // 3 weights, 4 grid), z and w: the world Y of heights 0 and 1.
     info: vec4<f32>,
-    // xy: the world X and Z of the grid's corner, zw: studs between samples.
+    // xy: the world X and Z of the grid's corner, zw: units between samples.
     grid: vec4<f32>,
 }
 
@@ -73,7 +73,7 @@ fn vs_terrain(vertex: TerrainIn, chunk: ChunkIn) -> TerrainOut {
     // heaped into drifts by `snow_drift`), so what stands on the ground is
     // buried to that depth; it thins to nothing where shelter begins and is
     // pressed down by the average of what's printed in each of
-    // `weather_field`'s cells (the corners are a stud apart, so the prints'
+    // `weather_field`'s cells (the corners are a unit apart, so the prints'
     // shapes are the shading's to show: lighting.wgsl's `weather_print`).
     let cover = frame.weather.y;
     let thickness = frame.weather.z;
@@ -82,7 +82,7 @@ fn vs_terrain(vertex: TerrainIn, chunk: ChunkIn) -> TerrainOut {
         if snow > 0.0 {
             // z: the share of the world's snow here (none under shelter,
             // up to 2 in a weather box), y: how deep prints are on average.
-            // w: how high it banks against what stands in it, in studs.
+            // w: how high it banks against what stands in it, in units.
             // (`snow_ground_lift`: in patches where only a share reaches,
             // pressed down only where trodden.)
             let sample = weather_sample_as(world_position.xyz, true, true);
@@ -128,7 +128,7 @@ fn macro_noise(p: vec2<f32>) -> f32 {
 
 // How layer `index` drifts at `world` (XZ) with `amount` of macro
 // variation (RP4): its colour's brightness and saturation, and its
-// roughness, in patches about 90 and 25 studs across, each layer its own,
+// roughness, in patches about 90 and 25 units across, each layer its own,
 // so a field isn't one flat tone. Darker patches come out a little
 // smoother, as damp ground does. x: brightness, y: saturation, z:
 // roughness, each a factor around 1. The noise is stretched to about ±1
@@ -139,8 +139,8 @@ fn macro_drift(world: vec2<f32>, index: u32, amount: f32) -> vec3<f32> {
         return vec3<f32>(1.0);
     }
     let seed = f32(index) * vec2<f32>(37.3, 11.9);
-    // Six value noises a layer, not nine: the 25-stud patches and the
-    // saturation's 60-stud ones need fewer octaves than the 90-stud tone
+    // Six value noises a layer, not nine: the 25-unit patches and the
+    // saturation's 60-unit ones need fewer octaves than the 90-unit tone
     // (0.27 ms became the PC's cost in Desert Homestead's crane view, a
     // field of sand, with three octaves everywhere).
     let fine = world / 25.0 + seed.yx;

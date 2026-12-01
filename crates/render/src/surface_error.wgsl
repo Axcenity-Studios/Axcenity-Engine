@@ -1,5 +1,5 @@
 // The surface of an item whose material's shader has an error: glowing
-// magenta and black checks half a stud across, so it's seen at once.
+// magenta and black checks half a unit across, so it's seen at once.
 fn surface(input: SurfaceInput) -> Surface {
     let cell = floor(input.world_position * 2.0);
     let odd = (i32(cell.x + cell.y + cell.z) & 1) == 1;

@@ -168,7 +168,7 @@ struct InstanceIn {
     @location(9) base_color: vec4<f32>, // rgb, opacity
     // Light given off, then how much of the item is drawn (see `dithered_out`).
     @location(10) emissive_fade: vec4<f32>,
-    // Metalness, roughness, alpha cutoff, and how many studs one copy of
+    // Metalness, roughness, alpha cutoff, and how many units one copy of
     // the texture covers (0 keeps the mesh's own coordinates).
     @location(11) surface: vec4<f32>,
     // Where the item's posed corners start, and 1 if it's posed (0: drawn
@@ -228,7 +228,7 @@ struct VertexOut {
     // The middle of the item and half its size, for leaves (`leaf_canopy`).
     @location(9) @interpolate(flat) item_middle: vec3<f32>,
     @location(10) @interpolate(flat) item_half_size: vec3<f32>,
-    // How far the snow lying on the item lifted this point, in studs
+    // How far the snow lying on the item lifted this point, in units
     // (lighting.wgsl's `snow_cap`): above 0 it's the slab of snow itself.
     @location(11) rise: f32,
     // 1 for something that hangs (`Sway::hanging`: drapes, washing), which
@@ -293,7 +293,7 @@ fn item_vertex(vertex: VertexIn, instance: InstanceIn) -> VertexOut {
     if (tile > 0.0) {
         // The coordinates are distances on the unit mesh. Scale them by
         // how long those edges are on this part, so the texture repeats
-        // every `tile` studs instead of stretching once across it.
+        // every `tile` units instead of stretching once across it.
         let along_u = (model * vec4<f32>(posed.tangent, 0.0)).xyz;
         let v_dir = cross(posed.normal, posed.tangent) * vertex.tangent.w;
         let along_v = (model * vec4<f32>(v_dir, 0.0)).xyz;
@@ -1012,7 +1012,7 @@ const LEAF_SNOW_LIFT: f32 = 0.45;
 const LEAF_SNOW_LOW: f32 = 0.5;
 // How far a low plant's leaves face up for the light, whichever way their
 // cards face (added to the bent normal before it's made unit length), and
-// the heights in studs between which that fades out: grass and low brush
+// the heights in units between which that fades out: grass and low brush
 // are ground cover, lit like the ground they stand on. An upright card
 // lit by the way it faces takes little of a high sun and most of the
 // horizon's light, so pale grass looked dull at noon and glowed at dusk
