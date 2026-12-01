@@ -38,12 +38,12 @@ Total: **M–L** (about seven PRs, two of them small).
 ### AXP1 acceptance criteria
 
 - [ ] B0: `benchmarks/baselines.json` has records for Windows (DirectX 12), Fedora and the MacBook Pro, all at the same commit, each recorded twice with every frame measure within 5% between the two runs.
-- [ ] A: `scripts/check-targets.sh` passes `cargo check` for all five triples on Linux (cloud: with the stand-in C compiler; Paul's PC: with the NDK if installed), and `cargo tree -p axcenity-script --target aarch64-apple-ios -e features` shows no `luau-codegen`, while the desktop and Android trees still have it.
+- [x] A: `scripts/check-targets.sh` passes `cargo check` for all five triples on Linux (cloud: with the stand-in C compiler; Paul's PC: with the NDK if installed), and `cargo tree -p axcenity-script --target aarch64-apple-ios -e features` shows no `luau-codegen`, while the desktop and Android trees still have it.
 - [ ] A: `cargo hakari verify` reports no new drift from the platform change (it already fails on `main`; the PR shows before and after).
-- [ ] B: unit tests show every desktop folder unchanged (same paths for the same environment as before), and that a host-set folder wins for saves, cache, logs and the unpack folder.
+- [x] B: unit tests show every desktop folder unchanged (same paths for the same environment as before), and that a host-set folder wins for saves, cache, logs and the unpack folder.
 - [ ] C: `axcenity-player` with each of its documented flag combinations behaves as before: the player tests, `check-packages.py` Build Game runs on Linux, and a Windows and Mac start of a built game (PC/Mac hand checks).
-- [ ] C: a test runs a game from bytes in memory (no file on disk), the path Android and iOS will use.
-- [ ] D: a test releases and re-attaches the surface 100 times around drawn frames on lavapipe with no validation error, no growth in `RenderStats` resource counts, and the same frame before and after.
+- [x] C: a test runs a game from bytes in memory (no file on disk), the path Android and iOS will use.
+- [x] D: a test releases and re-attaches the surface 100 times around drawn frames on lavapipe with no validation error, no growth in `RenderStats` resource counts, and the same frame before and after.
 - [ ] D: a 10-minute desktop soak with `AXCENITY_TEST_SUSPEND_EVERY=300` on Linux and Windows keeps playing, sound and picture intact (hand check).
 - [ ] E: every existing snapshot and render test is unchanged; new tests show an `Angles` projection with equal angles matches `Symmetric`, and a rolled `up` turns the picture.
 - [ ] F: the limits test passes for every sample project at the stated profile, and its report lists each pipeline's resource counts.
