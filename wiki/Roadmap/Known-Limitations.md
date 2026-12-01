@@ -14,7 +14,7 @@ What the engine doesn't do, or does with a known flaw, today. Each entry names w
 
 ## Scripting
 
-- No per-script **memory limit**; long C functions (`string.rep`, pathological patterns) aren't interrupted by the watchdog (`docs/scripting/sandbox.md`).
+- Script **memory** is capped per side (1 GiB), not per script, so one script can use the whole side's budget; long C functions (`string.rep`, pathological patterns) aren't interrupted by the watchdog (`docs/scripting/sandbox.md`).
 - `task.defer` runs at the next step, not later in the same frame; a RemoteEvent message with no handler is dropped, not queued; `ContextActionResult.Pass` and touch buttons not implemented (`docs/scripting/client-server.md`).
 - Vector3 math allocates a userdata per result; `--!native` doesn't speed up engine calls.
 - A breakpoint inside a C-called Lua function (a `table.sort` comparator), or in a script-made coroutine resumed from one, can't pause; a step goes on to the next line where it can. The same goes for a conditional breakpoint, a logpoint and Pause (Pause waits for the next script line that can pause, so a game whose scripts are all waiting pauses only when one wakes). Logpoints and conditions make their line yield on every pass, which slows a hot loop.
