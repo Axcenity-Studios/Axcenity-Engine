@@ -2,10 +2,10 @@
 description: "Makes the part it's in clickable."
 ---
 
-# ClickDetector
+# Clickable
 
 ```luau
-Instance.new("ClickDetector")
+Instance.new("Clickable")
 ```
 
 Makes the part it's in clickable. Pointing at the part from within MaxActivationDistance fires MouseHoverEnter and shows CursorIcon; a left click fires MouseClick and a right click RightMouseClick. Clicks the game UI takes don't count.
@@ -17,7 +17,7 @@ It also has every member of [Instance](Instance.md).
 #### MaxActivationDistance
 
 ```luau
-ClickDetector.MaxActivationDistance: number
+Clickable.MaxActivationDistance: number
 ```
 
 Units from the middle of the player character (or the camera, with no character) to the point clicked. Farther clicks, and pointing from farther, do nothing.
@@ -25,7 +25,7 @@ Units from the middle of the player character (or the camera, with no character)
 #### CursorIcon
 
 ```luau
-ClickDetector.CursorIcon: string
+Clickable.CursorIcon: string
 ```
 
 The cursor over the part, as a CSS cursor name such as "pointer", "crosshair" or "grab". Empty is the pointing hand.
@@ -35,13 +35,13 @@ The cursor over the part, as a CSS cursor name such as "pointer", "crosshair" or
 #### MouseClick
 
 ```luau
-ClickDetector.MouseClick: Signal
+Clickable.MouseClick: Signal
 ```
 
 Fires with the Player when the left button is pressed and let go on the part, from within MaxActivationDistance.
 
 ```lua
-world.Lever.ClickDetector.MouseClick:Connect(function(player)
+world.Lever.Clickable.MouseClick:Connect(function(player)
 	print(player.Name, "pulled the lever")
 	world.Gate.Transparency = 1
 	world.Gate.CanCollide = false
@@ -51,7 +51,7 @@ end)
 #### RightMouseClick
 
 ```luau
-ClickDetector.RightMouseClick: Signal
+Clickable.RightMouseClick: Signal
 ```
 
 Fires with the Player when the right button is pressed and let go on the part, from within MaxActivationDistance.
@@ -59,7 +59,7 @@ Fires with the Player when the right button is pressed and let go on the part, f
 #### MouseHoverEnter
 
 ```luau
-ClickDetector.MouseHoverEnter: Signal
+Clickable.MouseHoverEnter: Signal
 ```
 
 Fires with the Player when the mouse starts pointing at the part from within reach.
@@ -67,7 +67,7 @@ Fires with the Player when the mouse starts pointing at the part from within rea
 #### MouseHoverLeave
 
 ```luau
-ClickDetector.MouseHoverLeave: Signal
+Clickable.MouseHoverLeave: Signal
 ```
 
 Fires with the Player when the mouse stops pointing at the part, or goes out of reach.
