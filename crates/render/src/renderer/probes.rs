@@ -336,6 +336,14 @@ pub(super) fn box_raw(
     }
 }
 
+impl ProbeRaw {
+    /// Marked as the camera's own probe (`Probe::layer.y` in lighting.wgsl).
+    pub(super) fn camera(mut self) -> Self {
+        self.layer[1] = 1;
+        self
+    }
+}
+
 /// `probe`'s bake as a cubemap on the GPU, its largest level filled in and
 /// the levels below left for `Environment::filter` to draw.
 fn upload_source(
