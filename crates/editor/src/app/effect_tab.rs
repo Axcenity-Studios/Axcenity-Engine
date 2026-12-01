@@ -7,6 +7,7 @@
 use eframe::egui;
 use eframe::egui_wgpu::RenderState;
 
+use super::openers::Editor;
 use super::*;
 use crate::asset_browser::EFFECTS_FOLDER;
 use crate::effect_editor::EffectAction;
@@ -39,6 +40,11 @@ impl EditorApp {
                 self.output.error("Press Stop to add a preset.");
             }
             None => {}
+        }
+        let root = self.effect_editor.root();
+        self.note_object(Editor::Effect, 0, root);
+        if root.is_none() {
+            self.opener(ui, Editor::Effect, &[], &[]);
         }
     }
 
