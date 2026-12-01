@@ -321,7 +321,7 @@ pub fn run(launch: Launch) -> Result<()> {
             LogLevel::Warning,
             None,
             &format!(
-                "warning: the loading screen \"{}\" is not a ScreenGui in the Workspace",
+                "warning: the loading screen \"{}\" is not a Screen in the Workspace",
                 loading.screen_gui
             ),
         );
