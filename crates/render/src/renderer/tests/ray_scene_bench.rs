@@ -12,6 +12,11 @@
 //! Its plants come in long runs of one mesh and look, kinder than a real
 //! scene's mix: a cut that wins here may not in Overgrown Street (R14b), so
 //! check one on the desktop before keeping it.
+//!
+//! Two switches for the still-group cache (`ray_still_cache.rs`):
+//! `AXCENITY_BENCH_STILL_TREES=1` puts the trees in their square's group
+//! of items, as the player's still groups do (`scene::still_groups`), and
+//! `AXCENITY_BENCH_WALK=<studs>` moves the camera that far each frame.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -91,11 +96,12 @@ fn field() -> DrawList {
                     ..item(Shape::Block, Vec3::ZERO, 1.0)
                 });
             }
-            chunks.push(ItemChunk::of(painted));
+            let trees_held = std::env::var_os("AXCENITY_BENCH_STILL_TREES").is_some();
+            let trees = if trees_held { &mut painted } else { &mut items };
             for _ in 0..TREES_PER_CELL {
                 let base = at(&mut state);
                 id += 1;
-                items.push(DrawItem {
+                trees.push(DrawItem {
                     id,
                     transform: Mat4::from_scale_rotation_translation(
                         Vec3::new(0.8, 7.0, 0.8),
@@ -105,7 +111,7 @@ fn field() -> DrawList {
                     ..item(Shape::Cylinder, Vec3::ZERO, 1.0)
                 });
                 id += 1;
-                items.push(DrawItem {
+                trees.push(DrawItem {
                     id,
                     transform: Mat4::from_scale_rotation_translation(
                         Vec3::splat(4.0),
@@ -121,6 +127,7 @@ fn field() -> DrawList {
                     ..item(Shape::Sphere, Vec3::ZERO, 1.0)
                 });
             }
+            chunks.push(ItemChunk::of(painted));
         }
     }
     let mut list = list_of(items);
@@ -159,8 +166,18 @@ fn bench_ray_scene_preparation() {
         .unwrap_or(40);
     let mut steps: Vec<Vec<Duration>> = vec![Vec::new(); RayCpuStep::COUNT];
     let mut sections = Vec::new();
+    let walk: f32 = std::env::var("AXCENITY_BENCH_WALK")
+        .ok()
+        .and_then(|studs| studs.parse().ok())
+        .unwrap_or(0.0);
+    let (start, look) = (
+        list.camera.position,
+        list.camera.look_at - list.camera.position,
+    );
     for frame in 0..frames + 10 {
         list.time = frame as f32 / 60.0;
+        list.camera.position = start + Vec3::new(1.0, 0.0, -1.0).normalize() * walk * frame as f32;
+        list.camera.look_at = list.camera.position + look;
         renderer.render(&list).unwrap();
         // The GPU's work done before the next frame starts: on lavapipe it
         // runs on the same cores.
@@ -189,8 +206,13 @@ fn bench_ray_scene_preparation() {
     };
     let stats = renderer.stats().ray_tracing;
     println!(
-        "traced {} items: {} groups, {} bundles ({} built), {} bent",
-        stats.instances, stats.groups, stats.bundles, stats.bundles_built, stats.bent
+        "traced {} items: {} groups ({} taken whole), {} bundles ({} built), {} bent",
+        stats.instances,
+        stats.groups,
+        stats.groups_reused,
+        stats.bundles,
+        stats.bundles_built,
+        stats.bent
     );
     for (step, times) in RayCpuStep::ALL.into_iter().zip(steps) {
         println!("{:<36} {:>8.3} ms", step.label(), median(times));
