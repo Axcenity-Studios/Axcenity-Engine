@@ -46,10 +46,10 @@ Table.Size: Span2
 
 The size relative to the parent, in scale and pixel offsets.
 
-#### BackgroundColor3
+#### BackgroundColor
 
 ```luau
-Table.BackgroundColor3: Color
+Table.BackgroundColor: Color
 ```
 
 The table's background color.
