@@ -1862,3 +1862,37 @@ fn union_async_explains_itself_without_the_csg_feature() {
         "{output:?}"
     );
 }
+
+/// `game.<Service>` and `game:GetService("<Service>")` agree for every
+/// service name on the server: the same kind of value, the same Instance,
+/// or the same error (EA06-03). The client-only ones are errors on both.
+#[test]
+fn game_dot_service_and_get_service_agree_for_every_service() {
+    let mut world = World::new();
+    let mut runtime = ScriptRuntime::new();
+    let names = runtime
+        .run_on(Side::Server, &mut world, crate::instance::service_names)
+        .unwrap();
+    assert!(names.iter().any(|name| name == "PhysicsService"));
+    let list = names
+        .iter()
+        .map(|name| format!("{name:?}"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let source = format!(
+        "for _, name in {{ {list} }} do\n\
+         \tlocal okDot, dot = pcall(function() return game[name] end)\n\
+         \tlocal okGet, got = pcall(function() return game:GetService(name) end)\n\
+         \tif okDot ~= okGet then\n\
+         \t\tprint(name .. ': dot ' .. tostring(okDot) .. ', GetService ' .. tostring(okGet))\n\
+         \telseif okDot and typeof(dot) ~= typeof(got) then\n\
+         \t\tprint(name .. ': ' .. typeof(dot) .. ' and ' .. typeof(got))\n\
+         \telseif okDot and typeof(dot) == 'Instance' and dot ~= got then\n\
+         \t\tprint(name .. ': two Instances')\n\
+         \tend\n\
+         end\n\
+         print('checked')"
+    );
+    let output = output_of(&mut world, &source);
+    assert_eq!(output, ["checked"]);
+}
