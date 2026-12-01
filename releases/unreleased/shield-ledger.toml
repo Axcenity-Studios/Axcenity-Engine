@@ -3,4 +3,4 @@ subsystem = "networking"
 title = "Axcenity Shield: currency and item ledger checks"
 details = "A game's `shield.json` can name its currencies (a Player attribute or a Value in the scoreboard) with how fast they may grow and how high, and an attribute that gives each item its own id. If a modified client tricks a game's Script into handing out a million coins or copying a sword, the server puts the balance back to what was allowed, removes the copy before any player sees it, and flags the player. Games without a ledger behave as before."
 features = ["networking.multiplayer"]
-prs = []
+prs = [689]
