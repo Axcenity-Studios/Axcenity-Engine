@@ -1,0 +1,5 @@
+category = "feature"
+subsystem = "build"
+title = "Build your game for several systems at once"
+details = "File > Build Game opens a window where you tick Windows, macOS and Linux and pick where builds go. One build packs the game once and writes each system's folder; one that can't be built doesn't stop the others, and the window lists each with Open folder. Each system says where its player comes from; from the engine's source a macOS player can only be compiled on a Mac. --build-game's --target takes a list or all."
+features = ["project.build-game"]

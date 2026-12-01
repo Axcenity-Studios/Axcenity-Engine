@@ -37,6 +37,9 @@ pub enum ExportTarget {
 }
 
 impl ExportTarget {
+    /// Every system a game is built for.
+    pub const ALL: [ExportTarget; 3] = [Self::Windows, Self::MacOS, Self::Linux];
+
     /// The OS the editor runs on.
     pub fn current() -> ExportTarget {
         if cfg!(windows) {
@@ -337,6 +340,7 @@ impl Progress {
 /// [`build_game_with`], telling `progress` what it's doing as it goes, and
 /// stopping between steps (and between textures being cooked) once `stop`
 /// is set.
+#[cfg(test)]
 #[allow(clippy::too_many_arguments)]
 pub fn build_game_reporting(
     folder: &Path,
@@ -348,6 +352,58 @@ pub fn build_game_reporting(
     stop: &AtomicBool,
     progress: &mut dyn FnMut(Progress),
 ) -> Result<BuiltGame, String> {
+    check_player(player, target)?;
+    let prepared = prepare_game(folder, profile, stop, &mut |step| {
+        progress(Progress::new(step.text, 0.85 * step.fraction))
+    })?;
+    write_game(
+        folder,
+        destination,
+        target,
+        player,
+        archive,
+        profile,
+        &prepared,
+        &mut |step| progress(Progress::new(step.text, 0.85 + 0.15 * step.fraction)),
+    )
+}
+
+/// An error when the player at `player` isn't there.
+fn check_player(player: &Path, target: ExportTarget) -> Result<(), String> {
+    if player.is_file() {
+        Ok(())
+    } else {
+        Err(format!(
+            "the player binary `{}` is missing. Build `axcenity-player` for {} and put it {}.",
+            player.display(),
+            target.directory(),
+            target.player_place()
+        ))
+    }
+}
+
+/// The game, packed once for every system a build makes.
+pub struct Prepared {
+    /// Asset Check's problems (R13).
+    problems: Vec<String>,
+    /// What cooking the textures did.
+    cooked: axcenity_cook::Report,
+    /// `game.axgame`'s bytes, and what went in.
+    game: Vec<u8>,
+    packed: project::PackReport,
+    started: std::time::Instant,
+}
+
+/// The part of a build every system shares: Asset Check (stopping on
+/// problems if the profile says so), cooking textures, and packing
+/// `game.axgame`. Stops between steps (and between textures being cooked)
+/// once `stop` is set.
+pub fn prepare_game(
+    folder: &Path,
+    profile: &Profile,
+    stop: &AtomicBool,
+    progress: &mut dyn FnMut(Progress),
+) -> Result<Prepared, String> {
     use std::sync::atomic::Ordering;
     let stopped = || {
         if stop.load(Ordering::Relaxed) {
@@ -357,14 +413,6 @@ pub fn build_game_reporting(
         }
     };
     let started = std::time::Instant::now();
-    if !player.is_file() {
-        return Err(format!(
-            "the player binary `{}` is missing. Build `axcenity-player` for {} and put it {}.",
-            player.display(),
-            target.directory(),
-            target.player_place()
-        ));
-    }
     // Missing dependencies are said before packing (R13).
     progress(Progress::new("Checking the project's assets", 0.0));
     let problems = asset_problems(folder, profile.world);
@@ -385,15 +433,15 @@ pub fn build_game_reporting(
     // so the game ships every texture ready for the GPU.
     stopped()?;
     progress(Progress::new("Cooking textures", 0.05));
-    let mut cooked = 0usize;
-    let report = axcenity_cook::cook_project(folder, stop, |path, _| {
-        cooked += 1;
+    let mut count = 0usize;
+    let cooked = axcenity_cook::cook_project(folder, stop, |path, _| {
+        count += 1;
         let name = path.rsplit('/').next().unwrap_or(path);
         // Cooking's total isn't known ahead: the bar creeps toward the
         // packing step.
-        let fraction = 0.05 + 0.25 * (1.0 - 1.0 / (1.0 + cooked as f32 / 20.0));
+        let fraction = 0.05 + 0.3 * (1.0 - 1.0 / (1.0 + count as f32 / 20.0));
         progress(Progress::new(
-            format!("Cooking textures ({cooked} so far): {name}"),
+            format!("Cooking textures ({count} so far): {name}"),
             fraction,
         ));
     });
@@ -401,7 +449,7 @@ pub fn build_game_reporting(
     // Texture sources with a cooked copy are left out (G12) unless the
     // profile keeps them: the game uses the copies, which is about half
     // the size of shipping both.
-    progress(Progress::new("Packing the game", 0.3));
+    progress(Progress::new("Packing the game", 0.35));
     let (game, packed) = project::pack_game_with_progress(
         folder,
         profile.settings.pack_options(),
@@ -410,23 +458,47 @@ pub fn build_game_reporting(
             if done % 16 == 0 {
                 progress(Progress::new(
                     format!("Packing the game: {done} of {total} files"),
-                    0.3 + 0.55 * done as f32 / total.max(1) as f32,
+                    0.35 + 0.65 * done as f32 / total.max(1) as f32,
                 ));
             }
         },
     )
     .map_err(|err| format!("could not pack the project: {err}"))?;
     stopped()?;
-    progress(Progress::new("Writing the game's files", 0.85));
+    Ok(Prepared {
+        problems,
+        cooked,
+        game,
+        packed,
+        started,
+    })
+}
+
+/// Writes the [`prepare_game`]d game for `target` into
+/// `<destination>/<Game>/<OS>/` with the player at `player` (see
+/// [`build_game`]).
+#[allow(clippy::too_many_arguments)]
+pub fn write_game(
+    folder: &Path,
+    destination: &Path,
+    target: ExportTarget,
+    player: &Path,
+    archive: bool,
+    profile: &Profile,
+    prepared: &Prepared,
+    progress: &mut dyn FnMut(Progress),
+) -> Result<BuiltGame, String> {
+    check_player(player, target)?;
+    progress(Progress::new("Writing the game's files", 0.0));
+    let (game, report, started) = (&prepared.game, &prepared.cooked, prepared.started);
     let mut build_report = BuildReport::new(
         folder,
         profile.name,
         profile.settings,
         target.directory(),
-        &game,
-        &packed,
+        game,
+        &prepared.packed,
     );
-    drop(packed);
     // The game's name and icon (CW8.2); a bad icon is said and left out, so
     // the build uses Axcenity's.
     let manifest = project::read_manifest(folder);
@@ -514,8 +586,7 @@ pub fn build_game_reporting(
         )?,
     }
     drop(windows_program);
-    write(data.join("game.axgame"), Contents::Bytes(&game), false)?;
-    drop(game);
+    write(data.join("game.axgame"), Contents::Bytes(game), false)?;
     // A game on Steam (SH5): Valve's library beside the player, from the
     // developer's own SDK; and for a development build, the App ID file
     // that lets it start outside Steam, beside the program where Steam
@@ -618,14 +689,14 @@ pub fn build_game_reporting(
     // has no resources but signature indicates they must be present").
     // Signing the whole bundle seals Info.plist and the game with it.
     let unsigned = if cfg!(target_os = "macos") && target == ExportTarget::MacOS {
-        progress(Progress::new("Signing the app", 0.9));
+        progress(Progress::new("Signing the app", 0.6));
         sign_app(&app).err()
     } else {
         None
     };
 
     let archive = if archive {
-        progress(Progress::new("Zipping the game", 0.92));
+        progress(Progress::new("Zipping the game", 0.7));
         let path = layout
             .game
             .join(format!("{program}-{}.zip", target.directory()));
@@ -636,7 +707,7 @@ pub fn build_game_reporting(
         None
     };
     build_report.engine_version = env!("CARGO_PKG_VERSION").to_owned();
-    build_report.problems = problems;
+    build_report.problems = prepared.problems.clone();
     build_report.uncooked = report
         .failed
         .iter()
@@ -661,7 +732,7 @@ pub fn build_game_reporting(
         },
         folder: layout.folder.clone(),
         cooked: report.cooked,
-        uncooked: report.failed,
+        uncooked: report.failed.clone(),
         archive,
         unsigned,
         notes,
@@ -825,20 +896,20 @@ fn write_archive(
     Ok(())
 }
 
-/// `axcenity-editor --build-game <project> <folder> [--target os]
+/// `axcenity-editor --build-game <project> <folder> [--target os[,os...]|all]
 /// [--profile name]`, with the arguments after the flag. Prints what it
-/// did; returns whether it built the game. The profile's target is used
-/// unless `--target` names one.
+/// did; returns whether every system built. The profile's target is used
+/// unless `--target` names some.
 pub fn build_from_command_line(mut args: impl Iterator<Item = OsString>) -> bool {
     let usage = format!(
         "usage: axcenity-editor {BUILD_FLAG} <project folder> <output folder> \
-         [--target windows|macos|linux] [--profile <name>]"
+         [--target windows|macos|linux[,...]|all] [--profile <name>]"
     );
     let (Some(folder), Some(destination)) = (args.next(), args.next()) else {
         eprintln!("{usage}");
         return false;
     };
-    let (mut target, mut profile_name) = (None, project::RELEASE_PROFILE.to_owned());
+    let (mut targets, mut profile_name) = (Vec::new(), project::RELEASE_PROFILE.to_owned());
     while let Some(flag) = args.next() {
         let Some(value) = args.next() else {
             eprintln!("{usage}");
@@ -846,8 +917,8 @@ pub fn build_from_command_line(mut args: impl Iterator<Item = OsString>) -> bool
         };
         let value = value.to_string_lossy().into_owned();
         match flag.to_str() {
-            Some("--target") => match ExportTarget::from_name(&value) {
-                Some(named) => target = Some(named),
+            Some("--target") => match parse_targets(&value) {
+                Some(named) => targets = named,
                 None => {
                     eprintln!("unknown target {value}\n{usage}");
                     return false;
@@ -877,9 +948,15 @@ pub fn build_from_command_line(mut args: impl Iterator<Item = OsString>) -> bool
             return false;
         }
     };
-    let target = target
-        .or_else(|| settings.target.as_deref().and_then(ExportTarget::from_name))
-        .unwrap_or_else(ExportTarget::current);
+    if targets.is_empty() {
+        targets.push(
+            settings
+                .target
+                .as_deref()
+                .and_then(ExportTarget::from_name)
+                .unwrap_or_else(ExportTarget::current),
+        );
+    }
     let editor = match std::env::current_exe() {
         Ok(editor) => editor,
         Err(err) => {
@@ -890,70 +967,99 @@ pub fn build_from_command_line(mut args: impl Iterator<Item = OsString>) -> bool
     let request = job::Request {
         folder: PathBuf::from(folder),
         destination: PathBuf::from(destination),
-        target,
+        targets,
         profile_name: profile_name.clone(),
         settings,
         world: None,
         steam_sdk: None,
         editor,
     };
-    // The steps on stderr, one line each, as they change.
+    // The steps on stderr, one line each, as they change: a step's text up
+    // to its first colon, after the system's name when it starts with one.
     let mut said = String::new();
     let finished = job::run(request, &AtomicBool::new(false), &mut |progress| {
-        let step = progress
-            .text
-            .split(':')
-            .next()
-            .unwrap_or_default()
-            .to_owned();
+        let text = &progress.text;
+        let skip = ExportTarget::ALL
+            .iter()
+            .any(|target| text.starts_with(target.label()));
+        let mut parts = text.splitn(3, ':');
+        let step = if skip {
+            let system = parts.next().unwrap_or_default();
+            format!("{system}:{}", parts.next().unwrap_or_default())
+        } else {
+            parts.next().unwrap_or_default().to_owned()
+        };
         if step != said {
             eprintln!("{step}…");
             said = step;
         }
     });
-    if let Some(note) = &finished.player_note {
-        println!("{note}");
-    }
-    match finished.result {
-        Ok(built) => {
-            for problem in &built.report.problems {
-                println!("Asset Check: {problem}");
-            }
-            if built.cooked > 0 {
-                println!("cooked {} textures", built.cooked);
-            }
-            for (path, reason) in &built.uncooked {
-                println!("ships as it is (couldn't be cooked: {reason}): {path}");
-            }
-            println!(
-                "built the game for {} at {}",
-                target.directory(),
-                built.run.display()
-            );
-            if let Some(archive) = &built.archive {
-                println!("zipped, executable mark kept, at {}", archive.display());
-            }
-            if let Some(reason) = &built.unsigned {
-                println!("the app isn't signed (codesign: {reason})");
-            }
-            for note in &built.notes {
-                println!("{note} The build uses Axcenity's in its place.");
-            }
-            if let Some(note) = &built.steam_note {
-                println!("{note}");
-            }
-            println!(
-                "{} profile; report at {}",
-                profile_name,
-                built.report_path.display()
-            );
-            true
+    let mut all_built = true;
+    let mut first = true;
+    for outcome in finished.outcomes {
+        let target = outcome.target;
+        if let Some(note) = &outcome.player_note {
+            println!("{note}");
         }
-        Err(err) => {
-            eprintln!("could not build the game: {err}");
-            false
+        match outcome.result {
+            Ok(built) => {
+                if first {
+                    for problem in &built.report.problems {
+                        println!("Asset Check: {problem}");
+                    }
+                    if built.cooked > 0 {
+                        println!("cooked {} textures", built.cooked);
+                    }
+                    for (path, reason) in &built.uncooked {
+                        println!("ships as it is (couldn't be cooked: {reason}): {path}");
+                    }
+                    first = false;
+                }
+                println!(
+                    "built the game for {} at {}",
+                    target.directory(),
+                    built.run.display()
+                );
+                if let Some(archive) = &built.archive {
+                    println!("zipped, executable mark kept, at {}", archive.display());
+                }
+                if let Some(reason) = &built.unsigned {
+                    println!("the app isn't signed (codesign: {reason})");
+                }
+                for note in &built.notes {
+                    println!("{note} The build uses Axcenity's in its place.");
+                }
+                if let Some(note) = &built.steam_note {
+                    println!("{note}");
+                }
+                println!(
+                    "{} profile; report at {}",
+                    profile_name,
+                    built.report_path.display()
+                );
+            }
+            Err(err) => {
+                eprintln!("could not build the game for {}: {err}", target.directory());
+                all_built = false;
+            }
         }
     }
+    all_built
+}
+
+/// `--target`'s value: `all`, or systems' names separated by commas.
+fn parse_targets(value: &str) -> Option<Vec<ExportTarget>> {
+    if value == "all" {
+        return Some(ExportTarget::ALL.to_vec());
+    }
+    let mut targets = Vec::new();
+    for name in value.split(',') {
+        let target = ExportTarget::from_name(name.trim())?;
+        if !targets.contains(&target) {
+            targets.push(target);
+        }
+    }
+    (!targets.is_empty()).then_some(targets)
 }
 
 #[cfg(test)]
@@ -1602,6 +1708,93 @@ mod tests {
         .unwrap_err();
         assert!(refused.contains("aren't an earlier build"), "{refused}");
         assert_eq!(fs::read_to_string(&theirs).unwrap(), "mine");
+    }
+
+    #[test]
+    fn target_takes_one_system_a_list_or_all() {
+        assert_eq!(parse_targets("linux"), Some(vec![ExportTarget::Linux]));
+        assert_eq!(
+            parse_targets("windows, linux,windows"),
+            Some(vec![ExportTarget::Windows, ExportTarget::Linux])
+        );
+        assert_eq!(parse_targets("all"), Some(ExportTarget::ALL.to_vec()));
+        assert_eq!(parse_targets("windows,amiga"), None);
+        assert_eq!(parse_targets(""), None);
+    }
+
+    /// One packing serves every system: each gets its own folder with the
+    /// same game, and a system that can't be built doesn't stop the rest.
+    #[test]
+    fn one_build_makes_every_system_asked_for() {
+        let scratch = Scratch::new("many");
+        let release = BuildProfile::default();
+        let profile = Profile {
+            name: project::RELEASE_PROFILE,
+            settings: &release,
+            world: None,
+            steam_sdk: None,
+        };
+        let project = scratch.root.join("project");
+        let stop = AtomicBool::new(false);
+        let prepared = prepare_game(&project, &profile, &stop, &mut |_| {}).unwrap();
+        for target in [ExportTarget::Windows, ExportTarget::Linux] {
+            write_game(
+                &project,
+                &scratch.root.join("out"),
+                target,
+                &scratch.root.join("player"),
+                false,
+                &profile,
+                &prepared,
+                &mut |_| {},
+            )
+            .unwrap();
+        }
+        let windows = fs::read(scratch.out(ExportTarget::Windows, "data/game.axgame")).unwrap();
+        let linux = fs::read(scratch.out(ExportTarget::Linux, "data/game.axgame")).unwrap();
+        assert_eq!(windows, linux);
+        assert!(
+            scratch
+                .report(ExportTarget::Windows, "build-report.txt")
+                .is_file()
+        );
+        assert!(
+            scratch
+                .report(ExportTarget::Linux, "build-report.txt")
+                .is_file()
+        );
+
+        // Through the job: a system whose player is missing fails alone.
+        let editor = scratch.root.join("installed/axcenity-editor");
+        fs::create_dir_all(editor.parent().unwrap()).unwrap();
+        fs::copy(
+            scratch.root.join("player"),
+            ExportTarget::current().player_beside(&editor),
+        )
+        .unwrap();
+        let other = ExportTarget::ALL
+            .into_iter()
+            .find(|&target| target != ExportTarget::current())
+            .unwrap();
+        let finished = job::run(
+            job::Request {
+                folder: project.clone(),
+                destination: scratch.root.join("job"),
+                targets: vec![ExportTarget::current(), other],
+                profile_name: project::RELEASE_PROFILE.to_owned(),
+                settings: release.clone(),
+                world: None,
+                steam_sdk: None,
+                editor,
+            },
+            &stop,
+            &mut |_| {},
+        );
+        assert_eq!(finished.outcomes.len(), 2);
+        assert!(finished.outcomes[0].result.is_ok());
+        let err = finished.outcomes[1].result.as_ref().err().unwrap();
+        assert!(err.contains("missing"), "{err}");
+        assert!(!finished.stopped());
     }
 
     #[test]
