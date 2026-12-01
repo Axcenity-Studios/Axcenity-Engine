@@ -24,6 +24,16 @@
 //!   again whenever they've moved a unit from it, and succeeds once the
 //!   agent is beside them (and stops it there).
 //! - **Wait** runs for its Seconds of game time.
+//! - **Inverter** (engineering audit EA05-10) turns its child's success
+//!   into failure and back; running stays running.
+//! - **Cooldown** runs its child, then fails for its Seconds of game time
+//!   after the child finishes, without running it, reached or not.
+//! - **Repeat** runs its child again each time it succeeds, until it has
+//!   succeeded Count times (0: for ever); it fails when the child does.
+//! - **Attribute Is?** succeeds while the agent's attribute Name is Value
+//!   (`true`/`false`, a number, or text), and **Set Attribute** sets it
+//!   and succeeds: Instance attributes are the tree's blackboard, and they
+//!   replicate and show in Properties.
 //!
 //! A tree that can't be read or has problems doesn't run, and the agent
 //! behaves as if it had none; [`BehaviorTree::from_json`] gives each
@@ -71,7 +81,15 @@ pub const BEHAVIOR_NODE_KINDS: &[NodeKind] = &[
     ("move_to", &[], &["X", "Y", "Z"]),
     ("set_destination", &[], &["X", "Y", "Z"]),
     ("wait", &[], &["Seconds"]),
+    ("inverter", &[""], &[]),
+    ("cooldown", &[""], &["Seconds"]),
+    ("repeat", &[""], &["Count"]),
+    ("attribute_is", &[], &["Name", "Value"]),
+    ("set_attribute", &[], &["Name", "Value"]),
 ];
+
+/// Fields that hold text rather than a number.
+const TEXT_FIELDS: &[&str] = &["Name", "Value"];
 
 /// A problem with a tree, on one of its nodes (by id) or the whole tree.
 #[derive(Clone, Debug, PartialEq)]
@@ -152,11 +170,34 @@ enum Step {
     MoveTo(Vector3),
     SetDestination(Vector3),
     Wait(f32),
+    Inverter(usize),
+    Cooldown {
+        child: usize,
+        seconds: f32,
+    },
+    /// 0 repeats for ever.
+    Repeat {
+        child: usize,
+        count: u32,
+    },
+    AttributeIs {
+        name: String,
+        value: String,
+    },
+    SetAttribute {
+        name: String,
+        value: Value,
+    },
 }
 
 impl Step {
-    fn is_condition(&self) -> bool {
-        matches!(self, Step::SeesPlayer | Step::HearsPlayer)
+    /// Asked again every frame by a Sequence that has gone past it.
+    fn is_condition(&self, steps: &[Step]) -> bool {
+        match self {
+            Step::SeesPlayer | Step::HearsPlayer | Step::AttributeIs { .. } => true,
+            Step::Inverter(child) => steps[*child].is_condition(steps),
+            _ => false,
+        }
     }
 }
 
@@ -286,9 +327,18 @@ impl<'a> Checker<'a> {
             // Every node's numbers are checked, wired up or not, so a
             // typo shows before it's needed.
             for field in spec(&node.kind).map_or(&[][..], |(_, _, fields)| fields) {
+                if TEXT_FIELDS.contains(field) {
+                    continue;
+                }
                 if let Err(message) = number(node, field) {
                     self.errors.push(TreeError::on(node.id, message));
                 }
+            }
+            if matches!(node.kind.as_str(), "attribute_is" | "set_attribute")
+                && text(node, "Name").is_empty()
+            {
+                self.errors
+                    .push(TreeError::on(node.id, "Name needs the attribute's name."));
             }
         }
         for (&(node, pin), children) in &self.children {
@@ -387,6 +437,35 @@ impl<'a> Checker<'a> {
             "move_to" => Step::MoveTo(point()),
             "set_destination" => Step::SetDestination(point()),
             "wait" => Step::Wait(number(node, "Seconds").unwrap_or(0.0)),
+            "inverter" | "cooldown" | "repeat" => match self.child(id, "") {
+                Some(child) => {
+                    let child = self.unfold(child, path);
+                    match node.kind.as_str() {
+                        "inverter" => Step::Inverter(child),
+                        "cooldown" => Step::Cooldown {
+                            child,
+                            seconds: number(node, "Seconds").unwrap_or(0.0),
+                        },
+                        _ => Step::Repeat {
+                            child,
+                            count: number(node, "Count").unwrap_or(0.0) as u32,
+                        },
+                    }
+                }
+                None => {
+                    self.errors
+                        .push(TreeError::on(id, "Wire the step it changes to its pin."));
+                    Step::Sequence(Vec::new())
+                }
+            },
+            "attribute_is" => Step::AttributeIs {
+                name: text(node, "Name").to_owned(),
+                value: text(node, "Value").to_owned(),
+            },
+            "set_attribute" => Step::SetAttribute {
+                name: text(node, "Name").to_owned(),
+                value: attribute_value(text(node, "Value")),
+            },
             // Already reported: no such kind. A second Root under a
             // node is an input it doesn't have, reported with its wire.
             _ => Step::Sequence(Vec::new()),
@@ -397,7 +476,27 @@ impl<'a> Checker<'a> {
     }
 }
 
-/// Field `field` of `node` as a number. Seconds can't be below zero.
+/// Field `field` of `node` as text, trimmed.
+fn text<'a>(node: &'a FileNode, field: &str) -> &'a str {
+    node.values.get(field).map_or("", String::as_str).trim()
+}
+
+/// What Set Attribute's Value text sets: `true` or `false`, a number, or
+/// the text itself.
+fn attribute_value(text: &str) -> Value {
+    if text.eq_ignore_ascii_case("true") {
+        Value::Bool(true)
+    } else if text.eq_ignore_ascii_case("false") {
+        Value::Bool(false)
+    } else if let Some(number) = text.parse::<f64>().ok().filter(|n| n.is_finite()) {
+        Value::Number(number)
+    } else {
+        Value::String(text.to_owned())
+    }
+}
+
+/// Field `field` of `node` as a number. Seconds can't be below zero, and
+/// a Count is a whole number from 0.
 fn number(node: &FileNode, field: &str) -> Result<f32, String> {
     let text = node.values.get(field).map_or("", String::as_str).trim();
     let value: f32 = text
@@ -407,6 +506,9 @@ fn number(node: &FileNode, field: &str) -> Result<f32, String> {
         .ok_or_else(|| format!("{field} needs a number, not \"{text}\"."))?;
     if field == "Seconds" && value < 0.0 {
         return Err("Seconds can't be below zero.".to_owned());
+    }
+    if field == "Count" && (value < 0.0 || value.fract() != 0.0 || value > 1_000_000.0) {
+        return Err("Count needs a whole number from 0 (0 repeats for ever).".to_owned());
     }
     Ok(value)
 }
@@ -428,6 +530,8 @@ enum Memory {
     Wait(f32),
     /// A Move To or Chase Player has set its Destination.
     Walking,
+    /// A Repeat's successes so far.
+    Repeat(u32),
 }
 
 /// One agent's tree as it runs. Not saved.
@@ -437,6 +541,10 @@ pub(crate) struct TreeRun {
     /// `None` when it can't run.
     tree: Option<Arc<BehaviorTree>>,
     memory: HashMap<usize, Memory>,
+    /// The game seconds this tree has run for, and when each Cooldown may
+    /// run its child again: kept whether the Cooldown is reached or not.
+    clock: f64,
+    ready_at: HashMap<usize, f64>,
 }
 
 impl TreeRun {
@@ -445,6 +553,8 @@ impl TreeRun {
             path,
             tree,
             memory: HashMap::new(),
+            clock: 0.0,
+            ready_at: HashMap::new(),
         }
     }
 
@@ -457,9 +567,12 @@ impl TreeRun {
         if tree.steps.is_empty() {
             return;
         }
+        self.clock += f64::from(dt.max(0.0));
         let mut tick = Tick {
             tree: &tree,
             memory: &mut self.memory,
+            clock: self.clock,
+            ready_at: &mut self.ready_at,
             reached: vec![false; tree.steps.len()],
             world,
             agent,
@@ -483,6 +596,8 @@ pub(crate) struct Agent {
 struct Tick<'a> {
     tree: &'a BehaviorTree,
     memory: &'a mut HashMap<usize, Memory>,
+    clock: f64,
+    ready_at: &'a mut HashMap<usize, f64>,
     reached: Vec<bool>,
     world: &'a mut World,
     agent: Agent,
@@ -513,7 +628,7 @@ impl Tick<'_> {
                 };
                 for (at, &child) in children.iter().enumerate() {
                     // Steps already done are skipped; conditions are asked again.
-                    if at < start && !self.tree.steps[child].is_condition() {
+                    if at < start && !self.tree.steps[child].is_condition(&self.tree.steps) {
                         continue;
                     }
                     match self.run(child) {
@@ -576,6 +691,65 @@ impl Tick<'_> {
                 self.memory.insert(index, Memory::Walking);
                 Status::Running
             }
+            &Step::Inverter(child) => match self.run(child) {
+                Status::Success => Status::Failure,
+                Status::Failure => Status::Success,
+                Status::Running => Status::Running,
+            },
+            &Step::Cooldown { child, seconds } => {
+                if self.ready_at.get(&index).is_some_and(|&at| self.clock < at) {
+                    return Status::Failure;
+                }
+                let status = self.run(child);
+                if status != Status::Running {
+                    self.ready_at.insert(index, self.clock + f64::from(seconds));
+                }
+                status
+            }
+            &Step::Repeat { child, count } => {
+                let done = match self.memory.remove(&index) {
+                    Some(Memory::Repeat(done)) => done,
+                    _ => 0,
+                };
+                match self.run(child) {
+                    Status::Failure => Status::Failure,
+                    Status::Running => {
+                        self.memory.insert(index, Memory::Repeat(done));
+                        Status::Running
+                    }
+                    Status::Success => {
+                        let done = done.saturating_add(1);
+                        if count != 0 && done >= count {
+                            Status::Success
+                        } else {
+                            // Again next frame, from the start.
+                            self.memory.insert(index, Memory::Repeat(done));
+                            Status::Running
+                        }
+                    }
+                }
+            }
+            Step::AttributeIs { name, value } => {
+                let is = self
+                    .world
+                    .get(self.agent.id)
+                    .and_then(|agent| agent.attribute(name))
+                    .is_some_and(|now| attribute_matches(now, value));
+                if is { Status::Success } else { Status::Failure }
+            }
+            Step::SetAttribute { name, value } => {
+                let same = self
+                    .world
+                    .get(self.agent.id)
+                    .and_then(|agent| agent.attribute(name))
+                    == Some(value);
+                if !same {
+                    let _ = self
+                        .world
+                        .set_attribute(self.agent.id, name, Some(value.clone()));
+                }
+                Status::Success
+            }
             &Step::Wait(seconds) => {
                 let so_far = match self.memory.remove(&index) {
                     Some(Memory::Wait(so_far)) => so_far,
@@ -626,6 +800,17 @@ impl Tick<'_> {
         let _ = self
             .world
             .set_property(self.agent.id, "Destination", Value::Vector3(point));
+    }
+}
+
+/// Whether attribute value `now` is what Attribute Is?'s `text` says: a
+/// bool by `true`/`false`, a number by its value, text as it is.
+fn attribute_matches(now: &Value, text: &str) -> bool {
+    match now {
+        Value::Bool(on) => text.eq_ignore_ascii_case(if *on { "true" } else { "false" }),
+        Value::Number(number) => text.parse::<f64>().is_ok_and(|wanted| wanted == *number),
+        Value::String(string) => string == text,
+        _ => false,
     }
 }
 
