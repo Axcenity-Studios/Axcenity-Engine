@@ -133,6 +133,12 @@ pub enum Message {
     TerrainPatch {
         chunks: Vec<crate::terrain_sync::WireTerrainChunk>,
     },
+    /// Part of a join snapshot too big for one message (engineering audit
+    /// EA07-14): Instance changes, in order, that the [`Message::Snapshot`]
+    /// following them comes after. The device holds them until it does.
+    SnapshotPart {
+        update: Update,
+    },
 }
 
 /// The first byte of a postcard message.
