@@ -110,7 +110,13 @@ impl CutOuts {
     pub(super) fn new(device: &wgpu::Device) -> Self {
         let info_capacity = 256;
         let uv_capacity = 4096;
-        let alpha_capacity = 4;
+        // `AXCENITY_RAY_ALPHA_LAYERS` starts the alpha array that many
+        // layers deep (4 otherwise), to see whether when it grows matters.
+        let alpha_capacity = std::env::var("AXCENITY_RAY_ALPHA_LAYERS")
+            .ok()
+            .and_then(|layers| layers.parse::<u32>().ok())
+            .filter(|&layers| (1..=256).contains(&layers))
+            .unwrap_or(4);
         let alpha = alpha_array(device, alpha_capacity);
         let storage = |binding, read_only| wgpu::BindGroupLayoutEntry {
             binding,
