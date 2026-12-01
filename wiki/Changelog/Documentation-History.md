@@ -13,6 +13,7 @@ Every change to this wiki, newest first: one line each. Keep the five newest als
 | Date | Pages | Change | By |
 |---|---|---|---|
 | 2026-12-01 | Performance/Optimization-Log | One changed sidecar patches the asset ID index instead of a reread of every sidecar (EA04-07) | Claude |
+| 2026-12-01 | Guides/Troubleshooting | A file found on Windows but missing on Linux: Asset Check's Wrong letter case (EA04-16) | Claude |
 | 2026-12-01 | Engine-Systems/Networking | Protocol 20: Script and LocalScript `Enabled` (EA06-16) | Claude |
 | 2026-12-01 | Engine-Systems/Characters | The camera's look is scaled by the player's look settings (MouseSensitivity, GamepadLookSensitivity, InvertLook; EA05-04) | Claude |
 | 2026-12-01 | Engine-Systems/Navigation-and-AI | Behavior trees gain Inverter, Cooldown and Repeat decorators and Attribute Is? and Set Attribute nodes; agents now write the attributes their tree sets (EA05-10) | Claude |
