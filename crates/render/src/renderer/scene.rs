@@ -804,9 +804,11 @@ impl ScenePipeline {
         // Which of its faces are drawn this frame, and the cube it shows.
         let probe_plan = match &mut self.camera_probe {
             Some(probe) => {
-                let plan = probe
-                    .schedule
-                    .plan(list.camera.position, self.probes.camera_layer());
+                let plan = probe.schedule.plan(
+                    list.camera.position,
+                    list.sun.direction,
+                    self.probes.camera_layer(),
+                );
                 if plan.as_ref().is_some_and(|plan| plan.filter_face.is_some())
                     && let Some((array, _)) = self.probes.array(self.graphics.reflection_quality)
                 {
