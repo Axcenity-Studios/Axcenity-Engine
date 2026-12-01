@@ -1,0 +1,6 @@
+category = "feature"
+subsystem = "scripting"
+title = "Axcenity Shield: ShieldService for server Scripts"
+details = "Server Scripts can now work with Shield through `game:GetService(\"ShieldService\")`: let a player fly or go faster for a while (`AllowMovement`), expect a teleport, allow a purchase's coins (`AllowGain`), ask whether a claimed hit stands (`ValidateHit`), and warn, restrict, kick or ban a player. Orders go through the same safeguards as the game's enforcement ladder: a player nothing proved can't be banned, a ban for good needs strong evidence, and the cap and dry run apply. Scripts can read a player's risk score, recent evidence and restrictions, and hear `PlayerFlagged` (with the rule) and `ActionTaken`. ClientScripts can't reach the service, and nothing in it can turn Shield off, change evidence or lift a ban."
+features = ["networking.multiplayer", "scripting.client-server"]
+prs = []

@@ -591,6 +591,36 @@ declare extern type ReplayService with
 	function PlayBuffer(self, player: Player?): ()
 end
 
+--- The game's side of Axcenity Shield, its multiplayer protection, from `game:GetService("ShieldService")` in a Script (a ClientScript gets an error: a player's device is never trusted with it). Exceptions let a player do more for a while without being flagged; orders warn, restrict, kick or ban through the same safeguards as the game's enforcement ladder (a ban needs a proved identity, a ban for good needs sure evidence from two rules, the cap on actions a minute, a dry run), and each is kept as evidence, decided by `script`. Nothing here lowers protection: turning Shield off, changing evidence and lifting bans stay with the game's `shield.json` and the server's console. Calls are carried out at the end of the frame; a call Shield refuses (such as a restriction longer than a day) is a warning in the server's log.
+declare extern type ShieldService with
+	--- Fires when the server caught what a player's device sent breaking a rule: `function(player, reason, rule) ... end`, `rule` being the Shield rule's name, such as `"net.rate.remote"`. `Players.PlayerFlagged` fires too, without the rule.
+	PlayerFlagged: Signal
+	--- Fires when Shield warned, restricted, kicked or banned a player: `function(player, action, reason, decidedBy) ... end`, `action` being `"warn"`, `"restrict"`, `"kick"` or `"ban"` and `decidedBy` the ladder's step (such as `"enforcement.steps[0]"`) or `"script"`. Nothing fires in a dry run or past the cap.
+	ActionTaken: Signal
+	--- Lets `player`'s character do more than its controller's limits for `seconds` (a jetpack, a dash, a ghost power): `limits` is a table of `Speed` (units a second), `Fly` and `ThroughWalls`, such as `{ Speed = 40, Fly = true }`. Kept as evidence; it never counts against them. The host's own player is never checked, so it needs none.
+	function AllowMovement(self, player: Player, limits: { Speed: number?, Fly: boolean?, ThroughWalls: boolean? }, seconds: number): ()
+	--- Lets `player`'s character go further than a teleport once within `seconds` (5 if left out, at most 60): call it when the game teleports them on their device.
+	function ExpectTeleport(self, player: Player, seconds: number?): ()
+	--- Lets `player`'s balance in `currency` grow by `amount` beyond the policy's ledger rate within `seconds` (5 if left out): a purchase or a reward given at once. The currency must be one the game's `shield.json` ledger names.
+	function AllowGain(self, player: Player, currency: string, amount: number, seconds: number?): ()
+	--- Whether a hit `shooter` claims on `target` (a part) at `hitPosition` stands: judged against where the target was as the shooter's device showed it, and within `maxRange` of their character if given. It pauses the script until the end of the frame. A refused hit flags the shooter and is kept as evidence.
+	function ValidateHit(self, shooter: Player, target: BasePart, hitPosition: Vector3, maxRange: number?): boolean
+	--- Shows `message` (1 to 200 characters on one line) in `player`'s chat, as Shield.
+	function Warn(self, player: Player, message: string): ()
+	--- Refuses what `player`'s device sends in `category`, `"Movement"` (their character is held where the server has it) or `"Network"` (their NetworkEvents and NetworkFunctions), for `seconds` (1 to 86400), for `reason`.
+	function Restrict(self, player: Player, category: string, seconds: number, reason: string): ()
+	--- Takes `player` out of the game, telling them `reason` (1 to 500 characters), and keeps it as evidence. Unlike `Player:Kick`, it counts toward the policy's cap on actions a minute. Scripts only.
+	function Kick(self, player: Player, reason: string): ()
+	--- Bans `player` for `days` (at most 3650), or for good if left out, for `reason`, and takes them out. A player nothing proved (no key or Steam) is kicked instead, and a ban for good needs High-confidence evidence from two rules in the flag window, or it's a kick too: the same safeguards as the policy's ladder. The ban is kept in the server's ban file; only its console lifts it.
+	function Ban(self, player: Player, reason: string, days: number?): ()
+	--- `player`'s risk score: their flags weighted by severity and confidence, fading by half every 5 minutes; 0 for none. As the server last shared it (each frame something new was recorded, else every second).
+	function GetRiskScore(self, player: Player): number
+	--- The newest security events about `player`, at most 20, newest first: `{ Rule, Category, Severity, Confidence, Reason, Outcome, Time }` each (`Time` in game seconds). A copy: changing it changes nothing Shield keeps.
+	function GetEvidence(self, player: Player): { { Rule: string, Category: string, Severity: string, Confidence: string, Reason: string, Outcome: string, Time: number } }
+	--- Whether `player` is restricted in `category` (`"Movement"` or `"Network"`) now.
+	function IsRestricted(self, player: Player, category: string): boolean
+end
+
 --- The language UI text shows, from `game:GetService("LocalizationService")`. A Label or Button with a `TextKey` shows that key's value from the project's string table (`strings.json`, edited in the UI Designer's Strings tab) in `Language`, or its own Text when there's none. Both sides share it.
 declare extern type LocalizationService with
 	--- The active language, such as `"English"`: one of `Languages`, the first when the game starts. Setting it changes every bound label and button; a language the table doesn't have is an error and changes nothing.
@@ -1848,6 +1878,8 @@ declare extern type Game extends Instance with
 	NetworkService: NetworkService
 	--- Replays and kill cams (same as `game:GetService("ReplayService")`).
 	ReplayService: ReplayService
+	--- The game's side of Axcenity Shield, in Scripts only (same as `game:GetService("ShieldService")`). Scripts only.
+	ShieldService: ShieldService
 	--- The language UI text shows (same as `game:GetService("LocalizationService")`).
 	LocalizationService: LocalizationService
 	--- The player's game UI settings (same as `game:GetService("GuiService")`).
@@ -1857,7 +1889,7 @@ declare extern type Game extends Instance with
 	--- What loads first on the player's side, with `RemoveDefaultLoadingScreen` (same as `game:GetService("LoadFirst")`).
 	LoadFirst: LoadFirst
 	[string]: any
-	--- The service with this class name, such as `"Players"`, `"LoadFirst"`, `"RunService"`, `"SaveService"`, `"LevelService"`, `"NetworkService"`, `"ReplayService"`, `"LocalizationService"`, `"GuiService"`, `"Cleanup"`, `"HttpService"`, `"ContentProvider"`, `"DataService"`, `"DialogueService"`, `"QuestService"`, `"PathService"`, `"ConsoleService"`, `"PhysicsService"`, `"TweenService"`, `"TagService"`, `"UserGameSettings"`, `"InputService"` or `"ActionService"`.
+	--- The service with this class name, such as `"Players"`, `"LoadFirst"`, `"RunService"`, `"SaveService"`, `"LevelService"`, `"NetworkService"`, `"ReplayService"`, `"ShieldService"` (Scripts only), `"LocalizationService"`, `"GuiService"`, `"Cleanup"`, `"HttpService"`, `"ContentProvider"`, `"DataService"`, `"DialogueService"`, `"QuestService"`, `"PathService"`, `"ConsoleService"`, `"PhysicsService"`, `"TweenService"`, `"TagService"`, `"UserGameSettings"`, `"InputService"` or `"ActionService"`.
 	function GetService(self, className: string): Instance
 	--- Like GetService, but nil when there's no service with this name, instead of an error: `if game:FindService("QuestService") then ... end`.
 	function FindService(self, className: string): Instance?
@@ -1920,7 +1952,7 @@ declare extern type Players extends Instance with
 	PlayerAdded: Signal
 	--- Fires with the Player when someone leaves a hosted game, just before their Player (and character) are destroyed.
 	PlayerRemoving: Signal
-	--- Scripts only: fires with the Player and why (a string) when the server catches what their device sent breaking a rule, such as sending far more than a game client does or tables nested too deep. At most once a second for each reason. The server kicks a player flagged too often in a minute on its own (`axcenity-server --kick-flags`); a script may kick sooner or note it.
+	--- Scripts only: fires with the Player and why (a string) when the server catches what their device sent breaking a rule, such as sending far more than a game client does or tables nested too deep. At most once a second for each reason. The server kicks a player flagged too often in a minute on its own (`axcenity-server --kick-flags`); a script may kick sooner or note it. `ShieldService.PlayerFlagged` fires too, with the rule's name.
 	PlayerFlagged: Signal
 	[string]: any
 	--- Every Player in the game.

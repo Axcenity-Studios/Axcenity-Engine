@@ -566,6 +566,10 @@ fn class_member(lua: &Lua, class: ClassName, key: &str) -> mlua::Result<Option<m
         (ClassName::DataModel, "LevelService") => LuaLevelService.into_lua(lua)?,
         (ClassName::DataModel, "NetworkService") => LuaNetworkService.into_lua(lua)?,
         (ClassName::DataModel, "ReplayService") => LuaReplayService.into_lua(lua)?,
+        (ClassName::DataModel, "ShieldService") => {
+            sides::check(lua, key)?;
+            crate::shield::service(lua).into_lua(lua)?
+        }
         (ClassName::DataModel, "LocalizationService") => LuaLocalizationService.into_lua(lua)?,
         (ClassName::DataModel, "GuiService") => LuaGuiService.into_lua(lua)?,
         (ClassName::DataModel, "HttpService") => LuaHttpService.into_lua(lua)?,
@@ -1207,7 +1211,7 @@ fn set_playing(lua: &Lua, sound: InstanceId, playing: bool) -> mlua::Result<()> 
 /// `game:GetService(name)`: a service by its class name, such as
 /// `"Players"`, or `"InputService"`, `"ActionService"` or
 /// `"UserGameSettings"` (LocalScripts only), `"RunService"`, `"TweenService"`, `"TagService"`, `"SaveService"`, `"LevelService"`,
-/// `"NetworkService"`, `"ReplayService"`, `"LocalizationService"`, `"GuiService"`, `"HttpService"`,
+/// `"NetworkService"`, `"ReplayService"`, `"ShieldService"` (Scripts only), `"LocalizationService"`, `"GuiService"`, `"HttpService"`,
 /// `"DataService"`, `"ConsoleService"` or
 /// `"LoadFirst"`, which aren't Instances. An old name, such as
 /// `"ReplicatedStorage"` or `"UserInputService"`, finds the service by its
@@ -1233,7 +1237,7 @@ pub fn find_service(lua: &Lua) -> mlua::Result<Function> {
 }
 
 /// The engine's services that aren't Instances, by name.
-const ENGINE_SERVICES: [&str; 18] = [
+const ENGINE_SERVICES: [&str; 19] = [
     "ActionService",
     "ConsoleService",
     "ContentProvider",
@@ -1249,6 +1253,7 @@ const ENGINE_SERVICES: [&str; 18] = [
     "ReplayService",
     "RunService",
     "SaveService",
+    "ShieldService",
     "TagService",
     "TweenService",
     "UserGameSettings",
@@ -1305,6 +1310,10 @@ fn service(lua: &Lua, name: &str) -> mlua::Result<Option<mlua::Value>> {
         "LevelService" => LuaLevelService.into_lua(lua),
         "NetworkService" => LuaNetworkService.into_lua(lua),
         "ReplayService" => LuaReplayService.into_lua(lua),
+        "ShieldService" => {
+            sides::check(lua, name)?;
+            crate::shield::service(lua).into_lua(lua)
+        }
         "LocalizationService" => LuaLocalizationService.into_lua(lua),
         "GuiService" => LuaGuiService.into_lua(lua),
         "HttpService" => LuaHttpService.into_lua(lua),

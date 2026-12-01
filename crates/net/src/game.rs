@@ -47,6 +47,7 @@ use axcenity_shield::{
 
 mod enforcement;
 mod ledger;
+mod script_shield;
 mod steam_lobby;
 
 /// Shield events waiting for the evidence file's thread, at most: past
@@ -270,6 +271,9 @@ pub struct Network {
     /// The game's content hash as this device loaded it (Shield Phase 7):
     /// sent when joining, compared with players' when hosting.
     content: Option<String>,
+    /// What Scripts were last told of players' standing with Shield
+    /// (Phase 8): the evidence count then, when, and how many times.
+    standing: script_shield::Shared,
 }
 
 impl Network {
@@ -365,6 +369,7 @@ impl Network {
             bans_seen: 0,
             content: None,
             hosting_kind: Hosting::Listen,
+            standing: script_shield::Shared::default(),
         }
     }
 
@@ -1856,6 +1861,9 @@ impl Network {
     /// Joined: the server gets the scripts' messages. Hosting under a
     /// Shield ledger, players' balances and items are checked first.
     pub fn send(&mut self, world: &mut World, scripts: &mut ScriptRuntime) {
+        // Scripts' ShieldService calls first (Phase 8): an AllowGain this
+        // frame counts in this frame's ledger check.
+        self.follow_shield_requests(world, scripts);
         self.check_ledger(world, scripts);
         let world = &*world;
         self.record_targets(world);
@@ -3020,10 +3028,12 @@ impl Network {
         self.log.push(format!(
             "warning: {name} was flagged: their device {reason}"
         ));
+        let rule = finding.rule.name.clone();
         let action = self.shield.report(self.moment(), &who, finding);
-        scripts.fire_player_flagged(world, player, reason);
+        scripts.fire_player_flagged(world, player, reason, &rule);
         if let Some(action) = action {
-            self.take_action(&name, action, reason);
+            self.take_action(&name, action.clone(), reason, false);
+            self.tell_scripts(world, scripts, player, &action, reason);
         }
     }
 

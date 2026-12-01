@@ -105,6 +105,7 @@ mod save;
 mod scheduler;
 mod seat;
 mod sequence;
+mod shield;
 mod sides;
 mod spec;
 mod spline;
@@ -165,6 +166,10 @@ pub use remote::{BACKLOG_REASON, INVOKE_TIMEOUT, MAX_UNANSWERED};
 pub use replay::{MAX_BUFFER_SECONDS, ReplayRequest};
 pub use sandbox::{SyntaxError, find_syntax_error};
 pub use sequence::sound_actions as sequence_sound_actions;
+pub use shield::{
+    MOST_SCRIPT_EVIDENCE, SHIELD_SERVICE, ShieldCategory, ShieldEvidence, ShieldRequest,
+    ShieldStanding,
+};
 pub use sides::{SIDE_ONLY_APIS, Side, SideOnlyApi, side_only};
 pub use spec::{FoundTest, TestReport, TestRequest};
 pub use system::GameSystem;
@@ -1133,6 +1138,9 @@ mod tests;
 
 #[cfg(test)]
 mod client_server_tests;
+
+#[cfg(test)]
+mod shield_tests;
 
 #[cfg(test)]
 mod input_tests;
