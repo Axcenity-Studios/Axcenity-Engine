@@ -1620,7 +1620,9 @@ fn spread(canopy: &[f32]) -> Vec<f32> {
 /// [`BANK_MOST`], in 64ths of a stud) and how deep a hollow in the ground
 /// it lies in (`hollow`, 0 to [`HOLLOW_MOST`], in 63 steps), as one `f32`
 /// (`bank + 256 × hollow`, whole numbers well inside an `f32`'s exact
-/// range). lighting.wgsl's `weather_cell_ground` takes it apart.
+/// range). The prints add the way a boot's tread runs in 16384s over it
+/// (`prints::TREAD_STEP`). lighting.wgsl's `weather_cell_bank`,
+/// `weather_cell_hollow` and `weather_cell_tread` take it apart.
 fn pack_ground(bank: f32, hollow: f32) -> f32 {
     let bank = (bank.clamp(0.0, BANK_MOST) * 64.0).round();
     let hollow = (hollow.clamp(0.0, HOLLOW_MOST) / HOLLOW_MOST * 63.0).round();
@@ -2137,7 +2139,7 @@ mod tests {
         (cell[3] % 256.0) / 64.0
     }
     fn hollow(cell: [f32; 4]) -> f32 {
-        (cell[3] / 256.0).floor() / 63.0 * HOLLOW_MOST
+        ((cell[3] / 256.0).floor() % 64.0) / 63.0 * HOLLOW_MOST
     }
 
     #[test]
