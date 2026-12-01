@@ -198,6 +198,7 @@ fn an_owned_part_may_go_as_fast_as_physics_takes_it_but_not_faster() {
         movement: &axcenity_shield::MovementPolicy::STANDARD,
         allowance: axcenity_shield::MovementAllowance::NONE,
         teleport: false,
+        flag_every: &|_| 1.0,
     };
     let mut check = CharacterCheck::default();
     let send = |world: &mut World, check: &mut CharacterCheck, x: f32, now: f64| {
@@ -322,6 +323,7 @@ fn a_seat_claimed_out_of_reach_or_disabled_is_refused_and_flagged() {
         movement: &axcenity_shield::MovementPolicy::STANDARD,
         allowance: axcenity_shield::MovementAllowance::NONE,
         teleport: false,
+        flag_every: &|_| 1.0,
     };
     let mut check = CharacterCheck::default();
     let mut claim = |world: &mut World, seat: Option<InstanceId>, now: f64| {

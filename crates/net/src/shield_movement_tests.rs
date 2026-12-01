@@ -237,6 +237,7 @@ fn drive_through_wall(
         movement: &movement,
         allowance,
         teleport: false,
+        flag_every: &|_| 1.0,
     };
     let mut check = CharacterCheck::default();
     let mut flag = None;
@@ -310,6 +311,7 @@ fn a_games_owned_part_speed_decides() {
         movement: &slow,
         allowance: MovementAllowance::NONE,
         teleport: false,
+        flag_every: &|_| 1.0,
     };
     let mut check = CharacterCheck::default();
     let mut refusals = Vec::new();

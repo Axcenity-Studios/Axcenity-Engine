@@ -261,7 +261,7 @@ end)
 
 /// A modified client (MP3): fires a RemoteEvent ten times a frame, 600 a
 /// second, where the server takes 240.
-const SPAM_CLIENT: &str = r#"
+pub(crate) const SPAM_CLIENT: &str = r#"
 game:GetService("NetworkService").ConnectionFailed:Connect(function(reason)
     print("failed", reason)
 end)
@@ -273,7 +273,7 @@ while true do
 end
 "#;
 
-const COUNTING_SERVER: &str = r#"
+pub(crate) const COUNTING_SERVER: &str = r#"
 local heard = 0
 game.ReplicatedStorage.Shout.OnServerEvent:Connect(function()
     heard += 1

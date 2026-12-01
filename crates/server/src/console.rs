@@ -16,7 +16,7 @@ use std::sync::mpsc;
 /// What players see when the server stops.
 pub const SHUTTING_DOWN: &str = "The server is shutting down.";
 
-pub const HELP: &str = "Commands: status (players, time up, frame rate), players (their names), kick <name> [reason], say <text> (a system message to everyone), quit (tell everyone, save and stop), help.";
+pub const HELP: &str = "Commands: status (players, time up, frame rate), players (their names), kick <name> [reason], say <text> (a system message to everyone), shield (flags, evidence and each flagged player's risk score), quit (tell everyone, save and stop), help.";
 
 /// A command typed on the console.
 #[derive(Debug, PartialEq, Eq)]
@@ -30,6 +30,8 @@ pub enum Command {
     },
     /// A system message to every player.
     Say(String),
+    /// Shield's flags, evidence and risk scores (Phase 5).
+    Shield,
     Quit,
     Help,
     Unknown(String),
@@ -46,6 +48,7 @@ impl Command {
             "" => return None,
             "status" => Self::Status,
             "players" => Self::Players,
+            "shield" if rest.is_empty() => Self::Shield,
             "kick" if !rest.is_empty() => {
                 let (name, reason) = rest.split_once(char::is_whitespace).unwrap_or((rest, ""));
                 let reason = reason.trim();
@@ -134,6 +137,7 @@ mod tests {
         assert_eq!(Command::parse("stop"), Some(Command::Quit));
         assert_eq!(Command::parse("Status"), Some(Command::Status));
         assert_eq!(Command::parse("players"), Some(Command::Players));
+        assert_eq!(Command::parse("Shield"), Some(Command::Shield));
         assert_eq!(Command::parse("?"), Some(Command::Help));
         assert_eq!(Command::parse("   "), None);
         assert_eq!(

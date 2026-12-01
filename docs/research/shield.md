@@ -406,6 +406,19 @@ Network abuse and protocol events. What it does now: `docs/architecture/shield.m
 - Cost: one map lookup per new connection, and per refusal; nothing per frame. Carry-over is one map operation per join and leave.
 - Not done: the token port doesn't consult the cool-off (it has its own per-address limits); a cool-off isn't shared between servers or kept across a restart (Phase 6's bans are where that belongs).
 
+## 10g. Phase 5 as built (2026-12-01)
+
+Detection and evidence files. What it does now: `docs/architecture/shield.md` ("Detection and evidence files").
+
+- The audit found flags throttled in three places with three copies of "1 second" (`session.rs`'s `FLAG_EVERY`, `movement.rs`'s, and `game.rs`'s `event_flags` for events, the ledger and hits), every rule written as `RuleId::new(name, 1)` at its call site, a `ThreadSink` no host used, and replays nothing checked.
+- Throttling is now one decision, `Shield::flag_due`, keyed by player and reason as before (so Standard flags exactly as often), with the interval from the rule's setting. The session only collapses a frame's flags; movement strikes keep their one count across a player's moves so Standard's pace is unchanged.
+- The score is weighed and kept in `shield` (`score.rs`), never read by enforcement, so no profile's kicks change. A half-life rather than a window: a score says how much and how recently, a window only how many.
+- Versions are data (`catalogue.rs`), so raising one is one line. The pin test in `net` fingerprints what each rule counts, including the movement checks' constants, so a change that isn't paired with a raised version fails.
+- Evidence files go through the existing telemetry thread; the only new I/O is in `telemetry.rs` (written through, bounded by a 64 MiB file cap and a 4,096-event queue). Retention removes only `shield-*.jsonl` files, by last write.
+- The replay harness reuses `Playback` and `CharacterCheck` as they are. A recording holds the server's world, not the device's claims, so what it can show is the moves a policy would refuse between recorded positions; Run, the game's exceptions and server-made moves aren't recorded (documented as limits).
+- Cost: one map lookup per flag (flags are at most a few a second a player); one `pow` per counted event; a file line per event on the telemetry thread. Nothing per frame.
+- Not done: a player-hosted game doesn't write evidence files yet (the editor's Play and the player keep evidence in memory); the score isn't shown to Scripts; the replay harness checks characters, not owned parts or the server-moved characters of `CharacterAuthority = "Server"`.
+
 ## 11. Limitations Shield will document
 
 - A listen server's host can do anything; Shield protects them from clients, not clients from them.
