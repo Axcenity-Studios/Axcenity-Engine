@@ -132,7 +132,7 @@ pub(crate) fn face_decal_item(
         roughness: DECAL_ROUGHNESS,
         metalness: 0.0,
         opacity,
-        uv_scale: [tile("StudsPerTileU", width), tile("StudsPerTileV", height)],
+        uv_scale: [tile("UnitsPerTileU", width), tile("UnitsPerTileV", height)],
         ..Material::default()
     };
     Some(DrawItem {
@@ -304,7 +304,7 @@ mod tests {
         for (name, value) in [
             ("Color", Value::Color3(Color3::new(1.0, 0.5, 0.0))),
             ("Transparency", Value::Number(0.25)),
-            ("StudsPerTileU", Value::Number(2.0)),
+            ("UnitsPerTileU", Value::Number(2.0)),
         ] {
             world.set_property(decal, name, value).unwrap();
         }
