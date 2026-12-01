@@ -32,7 +32,7 @@ The Team the player is on, or nil. Setting it also sets Neutral (false on a team
 Player.Neutral: boolean
 ```
 
-If true, the player is on no team, and spawns only on Neutral SpawnLocations.
+If true, the player is on no team, and spawns only on Neutral SpawnPoints.
 
 #### UserId
 
@@ -85,7 +85,7 @@ Fires with the old character Model just before it's destroyed to make way for a 
 Player:GetMouse(): Mouse
 ```
 
-LocalScripts only: the mouse in the world, with the part under it (`Target`). LocalScripts only.
+ClientScripts only: the mouse in the world, with the part under it (`Target`). ClientScripts only.
 
 #### Kick
 
@@ -109,5 +109,5 @@ Loads what's around `position` for this player and waits until it's there, befor
 Player:LoadCharacter(): ()
 ```
 
-Scripts only: gives the player a new character. The old one (if any) leaves the World, fires CharacterRemoving and is destroyed; a copy of the StarterCharacter stands on one of the player's team's SpawnLocations (or a Neutral one), chosen at random, with a ForceField for its Duration, and CharacterAdded fires. With no SpawnLocation it stands at the origin and Output warns. Scripts only.
+Scripts only: gives the player a new character. The old one (if any) leaves the World, fires CharacterRemoving and is destroyed; a copy of the StarterCharacter stands on one of the player's team's SpawnPoints (or a Neutral one), chosen at random, with a ForceField for its Duration, and CharacterAdded fires. With no SpawnPoint it stands at the origin and Output warns. Scripts only.
 
