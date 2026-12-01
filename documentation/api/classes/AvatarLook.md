@@ -8,7 +8,7 @@ description: "A character's look as data: its base model, body and face values, 
 Instance.new("AvatarLook")
 ```
 
-A character's look as data: its base model, body and face values, what it wears and its material values. Data is the text of a character file (`*.character.json`, as Character Studio saves it) and Base its base model's ID. Humanoid:ApplyDescription makes a character look like it. The one inside a Humanoid is what that character has applied; it's applied again when the world is loaded or replicated, so every device builds the character's meshes itself.
+A character's look as data: its base model, body and face values, what it wears and its material values. Data is the text of a character file (`*.character.json`, as Character Studio saves it) and Base its base model's ID. Avatar:ApplyDescription makes a character look like it. The one inside an Avatar is what that character has applied; it's applied again when the world is loaded or replicated, so every device builds the character's meshes itself.
 
 It also has every member of [Instance](Instance.md).
 
@@ -28,7 +28,7 @@ The ID of its base model in the project's character library, such as `axcenity/h
 AvatarLook.Data: string
 ```
 
-The description: the text of a character file (`*.character.json`), with the base model, parameter values, items worn and material values. Empty is the base model's default character. The methods read and write it, and setting it to a saved character's text loads that character. Changing the Data of the one inside a Humanoid changes that character by the next frame.
+The description: the text of a character file (`*.character.json`), with the base model, parameter values, items worn and material values. Empty is the base model's default character. The methods read and write it, and setting it to a saved character's text loads that character. Changing the Data of the one inside an Avatar changes that character by the next frame.
 
 ### Functions
 
