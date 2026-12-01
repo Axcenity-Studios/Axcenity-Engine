@@ -2874,7 +2874,7 @@ fn hello_menu_moves_focus_the_same_by_keys_and_controller_and_uses_what_is_focus
     game.nav(NavKey::Up);
     game.nav(NavKey::Up);
     assert_eq!(game.focused().as_deref(), Some("Play"));
-    assert!(!ring(&game.frame()), "TextButton:focus styles it");
+    assert!(!ring(&game.frame()), "Button:focus styles it");
 
     // Confirm on the name box types into it; Enter finishes and fires the
     // same FocusLost a click away does.
