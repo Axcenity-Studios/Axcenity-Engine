@@ -39,8 +39,8 @@ use crate::wire::{WireKind, WireMessage};
 use crate::{DEFAULT_PORT, DISCOVERY_PORT};
 use axcenity_relay::protocol::{display_code, normalize_code};
 use axcenity_shield::{
-    Action, Finding, Hosting, Identity, Moment, MovementAllowance, PlayerRef, Policy, SessionRef,
-    Shield, ShieldError, Transport,
+    Action, Finding, HIT_REFUSED, HitClaim, Hosting, Identity, Moment, MovementAllowance,
+    PlayerRef, Policy, SessionRef, Shield, ShieldError, Transport,
 };
 
 mod steam_lobby;
@@ -234,6 +234,12 @@ pub struct Network {
     follows: u64,
     /// Hosting: every flag so far.
     flag_count: u64,
+    /// Hosting: when each player was last flagged for a refused network
+    /// event, by reason: once a second at most, as for budgets.
+    event_flags: BTreeMap<(u32, &'static str), f64>,
+    /// Hosting: the policy's event schemas were checked against the
+    /// game's remotes (a typo in a name protects nothing).
+    events_checked: bool,
     /// Hosting: Axcenity Shield (ADR-0057): the game's security policy,
     /// the evidence of every flag, and when flags become a kick.
     shield: Shield,
@@ -323,6 +329,8 @@ impl Network {
             rejoins: 0,
             follows: 0,
             flag_count: 0,
+            event_flags: BTreeMap::new(),
+            events_checked: false,
             shield: Shield::default(),
             hosting_kind: Hosting::Listen,
         }
@@ -511,8 +519,48 @@ impl Network {
             ));
         }
         self.shield.set_policy(policy);
+        self.events_checked = false;
         if let Session::Hosting(host) = &mut self.session {
             host.set_budgets(self.shield.policy().network);
+        }
+    }
+
+    /// Warns, once a policy is in place, about event schemas that name no
+    /// NetworkEvent or NetworkFunction in the game: probably a typo, and
+    /// one that protects nothing.
+    fn check_event_names(&mut self, world: &World) {
+        if self.events_checked || !self.is_hosting() {
+            return;
+        }
+        self.events_checked = true;
+        if self.shield.policy().events.is_empty() {
+            return;
+        }
+        let remotes: BTreeSet<String> = world
+            .descendants(world.root())
+            .into_iter()
+            .filter(|&id| {
+                world.get(id).is_some_and(|i| {
+                    matches!(
+                        i.class(),
+                        ClassName::RemoteEvent | ClassName::RemoteFunction
+                    )
+                })
+            })
+            .filter_map(|id| world.full_name(id))
+            .collect();
+        let unknown: Vec<String> = self
+            .shield
+            .policy()
+            .events
+            .keys()
+            .filter(|path| !remotes.contains(*path))
+            .cloned()
+            .collect();
+        for path in unknown {
+            self.log.push(format!(
+                "warning: Shield's events name \"{path}\", which isn't a NetworkEvent or NetworkFunction in this game; its schema checks nothing."
+            ));
         }
     }
 
@@ -1522,6 +1570,7 @@ impl Network {
         let elapsed = Duration::from_secs_f64(seconds.max(0.0));
         self.seconds = seconds.max(0.0);
         self.clock += self.seconds;
+        self.check_event_names(world);
         self.try_rejoin(world, scripts);
         self.port_mapping_events();
         // Players whose RemoteFunction questions piled up last frame
@@ -1603,6 +1652,7 @@ impl Network {
     /// just joined, all of it), then the scripts' messages for them.
     /// Joined: the server gets the scripts' messages.
     pub fn send(&mut self, world: &World, scripts: &mut ScriptRuntime) {
+        self.record_targets(world);
         // Replays (Phase 81) note the world as this frame left it.
         let requests = scripts.take_replay_requests();
         self.replays
@@ -1946,6 +1996,7 @@ impl Network {
             SessionEvent::Left(id) => {
                 self.need_snapshot.remove(&id);
                 self.shield.forget_player(id);
+                self.event_flags.retain(|(who, _), _| *who != id);
                 self.streams.remove(id);
                 if let Some(player) = self.players.remove(&id) {
                     if self.is_hosting() {
@@ -2362,6 +2413,23 @@ impl Network {
                 log::info!("dropped a message from player {from} for no remote it can reach");
                 return;
             }
+            // The game's schema for this remote, and its cooldown (Shield
+            // Phase 2b).
+            let refused = match message.kind {
+                WireKind::Event | WireKind::Invoke { .. }
+                    if !self.shield.policy().events.is_empty() =>
+                {
+                    world.full_name(remote).and_then(|path| {
+                        let args = crate::shield_rules::args(world, &message.args, &reachable);
+                        self.shield.check_event(from, &path, &args, self.clock)
+                    })
+                }
+                _ => None,
+            };
+            if let Some(finding) = refused {
+                self.refuse_remote(world, scripts, from, message, finding);
+                return;
+            }
             let message = message.to_message(Side::Server, player, &reachable);
             scripts.receive_remote_messages(vec![message]);
         } else if scripts.is_client_only() {
@@ -2371,6 +2439,194 @@ impl Network {
             scripts.receive_remote_messages(vec![message]);
         }
     }
+}
+
+impl Network {
+    /// Hosting: where each player's character is as this frame sends it,
+    /// so hits on it can be judged as players' devices showed it (Shield
+    /// Phase 2b).
+    fn record_targets(&mut self, world: &World) {
+        if !self.is_hosting() {
+            return;
+        }
+        let mut roots = BTreeSet::new();
+        for &player in self.players.values() {
+            if let Some(character) = character_of(world, player)
+                && let Some(root) = crate::ownership::root_of(world, character)
+                && let Some(at) = position_of(world, root)
+            {
+                self.shield.record_position(root.to_bits(), self.clock, at);
+                roots.insert(root.to_bits());
+            }
+        }
+        // Characters that left or respawned, and other targets judged
+        // before: nothing to rewind to any more.
+        self.shield
+            .retain_targets(&|target| roots.contains(&target));
+    }
+
+    /// Judges a hit `shooter` (a Player) claims on `target` (a part) at
+    /// `hit`, within `max_range` of their character if given: against
+    /// where the target was as the shooter's device showed it (half the
+    /// round trip and the display delay ago) when it's a player's
+    /// character, else where it is, with room for how far it moves in
+    /// that time. False refuses it: the player is flagged (at most once a
+    /// second) and it's kept as Shield evidence (Phase 2b; Luau gets it in
+    /// Phase 8).
+    pub fn validate_hit(
+        &mut self,
+        world: &mut World,
+        scripts: &mut ScriptRuntime,
+        shooter: InstanceId,
+        target: InstanceId,
+        hit: Vector3,
+        max_range: Option<f64>,
+    ) -> Result<bool, ShieldError> {
+        let is_player = world
+            .get(shooter)
+            .is_some_and(|i| i.class() == ClassName::Player);
+        if !is_player {
+            return Err(ShieldError::InvalidHit(
+                "only a Player claims hits".to_owned(),
+            ));
+        }
+        let Some(target_at) = position_of(world, target) else {
+            return Err(ShieldError::InvalidHit(
+                "a hit's target is a part in the world".to_owned(),
+            ));
+        };
+        let hit = [f64::from(hit.x), f64::from(hit.y), f64::from(hit.z)];
+        let connection = self.connection_of(shooter);
+        // How far behind the server the shooter's device shows others.
+        let behind = match (&self.session, connection) {
+            (Session::Hosting(host), Some(from)) => {
+                host.stats_of(from).map_or(0.0, |stats| stats.rtt / 2.0) + crate::motion::DELAY
+            }
+            // The host's own player sees the server's world as it is.
+            _ => 0.0,
+        };
+        let shooter_at = character_of(world, shooter)
+            .and_then(|character| crate::ownership::root_of(world, character))
+            .and_then(|root| position_of(world, root))
+            .unwrap_or(hit);
+        // A player's character: its recorded history and its size.
+        let character = self
+            .players
+            .values()
+            .filter_map(|&player| character_of(world, player))
+            .find(|&character| character == target || world.is_descendant_of(target, character));
+        let (key, radius, seconds_ago) = match character
+            .and_then(|character| Some((character, crate::ownership::root_of(world, character)?)))
+        {
+            Some((character, root)) => (root.to_bits(), reach_of(world, character, root), behind),
+            None => {
+                // Anything else is judged where it is, with room for how
+                // far it moved meanwhile.
+                let speed = world
+                    .get(target)
+                    .and_then(|i| i.property("AssemblyLinearVelocity"))
+                    .and_then(Value::as_vector3)
+                    .map_or(0.0, |v| f64::from(v.x.hypot(v.y).hypot(v.z)));
+                let max_rewind = self.shield.policy().hits.max_rewind_seconds;
+                self.shield
+                    .record_position(target.to_bits(), self.clock, target_at);
+                (
+                    target.to_bits(),
+                    reach_of(world, target, target) + speed * behind.min(max_rewind),
+                    0.0,
+                )
+            }
+        };
+        let claim = HitClaim {
+            target: key,
+            target_radius: radius,
+            shooter: shooter_at,
+            hit,
+            seconds_ago,
+            max_range,
+        };
+        let Some(finding) = self.shield.check_hit(self.clock, &claim) else {
+            return Ok(true);
+        };
+        if let Some(from) = connection {
+            let last = self.event_flags.get(&(from, HIT_REFUSED)).copied();
+            if last.is_none_or(|at| self.clock - at >= 1.0) {
+                self.event_flags.insert((from, HIT_REFUSED), self.clock);
+                self.flag_with(world, scripts, from, finding, HIT_REFUSED);
+            }
+        }
+        Ok(false)
+    }
+
+    /// Drops a remote message the game's schema or cooldown refused: a
+    /// NetworkFunction call is answered with an error so the device's
+    /// `InvokeServer` doesn't wait forever, and the player is flagged at
+    /// most once a second for each reason.
+    fn refuse_remote(
+        &mut self,
+        world: &mut World,
+        scripts: &mut ScriptRuntime,
+        from: u32,
+        message: &WireMessage,
+        finding: Finding,
+    ) {
+        let reason = if finding.reason == axcenity_shield::EVENT_TOO_FAST {
+            axcenity_shield::EVENT_TOO_FAST
+        } else {
+            axcenity_shield::EVENT_REFUSED
+        };
+        if let WireKind::Invoke { call } = message.kind
+            && let Session::Hosting(host) = &mut self.session
+        {
+            let answer = WireMessage {
+                remote: message.remote,
+                player: message.player,
+                kind: WireKind::Reply {
+                    call,
+                    error: Some(format!(
+                        "the server refused this call: your device {reason}"
+                    )),
+                },
+                args: Vec::new(),
+            };
+            host.send_to(from, &Message::Remote { message: answer });
+        }
+        let last = self.event_flags.get(&(from, reason)).copied();
+        if last.is_some_and(|at| self.clock - at < 1.0) {
+            return;
+        }
+        self.event_flags.insert((from, reason), self.clock);
+        self.flag_with(world, scripts, from, finding, reason);
+    }
+}
+
+/// A part's position, as Shield takes it.
+fn position_of(world: &World, part: InstanceId) -> Option<[f64; 3]> {
+    let at = world.get(part)?.property("Position")?.as_vector3()?;
+    Some([f64::from(at.x), f64::from(at.y), f64::from(at.z)])
+}
+
+/// How far from `root` a hit on `model` (a character, or one part) may
+/// land: the furthest corner of its parts.
+pub(crate) fn reach_of(world: &World, model: InstanceId, root: InstanceId) -> f64 {
+    let Some(centre) = position_of(world, root) else {
+        return 0.0;
+    };
+    std::iter::once(model)
+        .chain(world.descendants(model))
+        .filter_map(|id| {
+            let part = world.get(id)?;
+            let at = part.property("Position")?.as_vector3()?;
+            let size = part.property("Size")?.as_vector3()?;
+            let half = 0.5 * f64::from(size.x.hypot(size.y).hypot(size.z));
+            let (dx, dy, dz) = (
+                f64::from(at.x) - centre[0],
+                f64::from(at.y) - centre[1],
+                f64::from(at.z) - centre[2],
+            );
+            Some(dx.hypot(dy).hypot(dz) + half)
+        })
+        .fold(0.0, f64::max)
 }
 
 /// `LevelService`'s levels as players are told them; `None` for a game

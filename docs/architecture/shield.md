@@ -19,6 +19,16 @@ An optional file at the project's root. Build Game packs it with the game (`proj
   "revision": 3,
   "network": { "budgets": { "remote": { "per_second": 480, "burst": 1200 } } },
   "movement": { "teleport_distance": 60, "owned_part_walls": true },
+  "hits": { "max_rewind_seconds": 0.5, "tolerance": 2 },
+  "events": {
+    "SharedStorage.Shop.Buy": {
+      "args": [
+        { "type": "string", "one_of": ["sword", "shield"] },
+        { "type": "number", "min": 1, "max": 99, "integer": true }
+      ],
+      "cooldown_seconds": 0.5
+    }
+  },
   "enforcement": { "kick_after_flags": 5, "flag_window_seconds": 60 },
   "evidence": { "keep_events": 1000, "retention_days": 14 },
   "rules": { "game.dash": { "enabled": false } }
@@ -39,6 +49,8 @@ An optional file at the project's root. Build Game packs it with the game (`proj
   - `owned_part_speed`: how fast a part a device owns may go, in units a second. Standard 400.
   - `owned_part_walls`: whether an owned part's path may not go through anchored parts and Terrain, as a character's may not. Off in Basic, Standard and Custom (the engine didn't check it before Shield), on in Enhanced and Strict.
   - `strikes` (1 to 10,000; Standard 40) and `strikes_back_per_second` (Standard 4): refused moves before the player is flagged, and how fast they're forgiven.
+- `hits` (Phase 2b): `max_rewind_seconds` (more than 0, at most 2; default 0.5) and `tolerance` (0 to 100 units; default 2). See "Hits" below.
+- `events` (Phase 2b): a schema for a NetworkEvent or NetworkFunction, by its full name as `GetFullName` gives it (`SharedStorage.Shop.Buy`, not the old `ReplicatedStorage` alias). See "Network events" below.
 - `enforcement`: `kick_after_flags` (0 never kicks) and `flag_window_seconds` (more than 0, at most a day).
 - `evidence`: `keep_events` (1 to 1,000,000 kept in memory) and `retention_days` (at most 3650).
 - `requirements`: `secure_connections`, `verified_identity`, `server_moved_characters`.
@@ -78,6 +90,42 @@ A game with a jetpack, a dash or a ghost power lets one player do more for a whi
 
 Each movement flag's event says what was seen: `observed` is the distance in one update against `teleport_distance`, the distance or rise against what was left of the character's allowance, or the height against a jump's arc. `context` has the path's `from` and `to`, the owned `part`, or the claimed `seat`.
 
+## Network events (Phase 2b)
+
+The engine already limits a message's size, depth and rate (MP3). A schema also checks what it means. This closes the audit's gap 5: "BuyItem(price)" or "Damage(target, 9999)" from a modified client.
+
+- `args` lists each argument in order. More arguments than listed are refused.
+- Each argument has a `type`:
+  - `any`
+  - `boolean`
+  - `number`, with `min`, `max` and `integer`
+  - `string`, with `max_length` in bytes and `one_of`
+  - `vector3`, with `max_length` (1.01 for a direction)
+  - `instance`, with `class` (exactly). An Instance the player can't reach arrives as nil.
+  - `table`, with `max_entries`
+  - `enumitem`, with `enum`
+- `optional: true` lets an argument be nil or left out.
+- `cooldown_seconds`: no more than one fire per cooldown on average. Two may arrive together, since the network sometimes holds one up.
+- A typo in a schema is an error that names the event.
+- A schema that names no NetworkEvent or NetworkFunction in the game is logged as a warning when hosting starts, because it checks nothing.
+- What happens to a refused message:
+  - It never reaches Scripts.
+  - A refused NetworkFunction call is answered with an error ("the server refused this call: …"), so the device's `InvokeServer` doesn't wait forever.
+  - The player is flagged at most once a second for each reason, as with budgets. The reasons are "sent a network event the game doesn't accept" (`net.event.schema`) and "fired a network event faster than the game allows" (`net.event.cooldown`). The event's `context` names the `event` and gives the `detail` ("argument 2 must be a number from 1 to 99, not 250").
+- Events with no schema are accepted as before.
+- Server-to-client messages and replies aren't checked.
+
+## Hits (Phase 2b)
+
+`Network::validate_hit(world, scripts, shooter, target, hit, max_range)` (Rust now; `ShieldService:ValidateHit` in Phase 8) judges a hit a player's device claims:
+
+- A player's device draws other characters where they were a moment ago: half the round trip, plus `motion::DELAY`. Each hosting frame records where every player's character root is (`Shield::record_position`). A hit on a player's character is judged against where it was that long ago, but never further back than `max_rewind_seconds`, so a device can't claim lag it doesn't have.
+- The hit may be as far from that position as the character's furthest part corner plus `tolerance`.
+- Any other target is judged where it is, with room for how far it moves in that time.
+- With `max_range`, the hit must be within that distance of the shooter's character.
+- A refused hit returns false. The player is flagged at most once a second ("claimed a hit where its target wasn't", `net.hit.position` or `net.hit.range`). The evidence has the distance against what was allowed, the target, the hit and how far it was rewound.
+- Not judged yet: line of sight, and hits on parts a player's device owns.
+
 ## Rules
 
 `Shield::register(Box<dyn Rule>)` adds a check for claims of one category. Names are lowercase dotted words of at most 64 characters (`game.dash`), each with a version of 1 or more. A name can be registered once. `Shield::check(at, player, claim)` runs every enabled rule of the claim's category, in the order they were registered:
@@ -96,4 +144,6 @@ A finding above `Info` counts against its player. Shield's own notes about rules
 
 - `cargo test -p axcenity-shield`: policy files, invalid policies, profiles (`standard_profile_is_todays_behaviour` pins every Standard number), events and their JSON, evidence, rules, enforcement, telemetry and start-up.
 - `net`: `shield_rules` (every flag reason has its own rule), `shield_movement_tests` (Phase 2a: the policy's teleport distance, tolerance and owned-part speed decide; a jetpack, an expected teleport and a ghost exception let a character through and run out; owned parts kept out of walls by policy; evidence with what was seen), `movement` (strikes from the policy) and `multiplayer_tests` (a game's policy changes the remote budget and when flags kick; every flag is evidence; an unenforced requirement is logged).
+- `net`: `multiplayer_tests` (Phase 2b: a schema drops wrong arguments and flags once a second, a cooldown holds a stream to its pace, a refused NetworkFunction call errors on the device, a schema naming no event is a warning) and `shield_hit_tests` (a hit where the device showed a walking target is accepted, but only with the rewind; a hit beside it or out of reach is refused, flagged and kept).
+- `cargo test -p axcenity-shield` also covers `event_tests` (schemas, cooldowns, typos) and `hit_tests` (history, rewind limit, range, settings).
 - `crates/server/tests/shield.rs` runs the real server with a policy and with a damaged one. `tests/operations.rs` kicks `axcenity-bots --cheat teleport` as well as MP3b's cheats.
