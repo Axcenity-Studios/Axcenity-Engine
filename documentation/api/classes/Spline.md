@@ -8,7 +8,7 @@ description: "A curve through its SplinePoint children, in order (and back to th
 Instance.new("Spline")
 ```
 
-A curve through its SplinePoint children, in order (and back to the first when Closed), for SplineFollowers to move parts along, NavigationAgents to patrol and the Sequencer's camera to ride. Measure it with Length, GetPositionAt, GetCFrameAt and GetClosestDistance. Drawn in the editor, never in the game: click it with Select to edit its points.
+A curve through its SplinePoint children, in order (and back to the first when Closed), for SplineFollowers to move parts along, NavigationAgents to patrol and the Sequencer's camera to ride. Measure it with Length, GetPositionAt, GetTransformAt and GetClosestDistance. Drawn in the editor, never in the game: click it with Select to edit its points.
 
 It also has every member of [Instance](Instance.md).
 
@@ -49,10 +49,10 @@ for t = 0, 1, 0.01 do
 end
 ```
 
-#### GetCFrameAt
+#### GetTransformAt
 
 ```luau
-Spline:GetCFrameAt(distance: number): CFrame
+Spline:GetTransformAt(distance: number): Transform
 ```
 
 Where the curve is `distance` units along it, facing the way it goes (upright, never rolled). A distance past an end is wrapped round a Closed spline and held at the end of an open one. Errors if it has no SplinePoint.
@@ -63,5 +63,5 @@ Where the curve is `distance` units along it, facing the way it goes (upright, n
 Spline:GetClosestDistance(position: Vector3): number
 ```
 
-How far along the curve its point nearest `position` is, in units: pass it to GetCFrameAt. Errors if it has no SplinePoint.
+How far along the curve its point nearest `position` is, in units: pass it to GetTransformAt. Errors if it has no SplinePoint.
 
