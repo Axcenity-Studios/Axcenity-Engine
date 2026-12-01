@@ -133,9 +133,14 @@ Filled in from the PRs' runs.
 
 | Change | Scene | Off | On | Notes |
 |---|---|---|---|---|
-| BLAS compaction | — | — | — | Pending PC run |
+| BLAS compaction | Desert Homestead, RT all, card memory peak (MB) | 4,633 / 4,628 | 4,636 / 4,633 | 1,512 of 1,512 mesh BLASes compacted; process memory 3,609/3,608 → 3,614/3,611 MB; FPS 106.9/106.3 → 106.2/106.1; AS pass 0.45 ms both. No saving, see below |
 | Vertex cache order | Repository models (cloud, ACMR) | 1.393 | 0.729 | 129,170 triangles |
-| Vertex cache order | — | — | — | Pending PC run |
+| Vertex cache order | Desert Homestead, Ultra (FPS) | 131.0 / 131.7 | 132.0 / 132.9 | +0.9%; 1% low 113.0/113.3 → 113.6/114.3; GPU median 7.55/7.52 → 7.50/7.45 ms, all in the scene pass (4.15/4.14 → 4.10/4.08 ms); prepass, shadows and draw counts unchanged |
+| Vertex cache order | Desert Homestead, RT all (FPS) | 106.6 / 106.5 | 106.9 / 106.9 | +0.3%; 1% low 93.1/93.3 → 94.5/94.0; scene pass 3.47 → 3.43 ms |
+
+All on Paul's PC (RX 9070 XT, Fedora, Vulkan/RADV), 2560×1440, pinned, two runs each, 2026-12-01.
+
+**Why compaction saved no memory.** Each figure is the peak over the measured frames, and every BLAS is built (uncompacted) before any is compacted, so the peak can't fall. Beyond that, wgpu sub-allocates resources from big blocks of driver memory (gpu-allocator) and gives a block back only once it is wholly free; an uncompacted BLAS freed in the middle of a block leaves space later resources reuse, but the card's memory use doesn't drop. Still group BLASes, likely most of Desert Homestead's traced triangles, aren't compacted at all. `--bench` now prints what the allocator holds by name, allocated against reserved, to measure how much compaction actually frees and how big group BLASes are; that decides whether to compact groups too and to hold new builds back while uncompacted ones wait, which would lower the peak.
 
 ## Sources
 
