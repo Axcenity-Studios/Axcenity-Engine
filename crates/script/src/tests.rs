@@ -260,16 +260,16 @@ fn a_script_creates_and_updates_ui_instances_with_udim2() {
     let output = output_of(
         &mut world,
         r#"
-        local gui = Instance.new("ScreenGui")
+        local gui = Instance.new("Screen")
         gui.Name = "Hud"
         gui.Parent = world
 
-        local frame = Instance.new("Frame")
+        local frame = Instance.new("Panel")
         frame.Position = Span2.new(0.5, 12, 0.25, -4)
         frame.Size = Span2.fromScale(0.5, 0.75)
         frame.Parent = gui
 
-        local label = Instance.new("TextLabel")
+        local label = Instance.new("Label")
         label.Text = "Ready"
         label.Parent = frame
         print(frame.Position.X.Scale, frame.Position.X.Offset, frame.Size.Y.Scale)
@@ -278,12 +278,12 @@ fn a_script_creates_and_updates_ui_instances_with_udim2() {
     assert_eq!(output, ["0.5\t12\t0.75"]);
 
     let gui = world.find_first_child(world.workspace(), "Hud").unwrap();
-    let frame = world.find_first_child(gui, "Frame").unwrap();
+    let frame = world.find_first_child(gui, "Panel").unwrap();
     assert_eq!(
         property(&world, frame, "Position"),
         Value::UDim2(axcenity_core::UDim2::new(0.5, 12.0, 0.25, -4.0))
     );
-    let label = world.find_first_child(frame, "TextLabel").unwrap();
+    let label = world.find_first_child(frame, "Label").unwrap();
     assert_eq!(
         property(&world, label, "Text"),
         Value::String("Ready".to_owned())
@@ -296,9 +296,9 @@ fn a_script_reads_and_sets_a_scrolling_frames_canvas_position() {
     let output = output_of(
         &mut world,
         r#"
-        local gui = Instance.new("ScreenGui")
+        local gui = Instance.new("Screen")
         gui.Parent = world
-        local list = Instance.new("ScrollingFrame")
+        local list = Instance.new("ScrollPanel")
         list.Name = "List"
         list.Parent = gui
         print(list.CanvasPosition)
@@ -332,14 +332,14 @@ fn a_script_turns_a_frame_fades_its_text_and_keeps_a_gui_in_the_safe_area() {
     let output = output_of(
         &mut world,
         r#"
-        local gui = Instance.new("ScreenGui")
+        local gui = Instance.new("Screen")
         gui.Parent = world
         print(gui.ScreenInsets)
         gui.ScreenInsets = "DeviceSafeInsets"
-        local panel = Instance.new("Frame")
+        local panel = Instance.new("Panel")
         panel.Name = "Panel"
         panel.Parent = gui
-        local title = Instance.new("TextLabel")
+        local title = Instance.new("Label")
         title.Name = "Title"
         title.Parent = panel
         print(panel.Rotation, title.TextTransparency)
