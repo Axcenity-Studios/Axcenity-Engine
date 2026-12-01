@@ -86,7 +86,7 @@ ShowUninstDetails hide
 !define MUI_FINISHPAGE_SHOWREADME_TEXT "Add a shortcut to the desktop"
 !define MUI_FINISHPAGE_SHOWREADME_FUNCTION DesktopShortcut
 !define MUI_FINISHPAGE_LINK "Documentation and source on GitHub"
-!define MUI_FINISHPAGE_LINK_LOCATION "https://github.com/MrBearson321/Axcenity-Engine"
+!define MUI_FINISHPAGE_LINK_LOCATION "https://github.com/Axcenity-Studios/Axcenity-Engine"
 !define MUI_FINISHPAGE_NOREBOOTSUPPORT
 
 !define MUI_UNWELCOMEPAGE_TITLE "Remove ${PRODUCT}"
@@ -170,8 +170,8 @@ Section "${PRODUCT}" SecEditor
   WriteRegStr HKCU "${UNINSTALL_KEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
   WriteRegStr HKCU "${UNINSTALL_KEY}" "QuietUninstallString" '"$INSTDIR\Uninstall.exe" /S'
   WriteRegStr HKCU "${UNINSTALL_KEY}" "InstallLocation" "$INSTDIR"
-  WriteRegStr HKCU "${UNINSTALL_KEY}" "URLInfoAbout" "https://github.com/MrBearson321/Axcenity-Engine"
-  WriteRegStr HKCU "${UNINSTALL_KEY}" "HelpLink" "https://github.com/MrBearson321/Axcenity-Engine"
+  WriteRegStr HKCU "${UNINSTALL_KEY}" "URLInfoAbout" "https://github.com/Axcenity-Studios/Axcenity-Engine"
+  WriteRegStr HKCU "${UNINSTALL_KEY}" "HelpLink" "https://github.com/Axcenity-Studios/Axcenity-Engine"
   WriteRegDWORD HKCU "${UNINSTALL_KEY}" "NoModify" 1
   WriteRegDWORD HKCU "${UNINSTALL_KEY}" "NoRepair" 1
   ${GetSize} "$INSTDIR" "/S=0K" $0 $1 $2
