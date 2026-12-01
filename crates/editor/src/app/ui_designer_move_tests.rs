@@ -71,7 +71,7 @@ fn moving_an_element_into_a_frame_keeps_it_where_it_is_on_screen() {
     assert_eq!(
         app.world.get(title).unwrap().parent(),
         Some(card),
-        "dropped on the Frame's row, it's inside the Frame"
+        "dropped on the Panel's row, it's inside the Panel"
     );
     assert!(
         near(rect_on_artboard(&app, gui, title), before),
@@ -83,7 +83,7 @@ fn moving_an_element_into_a_frame_keeps_it_where_it_is_on_screen() {
     assert_eq!(
         (position.x.offset, position.y.offset),
         (400.0, 200.0),
-        "its Position is from the Frame's corner now"
+        "its Position is from the Panel's corner now"
     );
     assert_eq!(app.history.undo_label(), Some("Move Title into Card"));
 
@@ -107,7 +107,7 @@ fn a_drop_on_an_element_that_isnt_a_frame_goes_into_its_frame_and_a_frame_cant_g
     assert_eq!(
         crate::ui_designer::hierarchy_drop_target(world, gui, &[card], title),
         None,
-        "Title is in the ScreenGui, where Card is already"
+        "Title is in the Screen, where Card is already"
     );
     assert_eq!(
         crate::ui_designer::hierarchy_drop_target(world, gui, &[title], card),
@@ -129,12 +129,12 @@ fn a_drop_on_an_element_that_isnt_a_frame_goes_into_its_frame_and_a_frame_cant_g
     assert_eq!(
         crate::ui_designer::hierarchy_drop_target(&app.world, gui, &[button], title),
         Some(card),
-        "dropped on Title, the button goes into Title's Frame"
+        "dropped on Title, the button goes into Title's Panel"
     );
     assert_eq!(
         crate::ui_designer::hierarchy_drop_target(&app.world, gui, &[card], title),
         None,
-        "a Frame can't go into itself through its child's row"
+        "a Panel can't go into itself through its child's row"
     );
     // Moving the Frame and its child together moves the Frame; the child
     // goes along inside it.
