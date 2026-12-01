@@ -33,7 +33,7 @@ The CSS identifier used to style this UI Instance.
 #### Position
 
 ```luau
-ProgressBar.Position: UDim2
+ProgressBar.Position: Span2
 ```
 
 The top-left position relative to the parent, in scale and pixel offsets.
@@ -41,7 +41,7 @@ The top-left position relative to the parent, in scale and pixel offsets.
 #### Size
 
 ```luau
-ProgressBar.Size: UDim2
+ProgressBar.Size: Span2
 ```
 
 The size relative to the parent, in scale and pixel offsets.
@@ -49,7 +49,7 @@ The size relative to the parent, in scale and pixel offsets.
 #### BackgroundColor3
 
 ```luau
-ProgressBar.BackgroundColor3: Color3
+ProgressBar.BackgroundColor3: Color
 ```
 
 The background color behind its parts.
