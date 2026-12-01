@@ -739,6 +739,9 @@ fn apply_audio(
     for err in update.errors {
         log::error!("audio: {err}");
     }
+    for warning in update.warnings {
+        log::warn!("audio: {warning}");
+    }
     if !update.ended.is_empty() {
         scripts.fire_sounds_ended(world, &update.ended);
         print_output(scripts);
