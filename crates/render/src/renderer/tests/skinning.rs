@@ -4,7 +4,7 @@
 use super::*;
 use crate::Skin;
 
-/// A unit square facing +Z, 30 studs to the right of where it's drawn
+/// A unit square facing +Z, 30 units to the right of where it's drawn
 /// until its skin moves it: every corner is weighted to one joint.
 pub(super) struct SkinnedSquare {
     joints: [[u16; 4]; 4],
@@ -145,9 +145,9 @@ fn a_skins_box_holds_each_corner_wherever_its_joints_move_it() {
     );
 }
 
-/// A unit square facing +Z, 30 studs to the right of where it's drawn,
+/// A unit square facing +Z, 30 units to the right of where it's drawn,
 /// with no joints and one blend shape (target 1) moving every corner 30
-/// studs left, back into view.
+/// units left, back into view.
 struct MorphedSquare;
 
 const MORPHED_CORNERS: [u32; 4] = [0, 1, 2, 3];
@@ -249,9 +249,9 @@ fn a_skins_joints_go_to_the_gpu_without_its_shape_weights() {
     assert_eq!(raw.len(), 3);
 }
 
-/// A unit square facing +Z, 30 studs to the right of where it's drawn,
+/// A unit square facing +Z, 30 units to the right of where it's drawn,
 /// every corner weighted to joint 0, with one blend shape (target 0) moving
-/// every corner 30 studs left: with weight 1 on it and its joint still, it
+/// every corner 30 units left: with weight 1 on it and its joint still, it
 /// is drawn where the item is (CO8: the shapes, then the joints).
 pub(super) struct MorphedSkinnedSquare;
 

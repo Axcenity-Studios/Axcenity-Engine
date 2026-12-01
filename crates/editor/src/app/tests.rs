@@ -1598,7 +1598,7 @@ fn looking_at_the_sky_a_new_part_goes_ahead_and_stays_in_view() {
     let distance = (at - eye).length();
     assert!(
         (4.0..=crate::spawning::REACH).contains(&distance),
-        "{distance} studs away: {at}"
+        "{distance} units away: {at}"
     );
     assert!(at.z < eye.z, "in front of the camera: {at}");
 }
@@ -2201,7 +2201,7 @@ fn a_first_person_camera_stays_at_the_eyes_during_play_and_stop_restores_the_fly
             .and_then(Value::as_vector3)
             .unwrap();
         let eyes = app.play.as_ref().unwrap().character_camera().unwrap();
-        // The 5-stud body's feet are 2.5 below its middle; the eyes are 4.5 above them.
+        // The 5-unit body's feet are 2.5 below its middle; the eyes are 4.5 above them.
         let expected = Vector3::new(at.x, at.y - 2.5 + 4.5, at.z);
         for (got, want) in [
             (eyes.position.x, expected.x),

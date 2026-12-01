@@ -32,15 +32,15 @@ Every `Finding` has a `Basis`. **Measured** findings come from a measurement on 
 | Meshes over their memory budget | Measured | `mesh_bytes` > mesh budget | Medium | None |
 | A script held up a frame | Measured | a work row's `longest` ≥ 8 ms (`HITCH_MS`) | High ≥ 33 ms | None |
 | Scripts that take the most time | Measured | a work row ≥ 25% of the scripts' time and ≥ 50 ms | Low | None |
-| Unanchored parts that never moved | Measured | a Play test ≥ 5 s (`MIN_SECONDS`) and watched assemblies that stayed within 0.05 studs and 1° | Medium ≥ 500 parts | Anchor them |
+| Unanchored parts that never moved | Measured | a Play test ≥ 5 s (`MIN_SECONDS`) and watched assemblies that stayed within 0.05 units and 1° | Medium ≥ 500 parts | Anchor them |
 | Detailed meshes without simpler copies | Rule of thumb | a used model's `LodWarning::Missing` triangles, or `HeavyAtDistance`, ≥ 10,000 (`LOD_TRIANGLES`); 8 models at most | High at 1 M triangles placed | None |
-| Many lamps cast shadows | Rule of thumb | more than 8 enabled lamps with `Shadows` (`SHADOW_LAMPS`) | High > 24 | Shadows off on lamps with `Range` ≤ 8 studs (`SHORT_REACH`) |
+| Many lamps cast shadows | Rule of thumb | more than 8 enabled lamps with `Shadows` (`SHADOW_LAMPS`) | High > 24 | Shadows off on lamps with `Range` ≤ 8 units (`SHORT_REACH`) |
 | A big world without streaming | Rule of thumb | `StreamingEnabled` off and > 20,000 BaseParts in the Workspace (`STREAMING_PARTS`) | Medium | None (clients' scripts would need `WaitForChild`) |
 | A Model that streams all at once | Rule of thumb | streaming on and a `Partition` unit over `LARGE_UNIT` members | Medium | None |
 
 ## The Play watcher
 
-`PlayWatch::start` takes the game's unanchored BaseParts in the Workspace, groups them into assemblies with `physics::assembly`, and leaves out what something could move later without this test showing it: characters (a Model with a Humanoid or a character controller), Tools, seats, parts out of the world, parts with a script, mover, joint, ProximityPrompt or ClickDetector inside, parts a joint or mover holds through an Attachment, parts of a weld that can break or is off, and assemblies welded to a part that isn't watched. Each frame it looks at a sixtieth of the parts (each about once a second), skipping a part whose `Instance::motion_revision` hasn't changed; `finish` looks at all of them once more. A part 0.05 studs or 1° from where it started has moved; a destroyed one counts as moved.
+`PlayWatch::start` takes the game's unanchored BaseParts in the Workspace, groups them into assemblies with `physics::assembly`, and leaves out what something could move later without this test showing it: characters (a Model with a Humanoid or a character controller), Tools, seats, parts out of the world, parts with a script, mover, joint, ProximityPrompt or ClickDetector inside, parts a joint or mover holds through an Attachment, parts of a weld that can break or is off, and assemblies welded to a part that isn't watched. Each frame it looks at a sixtieth of the parts (each about once a second), skipping a part whose `Instance::motion_revision` hasn't changed; `finish` looks at all of them once more. A part 0.05 units or 1° from where it started has moved; a destroyed one counts as moved.
 
 ## Fixes
 

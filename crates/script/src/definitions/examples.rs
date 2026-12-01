@@ -359,7 +359,7 @@ ball.AssemblyLinearVelocity = cannon.CFrame.LookVector * 100"#,
     (
         "CFrame.ToWorldSpace",
         r#"local car = workspace.Car
--- A point 2 studs above and 5 behind the car, wherever it faces.
+-- A point 2 units above and 5 behind the car, wherever it faces.
 local behind = car.CFrame:ToWorldSpace(CFrame.new(0, 2, 5))
 workspace.Camera.CFrame = behind"#,
     ),
@@ -591,7 +591,7 @@ end)"#,
         "Model.GetPivot",
         r#"local house = workspace.House
 local where = house:GetPivot()
-house:PivotTo(where * CFrame.new(0, 0, -10)) -- move it 10 studs forward"#,
+house:PivotTo(where * CFrame.new(0, 0, -10)) -- move it 10 units forward"#,
     ),
     (
         "Humanoid.Died",

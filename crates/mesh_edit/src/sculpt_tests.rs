@@ -12,7 +12,7 @@ use crate::paint::BrushFalloff;
 use crate::sculpt::{Sculpt, SculptDab, SculptTool, subdivide, voxel_remesh};
 use crate::{PrimitiveSettings, PrimitiveShape, check_manifold};
 
-/// A UV sphere 2 studs wide, remeshed into even quads.
+/// A UV sphere 2 units wide, remeshed into even quads.
 fn remeshed_sphere() -> EditMesh {
     let sphere = PrimitiveSettings::of(PrimitiveShape::UvSphere).build();
     voxel_remesh(&sphere, 0.06).expect("a sphere remeshes")
@@ -129,7 +129,7 @@ fn on_surface(sculpt: &Sculpt, toward: Vec3) -> Option<(Vec3, Vec3)> {
 }
 
 /// A stroke from `from` to `to` (directions from the middle), a dab every
-/// 0.02 studs. Grab and Snake Hook drag along the line from where they
+/// 0.02 units. Grab and Snake Hook drag along the line from where they
 /// first touch; the others follow the surface. True if a dab changed it.
 fn stroke(sculpt: &mut Sculpt, settings: Stroke, from: Vec3, to: Vec3) -> bool {
     sculpt.begin_stroke();

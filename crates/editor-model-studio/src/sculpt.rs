@@ -45,7 +45,7 @@ const MASKED: [f32; 3] = [0.22, 0.22, 0.25];
 /// Sculpt mode's state.
 pub struct SculptState {
     pub brush: SculptBrush,
-    /// Voxel Remesh's voxel size, in studs.
+    /// Voxel Remesh's voxel size, in units.
     pub voxel_size: f32,
     /// The Mesh Filter picked, and how much it does (R15.1).
     pub filter: MeshFilter,
@@ -673,7 +673,7 @@ impl ModelStudio {
                     egui::DragValue::new(&mut self.sculpt.voxel_size)
                         .speed(0.002)
                         .range(0.001..=100.0)
-                        .suffix(" studs"),
+                        .suffix(" units"),
                 );
                 ui.end_row();
             });

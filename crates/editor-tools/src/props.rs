@@ -32,7 +32,7 @@ pub const PROPS: [Prop; 2] = [
     Prop {
         name: "Crate",
         icon: icons::PACKAGE,
-        hover: "A 3 stud wooden crate.",
+        hover: "A 3 unit wooden crate.",
         prefab: CRATE,
     },
 ];

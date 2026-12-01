@@ -54,7 +54,7 @@ The same turn at the origin.
 CFrame.LookVector: Vector3
 ```
 
-The way its front faces (its -Z), one stud long.
+The way its front faces (its -Z), one unit long.
 
 ```lua
 local cannon = workspace.Cannon
@@ -69,7 +69,7 @@ ball.AssemblyLinearVelocity = cannon.CFrame.LookVector * 100
 CFrame.RightVector: Vector3
 ```
 
-Its right side (its +X), one stud long.
+Its right side (its +X), one unit long.
 
 #### UpVector
 
@@ -77,7 +77,7 @@ Its right side (its +X), one stud long.
 CFrame.UpVector: Vector3
 ```
 
-Its top (its +Y), one stud long.
+Its top (its +Y), one unit long.
 
 #### identity
 
@@ -115,7 +115,7 @@ CFrame:ToWorldSpace(other: CFrame): CFrame
 
 ```lua
 local car = workspace.Car
--- A point 2 studs above and 5 behind the car, wherever it faces.
+-- A point 2 units above and 5 behind the car, wherever it faces.
 local behind = car.CFrame:ToWorldSpace(CFrame.new(0, 2, 5))
 workspace.Camera.CFrame = behind
 ```

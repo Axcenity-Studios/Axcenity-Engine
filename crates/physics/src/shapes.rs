@@ -724,7 +724,7 @@ fn own_convex_mesh(model: &Model, half: Vec3) -> Option<ColliderBuilder> {
     ColliderBuilder::convex_mesh(points, &triangles)
 }
 
-/// A Terrain's heights as a heightfield `size` studs across, centered on
+/// A Terrain's heights as a heightfield `size` units across, centered on
 /// its position in X and Z, rising from it in Y. parry wants the heights
 /// with a row per Z sample, stored column by column (X), and splits each
 /// cell from (x, z+1) to (x+1, z), as the drawn chunks do.

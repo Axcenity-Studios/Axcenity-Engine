@@ -27,7 +27,7 @@ use crate::draw_list::{DrawList, TextureSource};
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
 struct SpriteRaw {
-    /// The center, and the size in studs.
+    /// The center, and the size in units.
     center_size: [f32; 4],
     /// Linear color times brightness and opacity, and the opacity.
     color: [f32; 4],

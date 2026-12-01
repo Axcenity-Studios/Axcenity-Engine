@@ -60,14 +60,14 @@ fn the_same_seed_gives_the_same_building_and_another_changes_its_windows() {
     assert!(!a.is_empty());
     assert_eq!(a, b);
     assert_ne!(a, c);
-    // The default: 24 by 16 on a 1-stud foundation, 2 floors, a gable roof.
+    // The default: 24 by 16 on a 1-unit foundation, 2 floors, a gable roof.
     assert_eq!(count(&a, "Foundation"), 1);
     assert_eq!(count(&a, "Floor"), 2);
     assert_eq!(count(&a, "Corner"), 8);
     assert_eq!(count(&a, "Roof"), 2);
     // One doorway (sill-less: lintel and two piers).
     assert_eq!(count(&a, "Door"), 3);
-    // Every bay is a wall, a window or the door: 22 studs of front and
+    // Every bay is a wall, a window or the door: 22 units of front and
     // back make 3 bays each, 14 of the sides 2 each: 10 a floor.
     let windows = a.iter().filter(|p| p.0 == "Glass").count();
     let walls = count(&a, "Wall");
@@ -105,7 +105,7 @@ fn floors_stack_on_the_foundation_under_the_roof() {
             "{floors:?}"
         );
     }
-    // The gable's two wedges sit on top, the ridge 6 studs up.
+    // The gable's two wedges sit on top, the ridge 6 units up.
     let roof: Vec<_> = made.iter().filter(|p| p.0 == "Roof").collect();
     assert!(roof.iter().all(|p| p.3.contains("Wedge")));
     assert!(
@@ -161,7 +161,7 @@ fn inside_a_spline_its_points_are_the_corners_and_any_shape_gets_a_flat_roof() {
     let mut world = World::new();
     let spline = world.create(ClassName::Spline).unwrap();
     world.set_parent(spline, Some(world.workspace())).unwrap();
-    // An L, 300 square studs, its lowest point at 2.
+    // An L, 300 square units, its lowest point at 2.
     for (x, y, z) in [
         (0.0, 2.0, 0.0),
         (20.0, 3.0, 0.0),

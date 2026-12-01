@@ -48,7 +48,7 @@ fn look_at_points_the_look_vector_at_the_target_and_orientation_reads_back_as_se
     let workspace = world.workspace();
     let from = Vector3::new(1.0, 2.0, 3.0);
     let block = part(&mut world, "Block", workspace, from);
-    // Ten studs along the way a part turned to (30, 60, 0) faces.
+    // Ten units along the way a part turned to (30, 60, 0) faces.
     let look = rotation_from_orientation(Vector3::new(30.0, 60.0, 0.0)) * glam::Vec3::NEG_Z;
     let target_at = from_vec3(glam::Vec3::new(from.x, from.y, from.z) + look * 10.0);
     part(&mut world, "Target", workspace, target_at);

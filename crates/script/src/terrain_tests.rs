@@ -24,8 +24,8 @@ fn run(runtime: &mut ScriptRuntime, world: &mut World, source: &str) -> Vec<Stri
         .collect()
 }
 
-/// A 64 × 64 stud Terrain named Ground in the Workspace, 9 × 9 samples (8
-/// studs apart), its bottom at Y 0 and its height range 100 studs: a slope
+/// A 64 × 64 unit Terrain named Ground in the Workspace, 9 × 9 samples (8
+/// units apart), its bottom at Y 0 and its height range 100 units: a slope
 /// rising along +X from height 0.1 (Y 10) at its west edge to 0.5 (Y 50)
 /// at its east edge.
 fn ground(world: &mut World) -> InstanceId {
@@ -72,7 +72,7 @@ fn a_script_reads_the_grounds_height_normal_and_slope() {
         print(f(ground:GetHeightAt(Vector3.new(0, 500, 0))), f(ground:GetHeightAt(Vector3.new(-16, 0, 5))))
         local n = ground:GetNormalAt(Vector3.new(0, 0, 0))
         print(f(n.X), f(n.Y), f(n.Z + 0))
-        -- 40 studs up over 64 across: about 32 degrees.
+        -- 40 units up over 64 across: about 32 degrees.
         print(f(ground:GetSlopeAt(Vector3.new(0, 0, 0))))
         -- Off the terrain there's no ground.
         print(ground:GetHeightAt(Vector3.new(100, 0, 0)), ground:GetNormalAt(Vector3.new(0, 0, -40)))
@@ -202,7 +202,7 @@ fn a_script_raises_lowers_flattens_and_smooths_the_ground() {
         local ground = workspace.Ground
         local middle = Vector3.new(0, 0, 0)
         local function h() return string.format("%.2f", ground:GetHeightAt(middle)) end
-        -- The middle of the brush moves by as many studs as asked.
+        -- The middle of the brush moves by as many units as asked.
         ground:Raise(middle, 16, 5)
         print(h())
         ground:Lower(middle, 16, 2)
@@ -227,10 +227,10 @@ fn a_script_raises_lowers_flattens_and_smooths_the_ground() {
     assert_eq!(printed[..5], ["35.00", "33.00", "30.00", "40.00", "12.00"]);
     assert_eq!(printed[5], "true");
     assert!(
-        printed[6].contains("radius in studs greater than 0"),
+        printed[6].contains("radius in units greater than 0"),
         "{printed:?}"
     );
-    assert!(printed[7].contains("how many studs"), "{printed:?}");
+    assert!(printed[7].contains("how many units"), "{printed:?}");
     // Every chunk the edits touched is noted once for the host to send,
     // and kept for players who join later.
     assert_eq!(runtime.take_terrain_edits().len(), 1);

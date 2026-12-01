@@ -372,7 +372,7 @@ mod tests {
         let path = bake_of(&app.world, volume);
         assert_eq!(path, "assets/probes/LightProbeBox.lightprobes.json");
         let first = axcenity_assets::read_light_probes(&folder, &path).unwrap();
-        // 16 × 10 × 16 studs, a probe about every 4.
+        // 16 × 10 × 16 units, a probe about every 4.
         assert_eq!(first.counts, [4, 3, 4]);
         // R18.3: the sky's share is kept apart, one for each probe, with
         // the sky it came from.

@@ -2,7 +2,7 @@
 
 use super::*;
 
-/// A Seat in the Workspace, 2 studs on each side, its middle at `position`
+/// A Seat in the Workspace, 2 units on each side, its middle at `position`
 /// and turned `yaw` degrees.
 fn seat(world: &mut World, position: Vector3, yaw: f32, anchored: bool) -> InstanceId {
     let seat = world.create(ClassName::Seat).unwrap();
@@ -233,7 +233,7 @@ fn a_seat_on_an_unanchored_cart_carries_the_sitting_character() {
     let (mut world, controller, body) = standing();
     let workspace = world.workspace();
     // A 6×1×4 cart base on the floor, a seat welded on top, and a
-    // LinearVelocity pushing it along +X at 8 studs a second.
+    // LinearVelocity pushing it along +X at 8 units a second.
     let base = world.create(ClassName::Part).unwrap();
     world.set_parent(base, Some(workspace)).unwrap();
     world

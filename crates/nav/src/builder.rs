@@ -494,7 +494,7 @@ fn join(a: Option<[f32; 4]>, b: Option<[f32; 4]>) -> Option<[f32; 4]> {
     }
 }
 
-/// The columns over `bounds`, `cell` studs across, or wider cells when that
+/// The columns over `bounds`, `cell` units across, or wider cells when that
 /// would be more than [`MAX_COLUMNS`].
 fn grid(mut cell: f32, [min_x, min_z, max_x, max_z]: [f32; 4]) -> Grid {
     loop {

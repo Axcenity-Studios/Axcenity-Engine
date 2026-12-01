@@ -1,5 +1,5 @@
 //! What preparing the ray traced scene costs the frame's thread, run by
-//! hand: a field of about 110,000 painted items in 32-stud groups (cut-out
+//! hand: a field of about 110,000 painted items in 32-unit groups (cut-out
 //! grass cards swaying in the wind, small stones) with a few hundred trees
 //! of their own, traced by shadows and reflections. Prints the median of
 //! each `RayCpuStep` and of the whole "Ray traced scene" section over the
@@ -16,7 +16,7 @@
 //! Two switches for the still-group cache (`ray_still_cache.rs`):
 //! `AXCENITY_BENCH_STILL_TREES=1` puts the trees in their square's group
 //! of items, as the player's still groups do (`scene::still_groups`), and
-//! `AXCENITY_BENCH_WALK=<studs>` moves the camera that far each frame.
+//! `AXCENITY_BENCH_WALK=<units>` moves the camera that far each frame.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -168,7 +168,7 @@ fn bench_ray_scene_preparation() {
     let mut sections = Vec::new();
     let walk: f32 = std::env::var("AXCENITY_BENCH_WALK")
         .ok()
-        .and_then(|studs| studs.parse().ok())
+        .and_then(|units| units.parse().ok())
         .unwrap_or(0.0);
     let (start, look) = (
         list.camera.position,

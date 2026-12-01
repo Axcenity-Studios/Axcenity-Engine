@@ -7,7 +7,7 @@
 //! Instead, each frame, [`MotionSender`] (one per player) picks the parts
 //! that moved, most-moved and nearest the player's character first, and
 //! sends as many as the player's byte budget allows, quantized: a position
-//! to 1/128 stud, an angle to 360/65536 degree, a velocity to 1/32 stud a
+//! to 1/128 unit, an angle to 360/65536 degree, a velocity to 1/32 unit a
 //! second. A part that has stood still for [`SETTLE_TIME`] is then sent
 //! once more, exactly and reliably, so a lost packet never leaves it
 //! somewhere else.
@@ -111,8 +111,8 @@ impl PartState {
         Vector3::new(x, y, z)
     }
 
-    /// How far apart two states are, as one number: studs, plus 1 for
-    /// each 30 degrees turned and each 10 studs a second of velocity.
+    /// How far apart two states are, as one number: units, plus 1 for
+    /// each 30 degrees turned and each 10 units a second of velocity.
     fn distance(&self, other: &PartState) -> f64 {
         let moved = distance(self.position(), other.position());
         let mut turned = 0.0;

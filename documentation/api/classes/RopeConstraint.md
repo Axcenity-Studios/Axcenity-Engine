@@ -60,7 +60,7 @@ The color it's drawn in while Visible.
 RopeConstraint.BreakForce: number
 ```
 
-How much force (mass times studs a second squared: a 1×1×1 plastic block weighs 196.2) holds it together before it breaks, turns off and fires Broken. 0 (the default) never breaks. A weld with a BreakForce or BreakTorque holds its parts as two bodies joined by a joint, so its parts aren't one assembly.
+How much force (mass times units a second squared: a 1×1×1 plastic block weighs 196.2) holds it together before it breaks, turns off and fires Broken. 0 (the default) never breaks. A weld with a BreakForce or BreakTorque holds its parts as two bodies joined by a joint, so its parts aren't one assembly.
 
 #### BreakTorque
 
@@ -76,7 +76,7 @@ How much torque holds it together before it breaks, turns off and fires Broken; 
 RopeConstraint.Length: number
 ```
 
-The farthest apart the attachments can be, in studs. Closer, the rope is slack.
+The farthest apart the attachments can be, in units. Closer, the rope is slack.
 
 #### WinchEnabled
 
@@ -92,7 +92,7 @@ On, a winch reels the rope in or out toward WinchTarget, starting from Length.
 RopeConstraint.WinchTarget: number
 ```
 
-The length the winch reels the rope to, in studs.
+The length the winch reels the rope to, in units.
 
 #### WinchSpeed
 
@@ -100,7 +100,7 @@ The length the winch reels the rope to, in studs.
 RopeConstraint.WinchSpeed: number
 ```
 
-How fast the winch reels, in studs a second.
+How fast the winch reels, in units a second.
 
 #### WinchForce
 
@@ -116,7 +116,7 @@ The most the winch pulls with: a heavier load stops it reeling in (it still hold
 RopeConstraint.Thickness: number
 ```
 
-How thick it's drawn while Visible, in studs.
+How thick it's drawn while Visible, in units.
 
 #### CurrentLength
 
@@ -124,7 +124,7 @@ How thick it's drawn while Visible, in studs.
 RopeConstraint.CurrentLength: number
 ```
 
-How far apart the attachments are now, in studs (read-only).
+How far apart the attachments are now, in units (read-only).
 
 ### Events
 

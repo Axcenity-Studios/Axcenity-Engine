@@ -32,10 +32,10 @@ use crate::noise::{Noise, smoothstep};
 /// slope between those, cover the layers before with this one".
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct LayerRule {
-    /// Studs above the terrain's bottom.
+    /// Units above the terrain's bottom.
     pub min_height: f32,
     pub max_height: f32,
-    /// Studs over which each height edge fades.
+    /// Units over which each height edge fades.
     pub height_fade: f32,
     /// Degrees from flat.
     pub min_slope: f32,
@@ -45,7 +45,7 @@ pub struct LayerRule {
     pub strength: f32,
     /// 0 to 1: how much noise moves its edges.
     pub noise: f32,
-    /// Studs across one bump of that noise.
+    /// Units across one bump of that noise.
     pub noise_scale: f32,
 }
 
@@ -91,7 +91,7 @@ impl LayerRule {
         })
     }
 
-    /// How much it covers at `height` studs and `slope` degrees, before
+    /// How much it covers at `height` units and `slope` degrees, before
     /// noise: 0 to `strength`.
     pub fn coverage(&self, height: f32, slope: f32) -> f32 {
         let window = |value: f32, low: f32, high: f32, fade: f32| {
@@ -201,8 +201,8 @@ impl MaterialRules {
         auto_biome_weights(&self.biomes, height, slope, at)
     }
 
-    /// The automatic weights at a point `height` studs above the terrain's
-    /// bottom, `slope` degrees steep, `at` studs (X, Z) from the terrain's
+    /// The automatic weights at a point `height` units above the terrain's
+    /// bottom, `slope` degrees steep, `at` units (X, Z) from the terrain's
     /// corner (so moving the terrain doesn't move the noise). The first
     /// layer is underneath everything.
     pub fn auto_weights(&self, height: f32, slope: f32, at: Vec2) -> [f32; MAX_TERRAIN_LAYERS] {
@@ -357,7 +357,7 @@ mod tests {
         Some(LayerRule { noise: 0.0, ..rule })
     }
 
-    /// Grass underneath, rock on slopes over 35°, snow over 80 studs.
+    /// Grass underneath, rock on slopes over 35°, snow over 80 units.
     fn alpine() -> MaterialRules {
         MaterialRules {
             biomes: Vec::new(),

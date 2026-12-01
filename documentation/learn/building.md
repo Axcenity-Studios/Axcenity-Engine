@@ -20,7 +20,7 @@ Click a part in the Scene or a row in the Explorer. **Ctrl**-click adds or remov
 
 ## Move, resize and rotate
 
-![Diagram of Axcenity's 3D coordinate system (+X right, +Y up, +Z depth in studs), the five transform tools with keyboard shortcuts 1 through 5, and precision snapping modes.](../images/building-transforms.png)
+![Diagram of Axcenity's 3D coordinate system (+X right, +Y up, +Z depth in units), the five transform tools with keyboard shortcuts 1 through 5, and precision snapping modes.](../images/building-transforms.png)
 
 | Key | Tool | Handles |
 |---|---|---|
@@ -30,13 +30,13 @@ Click a part in the Scene or a row in the Explorer. **Ctrl**-click adds or remov
 | **4** | Rotate | a ring per axis; **Shift** while dragging turns slowly |
 | **5** | Transform | all three at once, with boxes to type Position, Rotation and Size |
 
-Each tool has an options panel at the top left of the Scene: Move and Rotate can use the world's axes, each part's own, or the last selected part's; Resize can move one face or both. You can also drag a part by its body: it slides over whatever is under the mouse and rests on it, so you can stack parts or push them against a wall. While a part moves, a guide line and the distance in studs show how far it has come.
+Each tool has an options panel at the top left of the Scene: Move and Rotate can use the world's axes, each part's own, or the last selected part's; Resize can move one face or both. You can also drag a part by its body: it slides over whatever is under the mouse and rests on it, so you can stack parts or push them against a wall. While a part moves, a guide line and the distance in units show how far it has come.
 
 ## Snapping
 
 The **Snapping** group on the Create tab:
 
-- **Move** and **Rotate** steps (1 stud and 15° to start), each with its own checkbox.
+- **Move** and **Rotate** steps (1 unit and 15° to start), each with its own checkbox.
 - **Surfaces** (on to start): a moving part lands flush against faces near it.
 - **Snap Points** (on to start): corners, edge middles and face middles click together.
 - **Collisions** (off to start): moving parts stop at solid parts instead of going into them.

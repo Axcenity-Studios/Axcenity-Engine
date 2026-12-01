@@ -26,7 +26,7 @@ fn drawn_at(plan: &DrawPlan) -> Vec<Vec3> {
 #[test]
 fn items_behind_or_beside_the_camera_are_culled_and_ones_crossing_the_edge_are_drawn() {
     // The camera is at the origin looking down -Z, 70° high on a square
-    // target, so 10 studs ahead the view's sides are 7 studs out.
+    // target, so 10 units ahead the view's sides are 7 units out.
     let in_front = block_at(Vec3::new(0.0, 0.0, -10.0));
     let behind = block_at(Vec3::new(0.0, 0.0, 10.0));
     let beside = block_at(Vec3::new(30.0, 0.0, -5.0));
@@ -70,7 +70,7 @@ fn items_behind_or_beside_the_camera_are_culled_and_ones_crossing_the_edge_are_d
 
 #[test]
 fn a_mesh_is_culled_by_the_box_its_corners_span_not_by_its_origin() {
-    // Placed behind the camera, but its corners reach 40 studs ahead of
+    // Placed behind the camera, but its corners reach 40 units ahead of
     // its origin, as a terrain chunk's do.
     let list = list_of(vec![item(
         Shape::Mesh(Arc::new(TestMesh(3))),
@@ -130,7 +130,7 @@ fn a_bounding_sphere_holds_every_corner_of_a_turned_stretched_box() {
 
 #[test]
 fn an_orthographic_view_culls_outside_its_box() {
-    // A box 2 studs across, from 0.1 to 10 studs ahead along -Z.
+    // A box 2 units across, from 0.1 to 10 units ahead along -Z.
     let view = Frustum::of(glam::camera::rh::proj::directx::orthographic(
         -1.0, 1.0, -1.0, 1.0, 0.1, 10.0,
     ));
@@ -311,7 +311,7 @@ fn frozen_culling_keeps_the_frozen_views_items_and_reports_their_bounds() {
     assert!(renderer.culling_bounds().is_empty());
 }
 
-/// A list whose only items are a block `x` studs to the right, as one group.
+/// A list whose only items are a block `x` units to the right, as one group.
 fn grouped_block(x: f32, cull_distance: f32) -> DrawList {
     let item = DrawItem {
         cull_distance,

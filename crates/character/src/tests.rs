@@ -106,7 +106,7 @@ fn run(world: &mut World, controllers: &mut Controllers, input: MoveInput, frame
     }
 }
 
-/// A slope `angle` degrees steep, 5 studs high, whose foot is at z = 2.
+/// A slope `angle` degrees steep, 5 units high, whose foot is at z = 2.
 fn ramp(world: &mut World, angle: f32) {
     let length = 5.0 / angle.to_radians().tan();
     solid(
@@ -117,7 +117,7 @@ fn ramp(world: &mut World, angle: f32) {
     );
 }
 
-/// A box `height` studs tall whose near face is at z = 2, deep enough that
+/// A box `height` units tall whose near face is at z = 2, deep enough that
 /// the character is still on it after half a second.
 fn ledge(world: &mut World, height: f32) {
     solid(
@@ -202,7 +202,7 @@ fn a_wall_stops_the_character_and_a_crate_still_falls() {
     let mut controllers = Controllers::default();
     controllers.step(&mut world, &assets, forward(), 1.0);
     let stopped = pos(&world, body);
-    // The wall's near face is at z = -3.5. The body is 2 studs deep, so
+    // The wall's near face is at z = -3.5. The body is 2 units deep, so
     // its center stops short of that.
     assert!(stopped.z < -1.0 && stopped.z > -3.2, "{stopped:?}");
     assert_eq!(orientation(&world, body), Vector3::new(0.0, 0.0, 0.0));
@@ -474,7 +474,7 @@ fn a_character_falling_inside_another_body_lands_on_the_floor_under_it() {
 #[test]
 fn a_character_falling_into_a_ledges_side_lands_on_its_top() {
     let (mut world, _, body) = standing();
-    // 4 studs tall, its near face at z = -2.
+    // 4 units tall, its near face at z = -2.
     solid(
         &mut world,
         PartType::Block,
@@ -594,7 +594,7 @@ fn crouching_lowers_the_character_and_the_camera_and_standing_restores_both() {
 
     crouch(&mut world, controller, true);
     run(&mut world, &mut controllers, MoveInput::default(), 1);
-    // Squashed toward the feet: 1 stud tall, feet still on the floor.
+    // Squashed toward the feet: 1 unit tall, feet still on the floor.
     assert_eq!(size(&world, body), Vector3::new(2.0, 1.0, 2.0));
     assert!(
         (pos(&world, body).y - 0.5).abs() < 1e-3,
@@ -660,7 +660,7 @@ fn standing_under_a_low_ceiling_waits_until_the_character_is_clear() {
         }
     }
     let stood_at = stood_at.expect("stands once clear");
-    // Its 1-stud footprint has to be past the ceiling's far edge at z = -8.
+    // Its 1-unit footprint has to be past the ceiling's far edge at z = -8.
     assert!(stood_at < -8.9, "stood at z = {stood_at}");
     assert!((pos(&world, body).y - 1.0).abs() < 1e-3);
 }
@@ -841,7 +841,7 @@ fn the_first_person_camera_is_at_the_eyes_and_looks_where_the_player_looks() {
     assert!((low.y - 0.5).abs() < 1e-4, "{low:?}");
 }
 
-/// How far the third-person camera is from the point it looks at, 4 studs
+/// How far the third-person camera is from the point it looks at, 4 units
 /// above the feet of a [`standing`] character.
 fn zoomed(world: &World, controllers: &Controllers) -> f32 {
     let at = controllers.view(world).unwrap().position;
@@ -896,14 +896,14 @@ fn the_wheel_zooms_the_third_person_camera_between_its_limits() {
         assert!((zoomed(&world, &controllers) - 8.0).abs() < 1e-3);
     }
 
-    // A closest zoom over half a stud keeps the camera behind.
+    // A closest zoom over half a unit keeps the camera behind.
     set(&mut world, controller, "CameraMinZoomDistance", 1.0);
     set(&mut world, controller, "CameraMaxZoomDistance", 128.0);
     run(&mut world, &mut controllers, wheel(100.0), 1);
     assert!((zoomed(&world, &controllers) - 1.0).abs() < 1e-3);
     assert!(!controllers.zoomed_to_eyes(&world));
 
-    // Fully in (half a stud), the camera goes to the eyes: a body with no
+    // Fully in (half a unit), the camera goes to the eyes: a body with no
     // eye bones sees from the point the camera looked at.
     set(&mut world, controller, "CameraMinZoomDistance", 0.0);
     run(&mut world, &mut controllers, wheel(100.0), 1);
@@ -1016,7 +1016,7 @@ fn a_custom_mode_stops_built_in_motion_and_a_script_moves_the_character() {
         let jump = world.get(controller).unwrap().property("Jump");
         assert_eq!(jump, Some(&Value::Bool(false)));
 
-        // A script lifts it 5 studs a second, and gravity doesn't pull it
+        // A script lifts it 5 units a second, and gravity doesn't pull it
         // back; the camera follows.
         let assets = Assets::default();
         let before = controllers.view(&world).unwrap().position;
@@ -1057,7 +1057,7 @@ fn clearing_a_custom_mode_restores_run_with_jumping_and_stepping() {
     assert_eq!(movement_of(&world, controller), "Run");
     assert!((pos(&world, body).y - 1.0).abs() < 1e-3, "fell and landed");
 
-    // It runs, back toward +Z and onto the 0.8-stud step.
+    // It runs, back toward +Z and onto the 0.8-unit step.
     let start = pos(&world, body);
     run(&mut world, &mut controllers, back(), 30);
     let ran = pos(&world, body);
@@ -1354,7 +1354,7 @@ fn a_standing_character_rides_a_platform_that_moves_and_rises_under_it() {
     };
     run(&mut world, &mut controllers, MoveInput::default(), 5);
     let start = pos(&world, body);
-    // The platform goes 6 studs across and 3 up over two seconds; each
+    // The platform goes 6 units across and 3 up over two seconds; each
     // step the character keeps its place on it, its feet on its top.
     for frame in 1..=120 {
         let share = frame as f32 / 120.0;
@@ -1429,8 +1429,8 @@ fn a_platform_put_far_away_leaves_the_character_to_fall() {
 }
 
 /// Where the [`standing`] character's body stops, walking at a wall whose
-/// near face is at z = -3.5, with a 6-stud-wide part that doesn't collide
-/// (a mesh in an A-pose) beside its 2-stud body named `root_name`.
+/// near face is at z = -3.5, with a 6-unit-wide part that doesn't collide
+/// (a mesh in an A-pose) beside its 2-unit body named `root_name`.
 fn stops_at_a_wall(root_name: &str) -> f32 {
     let (mut world, controller, body) = standing();
     world.set_name(body, root_name).unwrap();
@@ -1463,10 +1463,10 @@ fn stops_at_a_wall(root_name: &str) -> f32 {
 
 #[test]
 fn a_humanoid_root_part_alone_sizes_the_body_so_a_wide_mesh_does_not() {
-    // Measured by every part, the 6-stud mesh keeps it 3 studs off.
+    // Measured by every part, the 6-unit mesh keeps it 3 units off.
     let wide = stops_at_a_wall("Body");
     assert!(wide > -0.6 && wide < -0.3, "{wide}");
-    // Measured by its root part, it stops 1 stud off, as the body alone.
+    // Measured by its root part, it stops 1 unit off, as the body alone.
     let root = stops_at_a_wall("HumanoidRootPart");
     assert!(root > -2.6 && root < -2.3, "{root}");
 }

@@ -140,7 +140,7 @@ Which channel of AmbientOcclusionMap holds the occlusion.
 TerrainLayer.TileSize: number
 ```
 
-Studs one copy of the textures covers.
+Units one copy of the textures covers.
 
 #### TextureRotation
 
@@ -172,7 +172,7 @@ TerrainLayer.AntiTiling: number
 TerrainLayer.MacroVariation: number
 ```
 
-0 to 1: lets the layer's colour, saturation and roughness drift in patches tens of studs across, so a field isn't one flat tone.
+0 to 1: lets the layer's colour, saturation and roughness drift in patches tens of units across, so a field isn't one flat tone.
 
 #### HeightBlend
 
@@ -196,7 +196,7 @@ Whether the layer lays itself down by its height and slope rule.
 TerrainLayer.MinHeight: number
 ```
 
-The rule's lowest height, in studs above the terrain's bottom.
+The rule's lowest height, in units above the terrain's bottom.
 
 #### MaxHeight
 
@@ -204,7 +204,7 @@ The rule's lowest height, in studs above the terrain's bottom.
 TerrainLayer.MaxHeight: number
 ```
 
-The rule's highest height, in studs above the terrain's bottom.
+The rule's highest height, in units above the terrain's bottom.
 
 #### HeightFade
 
@@ -212,7 +212,7 @@ The rule's highest height, in studs above the terrain's bottom.
 TerrainLayer.HeightFade: number
 ```
 
-Studs over which the rule fades at its heights.
+Units over which the rule fades at its heights.
 
 #### MinSlope
 
@@ -260,5 +260,5 @@ TerrainLayer.RuleNoise: number
 TerrainLayer.NoiseScale: number
 ```
 
-Studs across the rule's noise patches.
+Units across the rule's noise patches.
 

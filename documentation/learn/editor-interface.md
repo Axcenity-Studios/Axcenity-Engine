@@ -57,7 +57,7 @@ The layout is remembered between runs.
 | Mouse wheel | Zoom toward what you're looking at |
 | Middle button drag | Pan |
 | **Alt** and left drag | Orbit |
-| **Shift** and the wheel, or the wheel while right-dragging | Change the fly speed (1 to 500 studs a second) |
+| **Shift** and the wheel, or the wheel while right-dragging | Change the fly speed (1 to 500 units a second) |
 
 The **view cube** in the Scene's corner shows which way you face; click a face, edge or corner to look from there.
 

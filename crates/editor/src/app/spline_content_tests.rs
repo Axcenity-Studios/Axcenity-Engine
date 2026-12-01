@@ -188,7 +188,7 @@ fn insert_puts_a_spline_mesh_in_the_selected_spline_and_assets_clicks_pick_its_m
 
 #[test]
 fn flatten_terrain_along_levels_a_road_wide_strip_as_one_step() {
-    // part has a 512-stud Terrain from y = -32 to 96.
+    // part has a 512-unit Terrain from y = -32 to 96.
     let folder = copy_of_example("part", "spline-flatten");
     let mut app = EditorApp::new(Some(&folder));
     let terrain = app

@@ -89,7 +89,7 @@ const BASEPLATE_THICK: f32 = 0.16;
 /// How far the empty world's grid runs from the origin, in units.
 const EMPTY_REACH: f32 = 1.2;
 
-/// A grey slab with a stud grid on top and the character standing on it.
+/// A grey slab with a unit grid on top and the character standing on it.
 fn baseplate(painter: &egui::Painter, iso: Iso, hover: f32, palette: &Palette) {
     const THICK: f32 = BASEPLATE_THICK;
     let edge = Stroke::new(

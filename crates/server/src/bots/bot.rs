@@ -31,7 +31,7 @@ pub struct BotSettings {
     /// Stand still instead of walking about.
     pub idle: bool,
     /// How far from where it spawned a bot wanders before it turns back,
-    /// in studs, so bots stay on a small map.
+    /// in units, so bots stay on a small map.
     pub roam: f32,
     /// The first bot's UserId; the others count up from it.
     pub first_user_id: u64,

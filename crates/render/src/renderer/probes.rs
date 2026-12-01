@@ -322,7 +322,7 @@ fn raw(probe: &ReflectionProbe, layer: u32) -> ProbeRaw {
 }
 
 /// A box at `center`, turned by `rotation`, `half_size` along its own
-/// axes, fading in over `blend` studs inside its faces, reflecting `layer`.
+/// axes, fading in over `blend` units inside its faces, reflecting `layer`.
 pub(super) fn box_raw(
     (center, rotation): (Vec3, Quat),
     half_size: Vec3,

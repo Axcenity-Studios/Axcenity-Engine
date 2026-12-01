@@ -31,7 +31,7 @@ fn vector(x: f32, y: f32, z: f32) -> Value {
     Value::Vector3(Vector3::new(x, y, z))
 }
 
-/// A world whose ground lies under `thickness` studs of old snow, with
+/// A world whose ground lies under `thickness` units of old snow, with
 /// nothing falling.
 fn snowy_world(thickness: f64) -> (World, InstanceId) {
     let mut world = World::new();
@@ -84,7 +84,7 @@ fn update(state: &mut WeatherState, world: &World, seconds: f32) {
     state.update(world, seconds, &mut Random::default(), &mut ground);
 }
 
-/// The middles of the print map's cells within `reach` studs of (`x`, `z`).
+/// The middles of the print map's cells within `reach` units of (`x`, `z`).
 fn cells_round(x: f32, z: f32, reach: f32) -> Vec<(f32, f32)> {
     let steps = (reach * 8.0).ceil() as i32;
     let middle = |at: f32, step: i32| ((at * 8.0).floor() + step as f32 + 0.5) / 8.0;
@@ -113,7 +113,7 @@ fn a_plank_in_the_snow_prints_its_own_turned_rectangle() {
     let turn = rotation_from_orientation(Vector3::new(0.0, 30.0, 0.0));
     let (mut inside, mut beside) = (0, 0);
     for (cx, cz) in cells_round(x, z, 3.4) {
-        // The cell in the plank's own space: 3 studs along it, half across.
+        // The cell in the plank's own space: 3 units along it, half across.
         let own = turn.inverse() * Vec3::new(cx - x, 0.0, cz - z);
         let pressed = state.prints.pressed_at(cx, cz);
         if own.x.abs() < 2.8 && own.z.abs() < 0.3 {
@@ -121,7 +121,7 @@ fn a_plank_in_the_snow_prints_its_own_turned_rectangle() {
             assert!(pressed > 0.99, "{pressed} inside it, at {own}");
         } else if own.x.abs() > 3.01 || own.z.abs() > 0.51 {
             assert_eq!(pressed, 0.0, "outside it, at {own}");
-            // The old print was a disc round the part, 2.5 studs across.
+            // The old print was a disc round the part, 2.5 units across.
             if (cx - x).hypot(cz - z) < 2.5 {
                 beside += 1;
             }
@@ -136,7 +136,7 @@ fn a_plank_in_the_snow_prints_its_own_turned_rectangle() {
 
 #[test]
 fn a_ball_prints_a_circle_as_wide_as_it_has_sunk() {
-    // A stud of snow, and balls a stud in radius.
+    // A unit of snow, and balls a unit in radius.
     let (mut world, _) = snowy_world(1.0);
     let ball = |world: &mut World, x: f32, y: f32| {
         part(world, PartType::Ball, [2.0; 3], [x, y, 0.0]);
@@ -216,7 +216,7 @@ fn a_dragged_part_leaves_an_unbroken_trail_of_its_width() {
     let crate_ = part(&mut world, PartType::Block, [1.0; 3], [-5.0, 0.5, 0.3]);
     let mut state = state_at(Vec3::new(0.0, 5.0, 0.0));
     update(&mut state, &world, 0.016);
-    // Dragged east a stud and a half an update: further than it is wide.
+    // Dragged east a unit and a half an update: further than it is wide.
     let mut x = -5.0;
     while x < 5.5 {
         x += 1.5;
@@ -329,7 +329,7 @@ fn prints_stay_when_the_camera_leaves_and_fill_in_over_the_fade_time() {
     assert!(state.field().unwrap().prints.is_none(), "no map to draw");
 }
 
-/// A character whose skinned body has foot sockets, 5 studs tall, standing
+/// A character whose skinned body has foot sockets, 5 units tall, standing
 /// at the origin facing -Z. Returns its model and its left and right
 /// sockets.
 fn posed_character(world: &mut World) -> (InstanceId, [InstanceId; 2]) {
@@ -376,15 +376,15 @@ fn place_foot(world: &mut World, socket: InstanceId, at: [f32; 3], yaw: f32) {
 fn a_posed_characters_feet_print_where_they_are_down() {
     let (mut world, _) = snowy_world(0.5);
     let (_, [left, right]) = posed_character(&mut world);
-    // The left foot on the ground (its ankle a quarter stud up), the right
-    // one lifted a stud.
+    // The left foot on the ground (its ankle a quarter unit up), the right
+    // one lifted a unit.
     place_foot(&mut world, left, [-0.4, 0.25, 0.0], 0.0);
     place_foot(&mut world, right, [0.4, 1.25, 0.3], 0.0);
     let mut state = state_at(Vec3::new(0.0, 5.0, 0.0));
     update(&mut state, &world, 0.016);
     let at = |x: f32, z: f32| state.prints.pressed_at(x, z);
 
-    // A foot three quarters of a stud long, most of it ahead of the ankle
+    // A foot three quarters of a unit long, most of it ahead of the ankle
     // (-Z), and a third wide.
     assert!(at(-0.4, -0.17) > 0.8, "{}", at(-0.4, -0.17));
     assert!(at(-0.4, -0.45) > 0.0, "its toes");
@@ -419,7 +419,7 @@ fn a_posed_characters_feet_print_where_they_are_down() {
 
 #[test]
 fn a_walk_through_deep_snow_leaves_separate_steps_and_no_furrow() {
-    // Snow a stud deep: a foot swinging half a stud over the ground is
+    // Snow a unit deep: a foot swinging half a unit over the ground is
     // still in it.
     let (mut world, _) = snowy_world(1.0);
     let (_, [left, right]) = posed_character(&mut world);
@@ -458,7 +458,7 @@ fn a_walk_through_deep_snow_leaves_separate_steps_and_no_furrow() {
     }
     assert_eq!(state.prints.kept(), kept + 1, "the same step");
     assert!(at(&state, 0.4, -1.67) > 0.6);
-    // A foot is about 0.78 studs long, most of it ahead of the ankle.
+    // A foot is about 0.78 units long, most of it ahead of the ankle.
     assert_eq!(at(&state, 0.4, -2.35), 0.0, "not dragged out ahead");
     // Between the two steps the snow is untouched.
     assert_eq!(at(&state, 0.4, 0.6), 0.0);
@@ -507,7 +507,7 @@ fn a_block_characters_steps_print_at_its_legs_in_turn() {
         update(&mut state, &world, 0.016);
     }
     let steps = state.prints.kept() - 2;
-    assert!((7..=9).contains(&steps), "{steps} steps in 10 studs");
+    assert!((7..=9).contains(&steps), "{steps} steps in 10 units");
     let (mut lefts, mut rights) = (0, 0);
     let mut at = -2.0;
     while at > -10.0 {
@@ -542,7 +542,7 @@ fn the_field_holds_the_average_and_the_map_changes_only_when_something_presses()
         );
         field.cells[gz * field.size as usize + gx][2]
     };
-    // A stud wholly under the slab is pressed through; one its edge
+    // A unit wholly under the slab is pressed through; one its edge
     // crosses, partly; open snow, not at all.
     assert!(cell(&field, 0.5, 0.5) > 0.99);
     assert!(
@@ -721,7 +721,7 @@ fn prints_cost() {
         for frame in 0..frames {
             let t = frame as f32 / 60.0;
             for (i, &part) in parts.iter().enumerate() {
-                // 4 studs a second, each on its own line, turning as it goes.
+                // 4 units a second, each on its own line, turning as it goes.
                 let x = i as f32 * 2.0 - 20.0;
                 set(
                     &mut world,

@@ -34,10 +34,10 @@ mod seat;
 pub use predict::{CharacterState, Drive};
 pub use seat::SeatChange;
 
-/// Gap left between the character and a wall or ceiling, in studs. Ground
+/// Gap left between the character and a wall or ceiling, in units. Ground
 /// probes also start this far above the surface they look for.
 const SKIN: f32 = 0.05;
-/// The longest slice of one step's horizontal move, in studs. A long step
+/// The longest slice of one step's horizontal move, in units. A long step
 /// goes in slices, so a slope or step on the way is met rather than jumped over.
 const MAX_SLICE: f32 = 0.5;
 const MAX_SLICES: f32 = 64.0;
@@ -50,7 +50,7 @@ const MAX_PITCH: f32 = 89.0_f32.to_radians();
 const DEFAULT_PITCH: f32 = -18.0_f32.to_radians();
 /// The closest a third-person camera comes, whatever `CameraMinZoomDistance` says.
 const MIN_CAMERA_DISTANCE: f32 = 0.5;
-/// One wheel notch zooms a fifth of the distance, and at least a stud, so
+/// One wheel notch zooms a fifth of the distance, and at least a unit, so
 /// zooming feels the same near the character and far from it.
 const ZOOM_PER_NOTCH: f32 = 0.2;
 const MIN_ZOOM_STEP: f32 = 1.0;
@@ -58,10 +58,10 @@ const MIN_ZOOM_STEP: f32 = 1.0;
 /// character's eyes: first person. A `CameraMinZoomDistance`
 /// over it keeps the camera behind the character.
 const EYES_DISTANCE: f32 = MIN_CAMERA_DISTANCE + 1e-3;
-/// How far in front of the eye bones the camera sits, in studs: at the
+/// How far in front of the eye bones the camera sits, in units: at the
 /// front of the eyes, so the near plane leaves the lashes and lids out.
 const EYE_FORWARD: f32 = 0.06;
-/// How much further forward it goes looking straight down, in studs (in
+/// How much further forward it goes looking straight down, in units (in
 /// proportion on the way there): the head doesn't bow with the camera, so
 /// from the eyes looking down the nose filled the view; from here it's
 /// behind the camera, and the chest and feet are seen.
@@ -79,7 +79,7 @@ const TURN_DONE: f32 = 0.2 * std::f32::consts::PI / 180.0;
 /// controller doesn't move it, and [`Controllers::keep_kinematic`] leaves
 /// its parts to physics.
 pub const DEAD: &str = "Dead";
-/// The lowest a crouch squashes the character, in studs.
+/// The lowest a crouch squashes the character, in units.
 const MIN_CROUCH_HEIGHT: f32 = 0.5;
 
 /// How fast a controller's right stick turns the camera, in pixels of mouse
@@ -142,7 +142,7 @@ impl MoveInput {
 }
 
 /// Where the character camera is, in the same terms as `FlyCamera::view`:
-/// position in studs, and orientation in degrees (X looks up and down, Y
+/// position in units, and orientation in degrees (X looks up and down, Y
 /// turns, Z is zero).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CharacterCamera {
@@ -209,7 +209,7 @@ impl Orbit {
 /// the first step lands the character if it stands on something.
 #[derive(Clone, Copy, Debug, Default)]
 struct Fall {
-    /// Studs a second, up positive.
+    /// Units a second, up positive.
     velocity: f32,
     grounded: bool,
     /// True once it has been in the air for a slice: jumped, walked off an
@@ -341,7 +341,7 @@ impl Footing {
 /// predicts its path from ([`Controllers::intent`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Intent {
-    /// Studs a second across the ground: its walk, or nothing.
+    /// Units a second across the ground: its walk, or nothing.
     pub velocity: Vector3,
     /// How far it still turns to face the way it's going (radians around
     /// up, positive to the left), with `AutoRotate` on; `None` keeps the
@@ -800,7 +800,7 @@ impl Controllers {
         true
     }
 
-    /// How fast the character `id` drives is rising (up positive), in studs
+    /// How fast the character `id` drives is rising (up positive), in units
     /// a second, while it's in the air after a jump or off an edge; `None`
     /// on the ground, before its first step, or while it isn't moved.
     pub fn in_air(&self, id: InstanceId) -> Option<f32> {
@@ -816,7 +816,7 @@ impl Controllers {
     }
 
     /// The controllers that landed since the last call, each with how fast
-    /// it was falling in studs a second. Hosts fire `Landed` with
+    /// it was falling in units a second. Hosts fire `Landed` with
     /// `ScriptRuntime::fire_landed`, which also applies fall damage.
     pub fn take_landings(&mut self) -> Vec<(InstanceId, f32)> {
         std::mem::take(&mut self.landings)
@@ -1396,7 +1396,7 @@ fn place(world: &mut World, part: InstanceId, y: f32, height: f32) {
     let _ = world.set_property(part, "Position", Value::Vector3(position));
 }
 
-/// True when nothing solid is within `rise` studs above the top of the
+/// True when nothing solid is within `rise` units above the top of the
 /// body, under its middle or the edges of its footprint.
 fn room_to_stand(world: &World, assets: &Assets, body: &Body, rise: f32) -> bool {
     let reach = body.radius - SKIN;
@@ -1451,7 +1451,7 @@ fn camera_height(world: &World, id: InstanceId) -> f32 {
     number(world, id, "CameraHeight").unwrap_or(4.0)
 }
 
-/// Horizontal movement of up to `distance` studs, relative to the camera's
+/// Horizontal movement of up to `distance` units, relative to the camera's
 /// yaw: all of it for keys, and a stick's share of it. Yaw 0 moves toward
 /// -Z, the same way the fly camera looks at yaw 0.
 fn wish(yaw: f32, input: MoveInput, distance: f32) -> (f32, f32) {
@@ -1680,7 +1680,7 @@ fn slide(dx: f32, dz: f32, len: f32, radius: f32, hit: RayHit) -> (f32, f32) {
 }
 
 /// How far to move the feet up (positive) or down to stay on the ground
-/// after moving `moved` studs across, or `None` when there's no ground in
+/// after moving `moved` units across, or `None` when there's no ground in
 /// reach: the character walked off an edge.
 fn ground(
     world: &World,

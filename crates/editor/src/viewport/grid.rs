@@ -25,9 +25,9 @@ const LABELS_EACH_WAY: i32 = 10;
 const LABEL_GAP: f32 = 52.0;
 /// How often the numbers' visibility is worked out again, in seconds.
 const OCCLUSION_SECONDS: f64 = 0.12;
-/// How much nearer than a number something must be to hide it, in studs.
+/// How much nearer than a number something must be to hide it, in units.
 const HIDDEN_BY: f32 = 0.25;
-/// How far above the surface the lines sit, in studs.
+/// How far above the surface the lines sit, in units.
 const LIFT: f32 = 0.002;
 /// A surface brighter than this (sRGB, weighted by how bright each channel
 /// looks) gets darker lines, and one dimmer gets lighter lines.
@@ -38,13 +38,13 @@ const LINE_CONTRAST: f32 = 0.55;
 const LIT_GROUND: [f32; 3] = [0.64, 0.64, 0.64];
 /// What's under a ground grid with no baseplate: the sky seen past it.
 const DARK_GROUND: [f32; 3] = [0.2, 0.2, 0.22];
-/// How far past a part's edge (studs) the lines take on its color.
+/// How far past a part's edge (units) the lines take on its color.
 const TINT_REACH: f32 = 12.0;
 /// How much of a part's color the lines right by it take.
 const TINT_AMOUNT: f32 = 0.35;
 /// How much more of it they take when the part glows at full strength.
 const TINT_FROM_GLOW: f32 = 0.35;
-/// How far from the camera (studs) a glowing part still tints the grid.
+/// How far from the camera (units) a glowing part still tints the grid.
 const GLOW_REACH: f32 = 80.0;
 
 /// Where the grid is and how it's divided.
@@ -54,20 +54,20 @@ pub struct Spec {
     /// The baseplate's smallest and largest X and Z, or `None` for ground
     /// that goes on around the camera.
     pub area: Option<(Vec3, Vec3)>,
-    /// Studs between lines.
+    /// Units between lines.
     pub spacing: f32,
     /// What the surface under it looks like, in sRGB, glow included.
     pub surface: [f32; 3],
 }
 
 impl Spec {
-    /// Studs between heavier lines.
+    /// Units between heavier lines.
     pub fn major(&self) -> f32 {
         self.spacing * MAJOR_EVERY
     }
 }
 
-/// A part at least this many studs wide and deep counts as ground.
+/// A part at least this many units wide and deep counts as ground.
 const WIDE_ENOUGH: f32 = 32.0;
 
 /// `id` if it's a flat, unturned part, with how much ground it covers.
@@ -114,18 +114,18 @@ pub fn focus(spec: &Spec, screen: &Screen, rect: egui::Rect, camera: Vec3) -> Ve
     hit.unwrap_or(Vec3::new(camera.x, spec.height, camera.z))
 }
 
-/// `value` studs, with the word in the right number.
+/// `value` units, with the word in the right number.
 fn studs_label(value: f32) -> String {
     if value == 1.0 {
-        "1 stud".to_owned()
+        "1 unit".to_owned()
     } else {
-        format!("{} studs", number(value))
+        format!("{} units", number(value))
     }
 }
 
-/// The grid to draw for `world`, with lines every `step` studs.
+/// The grid to draw for `world`, with lines every `step` units.
 pub fn spec(world: &World, step: f32) -> Spec {
-    // A step under a tenth of a stud would only ever be a blur.
+    // A step under a tenth of a unit would only ever be a blur.
     let spacing = if step >= 0.1 { step } else { 1.0 };
     let plate = baseplate(world).and_then(|id| {
         let part = world.get(id)?;
@@ -543,7 +543,7 @@ mod tests {
         let world = World::new();
         let spec = spec(&world, 0.5);
         assert_eq!((spec.spacing, spec.major()), (0.5, 5.0));
-        // A step too fine to draw falls back to a stud.
+        // A step too fine to draw falls back to a unit.
         assert_eq!(super::spec(&world, 0.01).spacing, 1.0);
     }
 

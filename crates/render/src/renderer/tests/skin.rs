@@ -228,7 +228,7 @@ fn across_a_ball(radius_m: f32, shading: Shading, change: impl Fn(&mut DrawList)
     let Some((device, queue)) = test_device() else {
         return Vec::new();
     };
-    // In studs (a stud is 0.35 m).
+    // In units (a unit is 0.35 m).
     let radius = radius_m / 0.35;
     let mut list = scene(
         vec![ball(radius, 0.0, shading)],
@@ -338,8 +338,8 @@ fn under_clouds(clouded: bool, intensity: f32) -> impl Fn(&mut DrawList) {
 /// Thin enough that about half the sun gets through (`CLOUD_LIGHT`).
 const CLOUD_DENSITY: f32 = 0.0165;
 /// How much of the sun's light gets through [`CLOUD_DENSITY`] at full
-/// cover (clouds.wgsl's `cloud_shadow`: an optical depth of 0.05 a stud at
-/// density 1, through the 400-stud layer, over the sun's height 0.33).
+/// cover (clouds.wgsl's `cloud_shadow`: an optical depth of 0.05 a unit at
+/// density 1, through the 400-unit layer, over the sun's height 0.33).
 fn cloud_light() -> f32 {
     let up = Vec3::new(1.0, 0.35, 0.0).normalize().y.max(0.25);
     let depth = 0.05 * CLOUD_DENSITY * 400.0 / up;
@@ -511,7 +511,7 @@ fn light_ending_in_a_groove_isnt_reddened_as_on_a_ball() {
 }
 
 /// How much each pixel's brightness differs from its right neighbour's,
-/// on the lit half of a bumpy ball 8 studs wide lit from the right, and
+/// on the lit half of a bumpy ball 8 units wide lit from the right, and
 /// across the line where its light ends: (lit, terminator).
 fn grain(shading: Shading, bumpy_map: bool) -> (f32, f32) {
     let Some((device, queue)) = test_device() else {

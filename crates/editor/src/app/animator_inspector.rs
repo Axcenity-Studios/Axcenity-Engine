@@ -195,7 +195,7 @@ fn animator_view(ui: &mut egui::Ui, view: &AnimatorView, name: &str) {
             .rem_euclid(std::f32::consts::TAU)
             - std::f32::consts::PI;
         ui.label(format!(
-            "{:.1} studs in {:.1} s, turning {:.0}°",
+            "{:.1} units in {:.1} s, turning {:.0}°",
             dx.hypot(dz),
             last.time,
             turn.to_degrees()

@@ -130,7 +130,7 @@ fn texture_maps(folder: &Path, recipe: &TreeRecipe) -> Result<Vec<(String, Mater
     Ok(maps)
 }
 
-/// A tree's files in a project, and its model's size in studs.
+/// A tree's files in a project, and its model's size in units.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct TreeFiles {
     /// The model's `MeshId`, relative to the project.

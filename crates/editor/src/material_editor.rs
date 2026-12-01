@@ -50,7 +50,7 @@ use values::*;
 const STACK_BELOW: f32 = 620.0;
 /// The preview's height when it's above the values.
 const STACKED_PREVIEW_HEIGHT: f32 = 220.0;
-/// The size of the preview's sphere and cube, in studs.
+/// The size of the preview's sphere and cube, in units.
 const PREVIEW_SIZE: f32 = 4.0;
 /// How long typing in the shader must pause before the code is used.
 const SHADER_PAUSE: f64 = 0.6;

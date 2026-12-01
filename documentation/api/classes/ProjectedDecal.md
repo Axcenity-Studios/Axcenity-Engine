@@ -44,7 +44,7 @@ ProjectedDecal.Transparency: number
 ProjectedDecal.Position: Vector3
 ```
 
-The middle of its box, in studs.
+The middle of its box, in units.
 
 #### Orientation
 

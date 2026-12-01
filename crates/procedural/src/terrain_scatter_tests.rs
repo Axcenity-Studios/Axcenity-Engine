@@ -14,8 +14,8 @@ fn set(world: &mut World, id: InstanceId, name: &str, value: Value) {
     world.set_property(id, name, value).unwrap();
 }
 
-/// A 256-stud terrain (129 samples, 2 studs apart) with these heights, 0
-/// to 1 of its 100-stud height range, by sample.
+/// A 256-unit terrain (129 samples, 2 units apart) with these heights, 0
+/// to 1 of its 100-unit height range, by sample.
 fn terrain(world: &mut World, height: impl Fn(usize, usize) -> f32) -> InstanceId {
     let workspace = world.workspace();
     let terrain = world.create(ClassName::Terrain).unwrap();
@@ -118,7 +118,7 @@ fn spots_keep_about_their_spacing_and_density_thins_them() {
     let mut scatter = TerrainScatter::default();
     scatter.update(&mut world);
     let full = generated(&world, land);
-    // One per 4-stud cell over 256 × 256 studs.
+    // One per 4-unit cell over 256 × 256 units.
     assert!((3900..=4100).contains(&full.len()), "{}", full.len());
     let spots: Vec<glam::Vec2> = full.iter().map(|i| xz(&world, land, i)).collect();
     let closest = spots
@@ -128,10 +128,10 @@ fn spots_keep_about_their_spacing_and_density_thins_them() {
         .fold(f32::MAX, f32::min);
     assert!(
         closest >= 4.0 * 0.2 - 1e-3,
-        "two spots {closest} studs apart"
+        "two spots {closest} units apart"
     );
 
-    // 1 per 100 square studs is 0.16 per cell: about 655 over the terrain.
+    // 1 per 100 square units is 0.16 per cell: about 655 over the terrain.
     set(&mut world, grass, "Density", Value::Number(1.0));
     scatter.update(&mut world);
     let thin = generated(&world, land).len();
@@ -141,8 +141,8 @@ fn spots_keep_about_their_spacing_and_density_thins_them() {
 #[test]
 fn height_slope_and_water_keep_a_rule_where_it_belongs() {
     let mut world = World::new();
-    // Flat at 10 studs on the left half; a ramp (about 31 degrees) on the
-    // right, rising from 10 to 87 studs.
+    // Flat at 10 units on the left half; a ramp (about 31 degrees) on the
+    // right, rising from 10 to 87 units.
     let land = terrain(&mut world, |x, _| {
         if x < 64 {
             0.1
@@ -165,7 +165,7 @@ fn height_slope_and_water_keep_a_rule_where_it_belongs() {
         placed.iter().map(|i| i.x).fold(0.0, f32::max)
     );
 
-    // Only above 50 studs: on the ramp, never on the flat.
+    // Only above 50 units: on the ramp, never on the flat.
     set(&mut world, flat, "MaxSlope", Value::Number(90.0));
     set(&mut world, flat, "MinHeight", Value::Number(50.0));
     set(&mut world, flat, "HeightFade", Value::Number(0.0));
@@ -178,7 +178,7 @@ fn height_slope_and_water_keep_a_rule_where_it_belongs() {
             .all(|i| data.height_at(i.x, i.z) * 100.0 >= 50.0)
     );
 
-    // Water at 20 studs: nothing on the flat (10 studs, under water) with
+    // Water at 20 units: nothing on the flat (10 units, under water) with
     // the height window open again, unless Underwater is on.
     set(&mut world, flat, "MinHeight", Value::Number(0.0));
     set(&mut world, land, "Water", Value::Bool(true));
@@ -219,7 +219,7 @@ fn a_later_rule_keeps_its_avoid_radius_from_the_rules_before_it() {
         for tree in &tree_spots {
             assert!(
                 bush.distance(*tree) >= 5.0,
-                "a bush {} studs from a tree",
+                "a bush {} units from a tree",
                 bush.distance(*tree)
             );
         }
@@ -359,7 +359,7 @@ fn generated_foliage_is_never_saved_and_goes_with_its_rules() {
 }
 
 /// PW2: a Biome inside `terrain` on ground layer `ground`, from `low` to
-/// `high` studs, with straight edges, holding one rule placing `models`.
+/// `high` units, with straight edges, holding one rule placing `models`.
 fn biome(
     world: &mut World,
     terrain: InstanceId,
@@ -384,7 +384,7 @@ fn biome(
     (biome, inside)
 }
 
-/// Studs above the bottom of a generated instance on the east-rising ramp.
+/// Units above the bottom of a generated instance on the east-rising ramp.
 fn ramp_height(instance: &FoliageInstance) -> f32 {
     instance.x / 128.0 * 100.0
 }
@@ -392,7 +392,7 @@ fn ramp_height(instance: &FoliageInstance) -> f32 {
 #[test]
 fn a_rule_in_a_biome_places_only_inside_it_thinning_at_its_soft_edge() {
     let mut world = World::new();
-    // Rising from 0 studs (west) to 100 (east).
+    // Rising from 0 units (west) to 100 (east).
     let land = terrain(&mut world, |x, _| x as f32 / 128.0);
     for name in ["Grass", "Forest Floor", "Snow"] {
         let layer = world.create(ClassName::TerrainLayer).unwrap();
@@ -417,7 +417,7 @@ fn a_rule_in_a_biome_places_only_inside_it_thinning_at_its_soft_edge() {
         .map(ramp_height)
         .collect();
     assert!(trees.len() > 100 && rocks.len() > 100);
-    // Nothing outside its biome (the fade reaches 4 studs past each line).
+    // Nothing outside its biome (the fade reaches 4 units past each line).
     assert!(trees.iter().all(|&h| h <= 44.5), "{trees:?}");
     assert!(rocks.iter().all(|&h| h >= 55.5));
     // Thinner across the edge than well inside.
@@ -487,7 +487,7 @@ fn models_name_built_in_plants_props_and_files() {
 }
 
 /// How long a forest (trees, undergrowth, grass) takes to place over a
-/// 2,048-stud terrain of 1,025 samples, then to remake after one stroke.
+/// 2,048-unit terrain of 1,025 samples, then to remake after one stroke.
 /// `cargo test -p axcenity-procedural --release bench_forest -- --ignored --nocapture`
 #[test]
 #[ignore = "benchmark"]

@@ -102,16 +102,16 @@ impl Default for Atmosphere {
     }
 }
 
-/// How many metres of the sky's air a stud of the distance haze stands
-/// for. A stud is 0.28 m, but nothing is drawn past 5000 studs (1.4 km),
+/// How many metres of the sky's air a unit of the distance haze stands
+/// for. A unit is 0.28 m, but nothing is drawn past 5000 units (1.4 km),
 /// where Earth's air would take away only 5% of the blue: a landscape in
-/// studs is a smaller copy of a real one, so its air is thickened to
-/// match, about 30% of the blue and 10% of the red at 5000 studs.
+/// units is a smaller copy of a real one, so its air is thickened to
+/// match, about 30% of the blue and 10% of the red at 5000 units.
 const AIR_METRES_PER_STUD: f64 = 2.0;
 
 impl Atmosphere {
     /// How much of the red, green and blue light coming from what the
-    /// camera sees the air takes away per stud near the ground: molecules
+    /// camera sees the air takes away per unit near the ground: molecules
     /// and dust at `density` and `haze` (scattered away or absorbed), times
     /// `aerial_perspective`. What it takes away is made up by the sky's own
     /// light along that way, so far things fade into the sky behind them.
@@ -436,7 +436,7 @@ mod tests {
             air.z > air.y && air.y > air.x,
             "blue, then green, then red: {air}"
         );
-        // About 30% of the blue and 10% of the red at 5000 studs.
+        // About 30% of the blue and 10% of the red at 5000 units.
         let lost = Vec3::ONE - (-air * 5000.0).exp();
         assert!(
             (lost.z - 0.31).abs() < 0.02 && (lost.x - 0.1).abs() < 0.02,

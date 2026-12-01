@@ -11,7 +11,7 @@ use super::graphics_tests::{SIZE, changed_pixels};
 use super::tests::{start_example_in, test_gpu, write_png};
 use super::*;
 
-/// The frame from `x` studs along the glide into the cave, looking in.
+/// The frame from `x` units along the glide into the cave, looking in.
 fn seen_from(renderer: &mut TextureRenderer, world: &World, assets: &Assets, x: f32) -> Vec<u8> {
     let at = Vec3::new(x, 5.0, 0.0);
     let camera = FlyCamera::looking_at(at, at + Vec3::new(1.0, -0.25, 0.0));
@@ -62,7 +62,7 @@ fn hello_volumes_blends_the_caves_look_in_and_the_higher_priority_wins() {
         }
     }
 
-    // 3 studs outside the cave's volume, which blends over 6: half its look.
+    // 3 units outside the cave's volume, which blends over 6: half its look.
     let set =
         |world: &mut World, id, name: &str, value| world.set_property(id, name, value).unwrap();
     set(&mut world, cave, "BlendDistance", Value::Number(0.0));

@@ -67,7 +67,7 @@ impl MeshSource for Detailed {
     }
 }
 
-/// A glowing white item of the detailed square, `distance` studs straight
+/// A glowing white item of the detailed square, `distance` units straight
 /// ahead, on a black sky with shadows off.
 fn square_at(distance: f32, id: u64) -> DrawList {
     let mut list = list_of(vec![DrawItem {
