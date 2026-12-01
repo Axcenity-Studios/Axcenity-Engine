@@ -81,14 +81,9 @@ pub fn hotbar_items(
     let opacity = css_number(&bar_styles, "opacity")
         .unwrap_or(1.0)
         .clamp(0.0, 1.0);
-    let padding = css_box_values(&bar_styles, "padding").map_or([0.0; 4], |sides| {
-        sides.map(|side| match side {
-            taffy::LengthPercentage::Length(pixels) => pixels.max(0.0),
-            taffy::LengthPercentage::Percent(_) => 0.0,
-        })
-    });
+    let padding = padding_pixels(&bar_styles, [0.0; 4], width as f32);
     let gap = pixels(&bar_styles, "gap", 8.0);
-    let bottom = pixels(&bar_styles, "margin-bottom", 16.0);
+    let bottom = margin_pixels(&bar_styles, "margin-bottom", 16.0, width);
 
     let slots: Vec<(InstanceId, ResolvedStyles, [f32; 2])> = tools
         .iter()
