@@ -1,7 +1,7 @@
 //! A Part's `Orientation` (degrees around X, Y and Z) and the rotation it
 //! stands for, both ways.
 //!
-//! Like Roblox, the part turns around Z first, then X, then Y. glam calls
+//! The part turns around Z first, then X, then Y. glam calls
 //! that order `EulerRot::YXZ` and takes the angles as (y, x, z).
 
 use axcenity_core::Vector3;
@@ -14,7 +14,7 @@ pub fn rotation_from_orientation(orientation: Vector3) -> Quat {
 }
 
 /// The `Orientation` in degrees for a rotation: X from -90 to 90, Y and Z
-/// from -180 to 180, as Roblox gives them. Each angle is rounded to 3
+/// from -180 to 180. Each angle is rounded to 3
 /// decimals, so turning by 15° gives 15 and not 14.999999.
 pub fn orientation_from_rotation(rotation: Quat) -> Vector3 {
     let (y, x, z) = rotation.to_euler(EulerRot::YXZ);

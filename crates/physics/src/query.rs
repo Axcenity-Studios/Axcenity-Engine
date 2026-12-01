@@ -841,7 +841,7 @@ pub enum CastShape {
 
 /// Sweeps `shape` along `direction` (its length is how far) and returns
 /// the first part `params` finds that it meets, as a ray would. Parts the
-/// shape is already inside at the start aren't hits, as in Roblox. Does
+/// shape is already inside at the start aren't hits. Does
 /// not move anything.
 pub fn shapecast(
     world: &World,

@@ -6,7 +6,7 @@
 //! as `task.wait` does (only Lua can pause, so it's a short Lua function).
 //! Each step, [`step`] looks for finished jobs: the result's model goes
 //! into the `Assets` under a made-up id (it's never a file), a new
-//! UnionOperation (Parent nil, as in Roblox) gets it, and the script
+//! UnionOperation (Parent nil) gets it, and the script
 //! carries on with it. A boolean that fails raises its reason in the
 //! script.
 

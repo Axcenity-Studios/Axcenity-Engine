@@ -15,7 +15,7 @@ What the engine doesn't do, or does with a known flaw, today. Each entry names w
 ## Scripting
 
 - No per-script **memory limit**; long C functions (`string.rep`, pathological patterns) aren't interrupted by the watchdog (`docs/scripting/sandbox.md`).
-- `task.defer` runs at the next step (Roblox: later in the same frame); a RemoteEvent message with no handler is dropped (Roblox queues it); `ContextActionResult.Pass` and touch buttons not implemented (`docs/scripting/client-server.md`).
+- `task.defer` runs at the next step, not later in the same frame; a RemoteEvent message with no handler is dropped, not queued; `ContextActionResult.Pass` and touch buttons not implemented (`docs/scripting/client-server.md`).
 - Vector3 math allocates a userdata per result; `--!native` doesn't speed up engine calls.
 - A breakpoint inside a C-called Lua function (a `table.sort` comparator), or in a script-made coroutine resumed from one, can't pause; a step goes on to the next line where it can. The same goes for a conditional breakpoint, a logpoint and Pause (Pause waits for the next script line that can pause, so a game whose scripts are all waiting pauses only when one wakes). Logpoints and conditions make their line yield on every pass, which slows a hot loop.
 
@@ -36,7 +36,7 @@ What the engine doesn't do, or does with a known flaw, today. Each entry names w
 ## Physics
 
 - MeshParts collide as convex hulls (hollows filled) unless already convex and small, their model has `_COL` collision pieces, or they're set to `PreciseConvexDecomposition` (R15.2). The Model Studio's Convex Pieces (R15.2b) runs on the UI thread and can take a few seconds on a big model.
-- Setting `Position` stops a part (Roblox keeps its speed).
+- Setting `Position` stops a part instead of keeping its speed.
 - Ragdolls can exceed joint limits briefly on hard landings.
 - **A physics step stopped for good once, cause not found** (2026-11-25; `crates/physics/src/threads.rs`, `vendor/rapier3d/src/pipeline/physics_pipeline/mod.rs`). In one run of the whole `player` suite (the release build, its tests side by side) the test program did nothing for 14 minutes until it was killed. **Measured** from its stacks: one thread of physics' pool was inside a step, waiting in `join_deferred_bvh_optimize` for the broad phase's tree optimization that an earlier step had handed to the pool; the pool's other eleven threads were asleep with no work, and thirty test threads waited for their turn to step (`Threads::run`). Where the task went is not known: it was on no thread's stack. Steps taking turns (the fix for the first deadlock of this kind) doesn't prevent it. Seen once; the suite's other runs that day, one of them straight after with nothing changed, finished in 45 to 150 seconds. Nothing says a game can't meet it: a game steps one world on the same pool. The stacks were lost with the session's scratch folder; to look again, attach `gdb` to a run that stops (`thread apply all bt`).
 

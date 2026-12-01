@@ -37,7 +37,7 @@ pub use others::OtherCursor;
 
 pub use assist::Assist;
 
-/// What a new script starts with, as in Roblox Studio.
+/// What a new script starts with.
 pub const NEW_SCRIPT_SOURCE: &str = "print(\"Hello world!\")\n";
 /// What a new ModuleScript starts with: a table to put functions in, which
 /// `require` returns.
@@ -1347,7 +1347,7 @@ fn assist(
 
 /// A swatch before each colour in a stylesheet (`at` is where the text at
 /// a byte of the text is drawn); clicking one opens a colour picker that rewrites the
-/// colour in place, as Roblox Studio's script editor does.
+/// colour in place.
 fn color_swatches(
     ui: &mut egui::Ui,
     tab: &mut ScriptTab,

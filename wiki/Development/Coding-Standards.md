@@ -31,7 +31,7 @@ A large module is **a parent file plus a folder of the same name**. The parent k
 ## Naming
 
 - Rust: standard naming. Test names describe the behavior in a sentence (`a_second_jump_in_the_air_does_nothing`).
-- Script API: Roblox-familiar names (`Instance.new`, `Touched:Connect`, `task.wait`), PascalCase classes and properties, methods with `:`. **Never Roblox branding** (no `RBX` names, logos or assets). Clean up Roblox quirks when it helps beginners; don't chase full compatibility.
+- Script API: Axcenity's own names (`docs/research/naming.md`; `Instance.new`, `Touched:Connect`, `task.wait`), PascalCase classes and properties, methods with `:`. **Never another product's names or branding** (no `RBX` names, logos or assets). The older Roblox-style names are being renamed in stages and stay only as deprecated aliases.
 - Writing in docs and UI: plain, short sentences; say what something does.
 
 ## Dependencies
