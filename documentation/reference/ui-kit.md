@@ -42,6 +42,8 @@ end)
 
 ## Components
 
+The quickest way in is the UI Designer's **Components** list: switch the top of its left panel from Elements to Components. Pick a **Theme** for the ScreenGui (each shows its colours), a **tone** and a **size**, then drag a component onto the artboard or click it to add it to the selected frame: a button, an alert, a card with its title and buttons, a modal, tabs, a menu, a loading bar and more. Its parts have names (a card's `Title`, `Body` and `Actions.Primary`), so scripts can find them. If the ScreenGui has no Theme yet, it gets the Axcenity theme at the same time. Each is one undo step.
+
 A component is a class on an ordinary element. Add modifiers in the same `Class`, separated by spaces: `btn primary lg pill` is a large, round primary button. The element's `Size` still decides how big it is.
 
 | Component | Element | Classes |
@@ -73,6 +75,35 @@ A component is a class on an ordinary element. Add modifiers in the same `Class`
 | Collapse | Frame | `collapse` with a `collapse-title` button and `collapse-content` |
 
 Text and surfaces: `text`, `muted`, `title`, `heading`, `caption`, `mono`, `ink` (the tone's colour), `surface`, `surface-2`, `surface-3`, `rounded`, `round`, `shadow`, `shadow-lg`, `glass`. Tooltips in a themed UI take the theme too.
+
+## Progress that updates itself
+
+A ProgressBar can follow work by itself, so a loading screen or a quest bar needs no code to move it. `Track` returns a tracker: tell it what's done and every bar following it moves, with its label saying the step and how far.
+
+```lua
+local loading = script.Parent.Loading
+local tracker = loading.Bar:Track({"Map", "Sounds", "Players"}, loading.Status)
+
+-- Each step's function runs in turn; the bar moves after each one,
+-- and the label reads "Sounds… 33%", then "Done".
+local ok, why = tracker:Run({
+	{"Map", function() task.wait(1) end},
+	{"Sounds", function() task.wait(0.5) end},
+	{"Players", function() task.wait(0.5) end},
+})
+if ok then
+	loading.Visible = false
+end
+```
+
+Without a list of steps, the bar shows its loading animation until the tracker knows the total: `tracker:Set(3, 10)`. Call `tracker:Advance()`, `tracker:Begin("Sounds")`, `tracker:Complete()` or `tracker:Fail("No connection")` from anywhere in your code, and listen with `tracker.Changed`, `tracker.Completed` and `tracker.Failed`. Pass the same tracker to a second bar's `Track` and both follow it.
+
+Two more ways to drive a bar:
+
+- `bar:Bind(instance, "Property", "MaxProperty")` keeps it showing a number: `bar:Bind(humanoid, "Health", "MaxHealth")`.
+- `bar:Watch(event, count)` fills a step each time an event fires: `bar:Watch(coinCollected.OnClientEvent, 10)`.
+
+`bar:Unbind()` stops it following anything. In the UI Designer, a ProgressBar's **Code & animation** section has **Track steps** and **Show health** buttons that write this code into the ScreenGui's script for you. To refer to any element from a script, copy its path from the same section; components inserted from the Designer have named parts (a card's `Title`, `Body` and `Actions.Primary`), and the script editor completes those names as you type.
 
 ## Tones
 

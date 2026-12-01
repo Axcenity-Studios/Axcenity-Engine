@@ -1324,9 +1324,15 @@ fn the_human_bases_nose_has_shapes_and_a_handle_that_moves_it() {
     assert_eq!(studio.workspace.description(), &before);
 
     let base = studio.workspace.base().unwrap().clone();
-    assert_eq!(base.features.len(), 10);
+    // Ten on the face and, since 2026-11-30, seven on the body (with no
+    // handles: their sliders are on the panel).
+    assert_eq!(base.features.len(), 17);
     assert_eq!(base.handles.len(), 24);
-    for feature in &base.features {
+    for feature in base
+        .features
+        .iter()
+        .filter(|feature| feature.category == axcenity_avatar::Category::Face)
+    {
         studio.select(&feature.id, ViewPreset::Face);
         let mut shown = std::collections::BTreeSet::new();
         for yaw in [None, Some(45.0), Some(-45.0)] {
@@ -1357,4 +1363,63 @@ fn the_human_bases_nose_has_shapes_and_a_handle_that_moves_it() {
         studio.settle();
         super::shell_tests::snap(&mut studio.workspace, &snapshots, "human-skin-tone", 8);
     }
+}
+
+/// Paul, 2026-11-30: "I can only select facial anatomy unlike in other
+/// character builders where I can select almost every aspect of the
+/// character". Each of the body's features (`body.py`: the torso, the
+/// stomach, the hips, each arm, hand, leg and foot) is lit under the
+/// pointer over it, by the regions the body's model carries, and a click
+/// there opens its section of the Body page.
+#[test]
+fn the_body_s_parts_are_lit_and_picked_on_the_character() {
+    let mut studio = Studio::new("body-parts");
+    studio.workspace.apply(Intent::PickCategory(Category::Body));
+    let base = studio.workspace.base().unwrap().clone();
+    let body: Vec<_> = base
+        .features
+        .iter()
+        .filter(|feature| feature.category == axcenity_avatar::Category::Body)
+        .cloned()
+        .collect();
+    assert_eq!(body.len(), 7);
+    let mut faults = Vec::new();
+    for feature in &body {
+        for index in 0..feature.anchors.len() {
+            // From the front or, for what is seen from behind (the seat),
+            // the back: the whole body each time (a click frames what it
+            // picks, and the Back view is the upper body's).
+            let mut found = Vec::new();
+            for (side, yaw) in [("front", 0.0), ("back", 180.0)] {
+                studio.select("build", ViewPreset::FullBody);
+                studio.turn(yaw);
+                let Some(at) = studio.workspace.anchor_point(&feature.id, index) else {
+                    continue;
+                };
+                studio.hover(at);
+                let hovered = studio.workspace.direct.hovered.clone();
+                if hovered.as_deref() != Some(feature.id.as_str()) {
+                    found.push(format!("{side}: {hovered:?}"));
+                    continue;
+                }
+                studio.click(at);
+                let selection = &studio.workspace.selection;
+                if selection.feature.as_deref() == Some(feature.id.as_str())
+                    && selection.category == Category::Body
+                {
+                    found.clear();
+                } else {
+                    found.push(format!(
+                        "{side}: a click picked {:?} on {:?}",
+                        selection.feature, selection.category
+                    ));
+                }
+                break;
+            }
+            if !found.is_empty() {
+                faults.push(format!("{} {index}: {found:?}", feature.id));
+            }
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
 }

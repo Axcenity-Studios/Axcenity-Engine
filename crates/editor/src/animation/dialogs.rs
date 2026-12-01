@@ -438,7 +438,7 @@ impl AnimationStudio {
                         icons::PENCIL_SIMPLE,
                         dialog::Tone::Question,
                         "Rename clip",
-                        Some("State machines that play it are updated too."),
+                        Some("Animations and state machines that play it are updated too."),
                     );
                     ui.add(dialog::text_field(name));
                     if let Some(problem) = error {
@@ -462,11 +462,12 @@ impl AnimationStudio {
                         match store::rename_clip(project, path, name) {
                             Ok(written) => {
                                 output.info(format!("Renamed the clip to `{}`.", written.path));
+                                // Animations playing it follow it.
                                 remember(
                                     actions,
                                     format!("Rename {}", axcenity_anim::files::clip_name(path)),
                                     written.files,
-                                    None,
+                                    Some((path.clone(), written.path.clone())),
                                 );
                                 if self
                                     .clip

@@ -4,7 +4,7 @@ type: system
 status: current
 implementation: implemented
 crates: [ui]
-source: [crates/ui/src/lib.rs, crates/ui/src/style.rs, crates/ui/src/kit.rs, crates/ui/src/css.rs, crates/ui/src/paint.rs, crates/ui/src/interact.rs, crates/ui/src/widget.rs, crates/ui/src/transition.rs, crates/ui/src/scroll.rs, crates/ui/src/gamepad.rs, crates/ui/src/loading.rs, crates/ui/src/accessibility.rs]
+source: [crates/ui/src/lib.rs, crates/ui/src/style.rs, crates/ui/src/kit.rs, crates/script/src/progress.rs, crates/ui/src/css.rs, crates/ui/src/paint.rs, crates/ui/src/interact.rs, crates/ui/src/widget.rs, crates/ui/src/transition.rs, crates/ui/src/scroll.rs, crates/ui/src/gamepad.rs, crates/ui/src/loading.rs, crates/ui/src/accessibility.rs]
 docs: [docs/ui.md, crates/ui/CLAUDE.md, docs/scripting/ui-graphs.md]
 verified: 2026-11-11
 verified_commit: 19c7179d
@@ -14,7 +14,7 @@ tags: [system/ui]
 # UI
 
 > [!summary]
-> Game UI is **Instances** (`ScreenGui`, `Frame`, `TextLabel`, `TextButton`, `ImageLabel`, `TextBox`, `PageLayout`, `Table`, `ScrollingFrame`, `Slider`, `Toggle`, `Dropdown`, `ProgressBar`, `BillboardGui`) styled by **CSS** stylesheets and laid out with **taffy** (flex and absolute; `UDim2` scale plus offset). `ui` turns them into screen-space draw items in the `DrawList` (text shaped by glyphon in `render`), handles hover, press, focus (keyboard and controller via `gilrs`), scrolling, widgets, transitions, rich text, rotation, safe areas, localization and accessibility settings, and draws the built-in hotbar, prompts, ability bar, dialogue box, leaderboard and chat. The **UI kit** (`kit.rs`) adds theme presets (`Theme` on ScreenGui, BillboardGui, Frame and ScrollingFrame) and ready-made component classes (`btn primary`, `card`, `tabs`, `progress`…) as a built-in stylesheet that applies only inside a themed element. A ProgressBar can be a ring (`Shape`) and a loading animation (`Indeterminate`), timed by the UI's own clock. **Implemented.** The editor's own UI is egui, not this.
+> Game UI is **Instances** (`ScreenGui`, `Frame`, `TextLabel`, `TextButton`, `ImageLabel`, `TextBox`, `PageLayout`, `Table`, `ScrollingFrame`, `Slider`, `Toggle`, `Dropdown`, `ProgressBar`, `BillboardGui`) styled by **CSS** stylesheets and laid out with **taffy** (flex and absolute; `UDim2` scale plus offset). `ui` turns them into screen-space draw items in the `DrawList` (text shaped by glyphon in `render`), handles hover, press, focus (keyboard and controller via `gilrs`), scrolling, widgets, transitions, rich text, rotation, safe areas, localization and accessibility settings, and draws the built-in hotbar, prompts, ability bar, dialogue box, leaderboard and chat. The **UI kit** (`kit.rs`) adds theme presets (`Theme` on ScreenGui, BillboardGui, Frame and ScrollingFrame) and ready-made component classes (`btn primary`, `card`, `tabs`, `progress`…) as a built-in stylesheet that applies only inside a themed element. A ProgressBar can be a ring (`Shape`) and a loading animation (`Indeterminate`), timed by the UI's own clock, and scripts make it follow work by itself (`bar:Track`, `Bind`, `Watch`: `script/src/progress.rs`). **Implemented.** The editor's own UI is egui, not this.
 
 ## Execution flow
 
