@@ -24,6 +24,7 @@ mod rig;
 mod stamped;
 #[cfg(test)]
 mod test_rig;
+mod vertex_order;
 
 pub use collision::is_piece as is_collision_piece;
 pub(crate) use identity::last_tag;
@@ -2736,6 +2737,7 @@ fn fit_with(
     for primitive in &mut proxy {
         primitive.level = 0;
     }
+    vertex_order::order(&mut proxy);
     let collision = pieces
         .into_iter()
         .map(|piece| {
@@ -2752,9 +2754,13 @@ fn fit_with(
         key: new_key(),
         size: Vec3::select(thick, size, Vec3::ZERO).to_array(),
         center: center.to_array(),
-        primitives: match simplify {
-            Some(in_project) => lod::attach(primitives, in_project),
-            None => primitives,
+        primitives: {
+            let mut primitives = match simplify {
+                Some(in_project) => lod::attach(primitives, in_project),
+                None => primitives,
+            };
+            vertex_order::order(&mut primitives);
+            primitives
         },
         hull_points,
         collision,

@@ -124,15 +124,15 @@ pub(in crate::start) const TUTORIALS: &[Tutorial] = &[
             Step {
                 title: "Find the scripts",
                 text: "Open the sample. Scripts that run on the server live in \
-                       ServerScriptService in the Explorer. Hello Script has two: `build`, \
+                       ServerScripts in the Explorer. Hello Script has two: `build`, \
                        which moves the Block and makes a row of balls, and `greet`.",
                 picture: Some(Picture::Tree {
                     title: "Explorer",
                     rows: &[
-                        (0, icons::GLOBE_HEMISPHERE_WEST, "Workspace"),
+                        (0, icons::GLOBE_HEMISPHERE_WEST, "World"),
                         (1, icons::CUBE, "Floor"),
                         (1, icons::CUBE, "Block"),
-                        (0, icons::HARD_DRIVES, "ServerScriptService"),
+                        (0, icons::HARD_DRIVES, "ServerScripts"),
                         (1, icons::FILE_CODE, "build"),
                         (1, icons::FILE_CODE, "greet"),
                     ],
@@ -197,11 +197,11 @@ pub(in crate::start) const TUTORIALS: &[Tutorial] = &[
                 picture: Some(Picture::Tree {
                     title: "Explorer",
                     rows: &[
-                        (0, icons::GLOBE_HEMISPHERE_WEST, "Workspace"),
+                        (0, icons::GLOBE_HEMISPHERE_WEST, "World"),
                         (1, icons::CUBE, "Floor"),
                         (1, icons::CUBE, "Pad"),
                         (1, icons::SPHERE, "Ball"),
-                        (0, icons::HARD_DRIVES, "ServerScriptService"),
+                        (0, icons::HARD_DRIVES, "ServerScripts"),
                         (1, icons::FILE_CODE, "pad"),
                     ],
                     selected: 2,
@@ -328,7 +328,7 @@ pub(in crate::start) const TUTORIALS: &[Tutorial] = &[
         steps: &[
             Step {
                 title: "Open the block script",
-                text: "Open the sample and double-click `pad` in ServerScriptService. It's \
+                text: "Open the sample and double-click `pad` in ServerScripts. It's \
                        the Hello Touched game, made from blocks instead of typed Lua.",
                 picture: Some(Picture::Blocks),
             },
@@ -417,7 +417,7 @@ pub(in crate::start) const TUTORIALS: &[Tutorial] = &[
                 picture: Some(Picture::Tree {
                     title: "Explorer",
                     rows: &[
-                        (0, icons::GLOBE_HEMISPHERE_WEST, "Workspace"),
+                        (0, icons::GLOBE_HEMISPHERE_WEST, "World"),
                         (1, icons::DESKTOP, "MainMenu"),
                         (2, icons::SQUARE, "Menu"),
                         (3, icons::TEXT_T, "Title"),
@@ -452,7 +452,7 @@ pub(in crate::start) const TUTORIALS: &[Tutorial] = &[
             Step {
                 title: "Make the button work",
                 text: "Clicks are read on the player's side, so the script is a ClientScript: \
-                       `menu`, in StarterPlayerScripts. It connects to the button's \
+                       `menu`, in PlayerScripts. It connects to the button's \
                        `Activated` event.",
                 picture: Some(Picture::Code {
                     file: "menu.client.lua",
@@ -482,7 +482,7 @@ pub(in crate::start) const TUTORIALS: &[Tutorial] = &[
                 picture: Some(Picture::Tree {
                     title: "Explorer",
                     rows: &[
-                        (0, icons::GLOBE_HEMISPHERE_WEST, "Workspace"),
+                        (0, icons::GLOBE_HEMISPHERE_WEST, "World"),
                         (1, icons::CUBE, "Floor"),
                         (1, icons::CUBE, "Lamp"),
                         (2, icons::LIGHTBULB, "PointLight"),
@@ -546,13 +546,13 @@ pub(in crate::start) const TUTORIALS: &[Tutorial] = &[
         steps: &[
             Step {
                 title: "Open the sample",
-                text: "Hello Audio has two Sounds in the Workspace: Music, which plays when \
+                text: "Hello Audio has two Sounds in the World: Music, which plays when \
                        the game starts, and Chime, which plays when the ball lands on the \
                        Pad.",
                 picture: Some(Picture::Tree {
                     title: "Explorer",
                     rows: &[
-                        (0, icons::GLOBE_HEMISPHERE_WEST, "Workspace"),
+                        (0, icons::GLOBE_HEMISPHERE_WEST, "World"),
                         (1, icons::CUBE, "Floor"),
                         (1, icons::CUBE, "Pad"),
                         (1, icons::SPHERE, "Ball"),
@@ -606,18 +606,18 @@ pub(in crate::start) const TUTORIALS: &[Tutorial] = &[
             },
             Step {
                 title: "Open the sample",
-                text: "MoveRequest is a NetworkEvent in ReplicatedStorage, which both sides \
-                       can see. `keys` is a ClientScript in StarterPlayerScripts and `mover` \
+                text: "MoveRequest is a NetworkEvent in SharedStorage, which both sides \
+                       can see. `keys` is a ClientScript in PlayerScripts and `mover` \
                        is a Script.",
                 picture: Some(Picture::Tree {
                     title: "Explorer",
                     rows: &[
-                        (0, icons::PACKAGE, "ReplicatedStorage"),
+                        (0, icons::PACKAGE, "SharedStorage"),
                         (1, icons::BROADCAST, "MoveRequest"),
-                        (0, icons::HARD_DRIVES, "ServerScriptService"),
+                        (0, icons::HARD_DRIVES, "ServerScripts"),
                         (1, icons::FILE_CODE, "mover"),
-                        (0, icons::USERS, "StarterPlayer"),
-                        (1, icons::FOLDER, "StarterPlayerScripts"),
+                        (0, icons::USERS, "PlayerSetup"),
+                        (1, icons::FOLDER, "PlayerScripts"),
                         (2, icons::USER, "keys"),
                     ],
                     selected: 1,
@@ -637,7 +637,7 @@ pub(in crate::start) const TUTORIALS: &[Tutorial] = &[
                 title: "Play it",
                 text: "Press Play (F5), click the viewport and hold the arrow keys. The blue \
                        block moves. To make a NetworkEvent of your own, right-click \
-                       ReplicatedStorage and choose Insert > NetworkEvent.",
+                       SharedStorage and choose Insert > NetworkEvent.",
                 picture: None,
             },
         ],

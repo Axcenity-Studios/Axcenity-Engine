@@ -2,11 +2,11 @@
 -- pad, the pad changes color and glows for a moment, and the script prints
 -- what landed. A bounce counts as landing again.
 
-local pad = workspace.Pad
+local pad = world.Pad
 local colors = {
-    Color3.fromRGB(80, 220, 100),
-    Color3.fromRGB(80, 160, 255),
-    Color3.fromRGB(255, 200, 60),
+    Color.fromRGB(80, 220, 100),
+    Color.fromRGB(80, 160, 255),
+    Color.fromRGB(255, 200, 60),
 }
 local landings = 0
 
@@ -28,9 +28,9 @@ local ball = Instance.new("Part")
 ball.Name = "BlueBall"
 ball.Shape = Enum.PartType.Ball
 ball.Size = Vector3.new(2, 2, 2)
-ball.Color = Color3.fromRGB(60, 90, 230)
+ball.Color = Color.fromRGB(60, 90, 230)
 ball.Position = Vector3.new(1.5, 10, 1.5)
-ball.Parent = workspace
+ball.Parent = world
 
 -- Six seconds in, stop listening. A third ball lands, and nothing happens.
 task.wait(3)
@@ -42,4 +42,4 @@ last.Name = "IgnoredBall"
 last.Shape = Enum.PartType.Ball
 last.Size = Vector3.new(2, 2, 2)
 last.Position = Vector3.new(-1.5, 10, -1.5)
-last.Parent = workspace
+last.Parent = world

@@ -192,7 +192,7 @@
         ]
       },
       {
-        "class": "SpawnLocation",
+        "class": "SpawnPoint",
         "name": "Start",
         "properties": {
           "Position": [
