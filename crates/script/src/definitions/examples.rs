@@ -107,12 +107,12 @@ ball:ApplyImpulse(Vector3.new(0, 500, 0))"#,
     ),
     (
         "Part.Color",
-        r#"world.Wall.Color = Color3.fromRGB(200, 60, 40)"#,
+        r#"world.Wall.Color = Color.fromRGB(200, 60, 40)"#,
     ),
     (
         "Model.PivotTo",
         r#"local house = world.House
-house:PivotTo(CFrame.new(0, 0, 50) * CFrame.Angles(0, math.rad(90), 0))"#,
+house:PivotTo(Transform.new(0, 0, 50) * Transform.Angles(0, math.rad(90), 0))"#,
     ),
     (
         "World.Raycast",
@@ -163,19 +163,19 @@ local b = Vector3.new(4, 0, 0)
 print(a + b, a.Magnitude, (b - a).Unit)"#,
     ),
     (
-        "CFrame.lookAt",
+        "Transform.lookAt",
         r#"local turret = world.Turret
-turret.CFrame = CFrame.lookAt(turret.Position, world.Target.Position)"#,
+turret.Transform = Transform.lookAt(turret.Position, world.Target.Position)"#,
     ),
     (
-        "Color3.fromRGB",
-        r#"world.Sign.Color = Color3.fromRGB(255, 200, 0)"#,
+        "Color.fromRGB",
+        r#"world.Sign.Color = Color.fromRGB(255, 200, 0)"#,
     ),
     (
-        "UDim2.fromScale",
+        "Span2.fromScale",
         r#"local panel = world.HUD.Panel
-panel.Size = UDim2.fromScale(0.5, 0.25)
-panel.Position = UDim2.new(0.5, -100, 0, 20)"#,
+panel.Size = Span2.fromScale(0.5, 0.25)
+panel.Position = Span2.new(0.5, -100, 0, 20)"#,
     ),
     (
         "TweenService.Create",
@@ -190,7 +190,7 @@ tween:Play()"#,
         r#"local RunService = game:GetService("RunService")
 local spinner = world.Spinner
 RunService.Update:Connect(function(dt)
-	spinner.CFrame = spinner.CFrame * CFrame.Angles(0, dt, 0)
+	spinner.Transform = spinner.Transform * Transform.Angles(0, dt, 0)
 end)"#,
     ),
     (
@@ -329,7 +329,7 @@ world.Platform.Position = from:Lerp(to, 0.5) -- halfway"#,
         "Vector3.Dot",
         r#"local door = world.Door
 local toPlayer = (world.Player.Position - door.Position).Unit
-if door.CFrame.LookVector:Dot(toPlayer) > 0 then
+if door.Transform.LookVector:Dot(toPlayer) > 0 then
 	print("The player is in front of the door")
 end"#,
     ),
@@ -339,45 +339,45 @@ end"#,
 print(center.X, center.Y)"#,
     ),
     (
-        "CFrame.new",
+        "Transform.new",
         r#"-- A position, then a position looking at a point.
-world.Crate.CFrame = CFrame.new(0, 3, 0)
-world.Camera.CFrame = CFrame.new(Vector3.new(0, 10, 20), Vector3.new(0, 0, 0))"#,
+world.Crate.Transform = Transform.new(0, 3, 0)
+world.Camera.Transform = Transform.new(Vector3.new(0, 10, 20), Vector3.new(0, 0, 0))"#,
     ),
     (
-        "CFrame.Angles",
+        "Transform.Angles",
         r#"local part = world.Spinner
-part.CFrame = part.CFrame * CFrame.Angles(0, math.rad(45), 0)"#,
+part.Transform = part.Transform * Transform.Angles(0, math.rad(45), 0)"#,
     ),
     (
-        "CFrame.LookVector",
+        "Transform.LookVector",
         r#"local cannon = world.Cannon
 local ball = world.Ball
-ball.Position = cannon.Position + cannon.CFrame.LookVector * 4
-ball.AssemblyLinearVelocity = cannon.CFrame.LookVector * 100"#,
+ball.Position = cannon.Position + cannon.Transform.LookVector * 4
+ball.AssemblyLinearVelocity = cannon.Transform.LookVector * 100"#,
     ),
     (
-        "CFrame.ToWorldSpace",
+        "Transform.ToWorldSpace",
         r#"local car = world.Car
 -- A point 2 units above and 5 behind the car, wherever it faces.
-local behind = car.CFrame:ToWorldSpace(CFrame.new(0, 2, 5))
-world.Camera.CFrame = behind"#,
+local behind = car.Transform:ToWorldSpace(Transform.new(0, 2, 5))
+world.Camera.Transform = behind"#,
     ),
     (
-        "Color3.fromHSV",
+        "Color.fromHSV",
         r#"-- Cycle a part through the rainbow.
 local hue = 0
 while true do
 	hue = (hue + 0.01) % 1
-	world.Disco.Color = Color3.fromHSV(hue, 1, 1)
+	world.Disco.Color = Color.fromHSV(hue, 1, 1)
 	task.wait()
 end"#,
     ),
     (
-        "UDim2.new",
+        "Span2.new",
         r#"local button = script.Parent
 -- Scale and offset: full width less 20 pixels, 40 pixels tall.
-button.Size = UDim2.new(1, -20, 0, 40)"#,
+button.Size = Span2.new(1, -20, 0, 40)"#,
     ),
     (
         "TweenInfo.new",
@@ -462,7 +462,7 @@ ActionService:BindAction("Reload", reload, true, Enum.KeyCode.R)"#,
         r#"local TagService = game:GetService("TagService")
 TagService:AddTag(world.Spikes, "Hazard")
 for _, hazard in TagService:GetTagged("Hazard") do
-	hazard.Color = Color3.fromRGB(255, 0, 0)
+	hazard.Color = Color.fromRGB(255, 0, 0)
 end"#,
     ),
     (
@@ -581,17 +581,17 @@ end)"#,
         "Part.TouchEnded",
         r#"local plate = world.PressurePlate
 plate.Touched:Connect(function()
-	plate.Color = Color3.fromRGB(0, 255, 0)
+	plate.Color = Color.fromRGB(0, 255, 0)
 end)
 plate.TouchEnded:Connect(function()
-	plate.Color = Color3.fromRGB(255, 0, 0)
+	plate.Color = Color.fromRGB(255, 0, 0)
 end)"#,
     ),
     (
         "Model.GetPivot",
         r#"local house = world.House
 local where = house:GetPivot()
-house:PivotTo(where * CFrame.new(0, 0, -10)) -- move it 10 units forward"#,
+house:PivotTo(where * Transform.new(0, 0, -10)) -- move it 10 units forward"#,
     ),
     (
         "Humanoid.Died",
@@ -640,7 +640,7 @@ end)"#,
         r#"local humanoid = world.Hero.Humanoid
 local description = humanoid:GetAppliedDescription() or Instance.new("HumanoidDescription")
 description:SetMaterialValue("Skin", "melanin", 0.4)
-description:SetMaterialValue("Iris", "iris_tint", Color3.fromRGB(90, 122, 154))
+description:SetMaterialValue("Iris", "iris_tint", Color.fromRGB(90, 122, 154))
 humanoid:ApplyDescription(description)"#,
     ),
     (
@@ -650,7 +650,7 @@ description:SetItem("hair", "axcenity/hair-long")
 description:RemoveItem("outerwear")
 local guard = game:GetService("Players"):CreateHumanoidModelFromDescription(description)
 guard.Name = "Guard"
-guard:PivotTo(world.GuardPost.CFrame)
+guard:PivotTo(world.GuardPost.Transform)
 guard.Parent = world"#,
     ),
     (
@@ -935,7 +935,7 @@ atmosphere.Density = 0.4"#,
 local spot = Vector3.new(40, 0, -25)
 local height = ground:GetHeightAt(spot)
 if height then
-	world.Chest:PivotTo(CFrame.new(spot.X, height + 1, spot.Z))
+	world.Chest:PivotTo(Transform.new(spot.X, height + 1, spot.Z))
 end"#,
     ),
     (
@@ -1042,7 +1042,7 @@ layers:SetLayerActive("Day", false)"#,
         r#"local animator = script.Parent.Humanoid.Animator
 local root = script.Parent.HumanoidRootPart
 game:GetService("RunService").Update:Connect(function()
-	animator:SetTrajectory(root.AssemblyLinearVelocity, root.CFrame.LookVector)
+	animator:SetTrajectory(root.AssemblyLinearVelocity, root.Transform.LookVector)
 end)"#,
     ),
 ];
