@@ -49,6 +49,10 @@ Kept: Explorer, Properties, Output and Console (VS Code, Visual Studio and other
 | UserInputService, ContextActionService, CollectionService, Debris, TextChatService | InputService, ActionService, TagService, Cleanup, ChatService |
 | ProximityPrompt, ClickDetector | InteractPrompt, Clickable |
 | `leaderstats` folder | `scoreboard` |
+| `CreateHumanoidModelFromDescription` | `CreateAvatarFromLook` |
+| `StudsOffset`, `StudsPerTileU`, `StudsPerTileV` | `UnitsOffset`, `UnitsPerTileU`, `UnitsPerTileV` |
+
+A child named after its class is found by either name: `character.Humanoid` and `WaitForChild("Humanoid")` find a new character's Avatar, and engine code looking for "Avatar" finds one saved as "Humanoid". Left for later: the `HumanoidRootPart` part name, `Enum.HumanoidStateType`, and the abstract classes `GuiObject`, `GuiBase2d`, `GuiButton`, `LayerCollector`, `PVInstance` and `PartOperation`.
 
 Kept, because they are plain words most engines use and renaming them would touch nearly every script for little gain: Part, MeshPart, Model, Folder, Instance, Vector3, Enum, `GetService`, `Touched`, `task`, TweenService, Players and Lighting.
 

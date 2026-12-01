@@ -1,14 +1,14 @@
 ---
-description: "Carries messages between Scripts and LocalScripts."
+description: "Carries messages between Scripts and ClientScripts."
 ---
 
-# RemoteEvent
+# NetworkEvent
 
 ```luau
-Instance.new("RemoteEvent")
+Instance.new("NetworkEvent")
 ```
 
-Carries messages between Scripts and LocalScripts. Keep it in SharedStorage.
+Carries messages between Scripts and ClientScripts. Keep it in SharedStorage.
 
 It also has every member of [Instance](Instance.md).
 
@@ -17,10 +17,10 @@ It also has every member of [Instance](Instance.md).
 #### OnServerEvent
 
 ```luau
-RemoteEvent.OnServerEvent: Signal
+NetworkEvent.OnServerEvent: Signal
 ```
 
-Fires when a LocalScript calls `FireServer`. The handler gets the Player who sent it, then the arguments: `function(player, ...) ... end`. Scripts only.
+Fires when a ClientScript calls `FireServer`. The handler gets the Player who sent it, then the arguments: `function(player, ...) ... end`. Scripts only.
 
 ```lua
 local shout = game.SharedStorage.Shout
@@ -32,13 +32,13 @@ end)
 #### OnClientEvent
 
 ```luau
-RemoteEvent.OnClientEvent: Signal
+NetworkEvent.OnClientEvent: Signal
 ```
 
-Fires when a Script calls `FireClient` or `FireAllClients`. The handler gets the arguments. LocalScripts only.
+Fires when a Script calls `FireClient` or `FireAllClients`. The handler gets the arguments. ClientScripts only.
 
 ```lua
--- In a LocalScript.
+-- In a ClientScript.
 game.SharedStorage.ShowMessage.OnClientEvent:Connect(function(text)
 	print("The server says:", text)
 end)
@@ -49,13 +49,13 @@ end)
 #### FireServer
 
 ```luau
-RemoteEvent:FireServer(...: any): ()
+NetworkEvent:FireServer(...: any): ()
 ```
 
-Sends the arguments to the server, where `OnServerEvent` fires with this player first. LocalScripts only.
+Sends the arguments to the server, where `OnServerEvent` fires with this player first. ClientScripts only.
 
 ```lua
--- In a LocalScript
+-- In a ClientScript
 local shout = game.SharedStorage.Shout
 shout:FireServer("Hello")
 ```
@@ -63,7 +63,7 @@ shout:FireServer("Hello")
 #### FireClient
 
 ```luau
-RemoteEvent:FireClient(player: Player, ...: any): ()
+NetworkEvent:FireClient(player: Player, ...: any): ()
 ```
 
 Sends the arguments to one player, where `OnClientEvent` fires. Scripts only.
@@ -79,7 +79,7 @@ end)
 #### FireAllClients
 
 ```luau
-RemoteEvent:FireAllClients(...: any): ()
+NetworkEvent:FireAllClients(...: any): ()
 ```
 
 Sends the arguments to every player, where `OnClientEvent` fires. Scripts only.
