@@ -1,11 +1,14 @@
-//! What a navigation agent notices: the player character coming into its
-//! sight or its hearing.
+//! What a navigation agent notices: a player's character coming into its
+//! sight or its hearing. It senses every Player's character (EA05-02).
 //!
 //! Sight reaches `SightRange` units from the agent's eyes, `SightAngle`
 //! degrees across, centred on the way it faces, and colliders block it.
 //! Hearing reaches `HearingRange` units, through walls, and hears a `Sound`
-//! playing anywhere in the player character. The player character is the
-//! one whose controller owns the camera. Ranges of zero sense nothing.
+//! playing anywhere in the character. The characters are every Player's
+//! (`axcenity_character::player_characters`), or with none the one whose
+//! controller owns the camera. Ranges of zero sense nothing.
+
+use std::collections::BTreeMap;
 
 use axcenity_assets::Assets;
 use axcenity_core::{ClassName, InstanceId, Value, Vector3, World};
@@ -36,13 +39,21 @@ impl Sense {
     }
 }
 
-/// An agent started seeing or hearing the player character. Hosts fire its
-/// `PlayerSensed` with the sense's name.
+/// An agent started (or stopped) seeing or hearing a player's character.
+/// Hosts fire its `PlayerSensed` (or `PlayerLost`) with the sense's name
+/// and the Player.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Sensed {
     pub agent: InstanceId,
     pub sense: Sense,
+    /// The Player whose character it is; `None` for a character no Player
+    /// has (single-player, a character placed in the Workspace).
+    pub player: Option<InstanceId>,
 }
+
+/// Senses that started or stopped, each with the Player whose character
+/// it is.
+pub(crate) type SenseChanges = Vec<(Sense, Option<InstanceId>)>;
 
 /// What one agent senses. Not saved.
 #[derive(Default)]
@@ -50,13 +61,27 @@ pub(crate) struct Senses {
     /// The way it faces, across (a unit X and Z): the way it last moved.
     /// `None` until it moves, while it faces its body's front.
     facing: Option<(f32, f32)>,
-    sees: bool,
-    hears: bool,
+    /// What it senses of each character, by the character: (sees, hears).
+    targets: BTreeMap<InstanceId, (bool, bool)>,
 }
 
-/// The player character, as agents sense it.
+impl Senses {
+    /// The characters it sees or hears now.
+    pub(crate) fn sensed(&self) -> impl Iterator<Item = InstanceId> + '_ {
+        self.targets
+            .iter()
+            .filter(|(_, (sees, hears))| *sees || *hears)
+            .map(|(&character, _)| character)
+    }
+}
+
+/// A player's character, as agents sense it.
 pub(crate) struct Player {
-    parts: Vec<InstanceId>,
+    /// The Player, when it's a Player's character.
+    pub(crate) player: Option<InstanceId>,
+    /// The character (its Model, or its part).
+    pub(crate) character: InstanceId,
+    pub(crate) parts: Vec<InstanceId>,
     /// The middle of its body's box, and its head.
     points: [Vector3; 2],
     /// True while a Sound in it is playing.
@@ -64,9 +89,15 @@ pub(crate) struct Player {
 }
 
 impl Player {
-    /// The player character, when a controller has a body.
-    pub(crate) fn find(world: &World) -> Option<Self> {
-        let holder = axcenity_character::player_character(world)?;
+    /// Every player's character with a body.
+    pub(crate) fn find_all(world: &World) -> Vec<Self> {
+        axcenity_character::player_characters(world)
+            .into_iter()
+            .filter_map(|(player, character)| Self::find(world, player, character))
+            .collect()
+    }
+
+    fn find(world: &World, player: Option<InstanceId>, holder: InstanceId) -> Option<Self> {
         let parts = axcenity_character::body_parts(world, holder);
         let (min, max) = body_box(world, &parts)?;
         let (x, z) = ((min.x + max.x) * 0.5, (min.z + max.z) * 0.5);
@@ -79,6 +110,8 @@ impl Player {
             })
         });
         Some(Self {
+            player,
+            character: holder,
             parts,
             points: [middle, head],
             sounding,
@@ -86,58 +119,92 @@ impl Player {
     }
 }
 
-/// Updates what the agent `id`, whose body is `parts`, senses of `player`
+/// Updates what the agent `id`, whose body is `parts`, senses of `players`
 /// after it moved `moved` across this step. Writes `SeesPlayer` and
-/// `HearsPlayer` when they change, and returns `(started, lost)`: the senses
-/// that just started and the senses that just stopped.
+/// `HearsPlayer` (any player) when they change, and returns `(started,
+/// lost)`: the senses that just started and just stopped, each with the
+/// Player.
 pub(crate) fn perceive(
     world: &mut World,
     assets: &Assets,
     id: InstanceId,
     parts: &[InstanceId],
     senses: &mut Senses,
-    player: Option<&Player>,
+    players: &[Player],
     moved: (f32, f32),
-) -> (Vec<Sense>, Vec<Sense>) {
+) -> (SenseChanges, SenseChanges) {
     let across = moved.0.hypot(moved.1);
     if across > 1e-4 {
         senses.facing = Some((moved.0 / across, moved.1 / across));
     }
-    let (sees, hears) = match (player, body_box(world, parts)) {
-        (Some(player), Some((min, max))) if !player.parts.iter().any(|p| parts.contains(p)) => {
-            let eyes = Vector3::new(
-                (min.x + max.x) * 0.5,
-                min.y + (max.y - min.y) * EYE_HEIGHT,
-                (min.z + max.z) * 0.5,
-            );
-            let facing = senses.facing.unwrap_or_else(|| front(world, parts));
+    let mut now: BTreeMap<InstanceId, (bool, bool)> = BTreeMap::new();
+    if let Some((min, max)) = body_box(world, parts) {
+        let eyes = Vector3::new(
+            (min.x + max.x) * 0.5,
+            min.y + (max.y - min.y) * EYE_HEIGHT,
+            (min.z + max.z) * 0.5,
+        );
+        let facing = senses.facing.unwrap_or_else(|| front(world, parts));
+        for player in players {
+            // An agent never senses its own body.
+            if player.parts.iter().any(|p| parts.contains(p)) {
+                continue;
+            }
             let mut skip = parts.to_vec();
             skip.extend(&player.parts);
-            (
+            let sensed = (
                 sees(world, assets, id, eyes, facing, player, &skip),
                 hears(world, id, eyes, player),
-            )
+            );
+            if sensed != (false, false) {
+                now.insert(player.character, sensed);
+            }
         }
-        _ => (false, false),
+    }
+    let player_of = |character: InstanceId| {
+        players
+            .iter()
+            .find(|p| p.character == character)
+            .and_then(|p| p.player)
+            .or_else(|| {
+                // Gone or no longer a character: the Player whose it was.
+                world
+                    .get(world.players())
+                    .into_iter()
+                    .flat_map(|players| players.children().iter().copied())
+                    .find(|&p| {
+                        world
+                            .get(p)
+                            .and_then(|p| p.property("Character"))
+                            .and_then(Value::as_instance)
+                            == Some(character)
+                    })
+            })
     };
     let mut started = Vec::new();
     let mut lost = Vec::new();
-    for (sense, now, was, property) in [
-        (Sense::Sight, sees, &mut senses.sees, "SeesPlayer"),
-        (Sense::Hearing, hears, &mut senses.hears, "HearsPlayer"),
-    ] {
-        if now && !*was {
-            started.push(sense);
-        } else if !now && *was {
-            lost.push(sense);
+    let characters: std::collections::BTreeSet<InstanceId> =
+        senses.targets.keys().chain(now.keys()).copied().collect();
+    for character in characters {
+        let was = senses.targets.get(&character).copied().unwrap_or_default();
+        let is = now.get(&character).copied().unwrap_or_default();
+        for (sense, was, is) in [(Sense::Sight, was.0, is.0), (Sense::Hearing, was.1, is.1)] {
+            if is && !was {
+                started.push((sense, player_of(character)));
+            } else if was && !is {
+                lost.push((sense, player_of(character)));
+            }
         }
-        *was = now;
+    }
+    senses.targets = now;
+    let any = |pick: fn(&(bool, bool)) -> bool| senses.targets.values().any(pick);
+    for (property, value) in [("SeesPlayer", any(|s| s.0)), ("HearsPlayer", any(|s| s.1))] {
         let shown = world
             .get(id)
             .and_then(|instance| instance.property(property))
             .and_then(Value::as_bool);
-        if shown != Some(now) {
-            let _ = world.set_property(id, property, Value::Bool(now));
+        if shown != Some(value) {
+            let _ = world.set_property(id, property, Value::Bool(value));
         }
     }
     (started, lost)
