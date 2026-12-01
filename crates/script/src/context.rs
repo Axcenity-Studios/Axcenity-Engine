@@ -655,6 +655,34 @@ impl Context {
         });
     }
 
+    /// Fires each `(agent, event, sense, player)`: a NavigationAgent's
+    /// `PlayerSensed` or `PlayerLost` with the sense's name and the Player
+    /// (`nil` for a character no Player has, or a Player that's gone).
+    pub fn fire_player_senses(
+        &self,
+        world: &mut World,
+        senses: &[(InstanceId, &'static str, &'static str, Option<InstanceId>)],
+    ) {
+        with_world(&self.lua, world, || {
+            for &(agent, event, sense, player) in senses {
+                let Ok(world) = instance::world(&self.lua) else {
+                    continue;
+                };
+                if !world.contains(agent) {
+                    continue;
+                }
+                let player = player.filter(|&p| world.contains(p));
+                drop(world);
+                events::fire(
+                    &self.lua,
+                    events::Owner::Instance(agent),
+                    event,
+                    (sense, player.map(instance::LuaInstance)),
+                );
+            }
+        });
+    }
+
     /// Fires each prompt and click detector event on its Instance, with
     /// `player` for those that pass the Player, skipping Instances that
     /// are gone (Phase 44).
