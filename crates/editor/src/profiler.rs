@@ -381,7 +381,7 @@ impl Profiler {
         std::mem::take(&mut self.warnings)
     }
 
-    /// The memory breakdown last recorded, for the Developer Console.
+    /// The memory breakdown last recorded, for the Game Console.
     pub fn breakdown(&self) -> Option<&MemoryBreakdown> {
         self.breakdown.as_ref()
     }

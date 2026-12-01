@@ -142,7 +142,7 @@ const DUST_FORWARD: f64 = 0.6;
 const DUST_GLARE_FORWARD: f64 = 0.03;
 
 /// How much of `volume`'s look the camera at `camera` gets: 1 inside its
-/// box, falling evenly to 0 at `BlendDistance` studs outside it.
+/// box, falling evenly to 0 at `BlendDistance` units outside it.
 fn weight(volume: &Instance, camera: Vec3) -> Option<f32> {
     let (_, transform) = part_placement(volume)?;
     let (size, rotation, center) = transform.to_scale_rotation_translation();
@@ -368,7 +368,7 @@ mod tests {
         id
     }
 
-    /// A `size` GraphicsVolume at `at`, blending over `blend` studs.
+    /// A `size` GraphicsVolume at `at`, blending over `blend` units.
     fn volume(world: &mut World, at: [f32; 3], size: [f32; 3], blend: f64) -> InstanceId {
         let workspace = world.workspace();
         let volume = child(world, workspace, ClassName::GraphicsVolume);
@@ -405,7 +405,7 @@ mod tests {
     #[test]
     fn walking_into_a_volume_blends_its_look_in_over_its_blend_distance_and_out_again() {
         let mut world = World::new();
-        // A box 10 studs wide around the origin, blending over 4 more.
+        // A box 10 units wide around the origin, blending over 4 more.
         let volume = volume(&mut world, [0.0, 2.0, 0.0], [10.0, 10.0, 10.0], 4.0);
         exposure_effect(&mut world, volume, 3.0);
         let walk_in = [20.0, 9.0, 8.0, 7.0, 6.0, 5.0, 0.0];
@@ -580,7 +580,7 @@ mod tests {
         let mut world = World::new();
         let lighting = world.lighting();
         set(&mut world, lighting, "FogEnd", Value::Number(500.0));
-        // A carriage-sized box around x = 0, from 1 to 9 studs up.
+        // A carriage-sized box around x = 0, from 1 to 9 units up.
         let room = volume(&mut world, [0.0, 5.0, -20.0], [9.0, 8.0, 40.0], 0.5);
         let fog = child(&mut world, room, ClassName::FogEffect);
         set(&mut world, fog, "Density", Value::Number(0.03));

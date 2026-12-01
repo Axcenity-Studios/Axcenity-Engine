@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Scripting with Luau · Axcenity Guides</title>
+  <meta name="description" content="A beginner&#x27;s guide to Luau scripts in Axcenity: where scripts live, objects, properties and events, waiting, server and client, and how to find and fix mistakes.">
+  <link rel="stylesheet" href="guides.css">
+</head>
+<body>
+<header class="guide-site">
+  <a href="index.html">Axcenity Guides</a>
+  <span>Axcenity Engine is in alpha: things move fast.</span>
+</header>
+<main class="guide-main">
+  <article id="docs-article" class="docs-article" aria-labelledby="docs-title">
+    <nav class="docs-crumbs" aria-label="Breadcrumbs">
+      <ol>
+        <li><a href="index.html">Guides</a></li>
+        <li>Code</li>
+        <li aria-current="page">Scripting with Luau</li>
+      </ol>
+    </nav>
+    <h1 id="docs-title" class="headline">Scripting with Luau</h1>
+    <p class="guide-lede">Scripts are small programs that make your game do things: open a door, count a score, play a sound. This guide starts from zero and ends with you reading the API on your own.</p>
+    <ul class="guide-meta">
+      <li>Time: <strong>25 minutes</strong></li>
+      <li>Level: <strong>Beginner, no coding needed before</strong></li>
+      <li>Sample to open: <strong>script, object-scripts</strong></li>
+    </ul>
+    <nav class="guide-toc" aria-labelledby="toc-title">
+      <h2 id="toc-title">On this page</h2>
+      <ol>
+        <li><a href="#the-idea-in-one-minute">The idea in one minute</a></li>
+        <li><a href="#open-the-sample">Open the sample</a></li>
+        <li><a href="#where-scripts-live">Where scripts live</a></li>
+        <li><a href="#your-first-script-line-by-line">Your first script, line by line</a></li>
+        <li><a href="#finding-objects-that-already-exist">Finding objects that already exist</a></li>
+        <li><a href="#reacting-to-events">Reacting to events</a></li>
+        <li><a href="#waiting-and-repeating">Waiting and repeating</a></li>
+        <li><a href="#services-the-engines-toolboxes">Services: the engine&#x27;s toolboxes</a></li>
+        <li><a href="#server-and-client">Server and client</a></li>
+        <li><a href="#help-while-you-type">Help while you type</a></li>
+        <li><a href="#finding-and-fixing-mistakes">Finding and fixing mistakes</a></li>
+        <li><a href="#reading-the-api-reference">Reading the API Reference</a></li>
+        <li><a href="#where-to-go-next">Where to go next</a></li>
+      </ol>
+    </nav>
+    <div class="doc-prose">
+<h2 id="the-idea-in-one-minute">The idea in one minute<a class="doc-anchor" href="#the-idea-in-one-minute" aria-label="Link to this section">#</a></h2>
+<p>Everything in an Axcenity game is an <strong>object</strong> (the engine calls them <em>Instances</em>): a part, a light, a sound, a button. Each object has <strong>properties</strong> you can read and change, such as its <code>Color</code> or <code>Position</code>, and <strong>events</strong> that fire when something happens to it, such as <code>Touched</code>. A script does three things over and over:</p>
+<ol>
+  <li><strong>Find</strong> an object (<code>workspace.Door</code>).</li>
+  <li><strong>Change</strong> its properties (<code>door.Transparency = 0.5</code>).</li>
+  <li><strong>React</strong> to its events (<code>door.Touched:Connect(...)</code>).</li>
+</ol>
+<p>Axcenity's scripting language is <strong>Luau</strong>, a fast, friendly version of Lua. If you've used Roblox Studio the names will feel familiar, but Axcenity is its own engine: the API Reference lists exactly what exists.</p>
+
+<aside class="guide-note" data-kind="tip">
+  <p class="guide-note-title">Tip: prefer not to type?</p>
+  <p>Everything in this guide can also be built from blocks. Read <a href="visual-scripting.html">Blocks and the Graph view</a>, and switch any script between code and blocks whenever you like.</p>
+</aside>
+
+<h2 id="open-the-sample">Open the sample<a class="doc-anchor" href="#open-the-sample" aria-label="Link to this section">#</a></h2>
+<ol class="guide-steps">
+  <li>On the start screen, open <strong>Learn</strong>, then the <strong>Scripting and the API</strong> chapter, and press <strong>Open sample</strong> beside <strong>script</strong> under <em>Try it in a sample</em>. (Samples come with an editor built from source. With an installed editor, follow along in any project of your own.)</li>
+  <li>In the <strong>Explorer</strong> (the tree on the left), open <strong>ServerScriptService</strong> and double-click <strong>build</strong>. The script opens in a tab beside the Scene.</li>
+  <li>Press <strong>Play</strong> (<kbd>F5</kbd>). The block moves and five glowing balls appear: that's this script running. Press <strong>Stop</strong> to go back to editing. Nothing a script changed during Play is kept.</li>
+</ol>
+
+<figure class="doc-figure guide-wide">
+  <a href="images/scripting/script-tab.webp"><img src="images/scripting/script-tab.webp" alt="The Axcenity editor with the build script open in a tab beside the Scene View tab: line numbers down the left, the Code, Blocks and Graph view switch above the code, and the Explorer on the right listing Workspace with its Floor and Block." width="1600" height="900" loading="lazy"></a>
+  <figcaption class="doc-caption"><span class="doc-caption-label">Engine capture</span> A script tab: line numbers on the left, Luau coloured by kind so keywords, text, numbers and comments stand apart.</figcaption>
+</figure>
+
+<h2 id="where-scripts-live">Where scripts live<a class="doc-anchor" href="#where-scripts-live" aria-label="Link to this section">#</a></h2>
+<p>There are three kinds of script. The kind decides <em>where</em> it runs, which matters once your game has more than one player.</p>
+<div class="doc-table" role="region" tabindex="0" aria-label="The three kinds of script">
+<table>
+  <thead><tr><th>Kind</th><th>File name ends in</th><th>Runs</th><th>Use it for</th></tr></thead>
+  <tbody>
+    <tr><td><strong>Script</strong></td><td><code>.server.lua</code></td><td>On the server (in single player, on your computer)</td><td>Game rules: scores, doors, spawning, damage</td></tr>
+    <tr><td><strong>LocalScript</strong></td><td><code>.client.lua</code></td><td>On each player's own computer</td><td>Input, the camera, the player's UI</td></tr>
+    <tr><td><strong>ModuleScript</strong></td><td><code>.module.lua</code></td><td>Wherever another script <code>require</code>s it</td><td>Code you share between scripts</td></tr>
+  </tbody>
+</table>
+</div>
+<p>Make one with the <strong>Script</strong>, <strong>LocalScript</strong> or <strong>ModuleScript</strong> buttons on the ribbon's <strong>Script</strong> tab, or right-click a row in the Explorer and choose <strong>Insert ▸ Script</strong>. A new Script goes in <strong>ServerScriptService</strong>, a LocalScript in <strong>StarterPlayerScripts</strong> and a ModuleScript in <strong>ReplicatedStorage</strong>.</p>
+
+<h3 id="scripts-inside-objects">Scripts inside objects<a class="doc-anchor" href="#scripts-inside-objects" aria-label="Link to this section">#</a></h3>
+<p>A script can also live <em>inside</em> a part or model. Then it travels with the object: copy the object and its script is copied too, which is handy for things like a coin that spins or a pad that bounces players. Select the object first, then insert the script, or drag a script onto the object in the Explorer. Inside such a script, <code>script.Parent</code> is the object it lives in.</p>
+
+<figure class="doc-figure guide-wide">
+  <a href="images/scripting/object-scripts.webp"><img src="images/scripting/object-scripts.webp" alt="The object-scripts sample open in the editor: two doors in the Scene, and in the Explorer the FrontDoor part opened to show the Open script inside it." width="1600" height="900" loading="lazy"></a>
+  <figcaption class="doc-caption"><span class="doc-caption-label">Engine capture</span> The object-scripts sample: each script sits under the object it controls, so copies of the object bring their script along.</figcaption>
+</figure>
+
+<h2 id="your-first-script-line-by-line">Your first script, line by line<a class="doc-anchor" href="#your-first-script-line-by-line" aria-label="Link to this section">#</a></h2>
+<p>Make a Script in ServerScriptService and type this. Each line is explained underneath.</p>
+<div class="doc-code"><pre tabindex="0"><code class="language-luau"><span class="luau-keyword">local</span> part = <span class="luau-builtin">Instance</span>.new(<span class="luau-string">&quot;Part&quot;</span>)      <span class="luau-comment">-- make a new part</span>
+part.Size = <span class="luau-builtin">Vector3</span>.new(<span class="luau-number">4</span>, <span class="luau-number">1</span>, <span class="luau-number">4</span>)       <span class="luau-comment">-- 4 studs wide, 1 tall, 4 deep</span>
+part.Position = <span class="luau-builtin">Vector3</span>.new(<span class="luau-number">0</span>, <span class="luau-number">10</span>, <span class="luau-number">0</span>)  <span class="luau-comment">-- 10 studs up in the air</span>
+part.Color = <span class="luau-builtin">Color3</span>.fromRGB(<span class="luau-number">255</span>, <span class="luau-number">170</span>, <span class="luau-number">0</span>)
+part.Anchored = <span class="luau-literal">true</span>                   <span class="luau-comment">-- don&#x27;t fall</span>
+part.Parent = <span class="luau-builtin">workspace</span>                <span class="luau-comment">-- put it in the world</span>
+
+<span class="luau-builtin">print</span>(<span class="luau-string">&quot;Made a part called &quot;</span> .. part.Name)</code></pre></div>
+<ul>
+  <li><code>local part = ...</code> makes a <strong>variable</strong>: a name for something so you can use it again. Always write <code>local</code> the first time.</li>
+  <li><code>Instance.new("Part")</code> makes a new object of the class Part. It isn't in the world yet.</li>
+  <li><code>Vector3.new(x, y, z)</code> is a position or size in 3D. <strong>Y is up.</strong> Distances are in <strong>studs</strong>.</li>
+  <li>Setting <code>Parent</code> to <code>workspace</code> is what makes the part appear. Set the other properties first.</li>
+  <li><code>print</code> writes to the <strong>Output</strong> panel. Use it to check what your script is doing. <code>..</code> joins text together.</li>
+</ul>
+<p>Press Play and look for an orange slab floating above the floor.</p>
+
+<h2 id="finding-objects-that-already-exist">Finding objects that already exist<a class="doc-anchor" href="#finding-objects-that-already-exist" aria-label="Link to this section">#</a></h2>
+<p>Objects you placed in the editor are found by their <strong>names</strong>, going down the Explorer tree with dots:</p>
+<div class="doc-code"><pre tabindex="0"><code class="language-luau"><span class="luau-keyword">local</span> door = <span class="luau-builtin">workspace</span>.House.Door     <span class="luau-comment">-- Workspace ▸ House ▸ Door</span>
+door.Transparency = <span class="luau-number">0.5</span>
+door.CanCollide = <span class="luau-literal">false</span>               <span class="luau-comment">-- players can walk through it</span>
+
+<span class="luau-comment">-- If the object might not be there, ask first instead of erroring:</span>
+<span class="luau-keyword">local</span> button = <span class="luau-builtin">workspace</span>.House:FindFirstChild(<span class="luau-string">&quot;Button&quot;</span>)
+<span class="luau-keyword">if</span> button <span class="luau-keyword">then</span>
+	<span class="luau-builtin">print</span>(<span class="luau-string">&quot;Found the button&quot;</span>)
+<span class="luau-keyword">end</span></code></pre></div>
+<aside class="guide-note" data-kind="careful">
+  <p class="guide-note-title">Careful: names must match exactly</p>
+  <p><code>workspace.house</code> is not <code>workspace.House</code>. If a name has a space, use <code>workspace["Front Door"]</code>. When the Output says <em>is not a valid member</em>, check the spelling in the Explorer.</p>
+</aside>
+
+<h2 id="reacting-to-events">Reacting to events<a class="doc-anchor" href="#reacting-to-events" aria-label="Link to this section">#</a></h2>
+<p>An <strong>event</strong> is something that happens, such as a part being touched. You <strong>connect</strong> a function to it, and the engine runs that function every time the event fires.</p>
+<div class="doc-code"><pre tabindex="0"><code class="language-luau"><span class="luau-keyword">local</span> pad = <span class="luau-builtin">workspace</span>.LaunchPad
+
+pad.Touched:Connect(<span class="luau-keyword">function</span>(otherPart)
+	<span class="luau-comment">-- otherPart is whatever touched the pad (a foot, a ball, ...)</span>
+	<span class="luau-builtin">print</span>(otherPart.Name .. <span class="luau-string">&quot; touched the pad&quot;</span>)
+	pad.Color = <span class="luau-builtin">Color3</span>.fromRGB(<span class="luau-number">0</span>, <span class="luau-number">200</span>, <span class="luau-number">120</span>)
+<span class="luau-keyword">end</span>)</code></pre></div>
+<p>The pattern is always <code>object.EventName:Connect(function(...) ... end)</code>. Note the <strong>colon</strong> before <code>Connect</code>: a colon calls a <em>method</em> (something the object does), a dot reads a <em>property</em> (something the object has).</p>
+<div class="doc-table" role="region" tabindex="0" aria-label="Events beginners use most">
+<table>
+  <thead><tr><th>Event</th><th>Fires when</th></tr></thead>
+  <tbody>
+    <tr><td><code>Part.Touched</code></td><td>Something touches the part.</td></tr>
+    <tr><td><code>TextButton.Activated</code></td><td>A UI button is clicked or tapped.</td></tr>
+    <tr><td><code>ProximityPrompt.Triggered</code></td><td>A player presses the prompt's key near an object.</td></tr>
+    <tr><td><code>Players.PlayerAdded</code></td><td>A player joins the game.</td></tr>
+    <tr><td><code>RunService.Heartbeat</code></td><td>Every frame, with the time since the last one.</td></tr>
+  </tbody>
+</table>
+</div>
+
+<h2 id="waiting-and-repeating">Waiting and repeating<a class="doc-anchor" href="#waiting-and-repeating" aria-label="Link to this section">#</a></h2>
+<p>A loop that never waits freezes the game, because the engine never gets a turn to draw the next frame. Always wait inside loops:</p>
+<div class="doc-code"><pre tabindex="0"><code class="language-luau"><span class="luau-keyword">local</span> light = <span class="luau-builtin">workspace</span>.Lamp.PointLight
+
+<span class="luau-keyword">while</span> <span class="luau-literal">true</span> <span class="luau-keyword">do</span>
+	light.Enabled = <span class="luau-keyword">not</span> light.Enabled  <span class="luau-comment">-- switch it on or off</span>
+	<span class="luau-builtin">task</span>.wait(<span class="luau-number">0.5</span>)                     <span class="luau-comment">-- wait half a second</span>
+<span class="luau-keyword">end</span></code></pre></div>
+<ul>
+  <li><code>task.wait(seconds)</code> pauses <em>this</em> script. Other scripts keep running.</li>
+  <li><code>task.delay(seconds, function() ... end)</code> runs something later without pausing.</li>
+  <li><code>task.spawn(function() ... end)</code> runs something alongside, starting now.</li>
+</ul>
+<p>To move something smoothly instead of in jumps, use a <strong>tween</strong>: see <a href="sequencer-and-film.html#tweens-smooth-movement-from-a-script">Tweens</a> in the filmmaking guide.</p>
+
+<h2 id="services-the-engines-toolboxes">Services: the engine's toolboxes<a class="doc-anchor" href="#services-the-engines-toolboxes" aria-label="Link to this section">#</a></h2>
+<p>Bigger engine systems are <strong>services</strong>. Get one with <code>game:GetService("Name")</code>, once, at the top of your script:</p>
+<div class="doc-code"><pre tabindex="0"><code class="language-luau"><span class="luau-keyword">local</span> Players = <span class="luau-builtin">game</span>:GetService(<span class="luau-string">&quot;Players&quot;</span>)
+<span class="luau-keyword">local</span> TweenService = <span class="luau-builtin">game</span>:GetService(<span class="luau-string">&quot;TweenService&quot;</span>)
+<span class="luau-keyword">local</span> UserInputService = <span class="luau-builtin">game</span>:GetService(<span class="luau-string">&quot;UserInputService&quot;</span>)
+
+Players.PlayerAdded:Connect(<span class="luau-keyword">function</span>(player)
+	<span class="luau-builtin">print</span>(player.Name .. <span class="luau-string">&quot; joined&quot;</span>)
+<span class="luau-keyword">end</span>)</code></pre></div>
+<p>Others you'll meet early: <code>RunService</code> (frames), <code>SoundService</code>, <code>SaveService</code> (saving progress) and <code>CollectionService</code> (tags). The API Reference lists them all.</p>
+
+<h2 id="server-and-client">Server and client<a class="doc-anchor" href="#server-and-client" aria-label="Link to this section">#</a></h2>
+<p>In a multiplayer game the <strong>server</strong> owns the world and decides what's true (the score, who has the key). Each player's <strong>client</strong> handles their own keyboard, camera and screen. They talk through a <strong>RemoteEvent</strong> placed in ReplicatedStorage:</p>
+<div class="doc-code"><pre tabindex="0"><code class="language-luau"><span class="luau-comment">-- In a LocalScript (the player&#x27;s side): ask the server to open the door.</span>
+<span class="luau-keyword">local</span> openDoor = <span class="luau-builtin">game</span>:GetService(<span class="luau-string">&quot;ReplicatedStorage&quot;</span>).OpenDoor
+openDoor:FireServer()</code></pre></div>
+<div class="doc-code"><pre tabindex="0"><code class="language-luau"><span class="luau-comment">-- In a Script (the server): decide, then do it.</span>
+<span class="luau-keyword">local</span> openDoor = <span class="luau-builtin">game</span>:GetService(<span class="luau-string">&quot;ReplicatedStorage&quot;</span>).OpenDoor
+openDoor.OnServerEvent:Connect(<span class="luau-keyword">function</span>(player)
+	<span class="luau-builtin">print</span>(player.Name .. <span class="luau-string">&quot; asked to open the door&quot;</span>)
+	<span class="luau-builtin">workspace</span>.Door.CanCollide = <span class="luau-literal">false</span>
+<span class="luau-keyword">end</span>)</code></pre></div>
+<p>In single player the same code works unchanged, so it's a good habit from day one. If a script uses something from the wrong side (a LocalScript changing scores, say), the Explorer marks it with a ⚠ and hovering says why. The <strong>remote</strong> sample shows both halves.</p>
+
+<h2 id="help-while-you-type">Help while you type<a class="doc-anchor" href="#help-while-you-type" aria-label="Link to this section">#</a></h2>
+<ul>
+  <li><strong>Completion:</strong> type <kbd>.</kbd> or <kbd>:</kbd> after a name to see what can follow, or press <kbd>Ctrl</kbd>+<kbd>Space</kbd>. <kbd>Up</kbd>/<kbd>Down</kbd> pick, <kbd>Enter</kbd> or <kbd>Tab</kbd> puts it in, <kbd>Esc</kbd> closes the list. It knows that <code>workspace.House.Door</code> is a Part, so it lists a Part's properties.</li>
+  <li><strong>Signature hints:</strong> typing <kbd>(</kbd> after an engine function shows what it expects, with the current argument highlighted.</li>
+  <li><strong>Squiggles:</strong> a moment after you stop typing, errors get a red underline and warnings (such as a variable you never use) an amber one. Hover for the message. A line above the code counts them.</li>
+  <li><strong>Find in scripts:</strong> <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd> searches every script and block script in the project.</li>
+  <li><strong>VS Code:</strong> prefer an outside editor? <strong>File ▸ Set Up VS Code Autocomplete</strong> sets the project up with the engine's API, and the editor picks up files saved there.</li>
+</ul>
+
+<h2 id="finding-and-fixing-mistakes">Finding and fixing mistakes<a class="doc-anchor" href="#finding-and-fixing-mistakes" aria-label="Link to this section">#</a></h2>
+<h3 id="read-the-output">Read the Output<a class="doc-anchor" href="#read-the-output" aria-label="Link to this section">#</a></h3>
+<p>When a script fails, the <strong>Output</strong> panel shows a red line with the script's name and line number. Click it to jump there. Read the message from the left: it usually names the thing that was <code>nil</code> (missing) or misspelled.</p>
+<h3 id="change-scripts-while-the-game-runs">Change scripts while the game runs<a class="doc-anchor" href="#change-scripts-while-the-game-runs" aria-label="Link to this section">#</a></h3>
+<p>You don't have to Stop to fix something. Save a script during Play and its new code runs at once. Its top-level <code>local</code> values are kept, so a score or a counter carries on. End a line with <code>-- @reset</code> to make that variable start fresh each time.</p>
+<h3 id="breakpoints-pause-the-game-on-a-line">Breakpoints: pause the game on a line<a class="doc-anchor" href="#breakpoints-pause-the-game-on-a-line" aria-label="Link to this section">#</a></h3>
+<ol class="guide-steps">
+  <li>Click a line number in the script tab. A red dot appears: that's a <strong>breakpoint</strong>.</li>
+  <li>Press Play. When the script reaches that line, the whole game pauses and the tab opens there.</li>
+  <li>The panel under the code lists the <strong>call stack</strong> (which function called which) and each function's <strong>local variables</strong> with their current values. Expand tables to look inside them.</li>
+  <li>Press <strong>Continue</strong> (<kbd>F5</kbd>) to carry on. Click the dot again to remove it.</li>
+</ol>
+<p>Breakpoints can also have a condition (stop only when <code>score &gt; 10</code>), count hits, or just log a message without stopping: right-click the dot. They work in editor Play only, never in a built game.</p>
+<h3 id="common-errors-and-what-they-mean">Common errors and what they mean<a class="doc-anchor" href="#common-errors-and-what-they-mean" aria-label="Link to this section">#</a></h3>
+<div class="doc-table" role="region" tabindex="0" aria-label="Common errors">
+<table>
+  <thead><tr><th>The Output says</th><th>Usually means</th></tr></thead>
+  <tbody>
+    <tr><td><em>attempt to index nil</em></td><td>Something you looked up wasn't found. Check the name and that the object exists when the script runs (use <code>FindFirstChild</code> or <code>WaitForChild</code>).</td></tr>
+    <tr><td><em>X is not a valid member of Y</em></td><td>A typo in a property or child name, or the wrong class.</td></tr>
+    <tr><td><em>this script ran for … seconds without pausing, so it was stopped</em></td><td>A loop without <code>task.wait()</code>. The engine stops such a script so the game doesn't freeze.</td></tr>
+    <tr><td>Nothing happens, no error</td><td>The script never ran (is it Disabled? in the right place for its kind?) or the event never fired. Add a <code>print</code> at the top to check.</td></tr>
+  </tbody>
+</table>
+</div>
+
+<h2 id="reading-the-api-reference">Reading the API Reference<a class="doc-anchor" href="#reading-the-api-reference" aria-label="Link to this section">#</a></h2>
+<p>You don't need to memorise anything. The <strong>API Reference</strong> (on the start screen, or <strong>Help ▸ Learn ▸ API</strong>) has a page per class with its properties, functions and events, each with a short example. A good habit: when you meet a new object in the Explorer, select it, note its class in Properties, and look that class up. Completion in the script tab comes from the same descriptions.</p>
+<aside class="guide-note">
+  <p class="guide-note-title">Good to know</p>
+  <p>Axcenity uses Roblox-style names so tutorials and habits carry over, but it isn't a copy. Some classes are Axcenity's own (Animator state machines, Sequences, NavigationAgents) and some Roblox APIs don't exist. When in doubt, the API Reference is the truth.</p>
+</aside>
+
+<h2 id="where-to-go-next">Where to go next<a class="doc-anchor" href="#where-to-go-next" aria-label="Link to this section">#</a></h2>
+<ul>
+  <li><a href="visual-scripting.html">Blocks and the Graph view</a>: the same ideas without typing, and a way to read code you didn't write.</li>
+  <li><a href="state-machines.html">State machines</a>: drive a character's animations from a script with <code>SetNumber</code> and <code>SetTrigger</code>.</li>
+  <li><a href="ui-designer.html">UI Designer</a>: make buttons that scripts listen to.</li>
+  <li>Samples to open next: <strong>events</strong>, <strong>tasks</strong>, <strong>modules</strong> and <strong>remote</strong>.</li>
+</ul>
+    </div>
+    <nav class="docs-pager" aria-label="Previous and next guide">
+    <a class="docs-pager-link docs-pager-next" href="visual-scripting.html"><span>Next</span><strong>Blocks and the Graph view</strong></a>
+    </nav>
+    <p class="guide-footer">Screenshots are real captures of the Axcenity editor, drawn by its own renderer. Menu names and buttons are written as they appear in the editor. Found something out of date? The guide lives in the engine repository at <code>guides/scripting.html</code>.</p>
+  </article>
+</main>
+</body>
+</html>

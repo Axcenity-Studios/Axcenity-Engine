@@ -1521,7 +1521,7 @@ fn row_menu(
     if let Some(action) = crate::prefab_menu::row_menu(ui, world, id) {
         chosen = Some(RowCommand::Prefab(action));
     }
-    // Group as Mesh and Ungroup Mesh (Model ▸ Solid Modeling), on the
+    // Group as Mesh and Ungroup Mesh (Shape ▸ Combine), on the
     // selection the right-click joined.
     let groupable = world.get(id).is_some_and(|instance| {
         let class = instance.class();
@@ -1747,7 +1747,7 @@ pub fn insert_hint(what: Insertable) -> String {
              Priority wins."
         }
         Insertable::FogVolume => {
-            "Insert a Fog Volume: a big invisible box of haze (200 × 60 × 200 studs) that the \
+            "Insert a Fog Volume: a big invisible box of haze (200 × 60 × 200 units) that the \
              sun's light shines through in shafts, lit by lamps too. Resize it to fit; its Fog \
              sets the Density, Color, Glare and HeightFalloff (low-lying haze). Shafts need \
              Volumetric fog (Ultra)."
@@ -1867,7 +1867,7 @@ pub fn insert_hint(what: Insertable) -> String {
              assets/trees folder the first time; edit the recipe and insert again to regrow it."
         }
         Insertable::Humanoid => {
-            "Insert a Humanoid into the selected character's Model: Roblox-style properties \
+            "Insert a Humanoid into the selected character's Model: one set of properties \
              and methods over its controller, Health, Inventory and Animator."
         }
         Insertable::SpawnLocation => {

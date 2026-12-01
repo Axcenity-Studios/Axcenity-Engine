@@ -112,7 +112,7 @@ fn the_lift_ping_pongs_along_its_spline_carrying_the_character_smoothly() {
     // Speed 8: there in Length / 8 seconds, and back as long again.
     let trip = path.length() / 8.0;
     let frames = ((2.0 * trip + 0.2) / FRAME).ceil() as usize;
-    // Standing on the lift, its middle 3 studs above the lift's.
+    // Standing on the lift, its middle 3 units above the lift's.
     let standing = sub(
         game.vector(&["Character", "Body"], "Position"),
         game.vector(&["Lift"], "Position"),
@@ -127,7 +127,7 @@ fn the_lift_ping_pongs_along_its_spline_carrying_the_character_smoothly() {
         // Standing still on the lift, it keeps its place on it, at most a
         // frame of the lift's travel behind (the controller follows the
         // lift's last move), and never moves further in a frame than the
-        // lift does at 8 studs a second.
+        // lift does at 8 units a second.
         let now = sub(body, lift);
         assert!(
             length(sub(now, standing)) < 8.0 * FRAME + 0.02,
@@ -199,7 +199,7 @@ fn the_guard_patrols_its_closed_route_and_the_flyby_camera_rides_its_rail() {
     }
     // Then the camera is the game's again.
     assert!(game.camera.and_then(|camera| camera.scripted).is_none());
-    // 16 + 24 + 16 + 24 studs at 10 a second: once round and back to the
+    // 16 + 24 + 16 + 24 units at 10 a second: once round and back to the
     // first corner, in order.
     assert!(visited.len() >= 5, "{visited:?}");
     for pair in visited.windows(2) {

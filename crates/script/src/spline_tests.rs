@@ -34,7 +34,7 @@ fn rail(points: &str, closed: bool) -> String {
             point.Position = p
             point.Parent = rail
         end
-        rail.Parent = workspace
+        rail.Parent = world
         "#
     )
 }
@@ -48,7 +48,7 @@ fn get_cframe_at_half_the_length_lands_on_a_known_curves_midpoint() {
     let source = format!(
         r#"
         {}
-        local line = workspace.Rail
+        local line = world.Rail
         line.Name = "Line"
         {}
         local function show(v)
@@ -56,7 +56,7 @@ fn get_cframe_at_half_the_length_lands_on_a_known_curves_midpoint() {
         end
         local middle = line:GetCFrameAt(line.Length / 2)
         print(string.format("%.2f", line.Length), show(middle.Position), show(middle.LookVector))
-        local arch = workspace.Rail
+        local arch = world.Rail
         local top = arch:GetCFrameAt(arch.Length / 2)
         print(show(top.Position), show(top.LookVector))
         print(show(arch:GetPositionAt(0.5)), show(arch:GetPositionAt(1)))
@@ -80,7 +80,7 @@ fn get_cframe_at_half_the_length_lands_on_a_known_curves_midpoint() {
 }
 
 /// A 4×1×4 anchored platform at x = 0, a Rail along +X to x = 10, and a
-/// SplineFollower on the platform in `mode` at 10 studs a second. Prints
+/// SplineFollower on the platform in `mode` at 10 units a second. Prints
 /// each Reached.
 fn platform(mode: &str) -> String {
     format!(
@@ -91,9 +91,9 @@ fn platform(mode: &str) -> String {
         platform.Anchored = true
         platform.Size = Vector3.new(4, 1, 4)
         platform.Position = Vector3.new(0, 0, 0)
-        platform.Parent = workspace
+        platform.Parent = world
         local follower = Instance.new("SplineFollower")
-        follower.Spline = workspace.Rail
+        follower.Spline = world.Rail
         follower.Speed = 10
         follower.Mode = Enum.SplineFollowMode.{mode}
         follower.Parent = platform
@@ -178,9 +178,9 @@ fn a_follower_moves_a_models_parts_together_and_face_along_turns_them() {
             part.Position = Vector3.new(x, 0, 0)
             part.Parent = cart
         end
-        cart.Parent = workspace
+        cart.Parent = world
         local follower = Instance.new("SplineFollower")
-        follower.Spline = workspace.Rail
+        follower.Spline = world.Rail
         follower.FaceAlong = true
         follower.Parent = cart
         "#,
@@ -188,12 +188,12 @@ fn a_follower_moves_a_models_parts_together_and_face_along_turns_them() {
     );
     run(&mut runtime, &mut world, &source);
     play(&mut runtime, &mut world, 1.0);
-    // 8 studs along -Z, facing -Z: unturned, so the parts keep x = ±1.
+    // 8 units along -Z, facing -Z: unturned, so the parts keep x = ±1.
     let output = run(
         &mut runtime,
         &mut world,
         r#"
-        local a, b = workspace.Cart.Part1.Position, workspace.Cart.Part2.Position
+        local a, b = world.Cart.Part1.Position, world.Cart.Part2.Position
         print(string.format("%.2f %.2f %.2f %.2f", a.X, a.Z, b.X, b.Z))
         "#,
     );
@@ -204,8 +204,8 @@ fn a_follower_moves_a_models_parts_together_and_face_along_turns_them() {
         &mut runtime,
         &mut world,
         r#"
-        local a = workspace.Cart.Part1.Position
-        print(string.format("%.2f %.0f", a.X, math.abs(workspace.Cart.Part1.Orientation.Y)))
+        local a = world.Cart.Part1.Position
+        print(string.format("%.2f %.0f", a.X, math.abs(world.Cart.Part1.Orientation.Y)))
         "#,
     );
     assert_eq!(output, ["1.00 180"]);
@@ -219,9 +219,9 @@ fn patrol_sets_patrol_spline_and_checks_it_gets_a_spline() {
         r#"
         {}
         local agent = Instance.new("NavigationAgent")
-        agent:Patrol(workspace.Rail)
-        print(agent.PatrolSpline == workspace.Rail)
-        print(pcall(function() agent:Patrol(workspace) end))
+        agent:Patrol(world.Rail)
+        print(agent.PatrolSpline == world.Rail)
+        print(pcall(function() agent:Patrol(world) end))
         agent:Patrol(nil)
         print(agent.PatrolSpline)
         "#,

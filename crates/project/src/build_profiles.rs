@@ -2,7 +2,7 @@
 //!
 //! A build profile is the saved settings Build Game uses: which computer
 //! the game is for, whether texture sources are left out for their cooked
-//! copies, how hard the game file is compressed, the Developer Console, and
+//! copies, how hard the game file is compressed, the Game Console, and
 //! whether Asset Check problems stop the build. Two are built in (Release,
 //! which builds as Build Game always has, and Development); a project adds
 //! its own, or changes a built-in one, in `build-profiles.json`:
@@ -60,8 +60,8 @@ pub struct BuildProfile {
     /// the usual 3.
     #[serde(default)]
     pub compression_level: i32,
-    /// The Developer Console (F9) in the game; none keeps the project's
-    /// setting (File > Build Game > Developer Console).
+    /// The Game Console (F9) in the game; none keeps the project's
+    /// setting (File > Build Game > Game Console).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub developer_console: Option<bool>,
     /// Don't build when Asset Check finds a missing file, a bad reference,
@@ -118,8 +118,8 @@ impl BuildProfile {
             "texture sources kept"
         };
         let console = match self.developer_console {
-            Some(true) => ", Developer Console on",
-            Some(false) => ", Developer Console off",
+            Some(true) => ", Game Console on",
+            Some(false) => ", Game Console off",
             None => "",
         };
         let level = match self.compression_level {

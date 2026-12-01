@@ -29,7 +29,7 @@ use crate::types::type_name;
 use crate::{scheduler, tween};
 
 /// What an event belongs to: an Instance (`part.Touched`), or an engine
-/// object that isn't one (`UserInputService.InputBegan`, `RunService.Heartbeat`).
+/// object that isn't one (`InputService.InputBegan`, `RunService.Update`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Owner {
     Instance(InstanceId),
@@ -312,10 +312,10 @@ fn event_label(lua: &Lua, (owner, event): EventKey) -> String {
             .ok()
             .and_then(|world| world.get(id).map(|instance| instance.name().to_owned()))
             .unwrap_or_else(|| "Instance".to_owned()),
-        Owner::UserInputService => "UserInputService".to_owned(),
+        Owner::UserInputService => "InputService".to_owned(),
         Owner::RunService => "RunService".to_owned(),
         Owner::Tween(_) => "Tween".to_owned(),
-        Owner::CollectionService => "CollectionService".to_owned(),
+        Owner::CollectionService => "TagService".to_owned(),
         Owner::LevelService => "LevelService".to_owned(),
         Owner::NetworkService => "NetworkService".to_owned(),
         Owner::Service(name) => name.to_owned(),
@@ -493,7 +493,7 @@ impl UserData for LuaConnection {
     }
 
     fn add_methods<M: UserDataMethods<Self>>(methods: &mut M) {
-        // Disconnecting twice is harmless, as in Roblox.
+        // Disconnecting twice is harmless.
         methods.add_method("Disconnect", |lua, this, ()| {
             connections_mut(lua)?.disconnect(this.key, this.id);
             Ok(())

@@ -244,7 +244,7 @@ fn add_and_remove_the_dungeon(game: &mut Game) {
     assert!(game.find(&["Dungeon"]).is_none());
     assert!(game.find(&["Lever"]).is_some());
     assert_eq!(game.current_level(), "Meadow");
-    assert!(game.printed.contains(&"Workspace.Dungeon".to_owned()));
+    assert!(game.printed.contains(&"World.Dungeon".to_owned()));
 }
 
 #[test]

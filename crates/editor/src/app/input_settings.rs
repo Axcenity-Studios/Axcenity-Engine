@@ -205,7 +205,7 @@ impl EditorApp {
                         "What each action is bound to, for the built-in characters, UI \
                          navigation and scripts (UserInputService:IsActionPressed). Saved \
                          in input.json; players can rebind with RebindAction or the \
-                         Controls menu (UI > Controls).",
+                         Controls menu (Interface > Controls).",
                     )
                     .color(palette.text_weak),
                 );

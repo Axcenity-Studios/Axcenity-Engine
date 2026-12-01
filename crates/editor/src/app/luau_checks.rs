@@ -540,8 +540,8 @@ mod tests {
             .sourcemap
             .children
             .iter()
-            .find(|child| child.name == "ReplicatedStorage")
-            .expect("ReplicatedStorage leads to modules");
+            .find(|child| child.name == "SharedStorage")
+            .expect("SharedStorage leads to modules");
         assert!(storage.children.iter().any(|module| {
             module.name == "Builder"
                 && module.class_name == "ModuleScript"
@@ -590,7 +590,7 @@ print(#steps)
         let _ = std::fs::remove_dir_all(&folder);
     }
 
-    /// Checked as the editor checks them (Roblox's platform, the
+    /// Checked as the editor checks them (luau-lsp's `roblox` platform, the
     /// sourcemap, the definitions without `require`), every example's
     /// scripts have no errors: following requires adds no false ones.
     #[test]

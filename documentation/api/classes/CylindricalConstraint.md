@@ -60,7 +60,7 @@ The color it's drawn in while Visible.
 CylindricalConstraint.BreakForce: number
 ```
 
-How much force (mass times studs a second squared: a 1×1×1 plastic block weighs 196.2) holds it together before it breaks, turns off and fires Broken. 0 (the default) never breaks. A weld with a BreakForce or BreakTorque holds its parts as two bodies joined by a joint, so its parts aren't one assembly.
+How much force (mass times units a second squared: a 1×1×1 plastic block weighs 196.2) holds it together before it breaks, turns off and fires Broken. 0 (the default) never breaks. A weld with a BreakForce or BreakTorque holds its parts as two bodies joined by a joint, so its parts aren't one assembly.
 
 #### BreakTorque
 
@@ -84,7 +84,7 @@ On, Attachment1 only slides between LowerLimit and UpperLimit along the axis.
 CylindricalConstraint.LowerLimit: number
 ```
 
-While LimitsEnabled is on, the closest Attachment1 can be to Attachment0 along the axis, in studs (negative is behind it).
+While LimitsEnabled is on, the closest Attachment1 can be to Attachment0 along the axis, in units (negative is behind it).
 
 #### UpperLimit
 
@@ -92,7 +92,7 @@ While LimitsEnabled is on, the closest Attachment1 can be to Attachment0 along t
 CylindricalConstraint.UpperLimit: number
 ```
 
-While LimitsEnabled is on, the farthest Attachment1 can slide along the axis, in studs.
+While LimitsEnabled is on, the farthest Attachment1 can slide along the axis, in units.
 
 #### ActuatorType
 
@@ -108,7 +108,7 @@ What slides it: `Enum.ActuatorType.None` (free), `Motor` (slides at Velocity) or
 CylindricalConstraint.Velocity: number
 ```
 
-With a Motor ActuatorType, how fast it slides Attachment1 along the axis, in studs a second.
+With a Motor ActuatorType, how fast it slides Attachment1 along the axis, in units a second.
 
 #### MotorMaxForce
 
@@ -124,7 +124,7 @@ With a Motor ActuatorType, the most force it slides with. `math.huge` has no lim
 CylindricalConstraint.TargetPosition: number
 ```
 
-With a Servo ActuatorType, how far along the axis it slides Attachment1 to and holds, in studs.
+With a Servo ActuatorType, how far along the axis it slides Attachment1 to and holds, in units.
 
 #### Speed
 
@@ -132,7 +132,7 @@ With a Servo ActuatorType, how far along the axis it slides Attachment1 to and h
 CylindricalConstraint.Speed: number
 ```
 
-With a Servo ActuatorType, the fastest it slides toward TargetPosition, in studs a second.
+With a Servo ActuatorType, the fastest it slides toward TargetPosition, in units a second.
 
 #### ServoMaxForce
 
@@ -228,7 +228,7 @@ How far Attachment1 is turned from Attachment0 around the axis now, in degrees f
 CylindricalConstraint.CurrentPosition: number
 ```
 
-How far Attachment1 is from Attachment0 along the axis now, in studs (read-only).
+How far Attachment1 is from Attachment0 along the axis now, in units (read-only).
 
 ### Events
 

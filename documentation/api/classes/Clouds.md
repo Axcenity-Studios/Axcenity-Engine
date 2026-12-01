@@ -1,5 +1,5 @@
 ---
-description: "Inside Lighting: a layer of cloud high in the sky (800 to 1200 studs up), lit by the sun and sky, whose shadows fall on the world beneath."
+description: "Inside Lighting: a layer of cloud high in the sky (800 to 1200 units up), lit by the sun and sky, whose shadows fall on the world beneath."
 ---
 
 # Clouds
@@ -8,7 +8,7 @@ description: "Inside Lighting: a layer of cloud high in the sky (800 to 1200 stu
 Instance.new("Clouds")
 ```
 
-Inside Lighting: a layer of cloud high in the sky (800 to 1200 studs up), lit by the sun and sky, whose shadows fall on the world beneath. They drift at their own Speed toward their Direction, and workspace.GlobalWind carries them too; their shadows move with them. The player's graphics settings choose how finely it's drawn (UserGameSettings.CloudQuality); at Low it's a flat sheet.
+Inside Lighting: a layer of cloud high in the sky (800 to 1200 units up), lit by the sun and sky, whose shadows fall on the world beneath. They drift at their own Speed toward their Direction, and world.GlobalWind carries them too; their shadows move with them. The player's graphics settings choose how finely it's drawn (UserGameSettings.CloudQuality); at Low it's a flat sheet.
 
 It also has every member of [Instance](Instance.md).
 
@@ -53,7 +53,7 @@ The clouds' own color, which the sun and sky light. White by default.
 Clouds.Speed: number
 ```
 
-How fast the clouds drift on their own, in studs a second (20 by default; 0 to hold them still). workspace.GlobalWind adds to it. Their shadows move with them.
+How fast the clouds drift on their own, in units a second (20 by default; 0 to hold them still). world.GlobalWind adds to it. Their shadows move with them.
 
 #### Direction
 

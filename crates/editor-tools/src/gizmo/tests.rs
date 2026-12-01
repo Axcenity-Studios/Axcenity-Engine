@@ -54,7 +54,7 @@ fn move_handle_slides_the_part_along_its_axis_only() {
         ray_through(1.5, 2.0),
     )
     .unwrap();
-    // The mouse goes 3.25 studs right and 4 up; only the X part counts.
+    // The mouse goes 3.25 units right and 4 up; only the X part counts.
     let values = drag.update(ray_through(4.75, 6.0), &NO_SNAP).unwrap();
     assert_near(vector(&values, "Position"), Vec3::new(4.25, 2.0, 0.0));
 
@@ -71,7 +71,7 @@ fn move_handle_slides_the_part_along_its_axis_only() {
 
 #[test]
 fn scale_handle_moves_one_face_and_keeps_the_opposite_one() {
-    // A 4-stud-wide part from x = -2 to x = 2; grab its right face.
+    // A 4-unit-wide part from x = -2 to x = 2; grab its right face.
     let start = pose(Vec3::ZERO, Vec3::new(4.0, 1.0, 2.0));
     let handle = Handle::Scale(Axis::X, Side::Plus);
     let mut drag = Drag::start(handle, some_part(), start, ray_through(2.5, 0.0)).unwrap();
@@ -106,7 +106,7 @@ fn scale_handles_follow_a_turned_part_and_never_shrink_it_to_nothing() {
     assert_eq!(vector(&values, "Size").x, MIN_SIZE);
 }
 
-/// Looking straight down -Z at `at` from 20 studs away, in a 1280×720
+/// Looking straight down -Z at `at` from 20 units away, in a 1280×720
 /// viewport (nudged `off` along X, to see a ring nearly edge-on).
 fn screen_along_z(at: Vec3, off: f32) -> Screen {
     let camera = Camera {
@@ -338,7 +338,7 @@ fn snapping_moves_and_turns_in_steps_and_can_be_turned_off() {
     let snapped = drag
         .update(ray_through(2.0, 0.0), &Snap::default())
         .unwrap();
-    // 1.7 studs rounds to 2 steps of 1 stud, counted from 0.3.
+    // 1.7 units rounds to 2 steps of 1 unit, counted from 0.3.
     assert_near(vector(&snapped, "Position"), Vec3::new(2.3, 0.0, 0.0));
     let free = drag.update(ray_through(2.0, 0.0), &NO_SNAP).unwrap();
     assert_near(vector(&free, "Position"), Vec3::new(2.0, 0.0, 0.0));
@@ -734,7 +734,7 @@ fn with_surfaces_a_move_lands_flush_against_the_part_in_its_way() {
     )
     .unwrap()
     .among(vec![block_at(6.0)], 0.5);
-    // 3.7 studs is within half a stud of flush (4).
+    // 3.7 units is within half a unit of flush (4).
     let values = drag.update(ray_through(3.7, 0.0), &snap).unwrap();
     assert_near(vector(&values, "Position"), Vec3::new(4.0, 0.0, 0.0));
     // Off, it goes where the mouse says.
@@ -852,7 +852,7 @@ fn with_snap_points_a_move_clicks_to_a_corner_near_it_and_reports_how_far_it_cam
         ..NO_SNAP
     };
 
-    // The part's right face is 1 stud out, so 7.8 leaves it 0.2 from the
+    // The part's right face is 1 unit out, so 7.8 leaves it 0.2 from the
     // other's left face middle at x = 9.
     let parts = drag.update_all(ray(7.8).into(), &snap).unwrap();
     let Value::Vector3(at) = &parts[0].1[0].1 else {

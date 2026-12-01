@@ -337,7 +337,7 @@ impl FoliageSource {
 /// One painted plant, prop, or model. `x` and `z` are sample coordinates, so
 /// the instance stays on the surface when the heights change. `collide` is
 /// whether physics treats it as solid. `lean` (0 upright, 1 square to the
-/// ground) tilts it with the slope and `sink` (studs) lowers it into the
+/// ground) tilts it with the slope and `sink` (units) lowers it into the
 /// ground; scatter rules (procedural worlds PW5) and the Scatter pane's
 /// palette items set them. `shadow` off, it casts no shadow, in the shadow
 /// maps or ray traced (a ScatterRule's or a palette item's `CastShadow`).
@@ -356,9 +356,9 @@ pub struct FoliageInstance {
 
 impl FoliageInstance {
     /// The way it stands (one unit long, pointing up): straight up, leaned
-    /// `lean` of the way to the ground's normal under it. `cell` is studs
+    /// `lean` of the way to the ground's normal under it. `cell` is units
     /// between samples along X and Z and `height` the terrain's height
-    /// range in studs.
+    /// range in units.
     pub fn up(&self, data: &TerrainData, cell: (f32, f32), height: f32) -> Vector3 {
         let lean = self.lean.clamp(0.0, 1.0);
         if lean <= 0.0 {

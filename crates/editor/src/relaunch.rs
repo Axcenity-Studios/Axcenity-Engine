@@ -20,7 +20,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use axcenity_blocks::BlockScript;
-use axcenity_core::{ClassName, InstanceId, World};
+use axcenity_core::{ClassName, InstanceId, World, renames};
 use serde::{Deserialize, Serialize};
 
 use crate::rebuild::EngineSource;
@@ -189,7 +189,12 @@ pub fn find(world: &World, locator: &[Step]) -> Option<InstanceId> {
             .copied()
             .filter(|&child| {
                 world.get(child).is_some_and(|instance| {
-                    instance.class().as_str() == step.class && instance.name() == step.name
+                    // A build from before 2026-12-01 wrote services' old
+                    // names, such as `Workspace` (`renames`).
+                    let old_service_name = instance.class().is_service()
+                        && renames::service_child(&step.name) == Some(instance.name());
+                    instance.class().is_named(&step.class)
+                        && (instance.name() == step.name || old_service_name)
                 })
             })
             .nth(step.nth)?;

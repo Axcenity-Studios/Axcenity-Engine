@@ -181,7 +181,7 @@ impl Tree {
     /// ("Leaves", two-sided, letting light through and fluttering), each
     /// with the simpler copies as its levels of detail. All sway alike, as
     /// a tree does, so where the base meets the trunk never opens.
-    /// Its studs are the model's: a MeshPart sized to [`Model::size`]
+    /// Its units are the model's: a MeshPart sized to [`Model::size`]
     /// draws it at the size it was grown.
     pub fn to_model(&self, recipe: &TreeRecipe) -> Result<Model, ModelError> {
         let mut levels = self.level_primitives(recipe).into_iter();
@@ -215,7 +215,7 @@ impl Tree {
         Ok(model)
     }
 
-    /// The tree as a file's objects, in studs: `Tree` and its first two
+    /// The tree as a file's objects, in units: `Tree` and its first two
     /// simpler copies, `Tree_LOD1` and `Tree_LOD2` (as many as a model
     /// file's loader takes), each with the primitives [`Tree::to_model`]
     /// has, for writing as a `.glb` that loads as that model does.
@@ -262,7 +262,7 @@ impl Tree {
 
     /// The stand-in's primitives ([`Tree::proxy`]): its bark (`Bark`, the
     /// base's few rings joined to it) and its cards (`Leaves`, cut out as
-    /// the leaves are), in studs; empty when it has none.
+    /// the leaves are), in units; empty when it has none.
     pub fn proxy_primitives(&self, recipe: &TreeRecipe) -> Vec<Primitive> {
         let Some(proxy) = &self.proxy else {
             return Vec::new();

@@ -151,8 +151,8 @@ mod ray_hits {
         const SIZE: usize = 128;
         let mut renderer = TextureRenderer::new(&device, &queue, SIZE as u32, SIZE as u32);
         renderer.set_debug_view(Some(DebugView::RayHits));
-        // Three poles side by side, about 24 studs from the camera (inside
-        // `SWAY_DISTANCE`), in one 32-stud square of the ground.
+        // Three poles side by side, about 24 units from the camera (inside
+        // `SWAY_DISTANCE`), in one 32-unit square of the ground.
         const ACROSS: [f32; 3] = [4.0, 10.0, 16.0];
         let poles = ACROSS
             .map(|x| DrawItem {
@@ -299,6 +299,153 @@ mod path_traced {
             renderer.render(list).unwrap();
         }
         renderer.read_pixels()
+    }
+
+    /// A 16 x 16 alpha checkerboard (half cut out), white.
+    struct Checker {
+        key: u64,
+        rgba: Vec<u8>,
+    }
+
+    impl Checker {
+        fn new(key: u64) -> Self {
+            let mut rgba = Vec::new();
+            for y in 0..16 {
+                for x in 0..16 {
+                    let alpha = if (x / 2 + y / 2) % 2 == 0 { 255 } else { 0 };
+                    rgba.extend_from_slice(&[255, 255, 255, alpha]);
+                }
+            }
+            Self { key, rgba }
+        }
+    }
+
+    impl crate::TextureSource for Checker {
+        fn key(&self) -> u64 {
+            self.key
+        }
+        fn size(&self) -> (u32, u32) {
+            (16, 16)
+        }
+        fn rgba(&self) -> &[u8] {
+            &self.rgba
+        }
+    }
+
+    /// A grey floor under a green roof of leaves half cut out (letting
+    /// `through` of the light behind them through), seen from under it, lit
+    /// by the sun and the sky (no flat ambient light). The roof is as thin
+    /// as a leaf's card, so a ray lifted off it is past its far side.
+    fn under_a_leaf_roof(through: f32) -> DrawList {
+        let block = |size: Vec3, at: Vec3, color: [f32; 3]| DrawItem {
+            transform: Mat4::from_scale_rotation_translation(size, glam::Quat::IDENTITY, at),
+            material: crate::Material {
+                base_color: color,
+                roughness: 1.0,
+                ..crate::Material::default()
+            },
+            ..item(Shape::Block, Vec3::ZERO, 1.0)
+        };
+        let floor = block(
+            Vec3::new(80.0, 1.0, 80.0),
+            Vec3::new(0.0, -0.5, 0.0),
+            [0.4; 3],
+        );
+        let mut roof = block(
+            Vec3::new(60.0, 0.002, 60.0),
+            Vec3::new(0.0, 8.0, 0.0),
+            [0.2, 0.5, 0.1],
+        );
+        roof.material.alpha_cutoff = 0.5;
+        roof.material.translucency = through;
+        roof.material.uv_scale = [8.0, 8.0];
+        roof.material.double_sided = true;
+        roof.material.base_color_texture = Some(std::sync::Arc::new(Checker::new(77)));
+        let mut list = list_of(vec![floor, roof]);
+        list.camera = Camera {
+            position: Vec3::new(0.0, 3.0, 4.0),
+            look_at: Vec3::new(0.0, 0.0, -2.0),
+            fov_y_degrees: 50.0,
+        };
+        list.sky = crate::Sky::default();
+        list.sun.direction = Vec3::new(0.3, 1.0, 0.2).normalize();
+        list.sun.intensity = 3.0;
+        list.ambient.intensity = 0.0;
+        list
+    }
+
+    /// The mean linear brightness (r, g, b) of the picture's lower half.
+    fn lower_mean(pixels: &[u8]) -> [f32; 3] {
+        let mut sum = [0.0f32; 3];
+        let mut count = 0.0;
+        for y in 32..64 {
+            for x in 0..64 {
+                let at = (y * 64 + x) * 4;
+                let rgb =
+                    [pixels[at], pixels[at + 1], pixels[at + 2]].map(|c| f32::from(c) / 255.0);
+                let linear = linear_color(rgb);
+                sum[0] += linear.x;
+                sum[1] += linear.y;
+                sum[2] += linear.z;
+                count += 1.0;
+            }
+        }
+        sum.map(|s| s / count)
+    }
+
+    /// Ray traced GI brings about the light the path tracer finds under a
+    /// roof of leaves, lit by the sun through its holes and by the sky: it
+    /// doesn't lose the light that bounces about under a canopy (Overgrown
+    /// Street's forest shade, 2026-12-01). Measured on lavapipe: GI about
+    /// 11% above the path tracer, which has no specular light.
+    #[test]
+    fn gi_under_a_roof_of_leaves_comes_close_to_the_path_traced_light() {
+        let Some((device, queue)) = ray_test_device() else {
+            return skipped();
+        };
+        let list = under_a_leaf_roof(0.0);
+        let mut renderer = TextureRenderer::new(&device, &queue, 64, 64);
+        renderer.set_graphics(&crate::GraphicsSettings {
+            ray_traced_global_illumination: Some(crate::RayTracedGlobalIllumination::Medium),
+            anti_aliasing: Some(crate::AntiAliasing::Off),
+            ..crate::GraphicsSettings::default()
+        });
+        let gi = lower_mean(&traced(&mut renderer, &list, 60));
+        renderer.set_debug_view(Some(DebugView::PathTraced));
+        let paths = lower_mean(&traced(&mut renderer, &list, 128));
+        for channel in 0..3 {
+            let ratio = gi[channel] / paths[channel];
+            assert!(
+                (0.85..1.35).contains(&ratio),
+                "GI {gi:?} against paths {paths:?}: channel {channel} at {ratio}"
+            );
+        }
+    }
+
+    /// Light passes through leaves for the path tracer too, so it stays a
+    /// fair reference for a forest's shade: a roof of leaves that lets light
+    /// through leaves the floor under it brighter, and greener.
+    #[test]
+    fn paths_pass_through_leaves_that_let_light_through() {
+        let Some((device, queue)) = ray_test_device() else {
+            return skipped();
+        };
+        let shade = |through: f32| {
+            let mut renderer = TextureRenderer::new(&device, &queue, 64, 64);
+            renderer.set_debug_view(Some(DebugView::PathTraced));
+            lower_mean(&traced(&mut renderer, &under_a_leaf_roof(through), 64))
+        };
+        let opaque = shade(0.0);
+        let leaves = shade(0.6);
+        let added = [0, 1, 2].map(|i| leaves[i] - opaque[i]);
+        assert!(
+            added[1] > 0.1 * opaque[1],
+            "brighter: {leaves:?} vs {opaque:?}"
+        );
+        assert!(
+            added[1] > added[0] && added[1] > added[2],
+            "greener: {added:?}"
+        );
     }
 
     #[test]
@@ -544,7 +691,7 @@ mod sun_shadows {
             return skipped();
         };
         use super::super::skinning::{skin, square};
-        // The wall's blocker is a skinned square whose mesh rests 30 studs
+        // The wall's blocker is a skinned square whose mesh rests 30 units
         // to the side: only posed does it stand between the wall and the sun.
         let character = |posed: bool| {
             let offset = Vec3::new(-30.0, 0.0, 0.0);
@@ -587,7 +734,7 @@ mod sun_shadows {
             return skipped();
         };
         use super::super::skinning::morphed_skinned_square;
-        // The blocker's mesh rests 30 studs to the side, its joint is
+        // The blocker's mesh rests 30 units to the side, its joint is
         // still, and only its blend shape (CO8: identity and expression
         // shapes) moves it between the wall and the sun.
         let character = |weight: f32| {
@@ -702,7 +849,7 @@ mod sun_shadows {
 
         // A thin card standing out of the wall beside the middle (a grass
         // blade at its foot), with the sun low across the wall, about a
-        // fifth of a stud from the middle along the ray.
+        // fifth of a unit from the middle along the ray.
         let mut list = shadowed_wall();
         list.sun.direction = Vec3::new(1.0, 0.0, 0.2);
         list.items[1].transform = Mat4::from_scale_rotation_translation(
@@ -716,7 +863,7 @@ mod sun_shadows {
             without.items[1].casts_shadow = false;
             (middle_of(renderer, list), middle_of(renderer, &without))
         };
-        // Up close (10 studs) it shades the wall at its foot.
+        // Up close (10 units) it shades the wall at its foot.
         let (beside, without) = shade(&mut renderer, &list);
         assert!(
             without[0] > beside[0] + 40,
@@ -734,7 +881,7 @@ mod sun_shadows {
             beside[0].abs_diff(without[0]) <= 4,
             "a cut-out isn't shaded by a card on it: {beside:?} vs {without:?}"
         );
-        // From 70 studs (through a narrow lens, so the middle stays beside
+        // From 70 units (through a narrow lens, so the middle stays beside
         // it), a card that near the surface is let off: depth is coarse
         // there, and a card past the bent budget is traced at rest.
         list.camera.position = Vec3::new(0.0, 0.0, 60.0);
@@ -755,7 +902,7 @@ mod sun_shadows {
         let Some((device, queue)) = ray_test_device() else {
             return skipped();
         };
-        // The wall is 10 studs away; the world's shadows reach 5.
+        // The wall is 10 units away; the world's shadows reach 5.
         let mut list = shadowed_wall();
         list.shadows.distance = 5.0;
         let mut renderer = TextureRenderer::new(&device, &queue, 64, 64);
@@ -887,8 +1034,8 @@ mod sun_shadows {
     }
 
     /// Up close, a cut-out shades the ground right at its foot: a card
-    /// standing out from the wall a third of a stud beside the pixel
-    /// (nearer than the old fixed 0.35 studs skipped), between it and the
+    /// standing out from the wall a third of a unit beside the pixel
+    /// (nearer than the old fixed 0.35 units skipped), between it and the
     /// sun.
     #[test]
     fn a_cut_out_shades_the_ground_at_its_foot_up_close() {
@@ -916,7 +1063,7 @@ mod sun_shadows {
         );
     }
 
-    /// Settings that trace sun shadows far (no shadow maps): `reach` studs.
+    /// Settings that trace sun shadows far (no shadow maps): `reach` units.
     fn traced_far(reach: f32) -> crate::GraphicsSettings {
         crate::GraphicsSettings {
             ray_tracing_distance: Some(reach),
@@ -924,7 +1071,7 @@ mod sun_shadows {
         }
     }
 
-    /// `list` seen from `back` studs in front of its wall, narrowly, so the
+    /// `list` seen from `back` units in front of its wall, narrowly, so the
     /// middle pixel is still the wall's.
     fn seen_from(mut list: DrawList, back: f32) -> DrawList {
         list.camera = Camera {
@@ -1112,7 +1259,7 @@ mod sun_shadows {
         let Some((device, queue)) = ray_test_device() else {
             return skipped();
         };
-        // Poles in front of the wall, about 10 studs from the camera (8-stud
+        // Poles in front of the wall, about 10 units from the camera (8-unit
         // squares), across four squares, swaying in a strong wind.
         let pole = |x: f32| DrawItem {
             transform: Mat4::from_scale_rotation_translation(
@@ -1311,7 +1458,7 @@ mod lamp_shadows {
         let mut list = lamp_lit_wall(lamp);
         list.items[1].casts_shadow = false;
         let open = middle_of(&mut renderer, &list);
-        // A fixture around the light, reaching under 0.9 studs from it every way:
+        // A fixture around the light, reaching under 0.9 units from it every way:
         // its shadows start past it.
         let mut fixture = list.items[1].clone();
         fixture.casts_shadow = true;
@@ -1450,7 +1597,7 @@ mod ambient_occlusion {
         let Some((device, queue)) = ray_test_device() else {
             return skipped();
         };
-        // Looking straight down at the floor (which shows 7 studs each way),
+        // Looking straight down at the floor (which shows 7 units each way),
         // with a wall just past the left edge of the view and the floor
         // beside it just inside. Seen from above, the wall's top is
         // further off screen than its foot.
@@ -1520,7 +1667,7 @@ mod ambient_occlusion {
         let Some((device, queue)) = ray_test_device() else {
             return skipped();
         };
-        // The block 80 studs away; the rays reach 50.
+        // The block 80 units away; the rays reach 50.
         let mut list = block_on_floor();
         list.camera.position = Vec3::new(0.0, 40.0, 60.0);
         let reach = |rays| crate::GraphicsSettings {
@@ -1857,8 +2004,92 @@ mod global_illumination {
         renderer
     }
 
+    /// A grey floor under a roof of leaves (a green cut-out card with no
+    /// holes, letting `through` of the light behind it through), the sun
+    /// high over it, with the volume's probes under the roof starting dark.
+    fn under_leaves(through: f32) -> DrawList {
+        let mut roof = block(
+            Vec3::new(0.0, 6.0, 0.0),
+            Vec3::new(30.0, 0.05, 30.0),
+            [0.25, 0.6, 0.12],
+        );
+        roof.material.alpha_cutoff = 0.5;
+        roof.material.translucency = through;
+        roof.material.base_color_texture = Some(std::sync::Arc::new(
+            super::sun_shadows::AlphaTexture::new(41, 255),
+        ));
+        let mut list = yard(Vec3::new(0.2, 1.0, 0.1));
+        list.items[1] = roof;
+        with_volume(&list, vec![[[0.0; 3]; 4]; PROBES as usize])
+    }
+
+    /// Light that comes through leaves reaches the probes under them, green:
+    /// a canopy is lit from above by the sun and the sky and lets some of
+    /// it through, so the shade under trees isn't black and grey.
+    #[test]
+    fn light_through_a_roof_of_leaves_reaches_the_probes_under_it_green() {
+        let Some((device, queue)) = ray_test_device() else {
+            return skipped();
+        };
+        let held = |through: f32| {
+            let mut renderer = TextureRenderer::new(&device, &queue, 64, 64);
+            renderer.set_graphics(&traced(RayTracedGlobalIllumination::Medium));
+            let world = under_leaves(through);
+            for _ in 0..48 {
+                renderer.render(&world).unwrap();
+            }
+            // The probes' light from straight overhead: band 0 plus band
+            // 1's Y coefficient, summed over the eight.
+            probes_held(&renderer)
+                .iter()
+                .fold([0.0f32; 3], |sum, [c0, c1, _, _]| {
+                    [0, 1, 2].map(|i| sum[i] + c0[i] * 0.282_095 + c1[i] * 0.488_603)
+                })
+        };
+        let opaque = held(0.0);
+        let leaves = held(0.42);
+        assert!(
+            leaves[1] > opaque[1] * 1.3,
+            "more light from above through the leaves: {leaves:?} vs {opaque:?}"
+        );
+        let added = [0, 1, 2].map(|i| leaves[i] - opaque[i]);
+        assert!(
+            added[1] > added[0] && added[1] > added[2] * 2.0,
+            "and what they let through is green: {added:?}"
+        );
+    }
+
+    /// A leaf atlas's see-through background isn't counted in the color
+    /// rays find on it: a green leaf on a black ground is green, not dark
+    /// grey.
+    #[test]
+    fn a_textures_average_color_leaves_out_its_see_through_pixels() {
+        use crate::renderer::ray_tracing::average_color;
+        let mut rgba = Vec::new();
+        for i in 0..64 {
+            rgba.extend_from_slice(&if i % 4 == 0 {
+                [60, 160, 40, 255]
+            } else {
+                [0, 0, 0, 0]
+            });
+        }
+        let leaf = average_color(&rgba);
+        let alone = average_color(&[60, 160, 40, 255]);
+        for (a, b) in leaf.iter().zip(alone) {
+            assert!((a - b).abs() < 1e-4, "{leaf:?} vs {alone:?}");
+        }
+        assert_eq!(
+            average_color(&[9, 9, 9, 0]),
+            [0.5; 3],
+            "nothing to see: mid grey"
+        );
+        // An opaque picture is averaged as it was.
+        let opaque = average_color(&[0, 0, 0, 255, 255, 255, 255, 255]);
+        assert!((opaque[0] - 0.5).abs() < 1e-4, "{opaque:?}");
+    }
+
     /// The yard with no light probe volume, seen from `camera`, with a
-    /// solid block of 4 studs around `(-4.5, 4.5, 1.5)`: one of the
+    /// solid block of 4 units around `(-4.5, 4.5, 1.5)`: one of the
     /// camera's probes from (-8, 3, 0), whose grid's middle is (-9, 3, 0).
     fn yard_with_block(camera: Vec3) -> DrawList {
         let mut list = yard(SUN_ON_WALL);
@@ -1921,7 +2152,7 @@ mod global_illumination {
         assert_eq!(
             all.len(),
             4 * 2048,
-            "the camera's grids out to High's 400 studs and no others"
+            "the camera's grids out to High's 400 units and no others"
         );
         // The finest grid first.
         let held = &all[..2048];
@@ -2154,9 +2385,9 @@ mod reaches {
         assert_eq!(small_plant_shadow(REACH + 100.0), 0.0);
     }
 
-    /// Ultra's four cascades at a 300-stud shadow distance end about 22,
-    /// 51, 110 and 300 studs along the view. Traced shadows used whole to
-    /// 221 studs (85% of 260) make those cascades unneeded whose far
+    /// Ultra's four cascades at a 300-unit shadow distance end about 22,
+    /// 51, 110 and 300 units along the view. Traced shadows used whole to
+    /// 221 units (85% of 260) make those cascades unneeded whose far
     /// corners are nearer: how far a corner is depends on the view's
     /// width.
     #[test]

@@ -223,7 +223,7 @@ fn a_script_turns_the_music_low_pass_on_while_the_pause_menu_is_open() {
         muffle.Cutoff = 600
         muffle.Enabled = false
         muffle.Parent = music
-        local pause = workspace.PauseMenu
+        local pause = world.PauseMenu
         pause.Changed:Connect(function(property)
             if property == "Enabled" then
                 muffle.Enabled = pause.Enabled

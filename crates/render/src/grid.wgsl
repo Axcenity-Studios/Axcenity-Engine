@@ -9,7 +9,7 @@ struct Grid {
     camera: vec4<f32>,
     // The rectangle: smallest X and Z, then largest X and Z.
     bounds: vec4<f32>,
-    // x: its height, y: studs between lines, z: lines per heavy line,
+    // x: its height, y: units between lines, z: lines per heavy line,
     // w: how far from the camera it has faded out (0 never).
     params: vec4<f32>,
     // xyz: linear color of the lines, w: how solid they are, 1 the usual.

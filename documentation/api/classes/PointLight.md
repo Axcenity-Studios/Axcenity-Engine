@@ -8,7 +8,7 @@ description: "A light that shines in all directions from just above its parent p
 Instance.new("PointLight")
 ```
 
-A light that shines in all directions from just above its parent part. Anywhere else (in the Workspace, a Model or a Folder) it needs no part: it shines from its own Position, as in Unreal, and the editor shows it as an icon you can drag.
+A light that shines in all directions from just above its parent part. Anywhere else (in the World, a Model or a Folder) it needs no part: it shines from its own Position, as in Unreal, and the editor shows it as an icon you can drag.
 
 It also has every member of [Instance](Instance.md).
 
@@ -44,7 +44,7 @@ How bright the light is.
 PointLight.Range: number
 ```
 
-How far the light reaches, in studs.
+How far the light reaches, in units.
 
 #### Shadows
 
@@ -60,7 +60,7 @@ If true, parts around the light cast shadows on every side of it. Only the few p
 PointLight.ShadowStart: number
 ```
 
-Studs from the light before anything casts its shadows, every way, in both shadow maps and ray traced shadows. Set it to the size of a fixture the light sits inside, such as a lantern's frame, so the fixture doesn't throw its own shadow across the room. 0 (the default) keeps nothing out but the light's own part, if it's in one.
+Units from the light before anything casts its shadows, every way, in both shadow maps and ray traced shadows. Set it to the size of a fixture the light sits inside, such as a lantern's frame, so the fixture doesn't throw its own shadow across the room. 0 (the default) keeps nothing out but the light's own part, if it's in one.
 
 #### Position
 
@@ -68,7 +68,7 @@ Studs from the light before anything casts its shadows, every way, in both shado
 PointLight.Position: Vector3
 ```
 
-Where it is in the world when it isn't inside a part, in studs. Inside a part it works from the part and this isn't used.
+Where it is in the world when it isn't inside a part, in units. Inside a part it works from the part and this isn't used.
 
 #### Orientation
 

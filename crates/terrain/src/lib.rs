@@ -3,7 +3,7 @@
 //! A Terrain's heightfield and paint are a [`TerrainData`] in the world (see
 //! `core`). This crate works on them:
 //!
-//! - [`Placement`] maps between world studs and the sample grid.
+//! - [`Placement`] maps between world units and the sample grid.
 //! - [`brush`] sculpts and paints: raise, lower, smooth, flatten, sculpt,
 //!   noise, stamps, material paint and foliage, with undo records.
 //! - [`generate`] makes landscapes from settings and a seed, with presets.
@@ -41,7 +41,7 @@ pub use axcenity_core::{
 
 /// Where a Terrain is: `position` is the middle of its footprint at the
 /// bottom of its height range, and `size` its width (X), height range (Y)
-/// and length (Z), in studs. Terrains don't turn.
+/// and length (Z), in units. Terrains don't turn.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Placement {
     pub position: Vec3,
@@ -69,7 +69,7 @@ impl Placement {
         usable.then_some(placement)
     }
 
-    /// Studs between samples along X and along Z.
+    /// Units between samples along X and along Z.
     pub fn cell_size(&self, data: &TerrainData) -> Vec2 {
         let (size_x, size_z) = data.size();
         Vec2::new(
@@ -179,7 +179,7 @@ mod tests {
 
     #[test]
     fn a_ramp_has_its_slope() {
-        // Rises 4 studs per 4-stud cell along X: 45 degrees.
+        // Rises 4 units per 4-unit cell along X: 45 degrees.
         let mut data = TerrainData::flat(17, 9, 0.0).unwrap();
         let all = data.bounds();
         let heights = data.heights_mut_in(all);

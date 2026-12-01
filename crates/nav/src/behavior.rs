@@ -21,7 +21,7 @@
 //!   `"Reached"` (success) or `"Unreachable"` or `"Blocked"` (failure).
 //!   **Set Destination** sets it and succeeds at once.
 //! - **Chase Player** sets `Destination` to the player character's feet,
-//!   again whenever they've moved a stud from it, and succeeds once the
+//!   again whenever they've moved a unit from it, and succeeds once the
 //!   agent is beside them (and stops it there).
 //! - **Wait** runs for its Seconds of game time.
 //!

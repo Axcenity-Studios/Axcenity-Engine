@@ -130,7 +130,7 @@ pub(super) fn cloth(change: impl FnOnce(&mut ClothShading)) -> Material {
     }
 }
 
-/// A flat card of `size` (width, height) studs facing +Z at `center`,
+/// A flat card of `size` (width, height) units facing +Z at `center`,
 /// drawn from both sides, `material` on it: U across, V down.
 pub(super) fn card(center: Vec3, size: [f32; 2], material: Material) -> DrawItem {
     DrawItem {

@@ -8,4 +8,4 @@ follower.Reached:Connect(function(which)
 end)
 
 local path = workspace.LiftPath
-print(string.format("The lift's path is %.1f studs long", path.Length))
+print(string.format("The lift's path is %.1f units long", path.Length))

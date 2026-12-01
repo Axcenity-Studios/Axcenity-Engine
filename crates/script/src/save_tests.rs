@@ -20,7 +20,7 @@ fn add(world: &mut World, class: ClassName, parent: InstanceId, name: &str) -> I
     id
 }
 
-/// A crate, a checkpoint "Cave" at (20, 0, 10), and a Hero with a 5-stud
+/// A crate, a checkpoint "Cave" at (20, 0, 10), and a Hero with a 5-unit
 /// Body and a ThirdPersonController.
 fn level() -> (World, InstanceId, InstanceId) {
     let mut world = World::new();
@@ -101,8 +101,8 @@ local SaveService = game:GetService("SaveService")
 SaveService:SetPlayerData("Coins", 3)
 SaveService:SetPlayerData("Spawn", Vector3.new(1, 2, 3))
 SaveService:SetSetting("Volume", 0.5)
-SaveService:SetCheckpoint(workspace.Cave)
-workspace.Crate.Position = Vector3.new(9, 1, 3)
+SaveService:SetCheckpoint(world.Cave)
+world.Crate.Position = Vector3.new(9, 1, 3)
 SaveService:SetPlayerData("Coins", 7)
 print(SaveService:HasSlot(1))
 SaveService:SaveSlot(1)
@@ -134,10 +134,10 @@ print(SaveService:HasSlot(1), SaveService:GetCheckpoint())
 local SaveService = game:GetService("SaveService")
 SaveService:LoadSlot(1)
 print(SaveService:GetPlayerData("Coins"), SaveService:GetPlayerData("Spawn"), SaveService:GetSetting("Volume"))
-print(SaveService:GetCheckpoint(), workspace.Crate.Position)
-workspace.Hero.Body.Position = Vector3.new(-50, -30, 0)
+print(SaveService:GetCheckpoint(), world.Crate.Position)
+world.Hero.Body.Position = Vector3.new(-50, -30, 0)
 SaveService:RestoreCheckpoint()
-print(SaveService:GetPlayerData("Coins"), workspace.Crate.Position, workspace.Hero.Body.Position)
+print(SaveService:GetPlayerData("Coins"), world.Crate.Position, world.Hero.Body.Position)
 "#,
     );
     assert_eq!(
@@ -209,7 +209,7 @@ print(pcall(function() SaveService:SaveSlot(1) end))
 print(pcall(function() SaveService:SaveSlot(0) end))
 print(pcall(function() SaveService:SaveSlot("one") end))
 print(pcall(function() SaveService:SetPlayerData("Bag", {}) end))
-print(pcall(function() SaveService:SetCheckpoint(workspace.Crate) end))
+print(pcall(function() SaveService:SetCheckpoint(world.Crate) end))
 print(pcall(function() SaveService:RestoreCheckpoint() end))
 SaveService:SetPlayerData("Coins", 1)
 SaveService:SetPlayerData("Coins", nil)

@@ -200,7 +200,7 @@ fn world_to_screen_point_keeps_the_tag_over_the_beacon_as_the_camera_moves() {
         .find_first_child(app.sim.world.workspace(), "Hud")
         .and_then(|hud| app.sim.world.find_first_child(hud, "Tag"))
         .unwrap();
-    // Above the 8-stud beacon's top, as the script puts it.
+    // Above the 8-unit beacon's top, as the script puts it.
     let beacon = app.part_position("Beacon");
     let above = Vector3::new(beacon.x, beacon.y + 4.0 + 1.0, beacon.z);
     let size = (960, 540);

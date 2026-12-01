@@ -52,7 +52,7 @@ The engine's persistent engineering memory: what exists, why it exists, how it w
 - [Editor architecture](Editor/Editor-Architecture.md): `EditorApp`, docking, the viewport, Play, plugins
 - [Specialized editors](Editor/Specialized-Editors.md): Model Studio, Animation, UI Designer, Material, Sequencer, graphs, Terrain Studio
 - [MCP server](Editor/MCP-Server.md): `axcenity-editor --mcp` for AI clients
-- [Toolbox](Editor/Toolbox.md): online asset sources and the central asset directory
+- [Depot](Editor/Toolbox.md): online asset sources and the central asset directory
 
 ## Asset pipeline
 
@@ -89,10 +89,10 @@ The engine's persistent engineering memory: what exists, why it exists, how it w
 
 | Date | Page | Change |
 |---|---|---|
+| 2026-12-01 | Architecture-Decisions/ADR-0056, Architecture/Platform-Support | The player is a library each platform hosts; suspend and resume, headset views, small-GPU check (AXP1) |
 | 2026-12-01 | Architecture/Execution-Lifecycle | The player is a library (`run(Launch)`), game from a folder, a file or bytes (AXP1-C) |
 | 2026-12-01 | Architecture/Platform-Support | App folders (data, cache, temp) in the `platform` crate, settable by an Android or iOS host (AXP1-B) |
 | 2026-12-01 | Architecture/Platform-Support, Getting-Started/Build-and-Run | Android/iOS/ARM64 Linux compile gate; no Luau code generator on iOS (AXP1-A) |
 | 2026-11-30 | Architecture/Platform-Support | Cross-platform expansion (AXP0): ARM64, Android and iOS checks |
-| 2026-11-30 | Engine-Systems/UI | ProgressBars that follow work by themselves (`Track`, `Bind`, `Watch`) |
 
 Keep the five newest rows here; the full list is [Documentation history](Changelog/Documentation-History.md).

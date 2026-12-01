@@ -29,7 +29,7 @@ const HITCH_HIGH_MS: f64 = 33.0;
 pub const LOD_TRIANGLES: usize = 10_000;
 /// More lamps casting shadows than this are worth a look.
 pub const SHADOW_LAMPS: usize = 8;
-/// A lamp reaching this far or less, in studs, lights a small space, where
+/// A lamp reaching this far or less, in units, lights a small space, where
 /// its shadows are the least seen.
 pub const SHORT_REACH: f64 = 8.0;
 /// A world with more BaseParts than this in the Workspace is big enough
@@ -328,7 +328,7 @@ pub(crate) fn still_parts(world: &World, still: &StillReport) -> Vec<Finding> {
         ),
         evidence: vec![
             format!(
-                "Watched {} for {:.0} s of Play: {} moved less than 0.05 studs and 1 degree \
+                "Watched {} for {:.0} s of Play: {} moved less than 0.05 units and 1 degree \
                  the whole time.",
                 count(still.watched, "unanchored part", "unanchored parts"),
                 still.seconds,
@@ -478,7 +478,7 @@ pub(crate) fn shadow_lamps(world: &World, frame: Option<&Frame>) -> Vec<Finding>
             count(lamps.len(), "lamp", "lamps")
         ),
         format!(
-            "{} of them reach {SHORT_REACH:.0} studs or less.",
+            "{} of them reach {SHORT_REACH:.0} units or less.",
             thousands(short.len() as u64)
         ),
     ];

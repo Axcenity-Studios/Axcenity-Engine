@@ -107,7 +107,7 @@ Animator:SetTrigger(name: string): ()
 Sets a Trigger parameter, such as `Jump`: a one-time request, used up by the transition it starts.
 
 ```lua
-local animator = workspace.Hero.Animator
+local animator = world.Hero.Animator
 animator:SetNumber("Speed", 12)
 animator:SetTrigger("Jump")
 ```
@@ -126,12 +126,12 @@ Clears a Trigger that no transition has used yet.
 Animator:SetTrajectory(velocity: Vector3, facing: Vector3?): ()
 ```
 
-Says where the character means to go, for its predicted path (motion matching): `velocity` in studs a second across the ground, and the way to face (the way it goes if left out). It stays until `ClearTrajectory`; until then a Humanoid doesn't set it from its controller.
+Says where the character means to go, for its predicted path (motion matching): `velocity` in units a second across the ground, and the way to face (the way it goes if left out). It stays until `ClearTrajectory`; until then a Humanoid doesn't set it from its controller.
 
 ```lua
 local animator = script.Parent.Humanoid.Animator
 local root = script.Parent.HumanoidRootPart
-game:GetService("RunService").Heartbeat:Connect(function()
+game:GetService("RunService").Update:Connect(function()
 	animator:SetTrajectory(root.AssemblyLinearVelocity, root.CFrame.LookVector)
 end)
 ```
@@ -185,8 +185,8 @@ Animator:LoadAnimation(animation: Animation): AnimationTrack
 Loads `animation` (an Animation, whose Clip names the clip) on this Animator and returns an AnimationTrack to play, stop and blend over the state machine.
 
 ```lua
-local animator = workspace.Hero.Animator
-local wave = animator:LoadAnimation(workspace.Hero.Wave)
+local animator = world.Hero.Animator
+local wave = animator:LoadAnimation(world.Hero.Wave)
 wave:Play(0.2)
 ```
 

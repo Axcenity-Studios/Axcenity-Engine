@@ -17,7 +17,7 @@ use super::*;
 
 const TRIANGLE: &str = "assets/models/tri.gltf";
 
-/// A one-triangle glTF `width` studs wide at [`TRIANGLE`], its buffer in a
+/// A one-triangle glTF `width` units wide at [`TRIANGLE`], its buffer in a
 /// `.bin` file beside it.
 fn write_triangle(folder: &Path, width: f32) {
     let corners: [f32; 9] = [0.0, 0.0, 0.0, width, 0.0, 0.0, 0.0, 1.0, 0.0];

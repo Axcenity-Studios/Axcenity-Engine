@@ -152,6 +152,19 @@ impl<'a> BlockPainter<'a> {
         )
     }
 
+    /// A comment's note: as wide as its longest line, a row per line.
+    pub(super) fn note_size(&self, ui: &egui::Ui, body: &str) -> Vec2 {
+        let text = ui.fonts_mut(|fonts| {
+            fonts
+                .layout_no_wrap(body.to_owned(), self.font(), Color32::WHITE)
+                .size()
+        });
+        vec2(
+            (text.x + self.s(14.0)).max(self.s(120.0)),
+            (text.y + self.s(8.0)).max(self.s(INPUT_HEIGHT)),
+        )
+    }
+
     fn closure_size(&self, ui: &egui::Ui, params: &str) -> Vec2 {
         vec2(
             self.text_width(ui, &closure_label(params)) + self.s(14.0),
@@ -184,6 +197,7 @@ impl<'a> BlockPainter<'a> {
             Part::Choice(name, _) => self.dropdown_size(ui, name),
             Part::Code(code) => self.code_galley(ui, code).size() + vec2(self.s(12.0), self.s(8.0)),
             Part::Text(text) | Part::Params(text) => self.typed_size(ui, text),
+            Part::Note(text) => self.note_size(ui, &comment_body(text).unwrap_or_default()),
         }
     }
 
@@ -835,6 +849,15 @@ impl<'a> BlockPainter<'a> {
             Part::Text(text) | Part::Params(text) => {
                 self.typed_box(ui, rect, part_id, text);
             }
+            Part::Note(text) => {
+                // Typed without its `--`s, which come back when it changes.
+                let before = comment_body(text).unwrap_or_default();
+                let mut body = before.clone();
+                self.note_box(ui, rect, part_id, &mut body);
+                if body != before {
+                    **text = comment_text(&body);
+                }
+            }
             Part::Code(code) => {
                 let galley = self.code_galley(ui, code);
                 self.painter.rect_filled(
@@ -917,6 +940,36 @@ impl<'a> BlockPainter<'a> {
             Color32::WHITE,
         );
         None
+    }
+
+    /// A comment's note, typed over several lines (Enter starts a new one).
+    pub(super) fn note_box(&self, ui: &mut egui::Ui, rect: Rect, id: egui::Id, body: &mut String) {
+        self.painter.rect_filled(
+            rect,
+            radius(self.s(FIELD_CORNER)),
+            Color32::from_black_alpha(45),
+        );
+        if self.interactive {
+            ui.put(
+                rect,
+                egui::TextEdit::multiline(body)
+                    .id(id)
+                    .frame(egui::Frame::NONE.inner_margin(egui::Margin::symmetric(4, 2)))
+                    .font(self.font())
+                    .text_color(Color32::WHITE)
+                    .desired_rows(1)
+                    .min_size(rect.size())
+                    .margin(egui::Margin::ZERO),
+            );
+            return;
+        }
+        self.painter.text(
+            rect.left_top() + vec2(self.s(7.0), self.s(4.0)),
+            egui::Align2::LEFT_TOP,
+            body.as_str(),
+            self.font(),
+            Color32::WHITE,
+        );
     }
 
     /// A menu's button on a block: darker than the block, with an arrow.

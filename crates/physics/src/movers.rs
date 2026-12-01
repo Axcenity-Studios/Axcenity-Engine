@@ -133,7 +133,7 @@ pub(crate) fn forget(
 /// How an align gets to its target.
 #[derive(Clone, Copy, Debug)]
 struct Align {
-    /// The fastest it moves (studs or radians a second).
+    /// The fastest it moves (units or radians a second).
     max_speed: f32,
     responsiveness: f32,
     rigid: bool,

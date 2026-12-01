@@ -14,7 +14,7 @@ use super::tests::studio_with;
 use super::*;
 use crate::screen::Screen;
 
-/// How tall the humanoid is, in studs.
+/// How tall the humanoid is, in units.
 pub const HEIGHT: f32 = 5.0;
 
 /// A model of one object, `Body`: a humanoid standing in a T-pose,
@@ -201,7 +201,7 @@ fn a_modeled_humanoid_with_the_template_rig_and_automatic_weights_bends_cleanly_
     assert_eq!(doc.model.write_glb(), saved);
 }
 
-/// Looking at the humanoid's front from 9 studs away, at chest height.
+/// Looking at the humanoid's front from 9 units away, at chest height.
 pub fn front_view() -> Screen {
     let camera = Camera {
         position: Vec3::new(0.0, 3.6, 9.0),

@@ -47,7 +47,7 @@ ProximityPrompt.HoldDuration: number
 Seconds the action is held before Triggered fires; the prompt's ring fills meanwhile. 0 triggers on the press.
 
 ```lua
-local prompt = workspace.Chest.ProximityPrompt
+local prompt = world.Chest.ProximityPrompt
 prompt.ActionText = "Open"
 prompt.HoldDuration = 1.5 -- hold the key for a second and a half
 prompt.Triggered:Connect(function(player)
@@ -61,7 +61,7 @@ end)
 ProximityPrompt.MaxActivationDistance: number
 ```
 
-Studs from the middle of the player character (or the camera, with no character) it shows within.
+Units from the middle of the player character (or the camera, with no character) it shows within.
 
 #### RequiresLineOfSight
 
@@ -106,9 +106,9 @@ ProximityPrompt.Triggered: Signal
 Fires with the Player when the action is pressed on a showing prompt (HoldDuration 0) or held for HoldDuration. Once per press: hold on and it doesn't fire again.
 
 ```lua
-local prompt = workspace.Door.ProximityPrompt
+local prompt = world.Door.ProximityPrompt
 prompt.Triggered:Connect(function(player)
-	workspace.Door.CanCollide = false
+	world.Door.CanCollide = false
 end)
 ```
 

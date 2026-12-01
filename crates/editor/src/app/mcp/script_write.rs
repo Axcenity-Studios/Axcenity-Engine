@@ -239,13 +239,13 @@ pub(super) fn warnings(path: &str, source: &str) -> Vec<String> {
         .position(|line| line.contains("script.Parent"))
     {
         let service = match class {
-            ClassName::LocalScript => "StarterPlayerScripts",
-            _ => "ServerScriptService",
+            ClassName::LocalScript => ClassName::StarterPlayerScripts.as_str(),
+            _ => ClassName::ServerScriptService.as_str(),
         };
         lines.push(format!(
             "warning {path}:{}: script.Parent is {service} (scripts stay in their service); \
-             reach a part by its path, like workspace.Block\n\
-             fix: script_write {{\"path\":{},\"edits\":[{{\"find\":\"script.Parent\",\"replace\":\"workspace.Block\"}}]}} (with your part's name)",
+             reach a part by its path, like world.Block\n\
+             fix: script_write {{\"path\":{},\"edits\":[{{\"find\":\"script.Parent\",\"replace\":\"world.Block\"}}]}} (with your part's name)",
             line + 1,
             quoted(path)
         ));

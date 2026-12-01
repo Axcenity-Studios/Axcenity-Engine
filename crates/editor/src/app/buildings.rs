@@ -34,7 +34,7 @@ impl EditorApp {
             .and_then(|(_, value)| value.as_vector3())
             .unwrap_or(Vector3::new(24.0, 1.0, 16.0));
         let spot = self.viewport.spawn_spot(&self.world);
-        let tidy = |value: f32| (self.snap.studs(value) * 1000.0).round() / 1000.0 + 0.0;
+        let tidy = |value: f32| (self.snap.units(value) * 1000.0).round() / 1000.0 + 0.0;
         let size = axcenity_render::glam::Vec3::new(size.x, size.y, size.z);
         // Upright on whatever it stands on, however that slopes.
         let spot = crate::spawning::Spot {

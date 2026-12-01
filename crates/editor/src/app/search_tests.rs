@@ -211,7 +211,7 @@ fn the_index_follows_creating_renaming_and_deleting_objects() {
         .find(|(entry, _)| entry.title == "Torch")
         .map(|(entry, _)| entry.detail.clone())
         .unwrap();
-    assert!(row.ends_with("Workspace.Props.Torch"), "{row}");
+    assert!(row.ends_with("World.Props.Torch"), "{row}");
 
     app.world.destroy(part).unwrap();
     app.refresh_search(&ctx, false);

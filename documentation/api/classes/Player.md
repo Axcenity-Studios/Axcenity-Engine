@@ -16,7 +16,7 @@ It also has every member of [Instance](Instance.md).
 Player.Character: Instance?
 ```
 
-The character Model the player plays as, or nil. Set by spawning and `LoadCharacter`; a character placed in the Workspace before Play becomes the player's.
+The character Model the player plays as, or nil. Set by spawning and `LoadCharacter`; a character placed in the World before Play becomes the player's.
 
 #### Team
 
@@ -58,7 +58,7 @@ The name the player joined with. `Name` is the same, but numbered when someone i
 Player.CharacterAdded: Signal
 ```
 
-Fires with the character Model once it's in the Workspace: when the player first gets one, after each respawn and after `LoadCharacter`.
+Fires with the character Model once it's in the World: when the player first gets one, after each respawn and after `LoadCharacter`.
 
 ```lua
 local Players = game:GetService("Players")
@@ -75,7 +75,7 @@ end)
 Player.CharacterRemoving: Signal
 ```
 
-Fires with the old character Model just before it's destroyed to make way for a new one. It's already out of the Workspace (its Parent is nil).
+Fires with the old character Model just before it's destroyed to make way for a new one. It's already out of the World (its Parent is nil).
 
 ### Functions
 
@@ -109,5 +109,5 @@ Loads what's around `position` for this player and waits until it's there, befor
 Player:LoadCharacter(): ()
 ```
 
-Scripts only: gives the player a new character. The old one (if any) leaves the Workspace, fires CharacterRemoving and is destroyed; a copy of the StarterCharacter stands on one of the player's team's SpawnLocations (or a Neutral one), chosen at random, with a ForceField for its Duration, and CharacterAdded fires. With no SpawnLocation it stands at the origin and Output warns. Scripts only.
+Scripts only: gives the player a new character. The old one (if any) leaves the World, fires CharacterRemoving and is destroyed; a copy of the StarterCharacter stands on one of the player's team's SpawnLocations (or a Neutral one), chosen at random, with a ForceField for its Duration, and CharacterAdded fires. With no SpawnLocation it stands at the origin and Output warns. Scripts only.
 

@@ -62,7 +62,7 @@ end)
         }
     }
     for xs in &seen {
-        // It moved 6 studs a second, 0.1 a frame: shown smoothly, never
+        // It moved 6 units a second, 0.1 a frame: shown smoothly, never
         // backward and never more than a little more than a frame's move.
         for pair in xs.windows(2) {
             let step = pair[1] - pair[0];

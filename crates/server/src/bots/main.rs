@@ -41,7 +41,7 @@ use flood::{Flood, FloodConnection};
 use stats::{BotSample, Summary};
 
 const USAGE: &str = "usage: axcenity-bots <project-folder> --join <address:port> [--count <n>] [--seconds <s>] \
-                     [--threads <n>] [--stagger <ms>] [--password <text>] [--no-scripts] [--idle] [--roam <studs>] \
+                     [--threads <n>] [--stagger <ms>] [--password <text>] [--no-scripts] [--idle] [--roam <units>] \
                      [--report <s>] [--report-file <path>] [--user-id <first>] [--churn <s>] [--flood tokenless|silent|junk|spam|deep] [--cheat speed|noclip|fly] [--relay <address:port>] [--no-punch]\n\
                      --join takes an address, a join link, or a join code with --relay; --no-punch always goes through the relay\n\
                      example: cargo run -p axcenity-server --bin axcenity-bots -- crates/samples/projects/character --join 127.0.0.1:47800 --count 16";
@@ -145,7 +145,7 @@ impl Arguments {
                 "--password" => parsed.password = Some(value("--password", "the password")?),
                 "--no-scripts" => parsed.scripts = false,
                 "--idle" => parsed.idle = true,
-                "--roam" => parsed.roam = number(&value("--roam", "studs")?, "--roam", "studs")?,
+                "--roam" => parsed.roam = number(&value("--roam", "units")?, "--roam", "units")?,
                 "--report" => {
                     let seconds: f64 =
                         number(&value("--report", "seconds")?, "--report", "seconds")?;

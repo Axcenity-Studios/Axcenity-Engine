@@ -1,6 +1,6 @@
 //! What's drawn over the viewport while parts are moved, resized or turned:
 //! a white guide along the change, the snap points near it, and one number
-//! saying how far: studs moved, studs a face has been pulled, or degrees
+//! saying how far: units moved, units a face has been pulled, or degrees
 //! turned. None of it shows until something has changed.
 //!
 //! Meanwhile the part also stays, solid, as it started, and is drawn
@@ -20,7 +20,7 @@ const RING_COLOR: Color32 = Color32::from_rgb(255, 214, 40);
 const MIDDLE_COLOR: Color32 = Color32::from_rgb(90, 190, 255);
 const NUMBER_BACK: Color32 = crate::theme::overlay::LABEL_BACK;
 
-/// How far the guide line reaches each way, in studs.
+/// How far the guide line reaches each way, in units.
 const GUIDE_REACH: f32 = 4000.0;
 /// How far past the part's leading face the number sits, in points.
 const NUMBER_GAP: f32 = 34.0;
@@ -71,7 +71,7 @@ fn markers(painter: &egui::Painter, screen: &Screen, rect: egui::Rect, points: &
 }
 
 /// `value` to at most 3 decimals, without trailing zeros.
-pub(super) fn studs(value: f32) -> String {
+pub(super) fn units(value: f32) -> String {
     let rounded = (value * 1000.0).round() / 1000.0;
     // `-0.0` prints with its sign.
     if rounded == 0.0 {
@@ -123,10 +123,10 @@ pub(super) fn paint(
     match report.kind {
         DragKind::Move => {
             let way = report.moved.normalize_or_zero();
-            paint_line(painter, screen, rect, report, way, studs(report.distance()));
+            paint_line(painter, screen, rect, report, way, units(report.distance()));
         }
         DragKind::Resize { pulled, outward } => {
-            paint_line(painter, screen, rect, report, outward, studs(pulled));
+            paint_line(painter, screen, rect, report, outward, units(pulled));
         }
         DragKind::Turn {
             pivot,
@@ -214,7 +214,7 @@ fn paint_turn(
     if let Some(at) = screen.point(on_arc(sweep)) {
         paint_ring(painter, at);
         let outward = middle.map_or(egui::Vec2::X, |middle| (at - middle).normalized());
-        let number = format!("{}°", studs((radians.to_degrees() * 10.0).round() / 10.0));
+        let number = format!("{}°", units((radians.to_degrees() * 10.0).round() / 10.0));
         paint_number(painter, rect, at + outward * NUMBER_GAP, number);
     }
 }
@@ -375,10 +375,10 @@ mod tests {
 
     #[test]
     fn the_number_is_the_distance_in_studs_tidied() {
-        assert_eq!(studs(Vec3::new(3.0, 0.0, -4.0).length()), "5");
-        assert_eq!(studs(1.23456), "1.235");
-        assert_eq!(studs(-0.0001), "0");
-        assert_eq!(studs(-2.0), "-2");
+        assert_eq!(units(Vec3::new(3.0, 0.0, -4.0).length()), "5");
+        assert_eq!(units(1.23456), "1.235");
+        assert_eq!(units(-0.0001), "0");
+        assert_eq!(units(-2.0), "-2");
     }
 
     #[test]

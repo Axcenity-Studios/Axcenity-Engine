@@ -15,7 +15,7 @@ use bytemuck::{Pod, Zeroable};
 use crate::draw_list::{DrawList, LensEffects};
 use crate::graphics::{DepthOfFieldQuality, EffectiveGraphics};
 
-use super::lighting::camera_matrices;
+use super::lighting::list_matrices;
 use super::post::fullscreen_pass;
 use super::{HDR_FORMAT, PostUniform};
 
@@ -30,7 +30,7 @@ pub(super) const MAX_BLUR: f32 = 1.0 / 72.0;
 pub(super) struct DepthOfFieldUniform {
     /// Turns clip space back to view space.
     inv_projection: [[f32; 4]; 4],
-    /// Focus distance and in-focus radius in studs, then near and far
+    /// Focus distance and in-focus radius in units, then near and far
     /// intensity.
     focus: [f32; 4],
     /// The widest blur in the scene's pixels, samples per pixel, then unused.
@@ -146,7 +146,7 @@ impl DepthOfFieldPass {
         let Some(blur) = &list.lens.depth_of_field else {
             return;
         };
-        let (_, projection) = camera_matrices(&list.camera, aspect);
+        let (_, projection) = list_matrices(list, aspect);
         let number = |value: f32| if value.is_finite() { value } else { 0.0 };
         let uniform = DepthOfFieldUniform {
             inv_projection: projection.inverse().to_cols_array_2d(),

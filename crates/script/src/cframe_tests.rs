@@ -48,7 +48,7 @@ fn look_at_points_the_look_vector_at_the_target_and_orientation_reads_back_as_se
     let workspace = world.workspace();
     let from = Vector3::new(1.0, 2.0, 3.0);
     let block = part(&mut world, "Block", workspace, from);
-    // Ten studs along the way a part turned to (30, 60, 0) faces.
+    // Ten units along the way a part turned to (30, 60, 0) faces.
     let look = rotation_from_orientation(Vector3::new(30.0, 60.0, 0.0)) * glam::Vec3::NEG_Z;
     let target_at = from_vec3(glam::Vec3::new(from.x, from.y, from.z) + look * 10.0);
     part(&mut world, "Target", workspace, target_at);
@@ -57,7 +57,7 @@ fn look_at_points_the_look_vector_at_the_target_and_orientation_reads_back_as_se
         &mut world,
         &mut runtime,
         r#"
-        local block, target = workspace.Block, workspace.Target
+        local block, target = world.Block, world.Target
         block.CFrame = CFrame.lookAt(block.Position, target.Position)
         local toward = (target.Position - block.Position).Unit
         assert(block.CFrame.LookVector:FuzzyEq(toward, 1e-5), tostring(block.CFrame.LookVector))
@@ -95,7 +95,7 @@ fn pivot_to_turns_a_model_around_its_pivot_and_keeps_its_parts_offsets() {
         &mut world,
         &mut runtime,
         r#"
-        local model = workspace.Cart
+        local model = world.Cart
         local pivot = model:GetPivot()
         print(pivot.Position)
         local before = {}
@@ -142,7 +142,7 @@ fn a_cframe_tween_to_350_degrees_turns_the_short_way() {
         &mut world,
         &mut runtime,
         r#"
-        local block = workspace.Block
+        local block = world.Block
         local goal = CFrame.new(block.Position) * CFrame.Angles(0, math.rad(350), 0)
         local info = TweenInfo.new(1, Enum.EasingStyle.Linear)
         game:GetService("TweenService"):Create(block, info, {CFrame = goal}):Play()
@@ -350,8 +350,8 @@ fn setting_cframe_to_itself_changes_no_stored_value() {
         let output = run(
             &mut world,
             &mut runtime,
-            "workspace.Block.CFrame = workspace.Block.CFrame
-            workspace.Block:PivotTo(workspace.Block:GetPivot())",
+            "world.Block.CFrame = world.Block.CFrame
+            world.Block:PivotTo(world.Block:GetPivot())",
         );
         assert!(output.is_empty(), "{output:?}");
         let after = world.get(block).unwrap();

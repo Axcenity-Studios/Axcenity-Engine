@@ -21,7 +21,7 @@ Command-line flags, environment variables, Cargo features and settings files. Ga
 | `axcenity-server <game>` | `--port <port>`, `--password <text>`, `--bench <frames>`, `--bench-clients <n>`, `--help` |
 | `axcenity-editor [folder]` | `--cook <folder>` (cook and exit; 1 on failure), `--build-game …`, `--mcp <folder> [--profile lite\|standard\|full] [--mode read\|edit\|full]`, `--render-movie <folder> --sequence <path or name> --out <file or folder> [--size WxH] [--fps N] [--quality …] [--format h264\|av1\|ffv1\|png] [--range FROM:TO] [--warm-up N] [--motion-blur 0..1] [--no-ray-tracing] [--no-letterbox] [--no-ui]` (render a sequence as a movie and exit; `docs/editor/movie.md`), `--version`, `--resume <handoff>` (debug relaunch only) |
 | `axcenity-release` | `check [--tag v…]`, `prepare <version>`, `query compare\|introduced\|search …` |
-| `axcenity-toolbox` | The Toolbox CLI (`crates/toolbox/src/cli.rs`) |
+| `axcenity-toolbox` | The Depot CLI (`crates/toolbox/src/cli.rs`) |
 | `axcenity-test <project>` | `--bench <frames>`, `--make-s10k <folder>`, `--junit <file>`, `--help` |
 | `axcenity-bench-check` | `--machine <name>`, `--update`, `--only <text>`, `--rounds <n>`, `--fresh`, `--projects <folder>`, `--cook`, `--short`, `--fast`, `--exact` |
 

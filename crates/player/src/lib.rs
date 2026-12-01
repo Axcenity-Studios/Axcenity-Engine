@@ -106,7 +106,7 @@ pub const USAGE: &str = "usage: axcenity-player [--watch] [--dev] [--host [port]
                      [project-folder | game.axgame]  (or --version [--json])\n\
                      example: cargo run -p axcenity-player -- crates/samples/projects/part\n\
                      --watch reloads a project folder's changed assets while it plays\n\
-                     --dev turns on the F9 Developer Console in a built game\n\
+                     --dev turns on the F9 Game Console in a built game\n\
                      --host hosts the game (port 47800 unless given), secured with connect \
                      tokens unless --lan, and asks the router to forward the port unless --no-port-map; \
                      --join joins one, by address, join link or code, or on Steam steam:<id> or \
@@ -248,7 +248,7 @@ pub fn run(launch: Launch) -> Result<()> {
         steam::Start::Off => None,
         steam::Start::Quit => return Ok(()),
     };
-    // The F9 Developer Console: in a development run, else only when the
+    // The F9 Game Console: in a development run, else only when the
     // project turns it on or the player is started with `--dev`.
     let console_allowed = dev_console::console_allowed(
         game_path.as_deref(),
@@ -543,9 +543,12 @@ fn open_game(bytes: Option<Vec<u8>>, game: Option<PathBuf>) -> Result<PackedProj
             let beside = player
                 .parent()
                 .context("the player program has no parent folder")?;
-            // Beside the player (Windows, Linux), or in a macOS app's
-            // `Contents/Resources` (Build Game keeps `Contents/MacOS` for code).
+            // In the `data` folder beside the player (Windows and Linux
+            // builds since 2026-12-01), beside it (earlier builds), or in a
+            // macOS app's `Contents/Resources` (Build Game keeps
+            // `Contents/MacOS` for code).
             let bundled = [
+                beside.join("data").join(GAME_FILE),
                 beside.join(GAME_FILE),
                 beside.join("../Resources").join(GAME_FILE),
             ]
@@ -975,7 +978,7 @@ struct App {
     /// `Network::follows` when the world last became the server's: it
     /// changes again when the device rejoins after losing its connection.
     followed: u64,
-    /// The F9 Developer Console (Phase 71), and whether this run has it
+    /// The F9 Game Console (Phase 71), and whether this run has it
     /// (`dev_console::console_allowed`).
     console: axcenity_ui::DevConsole,
     console_allowed: bool,
@@ -1770,6 +1773,10 @@ impl App {
                 (
                     "ray groups built",
                     u64::from(stats.ray_tracing.groups_built),
+                ),
+                (
+                    "ray groups taken whole",
+                    u64::from(stats.ray_tracing.groups_reused),
                 ),
                 (
                     "ray meshes built",

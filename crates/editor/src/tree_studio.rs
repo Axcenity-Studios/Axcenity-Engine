@@ -52,7 +52,7 @@ pub struct Grown {
 pub struct GrowStats {
     /// Triangles of the most detailed copy, then of each simpler one.
     pub triangles: Vec<usize>,
-    /// Its size in studs: width, height, depth.
+    /// Its size in units: width, height, depth.
     pub size: [f32; 3],
     /// How long it took to grow, in milliseconds.
     pub millis: u128,
@@ -513,7 +513,7 @@ impl TreeStudio {
                 let copies: Vec<String> =
                     stats.triangles[1..].iter().map(|t| thousands(*t)).collect();
                 let mut text = format!(
-                    "{:.0} studs tall, {:.0} wide · {} triangles",
+                    "{:.0} units tall, {:.0} wide · {} triangles",
                     stats.size[1],
                     stats.size[0].max(stats.size[2]),
                     thousands(stats.triangles.first().copied().unwrap_or(0)),
@@ -749,7 +749,7 @@ fn size_and_trunk(ui: &mut egui::Ui, recipe: &mut TreeRecipe, reach: f32) {
             .add(
                 egui::Slider::new(&mut height, range)
                     .logarithmic(true)
-                    .suffix(" studs")
+                    .suffix(" units")
                     .max_decimals(1),
             )
             .changed()
@@ -764,7 +764,7 @@ fn size_and_trunk(ui: &mut egui::Ui, recipe: &mut TreeRecipe, reach: f32) {
             "The trunk's radius at the ground, before its flare.",
             &mut trunk.radius,
             0.05..=6.0,
-            " studs",
+            " units",
         );
         share(
             ui,
@@ -786,7 +786,7 @@ fn size_and_trunk(ui: &mut egui::Ui, recipe: &mut TreeRecipe, reach: f32) {
             "How far the trunk bends from side to side as it grows.",
             &mut trunk.wobble,
             0.0..=5.0,
-            " studs",
+            " units",
         );
         number(
             ui,
@@ -1072,23 +1072,23 @@ fn bark(ui: &mut egui::Ui, recipe: &mut TreeRecipe) {
         number(
             ui,
             "Tiling around",
-            "Studs one copy of the picture covers around a limb.",
+            "Units one copy of the picture covers around a limb.",
             &mut bark.uv_tile[0],
             0.25..=20.0,
-            " studs",
+            " units",
         );
         number(
             ui,
             "Tiling along",
-            "Studs one copy of the picture covers along a limb.",
+            "Units one copy of the picture covers along a limb.",
             &mut bark.uv_tile[1],
             0.25..=40.0,
-            " studs",
+            " units",
         );
         number(
             ui,
             "Twist",
-            "Degrees the bark's grain spirals round a limb per stud.",
+            "Degrees the bark's grain spirals round a limb per unit.",
             &mut bark.twist,
             -10.0..=10.0,
             "°",
@@ -1188,7 +1188,7 @@ fn leaves(ui: &mut egui::Ui, recipe: &mut TreeRecipe) {
             "A leaf's length.",
             &mut leaves.size,
             0.05..=4.0,
-            " studs",
+            " units",
         );
         share(
             ui,
@@ -1273,7 +1273,7 @@ fn leaves(ui: &mut egui::Ui, recipe: &mut TreeRecipe) {
             "How far each leaf shivers in the wind.",
             &mut leaves.flutter,
             0.0..=0.5,
-            " studs",
+            " units",
         );
     });
     if !paintable && current.is_some() {
@@ -1321,10 +1321,10 @@ fn detail(ui: &mut egui::Ui, recipe: &mut TreeRecipe) {
         number(
             ui,
             "Ring spacing",
-            "Studs between the rings along a limb: smaller is smoother and heavier.",
+            "Units between the rings along a limb: smaller is smoother and heavier.",
             &mut mesh.segment_length,
             0.2..=4.0,
-            " studs",
+            " units",
         );
         number(
             ui,
@@ -1332,7 +1332,7 @@ fn detail(ui: &mut egui::Ui, recipe: &mut TreeRecipe) {
             "Limbs thinner than this aren't made, nor anything on them.",
             &mut mesh.min_radius,
             0.002..=0.5,
-            " studs",
+            " units",
         );
     });
 }

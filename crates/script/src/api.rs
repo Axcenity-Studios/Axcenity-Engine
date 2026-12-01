@@ -1,4 +1,5 @@
-//! The engine's global names in a script: `print`, `game`, `workspace`,
+//! The engine's global names in a script: `print`, `game`, `world` (and its
+//! old name `workspace`),
 //! `script`, `Instance`, `Vector3`, `Vector2`, `Color3`, `UDim2`, `CFrame`,
 //! `PhysicalProperties`, `Random`, `TweenInfo`, `RaycastParams`,
 //! `OverlapParams` and `Enum`.
@@ -17,7 +18,7 @@ use crate::{OutputKind, push_output};
 pub fn install(lua: &Lua, env: &Table, ids: ScriptIds) -> mlua::Result<()> {
     env.raw_set("print", lua.create_function(print)?)?;
     env.raw_set("game", LuaInstance(ids.game))?;
-    env.raw_set("workspace", LuaInstance(ids.workspace))?;
+    env.raw_set("world", LuaInstance(ids.workspace))?;
     env.raw_set("script", LuaInstance(ids.script))?;
     env.raw_set("Instance", instance_library(lua)?)?;
     env.raw_set("Vector3", vector3_library(lua)?)?;
@@ -47,6 +48,10 @@ pub fn install(lua: &Lua, env: &Table, ids: ScriptIds) -> mlua::Result<()> {
     env.raw_set("RaycastParams", crate::query::raycast_params_library(lua)?)?;
     env.raw_set("OverlapParams", crate::query::overlap_params_library(lua)?)?;
     env.raw_set("Enum", LuaEnum)?;
+    // Old names (`renames::GLOBALS`), such as `workspace` for `world`.
+    for (old, new) in axcenity_core::renames::GLOBALS {
+        env.raw_set(*old, env.raw_get::<mlua::Value>(*new)?)?;
+    }
     Ok(())
 }
 

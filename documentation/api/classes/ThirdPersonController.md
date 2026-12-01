@@ -36,7 +36,7 @@ ThirdPersonController.Movement: string
 ThirdPersonController.WalkSpeed: number
 ```
 
-How fast Movement "Walk" moves, in studs a second, on flat ground.
+How fast Movement "Walk" moves, in units a second, on flat ground.
 
 #### RunSpeed
 
@@ -44,7 +44,7 @@ How fast Movement "Walk" moves, in studs a second, on flat ground.
 ThirdPersonController.RunSpeed: number
 ```
 
-How fast Movement "Run" moves, in studs a second, on flat ground.
+How fast Movement "Run" moves, in units a second, on flat ground.
 
 #### JumpHeight
 
@@ -52,7 +52,7 @@ How fast Movement "Run" moves, in studs a second, on flat ground.
 ThirdPersonController.JumpHeight: number
 ```
 
-How high a jump rises, in studs. Space jumps during Play.
+How high a jump rises, in units. Space jumps during Play.
 
 #### Jump
 
@@ -76,7 +76,7 @@ The steepest slope the character walks up, in degrees from flat. A steeper slope
 ThirdPersonController.MaxStepHeight: number
 ```
 
-The tallest ledge the character steps onto without jumping, in studs. A taller one stops it.
+The tallest ledge the character steps onto without jumping, in units. A taller one stops it.
 
 #### Crouch
 
@@ -92,7 +92,7 @@ Set true to crouch and false to stand. Holding C crouches too. The character sta
 ThirdPersonController.CrouchHeight: number
 ```
 
-How tall the character is while crouched, in studs. Its parts squash toward its feet, and the camera drops as far as its top.
+How tall the character is while crouched, in units. Its parts squash toward its feet, and the camera drops as far as its top.
 
 #### CrouchSpeedScale
 
@@ -148,7 +148,7 @@ The fastest the character turns to face the way it walks, in degrees a second (7
 ThirdPersonController.CameraDistance: number
 ```
 
-How far behind the character the camera sits during Play, in studs. The mouse wheel zooms it between CameraMinZoomDistance and CameraMaxZoomDistance and keeps the zoom here.
+How far behind the character the camera sits during Play, in units. The mouse wheel zooms it between CameraMinZoomDistance and CameraMaxZoomDistance and keeps the zoom here.
 
 #### CameraMinZoomDistance
 
@@ -156,7 +156,7 @@ How far behind the character the camera sits during Play, in studs. The mouse wh
 ThirdPersonController.CameraMinZoomDistance: number
 ```
 
-The closest the mouse wheel zooms the camera, in studs (at least 0.5). At 0.5, zooming all the way in puts the camera at the character's eyes (first person: the eye bones of a skinned body, and the mouse looks round without a button); set it higher to keep the camera behind the character. Set it to CameraMaxZoomDistance to lock the distance.
+The closest the mouse wheel zooms the camera, in units (at least 0.5). At 0.5, zooming all the way in puts the camera at the character's eyes (first person: the eye bones of a skinned body, and the mouse looks round without a button); set it higher to keep the camera behind the character. Set it to CameraMaxZoomDistance to lock the distance.
 
 #### CameraMaxZoomDistance
 
@@ -164,7 +164,7 @@ The closest the mouse wheel zooms the camera, in studs (at least 0.5). At 0.5, z
 ThirdPersonController.CameraMaxZoomDistance: number
 ```
 
-The farthest the mouse wheel zooms the camera out, in studs.
+The farthest the mouse wheel zooms the camera out, in units.
 
 #### CameraHeight
 
@@ -172,7 +172,7 @@ The farthest the mouse wheel zooms the camera out, in studs.
 ThirdPersonController.CameraHeight: number
 ```
 
-How far above the character's feet the camera looks, in studs.
+How far above the character's feet the camera looks, in units.
 
 ### Events
 
@@ -190,5 +190,5 @@ Fires when the character sits down (true and the Seat) or stands up (false and t
 ThirdPersonController.Landed: Signal
 ```
 
-Fires when the character lands, with how fast it was falling in studs a second. A Health in its Model with FallDamage on takes its damage first.
+Fires when the character lands, with how fast it was falling in units a second. A Health in its Model with FallDamage on takes its damage first.
 

@@ -65,6 +65,12 @@ const GI_LAMP_SETTLE: u32 = 30u;
 const GI_FOUND: u32 = 1u;
 const GI_FOUND_INSIDE: u32 = 2u;
 const GI_FOUND_SUN: u32 = 4u;
+// The flags' top four bits: how much light from behind the hit lets
+// through (a leaf's translucency, in fifteenths; `gi_light_at`).
+const GI_THROUGH_SHIFT: u32 = 4u;
+// What a thin surface lets through isn't also reflected: as much of its
+// reflection is lost as lighting.wgsl's leaves lose (`LEAF_REFLECTION_LOSS`).
+const GI_THROUGH_LOSS: f32 = 0.6;
 
 // Must match `RayGiUniform` in renderer/ray_gi.rs.
 struct RayGi {
@@ -73,7 +79,7 @@ struct RayGi {
     // traced are near ones (traced more often).
     counts: vec4<u32>,
     // x: how much of what a far probe had is kept (0 to 1), y: how far rays
-    // reach in studs, z: how far a hit's shadow rays start off it, w: how
+    // reach in units, z: how far a hit's shadow rays start off it, w: how
     // much of what a near probe had is kept.
     settings: vec4<f32>,
     // x: probes relit after the traced, y: how many of them are near ones,
@@ -107,7 +113,7 @@ struct GiHit {
 @group(1) @binding(2) var<storage, read> gi_batch: array<vec4<f32>>;
 // Two a TLAS slot (renderer/ray_tracing.rs `SurfaceRaw`): rgb its color
 // (with its texture's average) and w 1 for a cut-out, then rgb its glow,
-// both linear.
+// both linear, and w how much light from behind it lets through.
 @group(1) @binding(3) var<storage, read> gi_surfaces: array<vec4<f32>>;
 // Four a probe of the batch: what's written over its place in
 // `light_probes` once this pass is done (`ray_gi_scatter.wgsl`).
@@ -196,9 +202,17 @@ fn gi_lamp_bit(i: u32) -> u32 {
 }
 
 // The light leaving a surface at `position` facing `n` of `color` (linear)
-// toward where the ray came from, with `sun` of the sun reaching it and
-// the lamps whose bits (by the frame's order) are in `lamps`.
-fn gi_light_at(position: vec3<f32>, n: vec3<f32>, color: vec3<f32>, sun: f32, lamps: u32) -> vec3<f32> {
+// toward where the ray came from, with `sun` of the sun reaching it (on
+// whichever side faces the sun) and the lamps whose bits (by the frame's
+// order) are in `lamps`. A thin surface that lets `through` of the light
+// behind it through (a leaf) also gives what lights its far side, the sun
+// and what the probes found there, tinted by its color: a forest's canopy
+// seen from below glows green with the sky and sun over it, as the leaves
+// drawn on the screen do (shader.wgsl's `through_thin`). Lit only from the
+// side the ray met, a canopy was black from under it, and so was all the
+// light under a forest's trees but the sky's grey reflection.
+fn gi_light_at(position: vec3<f32>, n: vec3<f32>, color: vec3<f32>, sun: f32, lamps: u32,
+    through: f32) -> vec3<f32> {
     var light = vec3<f32>(0.0);
     let n_dot_l = dot(n, frame.sun_direction.xyz);
     if n_dot_l > 0.0 {
@@ -222,7 +236,29 @@ fn gi_light_at(position: vec3<f32>, n: vec3<f32>, color: vec3<f32>, sun: f32, la
     }
     // The flat ambient light, and what the probes last found here.
     light += frame.ambient.rgb + surrounding_diffuse(position, n, frame.sky_top.w);
-    return color * light;
+    if through <= 0.0 {
+        return color * light;
+    }
+    var behind = frame.ambient.rgb + surrounding_diffuse(position, -n, frame.sky_top.w);
+    let back_dot_l = -n_dot_l;
+    if back_dot_l > 0.0 {
+        behind += frame.sun_radiance.rgb * (back_dot_l * sun / PI);
+    }
+    return color * (light * (1.0 - GI_THROUGH_LOSS * through) + behind * through);
+}
+
+// The side of a hit facing `n` that the sun reaches: the other one for a
+// thin surface (`through` above 0) seen from its shaded side.
+fn gi_sun_side(n: vec3<f32>, through: f32) -> vec3<f32> {
+    return select(n, -n, through > 0.0 && dot(n, frame.sun_direction.xyz) < 0.0);
+}
+
+fn gi_pack_through(through: f32) -> u32 {
+    return u32(round(clamp(through, 0.0, 1.0) * 15.0)) << GI_THROUGH_SHIFT;
+}
+
+fn gi_unpack_through(flags: u32) -> f32 {
+    return f32((flags >> GI_THROUGH_SHIFT) & 15u) / 15.0;
 }
 
 // What a probe looking along `direction` sees where its ray missed: the
@@ -288,6 +324,7 @@ fn gi_ray_light(origin: vec3<f32>, direction: vec3<f32>, kept: ptr<function, vec
         return vec4<f32>(0.0, 0.0, 0.0, 1.0);
     }
     let glow = gi_surfaces[surface + 1u].rgb;
+    let through = gi_unpack_through(gi_pack_through(gi_surfaces[surface + 1u].w));
     // Use the hit surface normal facing the ray (geometric normal in software
     // tracing; -direction in hardware where ray queries don't provide normals).
     let n = select(hit.normal, -hit.normal, dot(hit.normal, direction) > 0.0);
@@ -295,13 +332,15 @@ fn gi_ray_light(origin: vec3<f32>, direction: vec3<f32>, kept: ptr<function, vec
     let lift = n * gi.settings.z;
     // The sun, if it reaches: by the shadow maps where they cover the hit,
     // otherwise by a ray (tested only on the side it lights).
+    let sun_n = gi_sun_side(n, through);
     var sun = 1.0;
-    var flags = GI_FOUND;
+    var flags = GI_FOUND | gi_pack_through(through);
     if frame.shadow.x > 0.5 {
-        sun = gi_cascade_sun(position, n);
+        sun = gi_cascade_sun(position, sun_n);
         if sun < 0.0 {
             sun = 0.0;
-            if dot(n, frame.sun_direction.xyz) > 0.0 && !gi_blocked(position + lift, frame.sun_direction.xyz, 1e6) {
+            if dot(sun_n, frame.sun_direction.xyz) > 0.0
+                && !gi_blocked(position + sun_n * gi.settings.z, frame.sun_direction.xyz, 1e6) {
                 sun = 1.0;
             }
         }
@@ -331,7 +370,8 @@ fn gi_ray_light(origin: vec3<f32>, direction: vec3<f32>, kept: ptr<function, vec
         kept_lamps |= gi_lamp_bit(i);
     }
     *kept = gi_keep(hit.t, n, color.rgb, glow, flags, kept_lamps);
-    let bounced = min(glow + gi_light_at(position, n, color.rgb, sun, lamps), vec3<f32>(GI_MAX_RADIANCE));
+    let bounced = min(glow + gi_light_at(position, n, color.rgb, sun, lamps, through),
+        vec3<f32>(GI_MAX_RADIANCE));
     return vec4<f32>(bounced, 0.0);
 }
 
@@ -351,11 +391,12 @@ fn gi_kept_light(origin: vec3<f32>, direction: vec3<f32>, kept: vec4<u32>, trace
     let shine = unpack4x8unorm(kept.z);
     let glow = shine.rgb * shine.a * GI_MAX_RADIANCE;
     let position = origin + direction * t;
+    let through = gi_unpack_through(flags);
     // The sun by the shadow maps where they cover the hit now, otherwise as
     // its ray found it.
     var sun = 1.0;
     if frame.shadow.x > 0.5 {
-        sun = gi_cascade_sun(position, n);
+        sun = gi_cascade_sun(position, gi_sun_side(n, through));
         if sun < 0.0 {
             sun = select(0.0, 1.0, (flags & GI_FOUND_SUN) != 0u);
         }
@@ -370,7 +411,8 @@ fn gi_kept_light(origin: vec3<f32>, direction: vec3<f32>, kept: vec4<u32>, trace
             || (kept.w & gi_lamp_bit(i)) != 0u;
         lamps |= select(0u, 1u << i, open);
     }
-    let bounced = min(glow + gi_light_at(position, n, color, sun, lamps), vec3<f32>(GI_MAX_RADIANCE));
+    let bounced = min(glow + gi_light_at(position, n, color, sun, lamps, through),
+        vec3<f32>(GI_MAX_RADIANCE));
     return vec4<f32>(bounced, 0.0);
 }
 

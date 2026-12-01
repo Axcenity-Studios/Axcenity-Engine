@@ -13,7 +13,7 @@ use crate::attachments;
 const MOST_SHOWN: usize = 240;
 /// The most moving boxes whose points are tried, for huge selections.
 const MOST_MOVING: usize = 48;
-/// A move shorter than this hasn't started, in studs.
+/// A move shorter than this hasn't started, in units.
 const SHOWN_FROM: f32 = 0.0005;
 
 /// What a snap point marks.
@@ -100,9 +100,9 @@ pub fn sites(world: &World, moving: &[InstanceId]) -> Sites {
 /// The ways a move can still go to reach a point.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Freedom {
-    /// Along a handle's line (one stud long).
+    /// Along a handle's line (one unit long).
     Along(Vec3),
-    /// Across a surface facing this way (one stud long).
+    /// Across a surface facing this way (one unit long).
     Across(Vec3),
 }
 
@@ -116,7 +116,7 @@ pub struct Link {
 }
 
 /// The nearest pair of a point in `own` and one in `targets` that `freedom`
-/// can bring together, each within `reach` studs of the other. A pair the
+/// can bring together, each within `reach` units of the other. A pair the
 /// move can't quite reach (off its line, or off the surface) doesn't count.
 pub fn nearest(
     own: &[SnapPoint],
@@ -166,7 +166,7 @@ pub fn own_points(moving: &[Obb], attachments: &[Vec3], by: Vec3) -> Vec<SnapPoi
         .collect()
 }
 
-/// The points on what's around `moving`, within `radius` studs of it, and
+/// The points on what's around `moving`, within `radius` units of it, and
 /// the Attachments in `others` within that distance.
 pub fn nearby(
     moving: &[Obb],
@@ -205,10 +205,10 @@ pub fn nearby(
 pub enum DragKind {
     #[default]
     Move,
-    /// A face pulled `pulled` studs along `outward` (one stud long).
+    /// A face pulled `pulled` units along `outward` (one unit long).
     Resize { pulled: f32, outward: Vec3 },
     /// Turned `radians` around `axis` through `pivot`, measured from the
-    /// direction `from` (one stud long, square to the axis).
+    /// direction `from` (one unit long, square to the axis).
     Turn {
         pivot: Vec3,
         axis: Vec3,
@@ -269,19 +269,19 @@ impl DragReport {
         }
     }
 
-    /// True for a change the grid's printed studs help to measure.
+    /// True for a change the grid's printed units help to measure.
     pub fn measures_studs(&self) -> bool {
         self.is_moving() && !matches!(self.kind, DragKind::Turn { .. })
     }
 
-    /// How far it's come, in studs.
+    /// How far it's come, in units.
     pub fn distance(&self) -> f32 {
         self.moved.length()
     }
 }
 
 /// `point` on `pick`'s box, pulled to the nearest snap point of that box
-/// within `reach` studs. For the Constraint tool's clicks.
+/// within `reach` units. For the Constraint tool's clicks.
 pub fn pull_to_point(obb: &Obb, point: Vec3, reach: f32) -> Vec3 {
     obb.snap_points()
         .into_iter()

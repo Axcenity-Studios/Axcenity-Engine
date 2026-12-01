@@ -246,6 +246,10 @@ regex = "1"
 # Reads zip archives (the Toolbox's ambientCG downloads). Deflate only: that is
 # the method those archives use. MIT.
 zip = { version = "2", default-features = false, features = ["deflate"] }
+# Puts a built game's icon into its Windows program's resources (Build Game,
+# `crates/editor/src/build_game/icons.rs`), from any system. BSD-2-Clause; no
+# `images` feature: the editor hands it a finished .ico.
+editpe = { version = "0.2", default-features = false, features = ["std"] }
 # Unpacks the Linux update archive (`.tar.gz`) in the updater (`crates/updater`).
 # No xattr support: payloads carry plain files only. MIT OR Apache-2.0.
 tar = { version = "0.4", default-features = false }
@@ -336,7 +340,7 @@ opt-level = 3
 opt-level = 3
 
 # Building the navigation mesh walks every column of the world: 0.3 s for a
-# 512-stud terrain unoptimized, 50 ms optimized.
+# 512-unit terrain unoptimized, 50 ms optimized.
 [profile.dev.package.axcenity-nav]
 opt-level = 3
 

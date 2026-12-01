@@ -1,4 +1,4 @@
-//! The Developer Console during Play (Phase 71), as built games have it:
+//! The Game Console during Play (Phase 71), as built games have it:
 //! F9 over the viewport opens `axcenity_ui::DevConsole`, drawn over the
 //! game. Its Log mirrors the Output panel's lines since Play started; the
 //! built-in commands use the editor's own switches (`wireframe` is View >

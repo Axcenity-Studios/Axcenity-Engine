@@ -161,7 +161,7 @@ fn the_face_view_aims_at_the_head_of_a_tall_or_short_character() {
     let fixed = ViewPreset::Face.orbit().target.y;
     println!("face view target: {default} (the fixed view's: {fixed})");
     // The fixed view looks at 0.89 of the character's height (4.45
-    // studs); the human base's head bone idles at 4.453.
+    // units); the human base's head bone idles at 4.453.
     assert!((default - fixed).abs() < 0.05, "{default} against {fixed}");
     let mut targets = Vec::new();
     for height in [0.82, 1.13] {

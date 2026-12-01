@@ -433,7 +433,7 @@ impl EditorApp {
         // Snap across the surface, never off it.
         for axis in 0..3 {
             if normal[axis].abs() < 0.5 {
-                wanted[axis] = self.snap.studs(wanted[axis]);
+                wanted[axis] = self.snap.units(wanted[axis]);
             }
         }
         shift(&mut self.world, ids, wanted - center);

@@ -1,10 +1,10 @@
 ---
-description: "One input, as UserInputService's events and ContextActionService's actions get it."
+description: "One input, as InputService's events and ActionService's actions get it."
 ---
 
 # InputObject
 
-One input, as `UserInputService`'s events and `ContextActionService`'s actions get it.
+One input, as `InputService`'s events and `ActionService`'s actions get it.
 
 ### Properties
 

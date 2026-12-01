@@ -113,7 +113,7 @@ pub struct PackOptions {
     /// zstd's level for the entries, 1 to 19 (a build profile's, R13);
     /// 0 is the usual level, 3.
     pub compression_level: i32,
-    /// The Developer Console setting the game's manifest gets (a build
+    /// The Game Console setting the game's manifest gets (a build
     /// profile's, R13), or `None` for the project's own.
     pub developer_console: Option<bool>,
 }
@@ -150,6 +150,17 @@ pub fn pack_game_reporting(
     folder: &Path,
     options: PackOptions,
 ) -> Result<(Vec<u8>, PackReport), PackError> {
+    pack_game_with_progress(folder, options, &mut |_, _| {})
+}
+
+/// [`pack_game_reporting`], telling `progress` how many of the game's files
+/// are packed so far and how many there are, after each (Build Game's
+/// progress bar).
+pub fn pack_game_with_progress(
+    folder: &Path,
+    options: PackOptions,
+    progress: &mut dyn FnMut(usize, usize),
+) -> Result<(Vec<u8>, PackReport), PackError> {
     let mut report = PackReport::default();
     let mut files = Vec::new();
     collect_runtime_files(folder, folder, &mut files)?;
@@ -175,7 +186,9 @@ pub fn pack_game_reporting(
     output.extend_from_slice(MAGIC);
     output.extend_from_slice(&VERSION.to_le_bytes());
     output.extend_from_slice(&(files.len() as u32).to_le_bytes());
-    for file in files {
+    let total = files.len();
+    for (done, file) in files.into_iter().enumerate() {
+        progress(done, total);
         let name = file.name;
         if is_block_script(&name) {
             let script = read_block_script(folder, &name).map_err(|error| PackError::Blocks {

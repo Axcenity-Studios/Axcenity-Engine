@@ -252,3 +252,60 @@ fn a_floor_under_a_roof_does_not_mirror_the_sky_the_roof_hides() {
         "the open floor still mirrors the sky: {off_open:?} -> {on_open:?}"
     );
 }
+
+/// Ray traced GI's probes know what the roof hides even where the screen
+/// doesn't show it: with them, and no screen-space reflections, the rough
+/// floor under the roof reflects about as much of the sky as reaches it (a
+/// forest's floor and leaves under its canopy went grey with the sky
+/// they couldn't see), while the open floor still mirrors it.
+#[test]
+fn light_probes_shade_the_sky_a_roof_hides_in_reflections() {
+    let Some((device, queue)) = ray_test_device() else {
+        eprintln!("skipped: no GPU with hardware ray tracing on this machine");
+        return;
+    };
+    let under = |list: &DrawList| on_screen(list, Vec3::new(-3.5, 0.0, -2.0));
+    let open = |list: &DrawList| on_screen(list, Vec3::new(3.5, 0.0, -2.0));
+    let brightness = |p: [u8; 4]| {
+        let rgb = [p[0], p[1], p[2]].map(|c| f32::from(c) / 255.0);
+        let linear = linear_color(rgb);
+        linear.x + linear.y + linear.z
+    };
+    // Rough: a smooth floor's sharp reflection is left to the rays and the
+    // screen, the probes' light being soft.
+    let mut roofed = floor_under_a_bright_sky(true);
+    roofed.items[0].material.roughness = 0.6;
+    let mut renderer = TextureRenderer::new(&device, &queue, SIZE, SIZE);
+    let gi = |on: bool| crate::GraphicsSettings {
+        ray_traced_global_illumination: Some(if on {
+            crate::RayTracedGlobalIllumination::Medium
+        } else {
+            crate::RayTracedGlobalIllumination::Off
+        }),
+        ..screen_reflections(false)
+    };
+    renderer.set_graphics(&gi(false));
+    let pixels = frames(&mut renderer, &roofed, 2);
+    let (off_under, off_open) = (
+        pixel(&pixels, under(&roofed)),
+        pixel(&pixels, open(&roofed)),
+    );
+    renderer.set_graphics(&gi(true));
+    let pixels = frames(&mut renderer, &roofed, 48);
+    let (on_under, on_open) = (
+        pixel(&pixels, under(&roofed)),
+        pixel(&pixels, open(&roofed)),
+    );
+    // Linear: off, both mirror the sky alike (0.033 and 0.037); on, the
+    // floor under the roof keeps under a quarter of it and the open floor,
+    // which the roof hides half the sky from, about half (0.0075, 0.017).
+    assert!(
+        brightness(on_under) < brightness(off_under) * 0.35,
+        "under the roof the sky's reflection is shaded: {off_under:?} -> {on_under:?}"
+    );
+    assert!(
+        brightness(on_open) > brightness(off_open) * 0.35
+            && brightness(on_under) < brightness(on_open) * 0.6,
+        "the open floor keeps more of the sky: {off_open:?} -> {on_open:?}, under {on_under:?}"
+    );
+}

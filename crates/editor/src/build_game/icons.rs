@@ -4,6 +4,7 @@
 //! PNG images, which Windows (Vista on) and macOS (10.7 on) read.
 
 use std::io::Cursor;
+use std::path::Path;
 
 use image::{DynamicImage, ImageFormat, imageops::FilterType};
 
@@ -21,6 +22,28 @@ const ICNS_TYPES: [(&[u8; 4], u32); 7] = [
 ];
 /// The Linux icon's side, or the picture's when it's smaller.
 const LINUX_SIZE: u32 = 256;
+
+/// The Windows program at `exe` with the `.ico` bytes `ico` as its own
+/// icon (the `MAINICON` group Explorer, shortcuts and the taskbar show),
+/// read and rewritten in memory: `editpe` adds a resource section when the
+/// program has none, keeping its other sections as they are.
+pub(super) fn with_exe_icon(exe: &Path, ico: &[u8]) -> Result<Vec<u8>, String> {
+    let bytes = std::fs::read(exe).map_err(|err| format!("the player can't be read: {err}"))?;
+    let mut image =
+        editpe::Image::parse(bytes).map_err(|err| format!("the player isn't readable: {err}"))?;
+    let mut resources = image.resource_directory().cloned().unwrap_or_default();
+    resources
+        .set_main_icon(ico)
+        .map_err(|err| format!("the icon wasn't accepted: {err}"))?;
+    image
+        .set_resource_directory(resources)
+        .map_err(|err| format!("the player couldn't take the icon: {err}"))?;
+    let mut out = Vec::new();
+    image
+        .write_writer(&mut out)
+        .map_err(|err| format!("the player couldn't be written: {err}"))?;
+    Ok(out)
+}
 
 /// The game's icon, decoded once.
 pub(super) struct GameIcon {
