@@ -90,6 +90,7 @@ The engine's persistent engineering memory: what exists, why it exists, how it w
 | Date | Page | Change |
 |---|---|---|
 | 2026-12-01 | Architecture/Execution-Lifecycle | The player is a library (`run(Launch)`), game from a folder, a file or bytes (AXP1-C) |
+| 2026-11-30 | Architecture/Platform-Support | Cross-platform expansion (AXP0): ARM64, Android and iOS checks |
 | 2026-11-30 | Engine-Systems/UI | ProgressBars that follow work by themselves (`Track`, `Bind`, `Watch`) |
 | 2026-11-30 | Editor/Specialized-Editors | The UI Designer's Components list and theme picker |
 | 2026-11-30 | Engine-Systems/UI | Ring and indeterminate (loading) ProgressBars |
