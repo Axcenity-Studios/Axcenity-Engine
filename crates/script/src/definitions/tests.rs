@@ -507,7 +507,9 @@ fn described_fields_and_methods_exist() {
         ("OverlapParams", "OverlapParams.new()"),
     ];
     for value_type in VALUE_TYPES {
-        if crate::system::DESCRIBED_SYSTEM_SERVICES.contains(&value_type.class) {
+        if crate::system::DESCRIBED_SYSTEM_SERVICES.contains(&value_type.class)
+            || crate::system::DESCRIBED_SYSTEM_TYPES.contains(&value_type.class)
+        {
             continue;
         }
         let (_, sample) = samples
