@@ -1370,10 +1370,30 @@ impl Network {
 
     /// Leaves the game or stops hosting; the other players leave `Players`.
     pub fn disconnect(&mut self, world: &mut World, scripts: &mut ScriptRuntime) {
+        self.disconnect_saying(world, scripts, None);
+    }
+
+    /// Like [`disconnect`](Self::disconnect); a host first tells every
+    /// player `reason` (as a refusal), so their devices show it at once and
+    /// don't try to rejoin. The dedicated server says "The server is
+    /// shutting down." when it's stopped (EA07-12).
+    pub fn shut_down(&mut self, world: &mut World, scripts: &mut ScriptRuntime, reason: &str) {
+        self.disconnect_saying(world, scripts, Some(reason));
+    }
+
+    fn disconnect_saying(
+        &mut self,
+        world: &mut World,
+        scripts: &mut ScriptRuntime,
+        reason: Option<&str>,
+    ) {
         match std::mem::replace(&mut self.session, Session::Offline) {
             Session::Offline => {}
             Session::Hosting(mut host) => {
-                host.shut_down();
+                match reason {
+                    Some(reason) => host.shut_down_saying(reason),
+                    None => host.shut_down(),
+                }
                 self.log.push("Stopped hosting.".to_owned());
             }
             Session::Joined(mut join) => {
