@@ -948,7 +948,7 @@ Frames a second, median of three runs (P1, `target/rtvu/p1-*.md` on the owner's 
 At 2160p the hero is 75 / 83 / 78 and the windmill 125 / 90 / 74. At 720p the hero is 205 / 326 / 193.
 
 Unity and Unreal match 2026-11-29. Axcenity is 12 to 14% slower, and that is the engine: e50f0afc, built and run the same day, gave the hero 143.3. Of the hero's 1.00 ms more GPU time:
-- the camera reflection probe (RP5): 0.39 to 0.44 ms, every frame. Resting it while the camera is still is PR #579.
+- the camera reflection probe (RP5): 0.39 to 0.44 ms, every frame. Resting it while the camera is still is PR #579: measured afterwards, the probe goes 0.45 to 0.08 ms in still views (hero 125.3 to 131.0 FPS, windmill 183.4 to 195.4, crane 129.6 to 135.6), the tour is unchanged and the picture is the same (max 1 of 255).
 - RP1 grounding: 0.20 ms.
 - RP6 aerial perspective: 0.17 ms.
 - About 0.22 ms in the scene pass, not yet split (RP3's specular occlusion or RP4's anti-tiling).
