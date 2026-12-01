@@ -152,6 +152,8 @@ luau0-src = "=0.22.0"
 # 24 ms for a process with a big scene's mappings, which the player did on
 # the frame's thread every 30 frames (docs/rendering/performance.md).
 memory-stats = { version = "1.2", features = ["always_use_statm"] }
+# The dedicated server stops cleanly on SIGTERM and Ctrl+C (EA07-12). MIT/Apache-2.0.
+ctrlc = { version = "3.5", features = ["termination"] }
 # What the editor and the whole computer use (CPU, memory, GPU, video
 # memory and disk) for the Profiler's Usage tab, on Windows, macOS and Linux
 # (MIT). Only the parts it reads: no network, sensors or users.
