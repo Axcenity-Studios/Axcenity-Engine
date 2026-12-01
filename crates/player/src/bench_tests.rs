@@ -1066,11 +1066,24 @@ fn shoot_project() {
                 "ao" => DebugView::AmbientOcclusion,
                 "overdraw" => DebugView::Overdraw,
                 "rough" => DebugView::Roughness,
+                // A reference picture (needs ray tracing on): one path a
+                // pixel a frame, `AXCENITY_SHOT_PATHS` of them (256).
+                "path" => DebugView::PathTraced,
                 _ => DebugView::Unlit,
             }));
+            let paths = if view == "path" {
+                std::env::var("AXCENITY_SHOT_PATHS")
+                    .ok()
+                    .and_then(|paths| paths.parse().ok())
+                    .unwrap_or(256)
+            } else {
+                1
+            };
             let list = build(&mut cache, moved(59));
-            renderer.render(&list).unwrap();
-            device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+            for _ in 0..paths {
+                renderer.render(&list).unwrap();
+                device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+            }
         }
         save(renderer.read_pixels(), format!("{}.png", parts[0]));
         if moving.is_some() {
