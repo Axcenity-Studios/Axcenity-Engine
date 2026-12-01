@@ -61,6 +61,7 @@ egui_dock.workspace = true
 env_logger.workspace = true
 log.workspace = true
 memory-stats.workspace = true
+editpe.workspace = true
 image.workspace = true
 png.workspace = true
 rayon.workspace = true
