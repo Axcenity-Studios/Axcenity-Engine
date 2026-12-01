@@ -379,7 +379,7 @@ fn hud_prefab(background: Value) -> String {
     let size = Value::UDim2(axcenity_core::UDim2::new(0.0, 300.0, 0.0, 80.0));
     world.set_property(panel, "Size", size).unwrap();
     world
-        .set_property(panel, "BackgroundColor3", background)
+        .set_property(panel, "BackgroundColor", background)
         .unwrap();
     let label = make(&mut world, ClassName::TextLabel, "Score", panel);
     world
@@ -442,7 +442,7 @@ fn a_ui_prefab_keeps_its_elements_script_and_each_copys_own_layout() {
             .map(|&hud| world.find_first_child(hud, "Panel").unwrap())
             .collect();
         for &panel in &panels {
-            assert_eq!(property(world, panel, "BackgroundColor3"), blue);
+            assert_eq!(property(world, panel, "BackgroundColor"), blue);
         }
         assert_eq!(property(world, panels[1], "Position"), corner);
         let label = world.find_first_child(panels[1], "Score").unwrap();
