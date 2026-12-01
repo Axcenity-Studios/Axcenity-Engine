@@ -2,13 +2,13 @@
 description: "An event scripts on the same side fire for each other: Fire(...) fires Event with the same values."
 ---
 
-# BindableEvent
+# ScriptEvent
 
 ```luau
-Instance.new("BindableEvent")
+Instance.new("ScriptEvent")
 ```
 
-An event scripts on the same side fire for each other: `Fire(...)` fires `Event` with the same values. It doesn't cross between Scripts and LocalScripts.
+An event scripts on the same side fire for each other: `Fire(...)` fires `Event` with the same values. It doesn't cross between Scripts and ClientScripts.
 
 It also has every member of [Instance](Instance.md).
 
@@ -17,7 +17,7 @@ It also has every member of [Instance](Instance.md).
 #### Event
 
 ```luau
-BindableEvent.Event: Signal
+ScriptEvent.Event: Signal
 ```
 
 Fires when a script on the same side calls `Fire`. The handler gets the same arguments (tables aren't copied).
@@ -27,7 +27,7 @@ Fires when a script on the same side calls `Fire`. The handler gets the same arg
 #### Fire
 
 ```luau
-BindableEvent:Fire(...: any): ()
+ScriptEvent:Fire(...: any): ()
 ```
 
 Fires `Event` with the arguments, for scripts on this side.
