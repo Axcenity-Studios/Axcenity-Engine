@@ -106,6 +106,7 @@ impl FloodConnection {
                 user_id,
                 defaults: class_defaults(),
                 rejoin: 0,
+                content: String::new(),
             },
             said: false,
             started: Instant::now(),

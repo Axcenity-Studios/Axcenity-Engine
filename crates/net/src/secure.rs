@@ -475,6 +475,7 @@ impl Issuer {
             user_id: 0,
             defaults: request.defaults,
             rejoin: 0,
+            content: String::new(),
         };
         let admission = Admission {
             game: &self.rules.game,

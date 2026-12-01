@@ -39,6 +39,7 @@ mod build_profiles;
 mod character_library;
 mod collaborate_file;
 mod compat;
+mod content_hash;
 mod default_humanoid;
 mod default_sky;
 mod duplicates;
@@ -145,6 +146,7 @@ pub use collaborate_file::{
     COLLABORATE_FILE, CollaborateFile, RepositoryLink, load_collaborate_file, save_collaborate_file,
 };
 pub use compat::{Compatibility, compatibility};
+pub use content_hash::{CONTENT_HASH_VERSION, content_hash};
 pub use duplicates::{Duplicates, find_duplicates};
 pub use levels::{
     DEFAULT_START_LEVEL, FileChange, LEVEL_SUFFIX, LEVELS_FOLDER, check_level_name,
@@ -162,7 +164,7 @@ pub use package::{
     script_tables, without_scripts, write_package,
 };
 pub use packed::{
-    PackError, PackOptions, PackReport, PackedEntry, pack_game, pack_game_reporting,
+    PackError, PackOptions, PackReport, PackedEntry, add_to_game, pack_game, pack_game_reporting,
     pack_game_with, pack_game_with_progress, unpack_game,
 };
 pub use prefabs::{PrefabError, Prefabs, applied_text, prefab_references, variant_text};

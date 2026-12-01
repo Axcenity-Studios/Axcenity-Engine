@@ -240,7 +240,7 @@ fn under_strict_secured_bots_join_and_an_unsecured_servers_bot_is_refused_with_w
     );
     secured.wait_for_all(
         &[
-            "Shield's Strict profile: refusing unsecured joins from outside the local network, refusing players whose identity nothing proved, moving players' characters on the server",
+            "Shield's Strict profile: refusing unsecured joins from outside the local network, refusing players whose identity nothing proved, moving players' characters on the server, refusing players whose game content isn't the server's",
             "Shield's Strict profile moves players' characters on the server: Players.CharacterAuthority is \"Server\"",
         ],
         30,
@@ -671,4 +671,181 @@ fn a_forger_is_warned_then_banned_its_rejoin_refused_and_the_ban_kept_across_a_r
     server.wait_for("No bans in force", 10);
     let _ = std::fs::remove_dir_all(&folder);
     let _ = std::fs::remove_dir_all(&saves);
+}
+
+/// Shield Phase 7: under Strict, a bot whose device runs an edited copy
+/// of the game (it sends another content hash) is refused at the door with
+/// why, while bots running the game as it is join; the server says which
+/// build it serves.
+#[test]
+fn under_strict_a_bot_running_an_edited_game_is_refused_and_the_game_as_built_joins() {
+    let folder = scratch("shield-content");
+    let game = folder.join("spawn");
+    copy_folder(std::path::Path::new(&example("spawn")), &game);
+    std::fs::write(
+        game.join("shield.json"),
+        r#"{ "format_version": 1, "profile": "Strict" }"#,
+    )
+    .unwrap();
+    let content = axcenity_project::content_hash(&game).unwrap();
+    let game = game.to_str().unwrap();
+    let run = server_with(game, 0, &[], &[]);
+    let honest_report = folder.join("honest.jsonl");
+    let honest = bots(
+        game,
+        run.port,
+        &honest_report,
+        &["--count", "1", "--seconds", "5", "--user-id", "9700"],
+    );
+    let edited_report = folder.join("edited.jsonl");
+    let edited = bots(
+        game,
+        run.port,
+        &edited_report,
+        &[
+            "--count",
+            "1",
+            "--seconds",
+            "4",
+            "--idle",
+            "--user-id",
+            "9750",
+            "--cheat",
+            "content",
+        ],
+    );
+    let said = run.wait_for_all(
+        &[
+            &format!("Shield: game content {}, not signed", &content[..16]),
+            "refusing players whose game content isn't the server's",
+            "Refused Bot1",
+            "their game's files aren't the server's (an edited copy or another build) (Shield's matching_content)",
+        ],
+        30,
+    );
+    let (ok, summary) = finish(honest, &honest_report);
+    assert!(ok, "{summary}");
+    assert_eq!(summary["joined"], 1, "{summary}");
+    let (ok, summary) = finish(edited, &edited_report);
+    assert!(!ok, "a refused bot fails its run: {summary}");
+    assert_eq!(summary["joined"], 0, "{summary}");
+    assert!(
+        summary["ended"]
+            .as_object()
+            .unwrap()
+            .keys()
+            .any(|why| why.contains("Download the game again")),
+        "its device says why: {summary}"
+    );
+    assert_eq!(
+        said.iter()
+            .filter(|line| line.contains("Refused Bot1"))
+            .count(),
+        1,
+        "only the edited copy: {said:?}"
+    );
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+/// What the server says when it won't start, within 30 seconds.
+fn refuses_to_start(game: &std::path::Path, arguments: &[&str]) -> String {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_axcenity-server"))
+        .arg(game)
+        .args(["--port", "0", "--no-port-map"])
+        .args(arguments)
+        .env("AXCENITY_SAVE_DIR", fresh_saves())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .expect("the server runs");
+    let start = std::time::Instant::now();
+    while child.try_wait().unwrap().is_none() {
+        if start.elapsed() > std::time::Duration::from_secs(30) {
+            let _ = child.kill();
+            panic!("the server started when it shouldn't have");
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    let output = child.wait_with_output().unwrap();
+    assert!(!output.status.success());
+    String::from_utf8_lossy(&output.stderr).into_owned()
+}
+
+/// Shield Phase 7: a game signed with a developer key (as Build Game
+/// does) is served under `--require-signed-by` that key; the same game
+/// with a script edited after signing, an unsigned one, and one signed by
+/// another key are not, each with why.
+#[test]
+fn a_server_requiring_a_developer_signature_serves_only_the_game_that_key_signed() {
+    let folder = scratch("shield-signed");
+    let project = folder.join("part");
+    copy_folder(std::path::Path::new(&example("part")), &project);
+    let key = axcenity_net::DeveloperKey::load_or_create(&folder.join("keys")).unwrap();
+    let other = axcenity_net::DeveloperKey::load_or_create(&folder.join("other-keys")).unwrap();
+    let pack = |project: &std::path::Path, key: Option<&axcenity_net::DeveloperKey>, name: &str| {
+        let mut game = axcenity_project::pack_game(project).unwrap();
+        if let Some(key) = key {
+            let content = axcenity_project::content_hash(project).unwrap();
+            axcenity_project::add_to_game(
+                &mut game,
+                axcenity_net::SIGNATURE_FILE,
+                &key.sign(&content),
+            )
+            .unwrap();
+        }
+        let path = folder.join(name);
+        std::fs::write(&path, game).unwrap();
+        path
+    };
+    let signed = pack(&project, Some(&key), "signed.axgame");
+    let unsigned = pack(&project, None, "unsigned.axgame");
+    let by_other = pack(&project, Some(&other), "other.axgame");
+    let fingerprint = key.fingerprint();
+
+    let run = server_with(
+        signed.to_str().unwrap(),
+        0,
+        &["--require-signed-by", &fingerprint],
+        &[],
+    );
+    assert!(
+        run.early
+            .iter()
+            .any(|line| line.contains(&format!("signed by developer key {fingerprint}"))),
+        "{:?}",
+        run.early
+    );
+    drop(run);
+
+    // Signed, then a script edited: the signature no longer holds.
+    let unpacked = folder.join("tampered");
+    axcenity_project::unpack_game(&std::fs::read(&signed).unwrap(), &unpacked).unwrap();
+    let script = std::fs::read_dir(unpacked.join("scripts"))
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .find(|path| path.extension().is_some_and(|e| e == "lua"))
+        .unwrap();
+    let mut text = std::fs::read_to_string(&script).unwrap();
+    text.push_str("\nprint('edited')\n");
+    std::fs::write(&script, text).unwrap();
+    let said = refuses_to_start(&unpacked, &["--require-signed-by", &fingerprint]);
+    assert!(said.contains("changed since it was signed"), "{said}");
+    let said = refuses_to_start(&unsigned, &["--require-signed-by", &fingerprint]);
+    assert!(said.contains("not signed"), "{said}");
+    let said = refuses_to_start(&by_other, &["--require-signed-by", &fingerprint]);
+    assert!(
+        said.contains(&other.fingerprint()),
+        "names whose it is: {said}"
+    );
+    // Without the flag, an edited signed game still runs, and says so.
+    let run = server_with(unpacked.to_str().unwrap(), 0, &[], &[]);
+    assert!(
+        run.early
+            .iter()
+            .any(|line| line.contains("its signature doesn't hold")),
+        "{:?}",
+        run.early
+    );
+    drop(run);
+    let _ = std::fs::remove_dir_all(&folder);
 }

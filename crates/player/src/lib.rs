@@ -405,6 +405,20 @@ pub fn run(launch: Launch) -> Result<()> {
         Ok(policy) => network.set_shield_policy(policy),
         Err(err) => log::error!("{err}; hosting uses Shield's Standard profile"),
     }
+    // Which build of the game this is (Shield Phase 7): sent when joining,
+    // and compared with players' when hosting. A developer signature that
+    // doesn't hold is said: the files changed since the game was built.
+    match axcenity_project::content_hash(&project.folder) {
+        Ok(content) => {
+            if let axcenity_net::Signature::Broken(why) =
+                axcenity_net::check_signature(&project.folder, &content)
+            {
+                log::warn!("this game's developer signature doesn't hold: {why}");
+            }
+            network.set_content(Some(content));
+        }
+        Err(err) => log::warn!("couldn't hash this game's files to say which build it is: {err}"),
+    }
     // Joined, the LocalScripts start again on the server's world.
     network.set_client_scripts(client_scripts(&world, &project.scripts));
     // `ReplayService:StopRecording` saves in the player's data (Phase 81).
