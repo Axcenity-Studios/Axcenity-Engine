@@ -25,10 +25,10 @@ The service that holds the 3D world (same as `game.World`).
 ## script
 
 ```luau
-script: Script | LocalScript | ModuleScript
+script: Script | ClientScript | ModuleScript
 ```
 
-The Script, LocalScript or ModuleScript that is running this code.
+The Script, ClientScript or ModuleScript that is running this code.
 
 ## Enum
 
