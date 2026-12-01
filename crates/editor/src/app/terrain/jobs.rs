@@ -156,35 +156,37 @@ impl EditorApp {
     /// stopping starts.
     pub(super) fn poll_terrain_job(&mut self, ctx: &egui::Context) {
         if let Some(running) = &mut self.terrain.job {
-            match running.job.try_take() {
-                None => {
+            let result = match running.job.poll() {
+                JobPoll::Running => {
                     // Still working: keep the progress bar moving.
                     ctx.request_repaint_after(Duration::from_millis(100));
                     return;
                 }
-                Some(result) => {
-                    let running = self.terrain.job.take().expect("checked above");
-                    if let Some(side) = running.tile {
-                        if let Some(result) = result {
-                            self.place_terrain_tile(
-                                running.terrain,
-                                side,
-                                result.data,
-                                running.title,
-                            );
-                        }
-                    } else if let Some(result) = result {
-                        self.terrain.preview = Some(Preview {
-                            terrain: running.terrain,
-                            data: Arc::new(result.data),
-                            size: result.size,
-                            label: running.title,
-                            erosion: running.erosion,
-                        });
-                    }
-                    ctx.request_repaint();
+                JobPoll::Done(result) => Some(result),
+                JobPoll::Cancelled => None,
+                // Said, not mistaken for a cancel (REM-P2-02).
+                JobPoll::Failed(why) => {
+                    let label = running.label;
+                    self.output
+                        .error(format!("{label} stopped with an error: {why}"));
+                    None
                 }
+            };
+            let running = self.terrain.job.take().expect("checked above");
+            if let Some(side) = running.tile {
+                if let Some(result) = result {
+                    self.place_terrain_tile(running.terrain, side, result.data, running.title);
+                }
+            } else if let Some(result) = result {
+                self.terrain.preview = Some(Preview {
+                    terrain: running.terrain,
+                    data: Arc::new(result.data),
+                    size: result.size,
+                    label: running.title,
+                    erosion: running.erosion,
+                });
             }
+            ctx.request_repaint();
         }
         match self.terrain.queued.take() {
             Some(true) => self.start_erode(),
