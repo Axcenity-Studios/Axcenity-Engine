@@ -1,12 +1,12 @@
 -- The HUD on this device: the hero's health, your wins, and what just
 -- happened.
 local Players = game:GetService("Players")
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local SharedStorage = game:GetService("SharedStorage")
 
-local LocalGui = require(ReplicatedStorage:WaitForChild("LocalGui"))
+local LocalGui = require(SharedStorage:WaitForChild("LocalGui"))
 local hud = LocalGui.claim("Hud")
 local player = Players.LocalPlayer
-local hero = workspace:WaitForChild("Hero")
+local hero = world:WaitForChild("Hero")
 local health = hero:WaitForChild("Health")
 
 local function showHealth()
