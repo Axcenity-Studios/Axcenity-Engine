@@ -2400,6 +2400,83 @@ fn the_open_editor_runs_a_clients_calls_between_frames_as_undo_steps() {
 }
 
 #[test]
+fn the_editor_not_the_client_decides_what_a_live_client_may_do() {
+    use super::live::{ENDPOINT_FILE, Live, least, new_token};
+
+    let folder = copy_of_example("part", "mcp-live-limits");
+    let mut app = EditorApp::new(Some(&folder));
+    let mut live = Live::start(&folder, axcenity_mcp::Waker(std::sync::Arc::new(|| {}))).unwrap();
+
+    // The token is 128 bits from the system, and only this user can read it.
+    let endpoint = std::fs::read_to_string(folder.join(ENDPOINT_FILE)).unwrap();
+    let token = serde_json::from_str::<Value>(&endpoint).unwrap()["token"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert_eq!(token.len(), 32);
+    assert!(token.chars().all(|c| c.is_ascii_hexdigit()));
+    assert_ne!(new_token().unwrap(), new_token().unwrap());
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let meta = std::fs::metadata(folder.join(ENDPOINT_FILE)).unwrap();
+        assert_eq!(meta.permissions().mode() & 0o777, 0o600);
+    }
+
+    assert_eq!(least(Mode::Full, Mode::Edit), Mode::Edit);
+    assert_eq!(least(Mode::Read, Mode::Full), Mode::Read);
+
+    // A client asking for full, with an import folder, gets edit and no
+    // folders until the settings say otherwise.
+    let client_folder = folder.clone();
+    let (go, wait) = std::sync::mpsc::channel::<()>();
+    let client = std::thread::spawn(move || {
+        let hello = super::live::Hello {
+            profile: Profile::Standard,
+            mode: Mode::Full,
+            import_folders: vec![std::env::temp_dir()],
+            probe: false,
+        };
+        let stream = super::live::connect(&client_folder, &hello)
+            .unwrap()
+            .unwrap();
+        wait.recv().unwrap();
+        drop(stream);
+    });
+    let started = std::time::Instant::now();
+    while live.clients().is_empty() {
+        assert!(started.elapsed().as_secs() < 20, "the client arrived");
+        live.drain(&mut app);
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    assert_eq!(app.ai.most_mode, Mode::Edit, "edit at first");
+    assert!(!app.ai.allow_imports, "imports off at first");
+    assert_eq!(live.clients()[0].mode, Mode::Edit);
+    assert!(live.import_folders(0).is_empty());
+
+    app.ai.most_mode = Mode::Full;
+    app.ai.allow_imports = true;
+    live.drain(&mut app);
+    assert_eq!(live.clients()[0].mode, Mode::Full);
+    assert_eq!(live.import_folders(0), vec![std::env::temp_dir()]);
+
+    app.ai.most_mode = Mode::Read;
+    app.ai.allow_imports = false;
+    live.drain(&mut app);
+    assert_eq!(
+        live.clients()[0].mode,
+        Mode::Read,
+        "lowering it applies at once"
+    );
+    assert!(live.import_folders(0).is_empty());
+
+    go.send(()).unwrap();
+    client.join().unwrap();
+    drop(live);
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+#[test]
 fn the_ai_connections_setting_starts_and_stops_listening_for_the_open_project() {
     use super::live::{ENDPOINT_FILE, HEADLESS_FILE, editor_listening};
 
