@@ -193,6 +193,19 @@ pub(super) struct Plan {
     pub(super) reused: Vec<Reused>,
     /// Each run's state.
     states: Vec<State>,
+    /// Each run noted for the next frame (see [`StillCache::misses`]).
+    noting: Vec<bool>,
+    /// Whether each draw is in a run noted: the draws whose [`Seen`] the
+    /// cache is handed, in the order of `todo`.
+    pub(super) noted: Vec<bool>,
+    /// Whether each draw is in a run with a record of this frame (clean or
+    /// noted): only a group of such draws can be noted.
+    pub(super) recorded: Vec<bool>,
+    /// Groups whose runs were all clean but that weren't taken, something
+    /// else changing in their square (see [`StillCache::blocked`]).
+    blocked: FxHashSet<GroupKey>,
+    /// Whether the cache is on.
+    on: bool,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -215,7 +228,43 @@ pub(super) struct StillCache {
     pub(super) off: bool,
     /// Groups taken whole and their items, this frame.
     pub(super) reused: (u32, u32),
+    /// Runs found changed frame after frame (a camera walking through
+    /// them): how many times in a row, and the frame they are noted again
+    /// from. Noting what a run looked at costs a little each item, so one
+    /// that keeps changing is noted only every so often (every 16th frame
+    /// at most), and has no record in between.
+    misses: FxHashMap<usize, (u32, u64)>,
+    /// Groups that could have been taken but for something else changing
+    /// in their square (the list's own items: a crate carried across it),
+    /// counted and noted as runs that keep changing are: noting a group
+    /// copies its rows.
+    blocked: FxHashMap<GroupKey, (u32, u64)>,
+    /// The camera of the last frame: while it stands, every run that
+    /// changed is noted at once.
+    last_camera: Vec3,
+    /// Whether the camera moved into the last frame.
+    moved: bool,
+    /// Frames in a row that took little whole, and how many times the
+    /// cache has rested since one took more.
+    fruitless: (u32, u32),
+    /// The frame the cache rests until: checking every run's draws costs a
+    /// little each draw, wasted while little is taken (a camera walking
+    /// through swaying grass; groups whose squares hold the list's own
+    /// items). It wakes early when the camera stops.
+    rests_until: u64,
 }
+
+/// Frames that take little whole before the cache first rests, then
+/// after each rest.
+const FRUITLESS_FRAMES: [u32; 2] = [8, 2];
+
+/// A frame takes enough whole when the items of the groups it takes are at
+/// least this share of the draws it still works out (one in this many).
+const FRUITFUL_SHARE: usize = 4;
+
+/// The longest wait between notes of a run that keeps changing, as a power
+/// of two frames.
+const MOST_MISSES: u32 = 4;
 
 /// The address naming a cluster's items.
 fn address(cluster: &Cluster) -> usize {
@@ -330,10 +379,23 @@ impl StillCache {
             todo: (0..draws.len() as u32).collect(),
             reused: Vec::new(),
             states: vec![State::Dirty; runs.len()],
+            noting: vec![false; runs.len()],
+            noted: Vec::new(),
+            recorded: Vec::new(),
+            blocked: FxHashSet::default(),
+            on: false,
         };
-        if self.off || !usable {
+        let standing = std::mem::replace(&mut self.last_camera, camera) == camera;
+        let moved_before = std::mem::replace(&mut self.moved, !standing);
+        let stopped = standing && moved_before;
+        if stopped {
+            self.rests_until = 0;
+        }
+        if self.off || !usable || frame < self.rests_until {
             self.runs.clear();
             self.groups.clear();
+            self.misses.clear();
+            self.blocked.clear();
             return everything();
         }
         if self.surfaces != surfaces {
@@ -344,44 +406,82 @@ impl StillCache {
             .iter()
             .map(|run| self.state_of(run, (draws, clusters), (camera, reach), mesh))
             .collect();
-        // The squares something not clean could be grouped in.
-        let mut open: FxHashSet<[i32; 3]> = FxHashSet::default();
-        for (run, state) in runs.iter().zip(&states) {
-            if *state != State::Dirty {
-                continue;
-            }
-            for draw in &draws[run.start as usize..run.end as usize] {
-                let at = match clusters.get(draw.cluster as usize) {
-                    Some(cluster) => cluster.transforms[draw.at as usize],
-                    None => draw.item.transform,
-                };
-                open.insert(group_cell(at.w_axis.truncate(), camera));
-            }
-        }
+        // A run that changed is noted when it's due, or at once when the
+        // camera stands.
+        let noting: Vec<bool> = runs
+            .iter()
+            .zip(&states)
+            .map(|(run, state)| {
+                *state == State::Dirty
+                    && clusters.get(run.cluster as usize).is_some_and(|cluster| {
+                        standing
+                            || self
+                                .misses
+                                .get(&address(cluster))
+                                .is_none_or(|&(_, due)| frame >= due)
+                    })
+            })
+            .collect();
         // Each run's place this frame, by address.
         let place_of: FxHashMap<usize, usize> = runs
             .iter()
             .enumerate()
             .filter_map(|(place, run)| Some((address(clusters.get(run.cluster as usize)?), place)))
             .collect();
+        // The groups whose runs are all clean, in order, with their places.
+        let candidates: Vec<(&GroupKey, Vec<usize>)> = self
+            .groups
+            .iter()
+            .filter_map(|(key, record)| {
+                let places: Vec<usize> = record
+                    .feeders
+                    .iter()
+                    .map(|(run, _)| {
+                        let place = *place_of.get(run)?;
+                        (states[place] == State::Clean).then_some(place)
+                    })
+                    .collect::<Option<_>>()?;
+                places.is_sorted().then_some((key, places))
+            })
+            .collect();
+        // Where something not clean could be grouped: the squares of the
+        // list's own items, and the boxes of the changed groups' items.
+        let mut open: FxHashSet<[i32; 3]> = FxHashSet::default();
+        let mut open_boxes: Vec<[f32; 4]> = Vec::new();
+        if !candidates.is_empty() {
+            for (run, state) in runs.iter().zip(&states) {
+                if *state != State::Dirty {
+                    continue;
+                }
+                if let Some(cluster) = clusters.get(run.cluster as usize) {
+                    open_boxes.push(cluster.ground);
+                    continue;
+                }
+                for draw in &draws[run.start as usize..run.end as usize] {
+                    open.insert(group_cell(draw.item.transform.w_axis.truncate(), camera));
+                }
+            }
+        }
+        let taken = |&[exponent, x, z]: &[i32; 3]| {
+            let side = 2.0_f32.powi(exponent);
+            let square = |low: f32, high: f32, at: i32| {
+                (low / side).floor() as i32 <= at && at <= (high / side).floor() as i32
+            };
+            !open.contains(&[exponent, x, z])
+                && !open_boxes.iter().any(|ground| {
+                    square(ground[0], ground[2], x) && square(ground[1], ground[3], z)
+                })
+        };
         let mut skip = vec![false; draws.len()];
         let mut reused = Vec::new();
-        for (key, record) in &self.groups {
-            if open.contains(&key.3) {
+        let mut blocked = FxHashSet::default();
+        for (key, places) in candidates {
+            let record = &self.groups[key];
+            if !taken(&key.3) {
+                blocked.insert(*key);
                 continue;
             }
-            let places: Option<Vec<usize>> = record
-                .feeders
-                .iter()
-                .map(|(run, _)| {
-                    let place = *place_of.get(run)?;
-                    (states[place] == State::Clean).then_some(place)
-                })
-                .collect();
-            let Some(places) = places else {
-                continue;
-            };
-            if !places.is_sorted() || !groups.keep(key, (record.count, record.print), frame) {
+            if !groups.keep(key, (record.count, record.print), frame) {
                 continue;
             }
             for (&place, (_, offsets)) in places.iter().zip(&record.feeders) {
@@ -406,10 +506,35 @@ impl StillCache {
             }
             todo.extend((run.start..run.end).filter(|&index| !skip[index as usize]));
         }
+        // Rest a while (longer each time) when little has been taken whole
+        // (fewer items than a quarter of the draws still worked out) for a few frames.
+        let (fruitless, rests) = &mut self.fruitless;
+        if (self.reused.1 as usize) * FRUITFUL_SHARE < todo.len() {
+            *fruitless += 1;
+            if *fruitless >= FRUITLESS_FRAMES[(*rests > 0) as usize] {
+                self.rests_until = frame + (16 << (*rests).min(3));
+                *fruitless = 0;
+                *rests += 1;
+            }
+        } else {
+            self.fruitless = (0, 0);
+        }
+        let mut noted = vec![false; draws.len()];
+        let mut recorded = vec![false; draws.len()];
+        for ((run, &noting), state) in runs.iter().zip(&noting).zip(&states) {
+            let range = run.start as usize..run.end as usize;
+            noted[range.clone()].fill(noting);
+            recorded[range].fill(noting || *state == State::Clean);
+        }
         Plan {
             todo,
             reused,
             states,
+            noting,
+            noted,
+            recorded,
+            blocked,
+            on: true,
         }
     }
 
@@ -487,8 +612,9 @@ impl StillCache {
         if self.off {
             return;
         }
-        debug_assert_eq!(plan.todo.len(), seen.len());
-        for (run, state) in runs.iter().zip(&plan.states) {
+        // Where the next noted run's draws start among `seen`.
+        let mut first = 0;
+        for ((run, state), &noting) in runs.iter().zip(&plan.states).zip(&plan.noting) {
             let Some(cluster) = clusters.get(run.cluster as usize) else {
                 continue;
             };
@@ -497,12 +623,21 @@ impl StillCache {
                 if let Some(record) = self.runs.get_mut(&address) {
                     record.last_used = frame;
                 }
+                self.misses.remove(&address);
                 continue;
             }
+            // Changed again: noted only when due, with no record between.
+            let misses = self.misses.entry(address).or_insert((0, 0));
+            if !noting {
+                self.runs.remove(&address);
+                continue;
+            }
+            *misses = (misses.0 + 1, frame + (1 << misses.0.min(MOST_MISSES)));
             let range = run.start..run.end;
-            // A run worked out whole is in the plan's todo in one piece.
-            let first = plan.todo.partition_point(|&index| index < run.start);
+            // A run worked out whole is in the plan's todo in one piece,
+            // and its draws are noted together.
             let seen = &seen[first..first + range.len()];
+            first += range.len();
             let mut meshes: Vec<(MeshKey, Option<u64>)> = Vec::new();
             let (mut low_ball, mut high_ball) =
                 (Vec3::splat(f32::INFINITY), Vec3::splat(f32::NEG_INFINITY));
@@ -515,7 +650,6 @@ impl StillCache {
             let mut all_ready = true;
             for (index, one) in range.clone().zip(seen) {
                 let draw = &draws[index as usize];
-                debug_assert_eq!(plan.todo[first + (index - run.start) as usize], index);
                 let at = draw.at as usize;
                 let position = cluster.transforms[at].w_axis.truncate();
                 low = (low.0.min(position.x), low.1.min(position.z));
@@ -586,10 +720,15 @@ impl StillCache {
         let mut groups = FxHashMap::default();
         for (key, members, slot_range, print, was_reused) in traced {
             if *was_reused {
+                self.blocked.remove(key);
                 if let Some(record) = self.groups.remove(key) {
                     groups.insert(*key, record);
                 }
                 continue;
+            }
+            if plan.blocked.contains(key) {
+                let misses = self.blocked.entry(*key).or_insert((0, 0));
+                *misses = (misses.0 + 1, frame + (1 << misses.0.min(MOST_MISSES)));
             }
             let mut feeders: Vec<(usize, Vec<u32>)> = Vec::new();
             let mut ok = true;
@@ -614,7 +753,15 @@ impl StillCache {
             let mut addresses: Vec<usize> = feeders.iter().map(|(address, _)| *address).collect();
             addresses.sort_unstable();
             addresses.dedup();
-            if !ok || addresses.len() != feeders.len() || feeders.is_empty() {
+            // Each run that fed it noted as it is now (one changed but not
+            // noted has no record).
+            if !ok
+                || addresses.len() != feeders.len()
+                || feeders.is_empty()
+                || !addresses
+                    .iter()
+                    .all(|address| self.runs.contains_key(address))
+            {
                 continue;
             }
             let rows = slot_range.clone();
@@ -644,6 +791,17 @@ impl StillCache {
         self.groups = groups;
         self.runs
             .retain(|_, record| frame.saturating_sub(record.last_used) < FORGET_AFTER);
+        self.misses
+            .retain(|_, &mut (_, due)| frame.saturating_sub(due) < FORGET_AFTER);
+        self.blocked
+            .retain(|_, &mut (_, due)| frame.saturating_sub(due) < FORGET_AFTER);
+    }
+
+    /// Whether a group traced this frame and not taken whole is noted for
+    /// the next: not when the cache is off, nor a group found blocked
+    /// before it's due again (until it's next taken whole).
+    pub(super) fn notes_group(&self, plan: &Plan, key: &GroupKey, frame: u64) -> bool {
+        plan.on && self.blocked.get(key).is_none_or(|&(_, due)| frame >= due)
     }
 
     /// A reused group's rows.

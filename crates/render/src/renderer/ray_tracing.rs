@@ -754,19 +754,35 @@ impl RayScene {
             (Some(one), seen)
         };
         let todo = &plan.todo;
-        let parts: Vec<Vec<(Option<WantedOne<'a>>, Seen)>> =
+        // Each part's items, and what its noted draws looked at.
+        let want_part = |part: &[u32]| {
+            let mut ones = Vec::with_capacity(part.len());
+            let mut looks = Vec::new();
+            for index in part {
+                let (one, looked) = want(index);
+                if plan.noted.get(*index as usize).copied().unwrap_or(false) {
+                    looks.push(looked);
+                }
+                ones.push(one);
+            }
+            (ones, looks)
+        };
+        let parts: Vec<(Vec<Option<WantedOne<'a>>>, Vec<Seen>)> =
             if super::parallel::worth_sharing(todo.len()) {
-                super::parallel::shared(|| {
-                    super::parallel::map_parts(todo, |part| part.iter().map(want).collect())
-                })
+                super::parallel::shared(|| super::parallel::map_parts(todo, want_part))
             } else {
-                vec![todo.iter().map(want).collect()]
+                vec![want_part(todo)]
             };
         let count: usize = parts
             .iter()
-            .map(|part| part.iter().filter(|(one, _)| one.is_some()).count())
+            .map(|(ones, _)| ones.iter().filter(|one| one.is_some()).count())
             .sum();
-        let mut seen: Vec<Seen> = Vec::with_capacity(todo.len());
+        let mut seen: Vec<Seen> = Vec::new();
+        let mut items_wanted = Vec::with_capacity(parts.len());
+        for (ones, looks) in parts {
+            seen.extend(looks);
+            items_wanted.push(ones);
+        }
         // Each wanted item's place among the frame's draws.
         let mut wanted_draws: Vec<u32> = Vec::with_capacity(count);
         // The items wanted, and the meshes they need.
@@ -784,8 +800,7 @@ impl RayScene {
         // (`Cluster::skinned`), so its item needn't be read to find out.
         let mut wanted_posable = Vec::with_capacity(count);
         let mut wanted_surfaces: Vec<SurfaceRaw> = Vec::new();
-        for (one, looked) in parts.into_iter().flatten() {
-            seen.push(looked);
+        for one in items_wanted.into_iter().flatten() {
             let Some(one) = one else {
                 continue;
             };
@@ -1001,6 +1016,13 @@ impl RayScene {
         let traced: Vec<super::ray_still_cache::Traced> = laid
             .groups
             .iter()
+            .filter(|(key, range, taken)| {
+                *taken
+                    || (self.still.notes_group(&plan, key, frame)
+                        && laid.order[range.clone()]
+                            .iter()
+                            .all(|&index| plan.recorded[wanted_draws[index] as usize]))
+            })
             .map(|(key, range, taken)| {
                 let members = if *taken {
                     Vec::new()
