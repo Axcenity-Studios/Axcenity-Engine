@@ -549,6 +549,25 @@ impl ScriptRuntime {
         }
     }
 
+    /// Frame step 1, after the agents step: fires each NavigationAgent's
+    /// `PlayerSensed` or `PlayerLost(sense, player)` given as `(agent,
+    /// event, sense, player)`, in Scripts and then in LocalScripts.
+    pub fn fire_player_senses(
+        &mut self,
+        world: &mut World,
+        senses: &[(InstanceId, &'static str, &'static str, Option<InstanceId>)],
+    ) {
+        if senses.is_empty() {
+            return;
+        }
+        self.fire_changes(world);
+        for side in [Side::Server, Side::Client] {
+            self.context(side).fire_player_senses(world, senses);
+            self.collect(side);
+            self.fire_changes(world);
+        }
+    }
+
     /// Fires `event` of `instance` with `args`, in Scripts and then in
     /// LocalScripts, for events the host finds, such as an Animator's
     /// `StateChanged` (new state, old state). An Instance a handler
