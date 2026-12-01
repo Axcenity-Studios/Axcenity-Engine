@@ -808,3 +808,58 @@ fn hosting_in_memory_has_nothing_to_join_with() {
     host.frame();
     assert_eq!(host.network.join_info(), JoinInfo::default());
 }
+
+/// Joins `host` on `port` as `user_id` and runs `line` on its console.
+fn console_from(host: &mut Game, port: u16, discovery: u16, user_id: f64, line: &str) -> Game {
+    let mut joiner = Game::new("1.0", discovery);
+    joiner.scripts.set_user_id(user_id);
+    joiner
+        .network
+        .join(
+            &mut joiner.world,
+            &mut joiner.scripts,
+            &format!("127.0.0.1:{port}"),
+            None,
+        )
+        .unwrap();
+    run_until(host, &mut joiner, "the join", |a, _| a.players().len() == 2);
+    assert!(joiner.network.send_console_command(line));
+    for _ in 0..20 {
+        host.frame();
+        joiner.frame();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    joiner
+}
+
+const GIVE: &str = r#"
+local ConsoleService = game:GetService("ConsoleService")
+ConsoleService.AllowedUserIds = {7}
+ConsoleService:RegisterCommand("give", "Gives coins", function(player, amount)
+    print("gave", player.Name, amount)
+end)
+"#;
+
+#[test]
+fn only_a_player_who_proved_their_user_id_runs_console_commands() {
+    // Secured: the player's key proves UserId 7.
+    let mut host = Game::new("1.0", 47950);
+    host.start("scripts/console.server.lua", GIVE);
+    let port = host.host_udp();
+    console_from(&mut host, port, 47951, 7.0, "give 5");
+    assert!(host.said("Player2 ran `give 5`"), "{:?}", host.output);
+
+    // Not secured: anyone can say they're 7, so nobody is taken at their
+    // word.
+    let mut host = Game::new("1.0", 47952);
+    host.start("scripts/console.server.lua", GIVE);
+    host.network.set_secure(false);
+    let port = host.host_udp();
+    console_from(&mut host, port, 47953, 7.0, "give 9");
+    assert!(!host.said("Player2 ran `give 9`"), "{:?}", host.output);
+    assert!(
+        host.said("warning: Player2 may not run `give 9`: their UserId isn't verified"),
+        "{:?}",
+        host.output
+    );
+}
