@@ -20,11 +20,13 @@ Earlier records this builds on: [research/platform-expansion.md](../platform-exp
 - **Two corrections to Milestone 20**: the workspace now builds Luau's JIT (L3), so iOS needs it gated per target; gilrs compiles on mobile with a do-nothing backend, so it needn't be excluded.
 - **Desktop baselines are partly stale**: Windows is from mid-November (before DirectX 12 became the default), and there is no macOS record. AXP1 starts by recording all three desktop machines at one commit.
 
-## Proposed AXP1 (for approval)
+## AXP1 (approved 2026-11-30)
 
 Seven PRs, in merge order, all testable on the desktop and in the cloud: **B0** desktop baselines at one commit (Windows, Fedora, MacBook), **A** a target compile gate script plus Luau JIT gated off for iOS, **B** platform folders, **C** the player as a library (game from a folder, a file or bytes), **D** surface release/re-attach and suspend/resume, **E** camera roll and off-axis projection, **F** a smaller-GPU limits test, **G** the ADR and doc updates. Complexity **M–L**. Criteria and tests: [phases.md](phases.md#axp1-cross-platform-architecture-and-portability-foundation-proposed).
 
 ## Decisions for Paul
+
+Paul approved AXP1 as proposed on 2026-11-30, with the recommended options for D1 (a), D3 (a), D4 (a), D7 (a) and D9 (a); [ADR-0056](../../../wiki/Architecture/Architecture-Decisions/ADR-0056-The-Player-Is-A-Library-Each-Platform-Hosts.md) records them. D6 (reference hardware) is still open and is needed before AXP2.
 
 | # | Decision | Options | Recommendation |
 |---|---|---|---|
@@ -42,6 +44,14 @@ Seven PRs, in merge order, all testable on the desktop and in the cloud: **B0** 
 
 | Phase | Status | PRs |
 |---|---|---|
-| AXP0 assessment and AXP1 plan | Done 2026-11-30, waiting for Paul's review | This docs PR |
-| AXP1 | Proposed, not started | — |
+| AXP0 assessment and AXP1 plan | Done 2026-11-30 | #558 |
+| AXP1-A target compile gate, NativeActivity, no Luau code generator on iOS | Merged 2026-12-01 | #560 |
+| AXP1-B platform folders (`platform` crate) | Merged 2026-12-01 | #561 |
+| AXP1-C the player as a library, game from bytes | Merged 2026-12-01 | #562 |
+| AXP1-D surface release and re-attach, suspend and resume | Merged 2026-12-01 | #563 |
+| AXP1-E camera roll and off-axis projection | PR open | #578 |
+| AXP1-F small-GPU profile and shader resource table ([gpu-resources.md](gpu-resources.md)) | PR open | #580 |
+| AXP1-G ADR-0056 and every AXP1 doc | PR open | this docs PR |
+| AXP1-B0 desktop baselines | Fedora recorded 2026-12-01 by the benchmark thread (branch `claude/project-thread-gco0ax`, not yet merged); Windows (DirectX 12) and the MacBook still to record | — |
+| AXP1 hand checks | Not started: suspend soak on Windows and Fedora, `every_example_renders` on a real GPU (too heavy for the cloud), Windows and Mac start of a built game | — |
 | AXP2–AXP8 | Outlined | — |
