@@ -5226,7 +5226,7 @@ declare extern type FirstPersonController extends Instance with
 	[string]: any
 end
 
---- Walks the Model or Part it is parented to during Play: along the navigation mesh to its Destination, round walls and gaps, or straight at its Velocity. It sees and hears the player character within its SightRange, SightAngle and HearingRange, and fires PlayerSensed. Its BehaviorTree, if it has one, decides where it walks. It is not a physics body. View > Overlays > Agent Paths draws the path it is walking.
+--- Walks the Model or Part it is parented to during Play: along the navigation mesh to its Destination, round walls and gaps, or straight at its Velocity. It sees and hears every player's character within its SightRange, SightAngle and HearingRange, and fires PlayerSensed with the Player. Its BehaviorTree, if it has one, decides where it walks, and chases the nearest character it senses. It is not a physics body. View > Overlays > Agent Paths draws the path it is walking.
 declare extern type NavigationAgent extends Instance with
 	--- Where the agent walks to, along the navigation mesh, during Play. Setting a new one finds a new path. A point off the mesh, or with no walkable route to it, leaves the agent where it is: Status becomes "Unreachable" and Output says why. The editor starts it where the agent stands. Set it from a script or the "walk to" block.
 	Destination: Vector3
@@ -5242,17 +5242,17 @@ declare extern type NavigationAgent extends Instance with
 	SightAngle: number
 	--- How far the agent hears the player character, in units, through walls. It hears a Sound playing anywhere inside the player character's model. 0 hears nothing.
 	HearingRange: number
-	--- True while the agent sees the player character (the one whose controller owns the camera). Set by the game during Play; PlayerSensed fires when it turns true.
+	--- True while the agent sees any player's character (every Player's, or with no Players the one whose controller owns the camera). Set by the game during Play; PlayerSensed fires for each character it starts seeing.
 	SeesPlayer: boolean
-	--- True while the agent hears a Sound playing in the player character. Set by the game during Play; PlayerSensed fires when it turns true.
+	--- True while the agent hears a Sound playing in any player's character. Set by the game during Play; PlayerSensed fires for each character it starts hearing.
 	HearsPlayer: boolean
 	--- The behavior tree the agent runs during Play: a .behaviortree.json file in the project, made in the Behavior Tree tab. Every frame, before the agent walks, the tree decides where it goes (it can test SeesPlayer and HearsPlayer, set Destination, chase the player character and wait), so it may overwrite a Destination a script set. Empty runs none, and scripts set Destination themselves. A file that isn't a behavior tree, or has problems, runs nothing and Output says why once.
 	BehaviorTree: string
 	--- A Spline whose points the agent walks to in order during Play, with no script: round again from the last to the first on a Closed spline, back and forth on an open one. It walks the navigation mesh between points, so it goes round walls; a point it can't reach is skipped. nil patrols nothing. `agent:Patrol(spline)` sets it.
 	PatrolSpline: Instance?
-	--- Fires when the agent starts seeing or hearing the player character. The handler gets the sense: "Sight" or "Hearing".
+	--- Fires when the agent starts seeing or hearing a player's character. The handler gets the sense ("Sight" or "Hearing") and the Player, or nil for a character no Player has.
 	PlayerSensed: Signal
-	--- Fires when the agent stops seeing or hearing the player character. The handler gets the sense: "Sight" or "Hearing".
+	--- Fires when the agent stops seeing or hearing a player's character. The handler gets the sense ("Sight" or "Hearing") and the Player, or nil for a character no Player has.
 	PlayerLost: Signal
 	--- Fires when the agent reaches its Destination. The handler gets no arguments.
 	DestinationReached: Signal
