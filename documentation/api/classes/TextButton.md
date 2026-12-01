@@ -33,7 +33,7 @@ The CSS identifier used to style this UI Instance.
 #### Position
 
 ```luau
-TextButton.Position: UDim2
+TextButton.Position: Span2
 ```
 
 The top-left position relative to the parent, in scale and pixel offsets.
@@ -41,7 +41,7 @@ The top-left position relative to the parent, in scale and pixel offsets.
 #### Size
 
 ```luau
-TextButton.Size: UDim2
+TextButton.Size: Span2
 ```
 
 The size relative to the parent, in scale and pixel offsets.
@@ -49,7 +49,7 @@ The size relative to the parent, in scale and pixel offsets.
 #### BackgroundColor3
 
 ```luau
-TextButton.BackgroundColor3: Color3
+TextButton.BackgroundColor3: Color
 ```
 
 The button's background color.
@@ -81,7 +81,7 @@ A key in the project's string table, such as "menu.play": shows its value in Loc
 #### TextColor3
 
 ```luau
-TextButton.TextColor3: Color3
+TextButton.TextColor3: Color
 ```
 
 The text color.

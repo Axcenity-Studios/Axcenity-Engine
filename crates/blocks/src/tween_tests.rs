@@ -322,3 +322,55 @@ fn the_easing_menus_offer_engine_enum_items() {
     ));
     assert!(runtime.take_output().is_empty());
 }
+
+/// `typeof` names a Transform `"Transform"` (ADR-0055), so a clone placed
+/// at one takes it whole, turned as it says.
+#[test]
+fn a_clone_placed_at_a_transform_takes_its_turn() {
+    let script = started(vec![block(
+        2,
+        BlockKind::CloneInto {
+            target: "Pad".into(),
+            parent: "".into(),
+            count: None,
+            position: Some(Expression::Code {
+                code: "Transform.new(6, 3, 0) * Transform.Angles(0, math.rad(90), 0)".to_owned(),
+            }),
+            offset_per_clone: None,
+            per_clone_positions: None,
+        },
+    )]);
+    let lua = translate(&script).unwrap().source;
+    assert!(lua.contains("typeof(_pos) == \"Transform\""), "{lua}");
+    let (mut world, mut runtime, pad, _) = run(&lua);
+    runtime.step(&mut world, 1.0 / 60.0);
+    let errors: Vec<String> = runtime
+        .take_output()
+        .into_iter()
+        .filter(|line| line.kind == OutputKind::Error)
+        .map(|line| line.text)
+        .collect();
+    assert!(errors.is_empty(), "{errors:?}");
+    let workspace = world.workspace();
+    let clone = world
+        .get(workspace)
+        .unwrap()
+        .children()
+        .iter()
+        .copied()
+        .find(|&id| id != pad && world.get(id).unwrap().name() == "Pad")
+        .expect("a clone");
+    let get = |name| world.get(clone).unwrap().property(name).unwrap().clone();
+    let Value::Vector3(position) = get("Position") else {
+        panic!();
+    };
+    let Value::Vector3(orientation) = get("Orientation") else {
+        panic!();
+    };
+    let near = |a: f32, b: f32| (a - b).abs() < 1e-4;
+    assert!(
+        near(position.x, 6.0) && near(position.y, 3.0) && near(position.z, 0.0),
+        "{position:?}"
+    );
+    assert!((orientation.y - 90.0).abs() < 1e-3, "{orientation:?}");
+}
