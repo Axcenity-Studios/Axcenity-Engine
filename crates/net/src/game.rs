@@ -440,6 +440,12 @@ impl Network {
         self.predictor.stats()
     }
 
+    /// Numbers this device's next move after `seq` (prediction tests).
+    #[cfg(test)]
+    pub(crate) fn number_moves_from(&mut self, seq: u32) {
+        self.predictor.number_moves_from(seq);
+    }
+
     /// Joined: starts the prediction counts again.
     #[cfg(test)]
     pub(crate) fn reset_prediction(&mut self) {
