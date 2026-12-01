@@ -46,13 +46,13 @@ Camera.Locked: boolean
 
 If true, the editor's viewport can't select or change it, and the building tools leave it alone. It has no effect in a running game.
 
-#### CFrame
+#### Transform
 
 ```luau
-Camera.CFrame: CFrame
+Camera.Transform: Transform
 ```
 
-Its Position and Orientation as one CFrame. `world.CurrentCamera.CFrame = viewpoint.CFrame` cuts to a viewpoint once; `world.CurrentCamera = viewpoint` keeps looking through it. TweenService moves either smoothly.
+Its Position and Orientation as one Transform. `world.CurrentCamera.Transform = viewpoint.Transform` cuts to a viewpoint once; `world.CurrentCamera = viewpoint` keeps looking through it. TweenService moves either smoothly.
 
 #### LookVector
 
@@ -68,7 +68,7 @@ Camera.LookVector: Vector3
 Camera.CameraType: EnumCameraType
 ```
 
-`CurrentCamera` only: who moves it. `Custom` (the default) is the character controller's camera, or the fly camera; `Scriptable` leaves CFrame entirely to scripts; `Follow` and `Track` follow CameraSubject from where the camera was (Follow turning as the subject turns, Track not); `Fixed` stays put. Back to Custom, the controller has it again.
+`CurrentCamera` only: who moves it. `Custom` (the default) is the character controller's camera, or the fly camera; `Scriptable` leaves Transform entirely to scripts; `Follow` and `Track` follow CameraSubject from where the camera was (Follow turning as the subject turns, Track not); `Fixed` stays put. Back to Custom, the controller has it again.
 
 #### CameraSubject
 
@@ -81,7 +81,7 @@ Camera.CameraSubject: Instance?
 #### Focus
 
 ```luau
-Camera.Focus: CFrame
+Camera.Focus: Transform
 ```
 
 `CurrentCamera` only: what it's looking at: what a script set, otherwise CameraSubject, otherwise 10 units in front of it.
@@ -100,7 +100,7 @@ Camera.ViewportSize: Vector2
 Camera.Viewpoint: Camera?
 ```
 
-`CurrentCamera` only: the Camera object it looks through, or nil. Set it (or `world.CurrentCamera = viewpoint`) to switch to a placed Camera: the view takes its CFrame and FieldOfView every frame, so tweening or keying the Camera moves the view. Nil, or setting CameraType, gives the camera back.
+`CurrentCamera` only: the Camera object it looks through, or nil. Set it (or `world.CurrentCamera = viewpoint`) to switch to a placed Camera: the view takes its Transform and FieldOfView every frame, so tweening or keying the Camera moves the view. Nil, or setting CameraType, gives the camera back.
 
 ### Functions
 
@@ -126,7 +126,7 @@ Camera:ViewportPointToRay(x: number, y: number, depth: number?): Ray
 Camera:WorldToScreenPoint(point: Vector3): (Vector3, boolean)
 ```
 
-`CurrentCamera` only: where `point` shows, in pixels from the view's top left (Z: units in front of the camera, negative behind it), and whether it's on screen. Put a UI element there with `UDim2.fromOffset(at.X, at.Y)`.
+`CurrentCamera` only: where `point` shows, in pixels from the view's top left (Z: units in front of the camera, negative behind it), and whether it's on screen. Put a UI element there with `Span2.fromOffset(at.X, at.Y)`.
 
 ```lua
 -- In a LocalScript: where the treasure is on screen.
