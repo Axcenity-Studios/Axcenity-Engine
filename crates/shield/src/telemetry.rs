@@ -7,10 +7,13 @@
 //! [`EvidenceFile`] is the sink a dedicated server uses (Phase 5): each
 //! session's events as JSON Lines, one file a session, and
 //! [`remove_expired_evidence`] removes files past the policy's retention.
-//! This module is the only part of Shield that writes files.
+//! [`player_history`] reads a player's history back from them (Phase 6).
+//! This module, and the ban list's own file (`bans.rs`), are the only
+//! parts of Shield that touch files besides `Policy::load`.
 
+use std::collections::BTreeSet;
 use std::fs::File;
-use std::io::{BufWriter, Write};
+use std::io::{BufRead, BufReader, BufWriter, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -223,4 +226,176 @@ pub fn remove_expired_evidence(
         }
     }
     Ok(removed)
+}
+
+/// The most bytes of evidence files [`player_history`] reads.
+const MOST_HISTORY_BYTES: u64 = 1024 * 1024 * 1024;
+
+/// What a player's evidence says of them across sessions (Phase 6).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct PlayerHistory {
+    pub user_id: u64,
+    /// The names they were seen with.
+    pub names: BTreeSet<String>,
+    /// Sessions they were in the evidence of.
+    pub sessions: usize,
+    /// Events that counted against them.
+    pub flags: usize,
+    pub warnings: usize,
+    pub restrictions: usize,
+    pub kicks: usize,
+    pub bans: usize,
+    /// Bans lifted.
+    pub lifted: usize,
+    /// Their highest risk score.
+    pub peak_score: f64,
+    pub first_unix_ms: Option<u64>,
+    pub last_unix_ms: Option<u64>,
+    /// Evidence files read.
+    pub files: usize,
+    /// Whether it stopped at [`MOST_HISTORY_BYTES`].
+    pub cut_short: bool,
+    session_ids: BTreeSet<String>,
+}
+
+impl PlayerHistory {
+    /// An empty history for `user_id`.
+    pub fn new(user_id: u64) -> PlayerHistory {
+        PlayerHistory {
+            user_id,
+            ..PlayerHistory::default()
+        }
+    }
+
+    /// Takes `event` in, if it's about this player.
+    pub fn add(&mut self, event: &SecurityEvent) {
+        if self.user_id == 0 || event.player.user_id != self.user_id {
+            return;
+        }
+        if !event.player.name.is_empty() {
+            self.names.insert(event.player.name.clone());
+        }
+        if self.session_ids.insert(event.session.clone()) {
+            self.sessions = self.session_ids.len();
+        }
+        let at = event.at.unix_ms;
+        self.first_unix_ms = Some(self.first_unix_ms.map_or(at, |first| first.min(at)));
+        self.last_unix_ms = Some(self.last_unix_ms.map_or(at, |last| last.max(at)));
+        if let Some(score) = event.score {
+            self.flags += 1;
+            self.peak_score = self.peak_score.max(score);
+        }
+        if event.rule.name != crate::ACTION
+            || event.context.get("dry_run") == Some(&crate::EvidenceValue::Bool(true))
+        {
+            return;
+        }
+        if let Some(crate::EvidenceValue::Text(action)) = event.context.get("action") {
+            match action.as_str() {
+                "warn" => self.warnings += 1,
+                "restrict" => self.restrictions += 1,
+                "kick" => self.kicks += 1,
+                "ban" => self.bans += 1,
+                "lift" => self.lifted += 1,
+                _ => {}
+            }
+        }
+    }
+
+    /// The history in a few lines, for a console.
+    pub fn lines(&self) -> Vec<String> {
+        if self.sessions == 0 {
+            return vec![format!(
+                "UserId {}: nothing in {} evidence file(s)",
+                self.user_id, self.files
+            )];
+        }
+        let names: Vec<&str> = self.names.iter().map(String::as_str).collect();
+        let span = match (self.first_unix_ms, self.last_unix_ms) {
+            (Some(first), Some(last)) => format!(
+                ", from {} to {}",
+                crate::bans::utc_text(first),
+                crate::bans::utc_text(last)
+            ),
+            _ => String::new(),
+        };
+        let mut lines = vec![
+            format!(
+                "UserId {} ({}): in {} session(s){span}",
+                self.user_id,
+                names.join(", "),
+                self.sessions
+            ),
+            format!(
+                "  {} flag(s), peak risk score {:.1}; {} warning(s), {} restriction(s), {} kick(s), {} ban(s), {} lifted",
+                self.flags,
+                self.peak_score,
+                self.warnings,
+                self.restrictions,
+                self.kicks,
+                self.bans,
+                self.lifted
+            ),
+        ];
+        if self.cut_short {
+            lines.push(format!(
+                "  (read the first {} MiB of evidence only)",
+                MOST_HISTORY_BYTES / (1024 * 1024)
+            ));
+        }
+        lines
+    }
+}
+
+/// `user_id`'s history from the evidence files (`shield-*.jsonl`) in
+/// `folder`: their flags, warnings, restrictions, kicks and bans, and
+/// their peak score, across every session kept. Lines that aren't events
+/// are skipped. A folder that isn't there has no history. Reads files,
+/// so a host runs it off its frame or on a command.
+pub fn player_history(folder: &Path, user_id: u64) -> std::io::Result<PlayerHistory> {
+    let mut history = PlayerHistory::new(user_id);
+    let entries = match std::fs::read_dir(folder) {
+        Ok(entries) => entries,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(history),
+        Err(err) => return Err(err),
+    };
+    let mut paths: Vec<PathBuf> = entries
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| {
+            path.is_file()
+                && path
+                    .file_name()
+                    .and_then(|name| name.to_str())
+                    .is_some_and(|name| name.starts_with(PREFIX) && name.ends_with(EXTENSION))
+        })
+        .collect();
+    paths.sort();
+    let mut read = 0u64;
+    let needle = format!("\"user_id\":{user_id}");
+    for path in paths {
+        let Ok(file) = File::open(&path) else {
+            continue;
+        };
+        history.files += 1;
+        for line in BufReader::new(file).lines() {
+            let Ok(line) = line else {
+                break;
+            };
+            read += line.len() as u64 + 1;
+            if read > MOST_HISTORY_BYTES {
+                history.cut_short = true;
+                return Ok(history);
+            }
+            // Parsing every line is the slow part: only ones that could
+            // be about them.
+            if !line.contains(&needle) {
+                continue;
+            }
+            if let Ok(event) = SecurityEvent::from_json(&line) {
+                history.add(&event);
+            }
+        }
+    }
+    Ok(history)
 }

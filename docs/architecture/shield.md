@@ -33,7 +33,15 @@ An optional file at the project's root. Build Game packs it with the game (`proj
     "currencies": { "Coins": { "max_gain_per_minute": 600, "max": 1000000 } },
     "item_id_attribute": "Serial"
   },
-  "enforcement": { "kick_after_flags": 5, "flag_window_seconds": 60 },
+  "enforcement": {
+    "kick_after_flags": 5, "flag_window_seconds": 60,
+    "steps": [
+      { "flags": 2, "action": "warn", "message": "Slow down." },
+      { "flags": 3, "category": "network", "action": "restrict", "seconds": 30 },
+      { "score": 20, "action": "ban", "days": 1 }
+    ],
+    "dry_run": false, "most_actions_per_minute": 30
+  },
   "evidence": { "keep_events": 1000, "retention_days": 14 },
   "rules": {
     "game.dash": { "enabled": false },
@@ -47,6 +55,7 @@ An optional file at the project's root. Build Game packs it with the game (`proj
   - **Basic** never kicks for flags. Budgets still drop what's over them, because they keep the server safe.
   - **Standard**: MP3's budgets and 5 flags in 60 s kick.
   - **Enhanced** and **Strict** keep owned parts out of walls (`movement.owned_part_walls`), cool off addresses refused too often (`network.cool_off`), and add `requirements` (secure connections; Strict also verified identities and server-moved characters). See "Hosting requirements" below. A host that loads such a policy says what it requires in its log.
+  - Since Phase 6 both also warn a player at their second flag in a window (still kicked at the fifth) and cap Shield's actions at 30 a minute. **Strict** also bans a proved player for a day when their risk score reaches 15 (about ten Medium flags within minutes: two kicks' worth). No profile bans for good.
   - **Custom** is Standard's numbers, marked as the developer's own.
 - `revision`: the developer's own number for this version of the policy. Every event records it.
 - `network.cool_off` (Phase 4): `refusals` (0 to 10,000; 0 never cools off), `window_seconds` and `seconds` (each more than 0, at most a day). Off in Basic, Standard and Custom; 10 refusals in 60 seconds turn an address away for 300 seconds in Enhanced and Strict. See "Network abuse" below.
@@ -60,7 +69,11 @@ An optional file at the project's root. Build Game packs it with the game (`proj
 - `hits` (Phase 2b): `max_rewind_seconds` (more than 0, at most 2; default 0.5) and `tolerance` (0 to 100 units; default 2). See "Hits" below.
 - `events` (Phase 2b): a schema for a NetworkEvent or NetworkFunction, by its full name as `GetFullName` gives it (`SharedStorage.Shop.Buy`, not the old `ReplicatedStorage` alias). See "Network events" below.
 - `ledger` (Phase 2c): `currencies.<name>` with `max_gain_per_minute` and `max`, `item_id_attribute`, and `starting_seconds` (0 to 300; default 10). Empty in every profile. See "Currencies and items" below.
-- `enforcement`: `kick_after_flags` (0 never kicks) and `flag_window_seconds` (more than 0, at most a day).
+- `enforcement`: `kick_after_flags` (0 never kicks) and `flag_window_seconds` (more than 0, at most a day), and since Phase 6:
+  - `steps` (at most 32): each `{ flags?, score?, category?, action, seconds?, days?, message? }`. `flags` (1 to 10,000) counts flags within the window, of `category` only when given; `score` (more than 0) is the risk score; with both, both must be reached. `action` is `warn` (with an optional `message`, 1 to 200 characters on one line), `restrict` (needs `seconds`, 1 to 86,400, and `category` `movement` or `network`), `kick`, or `ban` (`days`, more than 0 and at most 3650; left out, for good). A field a step's action doesn't take is refused, and so is `category: "shield"`.
+  - `dry_run`: record what would have been done, and do none of it.
+  - `most_actions_per_minute` (0 to 10,000; 0 is no cap).
+  - None in Standard, Basic and Custom: no steps, no dry run, no cap. See "Enforcement and bans" below.
 - `evidence`: `keep_events` (1 to 1,000,000 kept in memory) and `retention_days` (at most 3650).
 - `requirements` (Phase 3): `secure_connections`, `verified_identity`, `server_moved_characters`. Off in Basic, Standard and Custom. See "Hosting requirements" below.
 - `rules.<name>` (Phase 5): `enabled` (on unless `false`) turns a registered rule off by name; `flag_every_seconds` (0.05 to 3600; 1 unless given, as before Shield) is the least time between two flags the rule raises for the same reason. A name under `net.` or `shield.` must be one of the engine's rules (`shield::ENGINE_RULES`): a misspelt one is refused, since it would quietly change nothing. A game's own rules are named anything else (`game.dash`).
@@ -210,7 +223,7 @@ A host checks every player who joins against the policy's `requirements`, once i
   - Unproved players could claim anyone's UserId, so nothing carries to or from them.
 - **Fuzzing.** `net`'s `shield_fuzz_tests` send every kind of message a device sends, changed at random, through a hosted game with schemas, a ledger and server-moved characters. The host must not panic, must keep serving an honest player, and must keep its evidence within bounds. `decode_fuzz_tests` checks each decoder alone. A damaged `shield.json` is an error, never a panic (`abuse_tests`).
 - Limits:
-  - Secured servers: the token port limits each address already (30 tokens a minute, 5 wrong passwords). An address cooling off can still fetch tokens; its connection is then turned away.
+  - Secured servers: the token port limits each address already (30 tokens a minute, 5 wrong passwords). Since Phase 6 it also turns away an address the host is cooling off, or a banned address range, before reading anything else (`net::TurnAway`, shared with the host).
   - Many players behind one address (a school, a carrier's NAT) share its count. Ten refusals a minute is far more than honest players meet.
   - Players on the relay share the relay's address space: each is counted by the address the relay gives them.
   - An unproved player who rejoins with another UserId, or a player who makes a new key, starts again. Steam and Strict's `verified_identity` close most of that.
@@ -230,7 +243,7 @@ A host checks every player who joins against the policy's `requirements`, once i
 
   - `Shield::score(connection, now)` and `scores(now)`; `Network::player_scores(world)` by name; the server console's `shield` command prints them. Each counted event carries the score it brought the player to.
   - A score carries over a rejoin with the flags (Phase 4) and goes when the player is forgotten.
-  - Phase 5 keeps and shows the score; nothing acts on it. Kicks are still `kick_after_flags`, so every profile behaves as before. Phase 6's enforcement policies may act on it.
+  - Phase 5 kept and showed the score. Since Phase 6 an enforcement step can be taken by it (`"score": 15`); `kick_after_flags` still counts flags only, so Standard behaves as before.
 - **Rule versions.** `shield::ENGINE_RULES` catalogues every rule the engine records under, with its version, category and what it checks; every engine event takes its version from there (`rule_id`). `net`'s `each_flag_reason_is_held_to_its_rules_version` pins each flag's rule, version, category, severity, confidence, reason and, for movement, the check's own numbers. Changing any of them fails it until the rule's version is raised, so evidence says which version of a rule found it. `settings_for_unknown_rules` no longer lists the engine's own rules.
 - **Evidence files.** `axcenity-server` writes each session's events, as they happen, to `shield-<session>.jsonl` in `shield-evidence` beside its saves (`--shield-evidence <folder>` elsewhere, `--shield-evidence off` none). It says where at start. `Network::write_evidence(folder)` does it for any host.
   - One JSON object a line (`SecurityEvent::to_json`), written through on the telemetry thread so a crash loses nothing written and a slow disk never holds a frame (4,096 events wait at most; past that they're dropped from the file and counted).
@@ -252,9 +265,35 @@ A host checks every player who joins against the policy's `requirements`, once i
 
 `settings_for_unknown_rules` lists policy settings that name no registered rule and no engine rule, which is probably a typo. The engine's own checks don't register as rules: they need the World and physics, so they stay in `net` and call `Shield::report` instead.
 
-## Enforcement (Phase 1)
+## Enforcement and bans (Phase 6)
 
-A finding above `Info` counts against its player. Shield's own notes about rules don't count. Reaching `kick_after_flags` within `flag_window_seconds` kicks the player and starts the count again. A player who leaves is forgotten. Phase 6 replaces this with the full enforcement policy: warnings, restrictions, bans, history and reversals.
+A finding above `Info` counts against its player. Shield's own notes don't count. Each counted flag is weighed against MP3's rule and the policy's `steps`:
+
+- **The ladder.** Reaching `kick_after_flags` within `flag_window_seconds` kicks, as before. A step is due when its `flags` (of its `category`, when given; only a flag of that category takes it) and its `score` are reached, and it wasn't taken for that player within the window. Of the due steps, the strongest is taken (ban for good, then longer bans, kick, restrict, warn); the others wait. A kick or a ban starts the player's count again, as MP3's kick did; steps taken and restrictions carry over a rejoin with the flags.
+- **What each does**, on the host (`net::Network`):
+  - `warn`: a system line in the player's chat (their `message`, or "Shield: your device … If it carries on, the game will act."); the host logs "Shield warned {name}: …".
+  - `restrict`: for `seconds`, `movement` holds their character where the server has it (their device is corrected each update) and `network` drops their NetworkEvents, NetworkFunction calls (answered with an error) and ability activations before the game's scripts see them. `Shield::restricted(connection, category, now)` says while it lasts. Flags still count.
+  - `kick`: as before, "Your device {reason}."
+  - `ban`: the player is kicked, told "You're banned from this game until {date} UTC: their device …", and turned away when they come back.
+- **Safeguards.**
+  - Only a proved identity is banned: a UserId a key or Steam proved (`Identity::Key`, `Steam`) or a player in the host's own process (`Host`). Anyone can say an unproved UserId, so an unproved player due a ban is kicked instead, and the evidence says why (ADR-0057's Q5).
+  - A ban for good needs High or Certain confidence flags from at least two rules within the window; otherwise the player is kicked, and the evidence says why. No built-in profile bans for good.
+  - `most_actions_per_minute` caps actions for all players together: past it Shield takes none, logs "Shield held back a … and every action after it" once a minute, and keeps it as `shield.action-cap`. A broken rule can't empty a server.
+  - `dry_run` (or `axcenity-server --shield-dry-run`) records each action it would have taken, logs "Shield (dry run) would have banned {name} …", and does nothing: no warning, restriction, kick or ban. Counts start again as if it had, so the record matches what would have happened.
+- **Every action is evidence**, under `shield.action` (Info, Shield: it never counts): `action` (`warn`, `restrict`, `kick`, `ban`, `lift`), `decided_by` (`enforcement.kick_after_flags`, `enforcement.steps[2]`, `console`), `dry_run`, and `evidence`, the numbers of the events it counted.
+- **Bans** (`shield::BanList`): each has a number, its target (a proved player by UserId, with their name and how they were proved, or an address range such as `203.0.113.0/24`, at most a /16 or an IPv6 /32), its reason, who decided, when, until when (or for good), the session, and the events it rests on (up to 10, carried with it so it outlives the evidence files' retention).
+  - A join by a banned UserId, or a connection from a banned range, is refused with the ban's words on both ends and kept as `shield.join.banned`; the refusal counts towards the address's cool-off. A secured server's token port turns a banned range away before it gives a token.
+  - Bans are never deleted. `Shield::lift_ban(at, id, reason, by)` (the console's `unban`) needs a reason, keeps the ban with who lifted it, when and why, and records the lifting as evidence. A target already banned can't be banned twice.
+  - `axcenity-server` keeps them in `shield-bans.json` beside its saves (`Network::set_ban_file`), read at start and written whole at each change (a new file renamed over the old). A file that doesn't read stops the server: an empty list would let every banned player back in. It says "Shield: N bans in force" at start. A player hosting or the editor's Play keeps bans in memory for the session.
+  - At most 100,000; past that the oldest lifted or ended one goes, and one in force never does.
+- **The console** (`axcenity-server`): `ban <name|UserId|address[/bits]> <30m|12h|7d|forever> <reason>`, `unban <ban> <reason>`, `bans` (those in force), and `history <name|UserId>`. A connected player is banned by the UserId their key or Steam proved; an unproved one can't be, and the console says to ban their address. A UserId not connected is taken as the one a key holds on this server.
+- **History.** `shield::player_history(folder, user_id)` reads a player's record back from the evidence files: sessions, flags, warnings, restrictions, kicks, bans and liftings, peak risk score, names, first and last seen. It reads at most 1 GiB, on the console's own thread. `PlayerHistory::add` does the same for events in memory.
+- Limits:
+  - A ban is as strong as the identity: a Steam account is strong; a per-install key isn't, since a player can make a new key and so a new UserId. An address range covers what keys can't, and catches everyone behind it.
+  - Bans aren't shared between servers yet (Phase 10's export), and a player-hosted game's bans last only the session.
+  - A restriction of movement corrects the device each update while it lasts; a restriction of network drops everything they send through remotes, not just the remote that flagged them.
+
+`Network` API: `ban_target(world, text)`, `ban(target, days, reason, by)`, `lift_ban(id, reason, by)`, `restrict_player(world, player, category, seconds, by)`, `set_ban_file(path)`. `Shield`: `ban`, `lift_ban`, `restrict`, `restricted`, `bans`, `set_bans`, `ban_revision`, `take_notes`.
 
 ## Tests
 
@@ -266,4 +305,5 @@ A finding above `Info` counts against its player. Shield's own notes about rules
 - Phase 3: `cargo test -p axcenity-shield` covers `hosting_tests` (who each profile lets join, the wording for both ends, the evidence, the requirements in words). `net`'s `tests` host for real over UDP: under Strict a secured server takes a key-proved player and moves characters, an unsecured one refuses an unproved player with why on both sides and keeps it, Enhanced takes a LAN player and warns, and an unsecured link is local only from a local address and never through the relay.
 - Phase 4: `cargo test -p axcenity-shield` covers `abuse_tests` (protocol evidence, cool-off policy and bounds, carry-over of flags and balances, damaged `shield.json`). `net`'s `tests::abuse` over real UDP: a junk join request is evidence with its address; Enhanced turns an address away after ten and tells a player why; Standard never does; a proved player who rejoins keeps their flags. `shield_fuzz_tests`: damaged messages through a hosted game, with and without server-moved characters.
 - Phase 5: `cargo test -p axcenity-shield` covers `detection_tests` (the catalogue and versions, flag cooldowns and their bounds, scores weighed, halving, carried over a rejoin and never kicking, evidence files, their size limit and retention). `net`: `shield_detection_tests` (a rule's `flag_every_seconds` spaces a spammer's flags both ways, a score climbs with each flag, a host writes the session's file and removes expired ones), `replay_check_tests` (an honest player in a replay is never refused; a stricter policy shows the refusals, flags and kick a cheat recorded under a loose one would have had) and `shield_rules` (each flag reason held to its rule's version). The server tests below check the forger's evidence file and the console's `shield`, and record a match with a flying `--cheat fly` bot and an honest one under a loose policy, then `--shield-replay` it: Standard would have kicked the cheat and refused none of the honest bot's moves.
-- `crates/server/tests/shield.rs` runs the real server with a policy and with a damaged one, and kicks `axcenity-bots --cheat forge` (fires every NetworkEvent in SharedStorage with a million and its sword) from a game whose Scripts believe it, while two honest bots play on. Under a Strict `shield.json`, two bots join a secured server while a bot is refused by the same game hosted `--insecure`, with why in its report and the server's log. `axcenity-bots --cheat rejoin` forges and leaves and joins again every 2 seconds, and is kicked anyway (without carry-over it never is). Under Enhanced, `--flood junk` cools 127.0.0.1 off while players already in play on. `tests/operations.rs` kicks `axcenity-bots --cheat teleport` as well as MP3b's cheats.
+- Phase 6: `cargo test -p axcenity-shield` covers `enforcement_tests` (Standard decides as before and records its kicks; a ladder warns, restricts and kicks; a step once a window, the strongest wins; score steps; bans with their evidence, refused for unproved players and for good without sure evidence from two rules; lifting; bans by hand and address ranges; the ban file and a damaged one; carry-over of restrictions; the cap; dry runs; the ladder's JSON and every bad step; profiles; history from evidence files). `net`: `shield_enforcement_tests` (a spammer warned, restricted so their remotes stop, banned, and their rejoin refused while another player gets in; a ban file outlives the host and a lifted ban lets them back; a ban by hand takes them out; a dry run bans no one; a movement restriction holds a character; Standard unchanged) and `secure_tests` (the token port turns away an address the host cooled off or banned).
+- `crates/server/tests/shield.rs` runs the real server with a policy and with a damaged one, and kicks `axcenity-bots --cheat forge` (fires every NetworkEvent in SharedStorage with a million and its sword) from a game whose Scripts believe it, while two honest bots play on. Under a Strict `shield.json`, two bots join a secured server while a bot is refused by the same game hosted `--insecure`, with why in its report and the server's log. `axcenity-bots --cheat rejoin` forges and leaves and joins again every 2 seconds, and is kicked anyway (without carry-over it never is). Under Enhanced, `--flood junk` cools 127.0.0.1 off while players already in play on. `tests/operations.rs` kicks `axcenity-bots --cheat teleport` as well as MP3b's cheats. Phase 6: a `shield.json` ladder warns `--cheat rejoin` then bans it; the same bot back with its key (`axcenity-bots --key-folder`) is refused at the door, two honest bots play on, the console's `bans` and `history` show it, a restarted server reads the ban file, and `unban` needs a reason.

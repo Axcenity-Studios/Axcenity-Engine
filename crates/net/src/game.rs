@@ -40,11 +40,12 @@ use crate::wire::{WireKind, WireMessage};
 use crate::{DEFAULT_PORT, DISCOVERY_PORT};
 use axcenity_relay::protocol::{display_code, normalize_code};
 use axcenity_shield::{
-    ADDRESS_COOL_OFF, Action, Category, Finding, HIT_REFUSED, HitClaim, Hosting, Identity, Moment,
+    ADDRESS_COOL_OFF, Category, Finding, HIT_REFUSED, HitClaim, Hosting, Identity, Moment,
     MovementAllowance, PlayerRef, Policy, ProtocolRefusal, SessionRef, Shield, ShieldError,
     Transport,
 };
 
+mod enforcement;
 mod ledger;
 mod steam_lobby;
 
@@ -260,6 +261,12 @@ pub struct Network {
     shield: Shield,
     /// Who runs this host's server, for Shield's sessions.
     hosting_kind: Hosting,
+    /// Cool-offs and bans, shared with the token port (Shield Phase 6).
+    turn_away: crate::TurnAway,
+    /// Where the bans are kept, if anywhere (Phase 6).
+    ban_file: Option<std::path::PathBuf>,
+    /// The ban revision last shared and saved.
+    bans_seen: u64,
 }
 
 impl Network {
@@ -350,6 +357,9 @@ impl Network {
             events_checked: false,
             authority_noted: false,
             shield: Shield::default(),
+            turn_away: crate::TurnAway::default(),
+            ban_file: None,
+            bans_seen: 0,
             hosting_kind: Hosting::Listen,
         }
     }
@@ -672,6 +682,8 @@ impl Network {
     /// A hosting session starts: the host takes the game's budgets, and
     /// Shield's evidence names the session.
     fn start_shield_session(&mut self, host: &mut Host, transport: Transport) {
+        host.set_turn_away(self.turn_away.clone());
+        self.turn_away.set_bans(self.shield.bans());
         host.set_budgets(self.shield.policy().network);
         host.set_requirements(self.shield.policy().requirements);
         host.set_cool_off(self.shield.policy().cool_off);
@@ -988,6 +1000,7 @@ impl Network {
             let rules = TokenRules {
                 game: self.game.clone(),
                 password: password.clone(),
+                turn_away: self.turn_away.clone(),
             };
             Server::listen_secure(
                 port,
@@ -1766,6 +1779,7 @@ impl Network {
         for event in events {
             self.apply(world, scripts, event);
         }
+        self.after_shield();
         scripts.set_network_status(self.is_hosting(), self.is_hosting() || self.is_joined());
         scripts.set_steam_running(self.steam.is_some());
         scripts.set_join_info(world, &self.join_info());
@@ -2283,7 +2297,13 @@ impl Network {
             SessionEvent::Remote { from, message } => self.deliver(world, scripts, from, &message),
             SessionEvent::Datagram { from, bytes } => {
                 if self.is_hosting() {
-                    if bytes.first() == Some(&MOVES_TAG) {
+                    // Restricted by Shield: the character stays where the
+                    // server has it, and its device is told (Phase 6).
+                    if self.shield.restricted(from, Category::Movement, self.clock) {
+                        if bytes.first() == Some(&OWNED_TAG) {
+                            self.checks.entry(from).or_default().correct = true;
+                        }
+                    } else if bytes.first() == Some(&MOVES_TAG) {
                         if server_moves_characters(world)
                             && self.players.contains_key(&from)
                             && let Some(moves) = moves_from_bytes(&bytes)
@@ -2617,6 +2637,12 @@ impl Network {
             let Some(&player) = self.players.get(&from) else {
                 return;
             };
+            // Restricted by Shield: nothing they send reaches the game's
+            // scripts for a while (Phase 6).
+            if self.shield.restricted(from, Category::Network, self.clock) {
+                self.refuse_restricted(from, message);
+                return;
+            }
             let remote = InstanceId::from_bits(message.remote);
             let reachable = |id: InstanceId| world.contains(id) && !world.is_server_only(id);
             // An activation names an Ability (Phase 76); the server checks
@@ -2944,14 +2970,8 @@ impl Network {
         ));
         let action = self.shield.report(self.moment(), &who, finding);
         scripts.fire_player_flagged(world, player, reason);
-        if let Some(Action::Kick { count, .. }) = action
-            && let Session::Hosting(host) = &mut self.session
-        {
-            let why = format!("Your device {reason}.");
-            self.log.push(format!(
-                "Kicked {name}: flagged {count} times in a minute ({reason})"
-            ));
-            host.kick(from, &why);
+        if let Some(action) = action {
+            self.take_action(&name, action, reason);
         }
     }
 

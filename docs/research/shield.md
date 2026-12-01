@@ -419,6 +419,19 @@ Detection and evidence files. What it does now: `docs/architecture/shield.md` ("
 - Cost: one map lookup per flag (flags are at most a few a second a player); one `pow` per counted event; a file line per event on the telemetry thread. Nothing per frame.
 - Not done: a player-hosted game doesn't write evidence files yet (the editor's Play and the player keep evidence in memory); the score isn't shown to Scripts; the replay harness checks characters, not owned parts or the server-moved characters of `CharacterAuthority = "Server"`.
 
+## 10h. Phase 6 as built (2026-12-01)
+
+Enforcement policies and bans. What it does now: `docs/architecture/shield.md` ("Enforcement and bans (Phase 6)").
+
+- The audit found one enforcement rule (`kick_after_flags` in `flag_window_seconds`), the address cool-off kept by the host's `AddressGuard` but not seen by the token port (so a cooled-off address still got tokens), no notion of a ban anywhere, and evidence files nothing read back.
+- The ladder is data (`enforcement.steps`): each step is a penalty taken at a number of flags (of one category, if it says) or a risk score, once a window. `kick_after_flags` stays a separate rule, so Standard, Basic and Custom (no steps) decide exactly as before; the pin test and `standard_still_kicks_a_spammer_at_its_fifth_flag_and_bans_no_one` hold that.
+- Safeguards are in `Shield`, not the host, so every host gets them: a ban needs a proved identity (key, Steam or the host's own player) or it becomes a kick; a ban for good needs High or Certain flags from two different rules or it becomes a kick; a cap on actions a minute holds the rest back with one note a minute; a dry run decides and records everything and does nothing.
+- Every action, by policy or by hand, is a `shield.action` event in the evidence with what decided it and the events it counted; lifting a ban is one too. A ban is never deleted: lifting it records who, when and why.
+- Bans are a JSON file in the server's data folder, written atomically (a `.writing` file, then a rename). One that doesn't read stops the server, because an empty list would let every banned player back in. The token port and the host share one `TurnAway` (a mutex held for one lookup), so a banned or cooled-off address gets no token and a banned UserId is refused at its join, both with why.
+- History reads the evidence files on a console thread, filtering lines by UserId before parsing, at most 1 GiB, so a big folder can't stall the server.
+- Cost: one window scan of a player's flags per flag (a few a second at most), a mutex lookup per token request and per join, a file write per ban change. Nothing per frame.
+- Not done: a player-hosted game (the editor's Play and the player) keeps bans in memory only and has no console for them; Scripts can't read or make bans yet (Phase 8); a ban by UserId on an unsecured server is not enforceable (the UserId isn't proved), so the console refuses it and suggests the address; an address range ban is only as good as the player's address (VPNs, shared addresses).
+
 ## 11. Limitations Shield will document
 
 - A listen server's host can do anything; Shield protects them from clients, not clients from them.

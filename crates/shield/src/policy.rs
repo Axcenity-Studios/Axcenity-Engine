@@ -10,7 +10,8 @@
 //!   "revision": 3,
 //!   "network": { "budgets": { "chat": { "per_second": 4, "burst": 12 } } },
 //!   "movement": { "teleport_distance": 30, "owned_part_walls": true },
-//!   "enforcement": { "kick_after_flags": 5, "flag_window_seconds": 60 },
+//!   "enforcement": { "kick_after_flags": 5, "flag_window_seconds": 60,
+//!                    "steps": [{ "flags": 2, "action": "warn" }] },
 //!   "evidence": { "keep_events": 1000, "retention_days": 14 },
 //!   "events": { "SharedStorage.Shop.Buy": { "args": [{ "type": "string" }] } },
 //!   "ledger": { "currencies": { "Coins": { "max_gain_per_minute": 600 } } },
@@ -334,13 +335,24 @@ impl Default for LedgerPolicy {
     }
 }
 
-/// When flags turn into a kick (MP3's rule until Phase 6's policies).
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+/// When flags turn into a kick (MP3's rule), and the game's enforcement
+/// ladder (Phase 6).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct EnforcementPolicy {
     /// A player flagged this many times within the window is kicked; 0
     /// never kicks (scripts still hear every flag).
     pub kick_after_flags: u32,
     pub flag_window_seconds: f64,
+    /// More steps, each taken once a window when its flags or score are
+    /// reached; the strongest due one is taken (Phase 6). None in
+    /// Standard.
+    pub steps: Vec<Step>,
+    /// Record what would have been done, and do nothing.
+    pub dry_run: bool,
+    /// The most actions Shield takes a minute, for every player together;
+    /// past it, it stops and says so (a broken rule can't empty a server).
+    /// 0 has no cap, as before Shield.
+    pub most_actions_per_minute: u32,
 }
 
 impl Default for EnforcementPolicy {
@@ -348,9 +360,171 @@ impl Default for EnforcementPolicy {
         EnforcementPolicy {
             kick_after_flags: 5,
             flag_window_seconds: 60.0,
+            steps: Vec::new(),
+            dry_run: false,
+            most_actions_per_minute: 0,
         }
     }
 }
+
+/// What an enforcement step does, weakest first.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Penalty {
+    /// Tell the player (a system line in their chat).
+    Warn,
+    /// Refuse what they send in one category for a while: movement (their
+    /// character is held where the server has it) or network (their
+    /// NetworkEvents and NetworkFunctions are dropped).
+    Restrict,
+    /// Take them out of the game.
+    Kick,
+    /// Kick them and turn them away when they come back: for `days`, or
+    /// for good. Only a proved identity can be banned; anyone else is
+    /// kicked.
+    Ban,
+}
+
+impl Penalty {
+    pub fn name(self) -> &'static str {
+        match self {
+            Penalty::Warn => "warn",
+            Penalty::Restrict => "restrict",
+            Penalty::Kick => "kick",
+            Penalty::Ban => "ban",
+        }
+    }
+}
+
+/// One step of a game's enforcement ladder (`enforcement.steps`).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Step {
+    /// Flags within `flag_window_seconds` (of `category`, when given)
+    /// that take this step.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub flags: Option<u32>,
+    /// The risk score that takes this step. With `flags`, both must be
+    /// reached.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub score: Option<f64>,
+    /// Only flags of this category count, and only one of them takes the
+    /// step. A restriction applies to it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub category: Option<crate::event::Category>,
+    pub action: Penalty,
+    /// How long a restriction lasts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seconds: Option<f64>,
+    /// How long a ban lasts; left out, for good.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub days: Option<f64>,
+    /// What a warning tells the player.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+}
+
+impl Step {
+    /// Why this step can't be used, with the field it's in.
+    fn invalid(&self) -> Option<(&'static str, String)> {
+        use crate::event::Category;
+        if self.flags.is_none() && self.score.is_none() {
+            return Some(("", "needs flags, a score, or both".to_owned()));
+        }
+        if let Some(flags) = self.flags
+            && !(1..=MOST_STRIKES).contains(&flags)
+        {
+            return Some(("flags", format!("must be 1 to {MOST_STRIKES}, not {flags}")));
+        }
+        if let Some(score) = self.score
+            && !(score.is_finite() && score > 0.0 && score <= MOST_SCORE)
+        {
+            return Some((
+                "score",
+                format!("must be more than 0 and at most {MOST_SCORE}, not {score}"),
+            ));
+        }
+        if self.category == Some(Category::Shield) {
+            return Some((
+                "category",
+                "Shield's own notes never count against a player".to_owned(),
+            ));
+        }
+        match (self.action, self.seconds) {
+            (Penalty::Restrict, None) => {
+                return Some((
+                    "seconds",
+                    "a restriction needs how long it lasts".to_owned(),
+                ));
+            }
+            (Penalty::Restrict, Some(seconds))
+                if !(seconds.is_finite() && (1.0..=MOST_RESTRICT_SECONDS).contains(&seconds)) =>
+            {
+                return Some((
+                    "seconds",
+                    format!("must be 1 to {MOST_RESTRICT_SECONDS} (a day), not {seconds}"),
+                ));
+            }
+            (Penalty::Restrict, Some(_)) => {}
+            (_, Some(_)) => {
+                return Some(("seconds", "only a restrict step lasts seconds".to_owned()));
+            }
+            (_, None) => {}
+        }
+        if self.action == Penalty::Restrict
+            && !matches!(self.category, Some(Category::Movement | Category::Network))
+        {
+            return Some((
+                "category",
+                "a restriction is of movement or network".to_owned(),
+            ));
+        }
+        match (self.action, self.days) {
+            (Penalty::Ban, Some(days))
+                if !(days.is_finite() && days > 0.0 && days <= MOST_BAN_DAYS) =>
+            {
+                return Some((
+                    "days",
+                    format!(
+                        "must be more than 0 and at most {MOST_BAN_DAYS}, not {days} (leave it out for good)"
+                    ),
+                ));
+            }
+            (Penalty::Ban, _) | (_, None) => {}
+            (_, Some(_)) => return Some(("days", "only a ban step lasts days".to_owned())),
+        }
+        match (self.action, &self.message) {
+            (Penalty::Warn, Some(message)) if !fine_message(message) => Some((
+                "message",
+                format!(
+                    "must be 1 to {MOST_MESSAGE} characters on one line, not {} characters",
+                    message.chars().count()
+                ),
+            )),
+            (Penalty::Warn, _) | (_, None) => None,
+            (_, Some(_)) => Some(("message", "only a warn step has a message".to_owned())),
+        }
+    }
+}
+
+/// Whether `text` can be shown to a player as a warning.
+fn fine_message(text: &str) -> bool {
+    let count = text.trim().chars().count();
+    (1..=MOST_MESSAGE).contains(&count) && !text.chars().any(char::is_control)
+}
+
+/// The most steps a ladder has.
+pub const MOST_STEPS: usize = 32;
+/// The highest score a step may wait for.
+const MOST_SCORE: f64 = 1_000_000.0;
+/// The longest a restriction lasts: a day.
+pub const MOST_RESTRICT_SECONDS: f64 = 86_400.0;
+/// The longest ban with an end: ten years.
+pub const MOST_BAN_DAYS: f64 = 3650.0;
+/// The longest warning.
+const MOST_MESSAGE: usize = 200;
+/// The highest `most_actions_per_minute`.
+const MOST_ACTIONS_PER_MINUTE: u32 = 10_000;
 
 /// What Shield keeps.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -509,10 +683,28 @@ impl Policy {
                 policy.requirements.secure_connections = true;
                 policy.movement.owned_part_walls = true;
                 policy.cool_off = CoolOffPolicy::GUARDED;
+                policy.enforcement.steps = vec![warning_step()];
+                policy.enforcement.most_actions_per_minute = GUARDED_ACTIONS_PER_MINUTE;
             }
             Profile::Strict => {
                 policy.movement.owned_part_walls = true;
                 policy.cool_off = CoolOffPolicy::GUARDED;
+                // Warned at the second flag; a day's ban for a proved
+                // player whose score reaches two kicks' worth of flags
+                // within minutes (ten Medium flags weigh 15).
+                policy.enforcement.steps = vec![
+                    warning_step(),
+                    Step {
+                        flags: None,
+                        score: Some(15.0),
+                        category: None,
+                        action: Penalty::Ban,
+                        seconds: None,
+                        days: Some(1.0),
+                        message: None,
+                    },
+                ];
+                policy.enforcement.most_actions_per_minute = GUARDED_ACTIONS_PER_MINUTE;
                 policy.requirements = Requirements {
                     secure_connections: true,
                     verified_identity: true,
@@ -581,6 +773,15 @@ impl Policy {
             enforcement: Some(EnforcementFile {
                 kick_after_flags: Some(self.enforcement.kick_after_flags),
                 flag_window_seconds: Some(self.enforcement.flag_window_seconds),
+                steps: Some(
+                    self.enforcement
+                        .steps
+                        .iter()
+                        .map(|step| serde_json::to_value(step).expect("a step is plain data"))
+                        .collect(),
+                ),
+                dry_run: Some(self.enforcement.dry_run),
+                most_actions_per_minute: Some(self.enforcement.most_actions_per_minute),
             }),
             evidence: Some(EvidenceFile {
                 keep_events: Some(self.evidence.keep_events),
@@ -690,6 +891,35 @@ impl Policy {
                 format!("must be more than 0 and at most a day (86400), not {window}"),
             ));
         }
+        let enforcement = &self.enforcement;
+        if enforcement.steps.len() > MOST_STEPS {
+            return Err(invalid(
+                "enforcement.steps",
+                format!(
+                    "at most {MOST_STEPS} steps, not {}",
+                    enforcement.steps.len()
+                ),
+            ));
+        }
+        for (i, step) in enforcement.steps.iter().enumerate() {
+            if let Some((field, message)) = step.invalid() {
+                let field = if field.is_empty() {
+                    format!("enforcement.steps[{i}]")
+                } else {
+                    format!("enforcement.steps[{i}].{field}")
+                };
+                return Err(invalid(field, message));
+            }
+        }
+        if enforcement.most_actions_per_minute > MOST_ACTIONS_PER_MINUTE {
+            return Err(invalid(
+                "enforcement.most_actions_per_minute",
+                format!(
+                    "must be 0 (no cap) to {MOST_ACTIONS_PER_MINUTE}, not {}",
+                    enforcement.most_actions_per_minute
+                ),
+            ));
+        }
         let keep = self.evidence.keep_events;
         if keep == 0 || keep > MOST_KEPT_EVENTS {
             return Err(invalid(
@@ -741,6 +971,24 @@ impl Policy {
         self.validate_ledger()
     }
 }
+
+/// Enhanced and Strict: a warning at a player's second flag in a window,
+/// before the kick at the fifth.
+fn warning_step() -> Step {
+    Step {
+        flags: Some(2),
+        score: None,
+        category: None,
+        action: Penalty::Warn,
+        seconds: None,
+        days: None,
+        message: None,
+    }
+}
+
+/// Enhanced's and Strict's cap on actions a minute: far more than one
+/// server's cheaters, far fewer than a broken rule's.
+const GUARDED_ACTIONS_PER_MINUTE: u32 = 30;
 
 impl Policy {
     fn validate_ledger(&self) -> Result<(), PolicyError> {
@@ -916,6 +1164,13 @@ struct EnforcementFile {
     kick_after_flags: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     flag_window_seconds: Option<f64>,
+    /// Read one by one, so an error names the step.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    steps: Option<Vec<serde_json::Value>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    dry_run: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    most_actions_per_minute: Option<u32>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -1007,6 +1262,23 @@ impl PolicyFile {
             }
             if let Some(window) = enforcement.flag_window_seconds {
                 policy.enforcement.flag_window_seconds = window;
+            }
+            if let Some(steps) = enforcement.steps {
+                policy.enforcement.steps = steps
+                    .into_iter()
+                    .enumerate()
+                    .map(|(i, value)| {
+                        serde_json::from_value(value).map_err(|error| {
+                            invalid(format!("enforcement.steps[{i}]"), error.to_string())
+                        })
+                    })
+                    .collect::<Result<_, _>>()?;
+            }
+            if let Some(dry_run) = enforcement.dry_run {
+                policy.enforcement.dry_run = dry_run;
+            }
+            if let Some(most) = enforcement.most_actions_per_minute {
+                policy.enforcement.most_actions_per_minute = most;
             }
         }
         if let Some(evidence) = self.evidence {
