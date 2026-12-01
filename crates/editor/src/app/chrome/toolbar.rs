@@ -1050,7 +1050,7 @@ impl EditorApp {
                 insert_menu(
                     ui,
                     (icons::SQUARES_FOUR, "Layout"),
-                    "Insert a Frame, a scrolling frame, pages, a table or a BillboardGui.",
+                    "Insert a Panel, a scrolling frame, pages, a table or a Billboard.",
                     &[
                         &[
                             Insertable::Frame,
@@ -1088,7 +1088,7 @@ impl EditorApp {
                 clicks.insert_controls = ui
                     .add_enabled(!playing && can_play, button)
                     .tip(
-                        "Insert a ready-made Controls menu: a ScreenGui listing the input \
+                        "Insert a ready-made Controls menu: a Screen listing the input \
                          map's actions, and a LocalScript that rebinds one to the next key \
                          or button pressed after its button is clicked. In the game, Menu \
                          (Escape, or Start on a controller) shows it.",
