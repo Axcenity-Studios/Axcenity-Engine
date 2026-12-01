@@ -1838,7 +1838,7 @@ fn ui_property(instance: &Instance, name: &str) -> UDim2 {
     instance
         .property(name)
         .and_then(Value::as_udim2)
-        .expect("every UI element has UDim2 position and size properties")
+        .expect("every UI element has Span2 position and size properties")
 }
 
 fn color_property(instance: &Instance, name: &str) -> Color3 {
