@@ -283,6 +283,12 @@ impl CutOuts {
     }
 
     /// Writes `raw` (one a TLAS slot) if it changed, growing the buffer.
+    /// The rows written last.
+    #[cfg(test)]
+    pub(super) fn written(&self) -> &[CutOutRaw] {
+        &self.written
+    }
+
     pub(super) fn write(
         &mut self,
         device: &wgpu::Device,
