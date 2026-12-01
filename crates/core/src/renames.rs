@@ -6,6 +6,9 @@
 
 use crate::ClassName;
 
+mod lua;
+pub use lua::{CHILDREN, LuaUpdate, NameChange, any_member, update_lua};
+
 /// Old class names and the classes they name now. `ClassName::from_name`
 /// reads these, so world files, `Instance.new`, `IsA` and `GetService` take
 /// either name.
@@ -132,6 +135,15 @@ pub fn member(class: ClassName, old: &str) -> Option<&'static str> {
         .iter()
         .find(|(on, name, _)| *name == old && on.is_none_or(|on| on == class))
         .map(|&(_, _, new)| new)
+}
+
+/// The old names of `class`'s member called `now` today, for reading what
+/// was saved under one, such as `"StudsOffset"` for `"UnitsOffset"`.
+pub fn old_member_names(class: ClassName, now: &str) -> impl Iterator<Item = &'static str> + '_ {
+    MEMBERS
+        .iter()
+        .filter(move |(on, _, new)| *new == now && on.is_none_or(|on| on == class))
+        .map(|&(_, old, _)| old)
 }
 
 /// What an old service's name is now, for finding a service child of the
