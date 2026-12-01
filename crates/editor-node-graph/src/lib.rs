@@ -333,7 +333,7 @@ pub fn node_shape(
     };
     let height = HEADER + 4.0 + (spec.fields.len() + rows) as f32 * ROW + 6.0 + errors_height;
     NodeShape {
-        size: vec2(width.round(), height.round()),
+        size: vec2(width.ceil(), height.round()),
         fields: spec.fields.to_vec(),
         field_widths,
         pin_rows,
