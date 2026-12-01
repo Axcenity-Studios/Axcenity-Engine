@@ -90,10 +90,7 @@ fn scripting(flow: &FlowFn, nothing: &dyn Fn() -> Box<dyn Fn(&mut EditorApp)>) {
         f.rest();
         f.shot(
             "double-click",
-            &[
-                In("ServerScripts", explorer()),
-                In("build", explorer()),
-            ],
+            &[In("ServerScripts", explorer()), In("build", explorer())],
         );
         f.double_click_in("build", explorer());
         f.rest();

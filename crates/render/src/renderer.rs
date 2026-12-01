@@ -112,6 +112,7 @@ mod temporal;
 mod terrain;
 pub(crate) mod text;
 mod texture_budget;
+mod texture_jobs;
 mod ui_pass;
 mod undrawn;
 mod uploads;
