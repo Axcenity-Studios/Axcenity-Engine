@@ -150,6 +150,8 @@ pub fn build_draw_list_posed(
         weather_boxes: crate::weather::weather_boxes(world),
         wind: crate::particles::global_wind(world),
         camera,
+        // A desktop camera's; a headset's host sets each eye's.
+        view: axcenity_render::View::default(),
         sun: look.sun,
         ambient: settings.ambient,
         shadows: settings.shadows,

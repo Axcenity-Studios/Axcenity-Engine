@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use glam::{Mat3, Mat4, Quat, Vec3};
 
-pub use axcenity_render_types::Camera;
+pub use axcenity_render_types::{Camera, View};
 
 use crate::{Atmosphere, ToneMapping};
 
@@ -40,6 +40,9 @@ pub struct DrawList {
     /// with a [`DrawItem::sway`] bend along its level part.
     pub wind: Vec3,
     pub camera: Camera,
+    /// The camera's roll and how the picture is framed around it (a
+    /// headset eye's). The default is a desktop camera's.
+    pub view: View,
     pub sun: Sun,
     pub ambient: AmbientLight,
     pub shadows: Shadows,
