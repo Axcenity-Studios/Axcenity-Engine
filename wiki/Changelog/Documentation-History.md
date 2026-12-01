@@ -15,6 +15,7 @@ Every change to this wiki, newest first: one line each. Keep the five newest als
 | 2026-12-01 | Engine-Systems/Networking | `axcenity-server --health` answers `GET /health` with players, frame p99, tick rate and uptime (EA07-12) | Claude |
 | 2026-12-01 | Engine-Systems/Networking | The dedicated server stops cleanly on SIGTERM, Ctrl+C or `quit`: players are told "The server is shutting down.", their data is saved and the port mapping removed; console `status` and `players` (EA07-12) | Claude |
 | 2026-12-01 | Engine-Systems/Frame-Schedule | The dedicated server steps NPCs, Humanoids and agents (EA05-01, R23.1) | Claude |
+| 2026-12-01 | Engine-Systems/Networking | Protocol 18: RemoteFunction questions capped at 32 a player (flagged past it), `InvokeClient` gives up after `InvokeTimeout` or when the player leaves (EA07-5) | Claude |
 | 2026-12-01 | Engine-Systems/Networking | Randomized-input tests for every `net` decoder (R21.20, EA08-10) | Claude |
 | 2026-12-01 | Reference/File-Formats | World files: references say which of several same-named siblings they mean (`["Part", 2]`), world format 3 (R21.11) | Claude |
 | 2026-12-01 | Engine-Systems/Networking, Reference/File-Formats | Players prove their UserId with a key per install, pinned by each server on first sight; only verified players run console commands (R21.3) | Claude |
