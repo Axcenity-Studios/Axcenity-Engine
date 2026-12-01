@@ -3,4 +3,4 @@ subsystem = "networking"
 title = "The dedicated server can emulate a slow or lossy network for testing"
 details = "`axcenity-server --emulate 75,10,2` holds every packet it sends and receives for 75 ms, give or take 10 ms, and drops 2% of them, so players and test bots on other processes or computers play as if over a real internet connection (about a 150 ms round trip). Until now only the editor's Play could emulate a network. The server logs a warning while it's on."
 features = ["networking.multiplayer"]
-prs = []
+prs = [654]
