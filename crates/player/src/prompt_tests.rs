@@ -112,7 +112,7 @@ impl Game {
 fn walking_up_to_the_door_shows_open_door_and_holding_e_opens_it_once() {
     let mut game = Game::start();
     game.frames(5);
-    // The door is 12 studs ahead: out of reach.
+    // The door is 12 units ahead: out of reach.
     assert!(game.shown().is_empty());
 
     // Forward (away from the camera) until the prompt shows.
@@ -171,7 +171,7 @@ fn the_chest_behind_the_wall_shows_only_once_it_can_be_seen() {
     let mut game = Game::start();
     game.frames(2);
     let chest = ("Search · Chest".to_owned(), "E".to_owned());
-    // 7 studs from the chest, with the wall between: only the door shows.
+    // 7 units from the chest, with the wall between: only the door shows.
     game.stand_at(8.0, 0.0);
     game.frames(2);
     assert_eq!(game.shown(), [("Open · Door".to_owned(), "E".to_owned())]);
@@ -202,7 +202,7 @@ fn clicking_the_button_turns_it_green_from_its_block_script() {
             position: middle,
         })
     };
-    // Looking straight at the button from 8 studs in front of it, with the
+    // Looking straight at the button from 8 units in front of it, with the
     // mouse in the middle of the view; one frame with `events` too.
     let look = |game: &mut Game, events: &[InputEvent]| {
         game.scripts.set_camera(CameraState {
@@ -239,7 +239,7 @@ fn clicking_the_button_turns_it_green_from_its_block_script() {
         Some(Value::Color3(axcenity_core::Color3::new(0.2, 0.8, 0.3)))
     );
 
-    // From across the room (the character 40 studs off) it's out of reach.
+    // From across the room (the character 40 units off) it's out of reach.
     game.stand_at(30.0, 25.0);
     look(&mut game, &[]);
     assert_eq!(game.scripts.click_cursor(&game.world), None);

@@ -78,7 +78,7 @@ pub struct AnimatorState {
 /// Where a character means to go: across the ground, and which way to face.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TrajectoryIntent {
-    /// Studs a second (its up part is ignored).
+    /// Units a second (its up part is ignored).
     pub velocity: crate::Vector3,
     /// The way to face, in radians around up (0 faces -Z, as a character
     /// controller counts it); `None` keeps facing the way it faces.

@@ -79,7 +79,7 @@ pub(in crate::start) const TUTORIALS: &[Tutorial] = &[
             },
             Step {
                 title: "Insert a block",
-                text: "On the Home tab, press Block in the Parts group. A 4 by 1 by 2 part \
+                text: "On the Create tab, press Block in the Parts group. A 4 by 1 by 2 part \
                        appears where the camera is looking and is selected: the Explorer \
                        highlights it and Properties shows its values.",
                 picture: Some(Picture::Ribbon {
@@ -91,7 +91,7 @@ pub(in crate::start) const TUTORIALS: &[Tutorial] = &[
             Step {
                 title: "Move it",
                 text: "Pick Move (1). Drag the red, green or blue arrow to slide the \
-                       part along X, Y or Z, one stud at a time while Snap is on. You can \
+                       part along X, Y or Z, one unit at a time while Snap is on. You can \
                        also drag the part by its body to drop it onto another surface.",
                 picture: Some(Picture::MoveHandles),
             },
@@ -150,7 +150,7 @@ pub(in crate::start) const TUTORIALS: &[Tutorial] = &[
             },
             Step {
                 title: "Make your own",
-                text: "On the Script tab, press Script. The editor makes \
+                text: "On the Code tab, press Script. The editor makes \
                        `scripts/Script.server.lua` with `print(\"Hello world!\")` in it and \
                        opens it.",
                 picture: Some(Picture::Ribbon {
@@ -209,7 +209,7 @@ pub(in crate::start) const TUTORIALS: &[Tutorial] = &[
             },
             Step {
                 title: "Press Play",
-                text: "Press Play on the Home tab, or F5. The editor saves first, then runs \
+                text: "Press Play on the Create tab, or F5. The editor saves first, then runs \
                        the scripts and the physics in the viewport. The header shows Playing.",
                 picture: Some(Picture::Ribbon {
                     tab: "Home",
@@ -429,7 +429,7 @@ pub(in crate::start) const TUTORIALS: &[Tutorial] = &[
             },
             Step {
                 title: "Insert UI",
-                text: "The UI tab inserts a Screen, then Frames, Text and Buttons into it. \
+                text: "The Interface tab inserts a Screen, then Frames, Text and Buttons into it. \
                        Drag an element's handles in the viewport to place and size it.",
                 picture: Some(Picture::Ribbon {
                     tab: "UI",

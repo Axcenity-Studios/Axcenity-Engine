@@ -11,7 +11,7 @@
 //! steered is kept between frames ([`Rolling`]).
 //!
 //! The seat's `Throttle` pushes the Driven wheels, scaled by mass so
-//! `Torque` is studs a second squared whatever the car weighs, and less as
+//! `Torque` is units a second squared whatever the car weighs, and less as
 //! the car nears `MaxSpeed`. `Steer` turns the Steers wheels toward
 //! `SteerAngle` at `TurnSpeed`. `HandBrake`, or an empty seat with no
 //! throttle, holds the car with the Brakes wheels; otherwise a coasting car
@@ -31,12 +31,12 @@ use crate::joints::local_pose;
 use crate::{Body, Groups, STEP_SECONDS, quat_to_orientation, to_vector3};
 
 /// How hard the braking wheels hold a car on its HandBrake, or an empty
-/// one, in studs a second squared: it stops from full speed in under a
+/// one, in units a second squared: it stops from full speed in under a
 /// second and stays put on a slope.
 const HOLD_DECELERATION: f32 = 120.0;
-/// Below this speed along the ground, in studs a second, a held car stops.
+/// Below this speed along the ground, in units a second, a held car stops.
 const HOLD_SPEED: f32 = 1.0;
-/// How fast a coasting car slows by itself, in studs a second squared.
+/// How fast a coasting car slows by itself, in units a second squared.
 const ROLLING_DECELERATION: f32 = 8.0;
 /// How much of the sideways slip rapier's tyres take out each step. Its
 /// full amount overshoots on four wheels at these sizes, and the car

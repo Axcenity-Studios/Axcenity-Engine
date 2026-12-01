@@ -238,7 +238,7 @@ fn move_snap_moves_the_root_in_steps_and_ctrl_lets_it_go_free_while_held() {
         ..Poser::default()
     };
     let settings = PoseSettings::default();
-    assert_eq!(settings.snap.move_step, 0.05, "it starts at 0.05 studs");
+    assert_eq!(settings.snap.move_step, 0.05, "it starts at 0.05 units");
     let posed = drag_handle(
         camera,
         &mut poser,
@@ -324,7 +324,7 @@ fn ctrl_flips_snapping_for_turns_and_moves_whether_it_is_off_or_on() {
     );
     assert!((free[2] - free[0]).abs() < 1e-3);
 
-    // Moves too: Off with Ctrl moves in the kept 0.05-stud steps.
+    // Moves too: Off with Ctrl moves in the kept 0.05-unit steps.
     let mut poser = Poser {
         selected: Some(root),
         tool: Tool::Move,

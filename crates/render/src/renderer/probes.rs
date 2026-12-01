@@ -322,7 +322,7 @@ fn raw(probe: &ReflectionProbe, layer: u32) -> ProbeRaw {
 }
 
 /// A box at `center`, turned by `rotation`, `half_size` along its own
-/// axes, fading in over `blend` studs inside its faces, reflecting `layer`.
+/// axes, fading in over `blend` units inside its faces, reflecting `layer`.
 pub(super) fn box_raw(
     (center, rotation): (Vec3, Quat),
     half_size: Vec3,
@@ -333,6 +333,14 @@ pub(super) fn box_raw(
         to_box: to_box_rows(center, rotation),
         extent: half_size.extend(blend).to_array(),
         layer: [layer, 0, 0, 0],
+    }
+}
+
+impl ProbeRaw {
+    /// Marked as the camera's own probe (`Probe::layer.y` in lighting.wgsl).
+    pub(super) fn camera(mut self) -> Self {
+        self.layer[1] = 1;
+        self
     }
 }
 

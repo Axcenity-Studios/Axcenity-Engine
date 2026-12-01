@@ -228,7 +228,7 @@ fn a_device_claiming_more_time_than_passed_moves_no_further_than_real_time_allow
     // save up (AHEAD). Fifteen seconds' worth was claimed.
     assert!(
         went <= 16.0 * (1.0 + AHEAD as f32) + 1.0,
-        "the server let it walk {went} studs"
+        "the server let it walk {went} units"
     );
     assert!(went > 8.0, "it did walk: {went}");
 }
@@ -250,7 +250,7 @@ fn where_a_device_says_its_server_moved_character_is_counts_for_nothing() {
                 .is_some_and(|i| i.class().is_base_part())
         })
         .collect();
-    // The modified client puts its character 20 studs away.
+    // The modified client puts its character 20 units away.
     for &part in &parts {
         let world = &mut players[0].world;
         let p = position(world, part).unwrap();
@@ -279,7 +279,7 @@ fn a_server_script_teleport_reaches_the_predicting_device() {
     let (mut server, mut players) = game_with(server_arena, 1, conditions(100, 0, 0.0));
     let me = players[0].scripts.local_player().unwrap();
     frames(&mut server, &mut players, 30, &[forward()]);
-    // A server Script moves the character 30 studs (a respawn point, a
+    // A server Script moves the character 30 units (a respawn point, a
     // teleporter): the server's world has it there.
     let character = server.character(me).unwrap();
     for part in server.world.descendants(character) {
@@ -316,7 +316,7 @@ fn client_authority_is_unchanged_and_sends_no_moves() {
     assert!(gap(device, authority) < 0.05);
 }
 
-/// Moves each player's character on the server 12 studs apart across
+/// Moves each player's character on the server 12 units apart across
 /// the floor, and lets the devices hear it.
 fn spread_out(server: &mut Device, players: &mut [Device]) {
     for (n, player) in players.iter().enumerate() {
@@ -370,8 +370,8 @@ fn prediction_cost() {
                 );
                 println!(
                     "{latency} ms ±{jitter}, {loss} loss, {how}, player {n}: {} moves, {} corrections \
-                     (largest {:.3}, mean {:.3} studs, {} snapped), {} replayed in {:.3} ms \
-                     (longest frame {:.3} ms), ends {off:.4} studs from the server",
+                     (largest {:.3}, mean {:.3} units, {} snapped), {} replayed in {:.3} ms \
+                     (longest frame {:.3} ms), ends {off:.4} units from the server",
                     stats.moves,
                     stats.corrections,
                     stats.largest,

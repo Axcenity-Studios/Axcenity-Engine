@@ -261,7 +261,7 @@ fn weather_boxes_uniform(
 }
 
 /// The weather as `Frame::weather` holds it: wetness and snow cover (each
-/// held to 0 to 1), snow layer thickness in studs (0 to 2, defaulting to
+/// held to 0 to 1), snow layer thickness in units (0 to 2, defaulting to
 /// [`crate::DEFAULT_SNOW_THICKNESS`] when snow > 0 and thickness <= 0), and
 /// `w` filled in by `ScenePipeline` when a valid `weather_field` is bound.
 fn weather_uniform(weather: &crate::Weather) -> [f32; 4] {
@@ -497,7 +497,7 @@ pub(super) fn light_raw(light: &Light) -> LightRaw {
 }
 
 /// A spot light's shadow view, if it casts shadows, with the width of one of
-/// its `size`² map's texels per stud from the light. The view looks down
+/// its `size`² map's texels per unit from the light. The view looks down
 /// the beam with a perspective as wide as the cone (at most
 /// [`MAX_SPOT_SHADOW_DEGREES`]), from the shadows' near distance out to the
 /// light's range.
@@ -532,7 +532,7 @@ pub(super) fn spot_shadow(light: &Light, size: u32) -> Option<(SpotShadow, f32)>
 }
 
 /// A point light's six shadow views, if it casts shadows, with the width of
-/// one of its `size`² faces' texels per stud from the light. Each face
+/// one of its `size`² faces' texels per unit from the light. Each face
 /// looks along one way of a world axis (+X, -X, +Y, -Y, +Z, -Z), a little
 /// over 90° wide ([`POINT_SHADOW_SPREAD`]), from that side's near distance
 /// out to the light's range.
@@ -573,7 +573,7 @@ pub(super) fn point_shadow(light: &Light, size: u32) -> Option<(PointShadow, f32
 }
 
 /// The smallest sphere around a beam from `apex` along `direction`,
-/// `angle_degrees` wide, reaching `range` studs: the part of the light's
+/// `angle_degrees` wide, reaching `range` units: the part of the light's
 /// sphere of reach inside the cone.
 pub(super) fn cone_bounds(
     apex: Vec3,
@@ -796,12 +796,12 @@ pub(super) struct ShadowSetup {
     settings: [f32; 4],
 }
 
-/// Where each of `count` shadow cascades ends, in studs from the camera
+/// Where each of `count` shadow cascades ends, in units from the camera
 /// along the view. The ends are spread so each cascade reaches a few times
 /// further than the one before (see [`CASCADE_SPLIT_BLEND`]), and the last
 /// ends at `distance`. Entries past `count` are `distance` too.
 pub(super) fn cascade_ends(distance: f32, count: usize) -> [f32; SHADOW_CASCADES] {
-    // From 1 stud, not the near plane, or the first cascade would be tiny.
+    // From 1 unit, not the near plane, or the first cascade would be tiny.
     let near = 1.0_f32.min(distance * 0.5);
     let count = count.clamp(1, SHADOW_CASCADES);
     std::array::from_fn(|index| {
@@ -880,7 +880,7 @@ pub(super) fn cascade_views(
 
 /// The sun's views of the shadow cascades and the shadow values for the
 /// shader. Each cascade covers one slice of the view, so the nearest
-/// shadows get the most texels per stud and are the sharpest. The area of
+/// shadows get the most texels per unit and are the sharpest. The area of
 /// each is a sphere around its slice, so turning the camera doesn't change
 /// the map's scale, and its position is snapped to whole texels so shadow
 /// edges don't shimmer as the camera moves. `drawn` is the shadows as
@@ -961,7 +961,7 @@ pub(super) fn shadow_setup(
 }
 
 /// The smallest sphere around the slice of a view between `near` and `far`
-/// studs along it: how far along the view its middle is, and its radius.
+/// units along it: how far along the view its middle is, and its radius.
 /// `k2` is the view's widening, `tan²(fov / 2) × (1 + aspect²)`.
 fn slice_sphere(near: f32, far: f32, k2: f32) -> (f32, f32) {
     let center = (0.5 * (far + near) * (1.0 + k2)).min(far);
@@ -970,7 +970,7 @@ fn slice_sphere(near: f32, far: f32, k2: f32) -> (f32, f32) {
 }
 
 /// Everything that can stand between the sun and what the camera sees
-/// within `distance` studs: the sun's view of a sphere around that much of
+/// within `distance` units: the sun's view of a sphere around that much of
 /// the camera's view, from as far back as a cascade's
 /// ([`SHADOW_CASTER_RANGE`]). Ray traced shadows need it of a frame whose
 /// shadow maps don't cover that distance: their rays leave the picture.
@@ -1337,7 +1337,7 @@ impl MaterialPlaces {
 pub(super) struct FarCascadeLods<'a> {
     /// The cascade's index among the shadow views.
     pub(super) view: usize,
-    /// How wide its map is, in studs.
+    /// How wide its map is, in units.
     pub(super) extent: f32,
     /// Whether a mesh is on the GPU to draw with.
     pub(super) uploaded: &'a (dyn Fn(MeshKey) -> bool + Sync),
@@ -2088,7 +2088,7 @@ struct SortKey {
 ///
 /// It changes which of two surfaces shows where both land on exactly the
 /// same depth value (far foliage, where a step of the depth buffer is a
-/// stud or more): single pixels, a few hundred to a few thousand of a
+/// unit or more): single pixels, a few hundred to a few thousand of a
 /// 1920 × 1080 frame of that scene against sorting by mesh first, which
 /// the owner looked at and took (2026-11-26). `AXCENITY_PIPELINE_ORDER=0`
 /// puts the old order back, to compare: every draw's rank is 0 then and
@@ -2151,7 +2151,7 @@ fn distance_band(point: Vec3, camera: Vec3) -> u8 {
     (((distance / NEAREST_BAND).max(1.0).log2() * BANDS_PER_DOUBLING) as u8).min(u8::MAX - 1)
 }
 
-/// How far the nearest distance band reaches, in studs.
+/// How far the nearest distance band reaches, in units.
 const NEAREST_BAND: f32 = 12.0;
 /// How many distance bands each doubling of the distance is cut into.
 const BANDS_PER_DOUBLING: f32 = 1.7;

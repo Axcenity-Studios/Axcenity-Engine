@@ -9,7 +9,7 @@ use super::*;
 use crate::CloudQuality;
 use crate::draw_list::Clouds;
 
-/// How much light the thickest cloud takes away per stud at `Density` 1.
+/// How much light the thickest cloud takes away per unit at `Density` 1.
 const EXTINCTION: f32 = 0.05;
 
 /// The clouds as the shaders read them. Must match `Clouds` in
@@ -24,7 +24,7 @@ pub(super) struct CloudsRaw {
 }
 
 impl CloudsRaw {
-    /// `clouds`, carried `offset` studs along x and z by the wind, drawn at
+    /// `clouds`, carried `offset` units along x and z by the wind, drawn at
     /// `quality`.
     pub(super) fn new(clouds: &Clouds, offset: [f32; 2], quality: CloudQuality) -> Self {
         if !clouds.is_drawn() {
@@ -76,7 +76,7 @@ impl CloudDrift {
         if time.is_finite() {
             self.last_time = Some(time);
         }
-        self.offset.map(|studs| studs as f32)
+        self.offset.map(|units| units as f32)
     }
 }
 

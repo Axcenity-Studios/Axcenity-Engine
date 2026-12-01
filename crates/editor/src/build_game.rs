@@ -271,7 +271,7 @@ fn asset_credits(folder: &Path) -> Result<Option<String>, String> {
 /// `<destination>/<Game>/<OS>/` (see [`Layout`]), with the player at
 /// `player`: cooks textures that aren't yet, packs `game.axgame` and copies
 /// the player as the game's program, with the game, `LICENSES.txt` (and
-/// `CREDITS.txt` when Toolbox assets need crediting) in its `data` folder
+/// `CREDITS.txt` when Depot assets need crediting) in its `data` folder
 /// (inside `<Game>.app` for macOS, in `Contents/Resources`). With
 /// `archive`, also zips that folder as `<Game>-<os>.zip` beside it.
 #[cfg(test)]

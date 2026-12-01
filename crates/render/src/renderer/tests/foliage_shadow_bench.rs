@@ -100,9 +100,9 @@ pub(super) fn next(state: &mut u64) -> f32 {
     (*state >> 40) as f32 / (1u64 << 24) as f32
 }
 
-/// 24 trees (six rows of four, 12 studs apart), each a crown of 1,500 leaf
-/// cards (1.5 studs, turned every way) in a ball of radius 5 on a trunk,
-/// over a 200-stud ground, seen along the grove, the sun about 40° up.
+/// 24 trees (six rows of four, 12 units apart), each a crown of 1,500 leaf
+/// cards (1.5 units, turned every way) in a ball of radius 5 on a trunk,
+/// over a 200-unit ground, seen along the grove, the sun about 40° up.
 fn forest() -> DrawList {
     let texture = Leaves::shared();
     let mesh: Arc<dyn MeshSource> = Arc::new(LeafCard);

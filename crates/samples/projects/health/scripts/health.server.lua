@@ -8,7 +8,7 @@ local start = character:GetPivot()
 
 controller.Landed:Connect(function(speed)
 	if speed > health.FallDamageThreshold then
-		print(string.format("Landed at %d studs a second", math.floor(speed)))
+		print(string.format("Landed at %d units a second", math.floor(speed)))
 	end
 end)
 

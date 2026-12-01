@@ -42,7 +42,7 @@ impl View {
             View::Favourites => format!("No favourite {noun} yet. Star one in its details."),
             View::Recent => format!("No {noun} used yet."),
             View::Library => format!("No {noun} downloaded on this computer yet."),
-            View::Project => format!("No {noun} in this project came from the Toolbox."),
+            View::Project => format!("No {noun} in this project came from the Depot."),
             View::Collection(name) => format!("No {noun} in {name} yet."),
         }
     }

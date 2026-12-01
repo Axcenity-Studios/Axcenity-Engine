@@ -26,7 +26,7 @@ pub struct Inspection {
     pub mesh_id: String,
     /// `None` while the model isn't loaded (or can't be).
     pub report: Option<LodReport>,
-    /// From the camera to its middle, in studs.
+    /// From the camera to its middle, in units.
     pub distance: f32,
     /// The share of the view's height its bounding sphere covers.
     pub screen_size: f32,
@@ -111,7 +111,7 @@ pub fn show(
         };
         row(
             "Camera distance",
-            format!("{:.1} studs", inspection.distance),
+            format!("{:.1} units", inspection.distance),
         );
         row("Size on screen", percent(inspection.screen_size));
         let thresholds: Vec<String> = LOD_SCREEN_SIZES
@@ -232,7 +232,7 @@ mod tests {
         assert!(inspect(&world, &assets, block, camera, |_| None).is_none());
         let seen = inspect(&world, &assets, part, camera, |_| Some(2)).unwrap();
         assert!((seen.distance - 100.0).abs() < 1e-3);
-        // A 4-stud box's sphere (radius √12) at 100 studs with a 70° view.
+        // A 4-unit box's sphere (radius √12) at 100 units with a 70° view.
         let expected = 12f32.sqrt() / (100.0 * 35f32.to_radians().tan());
         assert!((seen.screen_size - expected).abs() < 1e-4);
         assert_eq!(seen.drawn_level, Some(2));
@@ -319,7 +319,7 @@ mod tests {
             );
         }
         assert!(
-            texts.iter().any(|text| text.contains("42.0 studs")),
+            texts.iter().any(|text| text.contains("42.0 units")),
             "{texts:?}"
         );
         // Nothing is picked until a button is pressed.

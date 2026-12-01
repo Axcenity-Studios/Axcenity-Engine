@@ -690,7 +690,7 @@ impl StartScreen {
         let palette = theme::palette(ctx);
         let mut action = None;
         match page_header(ui, projects.is_empty()) {
-            Some(HeaderAction::New) => self.new_project(Template::Baseplate),
+            Some(HeaderAction::New) => self.new_project(Template::Ground),
             Some(HeaderAction::Open) => action = Some(StartAction::OpenDialog),
             Some(HeaderAction::Join) => self.join_session(),
             None => {}
@@ -858,7 +858,7 @@ impl StartScreen {
             );
             match picked {
                 Some(0) => action = Some(StartAction::OpenDialog),
-                Some(_) => self.new_project(Template::Baseplate),
+                Some(_) => self.new_project(Template::Ground),
                 None => {}
             }
         } else if shown.is_empty() {

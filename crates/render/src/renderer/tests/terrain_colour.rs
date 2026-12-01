@@ -9,7 +9,7 @@ use glam::{Mat4, Vec3};
 use super::*;
 
 /// How much the red channel varies over a 96 × 96 picture of a field 400
-/// studs across of one grey-green layer, seen from straight above, with
+/// units across of one grey-green layer, seen from straight above, with
 /// `macro_variation`: its standard deviation in levels. The sun is straight
 /// above and the layer fully rough, so with none every pixel is alike.
 fn patchiness(device: &wgpu::Device, queue: &wgpu::Queue, macro_variation: f32) -> f32 {
@@ -30,7 +30,7 @@ fn patchiness(device: &wgpu::Device, queue: &wgpu::Queue, macro_variation: f32) 
     let key = 4100 + (macro_variation * 10.0) as u64 * 2;
     let mut list = list_of(vec![DrawItem {
         shape: Shape::Mesh(Arc::new(Ground)),
-        // `Ground` is 20 studs across.
+        // `Ground` is 20 units across.
         transform: Mat4::from_scale(Vec3::new(20.0, 1.0, 20.0)),
         material: Material {
             terrain: Some(crate::TerrainSurface {

@@ -56,7 +56,7 @@ fn planning_comes_out_the_same_however_many_threads_share_it() {
 }
 
 /// A block glowing `color`, its left half solid and its right half cut out,
-/// `z` studs along.
+/// `z` units along.
 fn half_cut_block(z: f32, color: [f32; 3]) -> DrawItem {
     DrawItem {
         transform: Mat4::from_scale_rotation_translation(
@@ -138,7 +138,7 @@ fn the_far_cascades_of_a_heavy_scene_take_turns_and_a_small_scene_draws_them_all
         return;
     };
     let casters = 13_000;
-    // All within a stud or two of each other just ahead, inside every
+    // All within a unit or two of each other just ahead, inside every
     // cascade.
     let block = || item(Shape::Block, Vec3::new(0.0, 0.0, -4.0), 1.0);
     let heavy = list_of((0..casters).map(|_| block()).collect());

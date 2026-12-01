@@ -37,8 +37,8 @@ fn brightness(pixel: [u8; 4]) -> i32 {
     pixel[..3].iter().map(|&c| i32::from(c)).sum()
 }
 
-/// A lit toon sphere 3 studs wide with a red outline `width` wide (or
-/// none), `distance` studs in front of the camera, in the dark.
+/// A lit toon sphere 3 units wide with a red outline `width` wide (or
+/// none), `distance` units in front of the camera, in the dark.
 fn toon_sphere(distance: f32, width: Option<f32>) -> DrawList {
     let sphere = DrawItem {
         transform: Mat4::from_scale(Vec3::splat(3.0)),
@@ -150,7 +150,7 @@ fn an_outline_costs_one_draw_per_outlined_batch_and_nothing_without_one() {
     assert_eq!(renderer.stats().draw_calls, 1);
 }
 
-/// A 4-stud block on a wide floor, both the same grey under flat ambient
+/// A 4-unit block on a wide floor, both the same grey under flat ambient
 /// light only, so the block can't be told from the floor without outlines.
 fn plain_block_on_floor(edges: Option<Edges>) -> DrawList {
     let block = |size: Vec3, position: Vec3| DrawItem {

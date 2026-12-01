@@ -7,8 +7,8 @@ use glam::{Vec2, Vec3};
 use super::*;
 use crate::brush::{Brush, Operation, Scatter, ScatterItem, apply};
 
-/// A 256-stud terrain round the origin (129 samples, 2 studs apart, a
-/// 100-stud height range) with these heights in studs, by world X and Z.
+/// A 256-unit terrain round the origin (129 samples, 2 units apart, a
+/// 100-unit height range) with these heights in units, by world X and Z.
 fn terrain(height: impl Fn(f32, f32) -> f32) -> (TerrainData, Placement) {
     let mut data = TerrainData::flat(129, 129, 0.0).unwrap();
     let all = data.bounds();
@@ -33,7 +33,7 @@ fn rock() -> FoliageSource {
     FoliageSource::Prop(FoliageProp::Rock)
 }
 
-/// Stamps `items` in nine circles 60 studs apart (none overlapping) round
+/// Stamps `items` in nine circles 60 units apart (none overlapping) round
 /// the middle of the terrain, and returns where each `source` went (world
 /// X and Z).
 fn stroke(
@@ -268,8 +268,8 @@ fn slope_and_height_masks_keep_an_item_between_their_ends_with_soft_edges() {
     };
     assert_eq!(low.height_at(-500.0), 1.0);
 
-    // Ground that's flat (at 10 studs) west of X = 0 and climbs 20 degrees
-    // east of it: rocks on slopes from 10 degrees, grass below 14 studs.
+    // Ground that's flat (at 10 units) west of X = 0 and climbs 20 degrees
+    // east of it: rocks on slopes from 10 degrees, grass below 14 units.
     let rise = 20.0_f32.to_radians().tan();
     let (mut data, placement) = terrain(|x, _| 10.0 + x.max(0.0) * rise);
     let rocks = ScatterItem {
@@ -286,10 +286,10 @@ fn slope_and_height_masks_keep_an_item_between_their_ends_with_soft_edges() {
     let placed = stroke(&mut data, &placement, vec![rocks, grasses], 0.0);
     let (rocks, grasses) = (placed(&data, &rock()), placed(&data, &grass()));
     assert!(rocks.len() > 200 && grasses.len() > 200);
-    // A sample's slope is from its neighbours 2 studs either side, so the
+    // A sample's slope is from its neighbours 2 units either side, so the
     // edge is a sample wide.
     assert!(rocks.iter().all(|at| at.x > -2.1), "rocks on the flat");
-    // 14 studs is 11 studs east; its fade ends 2 studs higher, 5.5 further.
+    // 14 units is 11 units east; its fade ends 2 units higher, 5.5 further.
     assert!(grasses.iter().all(|at| at.x < 17.0), "grass up the slope");
     assert!(grasses.iter().any(|at| at.x < -50.0));
     assert!(rocks.iter().any(|at| at.x > 50.0));
@@ -297,8 +297,8 @@ fn slope_and_height_masks_keep_an_item_between_their_ends_with_soft_edges() {
 
 #[test]
 fn moisture_is_wet_in_hollows_and_dry_on_rises_and_a_bias_prefers_either() {
-    // A wash along X at Z = -60 (3 studs deep, 20 wide each side) and a
-    // ridge along X at Z = 60 (3 studs high), on ground climbing gently
+    // A wash along X at Z = -60 (3 units deep, 20 wide each side) and a
+    // ridge along X at Z = 60 (3 units high), on ground climbing gently
     // with X.
     let shape = |x: f32, z: f32| {
         let bump = |middle: f32| (1.0 - ((z - middle) / 20.0).powi(2)).max(0.0) * 3.0;

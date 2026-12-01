@@ -90,7 +90,7 @@ impl EditorApp {
             self.output.info(format!("Downloading {}…", card.name));
         } else {
             self.output
-                .error(format!("Could not get {} from the Toolbox now.", card.name));
+                .error(format!("Could not get {} from the Depot now.", card.name));
         }
     }
 
@@ -103,17 +103,17 @@ impl EditorApp {
     ) {
         if self.playing() {
             self.output
-                .error("Press Stop to get assets from the Toolbox.");
+                .error("Press Stop to get assets from the Depot.");
             return;
         }
         let Some(folder) = self.project.as_ref().map(|project| project.folder.clone()) else {
             self.output
-                .error("Open a project to get assets from the Toolbox.");
+                .error("Open a project to get assets from the Depot.");
             return;
         };
         if !self.toolbox.get_dropped(ctx, &folder, card, Target::Assets) {
             self.output
-                .error(format!("Could not get {} from the Toolbox now.", card.name));
+                .error(format!("Could not get {} from the Depot now.", card.name));
         }
     }
 
@@ -283,7 +283,7 @@ mod tests {
             std::env::temp_dir().join(format!("axcenity-toolbox-drop-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&temp);
         std::fs::create_dir_all(&temp).unwrap();
-        let folder = axcenity_project::create_project(&temp, "Toolbox Drop").unwrap();
+        let folder = axcenity_project::create_project(&temp, "Depot Drop").unwrap();
         std::fs::create_dir_all(folder.join("assets/audio")).unwrap();
         std::fs::write(folder.join("assets/audio/rain-1a2b.ogg"), b"sound").unwrap();
         let mut app = EditorApp::new(Some(&folder));

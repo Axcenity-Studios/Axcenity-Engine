@@ -159,8 +159,8 @@ fn a_part_in_a_shadow_casting_spot_lights_beam_shadows_the_wall_and_moves_it() {
     let mut list = spot_lit_wall();
     let mut renderer = TextureRenderer::new(&device, &queue, 64, 64);
     let middle = Vec3::new(0.0, 0.0, -9.5);
-    // Where the shadow falls once the block is moved up 2 studs: twice as
-    // far from the light, so 4 studs up the wall.
+    // Where the shadow falls once the block is moved up 2 units: twice as
+    // far from the light, so 4 units up the wall.
     let higher = Vec3::new(0.0, 4.0, -9.5);
 
     let shaded = pixel_at(&mut renderer, &list, middle);
@@ -191,8 +191,8 @@ fn a_part_in_a_shadow_casting_spot_lights_beam_shadows_the_wall_and_moves_it() {
     list.lights[0].cone.as_mut().unwrap().shadows = None;
     let unshadowed = pixel_at(&mut renderer, &list, middle);
     // A part that casts no shadow still throws a faint contact shadow on
-    // the wall 3 studs behind it (the screen's depth can't tell it doesn't
-    // cast, and contact shadows reach 4 studs since RP1), which a light
+    // the wall 3 units behind it (the screen's depth can't tell it doesn't
+    // cast, and contact shadows reach 4 units since RP1), which a light
     // without shadows doesn't draw: a few levels, not the shadow's 40.
     assert!(
         unshadowed[0].abs_diff(lit[0]) <= 6,
@@ -225,7 +225,7 @@ fn only_the_nearest_shadow_casting_spots_get_shadow_layers() {
         [(-3.0, -1.0), (-5.0, 0.0), (-10.0, 1.0), (-15.0, -1.0)]
     );
     assert_eq!(planned.spot_shadows.len(), 2);
-    assert!(planned.lights[1].shadow[1] > 0.0, "texel width per stud");
+    assert!(planned.lights[1].shadow[1] > 0.0, "texel width per unit");
 
     let none = plan_lights(&list, 1.0, (64, 64), ShadowQuality::Off);
     assert!(none.spot_shadows.is_empty());

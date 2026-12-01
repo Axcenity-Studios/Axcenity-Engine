@@ -461,7 +461,7 @@ fn a_face_control_track_reads_by_name_and_sets_the_face_controls() {
 fn a_part_with_a_custom_pivot_swings_in_an_arc_around_its_pivot() {
     let mut world = World::new();
     let workspace = world.workspace();
-    // A 4-stud wide door centered at (2, 0, 0), with its pivot at its left hinge (-2, 0, 0)
+    // A 4-unit wide door centered at (2, 0, 0), with its pivot at its left hinge (-2, 0, 0)
     // in local space -> world pivot at (0, 0, 0).
     let door = part_in(&mut world, workspace, "Door", Vec3::new(2.0, 0.0, 0.0));
     world
@@ -498,7 +498,7 @@ fn a_part_with_a_custom_pivot_swings_in_an_arc_around_its_pivot() {
         pivot_now.position
     );
 
-    // At 45° (midpoint of an animation), the door is still exactly 2 studs from the hinge!
+    // At 45° (midpoint of an animation), the door is still exactly 2 units from the hinge!
     apply_evaluated(
         &mut world,
         door,

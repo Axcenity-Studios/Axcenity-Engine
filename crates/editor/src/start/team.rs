@@ -115,7 +115,7 @@ impl StartScreen {
         );
         match clicked {
             Some(0) => {
-                self.new_project(Template::Baseplate);
+                self.new_project(Template::Ground);
                 self.team.host_new = true;
             }
             Some(_) => self.join_session(),

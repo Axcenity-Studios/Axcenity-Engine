@@ -5,7 +5,7 @@
 
 use crate::{ClassName, Instance, InstanceId, Value, Vector3, World};
 
-/// `Enum.RollOffMode`'s items, as Roblox has them.
+/// `Enum.RollOffMode`'s items.
 pub const ROLL_OFF_MODES: [&str; 4] = ["Inverse", "Linear", "LinearSquare", "InverseTapered"];
 
 /// How a spatial Sound gets quieter with distance, between
@@ -45,7 +45,7 @@ impl RollOff {
         }
     }
 
-    /// The amplitude, 0 to 1, at `distance` studs from the listener.
+    /// The amplitude, 0 to 1, at `distance` units from the listener.
     pub fn gain(self, distance: f32, min: f32, max: f32) -> f32 {
         if !distance.is_finite() || distance >= max {
             return 0.0;
@@ -85,7 +85,7 @@ pub fn muffle(walls: u32) -> (f32, f64) {
 /// The low-pass cutoff of a Sound nothing is in front of: above hearing.
 pub const OPEN_CUTOFF: f64 = 20_000.0;
 
-/// Where a spatial Sound is heard from, in studs: the nearest ancestor
+/// Where a spatial Sound is heard from, in units: the nearest ancestor
 /// Part, MeshPart or Terrain, or the Sound's own `Position`.
 pub fn emitter_position(world: &World, sound: InstanceId) -> Vector3 {
     let at = |instance: &Instance| {
@@ -149,7 +149,7 @@ mod tests {
                 last = gain;
             }
         }
-        // Halfway: 60 studs, so linear is 0.5 and inverse 10/60.
+        // Halfway: 60 units, so linear is 0.5 and inverse 10/60.
         assert!(close(RollOff::Inverse.gain(60.0, min, max), 1.0 / 6.0));
         assert!(
             close(RollOff::Inverse.gain(20.0, min, max), 0.5),

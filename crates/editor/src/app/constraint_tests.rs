@@ -33,11 +33,11 @@ fn close(a: Vec3, b: Vec3) -> bool {
     a.abs_diff_eq(b, 1e-3)
 }
 
-/// Drags the Move tool's `axis` arrow `studs` along, as the viewport does,
+/// Drags the Move tool's `axis` arrow `units` along, as the viewport does,
 /// with whatever is selected: the handles' frame and parts from
 /// `selected_parts`, the drag's values through `localize`, then
 /// `apply_drag`.
-fn move_selection(app: &mut EditorApp, axis: Axis, studs: f32) {
+fn move_selection(app: &mut EditorApp, axis: Axis, units: f32) {
     let parts = viewport::selected_parts(&app.world, &app.selection, app.selected);
     let poses: Vec<Pose> = parts.iter().map(|(_, pose)| *pose).collect();
     let frame = crate::gizmo::handle_frame(Tool::Move, Modes::default(), &poses).unwrap();
@@ -57,7 +57,7 @@ fn move_selection(app: &mut EditorApp, axis: Axis, studs: f32) {
     let handle = Handle::Move(axis);
     let mut drag = Drag::start_many(handle, frame, parts, Modes::default(), &screen, grab).unwrap();
     let to = screen
-        .point(frame.position + direction * (1.0 + studs))
+        .point(frame.position + direction * (1.0 + units))
         .unwrap();
     let mut values = drag
         .update_all(Pointer::on(&screen, to, false), &app.snap)

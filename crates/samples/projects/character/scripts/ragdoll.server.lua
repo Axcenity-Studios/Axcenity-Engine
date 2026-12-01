@@ -7,7 +7,7 @@ local dummy = workspace.Dummy
 local ragdoll = dummy.Ragdoll
 
 -- How hard the head is pushed: the head weighs about 0.06 (its capsule's
--- volume at Plastic's density), so this sends it back at about 35 studs a
+-- volume at Plastic's density), so this sends it back at about 35 units a
 -- second.
 local PUSH = 2
 

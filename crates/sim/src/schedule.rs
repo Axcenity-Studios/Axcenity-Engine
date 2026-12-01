@@ -5,7 +5,7 @@ use axcenity_core::bench::Laps;
 use crate::host::FrameCtx;
 use crate::steps::{DRIFT, LAPS, STANDARD};
 
-/// The parts of a frame, in the order they run, named after Roblox's
+/// The parts of a frame, in the order they run, named after the
 /// `RunService` events so creators recognize them.
 #[derive(Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Debug)]
 pub enum Stage {

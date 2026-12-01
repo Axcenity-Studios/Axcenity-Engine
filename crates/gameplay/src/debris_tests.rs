@@ -94,7 +94,7 @@ game.Debris:AddItem(workspace.Spark)
         printed[2].ends_with("Debris:AddItem takes a number of seconds, not a string"),
         "{printed:?}"
     );
-    // Without a time it lasts ten seconds, as in Roblox.
+    // Without a time it lasts ten seconds.
     for _ in 0..599 {
         runtime.step(&mut world, FRAME);
     }

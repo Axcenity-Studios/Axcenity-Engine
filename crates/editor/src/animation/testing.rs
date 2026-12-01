@@ -62,6 +62,14 @@ impl AnimationStudio {
         self.machine.doc.as_mut().expect("a state machine is open")
     }
 
+    /// Turns on the graph's "show every wire" (the eye button) of the open
+    /// state machine, if one is open.
+    pub fn show_all_wires(&mut self) {
+        if let Some(doc) = self.machine.doc.as_mut() {
+            doc.view.show_all_wires = true;
+        }
+    }
+
     /// Picks New keys in the open clip's toolbar.
     pub fn set_new_keys(&mut self, choice: NewKeys) {
         self.clip.new_keys = choice;

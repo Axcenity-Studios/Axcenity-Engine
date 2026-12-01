@@ -10,17 +10,17 @@ Worlds are built from **parts**: blocks, balls, cylinders and wedges you can siz
 
 ## Insert a part
 
-On the **Home** tab, the **Parts** group inserts a **Block**, **Sphere**, **Cylinder**, **Wedge**, **Corner Wedge** (a slope rising to one corner, for roof corners) or **Capsule** (a cylinder with round ends). The new part goes in front of the camera, resting on whatever the middle of the view looks at (a part, the baseplate or terrain); looking at the sky, it goes a short way ahead. If that spot is taken it's lifted until it's clear, so inserting several in a row piles them up instead of overlapping. It goes inside the selected Model or Folder (or the Workspace) and becomes the selection. New parts are named `Part`, unanchored and plastic, and are drawn with a grid texture while you edit so their size is easy to read (choose a material to replace it).
+On the **Create** tab, the **Parts** group inserts a **Block**, **Sphere**, **Cylinder**, **Wedge**, **Corner Wedge** (a slope rising to one corner, for roof corners) or **Capsule** (a cylinder with round ends). The new part goes in front of the camera, resting on whatever the middle of the view looks at (a part, the ground plate or terrain); looking at the sky, it goes a short way ahead. If that spot is taken it's lifted until it's clear, so inserting several in a row piles them up instead of overlapping. It goes inside the selected Model or Folder (or the Workspace) and becomes the selection. New parts are named `Part`, unanchored and plastic, and are drawn with a grid texture while you edit so their size is easy to read (choose a material to replace it).
 
 The Explorer's right-click **Insert** menu has every kind of object, grouped: parts, Model, Folder and Attachment, then lighting, effects, audio, gameplay, UI, values, scripts and events.
 
 ## Select
 
-Click a part in the Scene or a row in the Explorer. **Ctrl**-click adds or removes one; **Shift**-click in the Explorer selects a range. Selected parts get a blue box. Click empty space to clear the selection. A part with **Locked** on is clicked through, so a baseplate never gets in the way; unlock it from its right-click menu in the Explorer.
+Click a part in the Scene or a row in the Explorer. **Ctrl**-click adds or removes one; **Shift**-click in the Explorer selects a range. Selected parts get a blue box. Click empty space to clear the selection. A part with **Locked** on is clicked through, so a ground plate never gets in the way; unlock it from its right-click menu in the Explorer.
 
 ## Move, resize and rotate
 
-![Diagram of Axcenity's 3D coordinate system (+X right, +Y up, +Z depth in studs), the five transform tools with keyboard shortcuts 1 through 5, and precision snapping modes.](../images/building-transforms.png)
+![Diagram of Axcenity's 3D coordinate system (+X right, +Y up, +Z depth in units), the five transform tools with keyboard shortcuts 1 through 5, and precision snapping modes.](../images/building-transforms.png)
 
 | Key | Tool | Handles |
 |---|---|---|
@@ -30,13 +30,13 @@ Click a part in the Scene or a row in the Explorer. **Ctrl**-click adds or remov
 | **4** | Rotate | a ring per axis; **Shift** while dragging turns slowly |
 | **5** | Transform | all three at once, with boxes to type Position, Rotation and Size |
 
-Each tool has an options panel at the top left of the Scene: Move and Rotate can use the world's axes, each part's own, or the last selected part's; Resize can move one face or both. You can also drag a part by its body: it slides over whatever is under the mouse and rests on it, so you can stack parts or push them against a wall. While a part moves, a guide line and the distance in studs show how far it has come.
+Each tool has an options panel at the top left of the Scene: Move and Rotate can use the world's axes, each part's own, or the last selected part's; Resize can move one face or both. You can also drag a part by its body: it slides over whatever is under the mouse and rests on it, so you can stack parts or push them against a wall. While a part moves, a guide line and the distance in units show how far it has come.
 
 ## Snapping
 
-The **Snapping** group on the Home tab:
+The **Snapping** group on the Create tab:
 
-- **Move** and **Rotate** steps (1 stud and 15° to start), each with its own checkbox.
+- **Move** and **Rotate** steps (1 unit and 15° to start), each with its own checkbox.
 - **Surfaces** (on to start): a moving part lands flush against faces near it.
 - **Snap Points** (on to start): corners, edge middles and face middles click together.
 - **Collisions** (off to start): moving parts stop at solid parts instead of going into them.
@@ -49,7 +49,7 @@ The **Snapping** group on the Home tab:
 
 ## The building tools
 
-The **Model** tab's **Build** group works on every selected part at once:
+The **Shape** tab's **Build** group works on every selected part at once:
 
 | Key | Tool | Does |
 |---|---|---|

@@ -4,7 +4,7 @@
 //!
 //! While one runs, X, Y or Z locks it to that world axis, the same key
 //! again to the selection's own (Local) axis, and a third time frees it.
-//! Typing a number moves that many studs, turns that many degrees or
+//! Typing a number moves that many units, turns that many degrees or
 //! scales by that much. Snapping uses the toolbar's steps (Phase 8b):
 //! moves in move steps, turns in rotate steps, and scales in tenths.
 //! Holding Ctrl turns snapping the other way.
@@ -223,15 +223,15 @@ impl Modal {
             return Vec3::ZERO;
         }
         match direction {
-            Some(direction) => direction * snap.studs(offset.dot(direction)),
+            Some(direction) => direction * snap.units(offset.dot(direction)),
             None => {
                 // Snapped along the selection's own axes.
                 let local = self.frame.inverse() * offset;
                 self.frame
                     * Vec3::new(
-                        snap.studs(local.x),
-                        snap.studs(local.y),
-                        snap.studs(local.z),
+                        snap.units(local.x),
+                        snap.units(local.y),
+                        snap.units(local.z),
                     )
             }
         }

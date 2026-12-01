@@ -18,12 +18,12 @@ use glam::{Quat, Vec2, Vec3};
 use crate::rotation_from_orientation;
 use crate::terrain_scatter::fnv;
 
-/// Studs above the ground a part has to be entirely to let plants grow
+/// Units above the ground a part has to be entirely to let plants grow
 /// under it: a part whose bottom is lower than this over a spot keeps
 /// plants off it.
 pub const CLEARANCE: f32 = 12.0;
 
-/// Studs below the ground the column starts, so a floor laid flush with
+/// Units below the ground the column starts, so a floor laid flush with
 /// the ground (its top level with it, give or take rounding in the saved
 /// heights) still keeps plants off.
 pub const BELOW: f32 = 1.0;
@@ -86,9 +86,9 @@ impl Obstacle {
         })
     }
 
-    /// Whether the column from [`BELOW`] studs under `ground` to
-    /// [`CLEARANCE`] studs above it at world `at` (X, Z) passes through the
-    /// box grown by `margin` studs across (not up or down).
+    /// Whether the column from [`BELOW`] units under `ground` to
+    /// [`CLEARANCE`] units above it at world `at` (X, Z) passes through the
+    /// box grown by `margin` units across (not up or down).
     pub fn blocks(&self, at: Vec2, ground: f32, margin: f32) -> bool {
         if at.x < self.min.x - margin
             || at.y < self.min.y - margin

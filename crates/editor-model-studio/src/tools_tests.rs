@@ -200,7 +200,7 @@ fn an_extrude_follows_the_mouse_along_the_normal() {
         tools::Value::Distance,
         at,
     );
-    // Up the screen to where a point a stud and a half higher shows.
+    // Up the screen to where a point a unit and a half higher shows.
     let to = screen.point(Vec3::Y * 2.5).unwrap();
     studio.handle_tools(&event(to, true));
     let doc = studio.doc.as_ref().unwrap();
@@ -302,7 +302,7 @@ fn proportional_editing_moves_what_is_near_part_of_the_way() {
         mesh.position(v).y
     };
     assert!((height(0.0, 0.0) - 1.0).abs() < 1e-5);
-    // Half a stud out, linear falloff over one: half the way.
+    // Half a unit out, linear falloff over one: half the way.
     assert!((height(0.5, 0.0) - 0.5).abs() < 1e-5);
     assert!(height(1.0, 0.0).abs() < 1e-6, "the radius's edge stays");
     assert_eq!(studio.doc.as_ref().unwrap().undo.len(), 1);

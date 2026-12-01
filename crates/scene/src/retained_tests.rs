@@ -1036,7 +1036,7 @@ fn a_still_part_joins_its_group_and_leaves_it_when_it_changes() {
     let list = frame(&world, &mut cache);
     assert!(list.items.is_empty(), "all grouped after two still frames");
     assert_eq!(cache.draw_cache.grouped(), 50);
-    // 500 studs of parts in squares of 32.
+    // 500 units of parts in squares of 32.
     assert_eq!(list.chunks.len(), 16);
     let before = list
         .chunks

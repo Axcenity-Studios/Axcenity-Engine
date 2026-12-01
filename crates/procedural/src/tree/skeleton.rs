@@ -19,11 +19,11 @@ pub struct Stem {
     /// first point is on its parent's center line, so its base is buried in
     /// the parent and no gap shows where they meet.
     pub points: Vec<Vec3>,
-    /// Its radius at each point, in studs.
+    /// Its radius at each point, in units.
     pub radii: Vec<f32>,
-    /// Studs along the center line from its base to each point.
+    /// Units along the center line from its base to each point.
     pub along: Vec<f32>,
-    /// Studs along its parent's center line from the trunk's base to where
+    /// Units along its parent's center line from the trunk's base to where
     /// it grows, so the bark's texture runs on from the parent's.
     pub v_start: f32,
     /// Snapped off: its tip is splinters rather than a point.
@@ -35,7 +35,7 @@ pub struct Stem {
 }
 
 impl Stem {
-    /// Its whole length in studs.
+    /// Its whole length in units.
     pub fn length(&self) -> f32 {
         self.along.last().copied().unwrap_or(0.0)
     }
@@ -115,8 +115,8 @@ pub fn grow(recipe: &TreeRecipe, variant: u32) -> Skeleton {
     Skeleton { stems, base_end }
 }
 
-/// How many segments a limb `length` studs long is cut into: at least 3,
-/// unless that would make them shorter than `least` studs (a short, thick
+/// How many segments a limb `length` units long is cut into: at least 3,
+/// unless that would make them shorter than `least` units (a short, thick
 /// stub's rings would overlap), then 2.
 fn segments(length: f32, segment_length: f32, least: f32) -> usize {
     if length / 3.0 < least {
@@ -153,7 +153,7 @@ fn trunk(recipe: &TreeRecipe, seed: u64) -> (Stem, usize) {
             )
     };
     let sink = trunk.sink.max(0.0);
-    // The base, finely: rings every `base_ring_spacing` studs up to its
+    // The base, finely: rings every `base_ring_spacing` units up to its
     // top (never more than half the trunk), then the rest as any limb.
     let base_top = recipe.mesh.base_height.min(length * 0.5);
     let mut heights = Vec::new();

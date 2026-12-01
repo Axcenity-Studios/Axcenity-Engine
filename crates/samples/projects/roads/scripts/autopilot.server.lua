@@ -30,4 +30,4 @@ RunService.Heartbeat:Connect(function()
 	seat.Throttle = 0.6
 end)
 
-print(string.format("The road is %.0f studs long", road.Length))
+print(string.format("The road is %.0f units long", road.Length))

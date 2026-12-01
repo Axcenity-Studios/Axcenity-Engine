@@ -17,7 +17,7 @@ use crate::SourceError;
 pub const USER_AGENT: &str = concat!(
     "AxcenityEngine/",
     env!("CARGO_PKG_VERSION"),
-    " (Axcenity Toolbox)"
+    " (Axcenity Depot)"
 );
 
 /// Fetches an address into a writer, refusing more than a limit.
@@ -68,7 +68,7 @@ impl Http for Client {
             .get(url)
             .header("User-Agent", USER_AGENT)
             .call()
-            .inspect_err(|err| log::warn!("Toolbox request failed: GET {url}: {err}"))?;
+            .inspect_err(|err| log::warn!("Depot request failed: GET {url}: {err}"))?;
         let mut reader = response.body_mut().as_reader();
         copy_limited(&mut reader, out, limit)
     }

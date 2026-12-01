@@ -78,7 +78,7 @@ impl LuaRandom {
         min.wrapping_add(self.next_below(span + 1) as i64)
     }
 
-    /// A direction one stud long, every direction equally likely: a point
+    /// A direction one unit long, every direction equally likely: a point
     /// in the cube that's inside the ball, stretched to its edge.
     pub fn next_unit_vector(&mut self) -> [f64; 3] {
         loop {

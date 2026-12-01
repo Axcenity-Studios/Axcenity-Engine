@@ -20,7 +20,7 @@ It also has every member of [Instance](Instance.md).
 Attachment.Position: Vector3
 ```
 
-Where it is, in studs from the middle of its part, along the part's own axes.
+Where it is, in units from the middle of its part, along the part's own axes.
 
 #### Orientation
 

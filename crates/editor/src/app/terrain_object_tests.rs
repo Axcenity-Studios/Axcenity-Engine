@@ -8,8 +8,8 @@ use axcenity_core::{ClassName, TerrainData, Value, Vector3};
 use super::solid::SolidAction;
 use super::*;
 
-/// An editor with a 256-stud Terrain round the origin sloping up along X
-/// (a stud every 4), and a Model of a floor and a roof floating over it.
+/// An editor with a 256-unit Terrain round the origin sloping up along X
+/// (a unit every 4), and a Model of a floor and a roof floating over it.
 fn house() -> (EditorApp, InstanceId, InstanceId, [InstanceId; 2]) {
     let mut app = EditorApp::new(None);
     let workspace = app.world.workspace();
@@ -73,7 +73,7 @@ fn conform_sets_a_floating_model_on_the_ground_as_one_step() {
     assert!(SolidAction::ConformToTerrain.usable(&app.world, &app.solid_parts()));
     app.solid_action(SolidAction::ConformToTerrain);
     assert_eq!(app.history.undo_label(), Some("Conform to Terrain"));
-    // The ground under its middle (X = 10) is 22.5 studs up: the floor's
+    // The ground under its middle (X = 10) is 22.5 units up: the floor's
     // bottom is there and the roof kept its place above it.
     assert!(
         (y(&app, floor) - 1.0 - 22.5).abs() < 0.01,
@@ -98,7 +98,7 @@ fn blend_levels_the_ground_under_a_model_to_its_bottom_as_one_step() {
             .unwrap()
     };
     let bottom = y(&app, floor) - 1.0;
-    // Level under the whole floor, though the slope rose 3 studs across it.
+    // Level under the whole floor, though the slope rose 3 units across it.
     for x in [4.0, 10.0, 16.0] {
         assert!(
             (ground(&app, x) - bottom).abs() < 0.05,

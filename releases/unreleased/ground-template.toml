@@ -1,0 +1,5 @@
+category = "improvement"
+subsystem = "editor"
+title = "New projects build on a Ground, and the blank template is called Ground"
+details = "The Baseplate template is now the Ground template, and the grey 40 × 40 part a new project or level starts with is called Ground. The measuring grid lies on a part called Ground, or on one called Baseplate in projects made before, so nothing changes in existing projects."
+features = ["editor.building-tools"]
