@@ -20,14 +20,14 @@ sample: animation, character
 <h2>Where rigged characters come from</h2>
 <ul>
   <li><strong>Character Studio</strong> makes a fully rigged, dressed human with no modelling at all. See <a href="character-studio.html">Character Studio</a>.</li>
-  <li><strong>Import</strong> a rigged <code>.fbx</code> from Blender, Mixamo or another tool (<strong>File ▸ Import…</strong>). The importer reads the skeleton, the weights and any animation takes.</li>
+  <li><strong>Import</strong> a rigged <code>.fbx</code> from Blender or another tool (<strong>File ▸ Import…</strong>). The importer reads the skeleton, the weights and any animation takes.</li>
   <li><strong>Rig it yourself</strong> in Model Studio, below.</li>
 </ul>
 
 <h2>Rigging a model in Model Studio</h2>
 <p>Open your model in the <strong>Model Studio</strong> tab and pick <strong>Rig</strong> on the toolbar's mode switch. Rig has three steps beside it: <strong>Bones</strong>, <strong>Weights</strong> and <strong>Pose</strong>. A step that can't start yet says why (Weights and Pose need bones first). <kbd>Tab</kbd> goes back to Object mode.</p>
 
-[[shot rigging-and-ik/bones | Model Studio in Rig mode, Bones step, showing a humanoid body with its skeleton's joints drawn over it as small circles, the turn gizmo's coloured rings on the picked left arm bone, and the bone tree (mixamorig:Hips, Spine, Neck, Head...) in the side panel under Add Humanoid, Add Bone and Extrude. | Rig ▸ Bones: the skeleton drawn over the model. The side panel lists the bone tree.]]
+[[shot rigging-and-ik/bones | Model Studio in Rig mode, Bones step, showing a humanoid body with its skeleton's joints drawn over it as small circles, the turn gizmo's coloured rings on the picked left arm bone, and the bone tree (Root, Hips, Spine, Chest...) in the side panel under Add Humanoid, Add Bone and Extrude. | Rig ▸ Bones: the skeleton drawn over the model. The side panel lists the bone tree.]]
 
 [[video rigging-and-ik/model-studio | Model Studio: picking Rig, pressing Add Humanoid, Automatic Weights, then the Weights and Pose steps. | Rigging a model: bones, automatic weights, then painting and posing.]]
 
@@ -35,7 +35,7 @@ sample: animation, character
   <li><strong>Bones.</strong> For a person, press <strong>Add Humanoid</strong>: a ready-made 25-bone skeleton is fitted to your model's box, with standard names so standard animations play on it unchanged. For anything else (a tail, a crane, a door with hinges), press <strong>Add Bone</strong> at the 3D cursor and <kbd>E</kbd> to extrude a child bone from the active one's tip. <kbd>G</kbd> moves a bone's head, tail or the whole bone.
     [[step rigging-and-ik/steps/add-humanoid | Rig on the mode switch and Add Humanoid in the side panel, circled and numbered.]]
   
-    [[step rigging-and-ik/steps/bones | The Bones step and the new mixamorig:Hips bone, circled and numbered.]]
+    [[step rigging-and-ik/steps/bones | The Bones step and the new Hips bone, circled and numbered.]]
   </li>
   <li><strong>Weights.</strong> In the same panel, under <strong>Skin</strong>, press <strong>Automatic Weights</strong>. Each bone pulls the skin nearest to it, spreading smoothly at the joints. Then switch to <strong>Weights</strong> to paint corrections: pick a bone, then brush with <strong>Add</strong>, <strong>Subtract</strong>, <strong>Smooth</strong> or <strong>Blur</strong> (<kbd>[</kbd> and <kbd>]</kbd> change the brush size). <strong>Auto normalize</strong> keeps every point's weights adding up to 100%.
     [[step rigging-and-ik/steps/automatic-weights | Automatic Weights circled under Skin.]]
@@ -88,7 +88,7 @@ sample: animation, character
 </aside>
 
 <h2>Retargeting: one animation, many characters</h2>
-<p>An animation stores turns <em>by bone name</em>. If your character's bones are named differently (<code>mixamorig:LeftArm</code> versus <code>upperarm_l</code>), or its proportions differ, the clip won't fit as is. Retargeting fixes that by going through <strong>humanoid roles</strong>: every humanoid skeleton has a "left upper arm", whatever it calls it.</p>
+<p>An animation stores turns <em>by bone name</em>. If your character's bones are named differently (<code>LeftUpperArm</code> versus <code>upperarm_l</code>), or its proportions differ, the clip won't fit as is. Retargeting fixes that by going through <strong>humanoid roles</strong>: every humanoid skeleton has a "left upper arm", whatever it calls it.</p>
 [[video rigging-and-ik/retarget | Opening the Idle clip of the default character by double-clicking its state, then opening Retargeting and its profile settings. | Opening a clip and its Retargeting section.]]
 
 <ol class="guide-steps">

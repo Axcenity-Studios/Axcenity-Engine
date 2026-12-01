@@ -226,7 +226,7 @@ impl Track {
 /// One timeline of animation from a file (an FBX animation stack).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Take {
-    /// Its name in the file, such as `Take 001` or `mixamo.com`.
+    /// Its name in the file, such as `Take 001` or `Walk`.
     pub name: String,
     /// Seconds from its first frame to its last.
     pub duration: f32,

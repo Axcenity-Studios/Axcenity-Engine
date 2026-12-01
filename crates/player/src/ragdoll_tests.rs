@@ -1,4 +1,4 @@
-//! Phase 41: ragdolls built from a Mixamo character, collapsing, knocked
+//! Phase 41: ragdolls built from the default humanoid, collapsing, knocked
 //! over and blending back to the animation.
 
 use std::path::Path;
@@ -54,7 +54,7 @@ fn make(
     id
 }
 
-/// A floor, and character's Mixamo character standing on it
+/// A floor, and the default humanoid standing on it
 /// (anchored) with a Ragdoll built in it. Returns the world, the
 /// example's assets, the MeshPart and the Ragdoll.
 fn dummy() -> (World, Assets, InstanceId, InstanceId) {
@@ -80,11 +80,11 @@ fn dummy() -> (World, Assets, InstanceId, InstanceId) {
         vec![
             (
                 "MeshId",
-                Value::String("assets/models/Walking/Walking.fbx".into()),
+                Value::String("assets/models/Humanoid/Humanoid.glb".into()),
             ),
             (
                 "Size",
-                Value::Vector3(Vector3::new(3.8939824, 3.784847, 0.7229666)),
+                Value::Vector3(Vector3::new(2.8823, 3.784847, 0.6858)),
             ),
             (
                 "Position",
@@ -200,17 +200,17 @@ fn build_makes_a_capsule_per_main_bone_and_a_limited_ball_socket_per_joint() {
     assert_eq!(
         parts,
         [
-            "mixamorig:Hips",
-            "mixamorig:Spine2",
-            "mixamorig:Head",
-            "mixamorig:LeftArm",
-            "mixamorig:LeftForeArm",
-            "mixamorig:RightArm",
-            "mixamorig:RightForeArm",
-            "mixamorig:LeftUpLeg",
-            "mixamorig:LeftLeg",
-            "mixamorig:RightUpLeg",
-            "mixamorig:RightLeg",
+            "Hips",
+            "UpperChest",
+            "Head",
+            "LeftUpperArm",
+            "LeftLowerArm",
+            "RightUpperArm",
+            "RightLowerArm",
+            "LeftUpperLeg",
+            "LeftLowerLeg",
+            "RightUpperLeg",
+            "RightLowerLeg",
         ]
     );
     let mut joints = Vec::new();
@@ -472,8 +472,9 @@ fn an_impulse_on_the_head_knocks_the_dummy_backward_and_it_blends_back_to_idle()
     let mut game = Game::start();
     let (dummy, ragdoll) = the_dummy(&game.world);
     let head = ragdoll::body_of(&game.world, ragdoll, "Head").unwrap();
-    // It faces its LookVector: -Z turned by its Orientation.
-    let ahead = rotation(&game.world, dummy) * Vec3::NEG_Z;
+    // It faces away from its LookVector: the default humanoid's front is
+    // its file's +Z, turned by its Orientation.
+    let ahead = rotation(&game.world, dummy) * Vec3::Z;
 
     // Standing idle, the bodies follow the animation.
     game.frames(110);

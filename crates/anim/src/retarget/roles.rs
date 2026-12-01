@@ -551,7 +551,7 @@ impl HumanoidMap {
 }
 
 /// A bone name's kind and side (`None` for the middle of the body), if
-/// it's a humanoid bone's name. Namespaces (`mixamorig:`), common prefixes
+/// it's a humanoid bone's name. Namespaces (`rig:`), common prefixes
 /// (`DEF-`, `Bip01`) and side markers (`Left`, `_l`, `.L`, ` L `, DAZ's
 /// `lHand`) are taken off first; end bones, twist bones and metacarpals
 /// aren't humanoid bones.
@@ -575,10 +575,10 @@ fn classify(name: &str) -> Option<(Kind, Option<Side>)> {
     None
 }
 
-/// A bone's name lower-cased, its side and rig prefixes (`mixamorig:`,
-/// `DEF-`, `CC_Base_` …) taken off and its words run together, and the
-/// side it named: `mixamorig:LeftEye`, `eye.L` and `CC_Base_L_Eye` are all
-/// `("eye", Some(Side::Left))`.
+/// A bone's name lower-cased, its side and rig prefixes (`rig:`, `DEF-`,
+/// `CC_Base_` …, and a first word ending in `rig`) taken off and its words
+/// run together, and the side it named: `rig:LeftEye`, `myrig_LeftEye`,
+/// `eye.L` and `CC_Base_L_Eye` are all `("eye", Some(Side::Left))`.
 pub(crate) fn name_key(name: &str) -> (String, Option<Side>) {
     let lower = name.to_ascii_lowercase();
     let lower = lower.rsplit([':', '|']).next().unwrap_or(&lower);
@@ -591,8 +591,10 @@ pub(crate) fn name_key(name: &str) -> (String, Option<Side>) {
         match word {
             "l" | "left" => side = Some(Side::Left),
             "r" | "right" => side = Some(Side::Right),
-            "def" | "org" | "mch" | "bip01" | "bip001" | "bip" | "j" | "mixamorig" | "armature"
-            | "rig" | "cc" | "base" | "jnt" | "bn" | "b" => {}
+            "def" | "org" | "mch" | "bip01" | "bip001" | "bip" | "j" | "armature" | "rig"
+            | "cc" | "base" | "jnt" | "bn" | "b" => {}
+            // A rig's own prefix that lost its namespace colon (`myrig_Hips`).
+            _ if words.is_empty() && word.len() > 3 && word.ends_with("rig") => {}
             _ => words.push(word.to_owned()),
         }
     }
@@ -633,7 +635,7 @@ fn kind_of(key: &str) -> Option<Kind> {
 }
 
 /// A finger bone's digit and segment, from the names tools give them:
-/// Mixamo's `HandIndex1`, Unreal's `index_01`, Blender's `f_index.01` and
+/// `HandIndex1`, Unreal's `index_01`, Blender's `f_index.01` and
 /// `thumb.01`, Unity's `IndexProximal`, DAZ's `Index1` and `Mid1`, 3ds
 /// Max Biped's `Finger1` (index), `Finger12` (its third bone). Numbers
 /// past three (end bones) and metacarpals aren't finger bones.

@@ -56,7 +56,7 @@ Graphics aim for a modern, realistic look (physically based materials, shadows, 
 
 ### Animating characters
 
-70. As a creator, I want to import FBX characters with their skeleton and animation clips, and see what the file holds (model, skeleton, clips), so that animated assets from Blender, Mixamo-style rigs or asset stores just work.
+70. As a creator, I want to import FBX characters with their skeleton and animation clips, and see what the file holds (model, skeleton, clips), so that animated assets from Blender, other tools' rigs or asset stores just work.
 71. As a creator, I want to split one long take into several named clips by frame range, while importing or later, so that a file with every move on one timeline becomes a usable set of clips.
 72. As a creator, I want an Animation Library where I can preview, organise and store clips and set each one's playback speed, looping, root motion and animation events, so that clips behave right before I use them.
 73. As a creator, I want an animation state machine with a default (idle) state and transitions between states, so that my character switches between idle, walk, jump and attack as the game changes.

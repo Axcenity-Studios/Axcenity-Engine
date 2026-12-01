@@ -65,14 +65,9 @@ pub struct AnimationImport {
 }
 
 /// Take names exporters give a file's only take, which say nothing about it.
-const GENERIC_TAKES: [&str; 6] = [
-    "mixamo.com",
-    "take 001",
-    "take001",
-    "scene",
-    "default take",
-    "animation",
-];
+/// A take named like a web address (a download site's own name) says
+/// nothing either ([`is_address`]).
+const GENERIC_TAKES: [&str; 5] = ["take 001", "take001", "scene", "default take", "animation"];
 
 impl AnimationImport {
     /// The import for a file with `rig` (if its model has one) and `takes`,
@@ -425,15 +420,29 @@ impl AnimationImport {
 
 /// The name for a clip of the whole take `take`: its name after any
 /// `Armature|` prefix (Blender's), or `model_name` when the file's only take
-/// has a name that says nothing ("Take 001", "mixamo.com").
+/// has a name that says nothing ("Take 001", "example.com").
 fn clip_name_for(take: &str, model_name: &str, takes: usize) -> String {
     let short = take.rsplit('|').next().unwrap_or(take).trim();
-    let generic = GENERIC_TAKES.contains(&short.to_lowercase().as_str());
+    let generic = GENERIC_TAKES.contains(&short.to_lowercase().as_str()) || is_address(short);
     if generic && takes == 1 {
         files::file_safe(model_name)
     } else {
         files::file_safe(short)
     }
+}
+
+/// Whether a take's name is a web address (`site.com`, `www.site.co.uk`):
+/// words of letters, digits and hyphens joined by dots, ending in two to
+/// six letters, as some download sites name the take of every file.
+fn is_address(name: &str) -> bool {
+    let words: Vec<&str> = name.split('.').collect();
+    let last = words.last().copied().unwrap_or_default();
+    words.len() > 1
+        && words.iter().all(|word| {
+            !word.is_empty() && word.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+        })
+        && (2..=6).contains(&last.len())
+        && last.chars().all(|c| c.is_ascii_lowercase())
 }
 
 /// Writes `clips` into `assets/animations/<model>/` in `project` (each
@@ -515,8 +524,11 @@ mod tests {
         let names: Vec<&str> = import.clips.iter().map(|c| c.name.as_str()).collect();
         assert_eq!(names, ["Walk", "Run"]);
         assert_eq!((import.clips[1].start, import.clips[1].end), (0, 60));
-        let only = AnimationImport::new(None, &[take("mixamo.com", 1.0)], "Hero Run").unwrap();
+        let only = AnimationImport::new(None, &[take("example.com", 1.0)], "Hero Run").unwrap();
         assert_eq!(only.clips[0].name, "Hero Run");
+        let only = AnimationImport::new(None, &[take("Take 001", 1.0)], "Hero Run").unwrap();
+        assert_eq!(only.clips[0].name, "Hero Run");
+        assert!(!is_address("Walk.001") && !is_address("Run Fast.L"));
         assert!(AnimationImport::new(None, &[], "x").is_none());
     }
 

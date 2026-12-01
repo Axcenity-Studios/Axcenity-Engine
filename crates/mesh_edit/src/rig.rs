@@ -5,9 +5,9 @@
 //!   each [`ArmBone`] is a head, a frame (its Y axis runs from the head to
 //!   the tail; turning it round Y is its roll) and a length, all in the
 //!   file's space. Saving turns it into an `assets` [`Rig`] under one root
-//!   bone, `Armature`, that holds the armature's origin and unit, so a
-//!   template copied from Mixamo keeps Mixamo's own bone offsets (in
-//!   centimetres) and its clips play on it unchanged.
+//!   bone, `Armature`, that holds the armature's origin and unit, so the
+//!   Humanoid template keeps the default humanoid's own bone offsets (in
+//!   metres) and the starter animations play on it unchanged.
 //! - A [`Skin`] is an object's weights: per vertex, any number of bones
 //!   and how much each moves it. What's drawn and saved is each vertex's 4
 //!   strongest, adding up to 1 ([`Skin::influences`]), so the Studio's
@@ -51,7 +51,7 @@ pub struct ArmBone {
     pub rotation: Quat,
     pub length: f32,
     /// Whether automatic weights and weights by distance give it any.
-    /// Tips (`HeadTop_End`) and helpers don't deform.
+    /// Tips (`HeadTop`) and helpers don't deform.
     pub deform: bool,
 }
 
@@ -131,7 +131,7 @@ pub struct Armature {
     #[serde(with = "arrays::vec3")]
     pub origin: Vec3,
     /// The root's scale: the saved bones' offsets are their distances in
-    /// the file over this (0.01 × the fit for Mixamo's centimetres).
+    /// the file over this (the fit for a template in metres).
     pub unit: f32,
 }
 
@@ -425,7 +425,7 @@ impl Armature {
     /// The armature of a loaded skeleton (whose bones are in the file's
     /// space; `fit` is undone), and each rig bone's armature bone (`None`
     /// for the root). A top bone that no vertex is weighted to and that
-    /// only holds the others (Mixamo's, or a saved `Armature`) becomes
+    /// only holds the others (a `Root` or `Armature`, as many tools export) becomes
     /// the root: its place and scale are the origin and unit.
     pub fn from_rig(rig: &Rig) -> (Armature, Vec<Option<usize>>) {
         let jointed: Vec<bool> = (0..rig.bones.len())

@@ -239,15 +239,15 @@ fn files_and_bytes(folder: &Path) -> std::collections::BTreeMap<String, Vec<u8>>
 }
 
 #[test]
-fn undoing_an_animated_fbx_import_removes_only_its_files_and_redo_brings_them_back() {
+fn undoing_an_animated_model_import_removes_only_its_files_and_redo_brings_them_back() {
     // The events sample already has a Walking model, clip and state
     // machine, so the import's copies are Walking2.
     let folder = copy_of_example("events", "undo-import");
     let mut app = EditorApp::new(Some(&folder));
     let before = files_and_bytes(&folder);
-    assert!(before.contains_key("assets/models/Walking/Walking.fbx"));
+    assert!(before.contains_key("assets/models/Walking/Walking.glb"));
     app.import_model(
-        &super::super::tests::example("events").join("assets/models/Walking/Walking.fbx"),
+        &super::super::tests::example("events").join("assets/models/Walking/Walking.glb"),
     );
     let dialog = app.importing.take().expect("an animated file asks first");
     app.import_chosen(&dialog);
@@ -260,10 +260,9 @@ fn undoing_an_animated_fbx_import_removes_only_its_files_and_redo_brings_them_ba
         .collect();
     let has = |test: &dyn Fn(&str) -> bool| made.iter().any(|path| test(path));
     assert!(
-        has(&|p| p == "assets/models/Walking2/Walking2.fbx"),
+        has(&|p| p == "assets/models/Walking2/Walking2.glb"),
         "{made:?}"
     );
-    assert!(has(&|p| p.starts_with("assets/models/Walking2/textures/")));
     assert!(has(
         &|p| p.starts_with("assets/animations/Walking2/") && p.ends_with(".anim.json")
     ));
@@ -291,7 +290,7 @@ fn undoing_an_animated_fbx_import_removes_only_its_files_and_redo_brings_them_ba
             .mesh_id
             .map(|id| app.assets.asset_path(&id).unwrap())
             .as_deref(),
-        Some("assets/models/Walking2/Walking2.fbx")
+        Some("assets/models/Walking2/Walking2.glb")
     );
     assert!(folder.join(&subject.state_machine).is_file());
     for animation in &subject.animations {

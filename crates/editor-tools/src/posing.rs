@@ -22,6 +22,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use axcenity_anim::ik;
+use axcenity_anim::{HumanBone, HumanoidMap};
 use axcenity_assets::{BoneTransform, Rig};
 use axcenity_core::{InstanceId, World};
 use axcenity_render::glam::{Mat4, Quat, Vec3};
@@ -295,8 +296,8 @@ impl<'a> Skeleton<'a> {
             .is_some_and(|bone| !bone.name.is_empty())
     }
 
-    /// Whether `bone` is a root: no named bone is above it. A root can be
-    /// moved as well as turned.
+    /// Whether `bone` is a root: no named bone is above it, or it is a
+    /// humanoid's hips. A root can be moved as well as turned.
     pub fn is_root(&self, bone: usize) -> bool {
         is_root(self.rig, bone)
     }
@@ -422,8 +423,13 @@ impl<'a> Skeleton<'a> {
     }
 }
 
-/// Whether no named bone is above `bone` in `rig`.
+/// Whether `bone` is a root of `rig`: no named bone is above it, or it is a
+/// humanoid's hips (a skeleton may hold its hips under named top bones, such
+/// as the default humanoid's `Root`, and the hips still move the body).
 fn is_root(rig: &Rig, bone: usize) -> bool {
+    if HumanoidMap::detect(&rig.bones).get(HumanBone::Hips) == Some(bone) {
+        return true;
+    }
     let mut at = rig.bones.get(bone).and_then(|b| b.parent);
     while let Some(parent) = at {
         if !rig.bones[parent].name.is_empty() {

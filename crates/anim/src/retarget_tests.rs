@@ -88,10 +88,10 @@ fn skeleton(names: &[String], world: &[(Vec3, Quat)]) -> Vec<Bone> {
         .collect()
 }
 
-fn mixamo() -> Vec<Bone> {
+fn namespaced() -> Vec<Bone> {
     let names: Vec<String> = BODY
         .iter()
-        .map(|(name, ..)| format!("mixamorig:{name}"))
+        .map(|(name, ..)| format!("myrig:{name}"))
         .collect();
     let world: Vec<(Vec3, Quat)> = BODY
         .iter()
@@ -119,10 +119,10 @@ pub(crate) fn unreal(world_turn: Quat) -> Rig {
     }
 }
 
-/// A take on [`mixamo`]'s skeleton: the left forearm turns 1.2 radians
+/// A take on [`namespaced`]'s skeleton: the left forearm turns 1.2 radians
 /// about Y (its own axes are the world's) and the hips go 0.5 forward.
 fn walk() -> Take {
-    let skeleton = Arc::new(mixamo());
+    let skeleton = Arc::new(namespaced());
     let forearm = skeleton[8].rest;
     let hips = skeleton[0].rest;
     Take {
@@ -131,7 +131,7 @@ fn walk() -> Take {
         frame_rate: 30.0,
         tracks: vec![
             Track {
-                bone: "mixamorig:LeftForeArm".into(),
+                bone: "myrig:LeftForeArm".into(),
                 rotation: Keys {
                     times: vec![0.0, 1.0],
                     values: vec![forearm.rotation, Quat::from_rotation_y(1.2)],
@@ -139,7 +139,7 @@ fn walk() -> Take {
                 ..Track::default()
             },
             Track {
-                bone: "mixamorig:Hips".into(),
+                bone: "myrig:Hips".into(),
                 translation: Keys {
                     times: vec![0.0, 1.0],
                     values: vec![hips.translation, hips.translation + Vec3::Z * 0.5],
@@ -157,7 +157,7 @@ fn world_position(rig: &Rig, pose: &Pose, bone: usize) -> Vec3 {
 
 #[test]
 fn bone_names_from_common_tools_are_matched_to_roles() {
-    let map = HumanoidMap::detect(&mixamo());
+    let map = HumanoidMap::detect(&namespaced());
     assert!(map.missing().is_empty(), "{:?}", map.missing());
     assert_eq!(map.get(HumanBone::LeftLowerArm), Some(8));
     assert_eq!(map.get(HumanBone::RightToes), Some(21));
@@ -189,8 +189,8 @@ fn bone_names_from_common_tools_are_matched_to_roles() {
     }
     // End bones, metacarpals and unsided limbs play no role.
     for name in [
-        "mixamorig:LeftHandIndex4",
-        "mixamorig:HeadTop_End",
+        "myrig:LeftHandIndex4",
+        "myrig:HeadTop_End",
         "index_metacarpal_l",
         "Bip01 L Finger0Nub",
         "UpperArm",
@@ -318,16 +318,21 @@ fn finger_bone_names_from_common_tools_are_matched_to_finger_roles() {
     let (l, r) = (Side::Left, Side::Right);
     for (name, role) in [
         (
-            "mixamorig:LeftHandIndex1",
+            "myrig:LeftHandIndex1",
             Finger(l, Digit::Index, Segment::Proximal),
         ),
         (
-            "mixamorig:RightHandPinky3",
+            "myrig:RightHandPinky3",
             Finger(r, Digit::Little, Segment::Distal),
         ),
         (
-            "mixamorig:LeftHandThumb2",
+            "myrig:LeftHandThumb2",
             Finger(l, Digit::Thumb, Segment::Intermediate),
+        ),
+        // A rig prefix whose namespace colon became an underscore.
+        (
+            "myrig_RightHandIndex2",
+            Finger(r, Digit::Index, Segment::Intermediate),
         ),
         ("index_01_l", Finger(l, Digit::Index, Segment::Proximal)),
         ("middle_03_r", Finger(r, Digit::Middle, Segment::Distal)),
@@ -442,8 +447,8 @@ fn a_rig_definition_maps_bones_names_cant_and_wins_over_names() {
     assert_eq!(found, map);
     assert_eq!(path.as_deref(), Some("assets/rigs/odd.rig.json"));
     // A skeleton it doesn't fit is matched by names.
-    let (by_name, path) = HumanoidMap::for_skeleton(&mixamo(), &rigs);
-    assert_eq!(by_name, HumanoidMap::detect(&mixamo()));
+    let (by_name, path) = HumanoidMap::for_skeleton(&namespaced(), &rigs);
+    assert_eq!(by_name, HumanoidMap::detect(&namespaced()));
     assert!(path.is_none());
 
     // A definition round-trips a map.
@@ -477,7 +482,7 @@ fn a_take_retargets_onto_a_skeleton_only_its_rig_definition_maps() {
 }
 
 /// [`BODY`] plus a hand's index finger, three bones along +X from the left
-/// hand, named Mixamo's way.
+/// hand, named with a rig namespace.
 fn with_fingers(mut bones: Vec<Bone>, names: [&str; 3]) -> Vec<Bone> {
     let hand = 9;
     for (i, name) in names.into_iter().enumerate() {
@@ -496,11 +501,11 @@ fn with_fingers(mut bones: Vec<Bone>, names: [&str; 3]) -> Vec<Bone> {
 #[test]
 fn fingers_retarget_like_any_other_bone() {
     let source = with_fingers(
-        mixamo(),
+        namespaced(),
         [
-            "mixamorig:LeftHandIndex1",
-            "mixamorig:LeftHandIndex2",
-            "mixamorig:LeftHandIndex3",
+            "myrig:LeftHandIndex1",
+            "myrig:LeftHandIndex2",
+            "myrig:LeftHandIndex3",
         ],
     );
     let names: Vec<String> = UNREAL.iter().map(|name| (*name).to_owned()).collect();
@@ -523,7 +528,7 @@ fn fingers_retarget_like_any_other_bone() {
         duration: 1.0,
         frame_rate: 30.0,
         tracks: vec![Track {
-            bone: "mixamorig:LeftHandIndex1".into(),
+            bone: "myrig:LeftHandIndex1".into(),
             rotation: Keys {
                 times: vec![0.0],
                 values: vec![curl],
@@ -544,7 +549,7 @@ fn fingers_retarget_like_any_other_bone() {
 #[test]
 fn checking_a_skeleton_finds_missing_swapped_and_misplaced_roles() {
     let rigs = RigDefinitions::default();
-    let report = check_rig(&mixamo(), None, &rigs);
+    let report = check_rig(&namespaced(), None, &rigs);
     assert!(report.usable(), "{:?}", report.problems);
     let notes: Vec<&str> = report.problems.iter().map(|p| p.message.as_str()).collect();
     assert!(notes.iter().any(|n| n.contains("T-pose")), "{notes:?}");
@@ -559,14 +564,14 @@ fn checking_a_skeleton_finds_missing_swapped_and_misplaced_roles() {
     );
 
     // Missing roles are an error naming them.
-    let mut no_arm = mixamo();
+    let mut no_arm = namespaced();
     no_arm[8].name = "elbow_thing_x".into();
     let report = check_rig(&no_arm, None, &rigs);
     assert!(!report.usable());
     assert!(report.problems[0].message.contains("LeftLowerArm"));
 
     // Left and right swapped by a definition.
-    let mut swap = HumanoidMap::detect(&mixamo()).to_definition(&mixamo());
+    let mut swap = HumanoidMap::detect(&namespaced()).to_definition(&namespaced());
     for (left, right) in [
         ("LeftUpperLeg", "RightUpperLeg"),
         ("LeftLowerLeg", "RightLowerLeg"),
@@ -577,7 +582,7 @@ fn checking_a_skeleton_finds_missing_swapped_and_misplaced_roles() {
         swap.bones.insert(left.into(), b);
         swap.bones.insert(right.into(), a);
     }
-    let report = check_rig(&mixamo(), Some(&swap), &rigs);
+    let report = check_rig(&namespaced(), Some(&swap), &rigs);
     assert!(
         report
             .problems
@@ -588,12 +593,12 @@ fn checking_a_skeleton_finds_missing_swapped_and_misplaced_roles() {
     );
 
     // A hand mapped to a bone outside its arm, and one bone in two roles.
-    let mut wrong = HumanoidMap::detect(&mixamo()).to_definition(&mixamo());
+    let mut wrong = HumanoidMap::detect(&namespaced()).to_definition(&namespaced());
     wrong
         .bones
-        .insert("LeftHand".into(), "mixamorig:RightHand".into());
+        .insert("LeftHand".into(), "myrig:RightHand".into());
     wrong.bones.insert("Nonsense".into(), "x".into());
-    let report = check_rig(&mixamo(), Some(&wrong), &rigs);
+    let report = check_rig(&namespaced(), Some(&wrong), &rigs);
     let messages: Vec<&str> = report.problems.iter().map(|p| p.message.as_str()).collect();
     assert!(
         messages.iter().any(|m| m.contains("isn't below")),
@@ -638,14 +643,14 @@ fn comparing_skeletons_finds_different_rest_poses_and_proportions() {
     let a_pose = skeleton(&names, &world);
     let angle = rest_arm_angle(&a_pose, &HumanoidMap::detect(&a_pose)).unwrap();
     assert!((angle - 45.0).abs() < 0.5, "{angle}");
-    let problems = check_pair(&mixamo(), &a_pose, &rigs);
+    let problems = check_pair(&namespaced(), &a_pose, &rigs);
     let messages: Vec<&str> = problems.iter().map(|p| p.message.as_str()).collect();
     assert!(messages[0].contains("off by 45°"), "{messages:?}");
     assert!(
         messages.iter().any(|m| m.contains("1.50 times")),
         "{messages:?}"
     );
-    assert!(check_pair(&mixamo(), &mixamo(), &rigs).is_empty());
+    assert!(check_pair(&namespaced(), &namespaced(), &rigs).is_empty());
 }
 
 /// [`BODY`] named Unreal's way, resting in an A-pose (arms 45° down from
@@ -676,10 +681,10 @@ fn unreal_a_pose(size: f32) -> Rig {
     }
 }
 
-/// A take on [`mixamo`] that keys every bone where it rests, and moves the
+/// A take on [`namespaced`] that keys every bone where it rests, and moves the
 /// hips by `hips` over its second.
 fn hold(hips: Vec3) -> Take {
-    let skeleton = Arc::new(mixamo());
+    let skeleton = Arc::new(namespaced());
     let tracks = skeleton
         .iter()
         .enumerate()

@@ -5478,7 +5478,7 @@ declare extern type Ragdoll extends Instance with
 	--- The name of the Animator's state to play (with no blend of its own) when Enabled turns false, such as a getting-up clip, or empty to carry on with the state playing.
 	GetUpState: string
 	[string]: any
-	--- Pushes the body of the bone named `bone` (`"Head"` finds `mixamorig:Head`) through its center of mass: its velocity changes by `impulse` over its mass. Turn the ragdoll on in the same frame (or before) for the push to knock it.
+	--- Pushes the body of the bone named `bone` (`"Head"` finds `rig:Head`) through its center of mass: its velocity changes by `impulse` over its mass. Turn the ragdoll on in the same frame (or before) for the push to knock it.
 	function ApplyImpulse(self, bone: string, impulse: Vector3): ()
 end
 
@@ -5488,7 +5488,7 @@ declare extern type IKControl extends Instance with
 	Type: string
 	--- If false, the pose goes back to the plain animation over SmoothTime.
 	Enabled: boolean
-	--- The bone that reaches or faces the Target, by its name or path, such as `"Head"` (which finds `mixamorig:Head`).
+	--- The bone that reaches or faces the Target, by its name or path, such as `"Head"` (which finds `rig:Head`).
 	EndEffector: string
 	--- The highest bone that turns. Empty is the two bones above EndEffector for Position and Transform, or just EndEffector for LookAt and Rotation.
 	ChainRoot: string

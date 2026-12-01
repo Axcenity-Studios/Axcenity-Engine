@@ -308,24 +308,24 @@ fn eye_turn(rig: &Rig, eye: usize, posed: &axcenity_assets::Posed) -> Quat {
         .1
 }
 
-fn remy() -> (Assets, &'static str) {
+fn humanoid() -> (Assets, &'static str) {
     let assets =
         Assets::new(Path::new(env!("CARGO_MANIFEST_DIR")).join("../samples/projects/character"));
-    let mesh = "assets/models/Walking/Walking.fbx";
+    let mesh = "assets/models/Humanoid/Humanoid.glb";
     assets.model_blocking(mesh).unwrap();
     (assets, mesh)
 }
 
 #[test]
 fn face_controls_turn_a_skinned_characters_eyes() {
-    // The character example's Remy has mixamorig:LeftEye and
+    // The character example's default humanoid has LeftEye and
     // RightEye, and faces +Z.
     let assets =
         Assets::new(Path::new(env!("CARGO_MANIFEST_DIR")).join("../samples/projects/character"));
-    let mesh = "assets/models/Walking/Walking.fbx";
+    let mesh = "assets/models/Humanoid/Humanoid.glb";
     let model = assets.model_blocking(mesh).unwrap();
     let rig = model.rig.clone().unwrap();
-    let eye = rig.bone("mixamorig:LeftEye").unwrap();
+    let eye = rig.bone("LeftEye").unwrap();
     let mut world = World::new();
     let part = mesh_part(&mut world, mesh);
     let face = face_controls(&mut world, part, &[("Eye_Look_Left", 1.0)]);
@@ -502,10 +502,10 @@ fn face_controls_set_a_still_models_blend_shapes() {
 
 #[test]
 fn gaze_turns_the_eyes_toward_a_position_and_ahead_when_it_goes_behind() {
-    let (assets, mesh) = remy();
+    let (assets, mesh) = humanoid();
     let model = assets.model_blocking(mesh).unwrap();
     let rig = model.rig.clone().unwrap();
-    let eye = rig.bone("mixamorig:LeftEye").unwrap();
+    let eye = rig.bone("LeftEye").unwrap();
     let mut world = World::new();
     let part = mesh_part(&mut world, mesh);
     let face = face_controls(&mut world, part, &[("IdleMotion", 0.0)]);
@@ -518,7 +518,7 @@ fn gaze_turns_the_eyes_toward_a_position_and_ahead_when_it_goes_behind() {
     world
         .set_property(face, "GazeSmoothing", Value::Number(0.0))
         .unwrap();
-    // Far off to Remy's left (+X) and ahead (+Z), at about eye height.
+    // Far off to its left (+X) and ahead (+Z), at about eye height.
     let look_at = |world: &mut World, x: f32, z: f32| {
         world
             .set_property(
@@ -554,12 +554,12 @@ fn gaze_turns_the_eyes_toward_a_position_and_ahead_when_it_goes_behind() {
 
 #[test]
 fn expressions_overrides_and_blinks_reach_the_shapes() {
-    let (assets, mesh) = remy();
+    let (assets, mesh) = humanoid();
     let mut world = World::new();
     let part = mesh_part(&mut world, mesh);
     let face = face_controls(&mut world, part, &[("Mouth_Smile_Left", 0.25)]);
-    // Remy has no blend shapes; the profile turns no bones for a smile,
-    // so this checks what the layers make through a FaceRig directly.
+    // The profile turns no bones for a smile, so this checks what the
+    // layers make through a FaceRig directly.
     let model = assets.model_blocking(mesh).unwrap();
     let profile = crate::built_in_face_profile("axcenity").unwrap();
     let (rig, _) = FaceRig::bind(&model, "axcenity", &profile);
@@ -758,7 +758,7 @@ fn a_preview_poses_the_face_and_frames_the_head() {
 
 #[test]
 fn far_and_unseen_faces_cost_less_and_say_so() {
-    let (assets, mesh) = remy();
+    let (assets, mesh) = humanoid();
     let mut world = World::new();
     let part = mesh_part(&mut world, mesh);
     let face = face_controls(&mut world, part, &[("Eye_Look_Left", 1.0)]);
@@ -791,7 +791,7 @@ fn far_and_unseen_faces_cost_less_and_say_so() {
     }
     assert!((14..=17).contains(&evaluated), "{evaluated}");
 
-    // Out of view: the face rests, so nothing poses Remy.
+    // Out of view: the face rests, so nothing poses the character.
     animators.set_viewer(from(5.0), Some(axcenity_core::Vector3::new(0.0, 0.0, -1.0)));
     animators.update(&mut world, &assets, FRAME);
     assert_eq!(animators.face_stats().faces, [0, 0, 0, 1]);
@@ -810,7 +810,7 @@ fn far_and_unseen_faces_cost_less_and_say_so() {
 
 #[test]
 fn a_face_without_procedural_motion_doesnt_blink_or_look_about() {
-    let (assets, mesh) = remy();
+    let (assets, mesh) = humanoid();
     let mut world = World::new();
     let part = mesh_part(&mut world, mesh);
     let face = face_controls(&mut world, part, &[]);
@@ -828,7 +828,7 @@ fn a_face_without_procedural_motion_doesnt_blink_or_look_about() {
         .unwrap();
     let model = assets.model_blocking(mesh).unwrap();
     let rig = model.rig.clone().unwrap();
-    let eye = rig.bone("mixamorig:LeftEye").unwrap();
+    let eye = rig.bone("LeftEye").unwrap();
     let mut animators = Animators::new();
     animators.set_viewer(
         Some(axcenity_core::Vector3::new(3.0, 1.0, 3.0)),
