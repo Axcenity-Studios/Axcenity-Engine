@@ -57,7 +57,7 @@ pub use motion::{
     DELAY, ENTRY_BYTES, MOTION_BUDGET, Motion, MotionSender, PartState, SETTLE_TIME, Smoother,
 };
 pub use ownership::{
-    ASSEMBLY_SPEED, CharacterCheck, Owned, OwnedSender, Sender, TELEPORT_DISTANCE,
+    ASSEMBLY_SPEED, CharacterCheck, Owned, OwnedSender, Received, Sender, TELEPORT_DISTANCE,
 };
 pub use port_map::{MapEvent, MapMethod, PortMapper, is_public};
 pub use predict::{AHEAD, Move, Moved, PredictionStats, SNAP};
@@ -140,6 +140,10 @@ mod replay_tests;
 mod replication_tests;
 #[cfg(test)]
 mod secure_tests;
+#[cfg(test)]
+mod shield_hit_tests;
+#[cfg(test)]
+mod shield_movement_tests;
 #[cfg(test)]
 mod smoothing_tests;
 #[cfg(test)]

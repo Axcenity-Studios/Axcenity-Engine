@@ -7,13 +7,16 @@
 //! [`Evidence`] it recorded, and what it decided to do about players
 //! ([`Action`]s). The engine's network checks (`net`) take their limits
 //! from its policy and report what they find with [`Shield::report`];
-//! claims a registered rule decides go through [`Shield::check`].
+//! claims a registered rule decides go through [`Shield::check`]. A game
+//! grants a player exceptions to the movement checks with
+//! [`Shield::allow_movement`] and [`Shield::expect_teleport`].
 //!
 //! Nothing here reads a clock, a socket or the World: the host passes the
 //! time and the facts in, so the same inputs always give the same
 //! decisions and events. Writing events out happens on a thread of its
 //! own ([`ThreadSink`]).
 
+pub mod authority;
 pub mod context;
 pub mod enforcement;
 pub mod event;
@@ -22,6 +25,10 @@ pub mod policy;
 pub mod rules;
 pub mod telemetry;
 
+pub use authority::{
+    Arg, ArgSchema, EVENT_REFUSED, EVENT_TOO_FAST, EventSchema, HIT_REFUSED, HitClaim,
+    MovementAllowance,
+};
 pub use context::{Hosting, Identity, PlayerRef, SessionRef, Transport};
 pub use enforcement::Action;
 pub use event::{
@@ -30,17 +37,22 @@ pub use event::{
 };
 pub use evidence::Evidence;
 pub use policy::{
-    Budget, EnforcementPolicy, EvidencePolicy, FORMAT_VERSION, NetworkPolicy, POLICY_FILE, Policy,
-    PolicyError, Profile, Requirements, RuleSetting, Traffic,
+    Budget, EnforcementPolicy, EvidencePolicy, FORMAT_VERSION, HitPolicy, MovementPolicy,
+    NetworkPolicy, POLICY_FILE, Policy, PolicyError, Profile, Requirements, RuleSetting, Traffic,
 };
 pub use rules::{Claim, Failure, Rule, RuleInput, ShieldError, Verdict};
 pub use telemetry::{EventSink, ThreadSink};
 
+use authority::{Allowances, Cooldowns, History, MOST_ALLOWANCE_SECONDS, MOST_TELEPORT_WAIT};
 use enforcement::Enforcement;
 use rules::Registry;
 
 /// The rule a rule's own failure to run is recorded under.
 pub const RULE_ERROR: &str = "shield.rule-error";
+/// The rule a game's movement exception is recorded under.
+pub const ALLOW_MOVEMENT: &str = "shield.allow-movement";
+/// The rule an expected teleport is recorded under.
+pub const EXPECT_TELEPORT: &str = "shield.expect-teleport";
 
 const DAY_MS: u64 = 24 * 60 * 60 * 1000;
 
@@ -63,6 +75,12 @@ pub struct Shield {
     rules: Registry,
     evidence: Evidence,
     enforcement: Enforcement,
+    /// Exceptions games granted players (Phase 2).
+    allowances: Allowances,
+    /// Players' event cooldowns (Phase 2b).
+    cooldowns: Cooldowns,
+    /// Where targets were, for hits (Phase 2b).
+    history: History,
     /// Actions from [`Shield::check`]s, until the host takes them.
     actions: Vec<Action>,
     sink: Option<ThreadSink>,
@@ -199,9 +217,166 @@ impl Shield {
         std::mem::take(&mut self.actions)
     }
 
-    /// The player on `connection` left: their counts go.
+    /// The player on `connection` left: their counts and exceptions go.
     pub fn forget_player(&mut self, connection: u32) {
         self.enforcement.forget(connection);
+        self.allowances.forget(connection);
+        self.cooldowns.forget(connection);
+    }
+
+    /// Notes where `target` (the host's key for it) is at `game_seconds`,
+    /// for judging hits on it; the host does it every frame.
+    pub fn record_position(&mut self, target: u64, game_seconds: f64, at: [f64; 3]) {
+        self.history
+            .record(target, game_seconds, at, &self.policy.hits);
+    }
+
+    /// Where `target` was at `game_seconds`, if that's still kept.
+    pub fn position_at(&self, target: u64, game_seconds: f64) -> Option<[f64; 3]> {
+        self.history.at(target, game_seconds)
+    }
+
+    /// `target` is gone (its character was removed).
+    pub fn forget_target(&mut self, target: u64) {
+        self.history.forget(target);
+    }
+
+    /// Keeps the history of only the targets `keep` says are still there.
+    pub fn retain_targets(&mut self, keep: &dyn Fn(u64) -> bool) {
+        self.history.retain(keep);
+    }
+
+    /// Judges a hit a device claims at `game_seconds`, against where the
+    /// target was as its device showed it. `None` accepts it; a finding
+    /// refuses it, for the host to report. Records nothing itself.
+    pub fn check_hit(&self, game_seconds: f64, claim: &HitClaim) -> Option<Finding> {
+        self.history.check(&self.policy.hits, game_seconds, claim)
+    }
+
+    /// Checks a NetworkEvent fire or NetworkFunction call from the player
+    /// on `connection` against the game's schema for `path` (the remote's
+    /// full name) and its cooldown, at `game_seconds`. `None` accepts it
+    /// (an event with no schema always is); a finding refuses it, for the
+    /// host to drop the message and report. Records nothing itself.
+    pub fn check_event(
+        &mut self,
+        connection: u32,
+        path: &str,
+        args: &[Arg],
+        game_seconds: f64,
+    ) -> Option<Finding> {
+        let schema = self.policy.events.get(path)?;
+        let (rule, category, severity, confidence, reason, detail) =
+            if let Some(why) = schema.problem(args) {
+                (
+                    "net.event.schema",
+                    Category::Protocol,
+                    Severity::Medium,
+                    Confidence::High,
+                    EVENT_REFUSED,
+                    why,
+                )
+            } else {
+                let cooldown = schema.cooldown_seconds?;
+                if self
+                    .cooldowns
+                    .spend(connection, path, cooldown, game_seconds)
+                {
+                    return None;
+                }
+                (
+                    "net.event.cooldown",
+                    Category::Network,
+                    Severity::Low,
+                    Confidence::Medium,
+                    EVENT_TOO_FAST,
+                    format!("its cooldown is {cooldown} seconds"),
+                )
+            };
+        Some(
+            Finding::new(RuleId::new(rule, 1), category, severity, confidence, reason)
+                .with("event", EvidenceValue::Text(path.to_owned()))
+                .with("detail", EvidenceValue::Text(detail)),
+        )
+    }
+
+    /// Lets `player`'s character do what `allowance` says, beyond its
+    /// controller's limits, for `seconds` from `at` (a jetpack, a dash).
+    /// Recorded as evidence, so a move it let through can be explained;
+    /// it never counts against the player.
+    pub fn allow_movement(
+        &mut self,
+        at: Moment,
+        player: &PlayerRef,
+        allowance: MovementAllowance,
+        seconds: f64,
+    ) -> Result<(), ShieldError> {
+        check_seconds(seconds, MOST_ALLOWANCE_SECONDS)?;
+        if let Some(problem) = allowance.problem() {
+            return Err(ShieldError::InvalidAllowance(problem));
+        }
+        self.allowances.expire(at.game_seconds);
+        self.allowances
+            .grant(player.connection, allowance, at.game_seconds + seconds);
+        let mut note = Finding::new(
+            RuleId::new(ALLOW_MOVEMENT, 1),
+            Category::Movement,
+            Severity::Info,
+            Confidence::Certain,
+            "the game allowed this player's character more movement",
+        )
+        .with("seconds", EvidenceValue::Number(seconds))
+        .with("fly", EvidenceValue::Bool(allowance.fly))
+        .with(
+            "through_walls",
+            EvidenceValue::Bool(allowance.through_walls),
+        );
+        if let Some(speed) = allowance.speed {
+            note = note.with("speed", EvidenceValue::Number(speed));
+        }
+        self.record(at, player, note, Outcome::Allowed);
+        Ok(())
+    }
+
+    /// Lets `player`'s character go further than a teleport in one update,
+    /// once, within `seconds` from `at` (a game's own teleporter on their
+    /// device). Recorded as evidence.
+    pub fn expect_teleport(
+        &mut self,
+        at: Moment,
+        player: &PlayerRef,
+        seconds: f64,
+    ) -> Result<(), ShieldError> {
+        check_seconds(seconds, MOST_TELEPORT_WAIT)?;
+        self.allowances
+            .expect_teleport(player.connection, at.game_seconds + seconds);
+        let note = Finding::new(
+            RuleId::new(EXPECT_TELEPORT, 1),
+            Category::Movement,
+            Severity::Info,
+            Confidence::Certain,
+            "the game expects this player's character to teleport",
+        )
+        .with("seconds", EvidenceValue::Number(seconds));
+        self.record(at, player, note, Outcome::Allowed);
+        Ok(())
+    }
+
+    /// What the player on `connection` may do beyond their controller's
+    /// limits at `game_seconds`.
+    pub fn movement_allowance(&self, connection: u32, game_seconds: f64) -> MovementAllowance {
+        self.allowances.at(connection, game_seconds)
+    }
+
+    /// Whether the player on `connection` may teleport once now.
+    pub fn teleport_expected(&self, connection: u32, game_seconds: f64) -> bool {
+        self.allowances.teleport_expected(connection, game_seconds)
+    }
+
+    /// The player on `connection` teleported: their expected teleport is
+    /// used. False when none was expected.
+    pub fn take_teleport(&mut self, connection: u32, game_seconds: f64) -> bool {
+        self.allowances.take_teleport(connection, game_seconds)
     }
 
     pub fn evidence(&self) -> &Evidence {
@@ -264,5 +439,24 @@ impl Shield {
     }
 }
 
+fn check_seconds(seconds: f64, most: f64) -> Result<(), ShieldError> {
+    if seconds.is_finite() && seconds > 0.0 && seconds <= most {
+        Ok(())
+    } else {
+        Err(ShieldError::InvalidAllowance(format!(
+            "an exception lasts more than 0 and at most {most} seconds, not {seconds}"
+        )))
+    }
+}
+
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod authority_tests;
+
+#[cfg(test)]
+mod event_tests;
+
+#[cfg(test)]
+mod hit_tests;

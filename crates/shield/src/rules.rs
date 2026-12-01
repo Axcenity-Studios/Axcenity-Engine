@@ -98,6 +98,12 @@ pub enum ShieldError {
     DuplicateRule(String),
     #[error("{0}")]
     BadRuleId(String),
+    /// An exception a game asked for that Shield won't grant.
+    #[error("{0}")]
+    InvalidAllowance(String),
+    /// A hit claim that names no shooter or target the host knows.
+    #[error("{0}")]
+    InvalidHit(String),
 }
 
 /// The registered rules, in the order they were registered (the order

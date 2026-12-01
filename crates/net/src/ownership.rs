@@ -21,11 +21,12 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use axcenity_assets::Assets;
 use axcenity_core::{ClassName, InstanceId, Value, Vector3, World};
+use axcenity_shield::{EvidenceValue, MovementAllowance, MovementPolicy, Observation};
 
 use crate::motion::{Motion, PartState, exact_motion};
 use crate::movement::{
-    IN_THE_AIR, PART_TOO_FAST, SEAT_REFUSED, Strikes, THROUGH_WALL, TOO_FAST, highest, supported,
-    through_wall,
+    IN_THE_AIR, PART_THROUGH_WALL, PART_TOO_FAST, SEAT_REFUSED, Strikes, THROUGH_WALL, TOO_FAST,
+    highest, supported, through_wall,
 };
 use crate::replicate::{Op, Update};
 
@@ -36,11 +37,9 @@ pub const OWNED_TAG: u8 = b'O';
 /// server has the character up to an update behind.
 pub const SEAT_REACH: f64 = 6.0;
 
-/// A character never moves further than this in one update, in units.
-pub const TELEPORT_DISTANCE: f64 = 30.0;
-/// How much faster than its speed a character may seem to go, for
-/// packets that arrive bunched together.
-pub(crate) const TOLERANCE: f64 = 1.15;
+/// A character never moves further than this in one update, in units,
+/// under Shield's Standard policy (`MovementPolicy::teleport_distance`).
+pub const TELEPORT_DISTANCE: f64 = MovementPolicy::STANDARD.teleport_distance;
 /// The most distance saved up, in seconds of movement, plus [`SLACK`].
 const BURST: f64 = 0.25;
 const SLACK: f64 = 2.0;
@@ -172,11 +171,13 @@ fn horizontal(a: Vector3, b: Vector3) -> f64 {
     f64::from((a.x - b.x).hypot(a.z - b.z))
 }
 
-/// How fast an owned part may go across or up, in units a second: faster
-/// than any car or thrown part a game makes, slower than a teleport.
-pub const ASSEMBLY_SPEED: f64 = 400.0;
+/// How fast an owned part may go across or up, in units a second, under
+/// Shield's Standard policy: faster than any car or thrown part a game
+/// makes, slower than a teleport (`MovementPolicy::owned_part_speed`).
+pub const ASSEMBLY_SPEED: f64 = MovementPolicy::STANDARD.owned_part_speed;
 
-/// Whose update [`CharacterCheck::receive`] takes in.
+/// Whose update [`CharacterCheck::receive`] takes in, and what the game
+/// lets them do.
 #[derive(Clone, Copy)]
 pub struct Sender<'a> {
     pub player: InstanceId,
@@ -184,6 +185,71 @@ pub struct Sender<'a> {
     pub assemblies: &'a BTreeSet<InstanceId>,
     /// Every player's character.
     pub characters: &'a [InstanceId],
+    /// The game's limits (Shield's policy).
+    pub movement: &'a MovementPolicy,
+    /// What the game lets this player's character do beyond them now.
+    pub allowance: MovementAllowance,
+    /// The game expects this player's character to teleport once.
+    pub teleport: bool,
+}
+
+/// Why a move was refused, and what was seen, for Shield's evidence.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Refusal {
+    /// What `Players.PlayerFlagged` gets.
+    pub reason: &'static str,
+    pub observed: Option<Observation>,
+    pub context: Vec<(&'static str, EvidenceValue)>,
+}
+
+impl Refusal {
+    fn new(reason: &'static str) -> Refusal {
+        Refusal {
+            reason,
+            observed: None,
+            context: Vec::new(),
+        }
+    }
+
+    fn seen(mut self, quantity: &str, observed: f64, expected: f64) -> Refusal {
+        self.observed = Some(Observation::new(quantity, observed, expected, "units"));
+        self
+    }
+
+    fn with_part(mut self, part: InstanceId) -> Refusal {
+        self.context
+            .push(("part", EvidenceValue::Instance(part.to_bits())));
+        self
+    }
+
+    fn path(mut self, from: Vector3, to: Vector3) -> Refusal {
+        self.context.push(("from", vector(from)));
+        self.context.push(("to", vector(to)));
+        self
+    }
+}
+
+fn collision_group(world: &World, id: InstanceId) -> Option<String> {
+    world
+        .get(id)
+        .and_then(|i| i.property("CollisionGroup"))
+        .and_then(Value::as_str)
+        .map(str::to_owned)
+}
+
+fn vector(v: Vector3) -> EvidenceValue {
+    EvidenceValue::Vector([f64::from(v.x), f64::from(v.y), f64::from(v.z)])
+}
+
+/// What came of an update from a device.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Received {
+    /// The player is to be flagged, for this refusal (the last one when
+    /// their strikes ran out).
+    pub flag: Option<Refusal>,
+    /// The character went further than a teleport because the game
+    /// expected it to: that teleport is used.
+    pub teleported: bool,
 }
 
 /// What [`CharacterCheck::allows`] checks a move with.
@@ -196,6 +262,9 @@ struct Move<'a> {
     running: bool,
     dt: f64,
     now: f64,
+    movement: &'a MovementPolicy,
+    allowance: MovementAllowance,
+    teleport: bool,
 }
 
 /// The server's check of one player's character.
@@ -227,8 +296,8 @@ pub struct CharacterCheck {
 
 impl CharacterCheck {
     /// Takes in `owned` from `from`'s device at `now` on the server's
-    /// clock: what it may move goes in `world`. Returns why the player is
-    /// to be flagged, when it keeps making moves that are refused.
+    /// clock: what it may move goes in `world`. Says why the player is to
+    /// be flagged, when it keeps making moves that are refused.
     pub fn receive(
         &mut self,
         world: &mut World,
@@ -236,13 +305,17 @@ impl CharacterCheck {
         from: &Sender,
         owned: &Owned,
         now: f64,
-    ) -> Option<&'static str> {
+    ) -> Received {
         let Sender {
             player,
             assemblies,
             characters,
+            movement,
+            allowance,
+            ..
         } = *from;
-        let mut refused = None;
+        let mut refused: Option<Refusal> = None;
+        let mut teleported = false;
         let mut seat_refused = false;
         // The first update has a full burst to spend, as if the character
         // had stood still before it.
@@ -274,17 +347,24 @@ impl CharacterCheck {
                 running: owned.running,
                 dt,
                 now,
+                movement,
+                allowance,
+                teleport: from.teleport,
             };
             let ok =
                 match root_of(world, character).and_then(|root| Some((root, states.get(&root)?))) {
                     Some((root, state)) => self.allows(world, &check, root, state),
                     // Only some parts came: they're checked with the root's next.
-                    None => Ok(()),
+                    None => Ok(false),
                 };
-            if let Err(reason) = ok {
-                refused = Some(reason);
-                self.correct = true;
-            } else {
+            match ok {
+                Err(refusal) => {
+                    refused = Some(refusal);
+                    self.correct = true;
+                }
+                Ok(teleport) => teleported = teleport,
+            }
+            if refused.is_none() {
                 for (&id, state) in &states {
                     if parts.contains(&id) {
                         place(world, id, state);
@@ -294,7 +374,8 @@ impl CharacterCheck {
             }
         }
         // Owned assemblies: they go where the device says, unless that's a
-        // jump no simulation makes, or faster than parts go.
+        // jump no simulation makes, faster than parts go, or (when the
+        // game's policy says) through a wall.
         for (&id, state) in &states {
             if parts.contains(&id) || !assemblies.contains(&id) {
                 continue;
@@ -306,44 +387,84 @@ impl CharacterCheck {
             let jump = crate::motion::distance(from, to);
             let seconds = self.assembly_at.get(&id).map_or(BURST, |&at| now - at);
             let across = horizontal(from, to).hypot(f64::from((to.y - from.y).max(0.0)));
-            let reach = ASSEMBLY_SPEED * TOLERANCE * seconds.clamp(0.0, 1.0) + SLACK;
-            if jump <= TELEPORT_DISTANCE * 2.0 && across <= reach {
-                place(world, id, state);
-                self.assembly_at.insert(id, now);
+            let reach =
+                movement.owned_part_speed * movement.speed_tolerance * seconds.clamp(0.0, 1.0)
+                    + SLACK;
+            let refusal = if jump > movement.teleport_distance * 2.0 {
+                Some(Refusal::new(PART_TOO_FAST).seen(
+                    "distance in one update",
+                    jump,
+                    movement.teleport_distance * 2.0,
+                ))
+            } else if across > reach {
+                Some(Refusal::new(PART_TOO_FAST).seen("distance", across, reach))
+            } else if movement.owned_part_walls
+                && !allowance.through_walls
+                && through_wall(
+                    world,
+                    assets,
+                    collision_group(world, id),
+                    characters.to_vec(),
+                    from,
+                    to,
+                )
+            {
+                Some(Refusal::new(PART_THROUGH_WALL))
             } else {
-                refused = Some(PART_TOO_FAST);
+                None
+            };
+            match refusal {
+                None => {
+                    place(world, id, state);
+                    self.assembly_at.insert(id, now);
+                }
+                Some(refusal) => {
+                    let refusal = refusal.path(from, to).with_part(id);
+                    refused = Some(refusal);
+                }
             }
         }
         self.assembly_at.retain(|id, _| assemblies.contains(id));
         if seat_refused {
-            return self.strikes.strike_all(now).then_some(SEAT_REFUSED);
+            let mut refusal = Refusal::new(SEAT_REFUSED);
+            if let Some(seat) = owned.seat {
+                refusal
+                    .context
+                    .push(("seat", EvidenceValue::Instance(seat)));
+            }
+            let flag = self.strikes.strike_all(now, movement).then_some(refusal);
+            return Received { flag, teleported };
         }
-        let reason = refused?;
-        self.strikes.strike(now).then_some(reason)
+        let flag = refused.filter(|_| self.strikes.strike(now, movement));
+        Received { flag, teleported }
     }
 
     /// Whether the character's root may go to `state`, spending what it
-    /// may move.
+    /// may move, with the game's policy and exceptions. `Ok(true)` when it
+    /// went further than a teleport because the game expected it to.
     fn allows(
         &mut self,
         world: &World,
         check: &Move,
         root: InstanceId,
         state: &PartState,
-    ) -> Result<(), &'static str> {
+    ) -> Result<bool, Refusal> {
         let Move {
             controller,
             running,
             dt,
             now,
+            movement: policy,
+            allowance,
             ..
         } = *check;
+        let tolerance = policy.speed_tolerance;
         let Some(was) = world
             .get(root)
             .and_then(|i| i.property("Position"))
             .and_then(Value::as_vector3)
         else {
-            return Err(TOO_FAST);
+            return Err(Refusal::new(TOO_FAST));
         };
         // The server moved it (or it's new): it stands where it was put.
         let moved = self
@@ -358,16 +479,23 @@ impl CharacterCheck {
         // it falls (off the edge of a map, as far as it likes), so only
         // going across or up counts.
         let jump = horizontal(was, to).hypot(f64::from((to.y - was.y).max(0.0)));
-        if jump > TELEPORT_DISTANCE {
-            return Err(TOO_FAST);
+        if jump > policy.teleport_distance {
+            if check.teleport {
+                // The game's own teleport: it stands where it arrived.
+                self.ground = Some((f64::from(to.y), now));
+                return Ok(true);
+            }
+            return Err(Refusal::new(TOO_FAST)
+                .seen("distance in one update", jump, policy.teleport_distance)
+                .path(was, to));
         }
-        let movement = world
+        let mode = world
             .get(controller)
             .and_then(|c| c.property("Movement"))
             .and_then(Value::as_str)
             .unwrap_or("")
             .to_owned();
-        let speed = match movement.as_str() {
+        let speed = match mode.as_str() {
             "Run" => number(world, controller, "RunSpeed"),
             "Crouch" => number(world, controller, "WalkSpeed"),
             "" | "Walk" if running => number(world, controller, "RunSpeed"),
@@ -377,45 +505,61 @@ impl CharacterCheck {
             _ => None,
         };
         let Some(speed) = speed else {
-            return Ok(());
+            return Ok(false);
         };
+        // A game's exception may let it go faster (Shield Phase 2a).
+        let speed = allowance.speed.map_or(speed, |allowed| speed.max(allowed));
         let jump_height = number(world, controller, "JumpHeight").unwrap_or(7.2);
         let launch = (2.0 * GRAVITY * jump_height).sqrt();
-        self.across = (self.across + speed * TOLERANCE * dt).min(speed * TOLERANCE * BURST + SLACK);
-        self.rise = (self.rise + launch * TOLERANCE * dt).min(jump_height * 1.5 + SLACK);
+        // Flying, it may climb as fast as it may go.
+        let (climb, most_rise) = if allowance.fly {
+            let climb = launch.max(speed);
+            (climb, (jump_height * 1.5).max(climb * BURST))
+        } else {
+            (launch, jump_height * 1.5)
+        };
+        self.across = (self.across + speed * tolerance * dt).min(speed * tolerance * BURST + SLACK);
+        self.rise = (self.rise + climb * tolerance * dt).min(most_rise + SLACK);
         // What it stands on carried it this far; the rest is its own.
         let (carried_across, carried_up) = self.carried(world, was);
-        let across = (horizontal(was, to) - carried_across * TOLERANCE - ROUNDING).max(0.0);
-        let up = (f64::from((to.y - was.y).max(0.0)) - carried_up * TOLERANCE - ROUNDING).max(0.0);
-        if across > self.across || up > self.rise {
-            return Err(TOO_FAST);
+        let across = (horizontal(was, to) - carried_across * tolerance - ROUNDING).max(0.0);
+        let up = (f64::from((to.y - was.y).max(0.0)) - carried_up * tolerance - ROUNDING).max(0.0);
+        if across > self.across {
+            return Err(Refusal::new(TOO_FAST)
+                .seen("distance", across, self.across)
+                .path(was, to));
         }
-        let group = world
-            .get(root)
-            .and_then(|i| i.property("CollisionGroup"))
-            .and_then(Value::as_str)
-            .map(str::to_owned);
-        if through_wall(
-            world,
-            check.assets,
-            group,
-            check.characters.to_vec(),
-            was,
-            to,
-        ) {
-            return Err(THROUGH_WALL);
+        if up > self.rise {
+            return Err(Refusal::new(TOO_FAST)
+                .seen("rise", up, self.rise)
+                .path(was, to));
         }
-        if supported(world, check.assets, check.character, to) {
+        if !allowance.through_walls
+            && through_wall(
+                world,
+                check.assets,
+                collision_group(world, root),
+                check.characters.to_vec(),
+                was,
+                to,
+            )
+        {
+            return Err(Refusal::new(THROUGH_WALL).path(was, to));
+        }
+        if allowance.fly || supported(world, check.assets, check.character, to) {
+            // Flying, it falls from where it was when the exception ends.
             self.ground = Some((f64::from(to.y), now));
         } else if let Some((height, since)) = self.ground
-            && highest(world, height, jump_height, now - since)
-                .is_some_and(|highest| f64::from(to.y) > highest)
+            && let Some(highest) = highest(world, height, jump_height, now - since, tolerance)
+            && f64::from(to.y) > highest
         {
-            return Err(IN_THE_AIR);
+            return Err(Refusal::new(IN_THE_AIR)
+                .seen("height", f64::from(to.y), highest)
+                .path(was, to));
         }
         self.across -= across;
         self.rise -= up;
-        Ok(())
+        Ok(false)
     }
 
     /// How far across and up the SplineFollower-moved part under `at` (a
