@@ -382,10 +382,6 @@ fn main() -> Result<()> {
         println!("{USAGE}");
         return Ok(());
     }
-    env_logger::Builder::from_env(
-        env_logger::Env::default().default_filter_or(axcenity_net::LOG_FILTER),
-    )
-    .init();
     // A panic writes a crash report with a backtrace (EA08-7).
     axcenity_release::crash::install(
         "axcenity-server",
