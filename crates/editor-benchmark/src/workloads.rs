@@ -121,7 +121,7 @@ fn part(
     set(world, "Anchored", Value::Bool(true));
     world
         .set_parent(id, Some(world.workspace()))
-        .expect("parts go in the Workspace");
+        .expect("parts go in the World");
     id
 }
 

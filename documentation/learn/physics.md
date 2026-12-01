@@ -18,14 +18,14 @@ Setting a part's **Position** or **Orientation** from a script teleports it and 
 
 ## Gravity and materials
 
-`Workspace.Gravity` is 196.2 units per second² to start. Each part's **Material** gives it a density, friction and bounciness: Metal is heavy, Ice slides and Rubber bounces. **CustomPhysicalProperties** overrides them for one part.
+`World.Gravity` is 196.2 units per second² to start. Each part's **Material** gives it a density, friction and bounciness: Metal is heavy, Ice slides and Rubber bounces. **CustomPhysicalProperties** overrides them for one part.
 
 ## Touches
 
 A part's `Touched` event fires when another part starts touching it, and `TouchEnded` when they part. Parts resting on each other when the game starts don't count, and two anchored parts never touch.
 
 ```lua
-local pad = workspace.Pad
+local pad = world.Pad
 pad.Touched:Connect(function(other)
 	print(other.Name .. " landed on the pad")
 end)
@@ -52,6 +52,6 @@ Put parts in named groups with their **CollisionGroup** property, then choose wh
 
 ## Spatial queries
 
-Scripts ask the world what's where without moving anything: `workspace:Raycast()` finds the first part along a line, `workspace:GetPartBoundsInBox()` and `workspace:GetPartBoundsInRadius()` find parts in an area. **Viewport > Overlays > Raycasts** shows recent rays during Play.
+Scripts ask the world what's where without moving anything: `world:Raycast()` finds the first part along a line, `world:GetPartBoundsInBox()` and `world:GetPartBoundsInRadius()` find parts in an area. **Viewport > Overlays > Raycasts** shows recent rays during Play.
 
 > **Known limits.** Imported models (MeshParts) collide as their convex hull by default, so hollows are filled in. To keep a doorway or an arch open, give the model its own collision pieces (objects named like it with `_COL` on the end, such as `Arch_COL1` and `Arch_COL2`, each a convex shape; they aren't drawn), or set the MeshPart's **CollisionFidelity** to `PreciseConvexDecomposition`. A ragdoll can briefly bend past its joint limits on a hard landing.
