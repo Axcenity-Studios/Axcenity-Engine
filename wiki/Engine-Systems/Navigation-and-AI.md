@@ -32,7 +32,7 @@ flowchart LR
 
 ## Integration
 
-Frame steps `agents.step` and `agents.sensed` (Input stage); hosts fire `PlayerSensed`. Agents write only their own body and `Destination`, `Status`, `SeesPlayer`, `HearsPlayer`.
+Frame steps `agents.step` and `agents.sensed` (Input stage); hosts fire `PlayerSensed`. Agents write only their own body and `Destination`, `Status`, `SeesPlayer`, `HearsPlayer`, plus the attributes their tree's **Set Attribute** names. Trees read attributes with **Attribute Is?**, so scripts and trees talk through the agent's attributes; **Inverter**, **Cooldown** and **Repeat** decorate one child (EA05-10).
 
 ## Dependencies
 
