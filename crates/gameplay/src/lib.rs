@@ -83,3 +83,6 @@ pub fn script_runtime() -> ScriptRuntime {
     install(&mut runtime);
     runtime
 }
+
+#[cfg(test)]
+mod format_pins;
