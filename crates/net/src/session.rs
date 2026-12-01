@@ -15,6 +15,7 @@ use crate::limits::{Kind, Limits};
 use crate::replicate::Update;
 use crate::transport::{Channel, Client, ConnectionId, LinkStats, Server, ServerEvent};
 use crate::wire::WireMessage;
+use axcenity_shield::{Identity, NetworkPolicy};
 
 /// The most an [`Message::Update`] holds on the wire before it's sent in
 /// parts: a fifth of a channel, so parts flow as acknowledgements come.
@@ -130,10 +131,17 @@ pub struct Host {
     keys: KeyStore,
     /// Players who proved their `UserId` (with a key, or by Steam).
     verified: BTreeSet<ConnectionId>,
+    /// Each kind of traffic's budget (Axcenity Shield's network policy).
+    budgets: NetworkPolicy,
 }
 
 /// A secret no one can guess: a player's rejoin key. Never 0, which
 /// means "no key".
+/// A random number naming a hosting session in Shield's evidence.
+pub(crate) fn fresh_session_id() -> u64 {
+    fresh_key()
+}
+
 fn fresh_key() -> u64 {
     use ring::rand::SecureRandom;
     let mut bytes = [0; 8];
@@ -173,6 +181,36 @@ impl Host {
             next_id: HOST_PLAYER + 1,
             keys: KeyStore::default(),
             verified: BTreeSet::new(),
+            budgets: NetworkPolicy::STANDARD,
+        }
+    }
+
+    /// The budgets players' devices are held to from now on (the game's
+    /// Shield policy; the Standard profile's until set).
+    pub fn set_budgets(&mut self, budgets: NetworkPolicy) {
+        self.budgets = budgets;
+    }
+
+    /// How player `id`'s identity was proved, for Shield's evidence.
+    pub fn identity_of(&self, id: u32) -> Identity {
+        if self.own.as_ref().is_some_and(|own| own.id == id) {
+            return Identity::Host;
+        }
+        let Some(connection) = self
+            .players
+            .iter()
+            .find_map(|(connection, peer)| (peer.id == id).then_some(*connection))
+        else {
+            return Identity::Unverified;
+        };
+        if self.server.steam_id_of(connection).is_some() {
+            Identity::Steam
+        } else if self.server.is_loopback(connection) {
+            Identity::Host
+        } else if self.verified.contains(&connection) {
+            Identity::Key
+        } else {
+            Identity::Unverified
         }
     }
 
@@ -281,10 +319,14 @@ impl Host {
         let clock = self.clock;
         let mut flags: Vec<(ConnectionId, u32, &'static str)> = Vec::new();
         for (&id, peer) in &self.players {
-            let limits = self.limits.entry(id).or_insert_with(|| Limits::new(clock));
+            let budgets = &self.budgets;
+            let limits = self
+                .limits
+                .entry(id)
+                .or_insert_with(|| Limits::new(clock, budgets));
             let mut flag = |reason: &'static str| flags.push((id, peer.id, reason));
             while let Some(bytes) = self.server.receive(id, Channel::ReliableOrdered) {
-                if !limits.take(Kind::Bytes, bytes.len() as f64, clock) {
+                if !limits.take(Kind::Bytes, bytes.len() as f64, clock, budgets) {
                     flag(Kind::Bytes.reason());
                     continue;
                 }
@@ -335,16 +377,16 @@ impl Host {
                         continue;
                     }
                 };
-                if limits.take(kind, 1.0, clock) {
+                if limits.take(kind, 1.0, clock, budgets) {
                     events.push(event);
                 } else {
                     flag(kind.reason());
                 }
             }
             while let Some(bytes) = self.server.receive(id, Channel::Unreliable) {
-                if !limits.take(Kind::Bytes, bytes.len() as f64, clock) {
+                if !limits.take(Kind::Bytes, bytes.len() as f64, clock, budgets) {
                     flag(Kind::Bytes.reason());
-                } else if !limits.take(Kind::Datagram, 1.0, clock) {
+                } else if !limits.take(Kind::Datagram, 1.0, clock, budgets) {
                     flag(Kind::Datagram.reason());
                 } else {
                     events.push(SessionEvent::Datagram {
@@ -482,7 +524,8 @@ impl Host {
         if verified {
             self.verified.insert(id);
         }
-        self.limits.insert(id, Limits::new(self.clock));
+        self.limits
+            .insert(id, Limits::new(self.clock, &self.budgets));
         events.push(SessionEvent::Joined(peer));
         events
     }

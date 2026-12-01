@@ -49,6 +49,7 @@ axcenity-save = { path = "crates/save" }
 axcenity-steam = { path = "crates/steam" }
 axcenity-samples = { path = "crates/samples" }
 axcenity-scene = { path = "crates/scene" }
+axcenity-shield = { path = "crates/shield" }
 axcenity-script = { path = "crates/script" }
 axcenity-sim = { path = "crates/sim" }
 axcenity-terrain = { path = "crates/terrain" }

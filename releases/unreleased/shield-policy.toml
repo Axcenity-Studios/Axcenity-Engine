@@ -1,0 +1,6 @@
+category = "feature"
+subsystem = "networking"
+title = "Axcenity Shield: a game's shield.json sets its multiplayer limits, and every flag is kept as evidence"
+details = "A game can add `shield.json` at its project's root to choose a security profile (Basic, Standard, Enhanced, Strict or Custom) and set its message budgets, when flags kick a player, and how many security events are kept. Build Game packs it, so a dedicated server and a player hosting read the same file. Without one, games behave exactly as before (the Standard profile). A typo in the file is an error: the dedicated server doesn't start and says which field is wrong; the player and the editor's Play say why and use Standard. Every time a player is flagged, the host now records a security event with the check that found it."
+features = ["networking.multiplayer", "networking.dedicated-server"]
+prs = [684]
