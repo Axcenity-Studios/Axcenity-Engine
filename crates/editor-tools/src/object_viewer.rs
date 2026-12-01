@@ -201,7 +201,7 @@ impl ObjectViewer {
         let workspace = subject.workspace();
         subject
             .set_parent(part, Some(workspace))
-            .expect("MeshParts go in the Workspace");
+            .expect("MeshParts go in the World");
         let title = mesh_id.rsplit('/').next().unwrap_or(mesh_id).to_owned();
         self.take(subject, title)
     }
