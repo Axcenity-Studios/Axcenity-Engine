@@ -13,7 +13,7 @@
         }
       },
       {
-        "class": "UnionOperation",
+        "class": "UnionPart",
         "name": "Doorway",
         "properties": {
           "MeshId": "assets/models/Doorway.union.glb",
@@ -35,7 +35,7 @@
             }
           },
           {
-            "class": "NegateOperation",
+            "class": "CutterPart",
             "name": "Door",
             "properties": {
               "Position": [0, 3, 0],
