@@ -16,7 +16,7 @@
 //!
 //! Before it moves, an agent with a `BehaviorTree` runs its tree
 //! (`behavior.rs`), which may set its `Destination`. After it moves, it
-//! looks and listens for the player character (`perception.rs`).
+//! looks and listens for every player's character (`perception.rs`).
 //!
 //! Like a character controller, an agent is kinematic: [`Agents::keep_kinematic`]
 //! anchors its parts before physics. Its parts aren't ground, so the mesh
@@ -126,7 +126,7 @@ struct Patrol {
 
 impl Agents {
     /// Moves every agent in the Workspace that has a body for `seconds` of
-    /// game time, then has it look and listen for the player character.
+    /// game time, then has it look and listen for every player's character.
     /// The mesh is built the first time an agent needs it, and again after
     /// the world changes (see [`SharedNavMesh`]). Hosts call it every frame,
     /// after character controllers and before scripts.
@@ -151,14 +151,24 @@ impl Agents {
         for &id in &agents {
             self.patrol(world, id);
         }
-        let player_feet = axcenity_character::player_character(world)
-            .and_then(|holder| feet_of(world, &axcenity_character::body_parts(world, holder)));
+        // Every player's character, with its feet: an agent chases the
+        // nearest one it senses, else the nearest one (EA05-02).
+        let players = Player::find_all(world);
+        let player_feet: Vec<(InstanceId, Vector3)> = players
+            .iter()
+            .filter_map(|player| Some((player.character, feet_of(world, &player.parts)?)))
+            .collect();
         for &id in &agents {
             if let Some(feet) = feet_of(world, &parts_of(world, id)) {
+                let sensed: Vec<InstanceId> = self
+                    .senses
+                    .get(&id)
+                    .map(|senses| senses.sensed().collect())
+                    .unwrap_or_default();
                 let agent = behavior::Agent {
                     id,
                     feet,
-                    player: player_feet,
+                    player: nearest_player(feet, &player_feet, &sensed),
                 };
                 self.think(world, assets, agent, dt);
             }
@@ -166,7 +176,6 @@ impl Agents {
         let Some(built) = &self.built else {
             return;
         };
-        let player = Player::find(world);
         for id in agents {
             let parts = parts_of(world, id);
             let before = feet_of(world, &parts);
@@ -193,12 +202,20 @@ impl Agents {
             };
             let senses = self.senses.entry(id).or_default();
             let (started, lost) =
-                perception::perceive(world, assets, id, &parts, senses, player.as_ref(), moved);
-            for sense in started {
-                self.sensed.push(Sensed { agent: id, sense });
+                perception::perceive(world, assets, id, &parts, senses, &players, moved);
+            for (sense, player) in started {
+                self.sensed.push(Sensed {
+                    agent: id,
+                    sense,
+                    player,
+                });
             }
-            for sense in lost {
-                self.lost.push(Sensed { agent: id, sense });
+            for (sense, player) in lost {
+                self.lost.push(Sensed {
+                    agent: id,
+                    sense,
+                    player,
+                });
             }
         }
     }
@@ -330,13 +347,14 @@ impl Agents {
         }
     }
 
-    /// The agents that started seeing or hearing the player character since
-    /// the last call. Hosts fire each one's `PlayerSensed` with the sense.
+    /// The agents that started seeing or hearing a player's character since
+    /// the last call. Hosts fire each one's `PlayerSensed` with the sense
+    /// and the Player.
     pub fn take_sensed(&mut self) -> Vec<Sensed> {
         std::mem::take(&mut self.sensed)
     }
 
-    /// The agents that stopped seeing or hearing the player character since
+    /// The agents that stopped seeing or hearing a player's character since
     /// the last call. Hosts fire each one's `PlayerLost` with the sense.
     pub fn take_lost(&mut self) -> Vec<Sensed> {
         std::mem::take(&mut self.lost)
@@ -451,6 +469,27 @@ fn parts_of(world: &World, agent: InstanceId) -> Vec<InstanceId> {
         Some(parent) => axcenity_character::body_parts(world, parent),
         None => Vec::new(),
     }
+}
+
+/// The feet a behavior tree chases from `feet`: the nearest of the
+/// characters it senses, or with none sensed, the nearest of them all.
+fn nearest_player(
+    feet: Vector3,
+    players: &[(InstanceId, Vector3)],
+    sensed: &[InstanceId],
+) -> Option<Vector3> {
+    let distance = |to: &Vector3| {
+        let (x, y, z) = (to.x - feet.x, to.y - feet.y, to.z - feet.z);
+        x * x + y * y + z * z
+    };
+    let nearest = |only_sensed: bool| {
+        players
+            .iter()
+            .filter(|(character, _)| !only_sensed || sensed.contains(character))
+            .map(|(_, at)| *at)
+            .min_by(|a, b| distance(a).total_cmp(&distance(b)))
+    };
+    nearest(true).or_else(|| nearest(false))
 }
 
 /// Where the feet of the body `parts` make are: the middle of its box, at
