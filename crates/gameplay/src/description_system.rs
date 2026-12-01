@@ -321,11 +321,11 @@ pub(crate) fn set_material_value(
         }
         (ValueKind::Number { min, max, .. }, MaterialValue::Colour(_)) => {
             return Err(format!(
-                "`{name}` takes a number from {min} to {max}, not a Color3"
+                "`{name}` takes a number from {min} to {max}, not a Color"
             ));
         }
         (ValueKind::Colour { .. }, MaterialValue::Number(_)) => {
-            return Err(format!("`{name}` takes a Color3, not a number"));
+            return Err(format!("`{name}` takes a Color, not a number"));
         }
         (ValueKind::Colour { .. }, MaterialValue::Colour(_)) => {}
     }
@@ -432,7 +432,7 @@ fn material_value_arg(lua: &Lua, value: &mlua::Value, call: &str) -> mlua::Resul
             number_arg(lua, value, call, "value").map(|number| MaterialValue::Number(number as f32))
         }
         other => Err(mlua::Error::runtime(format!(
-            "{call}'s value must be a number or a Color3, not {}",
+            "{call}'s value must be a number or a Color, not {}",
             type_name(lua, other)
         ))),
     }
