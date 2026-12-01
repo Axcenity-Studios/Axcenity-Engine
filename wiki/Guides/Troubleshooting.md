@@ -27,5 +27,6 @@ Known problems with building, testing and running the engine, and their fixes.
 | Editor window brightens briefly (OLED or VA monitor with VRR) | VRR following uneven frame times | FreeSync off, release build, or Settings > Accessibility "Hold the refresh rate steady" ([Hardware notes](../Performance/Hardware-Notes.md)) |
 | Huge project is slow in the editor | Debug build, Ultra, real-time GI | Measure in release with `bench_project` first ([Benchmarking](../Performance/Benchmarking.md)) |
 | A model shows as a grey box | Missing or broken file | Asset Check (File > Check Assets) lists it with fixes |
+| A file loads on Windows or macOS but is missing on a Linux player or server | The path's letter case differs from the file's (`Models/Box.glb` for `models/box.glb`) | Asset Check lists it as Wrong letter case; Use writes the exact spelling |
 | A model draws nothing for a moment | Still loading (by design since M5) | Wait; `Assets::progress` shows loading |
 | Startup slow on a project with embedded 4K maps | Cooking hasn't run | Open it in the editor once, or `axcenity-editor --cook <project>` |
