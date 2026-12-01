@@ -77,7 +77,7 @@ Ports 47800 (game) and 47801 (LAN discovery). `--host [port]`, `--join addr:port
 - A connection that sends junk at renet's full rate costs other players some packets for the ~3 s until it's kicked; silent connections can hold the spare slots for 10 s until MP4's connect tokens.
 - No matchmaking, and no public relay (Axcenity runs none; anyone can run `axcenity-relay`). Replays don't record animation poses, sounds, particles or screen GUIs, and the timeline isn't clickable. Lag compensation covers `workspace:Raycast` only, and a part's pose between two recorded frames is interpolated linearly.
 - Replays don't record script terrain edits (SC3); a player whose copy of a Terrain is another sample size (another game version) keeps theirs.
-- A RemoteEvent message with no handler is dropped (Roblox queues it).
+- A RemoteEvent message with no handler is dropped.
 - Steam: games host and join over Steam (SH2/SH3) with friends-only lobbies, overlay invites and Join Game from the friends list (SH4), set in Project Settings and shipped by Build Game (SH5): `docs/research/player-hosted-multiplayer.md`. Only the fake backend runs in the cloud; real Steam is checked by hand. No Steam game servers (the dedicated server has no Steam). When a listen server's host leaves, the game ends for everyone (no host migration).
 
 ## Development guidance

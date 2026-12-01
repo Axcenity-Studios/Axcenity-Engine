@@ -57,8 +57,8 @@ const INSTANCE_CACHE: &str = "axcenity.instances";
 
 impl IntoLua for LuaInstance {
     /// One Instance is one userdata per VM, so scripts can use Instances as
-    /// table keys (`data[player]`) and compare them with `rawequal`, as in
-    /// Roblox (roadmap I2). The cache is weak-valued: once no script holds
+    /// table keys (`data[player]`) and compare them with `rawequal`
+    /// (roadmap I2). The cache is weak-valued: once no script holds
     /// an Instance's userdata, Lua collects it and the next read makes a new
     /// one, which nothing can tell apart. It is keyed by the arena index
     /// alone, because a Luau number can't hold all 64 bits of an ID; a newer
@@ -156,7 +156,7 @@ impl LuaInstance {
         methods.add_meta_method(MetaMethod::Eq, |lua, this, other: mlua::Value| {
             Ok(LuaInstance::from_lua(other, lua).is_ok_and(|other| other == *this))
         });
-        // Like Roblox, an Instance prints as its name.
+        // An Instance prints as its name.
         methods.add_meta_method(MetaMethod::ToString, |lua, this, ()| {
             let world = world(lua)?;
             Ok(world.get(this.0).map_or_else(
@@ -344,7 +344,7 @@ pub(crate) fn set(lua: &Lua, id: InstanceId, key: &str, value: mlua::Value) -> m
                 .map_err(|err| mlua::Error::runtime(format!("can't set Parent: {err}")))
         }
         "ClassName" => Err(mlua::Error::runtime("ClassName can't be changed")),
-        // Looks through a Camera Instance, as Roblox's `workspace.CurrentCamera
+        // Looks through a Camera Instance: `workspace.CurrentCamera
         // = camera` switches cameras (see `camera.rs`).
         "CurrentCamera" if class == Some(ClassName::Workspace) => {
             sides::check(lua, key)?;
@@ -533,8 +533,8 @@ impl ClassMethods {
 /// Side-only members check the side first.
 fn class_member(lua: &Lua, class: ClassName, key: &str) -> mlua::Result<Option<mlua::Value>> {
     let value = match (class, key) {
-        // Roblox code uses `game:GetService("UserInputService")`, but
-        // `game.UserInputService` works there too.
+        // Scripts usually use `game:GetService("UserInputService")`, but
+        // `game.UserInputService` works too.
         (ClassName::DataModel, "UserInputService") => LuaUserInputService.into_lua(lua)?,
         (ClassName::DataModel, "ContextActionService") => LuaContextActionService.into_lua(lua)?,
         (ClassName::DataModel, "RunService") => LuaRunService.into_lua(lua)?,
@@ -893,7 +893,7 @@ fn seconds_or(value: Option<f64>, default: f64, what: &str, method: &str) -> mlu
     Ok(value)
 }
 
-/// The seconds a track fades over when a script doesn't say, as in Roblox.
+/// The seconds a track fades over when a script doesn't say.
 const DEFAULT_TRACK_FADE: f64 = 0.1;
 
 /// AnimationTrack methods: `Play(fadeTime?, weight?, speed?)`,
@@ -1302,7 +1302,7 @@ fn service(lua: &Lua, name: &str) -> mlua::Result<Option<mlua::Value>> {
 }
 
 /// The error for `instance.Key` when `Key` is neither a property nor a child,
-/// worded like Roblox's so it's familiar.
+/// naming the class and the Instance.
 fn not_a_member(world: &World, id: InstanceId, key: &str) -> mlua::Error {
     let Some(instance) = world.get(id) else {
         return destroyed();

@@ -29,8 +29,8 @@ pub const PROGRAM_VARIABLE: &str = "AXCENITY_LUAU_LSP";
 const TIME_LIMIT: Duration = Duration::from_secs(10);
 
 /// luau-lsp's settings for a run: as `autocomplete.rs` writes for VS Code,
-/// but on Roblox's platform with the checker's sourcemap, so `require`s
-/// are followed.
+/// but on luau-lsp's `roblox` platform (the tool's own name for it) with
+/// the checker's sourcemap, so `require`s are followed.
 const SETTINGS: &str = r#"{
   "luau-lsp.platform.type": "roblox",
   "luau-lsp.sourcemap.enabled": true,
@@ -554,9 +554,9 @@ fn run(program: &Path, folder: &Path, file: &str) -> Result<Vec<Diagnostic>, Str
         .current_dir(folder)
         .args([
             "analyze",
-            // Roblox's platform reads the sourcemap, so `require` of a
+            // luau-lsp's `roblox` platform reads the sourcemap, so `require` of a
             // ModuleScript by its place in the game finds its file. Its
-            // Roblox API types come only from the definitions given, which
+            // platform types come only from the definitions given, which
             // are the engine's.
             "--platform",
             "roblox",

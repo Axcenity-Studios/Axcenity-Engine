@@ -1,6 +1,5 @@
 //! The view cube in the viewport's top-right corner, like Fusion 360's: a
-//! small shaded block with rounded edges and corners, as Roblox Studio's
-//! is, turned like the world as the camera sees it, each face named
+//! small shaded block with rounded edges and corners, turned like the world as the camera sees it, each face named
 //! (FRONT, BACK, LEFT, RIGHT, TOP, BOTTOM) as if printed on it, with the
 //! world's X, Y and Z axes in red, green and blue, so it always says which
 //! way the camera faces. It can be hidden (Test > View > View Cube).

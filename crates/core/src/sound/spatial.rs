@@ -5,7 +5,7 @@
 
 use crate::{ClassName, Instance, InstanceId, Value, Vector3, World};
 
-/// `Enum.RollOffMode`'s items, as Roblox has them.
+/// `Enum.RollOffMode`'s items.
 pub const ROLL_OFF_MODES: [&str; 4] = ["Inverse", "Linear", "LinearSquare", "InverseTapered"];
 
 /// How a spatial Sound gets quieter with distance, between

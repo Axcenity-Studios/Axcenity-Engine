@@ -493,7 +493,7 @@ impl UserData for LuaConnection {
     }
 
     fn add_methods<M: UserDataMethods<Self>>(methods: &mut M) {
-        // Disconnecting twice is harmless, as in Roblox.
+        // Disconnecting twice is harmless.
         methods.add_method("Disconnect", |lua, this, ()| {
             connections_mut(lua)?.disconnect(this.key, this.id);
             Ok(())

@@ -15,7 +15,7 @@ tags: [reference, glossary]
 | **World** | The owned tree of Instances (`core::World`); `game` is its root (DataModel) |
 | **Service** | A child of `game` such as Workspace, Lighting, Players, ReplicatedStorage, ServerScriptService |
 | **Workspace** | The 3D world service; what's drawn and simulated |
-| **Stud** | The world unit (Roblox-familiar); gravity 196.2 studs/s² |
+| **Stud** | The world unit; gravity 196.2 studs/s² |
 | **Part / MeshPart / BasePart** | Built-in shape / imported model / either |
 | **Assembly** | Welded parts simulated as one rapier body |
 | **Host** | A program that runs the frame: player, editor Play, dedicated server, test runner |
