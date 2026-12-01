@@ -333,7 +333,7 @@ fn the_mouse_is_only_on_the_players_side() {
     assert_eq!(output[0], "Mouse");
     assert!(
         output[1].starts_with("false")
-            && output[1].contains("GetMouse only works in a LocalScript"),
+            && output[1].contains("GetMouse only works in a ClientScript"),
         "{output:?}"
     );
 }

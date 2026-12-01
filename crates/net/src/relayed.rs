@@ -15,7 +15,7 @@
 use std::io::{self, BufRead, BufReader};
 use std::net::{Ipv4Addr, SocketAddr, TcpStream, UdpSocket};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -35,6 +35,32 @@ pub const PUNCH_TIME: Duration = Duration::from_secs(2);
 const PUNCH_EVERY: Duration = Duration::from_millis(100);
 /// How long the relay has to answer.
 const RELAY_WAIT: Duration = Duration::from_secs(5);
+/// The most punch threads and relayed token connections a host runs at
+/// once: the relay's `Punch` and `Open` requests start one each, and a
+/// player's address can be forged (EA07-8). Requests beyond them wait for
+/// the player's next try.
+const MOST_PUNCHES: usize = 8;
+const MOST_OPENS: usize = 16;
+
+/// One of at most `most` threads of a kind: counted while it lives.
+struct Slot(Arc<AtomicUsize>);
+
+impl Slot {
+    fn take(count: &Arc<AtomicUsize>, most: usize) -> Option<Slot> {
+        count
+            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |n| {
+                (n < most).then_some(n + 1)
+            })
+            .ok()
+            .map(|_| Slot(count.clone()))
+    }
+}
+
+impl Drop for Slot {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::AcqRel);
+    }
+}
 
 /// What the host's relay link reports.
 #[derive(Clone, Debug, PartialEq)]
@@ -74,6 +100,8 @@ impl RelayLink {
                     tokens,
                     events: send,
                     stop: stopping,
+                    punches: Arc::default(),
+                    opens: Arc::default(),
                 };
                 link.run();
             })?;
@@ -105,6 +133,9 @@ struct Link {
     tokens: TokenHandle,
     events: Sender<RelayEvent>,
     stop: Arc<AtomicBool>,
+    /// Punch threads and token connections running ([`MOST_PUNCHES`]).
+    punches: Arc<AtomicUsize>,
+    opens: Arc<AtomicUsize>,
 }
 
 impl Link {
@@ -208,10 +239,17 @@ impl Link {
     fn follow(&self, message: FromRelay, secret: &str) {
         match message {
             FromRelay::Open { id, from } => {
+                let Some(slot) = Slot::take(&self.opens, MOST_OPENS) else {
+                    self.tokens.note(format!(
+                        "Too many relayed joins at once; {from} tries again"
+                    ));
+                    return;
+                };
                 let (relay, secret, tokens) = (self.relay, secret.to_owned(), self.tokens.clone());
                 let _ = std::thread::Builder::new()
                     .name("relayed token".to_owned())
                     .spawn(move || {
+                        let _slot = slot;
                         let Ok(mut stream) = TcpStream::connect_timeout(&relay, RELAY_WAIT) else {
                             return;
                         };
@@ -223,10 +261,16 @@ impl Link {
                     });
             }
             FromRelay::Punch { to } => {
+                let Some(slot) = Slot::take(&self.punches, MOST_PUNCHES) else {
+                    return;
+                };
                 if let Ok(socket) = self.socket.try_clone() {
                     let _ = std::thread::Builder::new()
                         .name("punch".to_owned())
-                        .spawn(move || punch(&socket, to, PUNCH_TIME));
+                        .spawn(move || {
+                            let _slot = slot;
+                            punch(&socket, to, PUNCH_TIME);
+                        });
                 }
             }
             _ => {}
@@ -392,5 +436,22 @@ fn join_stream(relay: SocketAddr, code: &str, shown: &str) -> Result<TcpStream, 
         _ => Err(FetchError::Refused(format!(
             "The relay at {relay} answered nonsense for {shown}."
         ))),
+    }
+}
+
+#[cfg(test)]
+mod slot_tests {
+    use super::*;
+
+    #[test]
+    fn only_so_many_slots_are_taken_at_once() {
+        let count = Arc::new(AtomicUsize::new(0));
+        let slots: Vec<Slot> = (0..20)
+            .filter_map(|_| Slot::take(&count, MOST_PUNCHES))
+            .collect();
+        assert_eq!(slots.len(), MOST_PUNCHES);
+        drop(slots);
+        assert_eq!(count.load(Ordering::Acquire), 0);
+        assert!(Slot::take(&count, MOST_PUNCHES).is_some());
     }
 }

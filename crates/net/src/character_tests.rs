@@ -611,7 +611,7 @@ fn players_who_spawn_on_one_spawn_location_stand_apart_and_are_never_moved_back(
         }
         assert!(
             a.x.abs() <= 6.0 && a.z.abs() <= 6.0,
-            "{a:?} is on the SpawnLocation"
+            "{a:?} is on the SpawnPoint"
         );
     }
     for device in &players {
