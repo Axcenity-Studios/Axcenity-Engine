@@ -738,3 +738,16 @@ Every significant optimization: the problem, its root cause, the fix, and what i
 | **Hardware** | Container (lavapipe) |
 | **Trade-offs** | The 10 maps are now block-compressed like the other 510 (BC7's usual small error, and a stretch of at most 3 pixels in thousands); indices and sharing draw exactly the same. Tried and left out: dropping the mip levels no pixel can read (`vram/texture-need`): bounded per item from its distance and its mesh's texture density, it saved nothing here, since from the spawn nearly every texture has some item near enough to read its top level, and a look at 116,000 items costs milliseconds whenever the camera moves. Sun shadows (4 × 4096², 256 MB) were left alone for the picture |
 | **Detail** | `docs/rendering/performance.md`, "Video memory (2026-11-29)" |
+
+### One sidecar read per changed sidecar (EA04-07)
+
+| | |
+|---|---|
+| **Roadmap item / PR** | Engineering audit EA04-07 (R26) |
+| **Evidence** | Tested (a counting hook on sidecar reads), not timed |
+| **Problem** | Any sidecar the watcher saw, or the editor wrote (Rename, a package), dropped the whole asset ID index; the next `ax://` resolve, usually on the drawing thread or a loading worker, read every sidecar under `assets/` again: thousands of small reads in a big project |
+| **Solution** | `Assets::sidecar_changed` reads that one sidecar outside the lock and patches the index (the file's old ID out, the sidecar's ID in, wherever it pointed before); `forget_asset_ids` stays for a full reread |
+| **Affected components** | `crates/assets/src/references.rs`, `crates/assets/src/asset_id.rs`, `crates/editor/src/app/files/watch.rs`, `crates/editor/src/app/files/packages.rs` |
+| **Before → after** | Sidecar reads after one changed: every sidecar in the project → 1 |
+| **Trade-offs** | Two files sharing an ID (a copy made outside the editor) resolve to the one changed last until the next cook pass gives the copy its own; a full reread had picked the first by path |
+| **Detail** | `docs/editor/assets.md` |
