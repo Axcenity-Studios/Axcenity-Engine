@@ -501,3 +501,163 @@ fn a_package_without_its_scripts_leaves_out_their_files_and_their_script_nodes()
     // A package with no scripts is the same without them.
     assert_eq!(without_scripts(&plain), plain);
 }
+
+/// A package whose file unpacks past the limit, whose files together do,
+/// or that holds a link is refused (REM-P1-02).
+#[test]
+fn a_zip_bomb_or_a_link_in_a_package_is_refused() {
+    use std::io::Write;
+    let folder = std::env::temp_dir().join(format!("axcenity-package-bomb-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&folder);
+    fs::create_dir_all(&folder).unwrap();
+    let write = |name: &str, files: &[(&str, usize)], link: bool| {
+        let path = folder.join(name);
+        let mut writer = zip::ZipWriter::new(fs::File::create(&path).unwrap());
+        let options = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Deflated);
+        let mut listed: Vec<&str> = files.iter().map(|(name, _)| *name).collect();
+        if link {
+            listed.push("assets/models/link.glb");
+        }
+        let manifest = serde_json::json!({"format": PACKAGE_FORMAT, "name": "Bomb", "roots": [], "files": listed});
+        writer.start_file(MANIFEST_FILE, options).unwrap();
+        writer.write_all(manifest.to_string().as_bytes()).unwrap();
+        for (name, size) in files {
+            writer.start_file(*name, options).unwrap();
+            writer.write_all(&vec![0u8; *size]).unwrap();
+        }
+        if link {
+            writer
+                .add_symlink("assets/models/link.glb", "/etc/passwd", options)
+                .unwrap();
+        }
+        writer.finish().unwrap();
+        path
+    };
+    let small = Limits {
+        entries: 10,
+        file: 1 << 20,
+        total: 3 << 20,
+    };
+    let fine = write("fine.axpkg", &[("assets/models/a.glb", 1 << 20)], false);
+    assert!(read_package_within(&fine, small).is_ok());
+
+    let bomb = write(
+        "bomb.axpkg",
+        &[("assets/models/a.glb", (1 << 20) + 1)],
+        false,
+    );
+    let error = read_package_within(&bomb, small).unwrap_err().to_string();
+    assert!(error.contains("MB"), "{error}");
+
+    let many = write(
+        "many.axpkg",
+        &[
+            ("assets/models/a.glb", 1 << 20),
+            ("assets/models/b.glb", 1 << 20),
+            ("assets/models/c.glb", 1 << 20),
+            ("assets/models/d.glb", 1 << 20),
+        ],
+        false,
+    );
+    let error = read_package_within(&many, small).unwrap_err().to_string();
+    assert!(error.contains("more than 3 MB"), "{error}");
+
+    let linked = write("link.axpkg", &[], true);
+    assert!(matches!(
+        read_package_within(&linked, small),
+        Err(PackageError::UnsafePath(_))
+    ));
+    let _ = fs::remove_dir_all(&folder);
+}
+
+/// A prefab whose MeshPart and Sound name their files by asset ID brings
+/// both files and their sidecars, so the IDs still name them in the project
+/// the package goes to (EA04-01).
+#[test]
+fn a_prefab_naming_assets_by_id_brings_the_files_and_their_sidecars() {
+    let folder = empty_project("prefab-ids");
+    for path in ["assets/models/Barrel.glb", "assets/audio/thud.wav"] {
+        let disk = folder.join(path);
+        fs::create_dir_all(disk.parent().unwrap()).unwrap();
+        fs::write(&disk, path).unwrap();
+    }
+    let mesh = axcenity_assets::give_asset_id(&folder, "assets/models/Barrel.glb")
+        .unwrap()
+        .unwrap();
+    let sound = axcenity_assets::give_asset_id(&folder, "assets/audio/thud.wav")
+        .unwrap()
+        .unwrap();
+    let mut world = World::new();
+    let barrel = world.create(ClassName::MeshPart).unwrap();
+    world
+        .set_property(barrel, "MeshId", Value::String(format!("{mesh}#Barrel")))
+        .unwrap();
+    world.set_parent(barrel, Some(world.workspace())).unwrap();
+    let thud = world.create(ClassName::Sound).unwrap();
+    world
+        .set_property(thud, "SoundId", Value::String(sound.to_string()))
+        .unwrap();
+    world.set_parent(thud, Some(barrel)).unwrap();
+    let prefab = (
+        "assets/prefabs/Barrel.prefab.json".to_owned(),
+        crate::write_prefab(&world, &[barrel]).into_bytes(),
+    );
+
+    let contents = package_contents(&folder, &[], &[prefab]).unwrap();
+    assert_eq!(contents.missing, Vec::<String>::new());
+    let files: Vec<&str> = contents.files.keys().map(String::as_str).collect();
+    assert_eq!(
+        files,
+        [
+            "assets/audio/thud.wav",
+            "assets/audio/thud.wav.import.json",
+            "assets/models/Barrel.glb",
+            "assets/models/Barrel.glb.import.json",
+            "assets/prefabs/Barrel.prefab.json",
+        ]
+    );
+
+    // Into an empty project: the IDs name the files there too.
+    let package = Package {
+        manifest: PackageManifest {
+            format: PACKAGE_FORMAT,
+            name: "Barrel".to_owned(),
+            roots: Vec::new(),
+            files: contents.files.keys().cloned().collect(),
+        },
+        files: contents.files.clone(),
+    };
+    let other = empty_project("prefab-ids-into");
+    apply(&other, &plan_import(&other, &package, Clashes::KeepBoth));
+    let index = axcenity_assets::read_asset_index(&other);
+    assert_eq!(index[&mesh], "assets/models/Barrel.glb");
+    assert_eq!(index[&sound], "assets/audio/thud.wav");
+
+    // Again into the source project, where the model is a different file:
+    // the copy gets a new ID, and the prefab names it.
+    fs::write(folder.join("assets/models/Barrel.glb"), b"changed").unwrap();
+    let plan = plan_import(&folder, &package, Clashes::KeepBoth);
+    assert_eq!(
+        plan.renamed,
+        [(
+            "assets/models/Barrel.glb".to_owned(),
+            "assets/models/Barrel2.glb".to_owned()
+        )]
+    );
+    apply(&folder, &plan);
+    let copy = axcenity_assets::read_asset_id(&folder, "assets/models/Barrel2.glb").unwrap();
+    assert_ne!(copy, mesh);
+    assert_eq!(
+        axcenity_assets::read_asset_id(&folder, "assets/models/Barrel.glb"),
+        Some(mesh),
+        "the project's own file keeps its ID"
+    );
+    let prefab = fs::read_to_string(folder.join("assets/prefabs/Barrel.prefab.json")).unwrap();
+    assert!(prefab.contains(&format!("{copy}#Barrel")), "{prefab}");
+    assert!(!prefab.contains(&mesh.to_string()), "{prefab}");
+    // The sound was the same file with the same ID: left alone.
+    assert!(prefab.contains(&sound.to_string()), "{prefab}");
+    let _ = fs::remove_dir_all(&folder);
+    let _ = fs::remove_dir_all(&other);
+}
