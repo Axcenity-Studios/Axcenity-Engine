@@ -271,7 +271,7 @@ pub(crate) fn paint_widget(
             None
         }
         ClassName::ProgressBar => {
-            paint_progress(&parts, instance, rect, styles, opacity, &mut out.draw_items);
+            paint_progress(&parts, instance, rect, styles, opacity, out);
             None
         }
         _ => None,
@@ -557,16 +557,63 @@ fn paint_dropdown(
 
 /// The fill inside the border, from the left (the bottom, when Vertical)
 /// as far as `Value` goes.
+/// Whether `instance` is a ProgressBar drawn as a ring (`Shape` "Ring").
+pub(crate) fn is_ring(instance: &Instance) -> bool {
+    instance.class() == ClassName::ProgressBar
+        && instance
+            .property("Shape")
+            .and_then(Value::as_str)
+            .is_some_and(|shape| shape.eq_ignore_ascii_case("Ring"))
+}
+
+fn indeterminate(instance: &Instance) -> bool {
+    instance.property("Indeterminate").and_then(Value::as_bool) == Some(true)
+}
+
+/// How long an indeterminate bar's fill takes to cross it, and an
+/// indeterminate ring's to go round, in seconds.
+const SWEEP_SECONDS: f32 = 1.4;
+/// How much of an indeterminate bar or ring its moving fill covers.
+const SWEEP_LENGTH: f32 = 0.3;
+
+/// Where an indeterminate fill is at `time` seconds, from 0 to 1 round its
+/// loop; still (a quarter of the way) with reduced motion.
+fn sweep(world: &World, time: f32) -> f32 {
+    if world.ui_settings().reduced_motion {
+        0.25
+    } else {
+        (time / SWEEP_SECONDS).fract()
+    }
+}
+
+/// A ProgressBar: a bar filled to `Value`, or a ring filled clockwise from
+/// the top (`Shape` "Ring"). Indeterminate, a piece of fill moves along it
+/// instead, and the host is asked to keep drawing.
 fn paint_progress(
     parts: &Parts,
     instance: &Instance,
     rect: UiRect,
     styles: &ResolvedStyles,
     opacity: f32,
-    out: &mut Vec<UiDrawItem>,
+    out: &mut UiLayout,
 ) {
-    let fraction = value_fraction(instance);
-    if fraction <= 0.0 {
+    let moving = indeterminate(instance);
+    if moving && !parts.pseudo.unpainted && !parts.world.ui_settings().reduced_motion {
+        out.animating = true;
+    }
+    if is_ring(instance) {
+        paint_progress_ring(parts, instance, rect, styles, opacity, &mut out.draw_items);
+        return;
+    }
+    let out = &mut out.draw_items;
+    // From where to where along the bar the fill goes, 0 to 1.
+    let (from, to) = if moving {
+        let at = sweep(parts.world, parts.pseudo.time) * (1.0 + SWEEP_LENGTH) - SWEEP_LENGTH;
+        (at.max(0.0), (at + SWEEP_LENGTH).min(1.0))
+    } else {
+        (0.0, value_fraction(instance))
+    };
+    if to <= from {
         return;
     }
     let [top, right, bottom, left] = css_borders(styles).widths();
@@ -579,15 +626,15 @@ fn paint_progress(
     let widest = top.max(right).max(bottom).max(left);
     let radius = (css_length_property(styles, "border-radius").unwrap_or(0.0) - widest).max(0.0);
     let filled = if vertical(instance) {
-        let height = inside.height * fraction;
         UiRect {
-            y: inside.y + inside.height - height,
-            height,
+            y: inside.y + inside.height * (1.0 - to),
+            height: inside.height * (to - from),
             ..inside
         }
     } else {
         UiRect {
-            width: inside.width * fraction,
+            x: inside.x + inside.width * from,
+            width: inside.width * (to - from),
             ..inside
         }
     };
@@ -599,6 +646,115 @@ fn paint_progress(
         ],
     );
     paint_part(filled, &fill, opacity, out);
+}
+
+/// A ring ProgressBar: a circle in the middle of its box, its track in the
+/// element's own background colour (grey without one) and its `::fill` in
+/// the fill's (blue by default), filled clockwise from the top. The ring is
+/// `::fill`'s `width` thick, a tenth of its size by default.
+fn paint_progress_ring(
+    parts: &Parts,
+    instance: &Instance,
+    rect: UiRect,
+    styles: &ResolvedStyles,
+    opacity: f32,
+    out: &mut Vec<UiDrawItem>,
+) {
+    let side = rect.width.min(rect.height);
+    if side <= 0.0 {
+        return;
+    }
+    let fill = parts.styles(
+        PseudoElement::Fill,
+        &[
+            ("background-color", ACCENT.to_owned()),
+            ("width", px((side * 0.1).max(2.0))),
+        ],
+    );
+    let thickness = css_length_property(&fill, "width")
+        .unwrap_or(side * 0.1)
+        .clamp(1.0, side * 0.5);
+    let mut track = ResolvedStyles::default();
+    // CSS's background, else the ProgressBar's own BackgroundColor3.
+    let track_colour = css_property(styles, "background-color").unwrap_or_else(|| {
+        let colour = color_property(instance, "BackgroundColor3");
+        let transparency = instance
+            .property("BackgroundTransparency")
+            .and_then(Value::as_number)
+            .unwrap_or(0.0) as f32;
+        css_rgba([
+            colour.r,
+            colour.g,
+            colour.b,
+            (1.0 - transparency).clamp(0.0, 1.0),
+        ])
+    });
+    track
+        .values
+        .insert("background-color".to_owned(), track_colour);
+    // The element's own opacity fades the whole ring.
+    let opacity = opacity * css_number(styles, "opacity").unwrap_or(1.0).clamp(0.0, 1.0);
+    let middle = [rect.x + rect.width * 0.5, rect.y + rect.height * 0.5];
+    let radius = (side - thickness) * 0.5;
+    paint_arc(middle, radius, thickness, 0.0, 1.0, &track, opacity, out);
+    let (from, span) = if indeterminate(instance) {
+        (sweep(parts.world, parts.pseudo.time), SWEEP_LENGTH)
+    } else {
+        (0.0, value_fraction(instance))
+    };
+    let mut fill = fill;
+    fill.values.remove("border-radius");
+    paint_arc(middle, radius, thickness, from, span, &fill, opacity, out);
+}
+
+/// Part of a ring round `middle`, `radius` to the middle of its line and
+/// `thickness` wide: from `from` of the way round (0 at the top, going
+/// clockwise) for `span` of it, in `styles`' background. It's drawn as
+/// short straight pieces, more for a bigger ring.
+#[allow(clippy::too_many_arguments)] // Where the arc is and how it's drawn.
+pub(crate) fn paint_arc(
+    middle: [f32; 2],
+    radius: f32,
+    thickness: f32,
+    from: f32,
+    span: f32,
+    styles: &ResolvedStyles,
+    opacity: f32,
+    out: &mut Vec<UiDrawItem>,
+) {
+    if thickness <= 0.0 || radius <= 0.0 || span <= 0.0 {
+        return;
+    }
+    let pieces = (radius * 0.8).clamp(24.0, 160.0).round() as usize;
+    let piece = std::f32::consts::TAU / pieces as f32;
+    // Each piece is a short straight line along the ring, a little longer
+    // than its share so the pieces meet.
+    let length = 2.0 * radius * (piece * 0.5).sin() + 0.5;
+    let count = (span.min(1.0) * pieces as f32).round() as usize;
+    let first = (from.rem_euclid(1.0) * pieces as f32).round() as usize;
+    for index in (first..first + count).map(|index| index % pieces) {
+        // From the top (-90°), clockwise on a screen whose y runs down.
+        let angle = -std::f32::consts::FRAC_PI_2 + (index as f32 + 0.5) * piece;
+        let centre = [
+            middle[0] + radius * angle.cos(),
+            middle[1] + radius * angle.sin(),
+        ];
+        let rect = UiRect {
+            x: centre[0] - length * 0.5,
+            y: centre[1] - thickness * 0.5,
+            width: length,
+            height: thickness,
+        };
+        let start = out.len();
+        paint_part(rect, styles, opacity, out);
+        // Along the ring: at right angles to the way out from the middle.
+        let degrees = angle.to_degrees() + 90.0;
+        for item in &mut out[start..] {
+            if let UiDrawItem::Rectangle(rectangle) = item {
+                rectangle.rotation_degrees += degrees;
+            }
+        }
+    }
 }
 
 /// An open Dropdown's list as the last layout drew it, in screen pixels.
@@ -760,6 +916,12 @@ pub(crate) fn dropdown_list(
     };
     paint_part(whole, &list_styles, 1.0, &mut items);
     let rows_start = items.len();
+    // The row under the pointer: a faint wash of the rows' own text colour,
+    // so it shows on a dark list as on a light one.
+    let hover_tint = match css_color(&option_styles, "color") {
+        Some((color, _)) => css_rgba([color.r, color.g, color.b, 0.1]),
+        None => "rgba(0, 0, 0, 0.08)".to_owned(),
+    };
     let highlight = |color: &str| {
         with_defaults(
             ResolvedStyles::default(),
@@ -787,7 +949,7 @@ pub(crate) fn dropdown_list(
             );
         }
         if lit == Some(index) {
-            paint_part(row_box, &highlight("rgba(0, 0, 0, 0.08)"), 1.0, &mut items);
+            paint_part(row_box, &highlight(&hover_tint), 1.0, &mut items);
         }
         let mut text = styled_text(
             instance,

@@ -1,5 +1,6 @@
 /* The game menu (the GameMenu ScreenGui, assets/prefabs/GameMenu.prefab.json):
-   the pause rail, the Settings and Players cards and the Leave dialog.
+   the Menu button, the pause rail, the Settings and Players cards and the
+   Leave dialog.
    Change the look here. The colours are variables on #game-menu, so a new
    accent or surface is one line; every rule below reads them. Only classes
    starting gm- are used, so these rules never touch the game's own UI. */
@@ -40,6 +41,25 @@
 .gm-readout,
 .gm-tag {
     padding: 0;
+}
+
+/* The Menu button at the top left, while the menu is closed. */
+.gm-menu-button {
+    background-color: rgba(15, 15, 17, 0.94);
+    color: var(--gm-text);
+    font-family: var(--gm-font);
+    font-size: 14px;
+    font-weight: 600;
+    text-align: left;
+    padding: 0 14px 0 40px;
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    border-radius: 10px;
+    transition: background-color 0.12s ease;
+}
+
+.gm-menu-button:hover {
+    background-color: var(--gm-control);
+    color: var(--gm-text-strong);
 }
 
 /* The pause rail down the left edge. */
@@ -285,10 +305,6 @@
     color: var(--gm-text);
     font-family: var(--gm-font);
     font-size: 14px;
-}
-
-.gm-dropdown::option:hover {
-    background-color: rgba(69, 98, 230, 0.22);
 }
 
 .gm-slider::track {

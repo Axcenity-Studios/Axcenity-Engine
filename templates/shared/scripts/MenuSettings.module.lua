@@ -12,6 +12,7 @@ return {
 	-- The save slot that Save and Load use (GameSaves.server.lua).
 	Slot = 1,
 	-- Set any of these to false to leave that part out.
+	MenuButton = true,
 	SettingsButton = true,
 	PlayersButton = true,
 	SaveAndLoad = true,

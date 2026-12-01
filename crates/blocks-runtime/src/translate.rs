@@ -2324,6 +2324,54 @@ impl Writer {
                     self.line(format!("Lighting.Atmosphere.{property} = {value}"));
                 }
             }
+            BlockKind::ApplyWeatherPreset { preset, duration } => {
+                let preset = choice(preset, &WEATHER_PRESETS, "a weather preset")?;
+                match duration {
+                    Some(seconds) => {
+                        let seconds = self.expression(seconds)?;
+                        self.line(format!(
+                            "Lighting.Weather:ApplyPreset(\"{preset}\", {seconds})"
+                        ));
+                    }
+                    None => self.line(format!("Lighting.Weather:ApplyPreset(\"{preset}\")")),
+                }
+            }
+            BlockKind::TransitionEnvironment { preset, duration } => {
+                let preset = self.expression(preset)?;
+                match duration {
+                    Some(seconds) => {
+                        let seconds = self.expression(seconds)?;
+                        self.line(format!("Lighting:TransitionToPreset({preset}, {seconds})"));
+                    }
+                    None => self.line(format!("Lighting:TransitionToPreset({preset})")),
+                }
+            }
+            BlockKind::ShapeTerrain {
+                operation,
+                position,
+                radius,
+                amount,
+            } => {
+                let operation = choice(operation, &TERRAIN_SHAPES, "a terrain shape")?;
+                let position = self.expression(position)?;
+                let radius = self.expression(radius)?;
+                let amount = self.expression(amount)?;
+                self.line(format!(
+                    "workspace:FindFirstChildOfClass(\"Terrain\"):{operation}({position}, {radius}, {amount})"
+                ));
+            }
+            BlockKind::EditTerrainArea {
+                operation,
+                position,
+                radius,
+            } => {
+                let operation = choice(operation, &TERRAIN_AREA_EDITS, "a terrain edit")?;
+                let position = self.expression(position)?;
+                let radius = self.expression(radius)?;
+                self.line(format!(
+                    "workspace:FindFirstChildOfClass(\"Terrain\"):{operation}({position}, {radius})"
+                ));
+            }
             BlockKind::ToggleVisibility { target: t } => {
                 let target = self.target(t)?;
                 self.line("do");
