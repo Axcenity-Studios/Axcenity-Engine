@@ -12,6 +12,7 @@ Every change to this wiki, newest first: one line each. Keep the five newest als
 
 | Date | Pages | Change | By |
 |---|---|---|---|
+| 2026-12-01 | Engine-Systems/Networking | Protocol 20: Script and LocalScript `Enabled` (EA06-16) | Claude |
 | 2026-12-01 | Engine-Systems/Networking | Big join snapshots go in `SnapshotPart`s (protocol 19); only a world over 48 MiB refuses (EA07-14 part 2) | Claude |
 | 2026-12-01 | Engine-Systems/Networking | Reliable messages wait for room in the channel, big updates go in parts; a too-big world refuses with a reason (EA07-14) | Claude |
 | 2026-12-01 | Engine-Systems/Networking | Protocol 18: RemoteFunction questions capped at 32 a player (flagged past it), `InvokeClient` gives up after `InvokeTimeout` or when the player leaves (EA07-5) | Claude |

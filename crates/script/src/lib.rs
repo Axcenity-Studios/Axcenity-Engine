@@ -347,6 +347,16 @@ struct Started {
     source: String,
 }
 
+/// Whether `script` may run: its `Enabled` isn't false. A ModuleScript,
+/// which has none, always may.
+pub(crate) fn script_enabled(world: &World, script: InstanceId) -> bool {
+    world
+        .get(script)
+        .and_then(|instance| instance.property("Enabled"))
+        .and_then(Value::as_bool)
+        != Some(false)
+}
+
 impl ScriptRuntime {
     /// A runtime whose two sides talk through the in-memory [`Loopback`].
     pub fn new() -> Self {
@@ -615,9 +625,11 @@ impl ScriptRuntime {
             self.client.add_module(script, path, source);
             return;
         }
+        // A script inside an object waits until it's where its kind runs,
+        // and any script waits while it's disabled (`Enabled` false).
         let waits = world.get(script).is_some_and(|instance| {
             instance.source_file().is_some() && !world.runs_scripts_at(script)
-        });
+        }) || !script_enabled(world, script);
         if waits {
             // New code (a reload) replaces what it waited with.
             self.started.retain(|started| started.script != script);
