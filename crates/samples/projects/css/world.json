@@ -3,14 +3,14 @@
   "workspace": {
     "children": [
       {
-        "class": "ScreenGui",
+        "class": "Screen",
         "name": "Hud",
         "properties": {
           "Enabled": true
         },
         "children": [
           {
-            "class": "Frame",
+            "class": "Panel",
             "name": "HudPanel",
             "properties": {
               "Class": "hud",
@@ -21,7 +21,7 @@
             },
             "children": [
               {
-                "class": "Frame",
+                "class": "Panel",
                 "name": "HealthTrack",
                 "properties": {
                   "Class": "health-track",
@@ -31,7 +31,7 @@
                 },
                 "children": [
                   {
-                    "class": "Frame",
+                    "class": "Panel",
                     "name": "HealthFill",
                     "properties": {
                       "Id": "health-fill",
@@ -43,7 +43,7 @@
                 ]
               },
               {
-                "class": "TextLabel",
+                "class": "Label",
                 "name": "Score",
                 "properties": {
                   "Id": "score",
