@@ -23,9 +23,22 @@ const SECONDS: f64 = 1.0 / 60.0;
 
 impl Game {
     /// A game of "Castle" at `version`, whose player on this device has
-    /// joined. `discovery` is the LAN discovery port, a different one per
-    /// test, so tests running at once don't find each other.
-    fn new(version: &str, discovery: u16) -> Game {
+    /// joined. A host answers LAN searches on a free port, so tests running
+    /// at once never share one (EA08-6); [`Game::searching`] finds it.
+    fn new(version: &str) -> Game {
+        Game::with_discovery(version, 0)
+    }
+
+    /// A game that searches the LAN on `host`'s discovery port.
+    fn searching(version: &str, host: &Game) -> Game {
+        let port = host
+            .network
+            .discovery_port()
+            .expect("the host answers LAN searches");
+        Game::with_discovery(version, port)
+    }
+
+    fn with_discovery(version: &str, discovery: u16) -> Game {
         let mut world = World::new();
         let mut scripts = ScriptRuntime::new();
         // Starting a LocalScript is when this device's player joins.
@@ -126,7 +139,7 @@ fn run_until(a: &mut Game, b: &mut Game, what: &str, done: impl Fn(&Game, &Game)
 
 #[test]
 fn two_players_on_one_computer_join_over_udp_and_see_each_other_in_players() {
-    let mut host = Game::new("1.0", 47911);
+    let mut host = Game::new("1.0");
     host.start(
         "scripts/welcome.server.lua",
         r#"game.Players.PlayerAdded:Connect(function(player)
@@ -134,7 +147,7 @@ fn two_players_on_one_computer_join_over_udp_and_see_each_other_in_players() {
         end)"#,
     );
     let port = host.host_udp();
-    let mut joiner = Game::new("1.0", 47912);
+    let mut joiner = Game::new("1.0");
     joiner
         .network
         .join(
@@ -160,9 +173,9 @@ fn two_players_on_one_computer_join_over_udp_and_see_each_other_in_players() {
 
 #[test]
 fn a_version_mismatch_is_refused_with_a_clear_reason_on_both_sides() {
-    let mut host = Game::new("1.0", 47913);
+    let mut host = Game::new("1.0");
     let port = host.host_udp();
-    let mut joiner = Game::new("2.0", 47914);
+    let mut joiner = Game::new("2.0");
     joiner.start(
         "scripts/menu.client.lua",
         r#"game:GetService("NetworkService").ConnectionFailed:Connect(function(reason)
@@ -202,7 +215,7 @@ fn a_version_mismatch_is_refused_with_a_clear_reason_on_both_sides() {
 
 #[test]
 fn a_script_joins_through_network_service_and_leaving_fires_player_removing() {
-    let mut host = Game::new("1.0", 47915);
+    let mut host = Game::new("1.0");
     host.start(
         "scripts/goodbye.server.lua",
         r#"game.Players.PlayerRemoving:Connect(function(player)
@@ -210,7 +223,7 @@ fn a_script_joins_through_network_service_and_leaving_fires_player_removing() {
         end)"#,
     );
     let port = host.host_udp();
-    let mut joiner = Game::new("1.0", 47916);
+    let mut joiner = Game::new("1.0");
     joiner.start(
         "scripts/menu.client.lua",
         &format!(r#"game:GetService("NetworkService"):Join("127.0.0.1:{port}")"#),
@@ -233,8 +246,8 @@ fn a_script_joins_through_network_service_and_leaving_fires_player_removing() {
 
 #[test]
 fn the_loopback_joins_like_udp() {
-    let mut host = Game::new("1.0", 47917);
-    let mut joiner = Game::new("1.0", 47918);
+    let mut host = Game::new("1.0");
+    let mut joiner = Game::new("1.0");
     let client = host
         .network
         .host_in_memory(&mut host.world, &mut host.scripts, true);
@@ -265,7 +278,7 @@ fn the_loopback_joins_like_udp() {
 
 #[test]
 fn a_wrong_password_and_a_full_game_are_refused() {
-    let mut host = Game::new("1.0", 47919);
+    let mut host = Game::new("1.0");
     let players = host.world.players();
     host.world
         .set_property(players, "MaxPlayers", Value::Number(2.0))
@@ -282,7 +295,7 @@ fn a_wrong_password_and_a_full_game_are_refused() {
         .unwrap();
     let address = format!("127.0.0.1:{port}");
 
-    let mut wrong = Game::new("1.0", 47920);
+    let mut wrong = Game::new("1.0");
     let password = Some("drawbridge".to_owned());
     wrong
         .network
@@ -292,7 +305,7 @@ fn a_wrong_password_and_a_full_game_are_refused() {
         b.said("Wrong password.")
     });
 
-    let mut first = Game::new("1.0", 47921);
+    let mut first = Game::new("1.0");
     let password = Some("moat".to_owned());
     first
         .network
@@ -302,7 +315,7 @@ fn a_wrong_password_and_a_full_game_are_refused() {
         a.players().len() == 2
     });
 
-    let mut second = Game::new("1.0", 47922);
+    let mut second = Game::new("1.0");
     let password = Some("moat".to_owned());
     second
         .network
@@ -315,11 +328,10 @@ fn a_wrong_password_and_a_full_game_are_refused() {
 
 #[test]
 fn find_lan_games_lists_a_game_hosted_on_this_computer() {
-    let discovery = 47923;
-    let mut host = Game::new("1.0", discovery);
+    let mut host = Game::new("1.0");
     let port = host.host_udp();
-    // The searcher uses the same discovery port, as every game does.
-    let mut searcher = Game::new("1.0", discovery);
+    // The searcher uses the host's discovery port, as every game does.
+    let mut searcher = Game::searching("1.0", &host);
     searcher.start(
         "scripts/browser.client.lua",
         r#"local games = game:GetService("NetworkService"):FindLanGames()
@@ -362,9 +374,9 @@ fn a_search_from_the_network_lists_the_game_at_its_network_address_and_joins_it(
         eprintln!("skipped: this computer has no network address");
         return;
     };
-    let discovery = 47926;
-    let mut host = Game::new("1.0", discovery);
+    let mut host = Game::new("1.0");
     let port = host.host_udp();
+    let discovery = host.network.discovery_port().unwrap();
     let mut search = LanSearch::start(discovery, "Castle")
         .unwrap()
         .asking_only(lan);
@@ -381,7 +393,7 @@ fn a_search_from_the_network_lists_the_game_at_its_network_address_and_joins_it(
     assert_eq!(game.address, format!("{lan}:{port}"));
     assert_eq!((game.players, game.max_players), (1, 8));
 
-    let mut joiner = Game::new("1.0", 47927);
+    let mut joiner = Game::new("1.0");
     joiner
         .network
         .join(&mut joiner.world, &mut joiner.scripts, &game.address, None)
@@ -419,9 +431,9 @@ fn a_game_hosted_on_another_computer_shows_in_a_lan_search() {
 
 #[test]
 fn hosting_on_a_taken_port_fires_connection_failed() {
-    let mut first = Game::new("1.0", 47924);
+    let mut first = Game::new("1.0");
     let port = first.host_udp();
-    let mut second = Game::new("1.0", 47925);
+    let mut second = Game::new("1.0");
     second.start(
         "scripts/menu.client.lua",
         &format!(
@@ -470,14 +482,14 @@ fn the_release_files_list_this_network_protocol() {
 fn a_secured_host_keeps_its_certificate_and_its_join_link_joins_it() {
     let folder = std::env::temp_dir().join(format!("axcenity-net-cert-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&folder);
-    let mut host = Game::new("1.0", 47926);
+    let mut host = Game::new("1.0");
     host.network.set_data_folder(Some(folder.clone()));
     let port = host.host_udp();
     host.collect();
     let fingerprint = host.network.fingerprint().expect("hosted secured");
     assert!(host.said(&format!("#{fingerprint}")), "{:?}", host.output);
 
-    let mut joiner = Game::new("1.0", 47927);
+    let mut joiner = Game::new("1.0");
     let link = crate::join_link(&format!("127.0.0.1:{port}"), &fingerprint);
     joiner
         .network
@@ -498,13 +510,13 @@ fn a_secured_host_keeps_its_certificate_and_its_join_link_joins_it() {
 
 #[test]
 fn a_lan_host_is_not_secured_and_still_joins() {
-    let mut host = Game::new("1.0", 47928);
+    let mut host = Game::new("1.0");
     host.network.set_secure(false);
     let port = host.host_udp();
     host.collect();
     assert!(host.network.fingerprint().is_none());
     assert!(host.said("not secured"), "{:?}", host.output);
-    let mut joiner = Game::new("1.0", 47929);
+    let mut joiner = Game::new("1.0");
     joiner
         .network
         .join(
@@ -524,7 +536,7 @@ fn a_lan_host_is_not_secured_and_still_joins() {
 fn a_secured_host_asks_its_router_to_forward_the_port_and_removes_it_on_stopping() {
     use crate::port_map::tests::{FakePmp, OUTSIDE, silent};
     let router = FakePmp::start(false);
-    let mut host = Game::new("1.0", 47_940);
+    let mut host = Game::new("1.0");
     host.network.set_port_mapping(true);
     host.network.map_gateways = Some(crate::port_map::Gateways {
         ssdp: silent(),
@@ -567,7 +579,7 @@ fn a_secured_host_asks_its_router_to_forward_the_port_and_removes_it_on_stopping
 fn a_lan_host_never_asks_its_router() {
     use crate::port_map::tests::FakePmp;
     let router = FakePmp::start(false);
-    let mut host = Game::new("1.0", 47_941);
+    let mut host = Game::new("1.0");
     host.network.set_port_mapping(true);
     host.network.set_secure(false);
     host.network.map_gateways = Some(crate::port_map::Gateways {
@@ -585,14 +597,14 @@ fn a_lan_host_never_asks_its_router() {
 }
 
 /// A relay on a free port, and a host of "Castle" on it with its code.
-fn relayed_host(discovery: u16) -> (axcenity_relay::Relay, String, Game) {
+fn relayed_host() -> (axcenity_relay::Relay, String, Game) {
     let relay = axcenity_relay::Relay::start(axcenity_relay::RelaySettings {
         port: 0,
         ..Default::default()
     })
     .expect("a free port");
     let address = format!("127.0.0.1:{}", relay.port());
-    let mut host = Game::new("1.0", discovery);
+    let mut host = Game::new("1.0");
     host.network.set_relay(Some(address.clone()));
     host.host_udp();
     let start = Instant::now();
@@ -610,14 +622,14 @@ fn relayed_host(discovery: u16) -> (axcenity_relay::Relay, String, Game) {
 
 #[test]
 fn a_player_joins_by_code_through_the_relay() {
-    let (relay, address, mut host) = relayed_host(47930);
+    let (relay, address, mut host) = relayed_host();
     let code = host.network.join_code().unwrap().to_owned();
     assert!(
         host.said(&format!("/{code}#")),
         "the join link: {:?}",
         host.output
     );
-    let mut joiner = Game::new("1.0", 47931);
+    let mut joiner = Game::new("1.0");
     joiner.network.set_relay(Some(address.clone()));
     // No direct path: everything goes through the relay.
     joiner.network.set_punching(false);
@@ -646,10 +658,10 @@ fn a_player_joins_by_code_through_the_relay() {
 
 #[test]
 fn a_join_by_code_punches_a_direct_path_when_it_can() {
-    let (_relay, address, mut host) = relayed_host(47932);
+    let (_relay, address, mut host) = relayed_host();
     let code = host.network.join_code().unwrap().to_owned();
     let fingerprint = host.network.fingerprint().unwrap();
-    let mut joiner = Game::new("1.0", 47933);
+    let mut joiner = Game::new("1.0");
     // The host's link: the relay, the code and the fingerprint.
     let link = crate::join_link(&format!("{address}/{code}"), &fingerprint);
     joiner
@@ -669,9 +681,9 @@ fn a_join_by_code_punches_a_direct_path_when_it_can() {
 
 #[test]
 fn a_wrong_code_or_fingerprint_is_refused_with_why() {
-    let (_relay, address, mut host) = relayed_host(47934);
+    let (_relay, address, mut host) = relayed_host();
     let code = host.network.join_code().unwrap().to_owned();
-    let mut joiner = Game::new("1.0", 47935);
+    let mut joiner = Game::new("1.0");
     joiner.start(
         "scripts/menu.client.lua",
         r#"game:GetService("NetworkService").ConnectionFailed:Connect(function(reason)
@@ -709,7 +721,7 @@ fn a_wrong_code_or_fingerprint_is_refused_with_why() {
     );
 
     // A code with no relay to look it up on.
-    let mut lost = Game::new("1.0", 47936);
+    let mut lost = Game::new("1.0");
     let err = lost
         .network
         .join(&mut lost.world, &mut lost.scripts, &code, None)
@@ -728,7 +740,7 @@ end)"#;
 
 #[test]
 fn a_host_tells_its_scripts_what_players_join_with() {
-    let mut host = Game::new("1.0", 47938);
+    let mut host = Game::new("1.0");
     host.start("scripts/menu.client.lua", JOIN_INFO_SCRIPT);
     let port = host.host_udp();
     host.frame();
@@ -750,7 +762,7 @@ fn a_host_tells_its_scripts_what_players_join_with() {
     );
 
     // The link joins.
-    let mut joiner = Game::new("1.0", 47939);
+    let mut joiner = Game::new("1.0");
     joiner
         .network
         .join(
@@ -774,7 +786,7 @@ fn a_host_tells_its_scripts_what_players_join_with() {
 
 #[test]
 fn a_lan_host_has_an_address_but_no_link() {
-    let mut host = Game::new("1.0", 47940);
+    let mut host = Game::new("1.0");
     host.network.set_secure(false);
     let port = host.host_udp();
     host.frame();
@@ -785,7 +797,7 @@ fn a_lan_host_has_an_address_but_no_link() {
 
 #[test]
 fn a_relayed_host_shows_its_code_and_a_link_through_the_relay() {
-    let (_relay, address, host) = relayed_host(47942);
+    let (_relay, address, host) = relayed_host();
     let code = host.network.join_code().unwrap().to_owned();
     let fingerprint = host.network.fingerprint().unwrap();
     let info = host.network.join_info();
@@ -801,7 +813,7 @@ fn a_relayed_host_shows_its_code_and_a_link_through_the_relay() {
 
 #[test]
 fn hosting_in_memory_has_nothing_to_join_with() {
-    let mut host = Game::new("1.0", 47943);
+    let mut host = Game::new("1.0");
     let _own = host
         .network
         .host_in_memory(&mut host.world, &mut host.scripts, true);
