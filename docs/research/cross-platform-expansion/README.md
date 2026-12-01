@@ -50,7 +50,7 @@ Paul approved AXP1 as proposed on 2026-11-30, with the recommended options for D
 | AXP1-C the player as a library, game from bytes | Merged 2026-12-01 | #562 |
 | AXP1-D surface release and re-attach, suspend and resume | Merged 2026-12-01 | #563 |
 | AXP1-E camera roll and off-axis projection | Merged 2026-12-01 | #578 |
-| AXP1-F small-GPU profile and shader resource table ([gpu-resources.md](gpu-resources.md)) | PR open | #580 |
+| AXP1-F small-GPU profile and shader resource table ([gpu-resources.md](gpu-resources.md)) | Merged 2026-12-01 | #580 |
 | AXP1-G ADR-0056 and every AXP1 doc | PR open | this docs PR |
 | AXP1-B0 desktop baselines | Fedora recorded 2026-12-01 by the benchmark thread (branch `claude/project-thread-gco0ax`, not yet merged); Windows (DirectX 12) and the MacBook still to record | — |
 | AXP1 hand checks | Not started: suspend soak on Windows and Fedora, `every_example_renders` on a real GPU (too heavy for the cloud), Windows and Mac start of a built game | — |
