@@ -67,6 +67,7 @@ Source and tests win when a doc is wrong. Update the topic file you used.
 | The Assets panel | [editor/assets.md](editor/assets.md) |
 | The Scatter pane (painting a palette of props and models onto terrain), `.axscatter` palettes, the Scatter brush op, an item's masks (noise, slope, height, moisture), the Ground Clutter palette, the decal brush (Paint decals) | [editor/scatter.md](editor/scatter.md) |
 | Learn, the Documentation page, the API Reference page, `documentation/` (user docs and GitBook) or generating `documentation/api/` | [editor/learn-and-docs.md](editor/learn-and-docs.md) |
+| The illustrated HTML guides to the bigger tools (`guides/`), their screenshots or porting them to Axcenity Hub | [../guides/README.md](../guides/README.md) |
 | Scripts, LocalScripts, or RemoteEvents in the editor | [editor/sides.md](editor/sides.md) |
 | Lua, the sandbox, blocks, or graphs | [scripting.md](scripting.md), then one file |
 | Drawing, materials, lights, or animation playback | [rendering.md](rendering.md), then one file |
