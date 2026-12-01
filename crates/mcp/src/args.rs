@@ -179,7 +179,7 @@ fn describe(kind: Kind) -> String {
         Kind::Number => "a number".into(),
         Kind::Bool => "true or false".into(),
         Kind::Enum(choices) => format!("one of {}", choices.join(", ")),
-        Kind::Strings => "a list of strings, like [\"17\",\"Workspace/Door\"]".into(),
+        Kind::Strings => "a list of strings, like [\"17\",\"World/Door\"]".into(),
         Kind::Vector3 => "three numbers, like [0,5,0]".into(),
         Kind::Object => "an object, like {\"Anchored\":true}".into(),
         Kind::Pairs(first, second) => {
