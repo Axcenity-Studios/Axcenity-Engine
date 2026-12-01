@@ -89,7 +89,7 @@ AnimationTrack.Stopped: Signal
 Fires when the track has stopped: after Stop's fade, or at the end of a clip that doesn't loop.
 
 ```lua
-local animator = world.Hero.Humanoid.Animator
+local animator = world.Hero.Avatar.Animator
 local wave = animator:LoadAnimation(world.Hero.Wave)
 wave.Stopped:Connect(function()
 	print("Done waving")
