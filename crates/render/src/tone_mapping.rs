@@ -210,7 +210,10 @@ mod tests {
         assert!((filmic_toe(FILMIC_TOE) - fit(FILMIC_TOE)).abs() < 1e-6);
         let slope_toe = (filmic_toe(FILMIC_TOE) - below) / 1e-4;
         let slope_fit = (above - filmic_toe(FILMIC_TOE)) / 1e-4;
-        assert!((slope_toe - slope_fit).abs() < 0.01 * slope_fit, "{slope_toe} {slope_fit}");
+        assert!(
+            (slope_toe - slope_fit).abs() < 0.01 * slope_fit,
+            "{slope_toe} {slope_fit}"
+        );
         for v in [0.02, 0.05, 0.3, 1.0, 4.0] {
             assert_eq!(filmic_toe(v), fit(v));
         }

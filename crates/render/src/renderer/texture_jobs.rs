@@ -16,6 +16,14 @@ use rustc_hash::FxHashSet;
 
 use crate::TextureSource;
 
+/// Whether a shown renderer reads new textures away from the frame:
+/// `AXCENITY_RAY_TEXTURES_IN_FRAME=1` reads them in it, as before RV1, to
+/// compare in one build.
+pub(super) fn jobs_on() -> bool {
+    static OFF: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    !*OFF.get_or_init(|| std::env::var_os("AXCENITY_RAY_TEXTURES_IN_FRAME").is_some())
+}
+
 /// Textures being worked on one at a time on a thread, started the first
 /// time one is asked for and ended when this is dropped.
 pub(super) struct TextureJobs<T> {
