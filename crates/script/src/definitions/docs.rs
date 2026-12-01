@@ -4290,12 +4290,12 @@ pub(super) const PROPERTY_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::NavigationAgent,
         "SeesPlayer",
-        "True while the agent sees the player character (the one whose controller owns the camera). Set by the game during Play; PlayerSensed fires when it turns true.",
+        "True while the agent sees any player's character (every Player's, or with no Players the one whose controller owns the camera). Set by the game during Play; PlayerSensed fires for each character it starts seeing.",
     ),
     (
         ClassName::NavigationAgent,
         "HearsPlayer",
-        "True while the agent hears a Sound playing in the player character. Set by the game during Play; PlayerSensed fires when it turns true.",
+        "True while the agent hears a Sound playing in any player's character. Set by the game during Play; PlayerSensed fires for each character it starts hearing.",
     ),
     (
         ClassName::NavigationAgent,
@@ -6106,12 +6106,12 @@ pub(super) const EVENT_DOCS: &[(ClassName, &str, &str)] = &[
     (
         ClassName::NavigationAgent,
         "PlayerSensed",
-        "Fires when the agent starts seeing or hearing the player character. The handler gets the sense: \"Sight\" or \"Hearing\".",
+        "Fires when the agent starts seeing or hearing a player's character. The handler gets the sense (\"Sight\" or \"Hearing\") and the Player, or nil for a character no Player has.",
     ),
     (
         ClassName::NavigationAgent,
         "PlayerLost",
-        "Fires when the agent stops seeing or hearing the player character. The handler gets the sense: \"Sight\" or \"Hearing\".",
+        "Fires when the agent stops seeing or hearing a player's character. The handler gets the sense (\"Sight\" or \"Hearing\") and the Player, or nil for a character no Player has.",
     ),
     (
         ClassName::NavigationAgent,
@@ -6555,7 +6555,7 @@ pub(super) fn class_doc(class: ClassName) -> &'static str {
             "Moves the character model it is parented to just like a ThirdPersonController, with the camera at the character's eyes during Play, looking where the player looks. A character has one controller or the other."
         }
         ClassName::NavigationAgent => {
-            "Walks the Model or Part it is parented to during Play: along the navigation mesh to its Destination, round walls and gaps, or straight at its Velocity. It sees and hears the player character within its SightRange, SightAngle and HearingRange, and fires PlayerSensed. Its BehaviorTree, if it has one, decides where it walks. It is not a physics body. View > Overlays > Agent Paths draws the path it is walking."
+            "Walks the Model or Part it is parented to during Play: along the navigation mesh to its Destination, round walls and gaps, or straight at its Velocity. It sees and hears every player's character within its SightRange, SightAngle and HearingRange, and fires PlayerSensed with the Player. Its BehaviorTree, if it has one, decides where it walks, and chases the nearest character it senses. It is not a physics body. View > Overlays > Agent Paths draws the path it is walking."
         }
         ClassName::IntValue => {
             "Holds one whole number in Value (other numbers are rounded). Its `Changed` fires with the new value."
