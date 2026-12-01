@@ -407,3 +407,53 @@ assert(r.IsRecording and r.BufferSeconds == 3)"#,
     );
     assert!(errors.is_empty(), "{errors:?}");
 }
+
+#[test]
+fn a_replay_recorded_with_old_class_names_plays_the_same_objects() {
+    use axcenity_core::{ClassName, InstanceId};
+
+    let mut world = World::new();
+    let hero = world.create(ClassName::Model).unwrap();
+    world.set_name(hero, "Hero").unwrap();
+    world.set_parent(hero, Some(world.workspace())).unwrap();
+    let avatar = world.create(ClassName::Humanoid).unwrap();
+    world.set_parent(avatar, Some(hero)).unwrap();
+    let spawn = world.create(ClassName::SpawnLocation).unwrap();
+    world.set_parent(spawn, Some(world.workspace())).unwrap();
+    let mut replicator = crate::replicate::Replicator::default();
+    replicator.frame(&world);
+    let mut snapshot = replicator.snapshot(&world);
+    // As an engine from before the rename (ADR-0055) recorded it.
+    let mut renamed = 0;
+    for op in &mut snapshot.ops {
+        if let crate::replicate::Op::Create(instance) = op
+            && let Some((old, _)) = axcenity_core::renames::CLASSES
+                .iter()
+                .find(|(_, class)| class.as_str() == instance.class)
+        {
+            instance.class = (*old).to_owned();
+            renamed += 1;
+        }
+    }
+    assert_eq!(renamed, 2, "Avatar and SpawnPoint");
+    let replay = Replay {
+        game: "Old".to_owned(),
+        game_version: "1".to_owned(),
+        protocol: crate::PROTOCOL_VERSION,
+        frames: vec![ReplayFrame {
+            snapshot: Some(snapshot),
+            ..Default::default()
+        }],
+    };
+    let replay = Replay::from_bytes(&replay.to_bytes()).unwrap();
+
+    let mut replica = world.empty_replica();
+    crate::replicate::apply(&mut replica, replay.frames[0].snapshot.as_ref().unwrap());
+    let class_of = |id: InstanceId| replica.get(id).map(|i| i.class());
+    assert_eq!(class_of(avatar), Some(ClassName::Humanoid));
+    assert_eq!(class_of(spawn), Some(ClassName::SpawnLocation));
+    assert_eq!(
+        replica.get(hero).unwrap().parent(),
+        Some(replica.workspace())
+    );
+}
