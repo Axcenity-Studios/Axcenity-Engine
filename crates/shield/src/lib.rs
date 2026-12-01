@@ -25,7 +25,10 @@ pub mod policy;
 pub mod rules;
 pub mod telemetry;
 
-pub use authority::MovementAllowance;
+pub use authority::{
+    Arg, ArgSchema, EVENT_REFUSED, EVENT_TOO_FAST, EventSchema, HIT_REFUSED, HitClaim,
+    MovementAllowance,
+};
 pub use context::{Hosting, Identity, PlayerRef, SessionRef, Transport};
 pub use enforcement::Action;
 pub use event::{
@@ -34,13 +37,13 @@ pub use event::{
 };
 pub use evidence::Evidence;
 pub use policy::{
-    Budget, EnforcementPolicy, EvidencePolicy, FORMAT_VERSION, MovementPolicy, NetworkPolicy,
-    POLICY_FILE, Policy, PolicyError, Profile, Requirements, RuleSetting, Traffic,
+    Budget, EnforcementPolicy, EvidencePolicy, FORMAT_VERSION, HitPolicy, MovementPolicy,
+    NetworkPolicy, POLICY_FILE, Policy, PolicyError, Profile, Requirements, RuleSetting, Traffic,
 };
 pub use rules::{Claim, Failure, Rule, RuleInput, ShieldError, Verdict};
 pub use telemetry::{EventSink, ThreadSink};
 
-use authority::{Allowances, MOST_ALLOWANCE_SECONDS, MOST_TELEPORT_WAIT};
+use authority::{Allowances, Cooldowns, History, MOST_ALLOWANCE_SECONDS, MOST_TELEPORT_WAIT};
 use enforcement::Enforcement;
 use rules::Registry;
 
@@ -74,6 +77,10 @@ pub struct Shield {
     enforcement: Enforcement,
     /// Exceptions games granted players (Phase 2).
     allowances: Allowances,
+    /// Players' event cooldowns (Phase 2b).
+    cooldowns: Cooldowns,
+    /// Where targets were, for hits (Phase 2b).
+    history: History,
     /// Actions from [`Shield::check`]s, until the host takes them.
     actions: Vec<Action>,
     sink: Option<ThreadSink>,
@@ -214,6 +221,83 @@ impl Shield {
     pub fn forget_player(&mut self, connection: u32) {
         self.enforcement.forget(connection);
         self.allowances.forget(connection);
+        self.cooldowns.forget(connection);
+    }
+
+    /// Notes where `target` (the host's key for it) is at `game_seconds`,
+    /// for judging hits on it; the host does it every frame.
+    pub fn record_position(&mut self, target: u64, game_seconds: f64, at: [f64; 3]) {
+        self.history
+            .record(target, game_seconds, at, &self.policy.hits);
+    }
+
+    /// Where `target` was at `game_seconds`, if that's still kept.
+    pub fn position_at(&self, target: u64, game_seconds: f64) -> Option<[f64; 3]> {
+        self.history.at(target, game_seconds)
+    }
+
+    /// `target` is gone (its character was removed).
+    pub fn forget_target(&mut self, target: u64) {
+        self.history.forget(target);
+    }
+
+    /// Keeps the history of only the targets `keep` says are still there.
+    pub fn retain_targets(&mut self, keep: &dyn Fn(u64) -> bool) {
+        self.history.retain(keep);
+    }
+
+    /// Judges a hit a device claims at `game_seconds`, against where the
+    /// target was as its device showed it. `None` accepts it; a finding
+    /// refuses it, for the host to report. Records nothing itself.
+    pub fn check_hit(&self, game_seconds: f64, claim: &HitClaim) -> Option<Finding> {
+        self.history.check(&self.policy.hits, game_seconds, claim)
+    }
+
+    /// Checks a NetworkEvent fire or NetworkFunction call from the player
+    /// on `connection` against the game's schema for `path` (the remote's
+    /// full name) and its cooldown, at `game_seconds`. `None` accepts it
+    /// (an event with no schema always is); a finding refuses it, for the
+    /// host to drop the message and report. Records nothing itself.
+    pub fn check_event(
+        &mut self,
+        connection: u32,
+        path: &str,
+        args: &[Arg],
+        game_seconds: f64,
+    ) -> Option<Finding> {
+        let schema = self.policy.events.get(path)?;
+        let (rule, category, severity, confidence, reason, detail) =
+            if let Some(why) = schema.problem(args) {
+                (
+                    "net.event.schema",
+                    Category::Protocol,
+                    Severity::Medium,
+                    Confidence::High,
+                    EVENT_REFUSED,
+                    why,
+                )
+            } else {
+                let cooldown = schema.cooldown_seconds?;
+                if self
+                    .cooldowns
+                    .spend(connection, path, cooldown, game_seconds)
+                {
+                    return None;
+                }
+                (
+                    "net.event.cooldown",
+                    Category::Network,
+                    Severity::Low,
+                    Confidence::Medium,
+                    EVENT_TOO_FAST,
+                    format!("its cooldown is {cooldown} seconds"),
+                )
+            };
+        Some(
+            Finding::new(RuleId::new(rule, 1), category, severity, confidence, reason)
+                .with("event", EvidenceValue::Text(path.to_owned()))
+                .with("detail", EvidenceValue::Text(detail)),
+        )
     }
 
     /// Lets `player`'s character do what `allowance` says, beyond its
@@ -370,3 +454,9 @@ mod tests;
 
 #[cfg(test)]
 mod authority_tests;
+
+#[cfg(test)]
+mod event_tests;
+
+#[cfg(test)]
+mod hit_tests;
