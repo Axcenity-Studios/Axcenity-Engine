@@ -17,7 +17,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use std::io::{Read, Write};
+use std::io::Write;
 use std::path::Path;
 
 use axcenity_anim::{CLIP_EXTENSION, ClipFile, STATE_MACHINE_EXTENSION, StateMachineFile};
@@ -163,6 +163,9 @@ pub fn package_contents_with_scripts(
 ) -> Result<Contents, PackageError> {
     let mut contents = Contents::default();
     let mut wanted: Vec<String> = Vec::new();
+    // References by asset ID (`ax://…`, L2) name their files through the
+    // sidecars: read once, the first time one comes up (EA04-01).
+    let mut ids: Option<std::collections::HashMap<axcenity_assets::AssetId, String>> = None;
     for (path, source) in scripts {
         let (names, lines) = script_tables(source);
         wanted.extend(names.iter().map(|name| data_table_path(name)));
@@ -183,6 +186,20 @@ pub fn package_contents_with_scripts(
         contents.files.insert(root.clone(), bytes);
     }
     while let Some(path) = wanted.pop() {
+        let path = if let Some((id, _pick)) = axcenity_assets::split_reference(&path) {
+            let index = ids.get_or_insert_with(|| axcenity_assets::read_asset_index(folder));
+            match index.get(&id) {
+                Some(found) => found.clone(),
+                None => {
+                    if !contents.missing.contains(&path) {
+                        contents.missing.push(path);
+                    }
+                    continue;
+                }
+            }
+        } else {
+            path
+        };
         if contents.files.contains_key(&path) || contents.missing.contains(&path) {
             continue;
         }
@@ -194,6 +211,14 @@ pub fn package_contents_with_scripts(
             continue;
         };
         wanted.extend(needs(folder, &path, &bytes));
+        // Its sidecar goes with it, so its ID (and import preset) still
+        // names it in the project it goes to.
+        let sidecar = axcenity_assets::import_path(&path);
+        if !axcenity_assets::is_import_file(&path)
+            && let Some(sidecar_bytes) = read_project_file(folder, &sidecar)
+        {
+            contents.files.insert(sidecar, sidecar_bytes);
+        }
         contents.files.insert(path, bytes);
     }
     contents.missing.sort();
@@ -293,6 +318,43 @@ fn own_model_folder(path: &str) -> Option<String> {
 
 /// A path a package may hold: inside `assets`, or `objects` for the code
 /// of scripts inside objects (G2), with no way out of it.
+/// Reads or copies one archive entry, refusing it once it passes `limit`
+/// bytes: an entry's stated size isn't trusted (a zip bomb lies), so the
+/// count is of what really comes out (REM-P1-02).
+fn copy_capped(
+    from: &mut impl std::io::Read,
+    to: &mut impl std::io::Write,
+    limit: u64,
+) -> std::io::Result<u64> {
+    let copied = std::io::copy(&mut std::io::Read::take(&mut *from, limit + 1), to)?;
+    if copied > limit {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::FileTooLarge,
+            format!("a file in it unpacks to more than {} MB", limit >> 20),
+        ));
+    }
+    Ok(copied)
+}
+
+/// How much an archive may unpack to: a crafted one can't fill the
+/// memory or the disk (REM-P1-02).
+#[derive(Clone, Copy)]
+struct Limits {
+    /// The most entries.
+    entries: usize,
+    /// The most one file may unpack to.
+    file: u64,
+    /// The most all its files may.
+    total: u64,
+}
+
+/// A package's: it's read whole into memory before it's added.
+const LIMITS: Limits = Limits {
+    entries: 50_000,
+    file: 1 << 30,
+    total: 2 << 30,
+};
+
 fn check_path(path: &str) -> Result<(), PackageError> {
     let unsafe_path = || PackageError::UnsafePath(path.to_owned());
     let normal = safe_path(path).ok_or_else(unsafe_path)?;
@@ -347,6 +409,10 @@ pub fn write_package(
 /// Reads the package at `path`. Every file its manifest lists must be in
 /// it, at an asset path inside a project.
 pub fn read_package(path: &Path) -> Result<Package, PackageError> {
+    read_package_within(path, LIMITS)
+}
+
+fn read_package_within(path: &Path, limits: Limits) -> Result<Package, PackageError> {
     let zip_error = |err: zip::result::ZipError| PackageError::Zip(err.to_string());
     let file = fs::File::open(path).map_err(io_error(path))?;
     let mut archive = zip::ZipArchive::new(file).map_err(zip_error)?;
@@ -354,21 +420,37 @@ pub fn read_package(path: &Path) -> Result<Package, PackageError> {
         let mut entry = archive
             .by_name(MANIFEST_FILE)
             .map_err(|_| PackageError::NoManifest)?;
-        let mut text = String::new();
-        entry.read_to_string(&mut text).map_err(io_error(path))?;
-        serde_json::from_str(&text).map_err(PackageError::PackageManifest)?
+        let mut text = Vec::new();
+        copy_capped(&mut entry, &mut text, 64 << 20).map_err(io_error(path))?;
+        serde_json::from_slice(&text).map_err(PackageError::PackageManifest)?
     };
     if manifest.format > PACKAGE_FORMAT {
         return Err(PackageError::TooNew(manifest.format));
     }
+    if manifest.files.len() > limits.entries {
+        return Err(PackageError::Zip(format!(
+            "it lists more than {} files",
+            limits.entries
+        )));
+    }
     let mut files = BTreeMap::new();
+    let mut total = 0;
     for name in &manifest.files {
         check_path(name)?;
         let mut entry = archive
             .by_name(name)
             .map_err(|_| PackageError::MissingEntry(name.clone()))?;
+        if entry.is_symlink() {
+            return Err(PackageError::UnsafePath(name.clone()));
+        }
         let mut bytes = Vec::new();
-        entry.read_to_end(&mut bytes).map_err(io_error(path))?;
+        total += copy_capped(&mut entry, &mut bytes, limits.file).map_err(io_error(path))?;
+        if total > limits.total {
+            return Err(PackageError::Zip(format!(
+                "it unpacks to more than {} MB",
+                limits.total >> 20
+            )));
+        }
         files.insert(name.clone(), bytes);
     }
     Ok(Package { manifest, files })
@@ -468,7 +550,11 @@ fn keep_both(folder: &Path, package: &Package, plan: &mut ImportPlan) {
                 .into_iter()
                 .map(|(path, bytes)| {
                     let path = match path.strip_prefix(&old) {
-                        Some(rest) if rest.is_empty() || rest.starts_with('/') => {
+                        Some(rest)
+                            if rest.is_empty()
+                                || rest.starts_with('/')
+                                || rest == axcenity_assets::IMPORT_SUFFIX =>
+                        {
                             format!("{new}{rest}")
                         }
                         _ => path,
@@ -479,6 +565,29 @@ fn keep_both(folder: &Path, package: &Package, plan: &mut ImportPlan) {
                 .collect();
             renamed.insert(old, new);
         }
+    }
+    // A moved copy is another file: its sidecars get new IDs, and the
+    // package's references to the old ones name the new (EA04-01).
+    let mut new_ids: Vec<(String, String)> = Vec::new();
+    for (path, bytes) in files.iter_mut() {
+        if axcenity_assets::is_import_file(path)
+            && renamed.values().any(|new| group(path) == *new)
+            && let Some((old_id, new_id, renewed)) = axcenity_assets::renew_import_file(bytes)
+        {
+            *bytes = renewed;
+            new_ids.push((old_id.to_string(), new_id.to_string()));
+        }
+    }
+    if !new_ids.is_empty() {
+        files = files
+            .into_iter()
+            .map(|(path, bytes)| {
+                let bytes = new_ids.iter().fold(bytes, |bytes, (old, new)| {
+                    rewrite_id(&path, bytes, old, new)
+                });
+                (path, bytes)
+            })
+            .collect();
     }
     plan.writes = files
         .into_iter()
@@ -492,6 +601,10 @@ fn keep_both(folder: &Path, package: &Package, plan: &mut ImportPlan) {
 /// What moves together under Keep both: `assets/<kind>/<name>` for a file
 /// inside a folder there, or the file itself.
 fn group(path: &str) -> String {
+    // A sidecar moves with its file.
+    let path = path
+        .strip_suffix(axcenity_assets::IMPORT_SUFFIX)
+        .unwrap_or(path);
     let parts: Vec<&str> = path.split('/').collect();
     if parts.len() > 3 {
         parts[..3].join("/")
@@ -529,6 +642,23 @@ fn rewrite(path: &str, bytes: Vec<u8>, old: &str, new: &str) -> Vec<u8> {
     // folder; the closing quote or a `#` pick for a file) keeps it from
     // matching `Hero2`.
     let mut text = text.replace(&format!("\"{old}/"), &format!("\"{new}/"));
+    for after in ['"', '#'] {
+        text = text.replace(&format!("\"{old}{after}"), &format!("\"{new}{after}"));
+    }
+    text.into_bytes()
+}
+
+/// A JSON file's text with the asset ID `old` (`ax://…`) named `new`, a
+/// `#pick` after it kept.
+fn rewrite_id(path: &str, bytes: Vec<u8>, old: &str, new: &str) -> Vec<u8> {
+    if !path.to_ascii_lowercase().ends_with(".json") || axcenity_assets::is_import_file(path) {
+        return bytes;
+    }
+    let text = match String::from_utf8(bytes) {
+        Ok(text) => text,
+        Err(err) => return err.into_bytes(),
+    };
+    let mut text = text;
     for after in ['"', '#'] {
         text = text.replace(&format!("\"{old}{after}"), &format!("\"{new}{after}"));
     }
