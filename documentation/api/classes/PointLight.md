@@ -25,7 +25,7 @@ If false, the light is off.
 #### Color
 
 ```luau
-PointLight.Color: Color3
+PointLight.Color: Color
 ```
 
 The light's color.
