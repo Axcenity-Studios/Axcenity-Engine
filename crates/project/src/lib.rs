@@ -69,6 +69,7 @@ mod strings;
 mod stylesheets;
 mod templates;
 mod ui_graphs;
+mod update_scripts;
 mod user_templates;
 
 pub use character_library::{
@@ -104,6 +105,9 @@ pub use strings::{STRINGS_FILE, parse_strings, save_strings, write_strings};
 pub use stylesheets::*;
 pub use templates::*;
 pub use ui_graphs::*;
+pub use update_scripts::{
+    ScriptUpdate, ScriptUpdatePlan, plan_script_update, plan_script_update_of, update_block_script,
+};
 pub use user_templates::{
     TEMPLATE_EXTENSION, TemplateError, TemplateInfo, UserTemplate,
     create_project_from_template_file, list_templates, read_template, save_template,
