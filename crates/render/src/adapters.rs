@@ -8,6 +8,19 @@
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
+/// Logs an error if `device` is lost (a driver reset or timeout, the card
+/// removed), which otherwise passes silently and leaves the picture frozen
+/// (engineering audit EA08-7). `who` names the program or part in the log.
+/// Uncaptured errors keep wgpu's default, a panic, which the crash report
+/// records with a backtrace.
+pub fn watch_device(device: &wgpu::Device, who: &'static str) {
+    device.set_device_lost_callback(move |reason, message| {
+        if reason != wgpu::DeviceLostReason::Destroyed {
+            log::error!("{who}: the graphics device was lost ({reason:?}): {message}");
+        }
+    });
+}
+
 /// A wgpu instance for every API this machine has, or only the ones
 /// `WGPU_BACKEND` names.
 pub fn instance() -> wgpu::Instance {

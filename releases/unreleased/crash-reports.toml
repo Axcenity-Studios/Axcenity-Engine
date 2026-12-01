@@ -1,0 +1,12 @@
+category = "fix"
+subsystem = "editor"
+title = "The editor and server leave a crash report with a backtrace"
+details = "A crash of the editor or the dedicated server used to leave nothing behind (a release editor on Windows has no terminal). Now each one writes a crash report to the Crashes folder in Axcenity's data folder (%APPDATA%\\Axcenity\\Crashes on Windows), with the build, the operating system, the thread and a backtrace; the newest 10 are kept. A game's crash log (logs/latest.log) now has the same details. A lost graphics device, after a driver reset for example, is now logged as an error instead of passing silently."
+features = []
+fixes = []
+introduces_issues = []
+prs = [0]
+commits = []
+stability = "stable"
+public = true
+evidence = "verified"
