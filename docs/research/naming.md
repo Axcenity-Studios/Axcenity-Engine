@@ -41,6 +41,7 @@ Kept: Explorer, Properties, Output and Console (VS Code, Visual Studio and other
 | Decal and ProjectedDecal `Color3` | `Color` |
 | ScreenGui, BillboardGui | Screen, Billboard |
 | Frame, TextLabel, TextButton, ImageLabel, TextBox, ScrollingFrame | Panel, Label, Button, Image, TextInput, ScrollPanel |
+| `BackgroundColor3`, `TextColor3` | `BackgroundColor`, `TextColor` |
 | Humanoid, HumanoidDescription | Avatar, AvatarLook |
 | SpawnLocation | SpawnPoint |
 | UnionOperation, NegateOperation | UnionPart, CutterPart |

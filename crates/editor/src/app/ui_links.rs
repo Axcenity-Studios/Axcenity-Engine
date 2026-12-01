@@ -105,7 +105,7 @@ impl EditorApp {
                     stem
                 };
                 let header = format!(
-                    "-- What the {gui_name} ScreenGui does. The UI Designer adds handlers at the end.\n"
+                    "-- What the {gui_name} Screen does. The UI Designer adds handlers at the end.\n"
                 );
                 let source = format!("{header}{snippet}");
                 let line = header.lines().count() + snippet_line;
