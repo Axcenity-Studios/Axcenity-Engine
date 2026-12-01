@@ -261,8 +261,13 @@ pub struct RayTracingStats {
     pub meshes_compacted: u32,
     /// Meshes whose BLAS was built this frame (new, or a new version).
     pub meshes_built: u32,
-    /// Whether the TLAS was rebuilt this frame.
+    /// Whether the TLAS was rebuilt this frame for a change in what rays
+    /// find (an item moved, came or went, a mesh or group was built).
     pub rebuilt: bool,
+    /// Meshes whose BLAS was swapped for its compacted copy this frame.
+    /// The TLAS is rebuilt for them too, but rays find the same, so it
+    /// isn't `rebuilt` (the Path Traced view keeps its sums).
+    pub compacted_now: u32,
     /// Paths a pixel the editor's Path Traced view has averaged so far (0
     /// while it isn't shown).
     pub path_traced_paths: u32,
@@ -1125,12 +1130,15 @@ impl RayScene {
                 .filter(|(_, moved)| matches!(moved, Moved::Posed(_)))
                 .map(|(&index, _)| u64::from(wanted[index].1.index_count / 3))
                 .sum::<u64>();
-        let changed = !self.built
+        // What rays find changed (`RayTracingStats::rebuilt`); a frame
+        // that only swaps in compacted copies rebuilds the TLAS too, but
+        // rays find the same.
+        let scene_changed = !self.built
             || instances != self.instances
             || !to_build.is_empty()
-            || !compacted.is_empty()
             || any_moved
             || self.groups.any_building();
+        let changed = scene_changed || !compacted.is_empty();
         if changed {
             for (index, instance) in instances.iter().enumerate() {
                 let blas = match (&instance.blas, &self.bent) {
@@ -1283,7 +1291,8 @@ impl RayScene {
                 .filter(|entry| entry.built && entry.compaction == Compaction::Done)
                 .count() as u32,
             meshes_built: to_build.len() as u32,
-            rebuilt: changed,
+            rebuilt: scene_changed,
+            compacted_now: compacted.len() as u32,
             path_traced_paths: 0,
             bent: self.bent.as_ref().map_or(0, BentMeshes::bent_count),
             posed: self.bent.as_ref().map_or(0, BentMeshes::posed_count),
