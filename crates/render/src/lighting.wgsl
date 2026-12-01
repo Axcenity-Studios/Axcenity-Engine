@@ -1800,7 +1800,32 @@ fn weather_cell_bank(cell: vec4<f32>) -> f32 {
     return (w - 256.0 * floor(w / 256.0)) / 64.0;
 }
 fn weather_cell_hollow(cell: vec4<f32>) -> f32 {
-    return floor(max(cell.w, 0.0) / 256.0) / 63.0 * HOLLOW_MOST;
+    let steps = floor(max(cell.w, 0.0) / 256.0);
+    return (steps - 64.0 * floor(steps / 64.0)) / 63.0 * HOLLOW_MOST;
+}
+// Which way a boot's tread runs in the snow's prints in a field cell
+// (level, a unit long), or nothing: one of TREAD_WAYS ways round, over the
+// bank and the hollow in 16384s (the scene's prints' `tread_code`).
+const TREAD_WAYS: f32 = 63.0;
+fn weather_cell_tread(cell: vec4<f32>) -> vec2<f32> {
+    let code = floor(max(cell.w, 0.0) / 16384.0);
+    if code < 0.5 {
+        return vec2<f32>(0.0);
+    }
+    let turn = (code - 1.0) / TREAD_WAYS * 6.2831853;
+    return vec2<f32>(cos(turn), sin(turn));
+}
+// The tread's way in the field cell `world_position` lies in.
+fn weather_tread(world_position: vec3<f32>) -> vec2<f32> {
+    if frame.weather_bounds.w <= 0.0 || frame.weather_bounds.z <= 0.0 {
+        return vec2<f32>(0.0);
+    }
+    let size = i32(frame.weather_bounds.w);
+    let grid = floor((world_position.xz - frame.weather_bounds.xy) / frame.weather_bounds.z);
+    if grid.x < 0.0 || grid.y < 0.0 || grid.x >= f32(size) || grid.y >= f32(size) {
+        return vec2<f32>(0.0);
+    }
+    return weather_cell_tread(weather_cell(i32(grid.x), i32(grid.y), size));
 }
 
 // How deep a hollow in the ground `world_position` lies in, in studs (the
@@ -2142,7 +2167,7 @@ fn weather_snow_gradient(world_position: vec3<f32>, ground: bool) -> vec2<f32> {
 // which prints fade out.
 const PRINT_LEVELS: f32 = 1024.0;
 const PRINT_PRESS: f32 = 0.85;
-const PRINT_RIM: f32 = 0.14;
+const PRINT_RIM: f32 = 0.2;
 const PRINT_FADE: f32 = 4.0;
 // How strongly a print's walls tip the snow's normal (1 is the true slope),
 // the steepest they tip it (the tangent of the slope), how much darker its
@@ -2154,6 +2179,39 @@ const PRINT_WALL_SHADE: f32 = 0.2;
 const PRINT_FLOOR_SHADE: f32 = 0.1;
 // How far a print's floor takes the packed snow's color at its whole depth.
 const PRINT_PACKED: f32 = 0.7;
+// A print's outline is read up to this many studs to either side (by
+// noise), so its edge crumbles, and a print is from `PRINT_VARY.x` to `.y`
+// as deep along its length, by noise about a stud across.
+const PRINT_RAGGED: f32 = 0.07;
+const PRINT_VARY: vec2<f32> = vec2<f32>(0.75, 1.15);
+// A print's detail is drawn out to the first distance (studs from the
+// camera) and gone by the second: lumps (how high, in studs for snow a
+// stud thick, on its floor, walls and rim), clumps (the share of cells
+// of `PRINT_CLUMP_CELLS` to a stud with one, in its floor and on its rim,
+// and how steep their sides are) and a boot's tread (lugs `.x` to a stud
+// along the sole, zig-zagging `.y` times a stud across it, `.z` studs
+// high, drawn out to `PRINT_TREAD_REACH`, and how much their grooves are
+// shaded).
+const PRINT_DETAIL_REACH: vec2<f32> = vec2<f32>(14.0, 30.0);
+const PRINT_LUMPS: vec3<f32> = vec3<f32>(0.05, 0.09, 0.1);
+const PRINT_CLUMPS: vec2<f32> = vec2<f32>(0.28, 0.5);
+const PRINT_CLUMP_CELLS: f32 = 6.0;
+const PRINT_CLUMP_SLOPE: f32 = 4.0;
+const PRINT_TREAD: vec3<f32> = vec3<f32>(11.0, 3.5, 0.006);
+const PRINT_TREAD_REACH: vec2<f32> = vec2<f32>(6.0, 12.0);
+const PRINT_TREAD_SHADE: f32 = 0.15;
+
+// How lumpy snow tips the normal at `place` for lumps a stud high: the
+// slope of noise a few print cells across.
+fn print_lumps(place: vec2<f32>) -> vec2<f32> {
+    let p = place * 6.5;
+    let here = cloud_noise2(p) + 0.5 * cloud_noise2(p * 2.3 + 9.0);
+    let apart = 0.04;
+    let q = (place + vec2<f32>(apart, 0.0)) * 6.5;
+    let r = (place + vec2<f32>(0.0, apart)) * 6.5;
+    return vec2<f32>(here - cloud_noise2(q) - 0.5 * cloud_noise2(q * 2.3 + 9.0),
+        here - cloud_noise2(r) - 0.5 * cloud_noise2(r * 2.3 + 9.0)) / apart;
+}
 
 // How far the snow is pressed down in print cell (`ix`, `iz`), as a share
 // of its depth: positive in a print, negative on the rim round one. `first`
@@ -2465,7 +2523,15 @@ fn weathered_lying(
     // map outside it and without one), so untrodden snow reads nothing more.
     var print = vec4<f32>(0.0);
     if sample.y > 0.0005 && cover > 0.0 {
-        print = weather_print(world_position);
+        // Its edge crumbles: read a little to one side or the other, by
+        // noise a few cells across (`PRINT_RAGGED`), so no outline is a
+        // clean line. And its walls are steeper and gentler along its
+        // length, where the snow under it gave more or less (`PRINT_VARY`).
+        let at = world_position.xz;
+        let aside = vec2<f32>(cloud_noise2(at * 7.0 + 11.0), cloud_noise2(at * 7.0 + 53.0)) - 0.5;
+        print = weather_print(world_position + vec3<f32>(aside.x, 0.0, aside.y) * PRINT_RAGGED);
+        let vary = mix(PRINT_VARY.x, PRINT_VARY.y, cloud_noise2(at * 0.9 + 71.0));
+        print = vec4<f32>(print.x, print.yz * vary, print.w);
     }
     let footprint = mix(sample.y, saturate(print.x), print.w);
     let thickness = select(0.35, frame.weather.z, frame.weather.z > 0.0);
@@ -2596,12 +2662,59 @@ fn weathered_lying(
         tilt += dip;
         wall = saturate(steep / PRINT_STEEPEST);
     }
+    // Snow that's been trodden isn't moulded: a print's floor is packed
+    // unevenly where the snow collapsed under it, its walls crumble, loose
+    // clumps fall into it, the snow pushed out lies in lumps round it, and
+    // a boot's sole leaves its tread (`print_detail`).
+    var loose = 0.0;
+    var tread_shade = 0.0;
+    let detail_shown = (1.0 - smoothstep(PRINT_DETAIL_REACH.x, PRINT_DETAIL_REACH.y, away))
+        * print.w;
+    if detail_shown > 0.0 && abs(print.x) > 0.02 {
+        let size = clamp(thickness, 0.3, 1.5);
+        let inside = smoothstep(0.15, 0.5, print.x);
+        let rimmed = smoothstep(0.0, 0.04, -print.x);
+        // Lumps a few cells across: the floor's, the walls' and the rim's.
+        let bumps = PRINT_LUMPS.x * inside + PRINT_LUMPS.y * wall + PRINT_LUMPS.z * rimmed;
+        tilt += print_lumps(place) * bumps * size * detail_shown;
+        // Clumps: loose snow in the floor, and the spilled snow on the rim.
+        let clump_chance = PRINT_CLUMPS.x * inside + PRINT_CLUMPS.y * rimmed;
+        let grid = place * PRINT_CLUMP_CELLS;
+        let cell = floor(grid);
+        if cloud_hash2(cell) < clump_chance {
+            let off = vec2<f32>(cloud_hash2(cell + 7.1), cloud_hash2(cell + 13.3)) - 0.5;
+            let within = fract(grid) - 0.5 - off * 0.4;
+            let dome = saturate(1.0 - dot(within, within) / 0.12);
+            tilt += within * PRINT_CLUMP_SLOPE * dome * detail_shown;
+            loose = dome * max(inside, rimmed) * detail_shown;
+        }
+        // A boot's tread: lugs in a herringbone across the floor, by the
+        // way its sole pointed (`weather_tread`).
+        let tread_shown = (1.0 - smoothstep(PRINT_TREAD_REACH.x, PRINT_TREAD_REACH.y, away))
+            * smoothstep(0.35, 0.7, print.x) * detail_shown;
+        if tread_shown > 0.0 {
+            let ahead = weather_tread(world_position);
+            if dot(ahead, ahead) > 0.5 {
+                let side = vec2<f32>(-ahead.y, ahead.x);
+                let across = dot(place, side) * PRINT_TREAD.y;
+                let zig = fract(across) - 0.5;
+                let phase = dot(place, ahead) * PRINT_TREAD.x + abs(zig) * 2.0;
+                let wave = 6.2831853 * phase;
+                // The slope of the lugs' height, `PRINT_TREAD.z` studs.
+                let rise = ahead * PRINT_TREAD.x + side * sign(zig) * 2.0 * PRINT_TREAD.y;
+                tilt -= rise * (6.2831853 * cos(wave) * PRINT_TREAD.z * tread_shown);
+                tread_shade = (0.5 - 0.5 * sin(wave)) * tread_shown;
+            }
+        }
+    }
     let fresh = frame.precipitation.y;
     let lit = SNOW_COLOR * (1.0 + 0.04 * fresh) * (1.0 - 0.1 * hollow);
     // Packed and bluer in a print's floor, and a little shaded where its
     // walls and its depth hide the sky.
-    let snow_albedo = mix(lit, SNOW_COMPACTED_COLOR, footprint * PRINT_PACKED)
-        * (1.0 - PRINT_WALL_SHADE * wall - PRINT_FLOOR_SHADE * footprint * saturate(thickness));
+    // Loose clumps are fresh snow, not packed; a tread's grooves are shaded.
+    let snow_albedo = mix(lit, SNOW_COMPACTED_COLOR, footprint * PRINT_PACKED * (1.0 - loose))
+        * (1.0 - PRINT_WALL_SHADE * wall - PRINT_FLOOR_SHADE * footprint * saturate(thickness)
+        - PRINT_TREAD_SHADE * tread_shade);
     // Thin snow is see-through: the ground shows until it's a few grains deep.
     let hidden = smoothstep(0.2, 0.8, snow);
     out.base_color = mix(out.base_color, snow_albedo, hidden);
