@@ -1,6 +1,6 @@
 //! The editor's design system: semantic colour tokens ([`Palette`]) for the
-//! dark and light themes, a choice of accent colours, the type scale (Inter
-//! for the UI, Plus Jakarta Sans for page and dialog titles, JetBrains Mono
+//! dark and light themes, a choice of accent colours, the type scale (Axcenity
+//! Sans for the UI, its Display cut for page and dialog titles, JetBrains Mono
 //! for code and micro-labels, Phosphor for icons), spacing for two
 //! densities, motion, and an icon and colour for each class of Instance.
 //!
@@ -282,7 +282,10 @@ pub struct CustomFont {
 /// Which typeface draws the editor interface (panels, menus, buttons, labels).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum UiFont {
+    /// Axcenity's own typeface (`assets/fonts/axcenity-sans`).
     #[default]
+    AxcenitySans,
+    /// The editor's look before Axcenity Sans: Inter, with Plus Jakarta Sans titles.
     Inter,
     Roboto,
     Poppins,
@@ -297,7 +300,8 @@ pub enum UiFont {
 }
 
 impl UiFont {
-    pub const BUILT_IN: [UiFont; 7] = [
+    pub const BUILT_IN: [UiFont; 8] = [
+        UiFont::AxcenitySans,
         UiFont::Inter,
         UiFont::Roboto,
         UiFont::Poppins,
@@ -309,7 +313,8 @@ impl UiFont {
 
     pub fn label(&self) -> &str {
         match self {
-            UiFont::Inter => "Inter (Default)",
+            UiFont::AxcenitySans => "Axcenity Sans (Default)",
+            UiFont::Inter => "Inter",
             UiFont::Roboto => "Roboto",
             UiFont::Poppins => "Poppins",
             UiFont::Nunito => "Nunito",
@@ -322,7 +327,11 @@ impl UiFont {
 
     pub fn kind(&self) -> &'static str {
         match self {
-            UiFont::Inter | UiFont::Roboto | UiFont::Poppins | UiFont::Montserrat => "Sans-serif",
+            UiFont::AxcenitySans
+            | UiFont::Inter
+            | UiFont::Roboto
+            | UiFont::Poppins
+            | UiFont::Montserrat => "Sans-serif",
             UiFont::Nunito => "Rounded",
             UiFont::Lora => "Serif",
             UiFont::JetBrainsMono => "Monospace",
@@ -629,7 +638,10 @@ pub struct Appearance {
     #[serde(rename = "ribbon_align")]
     pub ribbon: RibbonAlign,
     /// The interface font family (built-in or user-imported `.ttf`/`.otf`).
-    #[serde(default)]
+    /// Saved under a new name since Axcenity Sans became the default:
+    /// every older settings file carries the old default, Inter, so under
+    /// the old name Inter would have stayed.
+    #[serde(rename = "interface_font", default)]
     pub ui_font: UiFont,
     /// The code and Console font family (built-in or user-imported `.ttf`/`.otf`).
     #[serde(default)]
@@ -655,7 +667,7 @@ impl Default for Appearance {
             hold_refresh: false,
             steady_hz: 0,
             ribbon: RibbonAlign::Left,
-            ui_font: UiFont::Inter,
+            ui_font: UiFont::AxcenitySans,
             code_font: CodeFont::JetBrainsMono,
             custom_fonts: Vec::new(),
             status_bar: true,
@@ -1619,12 +1631,36 @@ pub fn apply(ctx: &egui::Context, appearance: &Appearance) {
 
 /// Builds egui's font definitions with `ui_font` as the interface typeface and
 /// `code_font` as the monospace code/Console typeface, keeping Phosphor right
-/// after each family for icons and Inter / JetBrains Mono + egui's defaults as
-/// fallbacks for any missing glyphs.
+/// after each family for icons and Axcenity Sans / JetBrains Mono + egui's
+/// defaults as fallbacks for any missing glyphs.
 pub fn fonts_for(ui_font: &UiFont, code_font: &CodeFont) -> egui::FontDefinitions {
     let font = |bytes: &'static [u8]| Arc::new(FontData::from_static(bytes));
     let mut fonts = egui::FontDefinitions::default();
     for (name, data) in [
+        (
+            "Axcenity Sans",
+            font(include_bytes!(
+                "../../../assets/fonts/axcenity-sans/ttf/AxcenitySans-Regular.ttf"
+            )),
+        ),
+        (
+            "Axcenity Sans Medium",
+            font(include_bytes!(
+                "../../../assets/fonts/axcenity-sans/ttf/AxcenitySans-Medium.ttf"
+            )),
+        ),
+        (
+            "Axcenity Sans SemiBold",
+            font(include_bytes!(
+                "../../../assets/fonts/axcenity-sans/ttf/AxcenitySans-SemiBold.ttf"
+            )),
+        ),
+        (
+            "Axcenity Sans Display",
+            font(include_bytes!(
+                "../../../assets/fonts/axcenity-sans/ttf/AxcenitySansDisplay-Bold.ttf"
+            )),
+        ),
         (
             "Inter",
             font(include_bytes!("../../../assets/fonts/Inter-Regular.ttf")),
@@ -1661,7 +1697,14 @@ pub fn fonts_for(ui_font: &UiFont, code_font: &CodeFont) -> egui::FontDefinition
         fonts.font_data.insert(name.to_string(), data);
     }
 
+    let axcenity_sans = (
+        "Axcenity Sans",
+        "Axcenity Sans Medium",
+        "Axcenity Sans SemiBold",
+        "Axcenity Sans Display",
+    );
     let (body_name, medium_name, heading_name, display_name) = match ui_font {
+        UiFont::AxcenitySans => axcenity_sans,
         UiFont::Inter => (
             "Inter",
             "Inter Medium",
@@ -1749,12 +1792,7 @@ pub fn fonts_for(ui_font: &UiFont, code_font: &CodeFont) -> egui::FontDefinition
                 );
                 ("Custom UI", "Custom UI", "Custom UI", "Custom UI")
             }
-            None => (
-                "Inter",
-                "Inter Medium",
-                "Inter SemiBold",
-                "Plus Jakarta Sans",
-            ),
+            None => axcenity_sans,
         },
     };
 
@@ -1806,8 +1844,8 @@ pub fn fonts_for(ui_font: &UiFont, code_font: &CodeFont) -> egui::FontDefinition
     let fallbacks = fonts.families[&FontFamily::Proportional].clone();
     let family = |first: &str| {
         let mut names = vec![first.to_string(), "Phosphor".to_string()];
-        if first != "Inter" {
-            names.push("Inter".to_string());
+        if first != "Axcenity Sans" {
+            names.push("Axcenity Sans".to_string());
         }
         names.extend(fallbacks.iter().cloned());
         names
@@ -1816,9 +1854,7 @@ pub fn fonts_for(ui_font: &UiFont, code_font: &CodeFont) -> egui::FontDefinition
     if code_name != "JetBrains Mono" {
         mono.push("JetBrains Mono".to_string());
     }
-    if code_name != "Inter" {
-        mono.push("Inter".to_string());
-    }
+    mono.push("Axcenity Sans".to_string());
     mono.extend(fallbacks.iter().cloned());
     fonts
         .families
@@ -2505,9 +2541,10 @@ mod tests {
 
     #[test]
     fn icons_come_from_phosphor_not_the_text_font() {
-        // Inter has its own private-use glyphs where Phosphor's icons are;
-        // the bundled copy is subset without them (see assets/fonts). An
-        // icon drawn from Inter would be a different width from Phosphor's.
+        // Inter, and so Axcenity Sans, has its own private-use glyphs where
+        // Phosphor's icons are; the bundled copies are built without them
+        // (see assets/fonts). An icon drawn from the text font would be a
+        // different width from Phosphor's.
         let ctx = test_context();
         let _ = crate::theme::run(&ctx, Default::default(), |ui| {
             let ctx = &ui.ctx().clone();
@@ -2798,6 +2835,30 @@ mod tests {
         // Centered was the default once: saved then, it's Left now.
         let old = Appearance::from_text(r#"{"ribbon": "Centered"}"#);
         assert_eq!(old.ribbon, RibbonAlign::Left);
+    }
+
+    /// Paul asked for the editor to switch to Axcenity Sans (2026-12-01).
+    /// Every older settings file saved the old default, Inter, under
+    /// `ui_font`, so that key is no longer read; Inter chosen since stays.
+    #[test]
+    fn the_interface_font_is_axcenity_sans_even_after_an_older_save() {
+        assert_eq!(Appearance::default().ui_font, UiFont::AxcenitySans);
+        let saved_before = Appearance::from_text(r#"{"ui_font": "Inter"}"#);
+        assert_eq!(saved_before.ui_font, UiFont::AxcenitySans);
+        let chosen = Appearance {
+            ui_font: UiFont::Inter,
+            ..Appearance::default()
+        };
+        assert_eq!(
+            Appearance::from_text(&chosen.to_text()).ui_font,
+            UiFont::Inter
+        );
+        let defs = fonts_for(&UiFont::default(), &CodeFont::default());
+        let first = |family: FontFamily| defs.families[&family][0].clone();
+        assert_eq!(first(FontFamily::Proportional), "Axcenity Sans");
+        assert_eq!(first(medium_family()), "Axcenity Sans Medium");
+        assert_eq!(first(heading_family()), "Axcenity Sans SemiBold");
+        assert_eq!(first(display_family()), "Axcenity Sans Display");
     }
 
     /// The editor shows the real frame rate unless someone chose a limit
