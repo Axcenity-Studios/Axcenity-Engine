@@ -89,7 +89,7 @@ How far it gives in the World's GlobalWind: 1 is grass, 0 stands still. 1 by def
 #### RootColor
 
 ```luau
-GrassLayer.RootColor: Color3
+GrassLayer.RootColor: Color
 ```
 
 The colour of blades at their foot.
@@ -97,7 +97,7 @@ The colour of blades at their foot.
 #### TipColor
 
 ```luau
-GrassLayer.TipColor: Color3
+GrassLayer.TipColor: Color
 ```
 
 The colour of blades at their tips.
@@ -105,7 +105,7 @@ The colour of blades at their tips.
 #### DryColor
 
 ```luau
-GrassLayer.DryColor: Color3
+GrassLayer.DryColor: Color
 ```
 
 The colour of dry and dead blades, and of dead brush.
@@ -169,7 +169,7 @@ GrassLayer.DeadBrush: number
 #### FlowerColor
 
 ```luau
-GrassLayer.FlowerColor: Color3
+GrassLayer.FlowerColor: Color
 ```
 
 The colour of some of its flowers; others are white or yellow.
