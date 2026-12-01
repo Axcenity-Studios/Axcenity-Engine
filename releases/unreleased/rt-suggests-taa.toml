@@ -1,0 +1,5 @@
+category = "improvement"
+subsystem = "renderer"
+title = "Graphics settings suggest TAA when a ray traced effect runs without it"
+details = "Ray traced shadows at Half resolution, lamp shadows and the ray traced noise only settle through TAA. When a ray traced effect is on with another anti-aliasing, the Graphics settings' In use list (and the player's log) now says so: \"Ray traced effects look best with TAA\". Nothing is changed for you; the ray traced look button already picks TAA."
+features = ["renderer.temporal"]
