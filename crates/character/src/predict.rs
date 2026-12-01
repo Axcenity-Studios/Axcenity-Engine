@@ -96,7 +96,7 @@ impl Controllers {
         } else {
             [0.0, 0.0]
         };
-        // The Developer Console's noclip is this device's own character's,
+        // The Game Console's noclip is this device's own character's,
         // never a step taken for another device or taken again.
         let noclip = std::mem::take(&mut self.noclip);
         self.move_character(world, assets, id, Some((yaw, eye)), input, dt);

@@ -1,4 +1,4 @@
-//! The Developer Console (Phase 71): F9 in the player's development runs
+//! The Game Console (Phase 71): F9 in the player's development runs
 //! and in games built with it turned on. Drawn over everything as draw
 //! items, like the chat window, with three tabs:
 //!

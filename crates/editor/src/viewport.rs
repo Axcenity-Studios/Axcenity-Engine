@@ -366,7 +366,7 @@ pub struct ViewportScene<'a> {
     pub menu_open: bool,
     /// The cursor over a ClickDetector during Play (a CSS cursor name).
     pub click_cursor: Option<String>,
-    /// The Developer Console and its `fps` readout during Play (Phase 71),
+    /// The Game Console and its `fps` readout during Play (Phase 71),
     /// drawn over everything else.
     pub console: Vec<axcenity_render::UiDrawItem>,
     /// Show every light's reach, not just the selected ones' (View > Light Cones).

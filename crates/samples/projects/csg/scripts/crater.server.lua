@@ -1,7 +1,7 @@
 -- The Doorway is a UnionOperation: the editor's Union joined the Wall and
 -- the negated Door (pink while it was negative), cutting the doorway out.
 -- Its CollisionFidelity is PreciseConvexDecomposition, so characters walk
--- through the doorway. Separate (Model > Solid Modeling) gives the parts back.
+-- through the doorway. Separate (Shape > Combine) gives the parts back.
 
 -- At runtime, SubtractAsync scoops the ball out of the ground in the
 -- background; the script waits for the result.

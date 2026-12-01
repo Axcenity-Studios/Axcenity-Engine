@@ -196,7 +196,7 @@ The game's levels (same as `game:GetService("LevelService")`).
 DataModel.ConsoleService: ConsoleService
 ```
 
-The game's Developer Console commands (same as `game:GetService("ConsoleService")`).
+The game's Game Console commands (same as `game:GetService("ConsoleService")`).
 
 #### NetworkService
 

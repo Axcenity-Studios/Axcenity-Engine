@@ -4,7 +4,7 @@ The Model Studio tab (Phase 55) edits a model's meshes inside the editor and sav
 
 ## Opening and New
 
-- **Model Studio** on the ribbon's Model tab (Models group, beside Import…; `Command::ModelStudio` in the palette) opens the tab.
+- **Model Studio** on the ribbon's Shape tab (Models group, beside Import…; `Command::ModelStudio` in the palette) opens the tab.
 - **Open** in the tab lists the project's models. **Edit in Model Studio** is on a model's menu in the Assets panel and in a MeshPart's Properties (`Edit::OpenInModelStudio`); a `MeshId` pick (`file.glb#Chair`) makes that object the active one.
 - `ModelDoc::open` reads the file through `assets` (`list_objects`, then one `load_models` call with a pick per object), so it reads a file exactly as a MeshPart does. Each object is where it is in the file (node transforms applied), back in the file's units, welded by position into polygons (`mesh_edit::from_model`). Groups stay in the object list.
 - A `.glb` saves over itself. An `.fbx` or `.gltf` saves as `<name>.glb` beside it (the original stays).

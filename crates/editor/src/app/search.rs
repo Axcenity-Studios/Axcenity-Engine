@@ -391,6 +391,11 @@ fn synonyms(title: &str, detail: &str) -> &'static [&'static str] {
         &["Run", "Test", "Start game"]
     } else if title == "Stop" {
         &["End", "Quit game"]
+    } else if has("Depot") {
+        // Its name before 2026-12-01, and what people look for in it.
+        &["Toolbox", "Asset store", "Download"]
+    } else if has("Game Console") {
+        &["Developer Console", "F9"]
     } else if has("Settings") {
         &["Preferences", "Options", "Config"]
     } else if has("Undo") {
@@ -468,12 +473,12 @@ fn command_description(command: &Command) -> String {
             "Package the game so it runs without the editor, for the chosen computer."
         }
         Command::BuildProfile(_) => {
-            "Which build profile Build Game uses: cooking, compression and the Developer Console."
+            "Which build profile Build Game uses: cooking, compression and the Game Console."
         }
         Command::LoadingScreen(_) | Command::WaitForScript => {
             "What a built game shows while it loads."
         }
-        Command::DeveloperConsole => "Let players open the Developer Console (F9) in built games.",
+        Command::DeveloperConsole => "Let players open the Game Console (F9) in built games.",
         Command::RayTracedByDefault => {
             "Start built games with hardware ray tracing on GPUs that can ray trace."
         }

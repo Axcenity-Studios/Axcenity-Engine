@@ -15,14 +15,14 @@ Lua plugins that extend the editor (Phase 54). Editor-only: built games and the 
 
 - A shared plugin is a zip of the plugin folder with the suffix `.axcenity-plugin` (`plugins::bundle`: `pack`, `preview`, `install`, `scaffold`). It may only contain `plugin.json`, `.lua` and `.css` (flat in the zip, or under one top folder). Unsafe paths and other file kinds are refused.
 - **Export** on a plugin in the Plugins panel writes that package. Creators send the file (or put it beside asset packs); there is no hosted plugin store yet.
-- **Import** is in the Plugins panel and in the Toolbox's **Packs ▸ Import plugin…** menu: the package unpacks into the open project's `plugins/` (or the user's `Plugins` with no project), then the editor rescans and opens the Plugins panel. A folder that already exists is left alone.
+- **Import** is in the Plugins panel and in the Depot's **Packs ▸ Import plugin…** menu: the package unpacks into the open project's `plugins/` (or the user's `Plugins` with no project), then the editor rescans and opens the Plugins panel. A folder that already exists is left alone.
 - `crates/samples/projects/plugins` remains the worked reference; New Plugin… writes the same shape of starter.
 
 ## The plugin API
 
 Each plugin runs in its own sandboxed interpreter (`script::EditRuntime`): the scripts' sandbox and Instance API on the edit world, server side, `RunService:IsStudio()` true and `IsRunning()` false. Plugins only run while editing; during Play their buttons are off and nothing calls them.
 
-- `plugin:CreateToolbar(name)` and `toolbar:CreateButton(id, tooltip, icon)`: a ribbon group on the ribbon's **Plugins** tab. `icon` is a Phosphor icon name from a short list (`grid-four`, `magnet`, `ruler`, `paint-brush`, `wrench`, …), or one symbol; anything else is a puzzle piece. A button has `Click`, `Enabled` and `SetActive(bool)`.
+- `plugin:CreateToolbar(name)` and `toolbar:CreateButton(id, tooltip, icon)`: a ribbon group on the ribbon's **Add-ons** tab. `icon` is a Phosphor icon name from a short list (`grid-four`, `magnet`, `ruler`, `paint-brush`, `wrench`, …), or one symbol; anything else is a puzzle piece. A button has `Click`, `Enabled` and `SetActive(bool)`.
 - `plugin:CreateDockWidget(id, { Title = "…" })` returns a ScreenGui outside the tree for the plugin's UI: Frame, TextButton, TextLabel, Slider and the other UI Instances, parented to it with the normal API. It's laid out alone by `ui::UiInteraction::only`, styled by the plugin's `.css`, and drawn in a dock tab (`Pane::Plugin`, opened beside Properties, never saved in the layout). Its `Enabled` shows or hides the tab; closing the tab turns it off. Buttons fire `Activated`, `MouseEnter` and `MouseLeave`; widgets' `ValueChanged` and other change events fire for changes the pointer makes. Being outside the tree, it's never saved, shown in the Explorer, or undone.
 - `Selection:Get()`, `Selection:Set(list)` (only Instances in the game) and `Selection.SelectionChanged` (the editor's changes, not the plugin's own `Set`). Also `game:GetService("Selection")`.
 - `ChangeHistoryService:SetWaypoint(name)`, `Undo()` and `Redo()`. Also `game:GetService("ChangeHistoryService")`.

@@ -33,7 +33,7 @@ Values that aren't Instances, such as Vector3, CFrame and Signal.
 | [DataService](types/DataService.md) | The project's data tables (`assets/data/*.data.json`, made in the Data Table tab), from `game:GetService("DataService")`. |
 | [DialogueService](types/DialogueService.md) | Dialogues (`assets/dialogue/*.dialogue.json`, made in the Dialogue tab), from `game:GetService("DialogueService")`. |
 | [QuestService](types/QuestService.md) | Quests, from `game:GetService("QuestService")`: rows of the data table `quests` (Title, Description), with objectives from `quest_objectives` (Quest, Kind: Count, Reach or Talk, Target, Count, Text). |
-| [ConsoleService](types/ConsoleService.md) | The game's own commands for the Developer Console (F9), from `game:GetService("ConsoleService")`. |
+| [ConsoleService](types/ConsoleService.md) | The game's own commands for the Game Console (F9), from `game:GetService("ConsoleService")`. |
 | [DataTable](types/DataTable.md) | A data table, read-only. |
 | [DataRow](types/DataRow.md) | One row of a data table, read by column name: `row.Damage`. |
 | [ReplicatedFirst](types/ReplicatedFirst.md) | What loads first on the player's side, from `game:GetService("ReplicatedFirst")`. |

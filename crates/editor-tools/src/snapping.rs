@@ -1,4 +1,4 @@
-//! The Home tab's geometric snapping, like Studio's: parts snap flush
+//! The Create tab's geometric snapping, like Studio's: parts snap flush
 //! against and in line with the faces of parts near them (Surfaces), can be
 //! kept from being moved into each other (Collisions), and are welded to
 //! the parts they're left touching (Join Surfaces).

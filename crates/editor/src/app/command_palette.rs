@@ -164,7 +164,7 @@ pub(super) enum Command {
     BuildProfile(String),
     LoadingScreen(LoadingChoice),
     WaitForScript,
-    /// File ▸ Build Game's Developer Console switch (Phase 71).
+    /// File ▸ Build Game's Game Console switch (Phase 71).
     DeveloperConsole,
     /// File ▸ Build Game's Ray Traced Look by Default switch (RL2).
     RayTracedByDefault,
@@ -576,9 +576,9 @@ impl EditorApp {
             );
             add(
                 Command::DeveloperConsole,
-                "Developer Console in Built Games",
+                "Game Console in Built Games",
                 "File › Build Game",
-                &["Developer Console (F9)"],
+                &["Game Console (F9)"],
                 None,
                 Ok(()),
             );
@@ -1145,7 +1145,7 @@ impl EditorApp {
             add(
                 Command::Solid(action),
                 action.label(),
-                &ribbon("Solid Modeling"),
+                &ribbon("Combine"),
                 &[],
                 None,
                 when(

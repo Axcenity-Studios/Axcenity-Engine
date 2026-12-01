@@ -4,7 +4,7 @@
 //! [`KEPT_PREVIOUS`]), so the last five runs are kept.
 //!
 //! Everything the player prints goes through [`line`]: to the terminal,
-//! into the file, and to the Developer Console's Log ([`take_lines`]):
+//! into the file, and to the Game Console's Log ([`take_lines`]):
 //! scripts' output and errors, the engine's messages and, through
 //! [`Logger`], `log` records. If the game panics, [`install_panic_hook`]
 //! writes the panic there and says where the log is before the game exits.

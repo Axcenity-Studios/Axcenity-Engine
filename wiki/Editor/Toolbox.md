@@ -1,5 +1,5 @@
 ---
-title: Toolbox (online asset sources)
+title: Depot (online asset sources)
 type: system
 status: current
 implementation: implemented
@@ -11,10 +11,10 @@ verified_commit: 19c7179d
 tags: [system/editor, assets, toolbox]
 ---
 
-# Toolbox (online asset sources)
+# Depot (online asset sources)
 
 > [!summary]
-> Roadmap **G1** (PRs #90, #92, #96, #107): the editor's one way to find and fetch assets online. The **`toolbox`** crate defines `AssetSource` and the shared `AssetRecord`, with **ambientCG** (v3 API), **Poly Haven** and **Openverse** sources; verified downloads (size, MD5, `.part` files, unpacking) into a **central asset directory** recorded in a SQLite `metadata.db` (`rusqlite`, versioned schema, also read from Python); a library (favourites, collections, recents); provenance (`.axcenity/asset-sources.json`, `CREDITS.txt`); Toolbox packs; the Blender library migration; the `axcenity-toolbox` CLI and a Python package with Blender providers. The editor's **Toolbox tab** (`editor-toolbox`'s `lib.rs`) replaced the Assets panel's old ambientCG "Get texture". **Editor only.** **Implemented.**
+> Roadmap **G1** (PRs #90, #92, #96, #107): the editor's one way to find and fetch assets online. The **`toolbox`** crate defines `AssetSource` and the shared `AssetRecord`, with **ambientCG** (v3 API), **Poly Haven** and **Openverse** sources; verified downloads (size, MD5, `.part` files, unpacking) into a **central asset directory** recorded in a SQLite `metadata.db` (`rusqlite`, versioned schema, also read from Python); a library (favourites, collections, recents); provenance (`.axcenity/asset-sources.json`, `CREDITS.txt`); Depot packs; the Blender library migration; the `axcenity-toolbox` CLI and a Python package with Blender providers. The editor's **Depot tab** (`editor-toolbox`'s `lib.rs`) replaced the Assets panel's old ambientCG "Get texture". **Editor only.** **Implemented.**
 
 ## Searching
 
@@ -30,7 +30,7 @@ A result card's picture is a drag handle when Get would work (competitive roadma
 
 ## Where its assets show
 
-The Assets panel groups a project's assets by where they came from (`asset_browser/origin.rs`): each Toolbox source gets a section, read from the project's `.axcenity/asset-sources.json` (`Snapshot::source_of`), beside Built-in, Made in Axcenity, Imported and Global assets. A model's folder takes its model's origin, and a material made from a texture set is listed under that set.
+The Assets panel groups a project's assets by where they came from (`asset_browser/origin.rs`): each Depot source gets a section, read from the project's `.axcenity/asset-sources.json` (`Snapshot::source_of`), beside Built-in, Made in Axcenity, Imported and Global assets. A model's folder takes its model's origin, and a material made from a texture set is listed under that set.
 
 The **Downloaded / Imported Assets** tab (`asset_inventory.rs`) lists the library's downloads (`Database::downloads_of`), this project's installs and the snapshot together with the project's imported files, one row per asset (`provider:id`, or the path for an imported file), grouped by type. **Remove download** deletes a variant's folder and `forget_download`s it; the `assets` row stays, per the crate's rule.
 
@@ -40,7 +40,7 @@ The **Downloaded / Imported Assets** tab (`asset_inventory.rs`) lists the librar
 
 ```mermaid
 flowchart LR
-  T[Toolbox tab / Ctrl+K /<br/>Terrain Studio From Toolbox] --> S["AssetSource: ambientCG,<br/>Poly Haven, Openverse"]
+  T[Depot tab / Ctrl+K /<br/>Terrain Studio From Depot] --> S["AssetSource: ambientCG,<br/>Poly Haven, Openverse"]
   S --> R[AssetRecords]
   R --> F["Fetcher: .part, size + MD5,<br/>allowed hosts, unpack"]
   F --> DIR["central asset directory<br/>+ metadata.db (SQLite)"]
@@ -49,7 +49,7 @@ flowchart LR
 
 ## Character packs (the online wardrobe)
 
-Clothing doesn't come through `AssetSource` or the central asset directory: it is a **character pack**, a repository with a `pack.json` index (format `axcenity-character-pack` 1) that lists each item with its library path, its picture and each file's size and SHA-256. The one pack read today is the [Axcenity Wardrobe](https://github.com/Axcenity-Studios/Axcenity-Wardrobe), at a fixed address. `crates/toolbox/src/character_pack.rs` reads the index and fetches an item's files, knowing nothing of character libraries; Character Studio's Clothing page (`crates/editor/src/character_workspace/wardrobe.rs`, drawn by `panel/wardrobe.rs`) lists it under its **Online wardrobe** switch and installs a downloaded garment into the studio's character library, where the Clothing browser offers it like any item. The Toolbox tab itself has no clothing kind: a garment belongs to a character library, not to a project's `assets/` folders, and the record's `Kind` is shared with the metadata database and the Python package.
+Clothing doesn't come through `AssetSource` or the central asset directory: it is a **character pack**, a repository with a `pack.json` index (format `axcenity-character-pack` 1) that lists each item with its library path, its picture and each file's size and SHA-256. The one pack read today is the [Axcenity Wardrobe](https://github.com/Axcenity-Studios/Axcenity-Wardrobe), at a fixed address. `crates/toolbox/src/character_pack.rs` reads the index and fetches an item's files, knowing nothing of character libraries; Character Studio's Clothing page (`crates/editor/src/character_workspace/wardrobe.rs`, drawn by `panel/wardrobe.rs`) lists it under its **Online wardrobe** switch and installs a downloaded garment into the studio's character library, where the Clothing browser offers it like any item. The Depot tab itself has no clothing kind: a garment belongs to a character library, not to a project's `assets/` folders, and the record's `Kind` is shared with the metadata database and the Python package.
 
 ```mermaid
 flowchart LR

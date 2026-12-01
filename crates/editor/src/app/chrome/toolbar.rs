@@ -903,28 +903,26 @@ impl EditorApp {
                         });
                 })
             }
-            RibbonGroup::Solid => {
-                ribbon::group_tinted(ui, "Solid Modeling", Some(group.hue()), |ui| {
-                    use crate::app::solid::SolidAction;
-                    let parts = self.solid_parts();
-                    for action in SolidAction::ALL {
-                        let usable = action.usable(&self.world, &parts);
-                        let button = RibbonButton::new(action.icon(), action.label());
-                        if ui
-                            .add_enabled(!playing && usable, button)
-                            .tip(action.hover())
-                            .on_disabled_hover_text(if playing {
-                                "Press Stop to edit."
-                            } else {
-                                action.needs()
-                            })
-                            .clicked()
-                        {
-                            clicks.solid = Some(action);
-                        }
+            RibbonGroup::Solid => ribbon::group_tinted(ui, "Combine", Some(group.hue()), |ui| {
+                use crate::app::solid::SolidAction;
+                let parts = self.solid_parts();
+                for action in SolidAction::ALL {
+                    let usable = action.usable(&self.world, &parts);
+                    let button = RibbonButton::new(action.icon(), action.label());
+                    if ui
+                        .add_enabled(!playing && usable, button)
+                        .tip(action.hover())
+                        .on_disabled_hover_text(if playing {
+                            "Press Stop to edit."
+                        } else {
+                            action.needs()
+                        })
+                        .clicked()
+                    {
+                        clicks.solid = Some(action);
                     }
-                })
-            }
+                }
+            }),
             RibbonGroup::Constraints => {
                 ribbon::group_tinted(ui, "Constraints", Some(group.hue()), |ui| {
                     let can_weld =
@@ -1028,7 +1026,7 @@ impl EditorApp {
                     ),
                     (
                         Pane::Toolbox,
-                        "Show or hide the Toolbox panel: browse online assets and the asset library.",
+                        "Show or hide the Depot panel: browse online assets and the asset library.",
                     ),
                 ] {
                     let btn = RibbonButton::new(pane.icon(), pane.label())

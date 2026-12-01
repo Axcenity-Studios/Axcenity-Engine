@@ -31,7 +31,7 @@ The full format of each file is in the engine's topic docs and the engineering w
 
 ## The `.axcenity` folder
 
-Made and used by the editor on this computer: cooked textures, levels of detail and models (`imported/`), the version history (`history/`), ignored Asset Check findings, where each Toolbox asset came from, backup settings, and the API definitions for VS Code. Everything in it but the version history is rebuilt when needed, so it can be left out of version control and backups. Build Game ships only the cooked copies from it.
+Made and used by the editor on this computer: cooked textures, levels of detail and models (`imported/`), the version history (`history/`), ignored Asset Check findings, where each Depot asset came from, backup settings, and the API definitions for VS Code. Everything in it but the version history is rebuilt when needed, so it can be left out of version control and backups. Build Game ships only the cooked copies from it.
 
 ## Upgrading projects
 
