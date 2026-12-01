@@ -97,6 +97,9 @@ impl EditorApp {
         for error in std::mem::take(&mut self.sequencer.errors) {
             self.output.error(error);
         }
+        for warning in std::mem::take(&mut self.sequencer.warnings) {
+            self.output.warning(warning);
+        }
         let Some(folder) = self.project.as_ref().map(|project| project.folder.clone()) else {
             return;
         };

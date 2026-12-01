@@ -23,7 +23,7 @@ On Windows, Visual Studio 2022 (17.11 or later) or its Build Tools needs the **D
 | One crate's tests | `cargo nextest run -p axcenity-script` |
 | A crate and every crate that uses it | `cargo nextest run --workspace -E 'rdeps(axcenity-core)'` |
 | Tests whose name contains a word | `cargo nextest run --workspace jump` |
-| Doc tests (nextest skips them) | `cargo test --workspace --doc` |
+| Doc tests (nextest skips them): runnable examples in API docs, such as `World::create`, `Version::parse` and `folder_name`; add one where an example explains an API better than words | `cargo test --workspace --doc` |
 
 nextest runs each test in its own process, all crates at once, and keeps going after a failure. `cargo test --workspace` runs the crates one after another and stops at the first crate with a failure, so the crates after it never run. The whole suite takes about 25 s with nextest and 52 s with `cargo test`.
 
@@ -49,7 +49,9 @@ Check on the computers themselves instead. Windows and Linux are the primary pla
 | macOS, Linux | `scripts/check-platform.sh` |
 | Windows | `powershell -ExecutionPolicy Bypass -File scripts\check-platform.ps1` |
 
-It runs what CI runs (build, the player having no editor code, clippy, every test, doc tests), then `axcenity-test crates/samples/projects/character` and the dedicated server started with no display (`crates/server/tests/headless.rs`; on Linux, run it from a terminal with no desktop, or over SSH, to be sure). Every step runs even after a failure. The summary is saved to `target/platform-check-<os>.txt`.
+It runs what CI runs, step for step (format, the workspace-hack check when `cargo-hakari` is installed, otherwise marked SKIP, build, the player having no editor code, clippy, every test, doc tests), then `axcenity-test crates/samples/projects/character` and the dedicated server started with no display (`crates/server/tests/headless.rs`; on Linux, run it from a terminal with no desktop, or over SSH, to be sure). Every step runs even after a failure. The summary is saved to `target/platform-check-<os>.txt`. The crates the player must never link are listed once, in `scripts/player-forbidden-deps.txt`, which both scripts and `ci.yml` read (engineering audit EA08-5).
+
+GPU tests (about 345: render, player, editor) open their device through `axcenity_render::adapters::adapter` and skip, passing, when there's no graphics adapter. The scripts set `AXCENITY_REQUIRE_GPU=1` unless it's already set, which makes such a test fail instead ("no graphics adapter …, and AXCENITY_REQUIRE_GPU=1 says GPU tests must run, not skip"), so a broken driver can't pass the whole render suite unseen (engineering audit EA08-3). The summary says which it was. Mesa's software Vulkan (lavapipe) counts as an adapter; on a machine with neither a GPU nor lavapipe, run with `AXCENITY_REQUIRE_GPU=0`. Set it yourself for `cargo test` the same way.
 
 Packages (installers, `.dmg`, `.deb` and the rest) and File > Build Game for each OS have their own check, `python3 scripts/check-packages.py` ([project/releases.md](project/releases.md#checking-packages)).
 
