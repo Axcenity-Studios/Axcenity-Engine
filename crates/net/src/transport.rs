@@ -34,7 +34,9 @@ use axcenity_steam::{ConnectionState, Steam, SteamId};
 
 use crate::host_socket::{HostSocket, relayed_player};
 use crate::relayed::{Fetched, RelayEvent, RelayLink, Route, fetch_by_code};
-use crate::secure::{FetchError, Secured, TokenPort, TokenRequest, TokenRules, Trust, fetch_token};
+use crate::secure::{
+    Claim, FetchError, Secured, TokenPort, TokenRequest, TokenRules, Trust, fetch_token,
+};
 
 /// Netcode's id for every Axcenity game. It never changes: games and
 /// engine versions are told apart by the join handshake, which can say
@@ -389,6 +391,19 @@ impl Server {
             tokens: Some((tokens, secured.cert.fingerprint())),
             ..Server::in_memory()
         })
+    }
+
+    /// Who connection `id`'s token was for (R21.3), once; `None` when it
+    /// had no token (unsecured, loopback or Steam).
+    pub(crate) fn take_claim(&self, id: ConnectionId) -> Option<Claim> {
+        self.tokens.as_ref()?.0.take_claim(id)
+    }
+
+    /// Whether connection `id` is a loopback client: one in this process
+    /// (the editor's Play with several players, tests), as trusted as the
+    /// host itself.
+    pub fn is_loopback(&self, id: ConnectionId) -> bool {
+        self.loopbacks.iter().any(|(loopback, _)| *loopback == id)
     }
 
     /// A secured server's certificate fingerprint, which join links carry.
