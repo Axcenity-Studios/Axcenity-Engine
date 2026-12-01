@@ -796,9 +796,9 @@ pub(crate) fn block_icon(kind: &BlockKind) -> &'static str {
         | BlockKind::ShowSystemMessage { .. } => icons::CHAT_CIRCLE_TEXT,
         BlockKind::Code { .. }
         | BlockKind::TopCode { .. }
-        | BlockKind::Comment { .. }
         | BlockKind::CallFunction { .. }
         | BlockKind::CallMethod { .. } => icons::CODE,
+        BlockKind::Comment { .. } => icons::NOTE_PENCIL,
     }
 }
 
@@ -1053,6 +1053,9 @@ enum Part<'a> {
     Code(String),
     /// A name or some Lua typed in: a method, parameters, a type.
     Text(&'a mut String),
+    /// A comment block's `--` lines, typed in as a note without their `--`
+    /// (see [`comment_body`]).
+    Note(&'a mut String),
     /// A function in a value slot: its parameters. Its blocks are a mouth,
     /// so it's not a slot anything can be dropped into, but it counts as one.
     Params(&'a mut String),
@@ -1067,6 +1070,40 @@ enum Section<'a> {
 
 /// The most lines of Lua a grey block shows.
 const CODE_LINES: usize = 14;
+
+/// What a comment block's note says: each line without its `--` and the
+/// space after it. `None` for a long comment (`--[[ … ]]`), which is shown
+/// as its Lua.
+fn comment_body(text: &str) -> Option<String> {
+    let mut lines = Vec::new();
+    for line in text.lines() {
+        let line = line.trim_start();
+        let rest = line.strip_prefix("--").unwrap_or(line);
+        // `[[` or `[==[` straight after the `--` opens a long comment.
+        if rest
+            .strip_prefix('[')
+            .is_some_and(|open| open.trim_start_matches('=').starts_with('['))
+        {
+            return None;
+        }
+        lines.push(rest.strip_prefix(' ').unwrap_or(rest));
+    }
+    Some(lines.join("\n"))
+}
+
+/// The `--` comment lines that say `body`: [`comment_body`] the other way.
+fn comment_text(body: &str) -> String {
+    body.split('\n')
+        .map(|line| {
+            if line.is_empty() {
+                "--".to_owned()
+            } else {
+                format!("-- {line}")
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
 
 /// The Lua a grey block shows: long code is cut short.
 fn shown_code(code: &str) -> String {
@@ -1175,10 +1212,11 @@ fn luau_sections(kind: &mut BlockKind) -> Vec<Section<'_>> {
             ]),
             Mouth(body),
         ],
-        BlockKind::Comment { text } if text.contains('\n') => {
+        // A long comment (`--[[ … ]]`) shows its Lua; switch to Code to change it.
+        BlockKind::Comment { text } if comment_body(text).is_none() => {
             vec![Row(vec![Part::Code(shown_code(text))])]
         }
-        BlockKind::Comment { text } => vec![Row(vec![Text(text)])],
+        BlockKind::Comment { text } => vec![Row(vec![Part::Note(text)])],
         BlockKind::Local { names, values } => {
             parts.push(label("local"));
             parts.push(Text(names));
@@ -1897,7 +1935,7 @@ fn sections<'a>(kind: &'a mut BlockKind, objects: &[ObjectInfo]) -> Vec<Section<
                 Variable(variable),
                 label("within"),
                 Slot(radius, SlotKind::Number),
-                label("studs of"),
+                label("units of"),
                 Slot(center, SlotKind::Vector),
             ];
             if let Some(ign) = ignore {
@@ -2212,7 +2250,7 @@ fn sections<'a>(kind: &'a mut BlockKind, objects: &[ObjectInfo]) -> Vec<Section<
             object(spline, Filter::Splines),
             label("at"),
             Slot(distance, SlotKind::Number),
-            label("studs"),
+            label("units"),
         ])],
         BlockKind::WhenPromptTriggered {
             prompt, cooldown, ..

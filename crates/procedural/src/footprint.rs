@@ -14,7 +14,7 @@ use crate::obstacles::Obstacle;
 /// Sets every sample of `data` under `parts` (seen from above) to world
 /// height `height` and paints it with layer `layer` (its place among the
 /// terrain's layers; `None` paints nothing), blending both back into the
-/// ground over `falloff` studs around. Returns how many samples it changed.
+/// ground over `falloff` units around. Returns how many samples it changed.
 pub fn blend_footprint(
     data: &mut TerrainData,
     placement: &Placement,

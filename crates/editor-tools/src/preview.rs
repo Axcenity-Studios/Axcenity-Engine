@@ -134,7 +134,7 @@ impl Canvas {
     }
 }
 
-/// Lays a checkered floor of `TILES` × `TILES` tiles, `tile` studs across,
+/// Lays a checkered floor of `TILES` × `TILES` tiles, `tile` units across,
 /// with its top at `top` and centred on `center`, into `world`'s Workspace.
 pub fn add_floor(world: &mut World, center: Vec3, top: f32, tile: f32) {
     let workspace = world.workspace();

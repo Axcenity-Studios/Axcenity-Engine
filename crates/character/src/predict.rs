@@ -27,7 +27,7 @@ pub struct Drive {
 
 /// Where a character is and how it moves, as prediction compares and puts
 /// it back: the middle of its feet, which way its first part faces
-/// (`Orientation.Y`, degrees), how fast it rises (studs a second, up
+/// (`Orientation.Y`, degrees), how fast it rises (units a second, up
 /// positive), and whether it stands, has been in the air, and crouches.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct CharacterState {
@@ -96,7 +96,7 @@ impl Controllers {
         } else {
             [0.0, 0.0]
         };
-        // The Developer Console's noclip is this device's own character's,
+        // The Game Console's noclip is this device's own character's,
         // never a step taken for another device or taken again.
         let noclip = std::mem::take(&mut self.noclip);
         self.move_character(world, assets, id, Some((yaw, eye)), input, dt);

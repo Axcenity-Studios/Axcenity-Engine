@@ -84,7 +84,7 @@ If true, the sound is placed in the world and panned as the camera moves. If fal
 Sound.Position: Vector3
 ```
 
-Where a spatial sound plays from, in studs, when it is not inside a Part, MeshPart or Terrain. Inside one of those, that ancestor's Position is used instead.
+Where a spatial sound plays from, in units, when it is not inside a Part, MeshPart or Terrain. Inside one of those, that ancestor's Position is used instead.
 
 #### RollOffMinDistance
 
@@ -92,7 +92,7 @@ Where a spatial sound plays from, in studs, when it is not inside a Part, MeshPa
 Sound.RollOffMinDistance: number
 ```
 
-A spatial sound stays at full volume within this many studs of the camera. 10 by default. Not used while Spatial is false.
+A spatial sound stays at full volume within this many units of the camera. 10 by default. Not used while Spatial is false.
 
 #### RollOffMaxDistance
 
@@ -100,7 +100,7 @@ A spatial sound stays at full volume within this many studs of the camera. 10 by
 Sound.RollOffMaxDistance: number
 ```
 
-A spatial sound is silent from this many studs out. 150 by default. Kept at least as large as RollOffMinDistance.
+A spatial sound is silent from this many units out. 150 by default. Kept at least as large as RollOffMinDistance.
 
 #### RollOffMode
 

@@ -17,7 +17,7 @@ tags: [guide, recipe, scripting]
 ## Before you start
 
 - [Scripting](../../Engine-Systems/Scripting.md), [ADR-0004](../../Architecture/Architecture-Decisions/ADR-0004-Luau-As-The-Only-Script-Runtime.md); `docs/scripting.md` for the topic file of the area.
-- Does a Roblox-familiar name exist? Use it (never Roblox branding). Is there already a service that should own it?
+- Pick a plain, approachable name of Axcenity's own (`docs/research/naming.md`), never another product's. Is there already a service that should own it?
 
 ## Steps
 

@@ -340,7 +340,7 @@ pub(super) fn styled_text(
     let font_family = css_property(styles, "font-family")
         .map(|family| font_family_name(&family))
         .unwrap_or_else(|| "Montserrat".to_owned());
-    // Buttons center their text, as in Roblox; labels start at the left.
+    // Buttons center their text; labels start at the left.
     let button = instance.class() == ClassName::TextButton;
     let align = match css_property(styles, "text-align").as_deref().map(str::trim) {
         Some("center") => TextAlign::Center,

@@ -375,7 +375,7 @@ fn a_camera_cut_bound_to_a_spline_rides_it_from_the_cut_to_the_next() {
         },
     ];
     let mut run = SequenceRun::new(file).unwrap();
-    // From 2 to 6 it rides the 20 studs: halfway along at 4.
+    // From 2 to 6 it rides the 20 units: halfway along at 4.
     let shot = |run: &mut SequenceRun, world: &mut World, time| {
         run.apply(world, time).camera.expect("a shot")
     };

@@ -1,4 +1,4 @@
-//! The Developer Console in the player (Phase 71): F9 in a built game that
+//! The Game Console in the player (Phase 71): F9 in a built game that
 //! turns it on, `timescale`, a game's registered command, and none in a
 //! shipped game with it off.
 
@@ -21,7 +21,7 @@ print("a second of game time")
 "#;
 
 /// `part` with a script that registers `heal`, built into a
-/// `game.axgame` as File > Build Game does, with the Developer Console
+/// `game.axgame` as File > Build Game does, with the Game Console
 /// setting `on` or off. Returns the built game's path.
 fn built_game(name: &str, on: bool) -> PathBuf {
     let example = Path::new(env!("CARGO_MANIFEST_DIR")).join("../samples/projects/part");
@@ -222,7 +222,7 @@ fn the_built_in_commands_change_the_game_and_bad_ones_say_why() {
     );
     assert!(
         items.len() > texts.len() + 20,
-        "the baseplate's collider outline is drawn"
+        "the ground plate's collider outline is drawn"
     );
     app.type_line("clear");
     assert_eq!(app.console.lines().count(), 0);

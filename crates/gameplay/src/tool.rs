@@ -29,10 +29,10 @@ use axcenity_script::{LuaInstance, PromptInput, lent_world as world, lent_world_
 pub const EQUIPPED_PARAMETER: &str = "Equipped";
 
 /// How far apart a character and a dropped Tool's Handle may be and still
-/// touch, in studs, so one resting against the character counts.
+/// touch, in units, so one resting against the character counts.
 const TOUCH_MARGIN: f32 = 0.25;
 
-/// Studs between the character's front and a dropped Tool's Handle.
+/// Units between the character's front and a dropped Tool's Handle.
 const DROP_GAP: f32 = 1.0;
 
 /// The number keys that pick hotbar slots 1 to 10.

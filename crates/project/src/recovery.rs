@@ -426,7 +426,7 @@ mod tests {
         );
         assert!(
             world
-                .find_first_child(world.workspace(), "Baseplate")
+                .find_first_child(world.workspace(), "Ground")
                 .is_none()
         );
         fs::remove_dir_all(parent).unwrap();

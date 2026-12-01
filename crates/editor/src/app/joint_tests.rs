@@ -25,7 +25,7 @@ fn close(a: Vec3, b: Vec3) -> bool {
     a.abs_diff_eq(b, 1e-3)
 }
 
-/// Two blocks 6 studs apart, the second turned, and a pick on the facing
+/// Two blocks 6 units apart, the second turned, and a pick on the facing
 /// side of each.
 fn two_blocks(app: &mut EditorApp) -> (SurfacePick, SurfacePick) {
     let a = inserted(app, Insertable::Part(PartType::Block), None);

@@ -29,7 +29,7 @@ use super::types::OcclusionTargets;
 /// enough for the probes and the sky to stand in for it.
 pub(super) const ROUGHNESS_CUTOFF: f32 = 0.45;
 
-/// The farthest a ray is marched, in studs.
+/// The farthest a ray is marched, in units.
 const REACH: f32 = 400.0;
 
 /// Must match `ScreenReflections` in screen_reflections.wgsl.
@@ -197,7 +197,7 @@ impl ScreenReflections {
         let forward = view_to_world
             .transform_vector3(Vec3::NEG_Z)
             .normalize_or_zero();
-        // A depth `d` is `w / (d + z)` studs ahead, for the projection's
+        // A depth `d` is `w / (d + z)` units ahead, for the projection's
         // `z_axis.z` and `w_axis.z` (DirectX-style depth, 0 to 1).
         let depth_scale = projection.z_axis.z;
         let depth_offset = projection.w_axis.z;

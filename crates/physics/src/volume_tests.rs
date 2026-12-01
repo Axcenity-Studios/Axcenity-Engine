@@ -70,14 +70,14 @@ impl Scene {
 
 #[test]
 fn a_ball_rests_on_a_cave_floor_under_rock_and_on_top_of_the_hill() {
-    // Rock up to y = 30 studs, a tunnel along X at y = 12, radius 5.
+    // Rock up to y = 30 units, a tunnel along X at y = 12, radius 5.
     let mut volume = VolumeData::new(IVec3::new(64, 40, 40), 1.0);
     volume.fill(|p| p.y - 30.0);
     for x in (-8..72).step_by(2) {
         volume.sphere(glam::Vec3::new(x as f32, 12.0, 20.0), 5.0, true);
     }
     // Dropped in at the open end, it stays in the tunnel: on its floor,
-    // under 13 studs of rock.
+    // under 13 units of rock.
     let inside = Scene::of(&volume).drop_ball(Vec3::new(2.0, 12.0, 20.0), 1.0, 2.0);
     assert!((inside.y - 8.0).abs() < 0.6, "{inside:?}");
     // Dropped from above the hill, the top holds it.

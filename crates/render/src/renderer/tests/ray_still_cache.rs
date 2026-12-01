@@ -13,7 +13,7 @@ use super::*;
 use crate::{ItemChunk, RayTracedReflections, RayTracedShadows, Sway};
 
 const CELL: f32 = 32.0;
-/// Cells across: the field is 448 studs wide, past the 120-stud ray
+/// Cells across: the field is 448 units wide, past the 120-unit ray
 /// tracing distance from anywhere in it.
 const CELLS: i32 = 14;
 

@@ -19,7 +19,7 @@ pub struct DebugContact {
     /// Which way the first part is pushed away from the second, as a unit
     /// vector (rapier's manifold normal, flipped to point at the first).
     pub normal: Vector3,
-    /// How hard the step pushed them apart there, in mass × studs/s (0
+    /// How hard the step pushed them apart there, in mass × units/s (0
     /// for a contact that only just began, or a sensor).
     pub impulse: f32,
     pub parts: (InstanceId, InstanceId),

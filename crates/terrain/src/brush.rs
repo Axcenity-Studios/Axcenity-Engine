@@ -114,7 +114,7 @@ impl Symmetry {
 /// The brush's size and feel, shared by every tool.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Brush {
-    /// Studs from the middle to the rim.
+    /// Units from the middle to the rim.
     pub radius: f32,
     /// 0 to 1.
     pub strength: f32,
@@ -125,7 +125,7 @@ pub struct Brush {
     /// The distance between stamps along a stroke, as a fraction of the radius.
     pub spacing: f32,
     pub symmetry: Symmetry,
-    /// Only change ground between these heights (studs above the
+    /// Only change ground between these heights (units above the
     /// terrain's bottom); Raise and Lower also stop at them.
     pub height_limits: Option<(f32, f32)>,
     /// Only change ground whose slope (degrees) is between these.
@@ -149,7 +149,7 @@ impl Default for Brush {
 }
 
 impl Brush {
-    /// How strongly the brush acts `offset` studs (X, Z) from its middle:
+    /// How strongly the brush acts `offset` units (X, Z) from its middle:
     /// 1 inside the inner part, fading to 0 at the rim.
     pub fn weight(&self, offset: Vec2) -> f32 {
         let radius = self.radius.max(0.01);
@@ -168,7 +168,7 @@ impl Brush {
         self.curve.shape(1.0 - (distance - inner) / falloff)
     }
 
-    /// Studs between stamps.
+    /// Units between stamps.
     pub fn spacing_studs(&self) -> f32 {
         (self.radius * self.spacing.clamp(0.02, 2.0)).max(0.05)
     }
@@ -186,7 +186,7 @@ pub enum SculptMode {
     Ridge,
     /// Cuts a V-shaped valley along the stroke.
     Valley,
-    /// Pulls the ground into flat steps `step` studs apart, making cliffs.
+    /// Pulls the ground into flat steps `step` units apart, making cliffs.
     Terrace,
 }
 
@@ -348,7 +348,7 @@ pub struct Stamp {
     pub image: Option<Arc<StampImage>>,
     /// Degrees around the up axis.
     pub rotation: f32,
-    /// Studs at the shape's highest point (negative digs).
+    /// Units at the shape's highest point (negative digs).
     pub height: f32,
     pub mode: StampMode,
 }
@@ -389,10 +389,10 @@ pub enum Operation {
     },
     Sculpt {
         mode: SculptMode,
-        /// Terrace's step, in studs.
+        /// Terrace's step, in units.
         step: f32,
     },
-    /// Adds bumps from noise `scale` studs across, up to `amplitude` studs
+    /// Adds bumps from noise `scale` units across, up to `amplitude` units
     /// (negative turns them upside down).
     Noise {
         amplitude: f32,
@@ -491,7 +491,7 @@ pub fn affected_rects(
         .collect()
 }
 
-/// The samples within `radius` studs of `center` (X, Z), on the grid.
+/// The samples within `radius` units of `center` (X, Z), on the grid.
 pub fn footprint(
     data: &TerrainData,
     placement: &Placement,
@@ -803,8 +803,8 @@ fn limits_mask(
     z: usize,
 ) -> f32 {
     if let Some((low, high)) = brush.height_limits {
-        let studs = data.height(x as isize, z as isize) * placement.size.y;
-        if studs < low || studs > high {
+        let units = data.height(x as isize, z as isize) * placement.size.y;
+        if units < low || units > high {
             return 0.0;
         }
     }
@@ -883,7 +883,7 @@ fn quantize(weights: [f32; MAX_TERRAIN_LAYERS]) -> PaintWeights {
 #[derive(Clone, Debug, Default)]
 pub struct Stroke {
     last: Option<Vec3>,
-    /// Studs moved since the last stamp.
+    /// Units moved since the last stamp.
     travelled: f32,
     /// Seconds since the last stamp.
     waited: f32,
@@ -895,7 +895,7 @@ impl Stroke {
     }
 
     /// Moves the stroke to `to` after `seconds`, and returns where to
-    /// stamp: the first point, then one every `spacing` studs along the
+    /// stamp: the first point, then one every `spacing` units along the
     /// way, or, held still, one every `repeat` seconds (if given).
     pub fn advance(
         &mut self,

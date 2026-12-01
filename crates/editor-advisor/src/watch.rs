@@ -3,7 +3,7 @@
 //! about once a second at 60 frames a second), and at Stop says which
 //! assemblies stayed put the whole time ([`StillReport`]).
 //!
-//! A part counts as moved once it's 0.05 studs or 1 degree from where it
+//! A part counts as moved once it's 0.05 units or 1 degree from where it
 //! started. It's measured on the game's own world (the server's), whose
 //! Instances have the edited world's IDs, so the report names parts the
 //! editor can anchor. Parts something could move later without touching
@@ -17,7 +17,7 @@ use axcenity_core::{ClassName, InstanceId, Value, Vector3, World};
 
 /// A Play test shorter than this says nothing about what never moves.
 pub const MIN_SECONDS: f64 = 5.0;
-/// Farther than this from where it started, in studs, a part has moved.
+/// Farther than this from where it started, in units, a part has moved.
 const MOVED_STUDS: f32 = 0.05;
 /// Turned more than this, in degrees, a part has moved.
 const MOVED_DEGREES: f32 = 1.0;

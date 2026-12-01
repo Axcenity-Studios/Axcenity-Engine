@@ -488,7 +488,7 @@ pub(crate) fn part_source(
     ))
 }
 
-/// Scales a Part's `[0..1]` per-face UVs so textures repeat every `tile` studs,
+/// Scales a Part's `[0..1]` per-face UVs so textures repeat every `tile` units,
 /// matching `shader.wgsl`'s `DrawItem::uv_tile` projection.
 fn tile_part_uvs(mesh: &mut Mesh, tile: f32) {
     let n = mesh.positions.len();

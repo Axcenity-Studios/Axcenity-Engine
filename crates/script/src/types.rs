@@ -1367,7 +1367,7 @@ pub fn type_name(lua: &Lua, value: &mlua::Value) -> String {
 
 /// What `typeof` gives: [`type_name`], except that every Instance is
 /// `"Instance"` (even a destroyed one) and enums are `"EnumItem"`, `"Enum"`
-/// (`Enum.Material`) and `"Enums"` (`Enum` itself), as in Roblox. Luau's own
+/// (`Enum.Material`) and `"Enums"` (`Enum` itself). Luau's own
 /// `typeof` would call them all `userdata`.
 pub fn typeof_name(lua: &Lua, value: &mlua::Value) -> String {
     if let mlua::Value::UserData(data) = value {

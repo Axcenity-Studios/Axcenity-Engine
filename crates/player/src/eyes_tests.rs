@@ -58,16 +58,16 @@ fn zoomed_all_the_way_in_the_camera_is_at_the_default_characters_eyes() {
     let (world, _, controllers) = looking(&stage, 30, Some(0.0));
     assert!(controllers.zoomed_to_eyes(&world));
     let view = controllers.view(&world).unwrap();
-    // A 1.75 m body (5 studs) has its eyes about 1.63 m up (4.66 studs),
+    // A 1.75 m body (5 units) has its eyes about 1.63 m up (4.66 units),
     // and they're in front of the middle of its head, which faces -Z.
     assert!(
         view.position.y > 4.4 && view.position.y < 4.9,
-        "eyes {} studs up",
+        "eyes {} units up",
         view.position.y
     );
     assert!(
         view.position.z < -0.1 && view.position.z > -0.7,
-        "eyes {} studs ahead",
+        "eyes {} units ahead",
         -view.position.z
     );
     assert!(view.position.x.abs() < 0.1, "{:?}", view.position);

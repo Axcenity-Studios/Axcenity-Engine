@@ -3,9 +3,9 @@ use crate::Placement;
 use crate::materials::{MaterialRules, biome_weights, sample_weights};
 use axcenity_core::{TerrainData, Vector3};
 
-/// A 256-stud terrain rising from 0 studs (west) to 100 (east), with
-/// layers Grass, Forest Floor, Snow and Mud (Mud covers below 10 studs by
-/// its own rule), a Lowland biome below 40 studs on Forest Floor and an
+/// A 256-unit terrain rising from 0 units (west) to 100 (east), with
+/// layers Grass, Forest Floor, Snow and Mud (Mud covers below 10 units by
+/// its own rule), a Lowland biome below 40 units on Forest Floor and an
 /// Alpine biome above 60 on Snow, both with straight edges.
 fn island() -> (World, InstanceId, TerrainData, [InstanceId; 2]) {
     let mut world = World::new();
@@ -72,7 +72,7 @@ fn biomes_cover_where_their_conditions_hold_and_add_up() {
     let middle = weights_at(&world, terrain, &data, 32);
     assert!(
         middle[0] < 0.01 && middle[1] < 0.01,
-        "no biome at 50 studs: {middle:?}"
+        "no biome at 50 units: {middle:?}"
     );
     let high = weights_at(&world, terrain, &data, 64);
     assert!(high[0] == 0.0 && (high[1] - 1.0).abs() < 1e-4, "{high:?}");

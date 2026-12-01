@@ -9,8 +9,8 @@
 //!   quarter second each way, so it stays on the map.
 //! - `noclip`: sinks through the floor at `WalkSpeed`. Falling is never
 //!   too fast, so only the wall check catches it.
-//! - `fly`: rises at 24 studs a second (slower than a jump's launch) to
-//!   30 studs over where it started, and hovers there.
+//! - `fly`: rises at 24 units a second (slower than a jump's launch) to
+//!   30 units over where it started, and hovers there.
 
 use anyhow::{Result, bail};
 use axcenity_core::{InstanceId, Value, Vector3, World};

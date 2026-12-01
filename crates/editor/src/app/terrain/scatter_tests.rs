@@ -138,7 +138,7 @@ fn rules_save_without_what_they_place_and_bake_keeps_it_as_paint() {
 #[test]
 fn cliff_rocks_stand_only_on_the_steep_side_and_boulders_off_it() {
     let (mut app, folder, terrain) = app_with_terrain("cliff");
-    // A step across the middle: flat, 16 studs climbing 32, flat again.
+    // A step across the middle: flat, 16 units climbing 32, flat again.
     let data = app.world.terrain_mut(terrain).unwrap();
     let (size_x, _) = data.size();
     let all = data.bounds();

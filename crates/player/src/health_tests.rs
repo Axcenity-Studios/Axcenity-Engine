@@ -186,7 +186,7 @@ fn a_fall_above_the_threshold_damages_the_character_in_proportion_to_its_speed()
     }
     // A short drop lands under the threshold (60) and costs nothing.
     assert!(lost[0].0 < 60.0 && lost[0].1 == 0.0, "{lost:?}");
-    // Higher falls land faster, and lose FallDamageScale (1) for each stud
+    // Higher falls land faster, and lose FallDamageScale (1) for each unit
     // a second over the threshold.
     assert!(lost[2].0 > lost[1].0 && lost[1].0 > 60.0, "{lost:?}");
     for &(speed, damage) in &lost[1..] {
@@ -194,7 +194,7 @@ fn a_fall_above_the_threshold_damages_the_character_in_proportion_to_its_speed()
     }
     assert!(
         game.printed
-            .contains(&format!("Landed at {} studs a second", lost[2].0 as i64)),
+            .contains(&format!("Landed at {} units a second", lost[2].0 as i64)),
         "{:?}",
         game.printed
     );

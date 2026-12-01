@@ -1,5 +1,5 @@
 ---
-description: "A part made negative by Negate (Model ▸ Solid Modeling): shown pink and see-through, and when it's unioned with other parts it cuts itself out of them, as a doorway out of a wall."
+description: "A part made negative by Negate (Shape ▸ Combine): shown pink and see-through, and when it's unioned with other parts it cuts itself out of them, as a doorway out of a wall."
 ---
 
 # NegateOperation
@@ -8,7 +8,7 @@ description: "A part made negative by Negate (Model ▸ Solid Modeling): shown p
 Instance.new("NegateOperation")
 ```
 
-A part made negative by Negate (Model ▸ Solid Modeling): shown pink and see-through, and when it's unioned with other parts it cuts itself out of them, as a doorway out of a wall. A Part, a MeshPart or a union can be negated (a MeshPart or union is cut as its model, MeshId, and kept inside it); negate it again to turn it back into what it was. Everything a Part has.
+A part made negative by Negate (Shape ▸ Combine): shown pink and see-through, and when it's unioned with other parts it cuts itself out of them, as a doorway out of a wall. A Part, a MeshPart or a union can be negated (a MeshPart or union is cut as its model, MeshId, and kept inside it); negate it again to turn it back into what it was. Everything a Part has.
 
 It also has every member of [Instance](Instance.md).
 
@@ -36,7 +36,7 @@ Block, Ball, Cylinder (along X), Wedge, Capsule (along X, with round ends) or Co
 NegateOperation.Position: Vector3
 ```
 
-Where the part's center is, in studs. Setting it on an unanchored part teleports it and stops it moving.
+Where the part's center is, in units. Setting it on an unanchored part teleports it and stops it moving.
 
 #### Orientation
 
@@ -52,7 +52,7 @@ Rotation in degrees around X, Y and Z, applied Z first, then X, then Y.
 NegateOperation.Size: Vector3
 ```
 
-The part's size in studs along X, Y and Z.
+The part's size in units along X, Y and Z.
 
 #### PivotOffset
 
@@ -164,7 +164,7 @@ How brightly the part glows in EmissiveColor: 0 is no glow, 1 as bright as a whi
 NegateOperation.TileSize: number
 ```
 
-Studs one copy of a SurfaceAppearance's textures covers. 0 leaves the shape's own coordinates unscaled.
+Units one copy of a SurfaceAppearance's textures covers. 0 leaves the shape's own coordinates unscaled.
 
 #### CollisionGroup
 
@@ -212,7 +212,7 @@ Its own density, friction, elasticity and their weights (`PhysicalProperties.new
 NegateOperation.AssemblyLinearVelocity: Vector3
 ```
 
-How fast the part moves, in studs a second. Physics updates it as the part moves; setting it throws the part. Anchored parts don't move.
+How fast the part moves, in units a second. Physics updates it as the part moves; setting it throws the part. Anchored parts don't move.
 
 #### AssemblyAngularVelocity
 
@@ -400,7 +400,7 @@ Scripts only: the Player whose device simulates this part's assembly now, or nil
 NegateOperation:SetNetworkOwnershipAuto(): ()
 ```
 
-Scripts only: the engine chooses who simulates this part's assembly: the player driving a VehicleSeat in it, else the nearest player within 40 studs, else the server. Scripts only.
+Scripts only: the engine chooses who simulates this part's assembly: the player driving a VehicleSeat in it, else the nearest player within 40 units, else the server. Scripts only.
 
 #### GetNetworkOwnershipAuto
 

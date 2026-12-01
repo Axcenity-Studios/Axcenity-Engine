@@ -29,7 +29,7 @@ const FADE_SECONDS: f64 = 1.0;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Breakable {
     pub(crate) fracture: InstanceId,
-    /// Studs a second. Impacts never shatter one whose `Threshold` isn't
+    /// Units a second. Impacts never shatter one whose `Threshold` isn't
     /// above 0; only `Shatter` does.
     pub(crate) threshold: f32,
 }

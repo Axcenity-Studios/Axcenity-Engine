@@ -11,7 +11,7 @@ tags: [architecture, overview]
 
 # Engine overview
 
-Axcenity is a 3D game engine and editor written in Rust, with games scripted in Luau through a Roblox-familiar API (Instances, `workspace`, `Touched:Connect`, `task.wait`) under Axcenity's own names. Creators build in the editor and ship a small player program with a packed game file. A headless server and a test runner run the same game code.
+Axcenity is a 3D game engine and editor written in Rust, with games scripted in Luau through Axcenity's own API (Instances, `workspace`, `Touched:Connect`, `task.wait`). Creators build in the editor and ship a small player program with a packed game file. A headless server and a test runner run the same game code.
 
 ## In one picture
 
@@ -63,7 +63,7 @@ flowchart TB
 ## What state the engine is in (2026-11-11)
 
 - **Feature-complete through plan Phase 80** of the unified roadmap (characters, animation, UI, navigation, saves, physics, gameplay kit, levels, Model Studio, networking, splines, decals, abilities, dialogue, world streaming) and the graphics plan's 38 phases (86 of 87 acceptance criteria ticked). Some phases keep hand checks open; `plans/axcenity-engine-unified.md` lists them under "Open checks".
-- **Modernization roadmap**: I1–I11 done; M1–M9, M13, M14 done; L2 and L7 done; L3 and L4 first parts done; L1 measured and parked; M10, M11 deferred by policy; M12 in progress; L5, L6, L8 open. The gap analysis's G1–G3 (Toolbox, scripts inside objects, physics interpolation) are done. [Current roadmap](../Roadmap/Current-Roadmap.md)
+- **Modernization roadmap**: I1–I11 done; M1–M9, M13, M14 done; L2 and L7 done; L3 and L4 first parts done; L1 measured and parked; M10, M11 deferred by policy; M12 in progress; L5, L6, L8 open. The gap analysis's G1–G3 (Depot, scripts inside objects, physics interpolation) are done. [Current roadmap](../Roadmap/Current-Roadmap.md)
 - **Not built**: lag compensation and replays (Phase 81), mobile (Phases 82–88, deferred), the "trim and tighten" milestone (Phases 89–93).
 
 ## Where to go next

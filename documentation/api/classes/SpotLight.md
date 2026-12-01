@@ -44,7 +44,7 @@ How bright the light is.
 SpotLight.Range: number
 ```
 
-How far the light reaches, in studs.
+How far the light reaches, in units.
 
 #### Angle
 
@@ -76,7 +76,7 @@ If true, parts in the beam cast shadows. Only the few spot lights nearest the ca
 SpotLight.ShadowStart: number
 ```
 
-Studs from the light before anything casts its shadows, every way, in both shadow maps and ray traced shadows. Set it to the size of a fixture the light sits inside, such as a lantern's frame, so the fixture doesn't throw its own shadow across the room. 0 (the default) keeps nothing out but the light's own part, if it's in one.
+Units from the light before anything casts its shadows, every way, in both shadow maps and ray traced shadows. Set it to the size of a fixture the light sits inside, such as a lantern's frame, so the fixture doesn't throw its own shadow across the room. 0 (the default) keeps nothing out but the light's own part, if it's in one.
 
 #### Position
 
@@ -84,7 +84,7 @@ Studs from the light before anything casts its shadows, every way, in both shado
 SpotLight.Position: Vector3
 ```
 
-Where it is in the world when it isn't inside a part, in studs. Inside a part it works from the part and this isn't used.
+Where it is in the world when it isn't inside a part, in units. Inside a part it works from the part and this isn't used.
 
 #### Orientation
 

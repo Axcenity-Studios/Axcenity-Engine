@@ -14,7 +14,7 @@ tags: [system/sim, lifecycle]
 # Frame schedule
 
 > [!summary]
-> `sim` makes the frame **data**: `STANDARD` in `crates/sim/src/steps.rs` is one ordered table of named steps, each tagged with its stage (Roblox RunService stage names) and the hosts that run it. The player, editor Play, the dedicated server and the test runner all run it through their own `HostIo`. Golden tests fix each host's order, so moving a step is a deliberate, visible change. **Implemented** (roadmap M1, PRs #15, #16, #20, #24).
+> `sim` makes the frame **data**: `STANDARD` in `crates/sim/src/steps.rs` is one ordered table of named steps, each tagged with its stage (the `RunService` event names) and the hosts that run it. The player, editor Play, the dedicated server and the test runner all run it through their own `HostIo`. Golden tests fix each host's order, so moving a step is a deliberate, visible change. **Implemented** (roadmap M1, PRs #15, #16, #20, #24).
 
 ## Why it exists
 

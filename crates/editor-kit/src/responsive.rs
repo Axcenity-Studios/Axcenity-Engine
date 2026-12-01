@@ -43,7 +43,7 @@ pub fn form<R>(
         ui.vertical(|ui| {
             ui.spacing_mut().item_spacing.y = 3.0;
             // Leaves room for the slider's number box beside it, with a
-            // unit such as " studs".
+            // unit such as " units".
             ui.spacing_mut().slider_width = (width - SLIDER_NUMBER_ROOM).max(60.0);
             rows(ui)
         })

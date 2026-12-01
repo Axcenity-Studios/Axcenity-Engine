@@ -128,7 +128,7 @@ mod tests {
                 .chain([6.0; 4])
                 .collect::<Vec<_>>()
         );
-        // Turned a quarter about Y, the 2-stud sides now run along Z.
+        // Turned a quarter about Y, the 2-unit sides now run along Z.
         assert!(
             edges
                 .iter()

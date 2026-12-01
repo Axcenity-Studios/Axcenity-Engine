@@ -33,7 +33,7 @@ pub const SPEC: ToolSpec = ToolSpec {
         Param::optional("name", Kind::String, "default: the kind"),
         Param::optional("parent", Kind::String, "default: where Insert puts it"),
         Param::optional("position", Kind::Vector3, "centre; default on the ground"),
-        Param::optional("size", Kind::Vector3, "studs"),
+        Param::optional("size", Kind::Vector3, "units"),
         Param::optional("color", Kind::Vector3, "[r,g,b] 0-1"),
         Param::optional("material", Kind::String, "e.g. Brick"),
         Param::optional("props", Kind::Object, "other properties"),

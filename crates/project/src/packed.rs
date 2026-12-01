@@ -113,7 +113,7 @@ pub struct PackOptions {
     /// zstd's level for the entries, 1 to 19 (a build profile's, R13);
     /// 0 is the usual level, 3.
     pub compression_level: i32,
-    /// The Developer Console setting the game's manifest gets (a build
+    /// The Game Console setting the game's manifest gets (a build
     /// profile's, R13), or `None` for the project's own.
     pub developer_console: Option<bool>,
 }

@@ -8,7 +8,7 @@
 //! Instance yet, isn't saved, drawn or sent; whether to build that is
 //! decided from the benchmark's numbers.
 //!
-//! - Samples sit on the integer grid, `spacing` studs apart. A sample's
+//! - Samples sit on the integer grid, `spacing` units apart. A sample's
 //!   value is the distance to the surface in voxels, negative inside solid,
 //!   stored as `i8` in sixteenths of a voxel (so ±7.9 voxels; farther is
 //!   clamped, which is all a surface needs).
@@ -97,7 +97,7 @@ fn index(local: IVec3) -> usize {
 #[derive(Clone, Debug)]
 pub struct VolumeData {
     size: IVec3,
-    /// Studs between samples.
+    /// Units between samples.
     pub spacing: f32,
     chunks: Vec<Chunk>,
     /// Each chunk's version: bumped when one of its samples changes.
@@ -290,7 +290,7 @@ impl VolumeData {
     /// a quad across each crossed edge. A chunk owns the edges that start
     /// on its own samples, and reads its neighbours' samples for the rest,
     /// so neighbouring chunks meet without gaps or doubled faces.
-    /// Positions are in studs from the volume's corner.
+    /// Positions are in units from the volume's corner.
     pub fn mesh_chunk(&self, chunk: IVec3) -> ChunkMesh {
         let mut mesh = ChunkMesh::default();
         if self.chunk_is_empty_of_surface(chunk) {

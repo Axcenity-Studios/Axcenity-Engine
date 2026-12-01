@@ -36,7 +36,7 @@ pub struct DrawList {
     /// where two overlap the later one wins. At most [`MAX_WEATHER_BOXES`]
     /// are drawn: the nearest to the camera.
     pub weather_boxes: Vec<WeatherBox>,
-    /// The wind (the Workspace's `GlobalWind`), in studs a second. Items
+    /// The wind (the Workspace's `GlobalWind`), in units a second. Items
     /// with a [`DrawItem::sway`] bend along its level part.
     pub wind: Vec3,
     pub camera: Camera,
@@ -110,7 +110,7 @@ pub struct GridPlane {
     pub min: [f32; 2],
     /// Its largest X and Z.
     pub max: [f32; 2],
-    /// Studs between lines.
+    /// Units between lines.
     pub spacing: f32,
     /// How many lines to each heavier line.
     pub major_every: f32,
@@ -130,7 +130,7 @@ pub struct GridPlane {
 pub struct GridTint {
     /// Its X and Z.
     pub at: [f32; 2],
-    /// How far from it (studs) the lines are back to their own color.
+    /// How far from it (units) the lines are back to their own color.
     pub radius: f32,
     /// How much of its color the lines right by it take, 0 to 1.
     pub amount: f32,
@@ -148,7 +148,7 @@ pub struct LightProbeVolume {
     pub rotation: Quat,
     /// Half its box's size along its own axes.
     pub half_size: Vec3,
-    /// How far inside its box's faces, in studs, its light fades in from
+    /// How far inside its box's faces, in units, its light fades in from
     /// what's around it.
     pub blend_distance: f32,
     pub probes: LightProbeGrid,
@@ -215,7 +215,7 @@ pub struct ReflectionProbe {
     pub rotation: Quat,
     /// Half its box's size along its own axes.
     pub half_size: Vec3,
-    /// How far inside its box's faces, in studs, it fades in from what's
+    /// How far inside its box's faces, in units, it fades in from what's
     /// around it.
     pub blend_distance: f32,
     pub image: ProbeImage,
@@ -252,7 +252,7 @@ impl PartialEq for ProbeImage {
 #[derive(Clone, Debug)]
 pub struct Sprite {
     pub position: Vec3,
-    /// How many studs across it is.
+    /// How many units across it is.
     pub size: f32,
     /// How far it's turned around the line of sight, in degrees.
     pub rotation_degrees: f32,
@@ -394,15 +394,15 @@ pub struct ParticleEmitter {
     /// Where they're born: the transform that stretches the 1×1×1 cube
     /// (centered on the origin) to fill the emitter's part.
     pub spawn: Mat4,
-    /// The way they head when born, in world space, one stud long.
+    /// The way they head when born, in world space, one unit long.
     pub direction: Vec3,
     /// The most they head away from `direction`, in radians.
     pub spread: f32,
-    /// Studs a second when born.
+    /// Units a second when born.
     pub speed: f32,
     /// Each lives from 0.8 to 1.2 times this, in seconds.
     pub lifetime: f32,
-    /// Studs a second, each second.
+    /// Units a second, each second.
     pub acceleration: Vec3,
     /// How fast they slow toward `air`: `v = air + (v − air) / (1 + drag·dt)`.
     pub drag: f32,
@@ -566,7 +566,7 @@ impl SpawnShape {
 /// goes from the first value when born to the second when it dies.
 #[derive(Clone, Debug)]
 pub struct ParticleLook {
-    /// Studs across.
+    /// Units across.
     pub size: [f32; 2],
     /// sRGB colors that tint the texture.
     pub color: [[f32; 3]; 2],
@@ -602,7 +602,7 @@ pub const CURVE_ENTRIES: usize = 32;
 /// too ([`sample`](Self::sample)), so the two look alike.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ParticleCurves {
-    /// Size (studs), its envelope, transparency and its envelope. A
+    /// Size (units), its envelope, transparency and its envelope. A
     /// particle's value is the entry's plus its envelope times a spread
     /// from −1 to 1 picked once for it.
     pub shape: [[f32; 4]; CURVE_ENTRIES],
@@ -1067,14 +1067,14 @@ pub struct Sun {
 /// kinds can be combined, and the default is neither:
 ///
 /// - **Distance fog** (Lighting's `FogStart`, `FogEnd` and `FogColor`): none
-///   nearer than `start` studs, all fog from `end` on, straight between.
+///   nearer than `start` units, all fog from `end` on, straight between.
 /// - **Height fog** (an Atmosphere's): `density` of the light is lost per
-///   stud at and below `height`, thinning by `e` every `falloff` studs above
-///   it, from `height_start` studs from the camera on (nearer is clear of
+///   unit at and below `height`, thinning by `e` every `falloff` units above
+///   it, from `height_start` units from the camera on (nearer is clear of
 ///   it). Its sun scatters in it, brightest looking toward the sun, which is
 ///   what the graphics settings' volumetric fog shadows (sun shafts).
 ///
-/// The sky is fogged as if it were [`Fog::SKY_DISTANCE`] studs away.
+/// The sky is fogged as if it were [`Fog::SKY_DISTANCE`] units away.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Fog {
     /// The fog's own light (sRGB), or `None` for the sky's color around the
@@ -1083,12 +1083,12 @@ pub struct Fog {
     pub start: f32,
     /// Infinite for no distance fog.
     pub end: f32,
-    /// How much light height fog takes away per stud at and below
+    /// How much light height fog takes away per unit at and below
     /// `height`: 0 for none.
     pub density: f32,
     pub height: f32,
     pub falloff: f32,
-    /// How many studs from the camera height fog starts: the way nearer is
+    /// How many units from the camera height fog starts: the way nearer is
     /// clear of it (0: from the camera).
     pub height_start: f32,
     /// How much of the sun's light the height fog scatters toward the
@@ -1164,10 +1164,10 @@ impl FromIterator<Dust> for DustBoxes {
 }
 
 /// Dust or mist filling a box, such as the air of a room: light passing
-/// through it is lost at `density` per stud, and `color` of what's lost is
+/// through it is lost at `density` per unit, and `color` of what's lost is
 /// scattered, lit by the sun and its shadows (shafts of light, through the
 /// volumetric fog), lamps and the light around it. It thins to nothing
-/// over `edge` studs at the box's faces (half outside them, half inside).
+/// over `edge` units at the box's faces (half outside them, half inside).
 /// An `interior` box clears the air outside it from inside it (the
 /// world's height fog and the boxes before it), so a room keeps its own
 /// air, `density` of it (0 for clear air).
@@ -1180,11 +1180,11 @@ pub struct Dust {
     /// (Henyey-Greenstein g, 0 the same every way).
     pub forward_scattering: f32,
     /// The box: the world to its own space (rotation and position, in
-    /// studs, its middle at 0), and half its size.
+    /// units, its middle at 0), and half its size.
     pub to_box: Mat4,
     pub half_size: Vec3,
     pub edge: f32,
-    /// Studs above the box's bottom over which it thins by `e` (haze lying
+    /// Units above the box's bottom over which it thins by `e` (haze lying
     /// low), or 0 for the same all the way up.
     pub falloff: f32,
     /// Whether it clears the air outside it from inside it (an interior).
@@ -1220,7 +1220,7 @@ impl Dust {
 }
 
 impl Fog {
-    /// How far away the sky is taken to be, in studs: as far as the camera
+    /// How far away the sky is taken to be, in units: as far as the camera
     /// sees.
     pub const SKY_DISTANCE: f32 = 5000.0;
 
@@ -1264,7 +1264,7 @@ impl Default for Fog {
 }
 
 /// A layer of cloud (a `Clouds`), between [`Clouds::BOTTOM`] and
-/// [`Clouds::TOP`] studs up, drawn in the sky and lit by the sun, which
+/// [`Clouds::TOP`] units up, drawn in the sky and lit by the sun, which
 /// it shades on the ground. The wind carries it along. The default is
 /// none.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -1276,14 +1276,14 @@ pub struct Clouds {
     pub density: f32,
     /// The clouds' own color (sRGB), which the sun and sky light.
     pub color: [f32; 3],
-    /// Studs a second the clouds drift: a `Clouds`' own `Speed` toward its
+    /// Units a second the clouds drift: a `Clouds`' own `Speed` toward its
     /// `Direction`, plus the Workspace's `GlobalWind`. Only its level part
     /// moves them.
     pub wind: Vec3,
 }
 
 impl Clouds {
-    /// The cloud layer's bottom and top, in studs above the world's origin.
+    /// The cloud layer's bottom and top, in units above the world's origin.
     pub const BOTTOM: f32 = 800.0;
     pub const TOP: f32 = 1200.0;
 
@@ -1429,7 +1429,7 @@ pub struct SunRays {
 }
 
 /// Blur by distance from the camera: sharp from `focus_distance -
-/// in_focus_radius` to `focus_distance + in_focus_radius` studs, blurring
+/// in_focus_radius` to `focus_distance + in_focus_radius` units, blurring
 /// toward the camera by `near_intensity` and away from it by
 /// `far_intensity` (each 0 none, 1 full).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -1491,7 +1491,7 @@ impl PartialEq for ColorLookup {
 /// Default side length of the square world-space weather field around the camera.
 pub const WEATHER_FIELD_SIZE: u32 = 64;
 
-/// Default snow layer thickness in studs when a [`Weather`] doesn't override it.
+/// Default snow layer thickness in units when a [`Weather`] doesn't override it.
 pub const DEFAULT_SNOW_THICKNESS: f32 = 0.35;
 
 /// How wet and snow-covered surfaces are (Lighting's `Weather`): parts,
@@ -1505,7 +1505,7 @@ pub struct Weather {
     /// cover whitens flat tops fully and reaches further down slopes; walls
     /// stay bare.
     pub snow: f32,
-    /// Snow layer thickness in studs (0 to 2; 0 uses [`DEFAULT_SNOW_THICKNESS`]
+    /// Snow layer thickness in units (0 to 2; 0 uses [`DEFAULT_SNOW_THICKNESS`]
     /// when `snow > 0`). Snow on terrain rises that far, and footprints
     /// press that deep into it.
     pub snow_thickness: f32,
@@ -1539,17 +1539,17 @@ impl Weather {
 /// - `roof_y`: highest solid blocker Y seen from above (`-1e9` if open sky).
 /// - `manual_mask`: `0.0` = auto, `-1.0` = painted Interior, `+1.0` = painted Exterior.
 /// - `footprint_depth`: `0.0` = untouched snow, `1.0` = deeply compressed footprint/trail.
-/// - `bank`: how far what stands here rises over the ground round it, in studs (spread a
+/// - `bank`: how far what stands here rises over the ground round it, in units (spread a
 ///   couple of cells outward), for the snow that drifts against it; `0.0` on open ground.
 ///
 /// `footprint_depth` is the average over the cell, which is what the terrain's
-/// corners (a stud apart) are pressed down by; the shapes of the prints are in
+/// corners (a unit apart) are pressed down by; the shapes of the prints are in
 /// [`WeatherField::prints`], which the shading reads.
 #[derive(Clone, Debug, PartialEq)]
 pub struct WeatherField {
     /// World X and Z of cell `(0, 0)`'s corner.
     pub origin: [f32; 2],
-    /// World studs per cell (typically `1.0`).
+    /// World units per cell (typically `1.0`).
     pub cell_size: f32,
     /// Number of cells along X and Z (typically [`WEATHER_FIELD_SIZE`]).
     pub size: u32,
@@ -1571,8 +1571,8 @@ impl WeatherField {
     }
 }
 
-/// Side of the snow print map in cells, and its cells to a stud: 64 studs
-/// around the camera at an eighth of a stud a cell.
+/// Side of the snow print map in cells, and its cells to a unit: 64 units
+/// around the camera at an eighth of a unit a cell.
 pub const WEATHER_PRINT_SIZE: u32 = 512;
 pub const WEATHER_PRINT_CELLS_PER_STUD: f32 = 8.0;
 /// How many levels a print cell's two numbers have to one whole depth, and
@@ -1596,7 +1596,7 @@ pub struct WeatherPrints {
 /// A fine world-space grid of what's pressed into the snow, around the
 /// camera (footprints, ruts, the hollow a thing lies in).
 ///
-/// Cell `(x, z)` covers `1 / cells_per_stud` studs from
+/// Cell `(x, z)` covers `1 / cells_per_stud` units from
 /// `origin + (x, z) / cells_per_stud` and is at `z * size + x`, as one
 /// `f32` holding two whole numbers from 0 to [`WEATHER_PRINT_MOST`]:
 /// `press + 4096 * rim` ([`pack`](Self::pack)). Both are in
@@ -1614,7 +1614,7 @@ pub struct WeatherPrintCells {
     pub version: u64,
     /// World X and Z of cell `(0, 0)`'s corner.
     pub origin: [f32; 2],
-    /// Cells to a stud (typically [`WEATHER_PRINT_CELLS_PER_STUD`]).
+    /// Cells to a unit (typically [`WEATHER_PRINT_CELLS_PER_STUD`]).
     pub cells_per_stud: f32,
     /// Cells along X and Z (typically [`WEATHER_PRINT_SIZE`]).
     pub size: u32,
@@ -1671,12 +1671,12 @@ pub const MAX_WEATHER_BOXES: usize = 8;
 /// into under its roof.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct WeatherBox {
-    /// Turns world space to the box's own: studs from its middle, along
+    /// Turns world space to the box's own: units from its middle, along
     /// its sides.
     pub to_box: Mat4,
-    /// Half its size, in studs.
+    /// Half its size, in units.
     pub half_size: Vec3,
-    /// Studs over which it fades across its faces, half outside them and
+    /// Units over which it fades across its faces, half outside them and
     /// half inside. 0 switches at the faces.
     pub blend: f32,
     /// How much of the world's wetness is inside, from 0 (dry) through 1
@@ -1689,7 +1689,7 @@ pub struct WeatherBox {
 }
 
 impl Default for WeatherBox {
-    /// A shelter 20 × 12 × 20 studs around the origin: dry and bare inside.
+    /// A shelter 20 × 12 × 20 units around the origin: dry and bare inside.
     fn default() -> Self {
         Self {
             to_box: Mat4::IDENTITY,
@@ -1791,7 +1791,7 @@ pub struct Light {
     pub color: [f32; 3],
     /// 1 is a modest lamp; the sun's intensity is 3 for comparison.
     pub brightness: f32,
-    /// How far the light reaches, in studs. It fades smoothly to nothing there.
+    /// How far the light reaches, in units. It fades smoothly to nothing there.
     pub range: f32,
     /// `None` shines in every direction (a point light), `Some` in a cone.
     pub cone: Option<Cone>,
@@ -1813,7 +1813,7 @@ pub struct RectArea {
     /// Along its width, square to `direction`. Doesn't need to be
     /// normalized.
     pub right: Vec3,
-    /// Its width (along `right`) and height, in studs.
+    /// Its width (along `right`) and height, in units.
     pub width: f32,
     pub height: f32,
 }
@@ -1821,7 +1821,7 @@ pub struct RectArea {
 /// How a point light casts shadows, on every side of it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PointShadows {
-    /// Studs from the light before anything casts a shadow, along each
+    /// Units from the light before anything casts a shadow, along each
     /// world axis: +X, -X, +Y, -Y, +Z, -Z. So the part the light sits on
     /// doesn't shade everything on its side.
     pub near: [f32; 6],
@@ -1843,7 +1843,7 @@ pub struct Cone {
 /// How a spot light's beam casts shadows.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SpotShadows {
-    /// Studs along the beam before anything casts a shadow, so the part the
+    /// Units along the beam before anything casts a shadow, so the part the
     /// light sits on doesn't shade its own beam.
     pub near: f32,
 }
@@ -1916,7 +1916,7 @@ impl Default for AutoExposure {
 pub struct Shadows {
     /// Off for low-end machines: nothing is drawn into a shadow map.
     pub enabled: bool,
-    /// How far from the camera shadows reach, in studs.
+    /// How far from the camera shadows reach, in units.
     pub distance: f32,
     /// How soft shadow edges are, from 0 (crisp everywhere) to 1 (very
     /// soft). Edges are always sharpest where a caster touches what it
@@ -1998,7 +1998,7 @@ pub struct DrawItem {
     /// origin, so the transform's scale is the size.
     pub transform: Mat4,
     pub material: Material,
-    /// Studs one copy of the textures covers, for a built-in shape. 0 keeps
+    /// Units one copy of the textures covers, for a built-in shape. 0 keeps
     /// the mesh's own coordinates (imported models, and parts with no maps).
     pub uv_tile: f32,
     /// False draws the item without it casting a sun shadow. It is still
@@ -2010,7 +2010,7 @@ pub struct DrawItem {
     /// cross-fades when it switches. 0 is none: the level is picked afresh
     /// each frame, with no fade.
     pub id: u64,
-    /// Studs from the camera past which the item isn't drawn, fading out
+    /// Units from the camera past which the item isn't drawn, fading out
     /// over the last tenth (painted foliage). 0 draws it at any distance.
     pub cull_distance: f32,
     /// Where an animated mesh's joints are this frame: the GPU moves each
@@ -2035,22 +2035,22 @@ pub struct DrawItem {
 /// and moves its foot most ([`Sway::hanging`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Sway {
-    /// The world height of the ground the plant stands on, in studs (or of
+    /// The world height of the ground the plant stands on, in units (or of
     /// what a hanging thing hangs from).
     pub base: f32,
-    /// How tall the plant is, in studs. Negative for something that hangs
+    /// How tall the plant is, in units. Negative for something that hangs
     /// that far down from `base`.
     pub height: f32,
     /// How far it gives: 1 is grass, which leans about a quarter of its
     /// height in a strong wind. 0 keeps it still.
     pub strength: f32,
-    /// How far each corner shivers on top of the bend, in studs (leaves on
+    /// How far each corner shivers on top of the bend, in units (leaves on
     /// a branch), from 0 up to just under 1. Needs a `strength` above 0.
     pub flutter: f32,
 }
 
 impl Sway {
-    /// The sway of something hanging `length` studs down from `top` (a
+    /// The sway of something hanging `length` units down from `top` (a
     /// world height): its top stays put and its foot swings.
     pub fn hanging(top: f32, length: f32, strength: f32, flutter: f32) -> Self {
         Self {
@@ -2061,7 +2061,7 @@ impl Sway {
         }
     }
 
-    /// The farthest a corner can move from where it rests, in studs, in a
+    /// The farthest a corner can move from where it rests, in units, in a
     /// wind of any speed (see `swayed` in shader.wgsl).
     pub fn reach(&self) -> f32 {
         if self.is_still() {
@@ -2071,8 +2071,8 @@ impl Sway {
         }
     }
 
-    /// The farthest a corner moves from where it rests, in studs, in a
-    /// level wind of `speed` studs a second: its lean and its flutter both
+    /// The farthest a corner moves from where it rests, in units, in a
+    /// level wind of `speed` units a second: its lean and its flutter both
     /// grow with the wind as `swayed` in shader.wgsl has them.
     pub fn reach_in(&self, speed: f32) -> f32 {
         self.reach() * (1.0 - (-speed.max(0.0) / SWAY_WIND).exp())
@@ -2091,10 +2091,10 @@ impl Sway {
 /// shader.wgsl: its lean (at most `SWAY_LEAN`) times its gusts and flutter
 /// (at most 1.2 + 0.15).
 const SWAY_REACH: f32 = 0.25 * 1.35;
-/// The wind speed, in studs a second, at which a plant leans about two
+/// The wind speed, in units a second, at which a plant leans about two
 /// thirds of the most it can. Matches `SWAY_WIND` in sway.wgsl.
 const SWAY_WIND: f32 = 20.0;
-/// The farthest a corner shivers per stud of [`Sway::flutter`]. Matches
+/// The farthest a corner shivers per unit of [`Sway::flutter`]. Matches
 /// `swayed` in shader.wgsl: two waves of at most 1 on each level axis and
 /// 0.6 of one upward, about 1.2 together.
 const FLUTTER_REACH: f32 = 1.3;
@@ -2602,7 +2602,7 @@ impl Default for ClothShading {
 #[derive(Clone, Debug)]
 pub struct SkinShading {
     /// How far light spreads under the surface, as a multiple of human
-    /// skin's at the engine's scale (a stud is 0.35 m): 0 spreads none
+    /// skin's at the engine's scale (a unit is 0.35 m): 0 spreads none
     /// (diffuse light is Lambert's, on the full normal map), 2 twice as
     /// far.
     pub scatter: f32,
@@ -2856,7 +2856,7 @@ pub struct GrassGround {
     pub key: u64,
     pub samples_x: u32,
     pub samples_z: u32,
-    /// The world X and Z of sample (0, 0), and studs between samples.
+    /// The world X and Z of sample (0, 0), and units between samples.
     pub origin: [f32; 2],
     pub cell: [f32; 2],
     /// The lowest and highest ground, world Y.
@@ -2867,16 +2867,16 @@ pub struct GrassGround {
     pub samples: Vec<[f32; 2]>,
 }
 
-/// How a grass layer looks. Lengths in studs; colors sRGB.
+/// How a grass layer looks. Lengths in units; colors sRGB.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct GrassLook {
     /// A tuft's height, and a blade's width at its foot.
     pub blade_height: f32,
     pub blade_width: f32,
-    /// Tufts a square stud where it grows fully.
+    /// Tufts a square unit where it grows fully.
     pub density: f32,
     /// 0 to 1: gathers it into thick patches with bare ground between,
-    /// `clump_size` studs across.
+    /// `clump_size` units across.
     pub clumping: f32,
     pub clump_size: f32,
     /// 0 to 1: how far blades lean out, and how much they bend over.
@@ -2903,7 +2903,7 @@ pub struct GrassLook {
     pub dead_brush: f32,
     /// The color of the flowers that aren't white or yellow.
     pub flower_color: [f32; 3],
-    /// The farthest it's drawn, in studs.
+    /// The farthest it's drawn, in units.
     pub max_distance: f32,
     /// The same seed and ground give the same layout.
     pub seed: u32,
@@ -2952,7 +2952,7 @@ pub struct TerrainLayers {
     /// The world Y of the bottom and top of the terrain's height range,
     /// for the Height view.
     pub height_range: [f32; 2],
-    /// The world X and Z of the terrain's corner, and the studs between
+    /// The world X and Z of the terrain's corner, and the units between
     /// samples, for the Grid view.
     pub grid_origin: [f32; 2],
     pub grid_cell: [f32; 2],
@@ -2989,7 +2989,7 @@ pub struct TerrainLayer {
     pub height: Option<ChannelMap>,
     pub metalness: f32,
     pub roughness: f32,
-    /// Studs one copy of the textures covers.
+    /// Units one copy of the textures covers.
     pub tile_size: f32,
     /// The textures' turn around the up axis.
     pub rotation_degrees: f32,
@@ -2998,7 +2998,7 @@ pub struct TerrainLayer {
     /// 0 to 1: how much a larger, turned copy is mixed in to hide repeats.
     pub anti_tiling: f32,
     /// 0 to 1: how much its colour, saturation and roughness drift in
-    /// patches tens of studs across, so a field isn't one flat tone (RP4).
+    /// patches tens of units across, so a field isn't one flat tone (RP4).
     pub macro_variation: f32,
     /// 0 to 1: how sharply its height map decides where it meets others.
     pub height_blend: f32,

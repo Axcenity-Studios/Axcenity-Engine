@@ -14,7 +14,7 @@ pub struct BarkLook {
     /// for plain bark of its colour.
     pub texture: &'static str,
     pub normal_map: &'static str,
-    /// Studs one copy of the picture covers around a limb and along it.
+    /// Units one copy of the picture covers around a limb and along it.
     pub uv_tile: [f32; 2],
     /// Linear colour, multiplied with the picture.
     pub color: [f32; 3],
@@ -210,17 +210,17 @@ impl LeafLook {
     }
 }
 
-/// The shortest and tallest a tree may be made, in studs.
+/// The shortest and tallest a tree may be made, in units.
 pub const HEIGHT_RANGE: (f32, f32) = (1.0, 120.0);
 
 impl TreeRecipe {
-    /// About how tall it grows, in studs: its trunk's length (limbs reach
+    /// About how tall it grows, in units: its trunk's length (limbs reach
     /// a little higher or lower).
     pub fn height(&self) -> f32 {
         self.trunk.length
     }
 
-    /// Makes the whole tree `height` studs tall, keeping its shape: the
+    /// Makes the whole tree `height` units tall, keeping its shape: the
     /// trunk's length, thickness, flare, buttresses and wander all scale
     /// together, and so do the limbs, as they're shares of the trunk.
     /// Leaves keep their size, as a big tree's leaves are a small one's.

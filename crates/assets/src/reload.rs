@@ -373,7 +373,7 @@ mod tests {
         folder
     }
 
-    /// A one-triangle glTF `width` studs wide, its buffer in a `.bin` file.
+    /// A one-triangle glTF `width` units wide, its buffer in a `.bin` file.
     fn write_triangle(folder: &Path, width: f32) {
         let corners: [f32; 9] = [0.0, 0.0, 0.0, width, 0.0, 0.0, 0.0, 1.0, 0.0];
         let bytes: Vec<u8> = corners.iter().flat_map(|c| c.to_le_bytes()).collect();

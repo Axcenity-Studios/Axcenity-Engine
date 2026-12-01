@@ -20,7 +20,7 @@ It also has every member of [Instance](Instance.md).
 Workspace.GlobalWind: Vector3
 ```
 
-The wind everywhere, in studs a second. It carries particles from emitters with WindAffectsDrag, pushes unanchored parts with WindAffected, carries Lighting's Clouds along (its level part), and blows the Weather's rain and snow.
+The wind everywhere, in units a second. It carries particles from emitters with WindAffectsDrag, pushes unanchored parts with WindAffected, carries Lighting's Clouds along (its level part), and blows the Weather's rain and snow.
 
 #### Gravity
 
@@ -28,7 +28,7 @@ The wind everywhere, in studs a second. It carries particles from emitters with 
 Workspace.Gravity: number
 ```
 
-How hard unanchored parts and the characters are pulled down, in studs a second squared: 196.2 by default. Halve it and things fall slower and characters jump higher.
+How hard unanchored parts and the characters are pulled down, in units a second squared: 196.2 by default. Halve it and things fall slower and characters jump higher.
 
 ```lua
 workspace.Gravity = 30 -- low gravity, like the moon
@@ -64,7 +64,7 @@ On, each device only has what's near it (world streaming): joined players' devic
 Workspace.StreamingMinRadius: number
 ```
 
-Everything nearer than this many studs is always loaded: 64 by default.
+Everything nearer than this many units is always loaded: 64 by default.
 
 #### StreamingTargetRadius
 
@@ -72,7 +72,7 @@ Everything nearer than this many studs is always loaded: 64 by default.
 Workspace.StreamingTargetRadius: number
 ```
 
-Things load out to this many studs, as the network and the machine allow, and unload a bit past it: 1024 by default. Never less than StreamingMinRadius.
+Things load out to this many units, as the network and the machine allow, and unload a bit past it: 1024 by default. Never less than StreamingMinRadius.
 
 #### CurrentCamera
 
@@ -151,7 +151,7 @@ The parts whose bounding boxes overlap the box of `size` at `cframe`, in Explore
 Workspace:GetPartBoundsInRadius(position: Vector3, radius: number, params: OverlapParams?): {Instance}
 ```
 
-The parts whose bounding boxes are within `radius` studs of `position`, in Explorer order. Terrain isn't listed.
+The parts whose bounding boxes are within `radius` units of `position`, in Explorer order. Terrain isn't listed.
 
 ```lua
 for _, part in workspace:GetPartBoundsInRadius(Vector3.new(0, 0, 0), 10) do
@@ -180,5 +180,5 @@ end
 Workspace:SpawnDecal(texture: string, cframe: CFrame, size: Vector3 | number, lifetime: number?): Instance
 ```
 
-Places a ProjectedDecal of the picture `texture` (a project path, such as "assets/textures/hole.png") at `cframe`, facing its LookVector, `size` studs (a Vector3: width, height, depth; or a number for a cube), and returns it. It fades out over the last second of `lifetime` seconds (10 if left out) and is then destroyed. Past the Workspace's MaxSpawnedDecals, the oldest goes first. For bullet holes: `workspace:SpawnDecal("assets/textures/hole.png", CFrame.lookAt(hit.Position, hit.Position + hit.Normal), 0.5, 20)`.
+Places a ProjectedDecal of the picture `texture` (a project path, such as "assets/textures/hole.png") at `cframe`, facing its LookVector, `size` units (a Vector3: width, height, depth; or a number for a cube), and returns it. It fades out over the last second of `lifetime` seconds (10 if left out) and is then destroyed. Past the Workspace's MaxSpawnedDecals, the oldest goes first. For bullet holes: `workspace:SpawnDecal("assets/textures/hole.png", CFrame.lookAt(hit.Position, hit.Position + hit.Normal), 0.5, 20)`.
 

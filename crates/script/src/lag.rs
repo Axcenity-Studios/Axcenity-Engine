@@ -315,7 +315,7 @@ mod tests {
         let still = part(&mut world, 50.0);
         let mut lag = LagHistory::default();
         lag.record(&world, 0.0);
-        // 10 studs a frame, ten frames of 0.1 s.
+        // 10 units a frame, ten frames of 0.1 s.
         for frame in 1..=10 {
             at(&mut world, moving, frame as f32 * 10.0);
             lag.record(&world, frame as f64 * 0.1);

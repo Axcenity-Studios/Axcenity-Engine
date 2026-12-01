@@ -374,7 +374,7 @@ impl EffectEditor {
         if low.x > high.x {
             (low, high) = (Vec3::ZERO, Vec3::ZERO);
         }
-        // Particles fly past the box: room for a few studs round it.
+        // Particles fly past the box: room for a few units round it.
         self.middle = (low + high) / 2.0 + Vec3::Y * 2.0;
         self.reach = ((high - low).length() / 2.0 + 4.0).min(200.0);
         self.zoom = 1.0;

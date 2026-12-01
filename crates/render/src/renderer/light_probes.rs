@@ -49,8 +49,8 @@ type ProbeTexels = [[f32; 4]; 4];
 /// along X, Y and Z.
 pub(super) const CAMERA_PROBES: [u32; 3] = [16, 8, 16];
 /// How far apart the probes of each of the camera's grids stand, in
-/// studs, finest first: the finest fine enough for a room to get its own
-/// light, each coarser one four times wider (24, 96, 384 and 1,536 studs
+/// units, finest first: the finest fine enough for a room to get its own
+/// light, each coarser one four times wider (24, 96, 384 and 1,536 units
 /// to either side), so GI reaches as far as the rays do (`cascades_for`).
 pub(super) const CAMERA_SPACINGS: [f32; 4] = [3.0, 12.0, 48.0, 192.0];
 /// How far inside each of the camera's boxes, in its spacings, its light
@@ -99,7 +99,7 @@ struct ProbeGrid {
 /// One of the camera's grids of probes: where it stands and how far it
 /// has moved.
 struct Cascade {
-    /// How far apart its probes stand, in studs.
+    /// How far apart its probes stand, in units.
     spacing: f32,
     /// The middle of its box, in spacings.
     cell: IVec3,
@@ -190,7 +190,7 @@ fn camera_probe_count() -> u32 {
     CAMERA_PROBES.iter().product()
 }
 
-/// How many of the camera's grids ray traced GI reaching `reach` studs
+/// How many of the camera's grids ray traced GI reaching `reach` units
 /// uses: the finest, then each coarser one while the one before it stops
 /// short of the reach (most of [`CAMERA_SPACINGS`]).
 fn cascades_for(reach: f32) -> usize {
@@ -202,7 +202,7 @@ fn cascades_for(reach: f32) -> usize {
     1 + coarser
 }
 
-/// The spacing nearest `camera`, for a grid `spacing` studs apart: the
+/// The spacing nearest `camera`, for a grid `spacing` units apart: the
 /// middle of that grid's box.
 fn camera_cell(camera: Vec3, spacing: f32) -> IVec3 {
     let cell = (camera / spacing).round();
@@ -710,7 +710,7 @@ mod tests {
         assert_eq!(probes.count(), 7);
         // The small box comes first. Its first probe is in its corner cell:
         // a quarter of the way along its own X and a sixth along its Z, so
-        // 1 and 2 studs from the middle toward their - ends, then turned.
+        // 1 and 2 units from the middle toward their - ends, then turned.
         let first = probes.point(0).unwrap();
         let turned =
             Quat::from_rotation_y(std::f32::consts::FRAC_PI_2) * Vec3::new(-1.0, 0.0, -2.0);
@@ -804,7 +804,7 @@ mod tests {
 
     #[test]
     fn the_camera_brings_coarser_grids_out_to_the_rays_reach() {
-        assert_eq!(cascades_for(20.0), 1, "the finest reaches 24 studs");
+        assert_eq!(cascades_for(20.0), 1, "the finest reaches 24 units");
         assert_eq!(cascades_for(50.0), 2);
         assert_eq!(cascades_for(250.0), 3);
         assert_eq!(cascades_for(400.0), 4);
@@ -820,7 +820,7 @@ mod tests {
         let mut small = volume([2, 1, 3], 6);
         small.center = Vec3::new(100.0, 0.0, 0.0);
         let mut probes = LightProbes::new(&device);
-        // 250 studs: the grids reaching 24, 96 and 384 studs.
+        // 250 units: the grids reaching 24, 96 and 384 units.
         probes.prepare((&device, &queue), &[small], Vec3::ZERO, Some(250.0));
         let (volumes, count) = probes.uniform(Vec3::ONE);
         assert_eq!(count, 4);

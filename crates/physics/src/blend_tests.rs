@@ -25,7 +25,7 @@ fn position(world: &World, id: InstanceId) -> Vector3 {
         .unwrap()
 }
 
-/// A block dropped from 50 studs, with a second of game time stepped at
+/// A block dropped from 50 units, with a second of game time stepped at
 /// 60 frames a second so it's falling fast.
 fn falling_block() -> (World, InstanceId, Physics) {
     let mut world = World::new();

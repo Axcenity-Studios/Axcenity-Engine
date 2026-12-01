@@ -28,7 +28,7 @@ If false, the sun casts no shadows. Turn this off on low-end machines.
 Lighting.ShadowDistance: number
 ```
 
-How far from the camera sun shadows reach, in studs. Shorter distances give sharper shadows.
+How far from the camera sun shadows reach, in units. Shorter distances give sharper shadows.
 
 #### ShadowSoftness
 
@@ -100,7 +100,7 @@ The color far things fade into with distance fog (FogStart to FogEnd). Not used 
 Lighting.FogStart: number
 ```
 
-How many studs from the camera distance fog starts. Nearer is clear.
+How many units from the camera distance fog starts. Nearer is clear.
 
 #### FogEnd
 
@@ -108,7 +108,7 @@ How many studs from the camera distance fog starts. Nearer is clear.
 Lighting.FogEnd: number
 ```
 
-How many studs from the camera everything is FogColor, including the sky. The default, 100000, is further than anything is seen, so there's no fog. An Atmosphere's fog takes its place.
+How many units from the camera everything is FogColor, including the sky. The default, 100000, is further than anything is seen, so there's no fog. An Atmosphere's fog takes its place.
 
 #### PostProcessingEnabled
 

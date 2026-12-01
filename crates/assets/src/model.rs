@@ -4,7 +4,7 @@
 //! A model is fitted into the 1×1×1 cube centered on the origin, like the
 //! built-in part meshes, so a MeshPart's `Size` stretches it exactly the way
 //! it stretches a block. [`Model::size`] remembers how big it was in the
-//! file (1 glTF unit, or 1 meter in an FBX file, is 1 stud), which is the
+//! file (1 glTF unit, or 1 meter in an FBX file, is 1 unit), which is the
 //! `Size` an imported MeshPart starts with.
 
 mod cards;
@@ -111,10 +111,10 @@ impl ModelFormat {
 /// the origin, with their materials.
 pub struct Model {
     key: u64,
-    /// The model's size in its file, in studs (1 glTF unit = 1 stud). Zero
+    /// The model's size in its file, in units (1 glTF unit = 1 unit). Zero
     /// on an axis where it's flat.
     pub size: [f32; 3],
-    /// The middle of its box in the file, in studs. Objects imported from
+    /// The middle of its box in the file, in units. Objects imported from
     /// one file keep their places by where their centers are.
     pub center: [f32; 3],
     /// One per glTF primitive (and per time its node is used), each with
@@ -418,7 +418,7 @@ impl Primitive {
     }
 }
 
-/// The most a model's material can say its corners shiver, in studs. The
+/// The most a model's material can say its corners shiver, in units. The
 /// renderer keeps it in the fraction of a number, so it stays below 1.
 pub const MAX_FLUTTER: f32 = 0.95;
 
@@ -726,7 +726,7 @@ pub struct ModelMaterial {
     /// How much what's drawn with it bends in the wind, 0 for still, as a
     /// material file's `sway` does. From glTF `extras`: `axcenity_sway`.
     pub sway: f32,
-    /// How far its corners shiver in the wind, in studs, on top of the
+    /// How far its corners shiver in the wind, in units, on top of the
     /// bending: leaves do, the branches they grow on don't. From glTF
     /// `extras`: `axcenity_flutter`.
     pub flutter: f32,

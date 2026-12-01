@@ -18,7 +18,7 @@ axcenity-net.workspace = true
 axcenity-physics.workspace = true
 axcenity-project.workspace = true
 axcenity-release.workspace = true
-# `debug-views` for the Developer Console's `wireframe` (Phase 71).
+# `debug-views` for the Game Console's `wireframe` (Phase 71).
 axcenity-perf-report.workspace = true
 axcenity-render = { workspace = true, features = ["debug-views"] }
 axcenity-platform.workspace = true

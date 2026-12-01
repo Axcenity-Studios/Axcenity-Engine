@@ -73,7 +73,7 @@ pub fn fire(lua: &Lua, changes: &[RecordedChange]) {
 fn fire_property_events(lua: &Lua, instance: InstanceId, name: &'static str, number: u64) {
     let owner = Owner::Instance(instance);
     // `Changed` gets the property's name; a property's own signal gets
-    // nothing, as in Roblox. A Value object's `Changed` only fires for its
+    // nothing. A Value object's `Changed` only fires for its
     // `Value`, with the new value.
     match value_object_value(lua, instance) {
         None => events::fire_change(lua, owner, Event::Named("Changed"), number, name),

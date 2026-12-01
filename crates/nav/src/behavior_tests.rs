@@ -222,7 +222,7 @@ fn a_guard_with_a_tree_patrols_and_chases_the_player_while_it_sees_them() {
         "BehaviorTree",
         Value::String("assets/ai/Guard.behaviortree.json".to_owned()),
     );
-    // Out of sight: 40 studs or more from anywhere on the patrol.
+    // Out of sight: 40 units or more from anywhere on the patrol.
     let (_controller, player) = body_with(
         &mut world,
         ClassName::ThirdPersonController,
