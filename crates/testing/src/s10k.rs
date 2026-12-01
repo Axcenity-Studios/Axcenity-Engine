@@ -215,7 +215,7 @@ pub fn world() -> World {
         &mut world,
         ClassName::SpawnLocation,
         workspace,
-        "SpawnLocation",
+        "SpawnPoint",
         &[
             ("Anchored", Value::Bool(true)),
             ("Position", vector(205.0, 0.5, 205.0)),

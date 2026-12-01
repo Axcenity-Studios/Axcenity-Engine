@@ -808,3 +808,129 @@ fn hosting_in_memory_has_nothing_to_join_with() {
     host.frame();
     assert_eq!(host.network.join_info(), JoinInfo::default());
 }
+
+/// Joins `host` on `port` as `user_id` and runs `line` on its console.
+fn console_from(host: &mut Game, port: u16, discovery: u16, user_id: f64, line: &str) -> Game {
+    let mut joiner = Game::new("1.0", discovery);
+    joiner.scripts.set_user_id(user_id);
+    joiner
+        .network
+        .join(
+            &mut joiner.world,
+            &mut joiner.scripts,
+            &format!("127.0.0.1:{port}"),
+            None,
+        )
+        .unwrap();
+    run_until(host, &mut joiner, "the join", |a, _| a.players().len() == 2);
+    assert!(joiner.network.send_console_command(line));
+    for _ in 0..20 {
+        host.frame();
+        joiner.frame();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    joiner
+}
+
+const GIVE: &str = r#"
+local ConsoleService = game:GetService("ConsoleService")
+ConsoleService.AllowedUserIds = {7}
+ConsoleService:RegisterCommand("give", "Gives coins", function(player, amount)
+    print("gave", player.Name, amount)
+end)
+"#;
+
+#[test]
+fn only_a_player_who_proved_their_user_id_runs_console_commands() {
+    // Secured: the player's key proves UserId 7.
+    let mut host = Game::new("1.0", 47950);
+    host.start("scripts/console.server.lua", GIVE);
+    let port = host.host_udp();
+    console_from(&mut host, port, 47951, 7.0, "give 5");
+    assert!(host.said("Player2 ran `give 5`"), "{:?}", host.output);
+
+    // Not secured: anyone can say they're 7, so nobody is taken at their
+    // word.
+    let mut host = Game::new("1.0", 47952);
+    host.start("scripts/console.server.lua", GIVE);
+    host.network.set_secure(false);
+    let port = host.host_udp();
+    console_from(&mut host, port, 47953, 7.0, "give 9");
+    assert!(!host.said("Player2 ran `give 9`"), "{:?}", host.output);
+    assert!(
+        host.said("warning: Player2 may not run `give 9`: their UserId isn't verified"),
+        "{:?}",
+        host.output
+    );
+}
+
+#[test]
+fn names_are_cleaned_and_bounded() {
+    use crate::handshake::{MAX_HELLO_BYTES, Message, check_bounds, clean_name};
+    assert_eq!(
+        clean_name("Bob\nPlayer2 was flagged"),
+        "BobPlayer2 was flagged"
+    );
+    assert_eq!(clean_name("Bo\u{200B}b"), "Bob");
+    assert_eq!(clean_name("\u{202E}evil\u{202C} "), "evil");
+    assert_eq!(clean_name("Zoë 🎮"), "Zoë 🎮");
+    let hello = |name: &str, password: Option<&str>| Message::Hello {
+        protocol: 0,
+        game: String::new(),
+        version: String::new(),
+        name: name.to_owned(),
+        password: password.map(str::to_owned),
+        user_id: 0,
+        defaults: 0,
+        rejoin: 0,
+    };
+    assert!(check_bounds(Some(&hello(&"é".repeat(32), None)), 200).is_ok());
+    let long = check_bounds(Some(&hello(&"x".repeat(10_000), None)), 10_100).unwrap_err();
+    assert!(
+        long.to_player.starts_with("That name is too long"),
+        "{long:?}"
+    );
+    // Hidden characters don't count, so they can't pad a name either.
+    let padded = format!("{}{}", "a".repeat(32), "\u{200B}".repeat(10));
+    assert!(check_bounds(Some(&hello(&padded, None)), 200).is_ok());
+    let password = check_bounds(Some(&hello("Bob", Some(&"p".repeat(129)))), 300).unwrap_err();
+    assert!(password.to_player.starts_with("That password is too long"));
+    let big = check_bounds(Some(&hello("Bob", None)), MAX_HELLO_BYTES + 1).unwrap_err();
+    assert_eq!(big.to_player, "The join request is too big.");
+}
+
+/// A joiner named `name` on `discovery`, joining `address`.
+fn joiner(name: &str, discovery: u16, address: &str) -> Game {
+    let mut game = Game::new("1.0", discovery);
+    game.scripts.rename_local_player(&mut game.world, name);
+    game.network
+        .join(&mut game.world, &mut game.scripts, address, None)
+        .unwrap();
+    game
+}
+
+#[test]
+fn a_host_refuses_a_huge_name_and_cleans_the_others() {
+    let mut host = Game::new("1.0", 47960);
+    let port = host.host_udp();
+    let address = format!("127.0.0.1:{port}");
+
+    let mut huge = joiner(&"x".repeat(10_000), 47961, &address);
+    run_until(&mut host, &mut huge, "the refusal", |_, b| {
+        b.said("That name is too long")
+    });
+
+    let mut forger = joiner("Bob\nPlayer2 was flagged", 47962, &address);
+    run_until(&mut host, &mut forger, "the join", |a, _| {
+        a.players().contains(&"BobPlayer2 was flagged".to_owned())
+    });
+
+    let mut bob = joiner("Bob", 47963, &address);
+    run_until(&mut host, &mut bob, "the join", |a, _| {
+        a.players().contains(&"Bob".to_owned())
+    });
+    let mut lookalike = joiner("Bo\u{200B}b", 47964, &address);
+    run_until(&mut host, &mut lookalike, "the join", |a, _| {
+        a.players().contains(&"Bob2".to_owned())
+    });
+}
