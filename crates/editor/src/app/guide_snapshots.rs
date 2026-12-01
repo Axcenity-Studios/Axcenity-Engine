@@ -15,7 +15,7 @@ use crate::layout::Pane;
 use crate::scripts::ScriptView;
 use crate::terrain_studio::TerrainTool;
 
-fn copy_example(name: &str) -> PathBuf {
+pub(super) fn copy_example(name: &str) -> PathBuf {
     let from = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../samples/projects")
         .join(name);
@@ -41,19 +41,19 @@ fn copy_dir(from: &std::path::Path, to: &std::path::Path) {
     }
 }
 
-fn find(app: &EditorApp, name: &str) -> InstanceId {
+pub(super) fn find(app: &EditorApp, name: &str) -> InstanceId {
     let root = app.world.workspace();
     app.world.find_first_descendant(root, name).expect(name)
 }
 
-fn select(app: &mut EditorApp, id: InstanceId) {
+pub(super) fn select(app: &mut EditorApp, id: InstanceId) {
     app.selection = vec![id];
     app.selected = Some(id);
 }
 
 /// Shuts the bottom panels (Console, Assets, Profiler), so a timeline
 /// under a document tab has room to show its rows.
-fn tall(app: &mut EditorApp) {
+pub(super) fn tall(app: &mut EditorApp) {
     for pane in [Pane::Console, Pane::Assets, Pane::Profiler] {
         if app.layout.is_open(pane) {
             app.layout.toggle(pane);
@@ -61,7 +61,7 @@ fn tall(app: &mut EditorApp) {
     }
 }
 
-fn folder_of(app: &EditorApp) -> PathBuf {
+pub(super) fn folder_of(app: &EditorApp) -> PathBuf {
     app.project.as_ref().unwrap().folder.clone()
 }
 
