@@ -319,6 +319,72 @@ pub struct Admission<'a> {
     pub max_players: usize,
 }
 
+/// The most bytes a join request may take: a real one is a few hundred.
+pub const MAX_HELLO_BYTES: usize = 4096;
+/// The most characters a player's name may have, once cleaned
+/// ([`clean_name`]).
+pub const MAX_NAME_CHARS: usize = 32;
+/// The most bytes a join password may have.
+pub const MAX_PASSWORD_BYTES: usize = 128;
+
+/// A name as a player asked for it, without what could make it look like
+/// another player's or forge a log line: control characters (newlines,
+/// tabs), zero-width characters, and the marks that turn text right to
+/// left. Spaces at either end go too. (EA07-7)
+pub fn clean_name(name: &str) -> String {
+    let hidden = |c: char| {
+        c.is_control()
+            || matches!(
+                c,
+                '\u{00AD}'
+                    | '\u{061C}'
+                    | '\u{180E}'
+                    | '\u{200B}'..='\u{200F}'
+                    | '\u{202A}'..='\u{202E}'
+                    | '\u{2060}'..='\u{2069}'
+                    | '\u{FEFF}'
+            )
+    };
+    name.chars()
+        .filter(|&c| !hidden(c))
+        .collect::<String>()
+        .trim()
+        .to_owned()
+}
+
+/// Whether a join request of `size` bytes is within bounds: its name (once
+/// cleaned) and password not too long, and the whole not too big. Checked
+/// before [`admit`], so nothing longer reaches the host's log.
+pub fn check_bounds(hello: Option<&Message>, size: usize) -> Result<(), Refusal> {
+    if let Some(Message::Hello { name, password, .. }) = hello {
+        let length = clean_name(name).chars().count();
+        if length > MAX_NAME_CHARS {
+            return Err(Refusal {
+                to_player: format!("That name is too long: {MAX_NAME_CHARS} characters at most."),
+                for_host: format!("refused a player whose name has {length} characters"),
+            });
+        }
+        if password
+            .as_ref()
+            .is_some_and(|password| password.len() > MAX_PASSWORD_BYTES)
+        {
+            return Err(Refusal {
+                to_player: format!(
+                    "That password is too long: {MAX_PASSWORD_BYTES} bytes at most."
+                ),
+                for_host: "refused a player with a password too long".to_owned(),
+            });
+        }
+    }
+    if size > MAX_HELLO_BYTES {
+        return Err(Refusal {
+            to_player: "The join request is too big.".to_owned(),
+            for_host: format!("refused a join request of {size} bytes"),
+        });
+    }
+    Ok(())
+}
+
 /// Whether the host takes the player whose first message was `hello`
 /// (`None` when it couldn't be read).
 pub fn admit(hello: Option<&Message>, admission: &Admission) -> Result<(), Refusal> {
@@ -360,7 +426,10 @@ pub fn admit(hello: Option<&Message>, admission: &Admission) -> Result<(), Refus
     if *game != ours.name {
         return Err(Refusal {
             to_player: format!("The server runs \"{}\", not \"{game}\".", ours.name),
-            for_host: format!("refused a player of another game, \"{game}\""),
+            for_host: format!(
+                "refused a player of another game, \"{}\"",
+                game.escape_debug()
+            ),
         });
     }
     if *version != ours.version {
@@ -371,8 +440,10 @@ pub fn admit(hello: Option<&Message>, admission: &Admission) -> Result<(), Refus
                 ours.version, ours.name
             ),
             for_host: format!(
-                "refused a player with version {version} of \"{}\": this server runs version {}",
-                ours.name, ours.version
+                "refused a player with version {} of \"{}\": this server runs version {}",
+                version.escape_debug(),
+                ours.name,
+                ours.version
             ),
         });
     }

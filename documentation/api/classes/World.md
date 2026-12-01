@@ -80,10 +80,10 @@ Things load out to this many units, as the network and the machine allow, and un
 World.CurrentCamera: Camera
 ```
 
-The camera the player sees through. Set it to a Camera object to look through that Camera (its `Viewpoint`), and to nil to go back to the player's own camera. LocalScripts only.
+The camera the player sees through. Set it to a Camera object to look through that Camera (its `Viewpoint`), and to nil to go back to the player's own camera. ClientScripts only.
 
 ```lua
--- In a LocalScript.
+-- In a ClientScript.
 local camera = world.CurrentCamera
 camera.FieldOfView = 90
 ```
@@ -124,7 +124,7 @@ Sweeps a ball of `radius` from `position` along `direction` (its length is how f
 #### Blockcast
 
 ```luau
-World:Blockcast(cframe: CFrame, size: Vector3, direction: Vector3, params: RaycastParams?): RaycastResult?
+World:Blockcast(cframe: Transform, size: Vector3, direction: Vector3, params: RaycastParams?): RaycastResult?
 ```
 
 Sweeps a box of `size` placed at `cframe` along `direction` and returns the first part it meets, as `Raycast` does, or nil. Parts it starts inside aren't hit.
@@ -140,7 +140,7 @@ Sweeps `part`'s own shape from where it is along `direction` and returns the fir
 #### GetPartBoundsInBox
 
 ```luau
-World:GetPartBoundsInBox(cframe: CFrame, size: Vector3, params: OverlapParams?): {Instance}
+World:GetPartBoundsInBox(cframe: Transform, size: Vector3, params: OverlapParams?): {Instance}
 ```
 
 The parts whose bounding boxes overlap the box of `size` at `cframe`, in Explorer order. Terrain isn't listed.
@@ -177,8 +177,8 @@ end
 #### SpawnDecal
 
 ```luau
-World:SpawnDecal(texture: string, cframe: CFrame, size: Vector3 | number, lifetime: number?): Instance
+World:SpawnDecal(texture: string, cframe: Transform, size: Vector3 | number, lifetime: number?): Instance
 ```
 
-Places a ProjectedDecal of the picture `texture` (a project path, such as "assets/textures/hole.png") at `cframe`, facing its LookVector, `size` units (a Vector3: width, height, depth; or a number for a cube), and returns it. It fades out over the last second of `lifetime` seconds (10 if left out) and is then destroyed. Past the World's MaxSpawnedDecals, the oldest goes first. For bullet holes: `world:SpawnDecal("assets/textures/hole.png", CFrame.lookAt(hit.Position, hit.Position + hit.Normal), 0.5, 20)`.
+Places a ProjectedDecal of the picture `texture` (a project path, such as "assets/textures/hole.png") at `cframe`, facing its LookVector, `size` units (a Vector3: width, height, depth; or a number for a cube), and returns it. It fades out over the last second of `lifetime` seconds (10 if left out) and is then destroyed. Past the World's MaxSpawnedDecals, the oldest goes first. For bullet holes: `world:SpawnDecal("assets/textures/hole.png", Transform.lookAt(hit.Position, hit.Position + hit.Normal), 0.5, 20)`.
 

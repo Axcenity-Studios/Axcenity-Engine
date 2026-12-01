@@ -813,7 +813,7 @@ impl EditorApp {
                     insert_menu(
                         ui,
                         (icons::PERSON_SIMPLE, "Character"),
-                        "Insert a ready character, or the pieces of one: a Humanoid, a controller, \
+                        "Insert a ready character, or the pieces of one: an Avatar, a controller, \
                      Health, Tools and an Inventory, or an agent that walks it.",
                         &[
                             &Insertable::HUMANOIDS,
@@ -836,7 +836,7 @@ impl EditorApp {
                     insert_menu(
                         ui,
                         (icons::FLAG, "Spawn"),
-                        "Insert a SpawnLocation, a Team, a Checkpoint or a Camera viewpoint.",
+                        "Insert a SpawnPoint, a Team, a Checkpoint or a Camera viewpoint.",
                         &[
                             &Insertable::SPAWNING,
                             &Insertable::CHECKPOINTS,
@@ -1050,7 +1050,7 @@ impl EditorApp {
                 insert_menu(
                     ui,
                     (icons::SQUARES_FOUR, "Layout"),
-                    "Insert a Frame, a scrolling frame, pages, a table or a BillboardGui.",
+                    "Insert a Panel, a scrolling frame, pages, a table or a Billboard.",
                     &[
                         &[
                             Insertable::Frame,
@@ -1088,7 +1088,7 @@ impl EditorApp {
                 clicks.insert_controls = ui
                     .add_enabled(!playing && can_play, button)
                     .tip(
-                        "Insert a ready-made Controls menu: a ScreenGui listing the input \
+                        "Insert a ready-made Controls menu: a Screen listing the input \
                          map's actions, and a LocalScript that rebinds one to the next key \
                          or button pressed after its button is clicked. In the game, Menu \
                          (Escape, or Start on a controller) shows it.",

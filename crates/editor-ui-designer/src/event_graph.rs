@@ -235,7 +235,7 @@ impl UiDesigner {
             (
                 icons::PLAY,
                 "Live Preview",
-                "Runs this ScreenGui's Event Graph on a copy of the world: click its \
+                "Runs this Screen's Event Graph on a copy of the world: click its \
                  buttons on the artboard to try it, without Play",
             )
         };
@@ -362,7 +362,7 @@ impl UiDesigner {
         actions: &mut Vec<DesignerAction>,
     ) {
         let Some(pane) = pane else {
-            ui.weak("Open a project to give this ScreenGui an Event Graph.");
+            ui.weak("Open a project to give this Screen an Event Graph.");
             return;
         };
         if let Some(who) = pane.locked_by {
@@ -484,7 +484,7 @@ impl UiDesigner {
         ui.horizontal(|ui| {
             ui.strong("Lua");
             ui.toggle_value(&mut self.show_lua, "View").on_hover_text(
-                "The LocalScript this graph becomes, under the ScreenGui. It's made \
+                "The ClientScript this graph becomes, under the Screen. It's made \
                      again each time the graph is saved, so it can't be edited here.",
             );
         });

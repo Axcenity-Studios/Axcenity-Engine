@@ -51,7 +51,7 @@ fn changed_fires_with_the_property_name_when_a_script_changes_one() {
         block.Changed:Connect(function(property)
             print("changed", property, tostring(block[property]))
         end)
-        block.Color = Color3.new(1, 0, 0)
+        block.Color = Color.new(1, 0, 0)
         block.Anchored = false -- already false: not a change
         block.Name = "Pad"
         print("set")
@@ -223,7 +223,7 @@ fn change_events_fire_in_scripts_and_local_scripts() {
     );
     assert_eq!(
         lines(&mut runtime),
-        ["Script\tsaw\tAnchored", "LocalScript\tsaw\tAnchored"]
+        ["Script\tsaw\tAnchored", "ClientScript\tsaw\tAnchored"]
     );
 }
 
@@ -309,9 +309,9 @@ fn heartbeat_fires_once_a_frame_with_the_frame_time_on_both_sides() {
         lines(&mut runtime),
         [
             "Script\t0.25",
-            "LocalScript\t0.25",
+            "ClientScript\t0.25",
             "Script\t0.5",
-            "LocalScript\t0.5"
+            "ClientScript\t0.5"
         ]
     );
 }

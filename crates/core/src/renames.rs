@@ -17,6 +17,28 @@ pub const CLASSES: &[(&str, ClassName)] = &[
     ("StarterPlayer", ClassName::StarterPlayer),
     ("StarterPlayerScripts", ClassName::StarterPlayerScripts),
     ("TextChatService", ClassName::TextChatService),
+    ("CFrameValue", ClassName::CFrameValue),
+    ("Color3Value", ClassName::Color3Value),
+    ("ScreenGui", ClassName::ScreenGui),
+    ("BillboardGui", ClassName::BillboardGui),
+    ("Frame", ClassName::Frame),
+    ("TextLabel", ClassName::TextLabel),
+    ("TextButton", ClassName::TextButton),
+    ("ImageLabel", ClassName::ImageLabel),
+    ("TextBox", ClassName::TextBox),
+    ("ScrollingFrame", ClassName::ScrollingFrame),
+    ("LocalScript", ClassName::LocalScript),
+    ("RemoteEvent", ClassName::RemoteEvent),
+    ("RemoteFunction", ClassName::RemoteFunction),
+    ("BindableEvent", ClassName::BindableEvent),
+    ("BindableFunction", ClassName::BindableFunction),
+    ("Humanoid", ClassName::Humanoid),
+    ("HumanoidDescription", ClassName::HumanoidDescription),
+    ("SpawnLocation", ClassName::SpawnLocation),
+    ("UnionOperation", ClassName::UnionOperation),
+    ("NegateOperation", ClassName::NegateOperation),
+    ("ProximityPrompt", ClassName::ProximityPrompt),
+    ("ClickDetector", ClassName::ClickDetector),
 ];
 
 /// Old names of the engine's services that aren't Instances, and their
@@ -30,11 +52,42 @@ pub const SERVICES: &[(&str, &str)] = &[
 ];
 
 /// Old names of script globals, and their names now.
-pub const GLOBALS: &[(&str, &str)] = &[("workspace", "world")];
+pub const GLOBALS: &[(&str, &str)] = &[
+    ("workspace", "world"),
+    ("CFrame", "Transform"),
+    ("Color3", "Color"),
+    ("UDim2", "Span2"),
+];
+
+/// Old names of value types, and their names now. `typeof` and messages
+/// give the name now; attribute and save tags take either.
+pub const TYPES: &[(&str, &str)] = &[
+    ("CFrame", "Transform"),
+    ("Color3", "Color"),
+    ("UDim", "Span"),
+    ("UDim2", "Span2"),
+];
 
 /// Old names of members (properties, events and methods) of one class, and
 /// their names now. `None` for the class means every class that has it.
-pub const MEMBERS: &[(Option<ClassName>, &str, &str)] = &[];
+/// `Instance::property`, `World::set_property` and scripts read these.
+pub const MEMBERS: &[(Option<ClassName>, &str, &str)] = &[
+    (None, "CFrame", "Transform"),
+    (None, "WorldCFrame", "WorldTransform"),
+    (Some(ClassName::Spline), "GetCFrameAt", "GetTransformAt"),
+    (Some(ClassName::Decal), "Color3", "Color"),
+    (Some(ClassName::ProjectedDecal), "Color3", "Color"),
+    (None, "BackgroundColor3", "BackgroundColor"),
+    (None, "TextColor3", "TextColor"),
+    (None, "StudsOffset", "UnitsOffset"),
+    (None, "StudsPerTileU", "UnitsPerTileU"),
+    (None, "StudsPerTileV", "UnitsPerTileV"),
+    (
+        Some(ClassName::Players),
+        "CreateHumanoidModelFromDescription",
+        "CreateAvatarFromLook",
+    ),
+];
 
 /// Old names of `RunService`'s events and methods, and their names now.
 pub const RUN_SERVICE: &[(&str, &str)] = &[
@@ -55,6 +108,12 @@ pub fn class(old: &str) -> Option<ClassName> {
 /// The name now of an engine service (not an Instance) called `old`.
 pub fn service(old: &str) -> Option<&'static str> {
     lookup(SERVICES, old)
+}
+
+/// The name now of the value type called `old`, such as `"Transform"` for
+/// `"CFrame"`.
+pub fn value_type(old: &str) -> Option<&'static str> {
+    lookup(TYPES, old)
 }
 
 /// The name now of a script global called `old`.
@@ -102,7 +161,12 @@ mod tests {
                 "{old} is a class's name now too"
             );
         }
-        for (old, new) in SERVICES.iter().chain(GLOBALS).chain(RUN_SERVICE) {
+        for (old, new) in SERVICES
+            .iter()
+            .chain(GLOBALS)
+            .chain(RUN_SERVICE)
+            .chain(TYPES)
+        {
             assert_ne!(old, new);
         }
     }
@@ -121,5 +185,64 @@ mod tests {
         assert!(ClassName::Workspace.is_a("World"));
         assert!(ClassName::Workspace.is_named("Workspace"));
         assert!(!ClassName::Players.is_named("Workspace"));
+        assert_eq!(
+            ClassName::from_name("CFrameValue"),
+            Some(ClassName::CFrameValue)
+        );
+    }
+
+    #[test]
+    fn old_member_names_belong_to_their_classes() {
+        assert_eq!(member(ClassName::Part, "CFrame"), Some("Transform"));
+        assert_eq!(member(ClassName::Decal, "Color3"), Some("Color"));
+        assert_eq!(member(ClassName::Part, "Color3"), None);
+        assert_eq!(value_type("UDim2"), Some("Span2"));
+        assert_eq!(
+            member(ClassName::Frame, "BackgroundColor3"),
+            Some("BackgroundColor")
+        );
+    }
+
+    #[test]
+    fn old_ui_class_names_make_the_same_elements() {
+        assert_eq!(
+            ClassName::from_name("TextButton"),
+            Some(ClassName::TextButton)
+        );
+        assert_eq!(ClassName::from_name("Button"), Some(ClassName::TextButton));
+        assert_eq!(ClassName::TextButton.as_str(), "Button");
+        assert!(ClassName::ScrollingFrame.is_a("ScrollingFrame"));
+    }
+
+    #[test]
+    fn old_script_and_network_class_names_find_the_same_classes() {
+        assert_eq!(ClassName::LocalScript.as_str(), "ClientScript");
+        assert!(ClassName::LocalScript.is_a("LocalScript"));
+        assert!(ClassName::LocalScript.is_a("Script"));
+        assert_eq!(
+            ClassName::from_name("RemoteEvent"),
+            Some(ClassName::RemoteEvent)
+        );
+        assert_eq!(ClassName::BindableFunction.as_str(), "ScriptFunction");
+    }
+
+    #[test]
+    fn a_child_named_after_its_class_is_found_by_either_name() {
+        let mut world = crate::World::new();
+        let model = world.create(ClassName::Model).unwrap();
+        let old = world.create(ClassName::Humanoid).unwrap();
+        world.set_name(old, "Humanoid").unwrap();
+        world.set_parent(old, Some(model)).unwrap();
+        assert_eq!(world.find_first_child(model, "Avatar"), Some(old));
+        let other = world.create(ClassName::Model).unwrap();
+        let new = world.create(ClassName::Humanoid).unwrap();
+        world.set_parent(new, Some(other)).unwrap();
+        assert_eq!(world.get(new).unwrap().name(), "Avatar");
+        assert_eq!(world.find_first_child(other, "Humanoid"), Some(new));
+        // Only a child of that class.
+        let folder = world.create(ClassName::Folder).unwrap();
+        world.set_name(folder, "Avatar").unwrap();
+        world.set_parent(folder, Some(model)).unwrap();
+        assert_eq!(world.find_first_child(other, "Folder"), None);
     }
 }
