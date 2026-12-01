@@ -7,8 +7,11 @@
 //! does, and scripts have no way to: nothing here is reachable from Lua.
 //! Without it, the scheduler's calls into this module do nothing.
 //!
-//! **Pausing.** Installed, every coroutine the scheduler resumes runs in
-//! Luau's single-step mode: Luau calls a hook before every instruction. When
+//! **Pausing.** Installed, a coroutine the scheduler resumes while there
+//! is a breakpoint, a step, a pause request or pausing on errors runs in
+//! Luau's single-step mode: Luau calls a hook before every instruction
+//! ([`Debugger::needs_hook`]). With none of those, coroutines run without
+//! the hook, at full speed, and `--!native` code runs natively. When
 //! the instruction's line has a breakpoint and is running in a coroutine the
 //! scheduler resumed, the hook **yields** that coroutine before the line
 //! runs, as the watchdog does when it stops one.
@@ -133,6 +136,8 @@ const MAX_LOCALS: usize = 60;
 /// How many entries of a table a local's value lists, and how long a value's
 /// text gets before it's cut short.
 const TABLE_ENTRIES: usize = 8;
+/// How many of a table's entries are counted for its `… n more`.
+const COUNTED_ENTRIES: usize = 1000;
 const VALUE_CHARACTERS: usize = 120;
 
 /// Where Play is paused, for the host to show.
@@ -361,7 +366,12 @@ pub fn is_installed(lua: &Lua) -> bool {
 /// Replaces every breakpoint. Does nothing without the debugger.
 pub fn set_breakpoints(lua: &Lua, breakpoints: &Breakpoints) {
     if let Some(mut debugger) = lua.app_data_mut::<Debugger>() {
-        debugger.breakpoints = breakpoints.clone();
+        // A script with no lines left isn't a breakpoint (see `is_idle`).
+        debugger.breakpoints = breakpoints
+            .iter()
+            .filter(|(_, lines)| !lines.is_empty())
+            .map(|(path, lines)| (path.clone(), lines.clone()))
+            .collect();
     }
 }
 
@@ -484,7 +494,7 @@ pub fn hold_while_paused(lua: &Lua, thread: &Thread, args: MultiValue) -> Option
 /// Called by the scheduler just before it resumes `thread`.
 pub fn enter(lua: &Lua, thread: &Thread) {
     if let Some(mut debugger) = lua.app_data_mut::<Debugger>() {
-        single_step(thread);
+        single_step(thread, debugger.needs_hook());
         debugger.running.push(Running {
             thread: thread.clone(),
             user: false,
@@ -607,7 +617,7 @@ fn enter_user(lua: &Lua, thread: &Thread) {
             depth: -1,
         };
     }
-    single_step(thread);
+    single_step(thread, debugger.needs_hook());
     debugger.running.push(Running {
         thread: thread.clone(),
         user: true,
@@ -1071,6 +1081,21 @@ fn on_step(lua: &Lua, step: Step) -> VmState {
 }
 
 impl Debugger {
+    /// Whether a coroutine about to run needs Luau's single-step mode, so
+    /// the step hook runs before each of its instructions: while there is a
+    /// breakpoint, a step, a pause request or a held coroutine, and while
+    /// pausing on errors (an error's pause holds the coroutines that resumed
+    /// the failed one at their next line). Otherwise coroutines run at full
+    /// speed, and `--!native` code runs as machine code: Luau runs a
+    /// single-stepping coroutine in the interpreter only.
+    ///
+    /// Luau reads the mode when it starts running a coroutine, so a change
+    /// (a breakpoint set) reaches each one the next time it's resumed. The
+    /// host only changes breakpoints between steps, when none is running.
+    fn needs_hook(&self) -> bool {
+        !self.is_idle() || self.pause_on_error
+    }
+
     /// Whether the step hook has nothing to do: the common case.
     fn is_idle(&self) -> bool {
         !self.pause_requested
@@ -1125,13 +1150,14 @@ fn set_step_hook(lua: &Lua) -> mlua::Result<()> {
     }
 }
 
-/// Turns on single-step mode for `thread`, so the step hook runs for it and
-/// for the coroutines it creates.
+/// Turns single-step mode for `thread` on or off ([`Debugger::needs_hook`]):
+/// on, the step hook runs for it and for the coroutines it creates.
 #[allow(unsafe_code)]
-fn single_step(thread: &Thread) {
+fn single_step(thread: &Thread, on: bool) {
     // SAFETY: `thread` is alive (we hold it) and isn't running: the
-    // scheduler is about to resume it.
-    unsafe { ffi::lua_singlestep(thread.state(), 1) }
+    // scheduler (or a script's `coroutine.resume`) is about to resume it.
+    // The call only sets a flag Luau reads when it starts running it.
+    unsafe { ffi::lua_singlestep(thread.state(), i32::from(on)) }
 }
 
 /// Luau calls this before each instruction of a single-stepping coroutine.
@@ -1199,29 +1225,42 @@ unsafe fn step_location(state: *mut ffi::lua_State) -> Option<(String, usize, i3
 /// library would be unsafe too, with more reach. The player never gets here.
 #[allow(unsafe_code)]
 fn read_frames(lua: &Lua, thread: &Thread) -> (Vec<PausedFrame>, Vec<Scope>) {
-    /// One frame as read: its function's name, path, line, and the names of
-    /// its locals and upvalues, whose values follow on the stack, then its
-    /// globals table.
-    type Read = (Option<String>, String, usize, Vec<String>, Vec<String>);
+    /// One frame as read: its function's name, path, line, the names of
+    /// its locals and upvalues, whose values follow on the stack, and
+    /// whether its globals table follows them.
+    type Read = (
+        Option<String>,
+        String,
+        usize,
+        Vec<String>,
+        Vec<String>,
+        bool,
+    );
     let mut frames: Vec<Read> = Vec::new();
     let from = thread.state();
     // SAFETY: `from` is the state of `thread`, which is alive (we hold it)
-    // and either stopped in the step hook, which Luau gives room on the
-    // stack, or failed, which leaves its stack in place; so its stack can be
-    // read. `exec_raw` runs the closure in a protected call on another state
-    // (`to`), and every value pushed on `from` (locals, the function, its
+    // and either stopped in the step hook or failed, which leaves its stack
+    // in place; so its stack can be read. `exec_raw` runs the closure in a
+    // protected call on another state (`to`). Every push, on either state,
+    // comes right after a `lua_checkstack` that makes room for it (`room`);
+    // where there's no room the frame's reading stops there, and `frames`
+    // records exactly what was pushed, so values and names never fall out
+    // of step. Every value pushed on `from` (locals, the function, its
     // upvalues and environment) is moved to `to` or popped, so the paused
     // coroutine's stack is left as it was. The values left on `to` come back
     // as `values`: for each frame in `frames`, one per local name, one per
-    // upvalue name, then its environment.
+    // upvalue name, then its environment if it has one.
     let values = unsafe {
         lua.exec_raw::<MultiValue>((), |to| {
+            // Room for one more value on `from`, to move to `to`.
+            let room = || ffi::lua_checkstack(from, 1) != 0 && ffi::lua_checkstack(to, 1) != 0;
             let mut next_level = 0;
             while frames.len() < MAX_FRAMES {
                 let level = next_level;
                 next_level += 1;
                 let mut record: ffi::lua_Debug = std::mem::zeroed();
                 // Luau's `lua_getinfo` returns 0 past the bottom of the stack.
+                // "sln" pushes nothing.
                 if ffi::lua_getinfo(from, level, c"sln".as_ptr(), &mut record) == 0 {
                     break;
                 }
@@ -1232,19 +1271,12 @@ fn read_frames(lua: &Lua, thread: &Thread) -> (Vec<PausedFrame>, Vec<Scope>) {
                 let Some(path) = source.strip_prefix('@') else {
                     continue;
                 };
-                // Room for the function, one value at a time on both
-                // states, and the environment at the end.
-                if ffi::lua_checkstack(from, 2) == 0 || ffi::lua_checkstack(to, 2) == 0 {
-                    break;
-                }
                 let function = (!record.name.is_null())
                     .then(|| CStr::from_ptr(record.name).to_string_lossy().into_owned());
                 let mut names = Vec::new();
                 let mut n = 1;
-                while names.len() < MAX_LOCALS {
-                    if ffi::lua_checkstack(from, 1) == 0 || ffi::lua_checkstack(to, 2) == 0 {
-                        break;
-                    }
+                // Each local is pushed on `from`, then moved to `to`.
+                while names.len() < MAX_LOCALS && room() {
                     let name = ffi::lua_getlocal(from, level, n);
                     if name.is_null() {
                         break;
@@ -1259,15 +1291,17 @@ fn read_frames(lua: &Lua, thread: &Thread) -> (Vec<PausedFrame>, Vec<Scope>) {
                     ffi::lua_xmove(from, to, 1);
                     names.push(name);
                 }
-                // The function itself, for its upvalues and environment.
+                // The function itself (pushed on `from`, popped at the end),
+                // for its upvalues and environment: each needs one more slot
+                // on `from` above it.
                 let mut upvalues = Vec::new();
+                let mut has_globals = false;
                 let mut function_record: ffi::lua_Debug = std::mem::zeroed();
-                if ffi::lua_getinfo(from, level, c"f".as_ptr(), &mut function_record) != 0 {
+                if ffi::lua_checkstack(from, 1) != 0
+                    && ffi::lua_getinfo(from, level, c"f".as_ptr(), &mut function_record) != 0
+                {
                     let mut n = 1;
-                    while upvalues.len() < MAX_LOCALS
-                        && ffi::lua_checkstack(from, 1) != 0
-                        && ffi::lua_checkstack(to, 2) != 0
-                    {
+                    while upvalues.len() < MAX_LOCALS && room() {
                         let name = ffi::lua_getupvalue(from, -1, n);
                         if name.is_null() {
                             break;
@@ -1281,14 +1315,22 @@ fn read_frames(lua: &Lua, thread: &Thread) -> (Vec<PausedFrame>, Vec<Scope>) {
                         ffi::lua_xmove(from, to, 1);
                         upvalues.push(name);
                     }
-                    ffi::lua_getfenv(from, -1);
-                    ffi::lua_xmove(from, to, 1);
+                    if room() {
+                        ffi::lua_getfenv(from, -1);
+                        ffi::lua_xmove(from, to, 1);
+                        has_globals = true;
+                    }
                     ffi::lua_pop(from, 1);
-                } else {
-                    ffi::lua_pushnil(to);
                 }
                 let line = usize::try_from(record.currentline).unwrap_or(0);
-                frames.push((function, path.to_owned(), line, names, upvalues));
+                frames.push((
+                    function,
+                    path.to_owned(),
+                    line,
+                    names,
+                    upvalues,
+                    has_globals,
+                ));
             }
         })
     };
@@ -1297,39 +1339,41 @@ fn read_frames(lua: &Lua, thread: &Thread) -> (Vec<PausedFrame>, Vec<Scope>) {
     let mut scopes = Vec::with_capacity(frames.len());
     let frames = frames
         .into_iter()
-        .map(|(function, path, line, names, upvalue_names)| {
-            let mut take = |names: Vec<String>| -> Vec<(String, Value)> {
-                names
-                    .into_iter()
-                    .map(|name| (name, values.next().unwrap_or(Value::Nil)))
-                    .collect()
-            };
-            let locals = take(names);
-            let upvalues = take(upvalue_names);
-            let globals = match values.next() {
-                Some(Value::Table(table)) => Some(table),
-                _ => None,
-            };
-            let shown = |variables: &[(String, Value)]| -> Vec<Local> {
-                variables
-                    .iter()
-                    .map(|(name, value)| shown_local(name.clone(), value, tostring.as_ref(), 0))
-                    .collect()
-            };
-            let frame = PausedFrame {
-                function,
-                path,
-                line,
-                locals: shown(&locals),
-                upvalues: shown(&upvalues),
-                coroutine: 0,
-            };
-            scopes.push(Scope {
-                variables: upvalues.into_iter().chain(locals).collect(),
-                globals,
-            });
-            frame
-        })
+        .map(
+            |(function, path, line, names, upvalue_names, has_globals)| {
+                let mut take = |names: Vec<String>| -> Vec<(String, Value)> {
+                    names
+                        .into_iter()
+                        .map(|name| (name, values.next().unwrap_or(Value::Nil)))
+                        .collect()
+                };
+                let locals = take(names);
+                let upvalues = take(upvalue_names);
+                let globals = match has_globals.then(|| values.next()).flatten() {
+                    Some(Value::Table(table)) => Some(table),
+                    _ => None,
+                };
+                let shown = |variables: &[(String, Value)]| -> Vec<Local> {
+                    variables
+                        .iter()
+                        .map(|(name, value)| shown_local(name.clone(), value, tostring.as_ref(), 0))
+                        .collect()
+                };
+                let frame = PausedFrame {
+                    function,
+                    path,
+                    line,
+                    locals: shown(&locals),
+                    upvalues: shown(&upvalues),
+                    coroutine: 0,
+                };
+                scopes.push(Scope {
+                    variables: upvalues.into_iter().chain(locals).collect(),
+                    globals,
+                });
+                frame
+            },
+        )
         .collect();
     (frames, scopes)
 }
@@ -1427,14 +1471,26 @@ fn shown_local(name: String, value: &Value, tostring: Option<&Function>, depth: 
     }
 }
 
-/// A value as text. Tables are listed (one level deep at the top, `{…}`
-/// below) without their metamethods; everything else goes through Lua's
-/// own `tostring`, which for engine values is the engine's Rust code.
+/// A value as text, without running any script code (this runs inside the
+/// step hook too). Tables are listed (one level deep at the top, `{…}`
+/// below) without their metamethods. Numbers and engine values go through
+/// Lua's own `tostring`: Luau's C code for numbers, the engine's Rust code
+/// for engine values (scripts can't give those a metatable). The rest are
+/// written here as `tostring` writes them.
 fn describe(value: &Value, tostring: Option<&Function>, top: bool) -> String {
     let text = match value {
         Value::String(text) => format!("{:?}", text.to_string_lossy()),
         Value::Table(table) if top => describe_table(table, tostring),
         Value::Table(_) => "{…}".to_owned(),
+        Value::Nil => "nil".to_owned(),
+        Value::Boolean(on) => on.to_string(),
+        Value::Function(_) | Value::Thread(_) => {
+            format!(
+                "{}: {:#018x}",
+                value.type_name(),
+                value.to_pointer() as usize
+            )
+        }
         _ => tostring
             .and_then(|tostring| tostring.call::<String>(value.clone()).ok())
             .unwrap_or_else(|| value.type_name().to_owned()),
@@ -1447,10 +1503,16 @@ fn describe_table(table: &Table, tostring: Option<&Function>) -> String {
     let mut count = 0;
     // The array part comes first from `next`, so `{1, 2, 3}` reads as written.
     let mut next_index = 1;
+    let mut counted_all = true;
     for pair in table.pairs::<Value, Value>() {
         let Ok((key, value)) = pair else {
             break;
         };
+        if count >= COUNTED_ENTRIES {
+            // A huge table: don't walk all of it on every pause.
+            counted_all = false;
+            break;
+        }
         count += 1;
         if parts.len() >= TABLE_ENTRIES {
             continue;
@@ -1468,7 +1530,12 @@ fn describe_table(table: &Table, tostring: Option<&Function>) -> String {
         }
     }
     if count > parts.len() {
-        parts.push(format!("… {} more", count - parts.len()));
+        let more = count - parts.len();
+        parts.push(if counted_all {
+            format!("… {more} more")
+        } else {
+            format!("… over {more} more")
+        });
     }
     format!("{{{}}}", parts.join(", "))
 }
