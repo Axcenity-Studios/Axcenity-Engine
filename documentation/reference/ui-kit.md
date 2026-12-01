@@ -42,6 +42,8 @@ end)
 
 ## Components
 
+The quickest way in is the UI Designer's **Components** list: switch the top of its left panel from Elements to Components. Pick a **Theme** for the ScreenGui (each shows its colours), a **tone** and a **size**, then drag a component onto the artboard or click it to add it to the selected frame: a button, an alert, a card with its title and buttons, a modal, tabs, a menu, a loading bar and more. Its parts have names (a card's `Title`, `Body` and `Actions.Primary`), so scripts can find them. If the ScreenGui has no Theme yet, it gets the Axcenity theme at the same time. Each is one undo step.
+
 A component is a class on an ordinary element. Add modifiers in the same `Class`, separated by spaces: `btn primary lg pill` is a large, round primary button. The element's `Size` still decides how big it is.
 
 | Component | Element | Classes |
