@@ -36,14 +36,14 @@ Tests are `tests/**/*.spec.lua` files. Each runs on the server side of a fresh c
 | `Test.step(seconds)` | Runs the game on: physics, scripts, controllers, tweens, animation. |
 | `Test.press(input, seconds)` | Holds a key, mouse or controller button, or input action. |
 | `Test.click(button)`, `Test.type(box, text)` | Uses UI as a player would. |
-| `Test.find(path)` | The Instance at a path such as `Workspace.House.Door`. |
+| `Test.find(path)` | The Instance at a path such as `World.House.Door`. |
 | `Test.wait(condition, timeout)` | Runs the game until `condition()` is true, or fails after the timeout (5 s). |
 | `Test.level(name)` | Runs the following tests in another level. |
 
 ```lua
 describe("The character", function()
 	it("walks forward when W is held", function()
-		local body = Test.find("Workspace.Character.Body")
+		local body = Test.find("World.Character.Body")
 		local start = body.Position
 		Test.press("W", 1)
 		expect((body.Position - start).Magnitude).toBeGreaterThan(5)

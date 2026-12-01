@@ -846,7 +846,7 @@ impl Sequencer {
                     scene.editable,
                     egui::Button::new(format!("{} Insert", icons::PLUS)),
                 )
-                .on_hover_text("Put a Sequence that plays this file in the Workspace")
+                .on_hover_text("Put a Sequence that plays this file in the World")
                 .clicked()
             {
                 actions.push(SequencerAction::Insert(doc.path.clone()));

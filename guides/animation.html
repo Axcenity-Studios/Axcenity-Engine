@@ -160,7 +160,7 @@
 
 <h2 id="events-telling-scripts-now">Events: telling scripts "now!"<a class="doc-anchor" href="#events-telling-scripts-now" aria-label="Link to this section">#</a></h2>
 <p>A clip can carry <strong>events</strong>: named marks on its timeline. The door sample's clip has an event called <strong>Opened</strong> at 1.4 s. Add one under <strong>Events</strong> in the clip's settings, then listen for it in a script:</p>
-<div class="doc-code"><pre tabindex="0"><code class="language-luau"><span class="luau-keyword">local</span> door = <span class="luau-builtin">workspace</span>.Door
+<div class="doc-code"><pre tabindex="0"><code class="language-luau"><span class="luau-keyword">local</span> door = <span class="luau-builtin">world</span>.Door
 <span class="luau-keyword">local</span> track = door.Animator:LoadAnimation(door.Open)
 
 track:GetMarkerReachedSignal(<span class="luau-string">&quot;Opened&quot;</span>):Connect(<span class="luau-keyword">function</span>()
@@ -172,8 +172,8 @@ track:Play()</code></pre></div>
 
 <h2 id="playing-clips-from-a-script">Playing clips from a script<a class="doc-anchor" href="#playing-clips-from-a-script" aria-label="Link to this section">#</a></h2>
 <p>An Animation with <strong>AutoPlay</strong> starts when the game starts. To play one on demand, load it through its Animator. You get an <strong>AnimationTrack</strong> to control:</p>
-<div class="doc-code"><pre tabindex="0"><code class="language-luau"><span class="luau-keyword">local</span> door = <span class="luau-builtin">workspace</span>.Door
-<span class="luau-keyword">local</span> pad = <span class="luau-builtin">workspace</span>.Pad
+<div class="doc-code"><pre tabindex="0"><code class="language-luau"><span class="luau-keyword">local</span> door = <span class="luau-builtin">world</span>.Door
+<span class="luau-keyword">local</span> pad = <span class="luau-builtin">world</span>.Pad
 <span class="luau-keyword">local</span> track = door.Animator:LoadAnimation(door.Open)
 
 pad.Touched:Connect(<span class="luau-keyword">function</span>(other)
@@ -189,7 +189,7 @@ track.Stopped:Connect(<span class="luau-keyword">function</span>()
 <p>A track can also <code>Stop()</code>, fade between clips, and pause with <code>track:AdjustSpeed(0)</code>. <code>Animation.Completed</code> fires when a clip that doesn't loop ends. For characters with many clips, a <a href="state-machines.html">state machine</a> is easier than playing tracks by hand.</p>
 
 <h2 id="animating-ui">Animating UI<a class="doc-anchor" href="#animating-ui" aria-label="Link to this section">#</a></h2>
-<p>Select a ScreenGui (or an element inside one) and press <strong>Animate</strong>: the preview shows the UI, and you key its Position, Size, colours and transparency the same way. Good for menus that slide in and buttons that pulse. For one-off moves triggered by code, a <a href="sequencer-and-film.html#tweens-smooth-movement-from-a-script">tween</a> is often simpler.</p>
+<p>Select a Screen (or an element inside one) and press <strong>Animate</strong>: the preview shows the UI, and you key its Position, Size, colours and transparency the same way. Good for menus that slide in and buttons that pulse. For one-off moves triggered by code, a <a href="sequencer-and-film.html#tweens-smooth-movement-from-a-script">tween</a> is often simpler.</p>
 
 <h2 id="cleaning-up-motion">Cleaning up motion<a class="doc-anchor" href="#cleaning-up-motion" aria-label="Link to this section">#</a></h2>
 <p>The clip's settings have a <strong>Cleanup</strong> section. Each tool is one undo step:</p>

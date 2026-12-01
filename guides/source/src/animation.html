@@ -108,7 +108,7 @@ sample: door, animation
 <h2>Events: telling scripts "now!"</h2>
 <p>A clip can carry <strong>events</strong>: named marks on its timeline. The door sample's clip has an event called <strong>Opened</strong> at 1.4 s. Add one under <strong>Events</strong> in the clip's settings, then listen for it in a script:</p>
 <pre class="luau">
-local door = workspace.Door
+local door = world.Door
 local track = door.Animator:LoadAnimation(door.Open)
 
 track:GetMarkerReachedSignal("Opened"):Connect(function()
@@ -122,8 +122,8 @@ track:Play()
 <h2>Playing clips from a script</h2>
 <p>An Animation with <strong>AutoPlay</strong> starts when the game starts. To play one on demand, load it through its Animator. You get an <strong>AnimationTrack</strong> to control:</p>
 <pre class="luau">
-local door = workspace.Door
-local pad = workspace.Pad
+local door = world.Door
+local pad = world.Pad
 local track = door.Animator:LoadAnimation(door.Open)
 
 pad.Touched:Connect(function(other)
@@ -140,7 +140,7 @@ end)
 <p>A track can also <code>Stop()</code>, fade between clips, and pause with <code>track:AdjustSpeed(0)</code>. <code>Animation.Completed</code> fires when a clip that doesn't loop ends. For characters with many clips, a <a href="state-machines.html">state machine</a> is easier than playing tracks by hand.</p>
 
 <h2>Animating UI</h2>
-<p>Select a ScreenGui (or an element inside one) and press <strong>Animate</strong>: the preview shows the UI, and you key its Position, Size, colours and transparency the same way. Good for menus that slide in and buttons that pulse. For one-off moves triggered by code, a <a href="sequencer-and-film.html#tweens-smooth-movement-from-a-script">tween</a> is often simpler.</p>
+<p>Select a Screen (or an element inside one) and press <strong>Animate</strong>: the preview shows the UI, and you key its Position, Size, colours and transparency the same way. Good for menus that slide in and buttons that pulse. For one-off moves triggered by code, a <a href="sequencer-and-film.html#tweens-smooth-movement-from-a-script">tween</a> is often simpler.</p>
 
 <h2>Cleaning up motion</h2>
 <p>The clip's settings have a <strong>Cleanup</strong> section. Each tool is one undo step:</p>
