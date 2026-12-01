@@ -24,7 +24,7 @@
 #   rig_definitions        assets <name>.rs FORMAT_VERSION
 [formats]
 project = 6
-world = 2
+world = 3
 axgame = 2
 save = 2
 network_protocol = 17
