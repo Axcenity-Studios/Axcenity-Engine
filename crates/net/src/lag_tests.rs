@@ -77,7 +77,7 @@ fn a_shot_at_a_moving_part_hits_where_the_player_saw_it_only_when_compensated() 
         "scripts/main.server.lua",
         SERVER,
     );
-    let mut network = Network::new(info()).with_discovery_port(47935);
+    let mut network = Network::new(info()).with_discovery_port(0);
     let link = network.host_in_memory(&mut world, &mut scripts, false);
     // 150 ms each way: the player sees the target about 0.4 s late, 4
     // units behind where it is when their shot arrives.

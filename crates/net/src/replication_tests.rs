@@ -157,7 +157,7 @@ pub(crate) fn server() -> (Device, Client) {
     let mut scripts = ScriptRuntime::new();
     scripts.set_dedicated();
     scripts.start_script(&mut world, server_script, "scripts/main.server.lua", SERVER);
-    let mut network = Network::new(info()).with_discovery_port(47931);
+    let mut network = Network::new(info()).with_discovery_port(0);
     let client = network.host_in_memory(&mut world, &mut scripts, false);
     let device = Device {
         world,
