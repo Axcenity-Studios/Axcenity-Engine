@@ -55,12 +55,15 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libasound2-dev libdbus-1-dev libudev-dev pkg-config
       - run: cargo build --workspace --all-targets --locked
-      # Exported games ship the player, which must hold no editor code
-      # (`axcenity-blocks-runtime` is allowed: the grep needs a space after the name).
+      # Exported games ship the player, which must hold no editor code: the
+      # crates in scripts/player-forbidden-deps.txt, shared with the local
+      # checks (`axcenity-blocks-runtime` is allowed: the grep needs a space
+      # after the name).
       - name: Check the player has no editor code
         shell: bash
         run: |
-          if cargo tree -p axcenity-player -e normal --prefix none --locked | grep -E '^(axcenity-editor|axcenity-blocks|axcenity-plugins|eframe|egui|subsecond) '; then
+          pattern="^($(grep -Ev '^(#|$)' scripts/player-forbidden-deps.txt | paste -sd'|' -)) "
+          if cargo tree -p axcenity-player -e normal --prefix none --locked | grep -E "$pattern"; then
             echo "axcenity-player depends on editor code"
             exit 1
           fi

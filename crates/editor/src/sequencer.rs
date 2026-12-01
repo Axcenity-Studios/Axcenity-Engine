@@ -635,6 +635,8 @@ pub struct Sequencer {
     audio: GameAudio,
     /// Errors to show once.
     pub errors: Vec<String>,
+    /// Warnings to show once, such as no audio output.
+    pub warnings: Vec<String>,
 }
 
 impl Sequencer {
@@ -721,6 +723,8 @@ impl Sequencer {
             let update = self.audio.update(actions, &preview.world, assets, listener);
             self.errors
                 .extend(update.errors.into_iter().map(|e| format!("Audio: {e}")));
+            self.warnings
+                .extend(update.warnings.into_iter().map(|w| format!("Audio: {w}")));
         }
         self.preview.as_ref()
     }
