@@ -160,7 +160,7 @@ pub fn color_keypoint_library(lua: &Lua) -> mlua::Result<Table> {
         lua.create_function(|lua, (time, color): (f32, mlua::Value)| {
             let color = LuaColor3::from_lua(color.clone(), lua).map_err(|_| {
                 mlua::Error::runtime(format!(
-                    "ColorSequenceKeypoint.new(time, color) needs a Color3, not a {}",
+                    "ColorSequenceKeypoint.new(time, color) needs a Color, not a {}",
                     type_name(lua, &color)
                 ))
             })?;
@@ -248,7 +248,7 @@ pub fn color_sequence_library(lua: &Lua) -> mlua::Result<Table> {
                 }
                 _ => {
                     return Err(mlua::Error::runtime(
-                        "ColorSequence.new takes a Color3, two Color3s (start and end), or a list of ColorSequenceKeypoints",
+                        "ColorSequence.new takes a Color, two Colors (start and end), or a list of ColorSequenceKeypoints",
                     ));
                 }
             };
