@@ -141,7 +141,7 @@ fn players_starter_player_and_teams_round_trip() {
         Some(&Value::Color3(Color3::new(1.0, 0.0, 0.0)))
     );
     // StarterPlayerScripts is always there, so it isn't written.
-    assert!(!write_world(&reloaded).contains("StarterPlayerScripts"));
+    assert!(!write_world(&reloaded).contains("PlayerScripts"));
 }
 
 #[test]
@@ -216,7 +216,7 @@ fn unknown_class_names_the_path() {
         r#"{ "format_version": 1, "workspace": { "children": [
                 { "class": "Prat", "name": "Floor" } ] } }"#,
     );
-    assert!(message.contains("Workspace.Floor"), "{message}");
+    assert!(message.contains("World.Floor"), "{message}");
     assert!(message.contains("Prat"), "{message}");
 }
 
@@ -225,7 +225,7 @@ fn service_as_child_is_an_error() {
     assert!(matches!(
         parse_world(
             r#"{ "format_version": 1, "workspace": { "children": [
-                    { "class": "Workspace" } ] } }"#
+                    { "class": "World" } ] } }"#
         ),
         Err(WorldError::Service { .. })
     ));
@@ -237,7 +237,7 @@ fn script_in_the_world_file_is_an_error() {
         r#"{ "format_version": 1, "workspace": { "children": [
                 { "class": "Script", "name": "Spin" } ] } }"#,
     );
-    assert!(err.contains("Workspace.Spin"), "{err}");
+    assert!(err.contains("World.Spin"), "{err}");
     assert!(err.contains("scripts"), "{err}");
 }
 
@@ -247,7 +247,7 @@ fn local_scripts_and_players_in_the_world_file_are_errors() {
         r#"{ "format_version": 1, "replicated_storage": { "children": [
                 { "class": "LocalScript", "name": "Keys" } ] } }"#,
     );
-    assert!(err.contains("ReplicatedStorage.Keys"), "{err}");
+    assert!(err.contains("SharedStorage.Keys"), "{err}");
     assert!(err.contains(".client.lua"), "{err}");
     let err = parse_err(
         r#"{ "format_version": 1, "workspace": { "children": [
@@ -641,7 +641,7 @@ fn wrong_property_shape_explains_what_was_expected() {
     );
     assert_eq!(
         message,
-        "Workspace.Part.Position: expected [x, y, z]: three numbers"
+        "World.Part.Position: expected [x, y, z]: three numbers"
     );
 }
 
@@ -680,7 +680,7 @@ fn unknown_enum_item_lists_the_choices() {
     );
     assert_eq!(
         message,
-        r#"Workspace.Part.Material: expected one of: "Plastic", "SmoothPlastic", "Wood", "WoodPlanks", "Marble", "Granite", "Concrete", "Slate", "Brick", "Fabric", "Sand", "Metal", "Glass", "Neon", "Ice", "Rubber""#
+        r#"World.Part.Material: expected one of: "Plastic", "SmoothPlastic", "Wood", "WoodPlanks", "Marble", "Granite", "Concrete", "Slate", "Brick", "Fabric", "Sand", "Metal", "Glass", "Neon", "Ice", "Rubber""#
     );
 }
 
@@ -826,7 +826,7 @@ fn models_and_folders_save_and_load_with_their_children() {
         .unwrap();
     assert_eq!(
         world.full_name(body).as_deref(),
-        Some("Workspace.Props.Car.Body")
+        Some("World.Props.Car.Body")
     );
     let car = world.get(body).unwrap().parent().unwrap();
     assert_eq!(world.get(car).unwrap().class(), ClassName::Model);
@@ -1083,7 +1083,7 @@ fn attributes_tags_and_value_objects_round_trip_through_the_world_file() {
         loaded.get(target).unwrap().property("Value"),
         Some(&Value::Instance(Some(lava)))
     );
-    assert!(text.contains(r#""Value": ["Workspace", "Lava"]"#), "{text}");
+    assert!(text.contains(r#""Value": ["World", "Lava"]"#), "{text}");
     assert!(
         text.contains(r#""Kind": { "EnumItem": "Material.Neon" }"#),
         "{text}"
@@ -1164,7 +1164,7 @@ fn a_bad_attribute_names_the_instance_and_attribute() {
     let text = r#"{ "format_version": 1, "workspace": { "children": [
         { "class": "Part", "name": "P", "attributes": { "Spawn": { "Vector4": [1] } } } ] } }"#;
     let err = parse_err(text);
-    assert!(err.contains("Workspace.P: attribute `Spawn`"), "{err}");
+    assert!(err.contains("World.P: attribute `Spawn`"), "{err}");
 }
 
 #[test]
@@ -1216,7 +1216,7 @@ fn welds_and_attachments_round_trip_through_the_world_file() {
     assert_eq!(handle.class(), ClassName::Attachment);
     assert_eq!(handle.property("Position"), Some(&Value::Vector3(offset)));
     assert_eq!(handle.property("Orientation"), Some(&Value::Vector3(turn)));
-    assert!(text.contains(r#""Part0": ["Workspace", "Top"]"#), "{text}");
+    assert!(text.contains(r#""Part0": ["World", "Top"]"#), "{text}");
 }
 
 /// `name`'s number in the repository's `releases/formats.toml`, which the

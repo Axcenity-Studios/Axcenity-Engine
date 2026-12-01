@@ -35,7 +35,7 @@ impl UserData for LuaReplicatedFirst {
             }
             Ok(())
         });
-        methods.add_meta_method(MetaMethod::ToString, |_, _, ()| Ok("ReplicatedFirst"));
+        methods.add_meta_method(MetaMethod::ToString, |_, _, ()| Ok("LoadFirst"));
     }
 }
 

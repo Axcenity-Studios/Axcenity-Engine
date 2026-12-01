@@ -74,11 +74,8 @@ fn tools() {
         ("scene_inspect", json!({})),
         ("scene_inspect", json!({"root": "game", "depth": 3})),
         ("scene_inspect", json!({"class": "BasePart"})),
-        ("object_get", json!({"id": "Workspace/Block"})),
-        (
-            "object_get",
-            json!({"id": "Workspace/Block", "detail": "full"}),
-        ),
+        ("object_get", json!({"id": "World/Block"})),
+        ("object_get", json!({"id": "World/Block", "detail": "full"})),
         ("docs", json!({})),
         ("docs", json!({"class": "Part"})),
         ("script_read", json!({})),
@@ -97,20 +94,20 @@ fn tools() {
         ),
         (
             "object_set",
-            json!({"id": "Workspace/Crate", "props": {"Anchored": true, "Transparency": 0.5}}),
+            json!({"id": "World/Crate", "props": {"Anchored": true, "Transparency": 0.5}}),
         ),
         (
             "object_duplicate",
-            json!({"id": "Workspace/Crate", "count": 3, "offset": [0, 0, 6]}),
+            json!({"id": "World/Crate", "count": 3, "offset": [0, 0, 6]}),
         ),
-        ("object_delete", json!({"id": "Workspace/Crate"})),
+        ("object_delete", json!({"id": "World/Crate"})),
         (
             "script_write",
             json!({"name": "Spin", "side": "server", "text": "local part = workspace.Block\nprint(part.Name)\n"}),
         ),
         (
             "material_edit",
-            json!({"action": "create", "name": "Rust", "values": {"color": [0.5, 0.2, 0.1]}, "id": "Workspace/Block"}),
+            json!({"action": "create", "name": "Rust", "values": {"color": [0.5, 0.2, 0.1]}, "id": "World/Block"}),
         ),
         ("env_set", json!({"preset": "sunset"})),
         (
@@ -162,31 +159,31 @@ fn workflows() {
         ("object_create", json!({"kind": "Model", "name": "Hut"})),
         (
             "object_create",
-            json!({"kind": "Block", "name": "Floor", "parent": "Workspace/Hut", "size": [10, 1, 10]}),
+            json!({"kind": "Block", "name": "Floor", "parent": "World/Hut", "size": [10, 1, 10]}),
         ),
         (
             "object_create",
-            json!({"kind": "Block", "name": "Wall", "parent": "Workspace/Hut", "position": [0, 3, -5], "size": [10, 5, 1]}),
+            json!({"kind": "Block", "name": "Wall", "parent": "World/Hut", "position": [0, 3, -5], "size": [10, 5, 1]}),
         ),
         (
             "object_create",
-            json!({"kind": "Block", "name": "Back", "parent": "Workspace/Hut", "position": [0, 3, 5], "size": [10, 5, 1]}),
+            json!({"kind": "Block", "name": "Back", "parent": "World/Hut", "position": [0, 3, 5], "size": [10, 5, 1]}),
         ),
         (
             "object_create",
-            json!({"kind": "Block", "name": "Left", "parent": "Workspace/Hut", "position": [-5, 3, 0], "size": [1, 5, 10]}),
+            json!({"kind": "Block", "name": "Left", "parent": "World/Hut", "position": [-5, 3, 0], "size": [1, 5, 10]}),
         ),
         (
             "object_create",
-            json!({"kind": "Block", "name": "Right", "parent": "Workspace/Hut", "position": [5, 3, 0], "size": [1, 5, 10]}),
+            json!({"kind": "Block", "name": "Right", "parent": "World/Hut", "position": [5, 3, 0], "size": [1, 5, 10]}),
         ),
         (
             "object_create",
-            json!({"kind": "Block", "name": "Roof", "parent": "Workspace/Hut", "position": [0, 6, 0], "size": [12, 1, 12]}),
+            json!({"kind": "Block", "name": "Roof", "parent": "World/Hut", "position": [0, 6, 0], "size": [12, 1, 12]}),
         ),
         (
             "object_create",
-            json!({"kind": "PointLight", "parent": "Workspace/Hut/Roof"}),
+            json!({"kind": "PointLight", "parent": "World/Hut/Roof"}),
         ),
     ];
     let hut_batch: Vec<(&str, Value)> = vec![(
@@ -214,7 +211,7 @@ fn workflows() {
         ),
         (
             "object_create",
-            json!({"kind": "Clouds", "parent": "Workspace/Terrain"}),
+            json!({"kind": "Clouds", "parent": "World/Terrain"}),
         ),
         (
             "object_create",
@@ -354,7 +351,7 @@ fn large_scene() {
         ("history", json!({"action": "changes"})),
         ("object_create", json!({"kind": "Block", "name": "Marker"})),
         ("history", json!({"action": "changes"})),
-        ("object_delete", json!({"id": "Workspace/Marker"})),
+        ("object_delete", json!({"id": "World/Marker"})),
         ("history", json!({"action": "undo"})),
     ];
     for (tool, args) in calls {

@@ -101,7 +101,7 @@ fn a_task_is_made_assigned_and_moved_and_kept_as_a_file() {
     draw_board(&mut app, "team-board-columns", egui::vec2(1000.0, 560.0));
 
     // A link to the selected part selects it again.
-    let part = crate::console::resolve_path(&app.world, "Workspace.Block").expect("the block");
+    let part = crate::console::resolve_path(&app.world, "World.Block").expect("the block");
     let path = app.world.full_name(part).unwrap();
     app.selection.clear();
     app.selected = None;
@@ -233,12 +233,12 @@ fn bugs_are_reported_from_the_last_error_and_from_the_explorer() {
     assert!(app.layout.is_open(crate::layout::Pane::TeamBoard));
 
     // The Explorer's Report a Bug links the part.
-    let block = crate::console::resolve_path(&app.world, "Workspace.Block").unwrap();
+    let block = crate::console::resolve_path(&app.world, "World.Block").unwrap();
     app.act(crate::explorer::Action::ReportBug(block));
     let about = task_named(&mut app, "Problem with Block").expect("the bug");
     assert_eq!(
         about.links,
-        [axcenity_teamwork::Link::Instance("Workspace.Block".into())]
+        [axcenity_teamwork::Link::Instance("World.Block".into())]
     );
     let mut blocker = crash.clone();
     blocker.set_severity(
@@ -379,7 +379,7 @@ fn each_persons_saves_board_changes_and_session_edits_are_kept_and_shown() {
 
     // Outside a session: a save says what changed, and board changes are
     // kept as they're made.
-    let block = crate::console::resolve_path(&a.world, "Workspace.Block").unwrap();
+    let block = crate::console::resolve_path(&a.world, "World.Block").unwrap();
     rename(&mut a, block, "Plank");
     assert!(a.save());
     rename(&mut a, block, "Door");
@@ -404,7 +404,7 @@ fn each_persons_saves_board_changes_and_session_edits_are_kept_and_shown() {
     assert!(
         saves[0]
             .links
-            .contains(&Link::Instance("Workspace.Door".into())),
+            .contains(&Link::Instance("World.Door".into())),
         "{:?}",
         saves[0]
     );
@@ -444,10 +444,10 @@ fn each_persons_saves_board_changes_and_session_edits_are_kept_and_shown() {
                 .map(|c| c.profile.name.clone())
         })
         .expect("the joiner is in the roster");
-    let theirs = crate::console::resolve_path(&b.world, "Workspace.Door").unwrap();
+    let theirs = crate::console::resolve_path(&b.world, "World.Door").unwrap();
     for name in ["Gate", "Gate 2", "Gate 3"] {
         rename(&mut b, theirs, name);
-        let path = format!("Workspace.{name}");
+        let path = format!("World.{name}");
         settle_net(&mut a, &mut b, |a, _| {
             crate::console::resolve_path(&a.world, &path).is_some()
         });
@@ -457,10 +457,9 @@ fn each_persons_saves_board_changes_and_session_edits_are_kept_and_shown() {
     let read = History::load(&project);
     let edits = read.of(&joiner, Some(What::Edit));
     assert_eq!(edits.len(), 3, "{:?}", read.entries());
-    assert!(
-        edits.iter().any(|e| e.text == "Rename to Gate 2"
-            && e.links == [Link::Instance("Workspace.Gate 3".into())])
-    );
+    assert!(edits.iter().any(
+        |e| e.text == "Rename to Gate 2" && e.links == [Link::Instance("World.Gate 3".into())]
+    ));
     // The joiner's own folder has no history of its own.
     let joined = b.project.as_ref().unwrap().folder.clone();
     assert!(!joined.join("team/history").exists());

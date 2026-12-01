@@ -21,14 +21,14 @@ Values that aren't Instances, such as Vector3, CFrame and Signal.
 | [UDim](types/UDim.md) | One UI axis as a scale and pixel offset. |
 | [UDim2](types/UDim2.md) | A UI position or size with scale and pixel-offset components. |
 | [EnumItem](types/EnumItem.md) | One choice of an enum, such as `Enum.Material.Neon`. |
-| [UserInputService](types/UserInputService.md) | The player's keyboard, mouse, touch screen and game controllers, and the input map's actions, from `game:GetService("UserInputService")`. |
-| [ContextActionService](types/ContextActionService.md) | Functions bound to inputs, from `game:GetService("ContextActionService")`. |
+| [InputService](types/InputService.md) | The player's keyboard, mouse, touch screen and game controllers, and the input map's actions, from `game:GetService("InputService")`. |
+| [ActionService](types/ActionService.md) | Functions bound to inputs, from `game:GetService("ActionService")`. |
 | [RunService](types/RunService.md) | The game's frame loop, from `game:GetService("RunService")`. |
-| [Debris](types/Debris.md) | Destroys Instances later without waiting, from `game:GetService("Debris")`. |
+| [Cleanup](types/Cleanup.md) | Destroys Instances later without waiting, from `game:GetService("Cleanup")`. |
 | [HttpService](types/HttpService.md) | JSON and GUIDs, from `game:GetService("HttpService")`. |
 | [PhysicsService](types/PhysicsService.md) | Collision groups, from `game:GetService("PhysicsService")`. |
-| [RaycastParams](types/RaycastParams.md) | Which parts `workspace:Raycast`, `Spherecast`, `Blockcast` and `Shapecast` find, from `RaycastParams.new()`. |
-| [OverlapParams](types/OverlapParams.md) | Which parts `workspace:GetPartBoundsInBox`, `GetPartBoundsInRadius` and `GetPartsInPart` list, from `OverlapParams.new()`. |
+| [RaycastParams](types/RaycastParams.md) | Which parts `world:Raycast`, `Spherecast`, `Blockcast` and `Shapecast` find, from `RaycastParams.new()`. |
+| [OverlapParams](types/OverlapParams.md) | Which parts `world:GetPartBoundsInBox`, `GetPartBoundsInRadius` and `GetPartsInPart` list, from `OverlapParams.new()`. |
 | [ContentProvider](types/ContentProvider.md) | Loads files ahead of time, so they don't load the moment they're first needed, from `game:GetService("ContentProvider")`. |
 | [DataService](types/DataService.md) | The project's data tables (`assets/data/*.data.json`, made in the Data Table tab), from `game:GetService("DataService")`. |
 | [DialogueService](types/DialogueService.md) | Dialogues (`assets/dialogue/*.dialogue.json`, made in the Dialogue tab), from `game:GetService("DialogueService")`. |
@@ -36,9 +36,9 @@ Values that aren't Instances, such as Vector3, CFrame and Signal.
 | [ConsoleService](types/ConsoleService.md) | The game's own commands for the Game Console (F9), from `game:GetService("ConsoleService")`. |
 | [DataTable](types/DataTable.md) | A data table, read-only. |
 | [DataRow](types/DataRow.md) | One row of a data table, read by column name: `row.Damage`. |
-| [ReplicatedFirst](types/ReplicatedFirst.md) | What loads first on the player's side, from `game:GetService("ReplicatedFirst")`. |
+| [LoadFirst](types/LoadFirst.md) | What loads first on the player's side, from `game:GetService("LoadFirst")`. |
 | [TweenService](types/TweenService.md) | Moves properties smoothly to goals over time, from `game:GetService("TweenService")`. |
-| [CollectionService](types/CollectionService.md) | Tags on Instances, from `game:GetService("CollectionService")`. |
+| [TagService](types/TagService.md) | Tags on Instances, from `game:GetService("TagService")`. |
 | [SaveService](types/SaveService.md) | Save slots, player data, settings and checkpoints, from `game:GetService("SaveService")`. |
 | [LevelService](types/LevelService.md) | The game's levels, from `game:GetService("LevelService")`: `world.json` is the start level, and each other level is `levels/<name>.world.json`. |
 | [NetworkService](types/NetworkService.md) | Hosting and joining games, from `game:GetService("NetworkService")`, so a menu can do them. |
@@ -49,8 +49,8 @@ Values that aren't Instances, such as Vector3, CFrame and Signal.
 | [Tween](types/Tween.md) | Properties moving to goals, made by `TweenService:Create`. |
 | [ProgressTracker](types/ProgressTracker.md) | Work being done, counted out of a total or as named steps, from a ProgressBar's `Track` or `Watch`. |
 | [TweenInfo](types/TweenInfo.md) | How a tween plays, from `TweenInfo.new`. |
-| [InputObject](types/InputObject.md) | One input, as `UserInputService`'s events and `ContextActionService`'s actions get it. |
-| [RaycastResult](types/RaycastResult.md) | Where `workspace:Raycast` (or a shape cast) first met a collider, or nil when it missed. |
+| [InputObject](types/InputObject.md) | One input, as `InputService`'s events and `ActionService`'s actions get it. |
+| [RaycastResult](types/RaycastResult.md) | Where `world:Raycast` (or a shape cast) first met a collider, or nil when it missed. |
 | [Ray](types/Ray.md) | A half-line from `Origin` along `Direction`, from `Camera:ScreenPointToRay`. |
 | [Mouse](types/Mouse.md) | The mouse in the world, from `Players.LocalPlayer:GetMouse()`. |
 | [Signal](types/Signal.md) | An event, such as `part.Touched`. |

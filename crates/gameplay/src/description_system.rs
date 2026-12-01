@@ -583,7 +583,7 @@ fn methods(lua: &Lua) -> mlua::Result<Vec<(ClassName, &'static str, Function)>> 
         let template = template.ok_or_else(|| {
             mlua::Error::runtime(format!(
                 "{call} copies the game's StarterCharacter, and there is none: set \
-                 StarterPlayer.StarterCharacter to a character prefab (Insert > Character \
+                 PlayerSetup.StarterCharacter to a character prefab (Insert > Character \
                  makes `assets/prefabs/Character.prefab.json`)"
             ))
         })?;

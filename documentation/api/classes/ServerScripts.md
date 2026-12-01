@@ -2,10 +2,10 @@
 description: "The service that holds server scripts (scripts/*.server.lua)."
 ---
 
-# ServerScriptService
+# ServerScripts
 
 ```luau
-game.ServerScriptService
+game.ServerScripts
 ```
 
 The service that holds server scripts (`scripts/*.server.lua`). Players' devices never get what's inside.

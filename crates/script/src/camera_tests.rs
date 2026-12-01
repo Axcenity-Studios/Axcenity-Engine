@@ -54,7 +54,7 @@ fn a_scriptable_camera_ignores_the_host_until_it_is_custom_again() {
         &mut runtime,
         &mut world,
         r#"
-        local camera = workspace.CurrentCamera
+        local camera = world.CurrentCamera
         print(camera.CameraType, camera.FieldOfView)
         camera.CameraType = Enum.CameraType.Scriptable
         camera.CFrame = CFrame.new(0, 10, 0)
@@ -80,7 +80,7 @@ fn a_scriptable_camera_ignores_the_host_until_it_is_custom_again() {
         &mut runtime,
         &mut world,
         r#"
-        local camera = workspace.CurrentCamera
+        local camera = world.CurrentCamera
         camera.CameraType = Enum.CameraType.Custom
         print(camera.Position)
         "#,
@@ -112,10 +112,10 @@ fn a_fixed_camera_stays_and_cutting_to_a_viewpoint_copies_its_cframe() {
         &mut runtime,
         &mut world,
         r#"
-        local camera = workspace.CurrentCamera
+        local camera = world.CurrentCamera
         camera.CameraType = Enum.CameraType.Fixed
-        camera.CFrame = workspace.Overlook.CFrame
-        print(camera.Orientation, workspace.Overlook.FieldOfView)
+        camera.CFrame = world.Overlook.CFrame
+        print(camera.Orientation, world.Overlook.FieldOfView)
         "#,
     );
     assert_eq!(lines(&mut runtime), ["-50, 0, 0\t50"]);
@@ -147,8 +147,8 @@ fn track_follows_a_subject_without_turning_and_follow_turns_with_it() {
         &mut runtime,
         &mut world,
         r#"
-        local camera = workspace.CurrentCamera
-        camera.CameraSubject = workspace.Target
+        local camera = world.CurrentCamera
+        camera.CameraSubject = world.Target
         camera.CameraType = Enum.CameraType.Track
         camera.CFrame = CFrame.lookAt(Vector3.new(0, 5, 10), Vector3.new(0, 0, 0))
         "#,
@@ -180,7 +180,7 @@ fn track_follows_a_subject_without_turning_and_follow_turns_with_it() {
         &mut runtime,
         &mut world,
         r#"
-        local camera = workspace.CurrentCamera
+        local camera = world.CurrentCamera
         camera.CameraType = Enum.CameraType.Follow
         camera.CFrame = CFrame.lookAt(Vector3.new(0, 5, 10), Vector3.new(0, 0, 0))
         print(camera.Focus.Position)
@@ -213,7 +213,7 @@ fn field_of_view_and_cframe_tween_and_the_field_of_view_is_drawn() {
         &mut runtime,
         &mut world,
         r#"
-        local camera = workspace.CurrentCamera
+        local camera = world.CurrentCamera
         camera.CameraType = Enum.CameraType.Scriptable
         camera.CFrame = CFrame.new(0, 0, 0)
         local tween = game:GetService("TweenService"):Create(camera, TweenInfo.new(1, Enum.EasingStyle.Linear), {
@@ -257,7 +257,7 @@ fn a_shake_moves_any_camera_type_and_fades_out_by_its_end() {
     start(
         &mut runtime,
         &mut world,
-        "workspace.CurrentCamera:Shake(2, 0.5)",
+        "world.CurrentCamera:Shake(2, 0.5)",
     );
     let first = runtime.step_camera(&world, FRAME);
     assert_eq!(first.scripted, None, "a Custom camera stays the host's");
@@ -285,7 +285,7 @@ fn screen_points_and_rays_meet_in_the_middle_and_points_behind_are_off_screen() 
         &mut runtime,
         &mut world,
         r#"
-        local camera = workspace.CurrentCamera
+        local camera = world.CurrentCamera
         print(camera.ViewportSize)
         local ray = camera:ScreenPointToRay(400, 300)
         print(typeof(ray), ray.Origin, ray.Direction)
@@ -356,14 +356,14 @@ fn current_camera_looks_through_a_placed_camera_as_it_tweens_until_set_back_to_n
         &mut runtime,
         &mut world,
         r#"
-        local camera = workspace.CurrentCamera
-        workspace.CurrentCamera = workspace.Shot
+        local camera = world.CurrentCamera
+        world.CurrentCamera = world.Shot
         print(camera.Viewpoint, camera.CameraType, camera.Position, camera.FieldOfView)
-        game:GetService("TweenService"):Create(workspace.Shot, TweenInfo.new(1, Enum.EasingStyle.Linear), {
+        game:GetService("TweenService"):Create(world.Shot, TweenInfo.new(1, Enum.EasingStyle.Linear), {
             Position = Vector3.new(10, 10, 0),
             FieldOfView = 70,
         }):Play()
-        print(pcall(function() workspace.CurrentCamera = workspace end))
+        print(pcall(function() world.CurrentCamera = world end))
         "#,
     );
     let output = lines(&mut runtime);
@@ -389,8 +389,8 @@ fn current_camera_looks_through_a_placed_camera_as_it_tweens_until_set_back_to_n
         &mut runtime,
         &mut world,
         r#"
-        workspace.CurrentCamera = nil
-        print(workspace.CurrentCamera.Viewpoint, workspace.CurrentCamera.CameraType)
+        world.CurrentCamera = nil
+        print(world.CurrentCamera.Viewpoint, world.CurrentCamera.CameraType)
         "#,
     );
     assert_eq!(lines(&mut runtime), ["nil\tEnum.CameraType.Custom"]);
@@ -402,11 +402,11 @@ fn current_camera_looks_through_a_placed_camera_as_it_tweens_until_set_back_to_n
         &mut runtime,
         &mut world,
         r#"
-        workspace.CurrentCamera.Viewpoint = workspace.Shot
-        workspace.CurrentCamera.CameraType = Enum.CameraType.Fixed
-        print(workspace.CurrentCamera.Viewpoint)
-        workspace.CurrentCamera = workspace.Shot
-        workspace.Shot:Destroy()
+        world.CurrentCamera.Viewpoint = world.Shot
+        world.CurrentCamera.CameraType = Enum.CameraType.Fixed
+        print(world.CurrentCamera.Viewpoint)
+        world.CurrentCamera = world.Shot
+        world.Shot:Destroy()
         "#,
     );
     assert_eq!(lines(&mut runtime), ["nil"]);
@@ -415,7 +415,7 @@ fn current_camera_looks_through_a_placed_camera_as_it_tweens_until_set_back_to_n
     start(
         &mut runtime,
         &mut world,
-        "print(workspace.CurrentCamera.Viewpoint, workspace.CurrentCamera.CameraType)",
+        "print(world.CurrentCamera.Viewpoint, world.CurrentCamera.CameraType)",
     );
     assert_eq!(lines(&mut runtime), ["nil\tEnum.CameraType.Scriptable"]);
 }

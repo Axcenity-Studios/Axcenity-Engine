@@ -129,7 +129,7 @@ Sound.Ended: Signal
 Fires when the sound plays to its end. Looped sounds, and sounds stopped with Stop, don't fire it.
 
 ```lua
-local music = workspace.Music
+local music = world.Music
 music.Ended:Connect(function()
 	print("The song finished")
 end)
@@ -147,7 +147,7 @@ Sound:Play(): ()
 Plays this sound from the start, with its SoundId, Volume, PlaybackSpeed, Looped and Spatial, and sets Playing to true. Playing it again restarts it; stopping the game session stops all sounds.
 
 ```lua
-local chime = workspace.Bell.Chime
+local chime = world.Bell.Chime
 chime:Play()
 chime.Ended:Connect(function()
 	print("Done")
