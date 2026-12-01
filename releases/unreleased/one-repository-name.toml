@@ -1,0 +1,6 @@
+category = "fix"
+subsystem = "release"
+title = "Update checks and links use the project's current GitHub address"
+details = "The editor's update check, its downloads, the installers and the docs named the repository by two earlier names and relied on GitHub's redirects. They now all name Axcenity-Studios/Axcenity-Engine, and a test keeps them in step."
+features = ["release.update-checks"]
+prs = [0]

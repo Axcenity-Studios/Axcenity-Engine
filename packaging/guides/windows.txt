@@ -29,4 +29,4 @@ Windows Settings > Apps > Axcenity Editor > Uninstall, or the Uninstall
 shortcut in the Start menu folder. Project folders you created are left as
 they are.
 
-Full guide: https://github.com/MrBearson321/Axcenity-Engine/blob/main/docs/project/install.md
+Full guide: https://github.com/Axcenity-Studios/Axcenity-Engine/blob/main/docs/project/install.md

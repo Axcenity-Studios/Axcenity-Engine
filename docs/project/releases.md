@@ -1,6 +1,6 @@
 # GitHub releases
 
-How a tagged build becomes the installers on [GitHub Releases](https://github.com/MrBearson321/Axcenity-Engine/releases). Installing those files is [install.md](install.md).
+How a tagged build becomes the installers on [GitHub Releases](https://github.com/Axcenity-Studios/Axcenity-Engine/releases). Installing those files is [install.md](install.md).
 
 ## Version numbers
 

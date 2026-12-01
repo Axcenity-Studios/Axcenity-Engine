@@ -44,4 +44,4 @@ Set **Clients** (1 to 8) in the Create tab's Game group before Play to run sever
 
 > **Known limits.** No matchmaking and no public relay (anyone can run `axcenity-relay`). When the host leaves, the game ends for everyone. A RemoteEvent message that arrives before a handler is connected is dropped.
 
-More: [Networking](https://github.com/PaulJanota/Axcenity-Engine/blob/main/wiki/Engine-Systems/Networking.md) and [World streaming](https://github.com/PaulJanota/Axcenity-Engine/blob/main/wiki/Engine-Systems/World-Streaming.md) in the engineering wiki.
+More: [Networking](https://github.com/Axcenity-Studios/Axcenity-Engine/blob/main/wiki/Engine-Systems/Networking.md) and [World streaming](https://github.com/Axcenity-Studios/Axcenity-Engine/blob/main/wiki/Engine-Systems/World-Streaming.md) in the engineering wiki.
