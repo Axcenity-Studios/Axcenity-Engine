@@ -3,7 +3,7 @@
 
 struct Sprites {
     view_proj: mat4x4<f32>,
-    // The camera's right and up directions, one stud long.
+    // The camera's right and up directions, one unit long.
     right: vec4<f32>,
     up: vec4<f32>,
     // Where the camera is.
@@ -29,7 +29,7 @@ fn fog_air(i: u32) -> vec3<f32> {
 @group(1) @binding(1) var sprite_sampler: sampler;
 
 struct SpriteIn {
-    // The center, and the size in studs.
+    // The center, and the size in units.
     @location(0) center_size: vec4<f32>,
     // Linear color, already times brightness and opacity, and the opacity.
     @location(1) color: vec4<f32>,
