@@ -13,6 +13,10 @@ one run at a time.
            [--unity-player windows]     (the DirectX 12 player with HDRP's ray tracing,
                                          through Proton: README.md, "Ray tracing")
            [--unreal-set fog=0,...]     (one feature off in Unreal: AHomesteadBench::Set)
+           [--rt shadows|shadows-ao|reflections|full|software-gi|raster]
+                                        (a matched ray traced configuration: Axcenity's
+                                         --graphics file and the Unreal RT build's settings,
+                                         RT_CONFIGS; results.md "Ray tracing against Unreal")
 
 `both` is Axcenity and Unity, as before the Unreal port; `all` is the three.
 
@@ -50,6 +54,36 @@ UNREAL_PROJECT = Path(os.environ.get("HOMESTEAD_UNREAL", Path.home() / "Projects
 # frame's thread times and the GPU's are kept): unreal/setup.sh package.
 UNREAL_PLAYER = UNREAL_PROJECT / "Build/Linux/HomesteadUE/Binaries/Linux/HomesteadUE-Linux-Shipping"
 UNREAL_WARMUP = 240
+# The ray traced build (unreal/setup.sh rt): its own project, so the raster
+# port's build stays as it was measured.
+UNREAL_RT_PROJECT = Path(os.environ.get("HOMESTEAD_UNREAL_RT", Path.home() / "Projects/Unreal Projects/Desert Homestead UE RT"))
+UNREAL_RT_PLAYER = UNREAL_RT_PROJECT / "Build/Linux/HomesteadUE/Binaries/Linux/HomesteadUE-Linux-Shipping"
+# How far Axcenity's rays reach at Ultra (GraphicsSettings::ray_tracing_distance,
+# 800 studs), in Unreal's centimetres: its ray traced scene keeps instances
+# that far, as the engine's does.
+RAY_REACH_CM = 800 * 35
+_UNREAL_RT_BASE = f"r.RayTracing.Culling.Radius={RAY_REACH_CM}"
+_SHADOWS = "r.RayTracing.Shadows=1"
+# Axcenity's AO at High is 8 rays at half size, 2 a full-size pixel.
+_AO = "r.RayTracing.AmbientOcclusion=1;r.RayTracing.AmbientOcclusion.SamplesPerPixel=2"
+# Lumen's reflections traced in hardware to roughness 0.5, as the engine's High.
+_REFLECTIONS = "r.Lumen.HardwareRayTracing=1;r.Lumen.Reflections.HardwareRayTracing=1;r.Lumen.Reflections.MaxRoughnessToTrace=0.5"
+# Each matched configuration: Axcenity's graphics file, then the Unreal ray
+# traced build's -hs-set (rtspp: the sun's rays a pixel, as the engine's
+# High; gi and refl: the look volume's methods) and -hs-cvars.
+RT_CONFIGS = {
+    # Both builds with rays available and none traced: the cost of having them.
+    "raster": ("owner-ultra.json", "", _UNREAL_RT_BASE),
+    "shadows": ("owner-rt-shadows.json", "rtspp=4", f"{_UNREAL_RT_BASE};{_SHADOWS}"),
+    "shadows-ao": ("owner-rt-shadows-ao.json", "rtspp=4,ao=0.6", f"{_UNREAL_RT_BASE};{_SHADOWS};{_AO}"),
+    "reflections": ("owner-rt-all.json", "rtspp=4,refl=1", f"{_UNREAL_RT_BASE};{_SHADOWS};{_AO};{_REFLECTIONS}"),
+    # Everything traced: Axcenity's probe GI and Lumen's GI in hardware.
+    "full": ("owner-rt-full.json", "rtspp=4,gi=1,refl=1",
+             f"{_UNREAL_RT_BASE};{_SHADOWS};{_AO};{_REFLECTIONS};r.Lumen.ScreenProbeGather.HardwareRayTracing=1"),
+    # Dynamic GI without ray tracing hardware: the engine's real-time GI and
+    # Lumen's software tracing (distance fields), shadow maps in both.
+    "software-gi": ("owner-ultra-gi.json", "gi=1,refl=1", "r.Lumen.HardwareRayTracing=0"),
+}
 AXCENITY_PLAYER = ENGINE / "target/release/axcenity-player"
 # Cooks a project copy as opening it in the editor would (`--cook`): its
 # models and textures in the formats the GPU is given, in `.axcenity`.
@@ -337,18 +371,20 @@ def unity_run(name, view_args, frames, size, out, shot=None, settings="", player
     return record, [{"ms": ms} for ms in times]
 
 
-def unreal_run(name, view_args, frames, size, out, shot=None, settings=""):
+def unreal_run(name, view_args, frames, size, out, shot=None, settings="", cvars="", player=None):
     """One run of the Unreal port's packaged player (unreal/Source/HomesteadUE/HomesteadBench.h)."""
     result_file = out / f"{name}.unreal.json"
     log = out / f"{name}.log"
     width, height = size.split("x")
-    command = [UNREAL_PLAYER, f"-hs-out={result_file}", f"-hs-frames={frames}", f"-hs-warmup={UNREAL_WARMUP}",
+    command = [player or UNREAL_PLAYER, f"-hs-out={result_file}", f"-hs-frames={frames}", f"-hs-warmup={UNREAL_WARMUP}",
                *view_args, "-windowed", f"-ResX={width}", f"-ResY={height}", "-nosplash", "-unattended", "-nosound",
                f"-abslog={log.with_suffix('.player.log')}"]
     if shot:
         command.append(f"-hs-shot={shot}")
     if settings:
         command.append(f"-hs-set={settings}")
+    if cvars:
+        command.append(f"-hs-cvars={cvars}")
     # A Wayland window like the engine's own (Unreal's SDL opens an X11 one otherwise).
     _, sensors = launch(command, {"SDL_VIDEODRIVER": "wayland"}, log)
     result = json.loads(result_file.read_text())
@@ -360,6 +396,12 @@ def unreal_run(name, view_args, frames, size, out, shot=None, settings=""):
         "graphics_api": result["graphics_api"],
         "ray_tracing_supported": result["ray_tracing_supported"],
         "drawn_at": result["drawn_at"],
+        # What was live, not only asked for (null: no such variable in this build).
+        "cvars": result.get("cvars"),
+        "cvars_asked": result.get("cvars_asked"),
+        "gi_method": result.get("gi_method"),
+        "reflection_method": result.get("reflection_method"),
+        "sun_rays_per_pixel": result.get("sun_rays_per_pixel"),
         **frame_stats(times),
         "cpu_main_thread_ms": result.get("cpu_main_thread_ms"),
         "cpu_render_thread_ms": result.get("cpu_render_thread_ms"),
@@ -409,7 +451,19 @@ def main():
     parser.add_argument("--unity-player", default="linux", choices=["linux", "windows"],
                         help="windows: the DirectX 12 player (HDRP's ray tracing) through Proton")
     parser.add_argument("--unreal-set", default="", help="look changes for Unreal's runs (AHomesteadBench::Set)")
+    parser.add_argument("--unreal-cvars", default="", help="console variables for Unreal's runs, name=value;name=value")
+    parser.add_argument("--rt", default="", choices=["", *RT_CONFIGS],
+                        help="a matched ray traced configuration (RT_CONFIGS): Unreal runs its ray traced build")
     args = parser.parse_args()
+    unreal_player = None
+    if args.rt:
+        graphics, unreal_set, unreal_cvars = RT_CONFIGS[args.rt]
+        args.graphics = str(ENGINE / "benchmarks/features" / graphics)
+        args.unreal_set = ",".join(filter(None, [unreal_set, args.unreal_set]))
+        args.unreal_cvars = ";".join(filter(None, [unreal_cvars, args.unreal_cvars]))
+        unreal_player = UNREAL_RT_PLAYER
+        if args.label == "ultra":
+            args.label = f"rt-{args.rt}"
 
     out = WORK / "runs" / f"{args.label}-{args.size}"
     out.mkdir(parents=True, exist_ok=True)
@@ -440,12 +494,12 @@ def main():
                 elif engine == "unreal":
                     if row is None:
                         record, per_frame = unreal_run(label, [f"-hs-tour={TOUR_SECONDS}"], 0, args.unity_size or args.size, out,
-                                                       settings=args.unreal_set)
+                                                       settings=args.unreal_set, cvars=args.unreal_cvars, player=unreal_player)
                     else:
                         view = ",".join(str(row[key]) for key in ("x", "y", "z", "pitch", "yaw", "fov"))
                         shot = out / f"{name}-unreal.png" if args.shots and run == 1 else None
                         record, per_frame = unreal_run(label, [f"-hs-view={view}"], args.frames, args.unity_size or args.size, out, shot,
-                                                       args.unreal_set)
+                                                       args.unreal_set, args.unreal_cvars, unreal_player)
                 else:
                     if row is None:
                         record, per_frame = unity_run(label, ["-hs-tour", TOUR_SECONDS], 0, args.unity_size or args.size, out,
