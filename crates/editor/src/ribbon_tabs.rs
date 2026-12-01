@@ -1,5 +1,5 @@
-//! The tabs above the ribbon (Home, Model, Test and the rest):
-//! each tab shows some of the ribbon's groups. Besides the built-in tabs,
+//! The tabs above the ribbon: each tab shows some of the ribbon's groups.
+//! Besides the built-in tabs,
 //! people can make their own ("custom tabs") from any groups, in any
 //! order, with any Phosphor icon. Custom tabs are saved between runs, like
 //! the theme.
