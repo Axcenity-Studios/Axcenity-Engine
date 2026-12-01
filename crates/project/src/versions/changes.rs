@@ -17,7 +17,7 @@ use crate::{LEVEL_SUFFIX, LEVELS_FOLDER, WORLD_FILE};
 /// all added, instead of taking long.
 const MAX_DIFF_CELLS: usize = 4_000_000;
 /// Properties that only place an Instance: changing just these is a move.
-const PLACEMENT: [&str; 3] = ["Position", "Orientation", "CFrame"];
+const PLACEMENT: [&str; 3] = ["Position", "Orientation", "Transform"];
 /// How many changed properties a sentence names before "and N more".
 const NAMED_PROPERTIES: usize = 4;
 

@@ -3,8 +3,9 @@
 //! Every editor that holds a document reports it here: the world's
 //! history, script tabs, block scripts, UI Event Graphs, behavior trees,
 //! dialogues, data tables, materials, the Animation tab's clip and state
-//! machine, the Model Studio's model, and the character open in Character
-//! Studio. "Is anything unsaved?" (the
+//! machine, the Model Studio's model, the Tree Studio's recipe, the lip
+//! sync open in the Character Studio tab, and the character open in
+//! Character Studio. "Is anything unsaved?" (the
 //! title's `*`, the close prompts), the prompt's list and "Don't Save" all
 //! read it, so a new editor is added in one place.
 //!
@@ -32,6 +33,10 @@ pub(crate) enum DocKind {
     Animation,
     /// The Model Studio's model.
     Model,
+    /// The Tree Studio's recipe (`.axtree`).
+    Tree,
+    /// The lip sync open in the Character Studio tab.
+    LipSync,
     /// The character open in Character Studio's workspace.
     Character,
 }
@@ -47,6 +52,8 @@ impl DocKind {
             DocKind::Material => icons::PALETTE,
             DocKind::Animation => icons::PERSON_SIMPLE_RUN,
             DocKind::Model => icons::CUBE,
+            DocKind::Tree => icons::TREE,
+            DocKind::LipSync => icons::WAVEFORM,
             DocKind::Character => icons::USER_FOCUS,
         }
     }
@@ -121,6 +128,19 @@ impl EditorApp {
             };
             add(DocKind::Model, name);
         }
+        if let Some(document) = &self.tree_studio.document
+            && document.unsaved()
+        {
+            add(DocKind::Tree, document.path.clone());
+        }
+        let lip_sync = &self.character_studio.lip_sync;
+        if lip_sync.dirty {
+            let name = lip_sync
+                .path
+                .clone()
+                .unwrap_or_else(|| "A lip sync in the Character Studio tab".to_owned());
+            add(DocKind::LipSync, name);
+        }
         if let Some(workspace) = &self.character_workspace
             && workspace.dirty()
         {
@@ -180,5 +200,26 @@ impl EditorApp {
         {
             self.model_studio.doc = None;
         }
+        if self.tree_studio.unsaved() {
+            *self.tree_studio = Default::default();
+        }
+        if self.character_studio.lip_sync.dirty {
+            self.character_studio.lip_sync = Default::default();
+        }
+    }
+
+    /// Lets go of every studio's open document: the project they came
+    /// from is closing, or another is opening, so none of them may be
+    /// saved into it (EA03-4). Save or "Don't Save" came first.
+    pub(crate) fn close_studio_documents(&mut self) {
+        *self.animation = AnimationStudio::default();
+        self.behavior = BehaviorTreeStudio::default();
+        self.dialogues = crate::dialogue_editor::DialogueStudio::default();
+        self.data_tables = DataTableStudio::default();
+        self.materials = Default::default();
+        *self.tree_studio = Default::default();
+        self.model_studio.doc = None;
+        self.sequencer.doc = None;
+        *self.character_studio = Default::default();
     }
 }

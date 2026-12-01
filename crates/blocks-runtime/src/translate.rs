@@ -3166,7 +3166,7 @@ impl Writer {
                 self.line("local _proxy = Instance.new(\"CFrameValue\")");
                 self.line("_proxy.Value = _t:GetPivot()");
                 self.line(format!("local _pos = {pos}"));
-                self.line("local _goal = if typeof(_pos) == \"CFrame\" then _pos else CFrame.new(_pos) * _proxy.Value.Rotation");
+                self.line("local _goal = if typeof(_pos) == \"Transform\" then _pos else CFrame.new(_pos) * _proxy.Value.Rotation");
                 self.line("local _conn = _proxy.Changed:Connect(function(cf)");
                 self.indent += 1;
                 self.line("_t:PivotTo(cf)");
@@ -3354,7 +3354,7 @@ impl Writer {
                             self.line("local _p = _positions[_i]");
                             self.line("if _p ~= nil then");
                             self.indent += 1;
-                            self.line("_clone:PivotTo(typeof(_p) == \"CFrame\" and _p or CFrame.new(_p) * _clone:GetPivot().Rotation)");
+                            self.line("_clone:PivotTo(typeof(_p) == \"Transform\" and _p or CFrame.new(_p) * _clone:GetPivot().Rotation)");
                             self.indent -= 1;
                             self.line("end");
                             self.line(format!("_clone.Parent = {dest}"));
@@ -3522,7 +3522,7 @@ impl Writer {
         } else {
             self.line(format!("local _pos = {pos_expr}"));
             self.line(format!(
-                "{var}:PivotTo((typeof(_pos) == \"CFrame\" and _pos or CFrame.new(_pos) * {var}:GetPivot().Rotation){offset_suffix})"
+                "{var}:PivotTo((typeof(_pos) == \"Transform\" and _pos or CFrame.new(_pos) * {var}:GetPivot().Rotation){offset_suffix})"
             ));
         }
         Ok(())
