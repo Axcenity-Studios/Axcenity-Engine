@@ -3,4 +3,4 @@ subsystem = "networking"
 title = "A script that changes a lot at once no longer disconnects every player"
 details = "When a server Script changed tens of thousands of properties in one frame, the update was too big for the connection and every player was dropped. Big updates now go in parts that wait for room and arrive in order, so players catch up within a couple of seconds. A world too big to send to a joining player (over 5 MB without StreamingEnabled) now refuses them with a reason that says to turn on StreamingEnabled, instead of a generic disconnect."
 features = ["networking.multiplayer"]
-prs = []
+prs = [652]
