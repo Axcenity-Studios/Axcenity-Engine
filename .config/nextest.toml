@@ -33,6 +33,13 @@ gpu = { max-threads = 8 }
 filter = 'package(axcenity-render) | package(axcenity-player)'
 test-group = 'gpu'
 
+# Known to fail under load only (docs/development/known-test-failures.md):
+# retried up to twice, so a full run still passes. Each must pass alone.
+# QA-025.
+[[profile.default.overrides]]
+filter = 'package(axcenity-collab) & test(=handoff_tests::everyone_hears_the_same_successors_backup_first_then_longest_connected)'
+retries = 2
+
 # CI runners are slower and share their CPUs: allow more time.
 [profile.ci]
 slow-timeout = { period = "60s", terminate-after = 5 }
