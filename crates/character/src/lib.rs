@@ -2006,7 +2006,7 @@ fn turn_by(x: f32, z: f32, angle: f32) -> (f32, f32) {
 }
 
 /// Whether a bone's name is a left or right eye's: `LeftEye`, `RightEye`,
-/// `eye.L`, `eye_R`, `mixamorig:LeftEye` and the like.
+/// `eye.L`, `eye_R`, `rig:LeftEye` and the like.
 fn is_eye_bone(name: &str) -> bool {
     let name = name.rsplit(':').next().unwrap_or(name);
     let plain: String = name

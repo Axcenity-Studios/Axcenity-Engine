@@ -486,12 +486,13 @@ fn bench_20_animated_characters() {
     animated_characters("bench_20_animated_characters", "animation", "Noodle", 3.8);
 }
 
-/// 20 copies of character's walking character, a full rig of about
-/// 30,000 triangles, each posed on the CPU every frame by its Animator.
+/// 20 copies of character's walking character (the default humanoid, a
+/// full rig with fingers, twist bones and face shapes), each posed on the
+/// CPU every frame by its Animator.
 #[test]
 #[ignore = "benchmark: run with --release -- --ignored bench_"]
 fn bench_20_walking_characters() {
-    animated_characters("bench_20_walking_characters", "character", "Walking", 1.9);
+    animated_characters("bench_20_walking_characters", "character", "Walking", 2.5);
 }
 
 /// Draws an example's animated `character` and 19 copies of it in a grid at

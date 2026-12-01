@@ -19,7 +19,7 @@ pub const HEIGHT: f32 = 5.0;
 
 /// A model of one object, `Body`: a humanoid standing in a T-pose,
 /// facing +Z, its left at +X (modeled round where the template's bones
-/// go, as an artist would model to Mixamo's proportions).
+/// go, as an artist would model to the default humanoid's proportions).
 pub fn humanoid_doc() -> ModelDoc {
     let guide = Armature::humanoid(Vec3::new(-2.6, 0.0, -0.5), Vec3::new(2.6, HEIGHT, 0.5));
     let body = guide.stand_in_body(HEIGHT / 90.0).unwrap();
@@ -58,7 +58,7 @@ pub fn bone(studio: &ModelStudio, name: &str) -> usize {
         .armature
         .as_ref()
         .unwrap();
-    armature.bone(&format!("mixamorig:{name}")).unwrap()
+    armature.bone(name).unwrap()
 }
 
 /// The drawn model's corners in the file's space (undoing the fit).
@@ -130,10 +130,10 @@ fn a_modeled_humanoid_with_the_template_rig_and_automatic_weights_bends_cleanly_
 
     // Each elbow and knee bent a right angle in turn.
     for (joint, child, degrees) in [
-        ("LeftForeArm", "LeftHand", Vec3::new(-90.0, 0.0, 0.0)),
-        ("RightForeArm", "RightHand", Vec3::new(-90.0, 0.0, 0.0)),
-        ("LeftLeg", "LeftFoot", Vec3::new(90.0, 0.0, 0.0)),
-        ("RightLeg", "RightFoot", Vec3::new(90.0, 0.0, 0.0)),
+        ("LeftLowerArm", "LeftHand", Vec3::new(-90.0, 0.0, 0.0)),
+        ("RightLowerArm", "RightHand", Vec3::new(-90.0, 0.0, 0.0)),
+        ("LeftLowerLeg", "LeftFoot", Vec3::new(90.0, 0.0, 0.0)),
+        ("RightLowerLeg", "RightFoot", Vec3::new(90.0, 0.0, 0.0)),
     ] {
         studio.reset_pose();
         let b = bone(&studio, joint);
@@ -396,16 +396,16 @@ fn snapshot_of_pose_test() {
     rigged(&mut studio);
     studio.doc.as_mut().unwrap().set_mode(Mode::Pose);
     for (name, degrees) in [
-        ("LeftForeArm", Vec3::new(-90.0, 0.0, 0.0)),
-        ("RightForeArm", Vec3::new(-60.0, 0.0, 0.0)),
-        ("LeftLeg", Vec3::new(90.0, 0.0, 0.0)),
-        ("RightUpLeg", Vec3::new(-40.0, 0.0, 0.0)),
-        ("RightLeg", Vec3::new(60.0, 0.0, 0.0)),
+        ("LeftLowerArm", Vec3::new(-90.0, 0.0, 0.0)),
+        ("RightLowerArm", Vec3::new(-60.0, 0.0, 0.0)),
+        ("LeftLowerLeg", Vec3::new(90.0, 0.0, 0.0)),
+        ("RightUpperLeg", Vec3::new(-40.0, 0.0, 0.0)),
+        ("RightLowerLeg", Vec3::new(60.0, 0.0, 0.0)),
     ] {
         let b = bone(&studio, name);
         studio.set_pose(b, degrees);
     }
-    studio.rig.bone = Some(bone(&studio, "LeftForeArm"));
+    studio.rig.bone = Some(bone(&studio, "LeftLowerArm"));
     studio.view.look_from(30.0, 10.0, 1.3);
     snapshot(&mut studio, &folder, "model-studio-pose.png");
 }
@@ -419,7 +419,7 @@ fn snapshot_of_weights_mode() {
     let mut studio = studio_with(StudioDoc::new(String::new(), humanoid_doc(), false));
     rigged(&mut studio);
     studio.doc.as_mut().unwrap().set_mode(Mode::Weights);
-    studio.rig.bone = Some(bone(&studio, "LeftArm"));
+    studio.rig.bone = Some(bone(&studio, "LeftUpperArm"));
     studio.view.look_from(0.0, 5.0, 1.0);
     snapshot(&mut studio, &folder, "model-studio-weights.png");
 }

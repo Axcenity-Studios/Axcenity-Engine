@@ -3043,7 +3043,7 @@ impl ClassName {
                 // `SmoothTime`.
                 ("Enabled", Value::Bool(true)),
                 // The bone that turns or reaches, by name or path, such as
-                // "Head" or "mixamorig:RightHand".
+                // "Head" or "rig:RightHand".
                 ("EndEffector", Value::String(String::new())),
                 // The highest bone that turns; empty for the two above the
                 // EndEffector (Position, Transform) or only it (LookAt).

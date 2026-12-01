@@ -225,7 +225,7 @@ fn guide_snapshots() {
         // The Humanoid rig and automatic weights, so both steps have bones.
         crate::model_studio::rig_tests::rigged(&mut app.model_studio);
         // The left upper arm: its weights read clearly as a coloured arm.
-        let arm = crate::model_studio::rig_tests::bone(&app.model_studio, "LeftArm");
+        let arm = crate::model_studio::rig_tests::bone(&app.model_studio, "LeftUpperArm");
         app.model_studio.rig.bone = Some(arm);
         app.model_studio.doc.as_mut().unwrap().set_mode(mode);
     };

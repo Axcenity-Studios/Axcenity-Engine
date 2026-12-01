@@ -1,4 +1,4 @@
-//! Phase 79: IKControls posing the `character` example's Remy.
+//! Phase 79: IKControls posing the default humanoid (the `character` example's).
 
 use std::path::Path;
 
@@ -8,7 +8,7 @@ use glam::Vec3;
 
 use crate::{Animators, ragdoll};
 
-const MODEL: &str = "assets/models/Walking/Walking.fbx";
+const MODEL: &str = "assets/models/Humanoid/Humanoid.glb";
 const STATE_MACHINE: &str = "assets/animations/Dummy/Dummy.statemachine.json";
 const FRAME: f64 = 1.0 / 60.0;
 
@@ -24,7 +24,7 @@ fn character(world: &mut World) -> InstanceId {
         .set_property(part, "MeshId", Value::String(MODEL.into()))
         .unwrap();
     world
-        .set_property(part, "Size", Value::Vector3(Vector3::new(3.89, 3.78, 0.72)))
+        .set_property(part, "Size", Value::Vector3(Vector3::new(2.88, 3.78, 0.69)))
         .unwrap();
     world.set_parent(part, Some(world.workspace())).unwrap();
     let animator = world.create(ClassName::Animator).unwrap();
@@ -77,7 +77,7 @@ fn rig_of(assets: &Assets) -> std::sync::Arc<Rig> {
 }
 
 fn bone(rig: &Rig, name: &str) -> usize {
-    rig.bone(&format!("mixamorig:{name}")).unwrap()
+    rig.bone(name).unwrap()
 }
 
 /// Where the bone is in the world, and which way the character's forward
@@ -162,7 +162,7 @@ fn turning_ik_off_returns_to_the_plain_animation_within_smooth_time() {
     let plain = character(&mut world);
     let npc = character(&mut world);
     let target = marker(&mut world, Vector3::new(6.0, 2.0, 2.0));
-    let ik = control(&mut world, npc, "LookAt", "Head", "Spine2", target);
+    let ik = control(&mut world, npc, "LookAt", "Head", "UpperChest", target);
     world
         .set_property(ik, "SmoothTime", Value::Number(0.25))
         .unwrap();
@@ -217,7 +217,7 @@ fn a_position_ikcontrol_puts_the_hand_on_its_target_bending_toward_its_pole() {
     let assets = assets();
     let rig = rig_of(&assets);
     let hand = bone(&rig, "RightHand");
-    let forearm = bone(&rig, "RightForeArm");
+    let forearm = bone(&rig, "RightLowerArm");
     let mut world = World::new();
     let part = character(&mut world);
     let target = marker(&mut world, Vector3::new(-0.8, 1.2, 0.8));

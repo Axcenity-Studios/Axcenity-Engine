@@ -1,6 +1,6 @@
 //! Phase 62 in the editor: a humanoid rigged in the Model Studio, saved as
-//! a skinned `.glb`, playing character's Mixamo walk through an
-//! Animator without retargeting; and a shoulder's weights painted and
+//! a skinned `.glb`, playing the default humanoid's starter walk through
+//! an Animator without retargeting; and a shoulder's weights painted and
 //! saved, deforming the game's MeshPart just as the Studio's Pose test.
 
 use axcenity_anim::Animators;
@@ -14,7 +14,7 @@ use super::*;
 use crate::model_studio::rig_tests::{HEIGHT, bone, corners, front_view, humanoid_doc, rigged};
 use crate::model_studio::{Mode, StudioDoc};
 
-const WALK: &str = "assets/models/Walking/Walking.fbx";
+const WALK: &str = "assets/models/Humanoid/HumanoidAnimations.glb";
 const MACHINE: &str = "assets/animations/Walking/Walking.statemachine.json";
 
 /// The humanoid open in the Studio, to be saved as
@@ -50,7 +50,8 @@ fn mesh_part(app: &mut EditorApp, mesh_id: &str) -> InstanceId {
 }
 
 #[test]
-fn a_humanoid_rigged_in_the_studio_plays_a_mixamo_walk_through_an_animator_without_retargeting() {
+fn a_humanoid_rigged_in_the_studio_plays_the_starter_walk_through_an_animator_without_retargeting()
+{
     let folder = copy_of_example("character", "rigged-walk");
     let mut app = EditorApp::new(Some(&folder));
     rigged_humanoid(&mut app);
@@ -62,19 +63,22 @@ fn a_humanoid_rigged_in_the_studio_plays_a_mixamo_walk_through_an_animator_witho
     // Without retargeting: the walk's tracks find the bones by name, and
     // the bone offsets it keys are the rig's own.
     let takes = app.assets.takes(WALK).unwrap();
-    let take = takes.iter().find(|take| take.name == "mixamo.com").unwrap();
+    let take = takes.iter().find(|take| take.name == "Walk").unwrap();
     let binding = take.bind(&rig);
-    for name in HUMANOID_BONES.iter().filter(|name| !name.ends_with("_End")) {
-        let name = format!("mixamorig:{name}");
+    // Its root and the head's tip aren't keyed; every other bone is.
+    for &name in HUMANOID_BONES
+        .iter()
+        .filter(|&&name| name != "Root" && name != "HeadTop")
+    {
         let track = take.tracks.iter().position(|t| t.bone == name).unwrap();
         let bound = binding[track].expect("the walk moves every template bone");
         assert_eq!(rig.bones[bound].name, name);
         let keys = &take.tracks[track].translation.values;
-        if keys.windows(2).all(|w| w[0].distance(w[1]) < 1e-4) {
+        if !keys.is_empty() && keys.windows(2).all(|w| w[0].distance(w[1]) < 1e-4) {
             let gap = keys[0].distance(rig.bones[bound].rest.translation);
             assert!(
-                gap < 0.01,
-                "{name}: the walk keys it {gap} cm from where it rests"
+                gap < 1e-4,
+                "{name}: the walk keys it {gap} m from where it rests"
             );
         }
     }
@@ -95,16 +99,17 @@ fn a_humanoid_rigged_in_the_studio_plays_a_mixamo_walk_through_an_animator_witho
     let primitive = &model.primitives[0];
     let rest: Vec<Vec3> = primitive.positions.iter().map(|&p| file(p)).collect();
     let toe = |name: &str| {
-        let bone = rig.bone(&format!("mixamorig:{name}")).unwrap();
+        let bone = rig.bone(name).unwrap();
         let tip = rig.world(&rig.rest_pose())[bone].transform_point3(Vec3::ZERO);
         (0..rest.len())
             .min_by(|&a, &b| rest[a].distance(tip).total_cmp(&rest[b].distance(tip)))
             .unwrap()
     };
-    let (left, right) = (toe("LeftToe_End"), toe("RightToe_End"));
+    let (left, right) = (toe("LeftToes"), toe("RightToes"));
     let triangles = primitive.indices.as_chunks::<3>().0.to_vec();
     let (mut ahead, mut behind, mut growth) = (f32::MIN, f32::MAX, 0.0f32);
-    for _ in 0..34 {
+    // The walk's whole cycle (1.33 s).
+    for _ in 0..41 {
         animators.update(&mut app.world, &app.assets, 1.0 / 30.0);
         let posed = animators
             .poses()
@@ -188,7 +193,7 @@ fn weight_painting_a_shoulder_and_saving_changes_the_deformation_in_the_game_as_
     // The left arm raised in Pose test.
     let studio = &mut app.model_studio;
     studio.doc.as_mut().unwrap().set_mode(Mode::Pose);
-    let arm = bone(studio, "LeftArm");
+    let arm = bone(studio, "LeftUpperArm");
     studio.set_pose(arm, Vec3::new(0.0, 0.0, -70.0));
     let pose = studio.test_pose().unwrap();
     let studio_before = corners(&studio.rig_model().unwrap());

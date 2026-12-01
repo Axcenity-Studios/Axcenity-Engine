@@ -214,7 +214,7 @@ New easings and tangents are optional fields, so existing clips read unchanged a
 ### Acceptance criteria
 
 - [x] An imported FBX clip shows its bones' keys in the dope sheet and their curves in Curves, and they can't be changed until Convert to keys.
-- [x] A Mixamo rig's bone tree folds and unfolds, and Collapse all leaves only the root showing.
+- [x] A full rig's bone tree folds and unfolds, and Collapse all leaves only the root showing.
 - [x] Importing an animated FBX and then undoing leaves no files from it in the project, and redo brings the MeshPart and its files back.
 - [x] The keys and curves shown match `anim::convert_to_keys` for the same take and clip range, including when the clip starts or ends partway through the take.
 - [x] Imported keys and curves can be selected, but never moved, deleted or otherwise changed. Convert to keys makes editable keys without changing the clip's motion.
@@ -1292,7 +1292,7 @@ Blocks: "when someone sits on", "make … leave the seat".
 ### What to build
 
 A **Ragdoll** Instance under a skinned Model.
-- **Build** (a button in its Properties) makes a capsule per main bone and a BallSocketConstraint per joint, with limits from a humanoid preset matched by bone name (Mixamo names and `.L`/`.R` names are recognised).
+- **Build** (a button in its Properties) makes a capsule per main bone and a BallSocketConstraint per joint, with limits from a humanoid preset matched by bone name (`LeftArm`-style names, namespaced or not, and `.L`/`.R` names are recognised).
 - Each body's size and each joint's limits can be adjusted, and the ragdoll overlay shows them.
 - `Ragdoll.Enabled = true` (or Humanoid death, Phase 46) hands the skeleton to physics. Each body drives its bone, through a pose override in `anim::Animators`.
 - `Enabled = false` blends back to the Animator's pose over `BlendTime`, after getting up with an optional `GetUpState`.
@@ -1300,7 +1300,7 @@ A **Ragdoll** Instance under a skinned Model.
 
 ### Acceptance criteria
 
-- [x] A Mixamo character's generated ragdoll collapses believably when enabled, with no limb bending past its limit. Test: `an_enabled_ragdoll_collapses_without_bending_a_joint_past_its_limit`, with its snapshots (standing, falling, lying) inspected.
+- [x] A humanoid character's generated ragdoll collapses believably when enabled, with no limb bending past its limit. Test: `an_enabled_ragdoll_collapses_without_bending_a_joint_past_its_limit`, with its snapshots (standing, falling, lying) inspected.
 - [x] Disabling the ragdoll blends back to the idle animation over `BlendTime`, without a snap.
 - [x] An impulse on the head knocks the ragdoll backward. Its pose is the same in the editor Play and the player.
 
@@ -1880,7 +1880,7 @@ Results are written as role-named PNGs.
 
 **Armature mode.**
 - Add and extrude bones (E), parent, rename, roll, and mirror (with `.L`/`.R` naming).
-- A **Humanoid** template rig in Mixamo bone names, so Phase 41 ragdolls and Mixamo clips work.
+- A **Humanoid** template rig in the default humanoid's bone names, so Phase 41 ragdolls and its starter animations work (it used another tool's skeleton until 2026-12-01).
 
 **Skinning.**
 - **Automatic weights** (bone heat) and **Weights by distance**.
@@ -1893,7 +1893,7 @@ Results are written as role-named PNGs.
 ### Acceptance criteria
 
 - [x] A modeled humanoid with the template rig and automatic weights bends cleanly at the elbows and knees in Pose test.
-- [x] The saved model plays a Mixamo walk clip through an Animator without retargeting.
+- [x] The saved model plays a walk clip through an Animator without retargeting.
 - [x] Weight painting a shoulder and saving changes the deformation in the game the same way as in the Studio.
 
 ---

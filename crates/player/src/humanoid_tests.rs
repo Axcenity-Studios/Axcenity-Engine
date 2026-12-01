@@ -299,7 +299,7 @@ fn a_jump_goes_through_jumping_freefall_and_landed_to_running() {
     );
 }
 
-/// A floor and character's Mixamo character on it, with a Ragdoll
+/// A floor and the default humanoid on it, with a Ragdoll
 /// built, a Health and a Humanoid with RagdollOnDeath.
 fn dummy() -> (Game, InstanceId, InstanceId, InstanceId) {
     let assets =
@@ -316,9 +316,9 @@ fn dummy() -> (Game, InstanceId, InstanceId, InstanceId) {
         vec![
             (
                 "MeshId",
-                Value::String("assets/models/Walking/Walking.fbx".into()),
+                Value::String("assets/models/Humanoid/Humanoid.glb".into()),
             ),
-            ("Size", v(3.8939824, 3.784847, 0.7229666)),
+            ("Size", v(2.8823, 3.784847, 0.6858)),
             ("Position", v(0.0, 1.8924235, 0.0)),
             ("Anchored", Value::Bool(true)),
         ],

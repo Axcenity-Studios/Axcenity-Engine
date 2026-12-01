@@ -432,8 +432,8 @@ fn a_model_with_embedded_maps_loads_the_same_cooked_as_uncooked() {
         ("primitives/assets/models/AWP.glb", "AWP.glb"),
         // Its image is a `data:` URI.
         ("mesh/assets/models/pyramid.gltf", "pyramid.gltf"),
-        // An FBX with its maps inside.
-        ("character/assets/models/Walking/Walking.fbx", "Walking.fbx"),
+        // An FBX with its map inside.
+        ("pbr/assets/models/embedded_pyramid.fbx", "Pyramid.fbx"),
     ] {
         let folder = project(&format!("parity-{name}"));
         let model = format!("assets/models/{name}");

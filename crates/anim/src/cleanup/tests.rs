@@ -229,7 +229,7 @@ fn fixing_the_loop_seam_makes_the_end_meet_the_start() {
 fn side_words_in_bone_names_swap() {
     for (name, other) in [
         ("LeftArm", Some("RightArm")),
-        ("mixamorig:RightHand", Some("mixamorig:LeftHand")),
+        ("myrig:RightHand", Some("myrig:LeftHand")),
         ("hand.L", Some("hand.R")),
         ("thigh_l", Some("thigh_r")),
         ("Bip01 L Hand", Some("Bip01 R Hand")),

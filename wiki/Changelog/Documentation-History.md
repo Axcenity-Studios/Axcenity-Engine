@@ -12,6 +12,7 @@ Every change to this wiki, newest first: one line each. Keep the five newest als
 
 | Date | Pages | Change | By |
 |---|---|---|---|
+| 2026-12-01 | Architecture-Decisions/ADR-0057, Engine-Systems/Animation, Changelog | The repository ships only content it may redistribute: samples on the default humanoid, Humanoid template on its skeleton | Claude |
 | 2026-12-01 | Guides/Troubleshooting | References by ID broken after a file was moved without its sidecar: the next cook pass reattaches it; Orphaned sidecar in Asset Check (EA04-13) | Claude |
 | 2026-12-01 | Performance/Optimization-Log | One changed sidecar patches the asset ID index instead of a reread of every sidecar (EA04-07) | Claude |
 | 2026-12-01 | Performance/Optimization-Log | Cooked copies restamped after a hash match, so a touched but unchanged source is hashed once (EA04-08) | Claude |
