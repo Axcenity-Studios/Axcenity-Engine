@@ -1,0 +1,6 @@
+category = "feature"
+subsystem = "networking"
+title = "Axcenity Shield: games set their movement limits and can give a player exceptions"
+details = "A game's `shield.json` can now set how strict the server is about where players' devices say their characters went: the speed tolerance, the teleport distance, how fast owned parts may go, whether owned parts may pass through walls, and how many refused moves flag a player. Without these settings, nothing changes. The Enhanced and Strict profiles keep owned parts out of walls. A game can let one player go faster, fly or pass through walls for a few seconds, or teleport once, instead of loosening the limits for everyone, and each exception is kept as evidence. Every movement flag now records what was seen and what was allowed."
+features = ["networking.multiplayer", "networking.dedicated-server"]
+prs = []
