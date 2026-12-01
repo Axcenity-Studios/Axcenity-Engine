@@ -301,8 +301,9 @@ pub(super) struct Surfaces {
     pub(super) buffer: wgpu::Buffer,
     capacity: usize,
     written: Vec<SurfaceRaw>,
-    /// Each base color texture's average color (linear), by its key.
-    pub(super) texture_colors: FxHashMap<u64, [f32; 3]>,
+    /// Each base color texture's average color (linear), and each terrain
+    /// weights texture's average weights, by its key.
+    pub(super) texture_colors: TextureAverages,
 }
 
 /// A mesh's BLAS: the mesh, and whether it's built for a cut-out (without
@@ -1654,16 +1655,13 @@ fn surface_buffer(device: &wgpu::Device, slots: usize) -> wgpu::Buffer {
 /// What a ray hitting an item of `material` finds: its color (times its
 /// base color texture's average, worked out once a texture into
 /// `texture_colors`) and its glow, in linear light.
-pub(super) fn surface_of(
-    material: &Material,
-    texture_colors: &mut FxHashMap<u64, [f32; 3]>,
-) -> SurfaceRaw {
+pub(super) fn surface_of(material: &Material, texture_colors: &mut TextureAverages) -> SurfaceRaw {
     let mut color = super::lighting::linear_color(material.base_color);
     if let Some(texture) = &material.base_color_texture {
-        let average = *texture_colors
-            .entry(texture.key())
-            .or_insert_with(|| average_color(texture.rgba()));
-        color *= Vec3::from(average);
+        color *= texture_color(texture.as_ref(), texture_colors);
+    }
+    if let Some(terrain) = &material.terrain {
+        color = terrain_color(terrain, texture_colors).unwrap_or(color);
     }
     let glow = super::lighting::linear_color(material.emissive);
     let cut_out = if material.alpha_cutoff > 0.0 {
@@ -1681,6 +1679,69 @@ pub(super) fn surface_of(
         color.extend(cut_out).to_array(),
         glow.extend(through).to_array(),
     ]
+}
+
+/// Each texture's averages by its key: a color texture's average color
+/// (linear, `average_color`) or a terrain weights texture's average of each
+/// channel (`average_channels`).
+pub(super) type TextureAverages = FxHashMap<u64, [f32; 4]>;
+
+/// A base color texture's average color, worked out once.
+fn texture_color(texture: &dyn crate::TextureSource, averages: &mut TextureAverages) -> Vec3 {
+    let average = averages.entry(texture.key()).or_insert_with(|| {
+        Vec3::from(average_color(texture.rgba()))
+            .extend(1.0)
+            .to_array()
+    });
+    Vec3::from_slice(&average[..3])
+}
+
+/// The ground's color a ray finds on a terrain chunk: each layer's (its
+/// tint times its texture's average) by how much of the terrain's weights
+/// it has. Before 2026-12-01 rays found every terrain plain grey (a
+/// material's default color): a forest floor's bounced light, and the
+/// ground in the Path Traced view, were grey whatever its layers. `None`
+/// if no layer has any weight.
+fn terrain_color(terrain: &crate::TerrainSurface, averages: &mut TextureAverages) -> Option<Vec3> {
+    let [first, second] = terrain.weights.each_ref().map(|weights| {
+        *averages
+            .entry(weights.key())
+            .or_insert_with(|| average_channels(weights.rgba()))
+    });
+    let shares = first.into_iter().chain(second);
+    let mut sum = Vec3::ZERO;
+    let mut total = 0.0;
+    for (layer, share) in terrain.layers.layers.iter().zip(shares) {
+        if share <= 0.0 {
+            continue;
+        }
+        let mut color = super::lighting::linear_color(layer.color);
+        if let Some(texture) = &layer.base_color_texture {
+            color *= texture_color(texture.as_ref(), averages);
+        }
+        sum += color * share;
+        total += share;
+    }
+    (total > 0.0).then(|| sum / total)
+}
+
+/// The average of each channel of `rgba` (plain values, not colors), from
+/// at most about 4,096 pixels spread over it.
+pub(super) fn average_channels(rgba: &[u8]) -> [f32; 4] {
+    let pixels = rgba.len() / 4;
+    if pixels == 0 {
+        return [0.0; 4];
+    }
+    let step = (pixels / 4096).max(1);
+    let mut sum = [0.0f32; 4];
+    let mut count = 0.0;
+    for pixel in rgba.chunks_exact(4).step_by(step) {
+        for (total, &value) in sum.iter_mut().zip(pixel) {
+            *total += f32::from(value) / 255.0;
+        }
+        count += 1.0;
+    }
+    sum.map(|total| total / count)
 }
 
 /// The average of sRGB `rgba` pixels in linear light, from at most about

@@ -25,7 +25,7 @@ If false, it changes nothing.
 #### Color
 
 ```luau
-FogEffect.Color: Color3
+FogEffect.Color: Color
 ```
 
 The fog's color. Light grey by default.

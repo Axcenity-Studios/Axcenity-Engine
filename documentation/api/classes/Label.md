@@ -1,14 +1,14 @@
 ---
-description: "A clickable UI element."
+description: "A UI element that displays text."
 ---
 
-# TextButton
+# Label
 
 ```luau
-Instance.new("TextButton")
+Instance.new("Label")
 ```
 
-A clickable UI element. Text and Image can each be empty; both filled shows an icon and a label. Fires Activated when clicked. The old name TextButton still loads.
+A UI element that displays text.
 
 It also has every member of [Instance](Instance.md).
 
@@ -17,7 +17,7 @@ It also has every member of [Instance](Instance.md).
 #### Class
 
 ```luau
-TextButton.Class: string
+Label.Class: string
 ```
 
 Space-separated CSS class names used to style this UI Instance.
@@ -25,7 +25,7 @@ Space-separated CSS class names used to style this UI Instance.
 #### Id
 
 ```luau
-TextButton.Id: string
+Label.Id: string
 ```
 
 The CSS identifier used to style this UI Instance.
@@ -33,7 +33,7 @@ The CSS identifier used to style this UI Instance.
 #### Position
 
 ```luau
-TextButton.Position: UDim2
+Label.Position: Span2
 ```
 
 The top-left position relative to the parent, in scale and pixel offsets.
@@ -41,23 +41,23 @@ The top-left position relative to the parent, in scale and pixel offsets.
 #### Size
 
 ```luau
-TextButton.Size: UDim2
+Label.Size: Span2
 ```
 
 The size relative to the parent, in scale and pixel offsets.
 
-#### BackgroundColor3
+#### BackgroundColor
 
 ```luau
-TextButton.BackgroundColor3: Color3
+Label.BackgroundColor: Color
 ```
 
-The button's background color.
+The label's background color.
 
 #### BackgroundTransparency
 
 ```luau
-TextButton.BackgroundTransparency: number
+Label.BackgroundTransparency: number
 ```
 
 The background opacity: 0 is opaque and 1 is transparent.
@@ -65,23 +65,31 @@ The background opacity: 0 is opaque and 1 is transparent.
 #### Text
 
 ```luau
-TextButton.Text: string
+Label.Text: string
 ```
 
 The text to display. With a TextKey, this is the source text, shown when the string table has no value for it.
 
+```lua
+local label = script.Parent
+for seconds = 10, 0, -1 do
+	label.Text = "Starting in " .. seconds
+	task.wait(1)
+end
+```
+
 #### TextKey
 
 ```luau
-TextButton.TextKey: string
+Label.TextKey: string
 ```
 
 A key in the project's string table, such as "menu.play": shows its value in LocalizationService.Language instead of Text. Empty, or a key or language with no value, shows Text.
 
-#### TextColor3
+#### TextColor
 
 ```luau
-TextButton.TextColor3: Color3
+Label.TextColor: Color
 ```
 
 The text color.
@@ -89,7 +97,7 @@ The text color.
 #### TextSize
 
 ```luau
-TextButton.TextSize: number
+Label.TextSize: number
 ```
 
 The text size in pixels.
@@ -97,7 +105,7 @@ The text size in pixels.
 #### TextTransparency
 
 ```luau
-TextButton.TextTransparency: number
+Label.TextTransparency: number
 ```
 
 How see-through its text is, from 0 (solid) to 1 (invisible); its outline and shadows fade with it. The background and picture keep their own transparency, and CSS opacity still fades the whole element.
@@ -105,7 +113,7 @@ How see-through its text is, from 0 (solid) to 1 (invisible); its outline and sh
 #### TextScaled
 
 ```luau
-TextButton.TextScaled: boolean
+Label.TextScaled: boolean
 ```
 
 If true, the text is drawn at the largest size up to TextSize (or CSS font-size) that fits its box.
@@ -113,39 +121,23 @@ If true, the text is drawn at the largest size up to TextSize (or CSS font-size)
 #### RichText
 
 ```luau
-TextButton.RichText: boolean
+Label.RichText: boolean
 ```
 
 If true, tags in Text style parts of it: <b>, <i>, <u>, <s>, <font color size face weight>, <stroke color thickness>, <uc> and <br/>. Write &lt; and &amp; for < and &.
 
-#### Image
-
-```luau
-TextButton.Image: string
-```
-
-The project-relative path of an icon. Empty shows no picture. With Text, the icon sits beside the label.
-
-#### ImageTransparency
-
-```luau
-TextButton.ImageTransparency: number
-```
-
-The icon opacity: 0 is opaque and 1 is transparent.
-
 #### Visible
 
 ```luau
-TextButton.Visible: boolean
+Label.Visible: boolean
 ```
 
-If false, this button is hidden and cannot be activated.
+If false, this label is hidden.
 
 #### Interactable
 
 ```luau
-TextButton.Interactable: boolean
+Label.Interactable: boolean
 ```
 
 If false, it takes no hover or clicks (a button doesn't fire Activated, a text box can't be typed in) and CSS :disabled styles it.
@@ -153,7 +145,7 @@ If false, it takes no hover or clicks (a button doesn't fire Activated, a text b
 #### Tooltip
 
 ```luau
-TextButton.Tooltip: string
+Label.Tooltip: string
 ```
 
 Text shown in a small box near the pointer after a short hover. Empty shows none. Style the box with a CSS Tooltip rule, such as #play Tooltip.
@@ -161,7 +153,7 @@ Text shown in a small box near the pointer after a short hover. Empty shows none
 #### ZIndex
 
 ```luau
-TextButton.ZIndex: number
+Label.ZIndex: number
 ```
 
 Its place among its siblings: higher is drawn over lower and takes the pointer first, and equal ones keep their order in the tree. CSS `z-index` wins over it. Whole numbers; 1 by default.
@@ -169,31 +161,15 @@ Its place among its siblings: higher is drawn over lower and takes the pointer f
 #### Rotation
 
 ```luau
-TextButton.Rotation: number
+Label.Rotation: number
 ```
 
 Degrees clockwise: it and everything in it are drawn turned around its middle, and clicks hit the turned shape. Layout doesn't change, so its Position and Size are those of the upright box. 0 by default.
 
-#### HoverSound
-
-```luau
-TextButton.HoverSound: string
-```
-
-A sound file (a path in the project) played once when the pointer comes onto the button. Empty plays nothing.
-
-#### ClickSound
-
-```luau
-TextButton.ClickSound: string
-```
-
-A sound file (a path in the project) played once when the button is clicked. Empty plays nothing.
-
 #### Selectable
 
 ```luau
-TextButton.Selectable: boolean
+Label.Selectable: boolean
 ```
 
 If true, keyboard and controller navigation can focus it (CSS :focus). On by default for buttons, text boxes, sliders, toggles and dropdowns.
@@ -201,7 +177,7 @@ If true, keyboard and controller navigation can focus it (CSS :focus). On by def
 #### NextSelectionUp
 
 ```luau
-TextButton.NextSelectionUp: string
+Label.NextSelectionUp: string
 ```
 
 The Id of the element focus moves to when up is pressed while this is focused. Empty picks the nearest selectable element that way.
@@ -209,7 +185,7 @@ The Id of the element focus moves to when up is pressed while this is focused. E
 #### NextSelectionDown
 
 ```luau
-TextButton.NextSelectionDown: string
+Label.NextSelectionDown: string
 ```
 
 The Id of the element focus moves to when down is pressed while this is focused. Empty picks the nearest selectable element that way.
@@ -217,7 +193,7 @@ The Id of the element focus moves to when down is pressed while this is focused.
 #### NextSelectionLeft
 
 ```luau
-TextButton.NextSelectionLeft: string
+Label.NextSelectionLeft: string
 ```
 
 The Id of the element focus moves to when left is pressed while this is focused. Empty picks the nearest selectable element that way.
@@ -225,7 +201,7 @@ The Id of the element focus moves to when left is pressed while this is focused.
 #### NextSelectionRight
 
 ```luau
-TextButton.NextSelectionRight: string
+Label.NextSelectionRight: string
 ```
 
 The Id of the element focus moves to when right is pressed while this is focused. Empty picks the nearest selectable element that way.
@@ -233,42 +209,26 @@ The Id of the element focus moves to when right is pressed while this is focused
 #### AccessibleName
 
 ```luau
-TextButton.AccessibleName: string
+Label.AccessibleName: string
 ```
 
 The name navigation and scripts use for it, such as one a screen reader would say. Empty uses its Name; reading it from a script gives the name in use.
 
 ### Events
 
-#### Activated
-
-```luau
-TextButton.Activated: Signal
-```
-
-Fires when the player clicks or taps this button. The handler gets no arguments; LocalScripts only.
-
-```lua
--- In a LocalScript
-local menu = world.MainMenu
-menu.Buttons.Play.Activated:Connect(function()
-	menu.Enabled = false
-end)
-```
-
 #### MouseEnter
 
 ```luau
-TextButton.MouseEnter: Signal
+Label.MouseEnter: Signal
 ```
 
-Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; LocalScripts only.
+Fires when the pointer comes onto this element: the topmost visible, interactable element under it, as CSS :hover follows. The handler gets no arguments; ClientScripts only.
 
 #### MouseLeave
 
 ```luau
-TextButton.MouseLeave: Signal
+Label.MouseLeave: Signal
 ```
 
-Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; LocalScripts only.
+Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; ClientScripts only.
 

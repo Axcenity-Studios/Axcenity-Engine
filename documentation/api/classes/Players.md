@@ -20,7 +20,7 @@ It also has every member of [Instance](Instance.md).
 Players.CharacterAutoLoads: boolean
 ```
 
-If true, each player gets a character as they join (unless one is already in the World, which becomes theirs) and a new one RespawnTime seconds after their character's Humanoid dies. If false, characters come only from `LoadCharacter`.
+If true, each player gets a character as they join (unless one is already in the World, which becomes theirs) and a new one RespawnTime seconds after their character's Avatar dies. If false, characters come only from `LoadCharacter`.
 
 #### RespawnTime
 
@@ -28,7 +28,7 @@ If true, each player gets a character as they join (unless one is already in the
 Players.RespawnTime: number
 ```
 
-Seconds between a character's Humanoid dying and its player getting a new character, while CharacterAutoLoads is on.
+Seconds between a character's Avatar dying and its player getting a new character, while CharacterAutoLoads is on.
 
 #### LeaderboardEnabled
 
@@ -36,7 +36,7 @@ Seconds between a character's Humanoid dying and its player getting a new charac
 Players.LeaderboardEnabled: boolean
 ```
 
-If false, the default leaderboard isn't drawn, for a game that makes its own. It shows each Player's `leaderstats` Folder of Value objects, top right, and Tab shows and hides it.
+If false, the default leaderboard isn't drawn, for a game that makes its own. It shows each Player's `scoreboard` Folder of Value objects (a `leaderstats` Folder, its old name, works too), top right, and Tab shows and hides it.
 
 #### MaxPlayers
 
@@ -60,10 +60,10 @@ Who moves players' characters in a hosted game. "Client" (the default): each dev
 Players.LocalPlayer: Player
 ```
 
-The player on this device. LocalScripts only.
+The player on this device. ClientScripts only.
 
 ```lua
--- In a LocalScript: the player on this device.
+-- In a ClientScript: the player on this device.
 local player = game:GetService("Players").LocalPlayer
 print("Hello,", player.DisplayName)
 ```
@@ -133,21 +133,21 @@ Players:GetPlayerFromCharacter(character: Instance?): Player?
 
 The Player whose Character is `character`, or nil if none matches.
 
-#### CreateHumanoidModelFromDescription
+#### CreateAvatarFromLook
 
 ```luau
-Players:CreateHumanoidModelFromDescription(description: HumanoidDescription): Model
+Players:CreateAvatarFromLook(description: AvatarLook): Model
 ```
 
 A new character that looks like `description`, for an NPC or a preview: a copy of the game's StarterCharacter with the description applied. Its Parent is nil: name it, place it and put it in the World. An error if the game has no StarterCharacter (PlayerSetup's StarterCharacter names no prefab) or the description can't be applied.
 
 ```lua
-local description = Instance.new("HumanoidDescription")
+local description = Instance.new("AvatarLook")
 description:SetItem("hair", "axcenity/hair-long")
 description:RemoveItem("outerwear")
-local guard = game:GetService("Players"):CreateHumanoidModelFromDescription(description)
+local guard = game:GetService("Players"):CreateAvatarFromLook(description)
 guard.Name = "Guard"
-guard:PivotTo(world.GuardPost.CFrame)
+guard:PivotTo(world.GuardPost.Transform)
 guard.Parent = world
 ```
 

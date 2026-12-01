@@ -195,7 +195,7 @@ pub fn progress_snippets(
             format!(
                 "\n-- Keeps the bar showing the player's health as it changes.\n\
                  local character = game.Players.LocalPlayer.Character or game.Players.LocalPlayer.CharacterAdded:Wait()\n\
-                 {path}:Bind(character:WaitForChild(\"Humanoid\"), \"Health\", \"MaxHealth\")\n"
+                 {path}:Bind(character:WaitForChild(\"Avatar\"), \"Health\", \"MaxHealth\")\n"
             ),
             4,
         ),
@@ -280,7 +280,7 @@ pub(super) fn links_section(
                 ui.ctx().copy_text(path.clone());
             }
             ui.add(egui::Label::new(egui::RichText::new(&path).monospace().small()).truncate())
-                .on_hover_text(format!("{path}\nHow a LocalScript finds this element"));
+                .on_hover_text(format!("{path}\nHow a ClientScript finds this element"));
         });
     }
 
@@ -296,7 +296,7 @@ pub(super) fn links_section(
                         egui::Button::new(theme::with_icon(icons::CODE, event)).small(),
                     )
                     .on_hover_text(format!(
-                        "Write `{}:Connect(…)` into this ScreenGui's LocalScript and open it there",
+                        "Write `{}:Connect(…)` into this Screen's ClientScript and open it there",
                         event
                     ))
                     .clicked()
@@ -323,7 +323,7 @@ pub(super) fn links_section(
                         scene.editing,
                         egui::Button::new(theme::with_icon(icons::CODE, button)).small(),
                     )
-                    .on_hover_text(format!("{hover}, in this ScreenGui's LocalScript"))
+                    .on_hover_text(format!("{hover}, in this Screen's ClientScript"))
                     .clicked()
                 {
                     actions.push(DesignerAction::AddCode {
@@ -369,7 +369,7 @@ pub(super) fn links_section(
                 },
             )
             .response
-            .on_hover_text("Play one of this ScreenGui's animations when the button is clicked");
+            .on_hover_text("Play one of this Screen's animations when the button is clicked");
         });
     }
 
