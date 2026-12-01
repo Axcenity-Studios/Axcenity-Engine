@@ -2,7 +2,7 @@
   "format_version": 1,
   "instances": [
     {
-      "class": "ScreenGui",
+      "class": "Screen",
       "name": "GameMenu",
       "properties": {
         "ScaleMode": "Scale",
@@ -13,7 +13,7 @@
       },
       "children": [
         {
-          "class": "TextButton",
+          "class": "Button",
           "name": "MenuButton",
           "properties": {
             "Position": [
@@ -33,7 +33,7 @@
           },
           "children": [
             {
-              "class": "ImageLabel",
+              "class": "Image",
               "name": "Mark",
               "properties": {
                 "Position": [
@@ -56,7 +56,7 @@
           ]
         },
         {
-          "class": "Frame",
+          "class": "Panel",
           "name": "Backdrop",
           "properties": {
             "Position": [
@@ -77,7 +77,7 @@
           }
         },
         {
-          "class": "Frame",
+          "class": "Panel",
           "name": "Pause",
           "properties": {
             "Position": [
@@ -99,7 +99,7 @@
           },
           "children": [
             {
-              "class": "ImageLabel",
+              "class": "Image",
               "name": "Mark",
               "properties": {
                 "Position": [
@@ -120,7 +120,7 @@
               }
             },
             {
-              "class": "TextLabel",
+              "class": "Label",
               "name": "Eyebrow",
               "properties": {
                 "Position": [
@@ -141,7 +141,7 @@
               }
             },
             {
-              "class": "TextLabel",
+              "class": "Label",
               "name": "Title",
               "properties": {
                 "Position": [
@@ -162,7 +162,7 @@
               }
             },
             {
-              "class": "Frame",
+              "class": "Panel",
               "name": "Buttons",
               "properties": {
                 "Position": [
@@ -182,7 +182,7 @@
               },
               "children": [
                 {
-                  "class": "TextButton",
+                  "class": "Button",
                   "name": "Resume",
                   "properties": {
                     "Position": [
@@ -202,7 +202,7 @@
                   }
                 },
                 {
-                  "class": "TextButton",
+                  "class": "Button",
                   "name": "Settings",
                   "properties": {
                     "Position": [
@@ -222,7 +222,7 @@
                   }
                 },
                 {
-                  "class": "TextButton",
+                  "class": "Button",
                   "name": "Players",
                   "properties": {
                     "Position": [
@@ -242,7 +242,7 @@
                   }
                 },
                 {
-                  "class": "TextButton",
+                  "class": "Button",
                   "name": "Save",
                   "properties": {
                     "Position": [
@@ -262,7 +262,7 @@
                   }
                 },
                 {
-                  "class": "TextButton",
+                  "class": "Button",
                   "name": "Load",
                   "properties": {
                     "Position": [
@@ -282,7 +282,7 @@
                   }
                 },
                 {
-                  "class": "TextButton",
+                  "class": "Button",
                   "name": "Reset",
                   "properties": {
                     "Position": [
@@ -304,7 +304,7 @@
               ]
             },
             {
-              "class": "TextLabel",
+              "class": "Label",
               "name": "Status",
               "properties": {
                 "Position": [
@@ -325,7 +325,7 @@
               }
             },
             {
-              "class": "TextButton",
+              "class": "Button",
               "name": "Leave",
               "properties": {
                 "Position": [
@@ -345,7 +345,7 @@
               }
             },
             {
-              "class": "TextLabel",
+              "class": "Label",
               "name": "Hint",
               "properties": {
                 "Position": [
@@ -368,7 +368,7 @@
           ]
         },
         {
-          "class": "Frame",
+          "class": "Panel",
           "name": "Settings",
           "properties": {
             "Position": [
@@ -390,7 +390,7 @@
           },
           "children": [
             {
-              "class": "TextLabel",
+              "class": "Label",
               "name": "Title",
               "properties": {
                 "Position": [
@@ -411,7 +411,7 @@
               }
             },
             {
-              "class": "TextButton",
+              "class": "Button",
               "name": "Close",
               "properties": {
                 "Position": [
@@ -431,7 +431,7 @@
               }
             },
             {
-              "class": "Frame",
+              "class": "Panel",
               "name": "Tabs",
               "properties": {
                 "Position": [
@@ -451,7 +451,7 @@
               },
               "children": [
                 {
-                  "class": "TextButton",
+                  "class": "Button",
                   "name": "Graphics",
                   "properties": {
                     "Position": [
@@ -471,7 +471,7 @@
                   }
                 },
                 {
-                  "class": "TextButton",
+                  "class": "Button",
                   "name": "Sound",
                   "properties": {
                     "Position": [
@@ -491,7 +491,7 @@
                   }
                 },
                 {
-                  "class": "TextButton",
+                  "class": "Button",
                   "name": "Chat",
                   "properties": {
                     "Position": [
@@ -511,7 +511,7 @@
                   }
                 },
                 {
-                  "class": "TextButton",
+                  "class": "Button",
                   "name": "Controls",
                   "properties": {
                     "Position": [
@@ -531,7 +531,7 @@
                   }
                 },
                 {
-                  "class": "TextButton",
+                  "class": "Button",
                   "name": "Interface",
                   "properties": {
                     "Position": [
@@ -572,7 +572,7 @@
               },
               "children": [
                 {
-                  "class": "Frame",
+                  "class": "Panel",
                   "name": "Graphics",
                   "properties": {
                     "Position": [
@@ -592,7 +592,7 @@
                   },
                   "children": [
                     {
-                      "class": "ScrollingFrame",
+                      "class": "ScrollPanel",
                       "name": "List",
                       "properties": {
                         "Position": [
@@ -621,7 +621,7 @@
                       },
                       "children": [
                         {
-                          "class": "Frame",
+                          "class": "Panel",
                           "name": "DisplayMode",
                           "properties": {
                             "Position": [
@@ -641,7 +641,7 @@
                           },
                           "children": [
                             {
-                              "class": "TextLabel",
+                              "class": "Label",
                               "name": "Label",
                               "properties": {
                                 "Position": [
@@ -662,7 +662,7 @@
                               }
                             },
                             {
-                              "class": "TextLabel",
+                              "class": "Label",
                               "name": "Hint",
                               "properties": {
                                 "Position": [
@@ -706,7 +706,7 @@
                           ]
                         },
                         {
-                          "class": "Frame",
+                          "class": "Panel",
                           "name": "GraphicsQuality",
                           "properties": {
                             "Position": [
@@ -726,7 +726,7 @@
                           },
                           "children": [
                             {
-                              "class": "TextLabel",
+                              "class": "Label",
                               "name": "Label",
                               "properties": {
                                 "Position": [
@@ -747,7 +747,7 @@
                               }
                             },
                             {
-                              "class": "TextLabel",
+                              "class": "Label",
                               "name": "Hint",
                               "properties": {
                                 "Position": [
@@ -791,7 +791,7 @@
                           ]
                         },
                         {
-                          "class": "Frame",
+                          "class": "Panel",
                           "name": "RenderScale",
                           "properties": {
                             "Position": [
@@ -811,7 +811,7 @@
                           },
                           "children": [
                             {
-                              "class": "TextLabel",
+                              "class": "Label",
                               "name": "Label",
                               "properties": {
                                 "Position": [
@@ -832,7 +832,7 @@
                               }
                             },
                             {
-                              "class": "TextLabel",
+                              "class": "Label",
                               "name": "Hint",
                               "properties": {
                                 "Position": [
@@ -880,7 +880,7 @@
                               }
                             },
                             {
-                              "class": "TextLabel",
+                              "class": "Label",
                               "name": "Readout",
                               "properties": {
                                 "Position": [
@@ -903,7 +903,7 @@
                           ]
                         },
                         {
-                          "class": "Frame",
+                          "class": "Panel",
                           "name": "ShadowQuality",
                           "properties": {
                             "Position": [
@@ -923,7 +923,7 @@
                           },
                           "children": [
                             {
-                              "class": "TextLabel",
+                              "class": "Label",
                               "name": "Label",
                               "properties": {
                                 "Position": [
@@ -944,7 +944,7 @@
                               }
                             },
                             {
-                              "class": "TextLabel",
+                              "class": "Label",
                               "name": "Hint",
                               "properties": {
                                 "Position": [
@@ -988,7 +988,7 @@
                           ]
                         },
                         {
-                          "class": "Frame",
+                          "class": "Panel",
                           "name": "TextureQuality",
                           "properties": {
                             "Position": [
@@ -1008,7 +1008,7 @@
                           },
                           "children": [
                             {
-                              "class": "TextLabel",
+                              "class": "Label",
                               "name": "Label",
                               "properties": {
                                 "Position": [
@@ -1029,7 +1029,7 @@
                               }
                             },
                             {
-                              "class": "TextLabel",
+                              "class": "Label",
                               "name": "Hint",
                               "properties": {
                                 "Position": [
@@ -1073,7 +1073,7 @@
                           ]
                         },
                         {
-                          "class": "Frame",
+                          "class": "Panel",
                           "name": "AntiAliasing",
                           "properties": {
                             "Position": [
@@ -1093,7 +1093,7 @@
                           },
                           "children": [
                             {
-                              "class": "TextLabel",
+                              "class": "Label",
                               "name": "Label",
                               "properties": {
                                 "Position": [
@@ -1114,7 +1114,7 @@
                               }
                             },
                             {
-                              "class": "TextLabel",
+                              "class": "Label",
                               "name": "Hint",
                               "properties": {
                                 "Position": [
@@ -1158,7 +1158,7 @@
                           ]
                         },
                         {
-                          "class": "Frame",
+                          "class": "Panel",
                           "name": "AmbientOcclusion",
                           "properties": {
                             "Position": [
@@ -1178,7 +1178,7 @@
                           },
                           "children": [
                             {
-                              "class": "TextLabel",
+                              "class": "Label",
                               "name": "Label",
                               "properties": {
                                 "Position": [
@@ -1199,7 +1199,7 @@
                               }
                             },
                             {
-                              "class": "TextLabel",
+                              "class": "Label",
                               "name": "Hint",
                               "properties": {
                                 "Position": [
@@ -1243,7 +1243,7 @@
                           ]
                         },
                         {
-                          "class": "Frame",
+                          "class": "Panel",
                           "name": "ReflectionQuality",
                           "properties": {
                             "Position": [
@@ -1263,7 +1263,7 @@
                           },
                           "children": [
                             {
-                              "class": "TextLabel",
+                              "class": "Label",
                               "name": "Label",
                               "properties": {
                                 "Position": [
@@ -1284,7 +1284,7 @@
                               }
                             },
                             {
-                              "class": "TextLabel",
+                              "class": "Label",
                               "name": "Hint",
                               "properties": {
                                 "Position": [
@@ -1328,7 +1328,7 @@
                           ]
                         },
                         {
-                          "class": "Frame",
+                          "class": "Panel",
                           "name": "MotionBlur",
                           "properties": {
                             "Position": [
@@ -1348,7 +1348,7 @@
                           },
                           "children": [
                             {
-                              "class": "TextLabel",
+                              "class": "Label",
                               "name": "Label",
                               "properties": {
                                 "Position": [
@@ -1369,7 +1369,7 @@
                               }
                             },
                             {
-                              "class": "TextLabel",
+                              "class": "Label",
                               "name": "Hint",
                               "properties": {
                                 "Position": [
@@ -1413,7 +1413,7 @@
                           ]
                         },
                         {
-                          "class": "Frame",
+                          "class": "Panel",
                           "name": "DepthOfField",
                           "properties": {
                             "Position": [
@@ -1433,7 +1433,7 @@
                           },
                           "children": [
                             {
-                              "class": "TextLabel",
+                              "class": "Label",
                               "name": "Label",
                               "properties": {
                                 "Position": [
@@ -1454,7 +1454,7 @@
                               }
                             },
                             {
-                              "class": "TextLabel",
+                              "class": "Label",
                               "name": "Hint",
                               "properties": {
                                 "Position": [
@@ -1498,7 +1498,7 @@
                           ]
                         },
                         {
-                          "class": "Frame",
+                          "class": "Panel",
                           "name": "HardwareRayTracing",
                           "properties": {
                             "Position": [
@@ -1518,7 +1518,7 @@
                           },
                           "children": [
                             {
-                              "class": "TextLabel",
+                              "class": "Label",
                               "name": "Label",
                               "properties": {
                                 "Position": [
@@ -1539,7 +1539,7 @@
                               }
                             },
                             {
-                              "class": "TextLabel",
+                              "class": "Label",
                               "name": "Hint",
                               "properties": {
                                 "Position": [
@@ -1585,7 +1585,7 @@
                   ]
                 },
                 {
-                  "class": "Frame",
+                  "class": "Panel",
                   "name": "Sound",
                   "properties": {
                     "Position": [
@@ -1605,7 +1605,7 @@
                   },
                   "children": [
                     {
-                      "class": "ScrollingFrame",
+                      "class": "ScrollPanel",
                       "name": "List",
                       "properties": {
                         "Position": [
@@ -1634,7 +1634,7 @@
                       },
                       "children": [
                         {
-                          "class": "Frame",
+                          "class": "Panel",
                           "name": "MasterVolume",
                           "properties": {
                             "Position": [
@@ -1654,7 +1654,7 @@
                           },
                           "children": [
                             {
-                              "class": "TextLabel",
+                              "class": "Label",
                               "name": "Label",
                               "properties": {
                                 "Position": [
@@ -1675,7 +1675,7 @@
                               }
                             },
                             {
-                              "class": "TextLabel",
+                              "class": "Label",
                               "name": "Hint",
                               "properties": {
                                 "Position": [
@@ -1730,7 +1730,7 @@
                               }
                             },
                             {
-                              "class": "TextLabel",
+                              "class": "Label",
                               "name": "Readout",
                               "properties": {
                                 "Position": [
@@ -1753,7 +1753,7 @@
                           ]
                         },
                         {
-                          "class": "Frame",
+                          "class": "Panel",
                           "name": "GroupRow",
                           "properties": {
                             "Position": [
@@ -1774,7 +1774,7 @@
                           },
                           "children": [
                             {
-                              "class": "TextLabel",
+                              "class": "Label",
                               "name": "Label",
                               "properties": {
                                 "Position": [
@@ -1795,7 +1795,7 @@
                               }
                             },
                             {
-                              "class": "TextLabel",
+                              "class": "Label",
                               "name": "Hint",
                               "properties": {
                                 "Position": [
@@ -1843,7 +1843,7 @@
                               }
                             },
                             {
-                              "class": "TextLabel",
+                              "class": "Label",
                               "name": "Readout",
                               "properties": {
                                 "Position": [
@@ -1870,7 +1870,7 @@
                   ]
                 },
                 {
-                  "class": "Frame",
+                  "class": "Panel",
                   "name": "Chat",
                   "properties": {
                     "Position": [
@@ -1890,7 +1890,7 @@
                   },
                   "children": [
                     {
-                      "class": "ScrollingFrame",
+                      "class": "ScrollPanel",
                       "name": "List",
                       "properties": {
                         "Position": [
@@ -1919,7 +1919,7 @@
                       },
                       "children": [
                         {
-                          "class": "Frame",
+                          "class": "Panel",
                           "name": "ChatEnabled",
                           "properties": {
                             "Position": [
@@ -1939,7 +1939,7 @@
                           },
                           "children": [
                             {
-                              "class": "TextLabel",
+                              "class": "Label",
                               "name": "Label",
                               "properties": {
                                 "Position": [
@@ -1960,7 +1960,7 @@
                               }
                             },
                             {
-                              "class": "TextLabel",
+                              "class": "Label",
                               "name": "Hint",
                               "properties": {
                                 "Position": [
@@ -2006,7 +2006,7 @@
                   ]
                 },
                 {
-                  "class": "Frame",
+                  "class": "Panel",
                   "name": "Controls",
                   "properties": {
                     "Position": [
@@ -2026,7 +2026,7 @@
                   },
                   "children": [
                     {
-                      "class": "ScrollingFrame",
+                      "class": "ScrollPanel",
                       "name": "List",
                       "properties": {
                         "Position": [
@@ -2055,125 +2055,8 @@
                       },
                       "children": [
                         {
-                          "class": "Frame",
-                          "name": "Row",
-                          "properties": {
-                            "Position": [
-                              0,
-                              0,
-                              0,
-                              0
-                            ],
-                            "Size": [
-                              1,
-                              0,
-                              0,
-                              52
-                            ],
-                            "BackgroundTransparency": 0,
-                            "Class": "gm-row",
-                            "Visible": false
-                          },
-                          "children": [
-                            {
-                              "class": "TextLabel",
-                              "name": "Label",
-                              "properties": {
-                                "Position": [
-                                  0,
-                                  20,
-                                  0,
-                                  0
-                                ],
-                                "Size": [
-                                  0.5,
-                                  -20,
-                                  1,
-                                  0
-                                ],
-                                "Text": "Action",
-                                "BackgroundTransparency": 1,
-                                "Class": "gm-row-label gm-middle"
-                              }
-                            },
-                            {
-                              "class": "TextButton",
-                              "name": "Binding",
-                              "properties": {
-                                "Position": [
-                                  1,
-                                  -236,
-                                  0.5,
-                                  -18
-                                ],
-                                "Size": [
-                                  0,
-                                  220,
-                                  0,
-                                  36
-                                ],
-                                "Text": "",
-                                "Class": "gm-binding"
-                              }
-                            }
-                          ]
-                        }
-                      ]
-                    }
-                  ]
-                },
-                {
-                  "class": "Frame",
-                  "name": "Interface",
-                  "properties": {
-                    "Position": [
-                      0,
-                      0,
-                      0,
-                      0
-                    ],
-                    "Size": [
-                      1,
-                      0,
-                      1,
-                      0
-                    ],
-                    "BackgroundTransparency": 1,
-                    "Class": "gm-page"
-                  },
-                  "children": [
-                    {
-                      "class": "ScrollingFrame",
-                      "name": "List",
-                      "properties": {
-                        "Position": [
-                          0,
-                          0,
-                          0,
-                          0
-                        ],
-                        "Size": [
-                          1,
-                          0,
-                          1,
-                          0
-                        ],
-                        "BackgroundTransparency": 1,
-                        "CanvasSize": [
-                          0,
-                          0,
-                          0,
-                          0
-                        ],
-                        "ScrollingDirection": "Y",
-                        "AutomaticCanvasSize": "Y",
-                        "ScrollBarThickness": 6,
-                        "Class": "gm-list"
-                      },
-                      "children": [
-                        {
-                          "class": "Frame",
-                          "name": "TextScale",
+                          "class": "Panel",
+                          "name": "MouseSensitivity",
                           "properties": {
                             "Position": [
                               0,
@@ -2207,13 +2090,437 @@
                                   0,
                                   22
                                 ],
-                                "Text": "Text size",
+                                "Text": "Mouse sensitivity",
                                 "BackgroundTransparency": 1,
                                 "Class": "gm-row-label"
                               }
                             },
                             {
                               "class": "TextLabel",
+                              "name": "Hint",
+                              "properties": {
+                                "Position": [
+                                  0,
+                                  20,
+                                  0,
+                                  34
+                                ],
+                                "Size": [
+                                  0.6,
+                                  -20,
+                                  0,
+                                  18
+                                ],
+                                "Text": "How fast the mouse turns the camera.",
+                                "BackgroundTransparency": 1,
+                                "Class": "gm-row-hint"
+                              }
+                            },
+                            {
+                              "class": "Slider",
+                              "name": "Control",
+                              "properties": {
+                                "Position": [
+                                  1,
+                                  -236,
+                                  0.5,
+                                  -10
+                                ],
+                                "Size": [
+                                  0,
+                                  160,
+                                  0,
+                                  20
+                                ],
+                                "MinValue": 10,
+                                "MaxValue": 400,
+                                "Step": 5,
+                                "Value": 100,
+                                "Class": "gm-slider"
+                              },
+                              "attributes": {
+                                "Scale": 100,
+                                "Unit": "%"
+                              }
+                            },
+                            {
+                              "class": "TextLabel",
+                              "name": "Readout",
+                              "properties": {
+                                "Position": [
+                                  1,
+                                  -68,
+                                  0.5,
+                                  -11
+                                ],
+                                "Size": [
+                                  0,
+                                  52,
+                                  0,
+                                  22
+                                ],
+                                "Text": "",
+                                "BackgroundTransparency": 1,
+                                "Class": "gm-readout"
+                              }
+                            }
+                          ]
+                        },
+                        {
+                          "class": "Frame",
+                          "name": "GamepadLookSensitivity",
+                          "properties": {
+                            "Position": [
+                              0,
+                              0,
+                              0,
+                              0
+                            ],
+                            "Size": [
+                              1,
+                              0,
+                              0,
+                              64
+                            ],
+                            "BackgroundTransparency": 0,
+                            "Class": "gm-row"
+                          },
+                          "children": [
+                            {
+                              "class": "TextLabel",
+                              "name": "Label",
+                              "properties": {
+                                "Position": [
+                                  0,
+                                  20,
+                                  0,
+                                  12
+                                ],
+                                "Size": [
+                                  0.6,
+                                  -20,
+                                  0,
+                                  22
+                                ],
+                                "Text": "Controller look speed",
+                                "BackgroundTransparency": 1,
+                                "Class": "gm-row-label"
+                              }
+                            },
+                            {
+                              "class": "TextLabel",
+                              "name": "Hint",
+                              "properties": {
+                                "Position": [
+                                  0,
+                                  20,
+                                  0,
+                                  34
+                                ],
+                                "Size": [
+                                  0.6,
+                                  -20,
+                                  0,
+                                  18
+                                ],
+                                "Text": "How fast the right stick turns the camera.",
+                                "BackgroundTransparency": 1,
+                                "Class": "gm-row-hint"
+                              }
+                            },
+                            {
+                              "class": "Slider",
+                              "name": "Control",
+                              "properties": {
+                                "Position": [
+                                  1,
+                                  -236,
+                                  0.5,
+                                  -10
+                                ],
+                                "Size": [
+                                  0,
+                                  160,
+                                  0,
+                                  20
+                                ],
+                                "MinValue": 10,
+                                "MaxValue": 400,
+                                "Step": 5,
+                                "Value": 100,
+                                "Class": "gm-slider"
+                              },
+                              "attributes": {
+                                "Scale": 100,
+                                "Unit": "%"
+                              }
+                            },
+                            {
+                              "class": "TextLabel",
+                              "name": "Readout",
+                              "properties": {
+                                "Position": [
+                                  1,
+                                  -68,
+                                  0.5,
+                                  -11
+                                ],
+                                "Size": [
+                                  0,
+                                  52,
+                                  0,
+                                  22
+                                ],
+                                "Text": "",
+                                "BackgroundTransparency": 1,
+                                "Class": "gm-readout"
+                              }
+                            }
+                          ]
+                        },
+                        {
+                          "class": "Frame",
+                          "name": "InvertLook",
+                          "properties": {
+                            "Position": [
+                              0,
+                              0,
+                              0,
+                              0
+                            ],
+                            "Size": [
+                              1,
+                              0,
+                              0,
+                              64
+                            ],
+                            "BackgroundTransparency": 0,
+                            "Class": "gm-row"
+                          },
+                          "children": [
+                            {
+                              "class": "TextLabel",
+                              "name": "Label",
+                              "properties": {
+                                "Position": [
+                                  0,
+                                  20,
+                                  0,
+                                  12
+                                ],
+                                "Size": [
+                                  0.6,
+                                  -20,
+                                  0,
+                                  22
+                                ],
+                                "Text": "Invert look",
+                                "BackgroundTransparency": 1,
+                                "Class": "gm-row-label"
+                              }
+                            },
+                            {
+                              "class": "TextLabel",
+                              "name": "Hint",
+                              "properties": {
+                                "Position": [
+                                  0,
+                                  20,
+                                  0,
+                                  34
+                                ],
+                                "Size": [
+                                  0.6,
+                                  -20,
+                                  0,
+                                  18
+                                ],
+                                "Text": "Moving the mouse or stick up looks down.",
+                                "BackgroundTransparency": 1,
+                                "Class": "gm-row-hint"
+                              }
+                            },
+                            {
+                              "class": "Toggle",
+                              "name": "Control",
+                              "properties": {
+                                "Position": [
+                                  1,
+                                  -72,
+                                  0.5,
+                                  -14
+                                ],
+                                "Size": [
+                                  0,
+                                  52,
+                                  0,
+                                  28
+                                ],
+                                "Class": "gm-toggle"
+                              }
+                            }
+                          ]
+                        },
+                        {
+                          "class": "Frame",
+                          "name": "Row",
+                          "properties": {
+                            "Position": [
+                              0,
+                              0,
+                              0,
+                              0
+                            ],
+                            "Size": [
+                              1,
+                              0,
+                              0,
+                              52
+                            ],
+                            "BackgroundTransparency": 0,
+                            "Class": "gm-row",
+                            "Visible": false
+                          },
+                          "children": [
+                            {
+                              "class": "Label",
+                              "name": "Label",
+                              "properties": {
+                                "Position": [
+                                  0,
+                                  20,
+                                  0,
+                                  0
+                                ],
+                                "Size": [
+                                  0.5,
+                                  -20,
+                                  1,
+                                  0
+                                ],
+                                "Text": "Action",
+                                "BackgroundTransparency": 1,
+                                "Class": "gm-row-label gm-middle"
+                              }
+                            },
+                            {
+                              "class": "Button",
+                              "name": "Binding",
+                              "properties": {
+                                "Position": [
+                                  1,
+                                  -236,
+                                  0.5,
+                                  -18
+                                ],
+                                "Size": [
+                                  0,
+                                  220,
+                                  0,
+                                  36
+                                ],
+                                "Text": "",
+                                "Class": "gm-binding"
+                              }
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "class": "Panel",
+                  "name": "Interface",
+                  "properties": {
+                    "Position": [
+                      0,
+                      0,
+                      0,
+                      0
+                    ],
+                    "Size": [
+                      1,
+                      0,
+                      1,
+                      0
+                    ],
+                    "BackgroundTransparency": 1,
+                    "Class": "gm-page"
+                  },
+                  "children": [
+                    {
+                      "class": "ScrollPanel",
+                      "name": "List",
+                      "properties": {
+                        "Position": [
+                          0,
+                          0,
+                          0,
+                          0
+                        ],
+                        "Size": [
+                          1,
+                          0,
+                          1,
+                          0
+                        ],
+                        "BackgroundTransparency": 1,
+                        "CanvasSize": [
+                          0,
+                          0,
+                          0,
+                          0
+                        ],
+                        "ScrollingDirection": "Y",
+                        "AutomaticCanvasSize": "Y",
+                        "ScrollBarThickness": 6,
+                        "Class": "gm-list"
+                      },
+                      "children": [
+                        {
+                          "class": "Panel",
+                          "name": "TextScale",
+                          "properties": {
+                            "Position": [
+                              0,
+                              0,
+                              0,
+                              0
+                            ],
+                            "Size": [
+                              1,
+                              0,
+                              0,
+                              64
+                            ],
+                            "BackgroundTransparency": 0,
+                            "Class": "gm-row"
+                          },
+                          "children": [
+                            {
+                              "class": "Label",
+                              "name": "Label",
+                              "properties": {
+                                "Position": [
+                                  0,
+                                  20,
+                                  0,
+                                  12
+                                ],
+                                "Size": [
+                                  0.6,
+                                  -20,
+                                  0,
+                                  22
+                                ],
+                                "Text": "Text size",
+                                "BackgroundTransparency": 1,
+                                "Class": "gm-row-label"
+                              }
+                            },
+                            {
+                              "class": "Label",
                               "name": "Hint",
                               "properties": {
                                 "Position": [
@@ -2261,7 +2568,7 @@
                               }
                             },
                             {
-                              "class": "TextLabel",
+                              "class": "Label",
                               "name": "Readout",
                               "properties": {
                                 "Position": [
@@ -2284,7 +2591,7 @@
                           ]
                         },
                         {
-                          "class": "Frame",
+                          "class": "Panel",
                           "name": "HighContrast",
                           "properties": {
                             "Position": [
@@ -2304,7 +2611,7 @@
                           },
                           "children": [
                             {
-                              "class": "TextLabel",
+                              "class": "Label",
                               "name": "Label",
                               "properties": {
                                 "Position": [
@@ -2325,7 +2632,7 @@
                               }
                             },
                             {
-                              "class": "TextLabel",
+                              "class": "Label",
                               "name": "Hint",
                               "properties": {
                                 "Position": [
@@ -2367,7 +2674,7 @@
                           ]
                         },
                         {
-                          "class": "Frame",
+                          "class": "Panel",
                           "name": "ReducedMotion",
                           "properties": {
                             "Position": [
@@ -2387,7 +2694,7 @@
                           },
                           "children": [
                             {
-                              "class": "TextLabel",
+                              "class": "Label",
                               "name": "Label",
                               "properties": {
                                 "Position": [
@@ -2408,7 +2715,7 @@
                               }
                             },
                             {
-                              "class": "TextLabel",
+                              "class": "Label",
                               "name": "Hint",
                               "properties": {
                                 "Position": [
@@ -2450,7 +2757,7 @@
                           ]
                         },
                         {
-                          "class": "Frame",
+                          "class": "Panel",
                           "name": "LeaderboardEnabled",
                           "properties": {
                             "Position": [
@@ -2470,7 +2777,7 @@
                           },
                           "children": [
                             {
-                              "class": "TextLabel",
+                              "class": "Label",
                               "name": "Label",
                               "properties": {
                                 "Position": [
@@ -2491,7 +2798,7 @@
                               }
                             },
                             {
-                              "class": "TextLabel",
+                              "class": "Label",
                               "name": "Hint",
                               "properties": {
                                 "Position": [
@@ -2541,7 +2848,7 @@
           ]
         },
         {
-          "class": "Frame",
+          "class": "Panel",
           "name": "Players",
           "properties": {
             "Position": [
@@ -2563,7 +2870,7 @@
           },
           "children": [
             {
-              "class": "TextLabel",
+              "class": "Label",
               "name": "Title",
               "properties": {
                 "Position": [
@@ -2584,7 +2891,7 @@
               }
             },
             {
-              "class": "TextButton",
+              "class": "Button",
               "name": "Close",
               "properties": {
                 "Position": [
@@ -2604,7 +2911,7 @@
               }
             },
             {
-              "class": "TextLabel",
+              "class": "Label",
               "name": "Count",
               "properties": {
                 "Position": [
@@ -2625,7 +2932,7 @@
               }
             },
             {
-              "class": "ScrollingFrame",
+              "class": "ScrollPanel",
               "name": "List",
               "properties": {
                 "Position": [
@@ -2654,7 +2961,7 @@
               },
               "children": [
                 {
-                  "class": "Frame",
+                  "class": "Panel",
                   "name": "PlayerRow",
                   "properties": {
                     "Position": [
@@ -2675,7 +2982,7 @@
                   },
                   "children": [
                     {
-                      "class": "TextLabel",
+                      "class": "Label",
                       "name": "Initial",
                       "properties": {
                         "Position": [
@@ -2696,7 +3003,7 @@
                       }
                     },
                     {
-                      "class": "TextLabel",
+                      "class": "Label",
                       "name": "PlayerName",
                       "properties": {
                         "Position": [
@@ -2717,7 +3024,7 @@
                       }
                     },
                     {
-                      "class": "TextLabel",
+                      "class": "Label",
                       "name": "Tag",
                       "properties": {
                         "Position": [
@@ -2744,7 +3051,7 @@
           ]
         },
         {
-          "class": "Frame",
+          "class": "Panel",
           "name": "Confirm",
           "properties": {
             "Position": [
@@ -2766,7 +3073,7 @@
           },
           "children": [
             {
-              "class": "TextLabel",
+              "class": "Label",
               "name": "Title",
               "properties": {
                 "Position": [
@@ -2787,7 +3094,7 @@
               }
             },
             {
-              "class": "TextLabel",
+              "class": "Label",
               "name": "Body",
               "properties": {
                 "Position": [
@@ -2808,7 +3115,7 @@
               }
             },
             {
-              "class": "TextButton",
+              "class": "Button",
               "name": "Cancel",
               "properties": {
                 "Position": [
@@ -2828,7 +3135,7 @@
               }
             },
             {
-              "class": "TextButton",
+              "class": "Button",
               "name": "Leave",
               "properties": {
                 "Position": [

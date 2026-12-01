@@ -35,16 +35,21 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail};
 use axcenity_assets::Assets;
+use axcenity_character::MoveInput;
 use axcenity_core::bench::{BenchRun, Laps};
 use axcenity_core::{ClassName, World};
 use axcenity_net::{Client, GameInfo, Join, Network, SessionEvent};
 use axcenity_script::{OutputKind, ScriptRuntime};
 use axcenity_sim::{FrameCtx, HostIo, Hosts, Schedule, Sim};
+use output::Level;
 
+mod console;
+mod health;
+mod output;
 mod rate;
 mod stats;
 
-const USAGE: &str = "usage: axcenity-server <project-folder | game.axgame> [--port <port>] [--password <text>] [--max-players <n>] [--kick-flags <n>] [--insecure] [--data <folder>] [--relay <address:port>] [--no-port-map] [--lan-discovery] [--character-authority client|server] [--tick-rate <hz>] [--idle-tick-rate <hz>] [--script-memory <MiB>] [--stats <seconds> [--stats-file <path>]] [--bench <frames> [--bench-clients <n>] [--bench-report <folder>]]  (or --version [--json])\n\
+const USAGE: &str = "usage: axcenity-server <project-folder | game.axgame> [--port <port>] [--password <text>] [--max-players <n>] [--kick-flags <n>] [--insecure] [--data <folder>] [--relay <address:port>] [--no-port-map] [--health <[address:]port>] [--log-format text|json] [--emulate <ms>[,<jitter ms>[,<loss %>]]] [--lan-discovery] [--character-authority client|server] [--tick-rate <hz>] [--idle-tick-rate <hz>] [--script-memory <MiB>] [--stats <seconds> [--stats-file <path>]] [--bench <frames> [--bench-clients <n>] [--bench-report <folder>]]  (or --version [--json])\n\
                      example: cargo run -p axcenity-server -- crates/samples/projects/part --port 47800\n\
                      The server is secured: players get a connect token from TCP on the same port, \
                      and every packet is encrypted. --insecure turns that off (LAN only); \
@@ -57,7 +62,37 @@ const USAGE: &str = "usage: axcenity-server <project-folder | game.axgame> [--po
                      --idle-tick-rate is a slower rate while nobody is connected or connecting. \
                      --script-memory is how many MiB each side's scripts may hold (1024 unless given, 0 for no limit). \
                      --bench-report also saves a --bench run as a performance report (JSON, CSV, Markdown) in that folder. \
-                     --lan-discovery answers LAN searches (FindLanGames) from local networks; off unless given.";
+                     --health answers GET /health with JSON (players, frame_p99_ms, tick_rate, uptime_s); a bare port is this machine only, 0.0.0.0:<port> for a container's probe. \
+                     --log-format json prints one JSON object a line (time, level, source, event, player, reason, message). \
+                     --emulate makes the network worse for testing: every packet in and out waits that many ms (give or take the jitter) and that share is lost, so --emulate 75,10,2 is about a 150 ms round trip with 2% loss each way. \
+                     --lan-discovery answers LAN searches (FindLanGames) from local networks; off unless given. \
+                     SIGTERM, Ctrl+C or `quit` typed on its input stop it cleanly: players are told and their data saved. \
+                     Type `help` for the other commands.";
+
+/// `--emulate`'s `<ms>[,<jitter ms>[,<loss %>]]`, or `None` when it isn't
+/// that: whole or fractional milliseconds, and a loss from 0 to 100.
+fn parse_conditions(text: &str) -> Option<axcenity_net::Conditions> {
+    let numbers: Vec<f64> = text
+        .split(',')
+        .map(|part| {
+            part.trim()
+                .parse::<f64>()
+                .ok()
+                .filter(|n| n.is_finite() && *n >= 0.0)
+        })
+        .collect::<Option<_>>()?;
+    let (latency, jitter, loss) = match numbers[..] {
+        [latency] => (latency, 0.0, 0.0),
+        [latency, jitter] => (latency, jitter, 0.0),
+        [latency, jitter, loss] if loss <= 100.0 => (latency, jitter, loss),
+        _ => return None,
+    };
+    Some(axcenity_net::Conditions {
+        latency: std::time::Duration::from_secs_f64(latency / 1000.0),
+        jitter: std::time::Duration::from_secs_f64(jitter / 1000.0),
+        loss: loss / 100.0,
+    })
+}
 
 /// What the server was started with.
 #[derive(Debug, Default, PartialEq)]
@@ -89,6 +124,9 @@ struct Arguments {
     relay: Option<String>,
     /// `--no-port-map`: don't ask the router to forward the port (MP5b).
     no_port_map: bool,
+    /// `--emulate <ms>[,<jitter ms>[,<loss %>]]`: a worse network on the
+    /// UDP socket, for tests (engineering audit EA07-10).
+    emulate: Option<axcenity_net::Conditions>,
     /// `--character-authority client|server`: instead of the game's
     /// `Players.CharacterAuthority` (MP6a).
     character_authority: Option<String>,
@@ -96,6 +134,10 @@ struct Arguments {
     tick_rate: Option<u32>,
     /// `--idle-tick-rate <hz>`: frames a second while nobody is connected.
     idle_tick_rate: Option<u32>,
+    /// `--health <[address:]port>`: answer `GET /health` there (EA07-12).
+    health: Option<std::net::SocketAddr>,
+    /// `--log-format json`: one JSON object a line (EA07-12).
+    json_log: bool,
     /// `--lan-discovery`: answer LAN searches (EA07-9: off by default, so
     /// a server on a public address answers no one).
     lan_discovery: bool,
@@ -207,6 +249,41 @@ impl Arguments {
                 }
                 "--insecure" => parsed.insecure = true,
                 "--no-port-map" => parsed.no_port_map = true,
+                "--emulate" => {
+                    let text = arguments
+                        .next()
+                        .map(|text| text.to_string_lossy().into_owned())
+                        .unwrap_or_default();
+                    let Some(conditions) = parse_conditions(&text) else {
+                        bail!(
+                            "--emulate takes the delay in ms, then optionally the jitter in ms and the loss in percent, such as 75,10,2\n\n{USAGE}"
+                        );
+                    };
+                    parsed.emulate = Some(conditions);
+                }
+                "--log-format" => {
+                    let format = arguments
+                        .next()
+                        .map(|a| a.to_string_lossy().to_ascii_lowercase())
+                        .unwrap_or_default();
+                    parsed.json_log = match format.as_str() {
+                        "json" => true,
+                        "text" => false,
+                        _ => bail!("--log-format takes text or json\n\n{USAGE}"),
+                    };
+                }
+                "--health" => {
+                    let given = arguments
+                        .next()
+                        .map(|a| a.to_string_lossy().into_owned())
+                        .unwrap_or_default();
+                    let Some(address) = health::parse_address(&given) else {
+                        bail!(
+                            "--health takes a port, such as 8080 (this machine only), or an address and port, such as 0.0.0.0:8080\n\n{USAGE}"
+                        );
+                    };
+                    parsed.health = Some(address);
+                }
                 "--lan-discovery" => parsed.lan_discovery = true,
                 "--character-authority" => {
                     let authority = arguments
@@ -305,10 +382,6 @@ fn main() -> Result<()> {
         println!("{USAGE}");
         return Ok(());
     }
-    env_logger::Builder::from_env(
-        env_logger::Env::default().default_filter_or(axcenity_net::LOG_FILTER),
-    )
-    .init();
     // A panic writes a crash report with a backtrace (EA08-7).
     axcenity_release::crash::install(
         "axcenity-server",
@@ -316,6 +389,17 @@ fn main() -> Result<()> {
             .map(|data| data.join(axcenity_platform::folder_name("Crashes"))),
     );
     let arguments = Arguments::parse(std::env::args_os().skip(1))?;
+    output::set_json(arguments.json_log);
+    let mut logger = env_logger::Builder::from_env(
+        env_logger::Env::default().default_filter_or(axcenity_net::LOG_FILTER),
+    );
+    if arguments.json_log {
+        logger.format(|buf, record| {
+            use std::io::Write;
+            writeln!(buf, "{}", output::record_json(record))
+        });
+    }
+    logger.init();
     // Checked when parsed.
     let rates = arguments.rates().map_err(anyhow::Error::msg)?;
     let Some(game) = arguments.game else {
@@ -343,7 +427,7 @@ fn main() -> Result<()> {
             .collect();
     levels.insert(start_level.clone(), project.world.clone());
     for problem in problems {
-        eprintln!("error: {:#}", anyhow::Error::new(problem));
+        output::server(Level::Error, &format!("{:#}", anyhow::Error::new(problem)));
     }
     let mut world = project.world;
     // Switched-off data layers start set aside (R16.4).
@@ -367,7 +451,7 @@ fn main() -> Result<()> {
     };
     scripts.set_save_folder(save_folder.clone());
     if let Err(err) = axcenity_project::load_starter_character(&project.folder, &mut world) {
-        eprintln!("warning: {err}");
+        output::server(Level::Warning, &err.to_string());
     }
     scripts.set_input_map(project.input_map.clone());
     // Scripts inside objects in levels LevelService loads later, and in
@@ -449,6 +533,15 @@ fn main() -> Result<()> {
         ) {
             bail!("{reason}");
         }
+        if let Some(conditions) = arguments.emulate {
+            network.emulate_udp(conditions);
+            log::warn!(
+                "emulating a worse network: {} ms each way, give or take {} ms, {}% lost",
+                conditions.latency.as_millis(),
+                conditions.jitter.as_millis(),
+                conditions.loss * 100.0
+            );
+        }
         BenchClients::default()
     };
     print_log(&mut network);
@@ -471,15 +564,40 @@ fn main() -> Result<()> {
         None => None,
     };
     if rates != rate::Rates::default() {
-        println!(
-            "{} frames a second{}",
-            rates.tick,
-            rates
-                .idle
-                .map(|idle| format!(", {idle} while nobody is connected"))
-                .unwrap_or_default()
+        output::server(
+            Level::Info,
+            &format!(
+                "{} frames a second{}",
+                rates.tick,
+                rates
+                    .idle
+                    .map(|idle| format!(", {idle} while nobody is connected"))
+                    .unwrap_or_default()
+            ),
         );
     }
+    // Signals and typed commands stop it cleanly (EA07-12); a bench stops
+    // itself.
+    let console = match bench {
+        None => Some(console::Console::start().context("couldn't listen for the stop signals")?),
+        Some(_) => None,
+    };
+    if console.is_some() {
+        output::server(Level::Info, "Type `help` for the console's commands.");
+    }
+    let mut health = match arguments.health {
+        Some(address) if bench.is_none() => {
+            let health = health::Health::start(address, rates.tick)
+                .with_context(|| format!("couldn't answer health checks on {address}"))?;
+            output::server(
+                Level::Info,
+                &format!("Health check on http://{}/health", health.address()),
+            );
+            Some(health)
+        }
+        _ => None,
+    };
+    let up = Instant::now();
     let mut last = Instant::now();
     loop {
         let started = Instant::now();
@@ -501,7 +619,7 @@ fn main() -> Result<()> {
         }
         profiling::finish_frame!();
         for error in server.sim.assets.take_errors() {
-            eprintln!("error: {error}");
+            output::server(Level::Error, &error.to_string());
         }
         if let Some(bench) = &mut bench {
             let ready = bench_clients.frame(&server.network);
@@ -536,6 +654,19 @@ fn main() -> Result<()> {
         if let Some(stats) = &mut stats {
             stats.frame(started.elapsed(), &laps, rate, &server.network, &server.sim);
         }
+        if let Some(health) = &mut health {
+            let players = player_count(&server.sim.world);
+            health.frame(started.elapsed(), players, rate);
+        }
+        if let Some(console) = &console {
+            for command in console.commands() {
+                obey(&command, console, &mut server, up.elapsed().as_secs(), rate);
+            }
+            if console.stopping() {
+                shut_down(&mut server);
+                return Ok(());
+            }
+        }
         // Resting at the idle rate, a packet or the next timed task wakes
         // the server early (`rate::Rates::rest`). The scripts' clock
         // stood at this frame's start, so the task is due that long after
@@ -560,8 +691,8 @@ fn main() -> Result<()> {
 /// What the server does differently from the shared frame: it has the
 /// network and prints to the console. Each player's device moves their
 /// character (Phase 66), which physics holds still here, as it does what
-/// they own; agents, animation and everything drawn belong to players'
-/// devices.
+/// they own. The server moves NPCs, Humanoids and agents (EA05-01);
+/// animation and everything drawn belong to players' devices.
 struct Server {
     sim: Sim,
     network: Network,
@@ -591,8 +722,23 @@ impl HostIo for Server {
         ControlFlow::Continue(())
     }
 
+    /// No character takes input here: NPCs walk their `MoveDirection`, and
+    /// players' characters are left to their devices (or to `net`, under
+    /// server authority) (EA05-01).
+    fn character_motion(&mut self, _seconds: f32) -> MoveInput {
+        let others = self
+            .network
+            .other_characters(&self.sim.world, &self.sim.scripts);
+        self.sim.characters.set_headless(others);
+        MoveInput::default()
+    }
+
     fn flush_output(&mut self) {
         print_output(&mut self.sim.scripts);
+    }
+
+    fn agent_warning(&mut self, warning: String) {
+        output::server(Level::Warning, &warning);
     }
 
     fn prepare_physics(&mut self) {
@@ -747,9 +893,122 @@ fn bytes_sent(network: &Network) -> u64 {
         .sum()
 }
 
+/// Does what was typed on the console.
+fn obey(
+    command: &console::Command,
+    console: &console::Console,
+    server: &mut Server,
+    seconds_up: u64,
+    rate: u32,
+) {
+    use console::Command;
+    match command {
+        Command::Status => {
+            let players = player_count(&server.sim.world);
+            println!(
+                "{players} player{} connected, up {}, {rate} frames a second",
+                if players == 1 { "" } else { "s" },
+                console::uptime(seconds_up),
+            );
+        }
+        Command::Players => {
+            let names = player_names(&server.sim.world);
+            if names.is_empty() {
+                println!("Nobody is connected.");
+            } else {
+                println!("{}", names.join(", "));
+            }
+        }
+        Command::Kick { name, reason } => match player_named(&server.sim.world, name) {
+            Some(player) => {
+                let reason = reason
+                    .clone()
+                    .unwrap_or_else(|| "You were kicked from the game.".to_owned());
+                // The network kicks them at the end of this frame, as it
+                // does for `player:Kick`.
+                server.sim.scripts.kick(player, &reason);
+                println!("Kicking {name}: {reason}");
+            }
+            None => println!("Nobody called `{name}` is connected."),
+        },
+        Command::Say(text) => {
+            server.sim.scripts.show_system_message(text);
+            println!("Said: {text}");
+        }
+        Command::Quit => console.ask_to_stop(),
+        Command::Help => println!("{}", console::HELP),
+        Command::Unknown(text) => {
+            println!("Unknown command `{text}`. {}", console::HELP);
+        }
+    }
+}
+
+/// How many players are connected.
+fn player_count(world: &World) -> usize {
+    world.get(world.players()).map_or(0, |players| {
+        players
+            .children()
+            .iter()
+            .filter(|&&id| {
+                world
+                    .get(id)
+                    .is_some_and(|p| p.class() == ClassName::Player)
+            })
+            .count()
+    })
+}
+
+/// The connected player called `name`; case doesn't matter.
+fn player_named(world: &World, name: &str) -> Option<axcenity_core::InstanceId> {
+    let players = world.get(world.players())?;
+    players.children().iter().copied().find(|&id| {
+        world.get(id).is_some_and(|player| {
+            player.class() == ClassName::Player && player.name().eq_ignore_ascii_case(name)
+        })
+    })
+}
+
+/// The connected players' names, in `Players` order.
+fn player_names(world: &World) -> Vec<String> {
+    world
+        .get(world.players())
+        .map(|players| {
+            players
+                .children()
+                .iter()
+                .filter_map(|&id| world.get(id))
+                .filter(|player| player.class() == ClassName::Player)
+                .map(|player| player.name().to_owned())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// Stops when asked (EA07-12): tells every player why, writes their data
+/// as each leaves (`PlayerRemoving`, then SaveService), and removes the
+/// router's port mapping. The unpacked game's folder goes as `main`
+/// returns.
+fn shut_down(server: &mut Server) {
+    let players = player_count(&server.sim.world);
+    output::server(
+        Level::Info,
+        &format!(
+            "Shutting down: telling {players} player{} and saving.",
+            if players == 1 { "" } else { "s" }
+        ),
+    );
+    let Sim { world, scripts, .. } = &mut server.sim;
+    server
+        .network
+        .shut_down(world, scripts, console::SHUTTING_DOWN);
+    print_output(scripts);
+    print_log(&mut server.network);
+    output::server(Level::Info, "Stopped.");
+}
+
 fn print_log(network: &mut Network) {
     for line in network.take_log() {
-        eprintln!("{line}");
+        output::network(&line);
     }
 }
 
@@ -790,18 +1049,17 @@ fn lock_save_folder(
 
 fn print_output(scripts: &mut ScriptRuntime) {
     for line in scripts.take_output() {
-        match line.kind {
-            OutputKind::Print => println!("{}", line.text),
-            OutputKind::Warning => eprintln!("warning: {}", line.text),
-            OutputKind::Error => {
-                eprintln!("error: {}", line.text);
-                for frame in &line.trace {
-                    eprintln!("    {frame}");
-                }
-            }
-        }
+        let level = match line.kind {
+            OutputKind::Print => Level::Info,
+            OutputKind::Warning => Level::Warning,
+            OutputKind::Error => Level::Error,
+        };
+        output::script(level, &line.text, &line.trace);
     }
 }
+
+#[cfg(test)]
+mod npc_tests;
 
 #[cfg(test)]
 mod tests {
@@ -831,9 +1089,12 @@ mod tests {
                 data: None,
                 relay: None,
                 no_port_map: false,
+                emulate: None,
                 character_authority: None,
                 tick_rate: None,
                 idle_tick_rate: None,
+                health: None,
+                json_log: false,
                 lan_discovery: false,
                 script_memory: None,
             }
@@ -850,6 +1111,31 @@ mod tests {
         assert!(insecure.insecure);
         assert!(parse(&["castle", "--no-port-map"]).unwrap().no_port_map);
         assert_eq!(
+            parse(&["castle", "--health", "8080"]).unwrap().health,
+            "127.0.0.1:8080".parse().ok()
+        );
+        assert!(parse(&["castle", "--health", "0.0.0.0"]).is_err());
+        assert!(parse(&["castle", "--log-format", "JSON"]).unwrap().json_log);
+        assert!(!parse(&["castle", "--log-format", "text"]).unwrap().json_log);
+        assert!(parse(&["castle", "--log-format", "xml"]).is_err());
+        let emulate = |text: &str| parse(&["castle", "--emulate", text]).map(|a| a.emulate);
+        assert_eq!(
+            emulate("75,10,2").unwrap(),
+            Some(axcenity_net::Conditions {
+                latency: std::time::Duration::from_millis(75),
+                jitter: std::time::Duration::from_millis(10),
+                loss: 0.02,
+            })
+        );
+        assert_eq!(
+            emulate("100").unwrap().unwrap().latency,
+            std::time::Duration::from_millis(100)
+        );
+        for bad in ["", "fast", "75,10,150", "-5", "75,,2", "1,2,3,4"] {
+            assert!(emulate(bad).is_err(), "{bad}");
+        }
+
+        assert_eq!(
             parse(&["castle", "--character-authority", "SERVER"])
                 .unwrap()
                 .character_authority
@@ -859,6 +1145,41 @@ mod tests {
         assert!(parse(&["castle", "--character-authority", "both"]).is_err());
         assert_eq!(insecure.data, Some(PathBuf::from("keys")));
         assert!(parse(&["castle", "--data"]).is_err());
+    }
+
+    /// `packaging/server`'s systemd unit and Dockerfile (EA07-12) pass
+    /// only flags the server takes, so a rename can't break them unseen.
+    #[test]
+    fn the_service_samples_use_only_flags_the_server_takes() {
+        let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../../packaging/server/");
+        for file in ["axcenity-server.service", "Dockerfile"] {
+            let text = std::fs::read_to_string(format!("{folder}{file}")).unwrap();
+            let line = text
+                .lines()
+                .find(|line| line.starts_with("ExecStart=") || line.starts_with("ENTRYPOINT"))
+                .unwrap_or_else(|| panic!("{file} starts no server"));
+            let words: Vec<String> = line
+                .split(|c: char| c.is_whitespace() || c == '"' || c == ',' || c == '[' || c == ']')
+                .filter(|word| !word.is_empty())
+                .map(str::to_owned)
+                .collect();
+            let flags: Vec<&String> = words.iter().filter(|w| w.starts_with("--")).collect();
+            assert!(flags.len() >= 4, "{file}: {flags:?}");
+            for flag in &flags {
+                assert!(
+                    USAGE.contains(flag.as_str()),
+                    "{file}: `{flag}` isn't in the usage"
+                );
+            }
+            // The arguments after the program parse as the server's.
+            let program = words
+                .iter()
+                .position(|w| w.ends_with("axcenity-server"))
+                .unwrap();
+            let parsed = Arguments::parse(words[program + 1..].iter().map(OsString::from))
+                .unwrap_or_else(|err| panic!("{file}: {err}"));
+            assert!(parsed.json_log && parsed.health.is_some(), "{file}");
+        }
     }
 
     #[test]

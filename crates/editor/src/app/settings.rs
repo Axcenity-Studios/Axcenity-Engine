@@ -145,7 +145,7 @@ use appearance::*;
 use graphics::*;
 pub(crate) use multiplayer::MultiplayerDraft;
 use search::*;
-pub(super) use search::{SEARCHABLE, find_setting, section};
+pub(super) use search::{SEARCHABLE, find_setting, found, section};
 
 /// Whether Settings is open, on which page, and transient Shortcuts UI state.
 #[derive(Default)]
@@ -630,14 +630,14 @@ impl EditorApp {
                 &mut self.overlays.streaming,
                 theme::with_icon(icons::BROADCAST, "Show streaming"),
             )
-            .tip("What streams around the camera, with Workspace streaming on.");
+            .tip("What streams around the camera, with World streaming on.");
         found(ui, &row, "Show streaming");
         let row = ui
             .checkbox(
                 &mut self.overlays.stream_editing,
                 theme::with_icon(icons::BROADCAST, "Stream while editing"),
             )
-            .tip("With Workspace streaming on, leave out what's out of range of the camera while editing, as in Play. What's selected always shows.");
+            .tip("With World streaming on, leave out what's out of range of the camera while editing, as in Play. What's selected always shows.");
         found(ui, &row, "Stream while editing");
         let row = ui
             .checkbox(

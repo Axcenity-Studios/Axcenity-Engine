@@ -1,7 +1,7 @@
 -- The red Dropper starts anchored, hanging in the air. Anchored parts stay
 -- where they are; unanchored parts fall and collide.
 
-local dropper = workspace.Dropper
+local dropper = world.Dropper
 
 task.wait(2)
 dropper.Anchored = false

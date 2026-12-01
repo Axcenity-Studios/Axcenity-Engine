@@ -370,7 +370,7 @@
         }
       },
       {
-        "class": "ScreenGui",
+        "class": "Screen",
         "name": "Hud",
         "properties": {
           "ScaleMode": "Scale",
@@ -379,7 +379,7 @@
         },
         "children": [
           {
-            "class": "TextLabel",
+            "class": "Label",
             "name": "Health",
             "properties": {
               "Position": [
@@ -400,7 +400,7 @@
             }
           },
           {
-            "class": "TextLabel",
+            "class": "Label",
             "name": "Wins",
             "properties": {
               "Position": [
@@ -421,7 +421,7 @@
             }
           },
           {
-            "class": "TextLabel",
+            "class": "Label",
             "name": "Status",
             "properties": {
               "Position": [
@@ -442,7 +442,7 @@
             }
           },
           {
-            "class": "TextLabel",
+            "class": "Label",
             "name": "Hint",
             "properties": {
               "Position": [
@@ -465,7 +465,7 @@
         ]
       },
       {
-        "class": "ScreenGui",
+        "class": "Screen",
         "name": "GameMenu",
         "prefab": "assets/prefabs/GameMenu.prefab.json"
       }
@@ -474,7 +474,7 @@
   "replicated_storage": {
     "children": [
       {
-        "class": "RemoteEvent",
+        "class": "NetworkEvent",
         "name": "MoveTo"
       }
     ]

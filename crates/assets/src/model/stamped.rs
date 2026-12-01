@@ -72,7 +72,7 @@ impl Cache {
         let mut found: Vec<String> = self
             .files(project, relative)
             .into_iter()
-            .filter(|(_, stamp)| cooked::is_current(project, relative, *stamp))
+            .filter(|(path, stamp)| cooked::is_current_at(project, relative, *stamp, path))
             .filter_map(|(path, _)| {
                 let name = path.file_name()?.to_str()?;
                 Some(format!("{}/{name}", self.folder))
@@ -117,6 +117,45 @@ fn prefix(relative: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_touched_model_s_cached_files_are_restamped() {
+        // EA04-08, for `.axmodel` and `.axlod` files alike.
+        let project =
+            std::env::temp_dir().join(format!("axcenity-stamped-restamp-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&project);
+        fs::create_dir_all(project.join("assets/models")).unwrap();
+        let relative = "assets/models/rock.glb";
+        let source = project.join(relative);
+        fs::write(&source, b"rock bytes").unwrap();
+        let stamp = SourceStamp::of(&source, b"rock bytes");
+        let cache = Cache {
+            folder: ".axcenity/imported/test",
+            extension: "axtest",
+            magic: b"AXTEST\0\x01",
+        };
+        let path = cache.path(&project, relative, "1");
+        let mut bytes = cache.header(stamp);
+        bytes.extend_from_slice(b"the rest");
+        cooked::write_whole(&path, &bytes).unwrap();
+        cooked::tests::touch_later(&source, 60);
+
+        let before = cooked::tests::source_reads();
+        assert_eq!(cache.current(&project, relative).len(), 1);
+        assert_eq!(cooked::tests::source_reads(), before + 1);
+        assert_eq!(
+            cache.read_stamp(&path).unwrap(),
+            SourceStamp {
+                modified: cooked::tests::stamped_time(&path),
+                ..stamp
+            }
+        );
+        assert_ne!(cooked::tests::stamped_time(&path), stamp.modified);
+        assert_eq!(cache.current(&project, relative).len(), 1);
+        assert_eq!(cooked::tests::source_reads(), before + 1);
+        assert!(fs::read(&path).unwrap().ends_with(b"the rest"));
+        let _ = fs::remove_dir_all(project);
+    }
 
     #[test]
     fn names_keep_two_models_of_one_name_apart() {

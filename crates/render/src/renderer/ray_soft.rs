@@ -280,10 +280,8 @@ impl SoftScene {
                 mask: mask_of(RayKind::of(item), draw.casts_shadow),
                 cut_out: has_holes(&item.material),
             });
-            surfaces.push(surface_of(
-                &item.material,
-                &mut self.surfaces.texture_colors,
-            ));
+            // Worked out in the frame: this scene's surfaces never wait.
+            surfaces.push(surface_of(&item.material, &mut self.surfaces.texture_colors).0);
         }
 
         // Meshes nothing has wanted for a while are freed, leaving holes.

@@ -551,6 +551,25 @@ impl ScriptRuntime {
         }
     }
 
+    /// Frame step 1, after the agents step: fires each NavigationAgent's
+    /// `PlayerSensed` or `PlayerLost(sense, player)` given as `(agent,
+    /// event, sense, player)`, in Scripts and then in LocalScripts.
+    pub fn fire_player_senses(
+        &mut self,
+        world: &mut World,
+        senses: &[(InstanceId, &'static str, &'static str, Option<InstanceId>)],
+    ) {
+        if senses.is_empty() {
+            return;
+        }
+        self.fire_changes(world);
+        for side in [Side::Server, Side::Client] {
+            self.context(side).fire_player_senses(world, senses);
+            self.collect(side);
+            self.fire_changes(world);
+        }
+    }
+
     /// Fires `event` of `instance` with `args`, in Scripts and then in
     /// LocalScripts, for events the host finds, such as an Animator's
     /// `StateChanged` (new state, old state). An Instance a handler
@@ -592,6 +611,7 @@ impl ScriptRuntime {
         self.fire_level_events(world);
         self.fire_system_events(world, false);
         self.stop_destroyed_scripts(world);
+        self.stop_disabled_scripts(world);
         self.start_clones(world);
     }
 
@@ -643,10 +663,36 @@ impl ScriptRuntime {
         });
     }
 
-    /// Starts each waiting script (a clone, or a template inside an object)
-    /// that's now where scripts of its kind run (`World::runs_scripts_at`). The
-    /// rest wait for the next call; those destroyed before they ran are
-    /// forgotten.
+    /// Stops every started Script or LocalScript whose `Enabled` is now
+    /// false, as `Destroy` would (handlers disconnected, threads dropped),
+    /// and keeps its code waiting, so `Enabled = true` starts it again from
+    /// the top ([`Self::start_clones`]).
+    pub(crate) fn stop_disabled_scripts(&mut self, world: &World) {
+        let (server, client) = (&self.server, &self.client);
+        let mut stopped = Vec::new();
+        self.started.retain(|started| {
+            let module = world
+                .get(started.script)
+                .is_some_and(|instance| instance.class() == ClassName::ModuleScript);
+            if module || crate::script_enabled(world, started.script) {
+                return true;
+            }
+            server.stop_script(started.script);
+            client.stop_script(started.script);
+            stopped.push(Started {
+                script: started.script,
+                path: started.path.clone(),
+                source: started.source.clone(),
+            });
+            false
+        });
+        self.clones.extend(stopped);
+    }
+
+    /// Starts each waiting script (a clone, a template inside an object, or
+    /// a disabled script) that's now where scripts of its kind run
+    /// (`World::runs_scripts_at`) and enabled. The rest wait for the next
+    /// call; those destroyed before they ran are forgotten.
     pub(crate) fn start_clones(&mut self, world: &mut World) {
         if self.starting_clones || self.clones.is_empty() {
             return;
@@ -656,7 +702,7 @@ impl ScriptRuntime {
             if !world.contains(clone.script) {
                 continue;
             }
-            if world.runs_scripts_at(clone.script) {
+            if world.runs_scripts_at(clone.script) && crate::script_enabled(world, clone.script) {
                 self.start_script(world, clone.script, &clone.path, &clone.source);
             } else {
                 self.clones.push(clone);

@@ -398,3 +398,165 @@ fn an_absolute_path_to_a_real_file_can_be_copied_in() {
     fs::remove_dir_all(folder).unwrap();
     fs::remove_dir_all(outside).unwrap();
 }
+
+#[test]
+fn a_model_moved_without_its_sidecar_keeps_its_id_and_a_lone_sidecar_is_reported() {
+    // EA04-13.
+    let folder = scratch("left-behind");
+    let ship = "assets/models/ship.glb";
+    write(
+        &folder,
+        ship,
+        crate::default_humanoid::DEFAULT_HUMANOID_MODEL,
+    );
+    axcenity_assets::give_asset_ids(&folder).unwrap();
+    let id = axcenity_assets::read_asset_id(&folder, ship).unwrap();
+    let mut world = World::new();
+    add(
+        &mut world,
+        ClassName::MeshPart,
+        "Ship",
+        "MeshId",
+        &id.to_string(),
+    );
+    assert!(check_assets(&folder, &world).findings.is_empty());
+
+    // Renamed in a file manager; the sidecar stays behind.
+    let renamed = "assets/models/ship2.glb";
+    fs::rename(folder.join(ship), folder.join(renamed)).unwrap();
+    let report = check_assets(&folder, &world);
+    assert!(
+        report
+            .findings
+            .iter()
+            .any(|finding| finding.kind == FindingKind::OrphanedSidecar),
+        "{:?}",
+        report.findings
+    );
+    // The editor's next cook pass gives it back its sidecar and ID.
+    axcenity_assets::give_asset_ids(&folder).unwrap();
+    assert_eq!(axcenity_assets::read_asset_id(&folder, renamed), Some(id));
+    let assets = axcenity_assets::Assets::new(&folder);
+    assert_eq!(&*assets.resolve(&id.to_string()), renamed);
+    let report = check_assets(&folder, &world);
+    assert!(report.findings.is_empty(), "{:?}", report.findings);
+
+    // A sidecar whose file is gone for good is one finding, which Delete
+    // file removes.
+    write(
+        &folder,
+        "assets/textures/gone.png.import.json",
+        &axcenity_assets::encode_import_file(axcenity_assets::AssetId::new()),
+    );
+    let report = check_assets(&folder, &world);
+    assert_eq!(report.findings.len(), 1, "{:?}", report.findings);
+    let finding = &report.findings[0];
+    assert_eq!(finding.kind, FindingKind::OrphanedSidecar);
+    assert_eq!(finding.owner, "assets/textures/gone.png.import.json");
+    assert!(finding.can_delete());
+    let plan = plan_fix(&folder, &[finding], &Fix::DeleteFile).unwrap();
+    assert_eq!(plan.files.len(), 1);
+    assert_eq!(plan.files[0].path, "assets/textures/gone.png.import.json");
+    assert_eq!(plan.files[0].after, None);
+    let _ = fs::remove_dir_all(&folder);
+}
+
+#[test]
+fn a_path_in_the_wrong_letter_case_is_one_finding_and_use_writes_the_exact_spelling() {
+    // EA04-16: Windows and macOS would load `assets/Models/Box.glb`, Linux
+    // wouldn't. The check reads folder listings, so it says so on any system.
+    let folder = scratch("wrong-case");
+    write(
+        &folder,
+        "assets/models/box.glb",
+        crate::default_humanoid::DEFAULT_HUMANOID_MODEL,
+    );
+    let mut world = World::new();
+    let part = add(
+        &mut world,
+        ClassName::MeshPart,
+        "Crate",
+        "MeshId",
+        "assets/Models/Box.glb",
+    );
+    // Spelled right, no finding.
+    add(
+        &mut world,
+        ClassName::MeshPart,
+        "Right",
+        "MeshId",
+        "assets/models/box.glb",
+    );
+
+    let report = check_assets(&folder, &world);
+    assert_eq!(report.findings.len(), 1, "{:?}", report.findings);
+    let finding = &report.findings[0];
+    assert_eq!(finding.kind, FindingKind::WrongCase);
+    assert_eq!(finding.kind.label(), "Wrong letter case");
+    assert_eq!(finding.path, "assets/Models/Box.glb");
+    assert!(
+        finding.message.contains("`assets/models/box.glb`"),
+        "{}",
+        finding.message
+    );
+
+    let files = list_project_files(&folder);
+    let exact = suggestion(finding, &files).expect("the exact spelling");
+    assert_eq!(exact, "assets/models/box.glb");
+    let plan = plan_fix(&folder, &[finding], &Fix::Use(exact)).unwrap();
+    assert_eq!(
+        plan.properties,
+        vec![PropertyFix {
+            id: part,
+            property: "MeshId",
+            value: "assets/models/box.glb".to_owned(),
+        }]
+    );
+    let _ = fs::remove_dir_all(&folder);
+}
+
+#[test]
+fn a_wrong_case_model_keeps_its_pick_and_a_missing_file_stays_missing() {
+    let folder = scratch("wrong-case-pick");
+    write(
+        &folder,
+        "assets/models/box.glb",
+        crate::default_humanoid::DEFAULT_HUMANOID_MODEL,
+    );
+    let mut world = World::new();
+    add(
+        &mut world,
+        ClassName::MeshPart,
+        "Picked",
+        "MeshId",
+        "assets/models/BOX.glb#Body",
+    );
+    add(
+        &mut world,
+        ClassName::MeshPart,
+        "Gone",
+        "MeshId",
+        "assets/Models/Gone.glb",
+    );
+    let report = check_assets(&folder, &world);
+    let kinds: Vec<_> = report
+        .findings
+        .iter()
+        .map(|finding| (finding.kind, finding.path.as_str()))
+        .collect();
+    assert_eq!(
+        kinds,
+        [
+            (FindingKind::MissingFile, "assets/Models/Gone.glb"),
+            (FindingKind::WrongCase, "assets/models/BOX.glb#Body"),
+        ],
+        "{:?}",
+        report.findings
+    );
+    let files = list_project_files(&folder);
+    assert_eq!(
+        suggestion(&report.findings[1], &files).as_deref(),
+        Some("assets/models/box.glb#Body")
+    );
+    let _ = fs::remove_dir_all(&folder);
+}

@@ -4,7 +4,7 @@ type: performance
 status: current
 verified: 2026-11-25
 verified_commit: a9370a3b
-source: [crates/editor/src/app/viewport_bar.rs, crates/editor/src/profiler.rs, crates/usage/src/lib.rs, crates/render/src/renderer/gpu_timer.rs, crates/render/src/renderer.rs, crates/core/src/bench.rs, crates/player/src/dev_console.rs]
+source: [crates/editor/src/app/viewport_bar.rs, crates/editor/src/profiler.rs, crates/usage/src/lib.rs, crates/render/src/renderer/gpu_timer.rs, crates/render/src/renderer.rs, crates/bench/src/lib.rs, crates/player/src/dev_console.rs]
 docs: [docs/benchmarks.md, docs/rendering/performance.md, docs/architecture/play-mode.md, docs/developer-console.md]
 tags: [perf, tools]
 ---

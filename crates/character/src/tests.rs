@@ -916,6 +916,47 @@ fn the_wheel_zooms_the_third_person_camera_between_its_limits() {
 }
 
 #[test]
+fn a_wall_behind_the_character_holds_the_camera_in_front_of_it() {
+    // EA05-03: a wall whose face is 3 units behind (+Z) a character whose
+    // camera wants to be 10 units back.
+    let (mut world, controller, _) = standing();
+    set(&mut world, controller, "CameraDistance", 10.0);
+    let wall = solid(
+        &mut world,
+        PartType::Block,
+        Vector3::new(40.0, 40.0, 1.0),
+        Vector3::new(0.0, 10.0, 3.5),
+    );
+    let mut controllers = Controllers::default();
+    run(&mut world, &mut controllers, MoveInput::default(), 1);
+    let held = controllers.view(&world).unwrap().position;
+    assert!(held.z <= 3.0 - 0.2, "the camera is in the wall: {held:?}");
+    assert!(held.z > 2.0, "it stays as far back as it can: {held:?}");
+    // Turned to look along the wall, nothing is in the way.
+    let along = MoveInput {
+        look_dx: 523.6, // 90° at the default sensitivity
+        ..MoveInput::default()
+    };
+    run(&mut world, &mut controllers, along, 1);
+    run(&mut world, &mut controllers, MoveInput::default(), 30);
+    assert!((zoomed(&world, &controllers) - 10.0).abs() < 1e-3);
+
+    // Facing the wall again it's pulled in at once; with the wall gone it
+    // eases back out to the whole distance within half a second.
+    let back = MoveInput {
+        look_dx: -523.6,
+        ..MoveInput::default()
+    };
+    run(&mut world, &mut controllers, back, 1);
+    assert!(controllers.view(&world).unwrap().position.z <= 2.8);
+    world.destroy(wall).unwrap();
+    run(&mut world, &mut controllers, MoveInput::default(), 1);
+    assert!(zoomed(&world, &controllers) < 10.0, "it eases, not jumps");
+    run(&mut world, &mut controllers, MoveInput::default(), 29);
+    assert!((zoomed(&world, &controllers) - 10.0).abs() < 1e-3);
+}
+
+#[test]
 fn zoomed_in_to_the_eyes_the_character_turns_with_the_camera_at_once() {
     let (mut world, controller, body) = standing();
     set(&mut world, controller, "CameraDistance", 0.5);
@@ -1535,4 +1576,67 @@ fn a_walking_character_says_where_it_means_to_go() {
         .unwrap();
     run(&mut world, &mut controllers, MoveInput::default(), 1);
     assert_eq!(controllers.intent(npc).unwrap().turn, None);
+}
+
+#[test]
+fn look_sensitivity_scales_the_mouse_and_sticks_and_invert_look_turns_up_and_down_round() {
+    use axcenity_core::KeyCode;
+    use axcenity_core::input::{InputKind, InputMap, InputState, LookSettings};
+
+    let mut pad = InputState::default();
+    pad.apply(&InputKind::PadConnected(0));
+    pad.apply(&InputKind::PadStick {
+        pad: 0,
+        stick: KeyCode::Thumbstick2,
+        position: [0.0, 1.0],
+    });
+    let usual = InputMap::default();
+    let base = MoveInput::from_actions(&usual, &pad, [10.0, 4.0], 0.0, FRAME);
+
+    let mut map = InputMap {
+        look: LookSettings {
+            mouse_sensitivity: 2.0,
+            ..LookSettings::default()
+        },
+        ..InputMap::default()
+    };
+    let still = InputState::default();
+    let mouse = MoveInput::from_actions(&map, &still, [10.0, 4.0], 0.0, FRAME);
+    assert_eq!((mouse.look_dx, mouse.look_dy), (20.0, 8.0));
+
+    map.look = LookSettings {
+        gamepad_sensitivity: 3.0,
+        invert: true,
+        ..LookSettings::default()
+    };
+    let pushed = MoveInput::from_actions(&map, &pad, [10.0, 4.0], 0.0, FRAME);
+    let stick_up = base.look_dy - 4.0;
+    assert!(stick_up < 0.0, "pushing the stick up looks up: {stick_up}");
+    assert!(
+        (pushed.look_dy - -(4.0 + 3.0 * stick_up)).abs() < 1e-3,
+        "{pushed:?}"
+    );
+    assert_eq!(pushed.look_dx, 10.0);
+
+    // The camera turns twice as far for the same mouse movement.
+    let assets = Assets::default();
+    let turned = |sensitivity: f32| {
+        let (mut world, _, _) = standing();
+        let mut controllers = Controllers::default();
+        let map = InputMap {
+            look: LookSettings {
+                mouse_sensitivity: sensitivity,
+                ..LookSettings::default()
+            },
+            ..InputMap::default()
+        };
+        controllers.step(&mut world, &assets, MoveInput::default(), FRAME);
+        let before = controllers.view(&world).unwrap().orientation.y;
+        let input = MoveInput::from_actions(&map, &still, [30.0, 0.0], 0.0, FRAME);
+        controllers.step(&mut world, &assets, input, FRAME);
+        controllers.view(&world).unwrap().orientation.y - before
+    };
+    let once = turned(1.0);
+    assert!(once.abs() > 1.0, "{once}");
+    assert!((turned(2.0) - 2.0 * once).abs() < 1e-3);
 }

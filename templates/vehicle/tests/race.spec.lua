@@ -12,7 +12,7 @@ describe("Race", function()
 	end)
 
 	local function getIn()
-		player.Character:PivotTo(CFrame.new(seat.Position + Vector3.new(-4, 3, 0)))
+		player.Character:PivotTo(Transform.new(seat.Position + Vector3.new(-4, 3, 0)))
 		Test.step(0.3)
 		Test.press("Interact")
 		Test.step(0.2)

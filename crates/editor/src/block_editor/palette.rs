@@ -822,7 +822,7 @@ pub(super) fn palette_parts(
                 target: part.clone(),
             }),
             R(Expression::ChildOf {
-                name: Box::new(text("Humanoid")),
+                name: Box::new(text("Avatar")),
                 target: part.clone(),
             }),
             R(Expression::HasTag {
@@ -1096,7 +1096,7 @@ pub(super) fn palette_parts(
                 value: Box::new(part.as_expr().clone()),
             }),
             R(Expression::ChildOf {
-                name: Box::new(text("Humanoid")),
+                name: Box::new(text("Avatar")),
                 target: part.clone(),
             }),
             block(BlockKind::CloneInto {

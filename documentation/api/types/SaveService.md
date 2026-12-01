@@ -14,7 +14,7 @@ Save slots, player data, settings and checkpoints, from `game:GetService("SaveSe
 SaveService:SaveSlot(slot: number): ()
 ```
 
-Writes save slot `slot` (1 to 999): the player data, the world state (every part and model in the World, and Lighting; not scripts or ScreenGuis), the active checkpoint and the settings. Replaces what the slot held.
+Writes save slot `slot` (1 to 999): the player data, the world state (every part and model in the World, and Lighting; not scripts or Screens), the active checkpoint and the settings. Replaces what the slot held.
 
 ```lua
 local SaveService = game:GetService("SaveService")
@@ -77,7 +77,7 @@ The player data kept under `name`, or nil.
 SaveService:SetSetting(name: string, value: any): ()
 ```
 
-Keeps a game setting under `name`, such as `SaveService:SetSetting("Volume", 0.5)`, with the same values as SetPlayerData. Saved in slots, but not captured at checkpoints. The `UI/` names are the game UI settings (see GuiService), and `Audio/MasterVolume` is `UserGameSettings.MasterVolume`.
+Keeps a game setting under `name`, such as `SaveService:SetSetting("Volume", 0.5)`, with the same values as SetPlayerData. Saved in slots, but not captured at checkpoints. The `UI/` names are the game UI settings (see GuiService), and `Audio/MasterVolume` is `UserGameSettings.MasterVolume`; `Look/MouseSensitivity`, `Look/GamepadLookSensitivity` and `Look/InvertLook` are UserGameSettings' look settings.
 
 #### GetSetting
 

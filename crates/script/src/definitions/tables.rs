@@ -1102,6 +1102,73 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
         ],
     },
     ValueType {
+        class: "PathService",
+        doc: "Paths across the game's navigation mesh, the one NavigationAgents and Humanoids' `MoveTo` walk on, from `game:GetService(\"PathService\")`: plan a patrol, check that a target can be reached, or move an NPC of your own. Both sides have it.",
+        fields: &[],
+        operators: &[],
+        methods: &[
+            Function {
+                name: "CreatePath",
+                doc: "A new Path, not computed yet. Call `path:Compute(from, to)` on it.",
+                params: &[],
+                returns: "Path",
+            },
+            Function {
+                name: "IsReachable",
+                doc: "True when a character standing at `from` could walk to `to`: both are on walkable ground joined by a route. Cheaper than computing a path.",
+                params: &[("from", "Vector3"), ("to", "Vector3")],
+                returns: "boolean",
+            },
+        ],
+    },
+    ValueType {
+        class: "Path",
+        doc: "A walk across the navigation mesh, from `PathService:CreatePath()`. While a computed path is kept, every rebuild of the mesh checks it again, so `Blocked` fires when something moves across it. A path nothing holds is forgotten with its handlers; `Destroy` forgets one sooner.",
+        fields: &[
+            Field {
+                name: "Status",
+                ty: "string",
+                doc: "`\"NotComputed\"` before `Compute`, `\"Success\"` when it found a walk, or `\"NoPath\"` when it didn't (`Reason` says why).",
+            },
+            Field {
+                name: "Reason",
+                ty: "string?",
+                doc: "Why there's no path: `\"StartOffMesh\"` (the start isn't on walkable ground), `\"DestinationOffMesh\"`, or `\"NotConnected\"` (no walkable route joins them). nil when there's a path.",
+            },
+            Field {
+                name: "Blocked",
+                ty: "Signal",
+                doc: "Fires when a rebuilt mesh cuts the computed path, with the number of the first waypoint that can't be reached any more (from 1): `function(index) ... end`. Compute again to go round. A mesh is rebuilt about 0.6 s after an anchored part moves.",
+            },
+            Field {
+                name: "Unblocked",
+                ty: "Signal",
+                doc: "Fires when a rebuilt mesh opens a blocked path again.",
+            },
+        ],
+        operators: &[],
+        methods: &[
+            Function {
+                name: "Compute",
+                doc: "Finds the walk from `from` to `to` on the mesh as it stands, at once (the first call builds the mesh), and returns `Status`. Each point is moved onto the ground under it.",
+                params: &[("from", "Vector3"), ("to", "Vector3")],
+                returns: "string",
+            },
+            Function {
+                name: "GetWaypoints",
+                doc: "The corners of the walk, from the start to the destination, both on the ground. A character can walk straight from each to the next. Empty without a path.",
+                params: &[],
+                returns: "{ Vector3 }",
+            },
+            Function {
+                name: "Destroy",
+                doc: "Forgets the path: it stops being checked, its handlers are dropped and `Status` goes back to `\"NotComputed\"`.",
+                params: &[],
+                returns: "()",
+            },
+        ],
+    },
+    ValueType {
         class: "ConsoleService",
         doc: "The game's own commands for the Game Console (F9), from `game:GetService(\"ConsoleService\")`. A ClientScript's commands run on that device, a Script's on the server.",
         fields: &[Field {
@@ -1258,7 +1325,7 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
         methods: &[
             Function {
                 name: "SaveSlot",
-                doc: "Writes save slot `slot` (1 to 999): the player data, the world state (every part and model in the World, and Lighting; not scripts or ScreenGuis), the active checkpoint and the settings. Replaces what the slot held.",
+                doc: "Writes save slot `slot` (1 to 999): the player data, the world state (every part and model in the World, and Lighting; not scripts or Screens), the active checkpoint and the settings. Replaces what the slot held.",
                 params: &[("slot", "number")],
                 returns: "()",
             },
@@ -1294,7 +1361,7 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
             },
             Function {
                 name: "SetSetting",
-                doc: "Keeps a game setting under `name`, such as `SaveService:SetSetting(\"Volume\", 0.5)`, with the same values as SetPlayerData. Saved in slots, but not captured at checkpoints. The `UI/` names are the game UI settings (see GuiService), and `Audio/MasterVolume` is `UserGameSettings.MasterVolume`.",
+                doc: "Keeps a game setting under `name`, such as `SaveService:SetSetting(\"Volume\", 0.5)`, with the same values as SetPlayerData. Saved in slots, but not captured at checkpoints. The `UI/` names are the game UI settings (see GuiService), and `Audio/MasterVolume` is `UserGameSettings.MasterVolume`; `Look/MouseSensitivity`, `Look/GamepadLookSensitivity` and `Look/InvertLook` are UserGameSettings' look settings.",
                 params: &[("name", "string"), ("value", "any")],
                 returns: "()",
             },
@@ -1343,7 +1410,7 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
         methods: &[
             Function {
                 name: "LoadLevel",
-                doc: "Puts the level `name` in place of the World, such as `LevelService:LoadLevel(\"Castle\", \"Gate\")`. The World's ScreenGuis and the players' characters stay; everything else in it is replaced, and the levels added with AddLevel go. Characters stand on the Instance called `spawnName` in the new level, or on one of their SpawnPoints. The loading screen shows, and LevelLoaded fires once it's in.",
+                doc: "Puts the level `name` in place of the World, such as `LevelService:LoadLevel(\"Castle\", \"Gate\")`. The World's Screens and the players' characters stay; everything else in it is replaced, and the levels added with AddLevel go. Characters stand on the Instance called `spawnName` in the new level, or on one of their SpawnPoints. The loading screen shows, and LevelLoaded fires once it's in.",
                 params: &[("name", "string"), ("spawnName", "string?")],
                 returns: "()",
             },
@@ -1627,6 +1694,21 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
                 name: "MasterVolume",
                 ty: "number",
                 doc: "A multiplier on everything the game plays, from 0 (silent) to 1 (as mixed, the default). Unlike the graphics settings it's the game's: save slots keep it (as the SaveService setting `Audio/MasterVolume`), and the default audio settings UI has a slider for it.",
+            },
+            Field {
+                name: "MouseSensitivity",
+                ty: "number",
+                doc: "How fast the mouse turns the built-in controllers' camera: 1 is the usual speed, from 0.1 to 10 (a number outside is brought in). nil sets it back to 1. Kept as the SaveService setting `Look/MouseSensitivity`, beside the rebinds, so save slots keep it.",
+            },
+            Field {
+                name: "GamepadLookSensitivity",
+                ty: "number",
+                doc: "How fast a controller's Look stick turns the built-in controllers' camera: 1 is the usual speed, from 0.1 to 10. nil sets it back to 1. Kept as the SaveService setting `Look/GamepadLookSensitivity`.",
+            },
+            Field {
+                name: "InvertLook",
+                ty: "boolean",
+                doc: "True swaps up and down when the mouse or a stick looks round with the built-in controllers' camera. Kept as the SaveService setting `Look/InvertLook`.",
             },
             Field {
                 name: "CloudQuality",
@@ -2303,14 +2385,22 @@ pub(super) const INSTANCE_GLOBALS: &[(&str, &str, &str)] = &[
 ];
 
 /// Global functions the engine adds or replaces.
-pub(super) const GLOBAL_FUNCTIONS: &[Function] = &[Function {
-    name: "require",
-    doc: "Runs a ModuleScript (a `.module.lua` file, such as `require(game.SharedStorage.Utils)`) the first time, and returns what it returned. Later calls on the same side return the same value.",
-    // `Instance`, not `ModuleScript`: a child found by name could be any
-    // class (see the Instance indexer), and `require` checks it when it runs.
-    params: &[("module", "Instance")],
-    returns: "any",
-}];
+pub(super) const GLOBAL_FUNCTIONS: &[Function] = &[
+    Function {
+        name: "require",
+        doc: "Runs a ModuleScript (a `.module.lua` file, such as `require(game.SharedStorage.Utils)`) the first time, and returns what it returned. Later calls on the same side return the same value.",
+        // `Instance`, not `ModuleScript`: a child found by name could be any
+        // class (see the Instance indexer), and `require` checks it when it runs.
+        params: &[("module", "Instance")],
+        returns: "any",
+    },
+    Function {
+        name: "warn",
+        doc: "Writes its values to the Output as `print` does, but as a warning (amber), after the script and line that called it: `warn(\"low on ammo\")` in line 3 of `scripts/Gun.server.lua` writes `scripts/Gun.server.lua:3: low on ammo`.",
+        params: &[("...", "any")],
+        returns: "()",
+    },
+];
 
 /// Methods only some classes have.
 const PART_CFRAME_DOC: &str =
@@ -2935,7 +3025,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         ClassName::Humanoid,
         Function {
             name: "ApplyDescription",
-            doc: "Makes the character look like `description`: its body takes the description's shape, the parts it wears are put on inside its `Body` (and those it no longer wears taken off), and its body sliders and material values are set. The character keeps a copy inside the Humanoid, which is applied again wherever the world is loaded or replicated. An item that can't be worn is left out with a warning. An error, changing nothing, if the Humanoid isn't in a character's Model, the character has no skinned `Body`, or the project's character library (`assets/characters/`) hasn't the description's base model.",
+            doc: "Makes the character look like `description`: its body takes the description's shape, the parts it wears are put on inside its `Body` (and those it no longer wears taken off), and its body sliders and material values are set. The character keeps a copy inside the Avatar, which is applied again wherever the world is loaded or replicated. An item that can't be worn is left out with a warning. An error, changing nothing, if the Avatar isn't in a character's Model, the character has no skinned `Body`, or the project's character library (`assets/characters/`) hasn't the description's base model.",
             params: &[("description", "AvatarLook")],
             returns: "()",
         },
@@ -3106,7 +3196,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         ClassName::DataModel,
         Function {
             name: "GetService",
-            doc: "The service with this class name, such as `\"Players\"`, `\"LoadFirst\"`, `\"RunService\"`, `\"SaveService\"`, `\"LevelService\"`, `\"NetworkService\"`, `\"ReplayService\"`, `\"LocalizationService\"`, `\"GuiService\"`, `\"Cleanup\"`, `\"HttpService\"`, `\"ContentProvider\"`, `\"DataService\"`, `\"DialogueService\"`, `\"QuestService\"`, `\"ConsoleService\"`, `\"PhysicsService\"`, `\"TweenService\"`, `\"TagService\"`, `\"UserGameSettings\"`, `\"InputService\"` or `\"ActionService\"`.",
+            doc: "The service with this class name, such as `\"Players\"`, `\"LoadFirst\"`, `\"RunService\"`, `\"SaveService\"`, `\"LevelService\"`, `\"NetworkService\"`, `\"ReplayService\"`, `\"LocalizationService\"`, `\"GuiService\"`, `\"Cleanup\"`, `\"HttpService\"`, `\"ContentProvider\"`, `\"DataService\"`, `\"DialogueService\"`, `\"QuestService\"`, `\"PathService\"`, `\"ConsoleService\"`, `\"PhysicsService\"`, `\"TweenService\"`, `\"TagService\"`, `\"UserGameSettings\"`, `\"InputService\"` or `\"ActionService\"`.",
             params: &[("className", "string")],
             returns: "Instance",
         },

@@ -2,7 +2,7 @@
 -- as one piece. The red Crate is welded to the anchored blue Beam, and an
 -- anchored part anchors everything welded to it, so the Crate hangs there.
 
-local hold = workspace.Crate.Hold
+local hold = world.Crate.Hold
 
 task.wait(2)
 hold.Enabled = false
@@ -19,5 +19,5 @@ hold.Enabled = false
 print("dropped the crate")
 
 -- The table is one assembly: its root is the top, the largest part.
-local top = workspace.TableTop
+local top = world.TableTop
 print(#top:GetConnectedParts(true), "parts in the table, rooted at", top:GetRootPart().Name)

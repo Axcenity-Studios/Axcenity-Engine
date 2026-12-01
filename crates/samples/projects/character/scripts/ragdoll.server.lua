@@ -3,7 +3,7 @@
 -- capsules take over its skeleton while Enabled is true, and BlendTime
 -- blends it back to its Animator's idle once it's false.
 
-local dummy = workspace.Dummy
+local dummy = world.Dummy
 local ragdoll = dummy.Ragdoll
 
 -- How hard the head is pushed: the head weighs about 0.06 (its capsule's
@@ -15,7 +15,7 @@ while true do
     task.wait(2)
     ragdoll.Enabled = true
     -- The Dummy faces its LookVector, so the push is the other way.
-    ragdoll:ApplyImpulse("Head", -dummy.CFrame.LookVector * PUSH)
+    ragdoll:ApplyImpulse("Head", -dummy.Transform.LookVector * PUSH)
     task.wait(3)
     ragdoll.Enabled = false
 end

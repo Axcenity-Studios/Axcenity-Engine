@@ -1,5 +1,5 @@
 -- Modules can require other modules.
-local Palette = require(game.ReplicatedStorage.Palette)
+local Palette = require(game.SharedStorage.Palette)
 
 local Builder = {}
 
@@ -13,7 +13,7 @@ function Builder.stairs(count)
         step.Size = Vector3.new(2, n, 4)
         step.Position = Vector3.new(n * 2 - count - 1, n / 2, 0)
         step.Color = Palette.color(n)
-        step.Parent = workspace
+        step.Parent = world
         steps[n] = step
     end
     return steps

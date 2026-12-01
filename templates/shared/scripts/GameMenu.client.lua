@@ -4,7 +4,7 @@
 -- Graphics, Sound, Chat, Controls and Interface.
 --
 -- START HERE in MenuSettings.module.lua for what's on and which actions
--- can be rebound. The menu itself is the GameMenu ScreenGui (open it in the
+-- can be rebound. The menu itself is the GameMenu Screen (open it in the
 -- UI Designer; it's a prefab, assets/prefabs/GameMenu.prefab.json), and its
 -- look is menu.css.
 --
@@ -15,13 +15,13 @@
 -- "CloudQuality"; to take one away, delete its row.
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local TextChatService = game:GetService("TextChatService")
+local SharedStorage = game:GetService("SharedStorage")
+local ChatService = game:GetService("ChatService")
 local UserGameSettings = game:GetService("UserGameSettings")
-local UserInputService = game:GetService("UserInputService")
+local InputService = game:GetService("InputService")
 
-local LocalGui = require(ReplicatedStorage:WaitForChild("LocalGui"))
-local settings = require(ReplicatedStorage:WaitForChild("MenuSettings"))
+local LocalGui = require(SharedStorage:WaitForChild("LocalGui"))
+local settings = require(SharedStorage:WaitForChild("MenuSettings"))
 
 local gui = LocalGui.claim("GameMenu")
 local menuButton = gui:WaitForChild("MenuButton")
@@ -45,7 +45,7 @@ local OWNERS = {
 	TextScale = GuiService,
 	HighContrast = GuiService,
 	ReducedMotion = GuiService,
-	ChatEnabled = TextChatService,
+	ChatEnabled = ChatService,
 	LeaderboardEnabled = Players,
 }
 
@@ -190,7 +190,7 @@ local actionRow = controlsList:WaitForChild("Row")
 local waiting = nil
 
 local function showBinding(row)
-	row.Binding.Text = table.concat(UserInputService:GetActionInputs(row.Name), ", ")
+	row.Binding.Text = table.concat(InputService:GetActionInputs(row.Name), ", ")
 	row.Binding.Class = "gm-binding"
 end
 
@@ -294,7 +294,7 @@ local function setOpen(open: boolean)
 	if open then
 		pause.Status.Text = ""
 		-- Save and Load need GameSaves.server.lua's SaveGame.
-		local saves = ReplicatedStorage:FindFirstChild("SaveGame") ~= nil
+		local saves = SharedStorage:FindFirstChild("SaveGame") ~= nil
 		buttons.Save.Visible = on("SaveAndLoad") and saves
 		buttons.Load.Visible = on("SaveAndLoad") and saves
 	end
@@ -331,7 +331,7 @@ end
 
 for _, action in { "Save", "Load" } do
 	buttons[action].Activated:Connect(function()
-		local saveGame = ReplicatedStorage:FindFirstChild("SaveGame")
+		local saveGame = SharedStorage:FindFirstChild("SaveGame")
 		if saveGame then
 			pause.Status.Text = saveGame:InvokeServer(action)
 		end
@@ -340,7 +340,7 @@ end
 
 -- Reset character asks GameMenu.server.lua for a new character.
 buttons.Reset.Activated:Connect(function()
-	local reset = ReplicatedStorage:FindFirstChild("ResetCharacter")
+	local reset = SharedStorage:FindFirstChild("ResetCharacter")
 	if reset then
 		reset:FireServer()
 		setOpen(false)
@@ -380,7 +380,7 @@ local MOUSE_BUTTONS = {
 -- Whether `input` is one of the Menu action's keys or buttons (with the
 -- player's rebinds).
 local function isMenuInput(input): boolean
-	for _, name in UserInputService:GetActionInputs("Menu") do
+	for _, name in InputService:GetActionInputs("Menu") do
 		if input.KeyCode.Name == name then
 			return true
 		end
@@ -388,7 +388,7 @@ local function isMenuInput(input): boolean
 	return false
 end
 
-UserInputService.InputBegan:Connect(function(input, gameProcessedEvent)
+InputService.InputBegan:Connect(function(input, gameProcessedEvent)
 	if waiting then
 		local new = nil
 		if input.KeyCode == Enum.KeyCode.Escape then
@@ -402,7 +402,7 @@ UserInputService.InputBegan:Connect(function(input, gameProcessedEvent)
 			new = input.UserInputType
 		end
 		if new then
-			UserInputService:RebindAction(waiting.Name, { new })
+			InputService:RebindAction(waiting.Name, { new })
 			showBinding(waiting)
 			waiting = nil
 		end

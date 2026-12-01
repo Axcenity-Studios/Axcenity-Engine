@@ -63,6 +63,14 @@ pub enum FindingKind {
     /// An asset file that is byte-for-byte another one (roadmap R12). Its
     /// `owner` is the extra copy and its `path` the copy to keep.
     DuplicateFile,
+    /// An asset ID sidecar (`*.import.json`) whose file isn't there
+    /// (EA04-13): left behind when the file was moved or deleted outside
+    /// the editor, so its ID names nothing.
+    OrphanedSidecar,
+    /// A path whose letter case differs from the file's on disk (EA04-16):
+    /// Windows and macOS find it, Linux doesn't, so a game works where it
+    /// was made and misses the file on a Linux player or server.
+    WrongCase,
 }
 
 impl FindingKind {
@@ -75,6 +83,8 @@ impl FindingKind {
             Self::BrokenDependency => "broken-dependency",
             Self::UnusedFile => "unused-file",
             Self::DuplicateFile => "duplicate-file",
+            Self::OrphanedSidecar => "orphaned-sidecar",
+            Self::WrongCase => "wrong-case",
         }
     }
 
@@ -86,6 +96,8 @@ impl FindingKind {
             Self::BrokenDependency => "Broken dependency",
             Self::UnusedFile => "Unused file",
             Self::DuplicateFile => "Duplicate file",
+            Self::OrphanedSidecar => "Orphaned sidecar",
+            Self::WrongCase => "Wrong letter case",
         }
     }
 }
@@ -264,6 +276,7 @@ pub fn check_assets_in_level(folder: &Path, world: &World, open: Option<&str>) -
         findings: Vec::new(),
         models: HashMap::new(),
         sourced: HashSet::new(),
+        listings: HashMap::new(),
     };
     scan.world(world, None);
     scan.levels(open);
@@ -274,6 +287,7 @@ pub fn check_assets_in_level(folder: &Path, world: &World, open: Option<&str>) -
     scan.unreferenced_models();
     scan.unused_object_files();
     scan.duplicates();
+    scan.orphaned_sidecars();
     scan.findings.sort();
     scan.findings.dedup();
     Report {
@@ -289,9 +303,33 @@ struct Scan {
     models: HashMap<String, Result<Vec<String>, String>>,
     /// Every file a script inside an object names in its `SourceFile`.
     sourced: HashSet<String>,
+    /// The names in each folder [`Scan::spelled_on_disk`] looked in.
+    listings: HashMap<PathBuf, Vec<String>>,
 }
 
 impl Scan {
+    /// Each asset ID sidecar under `assets/` whose file is gone (EA04-13).
+    /// A file moved without its sidecar takes it back on the next cook
+    /// pass when its bytes are the same as when it was last seen; one that
+    /// changed, or two alike, leave it here.
+    fn orphaned_sidecars(&mut self) {
+        for sidecar in files_under(&self.folder, "assets") {
+            if !axcenity_assets::is_import_file(&sidecar) {
+                continue;
+            }
+            let file = &sidecar[..sidecar.len() - axcenity_assets::IMPORT_SUFFIX.len()];
+            if self.folder.join(file).exists() {
+                continue;
+            }
+            let message = format!(
+                "the asset ID sidecar of `{file}`, which isn't there, so its ID names nothing. \
+                 If the file was moved without it, move it beside the file (as \
+                 `<file>.import.json`) to keep references by ID; otherwise delete it."
+            );
+            self.push_file(FindingKind::OrphanedSidecar, sidecar, message);
+        }
+    }
+
     /// Each extra copy of a file that's the same as another (R12).
     fn duplicates(&mut self) {
         for set in crate::duplicates::find_duplicates(&self.folder) {
@@ -679,6 +717,10 @@ impl Scan {
         if path.is_empty() {
             return;
         }
+        // A path found from a branding name or an asset ID is the file's
+        // own spelling; only one written in the reference can be off.
+        let written = !path.starts_with(axcenity_assets::BRANDING_SCHEME)
+            && !axcenity_assets::is_asset_reference(path);
         // A branding picture is checked as the file the manifest names.
         let branded;
         let path = if path.starts_with(axcenity_assets::BRANDING_SCHEME) {
@@ -757,6 +799,20 @@ impl Scan {
                 owner.to_owned(),
                 path.to_owned(),
                 format!("`{property}` must name {}, not `{file}`", kind.expected()),
+                site,
+                Some(kind),
+            );
+            return;
+        }
+        if written && let Some(spelled) = self.spelled_on_disk(&relative) {
+            self.push(
+                FindingKind::WrongCase,
+                owner.to_owned(),
+                path.to_owned(),
+                format!(
+                    "`{property}` names `{file}`, but the file is `{spelled}`: Windows and \
+                     macOS find it, Linux doesn't"
+                ),
                 site,
                 Some(kind),
             );
@@ -1044,6 +1100,46 @@ impl Scan {
             site,
             wants,
         });
+    }
+
+    /// The file's own spelling of `relative`, as a project path, when it
+    /// differs from `relative` only in letter case (EA04-16). Each name is
+    /// looked up in its folder's listing, so the answer is the same on
+    /// every system: a case-blind one finds the file either way, and Linux
+    /// doesn't find it at all. `None` when it's spelled exactly, or no
+    /// single file matches.
+    fn spelled_on_disk(&mut self, relative: &Path) -> Option<String> {
+        let mut folder = self.folder.clone();
+        let mut spelled = Vec::new();
+        let mut differs = false;
+        for part in relative.components() {
+            let name = part.as_os_str().to_str()?;
+            let names = self.listings.entry(folder.clone()).or_insert_with(|| {
+                fs::read_dir(&folder)
+                    .map(|entries| {
+                        entries
+                            .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
+                            .collect()
+                    })
+                    .unwrap_or_default()
+            });
+            let found = if names.iter().any(|known| known == name) {
+                name.to_owned()
+            } else {
+                let lower = name.to_lowercase();
+                let mut like = names.iter().filter(|known| known.to_lowercase() == lower);
+                match (like.next(), like.next()) {
+                    (Some(only), None) => {
+                        differs = true;
+                        only.clone()
+                    }
+                    _ => return None,
+                }
+            };
+            folder.push(&found);
+            spelled.push(found);
+        }
+        differs.then(|| spelled.join("/"))
     }
 
     /// A file that fails on its own: it's the owner, the path and the site.

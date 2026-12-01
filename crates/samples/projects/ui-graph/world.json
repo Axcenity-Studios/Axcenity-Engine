@@ -3,7 +3,7 @@
   "workspace": {
     "children": [
       {
-        "class": "ScreenGui",
+        "class": "Screen",
         "name": "Menu",
         "properties": {
           "ScaleMode": "Scale",
@@ -20,7 +20,7 @@
             },
             "children": [
               {
-                "class": "Frame",
+                "class": "Panel",
                 "name": "Home",
                 "properties": {
                   "Id": "home",
@@ -28,7 +28,7 @@
                 },
                 "children": [
                   {
-                    "class": "TextLabel",
+                    "class": "Label",
                     "name": "Title",
                     "properties": {
                       "Text": "Hello UI Graph",
@@ -38,7 +38,7 @@
                     }
                   },
                   {
-                    "class": "TextButton",
+                    "class": "Button",
                     "name": "SettingsButton",
                     "properties": {
                       "Id": "settings-button",
@@ -50,7 +50,7 @@
                 ]
               },
               {
-                "class": "Frame",
+                "class": "Panel",
                 "name": "Settings",
                 "properties": {
                   "Id": "settings",
@@ -58,7 +58,7 @@
                 },
                 "children": [
                   {
-                    "class": "TextLabel",
+                    "class": "Label",
                     "name": "Title",
                     "properties": {
                       "Text": "Settings",
@@ -68,7 +68,7 @@
                     }
                   },
                   {
-                    "class": "TextButton",
+                    "class": "Button",
                     "name": "Back",
                     "properties": {
                       "Id": "back",

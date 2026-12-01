@@ -33,6 +33,8 @@
 //!   off, every hit on its cards counts (its slot has no holes), which
 //!   ends a shadow ray at the first leaf it meets.
 
+use std::sync::Arc;
+
 use glam::{Mat4, Vec3};
 use rustc_hash::{FxHashMap, FxHashSet};
 
@@ -50,6 +52,7 @@ use super::ray_sway::{
     Swaying, bending, bent_every_frame, bundle_cell,
 };
 use super::scene::gpu_mesh_in;
+use super::texture_jobs::TextureJobs;
 use super::{Draw, GpuMesh, MeshKey, ScenePipeline, StandInKey};
 use crate::draw_list::{DrawItem, Material};
 
@@ -262,8 +265,9 @@ pub struct RayTracingStats {
     pub meshes_compacted: u32,
     /// Meshes whose BLAS was built this frame (new, or a new version).
     pub meshes_built: u32,
-    /// Whether the TLAS was rebuilt this frame for a change in what rays
-    /// find (an item moved, came or went, a mesh or group was built).
+    /// Whether what rays find changed this frame: the TLAS was rebuilt for
+    /// an item that moved, came or went, or a mesh or group built, or a
+    /// texture's cut-out alpha or average color came in.
     pub rebuilt: bool,
     /// Meshes and groups whose BLAS was swapped for its compacted copy
     /// this frame.
@@ -306,6 +310,10 @@ pub struct RayTracingStats {
     /// (`ray_still_cache.rs`): none of their items worked out again.
     pub groups_reused: u32,
     pub grouped_reused: u32,
+    /// Textures whose cut-out alpha or average color is being worked out
+    /// away from the frame (`texture_jobs.rs`); their items are traced
+    /// solid, or mid grey to ray traced GI, meanwhile.
+    pub textures_waiting: u32,
 }
 
 struct MeshBlas {
@@ -599,7 +607,7 @@ pub(super) struct RayScene {
     pub(super) stats: RayTracingStats,
     /// Whether this frame's TLAS changed for more than swaying items bent
     /// again (an item came, went or moved, a mesh or group was built, a
-    /// character posed): with [`BentMeshes::settling`], what the Path
+    /// character posed, a texture's cut-out alpha or color came in): with [`BentMeshes::settling`], what the Path
     /// Traced view starts again for (`changed_for_paths`).
     changed_besides_bending: bool,
 }
@@ -682,6 +690,7 @@ impl RayScene {
     /// with the wind held (the view holds it) adds up its paths. Before
     /// 2026-12-01 any bent copy started the sums again, every frame in a
     /// forest, and its reference stayed a single path of speckles.
+    #[cfg(feature = "debug-views")]
     pub(super) fn changed_for_paths(&self) -> bool {
         self.changed_besides_bending || self.bent.as_ref().is_some_and(BentMeshes::settling)
     }
@@ -714,13 +723,22 @@ impl RayScene {
     /// distance from `camera`; `mesh` finds an uploaded mesh. With
     /// `surfaces`, each slot's [`SurfaceRaw`] is kept up to date too.
     /// `clock` is the frame's time and wind (`Frame::clock`), which bends
-    /// swaying items. With `steps`, each [`RayStep`] is built on its own
-    /// and stamped (`AXCENITY_RAY_STEP_TIMES`).
+    /// swaying items. `in_background` works out what's read of a new
+    /// texture away from the frame (`texture_jobs.rs`). With `steps`, each
+    /// [`RayStep`] is built on its own and stamped
+    /// (`AXCENITY_RAY_STEP_TIMES`).
     pub(super) fn prepare<'a>(
         &mut self,
         (device, queue): (&wgpu::Device, &wgpu::Queue),
         encoder: &mut wgpu::CommandEncoder,
-        (frame, (camera, sight), reach, surfaces, clock): (u64, (Vec3, Sight), f32, bool, [f32; 4]),
+        (frame, (camera, sight), reach, surfaces, clock, in_background): (
+            u64,
+            (Vec3, Sight),
+            f32,
+            bool,
+            [f32; 4],
+            bool,
+        ),
         (draws, clusters, posing): (&'a [Draw<'a>], &[&Cluster], &Posing),
         mesh: impl Fn(MeshKey) -> Option<&'a GpuMesh> + Sync,
         steps: Option<&GpuTimer>,
@@ -728,6 +746,14 @@ impl RayScene {
         let mut laps = CpuLaps::start(self.times_cpu_steps);
         if !surfaces {
             self.surfaces = None;
+        }
+        // What was worked out of new textures away from the frame since the
+        // last (`texture_jobs.rs`).
+        self.cut_outs.in_background = in_background;
+        let mut arrived = self.cut_outs.take_shrunk(device, queue);
+        if let Some(table) = &mut self.surfaces {
+            table.texture_colors.in_background = in_background;
+            arrived += table.texture_colors.take_done();
         }
         self.groups.begin();
         // The groups nothing about has changed are taken whole, and their
@@ -875,17 +901,44 @@ impl RayScene {
         // (`Cluster::skinned`), so its item needn't be read to find out.
         let mut wanted_posable = Vec::with_capacity(count);
         let mut wanted_surfaces: Vec<SurfaceRaw> = Vec::new();
+        // The draws waiting for something worked out of their texture away
+        // from the frame, which the cache mustn't keep as they are now; and
+        // the clusters with one, asked item by item for the rest of the
+        // frame.
+        let mut waiting_for_texture: Vec<u32> = Vec::new();
+        let mut clusters_waiting: FxHashSet<u32> = FxHashSet::default();
         for one in items_wanted.into_iter().flatten() {
             let Some(one) = one else {
                 continue;
             };
             wanted_draws.push(one.index);
             if surfaces {
-                let table = self.surfaces.get_or_insert_with(|| Surfaces::new(device));
+                let table = self.surfaces.get_or_insert_with(|| {
+                    let mut table = Surfaces::new(device);
+                    table.texture_colors.in_background = in_background;
+                    table
+                });
                 let draw = one.draw;
-                wanted_surfaces.push(match clusters.get(draw.cluster as usize) {
-                    Some(cluster) => cluster.surfaces(&mut table.texture_colors)[draw.at as usize],
-                    None => surface_of(&draw.item.material, &mut table.texture_colors),
+                let kept = clusters
+                    .get(draw.cluster as usize)
+                    .filter(|_| !clusters_waiting.contains(&draw.cluster))
+                    .and_then(|cluster| {
+                        let surfaces = cluster.surfaces(&mut table.texture_colors);
+                        if surfaces.is_none() {
+                            clusters_waiting.insert(draw.cluster);
+                        }
+                        Some(surfaces?[draw.at as usize])
+                    });
+                wanted_surfaces.push(match kept {
+                    Some(surface) => surface,
+                    None => {
+                        let (surface, waits) =
+                            surface_of(&draw.item.material, &mut table.texture_colors);
+                        if waits {
+                            waiting_for_texture.push(one.index);
+                        }
+                        surface
+                    }
                 });
             }
             wanted.push(one.wanted);
@@ -956,11 +1009,12 @@ impl RayScene {
             }
         }
         // The draws traced but waiting for their BLAS, for the cache.
-        let unready: FxHashSet<u32> = ready
+        let mut unready: FxHashSet<u32> = ready
             .iter()
             .zip(&wanted_draws)
             .filter(|(ready, _)| !**ready)
             .map(|(_, &index)| index)
+            .chain(waiting_for_texture)
             .collect();
         // Meshes and groups built in earlier frames are compacted, and
         // their TLAS instances pointed at the compacted copies.
@@ -1073,9 +1127,12 @@ impl RayScene {
                     transform: rows_3x4(transform),
                 });
                 cut_outs.push(if wanted_holes[index] {
-                    cut_out_table
-                        .slot((device, queue), wanted_items[index], mesh, gpu.version)
-                        .casting(wanted_shadows[index])
+                    let (raw, waits) =
+                        cut_out_table.slot((device, queue), wanted_items[index], mesh, gpu.version);
+                    if waits {
+                        unready.insert(wanted_draws[index]);
+                    }
+                    raw.casting(wanted_shadows[index])
                 } else if cut_out {
                     // Past `HOLES_REACH`: every hit on its cards counts,
                     // and its shadow still thins out ray by ray.
@@ -1310,7 +1367,7 @@ impl RayScene {
             .map(|(_, range, _)| range.len() as u32)
             .sum();
         let built = self.blases.values().filter(|entry| entry.built);
-        self.changed_besides_bending = changed_besides_bending;
+        self.changed_besides_bending = changed_besides_bending || arrived > 0;
         self.stats = RayTracingStats {
             instances: count,
             tlas_instances: self.instances.len() as u32,
@@ -1325,7 +1382,7 @@ impl RayScene {
                 .filter(|entry| entry.built && entry.compaction == Compaction::Done)
                 .count() as u32,
             meshes_built: to_build.len() as u32,
-            rebuilt: scene_changed,
+            rebuilt: scene_changed || arrived > 0,
             compacted_now: compacted.len() as u32 + groups_compacted,
             path_traced_paths: 0,
             bent: self.bent.as_ref().map_or(0, BentMeshes::bent_count),
@@ -1342,6 +1399,12 @@ impl RayScene {
             groups_compacted,
             groups_reused: self.still.reused.0,
             grouped_reused: self.still.reused.1,
+            textures_waiting: (self.cut_outs.shrinking()
+                + self
+                    .surfaces
+                    .as_ref()
+                    .map_or(0, |table| table.texture_colors.waiting()))
+                as u32,
         };
         laps.lap(RayCpuStep::After);
         self.cpu_steps = laps.0.map(|(_, times)| times);
@@ -1649,12 +1712,19 @@ impl ScenePipeline {
 /// to `parked` while some frame still `may` trace (its meshes' BLASes are
 /// what a first frame spends seconds building), and freed with `parked`
 /// otherwise; the next frame that traces takes it back. With `surfaces`
-/// (ray traced GI), each slot's [`SurfaceRaw`] is kept too. Returns
+/// (ray traced GI), each slot's [`SurfaceRaw`] is kept too. `in_background`
+/// (a renderer whose frames are shown) works out what's read of new
+/// textures away from the frame (`texture_jobs.rs`). Returns
 /// whether it recorded anything (for the GPU timer's Acceleration
 /// structures pass). Takes the pipeline's fields, not the pipeline, so the
 /// frame's other borrows of it can stay.
 pub(super) fn prepare_scene(
-    (scene, parked, may): (&mut Option<Box<RayScene>>, &mut Option<Box<RayScene>>, bool),
+    (scene, parked, may, in_background): (
+        &mut Option<Box<RayScene>>,
+        &mut Option<Box<RayScene>>,
+        bool,
+        bool,
+    ),
     pipeline: (
         (&wgpu::Device, &wgpu::Queue),
         &super::Meshes,
@@ -1691,7 +1761,7 @@ pub(super) fn prepare_scene(
     scene.prepare(
         (device, queue),
         encoder,
-        (frame, camera, reach, surfaces, clock),
+        (frame, camera, reach, surfaces, clock, in_background),
         draws,
         |key| gpu_mesh_in(meshes, custom_meshes, key),
         steps,
@@ -1706,7 +1776,7 @@ impl Surfaces {
             buffer: surface_buffer(device, capacity),
             capacity,
             written: Vec::new(),
-            texture_colors: FxHashMap::default(),
+            texture_colors: TextureAverages::default(),
         }
     }
 
@@ -1741,14 +1811,20 @@ fn surface_buffer(device: &wgpu::Device, slots: usize) -> wgpu::Buffer {
 
 /// What a ray hitting an item of `material` finds: its color (times its
 /// base color texture's average, worked out once a texture into
-/// `texture_colors`) and its glow, in linear light.
-pub(super) fn surface_of(material: &Material, texture_colors: &mut TextureAverages) -> SurfaceRaw {
+/// `texture_colors`) and its glow, in linear light. With it, whether a
+/// texture's average is still being worked out away from the frame (mid
+/// grey meanwhile).
+pub(super) fn surface_of(
+    material: &Material,
+    texture_colors: &mut TextureAverages,
+) -> (SurfaceRaw, bool) {
     let mut color = super::lighting::linear_color(material.base_color);
+    let mut waits = false;
     if let Some(texture) = &material.base_color_texture {
-        color *= texture_color(texture.as_ref(), texture_colors);
+        color *= texture_color(texture, texture_colors, &mut waits);
     }
     if let Some(terrain) = &material.terrain {
-        color = terrain_color(terrain, texture_colors).unwrap_or(color);
+        color = terrain_color(terrain, texture_colors, &mut waits).unwrap_or(color);
     }
     let glow = super::lighting::linear_color(material.emissive);
     let cut_out = if material.alpha_cutoff > 0.0 {
@@ -1762,25 +1838,91 @@ pub(super) fn surface_of(material: &Material, texture_colors: &mut TextureAverag
         crate::Shading::Standard => material.translucency.clamp(0.0, 1.0),
         _ => 0.0,
     };
-    [
+    let raw = [
         color.extend(cut_out).to_array(),
         glow.extend(through).to_array(),
-    ]
+    ];
+    (raw, waits)
 }
 
-/// Each texture's averages by its key: a color texture's average color
-/// (linear, `average_color`) or a terrain weights texture's average of each
-/// channel (`average_channels`).
-pub(super) type TextureAverages = FxHashMap<u64, [f32; 4]>;
+/// Each texture's averages by its key: a base color texture's average
+/// color (linear, `average_color`), worked out the first time a texture is
+/// met in the frame or away from it ([`TextureAverages::in_background`]),
+/// or a terrain weights texture's average of each channel
+/// (`average_channels`, always in the frame: its pixels are at hand).
+pub(super) struct TextureAverages {
+    known: FxHashMap<u64, [f32; 4]>,
+    colors: TextureJobs<[f32; 4]>,
+    /// Whether new base color textures are worked out away from the frame
+    /// (a renderer whose frames are shown), not in it.
+    pub(super) in_background: bool,
+}
 
-/// A base color texture's average color, worked out once.
-fn texture_color(texture: &dyn crate::TextureSource, averages: &mut TextureAverages) -> Vec3 {
-    let average = averages.entry(texture.key()).or_insert_with(|| {
-        Vec3::from(average_color(texture.rgba()))
-            .extend(1.0)
-            .to_array()
-    });
-    Vec3::from_slice(&average[..3])
+impl Default for TextureAverages {
+    fn default() -> Self {
+        Self {
+            known: FxHashMap::default(),
+            colors: TextureJobs::new("ray traced surfaces: texture colors", |texture| {
+                Vec3::from(average_color(texture.rgba()))
+                    .extend(1.0)
+                    .to_array()
+            }),
+            in_background: false,
+        }
+    }
+}
+
+impl TextureAverages {
+    /// `texture`'s average color, or `None` while it's worked out away
+    /// from the frame.
+    pub(super) fn color(&mut self, texture: &Arc<dyn crate::TextureSource>) -> Option<Vec3> {
+        let key = texture.key();
+        if let Some(average) = self.known.get(&key) {
+            return Some(Vec3::from_slice(&average[..3]));
+        }
+        if self.in_background || self.colors.waits_for(key) {
+            self.colors.start(texture);
+            return None;
+        }
+        let average = Vec3::from(average_color(texture.rgba()));
+        self.known.insert(key, average.extend(1.0).to_array());
+        Some(average)
+    }
+
+    /// A terrain weights texture's average of each channel, worked out once.
+    fn channels(&mut self, weights: &dyn crate::TextureSource) -> [f32; 4] {
+        *self
+            .known
+            .entry(weights.key())
+            .or_insert_with(|| average_channels(weights.rgba()))
+    }
+
+    /// Takes in the colors worked out away from the frame since the last.
+    /// Returns how many.
+    pub(super) fn take_done(&mut self) -> usize {
+        let done = self.colors.done();
+        let count = done.len();
+        self.known.extend(done);
+        count
+    }
+
+    /// How many textures' colors are being worked out away from the frame.
+    pub(super) fn waiting(&self) -> usize {
+        self.colors.waiting()
+    }
+}
+
+/// A base color texture's average color, worked out once; mid grey (and
+/// `waits` set) while it's worked out away from the frame.
+fn texture_color(
+    texture: &Arc<dyn crate::TextureSource>,
+    averages: &mut TextureAverages,
+    waits: &mut bool,
+) -> Vec3 {
+    averages.color(texture).unwrap_or_else(|| {
+        *waits = true;
+        Vec3::splat(0.5)
+    })
 }
 
 /// The ground's color a ray finds on a terrain chunk: each layer's (its
@@ -1789,12 +1931,15 @@ fn texture_color(texture: &dyn crate::TextureSource, averages: &mut TextureAvera
 /// material's default color): a forest floor's bounced light, and the
 /// ground in the Path Traced view, were grey whatever its layers. `None`
 /// if no layer has any weight.
-fn terrain_color(terrain: &crate::TerrainSurface, averages: &mut TextureAverages) -> Option<Vec3> {
-    let [first, second] = terrain.weights.each_ref().map(|weights| {
-        *averages
-            .entry(weights.key())
-            .or_insert_with(|| average_channels(weights.rgba()))
-    });
+fn terrain_color(
+    terrain: &crate::TerrainSurface,
+    averages: &mut TextureAverages,
+    waits: &mut bool,
+) -> Option<Vec3> {
+    let [first, second] = terrain
+        .weights
+        .each_ref()
+        .map(|weights| averages.channels(weights.as_ref()));
     let shares = first.into_iter().chain(second);
     let mut sum = Vec3::ZERO;
     let mut total = 0.0;
@@ -1804,7 +1949,7 @@ fn terrain_color(terrain: &crate::TerrainSurface, averages: &mut TextureAverages
         }
         let mut color = super::lighting::linear_color(layer.color);
         if let Some(texture) = &layer.base_color_texture {
-            color *= texture_color(texture.as_ref(), averages);
+            color *= texture_color(texture, averages, waits);
         }
         sum += color * share;
         total += share;

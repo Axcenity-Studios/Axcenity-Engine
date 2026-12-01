@@ -5,19 +5,19 @@
 -- BestLap, Medal, NextGate) are what the HUD shows.
 local DataService = game:GetService("DataService")
 local Players = game:GetService("Players")
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local SharedStorage = game:GetService("SharedStorage")
 local RunService = game:GetService("RunService")
 local SaveService = game:GetService("SaveService")
 
-local car = workspace.Car
+local car = world.Car
 local chassis = car.Chassis
 local seat = car.DriverSeat
 local prompt = seat.DrivePrompt
 local medals = DataService:GetTable("medals")
 
 local gates = {}
-for index = 1, #workspace.Gates:GetChildren() do
-	gates[index] = workspace.Gates["Gate" .. index].Sensor
+for index = 1, #world.Gates:GetChildren() do
+	gates[index] = world.Gates["Gate" .. index].Sensor
 end
 
 -- The seat is Disabled, so walking into it doesn't sit you down: the
@@ -51,7 +51,7 @@ local function showBest()
 	car:SetAttribute("BestLap", SaveService:GetPlayerData("BestLap") or 0)
 end
 showBest()
-ReplicatedStorage:WaitForChild("GameLoaded").Event:Connect(showBest)
+SharedStorage:WaitForChild("GameLoaded").Event:Connect(showBest)
 
 local clock = 0 -- game time, from each frame's length
 local started = nil -- when the lap began, or nil before the first start line
@@ -89,7 +89,7 @@ local function within(part, point)
 		and math.abs(offset.Z) <= part.Size.Z / 2
 end
 
-RunService.Heartbeat:Connect(function(deltaTime)
+RunService.Update:Connect(function(deltaTime)
 	clock += deltaTime
 	for index, gate in gates do
 		local now = within(gate, chassis.Position)

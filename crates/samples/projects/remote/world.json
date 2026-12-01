@@ -26,7 +26,7 @@
   },
   "replicated_storage": {
     "children": [
-      { "class": "RemoteEvent", "name": "MoveRequest" }
+      { "class": "NetworkEvent", "name": "MoveRequest" }
     ]
   },
   "players": {

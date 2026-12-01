@@ -348,6 +348,16 @@ struct Started {
     source: String,
 }
 
+/// Whether `script` may run: its `Enabled` isn't false. A ModuleScript,
+/// which has none, always may.
+pub(crate) fn script_enabled(world: &World, script: InstanceId) -> bool {
+    world
+        .get(script)
+        .and_then(|instance| instance.property("Enabled"))
+        .and_then(Value::as_bool)
+        != Some(false)
+}
+
 impl ScriptRuntime {
     /// A runtime whose two sides talk through the in-memory [`Loopback`].
     pub fn new() -> Self {
@@ -518,6 +528,15 @@ impl ScriptRuntime {
         self.levels.0.borrow_mut().follow(current, added, loaded);
     }
 
+    /// Kicks `player` with `reason`, as `player:Kick(reason)` in a Script
+    /// does (the dedicated server's console `kick`, EA07-12): hosts take it
+    /// with [`take_kicks`](Self::take_kicks).
+    pub fn kick(&mut self, player: InstanceId, reason: &str) {
+        if let Some(mut kicks) = self.server.lua.app_data_mut::<players::Kicks>() {
+            kicks.0.push((player, reason.to_owned()));
+        }
+    }
+
     /// `Player:Kick` calls since the last call (Phase 67), each Player with
     /// the reason: hosts close a remote player's connection with it, and
     /// end the game for the player on this device.
@@ -616,9 +635,11 @@ impl ScriptRuntime {
             self.client.add_module(script, path, source);
             return;
         }
+        // A script inside an object waits until it's where its kind runs,
+        // and any script waits while it's disabled (`Enabled` false).
         let waits = world.get(script).is_some_and(|instance| {
             instance.source_file().is_some() && !world.runs_scripts_at(script)
-        });
+        }) || !script_enabled(world, script);
         if waits {
             // New code (a reload) replaces what it waited with.
             self.started.retain(|started| started.script != script);
