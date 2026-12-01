@@ -778,7 +778,7 @@ pub(super) fn sought_setting(ctx: &egui::Context) -> Option<&'static str> {
 
 /// If search asked for the row `name` (drawn as `row`), scrolls to it once
 /// and outlines it in the accent, fading.
-pub(super) fn found(ui: &egui::Ui, row: &egui::Response, name: &str) {
+pub(in crate::app) fn found(ui: &egui::Ui, row: &egui::Response, name: &str) {
     let Some(mut finding) = ui.data(|data| data.get_temp::<Finding>(finding_id())) else {
         return;
     };
