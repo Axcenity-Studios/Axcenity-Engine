@@ -634,7 +634,15 @@ impl EditorApp {
             levels,
             self.play_settings,
         ) {
-            Ok(session) => {
+            Ok(mut session) => {
+                // The game's Shield policy, as the dedicated server and a
+                // player hosting load it (ADR-0057).
+                match axcenity_net::shield::Policy::load(&project.folder) {
+                    Ok(policy) => session.set_shield_policy(policy),
+                    Err(err) => self
+                        .output
+                        .error(format!("{err}; Play uses Shield's Standard profile")),
+                }
                 self.play = Some(session);
                 self.viewport.clear_particles();
                 self.viewport.clear_ui();

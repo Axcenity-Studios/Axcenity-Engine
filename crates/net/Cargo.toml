@@ -12,6 +12,7 @@ axcenity-character.workspace = true
 axcenity-core.workspace = true
 axcenity-physics.workspace = true
 axcenity-script.workspace = true
+axcenity-shield.workspace = true
 log.workspace = true
 postcard.workspace = true
 renet.workspace = true

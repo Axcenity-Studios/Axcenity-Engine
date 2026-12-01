@@ -13,6 +13,7 @@
 //!   *.css           project stylesheets, also found in subfolders
 //!   strings.json    the string table: UI text in each language (optional)
 //!   input.json      the input map: actions and their bindings (optional)
+//!   shield.json     the game's Axcenity Shield security policy (optional)
 //!   collision-groups.json  the collision groups (optional)
 //!   levels/         `<name>.world.json`: the levels other than the start
 //!                   level, `world.json` (optional; see `levels.rs`)
@@ -196,6 +197,10 @@ pub use world_presets::{
 };
 
 pub const MANIFEST_FILE: &str = "axcenity.json";
+/// The game's Axcenity Shield policy (ADR-0057; `axcenity_shield::POLICY_FILE`),
+/// packed with the game so the dedicated server and a player hosting read
+/// it. Hosts read it themselves (`Policy::load`).
+pub const SHIELD_FILE: &str = "shield.json";
 pub const WORLD_FILE: &str = "world.json";
 /// Where the editor keeps a world file it never loaded (it was damaged, or
 /// changed outside the editor while the world had unsaved changes) before

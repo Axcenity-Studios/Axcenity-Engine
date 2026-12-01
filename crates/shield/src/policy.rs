@@ -1,0 +1,633 @@
+//! A game's security policy: a profile, and the developer's changes to it,
+//! from `shield.json` at the project's root (packed with the game, so the
+//! dedicated server and a player hosting read the same file). Numbers in
+//! it aren't secrets: a cheat can't do more for knowing them.
+//!
+//! ```json
+//! {
+//!   "format_version": 1,
+//!   "profile": "Standard",
+//!   "revision": 3,
+//!   "network": { "budgets": { "chat": { "per_second": 4, "burst": 12 } } },
+//!   "enforcement": { "kick_after_flags": 5, "flag_window_seconds": 60 },
+//!   "evidence": { "keep_events": 1000, "retention_days": 14 },
+//!   "rules": { "game.dash": { "enabled": false } }
+//! }
+//! ```
+//!
+//! Every field but `format_version` may be left out (the profile's value
+//! stays). A misspelt field, an unknown profile or a value out of range is
+//! an error, never a silent default: a typo shouldn't quietly weaken a game.
+
+use std::collections::BTreeMap;
+use std::fmt;
+use std::path::Path;
+
+use serde::{Deserialize, Serialize};
+
+use crate::event::check_rule_name;
+
+/// The policy file at a project's root.
+pub const POLICY_FILE: &str = "shield.json";
+/// The newest `format_version` this engine reads.
+pub const FORMAT_VERSION: u32 = 1;
+/// The most events a Shield keeps in memory.
+pub const MOST_KEPT_EVENTS: usize = 1_000_000;
+/// The longest a policy may ask events to be kept, in days.
+pub const MOST_RETENTION_DAYS: u32 = 3650;
+/// The largest budget number: far beyond any link.
+const MOST_BUDGET: f64 = 1e12;
+
+/// A starting point for a policy. A developer's own settings always win
+/// over the profile's.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Profile {
+    /// Budgets and protocol checks only: nothing kicks.
+    Basic,
+    /// What the engine did before Shield.
+    #[default]
+    Standard,
+    /// Standard, and unsecured joins refused (from Phase 3).
+    Enhanced,
+    /// Enhanced, and unverified players refused and server-moved
+    /// characters required (from Phase 3).
+    Strict,
+    /// Standard's numbers, changed by the developer.
+    Custom,
+}
+
+impl Profile {
+    pub const ALL: [Profile; 5] = [
+        Profile::Basic,
+        Profile::Standard,
+        Profile::Enhanced,
+        Profile::Strict,
+        Profile::Custom,
+    ];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Profile::Basic => "Basic",
+            Profile::Standard => "Standard",
+            Profile::Enhanced => "Enhanced",
+            Profile::Strict => "Strict",
+            Profile::Custom => "Custom",
+        }
+    }
+
+    pub fn from_name(name: &str) -> Option<Profile> {
+        Profile::ALL
+            .into_iter()
+            .find(|profile| profile.name() == name)
+    }
+}
+
+impl fmt::Display for Profile {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.name())
+    }
+}
+
+/// What a player's device sends, each with a budget (multiplayer
+/// readiness MP3; `net::limits` keeps the buckets).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Traffic {
+    /// Every byte, on both channels.
+    Bytes,
+    /// NetworkEvent and NetworkFunction messages, and Ability activations.
+    Remote,
+    /// Chat messages.
+    Chat,
+    /// Game Console command lines.
+    Console,
+    /// `StreamAround` requests.
+    Stream,
+    /// Packets on the unreliable channel: motion of its character and the
+    /// parts it owns.
+    Datagram,
+}
+
+impl Traffic {
+    pub const ALL: [Traffic; 6] = [
+        Traffic::Bytes,
+        Traffic::Remote,
+        Traffic::Chat,
+        Traffic::Console,
+        Traffic::Stream,
+        Traffic::Datagram,
+    ];
+
+    /// Why the player is flagged when it's over: what a script's
+    /// `PlayerFlagged` handler gets.
+    pub fn reason(self) -> &'static str {
+        match self {
+            Traffic::Bytes => "sent more data than a game client does",
+            Traffic::Remote => "fired remote events faster than a game client does",
+            Traffic::Chat => "sent chat messages too fast",
+            Traffic::Console => "sent console commands too fast",
+            Traffic::Stream => "asked for parts of the world too fast",
+            Traffic::Datagram => "sent motion faster than a game client does",
+        }
+    }
+
+    /// Its name in `shield.json` and in rule names (`net.rate.chat`).
+    pub fn key(self) -> &'static str {
+        match self {
+            Traffic::Bytes => "bytes",
+            Traffic::Remote => "remote",
+            Traffic::Chat => "chat",
+            Traffic::Console => "console",
+            Traffic::Stream => "stream",
+            Traffic::Datagram => "datagram",
+        }
+    }
+}
+
+/// How much of one kind a player may send: a token bucket that holds up
+/// to `burst` and refills at `per_second`.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Budget {
+    pub per_second: f64,
+    pub burst: f64,
+}
+
+impl Budget {
+    pub const fn new(per_second: f64, burst: f64) -> Budget {
+        Budget { per_second, burst }
+    }
+}
+
+/// Each kind of traffic's budget.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct NetworkPolicy {
+    pub bytes: Budget,
+    pub remote: Budget,
+    pub chat: Budget,
+    pub console: Budget,
+    pub stream: Budget,
+    pub datagram: Budget,
+}
+
+impl NetworkPolicy {
+    /// MP3a's budgets, with what a game client sends for comparison.
+    pub const STANDARD: NetworkPolicy = NetworkPolicy {
+        // A walking player sends about 13 KB/s (MP1's bots); remote calls
+        // with tables of data can add a lot more for a moment.
+        bytes: Budget::new(256.0 * 1024.0, 1024.0 * 1024.0),
+        // A game that fires on every frame and every input stays well under.
+        remote: Budget::new(240.0, 600.0),
+        // Typed by a person.
+        chat: Budget::new(2.0, 8.0),
+        console: Budget::new(5.0, 20.0),
+        // One per teleport or camera jump in a streaming game.
+        stream: Budget::new(10.0, 30.0),
+        // One own-character packet and one owned-parts packet a frame.
+        datagram: Budget::new(180.0, 360.0),
+    };
+
+    pub fn budget(&self, kind: Traffic) -> Budget {
+        match kind {
+            Traffic::Bytes => self.bytes,
+            Traffic::Remote => self.remote,
+            Traffic::Chat => self.chat,
+            Traffic::Console => self.console,
+            Traffic::Stream => self.stream,
+            Traffic::Datagram => self.datagram,
+        }
+    }
+
+    fn budget_mut(&mut self, kind: Traffic) -> &mut Budget {
+        match kind {
+            Traffic::Bytes => &mut self.bytes,
+            Traffic::Remote => &mut self.remote,
+            Traffic::Chat => &mut self.chat,
+            Traffic::Console => &mut self.console,
+            Traffic::Stream => &mut self.stream,
+            Traffic::Datagram => &mut self.datagram,
+        }
+    }
+}
+
+impl Default for NetworkPolicy {
+    fn default() -> Self {
+        NetworkPolicy::STANDARD
+    }
+}
+
+/// When flags turn into a kick (MP3's rule until Phase 6's policies).
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct EnforcementPolicy {
+    /// A player flagged this many times within the window is kicked; 0
+    /// never kicks (scripts still hear every flag).
+    pub kick_after_flags: u32,
+    pub flag_window_seconds: f64,
+}
+
+impl Default for EnforcementPolicy {
+    fn default() -> Self {
+        EnforcementPolicy {
+            kick_after_flags: 5,
+            flag_window_seconds: 60.0,
+        }
+    }
+}
+
+/// What Shield keeps.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EvidencePolicy {
+    /// Events kept in memory, newest first.
+    pub keep_events: usize,
+    /// Days a written event is kept before it may be deleted.
+    pub retention_days: u32,
+}
+
+impl Default for EvidencePolicy {
+    fn default() -> Self {
+        EvidencePolicy {
+            keep_events: 1000,
+            retention_days: 14,
+        }
+    }
+}
+
+/// What a session must have before players may join. Enforced from
+/// Phase 3; until then [`Policy::unenforced`] lists them.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Requirements {
+    /// Refuse unsecured joins (except on a LAN, decided in Phase 3).
+    pub secure_connections: bool,
+    /// Refuse players whose identity nothing proved.
+    pub verified_identity: bool,
+    /// Require `Players.CharacterAuthority = "Server"`.
+    pub server_moved_characters: bool,
+}
+
+/// One rule's setting.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RuleSetting {
+    pub enabled: bool,
+}
+
+/// A game's security policy, checked when made.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Policy {
+    pub profile: Profile,
+    /// The developer's own number for this version of their policy,
+    /// recorded on every event (0 when they gave none).
+    pub revision: u32,
+    pub network: NetworkPolicy,
+    pub enforcement: EnforcementPolicy,
+    pub evidence: EvidencePolicy,
+    pub requirements: Requirements,
+    /// Settings for rules by name; a rule not named is on.
+    pub rules: BTreeMap<String, RuleSetting>,
+}
+
+impl Default for Policy {
+    fn default() -> Self {
+        Policy::standard()
+    }
+}
+
+/// Why a policy can't be used.
+#[derive(Debug, thiserror::Error, PartialEq)]
+pub enum PolicyError {
+    #[error("couldn't read `{path}`: {message}")]
+    Read { path: String, message: String },
+    #[error("`shield.json` isn't valid at line {line}, column {column}: {message}")]
+    Json {
+        line: usize,
+        column: usize,
+        message: String,
+    },
+    #[error(
+        "`shield.json` has format_version {found}, which is newer than this engine reads ({supported}); update Axcenity"
+    )]
+    TooNew { found: u32, supported: u32 },
+    #[error(
+        "`shield.json` names the profile \"{0}\"; the profiles are Basic, Standard, Enhanced, Strict and Custom"
+    )]
+    UnknownProfile(String),
+    #[error("`shield.json`'s {field}: {message}")]
+    Invalid { field: String, message: String },
+}
+
+fn invalid(field: impl Into<String>, message: impl Into<String>) -> PolicyError {
+    PolicyError::Invalid {
+        field: field.into(),
+        message: message.into(),
+    }
+}
+
+impl Policy {
+    /// The Standard profile: what the engine did before Shield.
+    pub fn standard() -> Policy {
+        Policy::profile(Profile::Standard)
+    }
+
+    /// A profile's policy, before any change of the developer's.
+    pub fn profile(profile: Profile) -> Policy {
+        let mut policy = Policy {
+            profile,
+            revision: 0,
+            network: NetworkPolicy::STANDARD,
+            enforcement: EnforcementPolicy::default(),
+            evidence: EvidencePolicy::default(),
+            requirements: Requirements::default(),
+            rules: BTreeMap::new(),
+        };
+        match profile {
+            Profile::Standard | Profile::Custom => {}
+            Profile::Basic => policy.enforcement.kick_after_flags = 0,
+            Profile::Enhanced => policy.requirements.secure_connections = true,
+            Profile::Strict => {
+                policy.requirements = Requirements {
+                    secure_connections: true,
+                    verified_identity: true,
+                    server_moved_characters: true,
+                };
+            }
+        }
+        policy
+    }
+
+    /// The policy in `folder`'s `shield.json`, or Standard when there's
+    /// none.
+    pub fn load(folder: &Path) -> Result<Policy, PolicyError> {
+        let path = folder.join(POLICY_FILE);
+        match std::fs::read_to_string(&path) {
+            Ok(text) => Policy::parse(&text),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Policy::standard()),
+            Err(error) => Err(PolicyError::Read {
+                path: path.display().to_string(),
+                message: error.to_string(),
+            }),
+        }
+    }
+
+    /// Reads and checks a `shield.json`.
+    pub fn parse(text: &str) -> Result<Policy, PolicyError> {
+        let file: PolicyFile = serde_json::from_str(text).map_err(|error| PolicyError::Json {
+            line: error.line(),
+            column: error.column(),
+            message: error.to_string(),
+        })?;
+        file.into_policy()
+    }
+
+    /// The policy as a `shield.json` that reads back the same: every
+    /// value written out, so the file says exactly what applies.
+    pub fn to_json(&self) -> String {
+        let budgets = Traffic::ALL
+            .into_iter()
+            .map(|kind| (kind.key().to_owned(), self.network.budget(kind)))
+            .collect();
+        let file = PolicyFile {
+            format_version: FORMAT_VERSION,
+            profile: Some(self.profile.name().to_owned()),
+            revision: Some(self.revision),
+            network: Some(NetworkFile {
+                budgets: Some(budgets),
+            }),
+            enforcement: Some(EnforcementFile {
+                kick_after_flags: Some(self.enforcement.kick_after_flags),
+                flag_window_seconds: Some(self.enforcement.flag_window_seconds),
+            }),
+            evidence: Some(EvidenceFile {
+                keep_events: Some(self.evidence.keep_events),
+                retention_days: Some(self.evidence.retention_days),
+            }),
+            requirements: Some(RequirementsFile {
+                secure_connections: Some(self.requirements.secure_connections),
+                verified_identity: Some(self.requirements.verified_identity),
+                server_moved_characters: Some(self.requirements.server_moved_characters),
+            }),
+            rules: Some(self.rules.clone()),
+        };
+        let mut text = serde_json::to_string_pretty(&file).expect("a policy is plain data");
+        text.push('\n');
+        text
+    }
+
+    /// Whether rule `name` runs.
+    pub fn rule_enabled(&self, name: &str) -> bool {
+        self.rules.get(name).is_none_or(|setting| setting.enabled)
+    }
+
+    /// The requirements this policy asks for that this version of Shield
+    /// doesn't enforce yet, in words, for hosts to log: a policy never
+    /// claims more than it does.
+    pub fn unenforced(&self) -> Vec<&'static str> {
+        let mut out = Vec::new();
+        if self.requirements.secure_connections {
+            out.push("refusing unsecured joins (Shield Phase 3)");
+        }
+        if self.requirements.verified_identity {
+            out.push("refusing unverified players (Shield Phase 3)");
+        }
+        if self.requirements.server_moved_characters {
+            out.push("requiring server-moved characters (Shield Phase 3)");
+        }
+        out
+    }
+
+    /// Checks every value; [`Policy::parse`] does it for files, and a
+    /// host that builds a policy in code should too.
+    pub fn validate(&self) -> Result<(), PolicyError> {
+        for kind in Traffic::ALL {
+            let field = format!("network.budgets.{}", kind.key());
+            let budget = self.network.budget(kind);
+            if !(budget.per_second.is_finite()
+                && budget.per_second > 0.0
+                && budget.per_second <= MOST_BUDGET)
+            {
+                return Err(invalid(
+                    format!("{field}.per_second"),
+                    format!(
+                        "must be more than 0 and at most {MOST_BUDGET}, not {}",
+                        budget.per_second
+                    ),
+                ));
+            }
+            if !(budget.burst.is_finite() && budget.burst >= 1.0 && budget.burst <= MOST_BUDGET) {
+                return Err(invalid(
+                    format!("{field}.burst"),
+                    format!(
+                        "must be at least 1 and at most {MOST_BUDGET}, not {}",
+                        budget.burst
+                    ),
+                ));
+            }
+            if budget.burst < budget.per_second {
+                return Err(invalid(
+                    format!("{field}.burst"),
+                    format!(
+                        "must hold at least a second's worth ({}), not {}",
+                        budget.per_second, budget.burst
+                    ),
+                ));
+            }
+        }
+        let window = self.enforcement.flag_window_seconds;
+        if !(window.is_finite() && window > 0.0 && window <= 86_400.0) {
+            return Err(invalid(
+                "enforcement.flag_window_seconds",
+                format!("must be more than 0 and at most a day (86400), not {window}"),
+            ));
+        }
+        let keep = self.evidence.keep_events;
+        if keep == 0 || keep > MOST_KEPT_EVENTS {
+            return Err(invalid(
+                "evidence.keep_events",
+                format!("must be 1 to {MOST_KEPT_EVENTS}, not {keep}"),
+            ));
+        }
+        if self.evidence.retention_days > MOST_RETENTION_DAYS {
+            return Err(invalid(
+                "evidence.retention_days",
+                format!(
+                    "must be at most {MOST_RETENTION_DAYS}, not {}",
+                    self.evidence.retention_days
+                ),
+            ));
+        }
+        for name in self.rules.keys() {
+            check_rule_name(name).map_err(|message| invalid(format!("rules.{name}"), message))?;
+        }
+        Ok(())
+    }
+}
+
+// The file's shape: every field optional but the format, unknown fields
+// refused.
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PolicyFile {
+    format_version: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    profile: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    revision: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    network: Option<NetworkFile>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    enforcement: Option<EnforcementFile>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    evidence: Option<EvidenceFile>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    requirements: Option<RequirementsFile>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    rules: Option<BTreeMap<String, RuleSetting>>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct NetworkFile {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    budgets: Option<BTreeMap<String, Budget>>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct EnforcementFile {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    kick_after_flags: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    flag_window_seconds: Option<f64>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct EvidenceFile {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    keep_events: Option<usize>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    retention_days: Option<u32>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RequirementsFile {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    secure_connections: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    verified_identity: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    server_moved_characters: Option<bool>,
+}
+
+impl PolicyFile {
+    fn into_policy(self) -> Result<Policy, PolicyError> {
+        if self.format_version == 0 {
+            return Err(invalid("format_version", "must be 1 or more"));
+        }
+        if self.format_version > FORMAT_VERSION {
+            return Err(PolicyError::TooNew {
+                found: self.format_version,
+                supported: FORMAT_VERSION,
+            });
+        }
+        let profile = match self.profile {
+            None => Profile::Standard,
+            Some(name) => Profile::from_name(&name).ok_or(PolicyError::UnknownProfile(name))?,
+        };
+        let mut policy = Policy::profile(profile);
+        if let Some(revision) = self.revision {
+            policy.revision = revision;
+        }
+        if let Some(budgets) = self.network.and_then(|network| network.budgets) {
+            for (key, budget) in budgets {
+                let kind = Traffic::ALL
+                    .into_iter()
+                    .find(|kind| kind.key() == key)
+                    .ok_or_else(|| {
+                        let known: Vec<&str> = Traffic::ALL.iter().map(|kind| kind.key()).collect();
+                        invalid(
+                            format!("network.budgets.{key}"),
+                            format!(
+                                "isn't a kind of traffic; the kinds are {}",
+                                known.join(", ")
+                            ),
+                        )
+                    })?;
+                *policy.network.budget_mut(kind) = budget;
+            }
+        }
+        if let Some(enforcement) = self.enforcement {
+            if let Some(flags) = enforcement.kick_after_flags {
+                policy.enforcement.kick_after_flags = flags;
+            }
+            if let Some(window) = enforcement.flag_window_seconds {
+                policy.enforcement.flag_window_seconds = window;
+            }
+        }
+        if let Some(evidence) = self.evidence {
+            if let Some(keep) = evidence.keep_events {
+                policy.evidence.keep_events = keep;
+            }
+            if let Some(days) = evidence.retention_days {
+                policy.evidence.retention_days = days;
+            }
+        }
+        if let Some(requirements) = self.requirements {
+            let r = &mut policy.requirements;
+            r.secure_connections = requirements
+                .secure_connections
+                .unwrap_or(r.secure_connections);
+            r.verified_identity = requirements
+                .verified_identity
+                .unwrap_or(r.verified_identity);
+            r.server_moved_characters = requirements
+                .server_moved_characters
+                .unwrap_or(r.server_moved_characters);
+        }
+        if let Some(rules) = self.rules {
+            policy.rules = rules;
+        }
+        policy.validate()?;
+        Ok(policy)
+    }
+}

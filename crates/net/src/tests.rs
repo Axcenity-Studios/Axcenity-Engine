@@ -828,7 +828,7 @@ fn hosting_in_memory_has_nothing_to_join_with() {
 
 /// Joins `host` on `port` as `user_id` and runs `line` on its console.
 fn console_from(host: &mut Game, port: u16, discovery: u16, user_id: f64, line: &str) -> Game {
-    let mut joiner = Game::new("1.0", discovery);
+    let mut joiner = Game::with_discovery("1.0", discovery);
     joiner.scripts.set_user_id(user_id);
     joiner
         .network
@@ -860,7 +860,7 @@ end)
 #[test]
 fn only_a_player_who_proved_their_user_id_runs_console_commands() {
     // Secured: the player's key proves UserId 7.
-    let mut host = Game::new("1.0", 47950);
+    let mut host = Game::with_discovery("1.0", 47950);
     host.start("scripts/console.server.lua", GIVE);
     let port = host.host_udp();
     console_from(&mut host, port, 47951, 7.0, "give 5");
@@ -868,7 +868,7 @@ fn only_a_player_who_proved_their_user_id_runs_console_commands() {
 
     // Not secured: anyone can say they're 7, so nobody is taken at their
     // word.
-    let mut host = Game::new("1.0", 47952);
+    let mut host = Game::with_discovery("1.0", 47952);
     host.start("scripts/console.server.lua", GIVE);
     host.network.set_secure(false);
     let port = host.host_udp();
@@ -918,7 +918,7 @@ fn names_are_cleaned_and_bounded() {
 
 /// A joiner named `name` on `discovery`, joining `address`.
 fn joiner(name: &str, discovery: u16, address: &str) -> Game {
-    let mut game = Game::new("1.0", discovery);
+    let mut game = Game::with_discovery("1.0", discovery);
     game.scripts.rename_local_player(&mut game.world, name);
     game.network
         .join(&mut game.world, &mut game.scripts, address, None)
@@ -928,7 +928,7 @@ fn joiner(name: &str, discovery: u16, address: &str) -> Game {
 
 #[test]
 fn a_host_refuses_a_huge_name_and_cleans_the_others() {
-    let mut host = Game::new("1.0", 47960);
+    let mut host = Game::with_discovery("1.0", 47960);
     let port = host.host_udp();
     let address = format!("127.0.0.1:{port}");
 

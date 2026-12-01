@@ -335,6 +335,15 @@ Each has my recommendation. Q1 and Q2 change what the brief delivers, so they we
 | 10 | Export format and signed rule bundles; hosted parts wait for the website | Cloud |
 | 11 | Measurements with bots at 8, 32 and 64 players on S10k and the crowd scene; adversarial pass | Cloud and PC |
 
+## 10a. Phase 1 as built (2026-12-01)
+
+Phase 1 landed as planned: the `shield` crate, `net` reading its budgets and kick count from the policy and reporting every flag, and `shield.json` packed with a game and read by the dedicated server, the player and the editor's Play. What it does now: `docs/architecture/shield.md`. Differences from section 7:
+
+- `TELEPORT_DISTANCE`, the speed tolerance and strikes stay constants in `net::movement`: Phase 2 moves them into the policy with the movement rules that use them, and with tests that change them.
+- Enhanced and Strict profiles parse and validate, but their `requirements` aren't enforced until Phase 3. A host that loads one logs each requirement it doesn't enforce yet.
+- The engine's own checks report with `Shield::report` (they need the World and physics); `Shield::check` and registered rules are for game and later Shield rules.
+- Rule names in a policy that no rule has are listed by `Shield::settings_for_unknown_rules`; hosts don't warn about them yet, since no game rules can register before Phase 8.
+
 ## 11. Limitations Shield will document
 
 - A listen server's host can do anything; Shield protects them from clients, not clients from them.
