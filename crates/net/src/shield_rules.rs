@@ -6,7 +6,7 @@
 //! reason in words.
 
 use axcenity_core::{InstanceId, World};
-use axcenity_shield::{Arg, Category, Confidence, Finding, RuleId, Severity, Traffic};
+use axcenity_shield::{Arg, Category, Confidence, Finding, Severity, Traffic, rule_id};
 
 use crate::movement::{
     IN_THE_AIR, PART_THROUGH_WALL, PART_TOO_FAST, SEAT_REFUSED, THROUGH_WALL, TOO_FAST,
@@ -110,25 +110,47 @@ fn known() -> Vec<Known> {
     ]
 }
 
-/// The finding for a flag with `reason`. A reason no rule has (a new
-/// check that forgot to add one here) is still recorded, as `net.flag`.
+/// The rule that flags for `reason` (`net.flag` for one no rule has).
+pub(crate) fn rule_name(reason: &str) -> &'static str {
+    known()
+        .into_iter()
+        .find(|known| known.reason == reason)
+        .map_or(FALLBACK, |known| known.rule)
+}
+
+/// Where a flag no rule has is recorded.
+const FALLBACK: &str = "net.flag";
+
+/// The finding for a flag with `reason`, its rule at its catalogued
+/// version. A reason no rule has (a new check that forgot to add one
+/// here) is still recorded, as `net.flag`.
 pub(crate) fn finding(reason: &str) -> Finding {
     match known().into_iter().find(|known| known.reason == reason) {
         Some(known) => Finding::new(
-            RuleId::new(known.rule, 1),
+            rule_id(known.rule),
             known.category,
             known.severity,
             known.confidence,
             reason,
         ),
         None => Finding::new(
-            RuleId::new("net.flag", 1),
+            rule_id(FALLBACK),
             Category::Custom,
             Severity::Low,
             Confidence::Medium,
             reason,
         ),
     }
+}
+
+/// The finding for a refused move, with what the check saw.
+pub(crate) fn refusal_finding(refusal: crate::ownership::Refusal) -> Finding {
+    let mut finding = finding(refusal.reason);
+    finding.observed = refusal.observed;
+    for (key, value) in refusal.context {
+        finding = finding.with(key, value);
+    }
+    finding
 }
 
 /// A remote message's arguments as Shield's event schemas see them
@@ -192,6 +214,69 @@ mod tests {
             );
         }
         assert_eq!(finding("did something new").rule.name, "net.flag");
+    }
+
+    /// Each rule `net` flags under, at its version, with what it counts
+    /// (the reason, how bad and how sure, and for movement the check's
+    /// own numbers). Changing any of it fails here: raise the rule's
+    /// version in Shield's catalogue (`crates/shield/src/catalogue.rs`)
+    /// so new evidence says the rule changed, then update this list.
+    #[test]
+    fn each_flag_reason_is_held_to_its_rules_version() {
+        use crate::movement::{AIR_GRACE, AIR_SLACK, SHALLOW, SKIPS, SUPPORT_REACH, WALL_DEPTH};
+        use crate::ownership::{BURST, GRAVITY, SEAT_REACH, SLACK};
+        let numbers = |rule: &str| match rule {
+            "net.movement.speed" | "net.physics.part-speed" => {
+                format!(" burst={BURST} slack={SLACK}")
+            }
+            "net.movement.wall" | "net.physics.part-wall" => {
+                format!(" depth={WALL_DEPTH} shallow={SHALLOW} skips={SKIPS}")
+            }
+            "net.movement.air" => format!(
+                " reach={SUPPORT_REACH} grace={AIR_GRACE} slack={AIR_SLACK} gravity={GRAVITY}"
+            ),
+            "net.movement.seat" => format!(" reach={SEAT_REACH}"),
+            _ => String::new(),
+        };
+        let seen: Vec<String> = known()
+            .iter()
+            .map(|known| {
+                let found = finding(known.reason);
+                format!(
+                    "{} {:?}/{:?}/{:?} \"{}\"{}",
+                    found.rule,
+                    found.category,
+                    found.severity,
+                    found.confidence,
+                    found.reason,
+                    numbers(known.rule)
+                )
+            })
+            .collect();
+        let pinned = [
+            "net.rate.bytes@1 Network/Low/Medium \"sent more data than a game client does\"",
+            "net.rate.remote@1 Network/Low/Medium \"fired remote events faster than a game client does\"",
+            "net.rate.chat@1 Network/Low/Medium \"sent chat messages too fast\"",
+            "net.rate.console@1 Network/Low/Medium \"sent console commands too fast\"",
+            "net.rate.stream@1 Network/Low/Medium \"asked for parts of the world too fast\"",
+            "net.rate.datagram@1 Network/Low/Medium \"sent motion faster than a game client does\"",
+            "net.remote.backlog@1 Network/Low/High \"asked a RemoteFunction more questions than a game client does\"",
+            "net.protocol.unreadable@1 Protocol/Medium/Certain \"sent a message the server can't read\"",
+            "net.protocol.server-only@1 Protocol/Medium/Certain \"sent a message only the server sends\"",
+            "net.movement.speed@1 Movement/Medium/Medium \"moved its character faster than it can go\" burst=0.25 slack=2",
+            "net.movement.wall@1 Movement/Medium/Medium \"moved its character through a wall\" depth=0.3 shallow=0.25 skips=4",
+            "net.movement.air@1 Movement/Medium/Medium \"kept its character in the air\" reach=1.5 grace=0.3 slack=2 gravity=196.2",
+            "net.movement.seat@1 Movement/Low/Medium \"claimed a seat it can't sit in\" reach=6",
+            "net.physics.part-speed@1 Physics/Medium/Medium \"moved a part faster than physics does\" burst=0.25 slack=2",
+            "net.physics.part-wall@1 Physics/Medium/Medium \"moved a part through a wall\" depth=0.3 shallow=0.25 skips=4",
+        ];
+        assert_eq!(seen, pinned, "a rule changed: raise its version");
+        for known in known() {
+            let catalogued = axcenity_shield::engine_rule(known.rule).expect("catalogued");
+            assert_eq!(catalogued.category, known.category, "{}", known.rule);
+            assert_eq!(rule_name(known.reason), known.rule);
+        }
+        assert_eq!(rule_name("did something new"), "net.flag");
     }
 
     #[test]

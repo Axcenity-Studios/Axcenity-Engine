@@ -37,9 +37,6 @@ pub const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
 const REFUSAL_GRACE: Duration = Duration::from_secs(1);
 /// A listen server's own player.
 const HOST_PLAYER: u32 = 1;
-/// A player is flagged at most this often for each reason, however much
-/// their device sends.
-const FLAG_EVERY: Duration = Duration::from_secs(1);
 /// Why a player is flagged for a message the server can't read.
 pub const UNREADABLE: &str = "sent a message the server can't read";
 /// Why a player is flagged for a message only the server sends.
@@ -58,7 +55,8 @@ pub enum SessionEvent {
     Failed(String),
     /// Player `from`'s device sent something breaking a rule (over a
     /// budget, unreadable, or only the server's to send), so it was
-    /// dropped: at most once a second for each reason (MP3).
+    /// dropped: at most once a frame for each reason (MP3); the host's
+    /// Shield decides how often one counts (`flag_every_seconds`).
     Flagged { from: u32, reason: &'static str },
     /// The connection to the host was lost after joining (it crashed,
     /// stopped or the network failed), with why: the device may rejoin
@@ -145,8 +143,6 @@ pub struct Host {
     rejoin_keys: BTreeMap<ConnectionId, u64>,
     /// What each player may still send (MP3).
     limits: BTreeMap<ConnectionId, Limits>,
-    /// When each player was last flagged for each reason.
-    flagged: BTreeMap<(ConnectionId, &'static str), Duration>,
     clock: Duration,
     next_id: u32,
     /// The key each `UserId` proved itself with first (R21.3).
@@ -203,7 +199,6 @@ impl Host {
             players: BTreeMap::new(),
             rejoin_keys: BTreeMap::new(),
             limits: BTreeMap::new(),
-            flagged: BTreeMap::new(),
             clock: Duration::ZERO,
             next_id: HOST_PLAYER + 1,
             keys: KeyStore::default(),
@@ -365,7 +360,6 @@ impl Host {
                     self.rejoin_keys.remove(&id);
                     self.limits.remove(&id);
                     self.verified.remove(&id);
-                    self.flagged.retain(|&(connection, _), _| connection != id);
                     if let Some(peer) = self.players.remove(&id) {
                         log::info!("{} left: {reason}", peer.name);
                         self.broadcast(&Message::Left { id: peer.id });
@@ -478,10 +472,12 @@ impl Host {
                 }
             }
         }
-        for (id, from, reason) in flags {
-            let last = self.flagged.entry((id, reason)).or_insert(Duration::MAX);
-            if *last == Duration::MAX || clock.saturating_sub(*last) >= FLAG_EVERY {
-                *last = clock;
+        // One flag a frame for each player and reason, however much their
+        // device sent: how often a flag counts is the game's Shield policy
+        // (`flag_every_seconds`, Phase 5), which the host applies.
+        let mut seen = std::collections::BTreeSet::new();
+        for (_, from, reason) in flags {
+            if seen.insert((from, reason)) {
                 events.push(SessionEvent::Flagged { from, reason });
             }
         }

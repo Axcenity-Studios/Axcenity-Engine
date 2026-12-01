@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::event::{Category, Confidence, EvidenceValue, Finding, Observation, RuleId, Severity};
+use crate::event::{Category, Confidence, EvidenceValue, Finding, Observation, Severity};
 use crate::policy::LedgerPolicy;
 
 /// What `Players.PlayerFlagged` gets for a balance that grew too fast.
@@ -112,7 +112,7 @@ pub(crate) struct Ledger {
 
 fn finding(rule: &str, category: Category, reason: &str) -> Finding {
     Finding::new(
-        RuleId::new(rule, 1),
+        crate::catalogue::rule_id(rule),
         category,
         // A game's own bug can hand a player too much: likely, not sure.
         Severity::Medium,

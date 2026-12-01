@@ -19,6 +19,7 @@ fn server(world: World, scripts: ScriptRuntime, assets: Assets) -> Server {
             name: "Test".to_owned(),
             version: "1".to_owned(),
         }),
+        evidence: None,
     }
 }
 

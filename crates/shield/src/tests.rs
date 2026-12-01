@@ -118,9 +118,13 @@ fn a_policy_written_out_reads_back_the_same() {
     let mut policy = Policy::profile(Profile::Strict);
     policy.revision = 3;
     policy.network.stream = Budget::new(20.0, 40.0);
-    policy
-        .rules
-        .insert("game.dash".to_owned(), RuleSetting { enabled: false });
+    policy.rules.insert(
+        "game.dash".to_owned(),
+        RuleSetting {
+            enabled: false,
+            ..RuleSetting::default()
+        },
+    );
     let text = policy.to_json();
     assert_eq!(Policy::parse(&text).unwrap(), policy);
 }
@@ -538,9 +542,13 @@ fn a_rule_with_a_bad_name_is_refused() {
 #[test]
 fn the_policy_can_turn_a_rule_off() {
     let mut policy = Policy::standard();
-    policy
-        .rules
-        .insert("game.dash".to_owned(), RuleSetting { enabled: false });
+    policy.rules.insert(
+        "game.dash".to_owned(),
+        RuleSetting {
+            enabled: false,
+            ..RuleSetting::default()
+        },
+    );
     let mut shield = Shield::new(policy, SessionRef::default());
     let (rule, calls) = dash_rule(10.0);
     shield.register(rule).unwrap();
@@ -548,9 +556,13 @@ fn the_policy_can_turn_a_rule_off() {
     assert_eq!(*calls.lock().unwrap(), 0);
     // A setting for a rule nobody registered is worth a warning.
     let mut policy = Policy::standard();
-    policy
-        .rules
-        .insert("game.nothing".to_owned(), RuleSetting { enabled: false });
+    policy.rules.insert(
+        "game.nothing".to_owned(),
+        RuleSetting {
+            enabled: false,
+            ..RuleSetting::default()
+        },
+    );
     let mut shield = Shield::new(policy, SessionRef::default());
     shield.register(dash_rule(1.0).0).unwrap();
     assert_eq!(

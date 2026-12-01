@@ -35,7 +35,10 @@ An optional file at the project's root. Build Game packs it with the game (`proj
   },
   "enforcement": { "kick_after_flags": 5, "flag_window_seconds": 60 },
   "evidence": { "keep_events": 1000, "retention_days": 14 },
-  "rules": { "game.dash": { "enabled": false } }
+  "rules": {
+    "game.dash": { "enabled": false },
+    "net.movement.speed": { "flag_every_seconds": 2 }
+  }
 }
 ```
 
@@ -60,7 +63,7 @@ An optional file at the project's root. Build Game packs it with the game (`proj
 - `enforcement`: `kick_after_flags` (0 never kicks) and `flag_window_seconds` (more than 0, at most a day).
 - `evidence`: `keep_events` (1 to 1,000,000 kept in memory) and `retention_days` (at most 3650).
 - `requirements` (Phase 3): `secure_connections`, `verified_identity`, `server_moved_characters`. Off in Basic, Standard and Custom. See "Hosting requirements" below.
-- `rules.<name>.enabled`: turns a rule off by name.
+- `rules.<name>` (Phase 5): `enabled` (on unless `false`) turns a registered rule off by name; `flag_every_seconds` (0.05 to 3600; 1 unless given, as before Shield) is the least time between two flags the rule raises for the same reason. A name under `net.` or `shield.` must be one of the engine's rules (`shield::ENGINE_RULES`): a misspelt one is refused, since it would quietly change nothing. A game's own rules are named anything else (`game.dash`).
 - **A typo is an error, not a default.** Unknown fields, profiles and traffic kinds are refused, and so are values out of range.
   - `axcenity-server` doesn't start, and says which field is wrong.
   - The player and the editor's Play say why in the log or Output, and host with Standard.
@@ -77,9 +80,10 @@ Each event (`SecurityEvent`, one JSON line with `to_json`) has these fields:
 - the game clock and the wall clock, which the host gives Shield: checks never read a clock themselves;
 - observed and expected values, where the check has them (Phase 2 adds them for movement);
 - the game state around the event;
-- the outcome (`reported`, `rejected`, `allowed`), the policy's revision, and when the event may be deleted.
+- the outcome (`reported`, `rejected`, `allowed`), the policy's revision, and when the event may be deleted;
+- `score` (Phase 5): the player's risk score once this event counted, on events that count (not information or Shield's own notes). Older lines without it still read.
 
-The newest `keep_events` stay in memory (`Shield::evidence`: `recent`, `for_user`, `evicted`). A host can write events elsewhere through a `ThreadSink`. Its thread takes events from a bounded channel. If the sink falls behind, events are dropped and counted (`sink_dropped`), and the check never waits.
+The newest `keep_events` stay in memory (`Shield::evidence`: `recent`, `for_user`, `evicted`). A host can write events elsewhere through a `ThreadSink`. Its thread takes events from a bounded channel. If the sink falls behind, events are dropped and counted (`sink_dropped`), and the check never waits. `axcenity-server` writes every session's events to a file (Phase 5, below).
 
 ## Movement exceptions (Phase 2a)
 
@@ -211,6 +215,33 @@ A host checks every player who joins against the policy's `requirements`, once i
   - Players on the relay share the relay's address space: each is counted by the address the relay gives them.
   - An unproved player who rejoins with another UserId, or a player who makes a new key, starts again. Steam and Strict's `verified_identity` close most of that.
 
+## Detection and evidence files (Phase 5)
+
+- **Flag cooldowns.** Every flag a host raises goes through `Shield::flag_due(connection, rule, reason, now)`: a player is flagged for the same reason at most once each `rules.<rule>.flag_every_seconds` (1 unless the policy says, which is what every check did before). The session hands the host at most one flag a frame for each player and reason; movement keeps one count of strikes for all of a player's moves, spaced by the interval of the rule that refused the last one.
+- **Risk scores.** Each counted flag adds a weight to its player's score, and the score halves every 300 game seconds (`SCORE_HALF_LIFE_SECONDS`). A player who keeps being flagged climbs; a lag spike's flag fades. The weight is severity times confidence:
+
+| Severity | Weight | | Confidence | Times |
+| --- | --- | --- | --- | --- |
+| Info | 0 | | Low | 0.25 |
+| Low | 1 | | Medium | 0.5 |
+| Medium | 3 | | High | 0.75 |
+| High | 9 | | Certain | 1 |
+| Critical | 27 | | | |
+
+  - `Shield::score(connection, now)` and `scores(now)`; `Network::player_scores(world)` by name; the server console's `shield` command prints them. Each counted event carries the score it brought the player to.
+  - A score carries over a rejoin with the flags (Phase 4) and goes when the player is forgotten.
+  - Phase 5 keeps and shows the score; nothing acts on it. Kicks are still `kick_after_flags`, so every profile behaves as before. Phase 6's enforcement policies may act on it.
+- **Rule versions.** `shield::ENGINE_RULES` catalogues every rule the engine records under, with its version, category and what it checks; every engine event takes its version from there (`rule_id`). `net`'s `each_flag_reason_is_held_to_its_rules_version` pins each flag's rule, version, category, severity, confidence, reason and, for movement, the check's own numbers. Changing any of them fails it until the rule's version is raised, so evidence says which version of a rule found it. `settings_for_unknown_rules` no longer lists the engine's own rules.
+- **Evidence files.** `axcenity-server` writes each session's events, as they happen, to `shield-<session>.jsonl` in `shield-evidence` beside its saves (`--shield-evidence <folder>` elsewhere, `--shield-evidence off` none). It says where at start. `Network::write_evidence(folder)` does it for any host.
+  - One JSON object a line (`SecurityEvent::to_json`), written through on the telemetry thread so a crash loses nothing written and a slow disk never holds a frame (4,096 events wait at most; past that they're dropped from the file and counted).
+  - A file stops at 64 MiB with a last line `{"note": "this evidence file is full …"}` (not an event), so a flood can't fill a disk; later events are counted and kept in memory.
+  - At start, files there older than `evidence.retention_days` (by when they were last written) are removed. Only `shield-*.jsonl` files are ever removed, whatever the folder.
+  - The session ID is only letters and digits in the file name, so it never names another folder.
+- **Replay harness.** `axcenity-server <game> --shield-replay <file.replay> [--shield-policy <shield.json>]` runs a recorded game (`ReplayService:StopRecording`, saved beside the server's saves under `replays`) through the movement checks under the game's `shield.json`, or another one, and prints, for each player, the moves checked, those refused by reason with the first few and what was seen, the flags, when they'd have been kicked and their score. Then it quits; it hosts nothing. `net::check_replay` is the same for tools.
+  - Each recorded frame, a character is put back where the recording had it a frame before, and its move to where the recording has it now is checked as a device's update would be; then it goes where the recording has it, refused or not, so one refusal doesn't run on into the next.
+  - A recording holds the server's world, so moves its own policy refused show where the server held the character: run it under the policy it was recorded with to see what that policy refused, and under another to compare.
+  - What a recording doesn't hold, the harness can't know: whether a player held Run (taken as held, so a cheat between WalkSpeed and RunSpeed passes), the game's own exceptions and expected teleports and a server Script's moves of a character (they show as refused moves), and parts a player owned besides their character (not checked).
+
 ## Rules
 
 `Shield::register(Box<dyn Rule>)` adds a check for claims of one category. Names are lowercase dotted words of at most 64 characters (`game.dash`), each with a version of 1 or more. A name can be registered once. `Shield::check(at, player, claim)` runs every enabled rule of the claim's category, in the order they were registered:
@@ -219,7 +250,7 @@ A host checks every player who joins against the policy's `requirements`, once i
 - Every refusal is recorded as an event.
 - A rule that returns an error lets the claim through. Its error is recorded as `shield.rule-error`, and it never counts towards a kick.
 
-`settings_for_unknown_rules` lists policy settings that name no registered rule, which is probably a typo. The engine's own checks don't register as rules: they need the World and physics, so they stay in `net` and call `Shield::report` instead.
+`settings_for_unknown_rules` lists policy settings that name no registered rule and no engine rule, which is probably a typo. The engine's own checks don't register as rules: they need the World and physics, so they stay in `net` and call `Shield::report` instead.
 
 ## Enforcement (Phase 1)
 
@@ -234,4 +265,5 @@ A finding above `Info` counts against its player. Shield's own notes about rules
 - `net`: `shield_ledger_tests` (Phase 2c: a forged gain is held to the rate and flagged while an honest player's coins pass; a balance past `max` is held to it; an allowed gain passes once; a copied item is removed and its holder flagged; an item handed on or remade isn't a copy; no ledger, no change). `cargo test -p axcenity-shield` covers `ledger_tests`.
 - Phase 3: `cargo test -p axcenity-shield` covers `hosting_tests` (who each profile lets join, the wording for both ends, the evidence, the requirements in words). `net`'s `tests` host for real over UDP: under Strict a secured server takes a key-proved player and moves characters, an unsecured one refuses an unproved player with why on both sides and keeps it, Enhanced takes a LAN player and warns, and an unsecured link is local only from a local address and never through the relay.
 - Phase 4: `cargo test -p axcenity-shield` covers `abuse_tests` (protocol evidence, cool-off policy and bounds, carry-over of flags and balances, damaged `shield.json`). `net`'s `tests::abuse` over real UDP: a junk join request is evidence with its address; Enhanced turns an address away after ten and tells a player why; Standard never does; a proved player who rejoins keeps their flags. `shield_fuzz_tests`: damaged messages through a hosted game, with and without server-moved characters.
+- Phase 5: `cargo test -p axcenity-shield` covers `detection_tests` (the catalogue and versions, flag cooldowns and their bounds, scores weighed, halving, carried over a rejoin and never kicking, evidence files, their size limit and retention). `net`: `shield_detection_tests` (a rule's `flag_every_seconds` spaces a spammer's flags both ways, a score climbs with each flag, a host writes the session's file and removes expired ones), `replay_check_tests` (an honest player in a replay is never refused; a stricter policy shows the refusals, flags and kick a cheat recorded under a loose one would have had) and `shield_rules` (each flag reason held to its rule's version). The server tests below check the forger's evidence file and the console's `shield`, and record a match with a flying `--cheat fly` bot and an honest one under a loose policy, then `--shield-replay` it: Standard would have kicked the cheat and refused none of the honest bot's moves.
 - `crates/server/tests/shield.rs` runs the real server with a policy and with a damaged one, and kicks `axcenity-bots --cheat forge` (fires every NetworkEvent in SharedStorage with a million and its sword) from a game whose Scripts believe it, while two honest bots play on. Under a Strict `shield.json`, two bots join a secured server while a bot is refused by the same game hosted `--insecure`, with why in its report and the server's log. `axcenity-bots --cheat rejoin` forges and leaves and joins again every 2 seconds, and is kicked anyway (without carry-over it never is). Under Enhanced, `--flood junk` cools 127.0.0.1 off while players already in play on. `tests/operations.rs` kicks `axcenity-bots --cheat teleport` as well as MP3b's cheats.

@@ -252,6 +252,10 @@ pub struct SecurityEvent {
     /// The policy's `revision` when it was recorded.
     pub policy_revision: u32,
     pub retention: Retention,
+    /// The player's risk score once this event counted (Phase 5); none
+    /// for an event that doesn't count (information, Shield's own notes).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub score: Option<f64>,
 }
 
 impl SecurityEvent {
