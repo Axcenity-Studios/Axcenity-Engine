@@ -42,58 +42,257 @@ pub fn snapshot_timed(
     frames: Vec<(f64, Vec<egui::Event>)>,
     mut show: impl FnMut(&mut egui::Ui, &RenderState),
 ) {
-    let instance = axcenity_render::adapters::instance();
-    let Ok(adapter) = pollster::block_on(axcenity_render::adapters::adapter(&instance, None))
-    else {
+    let Some(mut recorder) = Recorder::new(size) else {
         eprintln!("skipped: no graphics adapter");
         return;
     };
-    let (device, queue) = pollster::block_on(adapter.request_device(&Default::default())).unwrap();
-    let ctx = crate::theme::test_context();
-    let renderer = Renderer::new(
-        &device,
-        wgpu::TextureFormat::Rgba8Unorm,
-        eframe::egui_wgpu::RendererOptions {
-            msaa_samples: 1,
-            depth_stencil_format: None,
-            dithering: false,
-            predictable_texture_filtering: false,
-        },
-    );
-    let render_state = RenderState {
-        adapter: adapter.clone(),
-        available_adapters: Vec::new(),
-        instance: instance.clone(),
-        device: device.clone(),
-        queue: queue.clone(),
-        target_format: wgpu::TextureFormat::Rgba8Unorm,
-        renderer: Arc::new(egui::mutex::RwLock::new(renderer)),
-        surface_config: eframe::egui_wgpu::SurfaceConfig::LOW_LATENCY,
-    };
-    let mut last = None;
     for (time, events) in frames {
+        recorder.time = time;
+        recorder.frame(events, &mut show);
+    }
+    recorder.save(path, &[]);
+}
+
+/// Text drawn in the last frame, and where.
+#[derive(Clone, Debug)]
+pub struct DrawnText {
+    pub text: String,
+    pub rect: Rect,
+}
+
+/// Draws the UI frame by frame offscreen, keeping its state between saves,
+/// so a test can click through the UI by the text on its buttons and save a
+/// picture at each step with what to click marked.
+pub struct Recorder {
+    ctx: egui::Context,
+    render_state: RenderState,
+    size: Vec2,
+    /// The time of the next frame, in seconds.
+    pub time: f64,
+    last: Option<egui::FullOutput>,
+    texts: Vec<DrawnText>,
+}
+
+impl Recorder {
+    /// A recorder drawing at `size` points, or `None` without a GPU.
+    pub fn new(size: Vec2) -> Option<Self> {
+        let instance = axcenity_render::adapters::instance();
+        let adapter =
+            pollster::block_on(axcenity_render::adapters::adapter(&instance, None)).ok()?;
+        let (device, queue) =
+            pollster::block_on(adapter.request_device(&Default::default())).ok()?;
+        let renderer = Renderer::new(
+            &device,
+            wgpu::TextureFormat::Rgba8Unorm,
+            eframe::egui_wgpu::RendererOptions {
+                msaa_samples: 1,
+                depth_stencil_format: None,
+                dithering: false,
+                predictable_texture_filtering: false,
+            },
+        );
+        let render_state = RenderState {
+            adapter: adapter.clone(),
+            available_adapters: Vec::new(),
+            instance: instance.clone(),
+            device,
+            queue,
+            target_format: wgpu::TextureFormat::Rgba8Unorm,
+            renderer: Arc::new(egui::mutex::RwLock::new(renderer)),
+            surface_config: eframe::egui_wgpu::SurfaceConfig::LOW_LATENCY,
+        };
+        Some(Self {
+            ctx: crate::theme::test_context(),
+            render_state,
+            size,
+            time: 0.0,
+            last: None,
+            texts: Vec::new(),
+        })
+    }
+
+    /// Draws one frame with `events` as its input, half a second after the
+    /// last, so fades have finished.
+    pub fn frame(
+        &mut self,
+        events: Vec<egui::Event>,
+        show: &mut impl FnMut(&mut egui::Ui, &RenderState),
+    ) {
         let input = egui::RawInput {
-            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size)),
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, self.size)),
             events,
-            time: Some(time),
+            time: Some(self.time),
             ..Default::default()
         };
-        let mut output = ctx.run_ui(input, |ui| show(ui, &render_state));
+        self.time += 0.5;
+        let render_state = &self.render_state;
+        let mut output = self.ctx.run_ui(input, |ui| show(ui, render_state));
         let mut renderer = render_state.renderer.write();
         for (id, deltas) in output.textures_delta.set.drain() {
             for delta in deltas {
-                renderer.update_texture(&device, &queue, id, &delta);
+                renderer.update_texture(&render_state.device, &render_state.queue, id, &delta);
             }
         }
         for id in output.textures_delta.free.drain() {
             renderer.free_texture(&id);
         }
-        last = Some(output);
+        self.texts.clear();
+        for clipped in &output.shapes {
+            collect_texts(&clipped.shape, clipped.clip_rect, &mut self.texts);
+        }
+        self.last = Some(output);
     }
-    let output = last.expect("at least one frame");
-    let ppp = output.pixels_per_point;
-    let jobs = ctx.tessellate(output.shapes, ppp);
-    let (width, height) = ((size.x * ppp) as u32, (size.y * ppp) as u32);
+
+    /// Draws `count` frames with no input.
+    pub fn idle(&mut self, count: usize, show: &mut impl FnMut(&mut egui::Ui, &RenderState)) {
+        for _ in 0..count {
+            self.frame(Vec::new(), show);
+        }
+    }
+
+    /// Every piece of text the last frame drew, in drawing order.
+    pub fn texts(&self) -> &[DrawnText] {
+        &self.texts
+    }
+
+    /// Where the last frame drew `text`, ignoring icons and spaces around it:
+    /// the topmost exact match, else the topmost text holding it. Only
+    /// matches inside `within`, when given.
+    pub fn find_in(&self, text: &str, within: Option<Rect>) -> Option<Rect> {
+        let inside =
+            |drawn: &&DrawnText| within.is_none_or(|area| area.contains(drawn.rect.center()));
+        let exact = self
+            .texts
+            .iter()
+            .filter(inside)
+            .rfind(|drawn| plain(&drawn.text) == text);
+        exact
+            .or_else(|| {
+                self.texts
+                    .iter()
+                    .filter(inside)
+                    .rfind(|drawn| plain(&drawn.text).contains(text))
+            })
+            .map(|drawn| drawn.rect)
+    }
+
+    /// [`Self::find_in`] anywhere on screen.
+    pub fn find(&self, text: &str) -> Option<Rect> {
+        self.find_in(text, None)
+    }
+
+    /// Moves the mouse to `at`, clicks there and lets the UI settle.
+    pub fn click_at(
+        &mut self,
+        at: Pos2,
+        button: egui::PointerButton,
+        show: &mut impl FnMut(&mut egui::Ui, &RenderState),
+    ) {
+        let press = |pressed| egui::Event::PointerButton {
+            pos: at,
+            button,
+            pressed,
+            modifiers: Default::default(),
+        };
+        self.frame(vec![egui::Event::PointerMoved(at)], show);
+        self.frame(vec![press(true)], show);
+        self.frame(vec![press(false)], show);
+        self.idle(2, show);
+    }
+
+    /// Types `text` into whatever has the keyboard focus.
+    pub fn type_text(&mut self, text: &str, show: &mut impl FnMut(&mut egui::Ui, &RenderState)) {
+        self.frame(vec![egui::Event::Text(text.to_owned())], show);
+        self.idle(1, show);
+    }
+
+    /// Presses and releases `key`.
+    pub fn key(
+        &mut self,
+        key: egui::Key,
+        modifiers: egui::Modifiers,
+        show: &mut impl FnMut(&mut egui::Ui, &RenderState),
+    ) {
+        let event = |pressed| egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed,
+            repeat: false,
+            modifiers,
+        };
+        self.frame(vec![event(true)], show);
+        self.frame(vec![event(false)], show);
+        self.idle(1, show);
+    }
+
+    /// Saves the last frame drawn at `path` as a PNG, and beside it a
+    /// `.json` file listing `marks` (the rectangles to circle, in pixels).
+    pub fn save(&self, path: &std::path::Path, marks: &[Rect]) {
+        let Some(output) = &self.last else {
+            return;
+        };
+        let ppp = output.pixels_per_point;
+        let jobs = self.ctx.tessellate(output.shapes.clone(), ppp);
+        let (width, height) = ((self.size.x * ppp) as u32, (self.size.y * ppp) as u32);
+        let pixels = render(&self.render_state, &jobs, (width, height), ppp);
+        save_png(path, (width, height), &pixels);
+        if !marks.is_empty() {
+            let marks: Vec<[f32; 4]> = marks
+                .iter()
+                .map(|rect| {
+                    [
+                        rect.min.x * ppp,
+                        rect.min.y * ppp,
+                        rect.max.x * ppp,
+                        rect.max.y * ppp,
+                    ]
+                })
+                .collect();
+            let json = serde_json::json!({ "marks": marks });
+            std::fs::write(path.with_extension("json"), json.to_string()).unwrap();
+        }
+    }
+}
+
+/// `text` without icon glyphs (the icon font's private-use characters) or
+/// the spaces around it.
+fn plain(text: &str) -> String {
+    text.chars()
+        .filter(|c| !('\u{e000}'..='\u{f8ff}').contains(c))
+        .collect::<String>()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn collect_texts(shape: &egui::Shape, clip: Rect, out: &mut Vec<DrawnText>) {
+    match shape {
+        egui::Shape::Vec(shapes) => {
+            for shape in shapes {
+                collect_texts(shape, clip, out);
+            }
+        }
+        egui::Shape::Text(text) => {
+            let rect = text.visual_bounding_rect().intersect(clip);
+            if rect.is_positive() && !text.galley.text().trim().is_empty() {
+                out.push(DrawnText {
+                    text: text.galley.text().to_owned(),
+                    rect,
+                });
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Draws `jobs` into a `width` × `height` texture and reads its pixels back.
+fn render(
+    render_state: &RenderState,
+    jobs: &[egui::ClippedPrimitive],
+    (width, height): (u32, u32),
+    ppp: f32,
+) -> Vec<u8> {
+    let (device, queue) = (&render_state.device, &render_state.queue);
     let screen = ScreenDescriptor {
         size_in_pixels: [width, height],
         pixels_per_point: ppp,
@@ -115,7 +314,7 @@ pub fn snapshot_timed(
     let view = texture.create_view(&Default::default());
     let mut encoder = device.create_command_encoder(&Default::default());
     let mut renderer = render_state.renderer.write();
-    let commands = renderer.update_buffers(&device, &queue, &mut encoder, &jobs, &screen);
+    let commands = renderer.update_buffers(device, queue, &mut encoder, jobs, &screen);
     {
         let pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: None,
@@ -130,7 +329,7 @@ pub fn snapshot_timed(
             })],
             ..Default::default()
         });
-        renderer.render(&mut pass.forget_lifetime(), &jobs, &screen);
+        renderer.render(&mut pass.forget_lifetime(), jobs, &screen);
     }
     let row = (width * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
     let buffer = device.create_buffer(&wgpu::BufferDescriptor {
@@ -167,7 +366,7 @@ pub fn snapshot_timed(
         .flat_map(|line| &line[..(width * 4) as usize])
         .copied()
         .collect();
-    save_png(path, (width, height), &pixels);
+    pixels
 }
 
 /// Saves rows of RGBA `pixels`, `width` × `height`, as a PNG at `path`.
