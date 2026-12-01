@@ -12,6 +12,7 @@ Every change to this wiki, newest first: one line each. Keep the five newest als
 
 | Date | Pages | Change | By |
 |---|---|---|---|
+| 2026-12-01 | Architecture/Platform-Support, Getting-Started/Build-and-Run | `scripts/check-targets.sh`/`.ps1`: the player and server type-checked for Android, iOS and ARM64 Linux; NativeActivity on Android; no Luau code generator on iOS (AXP1-A) | Claude |
 | 2026-11-30 | Engine-Systems/UI | Ring and indeterminate ProgressBars (`Shape`, `Indeterminate`) on the UI's running clock | Claude |
 | 2026-11-30 | Engine-Systems/UI | The UI kit: `Theme` presets and component classes as a built-in stylesheet that applies only inside themed UI, indexed by class (no cost on the inventory bench) | Claude |
 | 2026-11-30 | Editor/Editor-Architecture | Explorer Insert ▸ offers only what goes in the row (`tree::FITS`), with All Objects ▸ for the rest | Claude |
