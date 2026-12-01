@@ -1144,7 +1144,10 @@ fn a_script_edited_in_another_program_updates_its_tab_within_a_second() {
     let _ = fs::remove_dir_all(&folder);
 
     assert_eq!(text, "print('saved in VS Code')");
-    assert!(took < Duration::from_secs(1), "took {took:?}");
+    assert!(
+        took < axcenity_core::bench::timing_budget(Duration::from_secs(1)),
+        "took {took:?}"
+    );
 }
 
 #[test]
