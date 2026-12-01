@@ -46,10 +46,10 @@ Toggle.Size: Span2
 
 The size relative to the parent, in scale and pixel offsets.
 
-#### BackgroundColor3
+#### BackgroundColor
 
 ```luau
-Toggle.BackgroundColor3: Color
+Toggle.BackgroundColor: Color
 ```
 
 The background color behind its parts.
