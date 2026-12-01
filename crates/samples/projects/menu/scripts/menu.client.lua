@@ -2,7 +2,7 @@
 -- or a controller's A button. The name box fires FocusLost when typing
 -- finishes, however it was focused. Quit's NextSelectionDown is
 -- "playername", so pressing down on Quit wraps focus to the top.
-local panel = workspace.Menu.Panel
+local panel = world.Menu.Panel
 local status = panel.Status
 
 for _, name in { "Play", "Options", "Quit" } do

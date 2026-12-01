@@ -4,12 +4,12 @@
 local LevelService = game:GetService("LevelService")
 
 local function hookUp()
-	local lever = workspace:FindFirstChild("Lever")
+	local lever = world:FindFirstChild("Lever")
 	if not lever then
 		return
 	end
 	lever.ProximityPrompt.Triggered:Connect(function()
-		if workspace:FindFirstChild("Dungeon") then
+		if world:FindFirstChild("Dungeon") then
 			LevelService:RemoveLevel("Dungeon")
 		else
 			LevelService:AddLevel("Dungeon")
