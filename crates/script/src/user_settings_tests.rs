@@ -495,3 +495,34 @@ fn every_graphics_override_is_a_setting_for_local_scripts() {
         (90.0, 1.5, 1.5)
     );
 }
+
+#[test]
+fn a_local_script_picks_the_display_mode_for_the_host_to_apply() {
+    let mut world = World::new();
+    let mut runtime = ScriptRuntime::new();
+    runtime.set_display(DisplayMode::Windowed, true);
+    let printed = run(
+        &mut runtime,
+        &mut world,
+        "Display.client.lua",
+        "local s = game:GetService('UserGameSettings')
+        print(s.DisplayMode.Name, s.DisplayModeSupported)
+        s.DisplayMode = Enum.DisplayMode.Borderless
+        print(s.DisplayMode.Name)
+        print(pcall(function() s.DisplayMode = 'Huge' end))",
+    );
+    assert_eq!(printed[0], "Windowed\ttrue");
+    assert_eq!(printed[1], "Borderless");
+    assert!(printed[2].starts_with("false\t"), "{printed:?}");
+    assert_eq!(runtime.take_display_change(), Some(DisplayMode::Borderless));
+    assert_eq!(runtime.take_display_change(), None, "taken once");
+    // Where the host has no window of its own, it says so.
+    runtime.set_display(DisplayMode::Windowed, false);
+    let printed = run(
+        &mut runtime,
+        &mut world,
+        "Again.client.lua",
+        "print(game:GetService('UserGameSettings').DisplayModeSupported)",
+    );
+    assert_eq!(printed, ["false"]);
+}
