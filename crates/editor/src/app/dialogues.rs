@@ -5,8 +5,10 @@
 
 use axcenity_blocks::dialogue::{DIALOGUE_SUFFIX, dialogue_path, is_dialogue};
 
+use super::openers::Editor;
 use super::*;
 use crate::dialogue_editor::{DialogueAction, DialogueScene, SelectedPrompt};
+use crate::opener::{Create, Picked};
 
 /// The ProximityPrompt `id` is, or the first one in it or in its parts (a
 /// Model or part).
@@ -96,6 +98,20 @@ impl EditorApp {
                 DialogueAction::Show(path) => self.open_dialogue(&path),
                 DialogueAction::New => self.new_dialogue(prompt.as_ref()),
                 DialogueAction::Use { prompt, path } => self.use_dialogue(prompt, &path),
+            }
+        }
+        let open = self.dialogues.current().map(str::to_owned);
+        self.note_opened(Editor::Dialogue, 0, open.clone());
+        if open.is_none() {
+            let creates = [Create::new(
+                icons::PLUS,
+                "New dialogue",
+                "A new dialogue, started by the selected ProximityPrompt if it starts none",
+            )];
+            match self.opener(ui, Editor::Dialogue, &files, &creates) {
+                Some(Picked::Open(path)) => self.open_dialogue(&path),
+                Some(Picked::Create(_)) => self.new_dialogue(prompt.as_ref()),
+                None => {}
             }
         }
     }

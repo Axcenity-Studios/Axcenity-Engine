@@ -2295,7 +2295,7 @@ impl ScenePipeline {
                 }
                 if let Some(grass) = &self.grass {
                     stamp_part(&mut pass, PartPass::Prepass, Some(DrawnPart::Grass));
-                    prepass_draws += grass.draw(&mut pass, true);
+                    prepass_draws += grass.draw(&mut pass, grass::Drawn::Prepass, false);
                 }
                 stamp_part(&mut pass, PartPass::Prepass, None);
             }
@@ -2578,7 +2578,7 @@ impl ScenePipeline {
             // Grass layers, after the solid items (renderer/grass.rs).
             if let Some(grass) = &self.grass {
                 stamp_part(&mut pass, PartPass::Scene, Some(DrawnPart::Grass));
-                grass_draws = grass.draw(&mut pass, false);
+                grass_draws = grass.draw(&mut pass, grass::Drawn::Scene, !depth_started);
             }
             stamp_part(&mut pass, PartPass::Scene, Some(DrawnPart::Sky));
             pass.set_pipeline(&self.sky_pipeline);

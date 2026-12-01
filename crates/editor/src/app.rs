@@ -24,6 +24,7 @@
 //! - `advisor.rs` — the Performance Advisor's analysis, its fixes and the Play test it watches
 
 mod advisor;
+mod animation_list;
 mod animator_inspector;
 mod asset_fixes;
 mod asset_refs;
@@ -56,6 +57,7 @@ mod environment;
 mod files;
 mod find_in_scripts;
 mod floating;
+mod game_menu_kit;
 mod game_tests;
 mod game_window;
 mod graphics_benchmark;
@@ -75,6 +77,7 @@ mod movie;
 mod native_menu;
 mod nav_overlay;
 mod open;
+mod openers;
 mod people_history;
 mod plugins;
 mod prefabs;
@@ -487,6 +490,9 @@ pub struct EditorApp {
     recent: Vec<ProjectLink>,
     /// The script tabs closed last in each project, for the welcome page.
     recent_tabs: welcome::RecentTabs,
+    /// The editor tabs' start screens: what each edited lately, per
+    /// project, and the objects found for them (`app/openers.rs`).
+    openers: openers::Openers,
     /// The start screen's thumbnails, search and dialogs.
     start: StartScreen,
     /// The project's picture being drawn on its thread, if one was asked for.
@@ -669,6 +675,8 @@ struct RibbonClicks {
     insert_script: Option<ClassName>,
     /// UI ▸ Controls: the ready-made controls menu.
     insert_controls: bool,
+    /// UI ▸ Game Menu: the templates' game menu kit.
+    insert_game_menu: bool,
     import: bool,
     /// Model ▸ Constraints ▸ Weld.
     weld: bool,
@@ -1209,6 +1217,7 @@ impl EditorApp {
             cover_settling: loading::Settling::default(),
             recent: Vec::new(),
             recent_tabs: welcome::RecentTabs::default(),
+            openers: openers::Openers::default(),
             start: StartScreen::default(),
             thumbnail: None,
             thumbnail_wanted: None,
@@ -1420,6 +1429,9 @@ impl EditorApp {
             if let Some(text) = storage.get_string(welcome::RecentTabs::KEY) {
                 self.recent_tabs = welcome::RecentTabs::from_text(&text);
             }
+            if let Some(text) = storage.get_string(openers::RecentEdits::KEY) {
+                self.openers.recent = openers::RecentEdits::from_text(&text);
+            }
             if let Some(text) = storage.get_string(CONSOLE_HISTORY_KEY) {
                 self.console.load_history(&text);
             }
@@ -1596,6 +1608,7 @@ impl eframe::App for EditorApp {
         );
         storage.set_string(CONSOLE_HISTORY_KEY, self.console.history_text());
         storage.set_string(welcome::RecentTabs::KEY, self.recent_tabs.to_text());
+        storage.set_string(openers::RecentEdits::KEY, self.openers.recent.to_text());
         storage.set_string(
             command_palette::RECENT_COMMANDS_KEY,
             self.palette.recent_text(),
@@ -2480,6 +2493,8 @@ mod building_tests;
 #[cfg(test)]
 mod camera_tests;
 #[cfg(test)]
+mod character_posing_tests;
+#[cfg(test)]
 mod constraint_tests;
 #[cfg(test)]
 mod data_table_tests;
@@ -2531,6 +2546,8 @@ mod navigation_tests;
 mod object_script_tests;
 #[cfg(test)]
 mod open_tests;
+#[cfg(test)]
+mod opener_tests;
 #[cfg(test)]
 mod palette_tests;
 #[cfg(test)]
@@ -2616,6 +2633,8 @@ mod team_board_tests;
 mod team_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod ui_components_tests;
 #[cfg(test)]
 mod ui_designer_menu_tests;
 #[cfg(test)]

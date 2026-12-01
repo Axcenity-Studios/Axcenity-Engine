@@ -71,6 +71,54 @@
       "category": "body"
     },
     {
+      "id": "torso",
+      "label": "Torso",
+      "category": "body",
+      "about": "The chest, back and waist."
+    },
+    {
+      "id": "bust",
+      "label": "Bust",
+      "category": "body",
+      "about": "The breasts' size, shape and place."
+    },
+    {
+      "id": "stomach",
+      "label": "Stomach",
+      "category": "body",
+      "about": "The belly and the navel."
+    },
+    {
+      "id": "hips",
+      "label": "Hips and seat",
+      "category": "body",
+      "about": "The hips' curve and the buttocks."
+    },
+    {
+      "id": "arms",
+      "label": "Arms",
+      "category": "body",
+      "about": "Each arm's muscle and fat."
+    },
+    {
+      "id": "hands",
+      "label": "Hands",
+      "category": "body",
+      "about": "The fingers and the wrists."
+    },
+    {
+      "id": "legs",
+      "label": "Legs",
+      "category": "body",
+      "about": "Each leg's muscle and fat."
+    },
+    {
+      "id": "feet",
+      "label": "Feet",
+      "category": "body",
+      "about": "Each foot's width, length and ankle."
+    },
+    {
       "id": "face_shape",
       "label": "Face shape",
       "category": "face"
@@ -906,6 +954,9082 @@
         }
       ],
       "advanced": true
+    },
+    {
+      "id": "bust_size",
+      "label": "Bust size",
+      "group": "bust",
+      "range": [
+        -1,
+        1
+      ],
+      "level": "quick",
+      "random": [
+        -0.3,
+        0.3
+      ],
+      "about": "The breasts' size, from small to full.",
+      "shapes": [
+        {
+          "shape": "Bust_Size_Down",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ]
+        },
+        {
+          "shape": "Bust_Size_Up",
+          "from": [
+            0,
+            1
+          ]
+        }
+      ],
+      "advanced": false
+    },
+    {
+      "id": "bust_firmness",
+      "label": "Bust firmness",
+      "group": "bust",
+      "range": [
+        -1,
+        1
+      ],
+      "level": "detailed",
+      "random": [
+        -0.3,
+        0.3
+      ],
+      "about": "How the breasts sit, from soft to firm.",
+      "shapes": [
+        {
+          "shape": "Bust_Firmness_Down",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ]
+        },
+        {
+          "shape": "Bust_Firmness_Up",
+          "from": [
+            0,
+            1
+          ]
+        }
+      ],
+      "advanced": false
+    },
+    {
+      "id": "torso_width",
+      "label": "Torso width",
+      "group": "torso",
+      "range": [
+        -1,
+        1
+      ],
+      "level": "quick",
+      "about": "Torso width: from narrow to wide.",
+      "random": [
+        -0.3,
+        0.3
+      ],
+      "shapes": [
+        {
+          "shape": "Body_Torso_Scale_Horiz_Decr",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ]
+        },
+        {
+          "shape": "Body_Torso_Scale_Horiz_Incr",
+          "from": [
+            0,
+            1
+          ]
+        }
+      ],
+      "bones": [
+        {
+          "bone": "LeftHand",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.02935,
+            -0.005,
+            0.01683
+          ]
+        },
+        {
+          "bone": "LeftIndexDistal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.02935,
+            -0.005,
+            0.01683
+          ]
+        },
+        {
+          "bone": "LeftIndexIntermediate",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.02935,
+            -0.005,
+            0.01683
+          ]
+        },
+        {
+          "bone": "LeftIndexProximal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.02935,
+            -0.005,
+            0.01683
+          ]
+        },
+        {
+          "bone": "LeftLittleDistal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.02935,
+            -0.005,
+            0.01683
+          ]
+        },
+        {
+          "bone": "LeftLittleIntermediate",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.02935,
+            -0.005,
+            0.01683
+          ]
+        },
+        {
+          "bone": "LeftLittleProximal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.02935,
+            -0.005,
+            0.01683
+          ]
+        },
+        {
+          "bone": "LeftLowerArm",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.03412,
+            -0.00232,
+            -0.0002
+          ]
+        },
+        {
+          "bone": "LeftLowerArmTwist",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.03173,
+            -0.00366,
+            0.00831
+          ]
+        },
+        {
+          "bone": "LeftMiddleDistal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.02935,
+            -0.005,
+            0.01683
+          ]
+        },
+        {
+          "bone": "LeftMiddleIntermediate",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.02935,
+            -0.005,
+            0.01683
+          ]
+        },
+        {
+          "bone": "LeftMiddleProximal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.02935,
+            -0.005,
+            0.01683
+          ]
+        },
+        {
+          "bone": "LeftRingDistal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.02935,
+            -0.005,
+            0.01683
+          ]
+        },
+        {
+          "bone": "LeftRingIntermediate",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.02935,
+            -0.005,
+            0.01683
+          ]
+        },
+        {
+          "bone": "LeftRingProximal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.02935,
+            -0.005,
+            0.01683
+          ]
+        },
+        {
+          "bone": "LeftShoulder",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.00531,
+            0.0,
+            -0.0
+          ]
+        },
+        {
+          "bone": "LeftThumbDistal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.02935,
+            -0.005,
+            0.01683
+          ]
+        },
+        {
+          "bone": "LeftThumbIntermediate",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.02935,
+            -0.005,
+            0.01683
+          ]
+        },
+        {
+          "bone": "LeftThumbProximal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.02935,
+            -0.005,
+            0.01683
+          ]
+        },
+        {
+          "bone": "LeftUpperArm",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.0342,
+            0.0,
+            -0.0
+          ]
+        },
+        {
+          "bone": "LeftUpperArmTwist",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.03419,
+            -0.00019,
+            -2e-05
+          ]
+        },
+        {
+          "bone": "RightHand",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.02935,
+            -0.005,
+            0.01683
+          ]
+        },
+        {
+          "bone": "RightIndexDistal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.02935,
+            -0.005,
+            0.01683
+          ]
+        },
+        {
+          "bone": "RightIndexIntermediate",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.02935,
+            -0.005,
+            0.01683
+          ]
+        },
+        {
+          "bone": "RightIndexProximal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.02935,
+            -0.005,
+            0.01683
+          ]
+        },
+        {
+          "bone": "RightLittleDistal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.02935,
+            -0.005,
+            0.01683
+          ]
+        },
+        {
+          "bone": "RightLittleIntermediate",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.02935,
+            -0.005,
+            0.01683
+          ]
+        },
+        {
+          "bone": "RightLittleProximal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.02935,
+            -0.005,
+            0.01683
+          ]
+        },
+        {
+          "bone": "RightLowerArm",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.03412,
+            -0.00232,
+            -0.0002
+          ]
+        },
+        {
+          "bone": "RightLowerArmTwist",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.03173,
+            -0.00366,
+            0.00831
+          ]
+        },
+        {
+          "bone": "RightMiddleDistal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.02935,
+            -0.005,
+            0.01683
+          ]
+        },
+        {
+          "bone": "RightMiddleIntermediate",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.02935,
+            -0.005,
+            0.01683
+          ]
+        },
+        {
+          "bone": "RightMiddleProximal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.02935,
+            -0.005,
+            0.01683
+          ]
+        },
+        {
+          "bone": "RightRingDistal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.02935,
+            -0.005,
+            0.01683
+          ]
+        },
+        {
+          "bone": "RightRingIntermediate",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.02935,
+            -0.005,
+            0.01683
+          ]
+        },
+        {
+          "bone": "RightRingProximal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.02935,
+            -0.005,
+            0.01683
+          ]
+        },
+        {
+          "bone": "RightShoulder",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.00531,
+            0.0,
+            -0.0
+          ]
+        },
+        {
+          "bone": "RightThumbDistal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.02935,
+            -0.005,
+            0.01683
+          ]
+        },
+        {
+          "bone": "RightThumbIntermediate",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.02935,
+            -0.005,
+            0.01683
+          ]
+        },
+        {
+          "bone": "RightThumbProximal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.02935,
+            -0.005,
+            0.01683
+          ]
+        },
+        {
+          "bone": "RightUpperArm",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.0342,
+            0.0,
+            -0.0
+          ]
+        },
+        {
+          "bone": "RightUpperArmTwist",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.03419,
+            -0.00019,
+            -2e-05
+          ]
+        },
+        {
+          "bone": "LeftHand",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.02969,
+            0.00505,
+            -0.01703
+          ]
+        },
+        {
+          "bone": "LeftIndexDistal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.02969,
+            0.00505,
+            -0.01703
+          ]
+        },
+        {
+          "bone": "LeftIndexIntermediate",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.02969,
+            0.00505,
+            -0.01703
+          ]
+        },
+        {
+          "bone": "LeftIndexProximal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.02969,
+            0.00505,
+            -0.01703
+          ]
+        },
+        {
+          "bone": "LeftLittleDistal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.02969,
+            0.00505,
+            -0.01703
+          ]
+        },
+        {
+          "bone": "LeftLittleIntermediate",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.02969,
+            0.00505,
+            -0.01703
+          ]
+        },
+        {
+          "bone": "LeftLittleProximal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.02969,
+            0.00505,
+            -0.01703
+          ]
+        },
+        {
+          "bone": "LeftLowerArm",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.03452,
+            0.00235,
+            0.00021
+          ]
+        },
+        {
+          "bone": "LeftLowerArmTwist",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.03211,
+            0.0037,
+            -0.00841
+          ]
+        },
+        {
+          "bone": "LeftMiddleDistal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.02969,
+            0.00505,
+            -0.01703
+          ]
+        },
+        {
+          "bone": "LeftMiddleIntermediate",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.02969,
+            0.00505,
+            -0.01703
+          ]
+        },
+        {
+          "bone": "LeftMiddleProximal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.02969,
+            0.00505,
+            -0.01703
+          ]
+        },
+        {
+          "bone": "LeftRingDistal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.02969,
+            0.00505,
+            -0.01703
+          ]
+        },
+        {
+          "bone": "LeftRingIntermediate",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.02969,
+            0.00505,
+            -0.01703
+          ]
+        },
+        {
+          "bone": "LeftRingProximal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.02969,
+            0.00505,
+            -0.01703
+          ]
+        },
+        {
+          "bone": "LeftShoulder",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.00531,
+            0.0,
+            -0.0
+          ]
+        },
+        {
+          "bone": "LeftThumbDistal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.02969,
+            0.00505,
+            -0.01703
+          ]
+        },
+        {
+          "bone": "LeftThumbIntermediate",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.02969,
+            0.00505,
+            -0.01703
+          ]
+        },
+        {
+          "bone": "LeftThumbProximal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.02969,
+            0.00505,
+            -0.01703
+          ]
+        },
+        {
+          "bone": "LeftUpperArm",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.03414,
+            0.0,
+            -0.0
+          ]
+        },
+        {
+          "bone": "LeftUpperArmTwist",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.03417,
+            0.00019,
+            2e-05
+          ]
+        },
+        {
+          "bone": "RightHand",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.02969,
+            0.00505,
+            -0.01703
+          ]
+        },
+        {
+          "bone": "RightIndexDistal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.02969,
+            0.00505,
+            -0.01703
+          ]
+        },
+        {
+          "bone": "RightIndexIntermediate",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.02969,
+            0.00505,
+            -0.01703
+          ]
+        },
+        {
+          "bone": "RightIndexProximal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.02969,
+            0.00505,
+            -0.01703
+          ]
+        },
+        {
+          "bone": "RightLittleDistal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.02969,
+            0.00505,
+            -0.01703
+          ]
+        },
+        {
+          "bone": "RightLittleIntermediate",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.02969,
+            0.00505,
+            -0.01703
+          ]
+        },
+        {
+          "bone": "RightLittleProximal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.02969,
+            0.00505,
+            -0.01703
+          ]
+        },
+        {
+          "bone": "RightLowerArm",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.03452,
+            0.00235,
+            0.00021
+          ]
+        },
+        {
+          "bone": "RightLowerArmTwist",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.03211,
+            0.0037,
+            -0.00841
+          ]
+        },
+        {
+          "bone": "RightMiddleDistal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.02969,
+            0.00505,
+            -0.01703
+          ]
+        },
+        {
+          "bone": "RightMiddleIntermediate",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.02969,
+            0.00505,
+            -0.01703
+          ]
+        },
+        {
+          "bone": "RightMiddleProximal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.02969,
+            0.00505,
+            -0.01703
+          ]
+        },
+        {
+          "bone": "RightRingDistal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.02969,
+            0.00505,
+            -0.01703
+          ]
+        },
+        {
+          "bone": "RightRingIntermediate",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.02969,
+            0.00505,
+            -0.01703
+          ]
+        },
+        {
+          "bone": "RightRingProximal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.02969,
+            0.00505,
+            -0.01703
+          ]
+        },
+        {
+          "bone": "RightShoulder",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.00531,
+            0.0,
+            -0.0
+          ]
+        },
+        {
+          "bone": "RightThumbDistal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.02969,
+            0.00505,
+            -0.01703
+          ]
+        },
+        {
+          "bone": "RightThumbIntermediate",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.02969,
+            0.00505,
+            -0.01703
+          ]
+        },
+        {
+          "bone": "RightThumbProximal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.02969,
+            0.00505,
+            -0.01703
+          ]
+        },
+        {
+          "bone": "RightUpperArm",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.03414,
+            0.0,
+            -0.0
+          ]
+        },
+        {
+          "bone": "RightUpperArmTwist",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.03417,
+            0.00019,
+            2e-05
+          ]
+        }
+      ],
+      "advanced": false
+    },
+    {
+      "id": "torso_depth",
+      "label": "Torso depth",
+      "group": "torso",
+      "range": [
+        -1,
+        1
+      ],
+      "level": "detailed",
+      "about": "Torso depth: from flat to deep.",
+      "random": [
+        -0.3,
+        0.3
+      ],
+      "shapes": [
+        {
+          "shape": "Body_Torso_Scale_Depth_Decr",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ]
+        },
+        {
+          "shape": "Body_Torso_Scale_Depth_Incr",
+          "from": [
+            0,
+            1
+          ]
+        }
+      ],
+      "bones": [
+        {
+          "bone": "LeftShoulder",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.0,
+            0.0,
+            -0.00344
+          ]
+        },
+        {
+          "bone": "Neck",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.0,
+            0.0,
+            0.00602
+          ]
+        },
+        {
+          "bone": "RightShoulder",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.0,
+            0.0,
+            -0.00344
+          ]
+        },
+        {
+          "bone": "UpperChest",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.0,
+            0.0,
+            0.00814
+          ]
+        },
+        {
+          "bone": "LeftShoulder",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.0,
+            0.0,
+            0.00258
+          ]
+        },
+        {
+          "bone": "RightShoulder",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.0,
+            0.0,
+            0.00258
+          ]
+        },
+        {
+          "bone": "UpperChest",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.0,
+            0.0,
+            -0.01887
+          ]
+        }
+      ],
+      "advanced": false
+    },
+    {
+      "id": "torso_taper",
+      "label": "Torso taper",
+      "group": "torso",
+      "range": [
+        -1,
+        1
+      ],
+      "level": "detailed",
+      "about": "Torso taper: from straight to V-shaped.",
+      "random": [
+        -0.3,
+        0.3
+      ],
+      "shapes": [
+        {
+          "shape": "Body_Torso_Vshape_Decr",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ]
+        },
+        {
+          "shape": "Body_Torso_Vshape_Incr",
+          "from": [
+            0,
+            1
+          ]
+        }
+      ],
+      "bones": [
+        {
+          "bone": "LeftHand",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.02318,
+            -0.00395,
+            0.01329
+          ]
+        },
+        {
+          "bone": "LeftIndexDistal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.02318,
+            -0.00395,
+            0.01329
+          ]
+        },
+        {
+          "bone": "LeftIndexIntermediate",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.02318,
+            -0.00395,
+            0.01329
+          ]
+        },
+        {
+          "bone": "LeftIndexProximal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.02318,
+            -0.00395,
+            0.01329
+          ]
+        },
+        {
+          "bone": "LeftLittleDistal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.02318,
+            -0.00395,
+            0.01329
+          ]
+        },
+        {
+          "bone": "LeftLittleIntermediate",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.02318,
+            -0.00395,
+            0.01329
+          ]
+        },
+        {
+          "bone": "LeftLittleProximal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.02318,
+            -0.00395,
+            0.01329
+          ]
+        },
+        {
+          "bone": "LeftLowerArm",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.02695,
+            -0.00184,
+            -0.00016
+          ]
+        },
+        {
+          "bone": "LeftLowerArmTwist",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.02507,
+            -0.00289,
+            0.00657
+          ]
+        },
+        {
+          "bone": "LeftMiddleDistal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.02318,
+            -0.00395,
+            0.01329
+          ]
+        },
+        {
+          "bone": "LeftMiddleIntermediate",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.02318,
+            -0.00395,
+            0.01329
+          ]
+        },
+        {
+          "bone": "LeftMiddleProximal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.02318,
+            -0.00395,
+            0.01329
+          ]
+        },
+        {
+          "bone": "LeftRingDistal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.02318,
+            -0.00395,
+            0.01329
+          ]
+        },
+        {
+          "bone": "LeftRingIntermediate",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.02318,
+            -0.00395,
+            0.01329
+          ]
+        },
+        {
+          "bone": "LeftRingProximal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.02318,
+            -0.00395,
+            0.01329
+          ]
+        },
+        {
+          "bone": "LeftThumbDistal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.02318,
+            -0.00395,
+            0.01329
+          ]
+        },
+        {
+          "bone": "LeftThumbIntermediate",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.02318,
+            -0.00395,
+            0.01329
+          ]
+        },
+        {
+          "bone": "LeftThumbProximal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.02318,
+            -0.00395,
+            0.01329
+          ]
+        },
+        {
+          "bone": "LeftUpperArm",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.02694,
+            0.0,
+            -0.0
+          ]
+        },
+        {
+          "bone": "LeftUpperArmTwist",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.02694,
+            -0.00015,
+            -1e-05
+          ]
+        },
+        {
+          "bone": "RightHand",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.02318,
+            -0.00395,
+            0.01329
+          ]
+        },
+        {
+          "bone": "RightIndexDistal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.02318,
+            -0.00395,
+            0.01329
+          ]
+        },
+        {
+          "bone": "RightIndexIntermediate",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.02318,
+            -0.00395,
+            0.01329
+          ]
+        },
+        {
+          "bone": "RightIndexProximal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.02318,
+            -0.00395,
+            0.01329
+          ]
+        },
+        {
+          "bone": "RightLittleDistal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.02318,
+            -0.00395,
+            0.01329
+          ]
+        },
+        {
+          "bone": "RightLittleIntermediate",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.02318,
+            -0.00395,
+            0.01329
+          ]
+        },
+        {
+          "bone": "RightLittleProximal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.02318,
+            -0.00395,
+            0.01329
+          ]
+        },
+        {
+          "bone": "RightLowerArm",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.02695,
+            -0.00184,
+            -0.00016
+          ]
+        },
+        {
+          "bone": "RightLowerArmTwist",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.02507,
+            -0.00289,
+            0.00657
+          ]
+        },
+        {
+          "bone": "RightMiddleDistal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.02318,
+            -0.00395,
+            0.01329
+          ]
+        },
+        {
+          "bone": "RightMiddleIntermediate",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.02318,
+            -0.00395,
+            0.01329
+          ]
+        },
+        {
+          "bone": "RightMiddleProximal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.02318,
+            -0.00395,
+            0.01329
+          ]
+        },
+        {
+          "bone": "RightRingDistal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.02318,
+            -0.00395,
+            0.01329
+          ]
+        },
+        {
+          "bone": "RightRingIntermediate",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.02318,
+            -0.00395,
+            0.01329
+          ]
+        },
+        {
+          "bone": "RightRingProximal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.02318,
+            -0.00395,
+            0.01329
+          ]
+        },
+        {
+          "bone": "RightThumbDistal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.02318,
+            -0.00395,
+            0.01329
+          ]
+        },
+        {
+          "bone": "RightThumbIntermediate",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.02318,
+            -0.00395,
+            0.01329
+          ]
+        },
+        {
+          "bone": "RightThumbProximal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.02318,
+            -0.00395,
+            0.01329
+          ]
+        },
+        {
+          "bone": "RightUpperArm",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.02694,
+            0.0,
+            -0.0
+          ]
+        },
+        {
+          "bone": "RightUpperArmTwist",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.02694,
+            -0.00015,
+            -1e-05
+          ]
+        },
+        {
+          "bone": "LeftHand",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.02318,
+            0.00395,
+            -0.01329
+          ]
+        },
+        {
+          "bone": "LeftIndexDistal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.02318,
+            0.00395,
+            -0.01329
+          ]
+        },
+        {
+          "bone": "LeftIndexIntermediate",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.02318,
+            0.00395,
+            -0.01329
+          ]
+        },
+        {
+          "bone": "LeftIndexProximal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.02318,
+            0.00395,
+            -0.01329
+          ]
+        },
+        {
+          "bone": "LeftLittleDistal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.02318,
+            0.00395,
+            -0.01329
+          ]
+        },
+        {
+          "bone": "LeftLittleIntermediate",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.02318,
+            0.00395,
+            -0.01329
+          ]
+        },
+        {
+          "bone": "LeftLittleProximal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.02318,
+            0.00395,
+            -0.01329
+          ]
+        },
+        {
+          "bone": "LeftLowerArm",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.02695,
+            0.00184,
+            0.00016
+          ]
+        },
+        {
+          "bone": "LeftLowerArmTwist",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.02507,
+            0.00289,
+            -0.00657
+          ]
+        },
+        {
+          "bone": "LeftMiddleDistal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.02318,
+            0.00395,
+            -0.01329
+          ]
+        },
+        {
+          "bone": "LeftMiddleIntermediate",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.02318,
+            0.00395,
+            -0.01329
+          ]
+        },
+        {
+          "bone": "LeftMiddleProximal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.02318,
+            0.00395,
+            -0.01329
+          ]
+        },
+        {
+          "bone": "LeftRingDistal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.02318,
+            0.00395,
+            -0.01329
+          ]
+        },
+        {
+          "bone": "LeftRingIntermediate",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.02318,
+            0.00395,
+            -0.01329
+          ]
+        },
+        {
+          "bone": "LeftRingProximal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.02318,
+            0.00395,
+            -0.01329
+          ]
+        },
+        {
+          "bone": "LeftThumbDistal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.02318,
+            0.00395,
+            -0.01329
+          ]
+        },
+        {
+          "bone": "LeftThumbIntermediate",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.02318,
+            0.00395,
+            -0.01329
+          ]
+        },
+        {
+          "bone": "LeftThumbProximal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.02318,
+            0.00395,
+            -0.01329
+          ]
+        },
+        {
+          "bone": "LeftUpperArm",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.02694,
+            0.0,
+            -0.0
+          ]
+        },
+        {
+          "bone": "LeftUpperArmTwist",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.02694,
+            0.00015,
+            1e-05
+          ]
+        },
+        {
+          "bone": "RightHand",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.02318,
+            0.00395,
+            -0.01329
+          ]
+        },
+        {
+          "bone": "RightIndexDistal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.02318,
+            0.00395,
+            -0.01329
+          ]
+        },
+        {
+          "bone": "RightIndexIntermediate",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.02318,
+            0.00395,
+            -0.01329
+          ]
+        },
+        {
+          "bone": "RightIndexProximal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.02318,
+            0.00395,
+            -0.01329
+          ]
+        },
+        {
+          "bone": "RightLittleDistal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.02318,
+            0.00395,
+            -0.01329
+          ]
+        },
+        {
+          "bone": "RightLittleIntermediate",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.02318,
+            0.00395,
+            -0.01329
+          ]
+        },
+        {
+          "bone": "RightLittleProximal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.02318,
+            0.00395,
+            -0.01329
+          ]
+        },
+        {
+          "bone": "RightLowerArm",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.02695,
+            0.00184,
+            0.00016
+          ]
+        },
+        {
+          "bone": "RightLowerArmTwist",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.02507,
+            0.00289,
+            -0.00657
+          ]
+        },
+        {
+          "bone": "RightMiddleDistal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.02318,
+            0.00395,
+            -0.01329
+          ]
+        },
+        {
+          "bone": "RightMiddleIntermediate",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.02318,
+            0.00395,
+            -0.01329
+          ]
+        },
+        {
+          "bone": "RightMiddleProximal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.02318,
+            0.00395,
+            -0.01329
+          ]
+        },
+        {
+          "bone": "RightRingDistal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.02318,
+            0.00395,
+            -0.01329
+          ]
+        },
+        {
+          "bone": "RightRingIntermediate",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.02318,
+            0.00395,
+            -0.01329
+          ]
+        },
+        {
+          "bone": "RightRingProximal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.02318,
+            0.00395,
+            -0.01329
+          ]
+        },
+        {
+          "bone": "RightThumbDistal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.02318,
+            0.00395,
+            -0.01329
+          ]
+        },
+        {
+          "bone": "RightThumbIntermediate",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.02318,
+            0.00395,
+            -0.01329
+          ]
+        },
+        {
+          "bone": "RightThumbProximal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.02318,
+            0.00395,
+            -0.01329
+          ]
+        },
+        {
+          "bone": "RightUpperArm",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.02694,
+            0.0,
+            -0.0
+          ]
+        },
+        {
+          "bone": "RightUpperArmTwist",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.02694,
+            0.00015,
+            1e-05
+          ]
+        }
+      ],
+      "advanced": false
+    },
+    {
+      "id": "chest_muscle",
+      "label": "Chest muscle",
+      "group": "torso",
+      "range": [
+        -1,
+        1
+      ],
+      "level": "quick",
+      "about": "Chest muscle: from slight to strong.",
+      "random": [
+        -0.3,
+        0.3
+      ],
+      "shapes": [
+        {
+          "shape": "Body_Torso_Muscle_Pectoral_Decr",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ]
+        },
+        {
+          "shape": "Body_Torso_Muscle_Pectoral_Incr",
+          "from": [
+            0,
+            1
+          ]
+        }
+      ],
+      "advanced": false
+    },
+    {
+      "id": "back_muscle",
+      "label": "Back muscle",
+      "group": "torso",
+      "range": [
+        -1,
+        1
+      ],
+      "level": "detailed",
+      "about": "Back muscle: from slight to broad.",
+      "random": [
+        -0.3,
+        0.3
+      ],
+      "shapes": [
+        {
+          "shape": "Body_Torso_Muscle_Dorsi_Decr",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ]
+        },
+        {
+          "shape": "Body_Torso_Muscle_Dorsi_Incr",
+          "from": [
+            0,
+            1
+          ]
+        }
+      ],
+      "advanced": false
+    },
+    {
+      "id": "chest_girth",
+      "label": "Chest girth",
+      "group": "torso",
+      "range": [
+        -1,
+        1
+      ],
+      "level": "detailed",
+      "about": "Chest girth: from smaller to larger.",
+      "random": [
+        -0.3,
+        0.3
+      ],
+      "shapes": [
+        {
+          "shape": "Body_Measure_Bust_Circ_Decr",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ]
+        },
+        {
+          "shape": "Body_Measure_Bust_Circ_Incr",
+          "from": [
+            0,
+            1
+          ]
+        }
+      ],
+      "advanced": false
+    },
+    {
+      "id": "ribcage",
+      "label": "Ribcage",
+      "group": "torso",
+      "range": [
+        -1,
+        1
+      ],
+      "level": "advanced",
+      "about": "Ribcage: from narrow to wide.",
+      "random": [
+        -0.3,
+        0.3
+      ],
+      "shapes": [
+        {
+          "shape": "Body_Measure_Underbust_Circ_Decr",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ]
+        },
+        {
+          "shape": "Body_Measure_Underbust_Circ_Incr",
+          "from": [
+            0,
+            1
+          ]
+        }
+      ],
+      "advanced": true
+    },
+    {
+      "id": "waist",
+      "label": "Waist",
+      "group": "torso",
+      "range": [
+        -1,
+        1
+      ],
+      "level": "quick",
+      "about": "Waist: from slim to thick.",
+      "random": [
+        -0.3,
+        0.3
+      ],
+      "shapes": [
+        {
+          "shape": "Body_Measure_Waist_Circ_Decr",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ]
+        },
+        {
+          "shape": "Body_Measure_Waist_Circ_Incr",
+          "from": [
+            0,
+            1
+          ]
+        }
+      ],
+      "advanced": false
+    },
+    {
+      "id": "bust_height",
+      "label": "Bust height",
+      "group": "bust",
+      "range": [
+        -1,
+        1
+      ],
+      "level": "detailed",
+      "about": "Bust height: from lower to higher.",
+      "random": [
+        -0.3,
+        0.3
+      ],
+      "shapes": [
+        {
+          "shape": "Body_Breast_Trans_Down",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ]
+        },
+        {
+          "shape": "Body_Breast_Trans_Up",
+          "from": [
+            0,
+            1
+          ]
+        }
+      ],
+      "advanced": false
+    },
+    {
+      "id": "bust_spacing",
+      "label": "Bust spacing",
+      "group": "bust",
+      "range": [
+        -1,
+        1
+      ],
+      "level": "detailed",
+      "about": "Bust spacing: from closer to wider apart.",
+      "random": [
+        -0.3,
+        0.3
+      ],
+      "shapes": [
+        {
+          "shape": "Body_Breast_Dist_Decr",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ]
+        },
+        {
+          "shape": "Body_Breast_Dist_Incr",
+          "from": [
+            0,
+            1
+          ]
+        }
+      ],
+      "advanced": false
+    },
+    {
+      "id": "bust_fullness",
+      "label": "Bust fullness",
+      "group": "bust",
+      "range": [
+        -1,
+        1
+      ],
+      "level": "detailed",
+      "about": "Bust fullness: from fuller below to fuller above.",
+      "random": [
+        -0.3,
+        0.3
+      ],
+      "shapes": [
+        {
+          "shape": "Body_Breast_Volume_Vert_Down",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ]
+        },
+        {
+          "shape": "Body_Breast_Volume_Vert_Up",
+          "from": [
+            0,
+            1
+          ]
+        }
+      ],
+      "advanced": false
+    },
+    {
+      "id": "bust_projection",
+      "label": "Bust projection",
+      "group": "bust",
+      "range": [
+        -1,
+        1
+      ],
+      "level": "advanced",
+      "about": "Bust projection: from flatter to more pointed.",
+      "random": [
+        -0.3,
+        0.3
+      ],
+      "shapes": [
+        {
+          "shape": "Body_Breast_Point_Decr",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ]
+        },
+        {
+          "shape": "Body_Breast_Point_Incr",
+          "from": [
+            0,
+            1
+          ]
+        }
+      ],
+      "advanced": true
+    },
+    {
+      "id": "nipple_size",
+      "label": "Nipple size",
+      "group": "bust",
+      "range": [
+        -1,
+        1
+      ],
+      "level": "advanced",
+      "about": "Nipple size: from smaller to larger.",
+      "random": [
+        -0.3,
+        0.3
+      ],
+      "shapes": [
+        {
+          "shape": "Body_Nipple_Size_Decr",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ]
+        },
+        {
+          "shape": "Body_Nipple_Size_Incr",
+          "from": [
+            0,
+            1
+          ]
+        }
+      ],
+      "advanced": true
+    },
+    {
+      "id": "nipple_projection",
+      "label": "Nipple projection",
+      "group": "bust",
+      "range": [
+        -1,
+        1
+      ],
+      "level": "advanced",
+      "about": "Nipple projection: from flatter to more raised.",
+      "random": [
+        -0.3,
+        0.3
+      ],
+      "shapes": [
+        {
+          "shape": "Body_Nipple_Point_Decr",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ]
+        },
+        {
+          "shape": "Body_Nipple_Point_Incr",
+          "from": [
+            0,
+            1
+          ]
+        }
+      ],
+      "advanced": true
+    },
+    {
+      "id": "belly",
+      "label": "Belly",
+      "group": "stomach",
+      "range": [
+        -1,
+        1
+      ],
+      "level": "quick",
+      "about": "Belly: from flat to round.",
+      "random": [
+        -0.3,
+        0.3
+      ],
+      "shapes": [
+        {
+          "shape": "Body_Stomach_Pregnant_Decr",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ]
+        },
+        {
+          "shape": "Body_Stomach_Pregnant_Incr",
+          "from": [
+            0,
+            1
+          ]
+        }
+      ],
+      "advanced": false
+    },
+    {
+      "id": "stomach_tone",
+      "label": "Stomach tone",
+      "group": "stomach",
+      "range": [
+        -1,
+        1
+      ],
+      "level": "detailed",
+      "about": "Stomach tone: from soft to toned.",
+      "random": [
+        -0.3,
+        0.3
+      ],
+      "shapes": [
+        {
+          "shape": "Body_Stomach_Tone_Decr",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ]
+        },
+        {
+          "shape": "Body_Stomach_Tone_Incr",
+          "from": [
+            0,
+            1
+          ]
+        }
+      ],
+      "advanced": false
+    },
+    {
+      "id": "navel_depth",
+      "label": "Navel depth",
+      "group": "stomach",
+      "range": [
+        -1,
+        1
+      ],
+      "level": "advanced",
+      "about": "Navel depth: from in to out.",
+      "random": [
+        -0.3,
+        0.3
+      ],
+      "shapes": [
+        {
+          "shape": "Body_Stomach_Navel_In",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ]
+        },
+        {
+          "shape": "Body_Stomach_Navel_Out",
+          "from": [
+            0,
+            1
+          ]
+        }
+      ],
+      "advanced": true
+    },
+    {
+      "id": "navel_height",
+      "label": "Navel height",
+      "group": "stomach",
+      "range": [
+        -1,
+        1
+      ],
+      "level": "advanced",
+      "about": "Navel height: from lower to higher.",
+      "random": [
+        -0.3,
+        0.3
+      ],
+      "shapes": [
+        {
+          "shape": "Body_Stomach_Navel_Down",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ]
+        },
+        {
+          "shape": "Body_Stomach_Navel_Up",
+          "from": [
+            0,
+            1
+          ]
+        }
+      ],
+      "advanced": true
+    },
+    {
+      "id": "hip_curve",
+      "label": "Hip curve",
+      "group": "hips",
+      "range": [
+        -1,
+        1
+      ],
+      "level": "quick",
+      "about": "Hip curve: from straight to curvy.",
+      "random": [
+        -0.3,
+        0.3
+      ],
+      "shapes": [
+        {
+          "shape": "Body_Hip_Scale_Horiz_Decr",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ]
+        },
+        {
+          "shape": "Body_Hip_Scale_Horiz_Incr",
+          "from": [
+            0,
+            1
+          ]
+        }
+      ],
+      "bones": [
+        {
+          "bone": "LeftUpperLeg",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.02226,
+            0.0,
+            -0.0
+          ]
+        },
+        {
+          "bone": "LeftUpperLegTwist",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.02048,
+            0.0,
+            -0.0
+          ]
+        },
+        {
+          "bone": "RightUpperLeg",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.02226,
+            0.0,
+            -0.0
+          ]
+        },
+        {
+          "bone": "RightUpperLegTwist",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.02048,
+            0.0,
+            -0.0
+          ]
+        },
+        {
+          "bone": "LeftUpperLeg",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.02226,
+            0.0,
+            -0.0
+          ]
+        },
+        {
+          "bone": "LeftUpperLegTwist",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.02048,
+            0.0,
+            -0.0
+          ]
+        },
+        {
+          "bone": "RightUpperLeg",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.02226,
+            0.0,
+            -0.0
+          ]
+        },
+        {
+          "bone": "RightUpperLegTwist",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.02048,
+            0.0,
+            -0.0
+          ]
+        }
+      ],
+      "advanced": false
+    },
+    {
+      "id": "hip_depth",
+      "label": "Hip depth",
+      "group": "hips",
+      "range": [
+        -1,
+        1
+      ],
+      "level": "detailed",
+      "about": "Hip depth: from flat to deep.",
+      "random": [
+        -0.3,
+        0.3
+      ],
+      "shapes": [
+        {
+          "shape": "Body_Hip_Scale_Depth_Decr",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ]
+        },
+        {
+          "shape": "Body_Hip_Scale_Depth_Incr",
+          "from": [
+            0,
+            1
+          ]
+        }
+      ],
+      "advanced": false
+    },
+    {
+      "id": "hip_girth",
+      "label": "Hip girth",
+      "group": "hips",
+      "range": [
+        -1,
+        1
+      ],
+      "level": "detailed",
+      "about": "Hip girth: from smaller to larger.",
+      "random": [
+        -0.3,
+        0.3
+      ],
+      "shapes": [
+        {
+          "shape": "Body_Measure_Hips_Circ_Decr",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ]
+        },
+        {
+          "shape": "Body_Measure_Hips_Circ_Incr",
+          "from": [
+            0,
+            1
+          ]
+        }
+      ],
+      "advanced": false
+    },
+    {
+      "id": "seat",
+      "label": "Seat",
+      "group": "hips",
+      "range": [
+        -1,
+        1
+      ],
+      "level": "quick",
+      "about": "Seat: from flat to full.",
+      "random": [
+        -0.3,
+        0.3
+      ],
+      "shapes": [
+        {
+          "shape": "Body_Buttocks_Volume_Decr",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ]
+        },
+        {
+          "shape": "Body_Buttocks_Volume_Incr",
+          "from": [
+            0,
+            1
+          ]
+        }
+      ],
+      "advanced": false
+    },
+    {
+      "id": "waistline",
+      "label": "Waistline",
+      "group": "hips",
+      "range": [
+        -1,
+        1
+      ],
+      "level": "advanced",
+      "about": "Waistline: from lower to higher.",
+      "random": [
+        -0.3,
+        0.3
+      ],
+      "shapes": [
+        {
+          "shape": "Body_Hip_Waist_Down",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ]
+        },
+        {
+          "shape": "Body_Hip_Waist_Up",
+          "from": [
+            0,
+            1
+          ]
+        }
+      ],
+      "bones": [
+        {
+          "bone": "Hips",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.0,
+            -0.00101,
+            5e-05
+          ]
+        },
+        {
+          "bone": "LeftUpperLeg",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -3e-05,
+            -0.01036,
+            0.00082
+          ]
+        },
+        {
+          "bone": "LeftUpperLegTwist",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -2e-05,
+            -0.00953,
+            0.00076
+          ]
+        },
+        {
+          "bone": "RightUpperLeg",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            3e-05,
+            -0.01036,
+            0.00082
+          ]
+        },
+        {
+          "bone": "RightUpperLegTwist",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            2e-05,
+            -0.00953,
+            0.00076
+          ]
+        },
+        {
+          "bone": "Spine",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.0,
+            -0.00101,
+            5e-05
+          ]
+        }
+      ],
+      "advanced": true
+    },
+    {
+      "id": "upper_arm_muscle_left",
+      "label": "Left upper arm muscle",
+      "group": "arms",
+      "range": [
+        -1,
+        1
+      ],
+      "level": "quick",
+      "about": "Left upper arm muscle: from slight to strong.",
+      "random": [
+        -0.3,
+        0.3
+      ],
+      "mirror": "upper_arm_muscle_right",
+      "shapes": [
+        {
+          "shape": "Body_Upperarm_Muscle_Decr_Left",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ]
+        },
+        {
+          "shape": "Body_Upperarm_Muscle_Incr_Left",
+          "from": [
+            0,
+            1
+          ]
+        }
+      ],
+      "advanced": false
+    },
+    {
+      "id": "upper_arm_muscle_right",
+      "label": "Right upper arm muscle",
+      "group": "arms",
+      "range": [
+        -1,
+        1
+      ],
+      "level": "quick",
+      "about": "Right upper arm muscle: from slight to strong.",
+      "random": [
+        -0.3,
+        0.3
+      ],
+      "mirror": "upper_arm_muscle_left",
+      "shapes": [
+        {
+          "shape": "Body_Upperarm_Muscle_Decr_Right",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ]
+        },
+        {
+          "shape": "Body_Upperarm_Muscle_Incr_Right",
+          "from": [
+            0,
+            1
+          ]
+        }
+      ],
+      "advanced": false
+    },
+    {
+      "id": "shoulder_muscle_left",
+      "label": "Left shoulder muscle",
+      "group": "arms",
+      "range": [
+        -1,
+        1
+      ],
+      "level": "quick",
+      "about": "Left shoulder muscle: from slight to strong.",
+      "random": [
+        -0.3,
+        0.3
+      ],
+      "mirror": "shoulder_muscle_right",
+      "shapes": [
+        {
+          "shape": "Body_Upperarm_Shoulder_Muscle_Decr_Left",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ]
+        },
+        {
+          "shape": "Body_Upperarm_Shoulder_Muscle_Incr_Left",
+          "from": [
+            0,
+            1
+          ]
+        }
+      ],
+      "advanced": false
+    },
+    {
+      "id": "shoulder_muscle_right",
+      "label": "Right shoulder muscle",
+      "group": "arms",
+      "range": [
+        -1,
+        1
+      ],
+      "level": "quick",
+      "about": "Right shoulder muscle: from slight to strong.",
+      "random": [
+        -0.3,
+        0.3
+      ],
+      "mirror": "shoulder_muscle_left",
+      "shapes": [
+        {
+          "shape": "Body_Upperarm_Shoulder_Muscle_Decr_Right",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ]
+        },
+        {
+          "shape": "Body_Upperarm_Shoulder_Muscle_Incr_Right",
+          "from": [
+            0,
+            1
+          ]
+        }
+      ],
+      "advanced": false
+    },
+    {
+      "id": "upper_arm_fat_left",
+      "label": "Left upper arm fat",
+      "group": "arms",
+      "range": [
+        -1,
+        1
+      ],
+      "level": "detailed",
+      "about": "Left upper arm fat: from lean to soft.",
+      "random": [
+        -0.3,
+        0.3
+      ],
+      "mirror": "upper_arm_fat_right",
+      "shapes": [
+        {
+          "shape": "Body_Upperarm_Fat_Decr_Left",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ]
+        },
+        {
+          "shape": "Body_Upperarm_Fat_Incr_Left",
+          "from": [
+            0,
+            1
+          ]
+        }
+      ],
+      "advanced": false
+    },
+    {
+      "id": "upper_arm_fat_right",
+      "label": "Right upper arm fat",
+      "group": "arms",
+      "range": [
+        -1,
+        1
+      ],
+      "level": "detailed",
+      "about": "Right upper arm fat: from lean to soft.",
+      "random": [
+        -0.3,
+        0.3
+      ],
+      "mirror": "upper_arm_fat_left",
+      "shapes": [
+        {
+          "shape": "Body_Upperarm_Fat_Decr_Right",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ]
+        },
+        {
+          "shape": "Body_Upperarm_Fat_Incr_Right",
+          "from": [
+            0,
+            1
+          ]
+        }
+      ],
+      "advanced": false
+    },
+    {
+      "id": "forearm_muscle_left",
+      "label": "Left forearm muscle",
+      "group": "arms",
+      "range": [
+        -1,
+        1
+      ],
+      "level": "detailed",
+      "about": "Left forearm muscle: from slight to strong.",
+      "random": [
+        -0.3,
+        0.3
+      ],
+      "mirror": "forearm_muscle_right",
+      "shapes": [
+        {
+          "shape": "Body_Lowerarm_Muscle_Decr_Left",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ]
+        },
+        {
+          "shape": "Body_Lowerarm_Muscle_Incr_Left",
+          "from": [
+            0,
+            1
+          ]
+        }
+      ],
+      "advanced": false
+    },
+    {
+      "id": "forearm_muscle_right",
+      "label": "Right forearm muscle",
+      "group": "arms",
+      "range": [
+        -1,
+        1
+      ],
+      "level": "detailed",
+      "about": "Right forearm muscle: from slight to strong.",
+      "random": [
+        -0.3,
+        0.3
+      ],
+      "mirror": "forearm_muscle_left",
+      "shapes": [
+        {
+          "shape": "Body_Lowerarm_Muscle_Decr_Right",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ]
+        },
+        {
+          "shape": "Body_Lowerarm_Muscle_Incr_Right",
+          "from": [
+            0,
+            1
+          ]
+        }
+      ],
+      "advanced": false
+    },
+    {
+      "id": "forearm_fat_left",
+      "label": "Left forearm fat",
+      "group": "arms",
+      "range": [
+        -1,
+        1
+      ],
+      "level": "detailed",
+      "about": "Left forearm fat: from lean to soft.",
+      "random": [
+        -0.3,
+        0.3
+      ],
+      "mirror": "forearm_fat_right",
+      "shapes": [
+        {
+          "shape": "Body_Lowerarm_Fat_Decr_Left",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ]
+        },
+        {
+          "shape": "Body_Lowerarm_Fat_Incr_Left",
+          "from": [
+            0,
+            1
+          ]
+        }
+      ],
+      "advanced": false
+    },
+    {
+      "id": "forearm_fat_right",
+      "label": "Right forearm fat",
+      "group": "arms",
+      "range": [
+        -1,
+        1
+      ],
+      "level": "detailed",
+      "about": "Right forearm fat: from lean to soft.",
+      "random": [
+        -0.3,
+        0.3
+      ],
+      "mirror": "forearm_fat_left",
+      "shapes": [
+        {
+          "shape": "Body_Lowerarm_Fat_Decr_Right",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ]
+        },
+        {
+          "shape": "Body_Lowerarm_Fat_Incr_Right",
+          "from": [
+            0,
+            1
+          ]
+        }
+      ],
+      "advanced": false
+    },
+    {
+      "id": "upper_arm_girth",
+      "label": "Upper arm girth",
+      "group": "arms",
+      "range": [
+        -1,
+        1
+      ],
+      "level": "detailed",
+      "about": "Upper arm girth: from thinner to thicker.",
+      "random": [
+        -0.3,
+        0.3
+      ],
+      "shapes": [
+        {
+          "shape": "Body_Measure_Upperarm_Circ_Decr",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ]
+        },
+        {
+          "shape": "Body_Measure_Upperarm_Circ_Incr",
+          "from": [
+            0,
+            1
+          ]
+        }
+      ],
+      "advanced": false
+    },
+    {
+      "id": "upper_arm_width_left",
+      "label": "Left upper arm width",
+      "group": "arms",
+      "range": [
+        -1,
+        1
+      ],
+      "level": "advanced",
+      "about": "Left upper arm width: from narrow to wide.",
+      "random": [
+        -0.3,
+        0.3
+      ],
+      "mirror": "upper_arm_width_right",
+      "shapes": [
+        {
+          "shape": "Body_Upperarm_Scale_Horiz_Decr_Left",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ]
+        },
+        {
+          "shape": "Body_Upperarm_Scale_Horiz_Incr_Left",
+          "from": [
+            0,
+            1
+          ]
+        }
+      ],
+      "bones": [
+        {
+          "bone": "LeftHand",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.01662,
+            0.02383,
+            0.0297
+          ]
+        },
+        {
+          "bone": "LeftIndexDistal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.01662,
+            0.02383,
+            0.0297
+          ]
+        },
+        {
+          "bone": "LeftIndexIntermediate",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.01662,
+            0.02383,
+            0.0297
+          ]
+        },
+        {
+          "bone": "LeftIndexProximal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.01662,
+            0.02383,
+            0.0297
+          ]
+        },
+        {
+          "bone": "LeftLittleDistal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.01662,
+            0.02383,
+            0.0297
+          ]
+        },
+        {
+          "bone": "LeftLittleIntermediate",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.01662,
+            0.02383,
+            0.0297
+          ]
+        },
+        {
+          "bone": "LeftLittleProximal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.01662,
+            0.02383,
+            0.0297
+          ]
+        },
+        {
+          "bone": "LeftLowerArm",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.02757,
+            0.03108,
+            -0.00036
+          ]
+        },
+        {
+          "bone": "LeftLowerArmTwist",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.02209,
+            0.02745,
+            0.01467
+          ]
+        },
+        {
+          "bone": "LeftMiddleDistal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.01662,
+            0.02383,
+            0.0297
+          ]
+        },
+        {
+          "bone": "LeftMiddleIntermediate",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.01662,
+            0.02383,
+            0.0297
+          ]
+        },
+        {
+          "bone": "LeftMiddleProximal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.01662,
+            0.02383,
+            0.0297
+          ]
+        },
+        {
+          "bone": "LeftRingDistal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.01662,
+            0.02383,
+            0.0297
+          ]
+        },
+        {
+          "bone": "LeftRingIntermediate",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.01662,
+            0.02383,
+            0.0297
+          ]
+        },
+        {
+          "bone": "LeftRingProximal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.01662,
+            0.02383,
+            0.0297
+          ]
+        },
+        {
+          "bone": "LeftThumbDistal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.01662,
+            0.02383,
+            0.0297
+          ]
+        },
+        {
+          "bone": "LeftThumbIntermediate",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.01662,
+            0.02383,
+            0.0297
+          ]
+        },
+        {
+          "bone": "LeftThumbProximal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.01662,
+            0.02383,
+            0.0297
+          ]
+        },
+        {
+          "bone": "LeftUpperArmTwist",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.00221,
+            0.00249,
+            -3e-05
+          ]
+        },
+        {
+          "bone": "LeftHand",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.03209,
+            -0.0394,
+            -0.05235
+          ]
+        },
+        {
+          "bone": "LeftIndexDistal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.03209,
+            -0.0394,
+            -0.05235
+          ]
+        },
+        {
+          "bone": "LeftIndexIntermediate",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.03209,
+            -0.0394,
+            -0.05235
+          ]
+        },
+        {
+          "bone": "LeftIndexProximal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.03209,
+            -0.0394,
+            -0.05235
+          ]
+        },
+        {
+          "bone": "LeftLittleDistal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.03209,
+            -0.0394,
+            -0.05235
+          ]
+        },
+        {
+          "bone": "LeftLittleIntermediate",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.03209,
+            -0.0394,
+            -0.05235
+          ]
+        },
+        {
+          "bone": "LeftLittleProximal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.03209,
+            -0.0394,
+            -0.05235
+          ]
+        },
+        {
+          "bone": "LeftLowerArm",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.0512,
+            -0.05198,
+            0.00063
+          ]
+        },
+        {
+          "bone": "LeftLowerArmTwist",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.04165,
+            -0.04569,
+            -0.02586
+          ]
+        },
+        {
+          "bone": "LeftMiddleDistal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.03209,
+            -0.0394,
+            -0.05235
+          ]
+        },
+        {
+          "bone": "LeftMiddleIntermediate",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.03209,
+            -0.0394,
+            -0.05235
+          ]
+        },
+        {
+          "bone": "LeftMiddleProximal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.03209,
+            -0.0394,
+            -0.05235
+          ]
+        },
+        {
+          "bone": "LeftRingDistal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.03209,
+            -0.0394,
+            -0.05235
+          ]
+        },
+        {
+          "bone": "LeftRingIntermediate",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.03209,
+            -0.0394,
+            -0.05235
+          ]
+        },
+        {
+          "bone": "LeftRingProximal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.03209,
+            -0.0394,
+            -0.05235
+          ]
+        },
+        {
+          "bone": "LeftThumbDistal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.03209,
+            -0.0394,
+            -0.05235
+          ]
+        },
+        {
+          "bone": "LeftThumbIntermediate",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.03209,
+            -0.0394,
+            -0.05235
+          ]
+        },
+        {
+          "bone": "LeftThumbProximal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.03209,
+            -0.0394,
+            -0.05235
+          ]
+        },
+        {
+          "bone": "LeftUpperArmTwist",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.0041,
+            -0.00416,
+            5e-05
+          ]
+        }
+      ],
+      "advanced": true
+    },
+    {
+      "id": "upper_arm_width_right",
+      "label": "Right upper arm width",
+      "group": "arms",
+      "range": [
+        -1,
+        1
+      ],
+      "level": "advanced",
+      "about": "Right upper arm width: from narrow to wide.",
+      "random": [
+        -0.3,
+        0.3
+      ],
+      "mirror": "upper_arm_width_left",
+      "shapes": [
+        {
+          "shape": "Body_Upperarm_Scale_Horiz_Decr_Right",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ]
+        },
+        {
+          "shape": "Body_Upperarm_Scale_Horiz_Incr_Right",
+          "from": [
+            0,
+            1
+          ]
+        }
+      ],
+      "bones": [
+        {
+          "bone": "RightHand",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.01662,
+            0.02383,
+            0.0297
+          ]
+        },
+        {
+          "bone": "RightIndexDistal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.01662,
+            0.02383,
+            0.0297
+          ]
+        },
+        {
+          "bone": "RightIndexIntermediate",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.01662,
+            0.02383,
+            0.0297
+          ]
+        },
+        {
+          "bone": "RightIndexProximal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.01662,
+            0.02383,
+            0.0297
+          ]
+        },
+        {
+          "bone": "RightLittleDistal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.01662,
+            0.02383,
+            0.0297
+          ]
+        },
+        {
+          "bone": "RightLittleIntermediate",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.01662,
+            0.02383,
+            0.0297
+          ]
+        },
+        {
+          "bone": "RightLittleProximal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.01662,
+            0.02383,
+            0.0297
+          ]
+        },
+        {
+          "bone": "RightLowerArm",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.02757,
+            0.03108,
+            -0.00036
+          ]
+        },
+        {
+          "bone": "RightLowerArmTwist",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.02209,
+            0.02745,
+            0.01467
+          ]
+        },
+        {
+          "bone": "RightMiddleDistal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.01662,
+            0.02383,
+            0.0297
+          ]
+        },
+        {
+          "bone": "RightMiddleIntermediate",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.01662,
+            0.02383,
+            0.0297
+          ]
+        },
+        {
+          "bone": "RightMiddleProximal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.01662,
+            0.02383,
+            0.0297
+          ]
+        },
+        {
+          "bone": "RightRingDistal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.01662,
+            0.02383,
+            0.0297
+          ]
+        },
+        {
+          "bone": "RightRingIntermediate",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.01662,
+            0.02383,
+            0.0297
+          ]
+        },
+        {
+          "bone": "RightRingProximal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.01662,
+            0.02383,
+            0.0297
+          ]
+        },
+        {
+          "bone": "RightThumbDistal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.01662,
+            0.02383,
+            0.0297
+          ]
+        },
+        {
+          "bone": "RightThumbIntermediate",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.01662,
+            0.02383,
+            0.0297
+          ]
+        },
+        {
+          "bone": "RightThumbProximal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.01662,
+            0.02383,
+            0.0297
+          ]
+        },
+        {
+          "bone": "RightUpperArmTwist",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.00221,
+            0.00249,
+            -3e-05
+          ]
+        },
+        {
+          "bone": "RightHand",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.03209,
+            -0.0394,
+            -0.05235
+          ]
+        },
+        {
+          "bone": "RightIndexDistal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.03209,
+            -0.0394,
+            -0.05235
+          ]
+        },
+        {
+          "bone": "RightIndexIntermediate",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.03209,
+            -0.0394,
+            -0.05235
+          ]
+        },
+        {
+          "bone": "RightIndexProximal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.03209,
+            -0.0394,
+            -0.05235
+          ]
+        },
+        {
+          "bone": "RightLittleDistal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.03209,
+            -0.0394,
+            -0.05235
+          ]
+        },
+        {
+          "bone": "RightLittleIntermediate",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.03209,
+            -0.0394,
+            -0.05235
+          ]
+        },
+        {
+          "bone": "RightLittleProximal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.03209,
+            -0.0394,
+            -0.05235
+          ]
+        },
+        {
+          "bone": "RightLowerArm",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.0512,
+            -0.05198,
+            0.00063
+          ]
+        },
+        {
+          "bone": "RightLowerArmTwist",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.04165,
+            -0.04569,
+            -0.02586
+          ]
+        },
+        {
+          "bone": "RightMiddleDistal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.03209,
+            -0.0394,
+            -0.05235
+          ]
+        },
+        {
+          "bone": "RightMiddleIntermediate",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.03209,
+            -0.0394,
+            -0.05235
+          ]
+        },
+        {
+          "bone": "RightMiddleProximal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.03209,
+            -0.0394,
+            -0.05235
+          ]
+        },
+        {
+          "bone": "RightRingDistal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.03209,
+            -0.0394,
+            -0.05235
+          ]
+        },
+        {
+          "bone": "RightRingIntermediate",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.03209,
+            -0.0394,
+            -0.05235
+          ]
+        },
+        {
+          "bone": "RightRingProximal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.03209,
+            -0.0394,
+            -0.05235
+          ]
+        },
+        {
+          "bone": "RightThumbDistal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.03209,
+            -0.0394,
+            -0.05235
+          ]
+        },
+        {
+          "bone": "RightThumbIntermediate",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.03209,
+            -0.0394,
+            -0.05235
+          ]
+        },
+        {
+          "bone": "RightThumbProximal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.03209,
+            -0.0394,
+            -0.05235
+          ]
+        },
+        {
+          "bone": "RightUpperArmTwist",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.0041,
+            -0.00416,
+            5e-05
+          ]
+        }
+      ],
+      "advanced": true
+    },
+    {
+      "id": "upper_arm_depth_left",
+      "label": "Left upper arm depth",
+      "group": "arms",
+      "range": [
+        -1,
+        1
+      ],
+      "level": "advanced",
+      "about": "Left upper arm depth: from flat to deep.",
+      "random": [
+        -0.3,
+        0.3
+      ],
+      "mirror": "upper_arm_depth_right",
+      "shapes": [
+        {
+          "shape": "Body_Upperarm_Scale_Depth_Decr_Left",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ]
+        },
+        {
+          "shape": "Body_Upperarm_Scale_Depth_Incr_Left",
+          "from": [
+            0,
+            1
+          ]
+        }
+      ],
+      "advanced": true
+    },
+    {
+      "id": "upper_arm_depth_right",
+      "label": "Right upper arm depth",
+      "group": "arms",
+      "range": [
+        -1,
+        1
+      ],
+      "level": "advanced",
+      "about": "Right upper arm depth: from flat to deep.",
+      "random": [
+        -0.3,
+        0.3
+      ],
+      "mirror": "upper_arm_depth_left",
+      "shapes": [
+        {
+          "shape": "Body_Upperarm_Scale_Depth_Decr_Right",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ]
+        },
+        {
+          "shape": "Body_Upperarm_Scale_Depth_Incr_Right",
+          "from": [
+            0,
+            1
+          ]
+        }
+      ],
+      "advanced": true
+    },
+    {
+      "id": "forearm_width_left",
+      "label": "Left forearm width",
+      "group": "arms",
+      "range": [
+        -1,
+        1
+      ],
+      "level": "advanced",
+      "about": "Left forearm width: from narrow to wide.",
+      "random": [
+        -0.3,
+        0.3
+      ],
+      "mirror": "forearm_width_right",
+      "shapes": [
+        {
+          "shape": "Body_Lowerarm_Scale_Horiz_Decr_Left",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ]
+        },
+        {
+          "shape": "Body_Lowerarm_Scale_Horiz_Incr_Left",
+          "from": [
+            0,
+            1
+          ]
+        }
+      ],
+      "bones": [
+        {
+          "bone": "LeftHand",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.03409,
+            0.03929,
+            0.00074
+          ]
+        },
+        {
+          "bone": "LeftIndexDistal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.03409,
+            0.03929,
+            0.00074
+          ]
+        },
+        {
+          "bone": "LeftIndexIntermediate",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.03409,
+            0.03929,
+            0.00074
+          ]
+        },
+        {
+          "bone": "LeftIndexProximal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.03409,
+            0.03929,
+            0.00074
+          ]
+        },
+        {
+          "bone": "LeftLittleDistal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.03409,
+            0.03929,
+            0.00074
+          ]
+        },
+        {
+          "bone": "LeftLittleIntermediate",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.03409,
+            0.03929,
+            0.00074
+          ]
+        },
+        {
+          "bone": "LeftLittleProximal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.03409,
+            0.03929,
+            0.00074
+          ]
+        },
+        {
+          "bone": "LeftLowerArmTwist",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.01704,
+            0.01964,
+            0.00037
+          ]
+        },
+        {
+          "bone": "LeftMiddleDistal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.03409,
+            0.03929,
+            0.00074
+          ]
+        },
+        {
+          "bone": "LeftMiddleIntermediate",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.03409,
+            0.03929,
+            0.00074
+          ]
+        },
+        {
+          "bone": "LeftMiddleProximal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.03409,
+            0.03929,
+            0.00074
+          ]
+        },
+        {
+          "bone": "LeftRingDistal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.03409,
+            0.03929,
+            0.00074
+          ]
+        },
+        {
+          "bone": "LeftRingIntermediate",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.03409,
+            0.03929,
+            0.00074
+          ]
+        },
+        {
+          "bone": "LeftRingProximal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.03409,
+            0.03929,
+            0.00074
+          ]
+        },
+        {
+          "bone": "LeftThumbDistal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.03409,
+            0.03929,
+            0.00074
+          ]
+        },
+        {
+          "bone": "LeftThumbIntermediate",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.03409,
+            0.03929,
+            0.00074
+          ]
+        },
+        {
+          "bone": "LeftThumbProximal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.03409,
+            0.03929,
+            0.00074
+          ]
+        },
+        {
+          "bone": "LeftHand",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.0432,
+            -0.0494,
+            0.00208
+          ]
+        },
+        {
+          "bone": "LeftIndexDistal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.0432,
+            -0.0494,
+            0.00208
+          ]
+        },
+        {
+          "bone": "LeftIndexIntermediate",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.0432,
+            -0.0494,
+            0.00208
+          ]
+        },
+        {
+          "bone": "LeftIndexProximal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.0432,
+            -0.0494,
+            0.00208
+          ]
+        },
+        {
+          "bone": "LeftLittleDistal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.0432,
+            -0.0494,
+            0.00208
+          ]
+        },
+        {
+          "bone": "LeftLittleIntermediate",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.0432,
+            -0.0494,
+            0.00208
+          ]
+        },
+        {
+          "bone": "LeftLittleProximal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.0432,
+            -0.0494,
+            0.00208
+          ]
+        },
+        {
+          "bone": "LeftLowerArmTwist",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.0216,
+            -0.0247,
+            0.00104
+          ]
+        },
+        {
+          "bone": "LeftMiddleDistal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.0432,
+            -0.0494,
+            0.00208
+          ]
+        },
+        {
+          "bone": "LeftMiddleIntermediate",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.0432,
+            -0.0494,
+            0.00208
+          ]
+        },
+        {
+          "bone": "LeftMiddleProximal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.0432,
+            -0.0494,
+            0.00208
+          ]
+        },
+        {
+          "bone": "LeftRingDistal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.0432,
+            -0.0494,
+            0.00208
+          ]
+        },
+        {
+          "bone": "LeftRingIntermediate",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.0432,
+            -0.0494,
+            0.00208
+          ]
+        },
+        {
+          "bone": "LeftRingProximal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.0432,
+            -0.0494,
+            0.00208
+          ]
+        },
+        {
+          "bone": "LeftThumbDistal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.0432,
+            -0.0494,
+            0.00208
+          ]
+        },
+        {
+          "bone": "LeftThumbIntermediate",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.0432,
+            -0.0494,
+            0.00208
+          ]
+        },
+        {
+          "bone": "LeftThumbProximal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.0432,
+            -0.0494,
+            0.00208
+          ]
+        }
+      ],
+      "advanced": true
+    },
+    {
+      "id": "forearm_width_right",
+      "label": "Right forearm width",
+      "group": "arms",
+      "range": [
+        -1,
+        1
+      ],
+      "level": "advanced",
+      "about": "Right forearm width: from narrow to wide.",
+      "random": [
+        -0.3,
+        0.3
+      ],
+      "mirror": "forearm_width_left",
+      "shapes": [
+        {
+          "shape": "Body_Lowerarm_Scale_Horiz_Decr_Right",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ]
+        },
+        {
+          "shape": "Body_Lowerarm_Scale_Horiz_Incr_Right",
+          "from": [
+            0,
+            1
+          ]
+        }
+      ],
+      "bones": [
+        {
+          "bone": "RightHand",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.03409,
+            0.03929,
+            0.00074
+          ]
+        },
+        {
+          "bone": "RightIndexDistal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.03409,
+            0.03929,
+            0.00074
+          ]
+        },
+        {
+          "bone": "RightIndexIntermediate",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.03409,
+            0.03929,
+            0.00074
+          ]
+        },
+        {
+          "bone": "RightIndexProximal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.03409,
+            0.03929,
+            0.00074
+          ]
+        },
+        {
+          "bone": "RightLittleDistal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.03409,
+            0.03929,
+            0.00074
+          ]
+        },
+        {
+          "bone": "RightLittleIntermediate",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.03409,
+            0.03929,
+            0.00074
+          ]
+        },
+        {
+          "bone": "RightLittleProximal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.03409,
+            0.03929,
+            0.00074
+          ]
+        },
+        {
+          "bone": "RightLowerArmTwist",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.01704,
+            0.01964,
+            0.00037
+          ]
+        },
+        {
+          "bone": "RightMiddleDistal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.03409,
+            0.03929,
+            0.00074
+          ]
+        },
+        {
+          "bone": "RightMiddleIntermediate",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.03409,
+            0.03929,
+            0.00074
+          ]
+        },
+        {
+          "bone": "RightMiddleProximal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.03409,
+            0.03929,
+            0.00074
+          ]
+        },
+        {
+          "bone": "RightRingDistal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.03409,
+            0.03929,
+            0.00074
+          ]
+        },
+        {
+          "bone": "RightRingIntermediate",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.03409,
+            0.03929,
+            0.00074
+          ]
+        },
+        {
+          "bone": "RightRingProximal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.03409,
+            0.03929,
+            0.00074
+          ]
+        },
+        {
+          "bone": "RightThumbDistal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.03409,
+            0.03929,
+            0.00074
+          ]
+        },
+        {
+          "bone": "RightThumbIntermediate",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.03409,
+            0.03929,
+            0.00074
+          ]
+        },
+        {
+          "bone": "RightThumbProximal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.03409,
+            0.03929,
+            0.00074
+          ]
+        },
+        {
+          "bone": "RightHand",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.0432,
+            -0.0494,
+            0.00208
+          ]
+        },
+        {
+          "bone": "RightIndexDistal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.0432,
+            -0.0494,
+            0.00208
+          ]
+        },
+        {
+          "bone": "RightIndexIntermediate",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.0432,
+            -0.0494,
+            0.00208
+          ]
+        },
+        {
+          "bone": "RightIndexProximal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.0432,
+            -0.0494,
+            0.00208
+          ]
+        },
+        {
+          "bone": "RightLittleDistal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.0432,
+            -0.0494,
+            0.00208
+          ]
+        },
+        {
+          "bone": "RightLittleIntermediate",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.0432,
+            -0.0494,
+            0.00208
+          ]
+        },
+        {
+          "bone": "RightLittleProximal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.0432,
+            -0.0494,
+            0.00208
+          ]
+        },
+        {
+          "bone": "RightLowerArmTwist",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.0216,
+            -0.0247,
+            0.00104
+          ]
+        },
+        {
+          "bone": "RightMiddleDistal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.0432,
+            -0.0494,
+            0.00208
+          ]
+        },
+        {
+          "bone": "RightMiddleIntermediate",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.0432,
+            -0.0494,
+            0.00208
+          ]
+        },
+        {
+          "bone": "RightMiddleProximal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.0432,
+            -0.0494,
+            0.00208
+          ]
+        },
+        {
+          "bone": "RightRingDistal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.0432,
+            -0.0494,
+            0.00208
+          ]
+        },
+        {
+          "bone": "RightRingIntermediate",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.0432,
+            -0.0494,
+            0.00208
+          ]
+        },
+        {
+          "bone": "RightRingProximal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.0432,
+            -0.0494,
+            0.00208
+          ]
+        },
+        {
+          "bone": "RightThumbDistal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.0432,
+            -0.0494,
+            0.00208
+          ]
+        },
+        {
+          "bone": "RightThumbIntermediate",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.0432,
+            -0.0494,
+            0.00208
+          ]
+        },
+        {
+          "bone": "RightThumbProximal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.0432,
+            -0.0494,
+            0.00208
+          ]
+        }
+      ],
+      "advanced": true
+    },
+    {
+      "id": "forearm_depth_left",
+      "label": "Left forearm depth",
+      "group": "arms",
+      "range": [
+        -1,
+        1
+      ],
+      "level": "advanced",
+      "about": "Left forearm depth: from flat to deep.",
+      "random": [
+        -0.3,
+        0.3
+      ],
+      "mirror": "forearm_depth_right",
+      "shapes": [
+        {
+          "shape": "Body_Lowerarm_Scale_Depth_Decr_Left",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ]
+        },
+        {
+          "shape": "Body_Lowerarm_Scale_Depth_Incr_Left",
+          "from": [
+            0,
+            1
+          ]
+        }
+      ],
+      "advanced": true
+    },
+    {
+      "id": "forearm_depth_right",
+      "label": "Right forearm depth",
+      "group": "arms",
+      "range": [
+        -1,
+        1
+      ],
+      "level": "advanced",
+      "about": "Right forearm depth: from flat to deep.",
+      "random": [
+        -0.3,
+        0.3
+      ],
+      "mirror": "forearm_depth_left",
+      "shapes": [
+        {
+          "shape": "Body_Lowerarm_Scale_Depth_Decr_Right",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ]
+        },
+        {
+          "shape": "Body_Lowerarm_Scale_Depth_Incr_Right",
+          "from": [
+            0,
+            1
+          ]
+        }
+      ],
+      "advanced": true
+    },
+    {
+      "id": "finger_length_left",
+      "label": "Left finger length",
+      "group": "hands",
+      "range": [
+        -1,
+        1
+      ],
+      "level": "detailed",
+      "about": "Left finger length: from shorter to longer.",
+      "random": [
+        -0.3,
+        0.3
+      ],
+      "mirror": "finger_length_right",
+      "shapes": [
+        {
+          "shape": "Body_Hand_Fingers_Length_Decr_Left",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ]
+        },
+        {
+          "shape": "Body_Hand_Fingers_Length_Incr_Left",
+          "from": [
+            0,
+            1
+          ]
+        }
+      ],
+      "bones": [
+        {
+          "bone": "LeftIndexDistal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.00512,
+            0.0111,
+            -0.00153
+          ]
+        },
+        {
+          "bone": "LeftIndexIntermediate",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.00345,
+            0.00555,
+            -0.00108
+          ]
+        },
+        {
+          "bone": "LeftLittleDistal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.00295,
+            0.00617,
+            0.00223
+          ]
+        },
+        {
+          "bone": "LeftLittleIntermediate",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.00194,
+            0.0034,
+            0.00132
+          ]
+        },
+        {
+          "bone": "LeftMiddleDistal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.00442,
+            0.00836,
+            0.00012
+          ]
+        },
+        {
+          "bone": "LeftMiddleIntermediate",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.00201,
+            0.00321,
+            -9e-05
+          ]
+        },
+        {
+          "bone": "LeftRingDistal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.00283,
+            0.00475,
+            0.00079
+          ]
+        },
+        {
+          "bone": "LeftRingIntermediate",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.00283,
+            0.00475,
+            0.00079
+          ]
+        },
+        {
+          "bone": "LeftThumbDistal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.00116,
+            0.00479,
+            -0.00327
+          ]
+        },
+        {
+          "bone": "LeftIndexDistal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.01305,
+            -0.02831,
+            0.00388
+          ]
+        },
+        {
+          "bone": "LeftIndexIntermediate",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.00901,
+            -0.01432,
+            0.00262
+          ]
+        },
+        {
+          "bone": "LeftLittleDistal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.00772,
+            -0.01582,
+            -0.00562
+          ]
+        },
+        {
+          "bone": "LeftLittleIntermediate",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.00522,
+            -0.00888,
+            -0.0034
+          ]
+        },
+        {
+          "bone": "LeftMiddleDistal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.01124,
+            -0.02126,
+            -0.00028
+          ]
+        },
+        {
+          "bone": "LeftMiddleIntermediate",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.0053,
+            -0.00825,
+            0.00021
+          ]
+        },
+        {
+          "bone": "LeftRingDistal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.00725,
+            -0.01215,
+            -0.00207
+          ]
+        },
+        {
+          "bone": "LeftRingIntermediate",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.00725,
+            -0.01215,
+            -0.00207
+          ]
+        },
+        {
+          "bone": "LeftThumbDistal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.00289,
+            -0.01241,
+            0.00835
+          ]
+        }
+      ],
+      "advanced": false
+    },
+    {
+      "id": "finger_length_right",
+      "label": "Right finger length",
+      "group": "hands",
+      "range": [
+        -1,
+        1
+      ],
+      "level": "detailed",
+      "about": "Right finger length: from shorter to longer.",
+      "random": [
+        -0.3,
+        0.3
+      ],
+      "mirror": "finger_length_left",
+      "shapes": [
+        {
+          "shape": "Body_Hand_Fingers_Length_Decr_Right",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ]
+        },
+        {
+          "shape": "Body_Hand_Fingers_Length_Incr_Right",
+          "from": [
+            0,
+            1
+          ]
+        }
+      ],
+      "bones": [
+        {
+          "bone": "RightIndexDistal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.00512,
+            0.0111,
+            -0.00153
+          ]
+        },
+        {
+          "bone": "RightIndexIntermediate",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.00345,
+            0.00555,
+            -0.00108
+          ]
+        },
+        {
+          "bone": "RightLittleDistal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.00295,
+            0.00617,
+            0.00223
+          ]
+        },
+        {
+          "bone": "RightLittleIntermediate",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.00194,
+            0.0034,
+            0.00132
+          ]
+        },
+        {
+          "bone": "RightMiddleDistal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.00442,
+            0.00836,
+            0.00012
+          ]
+        },
+        {
+          "bone": "RightMiddleIntermediate",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.00201,
+            0.00321,
+            -9e-05
+          ]
+        },
+        {
+          "bone": "RightRingDistal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.00283,
+            0.00475,
+            0.00079
+          ]
+        },
+        {
+          "bone": "RightRingIntermediate",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.00283,
+            0.00475,
+            0.00079
+          ]
+        },
+        {
+          "bone": "RightThumbDistal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.00116,
+            0.00479,
+            -0.00327
+          ]
+        },
+        {
+          "bone": "RightIndexDistal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.01305,
+            -0.02831,
+            0.00388
+          ]
+        },
+        {
+          "bone": "RightIndexIntermediate",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.00901,
+            -0.01432,
+            0.00262
+          ]
+        },
+        {
+          "bone": "RightLittleDistal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.00772,
+            -0.01582,
+            -0.00562
+          ]
+        },
+        {
+          "bone": "RightLittleIntermediate",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.00522,
+            -0.00888,
+            -0.0034
+          ]
+        },
+        {
+          "bone": "RightMiddleDistal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.01124,
+            -0.02126,
+            -0.00028
+          ]
+        },
+        {
+          "bone": "RightMiddleIntermediate",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.0053,
+            -0.00825,
+            0.00021
+          ]
+        },
+        {
+          "bone": "RightRingDistal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.00725,
+            -0.01215,
+            -0.00207
+          ]
+        },
+        {
+          "bone": "RightRingIntermediate",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.00725,
+            -0.01215,
+            -0.00207
+          ]
+        },
+        {
+          "bone": "RightThumbDistal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.00289,
+            -0.01241,
+            0.00835
+          ]
+        }
+      ],
+      "advanced": false
+    },
+    {
+      "id": "finger_width_left",
+      "label": "Left finger width",
+      "group": "hands",
+      "range": [
+        -1,
+        1
+      ],
+      "level": "detailed",
+      "about": "Left finger width: from slender to thick.",
+      "random": [
+        -0.3,
+        0.3
+      ],
+      "mirror": "finger_width_right",
+      "shapes": [
+        {
+          "shape": "Body_Hand_Fingers_Diameter_Decr_Left",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ]
+        },
+        {
+          "shape": "Body_Hand_Fingers_Diameter_Incr_Left",
+          "from": [
+            0,
+            1
+          ]
+        }
+      ],
+      "advanced": false
+    },
+    {
+      "id": "finger_width_right",
+      "label": "Right finger width",
+      "group": "hands",
+      "range": [
+        -1,
+        1
+      ],
+      "level": "detailed",
+      "about": "Right finger width: from slender to thick.",
+      "random": [
+        -0.3,
+        0.3
+      ],
+      "mirror": "finger_width_left",
+      "shapes": [
+        {
+          "shape": "Body_Hand_Fingers_Diameter_Decr_Right",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ]
+        },
+        {
+          "shape": "Body_Hand_Fingers_Diameter_Incr_Right",
+          "from": [
+            0,
+            1
+          ]
+        }
+      ],
+      "advanced": false
+    },
+    {
+      "id": "finger_spread_left",
+      "label": "Left finger spread",
+      "group": "hands",
+      "range": [
+        -1,
+        1
+      ],
+      "level": "advanced",
+      "about": "Left finger spread: from closer to apart.",
+      "random": [
+        -0.3,
+        0.3
+      ],
+      "mirror": "finger_spread_right",
+      "shapes": [
+        {
+          "shape": "Body_Hand_Fingers_Distance_Decr_Left",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ]
+        },
+        {
+          "shape": "Body_Hand_Fingers_Distance_Incr_Left",
+          "from": [
+            0,
+            1
+          ]
+        }
+      ],
+      "bones": [
+        {
+          "bone": "LeftIndexDistal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -5e-05,
+            0.00063,
+            -0.00196
+          ]
+        },
+        {
+          "bone": "LeftIndexIntermediate",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -5e-05,
+            0.00063,
+            -0.00196
+          ]
+        },
+        {
+          "bone": "LeftIndexProximal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -5e-05,
+            0.00063,
+            -0.00196
+          ]
+        },
+        {
+          "bone": "LeftLittleDistal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.00069,
+            -0.0014,
+            0.00223
+          ]
+        },
+        {
+          "bone": "LeftLittleIntermediate",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.00069,
+            -0.0014,
+            0.00223
+          ]
+        },
+        {
+          "bone": "LeftLittleProximal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.00069,
+            -0.0014,
+            0.00223
+          ]
+        },
+        {
+          "bone": "LeftRingDistal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.00019,
+            -0.00044,
+            0.00143
+          ]
+        },
+        {
+          "bone": "LeftRingIntermediate",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.00019,
+            -0.00044,
+            0.00143
+          ]
+        },
+        {
+          "bone": "LeftRingProximal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.00019,
+            -0.00044,
+            0.00143
+          ]
+        },
+        {
+          "bone": "LeftThumbDistal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -5e-05,
+            0.00063,
+            -0.00196
+          ]
+        },
+        {
+          "bone": "LeftThumbIntermediate",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -5e-05,
+            0.00063,
+            -0.00196
+          ]
+        },
+        {
+          "bone": "LeftThumbProximal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -3e-05,
+            0.00031,
+            -0.00098
+          ]
+        },
+        {
+          "bone": "LeftIndexDistal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            5e-05,
+            -0.00063,
+            0.00196
+          ]
+        },
+        {
+          "bone": "LeftIndexIntermediate",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            5e-05,
+            -0.00063,
+            0.00196
+          ]
+        },
+        {
+          "bone": "LeftIndexProximal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            5e-05,
+            -0.00063,
+            0.00196
+          ]
+        },
+        {
+          "bone": "LeftLittleDistal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.00069,
+            0.0014,
+            -0.00223
+          ]
+        },
+        {
+          "bone": "LeftLittleIntermediate",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.00069,
+            0.0014,
+            -0.00223
+          ]
+        },
+        {
+          "bone": "LeftLittleProximal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.00069,
+            0.0014,
+            -0.00223
+          ]
+        },
+        {
+          "bone": "LeftRingDistal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.00019,
+            0.00044,
+            -0.00143
+          ]
+        },
+        {
+          "bone": "LeftRingIntermediate",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.00019,
+            0.00044,
+            -0.00143
+          ]
+        },
+        {
+          "bone": "LeftRingProximal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.00019,
+            0.00044,
+            -0.00143
+          ]
+        },
+        {
+          "bone": "LeftThumbDistal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            5e-05,
+            -0.00063,
+            0.00196
+          ]
+        },
+        {
+          "bone": "LeftThumbIntermediate",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            5e-05,
+            -0.00063,
+            0.00196
+          ]
+        },
+        {
+          "bone": "LeftThumbProximal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            3e-05,
+            -0.00031,
+            0.00098
+          ]
+        }
+      ],
+      "advanced": true
+    },
+    {
+      "id": "finger_spread_right",
+      "label": "Right finger spread",
+      "group": "hands",
+      "range": [
+        -1,
+        1
+      ],
+      "level": "advanced",
+      "about": "Right finger spread: from closer to apart.",
+      "random": [
+        -0.3,
+        0.3
+      ],
+      "mirror": "finger_spread_left",
+      "shapes": [
+        {
+          "shape": "Body_Hand_Fingers_Distance_Decr_Right",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ]
+        },
+        {
+          "shape": "Body_Hand_Fingers_Distance_Incr_Right",
+          "from": [
+            0,
+            1
+          ]
+        }
+      ],
+      "bones": [
+        {
+          "bone": "RightIndexDistal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            5e-05,
+            0.00063,
+            -0.00196
+          ]
+        },
+        {
+          "bone": "RightIndexIntermediate",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            5e-05,
+            0.00063,
+            -0.00196
+          ]
+        },
+        {
+          "bone": "RightIndexProximal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            5e-05,
+            0.00063,
+            -0.00196
+          ]
+        },
+        {
+          "bone": "RightLittleDistal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.00069,
+            -0.0014,
+            0.00223
+          ]
+        },
+        {
+          "bone": "RightLittleIntermediate",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.00069,
+            -0.0014,
+            0.00223
+          ]
+        },
+        {
+          "bone": "RightLittleProximal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.00069,
+            -0.0014,
+            0.00223
+          ]
+        },
+        {
+          "bone": "RightRingDistal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.00019,
+            -0.00044,
+            0.00143
+          ]
+        },
+        {
+          "bone": "RightRingIntermediate",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.00019,
+            -0.00044,
+            0.00143
+          ]
+        },
+        {
+          "bone": "RightRingProximal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.00019,
+            -0.00044,
+            0.00143
+          ]
+        },
+        {
+          "bone": "RightThumbDistal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            5e-05,
+            0.00063,
+            -0.00196
+          ]
+        },
+        {
+          "bone": "RightThumbIntermediate",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            5e-05,
+            0.00063,
+            -0.00196
+          ]
+        },
+        {
+          "bone": "RightThumbProximal",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            3e-05,
+            0.00031,
+            -0.00098
+          ]
+        },
+        {
+          "bone": "RightIndexDistal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -5e-05,
+            -0.00063,
+            0.00196
+          ]
+        },
+        {
+          "bone": "RightIndexIntermediate",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -5e-05,
+            -0.00063,
+            0.00196
+          ]
+        },
+        {
+          "bone": "RightIndexProximal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -5e-05,
+            -0.00063,
+            0.00196
+          ]
+        },
+        {
+          "bone": "RightLittleDistal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.00069,
+            0.0014,
+            -0.00223
+          ]
+        },
+        {
+          "bone": "RightLittleIntermediate",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.00069,
+            0.0014,
+            -0.00223
+          ]
+        },
+        {
+          "bone": "RightLittleProximal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.00069,
+            0.0014,
+            -0.00223
+          ]
+        },
+        {
+          "bone": "RightRingDistal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.00019,
+            0.00044,
+            -0.00143
+          ]
+        },
+        {
+          "bone": "RightRingIntermediate",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.00019,
+            0.00044,
+            -0.00143
+          ]
+        },
+        {
+          "bone": "RightRingProximal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.00019,
+            0.00044,
+            -0.00143
+          ]
+        },
+        {
+          "bone": "RightThumbDistal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -5e-05,
+            -0.00063,
+            0.00196
+          ]
+        },
+        {
+          "bone": "RightThumbIntermediate",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -5e-05,
+            -0.00063,
+            0.00196
+          ]
+        },
+        {
+          "bone": "RightThumbProximal",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -3e-05,
+            -0.00031,
+            0.00098
+          ]
+        }
+      ],
+      "advanced": true
+    },
+    {
+      "id": "wrist_girth",
+      "label": "Wrist girth",
+      "group": "hands",
+      "range": [
+        -1,
+        1
+      ],
+      "level": "detailed",
+      "about": "Wrist girth: from thinner to thicker.",
+      "random": [
+        -0.3,
+        0.3
+      ],
+      "shapes": [
+        {
+          "shape": "Body_Measure_Wrist_Circ_Decr",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ]
+        },
+        {
+          "shape": "Body_Measure_Wrist_Circ_Incr",
+          "from": [
+            0,
+            1
+          ]
+        }
+      ],
+      "advanced": false
+    },
+    {
+      "id": "thigh_muscle_left",
+      "label": "Left thigh muscle",
+      "group": "legs",
+      "range": [
+        -1,
+        1
+      ],
+      "level": "quick",
+      "about": "Left thigh muscle: from slight to strong.",
+      "random": [
+        -0.3,
+        0.3
+      ],
+      "mirror": "thigh_muscle_right",
+      "shapes": [
+        {
+          "shape": "Body_Upperleg_Muscle_Decr_Left",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ]
+        },
+        {
+          "shape": "Body_Upperleg_Muscle_Incr_Left",
+          "from": [
+            0,
+            1
+          ]
+        }
+      ],
+      "advanced": false
+    },
+    {
+      "id": "thigh_muscle_right",
+      "label": "Right thigh muscle",
+      "group": "legs",
+      "range": [
+        -1,
+        1
+      ],
+      "level": "quick",
+      "about": "Right thigh muscle: from slight to strong.",
+      "random": [
+        -0.3,
+        0.3
+      ],
+      "mirror": "thigh_muscle_left",
+      "shapes": [
+        {
+          "shape": "Body_Upperleg_Muscle_Decr_Right",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ]
+        },
+        {
+          "shape": "Body_Upperleg_Muscle_Incr_Right",
+          "from": [
+            0,
+            1
+          ]
+        }
+      ],
+      "advanced": false
+    },
+    {
+      "id": "thigh_fat_left",
+      "label": "Left thigh fat",
+      "group": "legs",
+      "range": [
+        -1,
+        1
+      ],
+      "level": "detailed",
+      "about": "Left thigh fat: from lean to soft.",
+      "random": [
+        -0.3,
+        0.3
+      ],
+      "mirror": "thigh_fat_right",
+      "shapes": [
+        {
+          "shape": "Body_Upperleg_Fat_Decr_Left",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ]
+        },
+        {
+          "shape": "Body_Upperleg_Fat_Incr_Left",
+          "from": [
+            0,
+            1
+          ]
+        }
+      ],
+      "advanced": false
+    },
+    {
+      "id": "thigh_fat_right",
+      "label": "Right thigh fat",
+      "group": "legs",
+      "range": [
+        -1,
+        1
+      ],
+      "level": "detailed",
+      "about": "Right thigh fat: from lean to soft.",
+      "random": [
+        -0.3,
+        0.3
+      ],
+      "mirror": "thigh_fat_left",
+      "shapes": [
+        {
+          "shape": "Body_Upperleg_Fat_Decr_Right",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ]
+        },
+        {
+          "shape": "Body_Upperleg_Fat_Incr_Right",
+          "from": [
+            0,
+            1
+          ]
+        }
+      ],
+      "advanced": false
+    },
+    {
+      "id": "calf_muscle_left",
+      "label": "Left calf muscle",
+      "group": "legs",
+      "range": [
+        -1,
+        1
+      ],
+      "level": "quick",
+      "about": "Left calf muscle: from slight to strong.",
+      "random": [
+        -0.3,
+        0.3
+      ],
+      "mirror": "calf_muscle_right",
+      "shapes": [
+        {
+          "shape": "Body_Lowerleg_Muscle_Decr_Left",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ]
+        },
+        {
+          "shape": "Body_Lowerleg_Muscle_Incr_Left",
+          "from": [
+            0,
+            1
+          ]
+        }
+      ],
+      "advanced": false
+    },
+    {
+      "id": "calf_muscle_right",
+      "label": "Right calf muscle",
+      "group": "legs",
+      "range": [
+        -1,
+        1
+      ],
+      "level": "quick",
+      "about": "Right calf muscle: from slight to strong.",
+      "random": [
+        -0.3,
+        0.3
+      ],
+      "mirror": "calf_muscle_left",
+      "shapes": [
+        {
+          "shape": "Body_Lowerleg_Muscle_Decr_Right",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ]
+        },
+        {
+          "shape": "Body_Lowerleg_Muscle_Incr_Right",
+          "from": [
+            0,
+            1
+          ]
+        }
+      ],
+      "advanced": false
+    },
+    {
+      "id": "calf_fat_left",
+      "label": "Left calf fat",
+      "group": "legs",
+      "range": [
+        -1,
+        1
+      ],
+      "level": "detailed",
+      "about": "Left calf fat: from lean to soft.",
+      "random": [
+        -0.3,
+        0.3
+      ],
+      "mirror": "calf_fat_right",
+      "shapes": [
+        {
+          "shape": "Body_Lowerleg_Fat_Decr_Left",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ]
+        },
+        {
+          "shape": "Body_Lowerleg_Fat_Incr_Left",
+          "from": [
+            0,
+            1
+          ]
+        }
+      ],
+      "advanced": false
+    },
+    {
+      "id": "calf_fat_right",
+      "label": "Right calf fat",
+      "group": "legs",
+      "range": [
+        -1,
+        1
+      ],
+      "level": "detailed",
+      "about": "Right calf fat: from lean to soft.",
+      "random": [
+        -0.3,
+        0.3
+      ],
+      "mirror": "calf_fat_left",
+      "shapes": [
+        {
+          "shape": "Body_Lowerleg_Fat_Decr_Right",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ]
+        },
+        {
+          "shape": "Body_Lowerleg_Fat_Incr_Right",
+          "from": [
+            0,
+            1
+          ]
+        }
+      ],
+      "advanced": false
+    },
+    {
+      "id": "thigh_girth",
+      "label": "Thigh girth",
+      "group": "legs",
+      "range": [
+        -1,
+        1
+      ],
+      "level": "detailed",
+      "about": "Thigh girth: from thinner to thicker.",
+      "random": [
+        -0.3,
+        0.3
+      ],
+      "shapes": [
+        {
+          "shape": "Body_Measure_Thigh_Circ_Decr",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ]
+        },
+        {
+          "shape": "Body_Measure_Thigh_Circ_Incr",
+          "from": [
+            0,
+            1
+          ]
+        }
+      ],
+      "advanced": false
+    },
+    {
+      "id": "calf_girth",
+      "label": "Calf girth",
+      "group": "legs",
+      "range": [
+        -1,
+        1
+      ],
+      "level": "detailed",
+      "about": "Calf girth: from thinner to thicker.",
+      "random": [
+        -0.3,
+        0.3
+      ],
+      "shapes": [
+        {
+          "shape": "Body_Measure_Calf_Circ_Decr",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ]
+        },
+        {
+          "shape": "Body_Measure_Calf_Circ_Incr",
+          "from": [
+            0,
+            1
+          ]
+        }
+      ],
+      "bones": [
+        {
+          "bone": "LeftLowerLeg",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.0009,
+            0.0,
+            -0.00106
+          ]
+        },
+        {
+          "bone": "LeftLowerLegTwist",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.00045,
+            0.0,
+            -0.00053
+          ]
+        },
+        {
+          "bone": "RightLowerLeg",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.0009,
+            0.0,
+            -0.00106
+          ]
+        },
+        {
+          "bone": "RightLowerLegTwist",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.00045,
+            0.0,
+            -0.00053
+          ]
+        },
+        {
+          "bone": "LeftLowerLeg",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.0009,
+            0.0,
+            0.00106
+          ]
+        },
+        {
+          "bone": "LeftLowerLegTwist",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.00045,
+            0.0,
+            0.00053
+          ]
+        },
+        {
+          "bone": "RightLowerLeg",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.0009,
+            0.0,
+            0.00106
+          ]
+        },
+        {
+          "bone": "RightLowerLegTwist",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.00045,
+            0.0,
+            0.00053
+          ]
+        }
+      ],
+      "advanced": false
+    },
+    {
+      "id": "knee_girth",
+      "label": "Knee girth",
+      "group": "legs",
+      "range": [
+        -1,
+        1
+      ],
+      "level": "advanced",
+      "about": "Knee girth: from thinner to thicker.",
+      "random": [
+        -0.3,
+        0.3
+      ],
+      "shapes": [
+        {
+          "shape": "Body_Measure_Knee_Circ_Decr",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ]
+        },
+        {
+          "shape": "Body_Measure_Knee_Circ_Incr",
+          "from": [
+            0,
+            1
+          ]
+        }
+      ],
+      "advanced": true
+    },
+    {
+      "id": "thigh_width_left",
+      "label": "Left thigh width",
+      "group": "legs",
+      "range": [
+        -1,
+        1
+      ],
+      "level": "advanced",
+      "about": "Left thigh width: from narrow to wide.",
+      "random": [
+        -0.3,
+        0.3
+      ],
+      "mirror": "thigh_width_right",
+      "shapes": [
+        {
+          "shape": "Body_Upperleg_Scale_Horiz_Decr_Left",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ]
+        },
+        {
+          "shape": "Body_Upperleg_Scale_Horiz_Incr_Left",
+          "from": [
+            0,
+            1
+          ]
+        }
+      ],
+      "bones": [
+        {
+          "bone": "LeftLowerLeg",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.00067,
+            0.0001,
+            -0.0
+          ]
+        }
+      ],
+      "advanced": true
+    },
+    {
+      "id": "thigh_width_right",
+      "label": "Right thigh width",
+      "group": "legs",
+      "range": [
+        -1,
+        1
+      ],
+      "level": "advanced",
+      "about": "Right thigh width: from narrow to wide.",
+      "random": [
+        -0.3,
+        0.3
+      ],
+      "mirror": "thigh_width_left",
+      "shapes": [
+        {
+          "shape": "Body_Upperleg_Scale_Horiz_Decr_Right",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ]
+        },
+        {
+          "shape": "Body_Upperleg_Scale_Horiz_Incr_Right",
+          "from": [
+            0,
+            1
+          ]
+        }
+      ],
+      "bones": [
+        {
+          "bone": "RightLowerLeg",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.00067,
+            0.0001,
+            -0.0
+          ]
+        }
+      ],
+      "advanced": true
+    },
+    {
+      "id": "thigh_depth_left",
+      "label": "Left thigh depth",
+      "group": "legs",
+      "range": [
+        -1,
+        1
+      ],
+      "level": "advanced",
+      "about": "Left thigh depth: from flat to deep.",
+      "random": [
+        -0.3,
+        0.3
+      ],
+      "mirror": "thigh_depth_right",
+      "shapes": [
+        {
+          "shape": "Body_Upperleg_Scale_Depth_Decr_Left",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ]
+        },
+        {
+          "shape": "Body_Upperleg_Scale_Depth_Incr_Left",
+          "from": [
+            0,
+            1
+          ]
+        }
+      ],
+      "advanced": true
+    },
+    {
+      "id": "thigh_depth_right",
+      "label": "Right thigh depth",
+      "group": "legs",
+      "range": [
+        -1,
+        1
+      ],
+      "level": "advanced",
+      "about": "Right thigh depth: from flat to deep.",
+      "random": [
+        -0.3,
+        0.3
+      ],
+      "mirror": "thigh_depth_left",
+      "shapes": [
+        {
+          "shape": "Body_Upperleg_Scale_Depth_Decr_Right",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ]
+        },
+        {
+          "shape": "Body_Upperleg_Scale_Depth_Incr_Right",
+          "from": [
+            0,
+            1
+          ]
+        }
+      ],
+      "advanced": true
+    },
+    {
+      "id": "calf_width_left",
+      "label": "Left calf width",
+      "group": "legs",
+      "range": [
+        -1,
+        1
+      ],
+      "level": "advanced",
+      "about": "Left calf width: from narrow to wide.",
+      "random": [
+        -0.3,
+        0.3
+      ],
+      "mirror": "calf_width_right",
+      "shapes": [
+        {
+          "shape": "Body_Lowerleg_Scale_Horiz_Decr_Left",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ]
+        },
+        {
+          "shape": "Body_Lowerleg_Scale_Horiz_Incr_Left",
+          "from": [
+            0,
+            1
+          ]
+        }
+      ],
+      "bones": [
+        {
+          "bone": "LeftFoot",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.00099,
+            0.0,
+            -0.0
+          ]
+        }
+      ],
+      "advanced": true
+    },
+    {
+      "id": "calf_width_right",
+      "label": "Right calf width",
+      "group": "legs",
+      "range": [
+        -1,
+        1
+      ],
+      "level": "advanced",
+      "about": "Right calf width: from narrow to wide.",
+      "random": [
+        -0.3,
+        0.3
+      ],
+      "mirror": "calf_width_left",
+      "shapes": [
+        {
+          "shape": "Body_Lowerleg_Scale_Horiz_Decr_Right",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ]
+        },
+        {
+          "shape": "Body_Lowerleg_Scale_Horiz_Incr_Right",
+          "from": [
+            0,
+            1
+          ]
+        }
+      ],
+      "bones": [
+        {
+          "bone": "RightFoot",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.00099,
+            0.0,
+            -0.0
+          ]
+        }
+      ],
+      "advanced": true
+    },
+    {
+      "id": "calf_depth_left",
+      "label": "Left calf depth",
+      "group": "legs",
+      "range": [
+        -1,
+        1
+      ],
+      "level": "advanced",
+      "about": "Left calf depth: from flat to deep.",
+      "random": [
+        -0.3,
+        0.3
+      ],
+      "mirror": "calf_depth_right",
+      "shapes": [
+        {
+          "shape": "Body_Lowerleg_Scale_Depth_Decr_Left",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ]
+        },
+        {
+          "shape": "Body_Lowerleg_Scale_Depth_Incr_Left",
+          "from": [
+            0,
+            1
+          ]
+        }
+      ],
+      "bones": [
+        {
+          "bone": "LeftLowerLeg",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.0,
+            0.0,
+            0.00229
+          ]
+        },
+        {
+          "bone": "LeftLowerLegTwist",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.0,
+            0.0,
+            0.00093
+          ]
+        }
+      ],
+      "advanced": true
+    },
+    {
+      "id": "calf_depth_right",
+      "label": "Right calf depth",
+      "group": "legs",
+      "range": [
+        -1,
+        1
+      ],
+      "level": "advanced",
+      "about": "Right calf depth: from flat to deep.",
+      "random": [
+        -0.3,
+        0.3
+      ],
+      "mirror": "calf_depth_left",
+      "shapes": [
+        {
+          "shape": "Body_Lowerleg_Scale_Depth_Decr_Right",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ]
+        },
+        {
+          "shape": "Body_Lowerleg_Scale_Depth_Incr_Right",
+          "from": [
+            0,
+            1
+          ]
+        }
+      ],
+      "bones": [
+        {
+          "bone": "RightLowerLeg",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.0,
+            0.0,
+            0.00229
+          ]
+        },
+        {
+          "bone": "RightLowerLegTwist",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.0,
+            0.0,
+            0.00093
+          ]
+        }
+      ],
+      "advanced": true
+    },
+    {
+      "id": "foot_width_left",
+      "label": "Left foot width",
+      "group": "feet",
+      "range": [
+        -1,
+        1
+      ],
+      "level": "detailed",
+      "about": "Left foot width: from narrow to wide.",
+      "random": [
+        -0.3,
+        0.3
+      ],
+      "mirror": "foot_width_right",
+      "shapes": [
+        {
+          "shape": "Body_Foot_Scale_Horiz_Decr_Left",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ]
+        },
+        {
+          "shape": "Body_Foot_Scale_Horiz_Incr_Left",
+          "from": [
+            0,
+            1
+          ]
+        }
+      ],
+      "bones": [
+        {
+          "bone": "LeftFoot",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.00253,
+            0.0,
+            -0.0
+          ]
+        },
+        {
+          "bone": "LeftLowerLegTwist",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.00126,
+            0.0,
+            -0.0
+          ]
+        },
+        {
+          "bone": "LeftToes",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.00248,
+            0.0,
+            -0.0
+          ]
+        },
+        {
+          "bone": "LeftFoot",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.00336,
+            0.0,
+            -0.0
+          ]
+        },
+        {
+          "bone": "LeftLowerLegTwist",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.00168,
+            0.0,
+            -0.0
+          ]
+        },
+        {
+          "bone": "LeftToes",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.00326,
+            0.0,
+            -0.0
+          ]
+        }
+      ],
+      "advanced": false
+    },
+    {
+      "id": "foot_width_right",
+      "label": "Right foot width",
+      "group": "feet",
+      "range": [
+        -1,
+        1
+      ],
+      "level": "detailed",
+      "about": "Right foot width: from narrow to wide.",
+      "random": [
+        -0.3,
+        0.3
+      ],
+      "mirror": "foot_width_left",
+      "shapes": [
+        {
+          "shape": "Body_Foot_Scale_Horiz_Decr_Right",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ]
+        },
+        {
+          "shape": "Body_Foot_Scale_Horiz_Incr_Right",
+          "from": [
+            0,
+            1
+          ]
+        }
+      ],
+      "bones": [
+        {
+          "bone": "RightFoot",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.00253,
+            0.0,
+            -0.0
+          ]
+        },
+        {
+          "bone": "RightLowerLegTwist",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.00126,
+            0.0,
+            -0.0
+          ]
+        },
+        {
+          "bone": "RightToes",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            -0.00248,
+            0.0,
+            -0.0
+          ]
+        },
+        {
+          "bone": "RightFoot",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.00336,
+            0.0,
+            -0.0
+          ]
+        },
+        {
+          "bone": "RightLowerLegTwist",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.00168,
+            0.0,
+            -0.0
+          ]
+        },
+        {
+          "bone": "RightToes",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.00326,
+            0.0,
+            -0.0
+          ]
+        }
+      ],
+      "advanced": false
+    },
+    {
+      "id": "instep_left",
+      "label": "Left instep",
+      "group": "feet",
+      "range": [
+        -1,
+        1
+      ],
+      "level": "advanced",
+      "about": "Left instep: from low to high.",
+      "random": [
+        -0.3,
+        0.3
+      ],
+      "mirror": "instep_right",
+      "shapes": [
+        {
+          "shape": "Body_Foot_Scale_Vert_Decr_Left",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ]
+        },
+        {
+          "shape": "Body_Foot_Scale_Vert_Incr_Left",
+          "from": [
+            0,
+            1
+          ]
+        }
+      ],
+      "bones": [
+        {
+          "bone": "LeftFoot",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.0,
+            -0.02494,
+            -0.0
+          ]
+        },
+        {
+          "bone": "LeftLowerLegTwist",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.0,
+            -0.01247,
+            -0.0
+          ]
+        },
+        {
+          "bone": "LeftFoot",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.0,
+            0.01386,
+            -0.0
+          ]
+        },
+        {
+          "bone": "LeftLowerLegTwist",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.0,
+            0.00693,
+            -0.0
+          ]
+        }
+      ],
+      "advanced": true
+    },
+    {
+      "id": "instep_right",
+      "label": "Right instep",
+      "group": "feet",
+      "range": [
+        -1,
+        1
+      ],
+      "level": "advanced",
+      "about": "Right instep: from low to high.",
+      "random": [
+        -0.3,
+        0.3
+      ],
+      "mirror": "instep_left",
+      "shapes": [
+        {
+          "shape": "Body_Foot_Scale_Vert_Decr_Right",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ]
+        },
+        {
+          "shape": "Body_Foot_Scale_Vert_Incr_Right",
+          "from": [
+            0,
+            1
+          ]
+        }
+      ],
+      "bones": [
+        {
+          "bone": "RightFoot",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.0,
+            -0.02494,
+            -0.0
+          ]
+        },
+        {
+          "bone": "RightLowerLegTwist",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ],
+          "offset": [
+            0.0,
+            -0.01247,
+            -0.0
+          ]
+        },
+        {
+          "bone": "RightFoot",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.0,
+            0.01386,
+            -0.0
+          ]
+        },
+        {
+          "bone": "RightLowerLegTwist",
+          "from": [
+            0,
+            1
+          ],
+          "offset": [
+            0.0,
+            0.00693,
+            -0.0
+          ]
+        }
+      ],
+      "advanced": true
+    },
+    {
+      "id": "ankle_girth",
+      "label": "Ankle girth",
+      "group": "feet",
+      "range": [
+        -1,
+        1
+      ],
+      "level": "detailed",
+      "about": "Ankle girth: from thinner to thicker.",
+      "random": [
+        -0.3,
+        0.3
+      ],
+      "shapes": [
+        {
+          "shape": "Body_Measure_Ankle_Circ_Decr",
+          "from": [
+            0,
+            -1
+          ],
+          "to": [
+            0,
+            1
+          ]
+        },
+        {
+          "shape": "Body_Measure_Ankle_Circ_Incr",
+          "from": [
+            0,
+            1
+          ]
+        }
+      ],
+      "advanced": false
     },
     {
       "id": "face_shape_scale_horiz",
@@ -11190,6 +20314,191 @@
     }
   ],
   "features": [
+    {
+      "id": "torso",
+      "label": "Torso",
+      "category": "body",
+      "about": "The chest, back and waist.",
+      "anchors": [
+        {
+          "bone": "Chest",
+          "offset": [
+            -0.0,
+            0.18904,
+            0.07076
+          ]
+        }
+      ],
+      "radius": 0.2022,
+      "regions": [
+        "torso"
+      ]
+    },
+    {
+      "id": "stomach",
+      "label": "Stomach",
+      "category": "body",
+      "about": "The belly and the navel.",
+      "anchors": [
+        {
+          "bone": "Spine",
+          "offset": [
+            -0.0,
+            0.13279,
+            0.1296
+          ]
+        }
+      ],
+      "radius": 0.0496,
+      "regions": [
+        "waist"
+      ]
+    },
+    {
+      "id": "hips",
+      "label": "Hips and seat",
+      "category": "body",
+      "about": "The hips' curve and the buttocks.",
+      "anchors": [
+        {
+          "bone": "Hips",
+          "offset": [
+            0.09798,
+            -0.04554,
+            0.00506
+          ]
+        },
+        {
+          "bone": "Hips",
+          "offset": [
+            -0.09798,
+            -0.04554,
+            0.00506
+          ]
+        }
+      ],
+      "radius": 0.1543,
+      "regions": [
+        "hips",
+        "thighs_top"
+      ]
+    },
+    {
+      "id": "arms",
+      "label": "Arms",
+      "category": "body",
+      "about": "Each arm's muscle and fat.",
+      "anchors": [
+        {
+          "bone": "LeftUpperArm",
+          "offset": [
+            0.18558,
+            -0.18558,
+            -0.0
+          ]
+        },
+        {
+          "bone": "RightUpperArm",
+          "offset": [
+            -0.18558,
+            -0.18558,
+            -0.0
+          ]
+        }
+      ],
+      "radius": 0.3149,
+      "regions": [
+        "upper_arms_top",
+        "upper_arms_low",
+        "forearms"
+      ]
+    },
+    {
+      "id": "hands",
+      "label": "Hands",
+      "category": "body",
+      "about": "The fingers and the wrists.",
+      "anchors": [
+        {
+          "bone": "LeftHand",
+          "offset": [
+            0.03791,
+            -0.04213,
+            0.0043
+          ]
+        },
+        {
+          "bone": "RightHand",
+          "offset": [
+            -0.03791,
+            -0.04213,
+            0.0043
+          ]
+        }
+      ],
+      "radius": 0.0747,
+      "regions": [
+        "hands"
+      ]
+    },
+    {
+      "id": "legs",
+      "label": "Legs",
+      "category": "body",
+      "about": "Each leg's muscle and fat.",
+      "anchors": [
+        {
+          "bone": "LeftUpperLeg",
+          "offset": [
+            0.04525,
+            -0.42845,
+            0.01138
+          ]
+        },
+        {
+          "bone": "RightUpperLeg",
+          "offset": [
+            -0.04525,
+            -0.42845,
+            0.01138
+          ]
+        }
+      ],
+      "radius": 0.5172,
+      "regions": [
+        "thighs_low",
+        "shins_top",
+        "shins_low"
+      ]
+    },
+    {
+      "id": "feet",
+      "label": "Feet",
+      "category": "body",
+      "about": "Each foot's width, length and ankle.",
+      "anchors": [
+        {
+          "bone": "LeftFoot",
+          "offset": [
+            0.00204,
+            -0.02517,
+            0.06347
+          ]
+        },
+        {
+          "bone": "RightFoot",
+          "offset": [
+            -0.00204,
+            -0.02517,
+            0.06347
+          ]
+        }
+      ],
+      "radius": 0.082,
+      "regions": [
+        "feet"
+      ]
+    },
     {
       "id": "face_shape",
       "label": "Face shape",

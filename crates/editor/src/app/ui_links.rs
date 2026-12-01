@@ -36,6 +36,24 @@ impl EditorApp {
     /// when none does), and opens it with the cursor in the function. In an
     /// existing script it's an unsaved change in its tab, as if typed.
     pub(super) fn add_ui_handler(&mut self, id: InstanceId, event: &str, body: Option<&str>) {
+        let Some(path) = links::lua_path(&self.world, id) else {
+            return;
+        };
+        let (snippet, snippet_line) = links::handler(&path, event, body);
+        self.add_ui_code(id, &format!("a {event} handler"), &snippet, snippet_line);
+    }
+
+    /// Writes `snippet` (`what` it is, for Output, such as "a Clicked
+    /// handler") at the end of the LocalScript of `id`'s ScreenGui, making
+    /// one if there's none, and opens it with the cursor on the snippet's
+    /// line `snippet_line` (counting from 1).
+    pub(super) fn add_ui_code(
+        &mut self,
+        id: InstanceId,
+        what: &str,
+        snippet: &str,
+        snippet_line: usize,
+    ) {
         if self.playing() {
             return;
         }
@@ -45,11 +63,7 @@ impl EditorApp {
         let Some(gui) = crate::ui_designer::screen_gui_of(&self.world, Some(id)) else {
             return;
         };
-        let Some(path) = links::lua_path(&self.world, id) else {
-            return;
-        };
         let element = self.world.get(id).map_or("", |i| i.name()).to_owned();
-        let (snippet, snippet_line) = links::handler(&path, event, body);
         let texts = self.script_texts();
         let scripts: Vec<ScriptText> = texts
             .iter()
@@ -67,7 +81,7 @@ impl EditorApp {
                     text.push('\n');
                 }
                 let line = text.lines().count() + snippet_line;
-                text.push_str(&snippet);
+                text.push_str(snippet);
                 let saved = self
                     .project
                     .as_ref()
@@ -76,9 +90,8 @@ impl EditorApp {
                     .unwrap_or_default();
                 self.tabs.open_in_background(&script, &saved).text = text;
                 self.open_script(&script, Some(line));
-                self.output.info(format!(
-                    "Added a {event} handler for {element} to `{script}`."
-                ));
+                self.output
+                    .info(format!("Added {what} for {element} to `{script}`."));
             }
             None => {
                 let gui_name = self.world.get(gui).map_or("", |i| i.name()).to_owned();
@@ -105,9 +118,8 @@ impl EditorApp {
                         Ok(script) => {
                             self.add_script(&script, source.clone());
                             self.tabs.open(&script, &source, Some(line));
-                            self.output.info(format!(
-                                "Made `{script}` with a {event} handler for {element}."
-                            ));
+                            self.output
+                                .info(format!("Made `{script}` with {what} for {element}."));
                             return;
                         }
                         Err(err) if err.already_exists() => continue,

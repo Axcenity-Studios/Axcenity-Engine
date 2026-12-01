@@ -8,6 +8,7 @@ use std::path::Path;
 use eframe::egui;
 use eframe::egui_wgpu::RenderState;
 
+use super::openers::Editor;
 use super::*;
 use crate::character_studio::StudioAction;
 
@@ -24,6 +25,11 @@ impl EditorApp {
             .ui(ui, world, &self.assets, self.selected, render_state);
         if let Some(action) = action {
             self.character_action(action);
+        }
+        let part = self.character_studio.target().map(|target| target.part);
+        self.note_object(Editor::CharacterStudio, 0, part);
+        if part.is_none() {
+            self.opener(ui, Editor::CharacterStudio, &[], &[]);
         }
     }
 
@@ -321,6 +327,7 @@ mod tests {
     fn with_nothing_to_show_the_tab_says_what_to_select() {
         let mut app = EditorApp::new(None);
         let shapes = draw(&mut app);
-        assert!(shapes.contains("No character selected"));
+        // Its start screen (`app/openers.rs`).
+        assert!(shapes.contains("Pick a character to edit its face"));
     }
 }
