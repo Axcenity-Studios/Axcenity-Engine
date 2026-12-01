@@ -3,3 +3,4 @@ subsystem = "navigation"
 title = "Behavior trees get Inverter, Cooldown, Repeat and attribute nodes"
 details = "Three decorators change the one step wired under them: Inverter turns success into failure and back (Inverter over Sees Player? means doesn't see the player), Cooldown fails for its Seconds after its step finishes so an attack or a shout can't happen every frame, and Repeat runs its step Count times (0 for as long as it succeeds). Attribute Is? succeeds while the agent's attribute has a value, and Set Attribute sets one, so a script can steer a tree with SetAttribute and hear what it decided with GetAttributeChangedSignal."
 features = ["navigation.behavior-trees"]
+prs = [656]
