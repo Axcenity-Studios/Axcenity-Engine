@@ -93,6 +93,8 @@ pub fn server_with(game: &str, port: u16, arguments: &[&str], envs: &[(&str, &Pa
         // Tests leave the router alone.
         .arg("--no-port-map")
         .args(arguments)
+        // Tests can type console commands (EA07-12).
+        .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     for (name, value) in envs {

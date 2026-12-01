@@ -1,0 +1,6 @@
+category = "fix"
+subsystem = "networking"
+title = "The dedicated server stops cleanly on SIGTERM, Ctrl+C or quit"
+details = "Stopping axcenity-server (as systemd, Docker and Kubernetes do, with SIGTERM), pressing Ctrl+C or typing quit now tells every player \"The server is shutting down.\" at once, instead of leaving their games to time out after 15 seconds and try to rejoin. PlayerRemoving runs for each player and their saved data is written, the router's port mapping is removed, and the server exits with 0. Its console also answers status and players."
+features = ["networking.dedicated-server"]
+prs = [0]
