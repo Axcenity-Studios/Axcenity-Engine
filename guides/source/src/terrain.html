@@ -17,8 +17,14 @@ sample: caves, part
 
 <h2>Open the Terrain Studio</h2>
 <ol class="guide-steps">
-  <li>On the ribbon's <strong>World</strong> tab, open the <strong>Terrain</strong> group. The Terrain Studio panel opens. With no terrain yet, press <strong>Create terrain</strong>.</li>
-  <li>The panel has three tabs: <strong>Sculpt</strong> (shaping brushes), <strong>Materials</strong> (painting, layers, biomes, scatter rules) and <strong>Terrain</strong> (generate, erode, masks, water, resolution).</li>
+  <li>On the ribbon's <strong>World</strong> tab, press <strong>Terrain</strong> in the Terrain group. The Terrain Studio panel opens. With no terrain yet, pick its size and press <strong>Create terrain</strong>.
+    [[step terrain/steps/terrain-group | The World tab and its Terrain button, circled and numbered.]]
+  
+    [[step terrain/steps/create | The Terrain Studio's No terrain yet page with Create terrain circled.]]
+  </li>
+  <li>The panel has three tabs: <strong>Sculpt</strong> (shaping brushes), <strong>Materials</strong> (painting, layers, biomes, scatter rules) and <strong>Terrain</strong> (generate, erode, masks, water, resolution).
+    [[step terrain/steps/tabs | The Sculpt, Materials and Terrain tabs, circled and numbered.]]
+  </li>
   <li>Pick a tool by its key, the ribbon's <strong>Brush ▾</strong> menu, or the panel. With a brush picked, the left mouse button paints in the Scene, <kbd>[</kbd> and <kbd>]</kbd> change its size, and <kbd>Esc</kbd> puts it down.</li>
 </ol>
 
@@ -26,11 +32,21 @@ sample: caves, part
 
 <h2>Step 1: start from a world preset</h2>
 <p>Don't start from a flat plane: generate a believable landscape first and shape it after.</p>
+[[video terrain/generate | The Terrain Studio: opening the Terrain tab, picking Generate, choosing a world preset and its seed, then Apply. | Generating a landscape from a world preset.]]
+
 <ol class="guide-steps">
-  <li>On the <strong>Terrain</strong> tab, pick <strong>Generate</strong> (<kbd>9</kbd>).</li>
-  <li>Under <strong>World Presets</strong>, choose one: Temperate Forest, Alpine, Desert, Tropical Island, Tundra or Meadow. Press <strong>Generate with it</strong>. It runs in the background with a progress bar.</li>
-  <li>Not right? Change the <strong>Seed</strong> and generate again: each seed is a different landscape, and the same seed always gives the same one.</li>
-  <li>Press <strong>Apply</strong> to keep it. Shape, materials, biomes, scatter rules and water arrive in one undo step.</li>
+  <li>On the <strong>Terrain</strong> tab, pick <strong>Generate</strong> (<kbd>9</kbd>), the planet icon.
+    [[step terrain/steps/generate-tool | The Terrain tab and the Generate tool's planet icon, circled and numbered.]]
+  </li>
+  <li>Under <strong>World Presets</strong>, choose one: Temperate Forest, Alpine, Desert, Tropical Island, Tundra or Meadow. Press <strong>Generate with it</strong>. It runs in the background with a progress bar, then shows as a preview: the terrain isn't changed until you apply it, and <strong>Hold to compare</strong> shows the old one.
+    [[step terrain/steps/presets | The Temperate Forest preset and Generate with it, circled and numbered.]]
+  </li>
+  <li>Not right? Change the <strong>Seed</strong> and generate again: each seed is a different landscape, and the same seed always gives the same one.
+    [[step terrain/steps/seed | The Seed row circled.]]
+  </li>
+  <li>Press <strong>Apply</strong> to keep it. Shape, materials, biomes, scatter rules and water arrive in one undo step.
+    [[step terrain/steps/apply | The generated terrain shown as a preview, with Apply circled.]]
+  </li>
 </ol>
 
 [[shot terrain/generate | The Terrain Studio's Terrain tab with the Generate tool picked, showing the world presets, the generator settings and the seed. | The Terrain tab's Generate tool: world presets, settings and the seed.]]
@@ -86,9 +102,13 @@ sample: caves, part
 [[shot terrain/scatter | The Scatter pane open beside the caves terrain: the palette menu and its buttons, the Paint button, the brush's Size, Density, Spacing and Erase settings, and the Items section with Add from Assets, ready for the first item. | The Scatter pane: build a palette of items, set the brush, press Paint and drag on the ground.]]
 
 <ol class="guide-steps">
-  <li>Turn on <strong>Add from Assets</strong> and click the plants, props or models you want. Each becomes an item in the palette.</li>
+  <li>Turn on <strong>Add from Assets</strong> and click the plants, props or models you want. Each becomes an item in the palette.
+    [[step terrain/steps/add-from-assets | Add from Assets circled under Items in the Scatter pane.]]
+  </li>
   <li>Give each a <strong>Weight</strong> (its share of the mix), <strong>Size</strong> range, <strong>Rotation</strong>, <strong>Align to slope</strong> and <strong>Sink</strong>. Untick <strong>Casts shadow</strong> for small grass and weeds (it saves drawing time). Tick <strong>Collide</strong> only for things players should bump into.</li>
-  <li>Set the brush's <strong>Size</strong>, <strong>Density</strong> and <strong>Spacing</strong>, press <strong>Paint</strong> and drag. <kbd>Shift</kbd>-drag erases. Each stroke is one undo step.</li>
+  <li>Set the brush's <strong>Size</strong>, <strong>Density</strong> and <strong>Spacing</strong>, press <strong>Paint</strong> and drag. <kbd>Shift</kbd>-drag erases. Each stroke is one undo step.
+    [[step terrain/steps/brush | The brush's Size, Density and Spacing and the Paint button, circled and numbered.]]
+  </li>
   <li>Open <strong>Masks</strong> on an item to break up the even spread: <strong>Noise</strong> gathers it into patches, <strong>Slope</strong> and <strong>Height</strong> limit where it goes, <strong>Moisture</strong> sends it into hollows or onto ridges.</li>
 </ol>
 <p>Two finishing touches: the polygon button beside <strong>New</strong> makes a <strong>Ground Clutter</strong> palette (gravel and pebbles) for building feet and road edges, and <strong>Paint decals</strong> lays stains, tracks and dirt.</p>
