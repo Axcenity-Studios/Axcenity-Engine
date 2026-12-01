@@ -574,12 +574,12 @@ impl Action {
             Palette => keys![CMD_SHIFT P],
             QuickOpen => keys![CMD P],
             FindInScripts => keys![CMD_SHIFT F],
-            // F5 plays and Shift+F5 stops, as in Roblox Studio.
+            // F5 plays and Shift+F5 stops.
             Play => keys![NONE F5],
             Stop => keys![SHIFT F5],
             // F8 runs without a player, as Studio's Run does.
             Run => keys![NONE F8],
-            // Stepping while paused, as in Roblox Studio and most debuggers.
+            // Stepping while paused, as in most debuggers.
             StepOver => keys![NONE F10],
             StepInto => keys![NONE F11],
             StepOut => keys![SHIFT F11],

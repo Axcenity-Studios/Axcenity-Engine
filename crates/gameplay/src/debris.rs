@@ -8,7 +8,7 @@ use axcenity_script::system::{self, type_name};
 use axcenity_script::{GameSystem, LuaInstance};
 use mlua::{FromLua, IntoLua, Lua, MetaMethod, UserData, UserDataMethods, Value};
 
-/// How long an item lasts when `AddItem` isn't told, as in Roblox.
+/// How long an item lasts when `AddItem` isn't told.
 const DEFAULT_SECONDS: f64 = 10.0;
 
 /// The Debris system: the `Debris` service and the step that destroys
