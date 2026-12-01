@@ -62,10 +62,13 @@ fn a_second_server_on_the_same_data_folder_refuses_and_another_folder_works() {
     let said = String::from_utf8_lossy(&second.stderr);
     assert!(!second.status.success(), "{said}");
     assert!(said.contains("already keeps this game's saves"), "{said}");
-    assert!(
-        said.contains(&format!("process {}", first.process.0.id())),
-        "{said}"
-    );
+    // Windows won't let another process read a locked file: no note there.
+    if cfg!(unix) {
+        assert!(
+            said.contains(&format!("process {}", first.process.0.id())),
+            "{said}"
+        );
+    }
     assert!(said.contains("--data <folder>"), "{said}");
 
     let third = server_with(&game, 0, &["--data", other.to_str().unwrap()], &envs);
