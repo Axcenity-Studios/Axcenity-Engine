@@ -176,7 +176,10 @@ impl Cluster {
     /// What a ray finds on each item (`surface_of`), worked out the first
     /// time it's asked for. `texture_colors` is the ray traced scene's
     /// table of each texture's average color.
-    pub(super) fn surfaces(&self, texture_colors: &mut FxHashMap<u64, [f32; 3]>) -> &[SurfaceRaw] {
+    pub(super) fn surfaces(
+        &self,
+        texture_colors: &mut super::ray_tracing::TextureAverages,
+    ) -> &[SurfaceRaw] {
         self.surfaces.get_or_init(|| {
             self.items
                 .iter()

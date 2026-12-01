@@ -3,13 +3,14 @@
 //! then the game's own messages (Phase 64), which `Network` reads and
 //! writes.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
 use crate::PROTOCOL_VERSION;
 use crate::handshake::{
     Admission, GameInfo, Message, Peer, admit, check_bounds, clean_name, unique_name,
 };
+use crate::identity::{KeyStore, identify};
 use crate::limits::{Kind, Limits};
 use crate::replicate::Update;
 use crate::transport::{Channel, Client, ConnectionId, LinkStats, Server, ServerEvent};
@@ -116,6 +117,10 @@ pub struct Host {
     flagged: BTreeMap<(ConnectionId, &'static str), Duration>,
     clock: Duration,
     next_id: u32,
+    /// The key each `UserId` proved itself with first (R21.3).
+    keys: KeyStore,
+    /// Players who proved their `UserId` (with a key, or by Steam).
+    verified: BTreeSet<ConnectionId>,
 }
 
 /// A secret no one can guess: a player's rejoin key. Never 0, which
@@ -157,7 +162,28 @@ impl Host {
             flagged: BTreeMap::new(),
             clock: Duration::ZERO,
             next_id: HOST_PLAYER + 1,
+            keys: KeyStore::default(),
+            verified: BTreeSet::new(),
         }
+    }
+
+    /// Keeps the key each `UserId` proved itself with in `data_folder` (a
+    /// server's own, never a project), so a server started again still
+    /// knows them; without it they're kept for this run only.
+    pub fn set_key_folder(&mut self, data_folder: Option<&std::path::Path>) {
+        self.keys = KeyStore::in_folder(data_folder);
+    }
+
+    /// Whether player `id` proved their `UserId`: with their key on a
+    /// secured server, or by Steam. The host's own player and loopback
+    /// players (in this process) have.
+    pub fn is_verified(&self, id: u32) -> bool {
+        if self.own.as_ref().is_some_and(|own| own.id == id) {
+            return true;
+        }
+        self.players
+            .iter()
+            .any(|(connection, peer)| peer.id == id && self.verified.contains(connection))
     }
 
     /// The UDP port it listens on; `None` in memory.
@@ -212,6 +238,7 @@ impl Host {
                     self.refused.remove(&id);
                     self.rejoin_keys.remove(&id);
                     self.limits.remove(&id);
+                    self.verified.remove(&id);
                     self.flagged.retain(|&(connection, _), _| connection != id);
                     if let Some(peer) = self.players.remove(&id) {
                         log::info!("{} left: {reason}", peer.name);
@@ -382,15 +409,30 @@ impl Host {
             unreachable!("admit only takes a Hello")
         };
         // Over Steam the player is the Steam account on the connection, as
-        // Steam checked it, not whatever their device says (SH3).
-        let user_id = self
-            .server
-            .steam_id_of(id)
-            .map_or(user_id, |account| u64::from(account.account_id()));
+        // Steam checked it, not whatever their device says (SH3). Else the
+        // UserId their token's request proved, or the one they say
+        // (`identity.rs`). A loopback player is in this process: what it
+        // says is what the host says.
+        let (user_id, verified) = match self.server.steam_id_of(id) {
+            Some(account) => (u64::from(account.account_id()), true),
+            None if self.server.is_loopback(id) => (user_id, true),
+            None => {
+                let on_steam = self.server.is_on_steam();
+                let who = match self.server.take_claim(id) {
+                    Some(claim) => identify(&mut self.keys, claim.user_id, claim.key, on_steam),
+                    None => identify(&mut self.keys, user_id, None, on_steam),
+                };
+                if let Some(moved) = &who.moved {
+                    log::warn!("{}{from} {moved}", name.trim());
+                }
+                (who.user_id, who.verified)
+            }
+        };
         let mut events = Vec::new();
         if let Some(old) = stale {
             self.rejoin_keys.remove(&old);
             self.limits.remove(&old);
+            self.verified.remove(&old);
             if let Some(peer) = self.players.remove(&old) {
                 log::info!("{} is back: their lost connection is dropped", peer.name);
                 self.broadcast(&Message::Left { id: peer.id });
@@ -428,6 +470,9 @@ impl Host {
         });
         log::info!("{} joined{from}", peer.name);
         self.players.insert(id, peer.clone());
+        if verified {
+            self.verified.insert(id);
+        }
         self.limits.insert(id, Limits::new(self.clock));
         events.push(SessionEvent::Joined(peer));
         events
