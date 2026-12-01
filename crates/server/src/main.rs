@@ -35,16 +35,19 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail};
 use axcenity_assets::Assets;
+use axcenity_character::MoveInput;
 use axcenity_core::bench::{BenchRun, Laps};
 use axcenity_core::{ClassName, World};
 use axcenity_net::{Client, GameInfo, Join, Network, SessionEvent};
 use axcenity_script::{OutputKind, ScriptRuntime};
 use axcenity_sim::{FrameCtx, HostIo, Hosts, Schedule, Sim};
 
+mod console;
+mod health;
 mod rate;
 mod stats;
 
-const USAGE: &str = "usage: axcenity-server <project-folder | game.axgame> [--port <port>] [--password <text>] [--max-players <n>] [--kick-flags <n>] [--insecure] [--data <folder>] [--relay <address:port>] [--no-port-map] [--lan-discovery] [--character-authority client|server] [--tick-rate <hz>] [--idle-tick-rate <hz>] [--script-memory <MiB>] [--stats <seconds> [--stats-file <path>]] [--bench <frames> [--bench-clients <n>] [--bench-report <folder>]]  (or --version [--json])\n\
+const USAGE: &str = "usage: axcenity-server <project-folder | game.axgame> [--port <port>] [--password <text>] [--max-players <n>] [--kick-flags <n>] [--insecure] [--data <folder>] [--relay <address:port>] [--no-port-map] [--health <[address:]port>] [--lan-discovery] [--character-authority client|server] [--tick-rate <hz>] [--idle-tick-rate <hz>] [--script-memory <MiB>] [--stats <seconds> [--stats-file <path>]] [--bench <frames> [--bench-clients <n>] [--bench-report <folder>]]  (or --version [--json])\n\
                      example: cargo run -p axcenity-server -- crates/samples/projects/part --port 47800\n\
                      The server is secured: players get a connect token from TCP on the same port, \
                      and every packet is encrypted. --insecure turns that off (LAN only); \
@@ -57,7 +60,10 @@ const USAGE: &str = "usage: axcenity-server <project-folder | game.axgame> [--po
                      --idle-tick-rate is a slower rate while nobody is connected or connecting. \
                      --script-memory is how many MiB each side's scripts may hold (1024 unless given, 0 for no limit). \
                      --bench-report also saves a --bench run as a performance report (JSON, CSV, Markdown) in that folder. \
-                     --lan-discovery answers LAN searches (FindLanGames) from local networks; off unless given.";
+                     --health answers GET /health with JSON (players, frame_p99_ms, tick_rate, uptime_s); a bare port is this machine only, 0.0.0.0:<port> for a container's probe. \
+                     --lan-discovery answers LAN searches (FindLanGames) from local networks; off unless given. \
+                     SIGTERM, Ctrl+C or `quit` typed on its input stop it cleanly: players are told and their data saved. \
+                     Type `help` for the other commands.";
 
 /// What the server was started with.
 #[derive(Debug, Default, PartialEq)]
@@ -96,6 +102,8 @@ struct Arguments {
     tick_rate: Option<u32>,
     /// `--idle-tick-rate <hz>`: frames a second while nobody is connected.
     idle_tick_rate: Option<u32>,
+    /// `--health <[address:]port>`: answer `GET /health` there (EA07-12).
+    health: Option<std::net::SocketAddr>,
     /// `--lan-discovery`: answer LAN searches (EA07-9: off by default, so
     /// a server on a public address answers no one).
     lan_discovery: bool,
@@ -207,6 +215,18 @@ impl Arguments {
                 }
                 "--insecure" => parsed.insecure = true,
                 "--no-port-map" => parsed.no_port_map = true,
+                "--health" => {
+                    let given = arguments
+                        .next()
+                        .map(|a| a.to_string_lossy().into_owned())
+                        .unwrap_or_default();
+                    let Some(address) = health::parse_address(&given) else {
+                        bail!(
+                            "--health takes a port, such as 8080 (this machine only), or an address and port, such as 0.0.0.0:8080\n\n{USAGE}"
+                        );
+                    };
+                    parsed.health = Some(address);
+                }
                 "--lan-discovery" => parsed.lan_discovery = true,
                 "--character-authority" => {
                     let authority = arguments
@@ -480,6 +500,25 @@ fn main() -> Result<()> {
                 .unwrap_or_default()
         );
     }
+    // Signals and typed commands stop it cleanly (EA07-12); a bench stops
+    // itself.
+    let console = match bench {
+        None => Some(console::Console::start().context("couldn't listen for the stop signals")?),
+        Some(_) => None,
+    };
+    if console.is_some() {
+        println!("Type `help` for the console's commands.");
+    }
+    let mut health = match arguments.health {
+        Some(address) if bench.is_none() => {
+            let health = health::Health::start(address, rates.tick)
+                .with_context(|| format!("couldn't answer health checks on {address}"))?;
+            println!("Health check on http://{}/health", health.address());
+            Some(health)
+        }
+        _ => None,
+    };
+    let up = Instant::now();
     let mut last = Instant::now();
     loop {
         let started = Instant::now();
@@ -536,6 +575,19 @@ fn main() -> Result<()> {
         if let Some(stats) = &mut stats {
             stats.frame(started.elapsed(), &laps, rate, &server.network, &server.sim);
         }
+        if let Some(health) = &mut health {
+            let players = player_count(&server.sim.world);
+            health.frame(started.elapsed(), players, rate);
+        }
+        if let Some(console) = &console {
+            for command in console.commands() {
+                obey(&command, console, &server, up.elapsed().as_secs(), rate);
+            }
+            if console.stopping() {
+                shut_down(&mut server);
+                return Ok(());
+            }
+        }
         // Resting at the idle rate, a packet or the next timed task wakes
         // the server early (`rate::Rates::rest`). The scripts' clock
         // stood at this frame's start, so the task is due that long after
@@ -560,8 +612,8 @@ fn main() -> Result<()> {
 /// What the server does differently from the shared frame: it has the
 /// network and prints to the console. Each player's device moves their
 /// character (Phase 66), which physics holds still here, as it does what
-/// they own; agents, animation and everything drawn belong to players'
-/// devices.
+/// they own. The server moves NPCs, Humanoids and agents (EA05-01);
+/// animation and everything drawn belong to players' devices.
 struct Server {
     sim: Sim,
     network: Network,
@@ -591,8 +643,23 @@ impl HostIo for Server {
         ControlFlow::Continue(())
     }
 
+    /// No character takes input here: NPCs walk their `MoveDirection`, and
+    /// players' characters are left to their devices (or to `net`, under
+    /// server authority) (EA05-01).
+    fn character_motion(&mut self, _seconds: f32) -> MoveInput {
+        let others = self
+            .network
+            .other_characters(&self.sim.world, &self.sim.scripts);
+        self.sim.characters.set_headless(others);
+        MoveInput::default()
+    }
+
     fn flush_output(&mut self) {
         print_output(&mut self.sim.scripts);
+    }
+
+    fn agent_warning(&mut self, warning: String) {
+        eprintln!("warning: {warning}");
     }
 
     fn prepare_physics(&mut self) {
@@ -747,6 +814,90 @@ fn bytes_sent(network: &Network) -> u64 {
         .sum()
 }
 
+/// Does what was typed on the console.
+fn obey(
+    command: &console::Command,
+    console: &console::Console,
+    server: &Server,
+    seconds_up: u64,
+    rate: u32,
+) {
+    use console::Command;
+    match command {
+        Command::Status => {
+            let players = player_count(&server.sim.world);
+            println!(
+                "{players} player{} connected, up {}, {rate} frames a second",
+                if players == 1 { "" } else { "s" },
+                console::uptime(seconds_up),
+            );
+        }
+        Command::Players => {
+            let names = player_names(&server.sim.world);
+            if names.is_empty() {
+                println!("Nobody is connected.");
+            } else {
+                println!("{}", names.join(", "));
+            }
+        }
+        Command::Quit => console.ask_to_stop(),
+        Command::Help => println!("{}", console::HELP),
+        Command::Unknown(text) => {
+            println!("Unknown command `{text}`. {}", console::HELP);
+        }
+    }
+}
+
+/// How many players are connected.
+fn player_count(world: &World) -> usize {
+    world.get(world.players()).map_or(0, |players| {
+        players
+            .children()
+            .iter()
+            .filter(|&&id| {
+                world
+                    .get(id)
+                    .is_some_and(|p| p.class() == ClassName::Player)
+            })
+            .count()
+    })
+}
+
+/// The connected players' names, in `Players` order.
+fn player_names(world: &World) -> Vec<String> {
+    world
+        .get(world.players())
+        .map(|players| {
+            players
+                .children()
+                .iter()
+                .filter_map(|&id| world.get(id))
+                .filter(|player| player.class() == ClassName::Player)
+                .map(|player| player.name().to_owned())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// Stops when asked (EA07-12): tells every player why, writes their data
+/// as each leaves (`PlayerRemoving`, then SaveService), and removes the
+/// router's port mapping. The unpacked game's folder goes as `main`
+/// returns.
+fn shut_down(server: &mut Server) {
+    let players = player_count(&server.sim.world);
+    println!(
+        "Shutting down: telling {players} player{} and saving.",
+        if players == 1 { "" } else { "s" }
+    );
+    let Sim { world, scripts, .. } = &mut server.sim;
+    server
+        .network
+        .shut_down(world, scripts, console::SHUTTING_DOWN);
+    print_output(scripts);
+    print_log(&mut server.network);
+    println!("Stopped.");
+}
+
 fn print_log(network: &mut Network) {
     for line in network.take_log() {
         eprintln!("{line}");
@@ -804,6 +955,9 @@ fn print_output(scripts: &mut ScriptRuntime) {
 }
 
 #[cfg(test)]
+mod npc_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -834,6 +988,7 @@ mod tests {
                 character_authority: None,
                 tick_rate: None,
                 idle_tick_rate: None,
+                health: None,
                 lan_discovery: false,
                 script_memory: None,
             }
@@ -849,6 +1004,11 @@ mod tests {
         let insecure = parse(&["castle", "--insecure", "--data", "keys"]).unwrap();
         assert!(insecure.insecure);
         assert!(parse(&["castle", "--no-port-map"]).unwrap().no_port_map);
+        assert_eq!(
+            parse(&["castle", "--health", "8080"]).unwrap().health,
+            "127.0.0.1:8080".parse().ok()
+        );
+        assert!(parse(&["castle", "--health", "0.0.0.0"]).is_err());
         assert_eq!(
             parse(&["castle", "--character-authority", "SERVER"])
                 .unwrap()
