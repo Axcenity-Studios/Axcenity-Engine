@@ -3,4 +3,4 @@ subsystem = "terrain"
 title = "Generated plants come out the same on Windows and Linux"
 details = "The noise behind terrain shapes, scatter-rule clumping, moisture and biome edges took its 16 directions from the platform's maths library, whose last digit can differ between Windows and Linux. A Windows server and a Linux player could then disagree about a plant right on a rule's threshold, and its collider existed on one side only. The directions are now fixed numbers, the very ones Linux used, so nothing generated on Linux changes."
 features = []
-prs = []
+prs = [655]
