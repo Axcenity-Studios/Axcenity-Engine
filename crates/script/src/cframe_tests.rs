@@ -58,14 +58,14 @@ fn look_at_points_the_look_vector_at_the_target_and_orientation_reads_back_as_se
         &mut runtime,
         r#"
         local block, target = world.Block, world.Target
-        block.CFrame = CFrame.lookAt(block.Position, target.Position)
+        block.Transform = Transform.lookAt(block.Position, target.Position)
         local toward = (target.Position - block.Position).Unit
-        assert(block.CFrame.LookVector:FuzzyEq(toward, 1e-5), tostring(block.CFrame.LookVector))
+        assert(block.Transform.LookVector:FuzzyEq(toward, 1e-5), tostring(block.Transform.LookVector))
 
         local other = Instance.new("Part")
         other.Orientation = Vector3.new(30, 60, 0)
         assert(other.Orientation == block.Orientation, tostring(block.Orientation))
-        assert(other.CFrame.LookVector:FuzzyEq(block.CFrame.LookVector, 1e-5))
+        assert(other.Transform.LookVector:FuzzyEq(block.Transform.LookVector, 1e-5))
         print(block.Orientation)
         "#,
     );
@@ -100,12 +100,12 @@ fn pivot_to_turns_a_model_around_its_pivot_and_keeps_its_parts_offsets() {
         print(pivot.Position)
         local before = {}
         for _, part in model:GetChildren() do
-            before[part.Name] = pivot:ToObjectSpace(part.CFrame)
+            before[part.Name] = pivot:ToObjectSpace(part.Transform)
         end
-        model:PivotTo(model:GetPivot() * CFrame.Angles(0, math.rad(90), 0))
-        local turned = pivot * CFrame.Angles(0, math.rad(90), 0)
+        model:PivotTo(model:GetPivot() * Transform.Angles(0, math.rad(90), 0))
+        local turned = pivot * Transform.Angles(0, math.rad(90), 0)
         for _, part in model:GetChildren() do
-            local offset = turned:ToObjectSpace(part.CFrame)
+            local offset = turned:ToObjectSpace(part.Transform)
             assert(offset.Position:FuzzyEq(before[part.Name].Position, 1e-4), part.Name)
             assert(offset.LookVector:FuzzyEq(before[part.Name].LookVector, 1e-4), part.Name)
         end
@@ -143,9 +143,9 @@ fn a_cframe_tween_to_350_degrees_turns_the_short_way() {
         &mut runtime,
         r#"
         local block = world.Block
-        local goal = CFrame.new(block.Position) * CFrame.Angles(0, math.rad(350), 0)
+        local goal = Transform.new(block.Position) * Transform.Angles(0, math.rad(350), 0)
         local info = TweenInfo.new(1, Enum.EasingStyle.Linear)
-        game:GetService("TweenService"):Create(block, info, {CFrame = goal}):Play()
+        game:GetService("TweenService"):Create(block, info, {Transform = goal}):Play()
         "#,
     );
     assert!(output.is_empty(), "{output:?}");
@@ -265,21 +265,21 @@ fn colors_lerp_and_convert_to_and_from_hsv_and_hex() {
         &mut World::new(),
         &mut ScriptRuntime::new(),
         r##"
-        local red, blue = Color3.new(1, 0, 0), Color3.new(0, 0, 1)
-        assert(red:Lerp(blue, 0.5) == Color3.new(0.5, 0, 0.5))
-        assert(Color3.fromHSV(0, 1, 1) == red)
-        assert(Color3.fromHSV(2 / 3, 1, 1):ToHex() == "0000ff")
-        local h, s, v = Color3.fromRGB(255, 128, 0):ToHSV()
+        local red, blue = Color.new(1, 0, 0), Color.new(0, 0, 1)
+        assert(red:Lerp(blue, 0.5) == Color.new(0.5, 0, 0.5))
+        assert(Color.fromHSV(0, 1, 1) == red)
+        assert(Color.fromHSV(2 / 3, 1, 1):ToHex() == "0000ff")
+        local h, s, v = Color.fromRGB(255, 128, 0):ToHSV()
         assert(math.abs(h - 30 / 360) < 1e-3 and s == 1 and v == 1, h)
-        assert(Color3.fromHex("#FF8000"):ToHex() == "ff8000")
-        assert(Color3.fromHex("f80") == Color3.fromHex("ff8800"))
-        print(select(2, pcall(Color3.fromHex, "orange")))
+        assert(Color.fromHex("#FF8000"):ToHex() == "ff8000")
+        assert(Color.fromHex("f80") == Color.fromHex("ff8800"))
+        print(select(2, pcall(Color.fromHex, "orange")))
         "##,
     );
     assert_eq!(
         output,
         [
-            "scripts/Math.server.lua:10: Color3.fromHex takes six hex digits such as \"#ff8000\" (or three, such as \"#f80\"), not \"orange\""
+            "scripts/Math.server.lua:10: Color.fromHex takes six hex digits such as \"#ff8000\" (or three, such as \"#f80\"), not \"orange\""
         ]
     );
 }
@@ -290,9 +290,9 @@ fn cframes_compose_invert_and_convert_between_spaces() {
         &mut World::new(),
         &mut ScriptRuntime::new(),
         r#"
-        local cf = CFrame.new(1, 2, 3) * CFrame.Angles(0, math.rad(90), 0)
-        assert(CFrame.new(Vector3.new(1, 2, 3)) == CFrame.new(1, 2, 3))
-        assert(CFrame.new().Position == Vector3.zero and CFrame.identity == CFrame.new())
+        local cf = Transform.new(1, 2, 3) * Transform.Angles(0, math.rad(90), 0)
+        assert(Transform.new(Vector3.new(1, 2, 3)) == Transform.new(1, 2, 3))
+        assert(Transform.new().Position == Vector3.zero and Transform.identity == Transform.new())
         assert(cf.LookVector:FuzzyEq(-Vector3.xAxis), tostring(cf.LookVector))
         assert(cf.RightVector:FuzzyEq(-Vector3.zAxis), tostring(cf.RightVector))
         assert(cf.UpVector:FuzzyEq(Vector3.yAxis))
@@ -304,19 +304,19 @@ fn cframes_compose_invert_and_convert_between_spaces() {
         assert(cf:VectorToObjectSpace(Vector3.new(-5, 0, 0)):FuzzyEq(point))
         local back = cf * cf:Inverse()
         assert(back.Position:FuzzyEq(Vector3.zero) and back.LookVector:FuzzyEq(-Vector3.zAxis))
-        local other = CFrame.new(0, 5, 0)
+        local other = Transform.new(0, 5, 0)
         assert(cf:ToObjectSpace(cf:ToWorldSpace(other)).Position:FuzzyEq(other.Position))
         assert((cf + Vector3.yAxis).Position == Vector3.new(1, 3, 3))
         assert((cf - Vector3.yAxis).Position == Vector3.new(1, 1, 3))
-        local half = CFrame.new():Lerp(cf, 0.5)
+        local half = Transform.new():Lerp(cf, 0.5)
         assert(half.Position:FuzzyEq(Vector3.new(0.5, 1, 1.5)))
-        assert(half.LookVector:FuzzyEq(CFrame.Angles(0, math.rad(45), 0).LookVector))
-        local rx, ry, rz = CFrame.fromEulerAnglesYXZ(0.1, 0.2, 0.3):ToEulerAnglesYXZ()
+        assert(half.LookVector:FuzzyEq(Transform.Angles(0, math.rad(45), 0).LookVector))
+        local rx, ry, rz = Transform.fromEulerAnglesYXZ(0.1, 0.2, 0.3):ToEulerAnglesYXZ()
         assert(math.abs(rx - 0.1) < 1e-6 and math.abs(ry - 0.2) < 1e-6 and math.abs(rz - 0.3) < 1e-6)
-        local turn = CFrame.fromAxisAngle(Vector3.yAxis, math.rad(90))
+        local turn = Transform.fromAxisAngle(Vector3.yAxis, math.rad(90))
         assert(turn.LookVector:FuzzyEq(cf.LookVector))
-        assert(typeof(cf) == "CFrame")
-        print(CFrame.new(1, 2, 3))
+        assert(typeof(cf) == "Transform")
+        print(Transform.new(1, 2, 3))
         print(select(2, pcall(function() return cf * 2 end)))
         "#,
     );
@@ -324,7 +324,7 @@ fn cframes_compose_invert_and_convert_between_spaces() {
         output,
         [
             "1, 2, 3, 1, 0, 0, 0, 1, 0, 0, 0, 1",
-            "scripts/Math.server.lua:29: a CFrame multiplies by a CFrame or a Vector3, not a number"
+            "scripts/Math.server.lua:29: a Transform multiplies by a Transform or a Vector3, not a number"
         ]
     );
 }
@@ -350,7 +350,7 @@ fn setting_cframe_to_itself_changes_no_stored_value() {
         let output = run(
             &mut world,
             &mut runtime,
-            "world.Block.CFrame = world.Block.CFrame
+            "world.Block.Transform = world.Block.Transform
             world.Block:PivotTo(world.Block:GetPivot())",
         );
         assert!(output.is_empty(), "{output:?}");
@@ -369,20 +369,20 @@ fn cframe_is_only_on_parts_and_must_be_a_cframe() {
         &mut ScriptRuntime::new(),
         r#"
         local part = Instance.new("Part")
-        print(pcall(function() part.CFrame = Vector3.new() end))
-        print(pcall(function() return Instance.new("Folder").CFrame end))
+        print(pcall(function() part.Transform = Vector3.new() end))
+        print(pcall(function() return Instance.new("Folder").Transform end))
         print(pcall(function() Instance.new("Model"):PivotTo(5) end))
         "#,
     );
     assert_eq!(output.len(), 3);
     assert!(
-        output[0].ends_with("Part.CFrame must be a CFrame, not a Vector3"),
+        output[0].ends_with("Part.Transform must be a Transform, not a Vector3"),
         "{output:?}"
     );
     assert!(output[1].starts_with("false"), "{output:?}");
     assert!(
         output[2].ends_with(
-            "PivotTo needs a CFrame, such as model:PivotTo(CFrame.new(0, 5, 0)), not a number"
+            "PivotTo needs a Transform, such as model:PivotTo(Transform.new(0, 5, 0)), not a number"
         ),
         "{output:?}"
     );
