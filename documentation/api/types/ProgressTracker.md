@@ -4,7 +4,7 @@ description: "Work being done, counted out of a total or as named steps, from a 
 
 # ProgressTracker
 
-Work being done, counted out of a total or as named steps, from a ProgressBar's `Track` or `Watch`. Every bar following it shows how far it's got by itself, and a TextLabel given to `Track` says the step: `local loading = bar:Track({"Map", "Sounds"}, status)`. Pass it to another bar's `Track` for both to follow it.
+Work being done, counted out of a total or as named steps, from a ProgressBar's `Track` or `Watch`. Every bar following it shows how far it's got by itself, and a Label given to `Track` says the step: `local loading = bar:Track({"Map", "Sounds"}, status)`. Pass it to another bar's `Track` for both to follow it.
 
 ### Properties
 

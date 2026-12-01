@@ -28,5 +28,5 @@ A multiplier on everything played through it, as Sound.Volume: 1 leaves it as it
 SoundGroup.UserAdjustable: boolean
 ```
 
-If true, the default audio settings UI (the AudioSettings ScreenGui) has a volume slider for it.
+If true, the default audio settings UI (the AudioSettings Screen) has a volume slider for it.
 
