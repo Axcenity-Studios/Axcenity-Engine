@@ -258,7 +258,7 @@ local wave = animator:LoadAnimation(world.Hero.Wave)
 wave:Play(0.2)"#,
     ),
     (
-        "TextButton.Activated",
+        "Button.Activated",
         r#"-- In a LocalScript
 local menu = world.MainMenu
 menu.Buttons.Play.Activated:Connect(function()
@@ -802,7 +802,7 @@ if visible then
 end"#,
     ),
     (
-        "TextLabel.Text",
+        "Label.Text",
         r#"local label = script.Parent
 for seconds = 10, 0, -1 do
 	label.Text = "Starting in " .. seconds
@@ -810,7 +810,7 @@ for seconds = 10, 0, -1 do
 end"#,
     ),
     (
-        "TextBox.FocusLost",
+        "TextInput.FocusLost",
         r#"local box = script.Parent
 box.FocusLost:Connect(function(enterPressed)
 	if enterPressed then

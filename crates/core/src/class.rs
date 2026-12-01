@@ -706,20 +706,20 @@ impl ClassName {
             ClassName::Model => "Model",
             ClassName::Folder => "Folder",
             ClassName::SurfaceAppearance => "SurfaceAppearance",
-            ClassName::ScreenGui => "ScreenGui",
-            ClassName::Frame => "Frame",
-            ClassName::TextLabel => "TextLabel",
-            ClassName::TextButton => "TextButton",
-            ClassName::ImageLabel => "ImageLabel",
-            ClassName::TextBox => "TextBox",
+            ClassName::ScreenGui => "Screen",
+            ClassName::Frame => "Panel",
+            ClassName::TextLabel => "Label",
+            ClassName::TextButton => "Button",
+            ClassName::ImageLabel => "Image",
+            ClassName::TextBox => "TextInput",
             ClassName::PageLayout => "PageLayout",
             ClassName::Table => "Table",
-            ClassName::ScrollingFrame => "ScrollingFrame",
+            ClassName::ScrollingFrame => "ScrollPanel",
             ClassName::Slider => "Slider",
             ClassName::Toggle => "Toggle",
             ClassName::Dropdown => "Dropdown",
             ClassName::ProgressBar => "ProgressBar",
-            ClassName::BillboardGui => "BillboardGui",
+            ClassName::BillboardGui => "Billboard",
             ClassName::Sound => "Sound",
             ClassName::SoundGroup => "SoundGroup",
             ClassName::ReverbSoundEffect => "ReverbSoundEffect",
@@ -821,12 +821,6 @@ impl ClassName {
 
     /// Looks up a class by the name used in world files and scripts.
     pub fn from_name(name: &str) -> Option<Self> {
-        // "Button" is the toolbar name of a TextButton: one object, with
-        // text, an image, or both. Saved projects keep the class name
-        // TextButton.
-        if name == "Button" {
-            return Some(ClassName::TextButton);
-        }
         Self::ALL
             .into_iter()
             .find(|class| class.as_str() == name)
@@ -1778,10 +1772,7 @@ impl ClassName {
                 ("Theme", Value::String(String::new())),
                 ("Position", Value::UDim2(UDim2::default())),
                 ("Size", Value::UDim2(UDim2::new(0.0, 200.0, 0.0, 100.0))),
-                (
-                    "BackgroundColor3",
-                    Value::Color3(Color3::new(0.2, 0.2, 0.2)),
-                ),
+                ("BackgroundColor", Value::Color3(Color3::new(0.2, 0.2, 0.2))),
                 ("BackgroundTransparency", Value::Number(0.0)),
                 ("Visible", Value::Bool(true)),
                 ("Interactable", Value::Bool(true)),
@@ -1798,16 +1789,13 @@ impl ClassName {
                 ("Id", Value::String(String::new())),
                 ("Position", Value::UDim2(UDim2::default())),
                 ("Size", Value::UDim2(UDim2::new(1.0, 0.0, 1.0, 0.0))),
-                (
-                    "BackgroundColor3",
-                    Value::Color3(Color3::new(0.2, 0.2, 0.2)),
-                ),
+                ("BackgroundColor", Value::Color3(Color3::new(0.2, 0.2, 0.2))),
                 ("BackgroundTransparency", Value::Number(1.0)),
                 ("Text", Value::String("Label".to_owned())),
                 // A key in the string table: shows its value in the active
                 // language instead of Text. Empty, or a missing entry, shows Text.
                 ("TextKey", Value::String(String::new())),
-                ("TextColor3", Value::Color3(Color3::new(1.0, 1.0, 1.0))),
+                ("TextColor", Value::Color3(Color3::new(1.0, 1.0, 1.0))),
                 ("TextSize", Value::Number(16.0)),
                 // 0 is solid text, 1 invisible. Only the text fades.
                 ("TextTransparency", Value::Number(0.0)),
@@ -1830,16 +1818,13 @@ impl ClassName {
                 ("Id", Value::String(String::new())),
                 ("Position", Value::UDim2(UDim2::default())),
                 ("Size", Value::UDim2(UDim2::new(0.0, 160.0, 0.0, 48.0))),
-                (
-                    "BackgroundColor3",
-                    Value::Color3(Color3::new(0.2, 0.2, 0.2)),
-                ),
+                ("BackgroundColor", Value::Color3(Color3::new(0.2, 0.2, 0.2))),
                 ("BackgroundTransparency", Value::Number(0.0)),
                 ("Text", Value::String("Button".to_owned())),
                 // A key in the string table: shows its value in the active
                 // language instead of Text. Empty, or a missing entry, shows Text.
                 ("TextKey", Value::String(String::new())),
-                ("TextColor3", Value::Color3(Color3::new(1.0, 1.0, 1.0))),
+                ("TextColor", Value::Color3(Color3::new(1.0, 1.0, 1.0))),
                 ("TextSize", Value::Number(16.0)),
                 // 0 is solid text, 1 invisible. Only the text fades.
                 ("TextTransparency", Value::Number(0.0)),
@@ -1873,13 +1858,13 @@ impl ClassName {
                 ("Position", Value::UDim2(UDim2::default())),
                 ("Size", Value::UDim2(UDim2::new(0.0, 200.0, 0.0, 36.0))),
                 (
-                    "BackgroundColor3",
+                    "BackgroundColor",
                     Value::Color3(Color3::new(0.96, 0.96, 0.97)),
                 ),
                 ("BackgroundTransparency", Value::Number(0.0)),
                 ("Text", Value::String(String::new())),
                 ("Placeholder", Value::String("Type here".to_owned())),
-                ("TextColor3", Value::Color3(Color3::new(0.1, 0.1, 0.12))),
+                ("TextColor", Value::Color3(Color3::new(0.1, 0.1, 0.12))),
                 ("TextSize", Value::Number(16.0)),
                 // 0 is solid text, 1 invisible. Only the text fades.
                 ("TextTransparency", Value::Number(0.0)),
@@ -1905,10 +1890,7 @@ impl ClassName {
                 ("Id", Value::String(String::new())),
                 ("Position", Value::UDim2(UDim2::default())),
                 ("Size", Value::UDim2(UDim2::new(1.0, 0.0, 1.0, 0.0))),
-                (
-                    "BackgroundColor3",
-                    Value::Color3(Color3::new(0.2, 0.2, 0.2)),
-                ),
+                ("BackgroundColor", Value::Color3(Color3::new(0.2, 0.2, 0.2))),
                 ("BackgroundTransparency", Value::Number(1.0)),
                 ("Visible", Value::Bool(true)),
                 ("Interactable", Value::Bool(true)),
@@ -1928,10 +1910,7 @@ impl ClassName {
                 ("Id", Value::String(String::new())),
                 ("Position", Value::UDim2(UDim2::default())),
                 ("Size", Value::UDim2(UDim2::new(0.0, 400.0, 0.0, 160.0))),
-                (
-                    "BackgroundColor3",
-                    Value::Color3(Color3::new(0.2, 0.2, 0.2)),
-                ),
+                ("BackgroundColor", Value::Color3(Color3::new(0.2, 0.2, 0.2))),
                 ("BackgroundTransparency", Value::Number(0.0)),
                 ("Visible", Value::Bool(true)),
                 ("Interactable", Value::Bool(true)),
@@ -1955,10 +1934,7 @@ impl ClassName {
                 ("Theme", Value::String(String::new())),
                 ("Position", Value::UDim2(UDim2::default())),
                 ("Size", Value::UDim2(UDim2::new(0.0, 300.0, 0.0, 200.0))),
-                (
-                    "BackgroundColor3",
-                    Value::Color3(Color3::new(0.2, 0.2, 0.2)),
-                ),
+                ("BackgroundColor", Value::Color3(Color3::new(0.2, 0.2, 0.2))),
                 ("BackgroundTransparency", Value::Number(0.0)),
                 ("Visible", Value::Bool(true)),
                 ("Interactable", Value::Bool(true)),
@@ -2020,7 +1996,7 @@ impl ClassName {
                     // The chosen option's text. Empty shows the Placeholder.
                     ("Value", Value::String(String::new())),
                     ("Placeholder", Value::String("Choose…".to_owned())),
-                    ("TextColor3", Value::Color3(Color3::new(0.1, 0.1, 0.12))),
+                    ("TextColor", Value::Color3(Color3::new(0.1, 0.1, 0.12))),
                     ("TextSize", Value::Number(16.0)),
                 ]);
                 properties
@@ -2068,10 +2044,7 @@ impl ClassName {
                 ("Id", Value::String(String::new())),
                 ("Position", Value::UDim2(UDim2::default())),
                 ("Size", Value::UDim2(UDim2::new(0.0, 100.0, 0.0, 100.0))),
-                (
-                    "BackgroundColor3",
-                    Value::Color3(Color3::new(0.2, 0.2, 0.2)),
-                ),
+                ("BackgroundColor", Value::Color3(Color3::new(0.2, 0.2, 0.2))),
                 ("BackgroundTransparency", Value::Number(1.0)),
                 ("Image", Value::String(String::new())),
                 ("ImageTransparency", Value::Number(0.0)),
@@ -3742,7 +3715,7 @@ fn widget_properties(
         ("Id", Value::String(String::new())),
         ("Position", Value::UDim2(UDim2::default())),
         ("Size", Value::UDim2(size)),
-        ("BackgroundColor3", Value::Color3(background)),
+        ("BackgroundColor", Value::Color3(background)),
         ("BackgroundTransparency", Value::Number(transparency)),
         ("Visible", Value::Bool(true)),
         // Off: greyed out by `:disabled`, and it can't be changed by the pointer.
