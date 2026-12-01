@@ -9,7 +9,7 @@ Values that aren't Instances, such as Vector3, Transform and Signal.
 | Name | What it is |
 |---|---|
 | [Vector3](types/Vector3.md) | A position, size or direction in units. |
-| [Vector2](types/Vector2.md) | A point or size on the screen, in pixels, such as a ScrollingFrame's CanvasPosition. |
+| [Vector2](types/Vector2.md) | A point or size on the screen, in pixels, such as a ScrollPanel's CanvasPosition. |
 | [Color](types/Color.md) | A color, with each channel from 0 to 1. |
 | [Transform](types/Transform.md) | A position and a rotation together. |
 | [Random](types/Random.md) | A random number generator from `Random.new(seed)`. |

@@ -114,7 +114,7 @@ fn an_artboard_is_one_screen_gui_at_its_design_size_scaled() {
     for &(gui, frame) in &frames {
         // At scale 1 it matches a 400×300 screen with only this layer on.
         let artboard = layout_artboard(&world, gui, &[], (400, 300), 1.0, [0.0, 0.0]);
-        assert_eq!(artboard.elements.len(), 1, "only this ScreenGui");
+        assert_eq!(artboard.elements.len(), 1, "only this Screen");
         assert_eq!(artboard.elements[0].rect.x, 150.0);
         assert_eq!(artboard.elements[0].rect.y, 20.0);
 
@@ -743,7 +743,7 @@ fn rich_text_tags_become_styled_spans_in_play_and_on_the_artboard() {
         rich_label(r##"Press <b>E</b> to <font color="#ff0000">open</font>"##);
     let (stylesheet, _) = parse_stylesheet(
         "ui.css",
-        "TextLabel { color: #ffffff; font-size: 20px; text-transform: capitalize }",
+        "Label { color: #ffffff; font-size: 20px; text-transform: capitalize }",
     );
     let sheets = [stylesheet];
     let play = layout_ui(&world, 800, 600, &sheets);
@@ -1257,7 +1257,7 @@ fn border_image_draws_nine_slices_whose_corners_scale_with_the_screen_gui() {
         })
     };
     let css = "#box { border-image: url(\"assets/ui/frame.png\") 10 20 fill repeat }";
-    let image = slice(&box_drawn(ClassName::Frame, css)).expect("a Frame draws its border image");
+    let image = slice(&box_drawn(ClassName::Frame, css)).expect("a Panel draws its border image");
     assert_eq!(image.path, "assets/ui/frame.png");
     assert_eq!(image.position, [10.0, 10.0]);
     assert_eq!(image.size, [100.0, 100.0]);
@@ -1321,7 +1321,7 @@ fn rule_sets_group_each_simple_selector_with_its_states_and_parts() {
         "styles.css",
         ".card { background-color: #222; border-radius: 8px; }\n\
          .card:hover { background-color: #333; }\n\
-         TextButton { color: white; }\n\
+         Button { color: white; }\n\
          .card::thumb { width: 8px; }\n\
          .card { background-color: #111; }\n\
          .menu .card, #a { color: black; }\n\
@@ -1346,7 +1346,7 @@ fn rule_sets_group_each_simple_selector_with_its_states_and_parts() {
                 ],
             },
             RuleSet {
-                selector: "TextButton".into(),
+                selector: "Button".into(),
                 rules: vec![(String::new(), vec![pair("color", "white")])],
             },
         ]

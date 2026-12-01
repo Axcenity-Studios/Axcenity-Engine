@@ -617,3 +617,149 @@ fn the_watchdog_still_stops_an_endless_loop_with_a_logpoint_in_it() {
         "{output:?}"
     );
 }
+
+/// With the debugger on and nothing to stop at, scripts run without Luau's
+/// step hook, so `--!native` scripts are compiled to machine code (EA06-11).
+/// A breakpoint in one still pauses: a single-stepped coroutine runs in the
+/// interpreter.
+#[test]
+fn native_scripts_compile_natively_with_the_debugger_on_and_still_pause() {
+    let mut world = World::new();
+    let mut runtime = debugging(&[]);
+    let before = crate::chunks::NATIVE_LOADS.with(|loads| loads.get());
+    start(
+        &mut runtime,
+        &mut world,
+        "scripts/test.server.lua",
+        "--!native\nlocal function sum(n)\n  local s = 0\n  for i = 1, n do\n    s += i\n  end\n  return s\nend\nwhile true do\n  task.wait(0.1)\n  print(sum(10))\nend",
+    );
+    assert_eq!(
+        crate::chunks::NATIVE_LOADS.with(|loads| loads.get()),
+        before + 1,
+        "compiled natively"
+    );
+    runtime.step(&mut world, 0.2);
+    assert_eq!(lines(&mut runtime), ["55"]);
+    // A breakpoint set during Play reaches the coroutine when it's next
+    // resumed, in the native function too.
+    runtime.set_breakpoints(&breakpoints("scripts/test.server.lua", &[5]));
+    runtime.step(&mut world, 0.2);
+    let pause = runtime.pause().expect("paused in the native function");
+    assert_eq!(pause.line, 5);
+    assert_eq!(pause.frames[0].function.as_deref(), Some("sum"));
+    assert_eq!(local(&pause, "i"), "1");
+    runtime.set_breakpoints(&Breakpoints::new());
+    runtime.continue_from_pause(&mut world);
+    assert_eq!(lines(&mut runtime), ["55"]);
+    runtime.step(&mut world, 0.2);
+    assert_eq!(lines(&mut runtime), ["55"]);
+    assert_eq!(runtime.pause(), None);
+}
+
+/// Pausing on errors still holds the script that spawned the failed one at
+/// its next line, as a breakpoint does.
+#[test]
+fn an_error_pause_holds_the_script_that_spawned_the_failed_one() {
+    let mut world = World::new();
+    let mut runtime = debugging(&[]);
+    runtime.set_pause_on_error(true);
+    start(
+        &mut runtime,
+        &mut world,
+        "scripts/test.server.lua",
+        "task.spawn(function()\n  error('boom')\nend)\nprint('parent')",
+    );
+    let pause = runtime.pause().expect("paused at the error");
+    assert_eq!(pause.line, 2);
+    assert!(
+        !lines(&mut runtime).contains(&"parent".to_owned()),
+        "the parent is held"
+    );
+    runtime.continue_from_pause(&mut world);
+    assert!(lines(&mut runtime).contains(&"parent".to_owned()));
+}
+
+/// A pause deep in a recursion, with a huge table in a variable, lists at
+/// most 20 frames and counts only part of the table (REM-P0-11).
+#[test]
+fn a_deep_stack_and_a_huge_table_pause_within_limits() {
+    let mut world = World::new();
+    let mut runtime = debugging(&[5]);
+    start(
+        &mut runtime,
+        &mut world,
+        "scripts/test.server.lua",
+        "local big = {}\nfor i = 1, 100000 do big[i] = i end\nlocal function down(n)\n  if n == 0 then\n    return big\n  end\n  return down(n - 1)\nend\ndown(200)",
+    );
+    let pause = runtime.pause().expect("paused at the bottom");
+    assert_eq!(pause.frames.len(), 20);
+    let big = pause.frames[0]
+        .upvalues
+        .iter()
+        .find(|local| local.name == "big")
+        .expect("the upvalue");
+    assert_eq!(big.value, "{1, 2, 3, 4, 5, 6, 7, 8, … over 992 more}");
+    runtime.continue_from_pause(&mut world);
+    assert_eq!(runtime.pause(), None);
+}
+
+/// A function or coroutine in a local reads as Lua's `tostring` writes it,
+/// without calling into Lua.
+#[test]
+fn functions_and_coroutines_read_as_tostring_writes_them() {
+    let mut world = World::new();
+    let mut runtime = debugging(&[3]);
+    start(
+        &mut runtime,
+        &mut world,
+        "scripts/test.server.lua",
+        "local f = function() end\nlocal c = coroutine.create(f)\nprint(tostring(f), tostring(c))",
+    );
+    let pause = runtime.pause().unwrap();
+    let (f, c) = (local(&pause, "f").to_owned(), local(&pause, "c").to_owned());
+    runtime.continue_from_pause(&mut world);
+    assert_eq!(lines(&mut runtime), [format!("{f}\t{c}")]);
+}
+
+/// The step hook's cost with the debugger on and no breakpoints: none, as
+/// the hook isn't installed then (EA06-11). Not a pass/fail test:
+/// `cargo test -p axcenity-script --release --lib -- --ignored bench_idle_debugger --nocapture`
+#[test]
+#[ignore]
+fn bench_idle_debugger() {
+    let source = "local s = 0\nfor i = 1, 10000000 do\n  s += i % 7\nend\nprint(s)";
+    for header in ["", "--!native\n"] {
+        let mut times = Vec::new();
+        for debugger in [false, true] {
+            let mut best = Duration::MAX;
+            for _ in 0..5 {
+                let mut world = World::new();
+                let mut runtime = ScriptRuntime::new();
+                runtime.set_watchdog_limit(Duration::from_secs(60));
+                if debugger {
+                    runtime.enable_debugger();
+                }
+                let started = std::time::Instant::now();
+                start(
+                    &mut runtime,
+                    &mut world,
+                    "scripts/bench.server.lua",
+                    &format!("{header}{source}"),
+                );
+                best = best.min(started.elapsed());
+                assert_eq!(lines(&mut runtime).len(), 1);
+            }
+            times.push(best);
+        }
+        println!(
+            "{:<10} no debugger {:>8.1} ms, debugger idle {:>8.1} ms",
+            if header.is_empty() {
+                "interp"
+            } else {
+                "native"
+            },
+            times[0].as_secs_f64() * 1000.0,
+            times[1].as_secs_f64() * 1000.0
+        );
+    }
+}
