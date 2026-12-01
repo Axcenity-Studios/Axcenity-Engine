@@ -368,7 +368,7 @@ world.Coins:ClearAllChildren()
 Instance:SetAttribute(name: string, value: any): ()
 ```
 
-Sets the attribute `name` to `value`: a boolean, number, string, Vector3, Vector2, Color3, UDim2, CFrame or EnumItem; nil removes it. Names are 1 to 100 letters, digits and underscores. Attributes are saved with the world, in prefabs and in save slots, and copied by `Clone`.
+Sets the attribute `name` to `value`: a boolean, number, string, Vector3, Vector2, Color, Span2, Transform or EnumItem; nil removes it. Names are 1 to 100 letters, digits and underscores. Attributes are saved with the world, in prefabs and in save slots, and copied by `Clone`.
 
 ```lua
 local chest = world.Chest
