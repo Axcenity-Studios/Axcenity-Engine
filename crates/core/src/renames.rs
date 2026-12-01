@@ -32,6 +32,13 @@ pub const CLASSES: &[(&str, ClassName)] = &[
     ("RemoteFunction", ClassName::RemoteFunction),
     ("BindableEvent", ClassName::BindableEvent),
     ("BindableFunction", ClassName::BindableFunction),
+    ("Humanoid", ClassName::Humanoid),
+    ("HumanoidDescription", ClassName::HumanoidDescription),
+    ("SpawnLocation", ClassName::SpawnLocation),
+    ("UnionOperation", ClassName::UnionOperation),
+    ("NegateOperation", ClassName::NegateOperation),
+    ("ProximityPrompt", ClassName::ProximityPrompt),
+    ("ClickDetector", ClassName::ClickDetector),
 ];
 
 /// Old names of the engine's services that aren't Instances, and their
@@ -72,6 +79,14 @@ pub const MEMBERS: &[(Option<ClassName>, &str, &str)] = &[
     (Some(ClassName::ProjectedDecal), "Color3", "Color"),
     (None, "BackgroundColor3", "BackgroundColor"),
     (None, "TextColor3", "TextColor"),
+    (None, "StudsOffset", "UnitsOffset"),
+    (None, "StudsPerTileU", "UnitsPerTileU"),
+    (None, "StudsPerTileV", "UnitsPerTileV"),
+    (
+        Some(ClassName::Players),
+        "CreateHumanoidModelFromDescription",
+        "CreateAvatarFromLook",
+    ),
 ];
 
 /// Old names of `RunService`'s events and methods, and their names now.
@@ -209,5 +224,25 @@ mod tests {
             Some(ClassName::RemoteEvent)
         );
         assert_eq!(ClassName::BindableFunction.as_str(), "ScriptFunction");
+    }
+
+    #[test]
+    fn a_child_named_after_its_class_is_found_by_either_name() {
+        let mut world = crate::World::new();
+        let model = world.create(ClassName::Model).unwrap();
+        let old = world.create(ClassName::Humanoid).unwrap();
+        world.set_name(old, "Humanoid").unwrap();
+        world.set_parent(old, Some(model)).unwrap();
+        assert_eq!(world.find_first_child(model, "Avatar"), Some(old));
+        let other = world.create(ClassName::Model).unwrap();
+        let new = world.create(ClassName::Humanoid).unwrap();
+        world.set_parent(new, Some(other)).unwrap();
+        assert_eq!(world.get(new).unwrap().name(), "Avatar");
+        assert_eq!(world.find_first_child(other, "Humanoid"), Some(new));
+        // Only a child of that class.
+        let folder = world.create(ClassName::Folder).unwrap();
+        world.set_name(folder, "Avatar").unwrap();
+        world.set_parent(folder, Some(model)).unwrap();
+        assert_eq!(world.find_first_child(other, "Folder"), None);
     }
 }

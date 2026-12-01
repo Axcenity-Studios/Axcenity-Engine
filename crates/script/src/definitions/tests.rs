@@ -335,10 +335,10 @@ fn described_fields_and_methods_exist() {
         // Its fields are its Model's pieces'.
         (
             ClassName::Humanoid,
-            "(function() local h = Instance.new('Humanoid'); h.Parent = Instance.new('Model'); return h end)()",
+            "(function() local h = Instance.new('Avatar'); h.Parent = Instance.new('Model'); return h end)()",
         ),
         (ClassName::DamageZone, "Instance.new('DamageZone')"),
-        (ClassName::SpawnLocation, "Instance.new('SpawnLocation')"),
+        (ClassName::SpawnLocation, "Instance.new('SpawnPoint')"),
         (ClassName::Players, "game:GetService('Players')"),
         (ClassName::TextChatService, "game:GetService('ChatService')"),
         (ClassName::Team, "Instance.new('Team')"),

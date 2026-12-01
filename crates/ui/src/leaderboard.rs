@@ -21,6 +21,10 @@ use crate::widget::{paint_part, px, with_defaults};
 
 /// The name of the child of a Player whose Value objects the leaderboard
 /// shows.
+pub const SCOREBOARD: &str = "scoreboard";
+
+/// [`SCOREBOARD`]'s name before 2026-12-01 (`docs/research/naming.md`),
+/// which the leaderboard still reads.
 pub const LEADERSTATS: &str = "leaderstats";
 
 /// Gap between columns, in pixels at text scale 1.
@@ -76,7 +80,9 @@ fn rows(world: &World) -> Vec<(InstanceId, Vec<Stat>)> {
                 .is_some_and(|p| p.class() == ClassName::Player)
         })
         .filter_map(|player| {
-            let stats = world.find_first_child(player, LEADERSTATS)?;
+            let stats = world
+                .find_first_child(player, SCOREBOARD)
+                .or_else(|| world.find_first_child(player, LEADERSTATS))?;
             let values = world
                 .get(stats)?
                 .children()
@@ -320,7 +326,7 @@ mod tests {
         let player = world.create(ClassName::Player).unwrap();
         world.set_parent(player, Some(world.players())).unwrap();
         let stats = world.create(ClassName::Folder).unwrap();
-        world.set_name(stats, LEADERSTATS).unwrap();
+        world.set_name(stats, SCOREBOARD).unwrap();
         world.set_parent(stats, Some(player)).unwrap();
         let value = world.create(ClassName::IntValue).unwrap();
         world.set_name(value, "Coins").unwrap();
