@@ -254,7 +254,7 @@ fn describe(mover: &Instance) -> Option<Kind> {
         ClassName::AlignOrientation => Kind::AlignOrientation {
             target: one_attachment.then(|| {
                 let cframe = mover
-                    .property("CFrame")
+                    .property("Transform")
                     .and_then(Value::as_cframe)
                     .unwrap_or_default();
                 let rotation = Quat::from_array(cframe.rotation);
