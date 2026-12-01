@@ -449,6 +449,12 @@ impl Network {
         self.predictor.stats()
     }
 
+    /// Numbers this device's next move after `seq` (prediction tests).
+    #[cfg(test)]
+    pub(crate) fn number_moves_from(&mut self, seq: u32) {
+        self.predictor.number_moves_from(seq);
+    }
+
     /// Joined: starts the prediction counts again.
     #[cfg(test)]
     pub(crate) fn reset_prediction(&mut self) {
@@ -1428,6 +1434,18 @@ impl Network {
         self.clock += self.seconds;
         self.try_rejoin(world, scripts);
         self.port_mapping_events();
+        // Players whose RemoteFunction questions piled up last frame
+        // (EA07-5).
+        for player in scripts.take_remote_flags() {
+            let from = self
+                .players
+                .iter()
+                .find(|&(_, &id)| id == player)
+                .map(|(&from, _)| from);
+            if let Some(from) = from {
+                self.flag(world, scripts, from, axcenity_script::BACKLOG_REASON);
+            }
+        }
         let events = match &mut self.session {
             Session::Offline => Vec::new(),
             Session::Hosting(host) => {
