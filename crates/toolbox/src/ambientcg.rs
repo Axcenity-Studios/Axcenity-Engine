@@ -116,7 +116,7 @@ impl AssetSource for AmbientCg {
         let answer = json::parse(&http::get_text(http, &record_url(id), JSON_LIMIT)?)?;
         let asset = assets(&answer)?.first().ok_or(SourceError::NotFound)?;
         let kind = kind_of(&json::text(asset.get("type"))).ok_or(SourceError::BadResponse(
-            "ambientCG sent an asset of a kind the Toolbox doesn't hold",
+            "ambientCG sent an asset of a kind the Depot doesn't hold",
         ))?;
         full(asset, kind).ok_or(SourceError::NotFound)
     }
@@ -137,7 +137,7 @@ fn assets(answer: &Value) -> Result<&Vec<Value>, SourceError> {
         .get("assets")
         .and_then(Value::as_array)
         .ok_or(SourceError::BadResponse(
-            "ambientCG sent back results the Toolbox couldn't read",
+            "ambientCG sent back results the Depot couldn't read",
         ))
 }
 

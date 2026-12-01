@@ -1,4 +1,4 @@
-//! Script tabs: one dock tab per open script or stylesheet, beside the
+//! Code tabs: one dock tab per open script or stylesheet, beside the
 //! Scene View (see `layout.rs`). A tab shows a code editor with Lua (or CSS)
 //! syntax highlighting and line numbers, or a block script's blocks.
 //!

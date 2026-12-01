@@ -706,9 +706,9 @@ impl EditorApp {
                 .map(|project| (project.developer_console, project.ray_traced_by_default));
             if let Some((mut on, mut ray_traced)) = switches {
                 if ui
-                    .checkbox(&mut on, "Developer Console (F9)")
+                    .checkbox(&mut on, "Game Console (F9)")
                     .tip(
-                        "Built games open the Developer Console with F9: the log, stats and \
+                        "Built games open the Game Console with F9: the log, stats and \
                          commands. Play in the editor and --dev have it anyway.",
                     )
                     .changed()

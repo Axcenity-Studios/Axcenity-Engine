@@ -2,7 +2,7 @@
 //! small shaded block with rounded edges and corners, turned like the world as the camera sees it, each face named
 //! (FRONT, BACK, LEFT, RIGHT, TOP, BOTTOM) as if printed on it, with the
 //! world's X, Y and Z axes in red, green and blue, so it always says which
-//! way the camera faces. It can be hidden (Test > View > View Cube).
+//! way the camera faces. It can be hidden (Playtest > View > View Cube).
 //!
 //! Each face is split three by three: its middle looks from that face, a
 //! strip along an edge looks from that edge (between two faces), and a

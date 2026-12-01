@@ -1,4 +1,4 @@
-//! Turning a part into ground: the editor's Solid Modeling ▸ To Terrain.
+//! Turning a part into ground: the editor's Combine ▸ To Terrain.
 //!
 //! The heightfield has one height per sample, so a part becomes the ground
 //! under its top: every sample under it rises to where its top is there

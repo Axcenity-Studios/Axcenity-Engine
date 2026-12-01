@@ -107,7 +107,7 @@ pub enum Tool {
 }
 
 impl Tool {
-    /// Select, Move, Resize, Rotate and Transform: the tools on the Home tab.
+    /// Select, Move, Resize, Rotate and Transform: the tools on the Create tab.
     pub const TRANSFORM: [Tool; 5] = [
         Tool::Select,
         Tool::Move,
@@ -116,7 +116,7 @@ impl Tool {
         Tool::Transform,
     ];
 
-    /// Paint through Angular: the tools on the Model tab.
+    /// Paint through Angular: the tools on the Shape tab.
     pub const BUILD: [Tool; 6] = [
         Tool::Paint,
         Tool::Material,

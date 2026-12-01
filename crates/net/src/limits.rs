@@ -21,7 +21,7 @@ pub enum Kind {
     Remote,
     /// Chat messages.
     Chat,
-    /// Developer Console command lines.
+    /// Game Console command lines.
     Console,
     /// `StreamAround` requests.
     Stream,

@@ -13,7 +13,7 @@
 //! - **Material**: the material, transparency, metalness, roughness and
 //!   whether it casts a shadow.
 //! - **Anchor**: switch `Anchored` for the selection (Enter toggles, as in
-//!   F3X). Whether parts collide is in Properties, and the Home tab's
+//!   F3X). Whether parts collide is in Properties, and the Create tab's
 //!   Collision Groups.
 //! - **Lighting**: add, change or remove a PointLight, SpotLight or
 //!   RectLight in each selected part.

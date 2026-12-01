@@ -839,7 +839,7 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
     },
     ValueType {
         class: "PhysicsService",
-        doc: "Collision groups, from `game:GetService(\"PhysicsService\")`. Changes last until Stop; the Collision Groups window (Model tab) sets the ones a game starts with.",
+        doc: "Collision groups, from `game:GetService(\"PhysicsService\")`. Changes last until Stop; the Collision Groups window (Shape tab) sets the ones a game starts with.",
         fields: &[],
         operators: &[],
         methods: &[
@@ -1103,7 +1103,7 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
     },
     ValueType {
         class: "ConsoleService",
-        doc: "The game's own commands for the Developer Console (F9), from `game:GetService(\"ConsoleService\")`. A LocalScript's commands run on that device, a Script's on the server.",
+        doc: "The game's own commands for the Game Console (F9), from `game:GetService(\"ConsoleService\")`. A LocalScript's commands run on that device, a Script's on the server.",
         fields: &[Field {
             name: "AllowedUserIds",
             ty: "{number}",
@@ -4366,7 +4366,7 @@ pub(super) const CLASS_FIELDS: &[(ClassName, Field)] = &[
         Field {
             name: "ConsoleService",
             ty: "ConsoleService",
-            doc: "The game's Developer Console commands (same as `game:GetService(\"ConsoleService\")`).",
+            doc: "The game's Game Console commands (same as `game:GetService(\"ConsoleService\")`).",
         },
     ),
     (

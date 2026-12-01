@@ -1,4 +1,4 @@
-//! Group as Mesh and Ungroup Mesh (Model ▸ Solid Modeling).
+//! Group as Mesh and Ungroup Mesh (Shape ▸ Combine).
 
 use axcenity_render::glam::{EulerRot, Quat, Vec3};
 

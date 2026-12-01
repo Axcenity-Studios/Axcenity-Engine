@@ -1,5 +1,5 @@
 ---
-description: Supported formats, what happens when a file is imported, asset IDs, cooking textures and models for the GPU, loading in the background, texture budgets, the Toolbox and licences.
+description: Supported formats, what happens when a file is imported, asset IDs, cooking textures and models for the GPU, loading in the background, texture budgets, the Depot and licences.
 icon: download
 samples: [mesh, pbr]
 ---
@@ -44,9 +44,9 @@ Assets load on background threads, so the game keeps running while a model or te
 
 Each computer has a **texture memory budget** from its graphics quality (256 MB on Low to 2 GB on Ultra): while textures fit it costs nothing; over the budget, textures are shrunk to smaller mipmap levels until they fit.
 
-## The Toolbox and licences
+## The Depot and licences
 
-The Toolbox downloads textures, skies, models and sounds from **ambientCG** and **Poly Haven** (public domain, CC0) and **Openverse** (mixed licences, filtered to CC0 and CC BY to start) into a library on your computer, then copies them into the project. **All sources** searches every library at once for textures and skies, and the Sounds tab warns that many sounds aren't cleared for commercial use. The **Downloaded / Imported Assets** tab lists everything that came from outside the editor, one row per asset, with its licence, credit line and files. Where each asset came from and its licence are kept in `.axcenity/asset-sources.json`, and Build Game writes the credits they ask for into `CREDITS.txt`, warning about anything not cleared for a commercial game.
+The Depot downloads textures, skies, models and sounds from **ambientCG** and **Poly Haven** (public domain, CC0) and **Openverse** (mixed licences, filtered to CC0 and CC BY to start) into a library on your computer, then copies them into the project. **All sources** searches every library at once for textures and skies, and the Sounds tab warns that many sounds aren't cleared for commercial use. The **Downloaded / Imported Assets** tab lists everything that came from outside the editor, one row per asset, with its licence, credit line and files. Where each asset came from and its licence are kept in `.axcenity/asset-sources.json`, and Build Game writes the credits they ask for into `CREDITS.txt`, warning about anything not cleared for a commercial game.
 
 > **Known limits.** Model files aren't watched while the editor runs: reopen the project after replacing one outside the editor. Some older projects name assets by path rather than ID; both work.
 

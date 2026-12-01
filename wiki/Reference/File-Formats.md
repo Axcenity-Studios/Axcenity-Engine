@@ -39,7 +39,7 @@ Every file the engine reads or writes, with its owner and where the full format 
 | `tests/**/*.spec.lua` | Game tests | `testing` | — | `docs/project/game-tests.md` |
 | `objects/**/*.lua` | Scripts inside objects, named by a script node's `SourceFile` (G2); world, level and prefab files holding such nodes are written as format `2` | `project` | — | `docs/project/world.md` |
 | `build-profiles.json`; beside a built game `build-report.json`, `build-report.txt`, and for a Development build of a game on Steam `steam_appid.txt` | Build profiles (R13; not packed; `steam_app_id_file`, SH5); what a build put in the game and with what settings; the App ID that lets a development build start outside Steam | `project::build_profiles` | format_version 1 | `docs/project/export.md` |
-| `CREDITS.txt` | Credits for assets fetched through the Toolbox | `toolbox::provenance` | — | `docs/research/asset-sources/` |
+| `CREDITS.txt` | Credits for assets fetched through the Depot | `toolbox::provenance` | — | `docs/research/asset-sources/` |
 | `assets/probes/*` | Reflection-probe and light-probe bakes | `assets::probe`, `light_probes` | — | `docs/rendering/sky.md` |
 | Terrain folders (`heights.png`, paint maps, optional `foliage.json`, `holes.png` and `water.png`) | Terrain data; each painted instance's `lean` and `sink` are optional (left out at 0, so older files read the same); an instance's `shadow` is written only when false (2026-11-27, a ScatterRule's `CastShadow`), so older files read the same; a `foliage.json` keeps at most 32,768 instances, and one with more, or one that can't be read, loads anyway with a load problem saying what was left out (2026-11-26) | `terrain::files`, `project::terrain_files` | `GENERATOR_VERSION` for generators | `docs/terrain.md` |
 | `presets/*.axscatter` | Scatter palettes: the Scatter pane's items (`prop:Crate`, `plant:Grass` or a model path) with weight, size range, collide, rotation, align to slope and sink, and the palette's density and spacing; since 2026-11-23 an item's optional `mask` (noise, slope, height, moisture) and the palette's optional `decal_density`, `decal_spacing` and `decals` (pictures with size, opacity and rotation ranges), each written only when set, and since 2026-11-27 an item's `shadow` written only when false, so a palette without them is the same bytes as before and older engines read newer files without them | `project::scatter_palettes` | `format` 1 | `docs/editor/scatter.md` |
@@ -55,7 +55,7 @@ Every file the engine reads or writes, with its owner and where the full format 
 | `.axcenity/asset-ids.json` | Remembered path → asset ID |
 | `.axcenity/previous/<version>/` | Files kept by a format migration |
 | `.axcenity/asset-check.json` | Ignored Asset Check findings |
-| `.axcenity/asset-sources.json` | Where each Toolbox asset came from (provenance) |
+| `.axcenity/asset-sources.json` | Where each Depot asset came from (provenance) |
 | `.axcenity/history`, version history, undo | Editor state |
 | `.axcenity/axcenity.d.luau` | Luau definitions for VS Code |
 
@@ -75,7 +75,7 @@ Every file the engine reads or writes, with its owner and where the full format 
 |---|---|---|
 | `releases/unreleased/*`, `releases/history/<version>.toml` | Change entries and release records | `release` |
 | `axcenity-release.json` (+ `.minisig`), `axcenity-history.json` | Published release manifest (signed) and public history | `release`, release workflow |
-| Toolbox `metadata.db` (in the central asset directory) | SQLite record of downloaded assets, versioned schema | `toolbox::db` |
+| Depot `metadata.db` (in the central asset directory) | SQLite record of downloaded assets, versioned schema | `toolbox::db` |
 
 ## Player data (never in the project)
 

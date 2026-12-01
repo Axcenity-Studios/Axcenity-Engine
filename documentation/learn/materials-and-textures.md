@@ -30,7 +30,7 @@ Maps are recognised by their file names too (`_BaseColor`, `_Normal`, `_Roughnes
 - **Save as Material** in a part's Explorer menu saves its look as `assets/materials/<name>.material.json`. Drag a material from the Assets panel onto parts to use it.
 - The Material tool's **Custom** section lists your project's materials, makes a **New…** one from colour, normal and roughness images, or **Load…**s one from anywhere (its images come too).
 - **Edit material** (a material's right-click menu in Assets) opens the **Material** tab: every value and map, a live preview, presets, and **Builds on**, which makes a material a variant of another so it only stores what differs.
-- The Toolbox can download free textures from ambientCG and Poly Haven straight into the project, with their licence recorded. See [Assets: import and manage](assets.md).
+- The Depot can download free textures from ambientCG and Poly Haven straight into the project, with their licence recorded. See [Assets: import and manage](assets.md).
 
 ## Shading models and special materials
 
