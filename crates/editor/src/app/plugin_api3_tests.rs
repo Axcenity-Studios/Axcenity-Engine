@@ -49,6 +49,7 @@ fn opened(test: &str) -> (EditorApp, std::path::PathBuf) {
     std::fs::write(tidy.join("init.lua"), PLUGIN).unwrap();
     let mut app = EditorApp::new(None);
     app.open(&folder);
+    app.trust_project_plugins();
     app.plugins_frame(1.0 / 60.0);
     (app, folder)
 }
