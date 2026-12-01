@@ -233,6 +233,13 @@ fn main() -> eframe::Result {
         env_logger::Env::default().default_filter_or("warn,wgpu_hal=error"),
     )
     .init();
+    // A panic writes a crash report with a backtrace (EA08-7): a release
+    // editor on Windows has no terminal to print it to.
+    axcenity_release::crash::install(
+        "axcenity-editor",
+        axcenity_platform::data_folder()
+            .map(|data| data.join(axcenity_platform::folder_name("Crashes"))),
+    );
 
     // An optional project folder to open, such as `crates/samples/projects/touched`.
     // `args_os` instead of `args` so folder names that aren't valid Unicode still work.
@@ -356,6 +363,9 @@ fn main() -> eframe::Result {
         // the window exists to create the app.
         Box::new(move |creation_context| {
             let ctx = &creation_context.egui_ctx;
+            if let Some(state) = &creation_context.wgpu_render_state {
+                axcenity_render::adapters::watch_device(&state.device, "editor");
+            }
             theme::install(ctx);
             let mut app = EditorApp::new(None);
             app.set_window_icon(window_icon());
