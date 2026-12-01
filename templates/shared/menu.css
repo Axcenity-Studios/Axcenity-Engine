@@ -1,53 +1,382 @@
-/* The pause and settings menus (the GameMenu ScreenGui). Change the
-   colours here; every template's menus use these classes. */
+/* The game menu (the GameMenu ScreenGui, assets/prefabs/GameMenu.prefab.json):
+   the Menu button, the pause rail, the Settings and Players cards and the
+   Leave dialog.
+   Change the look here. The colours are variables on #game-menu, so a new
+   accent or surface is one line; every rule below reads them. Only classes
+   starting gm- are used, so these rules never touch the game's own UI. */
 
-.menu-panel {
-    background-color: #111827;
-    border-radius: 16px;
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+#game-menu {
+    --gm-accent: #4562e6;
+    --gm-accent-hover: #5674f0;
+    --gm-accent-text: #8aa2ff;
+    --gm-on-accent: #ffffff;
+    --gm-rail: #0f0f11;
+    --gm-card: #18181b;
+    --gm-row: #202024;
+    --gm-row-hover: #26262b;
+    --gm-control: #2c2c31;
+    --gm-control-hover: #36363c;
+    --gm-border: #34343a;
+    --gm-text: #ececef;
+    --gm-text-strong: #ffffff;
+    --gm-text-weak: #9a9aa3;
+    --gm-text-muted: #6b6b73;
+    --gm-danger: #f07178;
+    --gm-font: Inter;
 }
 
-.menu-title {
-    color: #f9fafb;
-    font-size: 28px;
+/* Behind everything: the game, dimmed. */
+.gm-backdrop {
+    background-color: rgba(6, 6, 8, 0.72);
+}
+
+/* Text sits right at the edge of its box (the engine's default is 4px in). */
+.gm-eyebrow,
+.gm-game,
+.gm-status,
+.gm-hint,
+.gm-title,
+.gm-row-label,
+.gm-row-hint,
+.gm-readout,
+.gm-tag {
+    padding: 0;
+}
+
+/* The Menu button at the top left, while the menu is closed. */
+.gm-menu-button {
+    background-color: rgba(15, 15, 17, 0.94);
+    color: var(--gm-text);
+    font-family: var(--gm-font);
+    font-size: 14px;
+    font-weight: 600;
+    text-align: left;
+    padding: 0 14px 0 40px;
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    border-radius: 10px;
+    transition: background-color 0.12s ease;
+}
+
+.gm-menu-button:hover {
+    background-color: var(--gm-control);
+    color: var(--gm-text-strong);
+}
+
+/* The pause rail down the left edge. */
+.gm-rail {
+    background-color: var(--gm-rail);
+    border-right: 1px solid var(--gm-border);
+    box-shadow: 12px 0 40px rgba(0, 0, 0, 0.45);
+}
+
+.gm-mark {
+    opacity: 0.95;
+}
+
+.gm-eyebrow {
+    color: var(--gm-accent-text);
+    font-family: var(--gm-font);
+    font-size: 11px;
+    font-weight: bold;
+    letter-spacing: 0.16em;
+}
+
+.gm-game {
+    color: var(--gm-text-strong);
+    font-family: var(--gm-font);
+    font-size: 20px;
+    font-weight: bold;
+    white-space: nowrap;
+}
+
+.gm-buttons {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.gm-button {
+    background-color: transparent;
+    color: var(--gm-text);
+    font-family: var(--gm-font);
+    font-size: 16px;
+    font-weight: 600;
+    text-align: left;
+    padding: 0 18px;
+    border-radius: 10px;
+    border: 1px solid transparent;
+    transition: background-color 0.12s ease, color 0.12s ease, transform 0.12s ease;
+}
+
+.gm-button:hover {
+    background-color: var(--gm-control);
+    color: var(--gm-text-strong);
+}
+
+.gm-button:active {
+    transform: scale(0.98);
+}
+
+.gm-button:focus {
+    border: 1px solid var(--gm-accent-text);
+}
+
+/* The rail button whose card is open. */
+.gm-current {
+    background-color: var(--gm-control);
+    border-left: 3px solid var(--gm-accent);
+}
+
+.gm-primary {
+    background-color: var(--gm-accent);
+    color: var(--gm-on-accent);
+    box-shadow: 0 6px 18px rgba(69, 98, 230, 0.35);
+}
+
+.gm-primary:hover {
+    background-color: var(--gm-accent-hover);
+    color: var(--gm-on-accent);
+}
+
+.gm-danger {
+    color: var(--gm-danger);
+    border: 1px solid rgba(240, 113, 120, 0.35);
+}
+
+.gm-danger:hover {
+    background-color: rgba(240, 113, 120, 0.12);
+    color: var(--gm-danger);
+}
+
+.gm-danger-solid {
+    background-color: var(--gm-danger);
+    color: #1a0b0c;
+    text-align: center;
+}
+
+.gm-danger-solid:hover {
+    background-color: #f48a90;
+    color: #1a0b0c;
+}
+
+.gm-status {
+    color: var(--gm-text-weak);
+    font-family: var(--gm-font);
+    font-size: 13px;
+    vertical-align: bottom;
+}
+
+.gm-hint {
+    color: var(--gm-text-muted);
+    font-family: var(--gm-font);
+    font-size: 12px;
+}
+
+/* The Settings and Players cards beside the rail, and the Leave dialog. */
+.gm-card {
+    background-color: var(--gm-card);
+    border: 1px solid var(--gm-border);
+    border-radius: 16px;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+}
+
+.gm-title {
+    color: var(--gm-text-strong);
+    font-family: var(--gm-font);
+    font-size: 24px;
     font-weight: bold;
 }
 
-.menu-button {
-    background-color: #374151;
-    color: #f9fafb;
-    font-size: 20px;
-    border-radius: 10px;
-    transition: all 0.12s ease;
-}
-
-.menu-button:hover {
-    background-color: #4b5563;
-}
-
-.menu-button:focus {
-    background-color: #2563eb;
-    border: 2px solid #bfdbfe;
-}
-
-.menu-status {
-    color: #9ca3af;
+.gm-ghost {
+    background-color: var(--gm-control);
+    color: var(--gm-text);
+    font-family: var(--gm-font);
     font-size: 15px;
-}
-
-.menu-row-label {
-    color: #e5e7eb;
-    font-size: 18px;
-}
-
-.menu-binding {
-    background-color: #1f2937;
-    color: #93c5fd;
-    font-size: 16px;
+    font-weight: 600;
     border-radius: 8px;
-    border: 1px solid #374151;
+    transition: background-color 0.12s ease;
 }
 
-.menu-binding:hover {
-    background-color: #374151;
+.gm-ghost:hover {
+    background-color: var(--gm-control-hover);
+}
+
+.gm-tabs {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.gm-tab {
+    background-color: transparent;
+    color: var(--gm-text-weak);
+    font-family: var(--gm-font);
+    font-size: 15px;
+    font-weight: 600;
+    text-align: left;
+    padding: 0 16px;
+    border-radius: 8px;
+    transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.gm-tab:hover {
+    background-color: var(--gm-row-hover);
+    color: var(--gm-text);
+}
+
+.gm-tab-on,
+.gm-tab-on:hover {
+    background-color: rgba(69, 98, 230, 0.16);
+    color: var(--gm-accent-text);
+}
+
+/* A page's rows: a column the script fills, scrolling when it's long. */
+.gm-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 0 10px 12px 0;
+}
+
+.gm-list::thumb {
+    background-color: var(--gm-control-hover);
+    border-radius: 3px;
+}
+
+.gm-list::scrollbar {
+    background-color: transparent;
+}
+
+.gm-row {
+    flex-shrink: 0;
+    background-color: var(--gm-row);
+    border-radius: 10px;
+}
+
+.gm-row-label {
+    color: var(--gm-text);
+    font-family: var(--gm-font);
+    font-size: 15px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.gm-row-hint {
+    color: var(--gm-text-weak);
+    font-family: var(--gm-font);
+    font-size: 12px;
+}
+
+.gm-middle {
+    vertical-align: middle;
+}
+
+.gm-readout {
+    color: var(--gm-text-weak);
+    font-family: var(--gm-font);
+    font-size: 13px;
+    text-align: right;
+    vertical-align: middle;
+}
+
+/* The settings' controls. */
+.gm-dropdown {
+    background-color: var(--gm-control);
+    color: var(--gm-text);
+    font-family: var(--gm-font);
+    font-size: 14px;
+    border: 1px solid var(--gm-border);
+    border-radius: 8px;
+    padding: 0 12px;
+}
+
+.gm-dropdown:hover {
+    background-color: var(--gm-control-hover);
+}
+
+.gm-dropdown::list {
+    background-color: #1b1b1f;
+    border: 1px solid var(--gm-border);
+    border-radius: 8px;
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
+}
+
+.gm-dropdown::option {
+    color: var(--gm-text);
+    font-family: var(--gm-font);
+    font-size: 14px;
+}
+
+.gm-slider::track {
+    background-color: var(--gm-control-hover);
+    border-radius: 3px;
+    height: 6px;
+}
+
+.gm-slider::fill {
+    background-color: var(--gm-accent);
+    border-radius: 3px;
+}
+
+.gm-slider::thumb {
+    background-color: var(--gm-text-strong);
+    border-radius: 9px;
+    width: 18px;
+    height: 18px;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+}
+
+.gm-toggle::track {
+    background-color: var(--gm-control-hover);
+    border-radius: 14px;
+}
+
+.gm-toggle:checked::track {
+    background-color: var(--gm-accent);
+}
+
+.gm-toggle::thumb {
+    background-color: var(--gm-text-strong);
+}
+
+.gm-binding {
+    background-color: var(--gm-control);
+    color: var(--gm-accent-text);
+    font-family: "JetBrains Mono";
+    font-size: 14px;
+    border: 1px solid var(--gm-border);
+    border-radius: 8px;
+    transition: background-color 0.12s ease;
+}
+
+.gm-binding:hover {
+    background-color: var(--gm-control-hover);
+}
+
+/* While it waits for a key. */
+.gm-listening {
+    background-color: rgba(69, 98, 230, 0.18);
+    border: 1px solid var(--gm-accent);
+    color: var(--gm-text-strong);
+}
+
+/* The Players card. */
+.gm-avatar {
+    background-color: var(--gm-accent);
+    color: var(--gm-on-accent);
+    font-family: var(--gm-font);
+    font-size: 15px;
+    font-weight: bold;
+    text-align: center;
+    vertical-align: middle;
+    border-radius: 16px;
+}
+
+.gm-tag {
+    color: var(--gm-accent-text);
+    font-family: var(--gm-font);
+    font-size: 12px;
+    font-weight: 600;
+    text-align: right;
+    vertical-align: middle;
 }

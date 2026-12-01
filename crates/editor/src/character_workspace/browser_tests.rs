@@ -1,8 +1,8 @@
 //! The Hair and Clothing browsers (R6 CO25, R7 CO26): what is offered,
 //! drafts (listed without asking where a page has nothing else), search
-//! and filters, favourites and recently used, a hovered tile previewed
-//! without committing, a click that wears it (and one on the worn tile
-//! that takes it off) as one undo step, and the worn item's controls, only
+//! and filters, favourites and recently used, a tile the pointer rests
+//! on or drags across shown on nothing, a click that wears it (and one on
+//! the worn tile that takes it off) as one undo step, and the worn item's controls, only
 //! what it declares. A worn garment stays on while the body is changed.
 //! With `AXCENITY_SNAPSHOTS`, both pages are drawn for real
 //! (`the_browsers_are_drawn`).
@@ -755,38 +755,19 @@ fn pick(id: &str) -> Pick {
 }
 
 #[test]
-fn a_hovered_tile_is_previewed_without_committing_and_a_click_wears_it() {
-    let (folder, mut workspace) = hair_workspace("browser-preview");
+fn a_click_wears_a_tile_as_one_undo_step() {
+    let (folder, mut workspace) = hair_workspace("browser-click-wears");
     let before = workspace.description().clone();
-    let dirty = workspace.dirty();
     assert!(!wears(&before, "test/streaked-bob"));
-    let parts = workspace.worn();
-    // Hovering a tile shows it on the character only.
-    workspace.apply(Intent::Browse(Browse::Hover(Some(pick(
+    // The tile under the pointer is only read ahead: the character is as
+    // it was.
+    workspace.apply(Intent::Browse(Browse::Over(Some(pick(
         "test/streaked-bob",
     )))));
-    assert!(wears(workspace.shown(), "test/streaked-bob"));
-    assert_eq!(
-        *workspace.description(),
-        before,
-        "the character is untouched"
-    );
-    assert!(!workspace.can_undo(), "no undo step");
-    assert_eq!(workspace.dirty(), dirty);
-    assert_ne!(workspace.worn(), parts, "the preview wears it");
-    // Another tile under the pointer shows that one; off the tiles, the
-    // character as it is.
-    workspace.apply(Intent::Browse(Browse::Hover(Some(pick("test/plain-crop")))));
-    assert!(wears(workspace.shown(), "test/plain-crop"));
-    assert!(!wears(workspace.shown(), "test/streaked-bob"));
-    workspace.apply(Intent::Browse(Browse::Hover(None)));
     assert_eq!(*workspace.shown(), before);
-    assert_eq!(workspace.worn(), parts);
-    // Esc puts the character back too. Nothing waits to be confirmed:
-    // there is no "Trying on" bar and no "Wear" button.
-    workspace.apply(Intent::Browse(Browse::Hover(Some(pick(
-        "test/streaked-bob",
-    )))));
+    assert!(!workspace.can_undo());
+    // Nothing waits to be confirmed: there is no "Trying on" bar and no
+    // "Wear" button.
     let texts = draw(&mut workspace, Vec::new());
     assert!(
         !texts
@@ -794,45 +775,14 @@ fn a_hovered_tile_is_previewed_without_committing_and_a_click_wears_it() {
             .any(|t| t.starts_with("Trying on") || t.contains("Wear")),
         "{texts:?}"
     );
-    workspace.apply(Intent::Browse(Browse::Hover(Some(pick(
-        "test/streaked-bob",
-    )))));
-    draw(
-        &mut workspace,
-        vec![egui::Event::Key {
-            key: egui::Key::Escape,
-            physical_key: None,
-            pressed: true,
-            repeat: false,
-            modifiers: egui::Modifiers::NONE,
-        }],
-    );
-    assert_eq!(*workspace.shown(), before);
-    assert_eq!(workspace.worn(), parts);
-    assert!(workspace.browser.hovered.is_none());
-    // Leaving the page puts it back too.
-    workspace.apply(Intent::Browse(Browse::Hover(None)));
-    workspace.apply(Intent::Browse(Browse::Hover(Some(pick(
-        "test/streaked-bob",
-    )))));
-    assert!(workspace.browser.previewing());
-    workspace.apply(Intent::PickCategory(Category::Body));
-    assert_eq!(*workspace.shown(), before);
-    assert!(!workspace.can_undo());
-    // A click wears it (what the panel sends): one undo step, the preview
-    // over, recently used. It stays on when the page is left.
-    workspace.apply(Intent::PickCategory(Category::Hair));
-    workspace.apply(Intent::Browse(Browse::Hover(None)));
-    workspace.apply(Intent::Browse(Browse::Hover(Some(pick(
-        "test/streaked-bob",
-    )))));
-    workspace.apply(Intent::Browse(Browse::Clicked(pick("test/streaked-bob"))));
+    // A click wears it (what the panel sends): one undo step, recently
+    // used. It stays on when the page is left.
     workspace.apply(Intent::Wear {
         slot: "hair".to_owned(),
         item: Some("test/streaked-bob".to_owned()),
     });
     assert!(wears(workspace.description(), "test/streaked-bob"));
-    assert!(!workspace.browser.previewing());
+    assert_eq!(*workspace.shown(), *workspace.description());
     assert_eq!(workspace.recent_items[0], "test/streaked-bob");
     workspace.apply(Intent::PickCategory(Category::Body));
     assert!(wears(workspace.shown(), "test/streaked-bob"), "still worn");
@@ -840,17 +790,6 @@ fn a_hovered_tile_is_previewed_without_committing_and_a_click_wears_it() {
     workspace.apply(Intent::Undo);
     assert_eq!(*workspace.description(), before);
     assert!(!workspace.can_undo(), "exactly one step");
-    // Any edit ends a preview first.
-    workspace.apply(Intent::Browse(Browse::Hover(None)));
-    workspace.apply(Intent::Browse(Browse::Hover(Some(pick("test/plain-crop")))));
-    assert!(workspace.browser.previewing());
-    workspace.apply(Intent::SetParameter {
-        id: "height".to_owned(),
-        value: 1.1,
-        gesture: Gesture::Commit,
-    });
-    assert!(!workspace.browser.previewing());
-    assert!(!wears(workspace.description(), "test/plain-crop"));
     let _ = std::fs::remove_dir_all(&folder);
 }
 
@@ -881,12 +820,6 @@ fn drafts_show_only_with_show_drafts_and_say_draft() {
     assert!(texts.iter().any(|t| t == "Draft crop"), "{texts:?}");
     assert!(texts.iter().any(|t| t == "Long and straight"), "{texts:?}");
     assert!(texts.iter().any(|t| t == "Draft"), "{texts:?}");
-    // Turning them off again drops a draft being previewed.
-    workspace.apply(Intent::Browse(Browse::Hover(Some(pick("test/draft-crop")))));
-    assert!(workspace.browser.previewing());
-    workspace.apply(Intent::Browse(Browse::ShowDrafts(false)));
-    assert!(!workspace.browser.previewing());
-    assert!(!workspace.can_undo());
     let _ = std::fs::remove_dir_all(&folder);
 }
 
@@ -1154,7 +1087,7 @@ fn the_browsers_are_drawn() {
             vec![Intent::Browse(Browse::ShowDrafts(true))],
         ),
         (
-            "hair-preview",
+            "hair-worn",
             Category::Hair,
             vec![
                 Intent::Wear {
@@ -1162,22 +1095,18 @@ fn the_browsers_are_drawn() {
                     item: Some("test/streaked-bob".to_owned()),
                 },
                 Intent::Browse(Browse::Unfold("test/streaked-bob".to_owned(), true)),
-                Intent::Browse(Browse::Hover(Some(pick("makehuman/hair-long01")))),
             ],
         ),
         (
             "hair-search",
             Category::Hair,
-            vec![
-                Intent::EndPreview,
-                Intent::Browse(Browse::Filters(
-                    Shelf::Hair,
-                    Filters {
-                        search: "short".to_owned(),
-                        ..Filters::default()
-                    },
-                )),
-            ],
+            vec![Intent::Browse(Browse::Filters(
+                Shelf::Hair,
+                Filters {
+                    search: "short".to_owned(),
+                    ..Filters::default()
+                },
+            ))],
         ),
         (
             "clothing",
@@ -1247,37 +1176,6 @@ fn snapshot(snapshots: &Path, name: &str, folder: &Path, workspace: &mut Charact
     );
 }
 
-#[test]
-fn keeping_a_held_version_ends_a_tile_preview() {
-    // Review fix 1: Keep A replaces the description, so a tile tried on
-    // the character before it must not stay in the viewport.
-    let (folder, mut workspace) = hair_workspace("browser-keep-held");
-    workspace.apply(Intent::Capture);
-    workspace.apply(Intent::SetParameter {
-        id: "height".to_owned(),
-        value: 1.1,
-        gesture: Gesture::Commit,
-    });
-    workspace.apply(Intent::Browse(Browse::Hover(Some(pick("test/plain-crop")))));
-    assert!(workspace.browser.previewing());
-    workspace.apply(Intent::ShowHeld(Some(0)));
-    workspace.apply(Intent::KeepHeld(0));
-    assert!(!workspace.browser.previewing(), "the try-on ended");
-    assert_eq!(
-        *workspace.shown(),
-        *workspace.description(),
-        "what is edited is what is seen"
-    );
-    // Undo and redo change the character too: a preview gives way.
-    workspace.apply(Intent::Browse(Browse::Hover(None)));
-    workspace.apply(Intent::Browse(Browse::Hover(Some(pick("test/plain-crop")))));
-    assert!(workspace.browser.previewing());
-    workspace.apply(Intent::Undo);
-    assert!(!workspace.browser.previewing());
-    assert_eq!(*workspace.shown(), *workspace.description());
-    let _ = std::fs::remove_dir_all(&folder);
-}
-
 /// Where text `text` is drawn in `output` (its first appearance).
 fn text_at(output: &egui::FullOutput, text: &str) -> Option<egui::Pos2> {
     fn walk(shape: &egui::Shape, text: &str) -> Option<egui::Pos2> {
@@ -1295,66 +1193,6 @@ fn text_at(output: &egui::FullOutput, text: &str) -> Option<egui::Pos2> {
         .find_map(|clipped| walk(&clipped.shape, text))
 }
 
-#[test]
-fn esc_ends_a_hover_preview_while_the_pointer_stays_on_its_tile() {
-    // Review fix 1: the pointer is still on the tile after Esc; the
-    // preview must not come back with the panel hovering that tile again
-    // next frame.
-    let (folder, mut workspace) = hair_workspace("browser-esc-hover");
-    let before = workspace.description().clone();
-    let ctx = theme::test_context();
-    frame_in(&ctx, &mut workspace, Vec::new());
-    let output = frame_in(&ctx, &mut workspace, Vec::new());
-    let tile = text_at(&output, "Plain crop").expect("the Plain crop tile is drawn");
-    // Crossing the tile shows nothing: the pointer has to rest on it.
-    frame_in(&ctx, &mut workspace, vec![egui::Event::PointerMoved(tile)]);
-    frame_in(&ctx, &mut workspace, Vec::new());
-    assert_eq!(*workspace.shown(), before, "not rested yet");
-    rest_on(&ctx, &mut workspace, tile);
-    assert!(wears(workspace.shown(), "test/plain-crop"), "hovered");
-    assert_eq!(*workspace.description(), before, "a preview only");
-    let escape = egui::Event::Key {
-        key: egui::Key::Escape,
-        physical_key: None,
-        pressed: true,
-        repeat: false,
-        modifiers: egui::Modifiers::NONE,
-    };
-    frame_in(&ctx, &mut workspace, vec![escape]);
-    // The pointer hasn't moved: the preview stays off.
-    for _ in 0..3 {
-        frame_in(&ctx, &mut workspace, Vec::new());
-    }
-    assert_eq!(*workspace.shown(), before, "Esc took the preview off");
-    assert!(!workspace.browser.previewing());
-    // The same Hover again (what the panel would send) changes nothing.
-    workspace.apply(Intent::Browse(Browse::Hover(Some(pick("test/plain-crop")))));
-    assert_eq!(*workspace.shown(), before);
-    // Off the tile, the character as it is; back on it, previewed again.
-    frame_in(
-        &ctx,
-        &mut workspace,
-        vec![egui::Event::PointerMoved(egui::pos2(5.0, 5.0))],
-    );
-    frame_in(&ctx, &mut workspace, Vec::new());
-    assert_eq!(*workspace.shown(), before);
-    rest_on(&ctx, &mut workspace, tile);
-    assert!(
-        wears(workspace.shown(), "test/plain-crop"),
-        "hovering the tile again previews it"
-    );
-    // Leaving the tiles ends it: nothing was ever worn.
-    frame_in(
-        &ctx,
-        &mut workspace,
-        vec![egui::Event::PointerMoved(egui::pos2(5.0, 5.0))],
-    );
-    frame_in(&ctx, &mut workspace, Vec::new());
-    assert_eq!(*workspace.shown(), before);
-    assert!(!workspace.can_undo());
-    let _ = std::fs::remove_dir_all(&folder);
-}
-
 /// One frame of `workspace` drawn in `ctx` with `events`.
 fn frame_in(
     ctx: &egui::Context,
@@ -1366,29 +1204,23 @@ fn frame_in(
     })
 }
 
-/// Moves the pointer to `at` and leaves it there until the tile under it
-/// can be previewed: the rest ([`browser::REST`], a frame being a sixtieth
-/// of a second here) and its models read on the loader's thread.
+/// Moves the pointer to `at` and leaves it there for a second (sixty
+/// frames), and until what the tile under it would show is read on the
+/// loader's thread: as long as a preview used to wait, and more.
 fn rest_on(ctx: &egui::Context, workspace: &mut CharacterWorkspace, at: egui::Pos2) {
     frame_in(ctx, workspace, vec![egui::Event::PointerMoved(at)]);
-    let rest = (browser::REST * 60.0).ceil() as usize + 2;
-    for _ in 0..rest {
+    for _ in 0..60 {
         frame_in(ctx, workspace, Vec::new());
     }
     // The models: at most ten seconds, as real time.
     for _ in 0..2000 {
-        if workspace.browser.over.is_none() || workspace.browser.previewing() {
+        if workspace.browser.over.is_none() || workspace.browser.ready {
             break;
         }
-        if !workspace.browser.ready {
-            std::thread::sleep(std::time::Duration::from_millis(5));
-        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
         frame_in(ctx, workspace, Vec::new());
-        if workspace.browser.ready {
-            frame_in(ctx, workspace, Vec::new());
-            break;
-        }
     }
+    frame_in(ctx, workspace, Vec::new());
 }
 
 /// A press (or release) of the main button at `at`.
@@ -1440,12 +1272,12 @@ fn undo_depth(workspace: &CharacterWorkspace) -> usize {
 }
 
 #[test]
-fn a_tile_crossed_or_scrolled_past_is_not_previewed() {
-    // Paul, 2026-11-25: "noticeable lag when scrolling through or viewing
-    // clothing models". Every tile the pointer crossed was previewed at
-    // once, which read its model on the interface's thread (24 to 147 ms
-    // each, `timing_tests.rs` `browser_costs`). A preview now waits for
-    // the pointer to rest and for the models, read in the background.
+fn resting_or_dragging_over_tiles_changes_nothing_on_the_character() {
+    // Paul, 2026-11-30: "When dragging over clothes it automatically puts
+    // them on the character model. I would only like to have the clothes
+    // put on when I click on the actual clothing item." A tile the
+    // pointer rested on used to be shown on the character; now only a
+    // click changes it.
     let (folder, mut workspace) = hair_workspace("browser-rest");
     let before = workspace.description().clone();
     let ctx = theme::test_context();
@@ -1453,52 +1285,49 @@ fn a_tile_crossed_or_scrolled_past_is_not_previewed() {
     let output = frame_in(&ctx, &mut workspace, Vec::new());
     let crop = text_at(&output, "Plain crop").expect("the Plain crop tile is drawn");
     let bob = text_at(&output, "Streaked bob").expect("the Streaked bob tile is drawn");
-    // Back and forth between two tiles, never long on either.
-    let short = (browser::REST * 60.0) as usize / 2;
+    // Back and forth between two tiles.
     for pass in 0..8 {
         let at = if pass % 2 == 0 { crop } else { bob };
         frame_in(&ctx, &mut workspace, vec![egui::Event::PointerMoved(at)]);
-        for _ in 0..short {
+        for _ in 0..5 {
             frame_in(&ctx, &mut workspace, Vec::new());
-            assert!(!workspace.browser.previewing(), "pass {pass}");
-            assert_eq!(*workspace.shown(), before);
+            assert_eq!(*workspace.shown(), before, "pass {pass}");
         }
         assert!(workspace.browser.over.is_some(), "the tile is known");
     }
-    // The wheel turning under a still pointer: nothing is previewed
-    // however long it goes on.
-    frame_in(&ctx, &mut workspace, vec![egui::Event::PointerMoved(crop)]);
-    for _ in 0..40 {
-        let wheel = egui::Event::MouseWheel {
-            unit: egui::MouseWheelUnit::Point,
-            delta: egui::vec2(0.0, -1.0),
-            phase: egui::TouchPhase::Move,
-            modifiers: egui::Modifiers::NONE,
-        };
-        frame_in(&ctx, &mut workspace, vec![wheel]);
-        assert!(!workspace.browser.previewing());
-    }
-    // Left to rest, the tile under the pointer is shown, with nothing
-    // worn and no undo step.
+    // Left to rest on a tile as long as it likes: still nothing.
     rest_on(&ctx, &mut workspace, crop);
-    assert!(workspace.browser.previewing());
-    assert_ne!(*workspace.shown(), before);
+    assert_eq!(*workspace.shown(), before, "resting shows nothing");
+    assert_eq!(*workspace.description(), before);
+    // Dragging across the tiles with the button held: nothing either, and
+    // the release on another tile is no click.
+    frame_in(&ctx, &mut workspace, vec![button_at(crop, true)]);
+    for step in 1..=10 {
+        let t = step as f32 / 10.0;
+        let at = crop + (bob - crop) * t;
+        frame_in(&ctx, &mut workspace, vec![egui::Event::PointerMoved(at)]);
+        assert_eq!(*workspace.shown(), before, "dragging, step {step}");
+    }
+    frame_in(&ctx, &mut workspace, vec![button_at(bob, false)]);
+    for _ in 0..3 {
+        frame_in(&ctx, &mut workspace, Vec::new());
+    }
+    assert_eq!(*workspace.shown(), before, "a drag wears nothing");
     assert_eq!(*workspace.description(), before);
     assert!(!workspace.can_undo());
-    // Off the tiles it goes at once.
+    // Off the tiles, nothing is read ahead.
     frame_in(
         &ctx,
         &mut workspace,
         vec![egui::Event::PointerMoved(egui::pos2(5.0, 5.0))],
     );
     frame_in(&ctx, &mut workspace, Vec::new());
-    assert_eq!(*workspace.shown(), before);
     assert!(workspace.browser.over.is_none());
     let _ = std::fs::remove_dir_all(&folder);
 }
 
 #[test]
-fn clicking_a_tile_wears_it_and_the_still_pointer_previews_nothing_else() {
+fn clicking_a_tile_wears_it() {
     // Paul, 2026-11-24: a click wears (it used to pick a tile to try on,
     // which any edit or page change then took off again). Review fix 2
     // still holds: the worn item's line pushes the tiles down under the
@@ -1520,11 +1349,19 @@ fn clicking_a_tile_wears_it_and_the_still_pointer_previews_nothing_else() {
     let at = egui::pos2(long.x, long.y - (long.y - bob.y) + 35.0);
     rest_on(&ctx, &mut workspace, at);
     assert_eq!(
-        hair_of(&workspace, workspace.shown()).as_deref(),
+        workspace
+            .browser
+            .over
+            .as_ref()
+            .and_then(|pick| pick.item.as_deref()),
         Some("makehuman/hair-short02"),
-        "the point is on the Tousled tile: hovered, it is previewed"
+        "the point is on the Tousled tile"
     );
-    assert_eq!(*workspace.description(), before, "and not worn yet");
+    assert_eq!(
+        *workspace.shown(),
+        before,
+        "and nothing is shown before the click"
+    );
     click_and_hold_still(&ctx, &mut workspace, at);
     assert_eq!(
         hair_of(&workspace, workspace.description()).as_deref(),
@@ -1535,8 +1372,7 @@ fn clicking_a_tile_wears_it_and_the_still_pointer_previews_nothing_else() {
     assert_eq!(
         workspace.shown(),
         workspace.description(),
-        "nothing else is previewed (hovered: {:?})",
-        workspace.browser.hovered
+        "what is shown is what is worn"
     );
     // It stays on through an edit and on another page: it is worn.
     workspace.apply(Intent::PickCategory(Category::Body));
@@ -1556,7 +1392,7 @@ fn clicking_a_tile_wears_it_and_the_still_pointer_previews_nothing_else() {
 }
 
 #[test]
-fn clicking_the_worn_tile_takes_it_off_and_previews_nothing() {
+fn clicking_the_worn_tile_takes_it_off() {
     // A click on what is worn takes it off (Paul, 2026-11-24: a worn item
     // couldn't be clicked off). The tiles move up under the still pointer
     // when its line goes: nothing may be previewed, least of all the tile
@@ -1581,8 +1417,7 @@ fn clicking_the_worn_tile_takes_it_off_and_previews_nothing() {
     assert_eq!(
         workspace.shown(),
         workspace.description(),
-        "nothing is previewed (hovered: {:?})",
-        workspace.browser.hovered
+        "what is shown is what is worn"
     );
     // One undo step puts it back on.
     workspace.apply(Intent::Undo);
@@ -1605,8 +1440,7 @@ fn clicking_the_worn_tile_takes_it_off_and_previews_nothing() {
     assert_eq!(
         workspace.shown(),
         workspace.description(),
-        "nothing is previewed (hovered: {:?})",
-        workspace.browser.hovered
+        "what is shown is what is worn"
     );
     assert_eq!(undo_depth(&workspace), 2, "worn, then taken off");
     let _ = std::fs::remove_dir_all(&folder);
@@ -1730,8 +1564,11 @@ fn the_filters_are_a_menu_whose_button_counts_what_is_changed() {
             ..Filters::default()
         }
     );
-    // A click elsewhere closes it.
-    click_and_hold_still(&ctx, &mut workspace, egui::pos2(600.0, 400.0));
+    // A click elsewhere closes it (beside the character: a click on it
+    // picks the body part there, since 2026-11-30).
+    let rect = workspace.direct.view_rect.expect("a viewport");
+    let beside = rect.left_center() + egui::vec2(rect.width() * 0.08, 0.0);
+    click_and_hold_still(&ctx, &mut workspace, beside);
     let texts = drawn_texts(&frame_in(&ctx, &mut workspace, Vec::new()));
     assert!(!texts.iter().any(|t| t == "Recolourable"), "{texts:?}");
     assert!(texts.iter().any(|t| t.ends_with("Filters")), "{texts:?}");
@@ -1831,14 +1668,6 @@ fn a_worn_garment_stays_on_while_the_body_is_dragged() {
     };
     // Worn as the Clothing page wears it: a click on its tile.
     workspace.apply(Intent::PickCategory(Category::Clothing));
-    workspace.apply(Intent::Browse(Browse::Hover(Some(Pick {
-        slot: slot.clone(),
-        item: Some(item.clone()),
-    }))));
-    workspace.apply(Intent::Browse(Browse::Clicked(Pick {
-        slot: slot.clone(),
-        item: Some(item.clone()),
-    })));
     workspace.apply(Intent::Wear {
         slot: slot.clone(),
         item: Some(item.clone()),

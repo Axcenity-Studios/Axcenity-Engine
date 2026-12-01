@@ -71,35 +71,25 @@ fn writes_leave_whole_files_even_from_many_writers() {
 
 #[test]
 fn the_folder_follows_the_platform_and_can_be_turned_off() {
-    let env = |pairs: &'static [(&'static str, &'static str)]| {
-        move |name: &str| {
-            pairs
-                .iter()
-                .find(|(key, _)| *key == name)
-                .map(|(_, value)| std::ffi::OsString::from(value))
-        }
-    };
-    assert_eq!(folder_with(env(&[(ENV, "off"), ("HOME", "/h")])), None);
+    let cache = || Some(PathBuf::from("/c/axcenity"));
+    assert_eq!(folder_with(Some("off".into()), cache), None);
     assert_eq!(
-        folder_with(env(&[(ENV, "/somewhere")])),
+        folder_with(Some("/somewhere".into()), cache),
         Some(PathBuf::from("/somewhere"))
     );
-    if cfg!(target_os = "linux") {
+    // Unset or empty: the platform's cache folder (`axcenity_platform`'s
+    // tests pin each OS's), with this OS's subfolder name.
+    let pipelines = axcenity_platform::folder_name("Pipelines");
+    for env in [None, Some("".into())] {
         assert_eq!(
-            folder_with(env(&[("HOME", "/h")])),
-            Some(PathBuf::from("/h/.cache/axcenity/pipelines"))
-        );
-        assert_eq!(
-            folder_with(env(&[("XDG_CACHE_HOME", "/c"), ("HOME", "/h")])),
-            Some(PathBuf::from("/c/axcenity/pipelines"))
-        );
-        // A relative XDG folder is ignored, as the spec says.
-        assert_eq!(
-            folder_with(env(&[("XDG_CACHE_HOME", "c"), ("HOME", "/h")])),
-            Some(PathBuf::from("/h/.cache/axcenity/pipelines"))
+            folder_with(env, cache),
+            Some(PathBuf::from("/c/axcenity").join(&pipelines))
         );
     }
-    assert_eq!(folder_with(env(&[])), None);
+    if cfg!(target_os = "linux") {
+        assert_eq!(pipelines, "pipelines");
+    }
+    assert_eq!(folder_with(None, || None), None);
 }
 
 /// A device with the pipeline cache, or `None` where the card has none

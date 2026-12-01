@@ -496,14 +496,8 @@ impl DataTableStudio {
         if let Some(problem) = &self.problem {
             ui.colored_label(palette.error, problem);
         }
+        // With none open, the app draws the start screen below (`app/openers.rs`).
         let Some(path) = self.current.clone() else {
-            ui.add_space(8.0);
-            ui.label(
-                "A data table holds rows of values a game's scripts read, such as each \
-                 weapon's Damage, Range and Icon: \
-                 DataService:GetTable(\"weapons\"):Get(\"sword\").Damage.",
-            );
-            ui.weak("Name a table and press New table, or double-click one in the Assets panel.");
             return actions;
         };
         let Some(table) = self.document(&path).map(|doc| doc.table.clone()) else {

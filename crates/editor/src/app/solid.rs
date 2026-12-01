@@ -5,12 +5,14 @@
 //! Terrain and Blend into Terrain (`terrain_objects.rs`, procedural worlds
 //! PW5).
 //!
-//! Union and Intersect combine the selected parts with `mesh_edit` and save
-//! the result as `assets/models/<name>.union.glb` (the file stays when the
-//! step is undone, like a Fracture's pieces). The new UnionOperation takes
-//! the first part's place, and the parts go inside it, out of the world,
-//! for Separate. A boolean that fails (a part that isn't closed, nothing
-//! left) says why in Output and changes nothing.
+//! Union and Intersect combine the selected parts, Parts, MeshParts and
+//! unions in any mix, with `mesh_edit` and save the result as
+//! `assets/models/<name>.union.glb` (the file stays when the step is
+//! undone, like a Fracture's pieces). Each face keeps the look of the part
+//! it came from, textures and all. The new UnionOperation takes the first
+//! part's place, and the parts go inside it, out of the world, for
+//! Separate. A boolean that fails (nothing left, a model that can't be
+//! loaded) says why in Output and changes nothing.
 
 use axcenity_core::{ClassName, InstanceId, Value, World};
 use axcenity_mesh_edit::Operation;
@@ -78,16 +80,18 @@ impl SolidAction {
     pub fn hover(self) -> &'static str {
         match self {
             SolidAction::Union => {
-                "Join the selected parts into one solid, a UnionOperation. Negated parts are cut \
-                 out of it. Separate gives the parts back."
+                "Join the selected parts (Parts, MeshParts and unions, in any mix) into one \
+                 solid, a UnionOperation; each face keeps its part's look. Negated parts are \
+                 cut out of it. Separate gives the parts back."
             }
             SolidAction::Negate => {
-                "Make the selected Parts negative (pink and see-through): unioned with other \
-                 parts, they cut themselves out. Negate again to turn them back."
+                "Make the selected parts negative (pink and see-through): Parts, MeshParts and \
+                 unions alike. Unioned with other parts, they cut themselves out. Negate again \
+                 to turn them back."
             }
             SolidAction::Intersect => {
-                "Keep only where the selected parts all overlap, as a UnionOperation. Negated \
-                 parts are cut out of it."
+                "Keep only where the selected parts (Parts, MeshParts and unions) all overlap, \
+                 as a UnionOperation. Negated parts are cut out of it."
             }
             SolidAction::Separate => {
                 "Break the selected UnionOperations back into the parts they were made of."
@@ -118,7 +122,7 @@ impl SolidAction {
     pub fn needs(self) -> &'static str {
         match self {
             SolidAction::Union | SolidAction::Intersect => "Select two or more parts.",
-            SolidAction::Negate => "Select a Part or a negated part.",
+            SolidAction::Negate => "Select a Part, MeshPart, union or negated part.",
             SolidAction::Separate => "Select a UnionOperation.",
             SolidAction::GroupAsMesh => "Select two or more parts, or a Model with them.",
             SolidAction::UngroupMesh => "Select a MeshPart made by Group as Mesh.",
@@ -133,12 +137,7 @@ impl SolidAction {
         let class = |id: InstanceId| world.get(id).map(|instance| instance.class());
         match self {
             SolidAction::Union | SolidAction::Intersect => parts.len() >= 2,
-            SolidAction::Negate => parts.iter().any(|&id| {
-                matches!(
-                    class(id),
-                    Some(ClassName::Part | ClassName::NegateOperation)
-                )
-            }),
+            SolidAction::Negate => parts.iter().any(|&id| class(id).is_some_and(negatable)),
             SolidAction::Separate => parts
                 .iter()
                 .any(|&id| class(id) == Some(ClassName::UnionOperation)),
@@ -215,16 +214,21 @@ impl EditorApp {
                 .warning("Open or save a project first: the solid is saved in it.");
             return;
         };
-        let combined =
-            match axcenity_mesh_edit::combine_parts(&self.world, &self.assets, &parts, operation) {
-                Ok(combined) => combined,
-                Err(problem) => {
-                    self.output.warning(format!(
-                        "Could not {verb} the parts: {problem}. Nothing was changed."
-                    ));
-                    return;
-                }
-            };
+        let combined = match axcenity_mesh_edit::combine_parts_with(
+            &self.world,
+            &self.assets,
+            &parts,
+            operation,
+            super::group_mesh::built_in_embedded,
+        ) {
+            Ok(combined) => combined,
+            Err(problem) => {
+                self.output.warning(format!(
+                    "Could not {verb} the parts: {problem}. Nothing was changed."
+                ));
+                return;
+            }
+        };
         let first = parts[0];
         let Some(place) = history::place_of(&self.world, first) else {
             return;
@@ -281,6 +285,24 @@ impl EditorApp {
         for (name, value) in properties {
             let _ = self.world.set_property(union, name, value);
         }
+        // A SurfaceAppearance for each look that needs maps glTF can't
+        // hold, matched by its MaterialName, as Group as Mesh does.
+        for look in &combined.looks {
+            if let Some(extra) = &look.surface_properties {
+                let Ok(appearance) = self.world.create(ClassName::SurfaceAppearance) else {
+                    continue;
+                };
+                let name = look.material.name.clone();
+                let _ = self.world.set_name(appearance, name.clone());
+                let _ = self
+                    .world
+                    .set_property(appearance, "MaterialName", Value::String(name));
+                for (property, value) in extra {
+                    let _ = self.world.set_property(appearance, property, value.clone());
+                }
+                let _ = self.world.set_parent(appearance, Some(union));
+            }
+        }
         let _ = history::put(&mut self.world, union, Some(place));
         for &part in &parts {
             let _ = self.world.set_parent(part, Some(union));
@@ -288,37 +310,48 @@ impl EditorApp {
         let label = format!("{} {} parts", capitalized(verb), parts.len());
         self.history.record_world(&mut self.world, label, before);
         self.select_from_viewport(Some(union));
+        for note in combined.notes {
+            self.output.warning(note);
+        }
         self.output.info(format!("Saved the solid in {path}."));
     }
 
-    /// Turns each selected Part into a NegateOperation, and each negated
-    /// part back into a Part.
+    /// Turns each selected Part, MeshPart or union into a NegateOperation,
+    /// and each negated part back into what it was.
     fn negate_selected(&mut self) {
         let parts: Vec<InstanceId> = self
             .solid_parts()
             .into_iter()
             .filter(|&id| {
-                matches!(
-                    self.world.get(id).map(|instance| instance.class()),
-                    Some(ClassName::Part | ClassName::NegateOperation)
-                )
+                self.world
+                    .get(id)
+                    .is_some_and(|instance| negatable(instance.class()))
             })
             .collect();
         if parts.is_empty() {
             self.output
-                .warning("Select a Part or a negated part to negate.");
+                .warning("Select a Part, MeshPart, union or negated part to negate.");
             return;
         }
         let before = self.world.clone();
         let mut made = Vec::new();
         for part in parts {
-            let class = match self.world.get(part).map(|instance| instance.class()) {
-                Some(ClassName::NegateOperation) => ClassName::Part,
-                _ => ClassName::NegateOperation,
+            let made_one = match self.world.get(part).map(|instance| instance.class()) {
+                Some(ClassName::MeshPart | ClassName::UnionOperation) => {
+                    negate_model(&mut self.world, part)
+                }
+                Some(ClassName::NegateOperation) => match kept_model(&self.world, part) {
+                    Some(kept) => unnegate_model(&mut self.world, part, kept),
+                    None if axcenity_core::csg::negated_model(self.world.get(part).unwrap())
+                        .is_some() =>
+                    {
+                        replace_class(&mut self.world, part, ClassName::MeshPart)
+                    }
+                    None => replace_class(&mut self.world, part, ClassName::Part),
+                },
+                _ => replace_class(&mut self.world, part, ClassName::NegateOperation),
             };
-            if let Some(copy) = replace_class(&mut self.world, part, class) {
-                made.push(copy);
-            }
+            made.extend(made_one);
         }
         let label = format!("Negate {} parts", made.len());
         self.history.record_world(&mut self.world, label, before);
@@ -346,11 +379,18 @@ impl EditorApp {
             let Some(place) = history::place_of(&self.world, union) else {
                 continue;
             };
-            let inside = self
+            // The union's own SurfaceAppearances go with it.
+            let inside: Vec<InstanceId> = self
                 .world
                 .get(union)
                 .map(|instance| instance.children().to_vec())
-                .unwrap_or_default();
+                .unwrap_or_default()
+                .into_iter()
+                .filter(|&child| {
+                    self.world.get(child).map(|instance| instance.class())
+                        != Some(ClassName::SurfaceAppearance)
+                })
+                .collect();
             for (offset, child) in inside.into_iter().enumerate() {
                 let at = Place {
                     parent: place.parent,
@@ -366,6 +406,90 @@ impl EditorApp {
         self.history.record_world(&mut self.world, label, before);
         self.select_many(parts);
     }
+}
+
+/// Whether Negate turns a part of `class` (or back).
+fn negatable(class: ClassName) -> bool {
+    matches!(
+        class,
+        ClassName::Part
+            | ClassName::MeshPart
+            | ClassName::UnionOperation
+            | ClassName::NegateOperation
+    )
+}
+
+/// Puts a NegateOperation in the MeshPart or union `id`'s place, cut as its
+/// model (its `MeshId`), with the properties both have; `id` itself is kept
+/// inside it, out of the world, as it was (children, a union's parts and
+/// all), for negating back.
+fn negate_model(world: &mut World, id: InstanceId) -> Option<InstanceId> {
+    let place = history::place_of(world, id)?;
+    let negate = world.create(ClassName::NegateOperation).ok()?;
+    let instance = world.get(id)?;
+    let name = instance.name().to_owned();
+    let shared: Vec<(&'static str, Value)> = world
+        .get(negate)?
+        .properties()
+        .filter_map(|(property, _)| Some((property, instance.property(property)?.clone())))
+        .collect();
+    let _ = world.set_name(negate, name);
+    for (property, value) in shared {
+        let _ = world.set_property(negate, property, value);
+    }
+    world.set_parent(id, None).ok()?;
+    history::put(world, negate, Some(place)).ok()?;
+    world.set_parent(id, Some(negate)).ok()?;
+    Some(negate)
+}
+
+/// The MeshPart or union a negated one keeps inside it, if any.
+fn kept_model(world: &World, negate: InstanceId) -> Option<InstanceId> {
+    world
+        .get(negate)?
+        .children()
+        .iter()
+        .copied()
+        .find(|&child| {
+            world.get(child).is_some_and(|child| {
+                matches!(
+                    child.class(),
+                    ClassName::MeshPart | ClassName::UnionOperation
+                )
+            })
+        })
+}
+
+/// Puts `kept` (the MeshPart or union inside the NegateOperation `negate`)
+/// back in `negate`'s place, with the properties both have as `negate` has
+/// them now (moved, turned or resized as it was), and the negate's other
+/// children. `negate` leaves the tree.
+fn unnegate_model(world: &mut World, negate: InstanceId, kept: InstanceId) -> Option<InstanceId> {
+    let place = history::place_of(world, negate)?;
+    let instance = world.get(negate)?;
+    let name = instance.name().to_owned();
+    let others: Vec<InstanceId> = instance
+        .children()
+        .iter()
+        .copied()
+        .filter(|&child| child != kept)
+        .collect();
+    let target = world.get(kept)?;
+    let shared: Vec<(&'static str, Value)> = instance
+        .properties()
+        .filter(|(property, _)| target.property(property).is_some())
+        .map(|(property, value)| (property, value.clone()))
+        .collect();
+    let _ = world.set_name(kept, name);
+    for (property, value) in shared {
+        let _ = world.set_property(kept, property, value);
+    }
+    for child in others {
+        let _ = world.set_parent(child, Some(kept));
+    }
+    world.set_parent(negate, None).ok()?;
+    history::put(world, kept, Some(place)).ok()?;
+    Some(kept)
 }
 
 fn capitalized(word: &str) -> String {

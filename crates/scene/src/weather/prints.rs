@@ -69,7 +69,7 @@ const WALL: f32 = 0.15;
 /// studs, from prints this deep (a share of the snow's depth: none below
 /// the first, whole from the second).
 const RIM_WIDTH: f32 = 0.3;
-const RIM_FROM: (f32, f32) = (0.3, 0.8);
+const RIM_FROM: (f32, f32) = (0.2, 0.7);
 /// Snow counts as at least this deep (studs), so a dusting still takes the
 /// print of what stands on the ground.
 const THIN: f32 = 0.03;
@@ -79,6 +79,23 @@ const LIGHTEST: f32 = 0.03;
 /// A thing that moved further than this in one update (studs) was put
 /// there, not dragged: no trail between.
 const SWEEP_MOST: f32 = 6.0;
+/// A foot is down (bearing weight) while its bone is within this share of
+/// the body's height of the lowest it has been over the ground: a foot
+/// swinging forward through deep snow, or lifting at the toe, doesn't
+/// press, so a walk leaves steps and not a furrow.
+const FOOT_DOWN: f32 = 0.025;
+/// A foot that's down prints where it was planted: while it stays within
+/// this share of its length of there (the heel rolling onto the toe, an
+/// animation's little slide) it presses the same print deeper; further,
+/// it starts a print of its own. It's never dragged.
+const FOOT_SLIP: f32 = 0.2;
+/// Each step sinks this many times as deep as the foot is in the snow, a
+/// share picked by where it was planted ([`step_depth`]): the snow gives
+/// way unevenly, so no two prints are the same.
+const STEP_DEPTH: (f32, f32) = (0.8, 1.1);
+/// A foot's print narrows toward its heel: at the heel it's this share of
+/// its width at the ball (a sole, not a box).
+const HEEL_NARROW: f32 = 0.72;
 /// One kept outline covers at most this many studs of a trail, and a trail
 /// that leaves the straight line by this many studs, or turns its thing by
 /// more than about 8 degrees, starts another.
@@ -91,6 +108,19 @@ const REST_AGAIN: f32 = 0.25;
 /// When everything has filled in by this many whole depths the cells are
 /// counted down, so their 12 bits never run out.
 const REBASE: f32 = 2.5;
+
+/// A boot's print's tread runs one of this many ways round, stored in the
+/// weather field's channel 3 over the ground's bank and hollow, in steps
+/// of `TREAD_STEP` (`pack_ground` keeps under it; must match
+/// `weather_cell_tread` in lighting.wgsl): 0 is none.
+pub(super) const TREAD_WAYS: f32 = 63.0;
+pub(super) const TREAD_STEP: f32 = 16384.0;
+
+/// The way `heading` (level, a unit long) points as 1 to [`TREAD_WAYS`].
+fn tread_code(heading: Vec2) -> u8 {
+    let turn = heading.y.atan2(heading.x).rem_euclid(std::f32::consts::TAU);
+    1 + ((turn / std::f32::consts::TAU * TREAD_WAYS).round() as u8) % TREAD_WAYS as u8
+}
 
 /// The next [`WeatherPrintCells::key`].
 static KEYS: AtomicU64 = AtomicU64::new(1);
@@ -130,6 +160,9 @@ struct Shape {
     /// The studs from its edge over which it reaches its whole depth.
     soft: f32,
     depth: f32,
+    /// The way a boot's sole points (level, a unit long), for a foot's
+    /// print: the shaders draw its tread across the print's floor.
+    tread: Option<Vec2>,
 }
 
 impl Shape {
@@ -184,6 +217,7 @@ impl Shape {
             radius: self.radius.max(other.radius),
             soft: self.soft.min(other.soft),
             depth: self.depth.max(other.depth),
+            tread: self.tread.or(other.tread),
         }
     }
 }
@@ -412,6 +446,33 @@ fn pressed(sunk: f32, plane: &Plane) -> Option<f32> {
     (depth >= LIGHTEST).then_some(depth)
 }
 
+/// A foot's `contact` (a box `half_long` studs from its middle at `middle`
+/// to its toe and heel), narrowed toward the heel as a sole is
+/// ([`HEEL_NARROW`]).
+fn sole(mut contact: Contact, middle: Vec2, half_long: f32) -> Contact {
+    let ahead = contact.heading;
+    let side = ahead.perp();
+    let points = contact.shape.points.iter().map(|&p| {
+        let along = (p - middle).dot(ahead);
+        let across = (p - middle).dot(side);
+        let back = (-along / half_long.max(0.01)).clamp(0.0, 1.0);
+        middle + ahead * along + side * across * (1.0 + (HEEL_NARROW - 1.0) * back)
+    });
+    contact.shape.points = hull(points.collect());
+    contact.shape.tread = Some(ahead);
+    contact
+}
+
+/// How deep one step sinks against another, planted at `at` (level): from
+/// `STEP_DEPTH.0` to `.1` times, the same each time for the same place.
+fn step_depth(at: Vec2) -> f32 {
+    let cell = (at * 4.0).floor();
+    let hash = ((cell.x * 12.9898 + cell.y * 78.233).sin() * 43758.547)
+        .fract()
+        .abs();
+    STEP_DEPTH.0 + (STEP_DEPTH.1 - STEP_DEPTH.0) * hash
+}
+
 /// Where a box (its corners grown by `round` level) meets the snow: the
 /// part of it under the snow's surface, seen from above.
 fn box_contact(centre: Vec3, turn: Quat, half: Vec3, round: f32, plane: &Plane) -> Option<Contact> {
@@ -452,6 +513,7 @@ fn box_contact(centre: Vec3, turn: Quat, half: Vec3, round: f32, plane: &Plane) 
             radius: round,
             soft: WALL.min(across * 0.9).max(0.04),
             depth,
+            tread: None,
         },
         centre,
         heading,
@@ -477,6 +539,7 @@ fn ball_contact(centre: Vec3, radius: f32, plane: &Plane) -> Option<Contact> {
             radius: across,
             soft: across,
             depth,
+            tread: None,
         },
         centre: level(centre),
         heading: Vec2::X,
@@ -587,6 +650,7 @@ impl Body {
                             radius: round,
                             soft: across,
                             depth,
+                            tread: None,
                         },
                         centre,
                         heading: along,
@@ -605,6 +669,7 @@ impl Body {
                             radius,
                             soft: WALL.min(radius * 0.9).max(0.04),
                             depth,
+                            tread: None,
                         },
                         centre: level(end),
                         heading: Vec2::X,
@@ -658,6 +723,9 @@ struct Map {
     blocks: Vec<u16>,
     /// And how deep its cells were pressed in all, when last added up.
     sums: Vec<Sum>,
+    /// And which way the boot whose print last pressed it pointed
+    /// ([`tread_code`]; 0 for none, or the last print wasn't a boot's).
+    treads: Vec<u8>,
     /// Whether any cell has been written since it was last blank.
     marked: bool,
     /// Whether cells changed this update ([`commit`](Self::commit)).
@@ -699,6 +767,7 @@ impl Map {
             }),
             blocks: vec![0; (STUDS * STUDS) as usize],
             sums: vec![STALE; (STUDS * STUDS) as usize],
+            treads: vec![0; (STUDS * STUDS) as usize],
             marked: false,
             changed: false,
         }
@@ -744,6 +813,7 @@ impl Map {
             shape.points.first().copied(),
             if rim > 0.0 { RIM_WIDTH } else { 0.0 },
         );
+        let tread = shape.tread.map_or(0, tread_code);
         // Copies the cells if a draw list still holds them.
         let map = Arc::make_mut(&mut self.cells);
         let next = map.version + 1;
@@ -771,6 +841,8 @@ impl Map {
                         continue;
                     }
                     press = here;
+                    let block = ((z / CELLS as i32) * STUDS + x / CELLS as i32) as usize;
+                    self.treads[block] = tread;
                     here
                 } else {
                     // Highest a third of the way out, and down to nothing.
@@ -802,6 +874,17 @@ impl Map {
     fn scroll(&mut self, origin: [i32; 2], stamps: &VecDeque<Stamp>, fill: f32) {
         let dx = (origin[0] - self.origin[0]) * CELLS as i32;
         let dz = (origin[1] - self.origin[1]) * CELLS as i32;
+        // The boots' ways move with their studs.
+        let (bx, bz) = (origin[0] - self.origin[0], origin[1] - self.origin[1]);
+        let old_treads = std::mem::replace(&mut self.treads, vec![0; (STUDS * STUDS) as usize]);
+        for z in 0..STUDS {
+            for x in 0..STUDS {
+                let (wx, wz) = (x + bx, z + bz);
+                if (0..STUDS).contains(&wx) && (0..STUDS).contains(&wz) {
+                    self.treads[(z * STUDS + x) as usize] = old_treads[(wz * STUDS + wx) as usize];
+                }
+            }
+        }
         self.origin = origin;
         let map = Arc::make_mut(&mut self.cells);
         map.origin = [origin[0] as f32, origin[1] as f32];
@@ -907,6 +990,7 @@ impl Map {
         let next = map.version + 1;
         map.row_versions.fill(next);
         self.blocks.fill(0);
+        self.treads.fill(0);
         self.marked = false;
         self.changed = true;
     }
@@ -970,8 +1054,10 @@ impl Map {
                     (bx.min(bz).min(STUDS - 1 - bx).min(STUDS - 1 - bz) as f32 + 0.5) / EDGE_FADE;
                 // Never quite nothing where there's a print or a rim: the
                 // shading reads the map only where this says one is near.
-                cells[gz as usize * side + gx as usize][2] =
-                    average.clamp(0.004, 1.0) * edge.min(1.0);
+                let cell = &mut cells[gz as usize * side + gx as usize];
+                cell[2] = average.clamp(0.004, 1.0) * edge.min(1.0);
+                // Which way a boot's tread runs in its prints here.
+                cell[3] += TREAD_STEP * f32::from(self.treads[(bz * STUDS + bx) as usize]);
             }
         }
     }
@@ -1724,10 +1810,73 @@ impl Prints {
             // is behind it.
             let centre = place + turn * Vec3::new(0.0, -ankle * 0.5, -0.23 * long);
             let half = Vec3::new(wide * 0.5 - round, ankle * 0.5, long * 0.5 - round);
+            // Down only near its lowest: a lifted foot presses nothing.
+            let down = place.y - under <= walker.ankle + FOOT_DOWN * height;
             let contact = snow_over(snow, ground, top)
-                .and_then(|plane| box_contact(centre, turn, half, round, &plane));
-            self.press(key, contact);
+                .filter(|_| down)
+                .and_then(|plane| box_contact(centre, turn, half, round, &plane))
+                .map(|contact| sole(contact, level(centre), half.z));
+            self.press_foot(key, contact, FOOT_SLIP * long);
         }
+    }
+
+    /// What one foot (`key`) presses now: `contact` while it's down, or
+    /// nothing. A foot prints where it was planted, as a foot does, and is
+    /// never dragged as a part is ([`Self::press`]): while it stays within
+    /// `slip` studs of where it was planted, its print there is pressed
+    /// deeper; further away it starts a print of its own.
+    fn press_foot(&mut self, key: (InstanceId, u8), contact: Option<Contact>, slip: f32) {
+        let Some(mut contact) = contact else {
+            self.movers.remove(&key);
+            return;
+        };
+        let mover = self.movers.entry(key).or_default();
+        if mover.last.as_ref().is_some_and(|last| last.same(&contact)) {
+            // It stands still: `rest` keeps its print fresh.
+            return;
+        }
+        let planted = mover
+            .open
+            .filter(|open| open.start.distance(contact.centre) <= slip);
+        // No two steps sink alike: each takes a depth of its own, from where
+        // it was planted.
+        let start = planted.map_or(contact.centre, |open| open.start);
+        contact.shape.depth = (contact.shape.depth * step_depth(start)).min(1.0);
+        let fill = self.fill;
+        self.stamp(&contact.shape);
+        let open = match planted {
+            Some(open) => {
+                // The same step: its kept outline is the deepest of it.
+                if let Some(kept) = self
+                    .stamps
+                    .iter_mut()
+                    .rev()
+                    .find(|kept| kept.id == open.stamp)
+                {
+                    if contact.shape.depth >= kept.shape.depth {
+                        kept.shape = contact.shape.clone();
+                        (kept.low, kept.high) = kept.shape.bounds();
+                    }
+                    kept.born = fill;
+                }
+                Open {
+                    resting: false,
+                    ..open
+                }
+            }
+            None => Open {
+                stamp: self.keep(contact.shape.clone()),
+                start: contact.centre,
+                heading: contact.heading,
+                way: None,
+                resting: false,
+            },
+        };
+        let mover = self.movers.entry(key).or_default();
+        mover.last = Some(contact);
+        mover.open = Some(open);
+        mover.stamped = fill;
+        mover.moved = self.updates;
     }
 
     /// A character whose feet aren't posed in the world (its legs are
@@ -1828,7 +1977,9 @@ impl Prints {
             let contact = ground
                 .and_then(|ground| snow_over(snow, ground, top))
                 .and_then(|plane| box_contact(centre, turn, half, round, &plane));
-            if let Some(contact) = contact {
+            if let Some(mut contact) = contact {
+                contact.shape.tread = Some(contact.heading);
+                contact.shape.depth = (contact.shape.depth * step_depth(contact.centre)).min(1.0);
                 self.print(&contact);
             }
         }

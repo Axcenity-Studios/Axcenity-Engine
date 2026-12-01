@@ -161,8 +161,15 @@ impl HostIo for App {
     }
 
     /// A LocalScript's graphics change (`UserGameSettings`) is saved and
-    /// drawn from this frame.
+    /// drawn from this frame, and its display mode applied.
     fn graphics_changed(&mut self) {
+        // A LocalScript's display mode is shown at once and kept.
+        if let Some(mode) = self.sim.scripts.take_display_change()
+            && let Some(window) = &self.window
+        {
+            crate::display::apply(window, mode);
+            crate::display::save(self.data_folder.as_deref(), mode);
+        }
         if let Some(change) = self.sim.scripts.take_graphics_change()
             && self.fixed_graphics.is_none()
             && let Some(renderer) = &mut self.renderer
@@ -276,6 +283,7 @@ impl HostIo for App {
                 leaderboard: self.sim.scripts.leaderboard_shown(),
                 chat: Some((&lines, self.chat_typing.as_deref())),
                 prompts: &prompts,
+                menu_open: self.sim.scripts.menu_open(),
             },
             &self.stylesheets,
             &render_camera,
@@ -361,6 +369,7 @@ fn particle_surfaces(
             hit.map(|hit| axcenity_scene::SurfaceHit {
                 position: hit.position,
                 normal: hit.normal,
+                plant: hit.plant,
             })
         })
         .collect()

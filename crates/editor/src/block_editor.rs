@@ -448,6 +448,10 @@ fn block_category(kind: &BlockKind) -> Category {
         | BlockKind::SetToneMapping { .. }
         | BlockKind::SetClockTime { .. }
         | BlockKind::SetAtmosphere { .. }
+        | BlockKind::ApplyWeatherPreset { .. }
+        | BlockKind::TransitionEnvironment { .. }
+        | BlockKind::ShapeTerrain { .. }
+        | BlockKind::EditTerrainArea { .. }
         | BlockKind::SetLanguage { .. }
         | BlockKind::SetGraphicsQuality { .. }
         | BlockKind::SetGraphicsOption { .. }
@@ -710,7 +714,12 @@ pub(crate) fn block_icon(kind: &BlockKind) -> &'static str {
         | BlockKind::SetClockTime { .. }
         | BlockKind::SetLightingProperty { .. }
         | BlockKind::SetPostProcessing { .. } => icons::SUN,
-        BlockKind::SetAtmosphere { .. } => icons::CLOUD_SUN,
+        BlockKind::SetAtmosphere { .. } | BlockKind::TransitionEnvironment { .. } => {
+            icons::CLOUD_SUN
+        }
+        BlockKind::ApplyWeatherPreset { .. } => icons::CLOUD_LIGHTNING,
+        BlockKind::ShapeTerrain { .. } => icons::MOUNTAINS,
+        BlockKind::EditTerrainArea { .. } => icons::SHOVEL,
         BlockKind::SetGraphicsQuality { .. }
         | BlockKind::SetGraphicsOption { .. }
         | BlockKind::SetGraphicsNumber { .. } => icons::SLIDERS_HORIZONTAL,
@@ -2813,6 +2822,60 @@ fn sections<'a>(kind: &'a mut BlockKind, objects: &[ObjectInfo]) -> Vec<Section<
             }
             vec![Row(row)]
         }
+        BlockKind::ApplyWeatherPreset { preset, duration } => {
+            let mut row = vec![
+                label("set weather to"),
+                Part::Choice(preset, &axcenity_blocks::WEATHER_PRESETS),
+            ];
+            if let Some(dur) = duration {
+                row.push(label("over"));
+                row.push(Part::Slot(dur, SlotKind::Number));
+                row.push(label("s"));
+            }
+            vec![Row(row)]
+        }
+        BlockKind::TransitionEnvironment { preset, duration } => {
+            let mut row = vec![
+                label("change environment to"),
+                Part::Slot(preset, SlotKind::Text),
+            ];
+            if let Some(dur) = duration {
+                row.push(label("over"));
+                row.push(Part::Slot(dur, SlotKind::Number));
+                row.push(label("s"));
+            }
+            vec![Row(row)]
+        }
+        BlockKind::ShapeTerrain {
+            operation,
+            position,
+            radius,
+            amount,
+        } => vec![
+            Row(vec![
+                Part::Choice(operation, &axcenity_blocks::TERRAIN_SHAPES),
+                label("terrain at"),
+                Part::Slot(position, SlotKind::Vector),
+            ]),
+            Row(vec![
+                label("radius"),
+                Part::Slot(radius, SlotKind::Number),
+                label("by"),
+                Part::Slot(amount, SlotKind::Number),
+            ]),
+        ],
+        BlockKind::EditTerrainArea {
+            operation,
+            position,
+            radius,
+        } => vec![
+            Row(vec![
+                Part::Choice(operation, &axcenity_blocks::TERRAIN_AREA_EDITS),
+                label("at"),
+                Part::Slot(position, SlotKind::Vector),
+            ]),
+            Row(vec![label("radius"), Part::Slot(radius, SlotKind::Number)]),
+        ],
         BlockKind::ToggleVisibility { target } => vec![Row(vec![
             label("toggle visibility of"),
             object(target, Filter::Any),

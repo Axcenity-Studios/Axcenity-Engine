@@ -139,6 +139,7 @@ pub fn build_draw_list_posed(
     } = other;
 
     terrain.draw_all(world, assets, &camera, &mut items, &mut chunks);
+    let grass = terrain.grass_all(world);
 
     DrawList {
         sky: look.sky,
@@ -161,6 +162,7 @@ pub fn build_draw_list_posed(
         chunks,
         sprites: Vec::new(),
         particle_emitters: Vec::new(),
+        grass,
         decals,
         ui: Vec::new(),
         fonts: assets
@@ -233,7 +235,7 @@ pub(crate) fn add_instance(
                 .decals
                 .extend(crate::decals::projected_decal(instance, assets));
         }
-        class if class.has_model() => {
+        _ if axcenity_core::csg::uses_model(instance) => {
             let posed = poses.get(&id);
             mesh_part_draw_items(world, id, instance, assets, posed, meshes, items)
         }
@@ -433,9 +435,10 @@ pub(crate) fn part_placement(instance: &Instance) -> Option<(PartType, Mat4)> {
         Some(Vec3::new(v.x, v.y, v.z))
     };
     // Only parts have a Shape (or are MeshParts), so anything else stops here.
-    let shape = match instance.class() {
-        class if class.has_model() => PartType::Block,
-        _ => instance.property("Shape").and_then(Value::as_part_type)?,
+    let shape = if axcenity_core::csg::uses_model(instance) {
+        PartType::Block
+    } else {
+        instance.property("Shape").and_then(Value::as_part_type)?
     };
     let orientation = instance
         .property("Orientation")
@@ -731,7 +734,19 @@ fn mesh_part_draw_items(
             decal_role: Default::default(),
         });
     }
+    // A negated MeshPart or union shows pink and see-through, as a
+    // negated Part does (Phase 50).
+    let negated = instance.class() == ClassName::NegateOperation;
     for item in &mut items[first..] {
+        if negated {
+            item.material = Material {
+                base_color: NEGATE_COLOR,
+                opacity: NEGATE_OPACITY,
+                roughness: 0.5,
+                ..Material::default()
+            };
+            item.sway = None;
+        }
         item.material.opacity *= visible;
     }
 }

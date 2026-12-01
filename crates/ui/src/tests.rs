@@ -517,6 +517,59 @@ fn scale_mode_scales_evenly_and_keeps_edges_on_the_screen() {
     assert_eq!(small.width, element.rect.width * 0.25);
 }
 
+/// `flex-shrink: 0` keeps a child's size when its line is too short (the
+/// default, 1, squeezes the children to fit).
+#[test]
+fn flex_shrink_zero_keeps_a_child_its_size() {
+    let mut world = World::new();
+    let gui = world.create(ClassName::ScreenGui).unwrap();
+    world.set_parent(gui, Some(world.workspace())).unwrap();
+    let column = world.create(ClassName::Frame).unwrap();
+    world.set_parent(column, Some(gui)).unwrap();
+    world
+        .set_property(column, "Class", Value::String("column".to_owned()))
+        .unwrap();
+    for class in ["squeezed", "kept"] {
+        let row = world.create(ClassName::Frame).unwrap();
+        world.set_parent(row, Some(column)).unwrap();
+        world
+            .set_property(row, "Class", Value::String(class.to_owned()))
+            .unwrap();
+    }
+    let (stylesheet, warnings) = parse_stylesheet(
+        "list.css",
+        ".column { display: flex; flex-direction: column; width: 100px; height: 100px } \
+         .squeezed { height: 100px } .kept { height: 100px; flex-shrink: 0 }",
+    );
+    assert!(warnings.is_empty(), "{warnings:?}");
+    let items = build_ui_draw_data(&world, 800, 600, &[stylesheet]);
+    let heights: Vec<f32> = items
+        .iter()
+        .filter_map(|item| match item {
+            UiDrawItem::Rectangle(rectangle) => Some(rectangle.size[1]),
+            _ => None,
+        })
+        .collect();
+    // The column, then the squeezed row (nothing left for it) and the kept one.
+    assert_eq!(heights, [100.0, 0.0, 100.0]);
+}
+
+/// Text sits 4 pixels inside its box unless CSS sets `padding`, which then
+/// places it; a zero may go without a unit.
+#[test]
+fn padding_places_text_and_a_bare_zero_is_a_length() {
+    let (world, _, sheets) = play_button("#play { padding: 0 18px; text-align: left }");
+    let items = build_ui_draw_data(&world, 800, 600, &sheets);
+    let text = first_text(&items);
+    assert_eq!(text.position, [18.0, 0.0]);
+    assert_eq!(text.size, [160.0 - 36.0, 48.0]);
+    let (world, _, sheets) = play_button("#play { color: #fff }");
+    let items = build_ui_draw_data(&world, 800, 600, &sheets);
+    let text = first_text(&items);
+    assert_eq!(text.position, [4.0, 4.0]);
+    assert_eq!(text.size, [152.0, 40.0]);
+}
+
 /// The text drawn for the first text element in `items`.
 fn first_text(items: &[UiDrawItem]) -> &UiText {
     items

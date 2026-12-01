@@ -34,6 +34,7 @@ axcenity-net = { path = "crates/net" }
 axcenity-perf-report = { path = "crates/perf-report" }
 axcenity-relay = { path = "crates/relay" }
 axcenity-physics = { path = "crates/physics" }
+axcenity-platform = { path = "crates/platform" }
 axcenity-plugins = { path = "crates/plugins" }
 axcenity-procedural = { path = "crates/procedural" }
 axcenity-project = { path = "crates/project" }
@@ -53,6 +54,7 @@ axcenity-terrain = { path = "crates/terrain" }
 axcenity-testing = { path = "crates/testing" }
 axcenity-toolbox = { path = "crates/toolbox" }
 axcenity-ui = { path = "crates/ui" }
+axcenity-usage = { path = "crates/usage" }
 axcenity-editor-kit = { path = "crates/editor-kit" }
 axcenity-editor-toolbox = { path = "crates/editor-toolbox" }
 axcenity-editor-benchmark = { path = "crates/editor-benchmark" }
@@ -131,10 +133,12 @@ libloading = "0.8"
 # project thumbnails. (The editor gets PNG decoding through eframe.)
 png = "0.18"
 # Luau, compiled from source (the `luau0-src` crate, MIT) so no system Lua is
-# needed on any OS. Building it needs a C++ compiler. `luau-jit` builds
-# Luau's native code generator (x86-64 and AArch64; elsewhere scripts stay
-# interpreted); only `--!native` scripts use it (roadmap L3).
-mlua = { version = "0.12", features = ["luau", "luau-jit"] }
+# needed on any OS. Building it needs a C++ compiler. `luau-jit` (Luau's
+# native code generator, x86-64 and AArch64; only `--!native` scripts use it,
+# roadmap L3) is turned on by `crates/script` for every target except iOS,
+# where the App Store forbids generating machine code at run time
+# (cross-platform expansion AXP1-A); there scripts stay interpreted.
+mlua = { version = "0.12", features = ["luau"] }
 # Pins the Luau sources `mlua` builds. mlua-sys 0.13.0 reads bytecode up to
 # version 11; luau0-src 0.22.1 (Luau 0.744) writes version 13, so mlua takes
 # every compiled chunk for source text and can't load it. Raise this only
@@ -147,6 +151,10 @@ luau0-src = "=0.22.0"
 # 24 ms for a process with a big scene's mappings, which the player did on
 # the frame's thread every 30 frames (docs/rendering/performance.md).
 memory-stats = { version = "1.2", features = ["always_use_statm"] }
+# What the editor and the whole computer use (CPU, memory, GPU, video
+# memory and disk) for the Profiler's Usage tab, on Windows, macOS and Linux
+# (MIT). Only the parts it reads: no network, sensors or users.
+sysinfo = { version = "0.40", default-features = false, features = ["system", "disk", "gpu"] }
 # The editor's menus in the macOS menu bar (Apache-2.0 OR MIT; Tauri's menu
 # crate). macOS only: Windows and Linux keep the menus in the window.
 muda = { version = "0.21", default-features = false }
@@ -154,6 +162,9 @@ muda = { version = "0.21", default-features = false }
 # The versions muda and rfd already build on.
 objc2 = "0.6"
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSApplication", "NSEvent", "NSResponder"] }
+# How much video memory the editor's Metal device holds, for the
+# Profiler's Usage tab (macOS only; MIT). The version wgpu already builds on.
+objc2-metal = { version = "0.3", default-features = false, features = ["std", "MTLDevice"] }
 # Reads what a double-click on a title bar does (macOS only; MIT).
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSString", "NSUserDefaults"] }
 # Math types Kira's spatial listener and emitters take (MIT OR Apache-2.0).
@@ -279,7 +290,12 @@ taffy = { version = "0.7", features = ["taffy_tree"] }
 # Studio 17.11 or later with the C++ ATL component (atls.lib), and curl and
 # tar on the build machine. MinGW builds skip it and fall back to FXC.
 wgpu = { version = "30", features = ["static-dxc"] }
-winit = "0.30"
+# `android-native-activity` picks how an Android build starts: NativeActivity,
+# no Java or Gradle (decision D3 of the cross-platform expansion,
+# `docs/research/cross-platform-expansion/`). `android-activity` refuses to
+# build for Android without one of its two activity types; the feature does
+# nothing on other targets.
+winit = { version = "0.30", features = ["android-native-activity"] }
 
 [workspace.lints.rust]
 # `deny`, not `forbid`, for a few allowed blocks: the editor debugger reading
@@ -322,6 +338,11 @@ opt-level = 3
 # Building the navigation mesh walks every column of the world: 0.3 s for a
 # 512-stud terrain unoptimized, 50 ms optimized.
 [profile.dev.package.axcenity-nav]
+opt-level = 3
+
+# Growing a tree is heavy number work, and the Tree Studio grows one again
+# on each edit.
+[profile.dev.package.axcenity-procedural]
 opt-level = 3
 
 # Generating a Fracture's pieces cuts the mesh hundreds of times: about 10

@@ -15,7 +15,9 @@ mod css;
 mod dialogue_box;
 mod gamepad;
 mod hotbar;
+mod hud_look;
 mod interact;
+pub mod kit;
 mod leaderboard;
 mod loading;
 mod overlay;
@@ -1232,6 +1234,9 @@ pub(crate) fn layout_children(
                         },
                     },
                     flex_grow: css_number(styles, "flex-grow").unwrap_or(0.0).max(0.0),
+                    // 0 keeps its size when the line is too short, so a
+                    // long list in a ScrollingFrame grows the canvas.
+                    flex_shrink: css_number(styles, "flex-shrink").unwrap_or(1.0).max(0.0),
                     margin: css_margin(styles),
                     display: if hidden || !visible(instance) {
                         Display::None
@@ -1453,7 +1458,9 @@ fn place_element(
         turn: None,
         track: None,
     });
-    if !pseudo.unpainted {
+    // A ring ProgressBar draws its background as the ring's track instead
+    // of a box.
+    if !pseudo.unpainted && !widget::is_ring(instance) {
         paint_instance(
             world,
             instance,

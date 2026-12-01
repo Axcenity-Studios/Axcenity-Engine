@@ -11,6 +11,7 @@
 //! Every prompt shares these rules: prompts have no `Id` or `Class`.
 
 use super::*;
+use crate::hud_look as look;
 use crate::style::{PseudoElement, resolve_part_styles};
 use crate::widget::{paint_part, px, with_defaults};
 
@@ -139,9 +140,11 @@ fn paint_prompt(
     let styles = with_defaults(
         resolve_styles(world, id, stylesheets, pseudo),
         &[
-            ("background-color", "rgba(17, 17, 20, 0.8)".to_owned()),
-            ("border-radius", px(10.0)),
-            ("color", "#ffffff".to_owned()),
+            ("background-color", look::SURFACE.to_owned()),
+            ("border", look::EDGE.to_owned()),
+            ("border-radius", px(look::RADIUS)),
+            ("color", look::TEXT.to_owned()),
+            ("font-family", look::FONT.to_owned()),
             ("font-weight", "600".to_owned()),
         ],
     );
@@ -170,6 +173,7 @@ fn paint_prompt(
             ("background-color", "#ffffff".to_owned()),
             ("color", "#111114".to_owned()),
             ("font-weight", "700".to_owned()),
+            ("font-family", look::FONT.to_owned()),
         ],
     );
     let key_font = css_length_property(&key_styles, "font-size")
@@ -190,7 +194,7 @@ fn paint_prompt(
     let ring_styles = part(
         PseudoElement::Ring,
         &[
-            ("color", "#ffffff".to_owned()),
+            ("color", look::ACCENT_TEXT.to_owned()),
             ("background-color", "rgba(255, 255, 255, 0.25)".to_owned()),
         ],
     );

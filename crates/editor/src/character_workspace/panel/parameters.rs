@@ -219,7 +219,21 @@ pub(super) fn show(
         .iter()
         .filter(|group| group.category == data)
         .count();
-    for group in base.groups.iter().filter(|group| group.category == data) {
+    // The groups before the first that is a feature start open too: the
+    // human base's Frame, Build and Proportions, ahead of its body's
+    // features (Paul, 2026-11-30), which start folded as the face's do.
+    let leading = base
+        .groups
+        .iter()
+        .filter(|group| group.category == data)
+        .take_while(|group| base.feature(&group.id).is_none())
+        .count();
+    for (index, group) in base
+        .groups
+        .iter()
+        .filter(|group| group.category == data)
+        .enumerate()
+    {
         let shown = if searching {
             found(base, description, &group.id, search, symmetry)
         } else {
@@ -280,7 +294,7 @@ pub(super) fn show(
         } else {
             widgets::section(icon(&group.id), &group.label)
                 .id_salt(&group.id)
-                .default_open(groups <= 4)
+                .default_open(groups <= 4 || index < leading)
                 // What was searched for is never folded away.
                 .forced(searching.then_some(true))
                 .show(ui, |ui| draw(ui, &mut intents));

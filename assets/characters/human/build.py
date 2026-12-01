@@ -37,6 +37,7 @@ import bpy  # noqa: E402
 import numpy as np  # noqa: E402
 from mathutils import Vector  # noqa: E402
 
+import body  # noqa: E402
 import face  # noqa: E402
 import manifests  # noqa: E402
 import mh  # noqa: E402
@@ -107,6 +108,12 @@ def _shapes():
                     (1, {**g, "muscle": mv, "weight": fv}), (-1, {**g, "muscle": mv}),
                     (-1, {**g, "weight": fv}), (1, g)]
         out[f"{frame}_Age_Old"] = [(1, {**g, "age": 1.0}), (-1, g)]
+    # The bust's size and firmness, MakeHuman's macro controls: the same
+    # moves on either frame (within 0.05 mm), so one shape each way, driven
+    # by its slider alone.
+    for way, value in (("Up", 1.0), ("Down", 0.0)):
+        out[f"Bust_Size_{way}"] = [(1, {**M, "cupsize": value}), (-1, M)]
+        out[f"Bust_Firmness_{way}"] = [(1, {**M, "firmness": value}), (-1, M)]
     return out
 
 
@@ -440,14 +447,23 @@ def skin_uvs_of(body, body_points, points):
     return out
 
 
-def make_object(name, piece, points, shapes, groups, material, armature, skin_uvs=None):
+def make_object(name, piece, points, shapes, groups, material, armature, skin_uvs=None, regions=None):
     """A skinned mesh object with its shapes, under `armature`. With
-    `skin_uvs` (one per corner) it carries them as `SKIN_UV`."""
+    `skin_uvs` (one per corner) it carries them as `SKIN_UV`; with
+    `regions` (a region index per corner) its second texture coordinates
+    are its region map, as the engine reads one (`assets` `region_map`: u
+    is (index + 0.5) / 16, v is 0.5), so Character Studio lights and picks
+    the body's features by region."""
     mesh = bpy.data.meshes.new(name)
     mesh.from_pydata([tuple(p) for p in points], [], piece.faces)
     layer = mesh.uv_layers.new(name="UVMap")
     flat = [uv for face in piece.uvs for uv in face]
     layer.data.foreach_set("uv", [c for uv in flat for c in uv])
+    if regions is not None:
+        # One value a corner, so no corner is split for it.
+        cells = [((regions[c] + 0.5) / 16.0, 0.5) for face in piece.faces for c in face]
+        mesh.uv_layers.new(name="Regions").data.foreach_set("uv", [v for cell in cells for v in cell])
+        mesh.uv_layers.active = layer
     mesh.polygons.foreach_set("use_smooth", [True] * len(mesh.polygons))
     mesh.materials.append(material)
     if skin_uvs is not None:
@@ -490,10 +506,9 @@ def region_of(bone):
     return fixed.get(side_less, "hands")
 
 
-def face_regions(piece, groups):
-    """Each face's region index (`manifests.REGIONS`): the region of the
-    bone that weighs most on most of its corners."""
-    count = len(piece.keep)
+def corner_regions(count, groups):
+    """Each corner's region index (`manifests.REGIONS`): the region of the
+    bone that weighs most on it."""
     best = np.zeros(count)
     region = np.zeros(count, dtype=np.int64)
     for bone, (idx, w) in groups.items():
@@ -501,6 +516,13 @@ def face_regions(piece, groups):
         better = w > best[idx]
         best[idx[better]] = w[better]
         region[idx[better]] = r
+    return region
+
+
+def face_regions(piece, groups):
+    """Each face's region index (`manifests.REGIONS`): the region of the
+    bone that weighs most on most of its corners."""
+    region = corner_regions(len(piece.keep), groups)
     out = []
     for face in piece.faces:
         values, counts = np.unique(region[face], return_counts=True)
@@ -671,6 +693,9 @@ def cut_items():
          underwear.boxer_briefs, None),
         ("Bandeau", "bandeau", manifests.BANDEAU, "Bandeau top", "underwear_top", underwear.bandeau,
          "Frame_Feminine"),
+        ("Briefs", "briefs", manifests.BRIEFS, "Briefs", "underwear_bottom", underwear.briefs, "Frame_Feminine"),
+        ("Bralette", "bralette", manifests.BRALETTE, "Bralette", "underwear_top", underwear.bralette,
+         "Frame_Feminine"),
     )
 
 
@@ -697,8 +722,7 @@ def write_cut_item(root, spec, build, joints, body_points, body_groups, body_sha
             move = Vector((offset[0], -offset[2], offset[1]))
             at[bone] = (head + move, tail + move, parent)
     garment = make(on, triangles, body_groups, at)
-    mi, mj, mt = garment["mix"]
-    garment["points"] = body_points[mi] * (1 - mt) + body_points[mj] * mt + garment["offset"]
+    garment["points"] = underwear.mixed(garment["mix"], body_points) + garment["offset"]
     shapes = {}
     for shape, moves in body_shapes.items():
         if shape in build.expressions:
@@ -784,9 +808,9 @@ class Build:
         self.parent_of = dict(self.bones)
         self.pose = mh.Repose(self.bones, mh.joint_centres(self.cubes, self.rest))
         groups = {g.name: g.index for g in self.base.vertex_groups}
-        body = groups["body"]
+        skin_group = groups["body"]
         self.skin = np.array([v.index for v in self.base.data.vertices
-                              if any(g.group == body for g in v.groups)])
+                              if any(g.group == skin_group for g in v.groups)])
         self.body = Piece(self.base, self.names, self.skin)
         self.body_matrix = self.pose.blend(self.body.weights)
         posed = mh.Repose.points(self.body_matrix, self.rest[self.skin])
@@ -803,9 +827,12 @@ class Build:
 
         self.expressions = face.expressions(read, self.rest)
         self.face_parameters, identity = face.identity(os.path.join(mh.data_root(), "targets"), read)
-        self.identity = set(identity)
+        # And the body's own sliders past its build (`body.py`).
+        self.body_parameters, body_identity = body.identity(os.path.join(mh.data_root(), "targets"), read)
+        self.identity = set(identity) | set(body_identity)
         self.moves.update(self.expressions)
         self.moves.update(identity)
+        self.moves.update(body_identity)
 
     def stand(self, points):
         return (points - np.array([0.0, 0.0, self.floor])) * self.scale
@@ -965,6 +992,12 @@ def main():
     # The feminine frame's joints, as its skin is brought into the pose
     # (the same floor, the same way: `shape_moves`).
     frame_bones = build.shape_bone_offsets(joints, "Frame_Feminine")
+    # And each corner shape's (the frames' muscle, fat and age): the old
+    # body's arms and hands are 5 to 6 cm from the default one's, and
+    # without its joints the fingers turned about bones outside them
+    # (Paul, 2026-11-30: the Elderly preset's fingers looked disfigured).
+    corner_bones = {name: build.shape_bone_offsets(joints, name)
+                    for name in SHAPES if name != "Frame_Feminine" and name in body_shapes}
     build_expressions = set(build.expressions)
     face_parameters = [p for p in build.face_parameters
                        if any(p.get(end) in body_shapes for end in ("low", "high"))]
@@ -972,22 +1005,36 @@ def main():
         for end in ("low", "high"):
             if p.get(end) not in body_shapes:
                 p.pop(end, None)
-    # The joints a face shape moves (the eyes with their sockets, the jaw
-    # with the chin), so a bone still turns about its own middle.
-    face_bones = {}
-    for p in face_parameters:
+    body_parameters = [p for p in build.body_parameters
+                       if any(p.get(end) in body_shapes for end in ("low", "high"))]
+    for p in body_parameters:
         for end in ("low", "high"):
-            if end in p:
-                moved = build.shape_bone_offsets(joints, p[end])
-                if moved:
-                    face_bones[p[end]] = moved
+            if p.get(end) not in body_shapes:
+                p.pop(end, None)
+
+    # The joints a face or body shape moves (the eyes with their sockets,
+    # the jaw with the chin, the fingers' joints with their length), so a
+    # bone still turns about its own middle.
+    def bones_of(parameters):
+        out = {}
+        for p in parameters:
+            for end in ("low", "high"):
+                if end in p:
+                    moved = build.shape_bone_offsets(joints, p[end])
+                    if moved:
+                        out[p[end]] = moved
+        return out
+
+    face_bones = bones_of(face_parameters)
+    body_bones = bones_of(body_parameters)
     mh.remove(build.base)
     for o in list(bpy.data.objects):
         bpy.data.objects.remove(o)
 
     armature = build_armature(joints)
     objects = [make_object(name, piece, points, shapes, groups,
-                           material_of(*material, extras=MATERIAL_EXTRAS.get(material[0])), armature)
+                           material_of(*material, extras=MATERIAL_EXTRAS.get(material[0])), armature,
+                           regions=corner_regions(len(points), groups) if name == "Body" else None)
                for name, piece, points, shapes, groups, material in pieces]
     export(os.path.join(args.out, PARTS_FILE), armature, objects, extras=True)
     object_names = [o.name for o in objects]
@@ -1009,7 +1056,15 @@ def main():
     heads = {name: np.array(head) for name, (head, _, _) in joints.items()}
     report["face"]["features"], report["face"]["handles"] = face.features_and_handles(
         face_parameters, body_shapes, pieces[0][2], heads)
+    # The body's sliders past its build, and its parts to point at.
+    report["body"] = {"groups": [{"id": g, "label": label, "category": "body", "about": about}
+                                 for g, label, about in body.GROUPS],
+                      "parameters": body_parameters, "bones": body_bones,
+                      "features": body.features(body_parameters, body_shapes, pieces[0][2], heads,
+                                                corner_regions(len(pieces[0][2]), body_groups),
+                                                manifests.REGION_INDEX)}
     report["frame_bones"] = frame_bones
+    report["corner_bones"] = corner_bones
     # Every MakeHuman skin as an image beside the manifest (ADR-0048).
     report["skins"] = skins.write(args.assets, args.out, args.texture_size)
     for left in report["skins"]["left_out"]:
