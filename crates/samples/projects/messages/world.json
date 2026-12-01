@@ -26,9 +26,9 @@
   },
   "replicated_storage": {
     "children": [
-      { "class": "RemoteFunction", "name": "GetScore" },
-      { "class": "BindableEvent", "name": "Scored" },
-      { "class": "BindableFunction", "name": "Double" }
+      { "class": "NetworkFunction", "name": "GetScore" },
+      { "class": "ScriptEvent", "name": "Scored" },
+      { "class": "ScriptFunction", "name": "Double" }
     ]
   },
   "players": {

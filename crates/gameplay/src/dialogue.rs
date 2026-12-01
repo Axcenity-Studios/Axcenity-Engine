@@ -1201,3 +1201,14 @@ pub(crate) fn resume_finished(lua: &Lua, side: Side, finished: &[Finished]) {
         }
     }
 }
+
+#[cfg(test)]
+mod format_pin {
+    #[test]
+    fn the_release_files_list_this_format() {
+        assert_eq!(
+            crate::format_pins::released("dialogues"),
+            super::FORMAT_VERSION
+        );
+    }
+}
