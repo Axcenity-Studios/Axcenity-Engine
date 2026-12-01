@@ -41,13 +41,15 @@ use axcenity_core::{ClassName, World};
 use axcenity_net::{Client, GameInfo, Join, Network, SessionEvent};
 use axcenity_script::{OutputKind, ScriptRuntime};
 use axcenity_sim::{FrameCtx, HostIo, Hosts, Schedule, Sim};
+use output::Level;
 
 mod console;
 mod health;
+mod output;
 mod rate;
 mod stats;
 
-const USAGE: &str = "usage: axcenity-server <project-folder | game.axgame> [--port <port>] [--password <text>] [--max-players <n>] [--kick-flags <n>] [--insecure] [--data <folder>] [--relay <address:port>] [--no-port-map] [--health <[address:]port>] [--character-authority client|server] [--tick-rate <hz>] [--idle-tick-rate <hz>] [--stats <seconds> [--stats-file <path>]] [--bench <frames> [--bench-clients <n>] [--bench-report <folder>]]  (or --version [--json])\n\
+const USAGE: &str = "usage: axcenity-server <project-folder | game.axgame> [--port <port>] [--password <text>] [--max-players <n>] [--kick-flags <n>] [--insecure] [--data <folder>] [--relay <address:port>] [--no-port-map] [--health <[address:]port>] [--log-format text|json] [--character-authority client|server] [--tick-rate <hz>] [--idle-tick-rate <hz>] [--stats <seconds> [--stats-file <path>]] [--bench <frames> [--bench-clients <n>] [--bench-report <folder>]]  (or --version [--json])\n\
                      example: cargo run -p axcenity-server -- crates/samples/projects/part --port 47800\n\
                      The server is secured: players get a connect token from TCP on the same port, \
                      and every packet is encrypted. --insecure turns that off (LAN only); \
@@ -59,6 +61,7 @@ const USAGE: &str = "usage: axcenity-server <project-folder | game.axgame> [--po
                      --idle-tick-rate is a slower rate while nobody is connected or connecting. \
                      --bench-report also saves a --bench run as a performance report (JSON, CSV, Markdown) in that folder. \
                      --health answers GET /health with JSON (players, frame_p99_ms, tick_rate, uptime_s); a bare port is this machine only, 0.0.0.0:<port> for a container's probe. \
+                     --log-format json prints one JSON object a line (time, level, source, event, player, reason, message). \
                      SIGTERM, Ctrl+C or `quit` typed on its input stop it cleanly: players are told and their data saved. \
                      Type `help` for the other commands.";
 
@@ -100,6 +103,8 @@ struct Arguments {
     idle_tick_rate: Option<u32>,
     /// `--health <[address:]port>`: answer `GET /health` there (EA07-12).
     health: Option<std::net::SocketAddr>,
+    /// `--log-format json`: one JSON object a line (EA07-12).
+    json_log: bool,
 }
 
 impl Arguments {
@@ -206,6 +211,17 @@ impl Arguments {
                 }
                 "--insecure" => parsed.insecure = true,
                 "--no-port-map" => parsed.no_port_map = true,
+                "--log-format" => {
+                    let format = arguments
+                        .next()
+                        .map(|a| a.to_string_lossy().to_ascii_lowercase())
+                        .unwrap_or_default();
+                    parsed.json_log = match format.as_str() {
+                        "json" => true,
+                        "text" => false,
+                        _ => bail!("--log-format takes text or json\n\n{USAGE}"),
+                    };
+                }
                 "--health" => {
                     let given = arguments
                         .next()
@@ -303,11 +319,18 @@ fn main() -> Result<()> {
         println!("{USAGE}");
         return Ok(());
     }
-    env_logger::Builder::from_env(
-        env_logger::Env::default().default_filter_or(axcenity_net::LOG_FILTER),
-    )
-    .init();
     let arguments = Arguments::parse(std::env::args_os().skip(1))?;
+    output::set_json(arguments.json_log);
+    let mut logger = env_logger::Builder::from_env(
+        env_logger::Env::default().default_filter_or(axcenity_net::LOG_FILTER),
+    );
+    if arguments.json_log {
+        logger.format(|buf, record| {
+            use std::io::Write;
+            writeln!(buf, "{}", output::record_json(record))
+        });
+    }
+    logger.init();
     // Checked when parsed.
     let rates = arguments.rates().map_err(anyhow::Error::msg)?;
     let Some(game) = arguments.game else {
@@ -335,7 +358,7 @@ fn main() -> Result<()> {
             .collect();
     levels.insert(start_level.clone(), project.world.clone());
     for problem in problems {
-        eprintln!("error: {:#}", anyhow::Error::new(problem));
+        output::server(Level::Error, &format!("{:#}", anyhow::Error::new(problem)));
     }
     let mut world = project.world;
     // Switched-off data layers start set aside (R16.4).
@@ -346,7 +369,7 @@ fn main() -> Result<()> {
     scripts.set_assets(assets.clone());
     scripts.set_save_folder(axcenity_save::game_folder(&project.manifest.name));
     if let Err(err) = axcenity_project::load_starter_character(&project.folder, &mut world) {
-        eprintln!("warning: {err}");
+        output::server(Level::Warning, &err.to_string());
     }
     scripts.set_input_map(project.input_map.clone());
     // Scripts inside objects in levels LevelService loads later, and in
@@ -451,13 +474,16 @@ fn main() -> Result<()> {
         None => None,
     };
     if rates != rate::Rates::default() {
-        println!(
-            "{} frames a second{}",
-            rates.tick,
-            rates
-                .idle
-                .map(|idle| format!(", {idle} while nobody is connected"))
-                .unwrap_or_default()
+        output::server(
+            Level::Info,
+            &format!(
+                "{} frames a second{}",
+                rates.tick,
+                rates
+                    .idle
+                    .map(|idle| format!(", {idle} while nobody is connected"))
+                    .unwrap_or_default()
+            ),
         );
     }
     // Signals and typed commands stop it cleanly (EA07-12); a bench stops
@@ -467,13 +493,16 @@ fn main() -> Result<()> {
         Some(_) => None,
     };
     if console.is_some() {
-        println!("Type `help` for the console's commands.");
+        output::server(Level::Info, "Type `help` for the console's commands.");
     }
     let mut health = match arguments.health {
         Some(address) if bench.is_none() => {
             let health = health::Health::start(address, rates.tick)
                 .with_context(|| format!("couldn't answer health checks on {address}"))?;
-            println!("Health check on http://{}/health", health.address());
+            output::server(
+                Level::Info,
+                &format!("Health check on http://{}/health", health.address()),
+            );
             Some(health)
         }
         _ => None,
@@ -500,7 +529,7 @@ fn main() -> Result<()> {
         }
         profiling::finish_frame!();
         for error in server.sim.assets.take_errors() {
-            eprintln!("error: {error}");
+            output::server(Level::Error, &error.to_string());
         }
         if let Some(bench) = &mut bench {
             let ready = bench_clients.frame(&server.network);
@@ -619,7 +648,7 @@ impl HostIo for Server {
     }
 
     fn agent_warning(&mut self, warning: String) {
-        eprintln!("warning: {warning}");
+        output::server(Level::Warning, &warning);
     }
 
     fn prepare_physics(&mut self) {
@@ -845,9 +874,12 @@ fn player_names(world: &World) -> Vec<String> {
 /// returns.
 fn shut_down(server: &mut Server) {
     let players = player_count(&server.sim.world);
-    println!(
-        "Shutting down: telling {players} player{} and saving.",
-        if players == 1 { "" } else { "s" }
+    output::server(
+        Level::Info,
+        &format!(
+            "Shutting down: telling {players} player{} and saving.",
+            if players == 1 { "" } else { "s" }
+        ),
     );
     let Sim { world, scripts, .. } = &mut server.sim;
     server
@@ -855,28 +887,24 @@ fn shut_down(server: &mut Server) {
         .shut_down(world, scripts, console::SHUTTING_DOWN);
     print_output(scripts);
     print_log(&mut server.network);
-    println!("Stopped.");
+    output::server(Level::Info, "Stopped.");
 }
 
 fn print_log(network: &mut Network) {
     for line in network.take_log() {
-        eprintln!("{line}");
+        output::network(&line);
     }
 }
 
 /// Scripts' output: prints on stdout, warnings and errors on stderr.
 fn print_output(scripts: &mut ScriptRuntime) {
     for line in scripts.take_output() {
-        match line.kind {
-            OutputKind::Print => println!("{}", line.text),
-            OutputKind::Warning => eprintln!("warning: {}", line.text),
-            OutputKind::Error => {
-                eprintln!("error: {}", line.text);
-                for frame in &line.trace {
-                    eprintln!("    {frame}");
-                }
-            }
-        }
+        let level = match line.kind {
+            OutputKind::Print => Level::Info,
+            OutputKind::Warning => Level::Warning,
+            OutputKind::Error => Level::Error,
+        };
+        output::script(level, &line.text, &line.trace);
     }
 }
 
@@ -915,6 +943,7 @@ mod tests {
                 tick_rate: None,
                 idle_tick_rate: None,
                 health: None,
+                json_log: false,
             }
         );
         let insecure = parse(&["castle", "--insecure", "--data", "keys"]).unwrap();
@@ -925,6 +954,9 @@ mod tests {
             "127.0.0.1:8080".parse().ok()
         );
         assert!(parse(&["castle", "--health", "0.0.0.0"]).is_err());
+        assert!(parse(&["castle", "--log-format", "JSON"]).unwrap().json_log);
+        assert!(!parse(&["castle", "--log-format", "text"]).unwrap().json_log);
+        assert!(parse(&["castle", "--log-format", "xml"]).is_err());
         assert_eq!(
             parse(&["castle", "--character-authority", "SERVER"])
                 .unwrap()
