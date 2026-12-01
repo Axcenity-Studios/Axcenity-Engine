@@ -247,7 +247,7 @@ impl EditorApp {
             let near = spot.ui.or(self.selected);
             if tree::needs_screen_gui(&self.world, near, Insertable::Frame) {
                 let gui = tree::create(&mut self.world, Insertable::ScreenGui, Vector3::default());
-                let _ = self.world.set_name(gui, "ScreenGui");
+                let _ = self.world.set_name(gui, "Screen");
                 for &id in &ids {
                     let _ = self.world.set_parent(id, Some(gui));
                 }
