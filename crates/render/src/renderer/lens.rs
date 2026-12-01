@@ -15,7 +15,7 @@ use bytemuck::{Pod, Zeroable};
 use crate::draw_list::{DrawList, LensEffects};
 use crate::graphics::{DepthOfFieldQuality, EffectiveGraphics};
 
-use super::lighting::camera_matrices;
+use super::lighting::list_matrices;
 use super::post::fullscreen_pass;
 use super::{HDR_FORMAT, PostUniform};
 
@@ -146,7 +146,7 @@ impl DepthOfFieldPass {
         let Some(blur) = &list.lens.depth_of_field else {
             return;
         };
-        let (_, projection) = camera_matrices(&list.camera, aspect);
+        let (_, projection) = list_matrices(list, aspect);
         let number = |value: f32| if value.is_finite() { value } else { 0.0 };
         let uniform = DepthOfFieldUniform {
             inv_projection: projection.inverse().to_cols_array_2d(),
