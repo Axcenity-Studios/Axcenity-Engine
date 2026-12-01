@@ -217,7 +217,7 @@ fn saving_writes_the_graph_and_makes_its_read_only_local_script_again() {
         .iter()
         .find(|file| file.path == "ui/Menu.uigraph.json")
         .unwrap();
-    assert_eq!(file.instance, script, "the same LocalScript");
+    assert_eq!(file.instance, script, "the same ClientScript");
     assert!(
         file.source.contains("gui.Pages.CurrentPage = \"Home\""),
         "{}",

@@ -376,7 +376,7 @@ fn context_action_service_only_works_in_a_local_script() {
     );
     let output = lines(&mut runtime);
     assert!(
-        output[0].contains("ActionService only works in a LocalScript"),
+        output[0].contains("ActionService only works in a ClientScript"),
         "{output:?}"
     );
 }
