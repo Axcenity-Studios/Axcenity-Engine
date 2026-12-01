@@ -65,9 +65,9 @@ const PROPERTIES: &[&str] = &[
     "Size",
     "Color",
     "Transparency",
-    "BackgroundColor3",
+    "BackgroundColor",
     "BackgroundTransparency",
-    "TextColor3",
+    "TextColor",
     "TextSize",
     "ImageTransparency",
     "FieldOfView",
@@ -174,7 +174,7 @@ fn animate(host: &mut Host, folder: &std::path::Path, args: &Args) -> Outcome {
             Code::Unsupported,
             format!("{} can't be animated", label(world, object)),
         )
-        .with_fix("animate a Part, MeshPart, Model, ScreenGui or UI element"));
+        .with_fix("animate a Part, MeshPart, Model, Screen or UI element"));
     }
     if world.is_locked(object) {
         return Err(ToolError::new(
