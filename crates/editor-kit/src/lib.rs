@@ -10,6 +10,7 @@
 pub mod color_palette;
 pub mod css_syntax;
 pub mod lua_syntax;
+pub mod opener;
 pub mod responsive;
 pub mod screen;
 #[cfg(any(test, feature = "test-support"))]

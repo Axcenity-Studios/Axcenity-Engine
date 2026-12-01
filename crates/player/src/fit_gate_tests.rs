@@ -824,16 +824,22 @@ fn human_clothes_cover_the_human_cast() {
     // so more of what the women's outfit hides is checked, and one corner
     // of its back, between the shoulder blades, shows by 3.17 mm on the
     // old woman in the T-pose (a defect of the outfit the bandeau masked).
+    // And the cast gained a curvy and a brawny person on each frame, set
+    // with the body's own sliders (`body.py`): they show the outfits' same
+    // known flaws, on more bodies (the women's walk at her chest, 1.8 mm;
+    // the hidden skin in the stride, under the men's armpit and at the
+    // women's chest), and the men's collar at rest by 34.61 mm on the
+    // curvy man (34.50 on the others).
     let known = [
         ("FemaleCasualsuit01", "rest", 3, 0.00208),
         ("FemaleCasualsuit01", "TPose", 5, 0.00229),
-        ("FemaleCasualsuit01", "Walk@18", 12, 0.00529),
+        ("FemaleCasualsuit01", "Walk@18", 13, 0.00529),
         ("MaleCasualsuit01", "rest", 1, 0.00100),
         ("MaleCasualsuit01", "TPose", 1, 0.00100),
         ("MaleCasualsuit01", "Walk@18", 1, 0.00158),
-        ("hidden skin showing", "rest", 8, 0.03450),
+        ("hidden skin showing", "rest", 8, 0.03461),
         ("hidden skin showing", "TPose", 1, 0.00317),
-        ("hidden skin showing", "Walk@18", 24, 0.03204),
+        ("hidden skin showing", "Walk@18", 28, 0.03204),
     ]
     .map(|(garment, pose, cases, worst)| Known {
         garment,

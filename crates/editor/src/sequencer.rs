@@ -815,8 +815,8 @@ impl Sequencer {
                 self.new_name.clear();
             }
         });
+        // With none open, the app draws the start screen below (`app/openers.rs`).
         let Some(doc) = &mut self.doc else {
-            ui.weak("Open a sequence, or name a new one, to lay out a cutscene.");
             return actions;
         };
         // What's picked is keyed as the preview shows it.

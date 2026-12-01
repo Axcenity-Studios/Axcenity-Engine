@@ -1775,6 +1775,96 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
         ],
     },
     ValueType {
+        class: "ProgressTracker",
+        doc: "Work being done, counted out of a total or as named steps, from a ProgressBar's `Track` or `Watch`. Every bar following it shows how far it's got by itself, and a TextLabel given to `Track` says the step: `local loading = bar:Track({\"Map\", \"Sounds\"}, status)`. Pass it to another bar's `Track` for both to follow it.",
+        fields: &[
+            Field {
+                name: "Done",
+                ty: "number",
+                doc: "How much is done (read-only: use Set, Advance or Begin).",
+            },
+            Field {
+                name: "Total",
+                ty: "number",
+                doc: "How much there is to do; 0 while it isn't known, and the bars following it show an indeterminate animation (read-only).",
+            },
+            Field {
+                name: "Fraction",
+                ty: "number",
+                doc: "Done over Total, from 0 to 1 (read-only).",
+            },
+            Field {
+                name: "Step",
+                ty: "string",
+                doc: "The name of the step under way, or \"\" (read-only).",
+            },
+            Field {
+                name: "Finished",
+                ty: "boolean",
+                doc: "True once it's completed or failed; after that, Set, Advance and Begin do nothing (read-only).",
+            },
+            Field {
+                name: "Error",
+                ty: "string",
+                doc: "Why it failed, or \"\" (read-only).",
+            },
+            Field {
+                name: "Changed",
+                ty: "Signal",
+                doc: "Fires each time it moves, with how far and the step: `function(fraction, step) ... end`.",
+            },
+            Field {
+                name: "Completed",
+                ty: "Signal",
+                doc: "Fires once, when Done reaches Total or Complete is called.",
+            },
+            Field {
+                name: "Failed",
+                ty: "Signal",
+                doc: "Fires once, when Fail is called or a step of Run errors, with why: `function(message) ... end`.",
+            },
+        ],
+        operators: &[],
+        methods: &[
+            Function {
+                name: "Set",
+                doc: "Sets how much is done, and the total if given. Reaching the total completes it.",
+                params: &[("done", "number"), ("total?", "number")],
+                returns: "()",
+            },
+            Function {
+                name: "Advance",
+                doc: "Counts `amount` more done (1 if left out). Reaching the total completes it.",
+                params: &[("amount?", "number")],
+                returns: "()",
+            },
+            Function {
+                name: "Begin",
+                doc: "Starts the step named `step`: it's shown on the label, and when it's one of the names given to Track, the steps before it count as done.",
+                params: &[("step", "string")],
+                returns: "()",
+            },
+            Function {
+                name: "Complete",
+                doc: "Finishes it: the bars fill, the label says Done and Completed fires. Does nothing once finished.",
+                params: &[],
+                returns: "()",
+            },
+            Function {
+                name: "Fail",
+                doc: "Stops it where it is: the label shows `message` and Failed fires. Does nothing once finished.",
+                params: &[("message?", "string")],
+                returns: "()",
+            },
+            Function {
+                name: "Run",
+                doc: "Runs `work` in order, each function given the tracker, counting one step done after each: a function, a list of functions, or a list of `{name, function}` pairs whose names are shown as each starts. A step that errors fails the tracker and stops there. Returns true when every step ran, else false and why: `local ok, why = loading:Run({{\"Map\", loadMap}, {\"Sounds\", loadSounds}})`.",
+                params: &[("work", "((ProgressTracker) -> ()) | {any}")],
+                returns: "(boolean, string?)",
+            },
+        ],
+    },
+    ValueType {
         class: "TweenInfo",
         doc: "How a tween plays, from `TweenInfo.new`. Read-only.",
         fields: &[
@@ -3206,6 +3296,53 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
                 ("seconds?", "number"),
                 ("clock?", "string"),
             ],
+            returns: "()",
+        },
+    ),
+    (
+        ClassName::ProgressBar,
+        Function {
+            name: "Track",
+            doc: "Makes the bar follow work and returns its ProgressTracker: `steps` is a total (`bar:Track(10)`), a list of step names (`bar:Track({\"Map\", \"Sounds\", \"Players\"})`), nothing while the total isn't known (the bar is Indeterminate until it is), or another tracker, to follow that one too. `label`, a TextLabel or TextButton, shows the step and how far (\"Sounds… 50%\"), then Done, or why it failed. The bar's Value goes from its MinValue to its MaxValue. It stops following whatever it followed before.",
+            params: &[
+                ("steps?", "number | {string} | ProgressTracker"),
+                ("label?", "Instance"),
+            ],
+            returns: "ProgressTracker",
+        },
+    ),
+    (
+        ClassName::ProgressBar,
+        Function {
+            name: "Bind",
+            doc: "Makes the bar show a number property of `instance` and keep showing it as it changes, and with `maxProperty` take its MaxValue from another: `bar:Bind(humanoid, \"Health\", \"MaxHealth\")`, `bar:Bind(player.leaderstats.XP, \"Value\")`. It stops following whatever it followed before.",
+            params: &[
+                ("instance", "Instance"),
+                ("property", "string"),
+                ("maxProperty?", "string"),
+            ],
+            returns: "()",
+        },
+    ),
+    (
+        ClassName::ProgressBar,
+        Function {
+            name: "Watch",
+            doc: "Makes the bar fill a step each time `event` fires, full after `count` times, and returns the ProgressTracker counting them: `bar:Watch(remote.OnClientEvent, 5)`. `label` shows how far, as with Track. It stops listening once full.",
+            params: &[
+                ("event", "Signal"),
+                ("count", "number"),
+                ("label?", "Instance"),
+            ],
+            returns: "ProgressTracker",
+        },
+    ),
+    (
+        ClassName::ProgressBar,
+        Function {
+            name: "Unbind",
+            doc: "Stops the bar following what Track, Bind or Watch gave it; it stays where it is.",
+            params: &[],
             returns: "()",
         },
     ),

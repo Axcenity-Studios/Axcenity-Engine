@@ -1599,8 +1599,10 @@ impl EditorApp {
     }
 
     /// Records clip, controller or prefab file changes as one undo step.
-    /// `rebind_controller` updates every Animator's `Controller` from the old
-    /// path to the new one in that same step.
+    /// `rebind_controller` is a moved file's old and new path: for a state
+    /// machine every Animator's `StateMachine`, for a clip every
+    /// Animation's `Clip` (and the name of one named after the clip), is
+    /// pointed at the new path in that same step.
     pub(super) fn record_asset_files(
         &mut self,
         label: String,
@@ -1609,35 +1611,53 @@ impl EditorApp {
     ) {
         let mut properties = Vec::new();
         if let Some((from, to)) = rebind_controller {
+            let clip = from.ends_with(axcenity_anim::CLIP_EXTENSION);
+            let (class, property) = if clip {
+                (ClassName::Animation, "Clip")
+            } else {
+                (ClassName::Animator, "StateMachine")
+            };
+            let (old_name, new_name) = (
+                axcenity_anim::files::clip_name(&from).to_owned(),
+                axcenity_anim::files::clip_name(&to).to_owned(),
+            );
             for id in self.world.descendants(self.world.root()) {
                 let Some(instance) = self.world.get(id) else {
                     continue;
                 };
-                if instance.class() != ClassName::Animator {
+                if instance.class() != class {
                     continue;
                 }
-                let Some(current) = instance.property("StateMachine").and_then(Value::as_str)
-                else {
+                let Some(current) = instance.property(property).and_then(Value::as_str) else {
                     continue;
                 };
                 if current != from {
                     continue;
                 }
+                let named_after = clip && instance.name() == old_name;
                 let before = Value::String(from.clone());
                 let after = Value::String(to.clone());
                 if self
                     .world
-                    .set_property(id, "StateMachine", after.clone())
+                    .set_property(id, property, after.clone())
                     .is_err()
                 {
                     continue;
                 }
                 properties.push(history::PropertyEdit {
                     id,
-                    field: Field::Property("StateMachine"),
+                    field: Field::Property(property),
                     before,
                     after,
                 });
+                if named_after && self.world.set_name(id, new_name.clone()).is_ok() {
+                    properties.push(history::PropertyEdit {
+                        id,
+                        field: Field::Name,
+                        before: Value::String(old_name.clone()),
+                        after: Value::String(new_name.clone()),
+                    });
+                }
             }
         }
         let texts = files
