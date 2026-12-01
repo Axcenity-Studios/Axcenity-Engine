@@ -7,9 +7,12 @@
 //! while shown, on a GPU with ray queries. Each frame a compute pass adds a
 //! path to each pixel's sum, and a fullscreen pass shows the sums' average
 //! over the frame's own picture. The sums start again when the camera
-//! moves, the output's size changes, an item moves (the TLAS is rebuilt) or
+//! moves, the output's size changes, an item moves (the TLAS is rebuilt for
+//! more than swaying plants bent again, `RayScene::changed_for_paths`) or
 //! the light changes (the sun, the sky or a lamp); after [`MOST_PATHS`] the
-//! picture is left as it is, tracing nothing.
+//! picture is left as it is, tracing nothing. While it's shown the clock
+//! stands still (`hold_time`), so plants in the wind don't start it again
+//! every frame.
 //!
 //! Paths find each item's normals between its triangle's corners: like
 //! cut-outs' texture coordinates, each traced mesh's are copied once on the
@@ -87,6 +90,10 @@ pub(super) struct PathTracer {
     /// Paths a pixel so far.
     pub(super) paths: u32,
     traced: Option<Traced>,
+    /// The time plants sway by while the view is shown: the frame's when
+    /// it was first drawn, held so a forest in the wind stands still and
+    /// its paths add up (`hold_time`).
+    held_time: Option<f32>,
 }
 
 /// Every traced mesh's normals, three a triangle.
@@ -240,7 +247,15 @@ impl PathTracer {
             slot_capacity,
             paths: 0,
             traced: None,
+            held_time: None,
         }
+    }
+
+    /// The time for this frame's `clock` (`Frame::clock`'s x): the first
+    /// frame's while the view is shown, so swaying plants, water's waves
+    /// and everything else drawn by the clock stand still, as in a photo.
+    pub(super) fn hold_time(&mut self, now: f32) -> f32 {
+        *self.held_time.get_or_insert(now)
     }
 
     /// Adds a path to each pixel and shows their average over `target`
@@ -305,7 +320,7 @@ impl PathTracer {
             size,
             lighting,
         };
-        if self.traced != Some(now) || rays.stats.rebuilt {
+        if self.traced != Some(now) || rays.changed_for_paths() {
             self.paths = 0;
             self.traced = Some(now);
         }
