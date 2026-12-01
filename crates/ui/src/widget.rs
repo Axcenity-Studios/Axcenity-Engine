@@ -527,7 +527,7 @@ fn paint_dropdown(
         }));
     }
     let (color, alpha) =
-        css_color(styles, "color").unwrap_or_else(|| (color_property(instance, "TextColor3"), 1.0));
+        css_color(styles, "color").unwrap_or_else(|| (color_property(instance, "TextColor"), 1.0));
     let caret = with_defaults(
         ResolvedStyles::default(),
         &[(
@@ -677,7 +677,7 @@ fn paint_progress_ring(
     let mut track = ResolvedStyles::default();
     // CSS's background, else the ProgressBar's own BackgroundColor3.
     let track_colour = css_property(styles, "background-color").unwrap_or_else(|| {
-        let colour = color_property(instance, "BackgroundColor3");
+        let colour = color_property(instance, "BackgroundColor");
         let transparency = instance
             .property("BackgroundTransparency")
             .and_then(Value::as_number)
