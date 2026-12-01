@@ -2,7 +2,7 @@
 //! the middle of the view looks at, and not inside anything already there.
 //!
 //! 1. A ray from the camera straight ahead finds the surface the view is
-//!    centred on (a part, the baseplate or terrain), up to [`REACH`] units
+//!    centred on (a part, the ground plate or terrain), up to [`REACH`] units
 //!    away. The new part rests on it, on the side facing the camera.
 //! 2. Looking at the sky, at a wall or at something too far away, the part
 //!    goes [`COMFORTABLE`] units ahead instead, and drops onto whatever is
@@ -193,7 +193,7 @@ mod tests {
         id
     }
 
-    /// A world with a baseplate whose top is at Y = 0.
+    /// A world with a ground plate whose top is at Y = 0.
     fn baseplate() -> World {
         let mut world = World::new();
         part(
@@ -220,7 +220,7 @@ mod tests {
             "{spot:?}"
         );
         let center = center(spot, Vec3::new(4.0, 1.0, 2.0), whole);
-        // Its bottom on the baseplate's top, not halfway into it.
+        // Its bottom on the ground plate's top, not halfway into it.
         assert!((center.y - 0.5).abs() < 1e-4, "{center}");
         assert_eq!((center.x, center.z), (3.0, 0.0));
     }
@@ -271,7 +271,7 @@ mod tests {
     fn a_far_surface_is_too_far_to_build_on() {
         let world = baseplate();
         let eye = Vec3::new(0.0, 100.0, 0.0);
-        // Hits the baseplate 200 units away.
+        // Hits the ground plate 200 units away.
         let ahead = Vec3::new(0.0, -100.0, -173.2).normalize();
         let spot = spot(&world, eye, ahead, None);
         let distance = (spot.point - eye).length();

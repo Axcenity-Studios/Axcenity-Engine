@@ -24,7 +24,7 @@ use bytemuck::{Pod, Zeroable};
 use crate::AutoExposure as Settings;
 
 /// The scene brightness (its mean log2, as metered) that automatic
-/// exposure makes neither brighter nor darker: what the Baseplate and
+/// exposure makes neither brighter nor darker: what the Ground and
 /// Empty templates meter at under their midday sky (-1.27 and -1.40,
 /// measured 2026-11-28), so turning it on there keeps the picture as it
 /// was (`docs/rendering/post.md`, "Automatic

@@ -1,7 +1,7 @@
 //! The default sky: a CC0 HDRI from Poly Haven (the repository's
 //! `assets/sky/`, credited in its `README.md`), built into the engine so
 //! every new blank project starts under a real sky instead of the sky
-//! colors. New Project's Baseplate and Empty templates write it into the
+//! colors. New Project's Ground and Empty templates write it into the
 //! project and set it as Lighting's `SkyImage`; the editor's sky row puts
 //! it into any other project (`docs/rendering/sky.md`).
 
