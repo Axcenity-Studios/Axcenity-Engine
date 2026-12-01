@@ -497,7 +497,7 @@ pub(crate) fn set(lua: &Lua, id: InstanceId, key: &str, value: mlua::Value) -> m
                 };
                 if !found {
                     return Err(mlua::Error::runtime(format!(
-                        "PageLayout has no page Frame named \"{name}\""
+                        "PageLayout has no page Panel named \"{name}\""
                     )));
                 }
             }
