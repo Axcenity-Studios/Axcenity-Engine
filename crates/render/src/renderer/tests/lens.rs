@@ -52,7 +52,7 @@ fn pixel(pixels: &[u8], x: u32, y: u32) -> [u8; 3] {
         .unwrap()
 }
 
-/// An unlit box of `color` (sRGB), `size` studs, at `center`.
+/// An unlit box of `color` (sRGB), `size` units, at `center`.
 fn card(color: [f32; 3], center: Vec3, size: Vec3) -> DrawItem {
     DrawItem {
         transform: Mat4::from_scale_rotation_translation(size, glam::Quat::IDENTITY, center),
@@ -292,7 +292,7 @@ fn sharpening_steepens_edges_and_leaves_flat_areas() {
     assert_eq!(draw(&mut renderer, &sharpened), plain);
 }
 
-/// Four white bars `distance` studs away, left of the middle (`side` -1) or
+/// Four white bars `distance` units away, left of the middle (`side` -1) or
 /// right of it (1), on black. Each is a tenth of the view's half-width wide
 /// whatever the distance (about 11 pixels), with a gap as wide between.
 fn bars(distance: f32, side: f32) -> Vec<DrawItem> {

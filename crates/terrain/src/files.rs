@@ -83,7 +83,7 @@ struct FoliageRecord {
     /// written before it had a value read the same.
     #[serde(default, skip_serializing_if = "is_zero")]
     lean: f32,
-    /// Studs lowered into the ground; left out when 0.
+    /// Units lowered into the ground; left out when 0.
     #[serde(default, skip_serializing_if = "is_zero")]
     sink: f32,
     /// Whether it casts a shadow; left out when it does.

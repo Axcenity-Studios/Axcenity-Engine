@@ -225,7 +225,7 @@ fn a_texture_comes_in_on_the_thread_and_replaces_the_white_it_drew_with() {
     assert!(renderer.scene.textures.contains_key(&903));
 }
 
-/// Flat ground 20 studs across, as a terrain chunk is at one level of
+/// Flat ground 20 units across, as a terrain chunk is at one level of
 /// detail: each level is a mesh of its own key.
 struct ChunkLevel(u64);
 

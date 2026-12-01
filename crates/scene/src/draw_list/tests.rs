@@ -569,7 +569,7 @@ fn a_spot_lights_shadows_start_past_its_own_part() {
     world
         .set_property(light, "Shadows", Value::Bool(true))
         .unwrap();
-    // The light sits 0.05 above the 2-stud lamp and points down through
+    // The light sits 0.05 above the 2-unit lamp and points down through
     // it, so shadows start past the lamp's bottom.
     let near = cone(&world).shadows.unwrap().near;
     assert!((near - 2.1).abs() < 1e-4, "{near}");
@@ -595,8 +595,8 @@ fn a_point_lights_shadows_start_past_its_own_part_on_each_side() {
     world
         .set_property(light, "Shadows", Value::Bool(true))
         .unwrap();
-    // The light sits 0.05 above the 2-stud lamp: below it the lamp
-    // reaches 2.05 studs, to each side half its width, and above it
+    // The light sits 0.05 above the 2-unit lamp: below it the lamp
+    // reaches 2.05 units, to each side half its width, and above it
     // not at all.
     let near = shadows(&world).unwrap().near;
     let expected = [0.55, 0.55, 0.0, 2.1, 0.55, 0.55];

@@ -12,7 +12,7 @@ Assets are plain files in the project folder, named by their path such as `asset
 
 | Kind | Formats | Notes |
 |---|---|---|
-| Models | `.gltf`, `.glb`, `.fbx` (binary or text, any version) | 1 glTF unit or 1 metre in FBX = 1 stud. FBX files bring skeletons and animation takes. |
+| Models | `.gltf`, `.glb`, `.fbx` (binary or text, any version) | 1 glTF unit or 1 metre in FBX = 1 unit. FBX files bring skeletons and animation takes. |
 | Textures | `.png`, `.jpg`, `.jpeg`, `.tga`, `.bmp` | Compressed to BC7 (BC5 for normal maps) with mipmaps when cooked. |
 | Sky images | `.exr`, `.hdr` (or PNG and JPEG) | Equirectangular, 2:1. HDR images let the sun be brighter than white. |
 | Sounds | WAV, FLAC, Ogg Vorbis, MP3 | |

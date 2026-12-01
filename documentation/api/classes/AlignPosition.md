@@ -68,7 +68,7 @@ The most force it pushes with, gravity included. `math.huge` has no limit.
 AlignPosition.MaxVelocity: number
 ```
 
-The fastest it moves Attachment0 toward its target, in studs a second.
+The fastest it moves Attachment0 toward its target, in units a second.
 
 #### Responsiveness
 

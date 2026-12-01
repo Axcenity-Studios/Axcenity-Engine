@@ -72,7 +72,7 @@ fn the_thrown_crate_shatters_the_glass_pane_into_its_30_pieces() {
     game.run_until(0.9);
     assert!(game.find("GlassPane").is_some());
     assert_eq!(game.said("shattered"), 0);
-    // The crate is thrown at 80 studs a second at 1 s, from 12 studs away.
+    // The crate is thrown at 80 units a second at 1 s, from 12 units away.
     game.run_until(1.5);
     assert!(game.find("GlassPane").is_none(), "{:?}", game.printed);
     assert_eq!(
@@ -160,7 +160,7 @@ fn the_examples_pieces_are_what_generate_makes_from_the_same_seed() {
 
 /// How far a number in the pieces may be from the saved one. Another
 /// computer's maths library rounds the cuts' sines and roots in the last
-/// bit (about 1e-6); a different seed or cut moves corners by whole studs.
+/// bit (about 1e-6); a different seed or cut moves corners by whole units.
 const PIECES_TOLERANCE: f64 = 1e-4;
 
 /// Splits a `.glb` into its JSON and its binary chunk.

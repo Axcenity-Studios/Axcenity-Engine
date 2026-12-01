@@ -437,7 +437,7 @@ fn a_disabled_constraint_holds_nothing_and_enabling_it_joins_again() {
     assert!((vector(&world, crate_, "Position").y - 1.0).abs() < 0.05);
     assert_eq!(physics.joints.len(), 0);
     // Enabled again, it pulls the crate back up. Rapier closes a joint's
-    // gap at 3 studs a second, so that takes a moment.
+    // gap at 3 units a second, so that takes a moment.
     set(&mut world, rope, "Enabled", Value::Bool(true));
     run(&mut physics, &mut world, 4.0);
     assert!((vector(&world, crate_, "Position").y - 8.5).abs() < 0.2);

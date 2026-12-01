@@ -19,7 +19,7 @@ local effects = {
 
 local steps = {
     { name = "All five", on = { "DepthOfField", "Vignette", "FilmGrain", "ChromaticAberration", "Sharpen" } },
-    { name = "Depth of field (sharp from 8 to 20 studs)", on = { "DepthOfField" } },
+    { name = "Depth of field (sharp from 8 to 20 units)", on = { "DepthOfField" } },
     { name = "Vignette", on = { "Vignette" } },
     { name = "Film grain", on = { "FilmGrain" } },
     { name = "Chromatic aberration", on = { "ChromaticAberration" } },

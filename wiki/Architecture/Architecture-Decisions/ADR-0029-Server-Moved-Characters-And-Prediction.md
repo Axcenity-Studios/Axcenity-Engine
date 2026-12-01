@@ -34,7 +34,7 @@ D3 in the plan named fixed numbered ticks shared by server and players. The engi
 
 ## Decision
 
-`Players.CharacterAuthority` chooses: `"Client"` (default, unchanged) or `"Server"`. Under `"Server"` a joined device records each step of its own character as a numbered `Move` (length, the camera's turn, keys, stick), sends the unanswered ones redundantly on the unreliable channel, and keeps what it predicted for each. The server takes each player's moves in order with the same controller code (`Controllers::drive`), paying them from an allowance of real time capped at half a second, and answers with the character's state after the last move. A device whose prediction differs rewinds to the answer, takes its later moves again, and eases the shown difference away (a 0.05 s half-life; over 4 studs it snaps).
+`Players.CharacterAuthority` chooses: `"Client"` (default, unchanged) or `"Server"`. Under `"Server"` a joined device records each step of its own character as a numbered `Move` (length, the camera's turn, keys, stick), sends the unanswered ones redundantly on the unreliable channel, and keeps what it predicted for each. The server takes each player's moves in order with the same controller code (`Controllers::drive`), paying them from an allowance of real time capped at half a second, and answers with the character's state after the last move. A device whose prediction differs rewinds to the answer, takes its later moves again, and eases the shown difference away (a 0.05 s half-life; over 4 units it snaps).
 
 ## Reasons
 

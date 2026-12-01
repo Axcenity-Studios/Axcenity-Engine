@@ -19,10 +19,10 @@ struct Frame {
     cascades: array<mat4x4<f32>, 4>,
     // The world size of one shadow map texel in each cascade.
     cascade_texels: vec4<f32>,
-    // How many studs a cascade's depth range (0 to 1) covers.
+    // How many units a cascade's depth range (0 to 1) covers.
     cascade_depths: vec4<f32>,
     // x: 1 if shadows are on, y: how wide the sun looks (penumbra width per
-    // stud between caster and receiver), z: how many cascades, w: how far
+    // unit between caster and receiver), z: how many cascades, w: how far
     // from the camera shadows reach.
     shadow: vec4<f32>,
     // Turns clip space back to world space, to find the sky's direction.
@@ -63,7 +63,7 @@ struct Frame {
     // `point_shadow_map`.
     point_shadows: array<mat4x4<f32>, 24>,
     // x: 1 while contact shadows are drawn, y: how far toward a light they
-    // look in studs, z: how thick what's on screen is taken to be at the
+    // look in units, z: how thick what's on screen is taken to be at the
     // surface, w: 1 for steps packed near the surface and a thickness that
     // grows along the search (0: even steps, one thickness).
     contact: vec4<f32>,
@@ -74,7 +74,7 @@ struct Frame {
     // The light probe volumes drawn, smallest box first.
     volumes: array<Volume, MAX_VOLUMES>,
     // x: seconds (`DrawList::time`), for surface shaders that move. yzw:
-    // the wind in studs a second (`DrawList::wind`), for swaying plants.
+    // the wind in units a second (`DrawList::wind`), for swaying plants.
     clock: vec4<f32>,
     // x: how bright the stars are (0 by day), y: 1 when the sky image is an
     // atmosphere's, so the sun or moon and the stars are drawn over it, z:
@@ -86,10 +86,10 @@ struct Frame {
     // The layer of cloud in the sky (clouds.wgsl).
     clouds: Clouds,
     // x: how wet surfaces are, y: how much snow covers them, each from 0
-    // to 1, z: snow layer thickness in studs, w: 1 while `weather_field` is
+    // to 1, z: snow layer thickness in units, w: 1 while `weather_field` is
     // populated for this frame (`weathered`).
     weather: vec4<f32>,
-    // xy: world X and Z of `weather_field` cell (0, 0), z: cell size in studs,
+    // xy: world X and Z of `weather_field` cell (0, 0), z: cell size in units,
     // w: grid side length in cells.
     weather_bounds: vec4<f32>,
     // x: how hard rain falls now, y: how hard snow falls now, each from 0
@@ -97,7 +97,7 @@ struct Frame {
     // are drawn, w: how far the snow's prints have filled in (`weather_print`).
     precipitation: vec4<f32>,
     // x: 1 while ray traced sun shadows are drawn, y: the scene's width in
-    // pixels, z: how far they reach in studs (`ray_traced_sun`), w: where
+    // pixels, z: how far they reach in units (`ray_traced_sun`), w: where
     // the lamps' half of `ray_shadow_mask` starts, or 0 while lamps aren't
     // traced (`ray_traced_lamp`).
     ray_shadows: vec4<f32>,
@@ -121,7 +121,7 @@ struct Frame {
     // in the order they apply (`weather_sample`).
     weather_boxes: array<WeatherBox, MAX_WEATHER_BOXES>,
     // The snow's print map, kept in `weather_field` after the field's cells:
-    // xy: world X and Z of its cell (0, 0), z: its cells to a stud (0 while
+    // xy: world X and Z of its cell (0, 0), z: its cells to a unit (0 while
     // there is none), w: its side in cells (`weather_print`).
     weather_prints: vec4<f32>,
 }
@@ -133,11 +133,11 @@ const MAX_WEATHER_BOXES: u32 = 8u;
 // A box that sets the weather inside it. Must match `WeatherBoxRaw` in
 // renderer/types.rs.
 struct WeatherBox {
-    // The rows of the world to the box's own space (studs, its middle at 0).
+    // The rows of the world to the box's own space (units, its middle at 0).
     x: vec4<f32>,
     y: vec4<f32>,
     z: vec4<f32>,
-    // xyz: half its size, w: the studs over which it fades across its faces.
+    // xyz: half its size, w: the units over which it fades across its faces.
     extent: vec4<f32>,
     // x: the share of the world's wetness inside it, y: of its snow, each
     // from 0 to 2.
@@ -195,7 +195,7 @@ struct Light {
     direction_inner: vec4<f32>,
     // x: a spot light's layer of `spot_shadow_map`, or a point light's place
     // in `point_shadow_map` (its six layers start at six times it), or -1
-    // if it casts no shadows, y: the width of one shadow texel per stud
+    // if it casts no shadows, y: the width of one shadow texel per unit
     // from the light, z: 0 if it casts no shadows at all, otherwise 1 plus
     // how far from it ray traced shadows start.
     shadow: vec4<f32>,
@@ -293,7 +293,7 @@ var<private> POISSON: array<vec2<f32>, 16> = array<vec2<f32>, 16>(
 );
 // The widest a shadow's soft edge is blurred, in shadow map texels.
 const MAX_FILTER_TEXELS: f32 = 32.0;
-// How far from a receiver blockers are looked for, in studs.
+// How far from a receiver blockers are looked for, in units.
 const BLOCKER_SEARCH_STUDS: f32 = 30.0;
 
 // A number from 0 to 1 that changes from pixel to pixel without a visible
@@ -583,9 +583,9 @@ fn lamp_visibility(
 const CONTACT_STEPS_CLASSIC: u32 = 12u;
 const CONTACT_STEPS: u32 = 16u;
 // How much thicker than `frame.contact.z` something on screen is taken to
-// be per stud along the search: what a step a long way out passes behind is
+// be per unit along the search: what a step a long way out passes behind is
 // mostly something big (a truck's body, a porch roof), deeper than half a
-// stud. Kept small, since a thin post is taken to be as thick: at 0.5 one
+// unit. Kept small, since a thin post is taken to be as thick: at 0.5 one
 // threw a fan of streaks.
 const CONTACT_THICKENING: f32 = 0.15;
 
@@ -594,7 +594,7 @@ const CONTACT_THICKENING: f32 = 0.15;
 // through the prepass's depth, for the gaps the shadow maps are too coarse
 // to see. A step that's behind what's on screen there (by less than its
 // thickness) is blocked. The steps are packed close to the surface, where
-// the shadow maps miss the most, and reach `reach` studs, far enough to
+// the shadow maps miss the most, and reach `reach` units, far enough to
 // find the underside of a truck. Darkest where the blocker is nearest,
 // fading to 1 at `reach`. 1 while they're off.
 fn contact_visibility(
@@ -1014,7 +1014,7 @@ fn reflected_open(position: vec3<f32>, dir: vec3<f32>, roughness: f32, environme
 // What stands over a reflection and hides the sky from it (a canopy, an
 // eave) is taken to be this dark: leaves and undersides, lit by the sky.
 const SKY_BLOCKED_ALBEDO: f32 = 0.12;
-// How far along a reflection (studs) the shadow maps are asked whether
+// How far along a reflection (units) the shadow maps are asked whether
 // something stands over it, and how much of the sky a way that's under
 // something all along loses.
 const SKY_OPEN_STEPS: vec4<f32> = vec4<f32>(1.5, 4.0, 9.0, 20.0);
@@ -1026,8 +1026,8 @@ const SKY_OPEN_SHADE: f32 = 0.9;
 
 // How open the sky over `p` is by the shadow maps: 0 where something stands
 // close over it on the way toward the sun (a canopy, an eave: nearer than
-// SKY_BLOCKER.x studs along that way), 1 where nothing does or what does
-// is SKY_BLOCKER.y studs or more away (a tree whose long shadow falls on
+// SKY_BLOCKER.x units along that way), 1 where nothing does or what does
+// is SKY_BLOCKER.y units or more away (a tree whose long shadow falls on
 // open ground hides the sun from it, not the sky), and 1 where no cascade
 // reaches. One read of the nearest cascade covering it.
 const SKY_BLOCKER: vec2<f32> = vec2<f32>(10.0, 35.0);
@@ -1400,7 +1400,7 @@ const WET_FILM_ROUGHNESS: f32 = 0.2;
 // angle it's the grains that are seen. With the smooth film's share the
 // open ground mirrored the whole sky and a wet yard looked iced over.
 const WET_FILM_COARSE: f32 = 0.68;
-// The film's shine is seen out to the first distance (studs from the
+// The film's shine is seen out to the first distance (units from the
 // camera) and gone by the second: a far hillside is rough at the size of
 // a pixel however wet its stones are, and shining it drew every ridge and
 // gully of a mountain range as a bright line at dusk.
@@ -1417,7 +1417,7 @@ const WET_FILM_GROUND: f32 = 0.38;
 const WET_GATHERED_LEVEL: f32 = 0.5;
 
 // How rough a film of water leaves a surface `roughness` rough, `away`
-// studs from the camera.
+// units from the camera.
 fn weather_film(roughness: f32, away: f32) -> f32 {
     let keep = mix(WET_FILM, WET_FILM_COARSE, smoothstep(0.6, 0.95, roughness));
     let film = min(roughness, max(roughness * keep, WET_FILM_ROUGHNESS));
@@ -1426,7 +1426,7 @@ fn weather_film(roughness: f32, away: f32) -> f32 {
 // Water runs down walls in streaks: between them a wall is this much as wet.
 const WET_WALL_DRY: f32 = 0.5;
 // Rain is blown in under an eave: a wall is as wet as the open ground this
-// many studs out from it, times this share. A porch deeper than that keeps
+// many units out from it, times this share. A porch deeper than that keeps
 // its wall dry, and so does a room (out from an inside wall is still inside).
 const WET_BLOWN: vec2<f32> = vec2<f32>(3.0, 0.85);
 
@@ -1459,12 +1459,12 @@ fn weather_blown(world_position: vec3<f32>, n: vec3<f32>, share: f32) -> f32 {
 // be for the first of them.
 const PUDDLE_COVER: f32 = 0.4;
 const PUDDLE_START: f32 = 0.35;
-// Puddles thin out from the first distance (studs from the camera) and are
+// Puddles thin out from the first distance (units from the camera) and are
 // gone by the second: far off each is smaller than a pixel, and one that
 // mirrors the sky beside one that doesn't only glitters.
 const PUDDLE_REACH: vec2<f32> = vec2<f32>(90.0, 260.0);
 // Raindrops ring the water where they land. Rings are drawn out to the
-// first distance (studs from the camera) and gone by the second, where
+// first distance (units from the camera) and gone by the second, where
 // each is smaller than a pixel.
 const DIMPLE_REACH: vec2<f32> = vec2<f32>(28.0, 70.0);
 // How far a ring tips the water's surface at most (the tangent of its
@@ -1472,8 +1472,8 @@ const DIMPLE_REACH: vec2<f32> = vec2<f32>(28.0, 70.0);
 const DIMPLE_SLOPE: f32 = 0.55;
 const DIMPLE_FILM: f32 = 0.3;
 
-// How much of a puddle lies at `place` (level, in studs) at `wetness`:
-// water gathers in patches a few studs across, which spread and join as
+// How much of a puddle lies at `place` (level, in units) at `wetness`:
+// water gathers in patches a few units across, which spread and join as
 // it gets wetter. None below PUDDLE_START.
 fn puddle_at(place: vec2<f32>, wetness: f32) -> f32 {
     let level = PUDDLE_COVER * smoothstep(PUDDLE_START, 1.0, wetness);
@@ -1485,7 +1485,7 @@ fn puddle_at(place: vec2<f32>, wetness: f32) -> f32 {
 }
 
 // How much of a puddle lies at `place` on the ground at `wetness`, where
-// the ground lies in a hollow `hollow` studs deep (`weather_hollow`; below
+// the ground lies in a hollow `hollow` units deep (`weather_hollow`; below
 // 0 for not known, which takes `puddle_at`'s noise patches): water stands
 // in the deepest hollows first, PUDDLE_HOLLOW.x deep at the first puddle,
 // and in ones down to .y deep when soaked, with ragged edges.
@@ -1501,8 +1501,8 @@ fn puddle_in(place: vec2<f32>, wetness: f32, hollow: f32) -> f32 {
     let needed = mix(PUDDLE_HOLLOW.x, PUDDLE_HOLLOW.y, rising);
     return smoothstep(needed - 0.012, needed + 0.012, puddle_depth(place, hollow));
 }
-// A hollow's depth with ragged edges: noise a few studs and a fraction of
-// one across, up to 0.05 studs.
+// A hollow's depth with ragged edges: noise a few units and a fraction of
+// one across, up to 0.05 units.
 fn puddle_depth(place: vec2<f32>, hollow: f32) -> f32 {
     return hollow + 0.07 * (cloud_noise2(place * 1.7 + 5.0) - 0.5)
         + 0.03 * (cloud_noise2(place * 5.3 + 29.0) - 0.5);
@@ -1513,8 +1513,8 @@ fn weather_hash2(cell: vec2<f32>) -> vec2<f32> {
     return vec2<f32>(cloud_hash2(cell), cloud_hash2(cell.yx + vec2<f32>(19.19, 7.31)));
 }
 
-// The rings of one sheet of raindrops at `place` (studs, level): the ground
-// is cut into squares `size` studs across, and in each a drop lands `rate`
+// The rings of one sheet of raindrops at `place` (units, level): the ground
+// is cut into squares `size` units across, and in each a drop lands `rate`
 // times a second, somewhere new each time, as often as `rain` (0 to 1) says.
 // Its ring spreads and dies away inside its square. Returns how the ring
 // tips the water's surface (x and z, as the tangent of the slope).
@@ -1557,7 +1557,7 @@ const SNOW_ROUGHNESS: f32 = 0.72;
 // takes at the thin edge of it. Whole cover on level ground has no gaps.
 const SNOW_RAGGED: f32 = 0.9;
 // How far the grain of the snow's surface tips it (the tangent of the
-// slope), and the distances (studs from the camera) it fades out between.
+// slope), and the distances (units from the camera) it fades out between.
 const SNOW_GRAIN: f32 = 0.11;
 const SNOW_GRAIN_REACH: vec2<f32> = vec2<f32>(18.0, 55.0);
 // The share of the snow's grains that glint, how smooth a glinting grain
@@ -1603,7 +1603,7 @@ fn snow_lying(place: vec2<f32>, up: f32, cover: f32) -> f32 {
 // height of a normal: the wind (`Frame::clock.yzw`) drives snow onto what
 // faces it, so a slope or a wall on the windward side counts as flatter (by
 // up to `SNOW_DRIVEN.x` of the way to level in a gale: none in air stiller
-// than `SNOW_DRIVEN.y` studs a second, all of it from `SNOW_DRIVEN.z`), and
+// than `SNOW_DRIVEN.y` units a second, all of it from `SNOW_DRIVEN.z`), and
 // one in the lee as a little steeper. Still air leaves the normal's height.
 const SNOW_DRIVEN: vec3<f32> = vec3<f32>(0.55, 0.5, 14.0);
 fn snow_driven(lie: vec3<f32>) -> f32 {
@@ -1668,12 +1668,12 @@ fn weather_cell_exposure(cell: vec4<f32>, world_y: f32, ground: bool) -> f32 {
     return max(open, 1.0 - smoothstep(SHELTER_LOW.x, SHELTER_LOW.y, cell.x - world_y));
 }
 
-// How far over the ground (studs) what's above it starts to shelter it, and
+// How far over the ground (units) what's above it starts to shelter it, and
 // from where it shelters it wholly (`weather_cell_exposure`).
 const SHELTER_LOW: vec2<f32> = vec2<f32>(2.5, 4.5);
 // Snow drifts against what stands in it: the ground's snow is heaped by
 // this share of how far the thing stands over the ground around it (the
-// field's `bank`, at most 3 studs), up to this share of the snow's thickness.
+// field's `bank`, at most 3 units), up to this share of the snow's thickness.
 const SNOW_BANK: vec2<f32> = vec2<f32>(0.4, 0.65);
 
 // How much of what falls the plants' crowns over a `weather_field` cell
@@ -1689,8 +1689,8 @@ fn weather_cell_canopy(cell: vec4<f32>) -> f32 {
 }
 
 // A cell's channel 3 holds two numbers (scene's `pack_ground`): how high
-// the snow banks there, in 64ths of a stud (up to 3 studs), and how deep a
-// hollow in the ground it lies in, in 63rds of `HOLLOW_MOST` studs.
+// the snow banks there, in 64ths of a unit (up to 3 units), and how deep a
+// hollow in the ground it lies in, in 63rds of `HOLLOW_MOST` units.
 const HOLLOW_MOST: f32 = 1.0;
 fn weather_cell_bank(cell: vec4<f32>) -> f32 {
     let w = max(cell.w, 0.0);
@@ -1725,7 +1725,7 @@ fn weather_tread(world_position: vec3<f32>) -> vec2<f32> {
     return weather_cell_tread(weather_cell(i32(grid.x), i32(grid.y), size));
 }
 
-// How deep a hollow in the ground `world_position` lies in, in studs (the
+// How deep a hollow in the ground `world_position` lies in, in units (the
 // ground around it is that much higher on average): water gathers there
 // first. Below 0 outside `weather_field` or without one.
 fn weather_hollow(world_position: vec3<f32>) -> f32 {
@@ -1864,7 +1864,7 @@ fn weather_sample(world_position: vec3<f32>) -> vec3<f32> {
 
 // `weather_sample` for the ground (`ground`), which what's low doesn't
 // shelter (`weather_cell_exposure`), with w how high the snow banks there
-// against what stands in it, in studs (0 for anything but the ground).
+// against what stands in it, in units (0 for anything but the ground).
 // Under `canopy` (false for a plant's own leaves, which are the crown)
 // the plants' crowns keep some of the rain and snow off.
 fn weather_sample_as(world_position: vec3<f32>, ground: bool, canopy: bool) -> vec4<f32> {
@@ -1889,7 +1889,7 @@ fn weather_sample_as(world_position: vec3<f32>, ground: bool, canopy: bool) -> v
 // (renderer/snow_caps.rs) is the slab's sides. How steep a face still holds
 // it (its normal's height: none below the first, all of it from the
 // second), the share of the ground's thickness that stays on things, and
-// the lift in studs by which a lifted pixel is all snow.
+// the lift in units by which a lifted pixel is all snow.
 const SNOW_CAP_SLOPE: vec2<f32> = vec2<f32>(0.45, 0.8);
 const SNOW_CAP_DEPTH: f32 = 0.7;
 const SNOW_CAP_WHOLE: f32 = 0.04;
@@ -1897,7 +1897,7 @@ const SNOW_CAP_WHOLE: f32 = 0.04;
 const SNOW_CAP_UNEVEN: vec2<f32> = vec2<f32>(0.6, 1.15);
 // How ragged the foot of a slab's side is: up to this share of the slab's
 // depth, the thing's own side shows through where the snow hasn't built out
-// to its edge, in tongues this many studs across.
+// to its edge, in tongues this many units across.
 const SNOW_CAP_RAGGED: vec2<f32> = vec2<f32>(0.55, 0.45);
 
 // The share of the slab's depth that lies over `place`: deeper here and
@@ -1909,7 +1909,7 @@ fn snow_cap_uneven(place: vec2<f32>) -> f32 {
         0.6 * cloud_noise2(place * 0.9 + 11.0) + 0.4 * cloud_noise2(place.yx * 2.7));
 }
 
-// How much of a point the snow lifted by `rise` studs is snow (shader.wgsl's
+// How much of a point the snow lifted by `rise` units is snow (shader.wgsl's
 // `pixel_surface`): all of the slab's top; its side from a ragged line up;
 // and none where there's no snow at this very point (under a roof or in a
 // weather box that a big thing's corners are outside of).
@@ -1929,7 +1929,7 @@ fn snow_cap_cover(world_position: vec3<f32>, rise: f32) -> f32 {
         * weather_patches(world_position.xz, here, SNOW_PATCH_EDGE);
 }
 
-// How far, in studs, the snow lifts a corner at `world_position` whose
+// How far, in units, the snow lifts a corner at `world_position` whose
 // normal's height is `up`: nothing without cover or thickness, on a steep
 // face, or under shelter, and up to twice as far in a weather box whose
 // snow is deeper. It depends on nothing else, so corners in one place that
@@ -1996,13 +1996,13 @@ fn snow_patch_depth(place: vec2<f32>, share: f32) -> f32 {
     return weather_patches(place, share, SNOW_PATCH_EDGE) * (0.4 + 0.6 * share);
 }
 
-// How far the snow lifts level ground at `world_position`, in studs, from
+// How far the snow lifts level ground at `world_position`, in units, from
 // its `weather_sample_as` (ground) `sample`: the whole thickness heaped into
 // drifts, in patches where only a share reaches (as they're colored,
 // `weathered_lying`), pressed down where it's trodden, and banked against
 // what stands in it. Thin cover is a dusting; it has its whole depth by
-// full cover. Only trodden ground (most of a stud pressed) sinks: a lone
-// footprint is a fraction of a stud, and its shape is the shading's
+// full cover. Only trodden ground (most of a unit pressed) sinks: a lone
+// footprint is a fraction of a unit, and its shape is the shading's
 // (`weather_print`).
 fn snow_ground_lift(world_position: vec3<f32>, sample: vec4<f32>) -> f32 {
     let trodden = smoothstep(0.3, 0.9, sample.y);
@@ -2017,7 +2017,7 @@ fn snow_ground_lift(world_position: vec3<f32>, sample: vec4<f32>) -> f32 {
 // edge isn't a line drawn across the grass. None on a plant that stands
 // under a roof (its ground is the roof's top, above it). The clumps reach
 // over the surface by this share of the depth plus up to this much more
-// (by noise), and 0.03 studs.
+// (by noise), and 0.03 units.
 const SNOW_AMONG_BLADES: vec2<f32> = vec2<f32>(0.08, 0.3);
 fn snow_among_blades(world_position: vec3<f32>) -> f32 {
     if frame.weather.y <= 0.0 || frame.weather.z <= 0.0 {
@@ -2040,14 +2040,14 @@ fn snow_among_blades(world_position: vec3<f32>) -> f32 {
 }
 
 // How the depth of the snow changes over the ground at `world_position`
-// (x and z, a share of its thickness a stud): it banks up to nothing where
+// (x and z, a share of its thickness a unit): it banks up to nothing where
 // shelter begins and steps where a weather box's snow does.
 fn weather_snow_gradient(world_position: vec3<f32>, ground: bool) -> vec2<f32> {
     let field = frame.weather.w > 0.5 && frame.weather_bounds.w > 0.0 && frame.weather_bounds.z > 0.0;
     if !field && frame.precipitation.z < 0.5 {
         return vec2<f32>(0.0);
     }
-    // Half a cell of the field, or half a stud without one.
+    // Half a cell of the field, or half a unit without one.
     let reach = select(0.5, 0.5 * frame.weather_bounds.z, field);
     let depth = vec4<f32>(weather_snow_depth(world_position + vec3<f32>(reach, 0.0, 0.0), ground),
         weather_snow_depth(world_position - vec3<f32>(reach, 0.0, 0.0), ground),
@@ -2060,7 +2060,7 @@ fn weather_snow_gradient(world_position: vec3<f32>, ground: bool) -> vec2<f32> {
 // depth (must match `WEATHER_PRINT_LEVELS` in draw_list.rs), how far a print
 // presses the snow down at most (a share of its depth: trodden snow is
 // packed, not gone), how high the rim pushed out round a deep print stands
-// (a share of the snow's depth), and the studs from the map's edge over
+// (a share of the snow's depth), and the units from the map's edge over
 // which prints fade out.
 const PRINT_LEVELS: f32 = 1024.0;
 const PRINT_PRESS: f32 = 0.85;
@@ -2076,17 +2076,17 @@ const PRINT_WALL_SHADE: f32 = 0.2;
 const PRINT_FLOOR_SHADE: f32 = 0.1;
 // How far a print's floor takes the packed snow's color at its whole depth.
 const PRINT_PACKED: f32 = 0.7;
-// A print's outline is read up to this many studs to either side (by
+// A print's outline is read up to this many units to either side (by
 // noise), so its edge crumbles, and a print is from `PRINT_VARY.x` to `.y`
-// as deep along its length, by noise about a stud across.
+// as deep along its length, by noise about a unit across.
 const PRINT_RAGGED: f32 = 0.07;
 const PRINT_VARY: vec2<f32> = vec2<f32>(0.75, 1.15);
-// A print's detail is drawn out to the first distance (studs from the
-// camera) and gone by the second: lumps (how high, in studs for snow a
-// stud thick, on its floor, walls and rim), clumps (the share of cells
-// of `PRINT_CLUMP_CELLS` to a stud with one, in its floor and on its rim,
-// and how steep their sides are) and a boot's tread (lugs `.x` to a stud
-// along the sole, zig-zagging `.y` times a stud across it, `.z` studs
+// A print's detail is drawn out to the first distance (units from the
+// camera) and gone by the second: lumps (how high, in units for snow a
+// unit thick, on its floor, walls and rim), clumps (the share of cells
+// of `PRINT_CLUMP_CELLS` to a unit with one, in its floor and on its rim,
+// and how steep their sides are) and a boot's tread (lugs `.x` to a unit
+// along the sole, zig-zagging `.y` times a unit across it, `.z` units
 // high, drawn out to `PRINT_TREAD_REACH`, and how much their grooves are
 // shaded).
 const PRINT_DETAIL_REACH: vec2<f32> = vec2<f32>(14.0, 30.0);
@@ -2098,7 +2098,7 @@ const PRINT_TREAD: vec3<f32> = vec3<f32>(11.0, 3.5, 0.006);
 const PRINT_TREAD_REACH: vec2<f32> = vec2<f32>(6.0, 12.0);
 const PRINT_TREAD_SHADE: f32 = 0.15;
 
-// How lumpy snow tips the normal at `place` for lumps a stud high: the
+// How lumpy snow tips the normal at `place` for lumps a unit high: the
 // slope of noise a few print cells across.
 fn print_lumps(place: vec2<f32>) -> vec2<f32> {
     let p = place * 6.5;
@@ -2125,7 +2125,7 @@ fn print_cell(ix: i32, iz: i32, size: i32, first: u32, fill: f32) -> f32 {
 
 // The snow's prints at `world_position`: x how far it's pressed down there
 // (a share of its depth: positive in a print, negative on a rim), yz how
-// that changes over the ground along x and z (a stud), w how much the map
+// that changes over the ground along x and z (a unit), w how much the map
 // counts there (1 inside it, fading to 0 at its edge and with no map).
 // Read through a smooth 3 by 3 kernel (a quadratic B-spline), so a print's
 // walls have no facets a cell wide.
@@ -2243,7 +2243,7 @@ const MURKY_SHARE: f32 = 0.55;
 const PUDDLE_ROUGHEST: f32 = 0.2;
 const PUDDLE_DEBRIS: f32 = 0.74;
 const PUDDLE_DEBRIS_ROUGHNESS: f32 = 0.8;
-// How deep a hollow in the ground is (studs) where gathered water is
+// How deep a hollow in the ground is (units) where gathered water is
 // surest (`wet_gathered`).
 const WET_GATHER_HOLLOW: f32 = 0.12;
 
@@ -2546,7 +2546,7 @@ fn weathered_lying(
         tilt -= weather_snow_gradient(world_position, ground) * clamp(thickness, 0.15, 2.0) * 1.6;
     }
     // And dipping into what's pressed into it, by the print map's own
-    // slope: the terrain's corners are a stud apart, so it's the normal
+    // slope: the terrain's corners are a unit apart, so it's the normal
     // that shows a print's shape, as a hollow with a lit and a shaded wall.
     var wall = 0.0;
     if print.w > 0.0 {
@@ -2597,7 +2597,7 @@ fn weathered_lying(
                 let zig = fract(across) - 0.5;
                 let phase = dot(place, ahead) * PRINT_TREAD.x + abs(zig) * 2.0;
                 let wave = 6.2831853 * phase;
-                // The slope of the lugs' height, `PRINT_TREAD.z` studs.
+                // The slope of the lugs' height, `PRINT_TREAD.z` units.
                 let rise = ahead * PRINT_TREAD.x + side * sign(zig) * 2.0 * PRINT_TREAD.y;
                 tilt -= rise * (6.2831853 * cos(wave) * PRINT_TREAD.z * tread_shown);
                 tread_shade = (0.5 - 0.5 * sin(wave)) * tread_shown;
@@ -2685,7 +2685,7 @@ const LIGHTNING_LIGHT: f32 = 3.4;
 const LIGHTNING_FILL: f32 = 0.3;
 const LIGHTNING_SKY: f32 = 1.8;
 // A stroke is near the viewer: its light is whole out to the first distance
-// from the camera, in studs, and down to `LIGHTNING_FAR` of itself by the
+// from the camera, in units, and down to `LIGHTNING_FAR` of itself by the
 // second, so a flash doesn't light a far mountain range like the yard.
 const LIGHTNING_REACH: vec2<f32> = vec2<f32>(250.0, 2200.0);
 const LIGHTNING_FAR: f32 = 0.22;

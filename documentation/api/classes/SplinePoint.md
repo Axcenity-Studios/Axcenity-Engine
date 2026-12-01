@@ -36,7 +36,7 @@ How the curve bends here: `Enum.SplineTangentMode.Auto` (the default) passes thr
 SplinePoint.InTangent: Vector3
 ```
 
-With TangentMode Free: from the point to the handle the curve arrives along, in studs.
+With TangentMode Free: from the point to the handle the curve arrives along, in units.
 
 #### OutTangent
 
@@ -44,5 +44,5 @@ With TangentMode Free: from the point to the handle the curve arrives along, in 
 SplinePoint.OutTangent: Vector3
 ```
 
-With TangentMode Free: from the point to the handle the curve leaves along, in studs. Longer handles bend the curve further their way.
+With TangentMode Free: from the point to the handle the curve leaves along, in units. Longer handles bend the curve further their way.
 

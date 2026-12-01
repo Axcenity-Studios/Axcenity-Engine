@@ -138,7 +138,7 @@ fn a_humanoid_rigged_in_the_studio_plays_a_mixamo_walk_through_an_animator_witho
     );
     assert!(
         growth < 0.03 * HEIGHT,
-        "an edge grew {growth} studs while walking"
+        "an edge grew {growth} units while walking"
     );
 }
 

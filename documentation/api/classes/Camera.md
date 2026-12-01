@@ -20,7 +20,7 @@ It also has every member of [Instance](Instance.md).
 Camera.Position: Vector3
 ```
 
-Where the camera is, in studs.
+Where the camera is, in units.
 
 #### Orientation
 
@@ -60,7 +60,7 @@ Its Position and Orientation as one CFrame. `workspace.CurrentCamera.CFrame = vi
 Camera.LookVector: Vector3
 ```
 
-`CurrentCamera` only: the direction it looks in, one stud long. Read-only.
+`CurrentCamera` only: the direction it looks in, one unit long. Read-only.
 
 #### CameraType
 
@@ -84,7 +84,7 @@ Camera.CameraSubject: Instance?
 Camera.Focus: CFrame
 ```
 
-`CurrentCamera` only: what it's looking at: what a script set, otherwise CameraSubject, otherwise 10 studs in front of it.
+`CurrentCamera` only: what it's looking at: what a script set, otherwise CameraSubject, otherwise 10 units in front of it.
 
 #### ViewportSize
 
@@ -110,7 +110,7 @@ Camera.Viewpoint: Camera?
 Camera:ScreenPointToRay(x: number, y: number, depth: number?): Ray
 ```
 
-`CurrentCamera` only: the ray from the camera through pixel `x`, `y` (from the view's top left, like `GetMouseLocation`), starting `depth` studs (0 if left out) in front.
+`CurrentCamera` only: the ray from the camera through pixel `x`, `y` (from the view's top left, like `GetMouseLocation`), starting `depth` units (0 if left out) in front.
 
 #### ViewportPointToRay
 
@@ -126,7 +126,7 @@ Camera:ViewportPointToRay(x: number, y: number, depth: number?): Ray
 Camera:WorldToScreenPoint(point: Vector3): (Vector3, boolean)
 ```
 
-`CurrentCamera` only: where `point` shows, in pixels from the view's top left (Z: studs in front of the camera, negative behind it), and whether it's on screen. Put a UI element there with `UDim2.fromOffset(at.X, at.Y)`.
+`CurrentCamera` only: where `point` shows, in pixels from the view's top left (Z: units in front of the camera, negative behind it), and whether it's on screen. Put a UI element there with `UDim2.fromOffset(at.X, at.Y)`.
 
 ```lua
 -- In a LocalScript: where the treasure is on screen.
@@ -151,5 +151,5 @@ Camera:WorldToViewportPoint(point: Vector3): (Vector3, boolean)
 Camera:Shake(intensity: number, duration: number): ()
 ```
 
-`CurrentCamera` only: shakes the view for `duration` seconds, fading out, on top of any CameraType. An `intensity` of 1 moves it about a quarter of a stud and turns it a degree; shakes add up.
+`CurrentCamera` only: shakes the view for `duration` seconds, fading out, on top of any CameraType. An `intensity` of 1 moves it about a quarter of a unit and turns it a degree; shakes add up.
 

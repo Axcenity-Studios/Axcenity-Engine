@@ -34,7 +34,7 @@ pub struct BiomeRule {
     pub ground: Option<usize>,
     /// Whether the conditions below place it by themselves.
     pub auto: bool,
-    /// Studs above the terrain's bottom.
+    /// Units above the terrain's bottom.
     pub min_height: f32,
     pub max_height: f32,
     pub height_fade: f32,
@@ -46,7 +46,7 @@ pub struct BiomeRule {
     pub min_moisture: f32,
     pub max_moisture: f32,
     pub moisture_fade: f32,
-    /// Studs across one patch of moisture.
+    /// Units across one patch of moisture.
     pub moisture_scale: f32,
     /// 0 to 1: how much noise moves its edges.
     pub edge_noise: f32,
@@ -119,10 +119,10 @@ impl BiomeRule {
         }
     }
 
-    /// 0 to 1: how fully its conditions hold at `height` studs, `slope`
-    /// degrees, `at` studs (X, Z) from the terrain's corner. An edge at the
-    /// very bottom or top of a range (0 studs or no top, flat or 90°, dry
-    /// or wet) is open, so a biome from 0 studs covers the lowest ground.
+    /// 0 to 1: how fully its conditions hold at `height` units, `slope`
+    /// degrees, `at` units (X, Z) from the terrain's corner. An edge at the
+    /// very bottom or top of a range (0 units or no top, flat or 90°, dry
+    /// or wet) is open, so a biome from 0 units covers the lowest ground.
     pub fn coverage(&self, index: usize, height: f32, slope: f32, at: Vec2) -> f32 {
         if !self.auto {
             return 0.0;
@@ -167,8 +167,8 @@ impl BiomeRule {
     }
 }
 
-/// 0 (dry) to 1 (wet) at `at` studs from the terrain's corner: noise with
-/// patches about `scale` studs across, the same for every biome (and every
+/// 0 (dry) to 1 (wet) at `at` units from the terrain's corner: noise with
+/// patches about `scale` units across, the same for every biome (and every
 /// terrain) at the same scale, so biomes with matching scales split the
 /// same moisture between them.
 pub fn moisture(at: Vec2, scale: f32) -> f32 {

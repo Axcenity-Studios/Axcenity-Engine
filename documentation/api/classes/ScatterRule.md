@@ -1,5 +1,5 @@
 ---
-description: "Inside a Terrain: places plants, props or models (Models) over the ground by itself, where its height, slope, layer and water settings allow, about Spacing studs apart at Density, gathered into clumps by Clumping and keeping AvoidRadius from what the rules before it placed."
+description: "Inside a Terrain: places plants, props or models (Models) over the ground by itself, where its height, slope, layer and water settings allow, about Spacing units apart at Density, gathered into clumps by Clumping and keeping AvoidRadius from what the rules before it placed."
 ---
 
 # ScatterRule
@@ -8,7 +8,7 @@ description: "Inside a Terrain: places plants, props or models (Models) over the
 Instance.new("ScatterRule")
 ```
 
-Inside a Terrain: places plants, props or models (Models) over the ground by itself, where its height, slope, layer and water settings allow, about Spacing studs apart at Density, gathered into clumps by Clumping and keeping AvoidRadius from what the rules before it placed. Rules work in order, like TerrainLayers. What they place is made again on every device whenever the ground or the rules change (only the parts of the terrain that changed), and is never saved; Bake in the Terrain Studio keeps it as painted foliage.
+Inside a Terrain: places plants, props or models (Models) over the ground by itself, where its height, slope, layer and water settings allow, about Spacing units apart at Density, gathered into clumps by Clumping and keeping AvoidRadius from what the rules before it placed. Rules work in order, like TerrainLayers. What they place is made again on every device whenever the ground or the rules change (only the parts of the terrain that changed), and is never saved; Bake in the Terrain Studio keeps it as painted foliage.
 
 It also has every member of [Instance](Instance.md).
 
@@ -44,7 +44,7 @@ Which random layout it makes: the same seed, terrain and settings give the same 
 ScatterRule.Spacing: number
 ```
 
-About how far apart two of its spots are, in studs (at least 1): the terrain is cut into squares this wide, each with one spot that's used or not. 8 by default.
+About how far apart two of its spots are, in units (at least 1): the terrain is cut into squares this wide, each with one spot that's used or not. 8 by default.
 
 #### Density
 
@@ -52,7 +52,7 @@ About how far apart two of its spots are, in studs (at least 1): the terrain is 
 ScatterRule.Density: number
 ```
 
-How many it places per 100 square studs where the ground suits it, at most one per Spacing square. 1 by default.
+How many it places per 100 square units where the ground suits it, at most one per Spacing square. 1 by default.
 
 ```lua
 local flowers = workspace.Terrain.Flowers
@@ -66,7 +66,7 @@ flowers.Seed = 42
 ScatterRule.MinHeight: number
 ```
 
-Nothing lower than this, in studs above the terrain's bottom. 0 by default.
+Nothing lower than this, in units above the terrain's bottom. 0 by default.
 
 #### MaxHeight
 
@@ -74,7 +74,7 @@ Nothing lower than this, in studs above the terrain's bottom. 0 by default.
 ScatterRule.MaxHeight: number
 ```
 
-Nothing higher than this, in studs above the terrain's bottom (a tree line). 10000 by default.
+Nothing higher than this, in units above the terrain's bottom (a tree line). 10000 by default.
 
 #### HeightFade
 
@@ -82,7 +82,7 @@ Nothing higher than this, in studs above the terrain's bottom (a tree line). 100
 ScatterRule.HeightFade: number
 ```
 
-Studs over which it thins out at MinHeight and MaxHeight. 4 by default.
+Units over which it thins out at MinHeight and MaxHeight. 4 by default.
 
 #### MinSlope
 
@@ -130,7 +130,7 @@ ScatterRule.LayerThreshold: number
 ScatterRule.Clumping: number
 ```
 
-0 to 1: 0 spreads it evenly, 1 gathers it into clumps ClumpSize studs across with gaps between. 0 by default.
+0 to 1: 0 spreads it evenly, 1 gathers it into clumps ClumpSize units across with gaps between. 0 by default.
 
 #### ClumpSize
 
@@ -138,7 +138,7 @@ ScatterRule.Clumping: number
 ScatterRule.ClumpSize: number
 ```
 
-Studs across its clumps. 48 by default.
+Units across its clumps. 48 by default.
 
 #### AvoidRadius
 
@@ -146,7 +146,7 @@ Studs across its clumps. 48 by default.
 ScatterRule.AvoidRadius: number
 ```
 
-Studs it keeps from anything the ScatterRules before it (above it in the terrain) placed, such as bushes keeping clear of trees. 0 by default.
+Units it keeps from anything the ScatterRules before it (above it in the terrain) placed, such as bushes keeping clear of trees. 0 by default.
 
 #### Underwater
 
@@ -202,7 +202,7 @@ ScatterRule.AlignToSlope: number
 ScatterRule.SinkDepth: number
 ```
 
-Studs what it places sinks into the ground (at scale 1; a bigger one sinks more), so a trunk or rock on a slope doesn't show its base. 0 by default.
+Units what it places sinks into the ground (at scale 1; a bigger one sinks more), so a trunk or rock on a slope doesn't show its base. 0 by default.
 
 #### AvoidParts
 
@@ -210,7 +210,7 @@ Studs what it places sinks into the ground (at scale 1; a bigger one sinks more)
 ScatterRule.AvoidParts: boolean
 ```
 
-If true (the default), it places nothing under or into anchored, colliding parts standing on or near the ground (lower than 12 studs above it), such as a house's walls and floor or a placed rock. Moving such a part remakes only the ground near it.
+If true (the default), it places nothing under or into anchored, colliding parts standing on or near the ground (lower than 12 units above it), such as a house's walls and floor or a placed rock. Moving such a part remakes only the ground near it.
 
 #### PartMargin
 
@@ -218,5 +218,5 @@ If true (the default), it places nothing under or into anchored, colliding parts
 ScatterRule.PartMargin: number
 ```
 
-Studs past those parts' sides it keeps clear, with AvoidParts. 1 by default.
+Units past those parts' sides it keeps clear, with AvoidParts. 1 by default.
 

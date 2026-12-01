@@ -83,7 +83,7 @@ impl Surfaces {
     }
 
     /// Where a ray straight down from [`ABOVE`] `point` first meets a
-    /// surface, and which way that surface faces (one stud long).
+    /// surface, and which way that surface faces (one unit long).
     pub fn below(&self, point: Vec3) -> Option<(Vec3, Vec3)> {
         let origin = point + Vec3::Y * ABOVE;
         let reach = ABOVE + BELOW;

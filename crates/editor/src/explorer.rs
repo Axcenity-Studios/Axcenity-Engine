@@ -1747,7 +1747,7 @@ pub fn insert_hint(what: Insertable) -> String {
              Priority wins."
         }
         Insertable::FogVolume => {
-            "Insert a Fog Volume: a big invisible box of haze (200 × 60 × 200 studs) that the \
+            "Insert a Fog Volume: a big invisible box of haze (200 × 60 × 200 units) that the \
              sun's light shines through in shafts, lit by lamps too. Resize it to fit; its Fog \
              sets the Density, Color, Glare and HeightFalloff (low-lying haze). Shafts need \
              Volumetric fog (Ultra)."

@@ -22,7 +22,7 @@ Assets are the files a game uses: models, textures, skies, sounds, fonts, animat
 | Colour grading | `.cube` lookup tables |
 | Packages | `.axpkg` (assets exported from another project) |
 
-A model with several objects, textures or animation opens the **Import dialog** first. It previews the model, lists its objects (bring them in as one MeshPart, separate MeshParts, or a Model of them), its materials and texture maps, and its animation takes. A sentence above **Import** says exactly what will be made and where. Imported models are placed at the camera's focus point, at their size in the file (1 metre is 1 stud).
+A model with several objects, textures or animation opens the **Import dialog** first. It previews the model, lists its objects (bring them in as one MeshPart, separate MeshParts, or a Model of them), its materials and texture maps, and its animation takes. A sentence above **Import** says exactly what will be made and where. Imported models are placed at the camera's focus point, at their size in the file (1 metre is 1 unit).
 
 Textures are compressed for the GPU the first time they're used and kept in the project's `.axcenity/` folder, so later opens are fast.
 

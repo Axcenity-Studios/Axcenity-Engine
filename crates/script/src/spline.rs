@@ -49,7 +49,7 @@ fn number(lua: &Lua, value: mlua::Value, method: &str) -> mlua::Result<f32> {
     }
 }
 
-/// The CFrame `distance` studs along `curve`, facing along it.
+/// The CFrame `distance` units along `curve`, facing along it.
 pub(crate) fn cframe_at(curve: &SplineCurve, distance: f32) -> LuaCFrame {
     LuaCFrame::new(
         to_vec3(curve.position_at_distance(distance)),
@@ -151,7 +151,7 @@ impl Mode {
 struct Run {
     spline: InstanceId,
     target: InstanceId,
-    /// Studs along the curve.
+    /// Units along the curve.
     distance: f32,
     /// 1 forward, -1 back (a PingPong on its way back).
     direction: f32,

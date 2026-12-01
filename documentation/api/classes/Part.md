@@ -42,7 +42,7 @@ Block, Ball, Cylinder (along X), Wedge, Capsule (along X, with round ends) or Co
 Part.Position: Vector3
 ```
 
-Where the part's center is, in studs. Setting it on an unanchored part teleports it and stops it moving.
+Where the part's center is, in units. Setting it on an unanchored part teleports it and stops it moving.
 
 ```lua
 local platform = workspace.Platform
@@ -67,7 +67,7 @@ Rotation in degrees around X, Y and Z, applied Z first, then X, then Y.
 Part.Size: Vector3
 ```
 
-The part's size in studs along X, Y and Z.
+The part's size in units along X, Y and Z.
 
 ```lua
 local balloon = workspace.Balloon
@@ -208,7 +208,7 @@ How brightly the part glows in EmissiveColor: 0 is no glow, 1 as bright as a whi
 Part.TileSize: number
 ```
 
-Studs one copy of a SurfaceAppearance's textures covers. 0 leaves the shape's own coordinates unscaled.
+Units one copy of a SurfaceAppearance's textures covers. 0 leaves the shape's own coordinates unscaled.
 
 #### CollisionGroup
 
@@ -256,7 +256,7 @@ Its own density, friction, elasticity and their weights (`PhysicalProperties.new
 Part.AssemblyLinearVelocity: Vector3
 ```
 
-How fast the part moves, in studs a second. Physics updates it as the part moves; setting it throws the part. Anchored parts don't move.
+How fast the part moves, in units a second. Physics updates it as the part moves; setting it throws the part. Anchored parts don't move.
 
 ```lua
 -- A jump pad: throw whatever touches it upwards.
@@ -462,7 +462,7 @@ Scripts only: the Player whose device simulates this part's assembly now, or nil
 Part:SetNetworkOwnershipAuto(): ()
 ```
 
-Scripts only: the engine chooses who simulates this part's assembly: the player driving a VehicleSeat in it, else the nearest player within 40 studs, else the server. Scripts only.
+Scripts only: the engine chooses who simulates this part's assembly: the player driving a VehicleSeat in it, else the nearest player within 40 units, else the server. Scripts only.
 
 #### GetNetworkOwnershipAuto
 

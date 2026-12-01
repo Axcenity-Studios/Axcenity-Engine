@@ -10,8 +10,8 @@ use super::tests::inserted;
 use super::*;
 use crate::properties::Edit;
 
-/// An editor with a 256-stud Terrain round the origin (2 studs a sample,
-/// a 100-stud height range) shaped by `height` (studs, by world X and Z),
+/// An editor with a 256-unit Terrain round the origin (2 units a sample,
+/// a 100-unit height range) shaped by `height` (units, by world X and Z),
 /// with a "Road" layer, and a Spline from (-110, 0) to `to` holding a
 /// TerrainPath.
 fn road(
@@ -145,7 +145,7 @@ fn apply_paints_a_ragged_shoulder_and_clears_painted_foliage_as_one_step() {
     let gravel = app.world.create(ClassName::TerrainLayer).unwrap();
     app.world.set_name(gravel, "Gravel".to_owned()).unwrap();
     app.world.set_parent(gravel, Some(terrain)).unwrap();
-    // Painted scrub every 4 studs over the middle of the terrain.
+    // Painted scrub every 4 units over the middle of the terrain.
     let mut data = TerrainData::clone(app.world.terrain(terrain).unwrap());
     for z in (40..90).step_by(2) {
         for x in (20..110).step_by(2) {
@@ -176,7 +176,7 @@ fn apply_paints_a_ragged_shoulder_and_clears_painted_foliage_as_one_step() {
     let was = app.world.terrain(terrain).unwrap().clone();
     let placement = axcenity_terrain::Placement::of(app.world.get(terrain).unwrap()).unwrap();
     // The road's and the shoulder's paint at world (x, z), and how many
-    // painted bushes stand within `from` to `to` studs of the road.
+    // painted bushes stand within `from` to `to` units of the road.
     let paint = |app: &EditorApp, x: f32, z: f32| {
         let data = app.world.terrain(terrain).unwrap();
         let grid = placement.to_grid(data, x, z);
@@ -206,12 +206,12 @@ fn apply_paints_a_ragged_shoulder_and_clears_painted_foliage_as_one_step() {
         app.history.undo_label(),
         Some(format!("Apply {name}").as_str())
     );
-    // The road is all Road; just past its edge (4 studs) is all Gravel.
+    // The road is all Road; just past its edge (4 units) is all Gravel.
     assert_eq!(paint(&app, 10.0, 0.0), (255, 0));
     let beside = paint(&app, 10.0, 6.0);
     assert!(beside.0 < 128 && beside.1 > 100, "{beside:?}");
     // The shoulder's outer edge isn't a straight line: how many samples
-    // out (2 studs each) Gravel reaches differs along the road.
+    // out (2 units each) Gravel reaches differs along the road.
     let reach = |app: &EditorApp, x: f32| {
         (0..20)
             .take_while(|&step| step < 3 || paint(app, x, step as f32 * 2.0).1 > 0)

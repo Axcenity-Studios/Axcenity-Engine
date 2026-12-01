@@ -65,7 +65,7 @@ Graphics Phase 34. Five effect Instances inside Lighting, each off until one is 
 
 | Effect | Properties (defaults) | What it does |
 |---|---|---|
-| `DepthOfFieldEffect` | `FocusDistance` 20, `InFocusRadius` 10, `NearIntensity` 0.75, `FarIntensity` 0.75 | Sharp from `FocusDistance − InFocusRadius` to `FocusDistance + InFocusRadius` studs. Nearer, the blur grows to `NearIntensity` at the camera; farther, to `FarIntensity` at twice the sharp range's far edge (the sky is fully far). Full blur is a radius of 1/72 of the scene's height (15 pixels at 1080). |
+| `DepthOfFieldEffect` | `FocusDistance` 20, `InFocusRadius` 10, `NearIntensity` 0.75, `FarIntensity` 0.75 | Sharp from `FocusDistance − InFocusRadius` to `FocusDistance + InFocusRadius` units. Nearer, the blur grows to `NearIntensity` at the camera; farther, to `FarIntensity` at twice the sharp range's far edge (the sky is fully far). Full blur is a radius of 1/72 of the scene's height (15 pixels at 1080). |
 | `VignetteEffect` | `Intensity` 0.5, `Size` 0.5, `Color` black | From `Size` (0 the middle, 1 the corners) out to the corners, the picture turns toward `Color`, up to `Intensity`. Round on any screen. |
 | `FilmGrainEffect` | `Intensity` 0.3, `Size` 1 | Noise of ±0.2 × `Intensity` in sRGB, a new pattern every frame, in grains `Size` pixels of a 1080-pixel-tall view across (never under one pixel). The average brightness stays. |
 | `ChromaticAberrationEffect` | `Intensity` 0.5 | Red is read from farther out and blue from farther in, by 2% × `Intensity` of the distance from the middle (1% of the width at the side edges for 1): nothing in the middle, colored fringes toward the edges. |

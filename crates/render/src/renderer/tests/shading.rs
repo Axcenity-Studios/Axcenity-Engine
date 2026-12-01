@@ -9,7 +9,7 @@ use glam::Vec2;
 
 /// The frame size, square.
 const SIZE: u32 = 128;
-/// How wide each sphere is, in studs.
+/// How wide each sphere is, in units.
 const WIDTH: f32 = 3.0;
 
 fn sphere(x: f32, color: [f32; 3], shading: Shading) -> DrawItem {
@@ -591,9 +591,9 @@ fn a_normal_mapped_surface_keeps_a_clean_terminator_under_a_grazing_sun() {
         eprintln!("skipped: no graphics adapter on this machine");
         return;
     };
-    // A bumpy ball 8 studs wide, lit from straight right: its own
+    // A bumpy ball 8 units wide, lit from straight right: its own
     // terminator is the vertical line through its middle as seen from the
-    // camera, about 18 pixels a stud away.
+    // camera, about 18 pixels a unit away.
     let radius = 4.0;
     let mut ball = sphere(0.0, [0.8; 3], Shading::Standard);
     ball.transform = Mat4::from_scale(Vec3::splat(radius * 2.0));

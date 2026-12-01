@@ -31,7 +31,7 @@ pub struct LayerPreset {
     pub name: &'static str,
     pub color: [f32; 3],
     pub roughness: f64,
-    /// Studs per copy of the textures.
+    /// Units per copy of the textures.
     pub tile: f64,
     pub triplanar: bool,
     pub rule: Rule,
@@ -175,7 +175,7 @@ pub fn layers_for(preset: Preset) -> Vec<LayerPreset> {
 
 impl LayerPreset {
     /// The TerrainLayer properties for this layer on a terrain `height`
-    /// studs tall.
+    /// units tall.
     pub fn properties(&self, height: f32) -> Vec<(&'static str, Value)> {
         let height = f64::from(height);
         let [r, g, b] = self.color;

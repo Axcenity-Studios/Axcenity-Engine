@@ -812,7 +812,7 @@ pub fn render_lines(stats: &axcenity_render::RenderStats) -> Vec<String> {
             line += &format!(", {} swaying", rays.bent);
         }
         if rays.shadow_reach > 0 {
-            line += &format!("; shadows reach {} studs", rays.shadow_reach);
+            line += &format!("; shadows reach {} units", rays.shadow_reach);
         }
         lines.push(line);
     }
@@ -1140,7 +1140,7 @@ mod tests {
         assert!(
             lines.contains(
                 &"Ray tracing: 812 items traced, 40 meshes (1.25 M triangles), 2 meshes \
-                  waiting; shadows reach 400 studs"
+                  waiting; shadows reach 400 units"
                     .to_owned()
             ),
             "{lines:?}"

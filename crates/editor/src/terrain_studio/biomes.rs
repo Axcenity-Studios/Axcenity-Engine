@@ -26,7 +26,7 @@ pub struct BiomePreset {
 }
 
 impl BiomePreset {
-    /// The Biome properties for this preset on a terrain `height` studs
+    /// The Biome properties for this preset on a terrain `height` units
     /// tall (not its GroundLayer, which the app sets to the layer it uses).
     pub fn properties(&self, height: f32) -> Vec<(&'static str, Value)> {
         let height = f64::from(height);
@@ -136,7 +136,7 @@ pub fn biome_of(world: &World, id: InstanceId) -> Option<InstanceId> {
     }
 }
 
-/// "Forest Floor · 12 to 70 studs · 3 rules"
+/// "Forest Floor · 12 to 70 units · 3 rules"
 fn biome_summary(world: &World, biome: InstanceId) -> String {
     let Some(instance) = world.get(biome) else {
         return String::new();
@@ -159,9 +159,9 @@ fn biome_summary(world: &World, biome: InstanceId) -> String {
         parts.push(if high >= 10000.0 && low <= 0.0 {
             "any height".to_owned()
         } else if high >= 10000.0 {
-            format!("above {low:.0} studs")
+            format!("above {low:.0} units")
         } else {
-            format!("{low:.0} to {high:.0} studs")
+            format!("{low:.0} to {high:.0} units")
         });
     }
     let rules = instance
@@ -351,7 +351,7 @@ impl TerrainStudio {
                                 .speed(0.5)
                                 .max_decimals(1),
                         )
-                        .on_hover_text("Studs above the terrain's bottom where it starts")
+                        .on_hover_text("Units above the terrain's bottom where it starts")
                         .changed()
                     {
                         set("MinHeight", Value::Number(low));

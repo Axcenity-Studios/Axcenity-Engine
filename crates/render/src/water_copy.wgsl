@@ -1,5 +1,5 @@
 // Copies the solid scene for water (renderer/water.rs): each pixel's light
-// in rgb, and in a how far what it shows is from the camera, in studs, so
+// in rgb, and in a how far what it shows is from the camera, in units, so
 // water can see through itself (water.wgsl's `scene_copy`). Drawn between
 // the solid items and the see-through ones. With MSAA, `scene_depth` is
 // multisampled and its first sample is read.
@@ -11,7 +11,7 @@ struct CopyView {
     camera_position: vec4<f32>,
 }
 
-// How far the sky is taken to be, in studs: about the most a half float
+// How far the sky is taken to be, in units: about the most a half float
 // holds, and far past the camera's far plane.
 const SCENE_COPY_SKY: f32 = 65000.0;
 

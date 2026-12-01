@@ -25,9 +25,9 @@ fn speed_popup_stays_for_a_second_then_fades_out() {
 
 #[test]
 fn speed_label_shows_a_decimal_only_when_slow() {
-    assert_eq!(speed_label(20.0), "Fly speed: 20 studs/s");
-    assert_eq!(speed_label(57.6), "Fly speed: 58 studs/s");
-    assert_eq!(speed_label(2.4), "Fly speed: 2.4 studs/s");
+    assert_eq!(speed_label(20.0), "Fly speed: 20 units/s");
+    assert_eq!(speed_label(57.6), "Fly speed: 58 units/s");
+    assert_eq!(speed_label(2.4), "Fly speed: 2.4 units/s");
 }
 
 /// A part at the origin in the Workspace, and one above it.
@@ -437,8 +437,8 @@ fn streaming_while_editing_hides_what_is_far_but_never_the_selection() {
 
 #[test]
 fn a_cameras_frustum_is_its_view_shaped_like_the_game_and_never_rolled() {
-    // Straight ahead (-Z), 90° tall and twice as wide: one stud out, the
-    // view is two studs tall and four wide.
+    // Straight ahead (-Z), 90° tall and twice as wide: one unit out, the
+    // view is two units tall and four wide.
     let corners = camera_corners(Vec3::ZERO, Quat::IDENTITY, 90.0, 2.0, 1.0);
     let expected = [
         Vec3::new(-2.0, 1.0, -1.0),

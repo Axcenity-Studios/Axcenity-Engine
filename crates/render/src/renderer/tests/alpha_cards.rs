@@ -186,7 +186,7 @@ fn under_msaa_a_hair_cards_coverage_is_graded() {
 
 // -- Posed cards (OPEN-19) ---------------------------------------------------
 
-/// A unit square facing +Z, `rest_x` studs to the right of where it's
+/// A unit square facing +Z, `rest_x` units to the right of where it's
 /// drawn until its one joint moves it back, with a blend shape that moves
 /// it `shape_z` toward the camera: a skinned, morphed card (a lash, a
 /// brow, hair on a head).
@@ -246,8 +246,8 @@ impl MeshSource for PosedQuad {
     }
 }
 
-/// A posed quad of `size` at `center`: at rest 30 studs to the side, its
-/// joint moving it back and its shape at weight 1 bringing it half a stud
+/// A posed quad of `size` at `center`: at rest 30 units to the side, its
+/// joint moving it back and its shape at weight 1 bringing it half a unit
 /// forward, so it is drawn only if posed.
 fn posed_quad(key: u64, center: Vec3, size: Vec3, material: crate::Material) -> DrawItem {
     let mut skin = Skin::new(vec![Mat4::from_translation(Vec3::new(-30.0, 0.0, 0.0))]);
@@ -359,8 +359,8 @@ fn a_cut_out_card_on_a_skinned_morphed_part_shows_the_skin_behind_it() {
 
 // -- Cut-out-aware shadows ---------------------------------------------------
 
-/// A wall 10 studs away facing the camera, lit from the front right, with
-/// a card of `stripes` broad strands (4 studs square) 4 studs in front of
+/// A wall 10 units away facing the camera, lit from the front right, with
+/// a card of `stripes` broad strands (4 units square) 4 units in front of
 /// it, whose shadow falls on the wall left of the middle; `posed` makes
 /// the card a skinned, morphed part.
 fn striped_shadow(hair_model: bool, posed: bool) -> DrawList {
@@ -502,8 +502,8 @@ fn a_standard_cut_out_casts_whole_past_the_near_cascades_and_a_hair_card_does_no
     };
     let size = 256;
     // The striped card's scene six times the size, which is the same
-    // picture from the camera: the card 36 studs away and the wall 63,
-    // past High's first cascade (17 studs) and in its second and third.
+    // picture from the camera: the card 36 units away and the wall 63,
+    // past High's first cascade (17 units) and in its second and third.
     let far = |hair_model: bool| {
         let mut list = striped_shadow(hair_model, false);
         for item in &mut list.items {
@@ -541,7 +541,7 @@ fn a_standard_cut_out_casts_whole_past_the_near_cascades_and_a_hair_card_does_no
     assert!(hair >= 6, "a far hair card casts a slab ({hair} turns)");
 }
 
-/// The striped card's scene with the card a painted plant 6.5 studs from
+/// The striped card's scene with the card a painted plant 6.5 units from
 /// the camera (`cull_distance` 13, half of it away), drawn with `graphics`
 /// and plants' shadows reaching `reach` of their cull distance, thinning
 /// over `fade` of it: the mean light (linear, 0 to 1) on the wall where
@@ -629,7 +629,7 @@ fn a_plants_shadow_thins_out_before_the_end_of_its_reach() {
 }
 
 /// A cut-out whose texture is tiled by its size (`uv_tile`, every textured
-/// Part) is drawn with the texture repeated every `uv_tile` studs, but the
+/// Part) is drawn with the texture repeated every `uv_tile` units, but the
 /// shadow pass reads the mesh's own coordinates. Until the shadow pass
 /// tiles too, such a cut-out casts its whole mesh (as the ray-traced cut-out
 /// path does), not holes at the wrong scale.

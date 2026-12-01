@@ -600,7 +600,7 @@ impl EditorApp {
             &mut self.grid,
             icons::GRID_NINE,
             "Grid",
-            "The measuring grid on the baseplate, with its distances in studs.",
+            "The measuring grid on the baseplate, with its distances in units.",
         );
         overlay_menu_item(
             ui,

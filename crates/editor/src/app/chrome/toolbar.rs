@@ -626,14 +626,14 @@ impl EditorApp {
                                 &mut snap.move_on,
                                 theme::menu_item(ui.ctx(), icons::GRID_FOUR, "Move"),
                             )
-                            .tip("Move and scale in steps of this many studs.");
+                            .tip("Move and scale in steps of this many units.");
                             ui.add_enabled(
                                 snap.move_on,
                                 egui::DragValue::new(&mut snap.move_step)
                                     .range(Snap::MIN_MOVE_STEP..=1000.0)
                                     .speed(0.05)
                                     .max_decimals(3)
-                                    .suffix(" studs"),
+                                    .suffix(" units"),
                             );
                             ui.checkbox(
                                 &mut snap.surfaces,
@@ -1240,7 +1240,7 @@ impl EditorApp {
                     .add(grid)
                     .tip(
                         "Show or hide the measuring grid on the baseplate, with its distances \
-                         in studs.",
+                         in units.",
                     )
                     .clicked()
                 {

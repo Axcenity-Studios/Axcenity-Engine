@@ -33,8 +33,8 @@ fn build(world: &World) -> NavMesh {
     NavMesh::build(world, &Assets::default(), NavSettings::default())
 }
 
-/// A 64×64-stud flat Terrain with its ground at Y = 0: 33 samples each way,
-/// 2 studs apart, heights in 32-stud units.
+/// A 64×64-unit flat Terrain with its ground at Y = 0: 33 samples each way,
+/// 2 units apart, heights in 32-unit units.
 fn flat_terrain(world: &mut World, foliage: Option<FoliageInstance>) -> InstanceId {
     let terrain = world.create(ClassName::Terrain).unwrap();
     world.set_parent(terrain, Some(world.workspace())).unwrap();
@@ -53,8 +53,8 @@ fn flat_terrain(world: &mut World, foliage: Option<FoliageInstance>) -> Instance
     terrain
 }
 
-/// Raises samples 20 to 28 each way (X and Z from 8 to 24) to 16 studs:
-/// a plateau with cliffs two studs wide all round.
+/// Raises samples 20 to 28 each way (X and Z from 8 to 24) to 16 units:
+/// a plateau with cliffs two units wide all round.
 fn raise_plateau(world: &mut World, terrain: InstanceId) {
     let data = world.terrain_mut(terrain).unwrap();
     let heights = data.heights_mut_in(SampleRect::new(20, 20, 29, 29));
@@ -82,7 +82,7 @@ fn crate_at_centre(collide: bool) -> FoliageInstance {
 #[test]
 fn a_floor_of_parts_is_walkable_and_a_gap_is_not() {
     let mut world = World::new();
-    // Two 20-stud floors with their tops at Y = 0 and a 4-stud gap between.
+    // Two 20-unit floors with their tops at Y = 0 and a 4-unit gap between.
     part(&mut world, at(-12.0, -0.5, 0.0), at(20.0, 1.0, 20.0));
     part(&mut world, at(12.0, -0.5, 0.0), at(20.0, 1.0, 20.0));
     let mesh = build(&world);
@@ -107,7 +107,7 @@ fn a_floor_of_parts_is_walkable_and_a_gap_is_not() {
 fn a_hole_is_not_walkable_and_a_cave_floor_under_holed_ground_is() {
     let mut world = World::new();
     let terrain = flat_terrain(&mut world, None);
-    // The ground is 8 studs up; a cave floor of parts 8 studs under it,
+    // The ground is 8 units up; a cave floor of parts 8 units under it,
     // reaching under the ground beside the hole.
     {
         let data = world.terrain_mut(terrain).unwrap();
@@ -151,7 +151,7 @@ fn a_terrain_surface_is_walkable_and_a_steep_drop_is_not() {
     assert!(mesh.is_walkable(low));
     assert!(mesh.is_walkable(high));
     assert!((ground(&mesh, high).unwrap() - 16.0).abs() < 1e-3);
-    // The cliff rises 16 studs in 2: far steeper than 45°.
+    // The cliff rises 16 units in 2: far steeper than 45°.
     assert!(!mesh.is_walkable(at(7.0, 8.0, 16.0)));
     assert!(!mesh.is_walkable(at(7.0, 0.0, 16.0)));
     assert!(
@@ -162,8 +162,8 @@ fn a_terrain_surface_is_walkable_and_a_steep_drop_is_not() {
 
 #[test]
 fn a_gentle_ramp_is_walkable_and_a_steep_one_is_not() {
-    // A 4-stud-high platform from Z = 10 to 20 on a floor, with a wedge
-    // rising to it from -Z. 8 studs long is 27°; 2 studs long is 63°.
+    // A 4-unit-high platform from Z = 10 to 20 on a floor, with a wedge
+    // rising to it from -Z. 8 units long is 27°; 2 units long is 63°.
     fn world_with_ramp(length: f32) -> World {
         let mut world = World::new();
         part(&mut world, at(0.0, -0.5, 0.0), at(40.0, 1.0, 40.0));
@@ -193,9 +193,9 @@ fn a_gentle_ramp_is_walkable_and_a_steep_one_is_not() {
 fn ground_under_a_low_ceiling_is_not_walkable() {
     let mut world = World::new();
     part(&mut world, at(0.0, -0.5, 0.0), at(40.0, 1.0, 40.0));
-    // A slab 3 studs up leaves too little room for a 5-stud character.
+    // A slab 3 units up leaves too little room for a 5-unit character.
     part(&mut world, at(-10.0, 3.5, 0.0), at(6.0, 1.0, 6.0));
-    // One 8 studs up leaves enough.
+    // One 8 units up leaves enough.
     part(&mut world, at(10.0, 8.5, 0.0), at(6.0, 1.0, 6.0));
     let mesh = build(&world);
     assert!(!mesh.is_walkable(at(-10.0, 0.0, 0.0)));
@@ -247,7 +247,7 @@ fn visual_foliage_adds_nothing_and_colliding_foliage_does() {
     );
     assert!(visual.is_walkable(at(0.5, 0.0, 0.5)));
 
-    // The 3-stud crate covers the ground at the centre; its top is a
+    // The 3-unit crate covers the ground at the centre; its top is a
     // separate island, too tall to step onto.
     let solid = build(&solid);
     assert!(!solid.is_walkable(at(0.5, 0.0, 0.5)));

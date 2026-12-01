@@ -6,8 +6,8 @@
 //! each of its pixels: the same steps through the layer and toward the
 //! sun, at every cloud quality that steps. Three things make it cheaper.
 //!
-//! - **Half size.** A cloud's finest detail is tens of studs across and
-//!   hundreds of studs away, many pixels wide, so the light it adds and the
+//! - **Half size.** A cloud's finest detail is tens of units across and
+//!   hundreds of units away, many pixels wide, so the light it adds and the
 //!   sky it hides (`cloud_layer`) are worked out for every other pixel each
 //!   way and read between. The sky behind them, the sun's disc and every
 //!   silhouette in front stay at full size: the sky pass still draws only
@@ -19,8 +19,8 @@
 //! - **Shapes from a texture.** `cloud_sum`, the five octaves of noise
 //!   every step asks for (and each of its steps toward the sun), depends
 //!   only on the place. It is kept in a texture (`FILL_SIZE` texels over
-//!   `FILL_SPAN` studs, round the camera, carried with the clouds by the
-//!   wind) and made again only when the camera has moved `RECENTRE` studs
+//!   `FILL_SPAN` units, round the camera, carried with the clouds by the
+//!   wind) and made again only when the camera has moved `RECENTRE` units
 //!   from its middle.
 //!
 //! Only while the prepass is drawn (its depth is what says where sky is)
@@ -34,15 +34,15 @@ use super::clouds::CloudsRaw;
 use super::gpu::{CLOUD_TRACE_SHADER, shader_module, target_bytes};
 use super::types::{FrameUniform, HDR_FORMAT};
 
-/// The texture of `cloud_sum`: its texels each way, and the studs it
-/// covers (`CLOUD_FILL_SPAN` in clouds.wgsl, 12.8 studs a texel). A ray's
-/// march ends at most `CLOUD_FAR + CLOUD_MARCH` (24,000 studs) away, and its
+/// The texture of `cloud_sum`: its texels each way, and the units it
+/// covers (`CLOUD_FILL_SPAN` in clouds.wgsl, 12.8 units a texel). A ray's
+/// march ends at most `CLOUD_FAR + CLOUD_MARCH` (24,000 units) away, and its
 /// steps toward the sun reach 800 further.
 const FILL_SIZE: u32 = 4096;
 const FILL_SPAN: f64 = 52_428.8;
 const FILL_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::R16Float;
 /// How far from the texture's middle the camera gets before it's made
-/// again round the camera: the room `FILL_SPAN` leaves past 24,800 studs.
+/// again round the camera: the room `FILL_SPAN` leaves past 24,800 units.
 const RECENTRE: f64 = 1_200.0;
 
 /// What the trace reads. Must match `Trace` in cloud_trace.wgsl.
@@ -61,7 +61,7 @@ struct TraceUniform {
 /// The texture of `cloud_sum` and where its middle is.
 struct Fill {
     view: wgpu::TextureView,
-    /// Its middle, in studs from where the wind has carried the clouds;
+    /// Its middle, in units from where the wind has carried the clouds;
     /// `None` until it's first drawn.
     centre: Option<[f64; 2]>,
     /// Whether this frame must draw it.
@@ -334,7 +334,7 @@ impl CloudTrace {
             }
             _ => {
                 let texel = FILL_SPAN / f64::from(FILL_SIZE);
-                let centre = eye.map(|studs| (studs / texel).round() * texel);
+                let centre = eye.map(|units| (units / texel).round() * texel);
                 fill.centre = Some(centre);
                 fill.stale = true;
                 // The target's group holds the fill texture, which stays.

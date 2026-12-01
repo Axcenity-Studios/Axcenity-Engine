@@ -529,7 +529,7 @@ fn a_files_proxy_objects_stand_apart_fitted_with_it() {
     assert_eq!(proxy.positions.len(), 3);
     assert!(proxy.lods.is_empty());
     // Fitted like the triangles: the square's middle is the origin, and
-    // the stand-in sits its 5 studs off (unscaled along the flat axis).
+    // the stand-in sits its 5 units off (unscaled along the flat axis).
     assert!(proxy.positions.iter().all(|p| (p[2] - 5.0).abs() < 1e-5));
     assert!(proxy.positions.iter().any(|p| (p[0] + 0.5).abs() < 1e-5));
     let _ = std::fs::remove_dir_all(folder);

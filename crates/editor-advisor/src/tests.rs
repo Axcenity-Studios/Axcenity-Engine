@@ -175,7 +175,7 @@ fn many_shadow_lamps_offer_to_turn_off_only_the_short_reach_ones() {
     let lamps = &findings[0];
     assert_eq!(lamps.basis, Basis::Heuristic);
     assert_eq!(lamps.instances.len(), 10);
-    let fix = lamps.fix.as_ref().expect("three reach 8 studs or less");
+    let fix = lamps.fix.as_ref().expect("three reach 8 units or less");
     assert_eq!(fix.label, "Turn off shadows on 3 short-reach lamps");
     let changed: Vec<InstanceId> = fix.changes.iter().map(|c| c.id).collect();
     assert_eq!(changed, short);
