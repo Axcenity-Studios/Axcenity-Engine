@@ -4,6 +4,8 @@ This directory contains the prioritized, evidence-based remediation plan and pha
 
 **No engine source code has been modified.** Implementation awaits owner review and approval.
 
+**Status at 2026-11-30 (`6044416`):** 4 items fixed, 7 partly fixed, 28 still open, item by item in [the 2026-12-01 engineering audit](../../research/engineering-audit/remediation-status.md). Its plan item R21 carries the open REM IDs forward.
+
 ## Documents
 
 | Document | Purpose |
