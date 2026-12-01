@@ -17,6 +17,8 @@ pub const CLASSES: &[(&str, ClassName)] = &[
     ("StarterPlayer", ClassName::StarterPlayer),
     ("StarterPlayerScripts", ClassName::StarterPlayerScripts),
     ("TextChatService", ClassName::TextChatService),
+    ("CFrameValue", ClassName::CFrameValue),
+    ("Color3Value", ClassName::Color3Value),
 ];
 
 /// Old names of the engine's services that aren't Instances, and their
@@ -30,11 +32,32 @@ pub const SERVICES: &[(&str, &str)] = &[
 ];
 
 /// Old names of script globals, and their names now.
-pub const GLOBALS: &[(&str, &str)] = &[("workspace", "world")];
+pub const GLOBALS: &[(&str, &str)] = &[
+    ("workspace", "world"),
+    ("CFrame", "Transform"),
+    ("Color3", "Color"),
+    ("UDim2", "Span2"),
+];
+
+/// Old names of value types, and their names now. `typeof` and messages
+/// give the name now; attribute and save tags take either.
+pub const TYPES: &[(&str, &str)] = &[
+    ("CFrame", "Transform"),
+    ("Color3", "Color"),
+    ("UDim", "Span"),
+    ("UDim2", "Span2"),
+];
 
 /// Old names of members (properties, events and methods) of one class, and
 /// their names now. `None` for the class means every class that has it.
-pub const MEMBERS: &[(Option<ClassName>, &str, &str)] = &[];
+/// `Instance::property`, `World::set_property` and scripts read these.
+pub const MEMBERS: &[(Option<ClassName>, &str, &str)] = &[
+    (None, "CFrame", "Transform"),
+    (None, "WorldCFrame", "WorldTransform"),
+    (Some(ClassName::Spline), "GetCFrameAt", "GetTransformAt"),
+    (Some(ClassName::Decal), "Color3", "Color"),
+    (Some(ClassName::ProjectedDecal), "Color3", "Color"),
+];
 
 /// Old names of `RunService`'s events and methods, and their names now.
 pub const RUN_SERVICE: &[(&str, &str)] = &[
@@ -55,6 +78,12 @@ pub fn class(old: &str) -> Option<ClassName> {
 /// The name now of an engine service (not an Instance) called `old`.
 pub fn service(old: &str) -> Option<&'static str> {
     lookup(SERVICES, old)
+}
+
+/// The name now of the value type called `old`, such as `"Transform"` for
+/// `"CFrame"`.
+pub fn value_type(old: &str) -> Option<&'static str> {
+    lookup(TYPES, old)
 }
 
 /// The name now of a script global called `old`.
@@ -102,7 +131,12 @@ mod tests {
                 "{old} is a class's name now too"
             );
         }
-        for (old, new) in SERVICES.iter().chain(GLOBALS).chain(RUN_SERVICE) {
+        for (old, new) in SERVICES
+            .iter()
+            .chain(GLOBALS)
+            .chain(RUN_SERVICE)
+            .chain(TYPES)
+        {
             assert_ne!(old, new);
         }
     }
@@ -121,5 +155,17 @@ mod tests {
         assert!(ClassName::Workspace.is_a("World"));
         assert!(ClassName::Workspace.is_named("Workspace"));
         assert!(!ClassName::Players.is_named("Workspace"));
+        assert_eq!(
+            ClassName::from_name("CFrameValue"),
+            Some(ClassName::CFrameValue)
+        );
+    }
+
+    #[test]
+    fn old_member_names_belong_to_their_classes() {
+        assert_eq!(member(ClassName::Part, "CFrame"), Some("Transform"));
+        assert_eq!(member(ClassName::Decal, "Color3"), Some("Color"));
+        assert_eq!(member(ClassName::Part, "Color3"), None);
+        assert_eq!(value_type("UDim2"), Some("Span2"));
     }
 }

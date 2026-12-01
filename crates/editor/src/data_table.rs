@@ -140,7 +140,7 @@ const COLUMN_KINDS: [&str; 9] = [
     "String",
     "Boolean",
     "Vector3",
-    "Color3",
+    "Color",
     "Enum",
     "Asset path",
     "Row of a table",
