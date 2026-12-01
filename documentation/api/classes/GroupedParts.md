@@ -17,7 +17,7 @@ It also has every member of [Instance](Instance.md).
 #### Origin
 
 ```luau
-GroupedParts.Origin: CFrame
+GroupedParts.Origin: Transform
 ```
 
 Where the grouped MeshPart it's in was when Group as Mesh made it. Ungroup Mesh moves and turns the parts by how the MeshPart has moved and turned since.
