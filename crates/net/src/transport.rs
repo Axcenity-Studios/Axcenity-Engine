@@ -424,6 +424,22 @@ impl Server {
         self.loopbacks.iter().any(|(loopback, _)| *loopback == id)
     }
 
+    /// How connection `id` reached this server, for Shield's hosting
+    /// requirements (Phase 3): Steam, the host's own process, a secured
+    /// connection (directly or through the relay, both with a token), or
+    /// an unsecured one from the local network or further.
+    pub fn link_of(&self, id: ConnectionId) -> axcenity_shield::Link {
+        if self.steam_id_of(id).is_some() {
+            axcenity_shield::Link::Steam
+        } else if self.is_loopback(id) {
+            axcenity_shield::Link::Host
+        } else if self.tokens.is_some() {
+            axcenity_shield::Link::Secured
+        } else {
+            unsecured_link(self.address_of(id))
+        }
+    }
+
     /// A secured server's certificate fingerprint, which join links carry.
     pub fn fingerprint(&self) -> Option<&str> {
         self.tokens
@@ -1156,6 +1172,18 @@ fn udp_link_on(
 /// text over the internet (REM-P0-07, EA07-6).
 pub(crate) fn may_join_unsecured(ip: IpAddr, password: Option<&str>) -> bool {
     password.is_none_or(str::is_empty) || is_local_network(ip)
+}
+
+/// Where an unsecured connection from `address` comes from: the local
+/// network for this computer and private addresses, else the internet. A
+/// relayed player's address is private but stands for someone anywhere.
+pub(crate) fn unsecured_link(address: Option<SocketAddr>) -> axcenity_shield::Link {
+    match address {
+        Some(address) if relayed_player(address).is_none() && is_local_network(address.ip()) => {
+            axcenity_shield::Link::LocalNetwork
+        }
+        _ => axcenity_shield::Link::Internet,
+    }
 }
 
 /// This computer, a private network (10/8, 172.16/12, 192.168/16, IPv6

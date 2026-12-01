@@ -156,3 +156,81 @@ fn a_client_forging_gains_and_copies_is_held_back_and_kicked_while_players_play_
     );
     let _ = std::fs::remove_dir_all(&folder);
 }
+
+/// Shield Phase 3: under the Strict profile a secured server takes bots
+/// whose keys prove them and moves their characters itself, while an
+/// unsecured one, where nothing can prove a player, refuses a bot with
+/// why on both sides and keeps the refusal as evidence that never counts
+/// towards a kick.
+#[test]
+fn under_strict_secured_bots_join_and_an_unsecured_servers_bot_is_refused_with_why() {
+    let folder = scratch("shield-strict");
+    let game = folder.join("spawn");
+    copy_folder(std::path::Path::new(&example("spawn")), &game);
+    std::fs::write(
+        game.join("shield.json"),
+        r#"{ "format_version": 1, "profile": "Strict" }"#,
+    )
+    .unwrap();
+    let game = game.to_str().unwrap();
+
+    let secured = server_with(game, 0, &[], &[]);
+    let report = folder.join("secured.jsonl");
+    let players = bots(
+        game,
+        secured.port,
+        &report,
+        &["--count", "2", "--seconds", "6", "--user-id", "9900"],
+    );
+    secured.wait_for_all(
+        &[
+            "Shield's Strict profile: refusing unsecured joins from outside the local network, refusing players whose identity nothing proved, moving players' characters on the server",
+            "Shield's Strict profile moves players' characters on the server: Players.CharacterAuthority is \"Server\"",
+        ],
+        30,
+    );
+    let (ok, summary) = finish(players, &report);
+    assert!(ok, "{summary}");
+    assert_eq!(summary["joined"], 2, "{summary}");
+    assert_eq!(summary["connected"], 2, "{summary}");
+
+    let unsecured = server_with(game, 0, &["--insecure"], &[]);
+    let report = folder.join("unsecured.jsonl");
+    let refused = bots(
+        game,
+        unsecured.port,
+        &report,
+        &[
+            "--count",
+            "1",
+            "--seconds",
+            "4",
+            "--idle",
+            "--user-id",
+            "9950",
+        ],
+    );
+    let said = unsecured.wait_for_all(
+        &[
+            "this server isn't secured, so nothing proves who players are and Shield's Strict profile refuses everyone who joins over the network",
+            "Refused Bot1",
+            "nothing proved who they are (Shield's verified_identity)",
+        ],
+        30,
+    );
+    assert!(
+        !said.iter().any(|line| line.contains("Bot1 joined.")),
+        "{said:?}"
+    );
+    let (ok, summary) = finish(refused, &report);
+    assert!(!ok, "a refused bot fails its run: {summary}");
+    assert_eq!(summary["joined"], 0, "{summary}");
+    let ended = summary["ended"].as_object().unwrap();
+    assert!(
+        ended
+            .keys()
+            .any(|why| why.contains("only takes players whose identity is proved")),
+        "{summary}"
+    );
+    let _ = std::fs::remove_dir_all(&folder);
+}
