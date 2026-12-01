@@ -333,7 +333,7 @@ impl<'de> Deserialize<'de> for PropertyName {
         let name = String::deserialize(deserializer)?;
         PropertyName::from_name(&name).ok_or_else(|| {
             serde::de::Error::custom(format!(
-                "`{name}` isn't a property a track can key (Position, Orientation, Size, Color, Transparency, BackgroundColor3, BackgroundTransparency, TextColor3, TextSize, ImageTransparency, FieldOfView, Bone, a face control such as Jaw_Open, or a property of the sky, the weather, a light or a lens effect such as ClockTime)"
+                "`{name}` isn't a property a track can key (Position, Orientation, Size, Color, Transparency, BackgroundColor, BackgroundTransparency, TextColor, TextSize, ImageTransparency, FieldOfView, Bone, a face control such as Jaw_Open, or a property of the sky, the weather, a light or a lens effect such as ClockTime)"
             ))
         })
     }
@@ -363,9 +363,9 @@ impl PropertyName {
             PropertyName::Size => "Size",
             PropertyName::Color => "Color",
             PropertyName::Transparency => "Transparency",
-            PropertyName::BackgroundColor3 => "BackgroundColor3",
+            PropertyName::BackgroundColor3 => "BackgroundColor",
             PropertyName::BackgroundTransparency => "BackgroundTransparency",
-            PropertyName::TextColor3 => "TextColor3",
+            PropertyName::TextColor3 => "TextColor",
             PropertyName::TextSize => "TextSize",
             PropertyName::ImageTransparency => "ImageTransparency",
             PropertyName::FieldOfView => "FieldOfView",
