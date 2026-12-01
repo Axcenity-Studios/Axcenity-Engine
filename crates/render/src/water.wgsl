@@ -11,8 +11,8 @@
 // (`scene_copy`), tinted and darkened by how deep it is, with foam where
 // it's shallow.
 
-// Gravity, in studs a second squared, for how fast waves of a length roll
-// (about real gravity, at 0.28 m a stud).
+// Gravity, in units a second squared, for how fast waves of a length roll
+// (about real gravity, at 0.28 m a unit).
 const WATER_GRAVITY: f32 = 35.0;
 // How rough the surface itself is: waves give it its shape.
 const WATER_ROUGHNESS: f32 = 0.04;
@@ -133,7 +133,7 @@ fn water_waves(rest: vec2<f32>, time: f32, look: WaterLook, count: u32, cell: f3
         lengths[i] = mix(even_lengths[i], spread_lengths[i], variation);
         heights[i] = mix(even_heights[i], spread_heights[i], variation);
     }
-    // Noise per stud: patches about three of the biggest waves across.
+    // Noise per unit: patches about three of the biggest waves across.
     let scale = 1.0 / (look.length * 3.0);
     let main_dir = vec2<f32>(cos(look.direction), sin(look.direction));
     let perp_dir = vec2<f32>(-main_dir.y, main_dir.x);
@@ -155,7 +155,7 @@ fn water_waves(rest: vec2<f32>, time: f32, look: WaterLook, count: u32, cell: f3
     // patches while individual waves still vary independently inside them.
     let gust_env = clamp(1.0 + 1.25 * variation * (swell_a.x * 0.8 + swell_b.x * 0.2), 0.08, 2.0);
     // How much each wave's height swings around itself (a patch can calm
-    // it to a sixth), and how far the warp pushes, in studs.
+    // it to a sixth), and how far the warp pushes, in units.
     let swing = 1.6 * variation;
     let lowest = 0.1;
     let highest = (1.0 + swing) * 1.1;
@@ -269,7 +269,7 @@ fn vs_water(vertex: VertexIn, instance: InstanceIn) -> WaterOut {
     // Painted terrain water encodes an edge mask in tangent.w in [-2, -1];
     // standard meshes (tangent.w = ±1 or 0) clamp to 1.0.
     let edge_mask = clamp(2.0 + vertex.tangent.w, 0.0, 1.0);
-    // The grid's spacing in studs, the coarser way.
+    // The grid's spacing in units, the coarser way.
     let cell = max(length(model[0].xyz), length(model[2].xyz)) / WATER_GRID_CELLS;
     let look = water_look();
     let waves = water_waves(rest.xz, frame.clock.x, look, CORNER_WAVES, cell);
@@ -290,7 +290,7 @@ fn vs_water(vertex: VertexIn, instance: InstanceIn) -> WaterOut {
 }
 
 // The copy of the solid scene at `uv` (0 to 1 across the scene): rgb its
-// light, a how far it is from the camera in studs (`SCENE_COPY_SKY` for
+// light, a how far it is from the camera in units (`SCENE_COPY_SKY` for
 // the sky). It's bound in ambient occlusion's place, which see-through
 // surfaces never read (renderer/water.rs).
 fn scene_copy(uv: vec2<f32>) -> vec4<f32> {
@@ -309,7 +309,7 @@ fn screen_point(world: vec3<f32>) -> vec3<f32> {
 }
 
 // How deep the water is straight down from `point` on its surface (`up`
-// its still normal), in studs, from the copy of the solid scene: how far
+// its still normal), in units, from the copy of the solid scene: how far
 // the ground behind it on the screen is past it, along the view, leaned
 // by the view's slope (as foam reads it). `WATER_DEEP` where that isn't
 // known: without the copy (Low), or with something in front of the point.
@@ -332,7 +332,7 @@ fn water_depth_under(point: vec3<f32>, up: vec3<f32>) -> f32 {
     return (behind - dist) * max(abs(dot(v, up)), 0.05);
 }
 
-// How much of the waves' height water `depth` studs deep keeps: none at the
+// How much of the waves' height water `depth` units deep keeps: none at the
 // shore, all from about four times the waves' height down (waves feel the
 // bottom and flatten as they reach the shallows).
 fn water_shore(depth: f32, look: WaterLook) -> f32 {
@@ -453,7 +453,7 @@ fn fs_water(in: WaterOut) -> @location(0) vec4<f32> {
         }
         let depth = max(under.a - dist, 0.0);
         let vertical_depth = depth * max(dot(v, up), 0.05);
-        // Smooth shoreline feather over the shallowest 0.14 studs so water
+        // Smooth shoreline feather over the shallowest 0.14 units so water
         // blends seamlessly into terrain without a harsh or flickering seam.
         let shore_fade = smoothstep(0.0, 0.14, vertical_depth);
         let clear = exp(-depth / look.clarity);

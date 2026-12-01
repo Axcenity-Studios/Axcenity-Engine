@@ -11,7 +11,7 @@ struct Emitter {
     spawn: mat4x4<f32>,
     // The way they head, and the cosine of the most they head away from it.
     direction: vec4<f32>,
-    // Studs a second each second, and the drag.
+    // Units a second each second, and the drag.
     acceleration: vec4<f32>,
     // The air's speed, and the speed they're born with.
     air: vec4<f32>,

@@ -12,7 +12,7 @@
 // Must match `DepthOfFieldUniform` in renderer/lens.rs.
 struct DepthOfField {
     inv_projection: mat4x4<f32>,
-    // x: focus distance, y: in-focus radius (studs), z: near intensity,
+    // x: focus distance, y: in-focus radius (units), z: near intensity,
     // w: far intensity.
     focus: vec4<f32>,
     // x: the widest blur in pixels, y: samples per pixel.
@@ -34,7 +34,7 @@ fn vs_main(@builtin(vertex_index) index: u32) -> @builtin(position) vec4<f32> {
 }
 
 // How far in front of the camera the prepass's surface at `pixel` is, in
-// studs, or very far where nothing solid was drawn (the sky).
+// units, or very far where nothing solid was drawn (the sky).
 fn distance_at(pixel: vec2<i32>) -> f32 {
     let depth = textureLoad(depth_texture, pixel, 0);
     if depth >= 1.0 {
@@ -44,7 +44,7 @@ fn distance_at(pixel: vec2<i32>) -> f32 {
     return max(-view.z / view.w, 0.0);
 }
 
-// How blurred a surface `distance` studs away is: the radius of its blur in
+// How blurred a surface `distance` units away is: the radius of its blur in
 // pixels. Nearer than the in-focus range, it grows to the near intensity at
 // the camera; farther, to the far intensity at twice the range's far edge.
 fn blur_at(distance: f32) -> f32 {
