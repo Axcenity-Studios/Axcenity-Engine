@@ -84,14 +84,14 @@ fn scripting(flow: &FlowFn, nothing: &dyn Fn() -> Box<dyn Fn(&mut EditorApp)>) {
         f.shot("open-sample", &[In("Open sample", below)]);
     });
     flow(guide, "sample", Some("script"), &|_| {}, nothing(), &|f| {
-        // Workspace shut, so the services show.
-        f.expand_in("Workspace", explorer());
-        f.expand_in("ServerScriptService", explorer());
+        // World shut, so the services show.
+        f.expand_in("World", explorer());
+        f.expand_in("ServerScripts", explorer());
         f.rest();
         f.shot(
             "double-click",
             &[
-                In("ServerScriptService", explorer()),
+                In("ServerScripts", explorer()),
                 In("build", explorer()),
             ],
         );
@@ -142,12 +142,12 @@ fn blocks(flow: &FlowFn, nothing: &dyn Fn() -> Box<dyn Fn(&mut EditorApp)>) {
         &|_| {},
         nothing(),
         &|f| {
-            f.expand_in("Workspace", explorer());
-            f.expand_in("ServerScriptService", explorer());
+            f.expand_in("World", explorer());
+            f.expand_in("ServerScripts", explorer());
             f.rest();
             f.shot(
                 "open-pad",
-                &[In("ServerScriptService", explorer()), In("pad", explorer())],
+                &[In("ServerScripts", explorer()), In("pad", explorer())],
             );
             f.double_click_in("pad", explorer());
             f.rest();
@@ -934,8 +934,8 @@ fn ui(flow: &FlowFn, nothing: &dyn Fn() -> Box<dyn Fn(&mut EditorApp)>) {
         nothing(),
         &|f| {
             f.rest();
-            f.shot("new-screengui", &[Text("New ScreenGui")]);
-            f.click("New ScreenGui");
+            f.shot("new-screengui", &[Text("New Screen")]);
+            f.click("New Screen");
             f.rest();
             f.key(Key::F2);
             f.select_all();
@@ -943,8 +943,8 @@ fn ui(flow: &FlowFn, nothing: &dyn Fn() -> Box<dyn Fn(&mut EditorApp)>) {
             f.shot("rename", &[In("MainMenu", explorer())]);
             f.key(Key::Enter);
             f.rest();
-            f.shot("frame", &[In("Frame", left())]);
-            f.drag(In("Frame", left()), pos2(700.0, 450.0));
+            f.shot("frame", &[In("Panel", left())]);
+            f.drag(In("Panel", left()), pos2(700.0, 450.0));
             f.rest();
             f.shot("dropped", &[Text("Position & anchor")]);
             f.shot(

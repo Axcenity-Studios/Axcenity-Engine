@@ -19,7 +19,7 @@ impl EditorApp {
         if let Some(menu) = self.world.find_first_child(workspace, "GameMenu") {
             self.select_from_viewport(Some(menu));
             self.output.info(
-                "The Workspace has a GameMenu already. Open it in the UI Designer to change it, \
+                "The World has a GameMenu already. Open it in the UI Designer to change it, \
                  or its colours in menu.css.",
             );
             return;

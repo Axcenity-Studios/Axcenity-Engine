@@ -25,7 +25,7 @@ pub(super) const RESOURCES: &[&ResourceSpec] = &[
         uri: "axcenity://scene",
         name: "scene",
         title: "Scene",
-        description: "The Workspace tree, two levels deep (scene_inspect).",
+        description: "The World tree, two levels deep (scene_inspect).",
         tool: "scene_inspect",
     },
     &ResourceSpec {
