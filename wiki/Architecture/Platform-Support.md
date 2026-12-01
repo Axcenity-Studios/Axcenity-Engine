@@ -4,7 +4,7 @@ type: architecture
 status: current
 verified: 2026-11-11
 verified_commit: 19c7179d
-source: [Cargo.toml, crates/assets/src/lib.rs, crates/save/src/lib.rs, scripts/check-platform.sh, scripts/check-platform.ps1]
+source: [Cargo.toml, crates/assets/src/lib.rs, crates/save/src/lib.rs, scripts/check-platform.sh, scripts/check-platform.ps1, scripts/check-targets.sh, .config/hakari.toml]
 docs: [docs/architecture/portability.md, docs/development-policy.md, docs/rendering/pipeline.md, docs/project/releases.md]
 tags: [architecture, platforms]
 ---
@@ -39,7 +39,7 @@ There is no platform abstraction layer of the engine's own. Each concern goes th
 | Audio | `kira` 0.12 over `cpal` | ALSA on Linux |
 | Game file access | `assets` only (`safe_path`) | Never `std::fs` in gameplay code, so other platforms stay possible |
 | Save files | `save::game_folder` | The player's data folder per OS; the one exception to "files through `assets`" |
-| Script native code | `mlua` `luau-jit` | x86-64 and AArch64; elsewhere scripts stay interpreted |
+| Script native code | `mlua` `luau-jit`, turned on by `script` for every target but iOS | x86-64 and AArch64; elsewhere, and always on iOS (App Store rules), scripts stay interpreted |
 | Texture cooking | `intel_tex_2` prebuilt ISPC kernels | Windows, Linux, macOS on x86-64 and arm64; editor only |
 
 ## Known platform issues
@@ -50,4 +50,4 @@ There is no platform abstraction layer of the engine's own. Each concern goes th
 
 ## Checking a platform
 
-`scripts/check-platform.sh` / `check-platform.ps1` run build, the "player has no editor code" check, clippy, every test, doc tests, `axcenity-test crates/samples/projects/character` and the dedicated server with no display, and save a summary to `target/platform-check-<os>.txt`. Packages and Build Game per OS: `python3 scripts/check-packages.py`. See [Build and run](../Getting-Started/Build-and-Run.md).
+`scripts/check-platform.sh` / `check-platform.ps1` run build, the "player has no editor code" check, clippy, every test, doc tests, `axcenity-test crates/samples/projects/character` and the dedicated server with no display, and save a summary to `target/platform-check-<os>.txt`. Packages and Build Game per OS: `python3 scripts/check-packages.py`. Android (NativeActivity), iOS (no Luau code generator) and ARM64 Linux: `scripts/check-targets.sh` / `check-targets.ps1` type-check the player and server for each target whose toolchain is installed and skip the rest (`docs/architecture/portability.md`, "Other targets"). See [Build and run](../Getting-Started/Build-and-Run.md).

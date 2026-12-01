@@ -46,7 +46,7 @@ impl Context {
             .expect("loading Lua's standard libraries only fails when out of memory");
         // Native code only for `--!native` scripts (`chunks::load` turns it
         // on for those); everything else stays in the interpreter.
-        lua.enable_jit(false);
+        crate::chunks::set_native(&lua, false);
         // What `lua.load` compiles with (`chunks` uses the same).
         lua.set_compiler(crate::sandbox::compiler());
         // First, so that every coroutine made from here on is watched.
