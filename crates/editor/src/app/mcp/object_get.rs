@@ -39,7 +39,7 @@ pub fn call(host: &mut Host, args: &Args) -> Outcome {
     }
     if names.is_empty() {
         return Err(ToolError::bad_args("object_get needs id or ids")
-            .with_fix("give an ID (\"17\") or path (\"Workspace/Door\")"));
+            .with_fix("give an ID (\"17\") or path (\"World/Door\")"));
     }
     if names.len() > MAX_OBJECTS {
         return Err(ToolError::new(

@@ -52,7 +52,7 @@ fn a_moved_model_is_fixed_everywhere_in_one_undo_step() {
     let findings = shown(&app);
     let first = findings
         .iter()
-        .find(|finding| finding.path == MODEL && finding.owner.starts_with("Workspace."))
+        .find(|finding| finding.path == MODEL && finding.owner.starts_with("World."))
         .expect("the MeshPart's missing model")
         .clone();
     let like: Vec<Finding> = findings

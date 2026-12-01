@@ -105,7 +105,7 @@ fn an_unreachable_destination_is_reported_in_output_and_the_agent_stays() {
     assert_eq!(
         reported,
         vec![
-            "Workspace.Agent.NavigationAgent can't reach (0, 0, 50): no walkable route leads \
+            "World.Agent.NavigationAgent can't reach (0, 0, 50): no walkable route leads \
              there."
         ]
     );

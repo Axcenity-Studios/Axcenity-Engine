@@ -489,9 +489,9 @@ fn flatten_children<'a>(
     }
 }
 
-/// `replicated_storage` as `ReplicatedStorage`.
+/// `replicated_storage` as its service's name, `SharedStorage`.
 fn service_name(section: &str) -> String {
-    section
+    let name: String = section
         .split('_')
         .map(|word| {
             let mut chars = word.chars();
@@ -500,7 +500,13 @@ fn service_name(section: &str) -> String {
                 None => String::new(),
             }
         })
-        .collect()
+        .collect();
+    // The world file's sections keep the services' old names
+    // (`axcenity_core::renames`).
+    match axcenity_core::renames::service_child(&name) {
+        Some(now) => now.to_owned(),
+        None => name,
+    }
 }
 
 /// Every line of `before` and `after`, marked same, removed or added.

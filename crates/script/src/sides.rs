@@ -7,7 +7,7 @@
 //! side. Scripts get that message as an error, and the editor shows it as a
 //! warning before the game even runs.
 
-use axcenity_core::ClassName;
+use axcenity_core::{ClassName, renames};
 use mlua::Lua;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -54,7 +54,7 @@ impl Side {
 
 /// An API that only works on one side.
 pub struct SideOnlyApi {
-    /// What scripts write to use it, such as `UserInputService`.
+    /// What scripts write to use it, such as `InputService`.
     pub name: &'static str,
     /// The side it works on.
     pub side: Side,
@@ -83,13 +83,13 @@ impl SideOnlyApi {
 /// Every API that only works on one side.
 pub const SIDE_ONLY_APIS: &[SideOnlyApi] = &[
     SideOnlyApi {
-        name: "UserInputService",
+        name: "InputService",
         side: Side::Client,
         because: "input comes from the player's keyboard",
         instead: "read the input in a LocalScript, and send it to the server with a RemoteEvent's FireServer",
     },
     SideOnlyApi {
-        name: "ContextActionService",
+        name: "ActionService",
         side: Side::Client,
         because: "its actions come from the player's keyboard, mouse and controllers",
         instead: "bind the action in a LocalScript, and send it to the server with a RemoteEvent's FireServer",
@@ -137,22 +137,22 @@ pub const SIDE_ONLY_APIS: &[SideOnlyApi] = &[
         instead: "set OnServerInvoke to answer what LocalScripts ask",
     },
     SideOnlyApi {
-        name: "RenderStepped",
+        name: "BeforeRender",
         side: Side::Client,
         because: "frames are drawn on the player's screen",
-        instead: "use RunService.Heartbeat or Stepped, which fire every frame on both sides",
+        instead: "use RunService.Update or BeforePhysics, which fire every frame on both sides",
     },
     SideOnlyApi {
         name: "BindToRenderStep",
         side: Side::Client,
         because: "frames are drawn on the player's screen",
-        instead: "connect to RunService.Heartbeat or Stepped, which fire every frame on both sides",
+        instead: "connect to RunService.Update or BeforePhysics, which fire every frame on both sides",
     },
     SideOnlyApi {
         name: "UnbindFromRenderStep",
         side: Side::Client,
         because: "functions are only bound to the render step on the player's side",
-        instead: "disconnect the Heartbeat or Stepped connection instead",
+        instead: "disconnect the Update or BeforePhysics connection instead",
     },
     SideOnlyApi {
         name: "UserGameSettings",
@@ -258,8 +258,12 @@ pub const SIDE_ONLY_APIS: &[SideOnlyApi] = &[
     },
 ];
 
-/// The side-only API called `name`, if it is one.
+/// The side-only API called `name`, if it is one. An old name, such as
+/// `UserInputService`, finds the API by its name now (`InputService`).
 pub fn side_only(name: &str) -> Option<&'static SideOnlyApi> {
+    let name = renames::service(name)
+        .or_else(|| renames::run_service(name))
+        .unwrap_or(name);
     SIDE_ONLY_APIS.iter().find(|api| api.name == name)
 }
 
@@ -284,10 +288,10 @@ mod tests {
 
     #[test]
     fn messages_name_both_kinds_of_script_and_what_to_do() {
-        let message = side_only("UserInputService").unwrap().message();
+        let message = side_only("InputService").unwrap().message();
         assert_eq!(
             message,
-            "UserInputService only works in a LocalScript, because input comes from the \
+            "InputService only works in a LocalScript, because input comes from the \
              player's keyboard. This is a Script, which runs on the server: read the input in \
              a LocalScript, and send it to the server with a RemoteEvent's FireServer."
         );

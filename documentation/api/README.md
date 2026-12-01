@@ -12,6 +12,6 @@ These pages are generated from the engine's own API description, the one the edi
 * [Data types](types.md): Vector3, CFrame, Color3, UDim2, Signal and the services that aren't Instances.
 * [Enums](enums.md): fixed lists of choices.
 * [Libraries](libraries.md): global tables of functions, such as `task`.
-* [Globals](globals.md): `game`, `workspace`, `script`, `require` and the rest.
+* [Globals](globals.md): `game`, `world`, `script`, `require` and the rest.
 
 Every class also has the members of [Instance](classes/Instance.md).

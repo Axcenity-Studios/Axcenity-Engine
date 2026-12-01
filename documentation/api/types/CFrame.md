@@ -57,8 +57,8 @@ CFrame.LookVector: Vector3
 The way its front faces (its -Z), one unit long.
 
 ```lua
-local cannon = workspace.Cannon
-local ball = workspace.Ball
+local cannon = world.Cannon
+local ball = world.Ball
 ball.Position = cannon.Position + cannon.CFrame.LookVector * 4
 ball.AssemblyLinearVelocity = cannon.CFrame.LookVector * 100
 ```
@@ -114,10 +114,10 @@ CFrame:ToWorldSpace(other: CFrame): CFrame
 `other`, given relative to this CFrame, in world space (`cf * other`).
 
 ```lua
-local car = workspace.Car
+local car = world.Car
 -- A point 2 units above and 5 behind the car, wherever it faces.
 local behind = car.CFrame:ToWorldSpace(CFrame.new(0, 2, 5))
-workspace.Camera.CFrame = behind
+world.Camera.CFrame = behind
 ```
 
 #### ToObjectSpace
@@ -178,8 +178,8 @@ A CFrame at a position with no turn: `CFrame.new()`, `CFrame.new(position)` or `
 
 ```lua
 -- A position, then a position looking at a point.
-workspace.Crate.CFrame = CFrame.new(0, 3, 0)
-workspace.Camera.CFrame = CFrame.new(Vector3.new(0, 10, 20), Vector3.new(0, 0, 0))
+world.Crate.CFrame = CFrame.new(0, 3, 0)
+world.Camera.CFrame = CFrame.new(Vector3.new(0, 10, 20), Vector3.new(0, 0, 0))
 ```
 
 #### lookAt
@@ -191,8 +191,8 @@ CFrame.lookAt(at: Vector3, target: Vector3, up: Vector3?): CFrame
 A CFrame at `at` whose front (LookVector) faces `target`, with its top as close to `up` (left out: straight up) as it can be.
 
 ```lua
-local turret = workspace.Turret
-turret.CFrame = CFrame.lookAt(turret.Position, workspace.Target.Position)
+local turret = world.Turret
+turret.CFrame = CFrame.lookAt(turret.Position, world.Target.Position)
 ```
 
 #### Angles
@@ -204,7 +204,7 @@ CFrame.Angles(rx: number?, ry: number?, rz: number?): CFrame
 A turn by these angles in radians around X, then Y, then Z, such as `CFrame.Angles(0, math.rad(90), 0)`.
 
 ```lua
-local part = workspace.Spinner
+local part = world.Spinner
 part.CFrame = part.CFrame * CFrame.Angles(0, math.rad(45), 0)
 ```
 

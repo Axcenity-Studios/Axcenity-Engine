@@ -148,7 +148,7 @@ fn readme() -> String {
          services that aren't Instances.\n\
          * [Enums](enums.md): fixed lists of choices.\n\
          * [Libraries](libraries.md): global tables of functions, such as `task`.\n\
-         * [Globals](globals.md): `game`, `workspace`, `script`, `require` and the rest.\n\n\
+         * [Globals](globals.md): `game`, `world`, `script`, `require` and the rest.\n\n\
          Every class also has the members of [Instance](classes/Instance.md).\n"
         .to_owned()
 }

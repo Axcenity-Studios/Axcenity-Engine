@@ -22,7 +22,7 @@ flowchart LR
 ```
 
 - **Generational IDs.** An `InstanceId` is an index plus a generation (`core/src/arena.rs`). A destroyed slot's generation goes up, so a stale ID resolves to `None`, never to a different Instance. Every lookup returns `Option`/`Result`.
-- **Replica IDs.** A joined device keeps the server's Instances at their own IDs (`Arena::insert_at`) and numbers its own from 2³¹ (`InstanceId::is_local`).
+- **Replica IDs.** A joined device keeps the server's Instances at their own IDs (`Arena::insert_at`) and numbers its own from 2³¹ (`InstanceId::is_local`). An index more than `MAX_INDEX_GAP` (2²¹) past the values held is refused rather than allocated (R21.7).
 - **Deep copies are cheap and safe.** `World` derives `Clone`; with no pointers, a clone is a full copy where every ID stays valid. Editor Play and undo snapshots rely on this.
 - **Properties** are a `BTreeMap<&'static str, Value>` per Instance (`core/src/world.rs`). The audit estimated about 28 entries and ~2 KB of heap per Part (**Unverified**, an inference). Typed per-class slots (L1) would shrink that; a Callgrind run of whole S10k frames on 2026-11-10 put name lookups at about 9% of the frame (**Measured**, PR #59), so L1 is parked.
 - **Indexes and versions.** The class and tag index (M2) lists Instances by class and tag in ID order; `structure_version` and per-service versions let readers skip unchanged subtrees; `revision` and `motion_revision` per Instance let caches rebuild only what changed.

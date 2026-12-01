@@ -510,3 +510,62 @@ fn a_file_being_edited_elsewhere_waits() {
     sync_all(&mut net, &mut mirrors);
     assert_eq!(project.read(DOOR).as_deref(), Some("sam's"));
 }
+
+/// A Welcome as a hostile host could send it: the member's own copy of the
+/// session, with `files` in place of the real list.
+fn hostile_welcome(net: &Net, i: usize, files: crate::files::Manifest) -> crate::message::ToClient {
+    let client = &net.clients[i];
+    crate::message::ToClient::Welcome {
+        world: crate::message::Snapshot(Box::new(net.worlds[i].clone())),
+        graveyard: Default::default(),
+        seq: client.seq(),
+        last_client_seq: 0,
+        role: client.role(),
+        ids: None,
+        rejected: Vec::new(),
+        files,
+        session: client.session().unwrap_or_default().to_owned(),
+        epoch: client.epoch().unwrap_or_default(),
+    }
+}
+
+#[test]
+fn a_host_cannot_make_a_member_write_outside_the_project() {
+    let (mut net, _project, theirs, mut mirrors) = mirrored();
+    sync_all(&mut net, &mut mirrors);
+    // Paths that leave the member's folder, each pointing at bytes the host
+    // really has (the door script), so the member would fetch and write them.
+    let door = hash(b"print('door')");
+    let escape = theirs.0.file_name().unwrap().to_str().unwrap().to_owned();
+    let bad = [
+        "../escaped.lua".to_owned(),
+        format!("assets/../../{escape}-escaped.lua"),
+        "/tmp/axcenity-escaped.lua".to_owned(),
+        "scripts\\..\\..\\escaped.lua".to_owned(),
+    ];
+    let mut files = net.clients[1].files().clone();
+    for path in &bad {
+        files.insert(path.clone(), door);
+    }
+    let welcome = hostile_welcome(&net, 1, files);
+    net.with_client(1, |client, world| client.receive(world, welcome));
+    for path in &bad {
+        assert!(
+            !net.clients[1].files().contains_key(path),
+            "{path} was taken into the member's list of files"
+        );
+    }
+    let changes = sync_all(&mut net, &mut mirrors);
+    let outside = theirs.0.parent().unwrap();
+    assert!(!outside.join("escaped.lua").exists());
+    assert!(!outside.join(format!("{escape}-escaped.lua")).exists());
+    assert!(!std::path::Path::new("/tmp/axcenity-escaped.lua").exists());
+    assert!(
+        !changes
+            .iter()
+            .any(|c| matches!(c, Change::Wrote(p) if bad.contains(p))),
+        "{changes:?}"
+    );
+    // The real files are still in step.
+    assert_eq!(theirs.read(DOOR).as_deref(), Some("print('door')"));
+}

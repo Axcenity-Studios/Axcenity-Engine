@@ -439,7 +439,7 @@ try("GetItems")
 try("SetParameter", "height", 1)
 print(description.Data)
 -- The methods are a HumanoidDescription's.
-print(pcall(description.GetItems, workspace))
+print(pcall(description.GetItems, world))
 "#,
         Assets::new(repository()),
     );
