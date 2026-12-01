@@ -18,7 +18,7 @@ impl PropertyDoc {
         folds: &mut Folds,
     ) -> Option<Drawn> {
         let Some(root) = preview.root() else {
-            ui.weak("Select a Part, Model or ScreenGui in the Explorer.");
+            ui.weak("Select a Part, Model or Screen in the Explorer.");
             return None;
         };
         let world = preview.world();
@@ -316,7 +316,7 @@ impl PropertyDoc {
         });
         ui.weak(&self.path);
         if root.is_none() {
-            ui.weak("Select a Part, Model or ScreenGui in the Explorer to animate a copy of it.");
+            ui.weak("Select a Part, Model or Screen in the Explorer to animate a copy of it.");
         }
         ui.add_space(4.0);
         crate::responsive::form(ui, "property clip settings", |ui| {
