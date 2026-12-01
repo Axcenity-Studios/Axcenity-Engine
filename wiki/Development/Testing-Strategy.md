@@ -55,6 +55,29 @@ After a dependency change, `cargo hakari generate` first. After a script API cha
 
 nextest runs each test in its own process. Plain `cargo test` runs a crate's tests in one process, and the editor, render and player binaries then grow past 13 GB, which a 15 GB machine kills (QA audit 2026-11-27, QA-019; not a product leak). Where nextest can't be installed, run those three crates one test per process: list them with `--list --format terse`, then run each with `--exact` a few at a time (`docs/research/qa-audit/run-each.sh`).
 
+## Coverage
+
+Line coverage is measured by hand about once a month, crate by crate so a run fits in 15 GB, with `python3 scripts/coverage.py` (needs `cargo-llvm-cov` and `llvm-tools-preview`; `python3 scripts/coverage.py net gameplay` measures just those). It counts each crate's own source, leaving out test files, under its own tests (and `blocks`' for `blocks-runtime`, whose translator is tested there). The floors are the engineering audit's (EA08-9, R22.8): 60% for the crates every game or host relies on, 40% for the thinly tested ones. There is no gate: a crate under its floor gets a QA ID. `editor`, `render` and `player` are not measured: their instrumented builds don't fit the machine (QA-019).
+
+Measured 2026-12-01 on `3292d1d`, Linux, cloud container:
+
+| Crate | Tests counted | Lines (no test files) | Line coverage | Floor |
+|---|---|---|---|---|
+| `core` | `core` | 10,296 | 88.6% | 60% |
+| `net` | `net` | 8,669 | 90.6% | 60% |
+| `script` | `script` | 20,575 | 80.0% | 60% |
+| `physics` | `physics` | 4,979 | 89.9% | 60% |
+| `project` | `project` | 13,043 | 88.7% | 60% |
+| `save` | `save` | 904 | 84.3% | 60% |
+| `updater` | `updater` | 1,140 | 84.1% | 60% |
+| `collab-server` | `collab-server` | 431 | 64.5% | 60% |
+| `gameplay` | `gameplay` | 5,364 | 70.0% | 40% |
+| `blocks-runtime` | `blocks-runtime`, `blocks` | 7,786 | 61.5% | 40% |
+| `editor-node-graph` | `editor-node-graph` | 1,886 | 80.8% | 40% |
+| `editor-ui-designer` | `editor-ui-designer` | 10,680 | 31.9% **under** (QA-030) | 40% |
+| `editor-model-studio` | `editor-model-studio` | 9,963 | 58.1% | 40% |
+| `relay` | `relay` | 634 | 84.4% | 60% |
+
 ## Known noise
 
 Some tests are flaky under GPU contention (`every_example_renders` occasionally returns a black frame and passes on rerun) and tests with a time limit are ten times looser under full load: `cargo nextest run --workspace --profile timing` holds them to their real limits, one at a time (`axcenity_core::bench::timing_budget`, R22.6). The current list is `docs/development/known-test-failures.md`, with each test's QA ID, reason and owner (nextest retries the load-only ones); treat any other failure as caused by your change until shown otherwise. Plan criteria are ticked only when a passing test or an inspected screenshot proves them.
