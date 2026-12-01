@@ -268,7 +268,7 @@ impl EditorApp {
                     egui::RichText::new(
                         "Your game's icon (window, taskbar and executable) and banner (menus and \
                          loading screens). Drag and drop images from your file explorer, browse \
-                         your computer, or pick from this project. Scripts and ImageLabels reach \
+                         your computer, or pick from this project. Scripts and Images reach \
                          them as branding://icon and branding://banner.",
                     )
                     .size(theme::type_scale::SMALL)

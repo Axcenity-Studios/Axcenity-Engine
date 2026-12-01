@@ -602,9 +602,8 @@ fn apply_properties(
                     return Err(WorldError::InvalidProperty {
                         path,
                         property: property.clone(),
-                        message:
-                            "expected a path of names, such as [\"Workspace\", \"Door\"], or null"
-                                .to_owned(),
+                        message: "expected a path of names, such as [\"World\", \"Door\"], or null"
+                            .to_owned(),
                     });
                 }
             }

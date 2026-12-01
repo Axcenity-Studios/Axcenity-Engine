@@ -20,7 +20,7 @@ It also has every member of [Instance](Instance.md).
 PlayerSetup.StarterCharacter: string
 ```
 
-The prefab (`assets/prefabs/*.prefab.json`) each player's character is a copy of. Empty uses the character Insert > Character makes: six welded parts with a Humanoid, a ThirdPersonController, a Health, an Inventory and an Animator.
+The prefab (`assets/prefabs/*.prefab.json`) each player's character is a copy of. Empty uses the character Insert > Character makes: six welded parts with an Avatar, a ThirdPersonController, a Health, an Inventory and an Animator.
 
 #### CharacterFootPlacement
 
