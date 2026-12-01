@@ -21,7 +21,7 @@ use crate::handshake::{GameInfo, Message};
 use crate::identity::PlayerKey;
 use crate::motion::{MOTION_BUDGET, Motion, MotionSender, Smoother};
 use crate::ownership::{
-    CharacterCheck, OWNED_TAG, Owned, OwnedSender, Sender, character_of, character_parts,
+    CharacterCheck, OWNED_TAG, Owned, OwnedSender, Refusal, Sender, character_of, character_parts,
 };
 use crate::port_map::{MapEvent, PortMapper, is_public};
 use crate::predict::{
@@ -39,7 +39,8 @@ use crate::wire::{WireKind, WireMessage};
 use crate::{DEFAULT_PORT, DISCOVERY_PORT};
 use axcenity_relay::protocol::{display_code, normalize_code};
 use axcenity_shield::{
-    Action, Hosting, Identity, Moment, PlayerRef, Policy, SessionRef, Shield, Transport,
+    Action, Finding, Hosting, Identity, Moment, MovementAllowance, PlayerRef, Policy, SessionRef,
+    Shield, ShieldError, Transport,
 };
 
 mod steam_lobby;
@@ -2040,20 +2041,29 @@ impl Network {
                             .values()
                             .filter_map(|&player| character_of(world, player))
                             .collect();
+                        // The game's limits and this player's exceptions
+                        // (Shield Phase 2a).
+                        let movement = self.shield.policy().movement;
                         let sender = Sender {
                             player,
                             assemblies: &assemblies,
                             characters: &characters,
+                            movement: &movement,
+                            allowance: self.shield.movement_allowance(from, self.clock),
+                            teleport: self.shield.teleport_expected(from, self.clock),
                         };
-                        let flagged = self.checks.entry(from).or_default().receive(
+                        let received = self.checks.entry(from).or_default().receive(
                             world,
                             &scripts.assets(),
                             &sender,
                             &owned,
                             self.clock,
                         );
-                        if let Some(reason) = flagged {
-                            self.flag(world, scripts, from, reason);
+                        if received.teleported {
+                            self.shield.take_teleport(from, self.clock);
+                        }
+                        if let Some(refusal) = received.flag {
+                            self.flag_refusal(world, scripts, from, refusal);
                         }
                     }
                 } else if scripts.is_client_only() && bytes.first() == Some(&MOVED_TAG) {
@@ -2414,33 +2424,52 @@ impl Network {
         from: u32,
         reason: &'static str,
     ) {
+        self.flag_with(
+            world,
+            scripts,
+            from,
+            crate::shield_rules::finding(reason),
+            reason,
+        );
+    }
+
+    /// A refused move flagged the player: its evidence says what was seen
+    /// (Shield Phase 2a).
+    fn flag_refusal(
+        &mut self,
+        world: &mut World,
+        scripts: &mut ScriptRuntime,
+        from: u32,
+        refusal: Refusal,
+    ) {
+        let mut finding = crate::shield_rules::finding(refusal.reason);
+        finding.observed = refusal.observed;
+        for (key, value) in refusal.context {
+            finding = finding.with(key, value);
+        }
+        self.flag_with(world, scripts, from, finding, refusal.reason);
+    }
+
+    fn flag_with(
+        &mut self,
+        world: &mut World,
+        scripts: &mut ScriptRuntime,
+        from: u32,
+        finding: Finding,
+        reason: &'static str,
+    ) {
         let Some(&player) = self.players.get(&from) else {
             return;
         };
         self.flag_count += 1;
-        let name = world
-            .get(player)
-            .map(|p| p.name().to_owned())
-            .unwrap_or_default();
+        let Some(who) = self.player_ref(world, from) else {
+            return;
+        };
+        let name = who.name.clone();
         self.log.push(format!(
             "warning: {name} was flagged: their device {reason}"
         ));
-        let who = PlayerRef {
-            connection: from,
-            user_id: world
-                .get(player)
-                .and_then(|p| p.property("UserId"))
-                .and_then(Value::as_number)
-                .map_or(0, |id| id as u64),
-            name: name.clone(),
-            identity: match &self.session {
-                Session::Hosting(host) => host.identity_of(from),
-                _ => Identity::Unverified,
-            },
-        };
-        let action = self
-            .shield
-            .report(self.moment(), &who, crate::shield_rules::finding(reason));
+        let action = self.shield.report(self.moment(), &who, finding);
         scripts.fire_player_flagged(world, player, reason);
         if let Some(Action::Kick { count, .. }) = action
             && let Session::Hosting(host) = &mut self.session
@@ -2450,6 +2479,87 @@ impl Network {
                 "Kicked {name}: flagged {count} times in a minute ({reason})"
             ));
             host.kick(from, &why);
+        }
+    }
+
+    /// Who the player on connection `from` is, for Shield's evidence.
+    fn player_ref(&self, world: &World, from: u32) -> Option<PlayerRef> {
+        let player = world.get(*self.players.get(&from)?)?;
+        Some(PlayerRef {
+            connection: from,
+            user_id: player
+                .property("UserId")
+                .and_then(Value::as_number)
+                .map_or(0, |id| id as u64),
+            name: player.name().to_owned(),
+            identity: match &self.session {
+                Session::Hosting(host) => host.identity_of(from),
+                _ => Identity::Unverified,
+            },
+        })
+    }
+
+    /// The connection `player` (a Player) plays on, when they're on
+    /// another device.
+    fn connection_of(&self, player: InstanceId) -> Option<u32> {
+        self.players
+            .iter()
+            .find_map(|(&connection, &id)| (id == player).then_some(connection))
+    }
+
+    /// Lets `player`'s character do what `allowance` says beyond its
+    /// controller's limits for `seconds` (a jetpack, a dash, a ghost
+    /// power; Shield Phase 2a), recorded as Shield evidence. The host's
+    /// own player isn't checked, so it needs none; anything that isn't a
+    /// player in the game is an error.
+    pub fn allow_movement(
+        &mut self,
+        world: &World,
+        player: InstanceId,
+        allowance: MovementAllowance,
+        seconds: f64,
+    ) -> Result<(), ShieldError> {
+        match self.exception_for(world, player)? {
+            Some(who) => self
+                .shield
+                .allow_movement(self.moment(), &who, allowance, seconds),
+            None => Ok(()),
+        }
+    }
+
+    /// Lets `player`'s character go further than a teleport once within
+    /// `seconds` (the game teleports it on their device; Shield Phase 2a).
+    pub fn expect_teleport(
+        &mut self,
+        world: &World,
+        player: InstanceId,
+        seconds: f64,
+    ) -> Result<(), ShieldError> {
+        match self.exception_for(world, player)? {
+            Some(who) => self.shield.expect_teleport(self.moment(), &who, seconds),
+            None => Ok(()),
+        }
+    }
+
+    /// Who an exception for `player` is for: `None` for a Player on this
+    /// device (never checked).
+    fn exception_for(
+        &self,
+        world: &World,
+        player: InstanceId,
+    ) -> Result<Option<PlayerRef>, ShieldError> {
+        if let Some(from) = self.connection_of(player) {
+            return Ok(self.player_ref(world, from));
+        }
+        let is_player = world
+            .get(player)
+            .is_some_and(|instance| instance.class() == ClassName::Player);
+        if is_player {
+            Ok(None)
+        } else {
+            Err(ShieldError::InvalidAllowance(
+                "movement exceptions are for Players".to_owned(),
+            ))
         }
     }
 

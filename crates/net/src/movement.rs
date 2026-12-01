@@ -7,6 +7,7 @@
 use axcenity_assets::Assets;
 use axcenity_core::{ClassName, InstanceId, Value, Vector3, World};
 use axcenity_physics::{CastShape, QueryParams, RayHit, gravity, raycast, shapecast};
+use axcenity_shield::MovementPolicy;
 
 /// Why a device is flagged for its character's or parts' moves: what
 /// follows "their device" in the log and the kick message.
@@ -14,6 +15,9 @@ pub const TOO_FAST: &str = "moved its character faster than it can go";
 pub const THROUGH_WALL: &str = "moved its character through a wall";
 pub const IN_THE_AIR: &str = "kept its character in the air";
 pub const PART_TOO_FAST: &str = "moved a part faster than physics does";
+/// An owned part's path through an anchored part or Terrain, when the
+/// game's Shield policy checks parts for walls (Shield Phase 2a).
+pub const PART_THROUGH_WALL: &str = "moved a part through a wall";
 /// A seat claim the server refused: out of reach, `Disabled` or taken
 /// (EA07-4).
 pub const SEAT_REFUSED: &str = "claimed a seat it can't sit in";
@@ -36,12 +40,6 @@ const AIR_SLACK: f64 = 2.0;
 /// Parts an unanchored part on a path is passed by, at most.
 const SKIPS: usize = 4;
 
-/// Refused moves a device may make before it's flagged, and how many a
-/// second it's forgiven: a lag spike's are a round trip's updates (18 at
-/// 300 ms), and a cheat going twice as fast as it may has one every few
-/// updates, for as long as it cheats.
-const STRIKES: f64 = 40.0;
-const FORGIVEN_PER_SECOND: f64 = 4.0;
 /// Seconds between flags for refused moves.
 const FLAG_EVERY: f64 = 1.0;
 
@@ -210,54 +208,57 @@ fn feet_below(world: &World, character: InstanceId) -> Option<(f64, f64)> {
 
 /// The highest a character may be `seconds` after it last stood at
 /// `height`, with `jump_height`: a jump's arc, flat at its top for as long
-/// as it rises, then falling at `Workspace.Gravity`. `None` when nothing
-/// pulls it down.
-pub fn highest(world: &World, height: f64, jump_height: f64, seconds: f64) -> Option<f64> {
+/// as it rises, then falling at `Workspace.Gravity`, with the policy's
+/// `tolerance` on the jump. `None` when nothing pulls it down.
+pub fn highest(
+    world: &World,
+    height: f64,
+    jump_height: f64,
+    seconds: f64,
+    tolerance: f64,
+) -> Option<f64> {
     let fall = f64::from(gravity(world));
     if fall <= 0.0 {
         return None;
     }
     let launch = (2.0 * f64::from(axcenity_physics::GRAVITY) * jump_height.max(0.0)).sqrt();
     let rises = launch / fall;
-    let top = height + launch * launch / (2.0 * fall) * crate::ownership::TOLERANCE + AIR_SLACK;
+    let top = height + launch * launch / (2.0 * fall) * tolerance + AIR_SLACK;
     let falling = (seconds - AIR_GRACE - rises).max(0.0);
     Some(top - 0.5 * fall * falling * falling)
 }
 
 /// Refused moves, forgiven over time: a device that keeps making them is
-/// flagged once a second.
-#[derive(Clone, Copy, Debug)]
+/// flagged once a second. How many it may make, and how fast they're
+/// forgiven, is the game's Shield policy (`MovementPolicy`: by default
+/// 40, 4 a second, so a lag spike's round trip of refusals, 18 at 300 ms,
+/// is forgiven and a cheat going twice as fast as it may is flagged within
+/// seconds).
+#[derive(Clone, Copy, Debug, Default)]
 pub struct Strikes {
-    left: f64,
+    /// Strikes not yet forgiven.
+    used: f64,
     at: f64,
     flagged: Option<f64>,
-}
-
-impl Default for Strikes {
-    fn default() -> Self {
-        Strikes {
-            left: STRIKES,
-            at: 0.0,
-            flagged: None,
-        }
-    }
 }
 
 impl Strikes {
     /// A refusal no honest device earns (a seat out of reach) at `now`:
     /// every strike at once, so it's flagged (at most once a second).
-    pub fn strike_all(&mut self, now: f64) -> bool {
-        self.left = 1.0;
+    pub fn strike_all(&mut self, now: f64, policy: &MovementPolicy) -> bool {
+        self.used = f64::from(policy.strikes) - 1.0;
         self.at = now;
-        self.strike(now)
+        self.strike(now, policy)
     }
 
     /// One refused move at `now`: true when the device is to be flagged.
-    pub fn strike(&mut self, now: f64) -> bool {
-        self.left = (self.left + (now - self.at).max(0.0) * FORGIVEN_PER_SECOND).min(STRIKES);
+    pub fn strike(&mut self, now: f64, policy: &MovementPolicy) -> bool {
+        let forgiven = (now - self.at).max(0.0) * policy.strikes_back_per_second;
+        self.used = (self.used - forgiven).max(0.0) + 1.0;
         self.at = now;
-        self.left -= 1.0;
-        if self.left > 0.0 || self.flagged.is_some_and(|at| now - at < FLAG_EVERY) {
+        if self.used < f64::from(policy.strikes)
+            || self.flagged.is_some_and(|at| now - at < FLAG_EVERY)
+        {
             return false;
         }
         self.flagged = Some(now);
@@ -271,21 +272,44 @@ mod tests {
 
     #[test]
     fn a_lag_spikes_refusals_are_forgiven_but_a_cheats_are_flagged_once_a_second() {
+        let policy = MovementPolicy::STANDARD;
         let mut strikes = Strikes::default();
         // A lag spike's 18 refusals (300 ms at 60 updates) every five
         // seconds: never flagged.
         for spike in 0..10 {
             for n in 0..18 {
-                assert!(!strikes.strike(spike as f64 * 5.0 + n as f64 / 60.0));
+                assert!(!strikes.strike(spike as f64 * 5.0 + n as f64 / 60.0, &policy));
             }
         }
         // Every update refused for 5 seconds: flagged about once a second
         // once the strikes run out.
         let start = 60.0;
         let flags = (0..300)
-            .filter(|&n| strikes.strike(start + n as f64 / 60.0))
+            .filter(|&n| strikes.strike(start + n as f64 / 60.0, &policy))
             .count();
         assert!((3..=5).contains(&flags), "{flags}");
+    }
+
+    #[test]
+    fn a_games_policy_sets_how_many_strikes_and_how_fast_they_come_back() {
+        // Shield Phase 2a: 3 strikes, one back a second.
+        let policy = MovementPolicy {
+            strikes: 3,
+            strikes_back_per_second: 1.0,
+            ..MovementPolicy::STANDARD
+        };
+        let mut strikes = Strikes::default();
+        assert!(!strikes.strike(0.0, &policy));
+        assert!(!strikes.strike(0.0, &policy));
+        assert!(strikes.strike(0.0, &policy), "the third");
+        // Two seconds later two are forgiven: the next is the second again.
+        let mut strikes = Strikes::default();
+        for _ in 0..2 {
+            assert!(!strikes.strike(0.0, &policy));
+        }
+        assert!(!strikes.strike(2.0, &policy));
+        assert!(!strikes.strike(2.0, &policy));
+        assert!(strikes.strike(2.0, &policy));
     }
 
     /// A floor 60 units deep (its top at y = 0, its edge at z = -30), a
@@ -346,9 +370,9 @@ mod tests {
     fn a_jumps_arc_is_allowed_and_hovering_is_not() {
         let world = World::new();
         // JumpHeight 7.2: the top is reached in about a quarter second.
-        let top = highest(&world, 0.0, 7.2, 0.4).unwrap();
+        let top = highest(&world, 0.0, 7.2, 0.4, 1.15).unwrap();
         assert!(top > 7.2, "{top}");
-        assert!(highest(&world, 0.0, 7.2, 1.0).unwrap() < 3.0);
-        assert!(highest(&world, 10.0, 7.2, 2.0).unwrap() < 0.0);
+        assert!(highest(&world, 0.0, 7.2, 1.0, 1.15).unwrap() < 3.0);
+        assert!(highest(&world, 10.0, 7.2, 2.0, 1.15).unwrap() < 0.0);
     }
 }
