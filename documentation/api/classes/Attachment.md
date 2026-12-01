@@ -8,7 +8,7 @@ description: "A point and a direction on the part it's parented to, for things t
 Instance.new("Attachment")
 ```
 
-A point and a direction on the part it's parented to, for things that need a spot on a part. `Position` and `Orientation` (and `CFrame`) are relative to the part, so it moves with it; `WorldCFrame`, `WorldPosition` and `WorldOrientation` are where it is in the world. `Axis` and `SecondaryAxis` are the ways its X and Y point on the part (`WorldAxis` and `WorldSecondaryAxis` in the world). Not drawn in the game; the editor shows it as a small gizmo.
+A point and a direction on the part it's parented to, for things that need a spot on a part. `Position` and `Orientation` (and `Transform`) are relative to the part, so it moves with it; `WorldTransform`, `WorldPosition` and `WorldOrientation` are where it is in the world. `Axis` and `SecondaryAxis` are the ways its X and Y point on the part (`WorldAxis` and `WorldSecondaryAxis` in the world). Not drawn in the game; the editor shows it as a small gizmo.
 
 It also has every member of [Instance](Instance.md).
 
@@ -30,21 +30,21 @@ Attachment.Orientation: Vector3
 
 How it's turned relative to its part, in degrees like a Part's Orientation.
 
-#### CFrame
+#### Transform
 
 ```luau
-Attachment.CFrame: CFrame
+Attachment.Transform: Transform
 ```
 
-Its Position and Orientation on its part as one CFrame. Setting it sets both.
+Its Position and Orientation on its part as one Transform. Setting it sets both.
 
-#### WorldCFrame
+#### WorldTransform
 
 ```luau
-Attachment.WorldCFrame: CFrame
+Attachment.WorldTransform: Transform
 ```
 
-Where it is in the world: its part's CFrame times its own. Setting it moves it on its part.
+Where it is in the world: its part's Transform times its own. Setting it moves it on its part.
 
 #### WorldPosition
 

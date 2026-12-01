@@ -76,7 +76,7 @@ The data-table row it is, as "table:key" (such as "weapons:sword"), for scripts 
 Tool.LagCompensated: boolean
 ```
 
-If true, the server's `world:Raycast` calls in handlers of a RemoteEvent inside this Tool are lag compensated for the Player who fired it, until the handler first waits (see RaycastParams.CompensateFor).
+If true, the server's `world:Raycast` calls in handlers of a NetworkEvent inside this Tool are lag compensated for the Player who fired it, until the handler first waits (see RaycastParams.CompensateFor).
 
 ### Events
 
@@ -140,15 +140,15 @@ Takes it out of its Inventory (and the hand) and puts its Handle on the ground i
 #### GetPivot
 
 ```luau
-Tool:GetPivot(): CFrame
+Tool:GetPivot(): Transform
 ```
 
-Where it turns and moves from: a part's own CFrame, or for a Model the centre of the box around its parts, unturned.
+Where it turns and moves from: a part's own Transform, or for a Model the centre of the box around its parts, unturned.
 
 #### PivotTo
 
 ```luau
-Tool:PivotTo(target: CFrame): ()
+Tool:PivotTo(target: Transform): ()
 ```
 
 Moves and turns it so its pivot is at `target`. A Model's parts all move together and keep their places relative to each other.

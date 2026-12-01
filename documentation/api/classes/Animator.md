@@ -1,5 +1,5 @@
 ---
-description: "Inside a Part, MeshPart, Model, ScreenGui or UI element: plays animation on its parent while the game runs: its state machine, if it has one, and the AnimationTracks loaded with LoadAnimation."
+description: "Inside a Part, MeshPart, Model, Screen or UI element: plays animation on its parent while the game runs: its state machine, if it has one, and the AnimationTracks loaded with LoadAnimation."
 ---
 
 # Animator
@@ -8,7 +8,7 @@ description: "Inside a Part, MeshPart, Model, ScreenGui or UI element: plays ani
 Instance.new("Animator")
 ```
 
-Inside a Part, MeshPart, Model, ScreenGui or UI element: plays animation on its parent while the game runs: its state machine, if it has one, and the AnimationTracks loaded with LoadAnimation.
+Inside a Part, MeshPart, Model, Screen or UI element: plays animation on its parent while the game runs: its state machine, if it has one, and the AnimationTracks loaded with LoadAnimation.
 
 It also has every member of [Instance](Instance.md).
 
@@ -132,7 +132,7 @@ Says where the character means to go, for its predicted path (motion matching): 
 local animator = script.Parent.Humanoid.Animator
 local root = script.Parent.HumanoidRootPart
 game:GetService("RunService").Update:Connect(function()
-	animator:SetTrajectory(root.AssemblyLinearVelocity, root.CFrame.LookVector)
+	animator:SetTrajectory(root.AssemblyLinearVelocity, root.Transform.LookVector)
 end)
 ```
 

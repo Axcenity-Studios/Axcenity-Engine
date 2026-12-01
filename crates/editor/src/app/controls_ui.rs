@@ -105,7 +105,7 @@ pub(super) fn controls_gui(world: &mut World, map: &InputMap) -> InstanceId {
     set(
         world,
         panel,
-        "BackgroundColor3",
+        "BackgroundColor",
         Value::Color3(Color3::new(0.11, 0.12, 0.15)),
     );
     let title = make(world, ClassName::TextLabel, "Title", Some(panel));
@@ -164,7 +164,7 @@ pub(super) fn controls_gui(world: &mut World, map: &InputMap) -> InstanceId {
         set(
             world,
             button,
-            "BackgroundColor3",
+            "BackgroundColor",
             Value::Color3(Color3::new(0.22, 0.25, 0.32)),
         );
         let inputs = map
@@ -207,7 +207,7 @@ impl EditorApp {
         let service = axcenity_project::script_service(&self.world, ClassName::LocalScript);
         if self.world.find_first_child(service, "Controls").is_some() {
             self.output.info(
-                "Inserted the Controls menu. The project already has a Controls LocalScript, \
+                "Inserted the Controls menu. The project already has a Controls ClientScript, \
                  so it was left as it is.",
             );
             return;
@@ -221,12 +221,12 @@ impl EditorApp {
             Ok(path) => {
                 self.add_script(&path, CONTROLS_SCRIPT.to_owned());
                 self.output.info(format!(
-                    "Inserted the Controls menu and its LocalScript, `{path}`. In the game, \
+                    "Inserted the Controls menu and its ClientScript, `{path}`. In the game, \
                      Menu (Escape, or Start on a controller) shows it."
                 ));
             }
             Err(err) => self.output.error(format!(
-                "Inserted the Controls menu, but could not make its LocalScript: {}",
+                "Inserted the Controls menu, but could not make its ClientScript: {}",
                 files::chain(&err)
             )),
         }

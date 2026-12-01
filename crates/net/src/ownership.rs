@@ -24,12 +24,18 @@ use axcenity_core::{ClassName, InstanceId, Value, Vector3, World};
 
 use crate::motion::{Motion, PartState, exact_motion};
 use crate::movement::{
-    IN_THE_AIR, PART_TOO_FAST, Strikes, THROUGH_WALL, TOO_FAST, highest, supported, through_wall,
+    IN_THE_AIR, PART_TOO_FAST, SEAT_REFUSED, Strikes, THROUGH_WALL, TOO_FAST, highest, supported,
+    through_wall,
 };
 use crate::replicate::{Op, Update};
 
 /// The first byte of an owned-parts packet on the unreliable channel.
 pub const OWNED_TAG: u8 = b'O';
+/// How far from a seat's box a character's root may be to sit in it, in
+/// units: a device sits its character when it touches the seat, and the
+/// server has the character up to an update behind.
+pub const SEAT_REACH: f64 = 6.0;
+
 /// A character never moves further than this in one update, in units.
 pub const TELEPORT_DISTANCE: f64 = 30.0;
 /// How much faster than its speed a character may seem to go, for
@@ -95,6 +101,35 @@ pub fn character_parts(world: &World, player: InstanceId) -> Vec<InstanceId> {
         .collect()
 }
 
+/// Whether `controller`, whose character is `character`, may sit in
+/// `seat`: it's empty (or theirs already), not `Disabled`, and the
+/// character's root is within [`SEAT_REACH`] of the seat's box, taken as
+/// the sphere around it, so a turned seat reaches as far.
+fn may_sit(world: &World, seat: InstanceId, character: InstanceId, controller: InstanceId) -> bool {
+    let Some(instance) = world.get(seat) else {
+        return false;
+    };
+    let occupant = instance.property("Occupant").and_then(Value::as_instance);
+    if occupant.is_some_and(|occupant| occupant != controller)
+        || instance.property("Disabled") == Some(&Value::Bool(true))
+    {
+        return false;
+    }
+    let (Some(position), Some(size)) = (
+        instance.property("Position").and_then(Value::as_vector3),
+        instance.property("Size").and_then(Value::as_vector3),
+    ) else {
+        return false;
+    };
+    let Some(root) = root_of(world, character)
+        .and_then(|root| world.get(root)?.property("Position")?.as_vector3())
+    else {
+        return false;
+    };
+    let half_diagonal = 0.5 * f64::from(size.x.hypot(size.y).hypot(size.z));
+    crate::motion::distance(position, root) <= half_diagonal + SEAT_REACH
+}
+
 pub fn character_of(world: &World, player: InstanceId) -> Option<InstanceId> {
     let character = world.get(player)?.property("Character")?.as_instance()?;
     world.contains(character).then_some(character)
@@ -116,7 +151,7 @@ pub(crate) fn root_of(world: &World, character: InstanceId) -> Option<InstanceId
         })
 }
 
-fn controller_of(world: &World, character: InstanceId) -> Option<InstanceId> {
+pub(crate) fn controller_of(world: &World, character: InstanceId) -> Option<InstanceId> {
     world
         .get(character)?
         .children()
@@ -208,6 +243,7 @@ impl CharacterCheck {
             characters,
         } = *from;
         let mut refused = None;
+        let mut seat_refused = false;
         // The first update has a full burst to spend, as if the character
         // had stood still before it.
         let dt = self.last.map_or(BURST, |last| (now - last).max(0.0));
@@ -225,7 +261,10 @@ impl CharacterCheck {
         {
             if self.seat != Some(owned.seat) {
                 self.seat = Some(owned.seat);
-                self.sit(world, controller, owned.seat);
+                if !self.sit(world, character, controller, owned.seat) {
+                    // No honest device claims a seat out of reach.
+                    seat_refused = true;
+                }
             }
             let check = Move {
                 assets,
@@ -276,6 +315,9 @@ impl CharacterCheck {
             }
         }
         self.assembly_at.retain(|id, _| assemblies.contains(id));
+        if seat_refused {
+            return self.strikes.strike_all(now).then_some(SEAT_REFUSED);
+        }
         let reason = refused?;
         self.strikes.strike(now).then_some(reason)
     }
@@ -415,23 +457,33 @@ impl CharacterCheck {
     }
 
     /// The character sits in `seat` on the device: so it does on the
-    /// server, where scripts see `Occupant`.
-    fn sit(&self, world: &mut World, controller: InstanceId, seat: Option<u64>) {
+    /// server, where scripts see `Occupant`, if the seat is in the
+    /// Workspace, empty, not `Disabled`, and within [`SEAT_REACH`] of
+    /// `character`'s root as the server has it (EA07-4: a VehicleSeat's
+    /// occupant gets its whole vehicle). False when the claim was refused.
+    fn sit(
+        &self,
+        world: &mut World,
+        character: InstanceId,
+        controller: InstanceId,
+        seat: Option<u64>,
+    ) -> bool {
         let seats: Vec<InstanceId> = world.all_below(world.workspace(), ClassName::is_seat);
-        let wanted = seat
-            .map(InstanceId::from_bits)
-            .filter(|id| seats.contains(id));
+        let wanted = seat.map(InstanceId::from_bits);
+        let allowed =
+            wanted.filter(|&id| seats.contains(&id) && may_sit(world, id, character, controller));
         for seat in seats {
             let occupant = world
                 .get(seat)
                 .and_then(|s| s.property("Occupant"))
                 .and_then(Value::as_instance);
-            if Some(seat) == wanted && occupant.is_none() {
+            if Some(seat) == allowed && occupant.is_none() {
                 let _ = world.set_property(seat, "Occupant", Value::Instance(Some(controller)));
-            } else if Some(seat) != wanted && occupant == Some(controller) {
+            } else if Some(seat) != allowed && occupant == Some(controller) {
                 let _ = world.set_property(seat, "Occupant", Value::Instance(None));
             }
         }
+        wanted == allowed
     }
 
     /// The correction for `player`'s device, when one is due: where the

@@ -274,9 +274,9 @@ fn colours_and_ui_positions_tween_and_strings_do_not() {
         r#"
         local TweenService = game:GetService("TweenService")
         local info = TweenInfo.new(1, Enum.EasingStyle.Linear)
-        world.Block.Color = Color3.new(0, 0, 0)
-        TweenService:Create(world.Block, info, {Color = Color3.new(1, 0.5, 0)}):Play()
-        TweenService:Create(world.Hud.Menu, info, {Position = UDim2.new(0.5, 100, 1, -20)}):Play()
+        world.Block.Color = Color.new(0, 0, 0)
+        TweenService:Create(world.Block, info, {Color = Color.new(1, 0.5, 0)}):Play()
+        TweenService:Create(world.Hud.Menu, info, {Position = Span2.new(0.5, 100, 1, -20)}):Play()
         print(pcall(function() TweenService:Create(world.Block, info, {Name = "x"}) end))
         print(pcall(function() TweenService:Create(world.Hud.Menu, info, {Image = "x"}) end))
         print(pcall(function() TweenService:Create(world.Hud.Menu, info, {Position = 3}) end))
@@ -291,11 +291,11 @@ fn colours_and_ui_positions_tween_and_strings_do_not() {
         "{printed:?}"
     );
     assert!(
-        printed[1].contains("Image is not a property of Frame"),
+        printed[1].contains("Image is not a property of Panel"),
         "{printed:?}"
     );
     assert!(
-        printed[2].contains("Frame.Position must be a UDim2, not a number"),
+        printed[2].contains("Panel.Position must be a Span2, not a number"),
         "{printed:?}"
     );
     assert!(
@@ -392,7 +392,7 @@ fn udim2_values_add_and_subtract() {
     start(
         &mut runtime,
         &mut world,
-        "print(UDim2.new(0.5, 10, 1, -4) - UDim2.fromScale(1, 0), UDim2.fromOffset(1, 2) + UDim2.fromScale(0, 1))",
+        "print(Span2.new(0.5, 10, 1, -4) - Span2.fromScale(1, 0), Span2.fromOffset(1, 2) + Span2.fromScale(0, 1))",
     );
     assert_eq!(output(&mut runtime), ["-0.5, 10, 1, -4\t0, 1, 1, 2"]);
 }

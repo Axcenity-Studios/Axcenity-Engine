@@ -32,7 +32,7 @@ Lua in a node runs in a Script's environment on the side running the dialogue, w
 - A **ProximityPrompt** with `Dialogue` set starts it when triggered, with no script: the speaker is the nearest Model above the prompt (else its part). Its `Triggered` still fires first.
 - `Advance()` goes on (or picks the highlighted choice), `Choose(n)` picks choice `n`, `Stop()` ends it with `""`, `Active` says whether one runs, and `GetLine()` is `{ Speaker, Text, Choices, Selected }` in the player's language, or nil.
 - Talking to a speaker whose Name is a Talk objective's Target counts as the dialogue starts, before its first node, so its conditions see the result.
-- One dialogue runs at a time, for the local player, on the side that runs Scripts (a replica's LocalScripts on a device following a server; it isn't sent between devices). Both sides share it.
+- One dialogue runs at a time, for the local player, on the side that runs Scripts (a replica's ClientScripts on a device following a server; it isn't sent between devices). Both sides share it.
 
 ## The player's keys and the box
 

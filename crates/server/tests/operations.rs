@@ -371,3 +371,32 @@ fn cheating_clients_are_held_back_and_kicked_while_players_play_on() {
     assert_eq!(summary["corrections"], 0, "{summary}");
     let _ = std::fs::remove_dir_all(&folder);
 }
+
+/// A modified client that claims a car across the map (`--cheat seat`,
+/// EA07-4): the server refuses the seat and flags it.
+#[test]
+fn a_client_claiming_a_far_seat_is_refused_and_flagged() {
+    let folder = scratch("seat-cheat");
+    let game = example("vehicle");
+    let server = server_with(&game, 0, &[], &[]);
+    let report = folder.join("seat.jsonl");
+    let running = bots(
+        &game,
+        server.port,
+        &report,
+        &[
+            "--cheat",
+            "seat",
+            "--count",
+            "1",
+            "--seconds",
+            "6",
+            "--user-id",
+            "9600",
+        ],
+    );
+    server.wait_for("claimed a seat it can't sit in", 30);
+    let (_, summary) = finish(running, &report);
+    assert_eq!(summary["joined"], 1, "{summary}");
+    let _ = std::fs::remove_dir_all(&folder);
+}
