@@ -17,6 +17,7 @@
 //! decisions and events. Writing events out happens on a thread of its
 //! own ([`ThreadSink`]).
 
+pub mod abuse;
 pub mod authority;
 pub mod context;
 pub mod enforcement;
@@ -27,6 +28,11 @@ pub mod policy;
 pub mod rules;
 pub mod telemetry;
 
+pub use abuse::{
+    ADDRESS_COOL_OFF, AddressGuard, CoolOff, CoolOffPolicy, JOIN_FULL, JOIN_MISMATCH,
+    JOIN_NOT_A_REQUEST, JOIN_PASSWORD, JOIN_SILENT, JOIN_TOO_BIG, MOST_ADDRESSES, PROTOCOL_RULES,
+    ProtocolRefusal,
+};
 pub use authority::{
     Arg, ArgSchema, CURRENCY_OVER_MAX, CURRENCY_TOO_FAST, CurrencyCheck, CurrencyLimits,
     EVENT_REFUSED, EVENT_TOO_FAST, EventSchema, HIT_REFUSED, HitClaim, ITEM_DUPLICATED,
@@ -49,7 +55,8 @@ pub use rules::{Claim, Failure, Rule, RuleInput, ShieldError, Verdict};
 pub use telemetry::{EventSink, ThreadSink};
 
 use authority::{
-    Allowances, Cooldowns, History, Ledger, MOST_ALLOWANCE_SECONDS, MOST_GAIN, MOST_TELEPORT_WAIT,
+    Allowances, Cooldowns, History, Kept, Ledger, MOST_ALLOWANCE_SECONDS, MOST_GAIN,
+    MOST_TELEPORT_WAIT,
 };
 use enforcement::Enforcement;
 use rules::Registry;
@@ -62,6 +69,10 @@ pub const ALLOW_MOVEMENT: &str = "shield.allow-movement";
 pub const EXPECT_TELEPORT: &str = "shield.expect-teleport";
 /// The rule a game's currency gain allowance is recorded under.
 pub const ALLOW_GAIN: &str = "shield.allow-gain";
+/// The rule a player's rejoin, with what carried over, is recorded under.
+pub const REJOIN_CARRIED: &str = "shield.rejoin";
+/// The most players who left a host keeps carry-over for.
+pub const MOST_DEPARTED: usize = 4096;
 
 const DAY_MS: u64 = 24 * 60 * 60 * 1000;
 
@@ -74,6 +85,22 @@ pub enum Decision {
         rule: RuleId,
         reason: String,
     },
+}
+
+/// What carried over to a player who rejoined ([`Shield::player_joined`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Carried {
+    /// Flags still within the window.
+    pub flags: usize,
+    /// Currencies whose balance and rate carried over.
+    pub balances: usize,
+}
+
+/// What a player who left takes with them, for when they rejoin.
+struct Departed {
+    left_at: f64,
+    flags: Vec<f64>,
+    balances: Vec<(String, Kept)>,
 }
 
 /// One host's security layer.
@@ -92,6 +119,9 @@ pub struct Shield {
     history: History,
     /// Players' balances and the items held (Phase 2c).
     ledger: Ledger,
+    /// Players who left, by the key they're known by (a proved UserId),
+    /// for when they rejoin (Phase 4).
+    departed: std::collections::BTreeMap<u64, Departed>,
     /// Actions from [`Shield::check`]s, until the host takes them.
     actions: Vec<Action>,
     sink: Option<ThreadSink>,
@@ -234,6 +264,108 @@ impl Shield {
         self.allowances.forget(connection);
         self.cooldowns.forget(connection);
         self.ledger.forget(connection);
+    }
+
+    /// The player on `connection` left at `at`. With `carry` (a key that
+    /// proves it's them, such as a proved UserId), their flags and
+    /// balances are kept for when they rejoin, so leaving doesn't start
+    /// their count again (Phase 4). Their exceptions go either way.
+    pub fn player_left(&mut self, at: Moment, connection: u32, carry: Option<u64>) {
+        let flags = self.enforcement.take(connection);
+        let balances = self.ledger.take(connection);
+        self.forget_player(connection);
+        let Some(key) = carry else {
+            return;
+        };
+        if !self.departed.contains_key(&key)
+            && self.departed.len() >= MOST_DEPARTED
+            && let Some(oldest) = self
+                .departed
+                .iter()
+                .min_by(|a, b| a.1.left_at.total_cmp(&b.1.left_at))
+                .map(|(&key, _)| key)
+        {
+            self.departed.remove(&oldest);
+        }
+        self.departed.insert(
+            key,
+            Departed {
+                left_at: at.game_seconds,
+                flags,
+                balances,
+            },
+        );
+    }
+
+    /// `player` joined at `at`. With the `carry` key they left with
+    /// before ([`Shield::player_left`]), what they left with is theirs
+    /// again: flags still within the window count, and their balances
+    /// carry on from where they were. A rejoin that carried anything is
+    /// kept as evidence, Info.
+    pub fn player_joined(&mut self, at: Moment, player: &PlayerRef, carry: Option<u64>) -> Carried {
+        let Some(departed) = carry.and_then(|key| self.departed.remove(&key)) else {
+            return Carried::default();
+        };
+        let carried = Carried {
+            flags: self.enforcement.restore(
+                &self.policy.enforcement,
+                player.connection,
+                departed.flags,
+                at.game_seconds,
+            ),
+            balances: departed.balances.len(),
+        };
+        self.ledger.restore(player.connection, departed.balances);
+        if carried != Carried::default() {
+            let note = Finding::new(
+                RuleId::new(REJOIN_CARRIED, 1),
+                Category::Shield,
+                Severity::Info,
+                Confidence::Certain,
+                &format!(
+                    "rejoined: {} flags and {} balances carried over",
+                    carried.flags, carried.balances
+                ),
+            )
+            .with(
+                "away_seconds",
+                EvidenceValue::Number(at.game_seconds - departed.left_at),
+            );
+            self.record(at, player, note, Outcome::Allowed);
+        }
+        carried
+    }
+
+    /// Players who left that carry-over is kept for.
+    pub fn departed(&self) -> usize {
+        self.departed.len()
+    }
+
+    /// Keeps a join request the host refused as evidence, with the
+    /// address it came from (Phase 4). Info: they never got in.
+    pub fn record_protocol_refusal(
+        &mut self,
+        at: Moment,
+        address: Option<std::net::IpAddr>,
+        refusal: &ProtocolRefusal,
+    ) {
+        let mut note = Finding::new(
+            RuleId::new(refusal.rule, 1),
+            refusal.category,
+            Severity::Info,
+            Confidence::Certain,
+            &refusal.for_host,
+        );
+        if let Some(address) = address {
+            note = note.with("address", EvidenceValue::Text(address.to_string()));
+        }
+        let nobody = PlayerRef {
+            connection: 0,
+            user_id: 0,
+            name: String::new(),
+            identity: Identity::Unverified,
+        };
+        self.record(at, &nobody, note, Outcome::Rejected);
     }
 
     /// Notes where `target` (the host's key for it) is at `game_seconds`,
@@ -548,6 +680,9 @@ fn check_seconds(seconds: f64, most: f64) -> Result<(), ShieldError> {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod abuse_tests;
 
 #[cfg(test)]
 mod authority_tests;

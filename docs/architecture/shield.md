@@ -43,9 +43,10 @@ An optional file at the project's root. Build Game packs it with the game (`proj
 - `profile`: `Basic`, `Standard` (the default), `Enhanced`, `Strict` or `Custom`. The developer's own fields always win over the profile's.
   - **Basic** never kicks for flags. Budgets still drop what's over them, because they keep the server safe.
   - **Standard**: MP3's budgets and 5 flags in 60 s kick.
-  - **Enhanced** and **Strict** keep owned parts out of walls (`movement.owned_part_walls`) and add `requirements` (secure connections; Strict also verified identities and server-moved characters). See "Hosting requirements" below. A host that loads such a policy says what it requires in its log.
+  - **Enhanced** and **Strict** keep owned parts out of walls (`movement.owned_part_walls`), cool off addresses refused too often (`network.cool_off`), and add `requirements` (secure connections; Strict also verified identities and server-moved characters). See "Hosting requirements" below. A host that loads such a policy says what it requires in its log.
   - **Custom** is Standard's numbers, marked as the developer's own.
 - `revision`: the developer's own number for this version of the policy. Every event records it.
+- `network.cool_off` (Phase 4): `refusals` (0 to 10,000; 0 never cools off), `window_seconds` and `seconds` (each more than 0, at most a day). Off in Basic, Standard and Custom; 10 refusals in 60 seconds turn an address away for 300 seconds in Enhanced and Strict. See "Network abuse" below.
 - `network.budgets.<kind>`: `bytes`, `remote`, `chat`, `console`, `stream` and `datagram`, each `{ per_second, burst }`. Both must be positive and finite, and `burst` must be at least `per_second`.
 - `movement` (Phase 2a), each optional:
   - `speed_tolerance`: how much faster than its speed a character may seem to go, for bunched packets. 1 to 4; Standard 1.15.
@@ -174,6 +175,42 @@ A host checks every player who joins against the policy's `requirements`, once i
   - A player key is made on first join and can be made again, so `verified_identity` proves a player is who they were last time on this host, not who they are. Steam proves the account.
   - Requirements apply to joins. A player already in when the policy changes stays.
 
+## Network abuse (Phase 4)
+
+- **Refused joins are evidence.** Every join request a host turns away is kept as an event, Info, outcome Rejected, with the `address` it came from. It never counts towards a kick: nobody got in.
+
+| Rule | Category | When |
+| --- | --- | --- |
+| `net.join.not-a-request` | Protocol | The first message wasn't a join request. |
+| `net.join.too-big` | Protocol | The name, password or request was over its bound. |
+| `net.join.mismatch` | Protocol | Another network protocol, other class defaults, another game or version. |
+| `net.join.password` | Identity | A wrong or missing password. |
+| `net.join.full` | Network | The game was full. |
+| `net.join.silent` | Protocol | The connection never said who it was (10 seconds). It's logged now too. |
+| `shield.join.unsecured`, `shield.join.unverified` | Network, Identity | Phase 3's requirements. |
+| `shield.address.cool-off` | Network | An address was turned away. |
+
+- **Cooling an address off.** Under `network.cool_off`, an address whose join requests were refused `refusals` times within `window_seconds` is turned away for `seconds`. Every refusal above counts except a full game, which an honest player can meet again and again.
+  - A connection from it is told "Too many join requests from your address were refused: try again in N minutes." and closed. It isn't counted again, so the cool-off doesn't grow.
+  - The host logs "Shield turned {address} away for {seconds} seconds: …" once, and keeps it as `shield.address.cool-off`.
+  - Players already in aren't touched.
+  - This computer's own addresses (loopback) are never cooled off, so bots and a host's tools always get in. `Network::spare_this_computer(false)` and, for `axcenity-server`, `AXCENITY_SHIELD_SPARE_THIS_COMPUTER=0` turn that off for tests.
+  - At most 16,384 addresses are tracked; past that the ones refused longest ago are forgotten.
+- **Rejoining doesn't start a count again** (every profile: it closes a loophole rather than tightening a limit, and a player with no flags sees no difference). A player a key or Steam proved (`Identity::Key` or `Steam`, a UserId other than 0) who leaves takes their flags, movement strikes and currency balances with them, by their UserId. When they join again:
+  - flags still within `flag_window_seconds` count, as if they'd stayed;
+  - strikes carry on;
+  - each balance carries on from where it was. Its first gain is free only up to the balance they left with (their save loading again), and the rate's allowance carries on from what was left of it.
+  - The host logs "{name} rejoined: N flags from their last connection still count (Shield)." and keeps `shield.rejoin`, Info.
+  - A kicked player starts again from 0, as before. Exceptions a game granted and event cooldowns don't carry over.
+  - Shield keeps this for the last 4,096 players who left, for as long as the host runs.
+  - Unproved players could claim anyone's UserId, so nothing carries to or from them.
+- **Fuzzing.** `net`'s `shield_fuzz_tests` send every kind of message a device sends, changed at random, through a hosted game with schemas, a ledger and server-moved characters. The host must not panic, must keep serving an honest player, and must keep its evidence within bounds. `decode_fuzz_tests` checks each decoder alone. A damaged `shield.json` is an error, never a panic (`abuse_tests`).
+- Limits:
+  - Secured servers: the token port limits each address already (30 tokens a minute, 5 wrong passwords). An address cooling off can still fetch tokens; its connection is then turned away.
+  - Many players behind one address (a school, a carrier's NAT) share its count. Ten refusals a minute is far more than honest players meet.
+  - Players on the relay share the relay's address space: each is counted by the address the relay gives them.
+  - An unproved player who rejoins with another UserId, or a player who makes a new key, starts again. Steam and Strict's `verified_identity` close most of that.
+
 ## Rules
 
 `Shield::register(Box<dyn Rule>)` adds a check for claims of one category. Names are lowercase dotted words of at most 64 characters (`game.dash`), each with a version of 1 or more. A name can be registered once. `Shield::check(at, player, claim)` runs every enabled rule of the claim's category, in the order they were registered:
@@ -196,4 +233,5 @@ A finding above `Info` counts against its player. Shield's own notes about rules
 - `cargo test -p axcenity-shield` also covers `event_tests` (schemas, cooldowns, typos) and `hit_tests` (history, rewind limit, range, settings).
 - `net`: `shield_ledger_tests` (Phase 2c: a forged gain is held to the rate and flagged while an honest player's coins pass; a balance past `max` is held to it; an allowed gain passes once; a copied item is removed and its holder flagged; an item handed on or remade isn't a copy; no ledger, no change). `cargo test -p axcenity-shield` covers `ledger_tests`.
 - Phase 3: `cargo test -p axcenity-shield` covers `hosting_tests` (who each profile lets join, the wording for both ends, the evidence, the requirements in words). `net`'s `tests` host for real over UDP: under Strict a secured server takes a key-proved player and moves characters, an unsecured one refuses an unproved player with why on both sides and keeps it, Enhanced takes a LAN player and warns, and an unsecured link is local only from a local address and never through the relay.
-- `crates/server/tests/shield.rs` runs the real server with a policy and with a damaged one, and kicks `axcenity-bots --cheat forge` (fires every NetworkEvent in SharedStorage with a million and its sword) from a game whose Scripts believe it, while two honest bots play on. Under a Strict `shield.json`, two bots join a secured server while a bot is refused by the same game hosted `--insecure`, with why in its report and the server's log. `tests/operations.rs` kicks `axcenity-bots --cheat teleport` as well as MP3b's cheats.
+- Phase 4: `cargo test -p axcenity-shield` covers `abuse_tests` (protocol evidence, cool-off policy and bounds, carry-over of flags and balances, damaged `shield.json`). `net`'s `tests::abuse` over real UDP: a junk join request is evidence with its address; Enhanced turns an address away after ten and tells a player why; Standard never does; a proved player who rejoins keeps their flags. `shield_fuzz_tests`: damaged messages through a hosted game, with and without server-moved characters.
+- `crates/server/tests/shield.rs` runs the real server with a policy and with a damaged one, and kicks `axcenity-bots --cheat forge` (fires every NetworkEvent in SharedStorage with a million and its sword) from a game whose Scripts believe it, while two honest bots play on. Under a Strict `shield.json`, two bots join a secured server while a bot is refused by the same game hosted `--insecure`, with why in its report and the server's log. `axcenity-bots --cheat rejoin` forges and leaves and joins again every 2 seconds, and is kicked anyway (without carry-over it never is). Under Enhanced, `--flood junk` cools 127.0.0.1 off while players already in play on. `tests/operations.rs` kicks `axcenity-bots --cheat teleport` as well as MP3b's cheats.

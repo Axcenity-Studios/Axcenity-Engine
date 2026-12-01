@@ -141,6 +141,8 @@ mod replication_tests;
 #[cfg(test)]
 mod secure_tests;
 #[cfg(test)]
+mod shield_fuzz_tests;
+#[cfg(test)]
 mod shield_hit_tests;
 #[cfg(test)]
 mod shield_ledger_tests;

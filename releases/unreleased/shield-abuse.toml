@@ -1,0 +1,6 @@
+category = "feature"
+subsystem = "networking"
+title = "Axcenity Shield: network abuse and rejoins"
+details = "Every join request a server turns away is now kept as Shield evidence with the address it came from. Under the Enhanced and Strict profiles, an address whose join requests are refused 10 times in a minute is turned away for 5 minutes, and told why; `shield.json`'s `network.cool_off` changes or turns that off. A player whose key or Steam account proves who they are no longer starts their flags again by leaving and rejoining: their flags, movement strikes and currency balances carry over. Basic, Standard and Custom turn no address away, as before."
+features = ["networking.multiplayer"]
+prs = [0]

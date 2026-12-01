@@ -155,6 +155,13 @@ pub struct Bot {
     joined_after: Option<f64>,
     /// Why the connection ended, once it has.
     ended: Option<String>,
+    /// Where it joined, to join again (`--cheat rejoin`).
+    address: String,
+    password: Option<String>,
+    /// Seconds from starting to its last join (`--cheat rejoin`).
+    last_join: f64,
+    /// Times it left and joined again on purpose (`--cheat rejoin`).
+    cheat_rejoins: u64,
     /// Errors from the game's LocalScripts on this bot.
     script_errors: u64,
     /// Time spent running this bot's frames since the last sample.
@@ -229,6 +236,10 @@ impl Bot {
             started: Instant::now(),
             joined_after: None,
             ended: None,
+            address: settings.address.clone(),
+            password: settings.password.clone(),
+            last_join: 0.0,
+            cheat_rejoins: 0,
             script_errors: 0,
             busy: Duration::ZERO,
             frames: 0,
@@ -292,7 +303,7 @@ impl Bot {
                 axcenity_net::Route::Relayed(_) => "relayed",
                 axcenity_net::Route::Steam => "steam",
             }),
-            rejoins: self.network.rejoins(),
+            rejoins: self.network.rejoins() + self.cheat_rejoins,
             rejoining: self.network.is_rejoining(),
             script_errors: self.script_errors,
             frame_ms,
@@ -324,6 +335,30 @@ impl Bot {
                     .find(|&id| world.get(id).is_some_and(|i| i.class().is_base_part()))
             })?;
         world.get(root)?.property("Position")?.as_vector3()
+    }
+}
+
+impl Bot {
+    /// `--cheat rejoin`: every [`Cheat::REJOIN_EVERY`] seconds, leaves and
+    /// joins again with the same key and UserId.
+    fn leave_and_join_again(&mut self) {
+        let time = self.started.elapsed().as_secs_f64();
+        if time - self.last_join < Cheat::REJOIN_EVERY {
+            return;
+        }
+        self.last_join = time;
+        let Sim { world, scripts, .. } = &mut self.sim;
+        self.network.disconnect(world, scripts);
+        match self
+            .network
+            .join(world, scripts, &self.address, self.password.clone())
+        {
+            Ok(()) => {
+                self.cheat_rejoins += 1;
+                log::info!("Bot{}: left and joined again", self.index + 1);
+            }
+            Err(error) => log::warn!("Bot{}: couldn't join again: {error}", self.index + 1),
+        }
     }
 }
 
@@ -418,7 +453,7 @@ impl HostIo for Bot {
     }
 
     fn net_send(&mut self) {
-        if self.cheat == Some(Cheat::Forge) && self.network.is_joined() {
+        if self.cheat.is_some_and(Cheat::forges) && self.network.is_joined() {
             let time = self.started.elapsed().as_secs_f64();
             let tick = (time / 0.25) as u64;
             if tick != ((time - self.seconds).max(0.0) / 0.25) as u64 {
@@ -453,6 +488,9 @@ impl HostIo for Bot {
             .record_move(&self.sim.world, &self.sim.scripts, &mut self.sim.characters);
         self.network
             .send(&mut self.sim.world, &mut self.sim.scripts);
+        if self.cheat == Some(Cheat::Rejoin) && self.network.is_joined() {
+            self.leave_and_join_again();
+        }
     }
 }
 
