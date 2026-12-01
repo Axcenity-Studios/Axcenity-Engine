@@ -12,7 +12,7 @@ description: |-
   Build worlds from parts, script them in Lua 5.4 or with blocks, press Play
   to test, and export standalone games for Windows, macOS and Linux.
 vendor: Axcenity Engine
-homepage: https://github.com/MrBearson321/Axcenity-Engine
+homepage: https://github.com/Axcenity-Studios/Axcenity-Engine
 license: Apache-2.0
 rpm:
   packager: Paul Janota and contributors
