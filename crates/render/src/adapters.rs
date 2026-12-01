@@ -108,6 +108,21 @@ pub fn opened_card_memory() -> Option<u64> {
     crate::video_memory::read((card >> 32) as u32, card as u32)
 }
 
+/// The smallest GPU the engine is checked against (cross-platform
+/// expansion AXP1-F): WebGPU's default limits, compute shaders, and none of
+/// the optional features a desktop GPU adds: no BC-compressed textures
+/// (cooked textures are decoded), no timestamps (no GPU timing) and no ray
+/// queries. A phone's GPU through Vulkan 1.1 or Metal has at least this.
+/// Tests open devices with it, so every fallback a smaller GPU takes runs.
+pub fn small_gpu() -> wgpu::DeviceDescriptor<'static> {
+    wgpu::DeviceDescriptor {
+        label: Some("small GPU"),
+        required_features: wgpu::Features::empty(),
+        required_limits: wgpu::Limits::default(),
+        ..Default::default()
+    }
+}
+
 /// The environment variable that overrides the hardware ray tracing
 /// setting: `1` opens devices with it, `0` without it.
 pub const RAY_TRACING_VARIABLE: &str = "AXCENITY_RAY_TRACING";
