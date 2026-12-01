@@ -39,7 +39,10 @@ const CACHE: Cache = Cache {
 
 /// The loading code this build has (see the module's notes).
 fn build() -> u64 {
-    u64::from_str_radix(env!("AXCENITY_ASSETS_SOURCE_HASH"), 16).unwrap_or(0)
+    let code = u64::from_str_radix(env!("AXCENITY_ASSETS_SOURCE_HASH"), 16).unwrap_or(0);
+    // A model cooked with its triangles ordered isn't read without, and
+    // the other way round (`vertex_order.rs`).
+    code ^ u64::from(!super::vertex_order::on())
 }
 
 fn path(project: &Path, relative: &str, pick: &str) -> std::path::PathBuf {

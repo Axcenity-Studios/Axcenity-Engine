@@ -489,7 +489,7 @@ pub enum BlockKind {
         body: Vec<Block>,
     },
     /// When a chat message arrives on this device
-    /// (`TextChatService.MessageReceived`, Phase 67).
+    /// (`ChatService.MessageReceived`, Phase 67).
     WhenChatMessageReceived {
         body: Vec<Block>,
     },
@@ -984,12 +984,12 @@ pub enum BlockKind {
         position: Expression,
     },
     /// Sends `text` to the chat as this device's player:
-    /// `TextChatService:SendMessage` (LocalScripts, Phase 67).
+    /// `ChatService:SendMessage` (LocalScripts, Phase 67).
     SendChatMessage {
         text: Expression,
     },
     /// Shows `text` in the chat as the game's:
-    /// `TextChatService:DisplaySystemMessage` (Phase 67).
+    /// `ChatService:DisplaySystemMessage` (Phase 67).
     ShowSystemMessage {
         text: Expression,
     },
@@ -1851,10 +1851,10 @@ pub const IS_A_CLASSES: [&str; 16] = [
     "MeshPart",
     "Model",
     "Folder",
-    "Frame",
-    "TextLabel",
-    "TextButton",
-    "ImageLabel",
+    "Panel",
+    "Label",
+    "Button",
+    "Image",
     "Sound",
     "Light",
     "ParticleEmitter",
