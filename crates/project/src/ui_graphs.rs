@@ -127,9 +127,7 @@ pub fn compile_graph_for(
     let Some(gui) = screen_gui_named(world, name) else {
         return Err(vec![GraphError {
             node: None,
-            message: format!(
-                "There's no Screen called \"{name}\" in the Workspace for this graph."
-            ),
+            message: format!("There's no Screen called \"{name}\" in the World for this graph."),
         }]);
     };
     compile_ui_graph(graph, &graph_objects(world, gui)).map(|compiled| compiled.source)
@@ -139,7 +137,7 @@ pub fn compile_graph_for(
 pub fn add_graph_script(world: &mut World, gui: InstanceId) -> InstanceId {
     let script = world
         .create(ClassName::LocalScript)
-        .expect("a LocalScript is not a service");
+        .expect("a ClientScript is not a service");
     world
         .set_name(script, UI_GRAPH_SCRIPT_NAME)
         .expect("just created");

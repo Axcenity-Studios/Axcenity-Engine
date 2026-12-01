@@ -719,7 +719,7 @@ fn script_read_lists_scripts_and_shows_numbered_lines() {
             .starts_with("scripts/pad.server.lua · "),
         "{part}"
     );
-    assert_eq!(lines.next(), Some("5| local pad = workspace.Pad"));
+    assert_eq!(lines.next(), Some("5| local pad = world.Pad"));
     assert_eq!(lines.next(), Some("6| local colors = {"));
     assert_eq!(lines.next(), None);
     // Its object names it too.
@@ -1832,7 +1832,7 @@ fn solid_op_unions_and_separates_parts_as_undo_steps() {
     let one = call(host, "solid_op", json!({"op": "union", "id": ids[0]})).unwrap_err();
     assert_eq!(one.code, Code::BadArgs, "{one}");
     let union = ok(host, "solid_op", json!({"op": "union", "ids": ids}));
-    assert!(union.contains("UnionOperation"), "{union}");
+    assert!(union.contains("UnionPart"), "{union}");
     assert!(union.contains("undo \"AI (test): "), "{union}");
     let made = union
         .split("→ ")
@@ -1845,8 +1845,8 @@ fn solid_op_unions_and_separates_parts_as_undo_steps() {
     let separated = ok(host, "solid_op", json!({"op": "separate", "id": made}));
     assert!(separated.starts_with("Separate"), "{separated}");
     ok(host, "history", json!({"action": "undo", "steps": 2}));
-    let parts = ok(host, "scene_inspect", json!({"class": "UnionOperation"}));
-    assert!(!parts.contains("UnionOperation \""), "{parts}");
+    let parts = ok(host, "scene_inspect", json!({"class": "UnionPart"}));
+    assert!(!parts.contains("UnionPart \""), "{parts}");
 }
 
 #[test]

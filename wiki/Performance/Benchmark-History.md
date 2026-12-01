@@ -284,6 +284,32 @@ The same dump rebuilt in Unreal Engine 5.9 (`benchmarks/cross-engine/homestead/u
 
 Unreal's GPU frame barely grows with the window (about 4.5 ms of it is fixed, against Axcenity's 3 and Unity's 1.6), and it uses 1.1 to 1.5 cores and 2.3 GB of video memory (Axcenity 2.2 to 2.9 cores and 2.9 GB; uncooked project copies had read 7.0 GB, so `run.py` now cooks them). Everything else: `benchmarks/cross-engine/homestead/results.md`, "Unreal Engine 5 beside the two".
 
+### Ray tracing against Unreal, and all three again (2026-12-01)
+
+Rasterized at 2560 × 1440 (`52f3fe0`), frames a second, Axcenity / Unity / Unreal at 100%:
+
+| View | Axcenity | Unity | Unreal |
+|---|---|---|---|
+| hero | 124.8 | 163.6 | 130.3 |
+| porch | 164 | 166 | 145 |
+| windmill | 183 | 178 | 120 |
+| tour | 142 | 152 | 131 |
+
+Axcenity is 12 to 14% slower than on 2026-11-29: the hero's GPU time is 1.00 ms more. Of that, the camera reflection probe is 0.4 ms (resting while still, #579: 0.45 → 0.08 ms, hero 125.3 → 131.0 FPS), RP1 grounding 0.20, RP6 aerial 0.17, and about 0.22 is not yet split.
+
+Ray traced against Unreal 5.9's own ray traced build, with the configs matched feature by feature. GPU ms, the mean of five still views:
+
+| | raster | shadows | shadows-ao | reflections | full | software GI |
+|---|---|---|---|---|---|---|
+| Axcenity | 6.90 | 7.49 | 9.10 | 9.09 | 9.62 | 9.50 |
+| Unreal | 7.26 | 13.35 | 16.49 | 17.69 | 18.00 | 9.17 |
+
+With anything traced, Axcenity is 1.6 to 2.1 times Unreal's frame rate. Its weak spots are frame pacing:
+- The ray traced tour's 1% low is 52 to 64, against 103 rasterized, from 50 to 120 ms frame-thread stalls in "Ray traced scene".
+- Software GI's still-view 1% lows are 56 to 64, from a 32-frame probe-order saw-tooth. Spreading single probes over the grid removed it but made every frame slower (porch 100.6 to 75.0 FPS); #607 was merged in that form; #668 takes runs of neighbours instead, A/B pending.
+
+Details: `benchmarks/cross-engine/homestead/results.md`, "Ray tracing against Unreal 5.9".
+
 ## Dedicated server cost by frame rate (PI-1, 2026-11-29)
 
 Container (4 vCPU Xeon, Linux), release `axcenity-server` at `perf/server-tick-rate` (main `6801413` for the main rows), `--insecure --no-port-map`, process CPU from `/proc/<pid>/stat` over 30 s (20 s for the idle small samples) after the server settled. One run each. Players are 16 `axcenity-bots` on the same machine (their CPU not counted).

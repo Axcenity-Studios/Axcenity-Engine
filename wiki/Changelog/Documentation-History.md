@@ -12,6 +12,27 @@ Every change to this wiki, newest first: one line each. Keep the five newest als
 
 | Date | Pages | Change | By |
 |---|---|---|---|
+| 2026-12-01 | ADR-0055 | Axcenity's own API names landed (#569–#611), with Update Scripts for old-name projects (#624) and the samples, templates, Blocks, Learn pages and guides moved to them | Claude |
+| 2026-12-01 | Development/Testing-Strategy | QA-029 fixed and off the known-failures list: the relay retries when its TCP port is taken; net tests answer LAN searches on OS-picked ports (R22.6) | Claude |
+| 2026-12-01 | Engine-Systems/Navigation-and-AI | NavigationAgents sense every Player's character; `PlayerSensed(sense, player)` and `PlayerLost(sense, player)` name the Player, and Chase Player chases the nearest sensed one (EA05-02) | Claude |
+| 2026-12-01 | (repo root) | CONTRIBUTING, Code of Conduct, a real SECURITY.md, issue forms and a PR template (R22.12, EA09-02); `check-wiki.py` fails when CONTRIBUTING names a command CLAUDE.md doesn't | Claude |
+| 2026-12-01 | Architecture/System-Dependencies | `scripts/check-crates.py` checks every forbidden edge transitively and `crates.md` against the manifests (EA01-6); rows added for `platform`, `samples`, `steam` and stale rows fixed | Claude |
+| 2026-12-01 | Development/Testing-Strategy | Platform checks add format and workspace-hack steps; the player's forbidden crates in one file shared with `ci.yml` (EA08-5) | Claude |
+| 2026-12-01 | Architecture/System-Dependencies | `render` no longer reaches `core`: frame timing is the std-only `bench` crate, re-exported as `axcenity_core::bench` (EA01-5) | Claude |
+| 2026-12-01 | Architecture/System-Dependencies | `render` no longer reaches `core`: frame timing is the std-only `bench` crate, re-exported as `axcenity_core::bench` (EA01-5) | Claude |
+| 2026-12-01 | Reference/File-Formats | `releases/formats.toml` tracks 23 formats, each pinned by a test beside its constant (EA01-9) | Claude |
+| 2026-12-01 | Engine-Systems/Networking | `axcenity-server --log-format json`: one JSON object a line with time, level, source and join/leave/kick/flag/refusal events by player (EA07-12) | Claude |
+| 2026-12-01 | Engine-Systems/Networking | `axcenity-server --health` answers `GET /health` with players, frame p99, tick rate and uptime (EA07-12) | Claude |
+| 2026-12-01 | Engine-Systems/Networking | The dedicated server stops cleanly on SIGTERM, Ctrl+C or `quit`: players are told "The server is shutting down.", their data is saved and the port mapping removed; console `status` and `players` (EA07-12) | Claude |
+| 2026-12-01 | Engine-Systems/Frame-Schedule | The dedicated server steps NPCs, Humanoids and agents (EA05-01, R23.1) | Claude |
+| 2026-12-01 | Development/Testing-Strategy | Platform checks add format and workspace-hack steps; the player's forbidden crates in one file shared with `ci.yml` (EA08-5) | Claude |
+| 2026-12-01 | Development/Testing-Strategy | Known test failures listed in the repo (`docs/development/known-test-failures.md`), load-only ones retried by nextest (EA08-4) | Claude |
+| 2026-12-01 | Development/Testing-Strategy | `AXCENITY_REQUIRE_GPU=1` (set by the platform checks) makes GPU tests fail instead of skipping without an adapter (EA08-3) | Claude |
+| 2026-12-01 | Development/Debugging | Crash reports with backtraces for the editor, server and player; a lost GPU device is logged (EA08-7) | Claude |
+| 2026-12-01 | Engine-Systems/Networking | Protocol 18: RemoteFunction questions capped at 32 a player (flagged past it), `InvokeClient` gives up after `InvokeTimeout` or when the player leaves (EA07-5) | Claude |
+| 2026-12-01 | Engine-Systems/Networking | Randomized-input tests for every `net` decoder (R21.20, EA08-10) | Claude |
+| 2026-12-01 | Reference/File-Formats | World files: references say which of several same-named siblings they mean (`["Part", 2]`), world format 3 (R21.11) | Claude |
+| 2026-12-01 | Engine-Systems/Networking, Reference/File-Formats | Players prove their UserId with a key per install, pinned by each server on first sight; only verified players run console commands (R21.3) | Claude |
 | 2026-12-01 | ADR-0056, ADR-Index, Architecture/Platform-Support, Architecture/System-Dependencies, Architecture/Execution-Lifecycle | The player is a library each platform hosts (ADR-0056); suspend and resume, headset views and the small-GPU profile; the `platform` crate's edges; Milestone 20 superseded (AXP1-D to G) | Claude |
 | 2026-12-01 | Architecture/Execution-Lifecycle, Engine-Systems/Frame-Schedule, ADR-0052 | The player is a library, `run(Launch)`, with a thin desktop `main.rs`; a game from a folder, a file or bytes (AXP1-C) | Claude |
 | 2026-12-01 | Architecture/Platform-Support, Architecture/System-Inventory | The `platform` crate: data, cache and temp folders per OS, or as an Android or iOS host sets them (AXP1-B) | Claude |

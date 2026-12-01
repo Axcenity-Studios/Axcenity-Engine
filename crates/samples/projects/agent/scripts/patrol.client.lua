@@ -1,11 +1,11 @@
--- A LocalScript. The Guard's NavigationAgent has its Destination set in
+-- A ClientScript. The Guard's NavigationAgent has its Destination set in
 -- Properties, on the yellow Goal behind the wall, so Play walks it round
 -- the wall's end. P sends it somewhere else from Lua; hold V to push it
 -- straight at a Velocity, with no path. go.client.blocks.json does the
 -- same from blocks with 1 to 4.
 
-local UserInputService = game:GetService("UserInputService")
-local agent = workspace.Guard.NavigationAgent
+local InputService = game:GetService("InputService")
+local agent = world.Guard.NavigationAgent
 
 -- Status says how it's getting on: Moving, Reached, Unreachable, Blocked
 -- or Idle.
@@ -15,7 +15,7 @@ agent.Changed:Connect(function(property)
     end
 end)
 
-UserInputService.InputBegan:Connect(function(input)
+InputService.InputBegan:Connect(function(input)
     if input.KeyCode == Enum.KeyCode.P then
         agent.Destination = Vector3.new(16, 0, -16)
     elseif input.KeyCode == Enum.KeyCode.V then
@@ -23,7 +23,7 @@ UserInputService.InputBegan:Connect(function(input)
     end
 end)
 
-UserInputService.InputEnded:Connect(function(input)
+InputService.InputEnded:Connect(function(input)
     if input.KeyCode == Enum.KeyCode.V then
         agent.Velocity = Vector3.new(0, 0, 0)
     end

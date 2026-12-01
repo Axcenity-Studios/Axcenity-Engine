@@ -5,7 +5,7 @@
 local GuiService = game:GetService("GuiService")
 local SaveService = game:GetService("SaveService")
 local TweenService = game:GetService("TweenService")
-local panel = workspace.Settings.Panel
+local panel = world.Settings.Panel
 
 local SIZES = { 1, 1.25, 1.5, 2 }
 

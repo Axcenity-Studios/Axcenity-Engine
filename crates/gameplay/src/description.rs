@@ -169,7 +169,7 @@ pub fn description_of(
     let held = world
         .get(instance)
         .filter(|held| held.class() == ClassName::HumanoidDescription)
-        .ok_or("that isn't a HumanoidDescription")?;
+        .ok_or("that isn't an AvatarLook")?;
     let text = |name| {
         held.property(name)
             .and_then(Value::as_str)
@@ -469,7 +469,7 @@ pub fn apply_description(
             let name = if holder == character {
                 APPLIED_DESCRIPTION
             } else {
-                "HumanoidDescription"
+                "AvatarLook"
             };
             let _ = world.set_name(kept, name);
             let _ = world.set_parent(kept, Some(holder));
@@ -795,9 +795,7 @@ impl DescriptionSync {
                 });
             if let Err(why) = result {
                 let name = world.full_name(description).unwrap_or_default();
-                errors.push(format!(
-                    "The HumanoidDescription `{name}` wasn't applied: {why}."
-                ));
+                errors.push(format!("The AvatarLook `{name}` wasn't applied: {why}."));
             }
             // Noted either way, so a description that can't be applied is
             // said once, not every frame. Applying wrote `Data` in its

@@ -93,6 +93,10 @@ pub struct AudioUpdate {
     /// Sounds that played to their end this frame (not looped, not
     /// stopped). Hosts set their `Playing` to false and fire `Ended`.
     pub ended: Vec<InstanceId>,
+    /// Said once a session, not an error: there's no audio output (a
+    /// remote desktop, a virtual machine, no sound device), so the game
+    /// plays without sound (engineering audit EA08-18).
+    pub warnings: Vec<String>,
 }
 
 /// Where the listener is and which way it faces, in units.
@@ -142,6 +146,9 @@ pub struct GameAudio {
     /// The walls between each spatial Sound and the listener, as the host
     /// last found them ([`set_walls`](Self::set_walls)).
     walls: HashMap<InstanceId, u32>,
+    /// Tests: opens the output in place of the device.
+    #[cfg(test)]
+    open: Option<fn() -> Result<AudioEngine, AudioError>>,
 }
 
 /// How loud the mix has been since the levels were last taken: peak
@@ -172,11 +179,17 @@ impl GameAudio {
             )
         }) || sounds(world).any(|(_, sound)| SoundProperties::of(sound).playing);
         if self.engine.is_none() && wants_sound && !self.failed {
-            match AudioEngine::new() {
+            #[cfg(test)]
+            let opened = self.open.map_or_else(AudioEngine::new, |open| open());
+            #[cfg(not(test))]
+            let opened = AudioEngine::new();
+            match opened {
                 Ok(engine) => self.engine = Some(engine),
                 Err(err) => {
                     self.failed = true;
-                    update.errors.push(err);
+                    update
+                        .warnings
+                        .push(format!("{err}. The game plays without sound."));
                 }
             }
         }
@@ -1435,6 +1448,31 @@ mod tests {
             [9.0, 9.0, 9.0]
         );
         assert_eq!(source_position(&world, sound), Vector3::new(9.0, 9.0, 9.0));
+    }
+
+    #[test]
+    fn without_an_audio_output_the_game_plays_silent_with_one_warning() {
+        let mut world = World::new();
+        let sound = world.create(ClassName::Sound).unwrap();
+        world.set_parent(sound, Some(world.workspace())).unwrap();
+        world
+            .set_property(sound, "Playing", Value::Bool(true))
+            .unwrap();
+        let mut audio = GameAudio {
+            open: Some(|| Err(AudioError::Output("no output device available".to_owned()))),
+            ..GameAudio::default()
+        };
+        let first = audio.update(Vec::new(), &world, &Assets::default(), Listener::default());
+        assert!(first.errors.is_empty(), "{:?}", first.errors);
+        assert_eq!(
+            first.warnings,
+            [
+                "could not start audio output: no output device available. The game plays without sound."
+            ]
+        );
+        let later = audio.update(Vec::new(), &world, &Assets::default(), Listener::default());
+        assert!(later.errors.is_empty() && later.warnings.is_empty());
+        assert!(audio.engine.is_none());
     }
 
     #[test]

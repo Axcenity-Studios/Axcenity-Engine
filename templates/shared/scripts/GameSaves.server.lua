@@ -1,20 +1,20 @@
 -- Save and Load in the pause menu ask this Script, on the server, through
--- the RemoteFunction ReplicatedStorage.SaveGame that it makes. A slot keeps
+-- the NetworkFunction SharedStorage.SaveGame that it makes. A slot keeps
 -- the Workspace as it is, the player data (SaveService:SetPlayerData) and
 -- the rebound keys. Slots are kept in your data for this game, never in the
 -- project folder.
 --
--- Other Scripts can listen to ReplicatedStorage.GameLoaded (a
--- BindableEvent) to put things back after a load, such as a HUD's numbers.
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
+-- Other Scripts can listen to SharedStorage.GameLoaded (a
+-- ScriptEvent) to put things back after a load, such as a HUD's numbers.
+local SharedStorage = game:GetService("SharedStorage")
 local SaveService = game:GetService("SaveService")
-local settings = require(ReplicatedStorage:WaitForChild("MenuSettings"))
+local settings = require(SharedStorage:WaitForChild("MenuSettings"))
 
-local loaded = Instance.new("BindableEvent")
+local loaded = Instance.new("ScriptEvent")
 loaded.Name = "GameLoaded"
-loaded.Parent = ReplicatedStorage
+loaded.Parent = SharedStorage
 
-local saveGame = Instance.new("RemoteFunction")
+local saveGame = Instance.new("NetworkFunction")
 saveGame.Name = "SaveGame"
 saveGame.OnServerInvoke = function(_player, action)
 	local slot = settings.Slot
@@ -31,4 +31,4 @@ saveGame.OnServerInvoke = function(_player, action)
 	end
 	return "Unknown action " .. tostring(action)
 end
-saveGame.Parent = ReplicatedStorage
+saveGame.Parent = SharedStorage

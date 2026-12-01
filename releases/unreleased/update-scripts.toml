@@ -1,0 +1,5 @@
+category = "feature"
+subsystem = "scripting"
+title = "Update Scripts changes old API names in a project's scripts to the names now"
+details = "Edit > Update Scripts… finds the old names in every Lua and block script, such as `workspace`, `CFrame.new`, `Instance.new(\"Frame\")`, `GetService(\"UserInputService\")` and `character.Humanoid`. It lists each script's renames and changes them all as one undo step. It changes a name only where the code shows what the name means, and it keeps a name the script uses for its own variable. The old names still work, so updating is optional."
+features = ["scripting.scripts", "scripting.blocks"]

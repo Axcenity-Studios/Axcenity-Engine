@@ -1,4 +1,4 @@
-ScreenGui {
+Screen {
     --panel: #18243a;
     --accent: #3b82f6;
     --text: #f4f7fb;
@@ -19,14 +19,14 @@ ScreenGui {
     font-size: 26px;
 }
 
-TextButton {
+Button {
     background-color: var(--accent);
     color: #ffffff;
     border-radius: 8px;
     font-size: 18px;
 }
 
-TextButton:hover {
+Button:hover {
     background-color: #60a5fa;
 }
 

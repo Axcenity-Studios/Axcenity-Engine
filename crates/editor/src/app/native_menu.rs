@@ -305,7 +305,12 @@ impl EditorApp {
             .command("Quick Open…", Command::QuickOpen, when(project))
             .keys(shortcuts::Action::QuickOpen)
             .command("Find in Scripts…", Command::FindInScripts, when(project))
-            .keys(shortcuts::Action::FindInScripts);
+            .keys(shortcuts::Action::FindInScripts)
+            .command(
+                "Update Scripts…",
+                Command::UpdateScripts,
+                when(project && !busy),
+            );
 
         let mut view = Items::default();
         view.heading("Panels");

@@ -159,7 +159,7 @@ fn doorway_world(folder: &std::path::Path, fidelity: &str) -> (World, InstanceId
     make(
         &mut world,
         ClassName::Humanoid,
-        "Humanoid",
+        "Avatar",
         walker,
         Vec::new(),
     );
@@ -173,7 +173,7 @@ fn walk_through(fidelity: &str) -> Vector3 {
     let folder = example_copy(&format!("walk-{fidelity}"));
     let (world, body) = doorway_world(&folder, fidelity);
     let mut game = Game::new(world, Assets::new(&folder));
-    game.run("workspace.Walker.Humanoid:Move(Vector3.new(0, 0, -1))");
+    game.run("workspace.Walker.Avatar:Move(Vector3.new(0, 0, -1))");
     game.frames(150);
     let at = vector(&game.world, body, "Position");
     let _ = fs::remove_dir_all(&folder);

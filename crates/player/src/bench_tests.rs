@@ -920,7 +920,8 @@ fn shoot_project() {
     }
     // `AXCENITY_SHOT_RAY_TRACED`: `full` is every ray traced effect at High;
     // otherwise a list of the effects to turn on at High (`shadows`, `ao`,
-    // `gi`), with the rest of the editor's one-click ray traced look.
+    // `gi`, `reflections`), with the rest of the editor's one-click ray
+    // traced look. (Before 2026-12-01 `full` left reflections out.)
     if let Ok(effects) = std::env::var("AXCENITY_SHOT_RAY_TRACED") {
         let on = |name: &str| effects == "full" || effects.split(',').any(|e| e.trim() == name);
         settings = settings.ray_traced();
@@ -930,6 +931,8 @@ fn shoot_project() {
             on("ao").then_some(axcenity_render::RayTracedAmbientOcclusion::High);
         settings.ray_traced_global_illumination =
             on("gi").then_some(axcenity_render::RayTracedGlobalIllumination::High);
+        settings.ray_traced_reflections =
+            on("reflections").then_some(axcenity_render::RayTracedReflections::High);
     }
     // The player's own graphics.json can reach farther than the preset (the
     // world's Lighting.ShadowDistance is capped by it), so shots can match.
@@ -1016,9 +1019,16 @@ fn shoot_project() {
             first.elapsed().as_secs_f64()
         );
         let (mut built, mut drawn, mut gpu) = (Vec::new(), Vec::new(), Vec::new());
-        for i in 0..60 {
+        // `AXCENITY_SHOT_FRAMES`: the frames drawn after those first 24 (60
+        // by default; more lets ray traced GI settle). A moving camera ends
+        // its move at the 60th and stays there.
+        let frames = std::env::var("AXCENITY_SHOT_FRAMES")
+            .ok()
+            .and_then(|frames| frames.parse().ok())
+            .unwrap_or(60);
+        for i in 0..frames {
             let start = Instant::now();
-            let list = build(&mut cache, moved(i));
+            let list = build(&mut cache, moved(i.min(59)));
             built.push(start.elapsed());
             let start = Instant::now();
             renderer.render(&list).unwrap();

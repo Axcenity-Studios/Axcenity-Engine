@@ -52,7 +52,7 @@
 <dl class="guide-terms">
   <dt>The workspace</dt><dd>Opened from the start screen's <strong>Character Studio</strong> button, with no project open. It's for making and dressing characters and saving them to your own library.</dd>
   <dt>From your game</dt><dd>Right-click a character in the Explorer and choose <strong>Edit in Character Studio</strong>. The same workspace opens on that character; <strong>Done</strong> puts the changes back into your world.</dd>
-  <dt>The face tab</dt><dd>Inside the Game Editor, <strong>View ▸ Character Studio</strong> opens a tab for the selected character's <em>face rig</em>: expressions and lip sync. It's covered at the end.</dd>
+  <dt>The face tab</dt><dd>Inside the Game Editor, <strong>View ▸ Animation &amp; UI ▸ Character Studio</strong> opens a tab for the selected character's <em>face rig</em>: expressions and lip sync. It's covered at the end.</dd>
 </dl>
 
 <h2 id="the-workspace-at-a-glance">The workspace at a glance<a class="doc-anchor" href="#the-workspace-at-a-glance" aria-label="Link to this section">#</a></h2>
@@ -70,10 +70,22 @@
 </ul>
 
 <h2 id="step-1-start-a-character">Step 1: start a character<a class="doc-anchor" href="#step-1-start-a-character" aria-label="Link to this section">#</a></h2>
+
+<figure class="doc-figure guide-wide guide-video">
+  <video controls muted playsinline preload="none" poster="videos/character-studio/start.webp" width="1600" height="900" aria-label="The start screen&#x27;s Character Studio, New Character, then the Body and Face categories."><source src="videos/character-studio/start.mp4" type="video/mp4"></video>
+  <figcaption class="doc-caption"><span class="doc-caption-label">Video</span> Starting a new character and opening Body and Face.</figcaption>
+</figure>
+
 <ol class="guide-steps">
-  <li>On the start screen, choose <strong>Character Studio</strong> (after Projects). The first time it copies the character library, so give it a moment.</li>
-  <li>Pick <strong>New Character</strong> for the default person, or a card under <strong>Start from a preset</strong> (Male, Female and others) and <strong>Start from this</strong>.</li>
-  <li>Type a name in the toolbar. The window's title follows it.</li>
+  <li>On the start screen, choose <strong>Character Studio</strong> (after Projects). The first time it copies the character library, so give it a moment.
+    <figure class="doc-figure guide-step"><a href="images/character-studio/steps/start.webp"><img src="images/character-studio/steps/start.webp" alt="Character Studio circled in the start screen&#x27;s sidebar." width="880" height="495" loading="lazy"></a></figure>
+  </li>
+  <li>Pick <strong>New Character</strong> for the default person, or a card under <strong>Start from a preset</strong> (Male, Female and others) and <strong>Start from this</strong>.
+    <figure class="doc-figure guide-step"><a href="images/character-studio/steps/new.webp"><img src="images/character-studio/steps/new.webp" alt="New Character and a preset&#x27;s Start from this, circled and numbered." width="1443" height="812" loading="lazy"></a></figure>
+  </li>
+  <li>Type a name in the toolbar. The window's title follows it.
+    <figure class="doc-figure guide-step"><a href="images/character-studio/steps/name.webp"><img src="images/character-studio/steps/name.webp" alt="The character&#x27;s name in the toolbar, circled." width="880" height="495" loading="lazy"></a></figure>
+  </li>
 </ol>
 
 <h2 id="step-2-pick-a-level-of-detail">Step 2: pick a level of detail<a class="doc-anchor" href="#step-2-pick-a-level-of-detail" aria-label="Link to this section">#</a></h2>
@@ -92,8 +104,12 @@
 
 <h2 id="step-3-shape-the-body-and-face">Step 3: shape the body and face<a class="doc-anchor" href="#step-3-shape-the-body-and-face" aria-label="Link to this section">#</a></h2>
 <ol class="guide-steps">
-  <li>Open <strong>Body</strong>. Pick a starting build under <strong>Start from</strong> (Average, Slim, Athletic, Muscular, Heavyset, Elderly), choose the <strong>Body type</strong>, then drag the sliders. Each drag is one undo step (<kbd>Ctrl</kbd>+<kbd>Z</kbd>).</li>
-  <li>Open <strong>Face</strong> and pick a feature: Eyes, Nose, Mouth, Jaw, Brows and so on.</li>
+  <li>Open <strong>Body</strong>. Pick a starting build under <strong>Start from</strong> (Average, Slim, Athletic, Muscular, Heavyset, Elderly), choose the <strong>Body type</strong>, then drag the sliders. Each drag is one undo step (<kbd>Ctrl</kbd>+<kbd>Z</kbd>).
+    <figure class="doc-figure guide-step"><a href="images/character-studio/steps/body.webp"><img src="images/character-studio/steps/body.webp" alt="The Body category, the Average build and Body type, circled and numbered." width="1500" height="844" loading="lazy"></a></figure>
+  </li>
+  <li>Open <strong>Face</strong> and pick a feature: Eyes, Nose, Mouth, Jaw, Brows and so on.
+    <figure class="doc-figure guide-step"><a href="images/character-studio/steps/face.webp"><img src="images/character-studio/steps/face.webp" alt="The Face category and its Nose feature, circled and numbered." width="1435" height="807" loading="lazy"></a></figure>
+  </li>
   <li>Or work on the character itself: with <strong>Edit on character</strong> on, move the mouse over the face. The feature under it lights up and is named at the bottom. Click to pick it: its sliders open and small <strong>handles</strong> appear on the skin.</li>
   <li>Drag a handle to change the feature. The drag means what the view shows: in Side view the nose handle pulls the nose out, in Front view it widens it. Hover a handle to see which way does what. Hold <kbd>Shift</kbd> for fine moves, <kbd>Ctrl</kbd> for big ones, <kbd>Esc</kbd> to cancel a drag.</li>
 </ol>
@@ -129,17 +145,33 @@
 
 <h2 id="step-7-save-and-use-it-in-a-game">Step 7: save and use it in a game<a class="doc-anchor" href="#step-7-save-and-use-it-in-a-game" aria-label="Link to this section">#</a></h2>
 <ol class="guide-steps">
-  <li><strong>Save</strong> (<kbd>Ctrl</kbd>+<kbd>S</kbd>) writes the character to your Character Studio library. It never overwrites another character: a clash becomes "Name 2".</li>
+  <li><strong>Save</strong> (<kbd>Ctrl</kbd>+<kbd>S</kbd>) writes the character to your Character Studio library. It never overwrites another character: a clash becomes "Name 2".
+    <figure class="doc-figure guide-step"><a href="images/character-studio/steps/save.webp"><img src="images/character-studio/steps/save.webp" alt="The toolbar&#x27;s Save button circled." width="880" height="495" loading="lazy"></a></figure>
+  </li>
   <li>Back on the start screen (<strong>Home</strong>), your characters have cards with <strong>Edit</strong> and <strong>Delete…</strong>.</li>
-  <li>To use several in a game, make a <strong>Pack</strong> (<strong>New Pack…</strong>, tick the characters), then <strong>Add to Project…</strong> and pick your game's folder. The characters and everything they wear are copied into the project.</li>
+  <li>To use several in a game, make a <strong>Pack</strong> (<strong>New Pack…</strong>, tick the characters), then <strong>Add to Project…</strong> and pick your game's folder. The characters and everything they wear are copied into the project.
+    <figure class="doc-figure guide-step"><a href="images/character-studio/steps/packs.webp"><img src="images/character-studio/steps/packs.webp" alt="New Pack… and Import Pack… on the start page, circled and numbered." width="880" height="494" loading="lazy"></a></figure>
+  </li>
   <li><strong>Export…</strong> writes a pack to a single file you can send to a teammate, who uses <strong>Import Pack…</strong>.</li>
 </ol>
 
 <h2 id="editing-a-character-thats-already-in-your-game">Editing a character that's already in your game<a class="doc-anchor" href="#editing-a-character-thats-already-in-your-game" aria-label="Link to this section">#</a></h2>
+
+<figure class="doc-figure guide-wide guide-video">
+  <video controls muted playsinline preload="none" poster="videos/character-studio/in-game.webp" width="1600" height="900" aria-label="The World tab&#x27;s Character menu inserting the default character, then right-clicking it and choosing Edit in Character Studio, which opens with Done and Cancel."><source src="videos/character-studio/in-game.mp4" type="video/mp4"></video>
+  <figcaption class="doc-caption"><span class="doc-caption-label">Video</span> From the game to Character Studio and back.</figcaption>
+</figure>
+
 <ol class="guide-steps">
-  <li>In the Game Editor, <strong>Insert ▸ Character</strong> places the default person, dressed.</li>
-  <li>Right-click it (or its body, or one of its parts) in the Explorer and choose <strong>Edit in Character Studio</strong>.</li>
-  <li>Change anything. <strong>Done</strong> puts it back into the world as one undo step; <strong>Cancel</strong> leaves the character as it was.</li>
+  <li>In the Game Editor, the <strong>World</strong> tab's <strong>Character ▾</strong> menu ▸ <strong>Character</strong> places the default person, dressed.
+    <figure class="doc-figure guide-step"><a href="images/character-studio/steps/insert.webp"><img src="images/character-studio/steps/insert.webp" alt="The World tab, its Character menu and the Character item, circled and numbered." width="880" height="495" loading="lazy"></a></figure>
+  </li>
+  <li>Right-click it (or its body, or one of its parts) in the Explorer and choose <strong>Edit in Character Studio</strong>.
+    <figure class="doc-figure guide-step"><a href="images/character-studio/steps/edit.webp"><img src="images/character-studio/steps/edit.webp" alt="The character&#x27;s right-click menu with Edit in Character Studio circled." width="880" height="495" loading="lazy"></a></figure>
+  </li>
+  <li>Change anything. <strong>Done</strong> puts it back into the world as one undo step; <strong>Cancel</strong> leaves the character as it was.
+    <figure class="doc-figure guide-step"><a href="images/character-studio/steps/done.webp"><img src="images/character-studio/steps/done.webp" alt="Done and Cancel in the toolbar, circled and numbered." width="1600" height="900" loading="lazy"></a></figure>
+  </li>
   <li>Press <strong>Play</strong>: the character wears your edit.</li>
 </ol>
 <aside class="guide-note" data-kind="careful">

@@ -8,7 +8,7 @@ description: "UI that floats in the world, parented to a Part or MeshPart and dr
 Instance.new("Billboard")
 ```
 
-UI that floats in the world, parented to a Part or MeshPart and drawn on the screen UI overlay. Size is on-screen; StudsOffset moves it in world units.
+UI that floats in the world, parented to a Part or MeshPart and drawn on the screen UI overlay. Size is on-screen; UnitsOffset moves it in world units.
 
 It also has every member of [Instance](Instance.md).
 
@@ -54,10 +54,10 @@ Billboard.Size: Span2
 
 The on-screen size, in scale of the viewport plus a pixel offset.
 
-#### StudsOffset
+#### UnitsOffset
 
 ```luau
-Billboard.StudsOffset: Vector3
+Billboard.UnitsOffset: Vector3
 ```
 
 World units added to the parent part's position. The offset is not rotated with the part.

@@ -272,13 +272,7 @@ fn with_no_script_play_spawns_the_starter_character_on_a_spawn_location_and_resp
     let world = &game.world;
     assert_eq!(world.get(first).unwrap().parent(), Some(world.workspace()));
     assert_eq!(world.get(first).unwrap().name(), "Player");
-    for name in [
-        "Torso",
-        "Head",
-        "Humanoid",
-        "ThirdPersonController",
-        "Health",
-    ] {
+    for name in ["Torso", "Head", "Avatar", "ThirdPersonController", "Health"] {
         assert!(world.find_first_child(first, name).is_some(), "{name}");
     }
     assert_eq!(game.standing_on(), Some(pad));
@@ -286,7 +280,7 @@ fn with_no_script_play_spawns_the_starter_character_on_a_spawn_location_and_resp
     assert!(child_of_class(world, first, ClassName::ForceField).is_some());
 
     // The ForceField blocks damage until its Duration is up.
-    game.command("workspace.Player.Humanoid:TakeDamage(30)");
+    game.command("workspace.Player.Avatar:TakeDamage(30)");
     game.frame(&[]);
     let health = game.world.find_first_child(first, "Health").unwrap();
     let health_now = |game: &Game| {
@@ -300,7 +294,7 @@ fn with_no_script_play_spawns_the_starter_character_on_a_spawn_location_and_resp
     assert_eq!(health_now(&game), 100.0);
     game.frames(40);
     assert!(child_of_class(&game.world, first, ClassName::ForceField).is_none());
-    game.command("workspace.Player.Humanoid:TakeDamage(30)");
+    game.command("workspace.Player.Avatar:TakeDamage(30)");
     assert_eq!(health_now(&game), 70.0);
 
     // It dies, and RespawnTime later a new one stands on the pad.
@@ -309,7 +303,7 @@ fn with_no_script_play_spawns_the_starter_character_on_a_spawn_location_and_resp
         local player = game.Players.Player
         player.CharacterRemoving:Connect(function(c) print("removing", c.Name, c.Parent) end)
         player.CharacterAdded:Connect(function(c) print("added", c.Name, c.Parent.Name) end)
-        player.Character.Humanoid.Health = 0
+        player.Character.Avatar.Health = 0
         "#,
     );
     game.frames(30);
@@ -420,13 +414,7 @@ fn a_character_placed_in_the_workspace_becomes_the_players_and_respawns_as_it_wa
         hero,
         vec![("Size", v(2.0, 5.0, 1.0)), ("Position", v(7.0, 2.5, -3.0))],
     );
-    make(
-        &mut world,
-        ClassName::Humanoid,
-        "Humanoid",
-        hero,
-        Vec::new(),
-    );
+    make(&mut world, ClassName::Humanoid, "Avatar", hero, Vec::new());
     let players = world.players();
     world
         .set_property(players, "RespawnTime", Value::Number(0.5))
@@ -446,7 +434,7 @@ fn a_character_placed_in_the_workspace_becomes_the_players_and_respawns_as_it_wa
         .count();
     assert_eq!(characters, 1);
 
-    game.command("workspace.Hero.Humanoid.Health = 0");
+    game.command("workspace.Hero.Avatar.Health = 0");
     game.frames(40);
     let again = game.character().unwrap();
     assert_ne!(again, hero);
@@ -508,7 +496,7 @@ fn a_player_on_the_red_team_spawns_only_on_red_spawn_locations() {
 
     let mut used = Vec::new();
     for _ in 0..40 {
-        let on = game.standing_on().expect("on a SpawnLocation");
+        let on = game.standing_on().expect("on a SpawnPoint");
         assert!(reds.contains(&on), "a red player spawned off a red pad");
         used.push(on);
         game.command("game.Players.Player:LoadCharacter()");
@@ -537,7 +525,7 @@ fn with_no_spawn_location_the_character_is_at_the_origin_with_a_warning() {
     assert!(
         game.printed
             .iter()
-            .any(|line| line.contains("no enabled SpawnLocation")),
+            .any(|line| line.contains("no enabled SpawnPoint")),
         "{:?}",
         game.printed
     );

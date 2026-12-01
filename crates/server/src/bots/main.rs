@@ -17,7 +17,7 @@
 //! checks; `--flood tokenless|silent|junk|spam|deep` opens misbehaving connections
 //! instead of bots (`flood.rs`). A bot that loses its connection tries to
 //! rejoin for a minute, as a player's device does. MP3b: `--cheat
-//! speed|noclip|fly` makes every bot a modified client (`cheat.rs`).
+//! speed|noclip|fly|seat` makes every bot a modified client (`cheat.rs`).
 
 mod bot;
 mod cheat;
@@ -42,7 +42,7 @@ use stats::{BotSample, Summary};
 
 const USAGE: &str = "usage: axcenity-bots <project-folder> --join <address:port> [--count <n>] [--seconds <s>] \
                      [--threads <n>] [--stagger <ms>] [--password <text>] [--no-scripts] [--idle] [--roam <units>] \
-                     [--report <s>] [--report-file <path>] [--user-id <first>] [--churn <s>] [--flood tokenless|silent|junk|spam|deep] [--cheat speed|noclip|fly] [--relay <address:port>] [--no-punch]\n\
+                     [--report <s>] [--report-file <path>] [--user-id <first>] [--churn <s>] [--flood tokenless|silent|junk|spam|deep] [--cheat speed|noclip|fly|seat] [--relay <address:port>] [--no-punch]\n\
                      --join takes an address, a join link, or a join code with --relay; --no-punch always goes through the relay\n\
                      example: cargo run -p axcenity-server --bin axcenity-bots -- crates/samples/projects/character --join 127.0.0.1:47800 --count 16";
 

@@ -52,7 +52,7 @@ fn game(server: &str, before: usize) -> (Device, Vec<Device>, InstanceId) {
         "scripts/main.server.lua",
         &format!("{EDITS}\n{server}"),
     );
-    let mut network = Network::new(info()).with_discovery_port(47937);
+    let mut network = Network::new(info()).with_discovery_port(0);
     let link = network.host_in_memory(&mut world, &mut scripts, false);
     let mut server = Device {
         world,

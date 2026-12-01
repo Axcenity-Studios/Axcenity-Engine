@@ -27,7 +27,7 @@ fn the_tab_follows_the_farmers_prompt_and_a_new_dialogue_saves_and_goes_on_it() 
         .find_first_child(app.world.workspace(), "Farmer")
         .unwrap();
     let body = app.world.find_first_child(farmer, "Body").unwrap();
-    let prompt = app.world.find_first_child(body, "ProximityPrompt").unwrap();
+    let prompt = app.world.find_first_child(body, "InteractPrompt").unwrap();
 
     // Selecting the Farmer shows the dialogue his prompt starts.
     app.select_clicked(Some(farmer), egui::Modifiers::NONE, None, false);

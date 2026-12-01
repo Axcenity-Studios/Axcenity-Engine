@@ -186,7 +186,7 @@ pub(crate) fn game_with(
     let mut world = make();
     let mut scripts = ScriptRuntime::new();
     scripts.set_dedicated();
-    let mut network = Network::new(info()).with_discovery_port(47933);
+    let mut network = Network::new(info()).with_discovery_port(0);
     let first = network.host_in_memory(&mut world, &mut scripts, false);
     network.emulate(conditions);
     let mut server = device(world, scripts, network);
@@ -611,7 +611,7 @@ fn players_who_spawn_on_one_spawn_location_stand_apart_and_are_never_moved_back(
         }
         assert!(
             a.x.abs() <= 6.0 && a.z.abs() <= 6.0,
-            "{a:?} is on the SpawnLocation"
+            "{a:?} is on the SpawnPoint"
         );
     }
     for device in &players {

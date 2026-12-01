@@ -4,7 +4,7 @@ description: "Dialogues (assets/dialogue/*.dialogue.json, made in the Dialogue t
 
 # DialogueService
 
-Dialogues (`assets/dialogue/*.dialogue.json`, made in the Dialogue tab), from `game:GetService("DialogueService")`. One runs at a time, for the local player: the dialogue box shows its lines and choices, and the character stands still. A ProximityPrompt with a `Dialogue` starts one with no script. Both sides share it.
+Dialogues (`assets/dialogue/*.dialogue.json`, made in the Dialogue tab), from `game:GetService("DialogueService")`. One runs at a time, for the local player: the dialogue box shows its lines and choices, and the character stands still. An InteractPrompt with a `Dialogue` starts one with no script. Both sides share it.
 
 ### Properties
 

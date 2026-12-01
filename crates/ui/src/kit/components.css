@@ -23,7 +23,7 @@
 .surface-2 { background-color: var(--ax-base-2); border-radius: var(--ax-radius-box); }
 .surface-3 { background-color: var(--ax-base-3); border-radius: var(--ax-radius-box); }
 
-/* ---- Button (TextButton) ------------------------------------------- */
+/* ---- Button ------------------------------------------------------ */
 
 .btn {
     --tone: var(--ax-neutral);
@@ -74,7 +74,7 @@
 .btn.glow { box-shadow: 0px 4px 18px var(--tone-soft-hover); }
 .btn.glow:hover { box-shadow: 0px 6px 24px var(--tone); }
 
-/* ---- Badge (TextLabel) --------------------------------------------- */
+/* ---- Badge (Label) --------------------------------------------- */
 
 .badge {
     --tone: var(--ax-neutral);
@@ -104,7 +104,7 @@
 /* A small round light, such as online or away. */
 .dot { background-color: var(--tone); border-radius: 999px; border: 2px solid var(--ax-base-1); }
 
-/* ---- Alert (Frame, or a TextLabel on its own) ---------------------- */
+/* ---- Alert (Panel, or a Label on its own) ---------------------- */
 
 .alert {
     --tone: var(--ax-info);
@@ -134,7 +134,7 @@
 .alert-icon { color: var(--tone-ink); font-size: 18px; font-weight: 700; vertical-align: middle; }
 .alert.solid .alert-icon { color: var(--tone-text); }
 
-/* ---- Card (Frame) -------------------------------------------------- */
+/* ---- Card (Panel) -------------------------------------------------- */
 
 .card {
     background-color: var(--ax-base-1);
@@ -161,7 +161,7 @@
 .card-actions { background-color: transparent; display: flex; flex-direction: row; justify-content: flex-end; align-items: center; gap: 8px; }
 .card-image { border-radius: var(--ax-radius-field); }
 
-/* ---- Modal (Frame over the screen, with a box inside) -------------- */
+/* ---- Modal (Panel over the screen, with a box inside) -------------- */
 
 .modal {
     background-color: var(--ax-backdrop);
@@ -185,7 +185,7 @@
 .modal-text { color: var(--ax-muted); font-family: var(--ax-font); font-size: 15px; }
 .modal-actions { background-color: transparent; display: flex; flex-direction: row; justify-content: flex-end; gap: 8px; }
 
-/* ---- Tabs (a Frame of TextButtons; the shown one has `active`) ----- */
+/* ---- Tabs (a Panel of Buttons; the shown one has `active`) ----- */
 
 .tabs {
     background-color: var(--ax-base-2);
@@ -214,7 +214,7 @@
 .tabs.line .tab { border-radius: 0px; border-bottom: 2px solid transparent; }
 .tabs.line .tab.active { background-color: transparent; color: var(--tone-ink); border-bottom: 2px solid var(--tone); box-shadow: none; }
 
-/* ---- Menu (a Frame of TextButtons) --------------------------------- */
+/* ---- Menu (a Panel of Buttons) --------------------------------- */
 
 .menu {
     background-color: var(--ax-base-1);
@@ -262,7 +262,7 @@
 .crumb.active { color: var(--ax-text); font-weight: 600; }
 .crumb-sep { color: var(--ax-muted); font-family: var(--ax-font); font-size: 14px; }
 
-/* ---- List (a Frame of rows) ---------------------------------------- */
+/* ---- List (a Panel of rows) ---------------------------------------- */
 
 .list {
     background-color: var(--ax-base-1);
@@ -285,7 +285,7 @@
 .list-row:hover { background-color: var(--ax-base-2); }
 .list-row.active { background-color: var(--tone-soft); }
 
-/* ---- Avatar (ImageLabel, or a TextLabel with initials) ------------- */
+/* ---- Avatar (Image, or a Label with initials) ------------- */
 
 .avatar { background-color: var(--ax-base-3); border-radius: var(--ax-radius-field); }
 .avatar.circle { border-radius: 999px; }
@@ -323,7 +323,7 @@
 .step-line { background-color: var(--ax-base-3); border-radius: var(--ax-radius-chip); flex-grow: 1; transition: background-color 0.2s ease; }
 .step-line.done { background-color: var(--tone); }
 
-/* ---- Stat (a Frame of labels) -------------------------------------- */
+/* ---- Stat (a Panel of labels) -------------------------------------- */
 
 .stat {
     background-color: var(--ax-base-1);
@@ -338,7 +338,7 @@
 .stat-value { color: var(--ax-text); font-family: var(--ax-font-display); font-size: 30px; font-weight: 800; }
 .stat-desc { color: var(--ax-muted); font-family: var(--ax-font); font-size: 12px; }
 
-/* ---- Text box (TextBox) and dropdown (Dropdown) -------------------- */
+/* ---- Text box (TextInput) and dropdown (Dropdown) -------------------- */
 
 .field, .select {
     background-color: var(--ax-base-2);
@@ -407,7 +407,7 @@
 
 /* ---- Small pieces -------------------------------------------------- */
 
-/* A key on a keyboard (TextLabel). */
+/* A key on a keyboard (Label). */
 .kbd {
     background-color: var(--ax-base-2);
     color: var(--ax-text);
@@ -421,11 +421,11 @@
     vertical-align: middle;
     padding: 0px 8px;
 }
-/* A thin line (Frame) between sections. */
+/* A thin line (Panel) between sections. */
 .divider { background-color: var(--ax-border); border: none; border-radius: 999px; }
-/* A grey shape that stands in while something loads (Frame). */
+/* A grey shape that stands in while something loads (Panel). */
 .skeleton { background-color: var(--ax-base-3); border: none; border-radius: var(--ax-radius-field); }
-/* A chat message (TextLabel); `mine` for the player's own. */
+/* A chat message (Label); `mine` for the player's own. */
 .chat-bubble {
     background-color: var(--ax-base-3);
     color: var(--ax-text);
@@ -436,13 +436,13 @@
     padding: 8px 14px;
 }
 .chat-bubble.mine { background-color: var(--tone); color: var(--tone-text); }
-/* A star in a rating (TextButton, "★"); `on` for the chosen ones. */
+/* A star in a rating (Button, "★"); `on` for the chosen ones. */
 .star { background-color: transparent; border: none; color: var(--ax-base-3); font-size: 26px; cursor: pointer; }
 .star.on { color: var(--ax-warning); }
 .star:hover { color: var(--ax-warning-hover); }
-/* A stack of toasts (Frame), usually at a corner of the screen. */
+/* A stack of toasts (Panel), usually at a corner of the screen. */
 .toast { background-color: transparent; display: flex; flex-direction: column; gap: 8px; }
-/* A section that opens and closes (Frame), with a TextButton title. */
+/* A section that opens and closes (Panel), with a Button title. */
 .collapse { background-color: var(--ax-base-2); border: var(--ax-border-width) solid var(--ax-border); border-radius: var(--ax-radius-box); display: flex; flex-direction: column; overflow: hidden; }
 .collapse-title { background-color: transparent; border: none; color: var(--ax-text); font-family: var(--ax-font); font-size: 15px; font-weight: 600; text-align: left; padding: 0px 16px; cursor: pointer; }
 .collapse-title:hover { background-color: var(--ax-base-3); }

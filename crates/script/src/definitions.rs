@@ -731,7 +731,7 @@ fn function_type(library: &Library, function: &Function) -> String {
 /// `doc`, saying where it works if `name` is a side-only API.
 fn with_side(name: &str, doc: &str) -> String {
     match side_only(name).map(|api| api.side) {
-        Some(Side::Client) => format!("{doc} LocalScripts only."),
+        Some(Side::Client) => format!("{doc} ClientScripts only."),
         Some(Side::Server) => format!("{doc} Scripts only."),
         None => doc.to_owned(),
     }

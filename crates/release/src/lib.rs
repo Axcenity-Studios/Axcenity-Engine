@@ -21,6 +21,7 @@
 
 pub mod build_info;
 pub mod console;
+pub mod crash;
 pub mod history;
 pub mod install;
 pub mod prepare;

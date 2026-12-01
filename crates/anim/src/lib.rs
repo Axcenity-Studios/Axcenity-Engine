@@ -147,3 +147,6 @@ mod state_machine_tests;
 mod tests;
 #[cfg(test)]
 mod trajectory_tests;
+
+#[cfg(test)]
+mod format_pins;

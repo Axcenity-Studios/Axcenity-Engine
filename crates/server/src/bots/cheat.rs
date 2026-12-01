@@ -11,15 +11,19 @@
 //!   too fast, so only the wall check catches it.
 //! - `fly`: rises at 24 units a second (slower than a jump's launch) to
 //!   30 units over where it started, and hovers there.
+//! - `seat`: stands still and, every other half second, claims the seat
+//!   in the Workspace furthest from it (sets its `Occupant` to its own
+//!   controller on its device), to take a car across the map (EA07-4).
 
 use anyhow::{Result, bail};
-use axcenity_core::{InstanceId, Value, Vector3, World};
+use axcenity_core::{ClassName, InstanceId, Value, Vector3, World};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Cheat {
     Speed,
     Noclip,
     Fly,
+    Seat,
 }
 
 impl Cheat {
@@ -28,7 +32,8 @@ impl Cheat {
             "speed" => Cheat::Speed,
             "noclip" => Cheat::Noclip,
             "fly" => Cheat::Fly,
-            _ => bail!("--cheat takes speed, noclip or fly, not `{text}`"),
+            "seat" => Cheat::Seat,
+            _ => bail!("--cheat takes speed, noclip, fly or seat, not `{text}`"),
         })
     }
 
@@ -55,6 +60,15 @@ impl Cheat {
                 }
             }
         }
+        if self == Cheat::Seat {
+            claim_far_seat(
+                world,
+                character,
+                root,
+                ((time / 0.5) as u64).is_multiple_of(2),
+            );
+            return;
+        }
         let walk = (16.0 * seconds) as f32;
         let (dx, dy, dz) = match self {
             Cheat::Speed => {
@@ -66,6 +80,7 @@ impl Cheat {
                 (2.0 * walk * way, 0.0, 0.0)
             }
             Cheat::Noclip => (0.0, -walk, 0.0),
+            Cheat::Seat => unreachable!("handled above"),
             Cheat::Fly => {
                 let top = start.y + 30.0;
                 (
@@ -90,6 +105,40 @@ impl Cheat {
             };
             let to = Vector3::new(at.x + dx, at.y + dy, at.z + dz);
             let _ = world.set_property(part, "Position", Value::Vector3(to));
+        }
+    }
+}
+
+/// Sits `character` (its root at `root`) in the seat furthest from it, on
+/// this device only, or gets up again when not `claim`.
+fn claim_far_seat(world: &mut World, character: InstanceId, root: Vector3, claim: bool) {
+    let Some(controller) = world.descendants(character).into_iter().find(|&id| {
+        world
+            .get(id)
+            .is_some_and(|i| i.class().is_character_controller())
+    }) else {
+        return;
+    };
+    let away = |seat: InstanceId| {
+        world
+            .get(seat)
+            .and_then(|i| i.property("Position"))
+            .and_then(Value::as_vector3)
+            .map_or(0.0, |at| {
+                let (x, y, z) = (at.x - root.x, at.y - root.y, at.z - root.z);
+                x * x + y * y + z * z
+            })
+    };
+    let seats = world.all_below(world.workspace(), ClassName::is_seat);
+    let far = seats
+        .iter()
+        .copied()
+        .max_by(|&a, &b| away(a).total_cmp(&away(b)));
+    for seat in seats {
+        let mine = Some(seat) == far && claim;
+        let occupant = Value::Instance(mine.then_some(controller));
+        if world.get(seat).and_then(|i| i.property("Occupant")) != Some(&occupant) {
+            let _ = world.set_property(seat, "Occupant", occupant);
         }
     }
 }

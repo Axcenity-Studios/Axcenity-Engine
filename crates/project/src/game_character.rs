@@ -39,7 +39,7 @@ pub const DEFAULT_GAME_OUTFIT: [&str; 3] = [
 ];
 
 /// The name of the description kept in a described character's Humanoid.
-pub const KEPT_DESCRIPTION: &str = "HumanoidDescription";
+pub const KEPT_DESCRIPTION: &str = "AvatarLook";
 
 /// The character library the engine ships (`assets/characters/` with a
 /// `catalogue.json`): looked for in the working folder, then beside the
@@ -111,7 +111,7 @@ pub fn described_character(
 ) -> InstanceId {
     let character = default_character(world, position);
     let humanoid = world
-        .find_first_child(character, "Humanoid")
+        .find_first_child(character, "Avatar")
         .expect("default_character makes it");
     let kept = world
         .create(ClassName::HumanoidDescription)
@@ -123,9 +123,9 @@ pub fn described_character(
     ] {
         world
             .set_property(kept, property, Value::String(text))
-            .expect("a HumanoidDescription has it");
+            .expect("an AvatarLook has it");
     }
-    world.set_parent(kept, Some(humanoid)).expect("a Humanoid");
+    world.set_parent(kept, Some(humanoid)).expect("an Avatar");
     character
 }
 
@@ -158,7 +158,7 @@ pub fn add_default_game_character(
 /// The HumanoidDescription kept in `character`'s Humanoid, if any.
 #[cfg(test)]
 fn kept_description(world: &World, character: InstanceId) -> Option<InstanceId> {
-    let humanoid = world.find_first_child(character, "Humanoid")?;
+    let humanoid = world.find_first_child(character, "Avatar")?;
     world.get(humanoid)?.children().iter().copied().find(|id| {
         world
             .get(*id)
@@ -254,7 +254,7 @@ mod tests {
         for name in [
             "HumanoidRootPart",
             "Body",
-            "Humanoid",
+            "Avatar",
             "ThirdPersonController",
         ] {
             assert!(world.find_first_child(character, name).is_some(), "{name}");

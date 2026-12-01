@@ -1,5 +1,5 @@
 -- The Intro sequence plays by itself (AutoPlay). Escape skips it.
-local intro = workspace:WaitForChild("Intro")
+local intro = world:WaitForChild("Intro")
 
 intro.EventReached:Connect(function(name)
 	print("cutscene event", name)

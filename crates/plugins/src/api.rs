@@ -267,7 +267,7 @@ impl UserData for LuaPlugin {
                     .is_some_and(|instance| instance.class().is_script());
                 if !is_script {
                     return Err(mlua::Error::runtime(
-                        "OpenScript needs a Script, LocalScript or ModuleScript",
+                        "OpenScript needs a Script, ClientScript or ModuleScript",
                     ));
                 }
                 let line = line.filter(|&line| line > 0).map(|line| line as usize);

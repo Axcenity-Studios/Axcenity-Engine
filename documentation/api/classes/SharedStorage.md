@@ -1,5 +1,5 @@
 ---
-description: "The service for things Scripts and LocalScripts share, such as RemoteEvents and ModuleScripts."
+description: "The service for things Scripts and ClientScripts share, such as NetworkEvents and ModuleScripts."
 ---
 
 # SharedStorage
@@ -8,7 +8,7 @@ description: "The service for things Scripts and LocalScripts share, such as Rem
 game.SharedStorage
 ```
 
-The service for things Scripts and LocalScripts share, such as RemoteEvents and ModuleScripts.
+The service for things Scripts and ClientScripts share, such as NetworkEvents and ModuleScripts.
 
 It also has every member of [Instance](Instance.md).
 

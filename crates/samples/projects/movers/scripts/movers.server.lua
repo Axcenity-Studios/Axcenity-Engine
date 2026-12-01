@@ -10,20 +10,20 @@
 local RunService = game:GetService("RunService")
 
 -- Its mass times gravity, upward, through its middle.
-local balloon = workspace.Balloon
-balloon.Lift.Force = Vector3.new(0, balloon:GetMass() * workspace.Gravity, 0)
+local balloon = world.Balloon
+balloon.Lift.Force = Vector3.new(0, balloon:GetMass() * world.Gravity, 0)
 
 -- The target circles; the followers' attachments go round with it.
-local target = workspace.Target
+local target = world.Target
 local center = target.Position
 local t = 0
-RunService.Heartbeat:Connect(function(dt)
+RunService.Update:Connect(function(dt)
 	t += dt
 	target.Position = center + Vector3.new(math.sin(t) * 5, math.cos(t) * 2 + 2, 0)
 end)
 
 -- The drone turns back every 3 seconds.
-local flight = workspace.Drone.Flight
+local flight = world.Drone.Flight
 task.spawn(function()
 	while true do
 		task.wait(3)
@@ -39,14 +39,14 @@ end
 
 -- How far a part leans from level, in degrees.
 local function tilt(part)
-	return math.deg(math.acos(math.clamp(part.CFrame.UpVector.Y, -1, 1)))
+	return math.deg(math.acos(math.clamp(part.Transform.UpVector.Y, -1, 1)))
 end
 
 task.wait(4)
 print(string.format(
 	"balloon %.1f, quick closer %s, drone tilt %d, top %.1f",
 	balloon.Position.Y,
-	tostring(behind(workspace.QuickFollower) < behind(workspace.SlowFollower)),
-	math.round(tilt(workspace.Drone)),
-	workspace.Top.AssemblyAngularVelocity.Y
+	tostring(behind(world.QuickFollower) < behind(world.SlowFollower)),
+	math.round(tilt(world.Drone)),
+	world.Top.AssemblyAngularVelocity.Y
 ))

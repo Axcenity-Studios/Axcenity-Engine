@@ -116,7 +116,7 @@ True while the character sits on a Seat (its Movement reads "Seated"). Set it fa
 ThirdPersonController.MoveDirection: Vector3
 ```
 
-Where the character walks while no move key is held for it, across the ground (Y is ignored); a length under 1 walks that much slower. A controller that doesn't receive input (an NPC's) walks it too. Humanoid:Move and MoveTo set it.
+Where the character walks while no move key is held for it, across the ground (Y is ignored); a length under 1 walks that much slower. A controller that doesn't receive input (an NPC's) walks it too. Avatar:Move and MoveTo set it.
 
 #### PlatformStand
 

@@ -1,0 +1,13 @@
+[package]
+name = "axcenity-bench"
+description = "Frame-stage timing for benchmarks (Laps, StageSamples, pacing statistics): standard library only, below core and perf-report, so the renderer can report timings without linking core."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+axcenity-workspace-hack.workspace = true
+
+[lints]
+workspace = true

@@ -73,22 +73,24 @@ The server's "no" column is roadmap M8 (PR #13): `script` takes its render data 
 
 | Edge | Reason | Checked by |
 |---|---|---|
-| `player → editor / egui / blocks / plugins / cook / convert / mcp / toolbox` | Shipped games carry no editor code; `cook` links Intel's prebuilt ISPC kernels; `convert` brings `openusd` ([ADR-0027](Architecture-Decisions/ADR-0027-Convert-New-Model-Formats-To-glTF-On-Import.md)); `mcp` brings tokio | `scripts/check-platform.*` |
-| `render → core` (or anything with Instances, scripts, winit) | [ADR-0003](Architecture-Decisions/ADR-0003-Renderer-Consumes-Only-Draw-Data.md) | Crate manifest |
-| `script → render / audio` | The server links `script` | M8; `cargo tree` |
-| `physics → character / nav`, `character → nav` | Queries flow one way: nav and characters ask physics | Crate manifests |
-| `sim → render / wgpu / egui / winit / kira / cpal` | The server links `sim` | `crates/sim/CLAUDE.md`; `cargo tree -p axcenity-sim -e normal` |
-| `mesh_edit → render / physics` | Pure CPU geometry, reusable by script, editor and tests | `crates/mesh_edit/CLAUDE.md` |
-| `terrain` → anything but `core` | Algorithms only; `project` does files, `scene` draws, `physics` collides | `crates/terrain/CLAUDE.md` |
-| `blocks-runtime` → any engine crate | Must stay safe for the player | `crates/blocks-runtime/CLAUDE.md` |
-| `platform` → any crate | `render` reads it and must not depend on `core`; a host sets its folders before anything else runs | `crates/platform/CLAUDE.md` |
-| `save` → anything but `core`; never the project folder | Saves live in the player's data folder | `crates/save/CLAUDE.md` |
-| `avatar` → anything but `assets` and `core` | Character Data is shared by the editor, player and server; no rendering, UI or Instances ([ADR-0033](Architecture-Decisions/ADR-0033-One-Character-Description-Read-By-Every-Host.md)) | `crates/avatar/CLAUDE.md` |
+| `player → editor / egui / blocks / plugins / cook / convert / mcp / toolbox` | Shipped games carry no editor code; `cook` links Intel's prebuilt ISPC kernels; `convert` brings `openusd` ([ADR-0027](Architecture-Decisions/ADR-0027-Convert-New-Model-Formats-To-glTF-On-Import.md)); `mcp` brings tokio | `scripts/check-crates.py` |
+| `render → core` (or anything with Instances, scripts, winit) | [ADR-0003](Architecture-Decisions/ADR-0003-Renderer-Consumes-Only-Draw-Data.md) | `scripts/check-crates.py` |
+| `script → render / audio` | The server links `script` | `scripts/check-crates.py` |
+| `physics → character / nav`, `character → nav` | Queries flow one way: nav and characters ask physics | `scripts/check-crates.py` |
+| `sim → render / wgpu / egui / winit / kira / cpal` | The server links `sim` | `scripts/check-crates.py` |
+| `mesh_edit → render / physics` | Pure CPU geometry, reusable by script, editor and tests | `scripts/check-crates.py` |
+| `terrain` → anything but `core` (and `bench`, std-only timing) | Algorithms only; `project` does files, `scene` draws, `physics` collides | `scripts/check-crates.py` |
+| `blocks-runtime` → any engine crate | Must stay safe for the player | `scripts/check-crates.py` |
+| `platform` → any crate | `render` reads it and must not depend on `core`; a host sets its folders before anything else runs | `scripts/check-crates.py` |
+| `save` → anything but `core`, `platform` (and `bench`); never the project folder | Saves live in the player's data folder | `scripts/check-crates.py` |
+| `avatar` → anything but `assets` and `core` (and `bench`) | Character Data is shared by the editor, player and server; no rendering, UI or Instances ([ADR-0033](Architecture-Decisions/ADR-0033-One-Character-Description-Read-By-Every-Host.md)) | `scripts/check-crates.py` |
 | Any cycle | Move the shared type into `core` | Cargo |
 
 ## Where `docs/architecture/crates.md` and the manifests differ
 
-Found in this audit and fixed in the same change that added the wiki ([Documentation history](../Changelog/Documentation-History.md#open-documentation-gaps)): `crates.md` had no row for **`sim`**, the `player` and `editor` rows didn't list it, and `testing`'s row named `anim`, `nav` and `physics`, which it now reaches through `sim`.
+`scripts/check-crates.py` (engineering audit EA01-6, run by `scripts/check-platform.*`) now checks both: it follows every forbidden edge above through `cargo metadata`, transitively, and fails when a manifest uses an engine crate that its `crates.md` row doesn't name. Its first run found `render` reaching `core` through `perf-report` (fixed by moving frame timing into the std-only `bench` crate, EA01-5), rows missing for `platform`, `samples` and `steam`, and stale rows for `collab`, `editor`, `net`, `player`, `render`, `save`, `script`, `server` and `testing`.
+
+Earlier, found in the wiki's first audit and fixed in the same change that added the wiki ([Documentation history](../Changelog/Documentation-History.md#open-documentation-gaps)): `crates.md` had no row for **`sim`**, the `player` and `editor` rows didn't list it, and `testing`'s row named `anim`, `nav` and `physics`, which it now reaches through `sim`.
 
 ## Third-party libraries
 

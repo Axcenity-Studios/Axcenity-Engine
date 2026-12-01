@@ -14,6 +14,9 @@ pub const TOO_FAST: &str = "moved its character faster than it can go";
 pub const THROUGH_WALL: &str = "moved its character through a wall";
 pub const IN_THE_AIR: &str = "kept its character in the air";
 pub const PART_TOO_FAST: &str = "moved a part faster than physics does";
+/// A seat claim the server refused: out of reach, `Disabled` or taken
+/// (EA07-4).
+pub const SEAT_REFUSED: &str = "claimed a seat it can't sit in";
 
 /// How far into solid a move's path may go before it's through a wall:
 /// room for a path that cuts a corner between two updates.
@@ -241,6 +244,14 @@ impl Default for Strikes {
 }
 
 impl Strikes {
+    /// A refusal no honest device earns (a seat out of reach) at `now`:
+    /// every strike at once, so it's flagged (at most once a second).
+    pub fn strike_all(&mut self, now: f64) -> bool {
+        self.left = 1.0;
+        self.at = now;
+        self.strike(now)
+    }
+
     /// One refused move at `now`: true when the device is to be flagged.
     pub fn strike(&mut self, now: f64) -> bool {
         self.left = (self.left + (now - self.at).max(0.0) * FORGIVEN_PER_SECOND).min(STRIKES);

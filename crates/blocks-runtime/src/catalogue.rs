@@ -120,7 +120,7 @@ pub fn field_help(name: &str) -> Option<&'static str> {
         "target" => "the object it acts on, picked from the tree",
         "part" => "the part, picked from the tree",
         "key" => "a key on the keyboard, or a value to look up by",
-        "button" => "the TextButton, picked from the tree",
+        "button" => "the Button, picked from the tree",
         "element" => "the UI element, picked from the tree",
         "widget" => "the Slider, Toggle, Dropdown or ProgressBar",
         "event" => "the event's name or path",
@@ -132,8 +132,8 @@ pub fn field_help(name: &str) -> Option<&'static str> {
         "follower" => "the SplineFollower, picked from the tree",
         "which" => "which end of the spline",
         "seat" => "the Seat, picked from the tree",
-        "prompt" => "the ProximityPrompt, picked from the tree",
-        "detector" => "the ClickDetector, picked from the tree",
+        "prompt" => "the InteractPrompt, picked from the tree",
+        "detector" => "the Clickable, picked from the tree",
         "command" => "the word typed in the Game Console",
         "help" => "the line the console's help shows for it",
         "code" => "Lua kept word for word",
@@ -166,7 +166,7 @@ pub fn field_help(name: &str) -> Option<&'static str> {
         "slot" => "the save slot's number or name",
         "checkpoint" => "the Checkpoint, picked from the tree",
         "level" => "the level's name",
-        "spawn" => "where characters appear (empty: a SpawnLocation)",
+        "spawn" => "where characters appear (empty: a SpawnPoint)",
         "port" => "the UDP port others join on",
         "address" => "the host's address and port, such as 192.168.1.20:47800",
         "owner" => "a Player, or nil for the server",
@@ -208,7 +208,7 @@ pub fn field_help(name: &str) -> Option<&'static str> {
         "direction" => "how the easing runs (In, Out, InOut), or a direction (Vector3)",
         "from" => "where it starts",
         "by" => "how much to add (negative takes away)",
-        "parent" => "where the copy goes (empty: the Workspace)",
+        "parent" => "where the copy goes (empty: the World)",
         "signal" => "the event to listen to, such as part.Touched",
         "method" => "Connect, Once or ConnectParallel",
         "params" => "the names the event's values are kept under",
@@ -246,17 +246,17 @@ pub fn field_help(name: &str) -> Option<&'static str> {
         "list" => "the list variable to read or change",
         "index" => "the 1-based position in the list",
         "offset_per_clone" => "offset added for each additional clone (Vector3)",
-        "per_clone_positions" => "optional list of positions (Vector3 or CFrame), one per clone",
+        "per_clone_positions" => "optional list of positions (Vector3 or Transform), one per clone",
         "filter" => {
             "which touching parts trigger this event (Any Part, Players Only, or Tagged / Named)"
         }
-        "filter_value" => "the part Name or CollectionService tag to match",
+        "filter_value" => "the part Name or tag to match",
         "cooldown" => "minimum seconds between triggers (0 runs once for a gate)",
         "admin_only" => "when true, only players with the IsAdmin attribute can run this command",
         "data" => "optional payload passed to listeners",
         "connection" => "the RBXScriptConnection to disconnect",
-        "tag" => "the CollectionService tag name",
-        "remote" => "the RemoteEvent, picked from the tree",
+        "tag" => "the tag name",
+        "remote" => "the NetworkEvent, picked from the tree",
         "side" => "whether to listen on the server (OnServerEvent) or client (OnClientEvent)",
         "timeout" => "optional maximum seconds to wait before returning nil",
         "players_only" => "when true, skip parts that don't belong to a player character",
@@ -323,12 +323,12 @@ fn block_words(kind: &BlockKind) -> Words {
         ),
         B::WhenKeyPressed { .. } => (
             "When key pressed",
-            "Runs each time the player presses the key. Outputs KeyCode and GameProcessed. LocalScripts only.",
+            "Runs each time the player presses the key. Outputs KeyCode and GameProcessed. ClientScripts only.",
             "Open the map when M is pressed.",
         ),
         B::WhenKeyReleased { .. } => (
             "When key released",
-            "Runs each time the player releases the key. Outputs KeyCode and GameProcessed. LocalScripts only.",
+            "Runs each time the player releases the key. Outputs KeyCode and GameProcessed. ClientScripts only.",
             "Stop sprinting when LeftShift is released.",
         ),
         B::WhenPlayerJoins { .. } => (
@@ -348,7 +348,7 @@ fn block_words(kind: &BlockKind) -> Words {
         ),
         B::WhenPlayerDies { .. } => (
             "When player dies",
-            "Runs whenever any player's character dies (Humanoid.Died). Outputs Player and Character.",
+            "Runs whenever any player's character dies (Avatar.Died). Outputs Player and Character.",
             "Increment the death counter and play a sound.",
         ),
         B::WhenChildAdded { .. } => (
@@ -363,17 +363,17 @@ fn block_words(kind: &BlockKind) -> Words {
         ),
         B::WhenTagAdded { .. } => (
             "When tag added",
-            "Runs when CollectionService adds the tag to any Instance. Outputs Instance.",
+            "Runs when TagService adds the tag to any Instance. Outputs Instance.",
             "Start a burning effect when \"OnFire\" is added.",
         ),
         B::WhenTagRemoved { .. } => (
             "When tag removed",
-            "Runs when CollectionService removes the tag from any Instance. Outputs Instance.",
+            "Runs when TagService removes the tag from any Instance. Outputs Instance.",
             "Clean up a burning effect when \"OnFire\" is removed.",
         ),
         B::WhenRemoteFires { .. } => (
             "When remote fires",
-            "Runs when a RemoteEvent fires on the server (OnServerEvent) or client (OnClientEvent). Outputs Player (server) and Data.",
+            "Runs when a NetworkEvent fires on the server (OnServerEvent) or client (OnClientEvent). Outputs Player (server) and Data.",
             "Handle a client's \"BuyItem\" request on the server.",
         ),
         B::Disconnect { .. } => (
@@ -383,17 +383,17 @@ fn block_words(kind: &BlockKind) -> Words {
         ),
         B::WhenClicked { .. } => (
             "When button clicked",
-            "Runs each time the TextButton is clicked or tapped. LocalScripts only.",
+            "Runs each time the Button is clicked or tapped. ClientScripts only.",
             "Start the game from a Play button.",
         ),
         B::WhenMouseEnters { .. } => (
             "When pointer enters",
-            "Runs when the mouse pointer comes onto the UI element. LocalScripts only.",
+            "Runs when the mouse pointer comes onto the UI element. ClientScripts only.",
             "Highlight a menu item under the pointer.",
         ),
         B::WhenMouseLeaves { .. } => (
             "When pointer leaves",
-            "Runs when the mouse pointer goes off the UI element. LocalScripts only.",
+            "Runs when the mouse pointer goes off the UI element. ClientScripts only.",
             "Put a highlighted menu item back.",
         ),
         B::WhenValueChanged { .. } => (
@@ -413,12 +413,12 @@ fn block_words(kind: &BlockKind) -> Words {
         ),
         B::BeforeRender { .. } => (
             "Before drawing",
-            "Runs the blocks inside every frame, just before it's drawn. LocalScripts only.",
+            "Runs the blocks inside every frame, just before it's drawn. ClientScripts only.",
             "Move the camera to follow something smoothly.",
         ),
         B::WhenEventFired { .. } => (
             "When event fired",
-            "Runs each time the BindableEvent fires, from any script.",
+            "Runs each time the ScriptEvent fires, from any script.",
             "Open every door when the \"alarm\" event fires.",
         ),
         B::WhenSoundEnded { .. } => (
@@ -498,12 +498,12 @@ fn block_words(kind: &BlockKind) -> Words {
         ),
         B::WhenPromptTriggered { .. } => (
             "When prompt triggered",
-            "Runs when the player uses the ProximityPrompt: presses its key, or holds it long enough.",
+            "Runs when the player uses the InteractPrompt: presses its key, or holds it long enough.",
             "Open a chest with \"Press E to open\".",
         ),
         B::WhenPartClicked { .. } => (
             "When part clicked",
-            "Runs when the ClickDetector's part is clicked.",
+            "Runs when the Clickable's part is clicked.",
             "Ring a doorbell when it's clicked.",
         ),
         B::WhenCommandRun { .. } => (
@@ -599,7 +599,7 @@ fn block_words(kind: &BlockKind) -> Words {
         ),
         B::ForEachTagged { .. } => (
             "For each tagged",
-            "Runs Loop Body once for each Instance with the CollectionService tag, exposing Instance and Index.",
+            "Runs Loop Body once for each Instance with the tag, exposing Instance and Index.",
             "Turn off every light tagged \"HallwayLight\".",
         ),
         B::Sequence { .. } => (
@@ -635,7 +635,7 @@ fn block_words(kind: &BlockKind) -> Words {
         B::WaitForChild { .. } => (
             "Wait for child",
             "Pauses until the object has a child with that name.",
-            "Wait for the character's Humanoid.",
+            "Wait for the character's Avatar.",
         ),
         B::DestroyAfter { .. } => (
             "Destroy after",
@@ -670,7 +670,7 @@ fn block_words(kind: &BlockKind) -> Words {
         ),
         B::TurnBy { .. } => (
             "Turn by",
-            "Turns the object by some degrees in Local or World space using CFrame rotation.",
+            "Turns the object by some degrees in Local or World space using Transform rotation.",
             "Spin a coin a few degrees each frame.",
         ),
         B::SlideTo { .. } => (
@@ -746,7 +746,7 @@ fn block_words(kind: &BlockKind) -> Words {
         ),
         B::ScrollTo { .. } => (
             "Scroll to",
-            "Scrolls a ScrollingFrame to a place, in pixels.",
+            "Scrolls a ScrollPanel to a place, in pixels.",
             "Scroll a list back to the top.",
         ),
         B::SetValue { .. } => (
@@ -894,7 +894,7 @@ fn block_words(kind: &BlockKind) -> Words {
         ),
         B::SendChatMessage { .. } => (
             "Send chat message",
-            "Sends text to the chat as this player. LocalScripts only.",
+            "Sends text to the chat as this player. ClientScripts only.",
             "A quick-chat \"Good game!\" button.",
         ),
         B::ShowSystemMessage { .. } => (
@@ -1010,7 +1010,7 @@ fn block_words(kind: &BlockKind) -> Words {
         ),
         B::SetImage { .. } => (
             "Set image",
-            "Sets the image/texture path of an ImageLabel, Decal, ProjectedDecal, or ParticleEmitter.",
+            "Sets the image/texture path of an Image, Decal, ProjectedDecal, or ParticleEmitter.",
             "Swap an inventory icon's Image.",
         ),
         B::SetGraphicsQuality { .. } => (
@@ -1204,7 +1204,7 @@ fn block_words(kind: &BlockKind) -> Words {
         ),
         B::FireEvent { .. } => (
             "Fire event",
-            "Fires a BindableEvent, running every script listening to it.",
+            "Fires a ScriptEvent, running every script listening to it.",
             "Tell every door that the alarm went off.",
         ),
         // Lua as blocks.
@@ -1330,7 +1330,7 @@ fn block_words(kind: &BlockKind) -> Words {
         ),
         B::TweenPivot { .. } => (
             "Tween model / pivot",
-            "Smoothly moves a Model or BasePart's pivot to a target position or CFrame.",
+            "Smoothly moves a Model or BasePart's pivot to a target position or Transform.",
             "Slide a multi-part door Model open over 1 second.",
         ),
         B::PulseScale { .. } => (
@@ -1361,12 +1361,7 @@ fn expression_words(
             "0, 10, 0 is 10 units up.",
             "a Vector3",
         ),
-        E::Color3 { .. } => (
-            "Color",
-            "A color, from red, green and blue.",
-            "",
-            "a Color3",
-        ),
+        E::Color3 { .. } => ("Color", "A color, from red, green and blue.", "", "a Color"),
         E::Variable { .. } => (
             "Variable",
             "The value kept under a name.",
@@ -1401,7 +1396,7 @@ fn expression_words(
             "Blend",
             "The position or color some way from one to another (0 is the first, 1 the second).",
             "A color halfway between red and blue.",
-            "a Vector3 or Color3",
+            "a Vector3 or Color",
         ),
         E::Join { .. } => (
             "Join",
@@ -1483,25 +1478,25 @@ fn expression_words(
         ),
         E::PartUnderMouse => (
             "Part under mouse",
-            "The part under the mouse pointer. LocalScripts only.",
+            "The part under the mouse pointer. ClientScripts only.",
             "Pick a unit to select.",
             "a part, or nil",
         ),
         E::MouseHitPosition => (
             "Mouse hit position",
-            "The 3D world position where the mouse ray hits. LocalScripts only.",
+            "The 3D world position where the mouse ray hits. ClientScripts only.",
             "Place a turret where the player clicks.",
             "a Vector3",
         ),
         E::CameraPosition => (
             "Camera position",
-            "The world position of the current camera. LocalScripts only.",
+            "The world position of the current camera. ClientScripts only.",
             "Cast a ray from the camera position.",
             "a Vector3",
         ),
         E::CameraLookDirection => (
             "Camera look direction",
-            "The unit direction vector the current camera is facing. LocalScripts only.",
+            "The unit direction vector the current camera is facing. ClientScripts only.",
             "Shoot in the camera's look direction.",
             "a Vector3",
         ),
@@ -1532,12 +1527,12 @@ fn expression_words(
         E::ChildOf { .. } => (
             "Child of",
             "Finds a direct child with the given name (`FindFirstChild`), or nil.",
-            "Find \"Humanoid\" inside a character.",
+            "Find \"Avatar\" inside a character.",
             "an Instance, or nil",
         ),
         E::HasTag { .. } => (
             "Has tag",
-            "Returns true if the object has the given CollectionService tag.",
+            "Returns true if the object has the given tag.",
             "Check if a touched part has tag \"Hazard\".",
             "true or false",
         ),
@@ -1549,7 +1544,7 @@ fn expression_words(
         ),
         E::KeyDown { .. } => (
             "Key down",
-            "Whether a key is held down now. LocalScripts only.",
+            "Whether a key is held down now. ClientScripts only.",
             "Run while Shift is held.",
             "true or false",
         ),
@@ -1791,15 +1786,15 @@ fn expression_words(
         ),
         E::MakeColorRgb { .. } => (
             "Color from RGB",
-            "Builds a Color3 from red, green, and blue values (0–255).",
+            "Builds a Color from red, green, and blue values (0–255).",
             "rgb(255, 128, 0) for orange.",
-            "a Color3",
+            "a Color",
         ),
         E::MakeColorHsv { .. } => (
             "Color from HSV",
-            "Builds a Color3 from hue, saturation, and value (0–1).",
+            "Builds a Color from hue, saturation, and value (0–1).",
             "Cycle hue over time for a rainbow glow.",
-            "a Color3",
+            "a Color",
         ),
         E::AnimatorNewState => (
             "New state",

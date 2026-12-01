@@ -353,11 +353,11 @@ fn the_game_menu_belongs_to_local_scripts() {
     assert_eq!(lines.len(), 2, "{lines:?}");
     assert!(
         lines[0].starts_with("false\t")
-            && lines[0].contains("MenuIsOpen only works in a LocalScript")
+            && lines[0].contains("MenuIsOpen only works in a ClientScript")
     );
     assert!(
         lines[1].starts_with("false\t")
-            && lines[1].contains("LeaveGame only works in a LocalScript")
+            && lines[1].contains("LeaveGame only works in a ClientScript")
     );
     assert!(!runtime.menu_open());
     assert!(!runtime.take_leave_request());

@@ -180,7 +180,7 @@ Units from the camera where the face starts costing less: beyond it the face upd
 FaceControls.ReplicateExpressions: boolean
 ```
 
-In multiplayer, whether expressions set on the server (`SetExpression`, `ClearExpression`) show on players' devices. Off, each device's own LocalScripts set them.
+In multiplayer, whether expressions set on the server (`SetExpression`, `ClearExpression`) show on players' devices. Off, each device's own ClientScripts set them.
 
 #### ReplicateOverrides
 
