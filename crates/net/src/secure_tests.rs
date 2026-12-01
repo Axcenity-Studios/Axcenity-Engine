@@ -3,8 +3,10 @@
 
 use std::net::{IpAddr, SocketAddr};
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use crate::identity::PlayerKey;
 use crate::rejoin_tests::game;
 use crate::secure::{
     FetchError, Recent, Secured, ServerCert, TokenPort, TokenRequest, TokenRules, Trust,
@@ -189,6 +191,19 @@ fn joining(host: &Host, password: Option<&str>, trust: Trust) -> Join {
     )
     .unwrap();
     Join::start(client, &game(), "Ann", password.map(str::to_owned), 1)
+}
+
+/// A player saying they're `user_id`, proving it with `key` if they have
+/// one.
+fn joining_as(host: &Host, user_id: u64, key: Option<Arc<PlayerKey>>) -> Join {
+    let address = format!("127.0.0.1:{}", host.port().unwrap());
+    let client = Client::join(
+        &address,
+        move |to| TokenRequest::new(&game(), None, to).signed_by(user_id, key),
+        Trust::Any,
+    )
+    .unwrap();
+    Join::start(client, &game(), "Ann", None, user_id)
 }
 
 /// Runs real-time frames until the join is in or over (at most 10 s).
@@ -391,4 +406,57 @@ fn passwords_are_compared_whole() {
     assert!(!password_matches(Some("swordfish"), Some("Swordfish")));
     assert!(!password_matches(Some("swordfish"), None));
     assert!(!password_matches(Some(""), None));
+}
+
+#[test]
+fn a_player_keeps_their_user_id_only_with_the_key_that_first_proved_it() {
+    let key = || PlayerKey::load_or_create(None).map(Arc::new);
+    let folder = temp_file("player-keys");
+    let folder = folder.parent().unwrap();
+    let mut host = udp_host(Some(ServerCert::generate()), None);
+    host.set_key_folder(Some(folder));
+    let mut ann = joining_as(&host, 1, key());
+    run(&mut host, &mut ann);
+    let you = ann.you().expect("Ann is in").clone();
+    assert_eq!(you.user_id, 1);
+    assert!(host.is_verified(you.id));
+
+    // Someone else saying they're UserId 1, with their own key: another
+    // UserId, still verified (it's theirs from now on).
+    let mut eve = joining_as(&host, 1, key());
+    run(&mut host, &mut eve);
+    let eve_is = eve.you().expect("Eve is in").clone();
+    assert_ne!(eve_is.user_id, 1);
+    assert!(host.is_verified(eve_is.id));
+
+    // An older player without a key, saying the same, once the server has
+    // started again (the keys are in its data folder): another, and
+    // unverified (no console).
+    drop(host);
+    let mut host = udp_host(Some(ServerCert::generate()), None);
+    host.set_key_folder(Some(folder));
+    let mut old = joining_as(&host, 1, None);
+    run(&mut host, &mut old);
+    let old_is = old.you().expect("the older player is in").clone();
+    assert_ne!(old_is.user_id, 1);
+    assert!(!host.is_verified(old_is.id));
+    let _ = std::fs::remove_dir_all(folder);
+}
+
+#[test]
+fn a_proof_that_doesnt_hold_gets_no_token() {
+    let cert = ServerCert::generate();
+    let port = token_port(cert, None);
+    let p = port.port();
+    // Signed for another server: the key is right, the fingerprint isn't.
+    let key = PlayerKey::load_or_create(None).unwrap();
+    let mut forged = request(None, p);
+    forged.user_id = 1;
+    (forged.key, forged.proof) = key.prove(&ServerCert::generate().fingerprint(), 1);
+    let reason = refused(fetch_token(local(p), &forged, &Trust::Any));
+    assert!(reason.contains("check who you are"), "{reason}");
+    // With the right signer, the request is signed once the certificate
+    // is known, and gets a token.
+    let signed = request(None, p).signed_by(1, Some(Arc::new(key)));
+    assert!(fetch_token(local(p), &signed, &Trust::Any).is_ok());
 }

@@ -1,6 +1,6 @@
 -- MouseEnter and MouseLeave follow the pointer onto and off Play, as its
 -- :hover style does. Locked has Interactable off, so it never fires.
-local menu = workspace.Menu
+local menu = world.Menu
 local status = menu.Status
 
 menu.Play.MouseEnter:Connect(function()

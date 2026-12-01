@@ -24,7 +24,7 @@ use glam::Mat4;
 
 use super::lighting::{key_digest, material_key_with};
 use super::ray_cut_outs::has_holes;
-use super::ray_tracing::{SurfaceRaw, TextureColors, surface_of};
+use super::ray_tracing::{SurfaceRaw, TextureAverages, surface_of};
 use super::terrain::LastArrays;
 use super::{MaterialKey, MeshKey, StandInKey};
 use crate::draw_list::{DrawItem, ItemChunk};
@@ -178,7 +178,7 @@ impl Cluster {
     /// still being worked out away from the frame (then asked again).
     /// `texture_colors` is the ray traced scene's table of each texture's
     /// average color.
-    pub(super) fn surfaces(&self, texture_colors: &mut TextureColors) -> Option<&[SurfaceRaw]> {
+    pub(super) fn surfaces(&self, texture_colors: &mut TextureAverages) -> Option<&[SurfaceRaw]> {
         if let Some(surfaces) = self.surfaces.get() {
             return Some(surfaces);
         }
@@ -309,7 +309,7 @@ mod tests {
         );
         assert!(cluster.ray_kinds[2].see_through);
         assert!(!cluster.ray_kinds[2].holes, "see-through, not a cut-out");
-        let mut colors = TextureColors::default();
+        let mut colors = TextureAverages::default();
         let surfaces = cluster.surfaces(&mut colors).unwrap().to_vec();
         for (item, surface) in items.iter().zip(&surfaces) {
             assert_eq!(*surface, surface_of(&item.material, &mut colors).0);
@@ -341,7 +341,7 @@ mod tests {
         let chunk = chunk(vec![plant([0.0, 1.0, 0.0], 0.0, 1.0), textured.clone()]);
         let mut clusters = Clusters::default();
         let cluster = clusters.of(&[&chunk], 1)[0];
-        let mut colors = TextureColors::default();
+        let mut colors = TextureAverages::default();
         colors.in_background = true;
         assert!(cluster.surfaces(&mut colors).is_none());
         let (grey, waits) = surface_of(&textured.material, &mut colors);

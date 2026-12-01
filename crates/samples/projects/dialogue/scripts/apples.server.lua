@@ -1,15 +1,15 @@
 -- While the Farmer's quest is active, walking up to an apple picks it.
 -- The dialogue and the quest itself need no script: the Farmer's
--- ProximityPrompt names his dialogue, and the quest is in assets/data.
+-- InteractPrompt names his dialogue, and the quest is in assets/data.
 local QuestService = game:GetService("QuestService")
 local RunService = game:GetService("RunService")
-local body = workspace.Character.Body
+local body = world.Character.Body
 
-RunService.Heartbeat:Connect(function()
+RunService.Update:Connect(function()
 	if QuestService:GetState("apples") ~= "Active" then
 		return
 	end
-	for _, apple in workspace.Apples:GetChildren() do
+	for _, apple in world.Apples:GetChildren() do
 		if (apple.Position - body.Position).Magnitude < 3 then
 			apple:Destroy()
 			QuestService:Progress("Apple")

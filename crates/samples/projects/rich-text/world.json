@@ -25,7 +25,7 @@
         }
       },
       {
-        "class": "ScreenGui",
+        "class": "Screen",
         "name": "Hud",
         "properties": {
           "ScaleMode": "Scale",
@@ -34,7 +34,7 @@
         },
         "children": [
           {
-            "class": "TextLabel",
+            "class": "Label",
             "name": "Prompt",
             "properties": {
               "Text": "Press <b>E</b> to <font color=\"#ff0000\">open</font>",
@@ -57,7 +57,7 @@
             "children": []
           },
           {
-            "class": "TextLabel",
+            "class": "Label",
             "name": "Fancy",
             "properties": {
               "Text": "<i>Italic</i>, <u>underlined</u>, <s>struck</s>, <uc>shouted</uc>,<br/><font face=\"Bangers\" size=\"40\" color=\"#ffd166\"><stroke color=\"#000000\" thickness=\"2\">outlined</stroke></font> and 1 &lt; 2 &amp;&amp; 3 &gt; 2",
@@ -80,7 +80,7 @@
             "children": []
           },
           {
-            "class": "TextLabel",
+            "class": "Label",
             "name": "Status",
             "properties": {
               "Text": "Waiting for the LocalScript\u2026",
@@ -103,7 +103,7 @@
             "children": []
           },
           {
-            "class": "TextLabel",
+            "class": "Label",
             "name": "Hint",
             "properties": {
               "Text": "Waiting for the blocks\u2026",
@@ -126,7 +126,7 @@
             "children": []
           },
           {
-            "class": "TextLabel",
+            "class": "Label",
             "name": "Broken",
             "properties": {
               "Text": "<b>open",

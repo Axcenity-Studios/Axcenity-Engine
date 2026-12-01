@@ -7,7 +7,9 @@
 //! into the file, and to the Game Console's Log ([`take_lines`]):
 //! scripts' output and errors, the engine's messages and, through
 //! [`Logger`], `log` records. If the game panics, [`install_panic_hook`]
-//! writes the panic there and says where the log is before the game exits.
+//! writes the panic there, with the build, OS, thread and a backtrace
+//! (`axcenity_release::crash::details`), and says where the log is before
+//! the game exits.
 //!
 //! The file is global (one per process), so the panic hook can reach it
 //! from wherever the panic happens. The console's lines wait per thread,
@@ -173,17 +175,12 @@ pub fn crash_message(panic: &str, log: Option<&Path>) -> String {
 /// log, then hands [`crash_message`] to `tell` before the game exits.
 pub fn install_panic_hook(tell: fn(&str)) {
     std::panic::set_hook(Box::new(move |info| {
-        let payload = info.payload();
-        let message = payload
-            .downcast_ref::<&str>()
-            .map(|text| (*text).to_owned())
-            .or_else(|| payload.downcast_ref::<String>().cloned())
-            .unwrap_or_else(|| "an unknown error".to_owned());
-        let panic = match info.location() {
-            Some(at) => format!("{message} (at {}:{})", at.file(), at.line()),
-            None => message,
-        };
-        write(&format!("panic: {panic}"));
+        let panic = axcenity_release::crash::panic_text(info);
+        // The build, OS, thread and a backtrace follow it (EA08-7).
+        write(&format!(
+            "panic: {panic}\n{}",
+            axcenity_release::crash::details()
+        ));
         tell(&crash_message(&panic, path().as_deref()));
     }));
 }
@@ -238,6 +235,7 @@ mod tests {
         let log = fs::read_to_string(folder.join(LATEST)).unwrap();
         assert!(log.starts_with("run 6\n"), "{log}");
         assert!(log.contains("panic: forced for the test (at "), "{log}");
+        assert!(log.contains("\nbacktrace:\n"), "{log}");
         assert!(log.contains("logs.rs"), "where in the engine: {log}");
         let told = TOLD.lock().unwrap().clone();
         assert_eq!(told.len(), 1, "{told:?}");

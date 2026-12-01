@@ -188,7 +188,7 @@ The first child whose class is exactly `className`, or nil.
 
 ```lua
 local character = world:FindFirstChild("Hero")
-local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+local humanoid = character and character:FindFirstChildOfClass("Avatar")
 if humanoid then
 	humanoid.WalkSpeed = 24
 end
@@ -326,7 +326,7 @@ The names from the service down to this Instance, joined by dots, such as `"Worl
 Instance:Clone(): Instance
 ```
 
-A copy of this Instance and everything inside it, with no Parent. A copied Script starts once it's put where scripts run (the World or ServerScripts; a LocalScript also in PlayerScripts or Players). Services can't be cloned.
+A copy of this Instance and everything inside it, with no Parent. A copied Script starts once it's put where scripts run (the World or ServerScripts; a ClientScript also in PlayerScripts or Players). Services can't be cloned.
 
 ```lua
 local copy = world.Crate:Clone()

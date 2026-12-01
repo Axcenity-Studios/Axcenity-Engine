@@ -127,13 +127,13 @@ fn tween_blocks() -> BlockScript {
 /// The same tweens, as someone would type them.
 const TYPED: &str = r#"
 local TweenService = game:GetService("TweenService")
-local menu = workspace.Hud.Menu
+local menu = world.Hud.Menu
 
 task.spawn(function()
     local info = TweenInfo.new(1, Enum.EasingStyle.Back, Enum.EasingDirection.InOut)
-    TweenService:Create(workspace.Pad, info, {Position = Vector3.new(10, 0, 0)}):Play()
+    TweenService:Create(world.Pad, info, {Position = Vector3.new(10, 0, 0)}):Play()
     local onScreen = menu.Position
-    menu.Position = UDim2.new(onScreen.X.Scale - 1, onScreen.X.Offset, onScreen.Y.Scale, onScreen.Y.Offset)
+    menu.Position = Span2.new(onScreen.X.Scale - 1, onScreen.X.Offset, onScreen.Y.Scale, onScreen.Y.Offset)
     TweenService:Create(menu, TweenInfo.new(0.5), {Position = onScreen}):Play()
     task.wait(1)
     TweenService:Create(menu, TweenInfo.new(0.5), {BackgroundTransparency = 1}):Play()
@@ -238,9 +238,9 @@ fn typed_tweens_become_tween_blocks_and_other_tweens_stay_lua() {
     let typed = r#"local TweenService = game:GetService("TweenService")
 
 task.spawn(function()
-    TweenService:Create(workspace.Pad, TweenInfo.new(2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {Transparency = 1}):Play()
-    TweenService:Create(workspace.Pad, TweenInfo.new(2), {Transparency = 1, Color = Color3.new(1, 0, 0)}):Play()
-    TweenService:Create(workspace.Pad, TweenInfo.new(1, Enum.EasingStyle.Quad), {Transparency = 1}):Play()
+    TweenService:Create(world.Pad, TweenInfo.new(2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {Transparency = 1}):Play()
+    TweenService:Create(world.Pad, TweenInfo.new(2), {Transparency = 1, Color = Color.new(1, 0, 0)}):Play()
+    TweenService:Create(world.Pad, TweenInfo.new(1, Enum.EasingStyle.Quad), {Transparency = 1}):Play()
 end)
 "#;
     let blocks = from_lua(typed).unwrap();

@@ -1226,6 +1226,25 @@ impl World {
 
     /// Creates an Instance with default properties and no parent, like
     /// `Instance.new` in scripts. Its name starts as the class name.
+    ///
+    /// ```
+    /// use axcenity_core::{ClassName, Value, World};
+    ///
+    /// let mut world = World::new();
+    /// let part = world.create(ClassName::Part).unwrap();
+    /// assert_eq!(world.get(part).unwrap().name(), "Part");
+    ///
+    /// // Into the Workspace, then found by name and changed.
+    /// world.set_parent(part, Some(world.workspace())).unwrap();
+    /// world.set_name(part, "Door").unwrap();
+    /// let door = world.find_first_child(world.workspace(), "Door");
+    /// assert_eq!(door, Some(part));
+    /// world.set_property(part, "Anchored", Value::Bool(true)).unwrap();
+    /// assert_eq!(
+    ///     world.get(part).unwrap().property("Anchored"),
+    ///     Some(&Value::Bool(true))
+    /// );
+    /// ```
     pub fn create(&mut self, class: ClassName) -> Result<InstanceId, TreeError> {
         if class.is_service() {
             return Err(TreeError::Service(class));
@@ -1936,8 +1955,27 @@ impl World {
         let holds_services = self
             .get(parent)
             .is_some_and(|p| matches!(p.class(), ClassName::DataModel | ClassName::StarterPlayer));
-        let new = crate::renames::service_child(name).filter(|_| holds_services)?;
-        self.child_named(parent, new)
+        if let Some(new) = crate::renames::service_child(name).filter(|_| holds_services) {
+            return self.child_named(parent, new);
+        }
+        // A child named after its class, by the class's old or new name:
+        // `character.Humanoid` finds a character's Avatar named "Avatar",
+        // and looking for "Avatar" finds one saved as "Humanoid".
+        let class = ClassName::from_name(name)?;
+        let names: Vec<&str> = std::iter::once(class.as_str())
+            .chain(
+                crate::renames::CLASSES
+                    .iter()
+                    .filter(|(_, renamed)| *renamed == class)
+                    .map(|(old, _)| *old),
+            )
+            .filter(|other| *other != name)
+            .collect();
+        let parent = self.get(parent)?;
+        parent.children.iter().copied().find(|&child| {
+            self.get(child)
+                .is_some_and(|c| c.class == class && names.contains(&c.name.as_str()))
+        })
     }
 
     fn child_named(&self, parent: InstanceId, name: &str) -> Option<InstanceId> {

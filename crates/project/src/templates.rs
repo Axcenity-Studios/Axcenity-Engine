@@ -179,7 +179,7 @@ impl Template {
             serde_json::from_str(text).expect("the blank worlds are JSON");
         let workspace = world["workspace"]
             .as_object_mut()
-            .expect("the blank worlds have a Workspace");
+            .expect("the blank worlds have a World");
         let children = workspace
             .entry("children")
             .or_insert_with(|| serde_json::Value::Array(Vec::new()));
@@ -275,8 +275,8 @@ pub(super) const GROUND_WORLD: &str = r#"{
         }
       },
       {
-        "class": "SpawnLocation",
-        "name": "SpawnLocation",
+        "class": "SpawnPoint",
+        "name": "SpawnPoint",
         "properties": {
           "Position": [0, 0.5, 0],
           "Size": [6, 1, 6],

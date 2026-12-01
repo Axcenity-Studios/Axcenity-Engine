@@ -81,7 +81,7 @@ impl SolidAction {
         match self {
             SolidAction::Union => {
                 "Join the selected parts (Parts, MeshParts and unions, in any mix) into one \
-                 solid, a UnionOperation; each face keeps its part's look. Negated parts are \
+                 solid, a UnionPart; each face keeps its part's look. Negated parts are \
                  cut out of it. Separate gives the parts back."
             }
             SolidAction::Negate => {
@@ -91,10 +91,10 @@ impl SolidAction {
             }
             SolidAction::Intersect => {
                 "Keep only where the selected parts (Parts, MeshParts and unions) all overlap, \
-                 as a UnionOperation. Negated parts are cut out of it."
+                 as a UnionPart. Negated parts are cut out of it."
             }
             SolidAction::Separate => {
-                "Break the selected UnionOperations back into the parts they were made of."
+                "Break the selected UnionParts back into the parts they were made of."
             }
             SolidAction::GroupAsMesh => {
                 "Make the selected parts (MeshParts, Parts, unions, and those in selected                  Models) one MeshPart with one optimized model: faces pressed together or                  hidden inside are taken away and flat faces merged, so it draws fewer                  triangles and looks the same. The parts are kept inside it, listed dimmed in                  the Explorer, for Ungroup Mesh."
@@ -123,7 +123,7 @@ impl SolidAction {
         match self {
             SolidAction::Union | SolidAction::Intersect => "Select two or more parts.",
             SolidAction::Negate => "Select a Part, MeshPart, union or negated part.",
-            SolidAction::Separate => "Select a UnionOperation.",
+            SolidAction::Separate => "Select a UnionPart.",
             SolidAction::GroupAsMesh => "Select two or more parts, or a Model with them.",
             SolidAction::UngroupMesh => "Select a MeshPart made by Group as Mesh.",
             SolidAction::ToTerrain
@@ -246,7 +246,7 @@ impl EditorApp {
         let union = self
             .world
             .create(ClassName::UnionOperation)
-            .expect("a UnionOperation can be made");
+            .expect("a UnionPart can be made");
         let _ = self.world.set_name(union, name);
         let size = combined.size;
         let position = combined.position;
@@ -370,7 +370,7 @@ impl EditorApp {
             })
             .collect();
         if unions.is_empty() {
-            self.output.warning("Select a UnionOperation to separate.");
+            self.output.warning("Select a UnionPart to separate.");
             return;
         }
         let before = self.world.clone();

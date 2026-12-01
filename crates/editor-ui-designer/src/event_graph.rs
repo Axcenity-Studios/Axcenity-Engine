@@ -484,7 +484,7 @@ impl UiDesigner {
         ui.horizontal(|ui| {
             ui.strong("Lua");
             ui.toggle_value(&mut self.show_lua, "View").on_hover_text(
-                "The LocalScript this graph becomes, under the Screen. It's made \
+                "The ClientScript this graph becomes, under the Screen. It's made \
                      again each time the graph is saved, so it can't be edited here.",
             );
         });

@@ -837,3 +837,20 @@ fn transparency_is_limited_to_0_to_1() {
     }
     assert!(values::number_limits("Size").is_none());
 }
+
+#[test]
+fn a_sequence_shows_its_settings_in_its_own_section() {
+    let mut world = World::new();
+    let sequence = world.create(ClassName::Sequence).unwrap();
+    let sections = sections(world.get(sequence).unwrap());
+    let own = sections
+        .iter()
+        .find(|section| section.title == "Sequence")
+        .unwrap();
+    let names: Vec<&str> = own.properties.iter().map(|(name, _)| *name).collect();
+    // AutoPlay is the Animation group's too, which a Sequence doesn't show.
+    assert_eq!(
+        names,
+        ["SequenceId", "AutoPlay", "Skippable", "LockPlayerInput"]
+    );
+}

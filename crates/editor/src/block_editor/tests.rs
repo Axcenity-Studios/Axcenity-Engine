@@ -1041,7 +1041,7 @@ fn phase7_appearance_vfx_and_sound_pins_and_codegen() {
         lua.contains("math.abs(_dfacing.Unit.Y) > 0.99 and Vector3.zAxis or Vector3.yAxis"),
         "{lua}"
     );
-    assert!(lua.contains("local decal = workspace:SpawnDecal("), "{lua}");
+    assert!(lua.contains("local decal = world:SpawnDecal("), "{lua}");
     assert!(
         lua.contains("TweenService:Create(Lighting, TweenInfo.new(3), { ClockTime = 20 }):Play()"),
         "{lua}"
@@ -1055,12 +1055,12 @@ fn phase7_appearance_vfx_and_sound_pins_and_codegen() {
     assert!(lua.contains("UserGameSettings.RenderScale = 0.75"), "{lua}");
     assert!(lua.contains("local tween = TweenService:Create("), "{lua}");
     assert!(lua.contains("tween.Completed:Wait()"), "{lua}");
-    assert!(lua.contains("workspace.Chime.PlaybackSpeed = 1.2"), "{lua}");
-    assert!(lua.contains("workspace.Chime.Ended:Wait()"), "{lua}");
+    assert!(lua.contains("world.Chime.PlaybackSpeed = 1.2"), "{lua}");
+    assert!(lua.contains("world.Chime.Ended:Wait()"), "{lua}");
     assert!(lua.contains("_s.Volume = 0.8"), "{lua}");
     assert!(lua.contains("_s.PlaybackSpeed = 0.9"), "{lua}");
     assert!(lua.contains("_tw.Completed:Wait()"), "{lua}");
-    assert!(lua.contains("print(workspace.Music.Playing)"), "{lua}");
+    assert!(lua.contains("print(world.Music.Playing)"), "{lua}");
 }
 
 #[test]
@@ -1282,15 +1282,15 @@ fn phase8_operators_animation_and_tween_pins_and_codegen() {
         lua.contains("string.find(tostring(\"hello\"), tostring(\"ell\"), 1, true) ~= nil"),
         "{lua}"
     );
-    assert!(lua.contains("Color3.fromRGB(255, 128, 0)"), "{lua}");
+    assert!(lua.contains("Color.fromRGB(255, 128, 0)"), "{lua}");
     assert!(lua.contains("_track:Play(0.2, 1, 1.5)"), "{lua}");
     assert!(lua.contains("_track.Stopped:Wait()"), "{lua}");
     assert!(lua.contains("Enum.EasingDirection.Out, 2, true)"), "{lua}");
     assert!(lua.contains("local tween = TweenService:Create("), "{lua}");
     assert!(lua.contains("tween:Cancel()"), "{lua}");
     assert!(lua.contains("GetAttribute(\"_RestPos\")"), "{lua}");
-    assert!(lua.contains("workspace.Hud.Menu.Visible = true"), "{lua}");
-    assert!(lua.contains("workspace.Hud.Menu.Visible = false"), "{lua}");
+    assert!(lua.contains("world.Hud.Menu.Visible = true"), "{lua}");
+    assert!(lua.contains("world.Hud.Menu.Visible = false"), "{lua}");
     assert!(
         lua.contains("AnimationEvent:Connect(function(name)\n    print(name)\nend)"),
         "{lua}"
@@ -1300,7 +1300,7 @@ fn phase8_operators_animation_and_tween_pins_and_codegen() {
         "{lua}"
     );
     assert!(
-        lua.contains("LoadAnimation(workspace.Hero.Slash).Stopped:Connect(function()"),
+        lua.contains("LoadAnimation(world.Hero.Slash).Stopped:Connect(function()"),
         "{lua}"
     );
 }
@@ -1462,7 +1462,7 @@ fn phase9_data_world_network_and_chat_pins_and_codegen() {
         "{lua}"
     );
     assert!(
-        lua.contains("local TextChatService = game:GetService(\"TextChatService\")"),
+        lua.contains("local ChatService = game:GetService(\"ChatService\")"),
         "{lua}"
     );
     assert!(
@@ -1476,11 +1476,11 @@ fn phase9_data_world_network_and_chat_pins_and_codegen() {
         "{lua}"
     );
     assert!(
-        lua.contains("workspace.Windmill.StreamedOut:Connect(function()"),
+        lua.contains("world.Windmill.StreamedOut:Connect(function()"),
         "{lua}"
     );
     assert!(
-        lua.contains("TextChatService.MessageReceived:Connect(function(message)\n    print(message.Text)\n    print(message.Player)\nend)"),
+        lua.contains("ChatService.MessageReceived:Connect(function(message)\n    print(message.Text)\n    print(message.Player)\nend)"),
         "{lua}"
     );
     assert!(lua.contains("print(NetworkService.IsHost)"), "{lua}");

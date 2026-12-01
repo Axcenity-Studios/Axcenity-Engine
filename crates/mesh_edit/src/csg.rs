@@ -519,12 +519,30 @@ fn key(point: DVec3) -> [u64; 3] {
 
 /// A BSP tree: the polygons in its plane, and the trees in front of and
 /// behind it.
+///
+/// Every plane is a polygon's, the first one left at each node, so a convex
+/// mesh's tree is as deep as it has polygons: every polygon is behind every
+/// other's plane. So nothing here recurses: walks keep their own stack, and
+/// dropping a tree takes it apart a node at a time (REM-P1-07: two
+/// 2,000-triangle balls overflowed a small thread's stack).
 #[derive(Default)]
 struct Node {
     plane: Option<Plane>,
     front: Option<Box<Node>>,
     back: Option<Box<Node>>,
     polygons: Vec<Polygon>,
+}
+
+impl Drop for Node {
+    fn drop(&mut self) {
+        let mut below: Vec<Box<Node>> = self.front.take().into_iter().collect();
+        below.extend(self.back.take());
+        while let Some(mut node) = below.pop() {
+            below.extend(node.front.take());
+            below.extend(node.back.take());
+            // `node` goes here with no children, so its drop doesn't recurse.
+        }
+    }
 }
 
 impl Node {
@@ -534,133 +552,149 @@ impl Node {
         node
     }
 
+    /// Every node, each once, in no particular order.
+    fn each_mut(&mut self, mut visit: impl FnMut(&mut Node)) {
+        let mut stack: Vec<&mut Node> = vec![self];
+        while let Some(node) = stack.pop() {
+            visit(node);
+            let Node { front, back, .. } = node;
+            stack.extend(front.as_deref_mut());
+            stack.extend(back.as_deref_mut());
+        }
+    }
+
     /// Turns the solid inside out: inside becomes outside.
     fn invert(&mut self) {
-        for polygon in &mut self.polygons {
-            polygon.flip();
+        self.each_mut(|node| {
+            for polygon in &mut node.polygons {
+                polygon.flip();
+            }
+            node.plane = node.plane.map(Plane::flipped);
+            std::mem::swap(&mut node.front, &mut node.back);
+        });
+    }
+
+    /// `polygons` sorted down the tree and split by every plane they meet.
+    /// What reaches the front of a last plane is kept, and what reaches the
+    /// back of one too when `keep_behind` (else that's inside the solid
+    /// and goes). In the tree's order: what went in front, then behind.
+    fn sort_down(&self, polygons: Vec<Polygon>, keep_behind: bool) -> Vec<Polygon> {
+        /// What's left to do, last pushed first.
+        enum Task<'a> {
+            Sort(&'a Node, Vec<Polygon>),
+            Keep(Vec<Polygon>),
         }
-        self.plane = self.plane.map(Plane::flipped);
-        if let Some(front) = &mut self.front {
-            front.invert();
+        let mut kept = Vec::new();
+        let mut stack = vec![Task::Sort(self, polygons)];
+        while let Some(task) = stack.pop() {
+            let (node, polygons) = match task {
+                Task::Keep(polygons) => {
+                    kept.extend(polygons);
+                    continue;
+                }
+                Task::Sort(node, polygons) => (node, polygons),
+            };
+            let Some(plane) = &node.plane else {
+                kept.extend(polygons);
+                continue;
+            };
+            let (mut front, mut back) = (Vec::new(), Vec::new());
+            for polygon in polygons {
+                // Coplanar polygons go with the side they face.
+                let (mut coplanar_front, mut coplanar_back) = (Vec::new(), Vec::new());
+                split_polygon(
+                    plane,
+                    polygon,
+                    &mut coplanar_front,
+                    &mut coplanar_back,
+                    &mut front,
+                    &mut back,
+                );
+                front.append(&mut coplanar_front);
+                back.append(&mut coplanar_back);
+            }
+            // The back's work is pushed first, so the front's is done (and
+            // its pieces kept) before it.
+            match &node.back {
+                Some(behind) => stack.push(Task::Sort(behind, back)),
+                None if keep_behind => stack.push(Task::Keep(back)),
+                // Nothing behind the last plane: that's inside, so it goes.
+                None => {}
+            }
+            match &node.front {
+                Some(ahead) => stack.push(Task::Sort(ahead, front)),
+                None => stack.push(Task::Keep(front)),
+            }
         }
-        if let Some(back) = &mut self.back {
-            back.invert();
-        }
-        std::mem::swap(&mut self.front, &mut self.back);
+        kept
     }
 
     /// `polygons` without the pieces inside this tree's solid.
     fn clip_polygons(&self, polygons: Vec<Polygon>) -> Vec<Polygon> {
-        let Some(plane) = &self.plane else {
-            return polygons;
-        };
-        let (mut front, mut back) = (Vec::new(), Vec::new());
-        for polygon in polygons {
-            // Coplanar polygons go with the side they face.
-            let (mut coplanar_front, mut coplanar_back) = (Vec::new(), Vec::new());
-            split_polygon(
-                plane,
-                polygon,
-                &mut coplanar_front,
-                &mut coplanar_back,
-                &mut front,
-                &mut back,
-            );
-            front.append(&mut coplanar_front);
-            back.append(&mut coplanar_back);
-        }
-        let mut front = match &self.front {
-            Some(node) => node.clip_polygons(front),
-            None => front,
-        };
-        let back = match &self.back {
-            Some(node) => node.clip_polygons(back),
-            // Nothing behind the last plane: that's inside, so it goes.
-            None => Vec::new(),
-        };
-        front.extend(back);
-        front
+        self.sort_down(polygons, false)
     }
 
     /// Removes the pieces of this tree's polygons inside `other`'s solid.
     fn clip_to(&mut self, other: &Node) {
-        self.polygons = other.clip_polygons(std::mem::take(&mut self.polygons));
-        if let Some(front) = &mut self.front {
-            front.clip_to(other);
-        }
-        if let Some(back) = &mut self.back {
-            back.clip_to(other);
-        }
+        self.each_mut(|node| {
+            node.polygons = other.clip_polygons(std::mem::take(&mut node.polygons));
+        });
     }
 
     /// `polygons` cut by every plane they meet going down the tree, all
     /// kept: no piece crosses one of the tree's polygons.
     fn fragment(&self, polygons: Vec<Polygon>) -> Vec<Polygon> {
-        let Some(plane) = &self.plane else {
-            return polygons;
-        };
-        let (mut front, mut back) = (Vec::new(), Vec::new());
-        for polygon in polygons {
-            let (mut coplanar_front, mut coplanar_back) = (Vec::new(), Vec::new());
-            split_polygon(
-                plane,
-                polygon,
-                &mut coplanar_front,
-                &mut coplanar_back,
-                &mut front,
-                &mut back,
-            );
-            front.append(&mut coplanar_front);
-            back.append(&mut coplanar_back);
-        }
-        let mut pieces = match &self.front {
-            Some(node) => node.fragment(front),
-            None => front,
-        };
-        pieces.extend(match &self.back {
-            Some(node) => node.fragment(back),
-            None => back,
-        });
-        pieces
+        self.sort_down(polygons, true)
     }
 
+    /// Every polygon in the tree: a node's, then its front's, then its
+    /// back's.
     fn all_polygons(&self) -> Vec<Polygon> {
-        let mut all = self.polygons.clone();
-        if let Some(front) = &self.front {
-            all.extend(front.all_polygons());
-        }
-        if let Some(back) = &self.back {
-            all.extend(back.all_polygons());
+        let mut all = Vec::new();
+        let mut stack: Vec<&Node> = vec![self];
+        while let Some(node) = stack.pop() {
+            all.extend(node.polygons.iter().cloned());
+            stack.extend(node.back.as_deref());
+            stack.extend(node.front.as_deref());
         }
         all
     }
 
     /// Adds `polygons` to the tree, splitting them by its planes.
     fn build(&mut self, polygons: Vec<Polygon>) {
-        let Some(first) = polygons.first() else {
-            return;
-        };
-        let plane = *self.plane.get_or_insert(first.plane);
-        let (mut front, mut back) = (Vec::new(), Vec::new());
-        let mut coplanar = Vec::new();
-        for polygon in polygons {
-            let mut coplanar_back = Vec::new();
-            split_polygon(
-                &plane,
-                polygon,
-                &mut coplanar,
-                &mut coplanar_back,
-                &mut front,
-                &mut back,
-            );
-            coplanar.append(&mut coplanar_back);
-        }
-        self.polygons.extend(coplanar);
-        if !front.is_empty() {
-            self.front.get_or_insert_with(Box::default).build(front);
-        }
-        if !back.is_empty() {
-            self.back.get_or_insert_with(Box::default).build(back);
+        let mut stack: Vec<(&mut Node, Vec<Polygon>)> = vec![(self, polygons)];
+        while let Some((node, polygons)) = stack.pop() {
+            let Some(first) = polygons.first() else {
+                continue;
+            };
+            let plane = *node.plane.get_or_insert(first.plane);
+            let (mut front, mut back) = (Vec::new(), Vec::new());
+            let mut coplanar = Vec::new();
+            for polygon in polygons {
+                let mut coplanar_back = Vec::new();
+                split_polygon(
+                    &plane,
+                    polygon,
+                    &mut coplanar,
+                    &mut coplanar_back,
+                    &mut front,
+                    &mut back,
+                );
+                coplanar.append(&mut coplanar_back);
+            }
+            let Node {
+                front: ahead,
+                back: behind,
+                polygons: own,
+                ..
+            } = node;
+            own.extend(coplanar);
+            if !front.is_empty() {
+                stack.push((ahead.get_or_insert_with(Box::default), front));
+            }
+            if !back.is_empty() {
+                stack.push((behind.get_or_insert_with(Box::default), back));
+            }
         }
     }
 }

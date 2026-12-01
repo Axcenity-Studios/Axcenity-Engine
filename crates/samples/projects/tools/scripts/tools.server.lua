@@ -6,7 +6,7 @@
 -- it (L), Tools in hand and all.
 local DataService = game:GetService("DataService")
 local weapons = DataService:GetTable("weapons")
-local inventory = workspace:WaitForChild("Character"):WaitForChild("Inventory")
+local inventory = world:WaitForChild("Character"):WaitForChild("Inventory")
 
 -- Each Tool's Item names its row in assets/data/weapons.data.json.
 local function row(tool)
@@ -14,7 +14,7 @@ local function row(tool)
 	return key and weapons:Get(key)
 end
 
-for _, tool in workspace:GetChildren() do
+for _, tool in world:GetChildren() do
 	if tool:IsA("Tool") then
 		tool.Equipped:Connect(function()
 			print("In hand: " .. tool.Name)

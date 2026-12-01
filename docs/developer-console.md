@@ -28,7 +28,7 @@ A typed line is, in order:
 `game:GetService("ConsoleService")` (not an Instance; `script/src/console_service.rs`):
 
 - `RegisterCommand(name, help, callback)`: `name` is one word. Typed as `name a b`, it calls `callback(player, "a", "b")` in a task of its own (so it can `task.wait`). A LocalScript's runs on that device; a Script's on the server. A stopped script's commands go with it.
-- `AllowedUserIds` (server): the `UserId`s that may run the server's commands from another device. The host's own device, and single player, always may. Refusals and unknown commands are in the server's log.
+- `AllowedUserIds` (server): the `UserId`s that may run the server's commands from another device, when the player proved that `UserId`: joined a secured server with their key (engineering audit R21.3), or over Steam. On an unsecured (LAN) server nobody else may, since anyone can say any `UserId` there. The host's own device, and single player, always may. Refusals and unknown commands are in the server's log.
 
 Block: **when console command *name* is run, help *text*** (Events), which becomes `ConsoleService:RegisterCommand(name, help, function() … end)` and comes back from Lua.
 
@@ -39,6 +39,9 @@ Tests: `script` `console_service_tests`, `net` `a_joined_players_console_command
 Everything the player prints goes through `player::logs::line`: to the terminal, to the log file, and to the console. `log` records go there too (`logs::Logger` wraps `env_logger`).
 
 - The file is `logs/latest.log` in the player's data folder for the game (beside its saves: `axcenity_save::game_folder`). Each start moves it to `previous-1.log`, and those along to `previous-4.log`, so five runs are kept.
-- A panic (`logs::install_panic_hook`) writes `panic: message (at file:line)` to the log, then prints "The game crashed: … The log is at …" on stderr before the player exits. On Windows a release player has no console window (`windows_subsystem = "windows"`), so when nothing shows its standard error it also shows the message in an error dialog box (`axcenity_release::console::tell_error`); run from a terminal, it prints there instead.
+- A panic (`logs::install_panic_hook`) writes `panic: message (at file:line)` to the log, followed by the build (version, commit, profile), the OS and architecture, the thread and a backtrace (`axcenity_release::crash::details`, captured whatever `RUST_BACKTRACE` says; release builds keep line tables, `dist` builds name functions only), then prints "The game crashed: … The log is at …" on stderr before the player exits. On Windows a release player has no console window (`windows_subsystem = "windows"`), so when nothing shows its standard error it also shows the message in an error dialog box (`axcenity_release::console::tell_error`); run from a terminal, it prints there instead.
 
-Test: `logs::tests::a_forced_panic_leaves_a_log_with_the_panic_and_says_where_the_log_is`.
+- The editor and the dedicated server write the same report to a file of its own (engineering audit EA08-7, `axcenity_release::crash::install`): `crash-<seconds>-<pid>.log` in `Crashes` (`crashes` on Linux) in the engine's data folder (`%APPDATA%\Axcenity\Crashes`, `~/Library/Application Support/Axcenity/Crashes`, `~/.local/share/axcenity/crashes`), after the standard panic message, and say on stderr where it went. The newest 10 are kept. A panic the editor survives (Play, asset loaders, the MCP server) is written too.
+- A lost graphics device (a driver reset or timeout, the card removed) is logged as an error by the player's renderer and the editor (`axcenity_render::adapters::watch_device`) instead of passing silently. wgpu's uncaptured errors keep their default, a panic, so they get a report.
+
+Tests: `logs::tests::a_forced_panic_leaves_a_log_with_the_panic_and_says_where_the_log_is`; `release` `crash::tests` (the report's contents, a forced backtrace, keeping the newest 10, the hook writing a file).

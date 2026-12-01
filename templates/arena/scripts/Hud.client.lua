@@ -1,13 +1,13 @@
 -- The HUD on this device: your health and your team.
 local Players = game:GetService("Players")
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local SharedStorage = game:GetService("SharedStorage")
 local RunService = game:GetService("RunService")
 
-local LocalGui = require(ReplicatedStorage:WaitForChild("LocalGui"))
+local LocalGui = require(SharedStorage:WaitForChild("LocalGui"))
 local hud = LocalGui.claim("Hud")
 local player = Players.LocalPlayer
 
-RunService.Heartbeat:Connect(function()
+RunService.Update:Connect(function()
 	local character = player.Character
 	local health = character and character:FindFirstChildWhichIsA("Health")
 	hud.Health.Text = if health then "Health " .. math.ceil(health.Health) else "Respawning..."

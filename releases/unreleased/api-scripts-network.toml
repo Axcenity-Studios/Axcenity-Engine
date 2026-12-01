@@ -1,0 +1,5 @@
+category = "improvement"
+subsystem = "scripting"
+title = "Client scripts and events have Axcenity's own names; the old names still work"
+details = "LocalScript is ClientScript, RemoteEvent and RemoteFunction are NetworkEvent and NetworkFunction, and BindableEvent and BindableFunction are ScriptEvent and ScriptFunction. Their methods and events (FireServer, OnServerEvent, Invoke, OnInvoke and the rest) keep their names. `Instance.new(\"RemoteEvent\")`, `IsA(\"LocalScript\")` and world files that use the old names still work, so existing projects run unchanged."
+features = ["scripting.scripts"]

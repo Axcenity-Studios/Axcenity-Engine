@@ -24,7 +24,8 @@ Tools for finding out why something misbehaves. For slowness see [Profiling](../
 | Visual-debug overlays | Viewport > Overlays | Colliders, recent raycasts, bounds, sound emitters, navmesh, agent paths, constraints, culling; during Play, physics **Contacts** (points, push direction and strength) and **Bodies** (centers of mass, awake or asleep) from `Physics::debug_view` (G15) |
 | Several clients | Game group: Clients, Network (latency, jitter, loss) | Each device's world; Profiler Network section |
 | Player F9 console | Editor Play, project-folder runs, or built games with `--dev` / the project setting | Log (by level and side), Lua on either side, Stats (frame laps) |
-| Player logs | `latest.log` in the game's data folder; panic hook writes the crash message | What happened on someone else's machine |
+| Player logs | `latest.log` in the game's data folder; panic hook writes the crash message, build, OS, thread and backtrace | What happened on someone else's machine |
+| Crash reports | Editor and server: `crash-*.log` in the data folder's `Crashes` (newest 10), with build, OS, thread and backtrace; a lost GPU device is logged | A crash of a release editor on Windows, which has no terminal |
 | Game tests | `tests/*.spec.lua` with `Test.step`, `Test.press`, `expect` | Reproducible gameplay checks |
 
 ## Engine internals

@@ -1,5 +1,5 @@
 -- Each player's Kills and Deaths: the leaderboard's columns (a
--- leaderstats Folder in the Player) and their saved totals. On a server,
+-- scoreboard Folder in the Player) and their saved totals. On a server,
 -- SaveService keeps each player's data by their UserId, so the totals
 -- come back the next time they join.
 local SaveService = game:GetService("SaveService")
@@ -10,7 +10,7 @@ local stats = {}
 
 function stats.start(player)
 	local folder = Instance.new("Folder")
-	folder.Name = "leaderstats"
+	folder.Name = "scoreboard"
 	for _, name in COLUMNS do
 		local value = Instance.new("IntValue")
 		value.Name = name
@@ -21,7 +21,7 @@ function stats.start(player)
 end
 
 function stats.add(player, name, amount)
-	local value = player.leaderstats[name]
+	local value = player.scoreboard[name]
 	value.Value += amount
 	SaveService:SetPlayerData(player, name, value.Value)
 end
@@ -29,7 +29,7 @@ end
 -- What Save keeps and Load puts back, as player data.
 function stats.save(player)
 	for _, name in COLUMNS do
-		SaveService:SetPlayerData(player, "Saved" .. name, player.leaderstats[name].Value)
+		SaveService:SetPlayerData(player, "Saved" .. name, player.scoreboard[name].Value)
 	end
 end
 
@@ -39,7 +39,7 @@ function stats.load(player)
 	end
 	for _, name in COLUMNS do
 		local value = SaveService:GetPlayerData(player, "Saved" .. name) or 0
-		player.leaderstats[name].Value = value
+		player.scoreboard[name].Value = value
 		SaveService:SetPlayerData(player, name, value)
 	end
 	return true

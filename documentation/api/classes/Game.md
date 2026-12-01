@@ -44,7 +44,7 @@ The service for the world's lighting. It sets sun shadows, the sky colors that m
 Game.SharedStorage: SharedStorage
 ```
 
-The service for things Scripts and LocalScripts share, such as RemoteEvents and ModuleScripts.
+The service for things Scripts and ClientScripts share, such as NetworkEvents and ModuleScripts.
 
 #### ServerScripts
 
@@ -92,7 +92,7 @@ The service that holds the SoundGroups, the game's audio buses. Its groups' volu
 Game.ChatService: ChatService
 ```
 
-The default chat (Phase 67): a chat window at the bottom left that `/` opens, styled with `ChatService` rules (`ChatService::key` styles the names). SendMessage sends from a LocalScript; on the server, OnIncomingMessage sees every message and returns its text, changed or not, or nil to drop it; DisplaySystemMessage shows a message from the game. MessageReceived fires on each device as a message arrives. ChatEnabled off hides the window.
+The default chat (Phase 67): a chat window at the bottom left that `/` opens, styled with `ChatService` rules (`ChatService::key` styles the names). SendMessage sends from a ClientScript; on the server, OnIncomingMessage sees every message and returns its text, changed or not, or nil to drop it; DisplaySystemMessage shows a message from the game. MessageReceived fires on each device as a message arrives. ChatEnabled off hides the window.
 
 #### DataLayerService
 
@@ -140,7 +140,7 @@ The project's data tables (same as `game:GetService("DataService")`).
 Game.InputService: InputService
 ```
 
-The player's keyboard, mouse and controllers (same as `game:GetService("InputService")`). LocalScripts only.
+The player's keyboard, mouse and controllers (same as `game:GetService("InputService")`). ClientScripts only.
 
 #### ActionService
 
@@ -148,7 +148,7 @@ The player's keyboard, mouse and controllers (same as `game:GetService("InputSer
 Game.ActionService: ActionService
 ```
 
-Functions bound to inputs by priority (same as `game:GetService("ActionService")`). LocalScripts only.
+Functions bound to inputs by priority (same as `game:GetService("ActionService")`). ClientScripts only.
 
 #### RunService
 
@@ -244,7 +244,7 @@ The player's game UI settings (same as `game:GetService("GuiService")`).
 Game.UserGameSettings: UserGameSettings
 ```
 
-This computer's graphics settings (same as `game:GetService("UserGameSettings")`). LocalScripts only.
+This computer's graphics settings (same as `game:GetService("UserGameSettings")`). ClientScripts only.
 
 #### LoadFirst
 

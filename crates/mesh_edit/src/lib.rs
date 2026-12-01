@@ -230,3 +230,6 @@ impl Mesh {
 fn position_key(point: Vec3) -> [u32; 3] {
     (point + Vec3::ZERO).to_array().map(f32::to_bits)
 }
+
+#[cfg(test)]
+mod format_pins;

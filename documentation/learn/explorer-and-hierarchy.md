@@ -12,16 +12,16 @@ Everything in an Axcenity game is an **Instance**: a part, a light, a script, a 
 
 The top of the tree is a fixed set of **services**, each with its own job:
 
-![Diagram of the Axcenity DataModel game tree rooted at game, showing each top-level service, its server/client scope, and an example SlidingDoor Model branch inside Workspace.](../images/instance-hierarchy.png)
+![Diagram of the Axcenity DataModel game tree rooted at game, showing each top-level service, its server/client scope, and an example SlidingDoor Model branch inside World.](../images/instance-hierarchy.png)
 
 | Service | Holds |
 |---|---|
-| **Workspace** (`workspace` in scripts) | The 3D world: parts, models, lights, terrain, cameras |
+| **World** (`world` in scripts) | The 3D world: parts, models, lights, terrain, cameras |
 | **Lighting** | The sun, sky, fog, clouds, weather and post effects |
-| **ReplicatedStorage** | Things both sides use: ModuleScripts, RemoteEvents, templates to clone |
-| **ServerScriptService** | Scripts that run on the server |
+| **SharedStorage** | Things both sides use: ModuleScripts, NetworkEvents, templates to clone |
+| **ServerScripts** | Scripts that run on the server |
 | **ServerStorage** | Things only the server sees, such as templates scripts clone |
-| **StarterPlayer** | Each player's LocalScripts (StarterPlayerScripts) and character settings |
+| **PlayerSetup** | Each player's ClientScripts (PlayerScripts) and character settings |
 | **Players** | The players in the game, during Play |
 | **SoundService** | Sound groups, effects and reverb |
 | **Teams** | Teams, if the game has them |
@@ -40,7 +40,7 @@ Insert either from the Explorer's right-click **Insert** menu, then drag rows on
 - The **Filter** box at the top of the Explorer shows only what matches a name or class, with the branches above it opened.
 - Once the Explorer has the keyboard, the arrow keys move the selection and open and close branches, **Enter** renames, and **Home** and **End** jump to the ends.
 - **Ctrl+K** finds any object by name or path from anywhere in the editor.
-- In the Console, `find Door` selects every object whose name contains "Door", and `select Workspace.House.Door` selects one by its path.
+- In the Console, `find Door` selects every object whose name contains "Door", and `select World.House.Door` selects one by its path.
 
 ## Rename, duplicate, delete, lock
 
@@ -52,4 +52,4 @@ A **prefab** is a saved object (with everything inside it) you can place many ti
 
 ## Scripts inside objects
 
-A Script, LocalScript or ModuleScript can live inside the object it controls, such as a door's script inside the door. Its code is a file in `objects/`, shared by every copy, so each copy of a prefab runs the same file with its own `script.Parent`. The **object-scripts** sample has two doors from one prefab.
+A Script, ClientScript or ModuleScript can live inside the object it controls, such as a door's script inside the door. Its code is a file in `objects/`, shared by every copy, so each copy of a prefab runs the same file with its own `script.Parent`. The **object-scripts** sample has two doors from one prefab.

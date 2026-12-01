@@ -113,7 +113,7 @@ print(pcall(game.SharedStorage.Ask.InvokeClient, game.SharedStorage.Ask, game.Pl
         "{output:?}"
     );
     assert!(
-        output[1].contains("OnClientInvoke only works in a LocalScript"),
+        output[1].contains("OnClientInvoke only works in a ClientScript"),
         "{output:?}"
     );
     assert!(

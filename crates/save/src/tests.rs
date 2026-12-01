@@ -1029,6 +1029,61 @@ fn the_release_files_list_this_save_format() {
 }
 
 #[test]
+fn a_slot_saved_with_old_class_and_member_names_restores_the_same_objects() {
+    // A character and a spawn made before the rename (ADR-0055).
+    let mut world = World::new();
+    let workspace = world.workspace();
+    let character = world.create(ClassName::Model).unwrap();
+    world.set_name(character, "Hero").unwrap();
+    world.set_parent(character, Some(workspace)).unwrap();
+    let avatar = world.create(ClassName::Humanoid).unwrap();
+    world.set_name(avatar, "Humanoid").unwrap();
+    world.set_parent(avatar, Some(character)).unwrap();
+    let spawn = world.create(ClassName::SpawnLocation).unwrap();
+    world.set_name(spawn, "Start").unwrap();
+    world.set_parent(spawn, Some(workspace)).unwrap();
+    let sign = world.create(ClassName::BillboardGui).unwrap();
+    world.set_name(sign, "Sign").unwrap();
+    world.set_parent(sign, Some(spawn)).unwrap();
+
+    let state: state::WorldState = serde_json::from_value(serde_json::json!({
+        "services": { "Workspace": { "Gravity": 50.0 } },
+        "instances": [
+            { "parent": "Workspace", "class": "Model", "name": "Hero" },
+            { "parent": 0, "class": "Humanoid", "name": "Humanoid",
+              "properties": { "RagdollOnDeath": true } },
+            { "parent": "Workspace", "class": "SpawnLocation", "name": "Start",
+              "properties": { "Position": { "Vector3": [4.0, 5.0, 6.0] } } },
+            { "parent": 2, "class": "BillboardGui", "name": "Sign",
+              "properties": { "StudsOffset": { "Vector3": [0.0, 3.0, 0.0] } } },
+        ],
+    }))
+    .unwrap();
+    let restored = state::restore(&mut world, &state);
+
+    assert_eq!(
+        restored,
+        [Some(character), Some(avatar), Some(spawn), Some(sign)]
+    );
+    assert_eq!(
+        world.get(avatar).unwrap().property("RagdollOnDeath"),
+        Some(&Value::Bool(true))
+    );
+    assert_eq!(
+        world.get(workspace).unwrap().property("Gravity"),
+        Some(&Value::Number(50.0))
+    );
+    assert_eq!(
+        world.get(spawn).unwrap().property("Position"),
+        Some(&Value::Vector3(Vector3::new(4.0, 5.0, 6.0)))
+    );
+    assert_eq!(
+        world.get(sign).unwrap().property("UnitsOffset"),
+        Some(&Value::Vector3(Vector3::new(0.0, 3.0, 0.0)))
+    );
+}
+
+#[test]
 fn a_value_with_nan_or_infinity_is_not_saveable_and_never_written() {
     let nan = f32::NAN;
     let bad = [

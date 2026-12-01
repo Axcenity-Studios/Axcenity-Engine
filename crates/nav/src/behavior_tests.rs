@@ -392,3 +392,63 @@ fn a_state_machine_or_a_broken_tree_named_as_an_agents_tree_doesnt_run() {
         assert!(agents.take_warnings().is_empty());
     }
 }
+
+#[test]
+fn a_guard_chases_the_player_it_sees_not_the_nearest_one() {
+    // EA05-02: the first Player stands just behind the guard, out of its
+    // 90° view; the second is in front of it, in sight. It chases the
+    // second.
+    // Chase the player while it's seen, else stand still.
+    let stand_guard = tree(
+        &[
+            (1, "root", &[]),
+            (2, "selector", &[]),
+            (3, "sequence", &[]),
+            (4, "sees_player", &[]),
+            (5, "chase_player", &[]),
+            (6, "wait", &[("Seconds", "1")]),
+        ],
+        &[
+            (1, "", 2),
+            (2, "1", 3),
+            (3, "1", 4),
+            (3, "2", 5),
+            (2, "2", 6),
+        ],
+    );
+    let (_folder, assets) = project(
+        "chase-second",
+        &[("assets/ai/Guard.behaviortree.json", &stand_guard)],
+    );
+    let mut world = World::new();
+    part(&mut world, at(0.0, -0.5, 0.0), at(100.0, 1.0, 100.0));
+    let (agent, guard) = body_with(&mut world, ClassName::NavigationAgent, at(0.0, 0.0, 0.0));
+    set(&mut world, agent, "SightRange", Value::Number(30.0));
+    set(&mut world, agent, "SightAngle", Value::Number(90.0));
+    set(
+        &mut world,
+        agent,
+        "BehaviorTree",
+        Value::String("assets/ai/Guard.behaviortree.json".to_owned()),
+    );
+    let mut players = Vec::new();
+    for feet in [at(0.0, 0.0, 6.0), at(0.0, 0.0, -20.0)] {
+        let (controller, _body) = body_with(&mut world, ClassName::ThirdPersonController, feet);
+        let character = world.get(controller).unwrap().parent().unwrap();
+        let player = world.create(ClassName::Player).unwrap();
+        world.set_parent(player, Some(world.players())).unwrap();
+        set(
+            &mut world,
+            player,
+            "Character",
+            Value::Instance(Some(character)),
+        );
+        players.push(player);
+    }
+    let mut agents = Agents::default();
+    run(&mut agents, &mut world, &assets, 3.0);
+    let sensed: Vec<_> = agents.take_sensed().iter().map(|s| s.player).collect();
+    assert_eq!(sensed, vec![Some(players[1])]);
+    let here = feet(&world, guard);
+    assert!(across(here, at(0.0, 0.0, -20.0)) <= 2.6, "{here:?}");
+}

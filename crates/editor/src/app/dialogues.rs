@@ -106,7 +106,7 @@ impl EditorApp {
             let creates = [Create::new(
                 icons::PLUS,
                 "New dialogue",
-                "A new dialogue, started by the selected ProximityPrompt if it starts none",
+                "A new dialogue, started by the selected InteractPrompt if it starts none",
             )];
             match self.opener(ui, Editor::Dialogue, &files, &creates) {
                 Some(Picked::Open(path)) => self.open_dialogue(&path),

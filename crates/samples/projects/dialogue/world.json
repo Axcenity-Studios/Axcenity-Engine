@@ -46,7 +46,7 @@
             },
             "children": [
               {
-                "class": "ProximityPrompt",
+                "class": "InteractPrompt",
                 "name": "ProximityPrompt",
                 "properties": {
                   "ActionText": "Talk",

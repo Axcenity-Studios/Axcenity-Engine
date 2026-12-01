@@ -202,7 +202,7 @@ fn a_watching_bar_counts_an_events_fires_and_completes() {
         &mut runtime,
         &mut world,
         r#"
-        local loaded = Instance.new("BindableEvent")
+        local loaded = Instance.new("ScriptEvent")
         local tracker = world.Hud.Bar:Watch(loaded.Event, 4)
         tracker.Completed:Connect(function() print("all loaded") end)
         task.wait(1)

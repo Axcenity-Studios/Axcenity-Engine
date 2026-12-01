@@ -326,7 +326,7 @@ impl DialogueStudio {
                         scene.editable,
                         egui::Button::new(format!("Use on {}'s prompt", prompt.name)),
                     )
-                    .on_hover_text("Sets the ProximityPrompt's Dialogue to this dialogue")
+                    .on_hover_text("Sets the InteractPrompt's Dialogue to this dialogue")
                     .clicked()
                 {
                     actions.push(DialogueAction::Use {

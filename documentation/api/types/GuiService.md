@@ -38,7 +38,7 @@ If true, UI motion that's only for looks happens at once: CSS transitions, tween
 GuiService.MenuIsOpen: boolean
 ```
 
-Set by a game menu's LocalScript while it's open (the templates' GameMenu does): the cursor is free and shown, the character stands still, ProximityPrompts, the hotbar, chat and leaderboard hide, and input reaches the game's scripts with gameProcessedEvent true. This device only; LocalScripts only. LocalScripts only.
+Set by a game menu's ClientScript while it's open (the templates' GameMenu does): the cursor is free and shown, the character stands still, InteractPrompts, the hotbar, chat and leaderboard hide, and input reaches the game's scripts with gameProcessedEvent true. This device only; ClientScripts only. ClientScripts only.
 
 ### Functions
 
@@ -48,5 +48,5 @@ Set by a game menu's LocalScript while it's open (the templates' GameMenu does):
 GuiService:LeaveGame(): ()
 ```
 
-Ends the game on this device, as a menu's Leave or Quit button does: the player closes (a joined player leaves the server), and the editor stops Play. LocalScripts only. LocalScripts only.
+Ends the game on this device, as a menu's Leave or Quit button does: the player closes (a joined player leaves the server), and the editor stops Play. ClientScripts only. ClientScripts only.
 

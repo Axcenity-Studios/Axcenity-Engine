@@ -262,7 +262,7 @@ impl EditorApp {
             let model = tree::model_of(&self.world, near.or(self.selected));
             if model.is_none() {
                 self.output.warning(
-                    "A Humanoid works inside a character's Model: select the character \
+                    "An Avatar works inside a character's Model: select the character \
                      (or a part of it) and insert it again, or move this one into it.",
                 );
             }
@@ -758,7 +758,7 @@ impl EditorApp {
                 ));
             }
             None => self.output.warning(
-                "There's no Health in the Workspace, so the HUD bar follows nothing and no \
+                "There's no Health in the World, so the HUD bar follows nothing and no \
                  billboard was made. Insert a Health into a character, then set the Value of \
                  the ObjectValue named Health inside the bar.",
             ),

@@ -6,6 +6,9 @@
 
 use crate::ClassName;
 
+mod lua;
+pub use lua::{CHILDREN, LuaUpdate, NameChange, any_member, update_lua};
+
 /// Old class names and the classes they name now. `ClassName::from_name`
 /// reads these, so world files, `Instance.new`, `IsA` and `GetService` take
 /// either name.
@@ -27,6 +30,18 @@ pub const CLASSES: &[(&str, ClassName)] = &[
     ("ImageLabel", ClassName::ImageLabel),
     ("TextBox", ClassName::TextBox),
     ("ScrollingFrame", ClassName::ScrollingFrame),
+    ("LocalScript", ClassName::LocalScript),
+    ("RemoteEvent", ClassName::RemoteEvent),
+    ("RemoteFunction", ClassName::RemoteFunction),
+    ("BindableEvent", ClassName::BindableEvent),
+    ("BindableFunction", ClassName::BindableFunction),
+    ("Humanoid", ClassName::Humanoid),
+    ("HumanoidDescription", ClassName::HumanoidDescription),
+    ("SpawnLocation", ClassName::SpawnLocation),
+    ("UnionOperation", ClassName::UnionOperation),
+    ("NegateOperation", ClassName::NegateOperation),
+    ("ProximityPrompt", ClassName::ProximityPrompt),
+    ("ClickDetector", ClassName::ClickDetector),
 ];
 
 /// Old names of the engine's services that aren't Instances, and their
@@ -67,6 +82,14 @@ pub const MEMBERS: &[(Option<ClassName>, &str, &str)] = &[
     (Some(ClassName::ProjectedDecal), "Color3", "Color"),
     (None, "BackgroundColor3", "BackgroundColor"),
     (None, "TextColor3", "TextColor"),
+    (None, "StudsOffset", "UnitsOffset"),
+    (None, "StudsPerTileU", "UnitsPerTileU"),
+    (None, "StudsPerTileV", "UnitsPerTileV"),
+    (
+        Some(ClassName::Players),
+        "CreateHumanoidModelFromDescription",
+        "CreateAvatarFromLook",
+    ),
 ];
 
 /// Old names of `RunService`'s events and methods, and their names now.
@@ -112,6 +135,15 @@ pub fn member(class: ClassName, old: &str) -> Option<&'static str> {
         .iter()
         .find(|(on, name, _)| *name == old && on.is_none_or(|on| on == class))
         .map(|&(_, _, new)| new)
+}
+
+/// The old names of `class`'s member called `now` today, for reading what
+/// was saved under one, such as `"StudsOffset"` for `"UnitsOffset"`.
+pub fn old_member_names(class: ClassName, now: &str) -> impl Iterator<Item = &'static str> + '_ {
+    MEMBERS
+        .iter()
+        .filter(move |(on, _, new)| *new == now && on.is_none_or(|on| on == class))
+        .map(|&(_, old, _)| old)
 }
 
 /// What an old service's name is now, for finding a service child of the
@@ -192,5 +224,37 @@ mod tests {
         assert_eq!(ClassName::from_name("Button"), Some(ClassName::TextButton));
         assert_eq!(ClassName::TextButton.as_str(), "Button");
         assert!(ClassName::ScrollingFrame.is_a("ScrollingFrame"));
+    }
+
+    #[test]
+    fn old_script_and_network_class_names_find_the_same_classes() {
+        assert_eq!(ClassName::LocalScript.as_str(), "ClientScript");
+        assert!(ClassName::LocalScript.is_a("LocalScript"));
+        assert!(ClassName::LocalScript.is_a("Script"));
+        assert_eq!(
+            ClassName::from_name("RemoteEvent"),
+            Some(ClassName::RemoteEvent)
+        );
+        assert_eq!(ClassName::BindableFunction.as_str(), "ScriptFunction");
+    }
+
+    #[test]
+    fn a_child_named_after_its_class_is_found_by_either_name() {
+        let mut world = crate::World::new();
+        let model = world.create(ClassName::Model).unwrap();
+        let old = world.create(ClassName::Humanoid).unwrap();
+        world.set_name(old, "Humanoid").unwrap();
+        world.set_parent(old, Some(model)).unwrap();
+        assert_eq!(world.find_first_child(model, "Avatar"), Some(old));
+        let other = world.create(ClassName::Model).unwrap();
+        let new = world.create(ClassName::Humanoid).unwrap();
+        world.set_parent(new, Some(other)).unwrap();
+        assert_eq!(world.get(new).unwrap().name(), "Avatar");
+        assert_eq!(world.find_first_child(other, "Humanoid"), Some(new));
+        // Only a child of that class.
+        let folder = world.create(ClassName::Folder).unwrap();
+        world.set_name(folder, "Avatar").unwrap();
+        world.set_parent(folder, Some(model)).unwrap();
+        assert_eq!(world.find_first_child(other, "Folder"), None);
     }
 }
