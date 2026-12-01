@@ -380,7 +380,8 @@ fn the_palette_shows_the_last_commands_run_first() {
 
 #[test]
 fn plugin_toolbar_buttons_are_commands_too() {
-    let app = EditorApp::new(Some(&example("plugins")));
+    let mut app = EditorApp::new(Some(&example("plugins")));
+    app.trust_project_plugins();
     let ctx = warm(theme::test_context());
     let commands = app.palette_commands(&ctx);
     let plugin: Vec<_> = commands

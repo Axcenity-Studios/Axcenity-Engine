@@ -138,7 +138,7 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
     },
     ValueType {
         class: "Vector2",
-        doc: "A point or size on the screen, in pixels, such as a ScrollingFrame's CanvasPosition.",
+        doc: "A point or size on the screen, in pixels, such as a ScrollPanel's CanvasPosition.",
         fields: &[
             Field {
                 name: "X",
@@ -568,7 +568,7 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
             Field {
                 name: "InputBegan",
                 ty: "Signal",
-                doc: "Fires when a key, mouse button, controller button or finger goes down. The handler gets an InputObject and `gameProcessedEvent`, true when the game's UI took it (a click on a button, typing in a TextBox, a key that moved focus): `function(input, gameProcessedEvent) ... end`.",
+                doc: "Fires when a key, mouse button, controller button or finger goes down. The handler gets an InputObject and `gameProcessedEvent`, true when the game's UI took it (a click on a button, typing in a TextInput, a key that moved focus): `function(input, gameProcessedEvent) ... end`.",
             },
             Field {
                 name: "InputChanged",
@@ -1470,7 +1470,7 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
     },
     ValueType {
         class: "LocalizationService",
-        doc: "The language UI text shows, from `game:GetService(\"LocalizationService\")`. A TextLabel or TextButton with a `TextKey` shows that key's value from the project's string table (`strings.json`, edited in the UI Designer's Strings tab) in `Language`, or its own Text when there's none. Both sides share it.",
+        doc: "The language UI text shows, from `game:GetService(\"LocalizationService\")`. A Label or Button with a `TextKey` shows that key's value from the project's string table (`strings.json`, edited in the UI Designer's Strings tab) in `Language`, or its own Text when there's none. Both sides share it.",
         fields: &[
             Field {
                 name: "Language",
@@ -1776,7 +1776,7 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
     },
     ValueType {
         class: "ProgressTracker",
-        doc: "Work being done, counted out of a total or as named steps, from a ProgressBar's `Track` or `Watch`. Every bar following it shows how far it's got by itself, and a TextLabel given to `Track` says the step: `local loading = bar:Track({\"Map\", \"Sounds\"}, status)`. Pass it to another bar's `Track` for both to follow it.",
+        doc: "Work being done, counted out of a total or as named steps, from a ProgressBar's `Track` or `Watch`. Every bar following it shows how far it's got by itself, and a Label given to `Track` says the step: `local loading = bar:Track({\"Map\", \"Sounds\"}, status)`. Pass it to another bar's `Track` for both to follow it.",
         fields: &[
             Field {
                 name: "Done",
@@ -3311,7 +3311,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         ClassName::ProgressBar,
         Function {
             name: "Track",
-            doc: "Makes the bar follow work and returns its ProgressTracker: `steps` is a total (`bar:Track(10)`), a list of step names (`bar:Track({\"Map\", \"Sounds\", \"Players\"})`), nothing while the total isn't known (the bar is Indeterminate until it is), or another tracker, to follow that one too. `label`, a TextLabel or TextButton, shows the step and how far (\"Sounds… 50%\"), then Done, or why it failed. The bar's Value goes from its MinValue to its MaxValue. It stops following whatever it followed before.",
+            doc: "Makes the bar follow work and returns its ProgressTracker: `steps` is a total (`bar:Track(10)`), a list of step names (`bar:Track({\"Map\", \"Sounds\", \"Players\"})`), nothing while the total isn't known (the bar is Indeterminate until it is), or another tracker, to follow that one too. `label`, a Label or Button, shows the step and how far (\"Sounds… 50%\"), then Done, or why it failed. The bar's Value goes from its MinValue to its MaxValue. It stops following whatever it followed before.",
             params: &[
                 ("steps?", "number | {string} | ProgressTracker"),
                 ("label?", "Instance"),

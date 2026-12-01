@@ -43,7 +43,7 @@ declare extern type Vector3 with
 	function Ceil(self): Vector3
 end
 
---- A point or size on the screen, in pixels, such as a ScrollingFrame's CanvasPosition.
+--- A point or size on the screen, in pixels, such as a ScrollPanel's CanvasPosition.
 declare extern type Vector2 with
 	--- Across, in pixels.
 	X: number
@@ -220,7 +220,7 @@ end
 
 --- The player's keyboard, mouse, touch screen and game controllers, and the input map's actions, from `game:GetService("InputService")`. LocalScripts only.
 declare extern type InputService with
-	--- Fires when a key, mouse button, controller button or finger goes down. The handler gets an InputObject and `gameProcessedEvent`, true when the game's UI took it (a click on a button, typing in a TextBox, a key that moved focus): `function(input, gameProcessedEvent) ... end`.
+	--- Fires when a key, mouse button, controller button or finger goes down. The handler gets an InputObject and `gameProcessedEvent`, true when the game's UI took it (a click on a button, typing in a TextInput, a key that moved focus): `function(input, gameProcessedEvent) ... end`.
 	InputBegan: Signal
 	--- Fires when the mouse moves, the wheel turns, a finger moves or a controller's stick moves, with the same arguments as InputBegan. `input.Delta` is how far it moved; for the wheel, `input.Position.Z` is the notches.
 	InputChanged: Signal
@@ -565,7 +565,7 @@ declare extern type ReplayService with
 	function PlayBuffer(self, player: Player?): ()
 end
 
---- The language UI text shows, from `game:GetService("LocalizationService")`. A TextLabel or TextButton with a `TextKey` shows that key's value from the project's string table (`strings.json`, edited in the UI Designer's Strings tab) in `Language`, or its own Text when there's none. Both sides share it.
+--- The language UI text shows, from `game:GetService("LocalizationService")`. A Label or Button with a `TextKey` shows that key's value from the project's string table (`strings.json`, edited in the UI Designer's Strings tab) in `Language`, or its own Text when there's none. Both sides share it.
 declare extern type LocalizationService with
 	--- The active language, such as `"English"`: one of `Languages`, the first when the game starts. Setting it changes every bound label and button; a language the table doesn't have is an error and changes nothing.
 	Language: string
@@ -689,7 +689,7 @@ declare extern type Tween with
 	function Cancel(self): ()
 end
 
---- Work being done, counted out of a total or as named steps, from a ProgressBar's `Track` or `Watch`. Every bar following it shows how far it's got by itself, and a TextLabel given to `Track` says the step: `local loading = bar:Track({"Map", "Sounds"}, status)`. Pass it to another bar's `Track` for both to follow it.
+--- Work being done, counted out of a total or as named steps, from a ProgressBar's `Track` or `Watch`. Every bar following it shows how far it's got by itself, and a Label given to `Track` says the step: `local loading = bar:Track({"Map", "Sounds"}, status)`. Pass it to another bar's `Track` for both to follow it.
 declare extern type ProgressTracker with
 	--- How much is done (read-only: use Set, Advance or Begin).
 	Done: number
@@ -1760,7 +1760,7 @@ declare extern type Game extends Instance with
 	PlayerSetup: PlayerSetup
 	--- The service that holds the Teams players can be on.
 	Teams: Teams
-	--- The service that holds the SoundGroups, the game's audio buses. Its groups' volumes are saved with the world in save slots. When a group is UserAdjustable, the game has an AudioSettings ScreenGui in the World (made when it starts, hidden until a script sets its Enabled) with a slider for UserGameSettings.MasterVolume and one for each of those groups.
+	--- The service that holds the SoundGroups, the game's audio buses. Its groups' volumes are saved with the world in save slots. When a group is UserAdjustable, the game has an AudioSettings Screen in the World (made when it starts, hidden until a script sets its Enabled) with a slider for UserGameSettings.MasterVolume and one for each of those groups.
 	SoundService: SoundService
 	--- The default chat (Phase 67): a chat window at the bottom left that `/` opens, styled with `ChatService` rules (`ChatService::key` styles the names). SendMessage sends from a LocalScript; on the server, OnIncomingMessage sees every message and returns its text, changed or not, or nil to drop it; DisplaySystemMessage shows a message from the game. MessageReceived fires on each device as a message arrives. ChatEnabled off hides the window.
 	ChatService: ChatService
@@ -3219,22 +3219,22 @@ declare extern type SurfaceAppearance extends Instance with
 end
 
 --- The on-screen UI root, usually inside the World.
-declare extern type ScreenGui extends Instance with
+declare extern type Screen extends Instance with
 	--- Space-separated CSS class names used to style this UI Instance.
 	Class: string
 	--- The CSS identifier used to style this UI Instance.
 	Id: string
 	--- The UI kit theme it and everything inside it are drawn in: a built-in preset (Axcenity, Daylight, Midnight, Ember, Forest, Ocean, Candy, Arcade, Parchment, Terminal, Frost, Royal) or the name of a project's own `.theme-name` rule (`"Night Sky"` is `.theme-night-sky`). Inside it, the kit's component classes (`btn primary`, `card`, `progress`…) style elements. Empty uses the theme of the nearest ancestor that has one, and with none the kit doesn't apply. Set it from a script to switch the look at once.
 	Theme: string
-	--- If true, the UI in this ScreenGui is drawn.
+	--- If true, the UI in this Screen is drawn.
 	Enabled: boolean
-	--- Fixed keeps positions and sizes as authored. Fit lays this ScreenGui out at DesignWidth by DesignHeight, then scales it uniformly so it stays proportional and inside the screen. Scale scales it the same way but lays it out over the whole screen, so elements anchored to an edge stay there.
+	--- Fixed keeps positions and sizes as authored. Fit lays this Screen out at DesignWidth by DesignHeight, then scales it uniformly so it stays proportional and inside the screen. Scale scales it the same way but lays it out over the whole screen, so elements anchored to an edge stay there.
 	ScaleMode: string
-	--- The width, in pixels, this ScreenGui is designed at: Fit and Scale scale it from this size. Ignored when ScaleMode is Fixed.
+	--- The width, in pixels, this Screen is designed at: Fit and Scale scale it from this size. Ignored when ScaleMode is Fixed.
 	DesignWidth: number
-	--- The height, in pixels, this ScreenGui is designed at: Fit and Scale scale it from this size. Ignored when ScaleMode is Fixed.
+	--- The height, in pixels, this Screen is designed at: Fit and Scale scale it from this size. Ignored when ScaleMode is Fixed.
 	DesignHeight: number
-	--- Where this ScreenGui is drawn among the others: higher is drawn over lower and takes the pointer first, and equal ones keep their order in the tree.
+	--- Where this Screen is drawn among the others: higher is drawn over lower and takes the pointer first, and equal ones keep their order in the tree.
 	DisplayOrder: number
 	--- "None" lays it out over the whole screen. "DeviceSafeInsets" keeps it inside the device's safe area, clear of a phone's notch and home bar; a desktop screen has none, so it's the whole screen there.
 	ScreenInsets: string
@@ -3242,7 +3242,7 @@ declare extern type ScreenGui extends Instance with
 end
 
 --- A rectangular UI element that can contain other UI elements.
-declare extern type Frame extends Instance with
+declare extern type Panel extends Instance with
 	--- Space-separated CSS class names used to style this UI Instance.
 	Class: string
 	--- The CSS identifier used to style this UI Instance.
@@ -3254,7 +3254,7 @@ declare extern type Frame extends Instance with
 	--- The size relative to the parent, in scale and pixel offsets.
 	Size: Span2
 	--- The frame's background color.
-	BackgroundColor3: Color
+	BackgroundColor: Color
 	--- The background opacity: 0 is opaque and 1 is transparent.
 	BackgroundTransparency: number
 	--- If false, this frame and its children are hidden.
@@ -3284,10 +3284,12 @@ declare extern type Frame extends Instance with
 	--- Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; LocalScripts only.
 	MouseLeave: Signal
 	[string]: any
+	--- @deprecated Use `BackgroundColor`.
+	BackgroundColor3: Color
 end
 
 --- A UI element that displays text.
-declare extern type TextLabel extends Instance with
+declare extern type Label extends Instance with
 	--- Space-separated CSS class names used to style this UI Instance.
 	Class: string
 	--- The CSS identifier used to style this UI Instance.
@@ -3297,7 +3299,7 @@ declare extern type TextLabel extends Instance with
 	--- The size relative to the parent, in scale and pixel offsets.
 	Size: Span2
 	--- The label's background color.
-	BackgroundColor3: Color
+	BackgroundColor: Color
 	--- The background opacity: 0 is opaque and 1 is transparent.
 	BackgroundTransparency: number
 	--- The text to display. With a TextKey, this is the source text, shown when the string table has no value for it.
@@ -3305,7 +3307,7 @@ declare extern type TextLabel extends Instance with
 	--- A key in the project's string table, such as "menu.play": shows its value in LocalizationService.Language instead of Text. Empty, or a key or language with no value, shows Text.
 	TextKey: string
 	--- The text color.
-	TextColor3: Color
+	TextColor: Color
 	--- The text size in pixels.
 	TextSize: number
 	--- How see-through its text is, from 0 (solid) to 1 (invisible); its outline and shadows fade with it. The background and picture keep their own transparency, and CSS opacity still fades the whole element.
@@ -3341,10 +3343,14 @@ declare extern type TextLabel extends Instance with
 	--- Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; LocalScripts only.
 	MouseLeave: Signal
 	[string]: any
+	--- @deprecated Use `BackgroundColor`.
+	BackgroundColor3: Color
+	--- @deprecated Use `TextColor`.
+	TextColor3: Color
 end
 
---- A clickable UI element. Text and Image can each be empty; both filled shows an icon and a label. Fires Activated when clicked. The old name TextButton still loads.
-declare extern type TextButton extends Instance with
+--- A clickable UI element. Text and Image can each be empty; both filled shows an icon and a label. Fires Activated when clicked. The old name Button still loads.
+declare extern type Button extends Instance with
 	--- Space-separated CSS class names used to style this UI Instance.
 	Class: string
 	--- The CSS identifier used to style this UI Instance.
@@ -3354,7 +3360,7 @@ declare extern type TextButton extends Instance with
 	--- The size relative to the parent, in scale and pixel offsets.
 	Size: Span2
 	--- The button's background color.
-	BackgroundColor3: Color
+	BackgroundColor: Color
 	--- The background opacity: 0 is opaque and 1 is transparent.
 	BackgroundTransparency: number
 	--- The text to display. With a TextKey, this is the source text, shown when the string table has no value for it.
@@ -3362,7 +3368,7 @@ declare extern type TextButton extends Instance with
 	--- A key in the project's string table, such as "menu.play": shows its value in LocalizationService.Language instead of Text. Empty, or a key or language with no value, shows Text.
 	TextKey: string
 	--- The text color.
-	TextColor3: Color
+	TextColor: Color
 	--- The text size in pixels.
 	TextSize: number
 	--- How see-through its text is, from 0 (solid) to 1 (invisible); its outline and shadows fade with it. The background and picture keep their own transparency, and CSS opacity still fades the whole element.
@@ -3408,10 +3414,14 @@ declare extern type TextButton extends Instance with
 	--- Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; LocalScripts only.
 	MouseLeave: Signal
 	[string]: any
+	--- @deprecated Use `BackgroundColor`.
+	BackgroundColor3: Color
+	--- @deprecated Use `TextColor`.
+	TextColor3: Color
 end
 
 --- A UI element that displays an image from the project. It is not clickable.
-declare extern type ImageLabel extends Instance with
+declare extern type Image extends Instance with
 	--- Space-separated CSS class names used to style this UI Instance.
 	Class: string
 	--- The CSS identifier used to style this UI Instance.
@@ -3421,7 +3431,7 @@ declare extern type ImageLabel extends Instance with
 	--- The size relative to the parent, in scale and pixel offsets.
 	Size: Span2
 	--- The image label's background color.
-	BackgroundColor3: Color
+	BackgroundColor: Color
 	--- The background opacity: 0 is opaque and 1 is transparent.
 	BackgroundTransparency: number
 	--- The project-relative path of the image to display.
@@ -3455,10 +3465,12 @@ declare extern type ImageLabel extends Instance with
 	--- Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; LocalScripts only.
 	MouseLeave: Signal
 	[string]: any
+	--- @deprecated Use `BackgroundColor`.
+	BackgroundColor3: Color
 end
 
 --- A box the player can type in. MultiLine off (the default): Enter finishes. MultiLine on: Enter is a new line and clicking away finishes. Fires FocusLost.
-declare extern type TextBox extends Instance with
+declare extern type TextInput extends Instance with
 	--- Space-separated CSS class names used to style this UI Instance.
 	Class: string
 	--- The CSS identifier used to style this UI Instance.
@@ -3468,7 +3480,7 @@ declare extern type TextBox extends Instance with
 	--- The size relative to the parent, in scale and pixel offsets.
 	Size: Span2
 	--- The box's background color.
-	BackgroundColor3: Color
+	BackgroundColor: Color
 	--- The background opacity: 0 is opaque and 1 is transparent.
 	BackgroundTransparency: number
 	--- The text the player has typed.
@@ -3476,7 +3488,7 @@ declare extern type TextBox extends Instance with
 	--- Grey text shown while Text is empty.
 	Placeholder: string
 	--- The text color.
-	TextColor3: Color
+	TextColor: Color
 	--- The text size in pixels.
 	TextSize: number
 	--- How see-through its text is, from 0 (solid) to 1 (invisible); its outline and shadows fade with it. The background and picture keep their own transparency, and CSS opacity still fades the whole element.
@@ -3516,9 +3528,13 @@ declare extern type TextBox extends Instance with
 	--- Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; LocalScripts only.
 	MouseLeave: Signal
 	[string]: any
+	--- @deprecated Use `BackgroundColor`.
+	BackgroundColor3: Color
+	--- @deprecated Use `TextColor`.
+	TextColor3: Color
 end
 
---- Shows one child Frame at a time, chosen by CurrentPage (the Frame's Name). Other children, such as a title, stay visible.
+--- Shows one child Panel at a time, chosen by CurrentPage (the Panel's Name). Other children, such as a title, stay visible.
 declare extern type PageLayout extends Instance with
 	--- Space-separated CSS class names used to style this UI Instance.
 	Class: string
@@ -3529,7 +3545,7 @@ declare extern type PageLayout extends Instance with
 	--- The size relative to the parent, in scale and pixel offsets.
 	Size: Span2
 	--- The layout's background color.
-	BackgroundColor3: Color
+	BackgroundColor: Color
 	--- The background opacity: 0 is opaque and 1 is transparent.
 	BackgroundTransparency: number
 	--- If false, this layout and its pages are hidden.
@@ -3542,7 +3558,7 @@ declare extern type PageLayout extends Instance with
 	ZIndex: number
 	--- Degrees clockwise: it and everything in it are drawn turned around its middle, and clicks hit the turned shape. Layout doesn't change, so its Position and Size are those of the upright box. 0 by default.
 	Rotation: number
-	--- The Name of the child Frame to show. Empty shows the first child Frame. A name that matches no Frame is rejected and the current page stays.
+	--- The Name of the child Panel to show. Empty shows the first child Panel. A name that matches no Panel is rejected and the current page stays.
 	CurrentPage: string
 	--- If true, keyboard and controller navigation can focus it (CSS :focus). On by default for buttons, text boxes, sliders, toggles and dropdowns.
 	Selectable: boolean
@@ -3561,6 +3577,8 @@ declare extern type PageLayout extends Instance with
 	--- Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; LocalScripts only.
 	MouseLeave: Signal
 	[string]: any
+	--- @deprecated Use `BackgroundColor`.
+	BackgroundColor3: Color
 end
 
 --- Lays its children out as equal cells, left to right then top to bottom. Columns is how many cells share a row.
@@ -3574,7 +3592,7 @@ declare extern type Table extends Instance with
 	--- The size relative to the parent, in scale and pixel offsets.
 	Size: Span2
 	--- The table's background color.
-	BackgroundColor3: Color
+	BackgroundColor: Color
 	--- The background opacity: 0 is opaque and 1 is transparent.
 	BackgroundTransparency: number
 	--- If false, this table is hidden.
@@ -3606,10 +3624,12 @@ declare extern type Table extends Instance with
 	--- Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; LocalScripts only.
 	MouseLeave: Signal
 	[string]: any
+	--- @deprecated Use `BackgroundColor`.
+	BackgroundColor3: Color
 end
 
---- A Frame that scrolls: its children sit on a canvas (CanvasSize) bigger than the frame, moved by CanvasPosition with the wheel, its scroll bars or a drag. Only what's inside the frame shows and takes clicks.
-declare extern type ScrollingFrame extends Instance with
+--- A Panel that scrolls: its children sit on a canvas (CanvasSize) bigger than the frame, moved by CanvasPosition with the wheel, its scroll bars or a drag. Only what's inside the frame shows and takes clicks.
+declare extern type ScrollPanel extends Instance with
 	--- Space-separated CSS class names used to style this UI Instance.
 	Class: string
 	--- The CSS identifier used to style this UI Instance.
@@ -3621,7 +3641,7 @@ declare extern type ScrollingFrame extends Instance with
 	--- The size of the window onto the canvas, relative to the parent, in scale and pixel offsets.
 	Size: Span2
 	--- The frame's background color.
-	BackgroundColor3: Color
+	BackgroundColor: Color
 	--- The background opacity: 0 is opaque and 1 is transparent.
 	BackgroundTransparency: number
 	--- If false, this frame and its children are hidden.
@@ -3640,7 +3660,7 @@ declare extern type ScrollingFrame extends Instance with
 	CanvasPosition: Vector2
 	--- Which ways it scrolls: "X" (across), "Y" (up and down) or "XY" (both).
 	ScrollingDirection: string
-	--- How thick the scroll bars are, in pixels; 0 hides them. Style them with CSS: ScrollingFrame::scrollbar for the track and ::thumb for the part you drag.
+	--- How thick the scroll bars are, in pixels; 0 hides them. Style them with CSS: ScrollPanel::scrollbar for the track and ::thumb for the part you drag.
 	ScrollBarThickness: number
 	--- "None", "X", "Y" or "XY": the canvas grows that way to fit the children, past CanvasSize.
 	AutomaticCanvasSize: string
@@ -3661,6 +3681,8 @@ declare extern type ScrollingFrame extends Instance with
 	--- Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; LocalScripts only.
 	MouseLeave: Signal
 	[string]: any
+	--- @deprecated Use `BackgroundColor`.
+	BackgroundColor3: Color
 end
 
 --- A track with a thumb: drag it, or click the track, to pick a number from MinValue to MaxValue (in Steps). Its parts are drawn, not child Instances, and styled with ::track, ::fill and ::thumb.
@@ -3674,7 +3696,7 @@ declare extern type Slider extends Instance with
 	--- The size relative to the parent, in scale and pixel offsets.
 	Size: Span2
 	--- The background color behind its parts.
-	BackgroundColor3: Color
+	BackgroundColor: Color
 	--- The background opacity: 0 is opaque and 1 is transparent.
 	BackgroundTransparency: number
 	--- If false, it's hidden.
@@ -3716,6 +3738,8 @@ declare extern type Slider extends Instance with
 	--- Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; LocalScripts only.
 	MouseLeave: Signal
 	[string]: any
+	--- @deprecated Use `BackgroundColor`.
+	BackgroundColor3: Color
 end
 
 --- An on/off switch or checkbox: a click flips its Value. Its parts are drawn and styled with ::track, ::thumb and ::check, and :checked styles it while it's on.
@@ -3729,7 +3753,7 @@ declare extern type Toggle extends Instance with
 	--- The size relative to the parent, in scale and pixel offsets.
 	Size: Span2
 	--- The background color behind its parts.
-	BackgroundColor3: Color
+	BackgroundColor: Color
 	--- The background opacity: 0 is opaque and 1 is transparent.
 	BackgroundTransparency: number
 	--- If false, it's hidden.
@@ -3765,6 +3789,8 @@ declare extern type Toggle extends Instance with
 	--- Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; LocalScripts only.
 	MouseLeave: Signal
 	[string]: any
+	--- @deprecated Use `BackgroundColor`.
+	BackgroundColor3: Color
 end
 
 --- A box showing its chosen Value. A click opens a list of its Options, drawn over everything else, which scrolls when long; picking one sets Value, and a click outside closes it. Style the list with ::list and each row with ::option.
@@ -3778,7 +3804,7 @@ declare extern type Dropdown extends Instance with
 	--- The size relative to the parent, in scale and pixel offsets.
 	Size: Span2
 	--- The background color behind its parts.
-	BackgroundColor3: Color
+	BackgroundColor: Color
 	--- The background opacity: 0 is opaque and 1 is transparent.
 	BackgroundTransparency: number
 	--- If false, it's hidden.
@@ -3798,7 +3824,7 @@ declare extern type Dropdown extends Instance with
 	--- Shown faintly while nothing is chosen.
 	Placeholder: string
 	--- The color of the chosen option's text, unless CSS `color` sets it.
-	TextColor3: Color
+	TextColor: Color
 	--- The size of its text in pixels, unless CSS `font-size` sets it.
 	TextSize: number
 	--- If true, keyboard and controller navigation can focus it (CSS :focus). On by default for buttons, text boxes, sliders, toggles and dropdowns.
@@ -3820,6 +3846,10 @@ declare extern type Dropdown extends Instance with
 	--- Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; LocalScripts only.
 	MouseLeave: Signal
 	[string]: any
+	--- @deprecated Use `BackgroundColor`.
+	BackgroundColor3: Color
+	--- @deprecated Use `TextColor`.
+	TextColor3: Color
 end
 
 --- A bar filled as far as Value is from MinValue to MaxValue, for health, loading and the like. Display only; style the filled part with ::fill.
@@ -3833,7 +3863,7 @@ declare extern type ProgressBar extends Instance with
 	--- The size relative to the parent, in scale and pixel offsets.
 	Size: Span2
 	--- The background color behind its parts.
-	BackgroundColor3: Color
+	BackgroundColor: Color
 	--- The background opacity: 0 is opaque and 1 is transparent.
 	BackgroundTransparency: number
 	--- If false, it's hidden.
@@ -3877,7 +3907,7 @@ declare extern type ProgressBar extends Instance with
 	--- Fires when the pointer goes off this element (or something else comes on top of it under the pointer). The handler gets no arguments; LocalScripts only.
 	MouseLeave: Signal
 	[string]: any
-	--- Makes the bar follow work and returns its ProgressTracker: `steps` is a total (`bar:Track(10)`), a list of step names (`bar:Track({"Map", "Sounds", "Players"})`), nothing while the total isn't known (the bar is Indeterminate until it is), or another tracker, to follow that one too. `label`, a TextLabel or TextButton, shows the step and how far ("Sounds… 50%"), then Done, or why it failed. The bar's Value goes from its MinValue to its MaxValue. It stops following whatever it followed before.
+	--- Makes the bar follow work and returns its ProgressTracker: `steps` is a total (`bar:Track(10)`), a list of step names (`bar:Track({"Map", "Sounds", "Players"})`), nothing while the total isn't known (the bar is Indeterminate until it is), or another tracker, to follow that one too. `label`, a Label or Button, shows the step and how far ("Sounds… 50%"), then Done, or why it failed. The bar's Value goes from its MinValue to its MaxValue. It stops following whatever it followed before.
 	function Track(self, steps: (number | {string} | ProgressTracker)?, label: Instance?): ProgressTracker
 	--- Makes the bar show a number property of `instance` and keep showing it as it changes, and with `maxProperty` take its MaxValue from another: `bar:Bind(humanoid, "Health", "MaxHealth")`, `bar:Bind(player.leaderstats.XP, "Value")`. It stops following whatever it followed before.
 	function Bind(self, instance: Instance, property: string, maxProperty: string?): ()
@@ -3885,10 +3915,12 @@ declare extern type ProgressBar extends Instance with
 	function Watch(self, event: Signal, count: number, label: Instance?): ProgressTracker
 	--- Stops the bar following what Track, Bind or Watch gave it; it stays where it is.
 	function Unbind(self): ()
+	--- @deprecated Use `BackgroundColor`.
+	BackgroundColor3: Color
 end
 
 --- UI that floats in the world, parented to a Part or MeshPart and drawn on the screen UI overlay. Size is on-screen; StudsOffset moves it in world units.
-declare extern type BillboardGui extends Instance with
+declare extern type Billboard extends Instance with
 	--- Space-separated CSS class names used to style descendants of this billboard.
 	Class: string
 	--- The CSS identifier used to style this billboard.
@@ -3951,7 +3983,7 @@ end
 declare extern type SoundGroup extends Instance with
 	--- A multiplier on everything played through it, as Sound.Volume: 1 leaves it as it is, 0 silences it. A SoundGroup inside another is a sub-bus, so both apply.
 	Volume: number
-	--- If true, the default audio settings UI (the AudioSettings ScreenGui) has a volume slider for it.
+	--- If true, the default audio settings UI (the AudioSettings Screen) has a volume slider for it.
 	UserAdjustable: boolean
 	[string]: any
 end
@@ -4753,7 +4785,7 @@ declare extern type ParticleEmitter extends Instance with
 	function Emit(self, count: number): ()
 end
 
---- Inside a Part, MeshPart, Model, ScreenGui or UI element: plays animation on its parent while the game runs: its state machine, if it has one, and the AnimationTracks loaded with LoadAnimation.
+--- Inside a Part, MeshPart, Model, Screen or UI element: plays animation on its parent while the game runs: its state machine, if it has one, and the AnimationTracks loaded with LoadAnimation.
 declare extern type Animator extends Instance with
 	--- The state machine file it plays on its parent, inside the project folder, such as "assets/animations/hero/hero.statemachine.json". Empty plays only the AnimationTracks loaded on it. The Animator tab makes and edits them.
 	StateMachine: string
@@ -5923,7 +5955,7 @@ declare extern type Team extends Instance with
 	function GetPlayers(self): {Player}
 end
 
---- The service that holds the SoundGroups, the game's audio buses. Its groups' volumes are saved with the world in save slots. When a group is UserAdjustable, the game has an AudioSettings ScreenGui in the World (made when it starts, hidden until a script sets its Enabled) with a slider for UserGameSettings.MasterVolume and one for each of those groups.
+--- The service that holds the SoundGroups, the game's audio buses. Its groups' volumes are saved with the world in save slots. When a group is UserAdjustable, the game has an AudioSettings Screen in the World (made when it starts, hidden until a script sets its Enabled) with a slider for UserGameSettings.MasterVolume and one for each of those groups.
 declare extern type SoundService extends Instance with
 	--- If true (the default), solid parts between a spatial sound and the camera muffle it: each wall, up to three, halves it and takes off more of the highs.
 	Occlusion: boolean
@@ -6700,20 +6732,20 @@ declare extern type InstanceLibrary with
 		& ((className: "Model") -> Model)
 		& ((className: "Folder") -> Folder)
 		& ((className: "SurfaceAppearance") -> SurfaceAppearance)
-		& ((className: "ScreenGui") -> ScreenGui)
-		& ((className: "Frame") -> Frame)
-		& ((className: "TextLabel") -> TextLabel)
-		& ((className: "TextButton") -> TextButton)
-		& ((className: "ImageLabel") -> ImageLabel)
-		& ((className: "TextBox") -> TextBox)
+		& ((className: "Screen") -> Screen)
+		& ((className: "Panel") -> Panel)
+		& ((className: "Label") -> Label)
+		& ((className: "Button") -> Button)
+		& ((className: "Image") -> Image)
+		& ((className: "TextInput") -> TextInput)
 		& ((className: "PageLayout") -> PageLayout)
 		& ((className: "Table") -> Table)
-		& ((className: "ScrollingFrame") -> ScrollingFrame)
+		& ((className: "ScrollPanel") -> ScrollPanel)
 		& ((className: "Slider") -> Slider)
 		& ((className: "Toggle") -> Toggle)
 		& ((className: "Dropdown") -> Dropdown)
 		& ((className: "ProgressBar") -> ProgressBar)
-		& ((className: "BillboardGui") -> BillboardGui)
+		& ((className: "Billboard") -> Billboard)
 		& ((className: "Sound") -> Sound)
 		& ((className: "SoundGroup") -> SoundGroup)
 		& ((className: "ReverbSoundEffect") -> ReverbSoundEffect)
@@ -6810,6 +6842,16 @@ declare extern type InstanceLibrary with
 		& ((className: "TerrainPath") -> TerrainPath)
 		& ((className: "GrassLayer") -> GrassLayer)
 		& ((className: "BuildingGenerator") -> BuildingGenerator)
+		& ((className: "CFrameValue") -> TransformValue)
+		& ((className: "Color3Value") -> ColorValue)
+		& ((className: "ScreenGui") -> Screen)
+		& ((className: "BillboardGui") -> Billboard)
+		& ((className: "Frame") -> Panel)
+		& ((className: "TextLabel") -> Label)
+		& ((className: "TextButton") -> Button)
+		& ((className: "ImageLabel") -> Image)
+		& ((className: "TextBox") -> TextInput)
+		& ((className: "ScrollingFrame") -> ScrollPanel)
 		& ((className: string) -> Instance)
 end
 
@@ -7030,6 +7072,22 @@ export type TextChatService = ChatService
 export type CFrameValue = TransformValue
 --- @deprecated Use `ColorValue`.
 export type Color3Value = ColorValue
+--- @deprecated Use `Screen`.
+export type ScreenGui = Screen
+--- @deprecated Use `Billboard`.
+export type BillboardGui = Billboard
+--- @deprecated Use `Panel`.
+export type Frame = Panel
+--- @deprecated Use `Label`.
+export type TextLabel = Label
+--- @deprecated Use `Button`.
+export type TextButton = Button
+--- @deprecated Use `Image`.
+export type ImageLabel = Image
+--- @deprecated Use `TextInput`.
+export type TextBox = TextInput
+--- @deprecated Use `ScrollPanel`.
+export type ScrollingFrame = ScrollPanel
 --- @deprecated Use `LoadFirst`.
 export type ReplicatedFirst = LoadFirst
 --- @deprecated Use `InputService`.
