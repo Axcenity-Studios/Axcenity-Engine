@@ -14,6 +14,14 @@ It also has every member of [Instance](Instance.md).
 
 ### Properties
 
+#### InvokeTimeout
+
+```luau
+RemoteFunction.InvokeTimeout: number
+```
+
+How long a Script's `InvokeClient` waits for the player's answer, in seconds: 30 by default. Past it, or when the player leaves first, `InvokeClient` raises an error the Script can catch with `pcall`. 0 waits for ever.
+
 #### OnServerInvoke
 
 ```luau
