@@ -10,8 +10,14 @@ use crate::PROTOCOL_VERSION;
 use crate::handshake::{Admission, GameInfo, Message, Peer, admit, unique_name};
 use crate::limits::{Kind, Limits};
 use crate::replicate::Update;
-use crate::transport::{Channel, Client, ConnectionId, LinkStats, Server, ServerEvent};
+use crate::transport::{
+    CHANNEL_MEMORY, Channel, Client, ConnectionId, LinkStats, Server, ServerEvent,
+};
 use crate::wire::WireMessage;
+
+/// The most an [`Message::Update`] holds on the wire before it's sent in
+/// parts: a fifth of a channel, so parts flow as acknowledgements come.
+pub const PART_BYTES: usize = 1024 * 1024;
 
 /// How long a connection may take to say who it is, and a joining player
 /// to hear back, before giving up.
@@ -415,9 +421,45 @@ impl Host {
         events
     }
 
+    /// Sends `message` to connection `id`, in order with the rest. An
+    /// [`Message::Update`] over [`PART_BYTES`] goes as several, so a burst
+    /// of changes fits the channel (engineering audit EA07-14). A join
+    /// snapshot too big for the channel at all refuses the player with a
+    /// reason.
     fn send(&mut self, id: ConnectionId, message: &Message) {
-        self.server
-            .send(id, Channel::ReliableOrdered, message.to_bytes());
+        let bytes = message.to_bytes();
+        if bytes.len() <= PART_BYTES {
+            self.server.send(id, Channel::ReliableOrdered, bytes);
+            return;
+        }
+        match message {
+            Message::Update { update } => {
+                for update in update.clone().split(PART_BYTES) {
+                    let part = Message::Update { update }.to_bytes();
+                    self.server.send(id, Channel::ReliableOrdered, part);
+                }
+            }
+            Message::Snapshot { .. } if bytes.len() > CHANNEL_MEMORY => {
+                let megabytes = bytes.len() as f64 / (1024.0 * 1024.0);
+                let who = self
+                    .players
+                    .get(&id)
+                    .map_or_else(|| "a player".to_owned(), |peer| peer.name.clone());
+                log::warn!(
+                    "{who} can't join: the world is {megabytes:.1} MB, too big to send at once. Turn on Workspace.StreamingEnabled, or make the world smaller"
+                );
+                let reason = format!(
+                    "This game's world is too big to send at once ({megabytes:.1} MB). Its maker can turn on StreamingEnabled."
+                );
+                self.server.send(
+                    id,
+                    Channel::ReliableOrdered,
+                    Message::Refused { reason }.to_bytes(),
+                );
+                self.refused.insert(id, self.clock);
+            }
+            _ => self.server.send(id, Channel::ReliableOrdered, bytes),
+        }
     }
 
     /// Sends `message` to every player in the game.
