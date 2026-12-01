@@ -36,6 +36,7 @@ use rustls::{
 use serde::{Deserialize, Serialize};
 
 use crate::handshake::{Admission, GameInfo, Message, admit, check_bounds, password_matches};
+use crate::identity::{self, PlayerKey};
 
 /// How long a connect token may wait before it's used.
 pub const TOKEN_SECONDS: u64 = 30;
@@ -151,10 +152,13 @@ impl ServerCert {
     }
 }
 
-/// What a player sends the token port: the join request's checks, and the
+/// What a player sends the token port: the join request's checks, the
 /// address it will send its packets to (the token names it, so the player
-/// connects there).
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+/// connects there), and who the player is (R21.3): their `UserId`, their
+/// public key and its signature over this server's certificate fingerprint
+/// and that `UserId` (`identity.rs`). Older players send none of those and
+/// join unverified.
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct TokenRequest {
     pub protocol: u32,
     pub game: String,
@@ -163,6 +167,18 @@ pub struct TokenRequest {
     pub defaults: u64,
     pub password: Option<String>,
     pub address: SocketAddr,
+    #[serde(default)]
+    pub user_id: u64,
+    /// The player's public key, hex; empty without one.
+    #[serde(default)]
+    pub key: String,
+    /// Its signature ([`PlayerKey::prove`]), hex, made once the server's
+    /// certificate is known.
+    #[serde(default)]
+    pub proof: String,
+    /// The key that signs, on the player's device; never sent.
+    #[serde(skip)]
+    signer: Option<Arc<PlayerKey>>,
 }
 
 impl TokenRequest {
@@ -175,8 +191,34 @@ impl TokenRequest {
             defaults: crate::handshake::class_defaults(),
             password,
             address,
+            user_id: 0,
+            key: String::new(),
+            proof: String::new(),
+            signer: None,
         }
     }
+
+    /// The request of a player who is `user_id` and proves it with `key`.
+    pub fn signed_by(mut self, user_id: u64, key: Option<Arc<PlayerKey>>) -> TokenRequest {
+        self.user_id = user_id;
+        self.signer = key;
+        self
+    }
+
+    /// Signs for the server whose certificate has `fingerprint`.
+    fn sign(&mut self, fingerprint: &str) {
+        if let Some(signer) = &self.signer {
+            (self.key, self.proof) = signer.prove(fingerprint, self.user_id);
+        }
+    }
+}
+
+/// Who a token was for (R21.3): the `UserId` its request claimed, and the
+/// key that proved it (`None` when the request had no key).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Claim {
+    pub user_id: u64,
+    pub key: Option<[u8; 32]>,
 }
 
 /// The token port's answer: a token (hex), or why not.
@@ -252,6 +294,8 @@ impl TokenPort {
         let log = Arc::new(Mutex::new(Vec::new()));
         let shared = Arc::new(Issuer {
             config,
+            fingerprint: secured.cert.fingerprint(),
+            claims: Mutex::new(HashMap::new()),
             key: secured.key,
             port,
             rules,
@@ -286,6 +330,13 @@ impl TokenPort {
     /// Answers token requests that come another way (through a relay).
     pub(crate) fn handle(&self) -> TokenHandle {
         TokenHandle(self.issuer.clone())
+    }
+
+    /// Who the token with `client_id` was for, once: the player has
+    /// connected with it.
+    pub(crate) fn take_claim(&self, client_id: u64) -> Option<Claim> {
+        let mut claims = self.issuer.claims.lock().ok()?;
+        claims.remove(&client_id).map(|(claim, _)| claim)
     }
 
     /// Tokens handed out so far.
@@ -335,6 +386,11 @@ impl TokenHandle {
 
 struct Issuer {
     config: Arc<ServerConfig>,
+    /// This server's certificate's, which proofs sign.
+    fingerprint: String,
+    /// Each token's claim by its client id, since when, until the player
+    /// connects with it ([`TokenPort::take_claim`]) or it's too old.
+    claims: Mutex<HashMap<u64, (Claim, Instant)>>,
     key: [u8; NETCODE_KEY_BYTES],
     port: u16,
     rules: TokenRules,
@@ -450,15 +506,48 @@ impl Issuer {
             self.note(format!("Token port {}", refusal.for_host));
             return refused(refusal.to_player);
         }
+        // A key that doesn't prove the UserId is a broken or lying
+        // player: no token. No key at all is an older one: unverified.
+        let key = if request.key.is_empty() {
+            None
+        } else {
+            match identity::verify(
+                &request.key,
+                &request.proof,
+                &self.fingerprint,
+                request.user_id,
+            ) {
+                Some(key) => Some(key),
+                None => {
+                    self.note(format!(
+                        "Token port refused {from}: its proof of UserId {} doesn't hold",
+                        request.user_id
+                    ));
+                    return refused("The server couldn't check who you are.".to_owned());
+                }
+            }
+        };
         let mut client_id = [0u8; 8];
         if SystemRandom::new().fill(&mut client_id).is_err() {
             return refused("The server couldn't make a token.".to_owned());
+        }
+        let client_id = u64::from_le_bytes(client_id);
+        if let Ok(mut claims) = self.claims.lock() {
+            // A token nobody connected with is no use after it runs out.
+            claims.retain(|_, (_, at)| {
+                now.duration_since(*at) < Duration::from_secs(2 * TOKEN_SECONDS)
+            });
+            let claim = Claim {
+                user_id: request.user_id,
+                key,
+            };
+            claims.insert(client_id, (claim, now));
         }
         let token = ConnectToken::generate(
             unix_now(),
             crate::transport::NETCODE_PROTOCOL_ID,
             TOKEN_SECONDS,
-            u64::from_le_bytes(client_id),
+            client_id,
             TIMEOUT_SECONDS,
             vec![request.address, listed(self.port)],
             None,
@@ -690,8 +779,11 @@ pub(crate) fn token_over(
             }
         }
     }
+    // Signed for this server only, so the proof can't be used on another.
+    let mut request = request.clone();
+    request.sign(&got);
     let mut bytes =
-        serde_json::to_vec(request).map_err(|error| io_error(io::Error::other(error)))?;
+        serde_json::to_vec(&request).map_err(|error| io_error(io::Error::other(error)))?;
     bytes.push(b'\n');
     tls.write_all(&bytes).map_err(io_error)?;
     tls.flush().map_err(io_error)?;
