@@ -61,7 +61,7 @@ Effects are children of a Sound or a SoundGroup, applied in **Priority** order; 
 
 ## Volume settings for players
 
-`UserGameSettings.MasterVolume` is the game's master volume. A SoundGroup with `SoundGroup.UserAdjustable` on makes the engine build an **AudioSettings** ScreenGui with a slider per adjustable group; show it with `workspace.AudioSettings.Enabled = true`. Any Slider with an ObjectValue named `SoundGroup` inside it becomes a volume slider for that group.
+`UserGameSettings.MasterVolume` is the game's master volume. A SoundGroup with `SoundGroup.UserAdjustable` on makes the engine build an **AudioSettings** Screen with a slider per adjustable group; show it with `world.AudioSettings.Enabled = true`. Any Slider with an ObjectValue named `SoundGroup` inside it becomes a volume slider for that group.
 
 > **Known limits.** Panning is stereo only (no HRTF). Occlusion counts walls between the sound and the camera; it doesn't model sound travelling around them.
 
