@@ -214,14 +214,14 @@
         }
       },
       {
-        "class": "ScreenGui",
+        "class": "Screen",
         "name": "Hud",
         "properties": {
           "Enabled": true
         },
         "children": [
           {
-            "class": "TextLabel",
+            "class": "Label",
             "name": "Tag",
             "properties": {
               "Text": "Beacon",
@@ -238,7 +238,7 @@
                 0
               ],
               "BackgroundTransparency": 0.3,
-              "BackgroundColor3": [
+              "BackgroundColor": [
                 0.1,
                 0.1,
                 0.12

@@ -101,7 +101,7 @@ fn scripts_switch_to_blocks_and_can_be_edited_saved_and_reloaded() {
         .find(|script| script.path == path)
         .unwrap()
         .source;
-    assert!(source.contains("workspace.Chime:Play()"));
+    assert!(source.contains("world.Chime:Play()"));
     let play_line = source
         .lines()
         .position(|line| line.contains(":Play()"))
@@ -128,7 +128,7 @@ fn scripts_switch_to_blocks_and_can_be_edited_saved_and_reloaded() {
     switch(&mut app, &path);
     assert_eq!(app.tabs.active_path(), Some(code_path.as_str()));
     let code = fs::read_to_string(folder.join(&code_path)).unwrap();
-    assert!(code.contains("workspace.Chime:Play()"), "{code}");
+    assert!(code.contains("world.Chime:Play()"), "{code}");
     assert!(!folder.join(&path).exists());
     assert!(app.project.as_ref().unwrap().block_scripts.is_empty());
     assert!(!app.unsaved());
@@ -1144,7 +1144,10 @@ fn a_script_edited_in_another_program_updates_its_tab_within_a_second() {
     let _ = fs::remove_dir_all(&folder);
 
     assert_eq!(text, "print('saved in VS Code')");
-    assert!(took < Duration::from_secs(1), "took {took:?}");
+    assert!(
+        took < axcenity_core::bench::timing_budget(Duration::from_secs(1)),
+        "took {took:?}"
+    );
 }
 
 #[test]

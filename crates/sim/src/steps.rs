@@ -5,6 +5,8 @@
 //! top to bottom here, and `docs/architecture/frame-loop.md` explains why
 //! each step is where it is.
 
+use axcenity_core::InstanceId;
+
 use crate::host::FrameCtx;
 use crate::schedule::{Hosts, Stage, Step};
 
@@ -29,12 +31,12 @@ const ALL: Hosts = Hosts::ALL;
 pub(crate) static STANDARD: &[Step] = &[
     step("net.receive",       Stage::NetReceive,     NET,  net_receive),
 
-    step("characters.step",   Stage::Input,          GAME, characters_step),
-    step("characters.landed", Stage::Input,          GAME, characters_landed),
-    step("humanoids",         Stage::Input,          GAME, humanoids),
+    step("characters.step",   Stage::Input,          ALL,  characters_step),
+    step("characters.landed", Stage::Input,          ALL,  characters_landed),
+    step("humanoids",         Stage::Input,          ALL,  humanoids),
     step("players",           Stage::Input,          ALL,  players),
-    step("agents.step",       Stage::Input,          GAME, agents_step),
-    step("agents.sensed",     Stage::Input,          GAME, agents_sensed),
+    step("agents.step",       Stage::Input,          ALL,  agents_step),
+    step("agents.sensed",     Stage::Input,          ALL,  agents_sensed),
     step("input.events",      Stage::Input,          GAME, input_events),
     step("prompts",           Stage::Input,          GAME, prompts),
     step("tools",             Stage::Input,          GAME, tools),
@@ -43,7 +45,7 @@ pub(crate) static STANDARD: &[Step] = &[
     step("scripts.step",      Stage::PreSimulation,  ALL,  scripts_step),
     step("scripts.stepped",   Stage::PreSimulation,  ALL,  scripts_stepped),
     step("physics.hold",      Stage::PreSimulation,  NET,  physics_hold),
-    step("physics.kinematic", Stage::PreSimulation,  GAME, physics_kinematic),
+    step("physics.kinematic", Stage::PreSimulation,  ALL,  physics_kinematic),
     step("physics.shatters",  Stage::PreSimulation,  ALL,  physics_shatters),
 
     step("physics.step",      Stage::Simulation,     ALL,  physics_step),
@@ -216,22 +218,30 @@ fn agents_step(ctx: &mut FrameCtx) {
 fn agents_sensed(ctx: &mut FrameCtx) {
     if !ctx.following {
         let sim = ctx.io.sim();
-        for sensed in sim.agents.take_sensed() {
-            let sense = sensed.sense.as_str().to_owned();
-            sim.scripts
-                .fire_instance_event(&mut sim.world, sensed.agent, "PlayerSensed", &[sense]);
-        }
-        for lost in sim.agents.take_lost() {
-            let sense = lost.sense.as_str().to_owned();
-            sim.scripts
-                .fire_instance_event(&mut sim.world, lost.agent, "PlayerLost", &[sense]);
-        }
+        let senses = player_senses(&mut sim.agents);
+        sim.scripts.fire_player_senses(&mut sim.world, &senses);
         for agent in sim.agents.take_arrived() {
             sim.scripts
                 .fire_instance_event(&mut sim.world, agent, "DestinationReached", &[]);
         }
     }
     ctx.io.flush_output();
+}
+
+/// The agents' `PlayerSensed`, then their `PlayerLost`, as
+/// `ScriptRuntime::fire_player_senses` takes them.
+fn player_senses(
+    agents: &mut axcenity_nav::Agents,
+) -> Vec<(InstanceId, &'static str, &'static str, Option<InstanceId>)> {
+    let sensed = agents
+        .take_sensed()
+        .into_iter()
+        .map(|s| (s.agent, "PlayerSensed", s.sense.as_str(), s.player));
+    let lost = agents
+        .take_lost()
+        .into_iter()
+        .map(|s| (s.agent, "PlayerLost", s.sense.as_str(), s.player));
+    sensed.chain(lost).collect()
 }
 
 /// The camera and the input, for LocalScripts.

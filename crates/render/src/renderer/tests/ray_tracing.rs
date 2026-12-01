@@ -523,6 +523,53 @@ mod path_traced {
         assert!(renderer.stats().ray_tracing.path_traced_paths <= 1);
     }
 
+    /// The view is shown through the frame's own exposure and tone mapping,
+    /// so it's on the lit picture's scale: a Filmic world's dark shade is
+    /// as crushed in the reference as in the lit picture (Overgrown
+    /// Street's forest, 2026-12-01, where the reference shown as it was
+    /// looked several times brighter than the same light lit).
+    #[test]
+    fn the_view_is_shown_through_the_frames_exposure_and_tone_mapping() {
+        let Some((device, queue)) = ray_test_device() else {
+            return skipped();
+        };
+        let shown = |exposure: f32, curve: crate::ToneMapping| {
+            let mut list = under_a_leaf_roof(0.0);
+            list.post.enabled = true;
+            list.post.exposure = exposure;
+            list.post.tone_mapping = curve;
+            let mut renderer = TextureRenderer::new(&device, &queue, 64, 64);
+            renderer.set_debug_view(Some(DebugView::PathTraced));
+            lower_mean(&traced(&mut renderer, &list, 32))
+        };
+        let classic = shown(1.0, crate::ToneMapping::Classic);
+        let darker = shown(0.25, crate::ToneMapping::Classic);
+        // Below the classic curve's knee, a quarter of the exposure is a
+        // quarter of the light (the paths are the same: same seeds).
+        for channel in 0..3 {
+            let ratio = darker[channel] / classic[channel];
+            assert!((0.2..0.3).contains(&ratio), "{darker:?} vs {classic:?}");
+        }
+        // Filmic's toe darkens the dark shade under the roof further.
+        let filmic = shown(1.0, crate::ToneMapping::Filmic);
+        assert!(filmic[1] < classic[1], "{filmic:?} vs {classic:?}");
+    }
+
+    /// The view's copies of the tone mapping curves are the composite's.
+    #[test]
+    fn the_path_traced_views_tone_curves_match_the_composites() {
+        let function = |source: &'static str, name: &str| {
+            let start = source.find(&format!("fn {name}(")).unwrap();
+            let end = start + source[start..].find("\n}\n").unwrap();
+            source[start..end].to_string()
+        };
+        let view = include_str!("../../path_traced_view.wgsl");
+        let post = include_str!("../../post.wgsl");
+        for name in ["tone_map_classic", "tone_map_neutral", "tone_map_filmic"] {
+            assert_eq!(function(view, name), function(post, name), "{name}");
+        }
+    }
+
     #[test]
     fn the_view_shades_by_each_surfaces_own_normals() {
         let Some((device, queue)) = ray_test_device() else {
@@ -1105,6 +1152,45 @@ mod sun_shadows {
         assert!(
             holes[0].abs_diff(lit[0]) <= 6,
             "rays pass where it's cut out: {holes:?} vs {lit:?}"
+        );
+    }
+
+    /// A renderer whose frames are shown shrinks a new texture's alpha
+    /// away from the frame (`texture_jobs.rs`): its cut-out is traced
+    /// solid until the alpha is in, then rays pass through its holes.
+    #[test]
+    fn a_shown_renderer_traces_a_cut_out_solid_until_its_alpha_is_in() {
+        let Some((device, queue)) = ray_test_device() else {
+            return skipped();
+        };
+        let mut list = shadowed_wall();
+        let material = &mut list.items[1].material;
+        material.alpha_cutoff = 0.5;
+        material.base_color_texture = Some(std::sync::Arc::new(AlphaTexture::new(3, 0)));
+        let mut renderer = TextureRenderer::new(&device, &queue, 64, 64);
+        renderer.set_graphics(&traced(RayTracedShadows::Low));
+        renderer.set_one_frame_ahead(true);
+        let waiting = middle_of(&mut renderer, &list);
+        assert_eq!(renderer.stats().ray_tracing.textures_waiting, 1);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+        while renderer.stats().ray_tracing.textures_waiting > 0
+            && std::time::Instant::now() < deadline
+        {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+            renderer.render(&list).unwrap();
+        }
+        assert_eq!(renderer.stats().ray_tracing.textures_waiting, 0);
+        let holes = middle_of(&mut renderer, &list);
+        let mut open = shadowed_wall();
+        open.items.truncate(1);
+        let lit = middle_of(&mut renderer, &open);
+        assert!(
+            waiting[0] + 40 < lit[0],
+            "traced solid while it waits: {waiting:?} vs {lit:?}"
+        );
+        assert!(
+            holes[0].abs_diff(lit[0]) <= 6,
+            "then rays pass where it's cut out: {holes:?} vs {lit:?}"
         );
     }
 
@@ -2216,7 +2302,7 @@ mod global_illumination {
         let litter = linear_color([0.4, 0.25, 0.1]);
         let moss = linear_color([0.2, 0.5, 0.1]);
         let found = |weights, averages: &mut crate::renderer::ray_tracing::TextureAverages| {
-            Vec3::from_slice(&surface_of(&terrain(weights), averages)[0][..3])
+            Vec3::from_slice(&surface_of(&terrain(weights), averages).0[0][..3])
         };
         assert!(found([255, 0, 0, 0], &mut averages).abs_diff_eq(litter, 1e-3));
         let half = found([127, 128, 0, 0], &mut averages);

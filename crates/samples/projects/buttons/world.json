@@ -25,7 +25,7 @@
         }
       },
       {
-        "class": "ScreenGui",
+        "class": "Screen",
         "name": "Menu",
         "properties": {
           "ScaleMode": "Scale",
@@ -34,7 +34,7 @@
         },
         "children": [
           {
-            "class": "TextLabel",
+            "class": "Label",
             "name": "Status",
             "properties": {
               "Id": "status",
@@ -56,7 +56,7 @@
             "children": []
           },
           {
-            "class": "TextButton",
+            "class": "Button",
             "name": "Play",
             "properties": {
               "Id": "play",
@@ -80,7 +80,7 @@
             "children": []
           },
           {
-            "class": "TextButton",
+            "class": "Button",
             "name": "Locked",
             "properties": {
               "Id": "locked",

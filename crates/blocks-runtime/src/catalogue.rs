@@ -120,7 +120,7 @@ pub fn field_help(name: &str) -> Option<&'static str> {
         "target" => "the object it acts on, picked from the tree",
         "part" => "the part, picked from the tree",
         "key" => "a key on the keyboard, or a value to look up by",
-        "button" => "the TextButton, picked from the tree",
+        "button" => "the Button, picked from the tree",
         "element" => "the UI element, picked from the tree",
         "widget" => "the Slider, Toggle, Dropdown or ProgressBar",
         "event" => "the event's name or path",
@@ -208,7 +208,7 @@ pub fn field_help(name: &str) -> Option<&'static str> {
         "direction" => "how the easing runs (In, Out, InOut), or a direction (Vector3)",
         "from" => "where it starts",
         "by" => "how much to add (negative takes away)",
-        "parent" => "where the copy goes (empty: the Workspace)",
+        "parent" => "where the copy goes (empty: the World)",
         "signal" => "the event to listen to, such as part.Touched",
         "method" => "Connect, Once or ConnectParallel",
         "params" => "the names the event's values are kept under",
@@ -246,16 +246,16 @@ pub fn field_help(name: &str) -> Option<&'static str> {
         "list" => "the list variable to read or change",
         "index" => "the 1-based position in the list",
         "offset_per_clone" => "offset added for each additional clone (Vector3)",
-        "per_clone_positions" => "optional list of positions (Vector3 or CFrame), one per clone",
+        "per_clone_positions" => "optional list of positions (Vector3 or Transform), one per clone",
         "filter" => {
             "which touching parts trigger this event (Any Part, Players Only, or Tagged / Named)"
         }
-        "filter_value" => "the part Name or CollectionService tag to match",
+        "filter_value" => "the part Name or tag to match",
         "cooldown" => "minimum seconds between triggers (0 runs once for a gate)",
         "admin_only" => "when true, only players with the IsAdmin attribute can run this command",
         "data" => "optional payload passed to listeners",
         "connection" => "the RBXScriptConnection to disconnect",
-        "tag" => "the CollectionService tag name",
+        "tag" => "the tag name",
         "remote" => "the NetworkEvent, picked from the tree",
         "side" => "whether to listen on the server (OnServerEvent) or client (OnClientEvent)",
         "timeout" => "optional maximum seconds to wait before returning nil",
@@ -363,12 +363,12 @@ fn block_words(kind: &BlockKind) -> Words {
         ),
         B::WhenTagAdded { .. } => (
             "When tag added",
-            "Runs when CollectionService adds the tag to any Instance. Outputs Instance.",
+            "Runs when TagService adds the tag to any Instance. Outputs Instance.",
             "Start a burning effect when \"OnFire\" is added.",
         ),
         B::WhenTagRemoved { .. } => (
             "When tag removed",
-            "Runs when CollectionService removes the tag from any Instance. Outputs Instance.",
+            "Runs when TagService removes the tag from any Instance. Outputs Instance.",
             "Clean up a burning effect when \"OnFire\" is removed.",
         ),
         B::WhenRemoteFires { .. } => (
@@ -383,7 +383,7 @@ fn block_words(kind: &BlockKind) -> Words {
         ),
         B::WhenClicked { .. } => (
             "When button clicked",
-            "Runs each time the TextButton is clicked or tapped. ClientScripts only.",
+            "Runs each time the Button is clicked or tapped. ClientScripts only.",
             "Start the game from a Play button.",
         ),
         B::WhenMouseEnters { .. } => (
@@ -599,7 +599,7 @@ fn block_words(kind: &BlockKind) -> Words {
         ),
         B::ForEachTagged { .. } => (
             "For each tagged",
-            "Runs Loop Body once for each Instance with the CollectionService tag, exposing Instance and Index.",
+            "Runs Loop Body once for each Instance with the tag, exposing Instance and Index.",
             "Turn off every light tagged \"HallwayLight\".",
         ),
         B::Sequence { .. } => (
@@ -670,7 +670,7 @@ fn block_words(kind: &BlockKind) -> Words {
         ),
         B::TurnBy { .. } => (
             "Turn by",
-            "Turns the object by some degrees in Local or World space using CFrame rotation.",
+            "Turns the object by some degrees in Local or World space using Transform rotation.",
             "Spin a coin a few degrees each frame.",
         ),
         B::SlideTo { .. } => (
@@ -746,7 +746,7 @@ fn block_words(kind: &BlockKind) -> Words {
         ),
         B::ScrollTo { .. } => (
             "Scroll to",
-            "Scrolls a ScrollingFrame to a place, in pixels.",
+            "Scrolls a ScrollPanel to a place, in pixels.",
             "Scroll a list back to the top.",
         ),
         B::SetValue { .. } => (
@@ -1010,7 +1010,7 @@ fn block_words(kind: &BlockKind) -> Words {
         ),
         B::SetImage { .. } => (
             "Set image",
-            "Sets the image/texture path of an ImageLabel, Decal, ProjectedDecal, or ParticleEmitter.",
+            "Sets the image/texture path of an Image, Decal, ProjectedDecal, or ParticleEmitter.",
             "Swap an inventory icon's Image.",
         ),
         B::SetGraphicsQuality { .. } => (
@@ -1330,7 +1330,7 @@ fn block_words(kind: &BlockKind) -> Words {
         ),
         B::TweenPivot { .. } => (
             "Tween model / pivot",
-            "Smoothly moves a Model or BasePart's pivot to a target position or CFrame.",
+            "Smoothly moves a Model or BasePart's pivot to a target position or Transform.",
             "Slide a multi-part door Model open over 1 second.",
         ),
         B::PulseScale { .. } => (
@@ -1361,12 +1361,7 @@ fn expression_words(
             "0, 10, 0 is 10 units up.",
             "a Vector3",
         ),
-        E::Color3 { .. } => (
-            "Color",
-            "A color, from red, green and blue.",
-            "",
-            "a Color3",
-        ),
+        E::Color3 { .. } => ("Color", "A color, from red, green and blue.", "", "a Color"),
         E::Variable { .. } => (
             "Variable",
             "The value kept under a name.",
@@ -1401,7 +1396,7 @@ fn expression_words(
             "Blend",
             "The position or color some way from one to another (0 is the first, 1 the second).",
             "A color halfway between red and blue.",
-            "a Vector3 or Color3",
+            "a Vector3 or Color",
         ),
         E::Join { .. } => (
             "Join",
@@ -1537,7 +1532,7 @@ fn expression_words(
         ),
         E::HasTag { .. } => (
             "Has tag",
-            "Returns true if the object has the given CollectionService tag.",
+            "Returns true if the object has the given tag.",
             "Check if a touched part has tag \"Hazard\".",
             "true or false",
         ),
@@ -1791,15 +1786,15 @@ fn expression_words(
         ),
         E::MakeColorRgb { .. } => (
             "Color from RGB",
-            "Builds a Color3 from red, green, and blue values (0–255).",
+            "Builds a Color from red, green, and blue values (0–255).",
             "rgb(255, 128, 0) for orange.",
-            "a Color3",
+            "a Color",
         ),
         E::MakeColorHsv { .. } => (
             "Color from HSV",
-            "Builds a Color3 from hue, saturation, and value (0–1).",
+            "Builds a Color from hue, saturation, and value (0–1).",
             "Cycle hue over time for a rainbow glow.",
-            "a Color3",
+            "a Color",
         ),
         E::AnimatorNewState => (
             "New state",

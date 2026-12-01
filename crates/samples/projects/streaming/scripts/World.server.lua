@@ -11,13 +11,13 @@ for x = 0, rows - 1 do
 		if (x + z) % PER_MODEL == 0 then
 			model = Instance.new("Model")
 			model.Name = "House"
-			model.Parent = workspace
+			model.Parent = world
 		end
 		local part = Instance.new("Part")
 		part.Anchored = true
 		part.Size = Vector3.new(6, 4 + (x * z) % 9, 6)
 		part.Position = Vector3.new(-SIZE + x * step, part.Size.Y / 2, -SIZE + z * step)
-		part.Color = Color3.fromHSV((x + z) % 24 / 24, 0.5, 0.9)
+		part.Color = Color.fromHSV((x + z) % 24 / 24, 0.5, 0.9)
 		part.Parent = model
 	end
 end
@@ -31,6 +31,6 @@ game.Players.PlayerAdded:Connect(function(player)
 	task.wait(4)
 	local there = Vector3.new(1500, 3, 1500)
 	player:RequestStreamAroundAsync(there)
-	player.Character:PivotTo(CFrame.new(there))
+	player.Character:PivotTo(Transform.new(there))
 	print("Teleported", player.Name, "to the far corner")
 end)

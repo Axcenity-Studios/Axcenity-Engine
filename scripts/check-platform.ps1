@@ -54,6 +54,8 @@ Step "The player has no editor code" {
     $editor = $tree | Select-String -CaseSensitive -Pattern $pattern
     if ($editor) { $editor; $global:LASTEXITCODE = 1 }
 }
+# Forbidden edges, transitively, and crates.md against the manifests.
+Step "Crate rules (crates.md, forbidden edges)" { python scripts\check-crates.py }
 Step "Clippy" { cargo clippy --workspace --all-targets --locked -- -D warnings }
 Step "Every test" {
     cargo nextest --version *> $null
@@ -62,6 +64,19 @@ Step "Every test" {
     } else {
         Write-Host "(cargo-nextest isn't installed: using cargo test)"
         cargo test --workspace --locked --no-fail-fast
+    }
+}
+# The tests with a time budget, alone and held to it (.config/nextest.toml,
+# profile `timing`). Local only: ci.yml leaves it out, since shared runners
+# can't keep a frame budget.
+Step "Time budgets, one test at a time" {
+    cargo nextest --version *> $null
+    if ($LASTEXITCODE -eq 0) {
+        cargo nextest run --workspace --locked --profile timing
+    } else {
+        Write-Host "(cargo-nextest isn't installed: skipped)"
+        $script:skip = $true
+        $global:LASTEXITCODE = 0
     }
 }
 Step "Doc tests" { cargo test --workspace --doc --locked }

@@ -170,7 +170,7 @@ pub fn add_floor(world: &mut World, center: Vec3, top: f32, tile: f32) {
             }
             world
                 .set_parent(id, Some(workspace))
-                .expect("Parts go in the Workspace");
+                .expect("Parts go in the World");
         }
     }
 }
@@ -249,7 +249,7 @@ impl Preview {
         }
         world
             .set_parent(part, Some(workspace))
-            .expect("MeshParts go in the Workspace");
+            .expect("MeshParts go in the World");
         self.world = world;
         self.part = Some(part);
         self.shown = Some((mesh_id.to_owned(), model.key()));

@@ -426,6 +426,32 @@ declare extern type QuestService with
 	function GetTitle(self, quest: string): string
 end
 
+--- Paths across the game's navigation mesh, the one NavigationAgents and Humanoids' `MoveTo` walk on, from `game:GetService("PathService")`: plan a patrol, check that a target can be reached, or move an NPC of your own. Both sides have it.
+declare extern type PathService with
+	--- A new Path, not computed yet. Call `path:Compute(from, to)` on it.
+	function CreatePath(self): Path
+	--- True when a character standing at `from` could walk to `to`: both are on walkable ground joined by a route. Cheaper than computing a path.
+	function IsReachable(self, from: Vector3, to: Vector3): boolean
+end
+
+--- A walk across the navigation mesh, from `PathService:CreatePath()`. While a computed path is kept, every rebuild of the mesh checks it again, so `Blocked` fires when something moves across it. A path nothing holds is forgotten with its handlers; `Destroy` forgets one sooner.
+declare extern type Path with
+	--- `"NotComputed"` before `Compute`, `"Success"` when it found a walk, or `"NoPath"` when it didn't (`Reason` says why).
+	Status: string
+	--- Why there's no path: `"StartOffMesh"` (the start isn't on walkable ground), `"DestinationOffMesh"`, or `"NotConnected"` (no walkable route joins them). nil when there's a path.
+	Reason: string?
+	--- Fires when a rebuilt mesh cuts the computed path, with the number of the first waypoint that can't be reached any more (from 1): `function(index) ... end`. Compute again to go round. A mesh is rebuilt about 0.6 s after an anchored part moves.
+	Blocked: Signal
+	--- Fires when a rebuilt mesh opens a blocked path again.
+	Unblocked: Signal
+	--- Finds the walk from `from` to `to` on the mesh as it stands, at once (the first call builds the mesh), and returns `Status`. Each point is moved onto the ground under it.
+	function Compute(self, from: Vector3, to: Vector3): string
+	--- The corners of the walk, from the start to the destination, both on the ground. A character can walk straight from each to the next. Empty without a path.
+	function GetWaypoints(self): { Vector3 }
+	--- Forgets the path: it stops being checked, its handlers are dropped and `Status` goes back to `"NotComputed"`.
+	function Destroy(self): ()
+end
+
 --- The game's own commands for the Game Console (F9), from `game:GetService("ConsoleService")`. A ClientScript's commands run on that device, a Script's on the server.
 declare extern type ConsoleService with
 	--- On the server: the `UserId`s of the players who may run its commands from another device, such as `{123}`. The device that hosts, or plays offline, always may.
@@ -487,7 +513,7 @@ end
 
 --- Save slots, player data, settings and checkpoints, from `game:GetService("SaveService")`. Slots are files in the player's data for this game, never in the project, so saving during Play doesn't change the project. Both sides share the same data.
 declare extern type SaveService with
-	--- Writes save slot `slot` (1 to 999): the player data, the world state (every part and model in the World, and Lighting; not scripts or ScreenGuis), the active checkpoint and the settings. Replaces what the slot held.
+	--- Writes save slot `slot` (1 to 999): the player data, the world state (every part and model in the World, and Lighting; not scripts or Screens), the active checkpoint and the settings. Replaces what the slot held.
 	function SaveSlot(self, slot: number): ()
 	--- Puts the game back as slot `slot` was saved: player data, world state, the active checkpoint and settings. Parts and models still in the world keep being the same Instances. A slot that doesn't exist, or can't be read, is an error and changes nothing.
 	function LoadSlot(self, slot: number): ()
@@ -499,7 +525,7 @@ declare extern type SaveService with
 	function SetPlayerData(self, name: string, value: any): ()
 	--- The player data kept under `name`, or nil.
 	function GetPlayerData(self, name: string): any
-	--- Keeps a game setting under `name`, such as `SaveService:SetSetting("Volume", 0.5)`, with the same values as SetPlayerData. Saved in slots, but not captured at checkpoints. The `UI/` names are the game UI settings (see GuiService), and `Audio/MasterVolume` is `UserGameSettings.MasterVolume`.
+	--- Keeps a game setting under `name`, such as `SaveService:SetSetting("Volume", 0.5)`, with the same values as SetPlayerData. Saved in slots, but not captured at checkpoints. The `UI/` names are the game UI settings (see GuiService), and `Audio/MasterVolume` is `UserGameSettings.MasterVolume`; `Look/MouseSensitivity`, `Look/GamepadLookSensitivity` and `Look/InvertLook` are UserGameSettings' look settings.
 	function SetSetting(self, name: string, value: any): ()
 	--- The setting kept under `name`, or nil.
 	function GetSetting(self, name: string): any
@@ -517,7 +543,7 @@ declare extern type LevelService with
 	CurrentLevel: string
 	--- Fires with the level's name once LoadLevel (or LoadSlot, for a slot saved in another level) has put it in the World: `function(name) ... end`. Connect again to things in the new level here.
 	LevelLoaded: Signal
-	--- Puts the level `name` in place of the World, such as `LevelService:LoadLevel("Castle", "Gate")`. The World's ScreenGuis and the players' characters stay; everything else in it is replaced, and the levels added with AddLevel go. Characters stand on the Instance called `spawnName` in the new level, or on one of their SpawnPoints. The loading screen shows, and LevelLoaded fires once it's in.
+	--- Puts the level `name` in place of the World, such as `LevelService:LoadLevel("Castle", "Gate")`. The World's Screens and the players' characters stay; everything else in it is replaced, and the levels added with AddLevel go. Characters stand on the Instance called `spawnName` in the new level, or on one of their SpawnPoints. The loading screen shows, and LevelLoaded fires once it's in.
 	function LoadLevel(self, name: string, spawnName: string?): ()
 	--- Copies the level `name` into a new Model of that name in the World, beside the current level, and returns the Model. An error if it's added already.
 	function AddLevel(self, name: string): Model
@@ -631,6 +657,12 @@ declare extern type UserGameSettings with
 	VolumetricFog: boolean
 	--- A multiplier on everything the game plays, from 0 (silent) to 1 (as mixed, the default). Unlike the graphics settings it's the game's: save slots keep it (as the SaveService setting `Audio/MasterVolume`), and the default audio settings UI has a slider for it.
 	MasterVolume: number
+	--- How fast the mouse turns the built-in controllers' camera: 1 is the usual speed, from 0.1 to 10 (a number outside is brought in). nil sets it back to 1. Kept as the SaveService setting `Look/MouseSensitivity`, beside the rebinds, so save slots keep it.
+	MouseSensitivity: number
+	--- How fast a controller's Look stick turns the built-in controllers' camera: 1 is the usual speed, from 0.1 to 10. nil sets it back to 1. Kept as the SaveService setting `Look/GamepadLookSensitivity`.
+	GamepadLookSensitivity: number
+	--- True swaps up and down when the mouse or a stick looks round with the built-in controllers' camera. Kept as the SaveService setting `Look/InvertLook`.
+	InvertLook: boolean
 	--- How Lighting's Clouds are drawn: Low as a flat sheet, Medium, High and Ultra looked through in 16, 32 or 64 steps (High and Ultra with fine detail and light traced toward the sun). Every quality casts the same shadows.
 	CloudQuality: EnumCloudQuality
 	--- How a DepthOfFieldEffect blurs: Off, Low (16 samples per pixel) or High (32). Off at Low, Low at Medium, High above.
@@ -1825,7 +1857,7 @@ declare extern type Game extends Instance with
 	--- What loads first on the player's side, with `RemoveDefaultLoadingScreen` (same as `game:GetService("LoadFirst")`).
 	LoadFirst: LoadFirst
 	[string]: any
-	--- The service with this class name, such as `"Players"`, `"LoadFirst"`, `"RunService"`, `"SaveService"`, `"LevelService"`, `"NetworkService"`, `"ReplayService"`, `"LocalizationService"`, `"GuiService"`, `"Cleanup"`, `"HttpService"`, `"ContentProvider"`, `"DataService"`, `"DialogueService"`, `"QuestService"`, `"ConsoleService"`, `"PhysicsService"`, `"TweenService"`, `"TagService"`, `"UserGameSettings"`, `"InputService"` or `"ActionService"`.
+	--- The service with this class name, such as `"Players"`, `"LoadFirst"`, `"RunService"`, `"SaveService"`, `"LevelService"`, `"NetworkService"`, `"ReplayService"`, `"LocalizationService"`, `"GuiService"`, `"Cleanup"`, `"HttpService"`, `"ContentProvider"`, `"DataService"`, `"DialogueService"`, `"QuestService"`, `"PathService"`, `"ConsoleService"`, `"PhysicsService"`, `"TweenService"`, `"TagService"`, `"UserGameSettings"`, `"InputService"` or `"ActionService"`.
 	function GetService(self, className: string): Instance
 	--- Like GetService, but nil when there's no service with this name, instead of an error: `if game:FindService("QuestService") then ... end`.
 	function FindService(self, className: string): Instance?
@@ -1977,7 +2009,7 @@ end
 
 --- The service with what each player starts with: PlayerScripts, and the StarterCharacter each character is a copy of.
 declare extern type PlayerSetup extends Instance with
-	--- The prefab (`assets/prefabs/*.prefab.json`) each player's character is a copy of. Empty uses the character Insert > Character makes: six welded parts with a Humanoid, a ThirdPersonController, a Health, an Inventory and an Animator.
+	--- The prefab (`assets/prefabs/*.prefab.json`) each player's character is a copy of. Empty uses the character Insert > Character makes: six welded parts with an Avatar, a ThirdPersonController, a Health, an Inventory and an Animator.
 	StarterCharacter: string
 	--- If true, each player's character spawns with its controller's FootPlacement on. If false, a StarterCharacter prefab keeps its own setting.
 	CharacterFootPlacement: boolean
@@ -3057,6 +3089,8 @@ end
 declare extern type Script extends Instance with
 	--- For a script inside an object: the project file its code is in, such as `objects/Door/Open.server.lua`, which every copy shares. Empty for a script in the `scripts` folder. Changing it while the game runs doesn't change the code that runs.
 	SourceFile: string
+	--- False stops the script as Destroy would (its handlers disconnected, its waits dropped) after the code running now; true starts it again from the top. A script disabled before the game starts waits until it's enabled. A Script in the `scripts` folder is made again from its file each load, so only a script inside an object keeps Enabled false in the world file.
+	Enabled: boolean
 	[string]: any
 end
 
@@ -3064,6 +3098,8 @@ end
 declare extern type ClientScript extends Instance with
 	--- For a script inside an object: the project file its code is in, such as `objects/Door/Open.client.lua`, which every copy shares. Empty for a script in the `scripts` folder. Changing it while the game runs doesn't change the code that runs.
 	SourceFile: string
+	--- False stops the script as Destroy would (its handlers disconnected, its waits dropped) after the code running now; true starts it again from the top. A script disabled before the game starts waits until it's enabled. A LocalScript in the `scripts` folder is made again from its file each load, so only a script inside an object keeps Enabled false in the world file.
+	Enabled: boolean
 	[string]: any
 end
 
@@ -5296,7 +5332,7 @@ declare extern type FirstPersonController extends Instance with
 	[string]: any
 end
 
---- Walks the Model or Part it is parented to during Play: along the navigation mesh to its Destination, round walls and gaps, or straight at its Velocity. It sees and hears the player character within its SightRange, SightAngle and HearingRange, and fires PlayerSensed. Its BehaviorTree, if it has one, decides where it walks. It is not a physics body. View > Overlays > Agent Paths draws the path it is walking.
+--- Walks the Model or Part it is parented to during Play: along the navigation mesh to its Destination, round walls and gaps, or straight at its Velocity. It sees and hears every player's character within its SightRange, SightAngle and HearingRange, and fires PlayerSensed with the Player. Its BehaviorTree, if it has one, decides where it walks, and chases the nearest character it senses. It is not a physics body. View > Overlays > Agent Paths draws the path it is walking.
 declare extern type NavigationAgent extends Instance with
 	--- Where the agent walks to, along the navigation mesh, during Play. Setting a new one finds a new path. A point off the mesh, or with no walkable route to it, leaves the agent where it is: Status becomes "Unreachable" and Output says why. The editor starts it where the agent stands. Set it from a script or the "walk to" block.
 	Destination: Vector3
@@ -5312,17 +5348,17 @@ declare extern type NavigationAgent extends Instance with
 	SightAngle: number
 	--- How far the agent hears the player character, in units, through walls. It hears a Sound playing anywhere inside the player character's model. 0 hears nothing.
 	HearingRange: number
-	--- True while the agent sees the player character (the one whose controller owns the camera). Set by the game during Play; PlayerSensed fires when it turns true.
+	--- True while the agent sees any player's character (every Player's, or with no Players the one whose controller owns the camera). Set by the game during Play; PlayerSensed fires for each character it starts seeing.
 	SeesPlayer: boolean
-	--- True while the agent hears a Sound playing in the player character. Set by the game during Play; PlayerSensed fires when it turns true.
+	--- True while the agent hears a Sound playing in any player's character. Set by the game during Play; PlayerSensed fires for each character it starts hearing.
 	HearsPlayer: boolean
 	--- The behavior tree the agent runs during Play: a .behaviortree.json file in the project, made in the Behavior Tree tab. Every frame, before the agent walks, the tree decides where it goes (it can test SeesPlayer and HearsPlayer, set Destination, chase the player character and wait), so it may overwrite a Destination a script set. Empty runs none, and scripts set Destination themselves. A file that isn't a behavior tree, or has problems, runs nothing and Output says why once.
 	BehaviorTree: string
 	--- A Spline whose points the agent walks to in order during Play, with no script: round again from the last to the first on a Closed spline, back and forth on an open one. It walks the navigation mesh between points, so it goes round walls; a point it can't reach is skipped. nil patrols nothing. `agent:Patrol(spline)` sets it.
 	PatrolSpline: Instance?
-	--- Fires when the agent starts seeing or hearing the player character. The handler gets the sense: "Sight" or "Hearing".
+	--- Fires when the agent starts seeing or hearing a player's character. The handler gets the sense ("Sight" or "Hearing") and the Player, or nil for a character no Player has.
 	PlayerSensed: Signal
-	--- Fires when the agent stops seeing or hearing the player character. The handler gets the sense: "Sight" or "Hearing".
+	--- Fires when the agent stops seeing or hearing a player's character. The handler gets the sense ("Sight" or "Hearing") and the Player, or nil for a character no Player has.
 	PlayerLost: Signal
 	--- Fires when the agent reaches its Destination. The handler gets no arguments.
 	DestinationReached: Signal
@@ -5857,17 +5893,17 @@ declare extern type Avatar extends Instance with
 	function GetState(self): EnumItem
 	--- Asks for a state: Running stands it up (off a Seat, out of PlatformStand, its Ragdolls off), Jumping jumps, Ragdoll turns its Ragdolls on, and Dead sets its Health to 0. The others follow the character and are an error.
 	function ChangeState(self, state: EnumItem): ()
-	--- Makes the character look like `description`: its body takes the description's shape, the parts it wears are put on inside its `Body` (and those it no longer wears taken off), and its body sliders and material values are set. The character keeps a copy inside the Humanoid, which is applied again wherever the world is loaded or replicated. An item that can't be worn is left out with a warning. An error, changing nothing, if the Humanoid isn't in a character's Model, the character has no skinned `Body`, or the project's character library (`assets/characters/`) hasn't the description's base model.
+	--- Makes the character look like `description`: its body takes the description's shape, the parts it wears are put on inside its `Body` (and those it no longer wears taken off), and its body sliders and material values are set. The character keeps a copy inside the Avatar, which is applied again wherever the world is loaded or replicated. An item that can't be worn is left out with a warning. An error, changing nothing, if the Avatar isn't in a character's Model, the character has no skinned `Body`, or the project's character library (`assets/characters/`) hasn't the description's base model.
 	function ApplyDescription(self, description: AvatarLook): ()
 	--- A new copy of the description the character has applied, with no Parent, or nil if it has none. Change it and call ApplyDescription to change the character.
 	function GetAppliedDescription(self): AvatarLook?
 end
 
---- A character's look as data: its base model, body and face values, what it wears and its material values. Data is the text of a character file (`*.character.json`, as Character Studio saves it) and Base its base model's ID. Humanoid:ApplyDescription makes a character look like it. The one inside a Humanoid is what that character has applied; it's applied again when the world is loaded or replicated, so every device builds the character's meshes itself.
+--- A character's look as data: its base model, body and face values, what it wears and its material values. Data is the text of a character file (`*.character.json`, as Character Studio saves it) and Base its base model's ID. Avatar:ApplyDescription makes a character look like it. The one inside an Avatar is what that character has applied; it's applied again when the world is loaded or replicated, so every device builds the character's meshes itself.
 declare extern type AvatarLook extends Instance with
 	--- The ID of its base model in the project's character library, such as `axcenity/human`. The methods keep it the same as the `base` in Data; with Data empty, the description is this base model's default character (of the library's default base, `axcenity/human`, when this is empty too).
 	Base: string
-	--- The description: the text of a character file (`*.character.json`), with the base model, parameter values, items worn and material values. Empty is the base model's default character. The methods read and write it, and setting it to a saved character's text loads that character. Changing the Data of the one inside a Humanoid changes that character by the next frame.
+	--- The description: the text of a character file (`*.character.json`), with the base model, parameter values, items worn and material values. Empty is the base model's default character. The methods read and write it, and setting it to a saved character's text loads that character. Changing the Data of the one inside an Avatar changes that character by the next frame.
 	Data: string
 	[string]: any
 	--- The value of the base model's parameter `id` (`height`, `build`, `nose_width`, ...): the description's, or the parameter's default when it holds none. An error for a parameter the base model hasn't.
@@ -6715,6 +6751,9 @@ declare Enum: EnumLibrary
 
 --- Runs a ModuleScript (a `.module.lua` file, such as `require(game.SharedStorage.Utils)`) the first time, and returns what it returned. Later calls on the same side return the same value.
 declare function require(module: Instance): any
+
+--- Writes its values to the Output as `print` does, but as a warning (amber), after the script and line that called it: `warn("low on ammo")` in line 3 of `scripts/Gun.server.lua` writes `scripts/Gun.server.lua:3: low on ammo`.
+declare function warn(...: any): ()
 
 --- Creates Instances.
 declare extern type InstanceLibrary with

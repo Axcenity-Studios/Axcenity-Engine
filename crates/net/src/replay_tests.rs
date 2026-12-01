@@ -225,7 +225,7 @@ fn a_kill_cam_shows_the_last_five_seconds_from_the_killers_eyes() {
         "scripts/main.server.lua",
         ARENA,
     );
-    let mut network = Network::new(info()).with_discovery_port(47936);
+    let mut network = Network::new(info()).with_discovery_port(0);
     let first = network.host_in_memory(&mut world, &mut scripts, false);
     let mut server = Device {
         world,

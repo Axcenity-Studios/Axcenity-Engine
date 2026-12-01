@@ -28,7 +28,7 @@ pub(super) fn object_menu(
             }
         });
     if !any {
-        ui.weak("No objects of this kind in the Workspace yet.");
+        ui.weak("No objects of this kind in the World yet.");
     }
     ui.separator();
     ui.weak("Or type its path (Model.Part):");
@@ -44,7 +44,7 @@ pub(super) fn property_menu(ui: &mut egui::Ui, name: &mut String, class: Option<
             .collect(),
         None => vec![
             "Position",
-            "CFrame",
+            "Transform",
             "LookVector",
             "AssemblyLinearVelocity",
             "Size",
@@ -57,7 +57,7 @@ pub(super) fn property_menu(ui: &mut egui::Ui, name: &mut String, class: Option<
     // Include common runtime spatial/physics properties when the class has a Position.
     if class.is_some() && names.contains(&"Position") {
         for extra in [
-            "CFrame",
+            "Transform",
             "LookVector",
             "AssemblyLinearVelocity",
             "Size",
@@ -120,7 +120,7 @@ pub(super) fn name_menu(
     if suggestions.is_empty() && kind == NameKind::Child {
         ui.weak("Nothing is in there yet in the editor.");
     } else if suggestions.is_empty() && kind == NameKind::Bindable {
-        ui.weak("ReplicatedStorage has no BindableEvent yet: insert one there.");
+        ui.weak("SharedStorage has no ScriptEvent yet: insert one there.");
     } else if suggestions.is_empty() && kind == NameKind::Attribute {
         ui.weak("It has no attributes in the editor yet: add one in Properties, or type it.");
     } else if suggestions.is_empty() && kind == NameKind::Signal {

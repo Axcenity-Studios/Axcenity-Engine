@@ -67,6 +67,10 @@ jobs:
             echo "axcenity-player depends on editor code"
             exit 1
           fi
+      # Forbidden edges (followed transitively) and docs/architecture/crates.md
+      # against the manifests; cargo metadata only, a few seconds.
+      - name: Check the crate rules
+        run: python3 scripts/check-crates.py
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       # nextest runs every crate's tests at once and reports every failure
       # (settings: .config/nextest.toml). It doesn't run doc tests.

@@ -1,10 +1,10 @@
--- A LocalScript: it runs on the player's side, so it can read the keyboard.
+-- A ClientScript: it runs on the player's side, so it can read the keyboard.
 -- It doesn't move the block itself. It asks the server, through the
--- MoveRequest RemoteEvent, and the server's Script does the moving. That
+-- MoveRequest NetworkEvent, and the server's Script does the moving. That
 -- keeps the game fair once several players share one server.
 
-local UserInputService = game:GetService("UserInputService")
-local MoveRequest = game.ReplicatedStorage.MoveRequest
+local InputService = game:GetService("InputService")
+local MoveRequest = game.SharedStorage.MoveRequest
 
 -- Which way each arrow key moves the block (the camera starts looking
 -- toward -Z, so Up moves away from you).
@@ -15,7 +15,7 @@ local directions = {
     Right = Vector3.new(1, 0, 0),
 }
 
-UserInputService.InputBegan:Connect(function(input)
+InputService.InputBegan:Connect(function(input)
     if input.KeyCode == Enum.KeyCode.Space then
         print("Hold the arrow keys to move the blue block.")
     end
@@ -28,7 +28,7 @@ while true do
     local seconds = task.wait()
     local direction = Vector3.new(0, 0, 0)
     for key, step in pairs(directions) do
-        if UserInputService:IsKeyDown(Enum.KeyCode[key]) then
+        if InputService:IsKeyDown(Enum.KeyCode[key]) then
             direction = direction + step
         end
     end

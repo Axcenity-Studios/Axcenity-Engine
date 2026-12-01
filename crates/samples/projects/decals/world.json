@@ -163,7 +163,7 @@
                 0.4,
                 0.2
               ],
-              "StudsPerTileU": 0.5
+              "UnitsPerTileU": 0.5
             }
           }
         ]

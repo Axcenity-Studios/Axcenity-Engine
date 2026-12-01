@@ -1,8 +1,8 @@
 //! The ribbon's Interface ▸ Controls: a ready-made controls menu. It inserts a
-//! ScreenGui named `Controls` listing the input map's actions, each with a
-//! button showing what it's bound to, and a LocalScript
+//! Screen named `Controls` listing the input map's actions, each with a
+//! button showing what it's bound to, and a ClientScript
 //! (`scripts/Controls.client.lua`) that shows the menu on the `Menu`
-//! action and rebinds an action (`UserInputService:RebindAction`) to the
+//! action and rebinds an action (`InputService:RebindAction`) to the
 //! next key or button pressed after its button is clicked. The rebinds are
 //! settings, so they go into save slots.
 
@@ -12,17 +12,17 @@ use axcenity_core::{Color3, UDim2};
 use super::*;
 use crate::history::Place;
 
-/// The menu's LocalScript.
+/// The menu's ClientScript.
 pub(super) const CONTROLS_SCRIPT: &str = r#"-- The Controls menu: Menu (Escape, or Start on a controller) shows and
 -- hides it. Click an action's button, then press the key or button to use
 -- for it. Rebinds are SaveService settings, so they're saved in slots.
-local UserInputService = game:GetService("UserInputService")
-local gui = workspace:WaitForChild("Controls")
+local InputService = game:GetService("InputService")
+local gui = world:WaitForChild("Controls")
 local panel = gui:WaitForChild("Panel")
 local waiting = nil
 
 local function show(row)
-	row.Binding.Text = table.concat(UserInputService:GetActionInputs(row.Name), ", ")
+	row.Binding.Text = table.concat(InputService:GetActionInputs(row.Name), ", ")
 end
 
 for _, row in panel:GetChildren() do
@@ -41,7 +41,7 @@ local MOUSE_BUTTONS = {
 	[Enum.UserInputType.MouseButton3] = true,
 }
 
-UserInputService.InputBegan:Connect(function(input, gameProcessedEvent)
+InputService.InputBegan:Connect(function(input, gameProcessedEvent)
 	if waiting then
 		local new = nil
 		if input.KeyCode ~= Enum.KeyCode.Unknown then
@@ -50,11 +50,11 @@ UserInputService.InputBegan:Connect(function(input, gameProcessedEvent)
 			new = input.UserInputType
 		end
 		if new then
-			UserInputService:RebindAction(waiting.Name, { new })
+			InputService:RebindAction(waiting.Name, { new })
 			show(waiting)
 			waiting = nil
 		end
-	elseif not gameProcessedEvent and UserInputService:IsActionPressed("Menu") then
+	elseif not gameProcessedEvent and InputService:IsActionPressed("Menu") then
 		gui.Enabled = not gui.Enabled
 	end
 end)

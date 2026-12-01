@@ -794,17 +794,21 @@ fn fire_landed(scripts: &mut ScriptRuntime, world: &mut World, characters: &mut 
 }
 
 /// Fires `PlayerSensed` on each agent that has just started seeing or
-/// hearing the player character, with the sense's name.
+/// hearing a player's character, with the sense's name and the Player.
 #[cfg(test)]
 fn fire_sensed(scripts: &mut ScriptRuntime, world: &mut World, agents: &mut Agents) {
-    for sensed in agents.take_sensed() {
-        let sense = sensed.sense.as_str().to_owned();
-        scripts.fire_instance_event(world, sensed.agent, "PlayerSensed", &[sense]);
-    }
-    for lost in agents.take_lost() {
-        let sense = lost.sense.as_str().to_owned();
-        scripts.fire_instance_event(world, lost.agent, "PlayerLost", &[sense]);
-    }
+    let senses: Vec<_> = agents
+        .take_sensed()
+        .into_iter()
+        .map(|s| (s.agent, "PlayerSensed", s.sense.as_str(), s.player))
+        .chain(
+            agents
+                .take_lost()
+                .into_iter()
+                .map(|s| (s.agent, "PlayerLost", s.sense.as_str(), s.player)),
+        )
+        .collect();
+    scripts.fire_player_senses(world, &senses);
     for agent in agents.take_arrived() {
         scripts.fire_instance_event(world, agent, "DestinationReached", &[]);
     }
