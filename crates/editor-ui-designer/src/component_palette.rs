@@ -141,7 +141,7 @@ impl UiDesigner {
         })
         .response
         .on_hover_text(
-            "The look of the UI kit's components in this ScreenGui. Any Frame can have a \
+            "The look of the UI kit's components in this Screen. Any Panel can have a \
              Theme of its own too (Properties ▸ Theme).",
         );
         // The tone and size of what's put in next.
