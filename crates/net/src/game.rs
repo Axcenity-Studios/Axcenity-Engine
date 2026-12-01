@@ -116,6 +116,9 @@ pub struct Network {
     /// The Players of the other players in the game, by their id.
     players: BTreeMap<u32, InstanceId>,
     discovery_port: u16,
+    /// Whether hosting answers LAN searches (EA07-9): on unless the host
+    /// turns it off ([`set_lan_discovery`](Self::set_lan_discovery)).
+    lan_discovery: bool,
     answerer: Option<LanAnswerer>,
     search: Option<LanSearch>,
     /// What happened, for the host to print.
@@ -268,6 +271,7 @@ impl Network {
             session: Session::Offline,
             players: BTreeMap::new(),
             discovery_port: DISCOVERY_PORT,
+            lan_discovery: true,
             answerer: None,
             search: None,
             log: Vec::new(),
@@ -759,9 +763,13 @@ impl Network {
             },
         );
         self.session = Session::Hosting(Box::new(host));
-        self.answerer = match LanAnswerer::bind(self.discovery_port) {
-            Ok(answerer) => Some(answerer),
-            Err(err) => {
+        let answerer = self
+            .lan_discovery
+            .then(|| LanAnswerer::bind(self.discovery_port));
+        self.answerer = match answerer {
+            None => None,
+            Some(Ok(answerer)) => Some(answerer),
+            Some(Err(err)) => {
                 self.log.push(format!(
                     "warning: LAN searches won't find this game (discovery port {}: {err}); \
                      players can still join by address",
@@ -877,6 +885,13 @@ impl Network {
             return;
         }
         self.mapper = Some(PortMapper::start(port));
+    }
+
+    /// Whether hosting answers LAN searches on the discovery port (on by
+    /// default; `axcenity-server` turns it off unless `--lan-discovery`).
+    /// Takes effect at the next [`host`](Self::host).
+    pub fn set_lan_discovery(&mut self, on: bool) {
+        self.lan_discovery = on;
     }
 
     /// Hosting secured asks the router to forward the game's port (UPnP,
