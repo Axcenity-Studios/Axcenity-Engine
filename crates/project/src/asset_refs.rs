@@ -252,7 +252,7 @@ pub fn plan_switch(
         .filter(|_| from.starts_with(&objects))
         .ok_or_else(|| {
             format!(
-                "only Scripts and LocalScripts in the {} folder switch here",
+                "only Scripts and ClientScripts in the {} folder switch here",
                 crate::OBJECTS_FOLDER
             )
         })?;
