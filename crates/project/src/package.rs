@@ -17,7 +17,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use std::io::{Read, Write};
+use std::io::Write;
 use std::path::Path;
 
 use axcenity_anim::{CLIP_EXTENSION, ClipFile, STATE_MACHINE_EXTENSION, StateMachineFile};
@@ -293,6 +293,43 @@ fn own_model_folder(path: &str) -> Option<String> {
 
 /// A path a package may hold: inside `assets`, or `objects` for the code
 /// of scripts inside objects (G2), with no way out of it.
+/// Reads or copies one archive entry, refusing it once it passes `limit`
+/// bytes: an entry's stated size isn't trusted (a zip bomb lies), so the
+/// count is of what really comes out (REM-P1-02).
+fn copy_capped(
+    from: &mut impl std::io::Read,
+    to: &mut impl std::io::Write,
+    limit: u64,
+) -> std::io::Result<u64> {
+    let copied = std::io::copy(&mut std::io::Read::take(&mut *from, limit + 1), to)?;
+    if copied > limit {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::FileTooLarge,
+            format!("a file in it unpacks to more than {} MB", limit >> 20),
+        ));
+    }
+    Ok(copied)
+}
+
+/// How much an archive may unpack to: a crafted one can't fill the
+/// memory or the disk (REM-P1-02).
+#[derive(Clone, Copy)]
+struct Limits {
+    /// The most entries.
+    entries: usize,
+    /// The most one file may unpack to.
+    file: u64,
+    /// The most all its files may.
+    total: u64,
+}
+
+/// A package's: it's read whole into memory before it's added.
+const LIMITS: Limits = Limits {
+    entries: 50_000,
+    file: 1 << 30,
+    total: 2 << 30,
+};
+
 fn check_path(path: &str) -> Result<(), PackageError> {
     let unsafe_path = || PackageError::UnsafePath(path.to_owned());
     let normal = safe_path(path).ok_or_else(unsafe_path)?;
@@ -347,6 +384,10 @@ pub fn write_package(
 /// Reads the package at `path`. Every file its manifest lists must be in
 /// it, at an asset path inside a project.
 pub fn read_package(path: &Path) -> Result<Package, PackageError> {
+    read_package_within(path, LIMITS)
+}
+
+fn read_package_within(path: &Path, limits: Limits) -> Result<Package, PackageError> {
     let zip_error = |err: zip::result::ZipError| PackageError::Zip(err.to_string());
     let file = fs::File::open(path).map_err(io_error(path))?;
     let mut archive = zip::ZipArchive::new(file).map_err(zip_error)?;
@@ -354,21 +395,37 @@ pub fn read_package(path: &Path) -> Result<Package, PackageError> {
         let mut entry = archive
             .by_name(MANIFEST_FILE)
             .map_err(|_| PackageError::NoManifest)?;
-        let mut text = String::new();
-        entry.read_to_string(&mut text).map_err(io_error(path))?;
-        serde_json::from_str(&text).map_err(PackageError::PackageManifest)?
+        let mut text = Vec::new();
+        copy_capped(&mut entry, &mut text, 64 << 20).map_err(io_error(path))?;
+        serde_json::from_slice(&text).map_err(PackageError::PackageManifest)?
     };
     if manifest.format > PACKAGE_FORMAT {
         return Err(PackageError::TooNew(manifest.format));
     }
+    if manifest.files.len() > limits.entries {
+        return Err(PackageError::Zip(format!(
+            "it lists more than {} files",
+            limits.entries
+        )));
+    }
     let mut files = BTreeMap::new();
+    let mut total = 0;
     for name in &manifest.files {
         check_path(name)?;
         let mut entry = archive
             .by_name(name)
             .map_err(|_| PackageError::MissingEntry(name.clone()))?;
+        if entry.is_symlink() {
+            return Err(PackageError::UnsafePath(name.clone()));
+        }
         let mut bytes = Vec::new();
-        entry.read_to_end(&mut bytes).map_err(io_error(path))?;
+        total += copy_capped(&mut entry, &mut bytes, limits.file).map_err(io_error(path))?;
+        if total > limits.total {
+            return Err(PackageError::Zip(format!(
+                "it unpacks to more than {} MB",
+                limits.total >> 20
+            )));
+        }
         files.insert(name.clone(), bytes);
     }
     Ok(Package { manifest, files })
