@@ -21,7 +21,7 @@ Sounds are **Sound** Instances. Put one anywhere in the world (a part for a soun
 From a script:
 
 ```lua
-local chime = workspace.Bell.Chime
+local chime = world.Bell.Chime
 chime:Play()
 chime.Ended:Connect(function()
 	print("The bell stopped ringing")
@@ -41,7 +41,7 @@ Tick **Spatial** on a Sound and it plays from a place in the world: it gets quie
 
 ## Sound groups and the Mixer
 
-A **SoundGroup** is a bus: point a Sound's **SoundGroup** property at one and the group's **Volume** scales it. Keep groups in **SoundService**, and put groups inside groups (Master with Music and SFX inside it). When a group has **UserAdjustable** on, the engine makes an **AudioSettings** screen with a volume slider for it and for the master volume; show it from a pause menu with `workspace.AudioSettings.Enabled = true`.
+A **SoundGroup** is a bus: point a Sound's **SoundGroup** property at one and the group's **Volume** scales it. Keep groups in **SoundService**, and put groups inside groups (Master with Music and SFX inside it). When a group has **UserAdjustable** on, the engine makes an **AudioSettings** screen with a volume slider for it and for the master volume; show it from a pause menu with `world.AudioSettings.Enabled = true`.
 
 The **Mixer** panel (View > Panels) shows each group's level during Play, with mute and solo buttons to hear one group alone.
 

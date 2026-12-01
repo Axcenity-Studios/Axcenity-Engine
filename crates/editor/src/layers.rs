@@ -520,13 +520,13 @@ fn regions_section(
     ui.add_space(8.0);
     ui.separator();
     ui.label(RichText::new("Regions").strong()).on_hover_text(
-        "The Workspace's top-level Folders and Models. Unload one to set it aside while you \
+        "The World's top-level Folders and Models. Unload one to set it aside while you \
              work on another: it isn't drawn or picked, but it stays in the world and saves \
              unchanged. Play shows everything.",
     );
     if regions.is_empty() {
         ui.label(
-            RichText::new("Put the Workspace's parts in top-level Folders or Models to unload them one region at a time.")
+            RichText::new("Put the World's parts in top-level Folders or Models to unload them one region at a time.")
                 .color(palette.text_weak),
         );
         return;
