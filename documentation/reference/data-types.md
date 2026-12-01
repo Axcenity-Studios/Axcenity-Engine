@@ -1,5 +1,5 @@
 ---
-description: Vector3, Vector2, CFrame, Color3, UDim2, Random, TweenInfo, raycast parameters and results, enums and the other value types scripts use.
+description: Vector3, Vector2, Transform, Color, Span2, Random, TweenInfo, raycast parameters and results, enums and the other value types scripts use.
 icon: brackets
 samples: [tween, physics]
 ---
@@ -12,15 +12,15 @@ Values that aren't Instances: positions, rotations, colours, sizes and settings.
 |---|---|---|
 | Vector3 | A position, direction or size in units: X, Y, Z | `Vector3.new(x, y, z)`, `Vector3.zero`, `Vector3.one` |
 | Vector2 | A 2D point or size, such as a screen position in pixels | `Vector2.new(x, y)` |
-| CFrame | A position and a rotation together | `CFrame.new()`, `CFrame.lookAt()`, `CFrame.Angles()` |
-| Color3 | A colour, channels from 0 to 1 | `Color3.new()`, `Color3.fromRGB()`, `Color3.fromHSV()`, `Color3.fromHex()` |
-| UDim | One UI measurement: a scale of the parent plus pixels | — |
-| UDim2 | A UI position or size: an X and a Y UDim | `UDim2.new()`, `UDim2.fromScale()`, `UDim2.fromOffset()` |
+| Transform | A position and a rotation together | `Transform.new()`, `Transform.lookAt()`, `Transform.Angles()` |
+| Color | A colour, channels from 0 to 1 | `Color.new()`, `Color.fromRGB()`, `Color.fromHSV()`, `Color.fromHex()` |
+| Span | One UI measurement: a scale of the parent plus pixels | — |
+| Span2 | A UI position or size: an X and a Y Span | `Span2.new()`, `Span2.fromScale()`, `Span2.fromOffset()` |
 | Random | A seeded random number generator | `Random.new(seed)` |
 | TweenInfo | How a tween runs: time, easing, repeats | `TweenInfo.new()` |
 | PhysicalProperties | Density, friction and bounciness for a part | `PhysicalProperties.new()` |
 | RaycastParams, OverlapParams | Which parts a raycast or area query finds | `RaycastParams.new()`, `OverlapParams.new()` |
-| RaycastResult | What a raycast hit: the part, position, normal and distance | Returned by `Workspace:Raycast()` |
+| RaycastResult | What a raycast hit: the part, position, normal and distance | Returned by `World:Raycast()` |
 | EnumItem | One choice of an enum, such as `Enum.Material.Neon` | `Enum.<Name>.<Item>` |
 
 ## Vector3
@@ -34,25 +34,25 @@ print(a:Dot(b), a:Cross(b), a:Lerp(b, 0.5))
 
 `Vector3.Unit` is the same direction with length 1, and `Vector3:FuzzyEq()` compares with a tolerance. `Vector3:Min()`, `Vector3:Max()`, `Vector3:Abs()`, `Vector3:Floor()` and `Vector3:Ceil()` work on each axis.
 
-## CFrame
+## Transform
 
-A CFrame places and turns something in one value. `Part.CFrame` reads and writes a part's Position and Orientation together.
+A Transform places and turns something in one value. `Part.Transform` reads and writes a part's Position and Orientation together.
 
 ```lua
-local part = workspace.Arrow
-part.CFrame = CFrame.lookAt(part.Position, Vector3.new(0, 10, 0))
-part.CFrame = part.CFrame * CFrame.Angles(0, math.rad(90), 0)
+local part = world.Arrow
+part.Transform = Transform.lookAt(part.Position, Vector3.new(0, 10, 0))
+part.Transform = part.Transform * Transform.Angles(0, math.rad(90), 0)
 ```
 
-`CFrame.LookVector`, `CFrame.RightVector` and `CFrame.UpVector` are its directions; `CFrame:ToWorldSpace()` and `CFrame:ToObjectSpace()` convert between frames, and `CFrame:Inverse()` undoes one.
+`Transform.LookVector`, `Transform.RightVector` and `Transform.UpVector` are its directions; `Transform:ToWorldSpace()` and `Transform:ToObjectSpace()` convert between frames, and `Transform:Inverse()` undoes one.
 
 ## Colours
 
-`Color3.fromRGB(255, 128, 0)` takes 0–255 channels, as paint programs show them; `Color3.new()` takes 0–1. `Color3:Lerp()` blends two colours, `Color3:ToHSV()` and `Color3:ToHex()` convert.
+`Color.fromRGB(255, 128, 0)` takes 0–255 channels, as paint programs show them; `Color.new()` takes 0–1. `Color:Lerp()` blends two colours, `Color:ToHSV()` and `Color:ToHex()` convert.
 
 ## UI sizes
 
-A UDim2 is a scale of the parent plus an offset in pixels, for X and for Y. `UDim2.fromScale(0.5, 0.5)` is half the parent; `UDim2.fromOffset(200, 50)` is 200 by 50 pixels; `UDim2.new(1, -20, 0, 40)` is the parent's width less 20 pixels, 40 pixels tall.
+A Span2 is a scale of the parent plus an offset in pixels, for X and for Y. `Span2.fromScale(0.5, 0.5)` is half the parent; `Span2.fromOffset(200, 50)` is 200 by 50 pixels; `Span2.new(1, -20, 0, 40)` is the parent's width less 20 pixels, 40 pixels tall.
 
 ## Random numbers
 
