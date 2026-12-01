@@ -136,7 +136,7 @@ Whether it can activate now, and if not, why: it's cooling down, it's active, it
 Ability:Activate(): boolean
 ```
 
-From a Script: activates it if it can (spends the cost, starts the cooldown, fires Activated) and returns whether it did. From a LocalScript: asks the server, which checks again, and returns whether it asked; the ability bar's sweep starts at once.
+From a Script: activates it if it can (spends the cost, starts the cooldown, fires Activated) and returns whether it did. From a ClientScript: asks the server, which checks again, and returns whether it asked; the ability bar's sweep starts at once.
 
 #### Cancel
 
