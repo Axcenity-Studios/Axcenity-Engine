@@ -34,6 +34,7 @@ mod frame_parts;
 mod frame_planning;
 mod frames_ahead;
 mod frustum_culling;
+mod gpu_limits;
 mod gpu_particles;
 mod grass;
 mod grid;
@@ -428,11 +429,13 @@ fn see_through_items_come_last_and_farthest_first() {
 }
 
 /// A GPU device for tests, or `None` on machines without one (some CI
-/// runners have no graphics adapter at all).
+/// runners have no graphics adapter at all). It's the smallest GPU the
+/// engine is checked against ([`crate::adapters::small_gpu`]), so tests
+/// draw as a phone's GPU would.
 pub(super) fn test_device() -> Option<(wgpu::Device, wgpu::Queue)> {
     let instance = crate::adapters::instance();
     let adapter = pollster::block_on(crate::adapters::adapter(&instance, None)).ok()?;
-    pollster::block_on(adapter.request_device(&Default::default())).ok()
+    pollster::block_on(adapter.request_device(&crate::adapters::small_gpu())).ok()
 }
 
 /// A GPU device with hardware ray tracing (wgpu's ray queries), or `None`
