@@ -1,7 +1,7 @@
 //! The editor window: a menu bar, the ribbon with its tabs, and dockable
 //! panels (`layout.rs`): by default the Explorer and Properties on the
 //! right, the Console and Assets along the bottom, and the Scene (the 3D
-//! viewport) filling the rest, like Roblox Studio.
+//! viewport) filling the rest.
 //!
 //! Play runs the game on a copy of the world (see `play.rs`). While it
 //! plays, every panel shows that copy. Only the Properties panel can change

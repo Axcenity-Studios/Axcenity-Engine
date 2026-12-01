@@ -856,7 +856,7 @@ fn zero_nulls(json: &mut serde_json::Value) {
     }
 }
 
-/// Like Roblox Studio: the Scene in the middle (with the Animation tab and
+/// The Scene in the middle (with the Animation tab and
 /// the UI Designer beside it, like Unity's), the Explorer with
 /// Properties (and the Terrain Studio as a tab beside it) under it down the
 /// right, and the Console, Assets and Profiler as tabs under the Scene,

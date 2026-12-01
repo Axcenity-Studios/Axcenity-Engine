@@ -1,4 +1,4 @@
-//! Handles for UI elements in the viewport, like Roblox Studio's: the
+//! Handles for UI elements in the viewport: the
 //! selected Frame or TextLabel gets an outline with eight squares. Dragging
 //! the element's body moves it, and dragging a square resizes it from that
 //! edge or corner.
@@ -11,7 +11,7 @@
 //! drawn hollow. An element in a flex container can't be moved, as the flex
 //! layout places it.
 //!
-//! A drag also snaps, like Roblox Studio's UI editor. An edge or the center
+//! A drag also snaps. An edge or the center
 //! of the element snaps to an edge or center of another element, or of the
 //! screen, when it comes within a few points, and a guide line shows what
 //! it lined up with. Children move with the element being dragged, so they

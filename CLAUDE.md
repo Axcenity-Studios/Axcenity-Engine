@@ -17,7 +17,7 @@ When behavior changes, update the topic file. Keep each crate `CLAUDE.md` under 
 - `player` must not depend on `editor`, `egui` or `blocks`; it translates block scripts and graphs through `blocks-runtime`.
 - `render` only consumes draw data; it must not depend on Instances or scripts.
 - Instances live in a generational-ID arena; don't make an `Rc<RefCell>` tree.
-- Blocks translate to Lua; there is one scripting runtime. Use Axcenity's Roblox-familiar API names, never Roblox branding.
+- Blocks translate to Lua; there is one scripting runtime. Use Axcenity's own API names ([naming](docs/research/naming.md)); the older Roblox-style names are being renamed and stay only as deprecated aliases. Never another product's branding.
 - Keep the engine cross-platform. Pin new dependencies in the workspace and check Apache-2.0-compatible licensing.
 - Follow the [development policy](docs/development-policy.md): desktop first (Windows and Linux), no infrastructure before it's needed, local tests for significant changes. GitHub Actions runs only for release tags (CI by hand only), so local runs are the only check.
 

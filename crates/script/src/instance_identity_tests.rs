@@ -1,5 +1,5 @@
 //! Tests for roadmap item I2: one Instance is one Lua value, so it works as
-//! a table key (`data[player]`) and with `rawequal`, like in Roblox.
+//! a table key (`data[player]`) and with `rawequal`.
 
 use axcenity_core::{ClassName, InstanceId, World};
 
