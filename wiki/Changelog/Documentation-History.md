@@ -13,6 +13,7 @@ Every change to this wiki, newest first: one line each. Keep the five newest als
 | Date | Pages | Change | By |
 |---|---|---|---|
 | 2026-12-01 | Development/Testing-Strategy | Platform checks add format and workspace-hack steps; the player's forbidden crates in one file shared with `ci.yml` (EA08-5) | Claude |
+| 2026-12-01 | Development/Testing-Strategy | `AXCENITY_REQUIRE_GPU=1` (set by the platform checks) makes GPU tests fail instead of skipping without an adapter (EA08-3) | Claude |
 | 2026-12-01 | Development/Debugging | Crash reports with backtraces for the editor, server and player; a lost GPU device is logged (EA08-7) | Claude |
 | 2026-12-01 | Engine-Systems/Networking | Protocol 18: RemoteFunction questions capped at 32 a player (flagged past it), `InvokeClient` gives up after `InvokeTimeout` or when the player leaves (EA07-5) | Claude |
 | 2026-12-01 | Engine-Systems/Networking | Randomized-input tests for every `net` decoder (R21.20, EA08-10) | Claude |
