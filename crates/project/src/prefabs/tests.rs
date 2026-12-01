@@ -397,7 +397,7 @@ fn a_ui_prefab_keeps_its_elements_script_and_each_copys_own_layout() {
     let dark = color(0.1, 0.1, 0.1);
     let mut files = Files::from([(HUD.to_owned(), hud_prefab(dark.clone()))]);
     let text = &files[HUD];
-    assert!(text.contains("\"LocalScript\"") && text.contains(MENU_SCRIPT));
+    assert!(text.contains("\"ClientScript\"") && text.contains(MENU_SCRIPT));
 
     // Two copies; the second's panel moved and its label's text changed.
     let mut world = World::new();
