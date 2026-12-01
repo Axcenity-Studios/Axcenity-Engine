@@ -247,7 +247,7 @@ fn mistakes_say_what_to_do() {
     );
     assert!(printed[1].contains("not a string"), "{}", printed[1]);
     assert!(
-        printed[2].contains("must be a TextLabel or TextButton"),
+        printed[2].contains("must be a Label or Button"),
         "{}",
         printed[2]
     );
