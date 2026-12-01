@@ -144,7 +144,7 @@ pub const UI_NODES: &[NodeSpec] = &[
         kind: "every_frame",
         title: "Every Frame",
         category: "Events",
-        help: "Runs once a frame (RunService.Heartbeat), with the frame's length in seconds.",
+        help: "Runs once a frame (RunService.Update), with the frame's length in seconds.",
         fields: &[],
         inputs: &[],
         outputs: &[THEN, PinSpec::value("Delta Time", PinType::Number)],
@@ -205,7 +205,7 @@ pub const UI_NODES: &[NodeSpec] = &[
         kind: "play_sound",
         title: "Play Sound",
         category: "Actions",
-        help: "Plays a Sound in the Workspace.",
+        help: "Plays a Sound in the World.",
         fields: &[object("Sound", ObjectRoot::Workspace, SOUNDS)],
         inputs: &[IN],
         outputs: &[THEN],
@@ -214,7 +214,7 @@ pub const UI_NODES: &[NodeSpec] = &[
         kind: "fire_remote",
         title: "Fire NetworkEvent",
         category: "Actions",
-        help: "Tells the server, with a NetworkEvent in ReplicatedStorage (FireServer).",
+        help: "Tells the server, with a NetworkEvent in SharedStorage (FireServer).",
         fields: &[object(
             "NetworkEvent",
             ObjectRoot::ReplicatedStorage,
@@ -373,7 +373,7 @@ impl NodeLibrary for UiNodes {
 pub struct GraphObject {
     pub root: ObjectRoot,
     /// Its names from `root` down, joined with `/`; empty for the
-    /// ScreenGui itself.
+    /// Screen itself.
     pub path: String,
     pub class: String,
 }
@@ -421,18 +421,18 @@ const RESERVED: &[&str] = &[
     "deltaTime",
     "RunService",
     "TweenService",
-    "ReplicatedStorage",
+    "SharedStorage",
     "screenShown",
     "script",
     "game",
-    "workspace",
+    "world",
 ];
 
 /// The first line of every compiled graph.
 pub const GENERATED_HEADER: &str =
     "-- Made by the UI Event Graph. Don't edit this: saving the graph makes it again.";
 
-/// Compiles `graph` to the Lua of its ScreenGui's LocalScript. `objects`
+/// Compiles `graph` to the Lua of its Screen's ClientScript. `objects`
 /// are the objects there are now (see [`GraphObject`]): a node naming one
 /// that isn't there is an error. Nodes not wired to an event don't run,
 /// and aren't checked.
@@ -616,7 +616,7 @@ impl<'a> Compiler<'a> {
             }
             "every_frame" => {
                 self.services.insert("RunService");
-                self.line("RunService.Heartbeat:Connect(function(deltaTime)");
+                self.line("RunService.Update:Connect(function(deltaTime)");
                 self.body(&then, event.id);
                 self.line("end)");
             }
@@ -984,7 +984,7 @@ impl<'a> Compiler<'a> {
         };
         let path = node.value(field);
         let what = classes.first().copied().unwrap_or("element");
-        // Empty is the ScreenGui itself, where one fits.
+        // Empty is the Screen itself, where one fits.
         let gui_itself = root == ObjectRoot::Gui
             && path.is_empty()
             && (classes.is_empty() || classes.contains(&"Screen"));
@@ -999,8 +999,8 @@ impl<'a> Compiler<'a> {
         else {
             let place = match root {
                 ObjectRoot::Gui => "this Screen",
-                ObjectRoot::Workspace => "the Workspace",
-                ObjectRoot::ReplicatedStorage => "ReplicatedStorage",
+                ObjectRoot::Workspace => "the World",
+                ObjectRoot::ReplicatedStorage => "SharedStorage",
             };
             self.error(
                 Some(node.id),
@@ -1021,10 +1021,10 @@ impl<'a> Compiler<'a> {
         }
         let base = match root {
             ObjectRoot::Gui => "gui".to_owned(),
-            ObjectRoot::Workspace => "workspace".to_owned(),
+            ObjectRoot::Workspace => "world".to_owned(),
             ObjectRoot::ReplicatedStorage => {
-                self.services.insert("ReplicatedStorage");
-                "ReplicatedStorage".to_owned()
+                self.services.insert("SharedStorage");
+                "SharedStorage".to_owned()
             }
         };
         Some(
