@@ -88,7 +88,7 @@ fn a_cube_made_in_the_studio_with_a_face_scaled_up_is_saved_and_used_by_a_meshpa
         ),
         "the Scene view draws the saved version"
     );
-    assert!(saved.elapsed() < Duration::from_secs(1));
+    assert!(saved.elapsed() < axcenity_core::bench::timing_budget(Duration::from_secs(1)));
     assert!(!app.model_studio.doc.as_ref().unwrap().unsaved());
 
     // Undoing the save in the editor puts the first version back, in use.
