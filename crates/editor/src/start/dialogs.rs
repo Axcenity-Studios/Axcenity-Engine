@@ -661,7 +661,7 @@ impl StartScreen {
                     if !loading_gui.is_empty() {
                         ui.label(
                             egui::RichText::new(format!(
-                                "Built games show the ScreenGui \"{loading_gui}\" as their \
+                                "Built games show the Screen \"{loading_gui}\" as their \
                                      loading screen instead (File > Build Game in the editor)."
                             ))
                             .color(palette.text_weak),

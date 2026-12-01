@@ -294,7 +294,7 @@ fn is_a_follows_the_class_hierarchy() {
         &mut runtime,
         &mut world,
         r#"
-        local part, mesh, frame = Instance.new("Part"), Instance.new("MeshPart"), Instance.new("Frame")
+        local part, mesh, frame = Instance.new("Part"), Instance.new("MeshPart"), Instance.new("Panel")
         print(part:IsA("BasePart"), mesh:IsA("BasePart"), frame:IsA("BasePart"))
         print(part:IsA("Part"), mesh:IsA("Part"), frame:IsA("GuiObject"), frame:IsA("Instance"))
         print(script:IsA("LuaSourceContainer"), script:IsA("LocalScript"))

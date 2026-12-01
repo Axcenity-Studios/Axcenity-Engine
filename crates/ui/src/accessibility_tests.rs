@@ -43,7 +43,7 @@ fn hud() -> (World, InstanceId, [InstanceId; 5]) {
         let id = add(world, panel, ClassName::TextLabel, name);
         set(world, id, "Text", Value::String(name.to_owned()));
         set(world, id, "TextSize", Value::Number(20.0));
-        set(world, id, "TextColor3", Value::Color3(color));
+        set(world, id, "TextColor", Value::Color3(color));
         set(world, id, "BackgroundTransparency", Value::Number(1.0));
         set(
             world,
