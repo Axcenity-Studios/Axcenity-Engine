@@ -164,18 +164,12 @@ fn walk_speed_is_one_value_on_the_humanoid_and_the_controller() {
     let mut world = World::new();
     floor(&mut world);
     let (model, controller) = character(&mut world, "Hero", 0.0, 0.0);
-    let humanoid = make(
-        &mut world,
-        ClassName::Humanoid,
-        "Humanoid",
-        model,
-        Vec::new(),
-    );
+    let humanoid = make(&mut world, ClassName::Humanoid, "Avatar", model, Vec::new());
     let mut game = Game::new(world, Assets::default());
     game.run(
         r#"
         local hero = workspace.Hero
-        local humanoid = hero.Humanoid
+        local humanoid = hero.Avatar
         humanoid.WalkSpeed = 20
         print("controller", hero.ThirdPersonController.WalkSpeed)
         hero.ThirdPersonController.WalkSpeed = 12
@@ -233,7 +227,7 @@ fn an_npc_with_a_humanoid_walks_round_a_wall_to_a_move_to_point() {
     // The player's character, first, receives the (empty) input.
     character(&mut world, "Player", -20.0, 20.0);
     let (npc, _) = character(&mut world, "NPC", 0.0, 10.0);
-    make(&mut world, ClassName::Humanoid, "Humanoid", npc, Vec::new());
+    make(&mut world, ClassName::Humanoid, "Avatar", npc, Vec::new());
     // A wall across the straight line: only a path gets round it.
     make(
         &mut world,
@@ -249,7 +243,7 @@ fn an_npc_with_a_humanoid_walks_round_a_wall_to_a_move_to_point() {
     let mut game = Game::new(world, Assets::default());
     game.run(
         r#"
-        local humanoid = workspace.NPC.Humanoid
+        local humanoid = workspace.NPC.Avatar
         humanoid.MoveToFinished:Connect(function(reached) print("finished", reached) end)
         humanoid:MoveTo(Vector3.new(0, 0, -10))
         "#,
@@ -281,18 +275,18 @@ fn a_jump_goes_through_jumping_freefall_and_landed_to_running() {
     floor(&mut world);
     character(&mut world, "Player", -20.0, 20.0);
     let (npc, _) = character(&mut world, "NPC", 0.0, 0.0);
-    make(&mut world, ClassName::Humanoid, "Humanoid", npc, Vec::new());
+    make(&mut world, ClassName::Humanoid, "Avatar", npc, Vec::new());
     let mut game = Game::new(world, Assets::default());
     game.run(
         r#"
-        local humanoid = workspace.NPC.Humanoid
+        local humanoid = workspace.NPC.Avatar
         humanoid.StateChanged:Connect(function(old, new) print(old.Name, new.Name) end)
         "#,
     );
     // It settles first; that isn't a landing.
     game.frames(10);
     assert!(game.printed.is_empty(), "{:?}", game.printed);
-    game.run("workspace.NPC.Humanoid:Jump()");
+    game.run("workspace.NPC.Avatar:Jump()");
     game.frames(120);
     assert_eq!(
         game.printed,
@@ -334,7 +328,7 @@ fn dummy() -> (Game, InstanceId, InstanceId, InstanceId) {
     let humanoid = make(
         &mut world,
         ClassName::Humanoid,
-        "Humanoid",
+        "Avatar",
         model,
         vec![("RagdollOnDeath", Value::Bool(true))],
     );
@@ -349,7 +343,7 @@ fn killing_a_character_with_ragdoll_on_death_ragdolls_it_and_fires_died_once() {
     let standing = vector(&game.world, head, "Position").y;
     game.run(
         r#"
-        local humanoid = workspace.Dummy.Humanoid
+        local humanoid = workspace.Dummy.Avatar
         humanoid.Died:Connect(function() print("died") end)
         humanoid.StateChanged:Connect(function(old, new) print("state", new.Name) end)
         -- Two killing blows in one frame, and more later.
@@ -358,7 +352,7 @@ fn killing_a_character_with_ragdoll_on_death_ragdolls_it_and_fires_died_once() {
         "#,
     );
     game.frames(2);
-    game.run("workspace.Dummy.Humanoid:TakeDamage(10) workspace.Dummy.Health.Health = 0");
+    game.run("workspace.Dummy.Avatar:TakeDamage(10) workspace.Dummy.Health.Health = 0");
     game.frames(120);
     assert_eq!(game.count("died"), 1, "{:?}", game.printed);
     assert_eq!(game.count("state Dead"), 1, "{:?}", game.printed);
@@ -371,7 +365,7 @@ fn killing_a_character_with_ragdoll_on_death_ragdolls_it_and_fires_died_once() {
         lying < standing - 1.0,
         "the head fell from {standing} to {lying}"
     );
-    game.run("print(workspace.Dummy.Humanoid:GetState() == Enum.HumanoidStateType.Dead)");
+    game.run("print(workspace.Dummy.Avatar:GetState() == Enum.HumanoidStateType.Dead)");
     assert_eq!(game.printed.last().map(String::as_str), Some("true"));
 }
 
@@ -396,17 +390,11 @@ fn a_model_with_only_the_pieces_works_the_same_as_one_with_a_humanoid() {
     let with = world
         .find_first_child(world.workspace(), "WithHumanoid")
         .unwrap();
-    make(
-        &mut world,
-        ClassName::Humanoid,
-        "Humanoid",
-        with,
-        Vec::new(),
-    );
+    make(&mut world, ClassName::Humanoid, "Avatar", with, Vec::new());
     let mut game = Game::new(world, Assets::default());
     game.run(
         r#"
-        local humanoid = workspace.WithHumanoid.Humanoid
+        local humanoid = workspace.WithHumanoid.Avatar
         local pieces = workspace.PiecesOnly
         for _, model in { workspace.WithHumanoid, pieces } do
             model.Health.HealthChanged:Connect(function(new, old)
@@ -476,7 +464,7 @@ fn a_humanoid_plays_its_animators_idle_walk_run_jump_and_fall_states() {
     floor(&mut world);
     character(&mut world, "Player", -20.0, 20.0);
     let (npc, _) = character(&mut world, "NPC", 0.0, 0.0);
-    make(&mut world, ClassName::Humanoid, "Humanoid", npc, Vec::new());
+    make(&mut world, ClassName::Humanoid, "Avatar", npc, Vec::new());
     let body = world.find_first_child(npc, "Body").unwrap();
     let animator = make(
         &mut world,
@@ -502,17 +490,17 @@ fn a_humanoid_plays_its_animators_idle_walk_run_jump_and_fall_states() {
     };
     watch(&mut game, 20);
     // Walking 15 units at WalkSpeed, then standing.
-    game.run("workspace.NPC.Humanoid:MoveTo(Vector3.new(0, 0, -15))");
+    game.run("workspace.NPC.Avatar:MoveTo(Vector3.new(0, 0, -15))");
     watch(&mut game, 120);
     // Running back at RunSpeed.
     game.run(
         r#"
         workspace.NPC.ThirdPersonController.Movement = "Run"
-        workspace.NPC.Humanoid:MoveTo(Vector3.new(0, 0, 15))
+        workspace.NPC.Avatar:MoveTo(Vector3.new(0, 0, 15))
         "#,
     );
     watch(&mut game, 120);
-    game.run("workspace.NPC.Humanoid:Jump()");
+    game.run("workspace.NPC.Avatar:Jump()");
     watch(&mut game, 120);
     assert_eq!(
         played,
@@ -557,7 +545,7 @@ fn a_humanoid_keeps_its_animators_speed_and_a_blended_walk_plays_while_it_runs()
     floor(&mut world);
     character(&mut world, "Player", -20.0, 20.0);
     let (npc, _) = character(&mut world, "NPC", 0.0, 0.0);
-    make(&mut world, ClassName::Humanoid, "Humanoid", npc, Vec::new());
+    make(&mut world, ClassName::Humanoid, "Avatar", npc, Vec::new());
     let body = world.find_first_child(npc, "Body").unwrap();
     let animator = make(
         &mut world,
@@ -589,7 +577,7 @@ fn a_humanoid_keeps_its_animators_speed_and_a_blended_walk_plays_while_it_runs()
     game.run(
         r#"
         workspace.NPC.ThirdPersonController.Movement = "Run"
-        workspace.NPC.Humanoid:MoveTo(Vector3.new(0, 0, -28))
+        workspace.NPC.Avatar:MoveTo(Vector3.new(0, 0, -28))
         "#,
     );
     let mut speeds = Vec::new();
@@ -647,7 +635,7 @@ fn a_humanoid_that_lands_standing_still_plays_its_animators_land_state() {
     floor(&mut world);
     character(&mut world, "Player", -20.0, 20.0);
     let (npc, _) = character(&mut world, "NPC", 0.0, 0.0);
-    make(&mut world, ClassName::Humanoid, "Humanoid", npc, Vec::new());
+    make(&mut world, ClassName::Humanoid, "Avatar", npc, Vec::new());
     let body = world.find_first_child(npc, "Body").unwrap();
     let animator = make(
         &mut world,
@@ -671,13 +659,13 @@ fn a_humanoid_that_lands_standing_still_plays_its_animators_land_state() {
         }
     };
     watch(&mut game, 20);
-    game.run("workspace.NPC.Humanoid:Jump()");
+    game.run("workspace.NPC.Avatar:Jump()");
     watch(&mut game, 240);
     // Jumping while it walks: it comes down walking, with no Land.
     // (15 units take it 56 frames: it is still on its way as it lands.)
-    game.run("workspace.NPC.Humanoid:MoveTo(Vector3.new(0, 0, -15))");
+    game.run("workspace.NPC.Avatar:MoveTo(Vector3.new(0, 0, -15))");
     watch(&mut game, 10);
-    game.run("workspace.NPC.Humanoid:Jump()");
+    game.run("workspace.NPC.Avatar:Jump()");
     watch(&mut game, 40);
     assert_eq!(
         played,
@@ -697,7 +685,7 @@ fn a_walking_humanoid_has_a_predicted_path_a_script_can_set() {
     floor(&mut world);
     character(&mut world, "Player", -20.0, 20.0);
     let (npc, _) = character(&mut world, "NPC", 0.0, 0.0);
-    make(&mut world, ClassName::Humanoid, "Humanoid", npc, Vec::new());
+    make(&mut world, ClassName::Humanoid, "Avatar", npc, Vec::new());
     let body = world.find_first_child(npc, "Body").unwrap();
     let animator = make(
         &mut world,
@@ -727,7 +715,7 @@ fn a_walking_humanoid_has_a_predicted_path_a_script_can_set() {
         "standing still: {standing:?}"
     );
     // Far enough that it's still at full speed (16 units to go or more).
-    game.run("workspace.NPC.Humanoid:MoveTo(Vector3.new(25, 0, 0))");
+    game.run("workspace.NPC.Avatar:MoveTo(Vector3.new(25, 0, 0))");
     game.frames(30);
     let (dx, dz) = far(&path(&game));
     // WalkSpeed 16 toward +X: most of 16 units in the next second.
