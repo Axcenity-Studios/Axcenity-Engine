@@ -112,7 +112,7 @@ print(game.DataService:GetTable("ammo"):Get("arrows").Count)
         lines(&mut runtime),
         [
             "10 3 assets/textures/sword.png",
-            "Ranged 1.5 Color3 1",
+            "Ranged 1.5 Color 1",
             "20 nil nil",
             "sword,bow Ranged",
             "DataTable DataRow weapons.bow",

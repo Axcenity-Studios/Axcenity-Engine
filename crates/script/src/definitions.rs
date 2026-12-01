@@ -94,9 +94,9 @@ fn luau_type(kind: ValueKind) -> String {
         ValueKind::String => "string".to_owned(),
         ValueKind::Vector3 => "Vector3".to_owned(),
         ValueKind::Vector2 => "Vector2".to_owned(),
-        ValueKind::UDim2 => "UDim2".to_owned(),
-        ValueKind::Color3 => "Color3".to_owned(),
-        ValueKind::CFrame => "CFrame".to_owned(),
+        ValueKind::UDim2 => "Span2".to_owned(),
+        ValueKind::Color3 => "Color".to_owned(),
+        ValueKind::CFrame => "Transform".to_owned(),
         // Attributes hold any enum's items (`GetAttribute` is `any`).
         ValueKind::EnumItem => "any".to_owned(),
         ValueKind::Instance => "Instance?".to_owned(),
@@ -495,6 +495,7 @@ fn write() -> Writer {
         for (_, method) in CLASS_METHODS.iter().filter(|(c, _)| documents(*c, class)) {
             w.method(method);
         }
+        old_members(&mut w, class);
         w.end();
     }
 
@@ -508,12 +509,15 @@ fn write() -> Writer {
             global.value = ty.to_owned();
         }
     }
+    // Old library globals (`CFrame`) are declared after the libraries.
     for &(old, new) in renames::GLOBALS {
-        let ty = INSTANCE_GLOBALS
+        let Some(ty) = INSTANCE_GLOBALS
             .iter()
             .find(|(name, _, _)| *name == new)
             .map(|&(_, ty, _)| ty)
-            .expect("an old global's new name is declared");
+        else {
+            continue;
+        };
         w.deprecated("", new, &format!("declare {old}: {ty}"));
         w.line("");
     }
@@ -596,6 +600,13 @@ fn write() -> Writer {
         w.doc("", library.doc);
         w.line(&format!("declare {}: {class}", library.global));
         w.line("");
+        for &(old, _) in renames::GLOBALS
+            .iter()
+            .filter(|(_, new)| *new == library.global)
+        {
+            w.deprecated("", library.global, &format!("declare {old}: {class}"));
+            w.line("");
+        }
     }
 
     // Old class and service names, as types, so `local w: Workspace` still
@@ -605,7 +616,7 @@ fn write() -> Writer {
         let new = class.as_str();
         w.deprecated("", new, &format!("export type {old} = {new}"));
     }
-    for &(old, new) in renames::SERVICES {
+    for &(old, new) in renames::SERVICES.iter().chain(renames::TYPES) {
         let declared = VALUE_TYPES.iter().any(|value_type| value_type.class == new);
         if declared {
             w.deprecated("", new, &format!("export type {old} = {new}"));
@@ -617,6 +628,42 @@ fn write() -> Writer {
         w.text.pop();
     }
     w
+}
+
+/// `class`'s old member names (`renames::MEMBERS`), each declared like the
+/// member it's an old name for.
+fn old_members(w: &mut Writer, class: ClassName) {
+    for &(on, old, new) in renames::MEMBERS {
+        if on.is_some_and(|on| on != class) {
+            continue;
+        }
+        let property = class
+            .default_properties()
+            .into_iter()
+            .find(|(name, _)| *name == new)
+            .map(|(_, default)| property_type(&default));
+        let field = CLASS_FIELDS
+            .iter()
+            .filter(|(c, _)| documents(*c, class))
+            .find(|(_, field)| field.name == new)
+            .map(|(_, field)| field.ty.to_owned());
+        if let Some(ty) = property.or(field) {
+            w.deprecated("\t", new, &format!("{old}: {ty}"));
+        } else if let Some((_, method)) = CLASS_METHODS
+            .iter()
+            .filter(|(c, _)| documents(*c, class))
+            .find(|(_, method)| method.name == new)
+        {
+            let params = parameters(method, false).join(", ");
+            let with_self = if params.is_empty() {
+                "self".to_owned()
+            } else {
+                format!("self, {params}")
+            };
+            let line = format!("function {old}({with_self}): {}", method.returns);
+            w.deprecated("\t", new, &line);
+        }
+    }
 }
 
 /// RunService's old member names (`renames::RUN_SERVICE`), each declared

@@ -806,8 +806,8 @@ impl ClassName {
             ClassName::StringValue => "StringValue",
             ClassName::BoolValue => "BoolValue",
             ClassName::Vector3Value => "Vector3Value",
-            ClassName::Color3Value => "Color3Value",
-            ClassName::CFrameValue => "CFrameValue",
+            ClassName::Color3Value => "ColorValue",
+            ClassName::CFrameValue => "TransformValue",
             ClassName::ObjectValue => "ObjectValue",
             ClassName::DataLayerService => "DataLayerService",
             ClassName::DataLayer => "DataLayer",
@@ -2160,7 +2160,7 @@ impl ClassName {
                     }),
                 ),
                 // Tints the picture.
-                ("Color3", Value::Color3(Color3::new(1.0, 1.0, 1.0))),
+                ("Color", Value::Color3(Color3::new(1.0, 1.0, 1.0))),
                 // 0 shows the picture as it is, 1 hides it.
                 ("Transparency", Value::Number(0.0)),
                 // Units one copy of the picture covers across and down the
@@ -2170,7 +2170,7 @@ impl ClassName {
             ],
             ClassName::ProjectedDecal => vec![
                 ("Texture", Value::String(String::new())),
-                ("Color3", Value::Color3(Color3::new(1.0, 1.0, 1.0))),
+                ("Color", Value::Color3(Color3::new(1.0, 1.0, 1.0))),
                 ("Transparency", Value::Number(0.0)),
                 ("Position", Value::Vector3(Vector3::new(0.0, 0.0, 0.0))),
                 // Facing up: the picture lies on the ground below it.
@@ -3460,7 +3460,7 @@ impl ClassName {
                     // TwoAttachment turns to Attachment1; OneAttachment to
                     // `CFrame`'s rotation, in the world.
                     ("Mode", alignment_mode("OrientationAlignmentMode")),
-                    ("CFrame", Value::CFrame(CFrame::IDENTITY)),
+                    ("Transform", Value::CFrame(CFrame::IDENTITY)),
                     ("MaxTorque", Value::Number(100_000.0)),
                     // Radians a second.
                     ("MaxAngularVelocity", Value::Number(100_000.0)),
