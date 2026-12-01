@@ -41,14 +41,14 @@ pub const SEAT_REACH: f64 = 6.0;
 /// under Shield's Standard policy (`MovementPolicy::teleport_distance`).
 pub const TELEPORT_DISTANCE: f64 = MovementPolicy::STANDARD.teleport_distance;
 /// The most distance saved up, in seconds of movement, plus [`SLACK`].
-const BURST: f64 = 0.25;
-const SLACK: f64 = 2.0;
+pub(crate) const BURST: f64 = 0.25;
+pub(crate) const SLACK: f64 = 2.0;
 /// Movement smaller than this is the wire's rounding (positions go to
 /// 1/128 unit), not the character's: it costs nothing, so a character
 /// standing still is never moved back, even on its first update.
 const ROUNDING: f64 = 1.0 / 64.0;
 /// The Workspace's default gravity, at which `JumpHeight` is measured.
-const GRAVITY: f64 = 196.2;
+pub(crate) const GRAVITY: f64 = 196.2;
 /// A device sends all of its parts this often, in seconds, besides the
 /// ones that moved, so a lost packet is soon made good.
 pub const RESEND_ALL: f64 = 0.5;
@@ -191,6 +191,9 @@ pub struct Sender<'a> {
     pub allowance: MovementAllowance,
     /// The game expects this player's character to teleport once.
     pub teleport: bool,
+    /// Seconds between flags for a refusal with this reason (its rule's
+    /// `flag_every_seconds`, Shield Phase 5).
+    pub flag_every: &'a dyn Fn(&'static str) -> f64,
 }
 
 /// Why a move was refused, and what was seen, for Shield's evidence.
@@ -247,6 +250,8 @@ pub struct Received {
     /// The player is to be flagged, for this refusal (the last one when
     /// their strikes ran out).
     pub flag: Option<Refusal>,
+    /// Why this update was refused, flagged or not.
+    pub refused: Option<Refusal>,
     /// The character went further than a teleport because the game
     /// expected it to: that teleport is used.
     pub teleported: bool,
@@ -441,11 +446,27 @@ impl CharacterCheck {
                     .context
                     .push(("seat", EvidenceValue::Instance(seat)));
             }
-            let flag = self.strikes.strike_all(now, movement).then_some(refusal);
-            return Received { flag, teleported };
+            let every = (from.flag_every)(SEAT_REFUSED);
+            let flag = self
+                .strikes
+                .strike_all(now, movement, every)
+                .then(|| refusal.clone());
+            return Received {
+                flag,
+                refused: Some(refusal),
+                teleported,
+            };
         }
-        let flag = refused.filter(|_| self.strikes.strike(now, movement));
-        Received { flag, teleported }
+        let reason = refused.clone();
+        let flag = refused.filter(|refusal| {
+            let every = (from.flag_every)(refusal.reason);
+            self.strikes.strike(now, movement, every)
+        });
+        Received {
+            flag,
+            refused: reason,
+            teleported,
+        }
     }
 
     /// Whether the character's root may go to `state`, spending what it
@@ -676,7 +697,7 @@ impl CharacterCheck {
     }
 }
 
-fn place(world: &mut World, id: InstanceId, state: &PartState) {
+pub(crate) fn place(world: &mut World, id: InstanceId, state: &PartState) {
     for (name, value) in [
         ("Position", state.position()),
         ("Orientation", state.orientation()),

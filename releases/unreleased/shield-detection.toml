@@ -1,0 +1,6 @@
+category = "feature"
+subsystem = "networking"
+title = "Axcenity Shield: evidence files, risk scores and replay checks"
+details = "The dedicated server now writes each session's Shield evidence to a JSON Lines file beside its saves (`--shield-evidence <folder|off>`), removing files older than `shield.json`'s `retention_days`. Each player has a risk score that climbs with every flag and halves every five minutes; the console's `shield` command shows it. `shield.json` can space a rule's flags with `rules.<name>.flag_every_seconds` (1 second unless given, as before). Every engine rule has a version, raised when what it counts changes. `axcenity-server --shield-replay <file.replay>` checks a recorded game against the game's `shield.json`, or another with `--shield-policy`, and shows what it would have refused, flagged and kicked. Kicks are unchanged in every profile."
+features = ["networking.multiplayer"]
+prs = []

@@ -383,11 +383,40 @@ pub struct Requirements {
 }
 
 /// One rule's setting.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RuleSetting {
+    /// Whether a registered rule runs (on unless the file says).
+    #[serde(default = "RuleSetting::on")]
     pub enabled: bool,
+    /// The least time between two flags for the same reason, in seconds
+    /// ([`DEFAULT_FLAG_EVERY_SECONDS`] when left out; Phase 5).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub flag_every_seconds: Option<f64>,
 }
+
+impl RuleSetting {
+    fn on() -> bool {
+        true
+    }
+}
+
+impl Default for RuleSetting {
+    fn default() -> Self {
+        RuleSetting {
+            enabled: true,
+            flag_every_seconds: None,
+        }
+    }
+}
+
+/// Seconds between two flags for the same reason unless a rule's setting
+/// says: what hosts did before Shield.
+pub const DEFAULT_FLAG_EVERY_SECONDS: f64 = 1.0;
+/// The least a rule's `flag_every_seconds` may be.
+pub const LEAST_FLAG_EVERY_SECONDS: f64 = 0.05;
+/// The most a rule's `flag_every_seconds` may be: an hour.
+pub const MOST_FLAG_EVERY_SECONDS: f64 = 3600.0;
 
 /// A game's security policy, checked when made.
 #[derive(Clone, Debug, PartialEq)]
@@ -584,6 +613,15 @@ impl Policy {
         self.rules.get(name).is_none_or(|setting| setting.enabled)
     }
 
+    /// The least time between two flags rule `name` raises for the same
+    /// reason, in seconds.
+    pub fn flag_every_seconds(&self, name: &str) -> f64 {
+        self.rules
+            .get(name)
+            .and_then(|setting| setting.flag_every_seconds)
+            .unwrap_or(DEFAULT_FLAG_EVERY_SECONDS)
+    }
+
     /// What this policy's requirements make a host do, in words, for
     /// its log (Phase 3 enforces them all).
     pub fn requirements_in_words(&self) -> Vec<&'static str> {
@@ -668,8 +706,26 @@ impl Policy {
                 ),
             ));
         }
-        for name in self.rules.keys() {
+        for (name, setting) in &self.rules {
             check_rule_name(name).map_err(|message| invalid(format!("rules.{name}"), message))?;
+            if crate::catalogue::engines_name(name) && crate::catalogue::engine_rule(name).is_none()
+            {
+                return Err(invalid(
+                    format!("rules.{name}"),
+                    "no engine rule has this name (net.* and shield.* are the engine's; a game's own rules are named anything else, like game.dash)",
+                ));
+            }
+            if let Some(every) = setting.flag_every_seconds
+                && !(every.is_finite()
+                    && (LEAST_FLAG_EVERY_SECONDS..=MOST_FLAG_EVERY_SECONDS).contains(&every))
+            {
+                return Err(invalid(
+                    format!("rules.{name}.flag_every_seconds"),
+                    format!(
+                        "must be {LEAST_FLAG_EVERY_SECONDS} to {MOST_FLAG_EVERY_SECONDS} seconds, not {every}"
+                    ),
+                ));
+            }
         }
         for (path, schema) in &self.events {
             if path.is_empty() || path.len() > 512 {

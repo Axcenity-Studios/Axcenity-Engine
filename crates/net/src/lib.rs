@@ -37,6 +37,7 @@ mod port_map;
 mod predict;
 mod relayed;
 mod replay;
+mod replay_check;
 mod replicate;
 mod secure;
 mod session;
@@ -66,6 +67,7 @@ pub use replay::{
     BufferPlay, KEYFRAME_SECONDS, MAX_BUFFER_SECONDS, Playback, REPLAY_VERSION, Recorder, Replay,
     ReplayFrame, Replays, WirePose, eyes_of,
 };
+pub use replay_check::{Example, PlayerCheck, ReplayCheck, check_replay};
 pub use replicate::{
     Applied, LevelState, Op, Replicator, Update, WireAnimator, WireChange, WireInstance,
     WireParameter, apply, replicated_parts,
@@ -135,11 +137,15 @@ mod predict_tests;
 #[cfg(test)]
 mod rejoin_tests;
 #[cfg(test)]
+mod replay_check_tests;
+#[cfg(test)]
 mod replay_tests;
 #[cfg(test)]
 mod replication_tests;
 #[cfg(test)]
 mod secure_tests;
+#[cfg(test)]
+mod shield_detection_tests;
 #[cfg(test)]
 mod shield_fuzz_tests;
 #[cfg(test)]

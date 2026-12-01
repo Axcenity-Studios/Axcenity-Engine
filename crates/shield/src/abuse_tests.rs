@@ -387,7 +387,16 @@ fn a_damaged_shield_json_is_an_error_never_a_panic() {
         state.wrapping_mul(0x2545_f491_4f6c_dd1d)
     };
     let pieces = [
-        "-1", "1e308", "NaN", "\"\"", "null", "[]", "{}", "true", "0", "99999999999999999999",
+        "-1",
+        "1e308",
+        "NaN",
+        "\"\"",
+        "null",
+        "[]",
+        "{}",
+        "true",
+        "0",
+        "99999999999999999999",
     ];
     let mut read = 0;
     for _ in 0..20_000 {

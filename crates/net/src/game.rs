@@ -48,6 +48,10 @@ use axcenity_shield::{
 mod ledger;
 mod steam_lobby;
 
+/// Shield events waiting for the evidence file's thread, at most: past
+/// it a slow disk loses events from the file (counted), never a frame.
+const EVIDENCE_QUEUE: usize = 4096;
+
 /// Netcode takes this many connections beyond `MaxPlayers`, so a player
 /// who finds the game full is told so by the handshake.
 const SPARE_CONNECTIONS: usize = 4;
@@ -245,9 +249,6 @@ pub struct Network {
     follows: u64,
     /// Hosting: every flag so far.
     flag_count: u64,
-    /// Hosting: when each player was last flagged for a refused network
-    /// event, by reason: once a second at most, as for budgets.
-    event_flags: BTreeMap<(u32, &'static str), f64>,
     /// Hosting: the policy's event schemas were checked against the
     /// game's remotes (a typo in a name protects nothing).
     events_checked: bool,
@@ -346,7 +347,6 @@ impl Network {
             rejoins: 0,
             follows: 0,
             flag_count: 0,
-            event_flags: BTreeMap::new(),
             events_checked: false,
             authority_noted: false,
             shield: Shield::default(),
@@ -686,6 +686,53 @@ impl Network {
     /// Hosting: how many times players were flagged since hosting began.
     pub fn flag_count(&self) -> u64 {
         self.flag_count
+    }
+
+    /// Hosting: each player's Shield risk score now, highest first, by
+    /// name (Phase 5): their flags weighed by severity and confidence,
+    /// halving every `SCORE_HALF_LIFE_SECONDS`. Players never flagged
+    /// aren't listed.
+    pub fn player_scores(&self, world: &World) -> Vec<(String, f64)> {
+        let mut scores: Vec<(String, f64)> = self
+            .shield
+            .scores(self.clock)
+            .into_iter()
+            .filter_map(|(connection, score)| {
+                let player = *self.players.get(&connection)?;
+                Some((world.get(player)?.name().to_owned(), score))
+            })
+            .collect();
+        scores.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+        scores
+    }
+
+    /// Hosting: writes this session's Shield evidence, from now on, to
+    /// `shield-<session>.jsonl` in `folder` (one JSON object a line, on a
+    /// thread of its own so a slow disk never holds a frame), after
+    /// removing evidence files there older than the policy's
+    /// `retention_days` (Phase 5). The file's path, or why it can't.
+    pub fn write_evidence(
+        &mut self,
+        folder: &std::path::Path,
+    ) -> std::io::Result<std::path::PathBuf> {
+        let session = self.shield.session().id.clone();
+        if !self.is_hosting() || session.is_empty() {
+            return Err(std::io::Error::other(
+                "only a host has a session's evidence to write",
+            ));
+        }
+        let days = self.shield.policy().evidence.retention_days;
+        let removed =
+            axcenity_shield::remove_expired_evidence(folder, days, std::time::SystemTime::now())?;
+        if removed > 0 {
+            self.log.push(format!(
+                "Shield removed {removed} evidence file(s) older than {days} days (evidence.retention_days)."
+            ));
+        }
+        let (file, path) = axcenity_shield::EvidenceFile::create(folder, &session)?;
+        self.shield
+            .set_sink(axcenity_shield::ThreadSink::spawn(file, EVIDENCE_QUEUE));
+        Ok(path)
     }
 
     /// Times this device's world became the server's: on joining and on
@@ -2110,7 +2157,6 @@ impl Network {
                     }
                     self.departed_strikes.insert(key, check.strikes());
                 }
-                self.event_flags.retain(|(who, _), _| *who != id);
                 self.streams.remove(id);
                 if let Some(player) = self.players.remove(&id) {
                     if self.is_hosting() {
@@ -2265,14 +2311,18 @@ impl Network {
                             .collect();
                         // The game's limits and this player's exceptions
                         // (Shield Phase 2a).
-                        let movement = self.shield.policy().movement;
+                        let policy = self.shield.policy();
+                        let flag_every = |reason: &'static str| {
+                            policy.flag_every_seconds(crate::shield_rules::rule_name(reason))
+                        };
                         let sender = Sender {
                             player,
                             assemblies: &assemblies,
                             characters: &characters,
-                            movement: &movement,
+                            movement: &policy.movement,
                             allowance: self.shield.movement_allowance(from, self.clock),
                             teleport: self.shield.teleport_expected(from, self.clock),
+                            flag_every: &flag_every,
                         };
                         let received = self.checks.entry(from).or_default().receive(
                             world,
@@ -2720,11 +2770,7 @@ impl Network {
             return Ok(true);
         };
         if let Some(from) = connection {
-            let last = self.event_flags.get(&(from, HIT_REFUSED)).copied();
-            if last.is_none_or(|at| self.clock - at >= 1.0) {
-                self.event_flags.insert((from, HIT_REFUSED), self.clock);
-                self.flag_with(world, scripts, from, finding, HIT_REFUSED);
-            }
+            self.flag_with(world, scripts, from, finding, HIT_REFUSED);
         }
         Ok(false)
     }
@@ -2732,7 +2778,7 @@ impl Network {
     /// Drops a remote message the game's schema or cooldown refused: a
     /// NetworkFunction call is answered with an error so the device's
     /// `InvokeServer` doesn't wait forever, and the player is flagged at
-    /// most once a second for each reason.
+    /// most once a second for each reason (the rule's `flag_every_seconds`).
     fn refuse_remote(
         &mut self,
         world: &mut World,
@@ -2762,11 +2808,6 @@ impl Network {
             };
             host.send_to(from, &Message::Remote { message: answer });
         }
-        let last = self.event_flags.get(&(from, reason)).copied();
-        if last.is_some_and(|at| self.clock - at < 1.0) {
-            return;
-        }
-        self.event_flags.insert((from, reason), self.clock);
         self.flag_with(world, scripts, from, finding, reason);
     }
 }
@@ -2869,12 +2910,9 @@ impl Network {
         from: u32,
         refusal: Refusal,
     ) {
-        let mut finding = crate::shield_rules::finding(refusal.reason);
-        finding.observed = refusal.observed;
-        for (key, value) in refusal.context {
-            finding = finding.with(key, value);
-        }
-        self.flag_with(world, scripts, from, finding, refusal.reason);
+        let reason = refusal.reason;
+        let finding = crate::shield_rules::refusal_finding(refusal);
+        self.flag_with(world, scripts, from, finding, reason);
     }
 
     fn flag_with(
@@ -2888,6 +2926,14 @@ impl Network {
         let Some(&player) = self.players.get(&from) else {
             return;
         };
+        // At most once each `flag_every_seconds` (1 unless the game's
+        // policy says) for each reason, however often it happens.
+        if !self
+            .shield
+            .flag_due(from, &finding.rule.name, reason, self.clock)
+        {
+            return;
+        }
         self.flag_count += 1;
         let Some(who) = self.player_ref(world, from) else {
             return;
