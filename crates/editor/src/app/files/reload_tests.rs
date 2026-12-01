@@ -103,7 +103,10 @@ fn a_model_written_over_its_file_updates_its_mesh_parts_in_edit_mode_and_in_play
     // In edit mode.
     write_triangle(&folder, 2.5);
     let took = until(&mut app, |app| width(app) == 2.5);
-    assert!(took < timing_budget(Duration::from_secs(1)), "took {took:?}");
+    assert!(
+        took < timing_budget(Duration::from_secs(1)),
+        "took {took:?}"
+    );
     let second = drawn_mesh(&app.world, &app.assets);
     assert_ne!(first, second, "drawn with the new model");
     // The `.bin` beside it may be the one named: it reads the model again.
@@ -120,7 +123,10 @@ fn a_model_written_over_its_file_updates_its_mesh_parts_in_edit_mode_and_in_play
     play_for(&mut app, 0.1);
     write_triangle(&folder, 3.75);
     let took = until(&mut app, |app| width(app) == 3.75);
-    assert!(took < timing_budget(Duration::from_secs(1)), "took {took:?}");
+    assert!(
+        took < timing_budget(Duration::from_secs(1)),
+        "took {took:?}"
+    );
     assert!(app.playing());
     play_for(&mut app, 0.1);
     let session = app.play.as_ref().unwrap();
@@ -230,7 +236,10 @@ fn an_edited_clip_changes_a_playing_animators_motion_and_it_stays_in_its_state()
     fs::write(folder.join(DOOR_CLIP), held).unwrap();
     let reloaded = format!("Reloaded `{DOOR_CLIP}`.");
     let took = until(&mut app, |app| printed(app).contains(&reloaded.as_str()));
-    assert!(took < timing_budget(Duration::from_secs(1)), "took {took:?}");
+    assert!(
+        took < timing_budget(Duration::from_secs(1)),
+        "took {took:?}"
+    );
     play_for(&mut app, 1.0 / 60.0);
     let world = app.play.as_ref().unwrap().world();
     assert_eq!(world.animator(animator).unwrap().current_state, "Rise");
