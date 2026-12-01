@@ -563,7 +563,7 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
     },
     ValueType {
         class: "InputService",
-        doc: "The player's keyboard, mouse, touch screen and game controllers, and the input map's actions, from `game:GetService(\"InputService\")`. LocalScripts only.",
+        doc: "The player's keyboard, mouse, touch screen and game controllers, and the input map's actions, from `game:GetService(\"InputService\")`. ClientScripts only.",
         fields: &[
             Field {
                 name: "InputBegan",
@@ -688,7 +688,7 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
     },
     ValueType {
         class: "ActionService",
-        doc: "Functions bound to inputs, from `game:GetService(\"ActionService\")`. When a bound input goes down, changes or comes up, only the highest-priority action bound to it is called (the latest bound, of equal ones), so a menu can take a key from the game until it's unbound. Input the UI took doesn't reach actions. LocalScripts only.",
+        doc: "Functions bound to inputs, from `game:GetService(\"ActionService\")`. When a bound input goes down, changes or comes up, only the highest-priority action bound to it is called (the latest bound, of equal ones), so a menu can take a key from the game until it's unbound. Input the UI took doesn't reach actions. ClientScripts only.",
         fields: &[],
         operators: &[],
         methods: &[
@@ -752,14 +752,14 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
             Field {
                 name: "BeforeRender",
                 ty: "Signal",
-                doc: "Fires once every frame just before it's drawn, after the functions bound with `BindToRenderStep`. The handler gets the frame's length in seconds. LocalScripts only.",
+                doc: "Fires once every frame just before it's drawn, after the functions bound with `BindToRenderStep`. The handler gets the frame's length in seconds. ClientScripts only.",
             },
         ],
         operators: &[],
         methods: &[
             Function {
                 name: "BindToRenderStep",
-                doc: "Runs `callback` with the frame's length every frame just before it's drawn, in `priority` order with the others bound (lowest first; `Enum.RenderPriority.Camera.Value` is 200). Binding a name again replaces it. LocalScripts only.",
+                doc: "Runs `callback` with the frame's length every frame just before it's drawn, in `priority` order with the others bound (lowest first; `Enum.RenderPriority.Camera.Value` is 200). Binding a name again replaces it. ClientScripts only.",
                 params: &[
                     ("name", "string"),
                     ("priority", "number"),
@@ -769,7 +769,7 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
             },
             Function {
                 name: "UnbindFromRenderStep",
-                doc: "Stops what was bound as `name`. LocalScripts only.",
+                doc: "Stops what was bound as `name`. ClientScripts only.",
                 params: &[("name", "string")],
                 returns: "()",
             },
@@ -781,7 +781,7 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
             },
             Function {
                 name: "IsClient",
-                doc: "Whether this is a LocalScript, on the player's side.",
+                doc: "Whether this is a ClientScript, on the player's side.",
                 params: &[],
                 returns: "boolean",
             },
@@ -995,7 +995,7 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
     },
     ValueType {
         class: "DialogueService",
-        doc: "Dialogues (`assets/dialogue/*.dialogue.json`, made in the Dialogue tab), from `game:GetService(\"DialogueService\")`. One runs at a time, for the local player: the dialogue box shows its lines and choices, and the character stands still. A ProximityPrompt with a `Dialogue` starts one with no script. Both sides share it.",
+        doc: "Dialogues (`assets/dialogue/*.dialogue.json`, made in the Dialogue tab), from `game:GetService(\"DialogueService\")`. One runs at a time, for the local player: the dialogue box shows its lines and choices, and the character stands still. An InteractPrompt with a `Dialogue` starts one with no script. Both sides share it.",
         fields: &[Field {
             name: "Active",
             ty: "boolean",
@@ -1170,7 +1170,7 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
     },
     ValueType {
         class: "ConsoleService",
-        doc: "The game's own commands for the Game Console (F9), from `game:GetService(\"ConsoleService\")`. A LocalScript's commands run on that device, a Script's on the server.",
+        doc: "The game's own commands for the Game Console (F9), from `game:GetService(\"ConsoleService\")`. A ClientScript's commands run on that device, a Script's on the server.",
         fields: &[Field {
             name: "AllowedUserIds",
             ty: "{number}",
@@ -1240,7 +1240,7 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
         operators: &[],
         methods: &[Function {
             name: "RemoveDefaultLoadingScreen",
-            doc: "Says the game is ready: the loading screen goes once it has been up for its minimum time. Only waited for when the project's loading screen is set to wait for a script. LocalScripts only.",
+            doc: "Says the game is ready: the loading screen goes once it has been up for its minimum time. Only waited for when the project's loading screen is set to wait for a script. ClientScripts only.",
             params: &[],
             returns: "()",
         }],
@@ -1410,7 +1410,7 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
         methods: &[
             Function {
                 name: "LoadLevel",
-                doc: "Puts the level `name` in place of the World, such as `LevelService:LoadLevel(\"Castle\", \"Gate\")`. The World's ScreenGuis and the players' characters stay; everything else in it is replaced, and the levels added with AddLevel go. Characters stand on the Instance called `spawnName` in the new level, or on one of their SpawnLocations. The loading screen shows, and LevelLoaded fires once it's in.",
+                doc: "Puts the level `name` in place of the World, such as `LevelService:LoadLevel(\"Castle\", \"Gate\")`. The World's ScreenGuis and the players' characters stay; everything else in it is replaced, and the levels added with AddLevel go. Characters stand on the Instance called `spawnName` in the new level, or on one of their SpawnPoints. The loading screen shows, and LevelLoaded fires once it's in.",
                 params: &[("name", "string"), ("spawnName", "string?")],
                 returns: "()",
             },
@@ -1580,20 +1580,20 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
             Field {
                 name: "MenuIsOpen",
                 ty: "boolean",
-                doc: "Set by a game menu's LocalScript while it's open (the templates' GameMenu does): the cursor is free and shown, the character stands still, ProximityPrompts, the hotbar, chat and leaderboard hide, and input reaches the game's scripts with gameProcessedEvent true. This device only; LocalScripts only.",
+                doc: "Set by a game menu's ClientScript while it's open (the templates' GameMenu does): the cursor is free and shown, the character stands still, InteractPrompts, the hotbar, chat and leaderboard hide, and input reaches the game's scripts with gameProcessedEvent true. This device only; ClientScripts only.",
             },
         ],
         operators: &[],
         methods: &[Function {
             name: "LeaveGame",
-            doc: "Ends the game on this device, as a menu's Leave or Quit button does: the player closes (a joined player leaves the server), and the editor stops Play. LocalScripts only.",
+            doc: "Ends the game on this device, as a menu's Leave or Quit button does: the player closes (a joined player leaves the server), and the editor stops Play. ClientScripts only.",
             params: &[],
             returns: "()",
         }],
     },
     ValueType {
         class: "UserGameSettings",
-        doc: "This computer's graphics settings, from `game:GetService(\"UserGameSettings\")`, for a settings menu. `GraphicsQuality` picks a preset, and each other field overrides one of its values; reading a field gives the value chosen (its override, or the preset's), and setting it to nil goes back to the preset's. Changing the preset keeps the overrides. Saved on this computer by the player (never in the game); in the editor's Play they start from the editor's Graphics settings and are put back at Stop. The GPU may draw less than was chosen: the player's log and the editor's Settings say why. LocalScripts only.",
+        doc: "This computer's graphics settings, from `game:GetService(\"UserGameSettings\")`, for a settings menu. `GraphicsQuality` picks a preset, and each other field overrides one of its values; reading a field gives the value chosen (its override, or the preset's), and setting it to nil goes back to the preset's. Changing the preset keeps the overrides. Saved on this computer by the player (never in the game); in the editor's Play they start from the editor's Graphics settings and are put back at Stop. The GPU may draw less than was chosen: the player's log and the editor's Settings say why. ClientScripts only.",
         fields: &[
             Field {
                 name: "GraphicsQuality",
@@ -2055,7 +2055,7 @@ pub(super) const VALUE_TYPES: &[ValueType] = &[
     },
     ValueType {
         class: "Mouse",
-        doc: "The mouse in the world, from `Players.LocalPlayer:GetMouse()`. LocalScripts only.",
+        doc: "The mouse in the world, from `Players.LocalPlayer:GetMouse()`. ClientScripts only.",
         fields: &[
             Field {
                 name: "X",
@@ -2199,7 +2199,7 @@ pub(super) const INSTANCE_METHODS: &[Function] = &[
     },
     Function {
         name: "Clone",
-        doc: "A copy of this Instance and everything inside it, with no Parent. A copied Script starts once it's put where scripts run (the World or ServerScripts; a LocalScript also in PlayerScripts or Players). Services can't be cloned.",
+        doc: "A copy of this Instance and everything inside it, with no Parent. A copied Script starts once it's put where scripts run (the World or ServerScripts; a ClientScript also in PlayerScripts or Players). Services can't be cloned.",
         params: &[],
         returns: "Instance",
     },
@@ -2364,8 +2364,8 @@ pub(super) const INSTANCE_GLOBALS: &[(&str, &str, &str)] = &[
     ),
     (
         "script",
-        "Script | LocalScript | ModuleScript",
-        "The Script, LocalScript or ModuleScript that is running this code.",
+        "Script | ClientScript | ModuleScript",
+        "The Script, ClientScript or ModuleScript that is running this code.",
     ),
 ];
 
@@ -2404,9 +2404,9 @@ const CENTER_OF_MASS_DOC: &str =
 const CURRENT_PHYSICAL_DOC: &str = "The physical properties in use: `CustomPhysicalProperties`, or its Material's when that's nil. Read-only.";
 const PIVOT_TO_DOC: &str = "Moves and turns it so its pivot is at `target`. A Model's parts all move together and keep their places relative to each other.";
 
-const UNION_ASYNC_DOC: &str = "Joins the part and `parts` into one solid and returns it as a new UnionOperation (its Parent is nil), with this part's look and physics. NegateOperations among `parts` are cut out. The work runs in the background and the script waits for it. Parts, MeshParts and unions can be mixed, imported models with holes included; each face keeps its part's look. Errors, saying why, if a part's model can't be loaded. `options.CollisionFidelity` sets the union's.";
-const SUBTRACT_ASYNC_DOC: &str = "Cuts every one of `parts` out of the part and returns what's left as a new UnionOperation (its Parent is nil), with this part's look and physics: a crater where a ball was. The work runs in the background and the script waits for it. Errors, saying why, if a part isn't a closed solid or nothing is left. `options.CollisionFidelity` sets the union's.";
-const INTERSECT_ASYNC_DOC: &str = "Keeps only where the part and all of `parts` overlap, as a new UnionOperation (its Parent is nil), with this part's look and physics. The work runs in the background and the script waits for it. Errors, saying why, if a part isn't a closed solid or they don't overlap. `options.CollisionFidelity` sets the union's.";
+const UNION_ASYNC_DOC: &str = "Joins the part and `parts` into one solid and returns it as a new UnionPart (its Parent is nil), with this part's look and physics. CutterParts among `parts` are cut out. The work runs in the background and the script waits for it. Parts, MeshParts and unions can be mixed, imported models with holes included; each face keeps its part's look. Errors, saying why, if a part's model can't be loaded. `options.CollisionFidelity` sets the union's.";
+const SUBTRACT_ASYNC_DOC: &str = "Cuts every one of `parts` out of the part and returns what's left as a new UnionPart (its Parent is nil), with this part's look and physics: a crater where a ball was. The work runs in the background and the script waits for it. Errors, saying why, if a part isn't a closed solid or nothing is left. `options.CollisionFidelity` sets the union's.";
+const INTERSECT_ASYNC_DOC: &str = "Keeps only where the part and all of `parts` overlap, as a new UnionPart (its Parent is nil), with this part's look and physics. The work runs in the background and the script waits for it. Errors, saying why, if a part isn't a closed solid or they don't overlap. `options.CollisionFidelity` sets the union's.";
 
 pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
     (
@@ -2431,7 +2431,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         ClassName::TextChatService,
         Function {
             name: "SendMessage",
-            doc: "LocalScripts only (Phase 67): sends `text` as this device's player, as the chat window's Enter does. The server's OnIncomingMessage may change or drop it; then every device's MessageReceived fires.",
+            doc: "ClientScripts only (Phase 67): sends `text` as this device's player, as the chat window's Enter does. The server's OnIncomingMessage may change or drop it; then every device's MessageReceived fires.",
             params: &[("text", "string")],
             returns: "()",
         },
@@ -2440,7 +2440,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         ClassName::TextChatService,
         Function {
             name: "DisplaySystemMessage",
-            doc: "Shows `text` in the chat as the game's, with no player's name: from a Script on every device, from a LocalScript on this one.",
+            doc: "Shows `text` in the chat as the game's, with no player's name: from a Script on every device, from a ClientScript on this one.",
             params: &[("text", "string")],
             returns: "()",
         },
@@ -2451,7 +2451,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
             name: "UnionAsync",
             doc: UNION_ASYNC_DOC,
             params: &[("parts", "{Instance}"), ("options", "{[string]: any}?")],
-            returns: "UnionOperation",
+            returns: "UnionPart",
         },
     ),
     (
@@ -2460,7 +2460,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
             name: "SubtractAsync",
             doc: SUBTRACT_ASYNC_DOC,
             params: &[("parts", "{Instance}"), ("options", "{[string]: any}?")],
-            returns: "UnionOperation",
+            returns: "UnionPart",
         },
     ),
     (
@@ -2469,7 +2469,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
             name: "IntersectAsync",
             doc: INTERSECT_ASYNC_DOC,
             params: &[("parts", "{Instance}"), ("options", "{[string]: any}?")],
-            returns: "UnionOperation",
+            returns: "UnionPart",
         },
     ),
     (
@@ -2478,7 +2478,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
             name: "UnionAsync",
             doc: UNION_ASYNC_DOC,
             params: &[("parts", "{Instance}"), ("options", "{[string]: any}?")],
-            returns: "UnionOperation",
+            returns: "UnionPart",
         },
     ),
     (
@@ -2487,7 +2487,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
             name: "SubtractAsync",
             doc: SUBTRACT_ASYNC_DOC,
             params: &[("parts", "{Instance}"), ("options", "{[string]: any}?")],
-            returns: "UnionOperation",
+            returns: "UnionPart",
         },
     ),
     (
@@ -2496,7 +2496,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
             name: "IntersectAsync",
             doc: INTERSECT_ASYNC_DOC,
             params: &[("parts", "{Instance}"), ("options", "{[string]: any}?")],
-            returns: "UnionOperation",
+            returns: "UnionPart",
         },
     ),
     (
@@ -2593,7 +2593,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         ClassName::Player,
         Function {
             name: "GetMouse",
-            doc: "LocalScripts only: the mouse in the world, with the part under it (`Target`).",
+            doc: "ClientScripts only: the mouse in the world, with the part under it (`Target`).",
             params: &[],
             returns: "Mouse",
         },
@@ -2656,7 +2656,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         ClassName::Ability,
         Function {
             name: "Activate",
-            doc: "From a Script: activates it if it can (spends the cost, starts the cooldown, fires Activated) and returns whether it did. From a LocalScript: asks the server, which checks again, and returns whether it asked; the ability bar's sweep starts at once.",
+            doc: "From a Script: activates it if it can (spends the cost, starts the cooldown, fires Activated) and returns whether it did. From a ClientScript: asks the server, which checks again, and returns whether it asked; the ability bar's sweep starts at once.",
             params: &[],
             returns: "boolean",
         },
@@ -2836,7 +2836,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         ClassName::Player,
         Function {
             name: "LoadCharacter",
-            doc: "Scripts only: gives the player a new character. The old one (if any) leaves the World, fires CharacterRemoving and is destroyed; a copy of the StarterCharacter stands on one of the player's team's SpawnLocations (or a Neutral one), chosen at random, with a ForceField for its Duration, and CharacterAdded fires. With no SpawnLocation it stands at the origin and Output warns.",
+            doc: "Scripts only: gives the player a new character. The old one (if any) leaves the World, fires CharacterRemoving and is destroyed; a copy of the StarterCharacter stands on one of the player's team's SpawnPoints (or a Neutral one), chosen at random, with a ForceField for its Duration, and CharacterAdded fires. With no SpawnPoint it stands at the origin and Output warns.",
             params: &[],
             returns: "()",
         },
@@ -3003,7 +3003,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         Function {
             name: "ApplyDescription",
             doc: "Makes the character look like `description`: its body takes the description's shape, the parts it wears are put on inside its `Body` (and those it no longer wears taken off), and its body sliders and material values are set. The character keeps a copy inside the Humanoid, which is applied again wherever the world is loaded or replicated. An item that can't be worn is left out with a warning. An error, changing nothing, if the Humanoid isn't in a character's Model, the character has no skinned `Body`, or the project's character library (`assets/characters/`) hasn't the description's base model.",
-            params: &[("description", "HumanoidDescription")],
+            params: &[("description", "AvatarLook")],
             returns: "()",
         },
     ),
@@ -3013,15 +3013,15 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
             name: "GetAppliedDescription",
             doc: "A new copy of the description the character has applied, with no Parent, or nil if it has none. Change it and call ApplyDescription to change the character.",
             params: &[],
-            returns: "HumanoidDescription?",
+            returns: "AvatarLook?",
         },
     ),
     (
         ClassName::Players,
         Function {
-            name: "CreateHumanoidModelFromDescription",
+            name: "CreateAvatarFromLook",
             doc: "A new character that looks like `description`, for an NPC or a preview: a copy of the game's StarterCharacter with the description applied. Its Parent is nil: name it, place it and put it in the World. An error if the game has no StarterCharacter (PlayerSetup's StarterCharacter names no prefab) or the description can't be applied.",
-            params: &[("description", "HumanoidDescription")],
+            params: &[("description", "AvatarLook")],
             returns: "Model",
         },
     ),
@@ -3191,7 +3191,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         ClassName::RemoteFunction,
         Function {
             name: "InvokeServer",
-            doc: "Asks the server: pauses until its `OnServerInvoke` returns (it gets this player first, then the arguments), and returns what it returned. An error there is raised here, with the server script's line. LocalScripts only.",
+            doc: "Asks the server: pauses until its `OnServerInvoke` returns (it gets this player first, then the arguments), and returns what it returned. An error there is raised here, with the server script's line. ClientScripts only.",
             params: &[("...", "any")],
             returns: "...any",
         },
@@ -3200,7 +3200,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         ClassName::RemoteFunction,
         Function {
             name: "InvokeClient",
-            doc: "Asks one player's device: pauses until its `OnClientInvoke` returns (it gets the arguments), and returns what it returned. An error there is raised here, with the LocalScript's line. A player who leaves first never answers, so the Script waits.",
+            doc: "Asks one player's device: pauses until its `OnClientInvoke` returns (it gets the arguments), and returns what it returned. An error there is raised here, with the ClientScript's line. A player who leaves first never answers, so the Script waits.",
             params: &[("player", "Player"), ("...", "any")],
             returns: "...any",
         },
@@ -3382,7 +3382,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         ClassName::ProgressBar,
         Function {
             name: "Bind",
-            doc: "Makes the bar show a number property of `instance` and keep showing it as it changes, and with `maxProperty` take its MaxValue from another: `bar:Bind(humanoid, \"Health\", \"MaxHealth\")`, `bar:Bind(player.leaderstats.XP, \"Value\")`. It stops following whatever it followed before.",
+            doc: "Makes the bar show a number property of `instance` and keep showing it as it changes, and with `maxProperty` take its MaxValue from another: `bar:Bind(humanoid, \"Health\", \"MaxHealth\")`, `bar:Bind(player.scoreboard.XP, \"Value\")`. It stops following whatever it followed before.",
             params: &[
                 ("instance", "Instance"),
                 ("property", "string"),
@@ -3608,7 +3608,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         ClassName::Animator,
         Function {
             name: "SetTrajectory",
-            doc: "Says where the character means to go, for its predicted path (motion matching): `velocity` in units a second across the ground, and the way to face (the way it goes if left out). It stays until `ClearTrajectory`; until then a Humanoid doesn't set it from its controller.",
+            doc: "Says where the character means to go, for its predicted path (motion matching): `velocity` in units a second across the ground, and the way to face (the way it goes if left out). It stays until `ClearTrajectory`; until then an Avatar doesn't set it from its controller.",
             params: &[("velocity", "Vector3"), ("facing?", "Vector3")],
             returns: "()",
         },
@@ -3617,7 +3617,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         ClassName::Animator,
         Function {
             name: "ClearTrajectory",
-            doc: "Forgets the velocity `SetTrajectory` gave; a Humanoid's Animator follows its controller again.",
+            doc: "Forgets the velocity `SetTrajectory` gave; an Avatar's Animator follows its controller again.",
             params: &[],
             returns: "()",
         },
@@ -3855,7 +3855,7 @@ pub(super) const CLASS_METHODS: &[(ClassName, Function)] = &[
         ClassName::Terrain,
         Function {
             name: "Raise",
-            doc: "Raises the ground round `position` (its X and Z) by `units` at the middle, fading out to `radius` units away: one stamp of the Terrain Studio's Raise brush. A negative `units` lowers it. Edits from server Scripts reach every player; a LocalScript's stay on its device.",
+            doc: "Raises the ground round `position` (its X and Z) by `units` at the middle, fading out to `radius` units away: one stamp of the Terrain Studio's Raise brush. A negative `units` lowers it. Edits from server Scripts reach every player; a ClientScript's stay on its device.",
             params: &[
                 ("position", "Vector3"),
                 ("radius", "number"),
