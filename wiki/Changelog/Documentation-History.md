@@ -43,6 +43,7 @@ Every change to this wiki, newest first: one line each. Keep the five newest als
 | 2026-12-01 | Architecture/System-Dependencies | `render` no longer reaches `core`: frame timing is the std-only `bench` crate, re-exported as `axcenity_core::bench` (EA01-5) | Claude |
 | 2026-12-01 | Architecture/System-Dependencies | `scripts/check-crates.py` checks every forbidden edge transitively and `crates.md` against the manifests (EA01-6); rows added for `platform`, `samples`, `steam` and stale rows fixed | Claude |
 | 2026-12-01 | Development/Testing-Strategy | Platform checks add format and workspace-hack steps; the player's forbidden crates in one file shared with `ci.yml` (EA08-5) | Claude |
+| 2026-12-01 | Development/Testing-Strategy | QA-029 fixed and off the known-failures list: the relay retries when its TCP port is taken; net tests answer LAN searches on OS-picked ports (R22.6) | Claude |
 | 2026-12-01 | Architecture/System-Dependencies | `scripts/check-crates.py` checks every forbidden edge transitively and `crates.md` against the manifests (EA01-6); rows added for `platform`, `samples`, `steam` and stale rows fixed | Claude |
 | 2026-12-01 | Development/Testing-Strategy | Platform checks add format and workspace-hack steps; the player's forbidden crates in one file shared with `ci.yml` (EA08-5) | Claude |
 | 2026-12-01 | Architecture/System-Dependencies | `render` no longer reaches `core`: frame timing is the std-only `bench` crate, re-exported as `axcenity_core::bench` (EA01-5) | Claude |
