@@ -191,13 +191,14 @@ fn cloth_surface(
     let environment = frame.sky_top.w;
     let reflectance = ambient_specular(f0, rough, n_dot_v);
     let diffuse_color = base_color * (1.0 - metal);
-    let sky = surrounding_diffuse(world_position, n, environment);
+    let around = surroundings(world_position, n, reflect(-v, reflect_n), rough, environment);
+    let sky = around.light;
     let sheen_sky = sheen * cloth_sheen_albedo(n_dot_v, sheen_roughness);
     let ambient = occlusion * (
         under * (frame.ambient.rgb * (diffuse_color + reflectance)
             + sky * diffuse_color
             + traced_reflected(world_position, reflect(-v, reflect_n), rough, environment, pixel,
-                solid) * reflectance)
+                solid, around) * reflectance)
         + (frame.ambient.rgb + sky) * sheen_sky);
     return lit + ambient;
 }

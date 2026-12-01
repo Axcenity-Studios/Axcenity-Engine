@@ -11,6 +11,10 @@ tags: [history]
 
 Architecture-level changes, newest first. Not every commit: the ones that changed how the engine is built, how it performs, or a decision. Git history (`git log --first-parent origin/main`) and PR descriptions have the rest.
 
+## 2026-12-01
+
+- **Colour in the shade under trees** (Paul's forest in Overgrown Street, ray traced GI on): ray traced GI lights a leaf's far side too (the sun and the probes' light behind it, by the material's `translucency`), leaf colours are their texture's average by opacity, and where light probes light a rough surface the sky's and the camera probe's share of its reflection is scaled by how much of the open sky's light reaches it (`docs/rendering/ray-tracing.md`, "Light through leaves"; `docs/rendering/reflections.md`, "Evened out by the light probes"). Before, the canopy was black from below and the overcast sky's grey reflection was most of the light left in the shade.
+
 ## 2026-11-30
 
 - **Placeable cameras**: Camera viewpoints are drawn in the editor as icons with their frustum and moved like free-standing lights; Look through and Move to view in Properties; `workspace.CurrentCamera = camera` (`Camera.Viewpoint`) looks through a Camera live, so tweening or keying it moves the game's view, with a Sequence's cut winning while it holds the camera (`docs/editor/transforms.md`, `docs/scripting/client-server.md`).
