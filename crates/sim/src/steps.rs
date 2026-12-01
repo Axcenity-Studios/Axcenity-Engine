@@ -31,12 +31,12 @@ const ALL: Hosts = Hosts::ALL;
 pub(crate) static STANDARD: &[Step] = &[
     step("net.receive",       Stage::NetReceive,     NET,  net_receive),
 
-    step("characters.step",   Stage::Input,          GAME, characters_step),
-    step("characters.landed", Stage::Input,          GAME, characters_landed),
-    step("humanoids",         Stage::Input,          GAME, humanoids),
+    step("characters.step",   Stage::Input,          ALL,  characters_step),
+    step("characters.landed", Stage::Input,          ALL,  characters_landed),
+    step("humanoids",         Stage::Input,          ALL,  humanoids),
     step("players",           Stage::Input,          ALL,  players),
-    step("agents.step",       Stage::Input,          GAME, agents_step),
-    step("agents.sensed",     Stage::Input,          GAME, agents_sensed),
+    step("agents.step",       Stage::Input,          ALL,  agents_step),
+    step("agents.sensed",     Stage::Input,          ALL,  agents_sensed),
     step("input.events",      Stage::Input,          GAME, input_events),
     step("prompts",           Stage::Input,          GAME, prompts),
     step("tools",             Stage::Input,          GAME, tools),
@@ -45,7 +45,7 @@ pub(crate) static STANDARD: &[Step] = &[
     step("scripts.step",      Stage::PreSimulation,  ALL,  scripts_step),
     step("scripts.stepped",   Stage::PreSimulation,  ALL,  scripts_stepped),
     step("physics.hold",      Stage::PreSimulation,  NET,  physics_hold),
-    step("physics.kinematic", Stage::PreSimulation,  GAME, physics_kinematic),
+    step("physics.kinematic", Stage::PreSimulation,  ALL,  physics_kinematic),
     step("physics.shatters",  Stage::PreSimulation,  ALL,  physics_shatters),
 
     step("physics.step",      Stage::Simulation,     ALL,  physics_step),
