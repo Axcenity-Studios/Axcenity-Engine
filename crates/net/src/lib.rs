@@ -104,6 +104,8 @@ pub const DISCOVERY_PORT: u16 = 47801;
 #[cfg(test)]
 mod ability_tests;
 #[cfg(test)]
+mod backlog_tests;
+#[cfg(test)]
 mod character_tests;
 #[cfg(test)]
 mod data_layer_tests;
