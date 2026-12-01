@@ -309,6 +309,12 @@ fn main() -> Result<()> {
         env_logger::Env::default().default_filter_or(axcenity_net::LOG_FILTER),
     )
     .init();
+    // A panic writes a crash report with a backtrace (EA08-7).
+    axcenity_release::crash::install(
+        "axcenity-server",
+        axcenity_platform::data_folder()
+            .map(|data| data.join(axcenity_platform::folder_name("Crashes"))),
+    );
     let arguments = Arguments::parse(std::env::args_os().skip(1))?;
     // Checked when parsed.
     let rates = arguments.rates().map_err(anyhow::Error::msg)?;
