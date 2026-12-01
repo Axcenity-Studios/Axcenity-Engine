@@ -269,3 +269,14 @@ mod tests {
         assert_eq!(profile.role(thumb).weight, 0.5);
     }
 }
+
+#[cfg(test)]
+mod format_pin {
+    #[test]
+    fn the_release_files_list_this_format() {
+        assert_eq!(
+            crate::format_pins::released("retarget_profiles"),
+            super::FORMAT_VERSION
+        );
+    }
+}

@@ -4,9 +4,9 @@
 -- stuns the character for 2 seconds: neither ability works then. The
 -- abilities' cost, cooldown and tags are all properties; this script only
 -- says what each one does.
-local effects = game.ReplicatedStorage.Effects
-local character = workspace:WaitForChild("Character")
-local dummy = workspace:WaitForChild("Dummy")
+local effects = game.SharedStorage.Effects
+local character = world:WaitForChild("Character")
+local dummy = world:WaitForChild("Dummy")
 
 local fireball = character:WaitForChild("Fireball")
 fireball.Activated:Connect(function()
@@ -28,7 +28,7 @@ task.spawn(function()
 	end
 end)
 
-workspace.StunPad.Touched:Connect(function(part)
+world.StunPad.Touched:Connect(function(part)
 	if part:IsDescendantOf(character) and not character:HasTag("Stunned") then
 		character:ApplyEffect(effects.Stun)
 		print("Stunned for 2 seconds")

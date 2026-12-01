@@ -3,14 +3,14 @@
   "workspace": {
     "children": [
       {
-        "class": "ScreenGui",
+        "class": "Screen",
         "name": "MainMenu",
         "properties": {
           "Enabled": true
         },
         "children": [
           {
-            "class": "Frame",
+            "class": "Panel",
             "name": "Menu",
             "properties": {
               "Class": "menu",
@@ -19,7 +19,7 @@
             },
             "children": [
               {
-                "class": "TextLabel",
+                "class": "Label",
                 "name": "Title",
                 "properties": {
                   "Class": "title",
@@ -29,7 +29,7 @@
                 "children": []
               },
               {
-                "class": "TextButton",
+                "class": "Button",
                 "name": "StartButton",
                 "properties": {
                   "Class": "start-button",
@@ -39,7 +39,7 @@
                 "children": []
               },
               {
-                "class": "TextLabel",
+                "class": "Label",
                 "name": "Status",
                 "properties": {
                   "Id": "status",
