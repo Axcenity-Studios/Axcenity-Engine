@@ -13,6 +13,7 @@ mod anisotropy;
 mod anti_aliasing;
 mod auto_exposure;
 mod camera_probe;
+mod camera_view;
 mod card_set;
 mod character_models_evidence;
 mod cloth;
@@ -156,6 +157,7 @@ pub(super) fn list_of(items: Vec<DrawItem>) -> DrawList {
             look_at: Vec3::NEG_Z,
             fov_y_degrees: 70.0,
         },
+        view: crate::View::default(),
         sun: Sun {
             direction: Vec3::Y,
             color: [1.0; 3],
