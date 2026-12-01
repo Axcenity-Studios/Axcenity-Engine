@@ -195,3 +195,63 @@ fn groups_taken_whole_lay_out_what_working_every_item_out_does() {
         "standing: {standing:?}, walking: {walking:?} (taken whole, worked out)"
     );
 }
+
+/// A shown renderer reads new textures away from the frame
+/// (`texture_jobs.rs`, RV1): once they're in, it lays out the same slots,
+/// TLAS instances, cut-out and surface rows as one that reads them in the
+/// frame, still-group cache and all.
+#[test]
+fn textures_read_away_from_the_frame_end_up_laid_out_as_read_in_it() {
+    let Some((device, queue)) = ray_test_device() else {
+        eprintln!("skipped: no GPU with hardware ray tracing on this machine");
+        return;
+    };
+    let mut list = field();
+    let settings = crate::GraphicsSettings {
+        shadow_quality: Some(ShadowQuality::Off),
+        ray_traced_shadows: Some(RayTracedShadows::Low),
+        ray_traced_reflections: Some(RayTracedReflections::Low),
+        ray_tracing_distance: Some(120.0),
+        ..crate::GraphicsSettings::default()
+    };
+    let mut shown = TextureRenderer::new(&device, &queue, 64, 64);
+    let mut offline = TextureRenderer::new(&device, &queue, 64, 64);
+    shown.set_graphics(&settings);
+    offline.set_graphics(&settings);
+    shown.set_one_frame_ahead(true);
+    let mut compared = 0;
+    for frame in 0..70 {
+        let position = camera_at(frame);
+        list.camera = Camera {
+            position,
+            look_at: position + Vec3::new(10.0, -1.0, -20.0),
+            fov_y_degrees: 70.0,
+        };
+        list.time = frame as f32 / 60.0;
+        list.items[1].transform = Mat4::from_translation(position + Vec3::new(6.0, -1.0, -6.0));
+        shown.render(&list).unwrap();
+        offline.render(&list).unwrap();
+        if frame < 3 {
+            // Give the texture's thread time to finish.
+            std::thread::sleep(std::time::Duration::from_millis(200));
+        }
+        if shown.stats().ray_tracing.textures_waiting > 0 || frame < 5 {
+            continue;
+        }
+        let (a, b) = (
+            shown.scene.ray_scene.as_ref().expect("traced"),
+            offline.scene.ray_scene.as_ref().expect("traced"),
+        );
+        if let Err(difference) = a.same_as(b) {
+            panic!("frame {frame}: {difference}");
+        }
+        let (a, b) = (shown.stats().ray_tracing, offline.stats().ray_tracing);
+        assert_eq!(
+            (a.instances, a.tlas_instances, a.groups, a.grouped),
+            (b.instances, b.tlas_instances, b.groups, b.grouped),
+            "frame {frame}"
+        );
+        compared += 1;
+    }
+    assert!(compared > 50, "compared {compared} frames");
+}

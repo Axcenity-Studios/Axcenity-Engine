@@ -286,6 +286,11 @@ pub struct RayTracingStats {
     /// away from the frame (`texture_jobs.rs`); their items are traced
     /// solid, or mid grey to ray traced GI, meanwhile.
     pub textures_waiting: u32,
+    /// Slots whose rays pass through their holes (a cut-out within
+    /// `HOLES_REACH` whose texture's alpha is in), and the alpha array's
+    /// layers (one a texture).
+    pub slots_with_holes: u32,
+    pub alpha_layers: u32,
 }
 
 struct MeshBlas {
@@ -1119,6 +1124,7 @@ impl RayScene {
             &traced,
             (&slots, &cut_outs, &surface_rows),
         );
+        let with_holes = cut_outs.iter().filter(|row| row.has_holes()).count() as u32;
         self.cut_outs.write(device, queue, cut_outs);
         if let Some(table) = &mut self.surfaces {
             table.write(device, queue, surface_rows);
@@ -1317,6 +1323,8 @@ impl RayScene {
                     .as_ref()
                     .map_or(0, |table| table.texture_colors.waiting()))
                 as u32,
+            slots_with_holes: with_holes,
+            alpha_layers: self.cut_outs.layers(),
         };
         laps.lap(RayCpuStep::After);
         self.cpu_steps = laps.0.map(|(_, times)| times);
@@ -1673,7 +1681,14 @@ pub(super) fn prepare_scene(
     scene.prepare(
         (device, queue),
         encoder,
-        (frame, camera, reach, surfaces, clock, in_background),
+        (
+            frame,
+            camera,
+            reach,
+            surfaces,
+            clock,
+            in_background && super::texture_jobs::jobs_on(),
+        ),
         draws,
         |key| gpu_mesh_in(meshes, custom_meshes, key),
         steps,
