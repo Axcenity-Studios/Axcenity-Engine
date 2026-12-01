@@ -604,9 +604,9 @@ pub const ATTRIBUTE_TYPES: [(&str, NewValue); 9] = [
     ("String", || Value::String(String::new())),
     ("Vector3", || Value::Vector3(Vector3::default())),
     ("Vector2", || Value::Vector2(Vector2::default())),
-    ("Color3", || Value::Color3(Color3::new(1.0, 1.0, 1.0))),
-    ("UDim2", || Value::UDim2(UDim2::default())),
-    ("CFrame", || Value::CFrame(CFrame::IDENTITY)),
+    ("Color", || Value::Color3(Color3::new(1.0, 1.0, 1.0))),
+    ("Span2", || Value::UDim2(UDim2::default())),
+    ("Transform", || Value::CFrame(CFrame::IDENTITY)),
     ("EnumItem", || {
         Value::EnumItem(EnumItem {
             enum_name: "Material".to_owned(),
