@@ -343,7 +343,8 @@ impl HostIo for App {
     fn net_send(&mut self) {
         self.network
             .record_move(&self.sim.world, &self.sim.scripts, &mut self.sim.characters);
-        self.network.send(&self.sim.world, &mut self.sim.scripts);
+        self.network
+            .send(&mut self.sim.world, &mut self.sim.scripts);
         // A script's `ReplayService:PlayBuffer()`: the kill cam shows from
         // the next frame (Phase 81).
         if let Some(play) = self.network.take_buffer_play() {

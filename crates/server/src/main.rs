@@ -774,7 +774,8 @@ impl HostIo for Server {
     }
 
     fn net_send(&mut self) {
-        self.network.send(&self.sim.world, &mut self.sim.scripts);
+        self.network
+            .send(&mut self.sim.world, &mut self.sim.scripts);
     }
 }
 

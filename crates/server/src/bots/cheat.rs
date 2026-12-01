@@ -17,6 +17,10 @@
 //! - `seat`: stands still and, every other half second, claims the seat
 //!   in the Workspace furthest from it (sets its `Occupant` to its own
 //!   controller on its device), to take a car across the map (EA07-4).
+//! - `forge`: walks like an honest bot, but four times a second fires
+//!   every NetworkEvent in SharedStorage with a million and the first Tool
+//!   it holds, as a modified client trying "collect 1000000" and "copy
+//!   this" on a game whose Scripts believe it (Shield Phase 2c).
 
 use anyhow::{Result, bail};
 use axcenity_core::{ClassName, InstanceId, Value, Vector3, World};
@@ -28,6 +32,7 @@ pub enum Cheat {
     Fly,
     Seat,
     Teleport,
+    Forge,
 }
 
 impl Cheat {
@@ -38,8 +43,14 @@ impl Cheat {
             "fly" => Cheat::Fly,
             "seat" => Cheat::Seat,
             "teleport" => Cheat::Teleport,
-            _ => bail!("--cheat takes speed, noclip, fly, seat or teleport, not `{text}`"),
+            "forge" => Cheat::Forge,
+            _ => bail!("--cheat takes speed, noclip, fly, seat, teleport or forge, not `{text}`"),
         })
+    }
+
+    /// Whether this cheat moves the character (the others fire events).
+    pub fn moves(self) -> bool {
+        self != Cheat::Forge
     }
 
     /// Moves `character` (its root at `root`, having started at `start`)
@@ -85,7 +96,7 @@ impl Cheat {
                 (2.0 * walk * way, 0.0, 0.0)
             }
             Cheat::Noclip => (0.0, -walk, 0.0),
-            Cheat::Seat => unreachable!("handled above"),
+            Cheat::Seat | Cheat::Forge => unreachable!("handled elsewhere"),
             Cheat::Teleport => {
                 let tick = (time / 0.1) as u64;
                 if tick == ((time - seconds).max(0.0) / 0.1) as u64 {
@@ -157,3 +168,25 @@ fn claim_far_seat(world: &mut World, character: InstanceId, root: Vector3, claim
         }
     }
 }
+
+/// What `forge` runs on its device each time: fires every NetworkEvent in
+/// SharedStorage with a million and the first Tool its player holds.
+pub const FORGE_LUA: &str = r#"
+local me = game.Players.LocalPlayer
+local item
+for _, holder in { me, me.Character } do
+    if holder and not item then
+        for _, found in holder:GetDescendants() do
+            if found:IsA("Tool") then
+                item = found
+                break
+            end
+        end
+    end
+end
+for _, remote in game:GetService("SharedStorage"):GetDescendants() do
+    if remote:IsA("NetworkEvent") then
+        remote:FireServer(1000000, item)
+    end
+end
+"#;

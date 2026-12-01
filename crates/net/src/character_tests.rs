@@ -119,7 +119,7 @@ impl Device {
         self.network.set_running(input.run);
         self.network
             .record_move(&self.world, &self.scripts, &mut self.characters);
-        self.network.send(&self.world, &mut self.scripts);
+        self.network.send(&mut self.world, &mut self.scripts);
         self.log.extend(self.network.take_log());
     }
 

@@ -43,6 +43,7 @@ use axcenity_shield::{
     PlayerRef, Policy, SessionRef, Shield, ShieldError, Transport,
 };
 
+mod ledger;
 mod steam_lobby;
 
 /// Netcode takes this many connections beyond `MaxPlayers`, so a player
@@ -1650,8 +1651,11 @@ impl Network {
     /// Frame order's network send, after the frame's scripts and physics.
     /// Hosting: each player gets what changed in `world` (a player who
     /// just joined, all of it), then the scripts' messages for them.
-    /// Joined: the server gets the scripts' messages.
-    pub fn send(&mut self, world: &World, scripts: &mut ScriptRuntime) {
+    /// Joined: the server gets the scripts' messages. Hosting under a
+    /// Shield ledger, players' balances and items are checked first.
+    pub fn send(&mut self, world: &mut World, scripts: &mut ScriptRuntime) {
+        self.check_ledger(world, scripts);
+        let world = &*world;
         self.record_targets(world);
         // Replays (Phase 81) note the world as this frame left it.
         let requests = scripts.take_replay_requests();
@@ -2814,7 +2818,7 @@ impl Network {
             Ok(None)
         } else {
             Err(ShieldError::InvalidAllowance(
-                "movement exceptions are for Players".to_owned(),
+                "Shield's exceptions are for Players".to_owned(),
             ))
         }
     }
