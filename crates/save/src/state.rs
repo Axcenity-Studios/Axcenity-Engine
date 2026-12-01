@@ -149,6 +149,36 @@ impl<'de> Deserialize<'de> for SavedValue {
     }
 }
 
+/// True if a save can hold `value`: every number in it is finite. JSON has
+/// no NaN or infinity (`json!` writes them as `null`, which can't be read
+/// back), so a value with one is never written, and SaveService refuses it
+/// from scripts (REM-P0-12).
+pub fn saveable(value: &Value) -> bool {
+    fn all(numbers: &[f32]) -> bool {
+        numbers.iter().all(|n| n.is_finite())
+    }
+    match value {
+        Value::Number(n) => n.is_finite(),
+        Value::Vector3(v) => all(&[v.x, v.y, v.z]),
+        Value::Vector2(v) => all(&[v.x, v.y]),
+        Value::UDim2(u) => all(&[u.x.scale, u.x.offset, u.y.scale, u.y.offset]),
+        Value::Color3(c) => all(&[c.r, c.g, c.b]),
+        Value::CFrame(c) => all(&[c.position.x, c.position.y, c.position.z]) && all(&c.rotation),
+        Value::PhysicalProperties(p) => p.is_none_or(|p| all(&p.to_array())),
+        Value::NumberSequence(sequence) => sequence.to_rows().iter().all(|row| all(row)),
+        Value::ColorSequence(sequence) => sequence.to_rows().iter().all(|row| all(row)),
+        Value::Bool(_)
+        | Value::String(_)
+        | Value::PartType(_)
+        | Value::Material(_)
+        | Value::TextureChannel(_)
+        | Value::ParticleType(_)
+        | Value::ToneMapping(_)
+        | Value::EnumItem(_)
+        | Value::Instance(_) => true,
+    }
+}
+
 fn to_json(value: &Value) -> serde_json::Value {
     use serde_json::json;
     match value {
@@ -157,8 +187,8 @@ fn to_json(value: &Value) -> serde_json::Value {
         Value::String(s) => json!(s),
         Value::Vector3(v) => json!({ "Vector3": [v.x, v.y, v.z] }),
         Value::Vector2(v) => json!({ "Vector2": [v.x, v.y] }),
-        Value::UDim2(u) => json!({ "UDim2": [u.x.scale, u.x.offset, u.y.scale, u.y.offset] }),
-        Value::Color3(c) => json!({ "Color3": [c.r, c.g, c.b] }),
+        Value::UDim2(u) => json!({ "Span2": [u.x.scale, u.x.offset, u.y.scale, u.y.offset] }),
+        Value::Color3(c) => json!({ "Color": [c.r, c.g, c.b] }),
         Value::PartType(t) => json!({ "PartType": t.as_str() }),
         Value::Material(m) => json!({ "Material": m.as_str() }),
         Value::TextureChannel(c) => json!({ "TextureChannel": c.as_str() }),
@@ -166,7 +196,7 @@ fn to_json(value: &Value) -> serde_json::Value {
         Value::ToneMapping(t) => json!({ "ToneMapping": t.as_str() }),
         Value::CFrame(c) => {
             let (p, q) = (c.position, c.rotation);
-            json!({ "CFrame": [p.x, p.y, p.z, q[0], q[1], q[2], q[3]] })
+            json!({ "Transform": [p.x, p.y, p.z, q[0], q[1], q[2], q[3]] })
         }
         Value::EnumItem(item) => json!({ "EnumItem": format!("{}.{}", item.enum_name, item.item) }),
         // Saved as `SavedInstance::references` instead.
@@ -188,19 +218,21 @@ fn from_json(json: &serde_json::Value) -> Option<Value> {
         Json::Object(object) if object.len() == 1 => {
             let (kind, value) = object.iter().next()?;
             let name = || value.as_str();
-            match kind.as_str() {
+            // Slots saved before 2026-12-01 tag values with old type names
+            // (`renames::TYPES`), such as "Color3".
+            match axcenity_core::renames::value_type(kind).unwrap_or(kind) {
                 "Vector3" => numbers(value).map(|[x, y, z]| Value::Vector3(Vector3::new(x, y, z))),
                 "Vector2" => numbers(value).map(|[x, y]| Value::Vector2(Vector2::new(x, y))),
-                "UDim2" => {
+                "Span2" => {
                     numbers(value).map(|[xs, xo, ys, yo]| Value::UDim2(UDim2::new(xs, xo, ys, yo)))
                 }
-                "Color3" => numbers(value).map(|[r, g, b]| Value::Color3(Color3::new(r, g, b))),
+                "Color" => numbers(value).map(|[r, g, b]| Value::Color3(Color3::new(r, g, b))),
                 "PartType" => PartType::from_name(name()?).map(Value::PartType),
                 "Material" => Material::from_name(name()?).map(Value::Material),
                 "TextureChannel" => TextureChannel::from_name(name()?).map(Value::TextureChannel),
                 "ParticleType" => ParticleType::from_name(name()?).map(Value::ParticleType),
                 "ToneMapping" => ToneMapping::from_name(name()?).map(Value::ToneMapping),
-                "CFrame" => numbers(value).map(|[x, y, z, qx, qy, qz, qw]| {
+                "Transform" => numbers(value).map(|[x, y, z, qx, qy, qz, qw]| {
                     Value::CFrame(CFrame {
                         position: Vector3::new(x, y, z),
                         rotation: [qx, qy, qz, qw],
@@ -309,7 +341,7 @@ pub(crate) fn snapshot_with_ids(world: &World) -> (WorldState, Vec<InstanceId>) 
                 attributes: instance
                     .attributes()
                     .iter()
-                    .filter(|(_, value)| value.as_number().is_none_or(f64::is_finite))
+                    .filter(|(_, value)| saveable(value))
                     .map(|(name, value)| (name.clone(), SavedValue(value.clone())))
                     .collect(),
                 tags: instance.tags().to_vec(),
@@ -359,8 +391,8 @@ fn children(world: &World, id: InstanceId) -> Vec<InstanceId> {
         .unwrap_or_default()
 }
 
-/// The properties of `id` that differ from its class's defaults. A number
-/// that isn't finite isn't saved: JSON can't hold it.
+/// The properties of `id` that differ from its class's defaults. A value
+/// with a number that isn't finite isn't saved: JSON can't hold it.
 fn changed_properties(world: &World, id: InstanceId) -> Properties {
     let Some(instance) = world.get(id) else {
         return Properties::new();
@@ -370,7 +402,7 @@ fn changed_properties(world: &World, id: InstanceId) -> Properties {
     instance
         .properties()
         .filter(|(name, value)| defaults.get(name) != Some(*value))
-        .filter(|(_, value)| value.as_number().is_none_or(f64::is_finite))
+        .filter(|(_, value)| saveable(value))
         .filter(|(_, value)| value.kind() != ValueKind::Instance)
         .map(|(name, value)| (name.to_owned(), SavedValue(value.clone())))
         .collect()
@@ -642,5 +674,28 @@ fn set_properties(world: &mut World, id: InstanceId, saved: &Properties) {
     values.sort_by_key(|(name, _)| *name != "Material");
     for (name, value) in values {
         let _ = world.set_property(id, name, value);
+    }
+}
+
+#[cfg(test)]
+mod old_names {
+    use super::*;
+
+    #[test]
+    fn values_saved_with_old_type_names_read() {
+        let old = serde_json::json!({ "Color3": [1.0, 0.5, 0.0] });
+        assert_eq!(
+            from_json(&old),
+            Some(Value::Color3(Color3::new(1.0, 0.5, 0.0)))
+        );
+        let old = serde_json::json!({ "CFrame": [1.0, 2.0, 3.0, 0.0, 0.0, 0.0, 1.0] });
+        let value = from_json(&old).unwrap();
+        assert!(matches!(value, Value::CFrame(_)));
+        assert_eq!(
+            to_json(&value).as_object().unwrap().keys().next().unwrap(),
+            "Transform"
+        );
+        let old = serde_json::json!({ "UDim2": [0.5, 4.0, 1.0, 0.0] });
+        assert!(matches!(from_json(&old), Some(Value::UDim2(_))));
     }
 }
