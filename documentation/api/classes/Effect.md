@@ -1,5 +1,5 @@
 ---
-description: "A change to the Model it's in: to an attribute, or a Health or Humanoid property."
+description: "A change to the Model it's in: to an attribute, or a Health or Avatar property."
 ---
 
 # Effect
@@ -8,7 +8,7 @@ description: "A change to the Model it's in: to an attribute, or a Health or Hum
 Instance.new("Effect")
 ```
 
-A change to the Model it's in: to an attribute, or a Health or Humanoid property. It's instant, lasts Duration seconds, or repeats every Period (poison, a heal over time); it adds or multiplies, stacks to MaxStacks, and gives GrantsTags while active. Removing it undoes a lasting change. Keep templates out of Models (in SharedStorage, ServerStorage or an Ability) and put copies on with `model:ApplyEffect(effect)`.
+A change to the Model it's in: to an attribute, or a Health or Avatar property. It's instant, lasts Duration seconds, or repeats every Period (poison, a heal over time); it adds or multiplies, stacks to MaxStacks, and gives GrantsTags while active. Removing it undoes a lasting change. Keep templates out of Models (in SharedStorage, ServerStorage or an Ability) and put copies on with `model:ApplyEffect(effect)`.
 
 It also has every member of [Instance](Instance.md).
 
@@ -20,7 +20,7 @@ It also has every member of [Instance](Instance.md).
 Effect.Attribute: string
 ```
 
-What it changes on the Model it's in: a property of its Health (`Health`, `MaxHealth`, `RegenRate`), of its character controller, as the Humanoid's (`WalkSpeed`, `JumpHeight`), or else the Model's number attribute of this name.
+What it changes on the Model it's in: a property of its Health (`Health`, `MaxHealth`, `RegenRate`), of its character controller, as the Avatar's (`WalkSpeed`, `JumpHeight`), or else the Model's number attribute of this name.
 
 #### Operation
 
