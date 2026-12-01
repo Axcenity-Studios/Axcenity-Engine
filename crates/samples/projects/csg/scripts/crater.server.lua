@@ -5,16 +5,16 @@
 
 -- At runtime, SubtractAsync scoops the ball out of the ground in the
 -- background; the script waits for the result.
-local ground = workspace.Ground
-local scoop = workspace.Scoop
+local ground = world.Ground
+local scoop = world.Scoop
 local crater = ground:SubtractAsync({ scoop }, {
 	CollisionFidelity = Enum.CollisionFidelity.PreciseConvexDecomposition,
 })
 crater.Name = "Crater"
-crater.Parent = workspace
+crater.Parent = world
 ground:Destroy()
 scoop:Destroy()
 print("made the crater")
 
 -- The marble drops in and rolls to the bottom.
-workspace.Marble.Anchored = false
+world.Marble.Anchored = false
