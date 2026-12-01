@@ -69,7 +69,7 @@ pub fn character(world: &mut World, position: Vector3, state_machine: &str) -> I
             ],
         );
     }
-    make(ClassName::Humanoid, "Humanoid", model, Vec::new());
+    make(ClassName::Humanoid, "Avatar", model, Vec::new());
     make(
         ClassName::ThirdPersonController,
         "ThirdPersonController",
