@@ -3,4 +3,4 @@ subsystem = "animation"
 title = "Samples and Model Studio's Humanoid template use only the engine's own default humanoid"
 details = "The character and events samples now walk, run and stand with the default humanoid and its starter animations, and the Dummy ragdoll is built on it. Model Studio's Humanoid template is the default humanoid's skeleton, with its bone names (Hips, Spine, LeftUpperArm, ...) in metres, so a rig made from it plays the starter animations without retargeting. Posing the default humanoid moves the body by its hips. Retargeting and ragdolls still recognise skeletons with a namespace prefix (rig:Hips, myrig_Hips), so characters and animations you download yourself import as before."
 features = ["animation.retarget", "animation.ragdoll"]
-prs = []
+prs = [683]
