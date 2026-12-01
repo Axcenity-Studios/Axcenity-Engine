@@ -304,8 +304,11 @@ pub fn asset_ids(project: &Path) -> BTreeMap<String, AssetId> {
 /// Gives every file under `assets/` that takes an ID one, writing its
 /// sidecar, and remembers each path's ID in [`KNOWN_IDS_FILE`]. A file
 /// that has another's ID (a copy made outside the editor, sidecar and all)
-/// gets a new one; the file that had it last time keeps it. Returns how
-/// many sidecars were written.
+/// gets a new one; the file that had it last time keeps it. A file with no
+/// sidecar that has the same bytes as one that's gone, whose sidecar was
+/// left behind (moved outside the editor without it, EA04-13), takes that
+/// sidecar and its ID instead of a new one. Returns how many sidecars were
+/// written.
 pub fn give_asset_ids(project: &Path) -> io::Result<usize> {
     let known = read_known(project);
     let mut ids: BTreeMap<String, Option<AssetId>> = id_files(project)
@@ -314,6 +317,11 @@ pub fn give_asset_ids(project: &Path) -> io::Result<usize> {
             let id = read_asset_id(project, &path);
             (path, id)
         })
+        .collect();
+    let bare: BTreeSet<String> = ids
+        .iter()
+        .filter(|(_, id)| id.is_none())
+        .map(|(path, _)| path.clone())
         .collect();
 
     // One file keeps each ID: the one that had it before, else the first.
@@ -326,7 +334,7 @@ pub fn give_asset_ids(project: &Path) -> io::Result<usize> {
     for (id, paths) in holders {
         let keeper = paths
             .iter()
-            .find(|path| known.get(*path) == Some(&id))
+            .find(|path| known.get(*path).map(Known::id) == Some(id))
             .unwrap_or(&paths[0])
             .clone();
         for path in paths {
@@ -336,41 +344,184 @@ pub fn give_asset_ids(project: &Path) -> io::Result<usize> {
         }
     }
 
+    let stamps: BTreeMap<String, Stamp> = ids
+        .keys()
+        .filter_map(|path| Some((path.clone(), stamp_of(project, path, known.get(path))?)))
+        .collect();
+    let live: BTreeSet<AssetId> = ids.values().flatten().copied().collect();
+    let mut adopt = adoptions(project, &known, &live, &bare, &stamps);
+
     let mut written = 0;
     let mut current = BTreeMap::new();
     for (path, id) in ids {
         let id = match id {
             Some(id) => id,
-            None => {
-                // A copy keeps the preset its original's sidecar picked.
-                let id = AssetId::new();
-                let preset = read_preset(project, &path);
-                write_whole(
-                    &project.join(import_path(&path)),
-                    &encode_import_file_with(id, preset.as_deref()),
-                )?;
-                written += 1;
-                id
-            }
+            None => match adopt.remove(&path) {
+                // Its sidecar comes along: its ID, preset and the rest.
+                Some((old, id)) => {
+                    let left = project.join(import_path(&old));
+                    write_whole(&project.join(import_path(&path)), &fs::read(&left)?)?;
+                    let _ = fs::remove_file(left);
+                    written += 1;
+                    id
+                }
+                None => {
+                    // A copy keeps the preset its original's sidecar picked.
+                    let id = AssetId::new();
+                    let preset = read_preset(project, &path);
+                    write_whole(
+                        &project.join(import_path(&path)),
+                        &encode_import_file_with(id, preset.as_deref()),
+                    )?;
+                    written += 1;
+                    id
+                }
+            },
         };
-        current.insert(path, id);
+        let entry = match stamps.get(&path) {
+            Some(stamp) => Known::Stamped {
+                id,
+                len: stamp.len,
+                modified: stamp.modified,
+                hash: stamp.hash,
+            },
+            None => Known::Id(id),
+        };
+        current.insert(path, entry);
     }
     remember(project, &known, current)?;
     Ok(written)
 }
 
+/// A file's length, modified time and content hash, as [`KNOWN_IDS_FILE`]
+/// keeps them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Stamp {
+    len: u64,
+    modified: u64,
+    hash: u64,
+}
+
+/// `path`'s stamp: the one known when its length and time are the same,
+/// else read and hashed now (once for each file, then again only when it
+/// changes).
+fn stamp_of(project: &Path, path: &str, known: Option<&Known>) -> Option<Stamp> {
+    let meta = fs::metadata(project.join(path)).ok()?;
+    let (len, modified) = (meta.len(), crate::cooked::modified_nanos(&meta));
+    if let Some(stamp) = known.and_then(Known::stamp)
+        && (stamp.len, stamp.modified) == (len, modified)
+    {
+        return Some(stamp);
+    }
+    let bytes = fs::read(project.join(path)).ok()?;
+    Some(Stamp {
+        len: bytes.len() as u64,
+        modified,
+        hash: crate::cooked::content_hash(&bytes),
+    })
+}
+
+/// The files without a sidecar (`bare`) that take a left-behind sidecar,
+/// each with that sidecar's file and ID: a file that's gone, whose sidecar
+/// is still there and whose ID nothing has, with the same bytes as the new
+/// file. Only one to one: with two left-behind sidecars or two new files
+/// of the same bytes, nobody can tell which went where.
+fn adoptions(
+    project: &Path,
+    known: &BTreeMap<String, Known>,
+    live: &BTreeSet<AssetId>,
+    bare: &BTreeSet<String>,
+    stamps: &BTreeMap<String, Stamp>,
+) -> BTreeMap<String, (String, AssetId)> {
+    type Matches = (Vec<(String, AssetId)>, Vec<String>);
+    let mut by_bytes: BTreeMap<(u64, u64), Matches> = BTreeMap::new();
+    for (path, entry) in known {
+        let Some(stamp) = entry.stamp() else {
+            continue;
+        };
+        if project.join(path).exists() || live.contains(&entry.id()) {
+            continue;
+        }
+        // The sidecar left behind, still naming the ID it had.
+        if read_asset_id(project, path) == Some(entry.id()) {
+            let slot = by_bytes.entry((stamp.len, stamp.hash)).or_default();
+            slot.0.push((path.clone(), entry.id()));
+        }
+    }
+    if by_bytes.is_empty() {
+        return BTreeMap::new();
+    }
+    for path in bare {
+        if let Some(stamp) = stamps.get(path)
+            && let Some(slot) = by_bytes.get_mut(&(stamp.len, stamp.hash))
+        {
+            slot.1.push(path.clone());
+        }
+    }
+    by_bytes
+        .into_values()
+        .filter_map(|(mut gone, mut new)| {
+            (gone.len() == 1 && new.len() == 1).then(|| (new.remove(0), gone.remove(0)))
+        })
+        .collect()
+}
+
+/// What the editor last saw of a file: its ID and, since EA04-13, its
+/// length, modified time and content hash, so a file moved without its
+/// sidecar can be matched with the sidecar it left behind.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+enum Known {
+    Stamped {
+        id: AssetId,
+        len: u64,
+        modified: u64,
+        hash: u64,
+    },
+    /// As written before: the ID alone.
+    Id(AssetId),
+}
+
+impl Known {
+    fn id(&self) -> AssetId {
+        match *self {
+            Known::Stamped { id, .. } | Known::Id(id) => id,
+        }
+    }
+
+    fn stamp(&self) -> Option<Stamp> {
+        match *self {
+            Known::Stamped {
+                len,
+                modified,
+                hash,
+                ..
+            } => Some(Stamp {
+                len,
+                modified,
+                hash,
+            }),
+            Known::Id(_) => None,
+        }
+    }
+}
+
 /// Keeps `current` as the known IDs, with the paths known before that are
-/// gone but whose IDs are somewhere now: those were moved, and Asset Check
-/// still has to point their references at the new place.
+/// gone but whose IDs are somewhere now (those were moved, and Asset Check
+/// still has to point their references at the new place) or whose sidecar
+/// is still there (left behind, for a file moved without it to take later).
 fn remember(
     project: &Path,
-    known: &BTreeMap<String, AssetId>,
-    mut current: BTreeMap<String, AssetId>,
+    known: &BTreeMap<String, Known>,
+    mut current: BTreeMap<String, Known>,
 ) -> io::Result<()> {
-    let live: BTreeSet<AssetId> = current.values().copied().collect();
-    for (path, id) in known {
-        if !current.contains_key(path) && !project.join(path).exists() && live.contains(id) {
-            current.insert(path.clone(), *id);
+    let live: BTreeSet<AssetId> = current.values().map(Known::id).collect();
+    for (path, entry) in known {
+        if !current.contains_key(path)
+            && !project.join(path).exists()
+            && (live.contains(&entry.id()) || project.join(import_path(path)).is_file())
+        {
+            current.insert(path.clone(), *entry);
         }
     }
     if &current == known {
@@ -381,8 +532,8 @@ fn remember(
     write_whole(&project.join(KNOWN_IDS_FILE), text.as_bytes())
 }
 
-/// The IDs the editor last saw, by path.
-fn read_known(project: &Path) -> BTreeMap<String, AssetId> {
+/// What the editor last saw, by path.
+fn read_known(project: &Path) -> BTreeMap<String, Known> {
     fs::read(project.join(KNOWN_IDS_FILE))
         .ok()
         .and_then(|bytes| serde_json::from_slice(&bytes).ok())
@@ -393,9 +544,10 @@ fn read_known(project: &Path) -> BTreeMap<String, AssetId> {
 /// each known path that's gone, with where its ID is now. Reads only.
 pub fn moved_assets(project: &Path) -> BTreeMap<String, String> {
     let known = read_known(project);
-    let gone: Vec<(&String, &AssetId)> = known
+    let gone: Vec<(&String, AssetId)> = known
         .iter()
         .filter(|(path, _)| !project.join(path).exists())
+        .map(|(path, entry)| (path, entry.id()))
         .collect();
     if gone.is_empty() {
         return BTreeMap::new();
@@ -405,7 +557,7 @@ pub fn moved_assets(project: &Path) -> BTreeMap<String, String> {
         .map(|(path, id)| (id, path))
         .collect();
     gone.into_iter()
-        .filter_map(|(path, id)| Some((path.clone(), now.get(id)?.clone())))
+        .filter_map(|(path, id)| Some((path.clone(), now.get(&id)?.clone())))
         .collect()
 }
 
@@ -559,6 +711,100 @@ mod tests {
         assert_eq!(read_asset_id(&project, "assets/textures/b.png"), Some(id));
         let copy = read_asset_id(&project, "assets/textures/a.png").unwrap();
         assert_ne!(copy, id);
+        let _ = fs::remove_dir_all(project);
+    }
+
+    #[test]
+    fn a_file_moved_without_its_sidecar_takes_the_one_it_left_behind() {
+        // EA04-13: a file manager, `git mv` or a re-export moved the model
+        // and left `ship.glb.import.json` where it was.
+        let project = project("left-behind");
+        let ship = "assets/models/ship.glb";
+        fs::write(project.join(ship), "ship bytes").unwrap();
+        write_whole(
+            &project.join(import_path(ship)),
+            &encode_import_file_with(AssetId::new(), Some("Hero")),
+        )
+        .unwrap();
+        give_asset_ids(&project).unwrap();
+        let id = read_asset_id(&project, ship).unwrap();
+
+        let renamed = "assets/models/ship2.glb";
+        // A pass may run between the file going and coming back.
+        fs::rename(project.join(ship), project.join("ship.glb")).unwrap();
+        assert_eq!(give_asset_ids(&project).unwrap(), 0);
+        fs::rename(project.join("ship.glb"), project.join(renamed)).unwrap();
+        assert_eq!(give_asset_ids(&project).unwrap(), 1);
+        assert_eq!(read_asset_id(&project, renamed), Some(id));
+        assert_eq!(read_preset(&project, renamed).as_deref(), Some("Hero"));
+        assert!(
+            !project.join(import_path(ship)).exists(),
+            "the sidecar moved"
+        );
+        assert_eq!(
+            moved_assets(&project),
+            BTreeMap::from([(ship.to_owned(), renamed.to_owned())])
+        );
+        let _ = fs::remove_dir_all(project);
+    }
+
+    #[test]
+    fn a_new_file_with_other_bytes_or_two_alike_gets_a_new_id() {
+        let project = project("left-behind-unsure");
+        for name in ["a", "b", "c"] {
+            let path = format!("assets/textures/{name}.png");
+            let bytes = if name == "c" { "other" } else { "same" };
+            fs::write(project.join(&path), bytes).unwrap();
+        }
+        give_asset_ids(&project).unwrap();
+        let ids: Vec<AssetId> = ["a", "b", "c"]
+            .iter()
+            .map(|name| read_asset_id(&project, &format!("assets/textures/{name}.png")).unwrap())
+            .collect();
+        // Two of the same bytes moved: which is which can't be told.
+        for (from, to) in [("a", "x"), ("b", "y"), ("c", "z")] {
+            fs::rename(
+                project.join(format!("assets/textures/{from}.png")),
+                project.join(format!("assets/textures/{to}.png")),
+            )
+            .unwrap();
+        }
+        // And `z` was changed on the way.
+        fs::write(project.join("assets/textures/z.png"), "changed").unwrap();
+        assert_eq!(give_asset_ids(&project).unwrap(), 3);
+        for (name, old) in ["x", "y", "z"].iter().zip(&ids) {
+            let now = read_asset_id(&project, &format!("assets/textures/{name}.png")).unwrap();
+            assert_ne!(now, *old, "{name}");
+        }
+        // The sidecars left behind stay, for Asset Check to show.
+        assert!(project.join("assets/textures/a.png.import.json").is_file());
+        let _ = fs::remove_dir_all(project);
+    }
+
+    #[test]
+    fn known_ids_written_before_stamps_still_read() {
+        let project = project("old-known");
+        let id = AssetId::new();
+        fs::write(project.join("assets/textures/a.png"), "a").unwrap();
+        fs::write(
+            project.join(import_path("assets/textures/a.png")),
+            encode_import_file(id),
+        )
+        .unwrap();
+        write_whole(
+            &project.join(KNOWN_IDS_FILE),
+            format!("{{\"assets/textures/a.png\": \"{id}\"}}").as_bytes(),
+        )
+        .unwrap();
+        assert_eq!(
+            read_known(&project).get("assets/textures/a.png"),
+            Some(&Known::Id(id))
+        );
+        give_asset_ids(&project).unwrap();
+        let known = read_known(&project);
+        let entry = known.get("assets/textures/a.png").unwrap();
+        assert_eq!(entry.id(), id);
+        assert_eq!(entry.stamp().unwrap().len, 1);
         let _ = fs::remove_dir_all(project);
     }
 

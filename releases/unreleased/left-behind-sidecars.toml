@@ -1,0 +1,5 @@
+category = "fix"
+subsystem = "assets"
+title = "A file moved without its ID sidecar keeps its asset ID"
+details = "Moving or renaming a model, texture or sound in a file manager, with git or by re-exporting it often leaves its .import.json sidecar behind, and the file used to get a new asset ID, breaking every reference to it by ID. The editor now remembers each asset's size and content, and a file that arrives without a sidecar with the same bytes as one that went takes the sidecar it left behind, with its ID and import preset. Asset Check lists a sidecar whose file is gone as an Orphaned sidecar, which you can delete."
+features = ["assets.asset-ids"]
